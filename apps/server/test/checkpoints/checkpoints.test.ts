@@ -2263,6 +2263,7 @@ describe('errands', () => {
     for (const [summary, route] of [
       ['Mint a door token and set the door route for kuma', 'factory door token new'],
       ['Install exiftool and magick on the mini', 'Makefile target'],
+      ['Create the field X on item Y', 'secrets-run put'],
       ['Point the owner at the verdict: the Report does not show in Needs you', '--repo software-factory'],
     ] as const) {
       const refused = errorOf(
@@ -2715,7 +2716,7 @@ describe('decided by rule before the owner (issue 1714)', () => {
   test('an ask-human request the MacBook ran by itself is in the band of Errands closed without the owner', async () => {
     const made = value(
       await requestErrand(deps, {
-        raw: { source: 'ask-human', text: 'Reseal the cache', command: "hc run 'make secrets-seed'", where: 'macbook' },
+        raw: { source: 'ask-human', text: 'Renew the cache', command: "hc run 'make secrets-seed'", where: 'macbook' },
       }),
     )
     value(
@@ -2728,7 +2729,7 @@ describe('decided by rule before the owner (issue 1714)', () => {
     )
     const band = (await readSince(db.sql, { now: clock.now(), since: new Date(clock.now().getTime() - 60_000) }))
       .categories.errands
-    expect(band.items).toMatchObject([{ title: 'Reseal the cache (ran by itself on your MacBook)' }])
+    expect(band.items).toMatchObject([{ title: 'Renew the cache (ran by itself on your MacBook)' }])
   })
 
   test('(b) a verb that did not run leaves the command with the owner as a place Errand, with the reason', async () => {

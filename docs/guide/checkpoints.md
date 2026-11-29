@@ -160,17 +160,17 @@ The other two were the address, applied, and Markdown that renders the same on G
 An Errand is something only the owner's hands can do: a portal step, a device run, a 1Password prompt.
 
 - **A stated need.** The lead raises it with `--need secret|hands|place`, and what it `tried` before asking. A call without either is refused.
-- **Secret, hands, place.** `secret` is 1Password, a biometric or a password and only the owner has it. `hands` is a device, a portal or a physical step. `place` must run on the owner's MacBook with no secret. A fourth, `approval`, is found by rule: the owner's yes, with the command run on the mini.
+- **Secret, hands, place.** `secret` is what only the owner has: the work account's 1Password, the built-in Private vault, a biometric or a password. A personal 1Password ref in a vault the mini serves is the mini's own: `secrets-run read` and `secrets-run put` reach it through its service account. `hands` is a device, a portal or a physical step. `place` must run on the owner's MacBook with no secret. A fourth, `approval`, is found by rule: the owner's yes, with the command run on the mini.
 - **A check closes it.** An Errand may carry a shell command that exits 0 while it is still needed. The `errands` loop runs it every hour with no model. An exit of 1 to 125 closes the Errand as not needed, and a command that could not answer keeps it open.
 - **Turned away.** An Errand that asks a person for what the host does for the lead never reaches the owner. A refusal at raise costs the lead one refused call, and one at the screen costs the Issue its wait. The rules look first, then the `factory-errand` workflow.
 - **Never a review.** A request to approve one's own pull request is no Errand. The lead defers on the review instead.
 
-<!-- snippet: apps/server/src/domains/errands/errand.ts refuseHostClass -->
+<!-- snippet: apps/server/src/domains/errands/errand.ts refuseClasses -->
 ```ts
-export function refuseHostClass(input: ErrandRaised): string | null {
+function refuseClasses(classes: readonly HostClass[], input: HostClassInput): string | null {
   const text = `${input.summary}\n${input.detail ?? ''}`.toLowerCase()
   const tried = input.tried.toLowerCase()
-  for (const host of HOST_CLASSES) {
+  for (const host of classes) {
     if (!host.names.test(text) || host.settledBy?.test(tried) || host.settled?.(input)) continue
     return `an Errand is for a person's hands, and ${host.name} is not: ${host.route}. Nothing was raised.`
   }
@@ -178,7 +178,7 @@ export function refuseHostClass(input: ErrandRaised): string | null {
 }
 ```
 
-It turns away four classes: a door token or route, an install, a sudo step the lead can avoid, and a Report that does not show in Needs you. The last is a defect of the factory, not a person's hands, and the route it names is a signal.
+It turns away five classes: a door token or route, an install, a sudo step the lead can avoid, a Report that does not show in Needs you, and a secret in a personal vault the mini serves (`secrets-run read` fetches a missing ref and `secrets-run put` creates an item or field; the Errand is raised when `tried` quotes the refusal of secrets-run: the work account, a vault not served, the rate limit; a command that runs the full seal (`secrets-seed`, which asks the owner for a biometric, whatever host is named), a web-form word beside no 1Password word, and the work account, a biometric or a passphrase in the text also keep it his). The field-on-item wording is read by rule, so a form in a product the rule does not know can be turned away: quote what you tried under `tried`. The Report class is a defect of the factory, not a person's hands, and the route it names is a signal.
 
 issue_1714 closed that gap by rule. It was filed on 2026-11-16 at 20:42 as "An Errand that needs neither a secret nor the owner's hands never reaches him: run it by rule or refuse it". It closed done at 23:55 (`feat(errands): decide an Errand by rule before it reaches the owner`).
 

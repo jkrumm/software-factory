@@ -13,14 +13,14 @@ const NOW = new Date('2026-11-13T08:00:00Z')
 describe('a request for the owner’s hands', () => {
   test('the first line is the title, the rest is the detail, and a request without a check expires in 7 days', () => {
     const read = readRequest(
-      { text: 'Reseal the cache\nrun make secrets-seed on the MacBook', source: 'ask-human' },
+      { text: 'Renew the cache\nrun make secrets-seed on the MacBook', source: 'ask-human' },
       NOW,
     )
     expect(read).toMatchObject({
       ok: true,
       value: {
-        summary: 'Reseal the cache',
-        detail: 'Reseal the cache\nrun make secrets-seed on the MacBook',
+        summary: 'Renew the cache',
+        detail: 'Renew the cache\nrun make secrets-seed on the MacBook',
         command: null,
         check: null,
         host: 'macbook',
@@ -92,7 +92,7 @@ test('the evidence lists the same source’s other requests with how each ended,
       },
       {
         id: 'errand_2',
-        summary: 'Reseal the cache',
+        summary: 'Renew the cache',
         raisedAt: new Date(NOW.getTime() - 50 * 3_600_000),
         doneAt: new Date(NOW.getTime() - 2 * 3_600_000),
         closedKind: 'done',
@@ -103,6 +103,6 @@ test('the evidence lists the same source’s other requests with how each ended,
     NOW,
     (text) => text,
   )
-  expect(lines).toBe('raised 50 h ago, closed 2 h ago as done by owner (resealed): Reseal the cache')
+  expect(lines).toBe('raised 50 h ago, closed 2 h ago as done by owner (resealed): Renew the cache')
   expect(evidenceLines('errand_1', [], NOW, (t) => t)).toContain('No other request')
 })

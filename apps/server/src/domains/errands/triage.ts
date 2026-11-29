@@ -147,7 +147,7 @@ export function refuseDeclined(declined: Declined | null, now: Date): string | n
 /** A request with no command whose words name no secret and no physical step cannot be routed by rule: it must say what it needs. */
 export function refuseUnroutable(input: TriageInput, stated: StatedNeed | null): string | null {
   if (stated !== null || input.command !== null || needByRule(input) !== null) return null
-  return 'a request needs a need: pass `--need secret|hands|place` (secret: 1Password, a biometric, a password; hands: a device, a portal, a physical step or a look; place: a command that must run on his MacBook, which then also needs --command). Nothing was raised.'
+  return 'a request needs a need: pass `--need secret|hands|place` (secret: the work-account 1Password, a biometric, a password; hands: a device, a portal, a physical step or a look; place: a command that must run on his MacBook, which then also needs --command). Nothing was raised.'
 }
 
 /** `place` is a command for his MacBook: with none there is nothing to place. */

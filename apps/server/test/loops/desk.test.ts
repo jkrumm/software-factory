@@ -338,7 +338,7 @@ describe('the desk pass', () => {
     const raised = await raise(issueId, { summary: 'The porch light is unreachable', check: 'home doctor' })
     value(await screenErrands(deps))
     checks['home doctor'] = { exit: 1, timedOut: false, output: 'all accessories respond' }
-    const first = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
+    const first = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
     const second = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys'))
     // ask-human errands go through the screen first
     expect(value(await screenErrands(deps)).map((s) => s.outcome)).toEqual(['reached_owner', 'reached_owner'])
@@ -373,7 +373,7 @@ describe('the desk pass', () => {
   const needLine = async () => (await readNeeds(db.sql, clock.now())).items[0]?.screenWait
 
   test('a push that met a locked screen waits, is no failed run, and goes once when the screen is back', async () => {
-    const asked = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
+    const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
     value(await screenErrands(deps))
     screen = 'locked'
     expect((await tick()).pushed).toEqual([asked.errand.id])
@@ -422,7 +422,7 @@ describe('the desk pass', () => {
   })
 
   test('two pushes the MacBook did not answer leave the Errand open with no failed run', async () => {
-    const asked = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
+    const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
     value(await screenErrands(deps))
     pushExit = 69
     await tick()
@@ -433,7 +433,7 @@ describe('the desk pass', () => {
   })
 
   test('a wait outlives a push that never arrived, so a place command still goes once the MacBook is back', async () => {
-    const asked = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
+    const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
     value(await screenErrands(deps))
     screen = 'locked'
     await tick()
@@ -449,7 +449,7 @@ describe('the desk pass', () => {
   })
 
   test('a run that came back ends the wait for the screen', async () => {
-    const asked = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
+    const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
     value(await screenErrands(deps))
     screen = 'locked'
     await tick()
@@ -462,7 +462,7 @@ describe('the desk pass', () => {
       await requestErrand(deps, {
         raw: {
           source: 'ask-human',
-          text: 'Reseal the cache',
+          text: 'Renew the cache',
           command: 'make secrets-seed',
           check: 'sealed',
           where: 'macbook',
@@ -707,7 +707,7 @@ describe('the desk pass', () => {
 
   test('a command that failed once is pushed once more, and ended after the second failure', async () => {
     const issueId = await workingIssue('example')
-    const id = await reached(issueId, { summary: 'Reseal the cache', cmd: 'make secrets-seed', host: 'macbook' })
+    const id = await reached(issueId, { summary: 'Renew the cache', cmd: 'make secrets-seed', host: 'macbook' })
     value(await finishErrand(deps, { errandId: id, note: 'ran on the MacBook and failed (exit 2): vault is locked' }))
     expect(await errandRow(id)).toMatchObject({ done_at: null, run_status: 'failed', run_attempts: 1 })
     expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true })).pushed).toEqual([
@@ -969,7 +969,7 @@ describe('an Errand that needs only his yes', () => {
 
   test('Approve is refused for what is not an approval, for a closed Errand and while its command runs', async () => {
     const issueId = await workingIssue()
-    const secret = await raise(issueId, { summary: 'Reseal', cmd: 'make secrets-seed', host: 'macbook' })
+    const secret = await raise(issueId, { summary: 'Renew', cmd: 'make secrets-seed', host: 'macbook' })
     value(await screenErrands(deps))
     expect(await errandRow(secret.errand.id)).toMatchObject({ need: 'secret' })
     const refused = await approveErrand(deps, { errandId: secret.errand.id })
@@ -1034,12 +1034,12 @@ describe('an Errand that needs only his yes', () => {
     const first = await workingIssue('/w/work-repo-1')
     const second = await workingIssue('/w/work-repo-1')
     const third = await workingIssue('/w/work-repo-1')
-    const raised = await raise(first, { summary: 'Reseal the cache', needKey: 'reseal-cache' })
-    const keyed = await raise(second, { summary: 'The secrets cache lacks a ref', needKey: 'reseal-cache' })
+    const raised = await raise(first, { summary: 'Renew the cache', needKey: 'reseal-cache' })
+    const keyed = await raise(second, { summary: 'The secrets cache is stale', needKey: 'reseal-cache' })
     expect(keyed).toMatchObject({ result: 'joined', errand: { id: raised.errand.id } })
-    const command = await raise(third, { summary: 'Reseal', cmd: 'make   secrets-seed ;' })
+    const command = await raise(third, { summary: 'Renew', cmd: 'make   secrets-seed ;' })
     expect(command.result).toBe('applied')
-    const spaced = await raise(await workingIssue('/w/work-repo-2'), { summary: 'Reseal it', cmd: 'make secrets-seed' })
+    const spaced = await raise(await workingIssue('/w/work-repo-2'), { summary: 'Renew it', cmd: 'make secrets-seed' })
     expect(spaced).toMatchObject({ result: 'joined', errand: { id: command.errand.id } })
   })
 
@@ -1073,9 +1073,9 @@ describe('an Errand that needs only his yes', () => {
       requestErrand(deps, {
         raw: { source: 'test-agent', need: 'hands', text, key: 'reseal', ...(check ? { check } : {}) },
       })
-    const first = value(await ask('Reseal the cache\nold detail'))
+    const first = value(await ask('Renew the cache\nold detail'))
     expect(first.result).toBe('applied')
-    const changed = value(await ask('Reseal the cache\nnew detail', 'gate-pending'))
+    const changed = value(await ask('Renew the cache\nnew detail', 'gate-pending'))
     expect(changed).toMatchObject({ result: 'applied', superseded: [first.errand.id] })
     expect(await errandRow(changed.errand.id)).toMatchObject({ check_command: 'gate-pending' })
   })

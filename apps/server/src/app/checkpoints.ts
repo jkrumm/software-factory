@@ -30,6 +30,7 @@ import {
   type QueuedAsk,
   readErrand,
   refuseHostClass,
+  refuseVaultSecret,
   refuseUndialogable,
   refuseQueuedAsk,
 } from '../domains/errands/errand.ts'
@@ -1937,6 +1938,7 @@ function requestedErrand(deps: CheckpointDeps, input: { raw: unknown }): Promise
   // a bot check, the host's own work and a request that says nothing about its need are refused before anything is stored
   const refused =
     ruled('bot_check', refuseBotCheck(request)) ??
+    ruled('host_class', refuseVaultSecret(request)) ??
     ruled('keyless', refuseKeyless(request)) ??
     ruled('off_macbook', refuseOffMacbook(request)) ??
     ruled('empty_place', refuseEmptyPlace(request, request.need)) ??

@@ -6,7 +6,7 @@ import { normalizeCommand } from './match.ts'
  * What an Errand needs from the owner, said once and stored (`factory.errands.need`), because the answer decides where it
  * shows and whether it may page him at all:
  *
- * - `secret`: 1Password, a biometric, the mini's sudo password. Only he has it, only on his MacBook: a MacBook dialog.
+ * - `secret`: the work account's 1Password, a biometric, the mini's sudo password. Only he has it, only on his MacBook: a MacBook dialog.
  * - `hands`: a device, hardware, a portal, a visual check. A MacBook dialog when it carries a command, else Needs you.
  * - `approval`: only his yes, and the command runs on the mini. Needs you shows the command and an Approve button; the
  *   server runs it (`runApproved`). Never a MacBook dialog.
@@ -25,13 +25,15 @@ export interface NeedInput {
 
 /**
  * A call of the 1Password CLI: `op` and one of its verbs, global flags (`--account acct`) allowed in between. On the mini
- * `op` hangs on a biometric prompt and only the refs of `headless.refs` are cached for `secrets-run`, so a command that runs
- * `op` is run on his MacBook, by him (issue 1664: `op item get … | ssh box …` was turned away as agent-doable).
+ * `op` hangs on a biometric prompt on the mini, so a command that runs `op` is run on his MacBook, by him (issue 1664:
+ * `op item get … | ssh box …` was turned away as agent-doable). A personal ref the cache lacks is not his: `secrets-run read`
+ * fetches it and `secrets-run put` creates it through the mini's service account (`VAULT_SECRET` in `errand.ts` refuses
+ * the Errand that asks for it). Only the work account, a vault not served, a biometric and a passphrase reach him.
  */
 const OP_CALL =
   '\\bop\\s+(?:--?[\\w-]+(?:=\\S+)?\\s+(?:(?!--?\\w)\\S+\\s+)?)*(?:read|signin|signout|run|item|document|inject|whoami|account|vault|user|group|connect|events-api|plugin|service-account)\\b'
 
-/** A secret only he has: 1Password, a biometric, the sudo password, the secrets reseal. */
+/** A secret only he has: the work account's 1Password, a biometric, the sudo password, the secrets reseal (a personal ref the mini serves is not his: `VAULT_SECRET` in `errand.ts`). */
 const SECRET = new RegExp(
   `\\bsudo(?:ers)?\\b|\\b1password\\b|\\bbiometric\\b|\\btouch id\\b|\\bface id\\b|\\bsecrets-(?:seed|reseal)\\b|\\bop:\\/\\/|${OP_CALL}|\\bkeychain password\\b|\\bpassphrase\\b|\\bpassword\\b`,
   'i',
