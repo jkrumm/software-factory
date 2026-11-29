@@ -671,6 +671,23 @@ describe("what an alert's Issue starts with", () => {
     expect(filed.alert?.facts).toMatchObject({ history: 'could not be read', n: 1 })
   })
 
+  test("a red job's log gives way from its front, so its end reaches the brief beside the history", () => {
+    const log = `${'(pass) a case\n'.repeat(280)}##[error]Process completed with exit code 2.`
+    const before = Array.from({ length: 3 }, (_, n) => ({
+      issue: `issue_${n}`,
+      outcome: 'done',
+      shipped: true,
+      reason: 'r'.repeat(300),
+    }))
+    const received = logAlert({ check: 'unit', log, reproduce: 'gh run view 1 --job 2 --log-failed' })
+    const evidence = { firings: { events: [], day: 0, week: 0 }, before }
+    const facts = evidenced(received, {}, evidence, clock.now()).alert?.facts as { log: string }
+    expect(facts.log).toEndWith('##[error]Process completed with exit code 2.')
+    expect(facts.log.length).toBeGreaterThan(2500)
+    expect(facts).toMatchObject({ check: 'unit', reproduce: 'gh run view 1 --job 2 --log-failed' })
+    expect(JSON.stringify(facts).length).toBeLessThanOrEqual(6000)
+  })
+
   const logAlert = (facts: unknown): Received => {
     const received = down('hyperdx', 'errors', 'h1')
     return { ...received, alert: { ...(received.alert as NonNullable<Received['alert']>), facts } }
