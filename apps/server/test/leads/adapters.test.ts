@@ -559,6 +559,16 @@ describe('git worktrees', () => {
     expect(existsSync(join(archiveDir, '27'))).toBe(false)
   })
 
+  test('remove never writes to the checkout around a locked tree that lost its .git file', async () => {
+    const work = await repo()
+    const tree = await value(trees.create({ repo: work, branch: 'factory/30-1' }))
+    await git(work, 'worktree', 'lock', tree.path)
+    rmSync(join(tree.path, '.git'))
+    rmSync(join(work, 'a.txt'))
+    await value(trees.remove(input(work, 'factory/30-1', tree.path)))
+    expect(existsSync(join(work, 'a.txt'))).toBe(false)
+  })
+
   test('remove keeps a tree with a staged deletion, or a deletion beside an edit', async () => {
     const work = await repo()
     writeFileSync(join(work, 'b.txt'), 'b\n')

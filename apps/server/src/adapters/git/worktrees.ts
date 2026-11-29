@@ -46,7 +46,8 @@ export async function refOnBase(gitIn: GitProbe, repo: string, ref: string, base
   const merged = await gitIn(repo, 'merge-tree', '--write-tree', base, ref)
   if (merged !== undefined && merged === (await gitIn(repo, 'rev-parse', `${base}^{tree}`))) return true
   // A rebase or one-commit squash after which the base moved over the same lines: the merge conflicts, the patches are there.
-  // `cherry` skips merge commits, whose own resolution no patch carries.
+  // `cherry` skips merge commits, whose own resolution no patch carries. Its patch ids cover binary and mode changes, which
+  // quality's text-only `landedByPatch` skips, and ignore whitespace: a change that landed reformatted counts as landed.
   if ((await gitIn(repo, 'rev-list', '--count', '--merges', ref, '--not', base)) !== '0') return false
   const patches = await gitIn(repo, 'cherry', base, ref)
   return !!patches && patches.split('\n').every((line) => line.startsWith('- '))
@@ -85,11 +86,19 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   const removeTree = (repo: string, ...args: string[]) =>
     gitWithin(REMOVE_TIMEOUT_MS, repo, ['worktree', 'remove', ...args])
 
+  /** Whether git sees the directory as a tree of its own: a plain directory under a repo answers `rev-parse` with the repo's. */
+  async function isTop(path: string): Promise<boolean> {
+    const top = await gitIn(path, 'rev-parse', '--show-toplevel')
+    return top !== undefined && real(top) === real(path)
+  }
+
   /**
    * Brings back tracked files that are merely gone (nothing staged, nothing edited), as a removal cut off part way leaves
    * them: HEAD holds every one, and until they are back (`.gitignore` among them) the tree reads as work.
    */
   async function restoreDeleted(path: string): Promise<void> {
+    // Without its `.git` file git answers for the checkout around it, and the restore would write there.
+    if (!(await isTop(path))) return
     if ((await gitIn(path, 'diff', '--cached', '--name-only')) !== '') return
     const unstaged = await gitIn(path, 'diff', '--name-status')
     if (!unstaged || !unstaged.split('\n').every((line) => line.startsWith('D\t'))) return
@@ -287,8 +296,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     await gitIn(repo, 'worktree', 'prune')
     const path = await find(repo, branch, input.path)
     if (path === null && input.path !== null && existsSync(input.path)) {
-      const top = await gitIn(input.path, 'rev-parse', '--show-toplevel')
-      if (top === undefined || real(top) !== real(input.path)) {
+      if (!(await isTop(input.path))) {
         return { kept: 'git no longer lists this worktree, and its directory is still there', path: input.path }
       }
     }
@@ -339,9 +347,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
    */
   async function restore(input: { repo: string; branch: string; path: string }): Promise<{ restored: boolean }> {
     const { repo, branch, path } = input
-    // The tree's own top level: a plain directory under the repo answers `rev-parse` with the repo's.
-    const top = existsSync(path) ? await gitIn(path, 'rev-parse', '--show-toplevel') : undefined
-    if (top !== undefined && real(top) === real(path)) return { restored: false }
+    if (existsSync(path) && (await isTop(path))) return { restored: false }
     await gitIn(repo, 'worktree', 'prune')
     if (existsSync(path)) throw new Failed(`${path} exists and is no worktree: it is left as it is`, 'refused')
     const local = Boolean(await gitIn(repo, 'rev-parse', '-q', '--verify', `refs/heads/${branch}`))
