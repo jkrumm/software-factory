@@ -60,7 +60,10 @@ case "$1 $2" in
     echo "$sha" > "$S/merged"
     [ -f "$S/break-origin" ] && mv "$LAND_ORIGIN" "$LAND_ORIGIN.gone"
     exit 0 ;;
-  "pr create") rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
+  "pr create")
+    # gh finds no remote for a branch without an upstream unless it is named
+    case " $* " in *" --head $LAND_BRANCH "*) ;; *) echo "aborted: you must first push the current branch to a remote, or use the --head flag" >&2; exit 1 ;; esac
+    rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
   "repo view") echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
   "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
@@ -590,7 +593,7 @@ describe('factory land', () => {
     expect(result.code).toBe(0)
     expect(result.err).toContain('land: pr: opened #7')
     const log = await calls()
-    expect(log).toContain('gh pr create --fill --base master')
+    expect(log).toContain('gh pr create --fill --base master --head factory/7-1')
     expect(log).toContain('gh pr merge 7 --squash')
   })
 
