@@ -175,6 +175,13 @@ describe('readThroughput tests', () => {
     ])
   })
 
+  test('an open project keeps its own row; only the work repos merge under private', async () => {
+    const { byProject } = redactThroughput(await read(), [{ name: 'app', repo: 'app' }]).tests
+    expect(byProject.map((row) => row.repo)).toEqual(['app', 'private'])
+    expect(byProject[0]).toMatchObject({ runs: 6, failedRuns: 3, runMinutes: 24, failedRunMinutes: 17, flakyTests: 1 })
+    expect(byProject[1]).toMatchObject({ runs: 1, failedRuns: 0, runMinutes: 1.5, testResults: 0, flakeRate: null })
+  })
+
   test('the flake rate is the flaky (test, commit) pairs over the pairs seen in two or more clean runs', async () => {
     const [app] = (await read()).tests.byProject
     // pairs with two runs: (T,c1) flaky, (V,c1) passes, (W,c1) fails, (X,c1) one run only; dirty Z does not count
