@@ -6,6 +6,8 @@ import { join } from 'node:path'
 
 const DRILL = join(import.meta.dir, '..', 'gameday', 'drill.sh')
 const SETUP = join(import.meta.dir, '..', 'gameday', 'drill-setup.sh')
+const TEMPLATE_MAKEFILE = join(import.meta.dir, '..', 'gameday', 'template', 'Makefile')
+const CLI = join(import.meta.dir, '..', '..', 'apps', 'cli', 'bin', 'factory.ts')
 
 const run = async (script: string, env: Record<string, string>) => {
   const proc = Bun.spawn(['bash', script], { env: { ...process.env, ...env }, stdout: 'pipe', stderr: 'pipe' })
@@ -69,7 +71,7 @@ const gitIn = async (args: string[], cwd?: string): Promise<void> => {
 }
 
 // A drill home whose factory stub answers the scratch Issue with the card in home/card.json; the drill's lines come back.
-const drillWithCard = async (home: string, card: object): Promise<string> => {
+const drillWithCard = async (home: string, card: object, makefile = 'deploy:\n\t@true\n'): Promise<string> => {
   const stubs = join(home, 'stubs')
   await mkdir(stubs)
   const stub = async (name: string, body: string): Promise<void> => {
@@ -82,6 +84,8 @@ const drillWithCard = async (home: string, card: object): Promise<string> => {
   await stub(
     'factory',
     [
+      // the real lock verb: the case reads the link it writes, so a change of its format fails here
+      `[[ $1 == deploy-lock ]] && exec "${process.execPath}" "${CLI}" "$@"`,
       'case "$1 $2" in',
       '  "issue new") echo \'{"issue":"issue_9001"}\' ;;',
       '  "read issue") cat "$HOME/card.json" ;;',
@@ -91,7 +95,8 @@ const drillWithCard = async (home: string, card: object): Promise<string> => {
     ].join('\n'),
   )
   await stub('curl', 'echo \'{"status":"ok","version":"abc123def456"}\'')
-  await stub('sleep', 'exit 0')
+  // the drill's waits return at once, bar the lock poll and the deploy that must still run when it is killed
+  await stub('sleep', 'case $1 in 300) exec /bin/sleep 30 ;; 0.5) exec /bin/sleep 0.5 ;; esac')
   await stub('launchctl', 'exit 1')
   await writeFile(join(home, 'card.json'), JSON.stringify(card))
 
@@ -101,7 +106,7 @@ const drillWithCard = async (home: string, card: object): Promise<string> => {
   await mkdir(join(home, 'src'))
   await gitIn(['init', '-q', '--bare', remote])
   await gitIn(['init', '-q', '-b', 'master', src])
-  await writeFile(join(src, 'Makefile'), 'deploy:\n\t@true\n')
+  await writeFile(join(src, 'Makefile'), makefile)
   await gitIn(['add', 'Makefile'], src)
   await gitIn(['commit', '-q', '-m', 'init'], src)
   await gitIn(['remote', 'add', 'origin', remote], src)
@@ -158,6 +163,22 @@ test('a scratch case whose lead was admitted and then lost is NOT GREEN, not a w
     const lines = out.trim().split('\n')
     expect(lines.some((l) => l.startsWith('NOT GREEN killed server: '))).toBe(true)
     expect(lines.some((l) => l.startsWith('SKIPPED killed server:'))).toBe(false)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test('the deploy-killed case reads the lock factory deploy-lock writes, kills its holder and takes the lock again', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'drill-home-'))
+  try {
+    const out = await drillWithCard(
+      home,
+      { id: 9001, state: 'queued', phase: 'not started', lead: null, summary: 'Ready', timeline: [] },
+      await Bun.file(TEMPLATE_MAKEFILE).text(),
+    )
+    expect(out.split('\n').find((line) => line.includes('deploy killed half way'))).toStartWith(
+      'GREEN deploy killed half way: ',
+    )
   } finally {
     await rm(home, { recursive: true, force: true })
   }
