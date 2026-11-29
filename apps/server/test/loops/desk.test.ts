@@ -457,6 +457,26 @@ describe('the desk pass', () => {
     expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: null, run_attempts: 1 })
   })
 
+  test('a done the check overrules ends the wait for the screen', async () => {
+    const asked = value(
+      await requestErrand(deps, {
+        raw: {
+          source: 'ask-human',
+          text: 'Reseal the cache',
+          command: 'make secrets-seed',
+          check: 'sealed',
+          where: 'macbook',
+        },
+      }),
+    )
+    value(await screenErrands(deps))
+    screen = 'locked'
+    await tick()
+    expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: 'locked' })
+    value(await finishErrand(deps, { errandId: asked.errand.id, note: 'ran it' }))
+    expect(await errandRow(asked.errand.id)).toMatchObject({ done_at: null, screen_wait: null })
+  })
+
   test("a lead's check now closes an Errand its check answers and wakes the lead, with no desk pass", async () => {
     const issueId = await workingIssue('example')
     const raised = await raise(issueId, { summary: 'Install the sysctl profile', check: 'sysctl-done' })
