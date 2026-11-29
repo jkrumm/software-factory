@@ -503,6 +503,8 @@ class Lander {
           `git rebase ${this.origin}, resolve the conflict, run the repo's check, then factory land again`,
         )
       }
+      // the report names the head the branch sits at, even when the plan check below refuses
+      this.head = (await this.sh.read(['git', 'rev-parse', 'HEAD'])) ?? this.head
       const attributes = join(this.repo.root, '.gitattributes')
       if (existsSync(attributes) && /\smerge=plan\b/.test(readFileSync(attributes, 'utf8'))) {
         const check = await this.sh.run(['factory', 'plan', 'check'])
