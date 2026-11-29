@@ -2026,7 +2026,8 @@ export const ThroughputModel = z
     ),
     /**
      * The hosted runners every repo shares, from the jobs of the CI ledger's runs that ended or were running in the window.
-     * A run counts all its jobs from its first job's start to its end: an upper estimate of the jobs running at once. Only
+     * Counted from when each job started and completed, over the finished runs whose jobs were read (a lower figure while
+     * a run is still going or the ledger works off its backlog). Only
      * time with at least one hosted job running is counted. `capJobs` is GitHub's documented limit on the Free plan; the
      * account's own plan is not readable with the factory's token, so no limit is configured.
      */

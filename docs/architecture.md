@@ -586,7 +586,7 @@ What each decides in code and what it files:
 - `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs of this repo and of every
   stored project, queued, started and finished per run in `factory.ci_runs` (pruned after 30 days). Each stored run's
   jobs are read once (`githubCiJobs`, up to 40 runs a repo a pass, newest first) and kept on its row: the jobs that ran,
-  their minutes, the longest wait of one for a runner (job created to started), a self-hosted flag, and whether the only
+  their minutes, when each started and completed, the longest wait of one for a runner (job created to started), a self-hosted flag, and whether the only
   job that ran is the stand-in `proven`. `read throughput` shows the wait per project (`ci.runnerWait*`, `ci.jobMinutes`)
   and the hosted jobs at once across all repos (`runners`), since the repos share one limit. An unreadable repo
   is a note in the pass.

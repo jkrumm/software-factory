@@ -184,6 +184,8 @@ export interface CiJobStats {
   /** the minutes of those jobs, started to completed, in sum */
   jobMinutes: number
   firstStartedAt: Date | null
+  /** when each of those jobs ran: started and completed */
+  spans: [Date, Date][]
   /** the longest wait of one job from created to started; null when no job ran */
   longestWaitSeconds: number | null
   /** a job ran on a self-hosted runner */

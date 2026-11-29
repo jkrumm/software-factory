@@ -54,7 +54,7 @@ const CiRow = z.object({
 })
 const WaitRow = z.object({ wait_p50: nullNum, wait_p90: nullNum })
 const RunnerRow = WaitRow.extend({ repo: z.string(), stood_in: num, read: num, job_minutes: num })
-const OverlapRow = z.object({ s: z.coerce.date(), e: z.coerce.date(), n: num })
+const SpanRow = z.object({ run: z.string(), s: z.coerce.date(), e: z.coerce.date() })
 const LockRow = z.object({
   repo: z.string(),
   windows: num,
@@ -212,21 +212,21 @@ const MINUTE_MS = 60_000
 const COUNTED_RUN = `conclusion IN ('success', 'failure', 'timed_out') AND NOT coalesce(stood_in, false)`
 
 /**
- * The hosted jobs running at once: each run is its job count from its first job's start to its end, clipped to the window.
+ * The hosted jobs running at once, from when each job started and completed, clipped to the window.
  * The peak, the time-weighted 90th percentile over the time any ran, and the minutes at the cap.
  */
 export function overlapOf(
-  runs: readonly { s: Date; e: Date; n: number }[],
+  jobs: readonly { s: Date; e: Date }[],
   window: { from: Date; to: Date },
 ): Pick<Runners, 'peak' | 'p90' | 'minutesAtCap'> {
   const edges: [number, number][] = []
-  for (const run of runs) {
-    const s = Math.max(run.s.getTime(), window.from.getTime())
-    const e = Math.min(run.e.getTime(), window.to.getTime())
-    if (e <= s || run.n <= 0) continue
-    edges.push([s, run.n], [e, -run.n])
+  for (const job of jobs) {
+    const s = Math.max(job.s.getTime(), window.from.getTime())
+    const e = Math.min(job.e.getTime(), window.to.getTime())
+    if (e <= s) continue
+    edges.push([s, 1], [e, -1])
   }
-  // at one instant the jobs of an ended run leave before the jobs of a starting one arrive
+  // at one instant an ended job leaves before a starting one arrives
   edges.sort((a, b) => a[0] - b[0] || a[1] - b[1])
   const held = new Map<number, number>()
   let running = 0
@@ -243,10 +243,10 @@ export function overlapOf(
   const total = [...held.values()].reduce((sum, ms) => sum + ms, 0)
   let seen = 0
   let p90: number | null = null
-  for (const [jobs, ms] of [...held].sort((a, b) => a[0] - b[0])) {
+  for (const [atOnce, ms] of [...held].sort((a, b) => a[0] - b[0])) {
     seen += ms
     if (seen >= 0.9 * total) {
-      p90 = jobs
+      p90 = atOnce
       break
     }
   }
@@ -348,10 +348,11 @@ export async function readAccount(
     WHERE conclusion IN ('success', 'failure', 'timed_out') AND finished_at >= ${from} AND finished_at < ${to}
       AND NOT coalesce(stood_in, false) AND NOT coalesce(self_hosted, false) AND runner_wait_seconds IS NOT NULL`
   // every run that held hosted runners in the window, whatever its conclusion (a cancelled run held them too)
-  const overlapRows: unknown[] = await tx`
-    SELECT first_job_started_at AS s, finished_at AS e, job_count AS n FROM factory.ci_runs
-    WHERE NOT coalesce(self_hosted, false) AND job_count > 0 AND first_job_started_at IS NOT NULL
-      AND first_job_started_at < ${to} AND finished_at > ${from}`
+  const spanRows: unknown[] = await tx`
+    SELECT r.repo || ' ' || r.run_id AS run, (span ->> 0)::timestamptz AS s, (span ->> 1)::timestamptz AS e
+    FROM factory.ci_runs r, jsonb_array_elements(r.job_spans) AS span
+    WHERE r.finished_at > ${from} AND NOT coalesce(r.self_hosted, false)
+      AND (span ->> 0)::timestamptz < ${to} AND (span ->> 1)::timestamptz > ${from}`
   const lockRows: unknown[] = await tx`
     SELECT project AS repo, count(*) AS windows,
       coalesce(sum(extract(epoch FROM coalesce(acquired_at, released_at) - requested_at)), 0)::float8 / 60 AS wait_minutes,
@@ -447,11 +448,11 @@ export async function readAccount(
     })
     .sort((a, b) => b.slot.minutes - a.slot.minutes || a.repo.localeCompare(b.repo))
 
-  const overlapping = overlapRows.map((raw) => OverlapRow.parse(raw))
+  const hosted = spanRows.map((raw) => SpanRow.parse(raw))
   const account = WaitRow.parse(accountWait[0])
   const runners: Runners = {
-    runs: overlapping.length,
-    ...overlapOf(overlapping, { from, to }),
+    runs: new Set(hosted.map((job) => job.run)).size,
+    ...overlapOf(hosted, { from, to }),
     capJobs: FREE_CAP_JOBS,
     waitP50Minutes: account.wait_p50 === null ? null : round(account.wait_p50, 2),
     waitP90Minutes: account.wait_p90 === null ? null : round(account.wait_p90, 2),

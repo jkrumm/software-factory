@@ -30,7 +30,15 @@ const uow: UnitOfWork<{ loops: LoopStore }> = {
 
 /** A jobs read that finds a run with no job that ran. */
 const noJobs: CiJobs = async () =>
-  ok({ jobs: 0, jobMinutes: 0, firstStartedAt: null, longestWaitSeconds: null, selfHosted: false, stoodIn: false })
+  ok({
+    jobs: 0,
+    jobMinutes: 0,
+    firstStartedAt: null,
+    spans: [],
+    longestWaitSeconds: null,
+    selfHosted: false,
+    stoodIn: false,
+  })
 
 const github = (runs: unknown[], calls: string[] = []) =>
   githubCiLedger({
@@ -244,6 +252,11 @@ describe('githubCiJobs', () => {
         jobs: 3,
         jobMinutes: 5 + 2 + 1,
         firstStartedAt: new Date('2026-11-07T10:01:00Z'),
+        spans: [
+          [new Date('2026-11-07T10:03:00Z'), new Date('2026-11-07T10:08:00Z')],
+          [new Date('2026-11-07T10:09:00Z'), new Date('2026-11-07T10:11:00Z')],
+          [new Date('2026-11-07T10:01:00Z'), new Date('2026-11-07T10:02:00Z')],
+        ],
         longestWaitSeconds: 9 * 60,
         selfHosted: false,
         stoodIn: false,
@@ -267,7 +280,15 @@ describe('githubCiJobs', () => {
   test('a run with no job that ran has no wait; a 404 is refused', async () => {
     const empty = await githubJobs(() => Response.json({ jobs: [job('s', { conclusion: 'skipped' })] }))('app', 3)
     expect(empty).toEqual(
-      ok({ jobs: 0, jobMinutes: 0, firstStartedAt: null, longestWaitSeconds: null, selfHosted: false, stoodIn: false }),
+      ok({
+        jobs: 0,
+        jobMinutes: 0,
+        firstStartedAt: null,
+        spans: [],
+        longestWaitSeconds: null,
+        selfHosted: false,
+        stoodIn: false,
+      }),
     )
     const gone = await githubJobs(() => new Response('{}', { status: 404 }))('app', 4)
     expect(!gone.ok && gone.error.kind).toBe('refused')
@@ -279,6 +300,7 @@ describe('ciLedgerPass reads the jobs of a run once', () => {
     jobs: 3,
     jobMinutes: 8,
     firstStartedAt: new Date('2026-11-07T10:01:00Z'),
+    spans: [] as [Date, Date][],
     longestWaitSeconds: 540,
     selfHosted: false,
     stoodIn: false,
@@ -329,6 +351,7 @@ describe('a rerun of a run whose jobs were read', () => {
       jobs: 2,
       jobMinutes: 4,
       firstStartedAt: NOW,
+      spans: [],
       longestWaitSeconds: 30,
       selfHosted: false,
       stoodIn: false,
