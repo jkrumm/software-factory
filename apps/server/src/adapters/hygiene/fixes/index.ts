@@ -55,6 +55,7 @@ export async function runFixes(input: {
       fixDeps(tools, checkout, {
         landing: options.landing,
         project: options.project,
+        ciWorkflow: options.ciWorkflow,
         released: input.released,
         now: input.now,
       }),

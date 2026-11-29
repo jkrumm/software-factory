@@ -74,7 +74,7 @@ const fail = (detail: string, output?: string[]): FixEntry[] => [
 export async function fixDeps(
   tools: Tools,
   checkout: Checkout,
-  input: { landing: Landing; released: Released; now: Date; project?: string; wait?: CiWait },
+  input: { landing: Landing; released: Released; now: Date; project?: string; ciWorkflow: string; wait?: CiWait },
 ): Promise<FixEntry[]> {
   const { path } = checkout
   const locks = (await gitOut(tools, path, ['ls-files', '--', 'bun.lock', 'bun.lockb']).catch(() => '')).trim()
@@ -174,6 +174,7 @@ export async function fixDeps(
       cwd: path,
       project: input.project,
       base: branch,
+      ciWorkflow: input.ciWorkflow,
       method,
       title,
       body: rest.join('\n').trim(),
