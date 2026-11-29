@@ -2573,13 +2573,12 @@ rows:
 
   - key: ren-lock-is-queue
     lane: spine
-    prio: -5
+    prio: 65
     seat: { role: lead, moveUp: true }
-    after: [ren-read-flow]
     title: "The merge lock is a queue by request time, held by pid and start time: no overtaking, no give-up while the line moves"
     facts:
       why: |-
-        The merge lock is a symlink to the holder's pid (`apps/cli/src/pid-lock.ts`), and every waiter polls it every 2 s (`holdAndRun` in `apps/cli/src/deploy-lock.ts`). The first poll after a release wins, whoever asked first. Lens F04, 19 to 26 November 2026: 22 to 42 % of waits in the three busiest repos were overtaken by a later request, and 15 ended at the 90-minute limit (`FACTORY_MERGE_LOCK_WAIT_MS`) with nothing merged. A holder counts as alive by its pid alone, so a pid the system gave to another process holds the window. Read the Report of `ren-read-flow` first.
+        The merge lock is a symlink to the holder's pid (`apps/cli/src/pid-lock.ts`), and every waiter polls it every 2 s (`holdAndRun` in `apps/cli/src/deploy-lock.ts`). The first poll after a release wins, whoever asked first. Lens F04, 19 to 26 November 2026: 22 to 42 % of waits in the three busiest repos were overtaken by a later request, and 15 ended at the 90-minute limit (`FACTORY_MERGE_LOCK_WAIT_MS`) with nothing merged. A holder counts as alive by its pid alone, so a pid the system gave to another process holds the window. Brought forward on 29 November 2026, the first day of the renovation: with ten lands of this repo in line, three changes had tried to land for over five hours (requests from 09:01 UTC on), 9 of 14 windows in 75 minutes went to a later request, and six lands that asked at 13:19 UTC reached the 90-minute limit together. Row `ren-green-before-lock` shipped that day; its read (`ren-read-flow`) still measures the window, but this row no longer waits for it.
       what: |-
         Those two files, `apps/cli/test/deploy-lock.test.ts`, `docs/operations.md` "Merging", `docs/settings.md`. `apps/cli/src/local-slots.ts` also calls `tryTake` and must keep working.
       change: |-
