@@ -78,9 +78,9 @@ ensure_scratch() {
   [[ -e $SCRATCH/.git/factory-gameday ]] || "$GAMEDAY_DIR/setup.sh" || return 1
   scratch_catch_up || return 1
   if [[ ! -f $SCRATCH/Makefile ]]; then
-    cp "$GAMEDAY_DIR/template/Makefile" "$SCRATCH/Makefile"
-    git -C "$SCRATCH" add Makefile
-    git -C "$SCRATCH" commit --quiet -m "chore: a deploy target for the drill"
+    cp "$GAMEDAY_DIR/template/Makefile" "$SCRATCH/Makefile" || return 1
+    git -C "$SCRATCH" add Makefile || return 1
+    git -C "$SCRATCH" commit --quiet -m "chore: a deploy target for the drill" || return 1
   fi
   # Pushed on every run, so a commit an earlier run could not push is pushed now. A lead may push between the catch-up and
   # this push: catch up once more and push again.
