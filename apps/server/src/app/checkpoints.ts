@@ -1547,6 +1547,7 @@ async function raiseChecked(
       check: read.check,
       matchKey,
       anyRepoKey: anyRepoKeyOf(matchKey),
+      joinerRepo: issue.repo,
     })
     if (same) {
       if (same.issueId === input.issueId)
@@ -2016,6 +2017,7 @@ function requestedErrand(deps: CheckpointDeps, input: { raw: unknown }): Promise
       check: request.check,
       matchKey,
       anyRepoKey: anyRepoKeyOf(matchKey),
+      joinerRepo: null,
     })
     const corrected =
       open !== null &&

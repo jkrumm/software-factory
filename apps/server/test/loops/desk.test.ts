@@ -1050,6 +1050,25 @@ describe('an Errand that needs only his yes', () => {
     expect(raised.errand.matchKey).toMatch(/^need:.+:unlock-service$/)
   })
 
+  const openProject = (name: string) => db.sql`
+    INSERT INTO factory.planning_projects (name, repo, source, project) VALUES (${name}, ${`/w/${name}`}, 'file', '{}'::jsonb)`
+
+  test('an open repo does not join the Errand of a repo whose words stay there; the other direction joins', async () => {
+    await openProject('work-repo-2')
+    // work-repo-1 is no known project: its summary and closing note would be written on the open repo's Issue
+    const shut = await raise(await workingIssue('/w/work-repo-1'), { summary: 'Unlock the service', needKey: 'unlock' })
+    const open = await raise(await workingIssue('/w/work-repo-2'), { summary: 'Unlock mine', needKey: 'unlock' })
+    expect(open.result).toBe('applied')
+    expect(open.errand.id).not.toBe(shut.errand.id)
+    // an open Errand's words may reach anyone
+    const first = await raise(await workingIssue('/w/work-repo-2'), { summary: 'Set the contact', needKey: 'contact' })
+    const joined = await raise(await workingIssue('/w/work-repo-1'), {
+      summary: 'Contact is unset',
+      needKey: 'contact',
+    })
+    expect(joined).toMatchObject({ result: 'joined', errand: { id: first.errand.id } })
+  })
+
   test('the Errands that reached the owner come with the repo of the Issue that raised them, and a request has none', async () => {
     const issueId = await workingIssue('/w/work-repo-1')
     const raised = await raise(issueId, { summary: 'Set the portal contact', needKey: 'portal-contact' })
@@ -1058,10 +1077,12 @@ describe('an Errand that needs only his yes', () => {
     )
     value(await screenErrands(deps))
     const reached = await readReachedErrands(db.sql, { now: clock.now(), days: 14 })
-    expect(reached.map((e) => [e.id, e.matchKey?.split(':')[0], e.repo === null])).toEqual([
-      [raised.errand.id, 'need', false],
-      [asked.errand.id, 'ask', true],
+    expect(reached.map((e) => [e.id, e.matchKey?.split(':')[0], e.repo === null, e.open])).toEqual([
+      [raised.errand.id, 'need', false, false],
+      [asked.errand.id, 'ask', true, false],
     ])
+    await openProject('work-repo-1')
+    expect((await readReachedErrands(db.sql, { now: clock.now(), days: 14 })).map((e) => e.open)).toEqual([true, false])
     expect(
       await readReachedErrands(db.sql, { now: new Date(clock.now().getTime() + 15 * 86_400_000), days: 14 }),
     ).toEqual([])

@@ -26,14 +26,7 @@ import {
   withinBudget,
 } from '../../domains/improve/friction.ts'
 import { groupKeyOf } from '../../domains/errands/match.ts'
-import {
-  ERRAND_REPEAT_MS,
-  errandGroups,
-  errandGroupText,
-  NO_REPO_HOME,
-  REDACTED_TITLE,
-  type ReachedErrand,
-} from '../../domains/improve/errand-repeats.ts'
+import { ERRAND_REPEAT_MS, errandGroups, type ReachedErrand } from '../../domains/improve/errand-repeats.ts'
 import type { FrictionPassRecord } from '../../domains/improve/ports.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
@@ -259,28 +252,24 @@ async function fileOne(
   record: FrictionPassRecord,
 ): Promise<void> {
   const title = signalTitle(pattern)
-  const text = signalText(pattern, facts, refs, ledger.lastTime(pattern.key, pattern.count))
-  const send = (repo: string, words: { title: string; text: string } = { title, text }) =>
-    deps.file(
-      { from: FRICTION_SOURCE, kind: 'request', title: words.title, text: words.text, repo, probe: false },
-      {
-        loop: 'friction',
-        class: finderOf('friction', pattern.key),
-        subject: pattern.key,
-        repeatWindowMs: pattern.errands ? ERRAND_REPEAT_MS : PATTERN_REPEAT_MS,
-      },
-    )
   // an errand finding is filed on the repo that raised the Errands; every other finding is the factory's own
-  let repo = pattern.errands?.repo ?? FRICTION_REPO
-  let filed = await send(repo)
-  // a work repo hears the owner only and an unknown repo no one: the need goes to where the owner's own plumbing lives
-  const refused =
-    filed.ok && filed.value.outcome === 'dropped' && ['work_repo', 'no_project'].includes(filed.value.detail)
-  if (pattern.errands && refused && repo !== NO_REPO_HOME) {
-    // the words of a repo that hears the owner only stay out of an Issue of dotfiles
-    repo = NO_REPO_HOME
-    filed = await send(repo, { title: REDACTED_TITLE, text: errandGroupText(pattern.errands, { redacted: true }) })
-  }
+  const repo = pattern.errands?.repo ?? FRICTION_REPO
+  const filed = await deps.file(
+    {
+      from: FRICTION_SOURCE,
+      kind: 'request',
+      title,
+      text: signalText(pattern, facts, refs, ledger.lastTime(pattern.key, pattern.count)),
+      repo,
+      probe: false,
+    },
+    {
+      loop: 'friction',
+      class: finderOf('friction', pattern.key),
+      subject: pattern.key,
+      repeatWindowMs: pattern.errands ? ERRAND_REPEAT_MS : PATTERN_REPEAT_MS,
+    },
+  )
   if (!filed.ok) {
     record.failed.push({ key: pattern.key, reason: reasonOf(filed.error).slice(0, 300) })
     return

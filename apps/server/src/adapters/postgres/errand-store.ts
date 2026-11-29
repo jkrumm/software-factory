@@ -248,15 +248,26 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.length === 1
     },
 
-    async openMatching({ command, check, matchKey, anyRepoKey }) {
+    async openMatching({ command, check, matchKey, anyRepoKey, joinerRepo }) {
       if (command === null && check === null && matchKey === null && anyRepoKey === null) return null
+      // `shown`: the repos whose words may be read, a known project that is not a work repo (`read/work.ts` `isWorkRepo`)
       const [row] = await tx`
+        WITH shown AS (
+          SELECT name, repo FROM factory.planning_projects
+          WHERE source = 'file' AND COALESCE(project->>'work', 'false') <> 'true')
         SELECT * FROM factory.errands
         WHERE done_at IS NULL AND turned_away_at IS NULL
           AND (issue_id IS NULL OR EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = errands.issue_id AND i.state <> 'closed'))
           AND ((${command}::text IS NOT NULL AND command = ${command}) OR (${check}::text IS NOT NULL AND check_command = ${check})
             OR (${matchKey}::text IS NOT NULL AND match_key = ${matchKey})
-            OR (${anyRepoKey}::text IS NOT NULL AND regexp_replace(match_key, '^(need|ask):[^:]*:', '\\1:') = ${anyRepoKey}))
+            -- another repo's need or ask, but never one whose words must not reach the joiner: its summary and closing note
+            -- are written on every Issue that joins, so an open repo joins an open repo's Errand only
+            OR (${anyRepoKey}::text IS NOT NULL AND regexp_replace(match_key, '^(need|ask):[^:]*:', '\\1:') = ${anyRepoKey}
+              AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
+                  OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
+                OR EXISTS (SELECT 1 FROM factory.issues i JOIN shown s
+                    ON s.name = i.repo OR s.repo = i.repo OR left(i.repo, length(s.repo) + 1) = s.repo || '/'
+                  WHERE i.id = errands.issue_id))))
         ORDER BY raised_at, id LIMIT 1`
       return row ? errandOf(row) : null
     },
