@@ -5,6 +5,7 @@ import { isWorkRepo, type OpenProject, REDACTED_REPO } from './work.ts'
 type WaitRepo = CapacityLoopModel['slotWait']['byRepo'][number]
 type WaitReason = WaitRepo['byReason'][number]
 type Wait = Pick<WaitRepo, 'waits' | 'totalMs' | 'p50Ms' | 'p90Ms' | 'maxMs'>
+type ProjectRuns = ThroughputModel['tests']['byProject'][number]
 
 /**
  * The three answers as a lead sees them: the queue's own words for a memory wait can name a repo, and a finding names its
@@ -105,6 +106,37 @@ function sumWaits(rows: readonly Wait[]): Wait {
   }
 }
 
+/**
+ * Runs, minutes, results and flakes of the work repos summed under one name. A flake rate is a ratio over pairs that a sum
+ * cannot recover, so it stays only for a single row (as a percentile does).
+ */
+function redactProjectRuns(rows: readonly ProjectRuns[], open: readonly OpenProject[]): ProjectRuns[] {
+  const groups = new Map<string, ProjectRuns[]>()
+  for (const row of rows) {
+    const repo = isWorkRepo(row.repo, open) ? REDACTED_REPO : row.repo
+    groups.set(repo, [...(groups.get(repo) ?? []), row])
+  }
+  return [...groups].map(([repo, group]) => ({
+    repo,
+    runs: sumOf(group, (row) => row.runs),
+    failedRuns: sumOf(group, (row) => row.failedRuns),
+    runMinutes: tenth(sumOf(group, (row) => row.runMinutes)),
+    failedRunMinutes: tenth(sumOf(group, (row) => row.failedRunMinutes)),
+    testResults: sumOf(group, (row) => row.testResults),
+    flakyTests: sumOf(group, (row) => row.flakyTests),
+    flakeRate: group.length === 1 ? (group[0]?.flakeRate ?? null) : null,
+  }))
+}
+
+function sumOf<R>(rows: readonly R[], pick: (row: R) => number): number {
+  return rows.reduce((sum, row) => sum + pick(row), 0)
+}
+
+/** A sum of one-decimal minutes, back to one decimal. */
+function tenth(n: number): number {
+  return Math.round(n * 10) / 10
+}
+
 /** A count per repo with every work repo summed under one name. */
 function redactCounts(counts: Record<string, number>, name: (repo: string) => string): Record<string, number> {
   const out: Record<string, number> = {}
@@ -143,7 +175,7 @@ export function redactThroughput(model: ThroughputModel, open: readonly OpenProj
       })),
     },
     tests: {
-      byProject: model.tests.byProject.map((row) => ({ ...row, repo: repo(row.repo) })),
+      byProject: redactProjectRuns(model.tests.byProject, open),
       byHost: model.tests.byHost,
       // a step is named `<project> <kind>`: a work repo's steps and what they failed on stay out
       remote: {
