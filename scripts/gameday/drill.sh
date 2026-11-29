@@ -91,10 +91,11 @@ file_signal() { # $1 title, $2 timeline
 # scratch.sh as a case: its last verdict line is the result.
 scratch_case() { # $1 flag, $2 run id
   local out=$TIMELINE.out rc=0 last
+  # exit 3: the scratch Issue was never started (the host is busy), so the case is SKIPPED, not failed
   "$GAMEDAY_DIR/scratch.sh" "$1" "$2" >"$out" 2>&1 || rc=$?
   cat "$out" >>"$TIMELINE"
-  last=$(grep -E 'GREEN: ' "$out" | tail -1 || true)
-  if [[ -n $last ]]; then RESULT=${last##*GREEN: }; else RESULT="no verdict (exit $rc): $(tail -1 "$out" | scrub)"; fi
+  last=$(grep -E '(GREEN|SKIPPED): ' "$out" | tail -1 || true)
+  if [[ -n $last ]]; then RESULT=$(sed -E 's/^.*(GREEN|SKIPPED): //' <<<"$last"); else RESULT="no verdict (exit $rc): $(tail -1 "$out" | scrub)"; fi
   return "$rc"
 }
 

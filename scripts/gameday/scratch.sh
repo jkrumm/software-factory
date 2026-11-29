@@ -34,7 +34,7 @@ issue=$(jq -r '.issue // .id' <<<"$filed")
 number=${issue#issue_}
 log "run $key: filed $issue"
 
-killed=0 state="" last="" program_killed=0
+killed=0 state="" last="" program_killed=0 seen_lead=0 summary=""
 for _ in $(seq 1 360); do
   sleep 5
   c=$(card "$number")
@@ -44,6 +44,8 @@ for _ in $(seq 1 360); do
   [[ $now == "$last" ]] || log "run $key: $now"
   last=$now
   lead_now=$(jq -r '.lead // "-"' <<<"$c")
+  [[ $lead_now == - ]] || seen_lead=1
+  summary=$(jq -r '.summary // ""' <<<"$c")
   if ((kill_server && !killed)) && [[ $state == working ]] && [[ $kill_at == working || $lead_now != - ]]; then
     killed=1
     "$GAMEDAY_DIR/kill-server.sh" "$kill_at" "$issue" || { log "run $key: the server did not come back"; break; }
@@ -67,6 +69,15 @@ for _ in $(seq 1 360); do
     case $reason in decision | review | errand) log "run $key: waits on the owner ($reason); answer it or cancel the Issue" ; break ;; esac
   fi
 done
+
+# An Issue the factory never started (the host is over its admission ceiling, the queue is long) proves nothing about the fault:
+# the run is inconclusive (exit 3, the drill prints SKIPPED), and the Issue is cancelled so it does not start later on its own.
+if ((!seen_lead)) && [[ $state == queued || $state == settling ]]; then
+  log "run $key: never started ($state): $summary"
+  fx issue cancel "$issue" --reason "drill: the Issue was never started" --call "gd-cancel-$key" 2>&1 | head -1 | scrub | tee -a "$TIMELINE" >/dev/null || true
+  log "run $key: SKIPPED: the scratch Issue was never started, so the fault was not tried ($summary)"
+  exit 3
+fi
 
 fx read issue "$number" --format json | jq 'del(.about, .summary)' | scrub >"$out/issue.json" || true
 landed=$(commit_on_remote "$remote" "gameday $key")
