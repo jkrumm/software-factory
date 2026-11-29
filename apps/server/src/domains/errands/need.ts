@@ -33,7 +33,7 @@ export interface NeedInput {
 const OP_CALL =
   '\\bop\\s+(?:--?[\\w-]+(?:=\\S+)?\\s+(?:(?!--?\\w)\\S+\\s+)?)*(?:read|signin|signout|run|item|document|inject|whoami|account|vault|user|group|connect|events-api|plugin|service-account)\\b'
 
-/** A secret only he has: 1Password, a biometric, the sudo password, the secrets reseal. */
+/** A secret only he has: the work account's 1Password, a biometric, the sudo password, the secrets reseal (a personal ref the mini serves is not his: `VAULT_SECRET` in `errand.ts`). */
 const SECRET = new RegExp(
   `\\bsudo(?:ers)?\\b|\\b1password\\b|\\bbiometric\\b|\\btouch id\\b|\\bface id\\b|\\bsecrets-(?:seed|reseal)\\b|\\bop:\\/\\/|${OP_CALL}|\\bkeychain password\\b|\\bpassphrase\\b|\\bpassword\\b`,
   'i',

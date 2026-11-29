@@ -107,8 +107,20 @@ const SECRETS_RUN_REFUSED =
 
 const VAULT_SECRET: HostClass = {
   name: 'a secret in a vault the mini serves',
-  names:
-    /\b(?:re-?seal|secrets-(?:re)?seal|secrets-seed)\b|\b(?:ref|refs|reference|op:\/\/\S*)\b[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b|\bcache\b[^\n]{0,40}\b(?:lacks?|missing)\b[^\n]{0,60}\b(?:ref|refs|op:\/\/)|\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,80}\b(?:field|item)\b[^\n]{0,80}\b(?:item|field|vault|1password|op:\/\/)|\b(?:1password|vault|op:\/\/)[^\n]{0,80}\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,60}\b(?:field|item)\b/,
+  names: new RegExp(
+    [
+      // a reseal of the cache
+      String.raw`\b(?:re-?seal|secrets-(?:re)?seal|secrets-seed)\b`,
+      // the secrets cache of the mini lacks something, or an op:// ref is missing from it
+      String.raw`\b(?:secrets|mini'?s?)[ -]cache\b[^\n]{0,80}\b(?:lacks?|missing|absent|not in)\b`,
+      String.raw`\b(?:lacks?|missing|absent|not in)\b[^\n]{0,60}\b(?:secrets|mini'?s?)[ -]cache\b`,
+      String.raw`op:\/\/\S*[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b`,
+      // a new field on an item, or an item or field made in 1Password or a vault
+      String.raw`\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,80}\bfield\b[^\n]{0,40}\b(?:on|in|to)\b[^\n]{0,20}\bitem\b`,
+      String.raw`\b(?:1password|vault|op:\/\/)[^\n]{0,80}\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,60}\b(?:field|item)\b`,
+      String.raw`\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,60}\b(?:field|item)\b[^\n]{0,40}\b(?:in|to|of)\b[^\n]{0,30}(?:\b1password\b|\bvault\b|op:\/\/)`,
+    ].join('|'),
+  ),
   settledBy: SECRETS_RUN_REFUSED,
   // a command that runs the full seal on his MacBook is his biometric pass whatever its words say
   settled: (input) =>

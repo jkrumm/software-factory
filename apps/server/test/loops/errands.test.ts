@@ -88,6 +88,22 @@ const errandRow = async (id: string) => (await db.sql`SELECT * FROM factory.erra
 const since = async (at: Date) => (await readSince(db.sql, { now: clock.now(), since: at })).categories.errands
 
 describe('a request', () => {
+  test('for a secret the mini creates itself is refused with the secrets-run command, and stores nothing', async () => {
+    const refused = await requestErrand(deps, {
+      raw: { source: 'test-agent', need: 'secret', text: 'Create the field X on item Y' },
+    })
+    expect(refused.ok).toBe(false)
+    expect(JSON.stringify(!refused.ok && refused.error)).toContain('secrets-run put')
+    const settled = await requestErrand(deps, {
+      raw: {
+        source: 'test-agent',
+        need: 'secret',
+        text: 'Create the field X on item Y\nsecrets-run put: vault not served',
+      },
+    })
+    expect(settled.ok).toBe(true)
+  })
+
   test('is an Errand with no Issue that reaches the owner at once, with its command and where the hands must be', async () => {
     const made = await request({ text: 'Renew the cache on the MacBook', command: 'make secrets-seed', key: 'reseal' })
     expect(made).toMatchObject({ result: 'applied', superseded: [] })

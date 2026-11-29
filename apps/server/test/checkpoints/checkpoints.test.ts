@@ -2263,6 +2263,7 @@ describe('errands', () => {
     for (const [summary, route] of [
       ['Mint a door token and set the door route for kuma', 'factory door token new'],
       ['Install exiftool and magick on the mini', 'Makefile target'],
+      ['Create the field X on item Y', 'secrets-run put'],
       ['Point the owner at the verdict: the Report does not show in Needs you', '--repo software-factory'],
     ] as const) {
       const refused = errorOf(

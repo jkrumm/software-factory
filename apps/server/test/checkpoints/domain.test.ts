@@ -865,6 +865,9 @@ describe('a secret in a vault the mini serves', () => {
     expect(request('Create the field X on item Y', 'secrets-run put: vault not served')).toBeNull()
     expect(request('Secrets cache: 1 new ref missing from the mini cache', 'one biometric pass')).toBeNull()
     expect(request('Plug the cable into the device')).toBeNull()
+    // a web form or a build cache is not a vault
+    expect(request('Create a new item in the Shopify admin and add the field SKU')).toBeNull()
+    expect(request('The build cache lacks refs for the next run')).toBeNull()
   })
 })
 
