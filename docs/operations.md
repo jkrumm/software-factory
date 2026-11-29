@@ -232,8 +232,7 @@ there with the script; its failure message says what to do.
   `projectOf`); only a second directory of a taken name (`<name>~<hash>`) is stored as its path.
 - **Every effect has a deterministic key** (`kernel/keys.ts`: terminal labels, prompt ids, comment markers, signal
   fingerprints). The Runner looks before it acts. Admission is decided again at every claim.
-- **Deploy locks.** `factory deploy-lock --project <name> -- <cmd>` and the factory's own deploy hold a host-local symlink
-  to the holder's pid and start time (a pid alive under another start time is a dead holder; a bare pid written before start times is still read, by the pid alone); an unreadable or uncreatable lock refuses the deploy (exit 75 / 1); only a dead holder is reclaimed. The deploy lock has no queue. A CLI from before the start time reads the new target as unreadable and exits 75 (its lead lands again), and the lock files it leaves behind stay readable by this one.
+- **Deploy locks.** `factory deploy-lock --project <name> -- <cmd>` holds a host-local symlink to the holder's pid and start time (a pid alive under another start time is a dead holder; a bare pid written before start times is still read, by the pid alone), and has no queue. The factory's own deploy (`scripts/deploy.sh`, `$DATA_DIR/deploy.lock`) still holds a bare pid and is judged by the pid alone. For both, an unreadable or uncreatable lock refuses the deploy (exit 75 / 1) and only a dead holder is reclaimed. A CLI from before the start time reads the new target as unreadable and exits 75 (its lead lands again), and the lock files it leaves behind stay readable by this one.
 - **CLI contract.** Commands are generated from the OpenAPI document (`apps/cli/src/generated/operations.ts`); `make check`
   fails when it is stale. The hand-written verbs and the credential rules: "The CLI" above.
 - **Tooling.** `bunfig.toml` sets `exact` and a 3-day release-age cooldown; never exclude a package from it.
