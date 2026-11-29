@@ -6,7 +6,7 @@ import { normalizeCommand } from './match.ts'
  * What an Errand needs from the owner, said once and stored (`factory.errands.need`), because the answer decides where it
  * shows and whether it may page him at all:
  *
- * - `secret`: 1Password, a biometric, the mini's sudo password. Only he has it, only on his MacBook: a MacBook dialog.
+ * - `secret`: the work account's 1Password, a biometric, the mini's sudo password. Only he has it, only on his MacBook: a MacBook dialog.
  * - `hands`: a device, hardware, a portal, a visual check. A MacBook dialog when it carries a command, else Needs you.
  * - `approval`: only his yes, and the command runs on the mini. Needs you shows the command and an Approve button; the
  *   server runs it (`runApproved`). Never a MacBook dialog.

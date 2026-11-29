@@ -835,6 +835,8 @@ describe('a secret in a vault the mini serves', () => {
     expect(refusal).toContain('secrets-run read')
     expect(refusal).toContain('secrets-run put')
     expect(raised('Create the field X on item Y', 'checked the vault')).toContain('secrets-run put')
+    // a rate limit of another tool is no refusal of secrets-run
+    expect(raised('Create the field X on item Y', 'gh api hit a rate limit')).toContain('secrets-run put')
     expect(raised('Reseal the secrets cache', 'looked around')).toContain('secrets-run read')
     expect(raised('The ref op://dev/app/token is missing from the mini cache', 'looked around')).toContain(
       'secrets-run read',
@@ -868,7 +870,10 @@ describe('a secret in a vault the mini serves', () => {
     // a web form or a build cache is not a vault
     expect(request('Create a new item in the Shopify admin and add the field SKU')).toBeNull()
     expect(request('The build cache lacks refs for the next run')).toBeNull()
-    expect(request('Ref dev/app/token missing from the cache; needs fetching')).toContain('secrets-run read')
+    expect(request('Ref dev/app/token missing from the mini cache; needs fetching')).toContain('secrets-run read')
+    expect(request('Ref v2.3.0 missing from the build cache; the release needs a rerun')).toBeNull()
+    expect(request('Add the SKU field to the item in the Shopify admin')).toBeNull()
+    expect(request('Add the item to the HashiCorp Vault config')).toBeNull()
     expect(request('Refresh the token; it is missing from the cache')).toBeNull()
   })
 })

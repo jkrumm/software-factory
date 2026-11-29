@@ -62,7 +62,7 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
   const need = (STATED_NEEDS as readonly string[]).includes(stated) ? (stated as StatedNeed) : null
   if (need === null)
     problems.push(
-      'need (what it needs from the owner, one of secret, hands or place: --need secret|hands|place; secret is 1Password, a biometric or a password, hands a device, a portal or a physical step, place a command that must run on his MacBook)',
+      'need (what it needs from the owner, one of secret, hands or place: --need secret|hands|place; secret is what only he has (the work-account 1Password, a biometric or a password; a personal 1Password ref the mini serves is not: secrets-run read and put), hands a device, a portal or a physical step, place a command that must run on his MacBook)',
     )
   if (problems.length > 0 || need === null) {
     return err({ kind: 'missing_field', fields: problems, detail: `an Errand needs: ${problems.join(', ')}` })
@@ -103,7 +103,11 @@ const HIS_SECRET =
 
 /** What `secrets-run` itself answers when it cannot serve a ref: quoted under `tried`, the Errand is a real one. */
 const SECRETS_RUN_REFUSED =
-  /\bnot served\b|\bwork account\b|\bcareerpartner\b|\brate[- ]?limit|\bfails? closed\b|\bnot in (?:the )?(?:cache|service account)|\bneither the cache nor\b/
+  /\bnot served\b|\bwork account\b|\bcareerpartner\b|\bfails? closed\b|\bnot in (?:the )?(?:cache|service account)|\bneither the cache nor\b|\bsecrets-run\b[^\n]{0,60}\brate[- ]?limit|\brate[- ]?limit[^\n]{0,60}\bsecrets-run\b/
+
+/** A web form or another vault product: a field or item there is a person's step, not 1Password's. */
+const NOT_ONEPASSWORD =
+  /\b(?:admin|dashboard|portal|web ?(?:site|form|page)|console|hashicorp|shopify|jira|notion|airtable)\b/
 
 const VAULT_SECRET: HostClass = {
   name: 'a secret in a vault the mini serves',
@@ -114,7 +118,8 @@ const VAULT_SECRET: HostClass = {
       // the secrets cache of the mini lacks something, or an op:// ref is missing from it
       String.raw`\b(?:secrets|mini'?s?)[ -]cache\b[^\n]{0,80}\b(?:lacks?|missing|absent|not in)\b`,
       String.raw`\b(?:lacks?|missing|absent|not in)\b[^\n]{0,60}\b(?:secrets|mini'?s?)[ -]cache\b`,
-      String.raw`(?:\b(?:refs?|references?)\b|\bop:\/\/\S*)[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b`,
+      String.raw`(?:\b(?:refs?|references?)\b|\bop:\/\/\S*)[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\b(?:secrets|mini'?s?)[ -]cache\b`,
+      String.raw`\bop:\/\/\S*[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b`,
       // a new field on an item, or an item or field made in 1Password or a vault
       String.raw`\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,80}\bfield\b[^\n]{0,40}\b(?:on|in|to)\b[^\n]{0,20}\bitem\b`,
       String.raw`\b(?:1password|vault|op:\/\/)[^\n]{0,80}\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,60}\b(?:field|item)\b`,
@@ -125,6 +130,7 @@ const VAULT_SECRET: HostClass = {
   // a command that runs the full seal on his MacBook is his biometric pass whatever its words say
   settled: (input) =>
     HIS_SECRET.test(`${input.summary}\n${input.detail ?? ''}\n${input.tried}`.toLowerCase()) ||
+    NOT_ONEPASSWORD.test(`${input.summary}\n${input.detail ?? ''}`.toLowerCase()) ||
     /\bsecrets-(?:seed|reseal)/.test(input.command ?? ''),
   route:
     'the mini reads and creates a personal 1Password secret itself, through its service account: `secrets-run read op://<vault>/<item>/<field>` fetches a ref its cache lacks and keeps it, `secrets-run put op://<vault>/<item>/<field>` creates the item or field (`--generate` for a random value, a value on stdin otherwise). Run them; raise the Errand only if secrets-run refuses (the work account, a vault not served, the rate limit) and quote that refusal under `--tried`',
