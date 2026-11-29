@@ -28,11 +28,12 @@ import {
   copyDirOf,
   decideRemote,
   expectedMiniWaitMs,
-  finishesSooner,
   freeRemoteSlot,
   grantedCores,
   memoryCeilingMib,
+  MINI_SHORT_WAITS,
   REMOTE_REFUSAL_WORDS,
+  worthTheVps,
 } from '../domains/capacity/remote.ts'
 import { type PressureBaseline, pressureThreshold } from '../kernel/remote-pressure.ts'
 import { activeBench, BENCH_LOOKBACK_MS, benchOf, benchWords } from '../kernel/remote-bench.ts'
@@ -152,8 +153,9 @@ const onVps = (row: SlotRow): boolean => row.host === 'vps'
  *
  * Two hosts (issue 1793): the mini's line is as it was, over the rows that are not the VPS's. A caller that can run off
  * the mini (`remote`), whose project the owner admitted and whose step the project declares for the VPS, is granted a VPS
- * slot when the VPS has room now (`decideRemote`) and finishes it sooner (`finishesSooner`): the mini would make it wait, or
- * its learned run on the VPS is shorter than on the mini even with a mini slot free (issue 2668).
+ * slot when the VPS has room now (`decideRemote`) and the move is worth it (`worthTheVps`): the mini would make it wait,
+ * its learned run on the VPS is shorter than on the mini even with a mini slot free (issue 2668), or queued Issues wait
+ * for the mini's load or memory and the VPS is not much slower (issue 3608).
  * A caller the VPS failed (`notOn`) goes back to the mini's line at its old place.
  */
 export async function touchSlot(
@@ -419,11 +421,12 @@ export async function touchSlot(
           host,
         })
     }
-    // The VPS's side of the placement, read once and only when a branch needs it: room now (`decideRemote`) and whether it
-    // ends the step sooner than the mini would. The mini's wait is zero when its slot is free now, so a step the VPS runs in
-    // less time than the mini does (its learned runs on each host) goes to the VPS even with a mini slot free.
+    // The VPS's side of the placement, read once and only when a branch needs it: room now (`decideRemote`) and whether the
+    // step is worth sending there (`worthTheVps`). The mini's wait is zero when its slot is free now, so a step the VPS runs
+    // in less time than the mini does (its learned runs on each host) goes to the VPS even with a mini slot free; while
+    // queued Issues wait for the mini's load or memory, one that is not much slower there goes too.
     let outlook:
-      | { room: ReturnType<typeof decideRemote>; sooner: boolean; slot: number; project: string; dir: string }
+      | { room: ReturnType<typeof decideRemote>; worth: boolean; slot: number; project: string; dir: string }
       | undefined
     const vpsOutlook = async () => {
       if (outlook) return outlook
@@ -451,24 +454,25 @@ export async function touchSlot(
           return Math.max(0, ((await sizeOf(row.name, row.cwd)).runMs ?? median) - ran)
         }),
       )
-      const sooner =
+      const worth =
         pinnedVps ||
-        finishesSooner({
+        worthTheVps({
           miniRunMs: mine.runMs,
           vpsRunMs: mine.vpsRunMs,
+          miniShort: (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind)),
           expectedWaitMs: touched?.view.granted
             ? 0
             : expectedMiniWaitMs({ remainingMs: remaining, ahead: touched?.view.ahead ?? 0, medianRunMs: median }),
         })
-      outlook = { room, sooner, slot, project, dir }
+      outlook = { room, worth, slot, project, dir }
       return outlook
     }
     const remoteAllowed = declared !== null && typeof declared !== 'string'
-    // the mini has a slot free now: a step the VPS would end sooner still goes there when it has room (an unlearned VPS run
-    // is the mini's times `VPS_SLOWDOWN`, so a step never run on the VPS goes only when the mini makes it wait)
+    // the mini has a slot free now: a step worth sending still goes to the VPS when it has room (an unlearned VPS run is the
+    // mini's times `VPS_SLOWDOWN`, so with the mini to spare a step never run on the VPS goes only when the mini makes it wait)
     const freeOnMini = touched?.view.granted === true && input.holding !== true && remoteAllowed
     const beatsFreeSlot = freeOnMini ? await vpsOutlook() : null
-    const takeVps = beatsFreeSlot !== null && beatsFreeSlot.sooner && beatsFreeSlot.room.grant
+    const takeVps = beatsFreeSlot !== null && beatsFreeSlot.worth && beatsFreeSlot.room.grant
     if (touched && ((touched.view.granted && !takeVps) || !remoteAllowed)) {
       await capacity.saveSlots([...touched.rows, ...keep])
       await record(touched.waited, 'mini')
@@ -482,7 +486,7 @@ export async function touchSlot(
             benched !== null
               ? 'held'
               : (refusedOnVps.get(input.id)?.reason ??
-                (beatsFreeSlot?.sooner && !beatsFreeSlot.room.grant ? 'no_room' : 'free')),
+                (beatsFreeSlot?.worth && !beatsFreeSlot.room.grant ? 'no_room' : 'free')),
         })
         refusedOnVps.delete(input.id)
       }
@@ -492,10 +496,11 @@ export async function touchSlot(
           : touched.view.why
       return ok({ ...touched.view, why, remote: null })
     }
-    // The mini makes it wait (or it is pinned to the VPS): the VPS takes it if it has room and finishes it sooner.
-    const { room, sooner, slot, project, dir } = await vpsOutlook()
+    // The mini makes it wait (or it is pinned to the VPS, or the free slot loses to it): the VPS takes it if it has room
+    // and it is worth sending.
+    const { room, worth, slot, project, dir } = await vpsOutlook()
     const miniRows = touched?.rows ?? rows.filter((row) => row.id !== input.id && alive(row))
-    if (!room.grant || !sooner || declared === null || typeof declared === 'string') {
+    if (!room.grant || !worth || declared === null || typeof declared === 'string') {
       // the stable words, not the figures (`REMOTE_REFUSAL_WORDS`): the CLI prints a line whenever the reason changes
       const why = !room.grant
         ? `not on the VPS: ${REMOTE_REFUSAL_WORDS[room.kind]}`

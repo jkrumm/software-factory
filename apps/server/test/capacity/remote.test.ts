@@ -6,10 +6,10 @@ import {
   TRIM_EVERY_MS,
   decideRemote,
   expectedMiniWaitMs,
-  finishesSooner,
   grantedCores,
   memoryCeilingMib,
   type RemoteReading,
+  worthTheVps,
 } from '../../src/domains/capacity/remote.ts'
 import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
 
@@ -129,20 +129,33 @@ describe('the VPS has room for a step', () => {
   })
 })
 
-describe('the VPS finishes it sooner', () => {
+describe('whether a step is worth the VPS', () => {
   test('a learned VPS run against the wait plus the mini run', () => {
-    expect(finishesSooner({ miniRunMs: 412_000, vpsRunMs: 701_000, expectedWaitMs: 200_000 })).toBe(false)
-    expect(finishesSooner({ miniRunMs: 412_000, vpsRunMs: 701_000, expectedWaitMs: 400_000 })).toBe(true)
+    expect(worthTheVps({ miniRunMs: 412_000, vpsRunMs: 701_000, expectedWaitMs: 200_000, miniShort: false })).toBe(
+      false,
+    )
+    expect(worthTheVps({ miniRunMs: 412_000, vpsRunMs: 701_000, expectedWaitMs: 400_000, miniShort: false })).toBe(true)
   })
 
   test('an unknown VPS run is taken as 1.7 times the mini run', () => {
-    expect(finishesSooner({ miniRunMs: 100_000, vpsRunMs: null, expectedWaitMs: 69_000 })).toBe(false)
-    expect(finishesSooner({ miniRunMs: 100_000, vpsRunMs: null, expectedWaitMs: 71_000 })).toBe(true)
+    expect(worthTheVps({ miniRunMs: 100_000, vpsRunMs: null, expectedWaitMs: 69_000, miniShort: false })).toBe(false)
+    expect(worthTheVps({ miniRunMs: 100_000, vpsRunMs: null, expectedWaitMs: 71_000, miniShort: false })).toBe(true)
   })
 
   test('with nothing learned anywhere, any wait is reason to go', () => {
-    expect(finishesSooner({ miniRunMs: null, vpsRunMs: null, expectedWaitMs: 0 })).toBe(false)
-    expect(finishesSooner({ miniRunMs: null, vpsRunMs: null, expectedWaitMs: 1 })).toBe(true)
+    expect(worthTheVps({ miniRunMs: null, vpsRunMs: null, expectedWaitMs: 0, miniShort: false })).toBe(false)
+    expect(worthTheVps({ miniRunMs: null, vpsRunMs: null, expectedWaitMs: 1, miniShort: false })).toBe(true)
+  })
+
+  test('while queued Issues wait for the mini, the VPS may be up to 1.7 times slower than the free mini slot', () => {
+    const free = { miniRunMs: 100_000, expectedWaitMs: 0, miniShort: true }
+    expect(worthTheVps({ ...free, vpsRunMs: 160_000 })).toBe(true)
+    expect(worthTheVps({ ...free, vpsRunMs: 180_000 })).toBe(false)
+    // never run there: exactly the 1.7 times taken for it, so it goes and is learned
+    expect(worthTheVps({ ...free, vpsRunMs: null })).toBe(true)
+    expect(worthTheVps({ ...free, miniRunMs: null, vpsRunMs: null })).toBe(true)
+    // a wait on the mini counts into what the VPS may take
+    expect(worthTheVps({ ...free, expectedWaitMs: 100_000, vpsRunMs: 330_000 })).toBe(true)
   })
 
   test('the expected wait is the end of the holder that frees the caller its slot', () => {
