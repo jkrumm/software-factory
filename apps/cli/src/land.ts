@@ -4,6 +4,8 @@ import { basename, dirname, join } from 'node:path'
 import {
   BRANCH_NAME,
   type BranchRun,
+  CI_WORKFLOW,
+  DEFAULT_CI_WORKFLOW,
   GREEN_READS,
   MERGE_METHODS,
   METHOD_FIELDS,
@@ -220,6 +222,17 @@ function hostLocalPath(repo: string): string | null {
   return dir ? join(dir, `${repo}.yaml`) : null
 }
 
+/** The `ciWorkflow` a project file names (default `ci.yml`); a value the schema refuses is refused here too, so land and the guard never judge different runs. */
+function ciWorkflowOf(value: unknown, path: string): string {
+  if (value === undefined || value === null) return DEFAULT_CI_WORKFLOW
+  if (typeof value === 'string' && CI_WORKFLOW.test(value)) return value
+  throw new Refused(
+    'setup',
+    `ciWorkflow in ${path} is not a workflow file name (${String(value)})`,
+    'name the file in .github/workflows (ci.yml), then factory land again',
+  )
+}
+
 /** `ship:` with any `via: pr` lands through a pull request; no project file or only `via: push` pushes. A committed project.yaml wins, else the host-local one. */
 function readProject(root: string, repo: string): { name?: string; mode: 'pr' | 'push'; ciWorkflow: string } {
   const committed = join(root, 'project.yaml')
@@ -230,7 +243,7 @@ function readProject(root: string, repo: string): { name?: string; mode: 'pr' | 
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
     mode: ship.some((rule) => rule?.via === 'pr') ? 'pr' : 'push',
-    ciWorkflow: typeof doc?.ciWorkflow === 'string' && doc.ciWorkflow ? doc.ciWorkflow : DEFAULT_CI_WORKFLOW,
+    ciWorkflow: ciWorkflowOf(doc?.ciWorkflow, path),
   }
 }
 
@@ -337,9 +350,6 @@ async function checksOf(sh: Shell, ref: string, head: string): Promise<{ checks:
     blip: `gh could not read the checks on ${short(head)}: ${lastLines(said) || `gh exited ${ran.code} with no output`}`,
   }
 }
-
-/** The CI workflow file of a repo that names none in `project.yaml`. */
-const DEFAULT_CI_WORKFLOW = 'ci.yml'
 
 /** The newest CI run (the repo's `ciWorkflow`) of the head, as `make merge-guard` reads it: a cancelled one was superseded. `run` is undefined while none is registered. */
 async function headCiRun(sh: Shell, workflow: string, head: string): Promise<{ run?: BranchRun } | { blip: string }> {

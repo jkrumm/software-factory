@@ -16,7 +16,7 @@
  * Exit 0 when clear, 1 on a refusal (the reasons on stderr), 2 on a usage error.
  */
 import { spawnSync } from 'node:child_process'
-import { redRun } from '../packages/contract/src/landing.ts'
+import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW, redRun } from '../packages/contract/src/landing.ts'
 
 const MIGRATIONS_PATH = 'apps/server/migrations'
 const MIGRATION_FILE = /^(\d{4})_[a-z0-9_]+\.sql$/
@@ -58,9 +58,7 @@ const BASE = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(process.env.MERGE_GUARD_BASE 
   : 'master'
 
 /** The CI workflow file whose runs are the CI (`MERGE_GUARD_WORKFLOW`, set by `factory land` from `project.yaml` `ciWorkflow`): ci.yml unless the repo names another. */
-const WORKFLOW = /^[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$/.test(process.env.MERGE_GUARD_WORKFLOW ?? '')
-  ? (process.env.MERGE_GUARD_WORKFLOW as string)
-  : 'ci.yml'
+const WORKFLOW = process.env.MERGE_GUARD_WORKFLOW || DEFAULT_CI_WORKFLOW
 
 export function nextFree(ports: GuardPorts, ref = `origin/${BASE}`): string {
   const onMaster = names(ports.git(['ls-tree', '--name-only', ref, `${MIGRATIONS_PATH}/`]))
@@ -216,6 +214,10 @@ if (import.meta.main) {
   const unknown = rest.filter((a) => !flags.includes(a))
   if (unknown.length > 0) {
     console.error(`merge-guard: unknown argument ${unknown[0]}`)
+    process.exit(2)
+  }
+  if (!CI_WORKFLOW.test(WORKFLOW)) {
+    console.error(`merge-guard: MERGE_GUARD_WORKFLOW is not a workflow file name: ${WORKFLOW}`)
     process.exit(2)
   }
   const ports = realPorts()

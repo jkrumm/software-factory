@@ -559,6 +559,16 @@ describe('factory land', () => {
     expect(await calls()).not.toContain('gh pr merge')
   })
 
+  test('a ciWorkflow that is no workflow file name is refused before anything is read', async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\nciWorkflow: build\n')
+    await git(work, 'add', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: a bad CI workflow name')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('ciWorkflow in')
+    expect(await calls()).not.toContain('gh run list')
+  })
+
   test("a repo's make merge-guard is told the same CI workflow name", async () => {
     await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\nciWorkflow: build.yml\n')
     await writeFile(join(work, 'Makefile'), 'merge-guard:\n\t@echo guard-workflow=$$MERGE_GUARD_WORKFLOW\n')

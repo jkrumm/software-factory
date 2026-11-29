@@ -98,8 +98,8 @@ The reasons, as the code words them:
 **Example files:**
 
 - [`merge-guard.ts`, header](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L1-L17): what it refuses and the exit codes
-- [`merge-guard.ts`, `headRed`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L87-L99): the head's CI verdict, four cases
-- [`merge-guard.ts`, `evaluate`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L129-L172): every refusal in order
+- [`merge-guard.ts`, `headRed`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L85-L97): the head's CI verdict, four cases
+- [`merge-guard.ts`, `evaluate`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L127-L170): every refusal in order
 
 ## Ship
 
