@@ -1,6 +1,7 @@
 import { REVIEWER_CHEAP_ROLE, REVIEWER_ROLE } from '@software-factory/contract'
 import { connect } from './adapters/postgres/connection.ts'
 import { agwAmend } from './adapters/agw/amend.ts'
+import { leaveWatchdogExit, takeWatchdogExit } from './adapters/loops/watchdog-exit.ts'
 import { agwPort } from './adapters/agw/port.ts'
 import { gitAgentsHead } from './adapters/git/agents-head.ts'
 import { claudeProjectsDirs } from './adapters/hc/terminals.ts'
@@ -316,6 +317,12 @@ async function main(env: Environment): Promise<void> {
   }
 
   const dataDir = factoryDataDir(env, { home: leadSettings.home })
+  // after the lock and the migrations: a copy that does not boot leaves it for the one that does
+  const hungPass = takeWatchdogExit(dataDir)
+  if (hungPass)
+    console.log(
+      `boot: the watchdog ended the last process over a ${hungPass.loop} pass in flight since ${hungPass.since}`,
+    )
   const { runner, pushDesk, deskOnReturn, hostTop } = composeLoops({
     sql,
     uow,
@@ -342,6 +349,7 @@ async function main(env: Environment): Promise<void> {
     epoch,
     doctor,
     mainCheckoutLines,
+    hungPass,
     dataDir,
     startedAt,
     reaperProcesses: reaperProcessTable,
@@ -505,7 +513,7 @@ async function main(env: Environment): Promise<void> {
   // From here /health answers, and `/health` is quick (it waits for nothing), so a stop can arrive before the steps below
   // exist: it is kept and run as soon as they do, never left to the default signal action (exit 143, the lock and the pool unclosed).
   let stopRequested: string | null = null
-  let stopNow: ((signal: string) => Promise<void>) | null = null
+  let stopNow: ((signal: string, exitCode?: number) => Promise<void>) | null = null
   for (const signal of ['SIGTERM', 'SIGINT'] as const)
     process.on(signal, () => {
       if (stopNow) void stopNow(signal)
@@ -544,7 +552,21 @@ async function main(env: Environment): Promise<void> {
   const stopTelemetry = telemetry.enabled
     ? selfPaced('telemetry', TELEMETRY_EVERY_MS, () => telemetry.flush(), { firstMs: TELEMETRY_EVERY_MS })
     : null
-  await runner.start()
+  await runner.start({
+    hangMs: loopSettings.passHangMs,
+    deploying: () => deployingSince(dataDir) !== null,
+    // The normal stop, then exit 0: launchd's KeepAlive starts the server again, and the heartbeat excuses a marked exit 0.
+    onHang: (hung) => {
+      console.error(
+        `watchdog: a ${hung.loop} pass has been in flight since ${hung.since}: ending the process, launchd starts it again`,
+      )
+      logEvent('error', 'loop.pass_hung', { loop: hung.loop })
+      leaveWatchdogExit({ dataDir, home: leadSettings.home }, hung)
+      void stopNow?.('watchdog', 0)
+    },
+  })
+  // filed at once: a restart before self-watch's next pass would lose it
+  if (hungPass && loopSettings.intervalMs.selfwatch > 0) void runner.runNow('selfwatch')
 
   // Active connections are closed (`stop(true)`): an SSE stream never completes on its own, and without the flag Bun
   // waits for it, so the stop would never return and the process would keep the lock. The deadline ends the process

@@ -29,6 +29,8 @@ export interface LoopSpec {
   onChange: boolean
   /** passes that may run at once; 1 (single-flight) unless a pass can take minutes and must not hold the next back */
   maxPasses?: number
+  /** the watchdog's limit for one pass, agw calls not counted, where a pass runs longer than the default by design */
+  hangMs?: number
   run(): Promise<Result<string, PortError>>
 }
 ```
@@ -37,7 +39,7 @@ The rules of each loop live in the domain that owns what it decides, as pure fun
 
 **Example files:**
 
-- [`runner.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/loops/runner.ts#L5-L18): the loop contract, one `run` per pass.
+- [`runner.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/loops/runner.ts#L12-L23): the loop contract, one `run` per pass.
 - [`signal-budget.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/signal-budget.ts#L1-L5): the 5-signal budget every filing loop shares; what is left out is named in the pass record.
 - [`hygiene/`](https://github.com/jkrumm/software-factory/tree/master/apps/server/src/domains/hygiene) and [`improve/`](https://github.com/jkrumm/software-factory/tree/master/apps/server/src/domains/improve): the rules of the filing loops, one file per loop.
 
@@ -101,13 +103,14 @@ The lead traced the 77. 47 were one Issue looping: it asked, the Judge answered,
 
 ## Selfwatch
 
-Selfwatch looks at the factory itself every 5 minutes and files a signal for a condition that stays true. It watches 12 kinds of condition, all deterministic. The table gives each in short form; the thresholds are in the code (`selfwatch-model.ts`, `overload.ts`).
+Selfwatch looks at the factory itself every 5 minutes and files a signal for a condition that stays true. It watches 13 kinds of condition, all deterministic. The table gives each in short form; the thresholds are in the code (`selfwatch-model.ts`, `overload.ts`).
 
 | Kind | Condition |
 |-|-|
 | `migration_clash` | one migration number on two file names, one of them on the default branch |
 | `wait_overdue`, `lead_idle` | a wait past its exit; a lead with no report for too long |
 | `heartbeat_stale` | the leads tick or the database stopped |
+| `pass_hung` | a pass that did not end: the watchdog restarted the server over it |
 | `process_growth`, `swap_growth`, `process_storm`, `load_over_ceiling` | a runaway process, rising swap, too many processes, load over its ceiling (`load_over_ceiling`) |
 | `slot_line`, `gates_passed` | a test-slot line that does not move; a lead admitted past a load or memory gate |
 | `inert_regression`, `budget_breach` | a regression after a ship of documents or tests only; a project over its budget |
@@ -136,7 +139,7 @@ A lead on sonnet at high effort shipped three commits at 03:04. Of three accepta
 
 **Example files:**
 
-- [`selfwatch-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/selfwatch-model.ts#L1-L16): the 12 kinds.
+- [`selfwatch-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/selfwatch-model.ts#L10-L26): the 13 kinds.
 - [`overload.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/overload.ts#L69-L118): `slot_line`, with its two thresholds and its title.
 
 ## Hygiene

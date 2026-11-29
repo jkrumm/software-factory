@@ -648,10 +648,17 @@ export const hygieneSummary = (pass: HygienePass): string => {
   ].join('; ')
 }
 
+/**
+ * The watchdog's limit for a hygiene pass, above the sum of its own steps' limits: the sweep's probes (a `make check` of
+ * 45 minutes among them), a scripted fix's check (100) and its landing (up to 75 waiting for the window and for CI).
+ */
+const HYGIENE_HANG_MS = 5 * 3_600_000
+
 /** Deterministic sweep of one project a tick (probes in a throwaway checkout), `factory-hygiene` over the documents it picks. */
 export const hygieneLoop = (wiring: LoopWiring, deps: HygieneDeps): LoopSpec =>
   passLoop(wiring, {
     name: 'hygiene',
+    hangMs: HYGIENE_HANG_MS,
     pass: () => hygienePass(deps),
     problems: (pass) => (pass.due ? pass.record.failed.map((f) => `${f.key}: ${f.reason}`) : null),
     summary: hygieneSummary,

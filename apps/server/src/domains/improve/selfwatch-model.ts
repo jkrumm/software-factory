@@ -1,4 +1,13 @@
-/** The twelve conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
+/** The pass the watchdog ended the process over: what `data/watchdog-exit.json` holds and the next boot hands self-watch. */
+export interface HungPass {
+  loop: string
+  /** when the pass began */
+  since: string
+  /** when the watchdog ended the process */
+  at: string
+}
+
+/** The thirteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
 export const FINDING_KINDS = [
   'migration_clash',
   'wait_overdue',
@@ -12,6 +21,7 @@ export const FINDING_KINDS = [
   'load_over_ceiling',
   'slot_line',
   'gates_passed',
+  'pass_hung',
 ] as const
 export type FindingKind = (typeof FINDING_KINDS)[number]
 

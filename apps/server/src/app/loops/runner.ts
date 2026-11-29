@@ -1,5 +1,7 @@
 import type { LoopName, LoopView } from '@software-factory/contract'
+import type { HungPass } from '../../domains/improve/selfwatch-model.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import { agwMs, passTime, type PassTime, withPassTime } from '../../kernel/pass-time.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { errorAttrs, logEvent, markActive, quietly, tracePass } from '../../kernel/telemetry.ts'
 
@@ -15,8 +17,23 @@ export interface LoopSpec {
   onChange: boolean
   /** passes that may run at once; 1 (single-flight) unless a pass can take minutes and must not hold the next back */
   maxPasses?: number
+  /** the watchdog's limit for one pass, agw calls not counted, where a pass runs longer than the default by design */
+  hangMs?: number
   run(): Promise<Result<string, PortError>>
 }
+
+/** Ends a hung server (`LoopRunner.start`): a pass has no time limit of its own, and launchd restarts only a process that exits. */
+export interface Watchdog {
+  /** the limit of a loop whose spec states none */
+  hangMs: number
+  /** true while a deploy holds its lock: nothing is ended then, the deploy restarts the server itself */
+  deploying(): boolean
+  /** a pass is past its limit: called once, the watchdog is done after it */
+  onHang(hung: HungPass): void
+}
+
+/** How often the watchdog looks; sooner where a limit is shorter than four of these. */
+const WATCHDOG_EVERY_MS = 30_000
 
 /** Says a problem that stands once, not on every pass: `said(loop, problems)` logs the lines when they differ from the last time. */
 export type Said = (loop: string, problems: readonly string[]) => void
@@ -47,6 +64,7 @@ export function passLoop<P>(
     /** an event (`changed`) kicks it besides the clock */
     onChange?: boolean
     maxPasses?: number
+    hangMs?: number
     pass(): Promise<Result<P, PortError>>
     /** whether the pass did something worth a span (its counts above zero); a pass that only looked records nothing */
     active?(pass: P): boolean
@@ -59,6 +77,7 @@ export function passLoop<P>(
     intervalMs: wiring.intervalMs,
     onChange: spec.onChange ?? false,
     ...(spec.maxPasses === undefined ? {} : { maxPasses: spec.maxPasses }),
+    ...(spec.hangMs === undefined ? {} : { hangMs: spec.hangMs }),
     run: async () => {
       const pass = await spec.pass()
       if (!pass.ok) return pass
@@ -73,9 +92,10 @@ export function passLoop<P>(
 export interface LoopRunner {
   /**
    * Starts the clocks; a loop with no interval has none. With `passes` each loop is scheduled from its last recorded pass
-   * (the first one after the time left of its interval, at once when it never ran); without, from now.
+   * (the first one after the time left of its interval, at once when it never ran); without, from now. With a watchdog,
+   * a pass in flight past its loop's limit (the time inside agw calls not counted) is reported to it.
    */
-  start(): Promise<void>
+  start(watchdog?: Watchdog): Promise<void>
   /**
    * Stops the clocks and waits for the passes in flight, at most `graceMs`. A pass inside an agw call is not killed and not
    * waited out: its call is recorded in `loop_calls` and the next boot takes it up again under the same key.
@@ -100,8 +120,8 @@ interface State {
   spec: LoopSpec
   timer: ReturnType<typeof setInterval> | ReturnType<typeof setTimeout> | null
   inFlight: Set<Promise<void>>
-  /** when each pass in flight began: one entry per pass, removed when it ends */
-  begun: Set<{ at: Date }>
+  /** when each pass in flight began and what it spent in agw calls: one entry per pass, removed when it ends */
+  begun: Set<{ at: Date; time: PassTime }>
   again: boolean
   runs: number
   kicks: number
@@ -133,7 +153,7 @@ export function createLoopRunner(input: {
         spec,
         timer: null,
         inFlight: new Set<Promise<void>>(),
-        begun: new Set<{ at: Date }>(),
+        begun: new Set<{ at: Date; time: PassTime }>(),
         again: false,
         runs: 0,
         kicks: 0,
@@ -150,12 +170,14 @@ export function createLoopRunner(input: {
   /** One pass; never throws. A problem that stands is logged once, not on every pass. */
   async function pass(state: State): Promise<void> {
     state.runs++
-    const begun = { at: input.clock.now() }
+    const begun = { at: input.clock.now(), time: passTime(() => input.clock.now().getTime()) }
     state.lastStartedAt = begun.at
     state.begun.add(begun)
     const before = state.lastError
     try {
-      const result = (await tracePass(state.spec.name, () => state.spec.run())) as Result<string, PortError>
+      const result = (await withPassTime(begun.time, () =>
+        tracePass(state.spec.name, () => state.spec.run()),
+      )) as Result<string, PortError>
       if (result.ok) {
         state.lastOkAt = input.clock.now()
         state.lastError = null
@@ -202,6 +224,39 @@ export function createLoopRunner(input: {
   }
 
   let stopped = false
+  let watching: ReturnType<typeof setInterval> | null = null
+
+  function unwatch(): void {
+    if (watching) clearInterval(watching)
+    watching = null
+  }
+
+  /** The first pass in flight past its loop's limit, or null. */
+  function hungPass(hangMs: number): HungPass | null {
+    const now = input.clock.now()
+    for (const state of states.values()) {
+      const limit = state.spec.hangMs ?? hangMs
+      for (const pass of state.begun) {
+        if (now.getTime() - pass.at.getTime() - agwMs(pass.time) < limit) continue
+        return { loop: state.spec.name, since: pass.at.toISOString(), at: now.toISOString() }
+      }
+    }
+    return null
+  }
+
+  function watch(watchdog: Watchdog): void {
+    const shortest = Math.min(...[...states.values()].map((state) => state.spec.hangMs ?? watchdog.hangMs))
+    watching = setInterval(
+      () => {
+        if (watchdog.deploying()) return
+        const hung = hungPass(watchdog.hangMs)
+        if (!hung) return
+        unwatch()
+        watchdog.onHang(hung)
+      },
+      Math.max(10, Math.min(WATCHDOG_EVERY_MS, shortest / 4)),
+    )
+  }
   /** false when the record could not be read: no loop is then known to be due, so each waits one interval from now */
   let recordRead = true
 
@@ -246,14 +301,16 @@ export function createLoopRunner(input: {
   }
 
   return {
-    async start() {
+    async start(watchdog) {
       if (input.passes) await loadPasses(input.passes)
       if (stopped) return
+      if (watchdog && !watching) watch(watchdog)
       for (const state of states.values()) if (state.spec.intervalMs > 0 && !state.timer) arm(state)
     },
 
     async stop(graceMs = Number.POSITIVE_INFINITY) {
       stopped = true
+      unwatch()
       for (const state of states.values()) {
         if (state.timer) clearTimeout(state.timer)
         state.timer = null

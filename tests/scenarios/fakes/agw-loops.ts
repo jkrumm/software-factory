@@ -25,6 +25,9 @@ export async function loopsFake(args: string[]): Promise<number> {
   const log = process.env.FACTORY_FAKE_LOG
   if (log) appendFileSync(log, `${JSON.stringify({ tool: 'agw', args, stdin })}\n`)
   const input = JSON.parse(stdin) as Record<string, unknown>
+  // a slow model: every one of these calls answers this much later
+  const delayMs = Number(process.env.FACTORY_FAKE_AGW_DELAY_MS ?? 0)
+  if (delayMs > 0) await Bun.sleep(delayMs)
   // The phrase is read from the request's own words, never from its case file: the case carries the other open Issues of
   // the repo, and a phrase of one of them would answer for the wrong Issue.
   const { case: _case, ...own } = input

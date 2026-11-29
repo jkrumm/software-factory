@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import type { LoopName } from '@software-factory/contract'
 import { createLoopRunner, createSaid, type LoopSpec, passLoop } from '../../src/app/loops/runner.ts'
-import { fixedClock } from '../../src/kernel/clock.ts'
+import { fixedClock, systemClock } from '../../src/kernel/clock.ts'
+import { duringAgwCall } from '../../src/kernel/pass-time.ts'
 import { err, ok, type PortError, portError, type Result } from '../../src/kernel/result.ts'
 
 const clock = fixedClock('2026-11-07T10:00:00Z')
@@ -393,4 +394,35 @@ test('passLoop: a failed pass is the loop failure, problems are said, null leave
   next = ok({ due: true })
   await looped.run()
   expect(lines).toEqual(['friction loop: bad'])
+})
+
+const never = () => new Promise<never>(() => {})
+
+test('the watchdog reports a pass past its limit once, and nothing while a deploy holds its lock', async () => {
+  let deploying = true
+  const hung: string[] = []
+  const runner = createLoopRunner({ loops: [spec('reaper', { run: never })], clock: systemClock, ...quiet })
+  await runner.start({ hangMs: 20, deploying: () => deploying, onHang: (pass) => hung.push(pass.loop) })
+  void runner.runNow('reaper')
+  await Bun.sleep(80)
+  expect(hung).toEqual([])
+  deploying = false
+  await Bun.sleep(80)
+  expect(hung).toEqual(['reaper'])
+  await runner.stop(0)
+})
+
+test('the watchdog counts no time inside an agw call, and a loop with its own limit is held to that', async () => {
+  const hung: string[] = []
+  const runner = createLoopRunner({
+    loops: [spec('triage', { run: () => duringAgwCall(never) }), spec('hygiene', { run: never, hangMs: 60_000 })],
+    clock: systemClock,
+    ...quiet,
+  })
+  await runner.start({ hangMs: 20, deploying: () => false, onHang: (pass) => hung.push(pass.loop) })
+  void runner.runNow('triage')
+  void runner.runNow('hygiene')
+  await Bun.sleep(100)
+  expect(hung).toEqual([])
+  await runner.stop(0)
 })

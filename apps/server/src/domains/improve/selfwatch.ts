@@ -3,6 +3,7 @@ import {
   type Finding,
   type HeartbeatFact,
   type HostMinute,
+  type HungPass,
   type IdleLead,
   type MigrationSnapshot,
   type ProcessMinute,
@@ -197,6 +198,27 @@ export function inertRegressionFindings(
     })
   }
   return found
+}
+
+// ---- pass_hung ------------------------------------------------------------------------------------------------------------
+
+/**
+ * The server was ended by its watchdog over a pass that did not end (`app/loops/runner.ts`). One finding per loop: the
+ * times are context, so a second hang of the loop is the same evidence. It holds for the life of the process that boot
+ * started, so a failed filing is tried again.
+ */
+export function passHungFindings(hung: HungPass | null): Finding[] {
+  if (!hung) return []
+  return [
+    {
+      kind: 'pass_hung',
+      subject: hung.loop,
+      title: `Self-watch: a ${hung.loop} pass hung and the watchdog ended the server`,
+      facts: [`a pass of the ${hung.loop} loop did not end within its hang limit, so the watchdog ended the process`],
+      context: [`In flight since ${hung.since}`, `Ended at ${hung.at}`],
+      reproduce: 'factory read health; grep watchdog ~/Library/Logs/software-factory.err.log',
+    },
+  ]
 }
 
 // ---- 6. heartbeat_stale ---------------------------------------------------------------------------------------------------

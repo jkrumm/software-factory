@@ -178,13 +178,14 @@ The server never exited on SIGTERM, twice, in the first live window on 2026-11-0
  * The one way the server ends on a signal: the steps run in order, a step that throws is logged and the rest still run
  * (the lock must be let go even when a loop's stop failed), and the deadline ends the process with code 1 whatever
  * step it is stuck in. Exit 0 only when every step finished without error. A second signal does nothing.
+ * A caller that names the exit code gets it however the stop went (the watchdog's restart is deliberate even over a stuck step).
  */
 ```
 
 **Example files:**
 
-- [`shutdown.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/shutdown.ts#L27-L47): the steps and the deadline.
-- [`main.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/main.ts#L490-L498): the wiring, with `stop(true)` and why.
+- [`shutdown.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/shutdown.ts#L27-L69): the steps and the deadline.
+- [`main.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/main.ts#L571-L607): the wiring, with `stop(true)` and why.
 
 **Read more:**
 

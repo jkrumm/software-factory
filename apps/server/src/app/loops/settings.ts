@@ -38,6 +38,8 @@ const Env = z.object({
   FACTORY_ASK_HUMAN_BIN: z.string().trim().min(1).optional(),
   /** the ssh alias of the MacBook, for the probe and the `in-use` look whose answers count as the owner's return; unset, neither runs */
   FACTORY_ASK_HUMAN_HOST: z.string().trim().min(1).optional(),
+  /** the watchdog ends the process over a pass in flight this long, agw calls not counted, in a loop that states no limit of its own */
+  FACTORY_PASS_HANG_MS: z.coerce.number().int().positive().optional(),
   /** a timer or dependency wait is overdue this long after its exit */
   FACTORY_SELFWATCH_GRACE_MS: ms.optional(),
   /** the age that makes the leads tick stale, in place of three intervals and a minute: a scenario's way to a stale heartbeat */
@@ -82,6 +84,7 @@ export interface LoopSettings {
   hygieneDailyMs: number
   hygieneRetryMs: number
   selfwatchGraceMs: number
+  passHangMs: number
   heartbeatStaleMs: number | null
   reaperGraceMs: number
   /** the `gh` config directory for work repos, null when none is set */
@@ -92,6 +95,9 @@ export interface LoopSettings {
 }
 
 const DEFAULT_TICK_MS = 10_000
+
+/** A pass in flight this long, agw calls not counted, is hung: the watchdog ends the process. */
+const DEFAULT_PASS_HANG_MS = 20 * 60_000
 
 /** A checkpoint in front of the owner this long is checked once more. */
 const DEFAULT_RECHECK_MS = 6 * 3_600_000
@@ -160,6 +166,7 @@ export function loadLoopSettings(env: Environment): LoopSettings {
     hygieneDailyMs: 24 * 3_600_000,
     hygieneRetryMs: e.FACTORY_HYGIENE_RETRY_MS ?? WORKFLOWS.hygiene.retry.backoffMs,
     selfwatchGraceMs: e.FACTORY_SELFWATCH_GRACE_MS ?? DEFAULT_WAIT_GRACE_MS,
+    passHangMs: e.FACTORY_PASS_HANG_MS ?? DEFAULT_PASS_HANG_MS,
     heartbeatStaleMs: e.FACTORY_HEARTBEAT_STALE_MS ?? null,
     reaperGraceMs: REAPER_GRACE_MS,
     ghConfigDirWork: e.FACTORY_GH_CONFIG_DIR_WORK ?? null,
