@@ -117,14 +117,13 @@ export const KPI_DIRECTION_WORD: Record<KpiDirection, string> = {
   watch: 'Watch only',
 }
 
+/** A share in percent, in whole percent from 10 % up and with one decimal below, so a line of 8.4 % does not read 8 %. */
+export const shareText = (share: number): string => `${Number((share * 100).toFixed(Math.abs(share) < 0.1 ? 1 : 0))}%`
+
 /** A target as the table and the screens say it. */
 export function targetPhrase(target: KpiTargetValue, unit: 'share' | 'ms' | 'raw' = 'raw'): string {
   const show = (n: number) =>
-    unit === 'share'
-      ? `${Number((n * 100).toFixed(1))}%`
-      : unit === 'ms'
-        ? `${Number((n / 3_600_000).toFixed(1))} h`
-        : String(n)
+    unit === 'share' ? shareText(n) : unit === 'ms' ? `${Number((n / 3_600_000).toFixed(1))} h` : String(n)
   switch (target.kind) {
     case 'at_most':
       return `at most ${show(target.max ?? 0)}`

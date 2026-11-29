@@ -104,6 +104,7 @@ test('targetWords and targetStatus are literal', () => {
   expect(targetWords(kpi({}))).toBe('0.05 to 0.07')
   expect(targetWords(kpi({ target: { kind: 'at_most', min: null, max: 0.25 } }))).toBe('at most 0.25')
   expect(targetWords(kpi({ unit: 'share', target: { kind: 'at_least', min: 0.9, max: null } }))).toBe('at least 90%')
+  expect(targetWords(kpi({ unit: 'share', target: { kind: 'at_most', min: null, max: 0.084 } }))).toBe('at most 8.4%')
   expect(targetWords(kpi({ target: { kind: 'trend', min: null, max: null } }))).toBe('None yet')
   expect(targetWords(kpi({ target: { kind: 'unset', min: null, max: null } }))).toBe('No target')
 

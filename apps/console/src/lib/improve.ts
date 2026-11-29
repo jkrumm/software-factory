@@ -14,6 +14,7 @@ import {
   type SeatKpis,
   judgeOverTheLine,
   meetsTarget,
+  shareText,
 } from '@software-factory/contract'
 import type { Tone } from '../components/kit/tone'
 import type { LANGUAGE } from './language.gen'
@@ -51,7 +52,7 @@ export function formatValue(unit: Kpi['unit'], value: number): string {
     case 'per_day':
       return value.toFixed(1)
     case 'share':
-      return `${Math.round(value * 100)}%`
+      return shareText(value)
     case 'usd':
       return `$${value.toFixed(2)}`
     case 'points':
@@ -271,7 +272,7 @@ export const fixWeekLabel = (week: Pick<FixCommitsModel['weeks'][number], 'to'>)
 
 /** A size without a sign, in the unit's words: a share differs in points, everything else reads like the figure. */
 function sizeWords(unit: Kpi['unit'], size: number): string {
-  return unit === 'share' ? `${Math.round(size * 100)} pts` : formatValue(unit, size)
+  return unit === 'share' ? `${shareText(size).slice(0, -1)} pts` : formatValue(unit, size)
 }
 
 /**

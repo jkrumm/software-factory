@@ -21,7 +21,7 @@ export interface KpiFigure {
   target: { kind: string; min: number | null; max: number | null }
 }
 
-/** What the factory said on one day: the window, the Issues and Decisions of it, and the six KPIs. */
+/** What the factory said on one day: the window, the Issues and Decisions of it, and the seven KPIs. */
 export interface Results {
   at: string
   window: { from: string; to: string }

@@ -52,7 +52,7 @@ export interface FrictionDeps {
   ids: IdSource
   /** the counts of the last `FRICTION_WINDOW_DAYS` days ending at `now` (`read/friction.ts`, bound in `main.ts`) */
   friction(now: Date): Promise<FrictionModel>
-  /** the six KPIs over the pass's window (the one `friction` read), with their parts */
+  /** the seven KPIs over the pass's window (the one `friction` read), with their parts */
   kpis(window: { from: Date; to: Date }): Promise<KpiReading[]>
   /** what became of each judge's answers over the last `THRESHOLDS.judges.windowDays` days ending at `now` (`read/judgments.ts`) */
   judgments(now: Date): Promise<JudgmentsModel>
