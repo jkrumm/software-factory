@@ -27,6 +27,8 @@ export interface CaseRead {
   repo: string | null
   /** the repo's main checkout, as the planning sync last read it; null when the factory has not read the project */
   checkout: string | null
+  /** the subject attempt's worktree as the leads recorded it (the steward's subject only); it may be gone since */
+  worktree: string | null
   /** the transcript of the subject attempt's lead session (the steward's subject only); null when none was reported */
   transcript: string | null
   case: Omit<JudgeCase, 'repo' | 'pane'> & { project?: string }

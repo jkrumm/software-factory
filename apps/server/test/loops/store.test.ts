@@ -66,6 +66,27 @@ test('recordPass keeps the newest time of each loop and never moves it backwards
   expect([...(await loops.passes()).keys()].sort()).toEqual(['fix-causes', 'steward'])
 })
 
+test('an answer is stored as a jsonb object, its checked lines with it', async () => {
+  const loops = postgresLoopStore(db.sql)
+  const at = new Date()
+  const answerKey = key('steward', issue, 11, 1)
+  await loops.claimCall({
+    key: answerKey,
+    loop: 'steward',
+    scope: issue,
+    subject: 'wait:11',
+    round: 1,
+    claimedAt: at,
+    leaseUntil: at,
+  })
+  const answer = { action: 'wake', note: '', reason: 'the run is green', decision: null, checked: 'gh run view: green' }
+  await loops.finishCall(answerKey, { outcome: 'answered', answer, detail: null, at })
+  const [stored] = await db.sql`
+    SELECT jsonb_typeof(answer) AS type, answer->>'checked' AS checked FROM factory.loop_calls WHERE key = ${answerKey}`
+  expect(stored).toEqual({ type: 'object', checked: 'gh run view: green' })
+  expect((await loops.calls('steward', issue, 'wait:11'))[0]?.answer).toEqual(answer)
+})
+
 // ---- finders ------------------------------------------------------------------------------------------------------
 
 test('recordFinding stores a row per key of an Issue and a repeat of a key once; classIssues reads filed time, closure and outcome, an Issue once per class', async () => {

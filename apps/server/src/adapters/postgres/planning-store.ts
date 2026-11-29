@@ -164,8 +164,7 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
     },
 
     async queueOrder() {
-      // An answer is stored as the JSON text of its object (`finishCall`'s `::jsonb` over a text parameter makes a jsonb
-      // string): read either form.
+      // A call finished before `finishCall` stored the object holds its JSON text as a jsonb string: read either form.
       const rows: unknown[] = await tx`
         SELECT DISTINCT ON (repo) (CASE WHEN jsonb_typeof(answer) = 'string' THEN (answer #>> '{}')::jsonb ELSE answer END)->'order' AS "order"
         FROM factory.loop_calls WHERE loop = 'queue' AND outcome = 'answered' AND answer IS NOT NULL

@@ -43,13 +43,16 @@
       "regressions": 0,
       "stewardWakes": 0,
       "notes": ["the staging database is back"],
-      "history": ["v4 admitted", "v5 lead_started attempt 1", "v9 stalled (blocked): waiting for the staging database"]
+      "history": ["v4 admitted", "v5 lead_started attempt 1", "v9 stalled (blocked): waiting for the staging database"],
+      "checkout": "/srv/src/example-app",
+      "worktree": "/srv/src/example-app/.claude/worktrees/factory-12-1"
     },
     "output": {
       "action": "wake",
       "note": "The staging database is reachable again; carry on.",
       "reason": "a note says the blocking cause is gone",
-      "decision": null
+      "decision": null,
+      "checked": "pg_isready on the staging database: accepting connections\ngit log in the worktree: the last commit waits on a migration"
     },
     "decisionOutput": {
       "action": "raise_decision",
@@ -280,7 +283,8 @@
         "host": null,
         "need": "hands"
       },
-      "issue": { "id": "issue_31", "repo": "example-app", "title": "Add a sign-in screen", "kind": "feature" }
+      "issue": { "id": "issue_31", "repo": "example-app", "title": "Add a sign-in screen", "kind": "feature" },
+      "checkout": "/srv/src/example-app"
     },
     "output": { "verdict": "pass", "reason": "A sign-in prompt on a device needs a person's hands" }
   },

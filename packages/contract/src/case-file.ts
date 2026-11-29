@@ -5,6 +5,12 @@ const IssueId = z.string().regex(/^issue_[1-9][0-9]*$/, 'an Issue id is issue_<n
 // The case file: what the factory holds about a judgment beyond the request. agw's twin is
 // `packages/capabilities/src/capabilities/factory-case.ts` in agent-workflows.
 
+/** A checkout named outside agw's fence is held to plain path characters (agw's own rule): no prose rides on it. */
+const CHECKOUT_PATH = /^\/[A-Za-z0-9._@+/-]+$/
+
+/** A checkout or worktree path a request names, which the agent behind it reads with its tools. */
+export const CheckoutPath = z.string().max(500).regex(CHECKOUT_PATH)
+
 /** What became of an earlier answer of the same judge; `unknown` until the judge ledger reads it from what followed. */
 export const CASE_OUTCOMES = ['stood', 'overruled', 'raised_again', 'unknown'] as const
 

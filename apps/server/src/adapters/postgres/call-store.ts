@@ -72,9 +72,10 @@ export function postgresCallStore(tx: SQL): CallStore {
     },
 
     async finishCall(key, result) {
+      // `::text::jsonb`: a bare `::jsonb` over a text parameter stores a jsonb string, which no `->>` reads
       await tx`
         UPDATE factory.loop_calls
-        SET outcome = ${result.outcome}, answer = ${result.answer === undefined ? null : JSON.stringify(result.answer)}::jsonb,
+        SET outcome = ${result.outcome}, answer = ${result.answer === undefined ? null : JSON.stringify(result.answer)}::text::jsonb,
             detail = ${result.detail}, finished_at = ${result.at}
         WHERE key = ${key} AND outcome IS NULL`
     },

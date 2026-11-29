@@ -46,10 +46,12 @@ const decision = (id: string, issueId: string, at: Date) =>
     VALUES (${id}, ${`key_${id}`}, ${issueId}, 'app', 1, ${`Which logger for ${id}?`}, 'Use pino', 'checked', '[]'::jsonb,
       '{"consequence":"x","default":null,"waitMinutes":null}'::jsonb, ${new Date(at.getTime() - HOUR)}, 'Use pino', 'judge', ${at})`
 
+const CHECKED = 'gh run view: green\ngit status in the worktree: clean'
+
 const call = (n: number, issueId: string, at: Date, action = 'wake', subject = 'wait:2') =>
   sql`INSERT INTO factory.loop_calls (key, loop, issue_id, subject, round, claimed_at, lease_until, outcome, answer, finished_at)
     VALUES (${`steward:${n}`}, 'steward', ${issueId}, ${subject}, 1, ${at}, ${at}, 'answered',
-      ${JSON.stringify({ action, note: 'n', reason: 'the block cleared', decision: null })}::text::jsonb, ${at})`
+      ${JSON.stringify({ action, note: 'n', reason: 'the block cleared', decision: null, ...(n === 3 ? { checked: CHECKED } : {}) })}::text::jsonb, ${at})`
 
 const signal = (
   id: string,
@@ -108,6 +110,8 @@ beforeAll(async () => {
     await event(id, 2, 'stalled', new Date(at.getTime() - HOUR), 'working', 'waiting', { wait: { reason: 'wall' } })
     await call(n, id, at)
   }
+  // a call finished before the answer was stored as an object holds its JSON text as a jsonb string
+  await sql`UPDATE factory.loop_calls SET answer = to_jsonb(answer::text) WHERE key = 'steward:2'`
   await event('issue_21', 3, 'lead_started', new Date(ago(5).getTime() + 10 * 60_000), 'waiting', 'working')
   await event('issue_22', 3, 'lead_started', new Date(ago(5).getTime() + 10 * 60_000), 'waiting', 'working')
   await event('issue_22', 4, 'stalled', ago(3), 'working', 'waiting', { wait: { reason: 'wall' } })
@@ -187,6 +191,11 @@ test('the steward: moved within 30 minutes stood; stalled again on the same caus
     issue_22: 'raised_again',
     issue_23: 'overruled',
     issue_25: 'raised_again',
+  })
+  expect(Object.fromEntries(steward.newest.map((a) => [a.issue, a.checked ?? null]))).toEqual({
+    issue_22: null,
+    issue_23: CHECKED,
+    issue_25: null,
   })
 })
 

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { CASE_MAX_CHARS, caseChars, type JudgeCase } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import { gitAgentsHead } from '../../src/adapters/git/agents-head.ts'
+import { directoryThere } from '../../src/adapters/git/directory-there.ts'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
@@ -173,22 +174,26 @@ function recorder() {
   const port = casedAgw(inner, {
     read: (subject) => readCaseFile(db.sql, subject, undefined, clock.now()),
     agents: gitAgentsHead({ timeoutMs: 5_000 }),
+    directoryThere,
     lastWords: async (path) =>
       ok(path === '/tmp/transcript.jsonl' ? 'Waiting on the CI run of pull request 12.' : null),
   })
   return { port, sent }
 }
 
+/** A fixture's request without its example paths: the case file is what names them. */
+const unplaced = ({ checkout: _checkout, worktree: _worktree, ...request }: Record<string, unknown>) => request
+
 /** One request per workflow, the fixture's example pointed at the world. */
 function requests(repo: string, w: World): Record<WorkflowName, unknown> {
   return {
     judge: { ...fixture.judge.input, decision: w.decision, repo },
-    steward: { ...fixture.steward.input, issue: w.subject, repo, attempt: 1 },
+    steward: { ...unplaced(fixture.steward.input), issue: w.subject, repo, attempt: 1 },
     settle: { ...fixture.triage.settleInput, repo, issue: { ...fixture.triage.settleInput.issue, id: w.subject } },
     amend: { ...fixture.triage.amendInput, repo },
     queue: { ...fixture.queue.input, repo },
     screen: { ...fixture.screen.input, signal: { ...fixture.screen.input.signal, repo } },
-    errandScreen: { ...fixture.errand.input, issue: { ...fixture.errand.input.issue, id: w.subject, repo } },
+    errandScreen: { ...unplaced(fixture.errand.input), issue: { ...fixture.errand.input.issue, id: w.subject, repo } },
     errandNeeded: { ...fixture.errandNeeded.input, errand: { ...fixture.errandNeeded.input.errand, id: w.errand } },
     hygiene: fixture.hygiene.input,
   }
@@ -271,6 +276,27 @@ describe('the case file', () => {
     expect(sent.get('hygiene')).not.toHaveProperty('case')
   })
 
+  test("the steward's request names the checkout and a live worktree, an Errand's the checkout", async () => {
+    const w = await world('example')
+    const worktree = await realpath(await mkdtemp('/tmp/case-file-worktree-'))
+    await db.sql`
+      INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at, worktree_path)
+      VALUES (${w.subject}, 1, 'factory/1-1', ${clock.now()}, ${worktree})`
+    try {
+      const sent = await sendAll('example', w)
+      expect(sent.get('steward')).toMatchObject({ checkout, worktree })
+      expect(sent.get('errandScreen')).toMatchObject({ checkout })
+      expect(sent.get('errandScreen')).not.toHaveProperty('worktree')
+      expect(sent.get('settle')).not.toHaveProperty('checkout')
+    } finally {
+      await rm(worktree, { recursive: true, force: true })
+    }
+    // the worktree is gone: the checkout alone
+    const after = await sendAll('example', w)
+    expect(after.get('steward')).toMatchObject({ checkout })
+    expect(after.get('steward')).not.toHaveProperty('worktree')
+  })
+
   test("a work repo's case is built and sent, and the read surface still shows none of its words", async () => {
     const w = await world('work-repo-1', true)
     const sent = await sendAll('work-repo-1', w)
@@ -294,7 +320,11 @@ describe('the case file', () => {
           return ok({}) as never
         },
       },
-      { read: async () => Promise.reject(new Error('the database blinked')), agents: async () => ok('') },
+      {
+        read: async () => Promise.reject(new Error('the database blinked')),
+        agents: async () => ok(''),
+        directoryThere,
+      },
     )
     await port.run('queue', fixture.queue.input, 'test:queue' as Key)
     expect(sent).toEqual([fixture.queue.input])
