@@ -86,6 +86,13 @@ function cut(value: unknown, cap: number): unknown {
 function beside(own: Record<string, unknown>, rest: Record<string, unknown>): Record<string, unknown> {
   const whole = { ...own, ...rest }
   if (fits(whole)) return whole
+  // a red job's `log` ends in why it failed: it gives way first, and from its front. Cutting as many characters as the
+  // JSON is over always fits (each is at least one in JSON), and may take a few more than needed.
+  if (typeof rest.log === 'string') {
+    const over = JSON.stringify(whole).length - FACTS_CHARS
+    const shorter = { ...whole, log: `…${rest.log.slice(over + 1)}` }
+    if (over + 1 < rest.log.length && fits(shorter)) return shorter
+  }
   for (const cap of STRING_CAPS) {
     const shorter = { ...own, ...(cut(rest, cap) as Record<string, unknown>) }
     if (fits(shorter)) return shorter

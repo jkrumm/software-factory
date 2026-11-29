@@ -671,6 +671,30 @@ describe("what an alert's Issue starts with", () => {
     expect(filed.alert?.facts).toMatchObject({ history: 'could not be read', n: 1 })
   })
 
+  test("a red job's log gives way from its front, so its end reaches the brief beside the history", () => {
+    const log = `${'(pass) a case\n'.repeat(280)}##[error]Process completed with exit code 2.`
+    const before = Array.from({ length: 3 }, (_, n) => ({
+      issue: `issue_${n}`,
+      outcome: 'done',
+      shipped: true,
+      reason: 'r'.repeat(300),
+    }))
+    const url = 'https://github.com/jkrumm/software-factory/actions/runs/46263012777/job/141346690760'
+    const steps = ['Run make test-unit UNIT_SHARD=2/2', 'Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752']
+    const job = { check: 'unit', job: 'unit (2/2)', sha: 'a'.repeat(40), branch: 'master', url, steps }
+    const received = logAlert({ ...job, log, reproduce: 'gh run view 1 --job 2 --log-failed' })
+    const events = Array.from({ length: 10 }, () => ({ at: clock.now(), status: 'down' as const }))
+    const evidence = { firings: { events, day: 10, week: 10 }, before }
+    const facts = evidenced(received, {}, evidence, clock.now()).alert?.facts as { log: string }
+    // together they are over what the brief prints, so the log was cut: at its front, and by little
+    expect(facts.log).toStartWith('…')
+    expect(facts.log.length).toBeLessThan(log.length)
+    expect(facts.log).toEndWith('##[error]Process completed with exit code 2.')
+    expect(facts.log.length).toBeGreaterThan(2500)
+    expect(facts).toMatchObject({ check: 'unit', reproduce: 'gh run view 1 --job 2 --log-failed' })
+    expect(JSON.stringify(facts).length).toBeLessThanOrEqual(6000)
+  })
+
   const logAlert = (facts: unknown): Received => {
     const received = down('hyperdx', 'errors', 'h1')
     return { ...received, alert: { ...(received.alert as NonNullable<Received['alert']>), facts } }

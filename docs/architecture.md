@@ -111,7 +111,8 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
 - **A red Actions job** starts its Issue with what failed (`adapters/intake/github-job.ts`): the job's name and failed
   steps (the text names them), the last 60 lines of the first failed step (scrubbed, 4,000 characters) and the
   `gh run view` command. Two reads per job, when the `down` is first seen; a log that cannot be read is named in its
-  place, and a commit status has no job. All of it is the repo's text, so data.
+  place, and a commit status has no job. Beside a long history the log gives way first, from its front. All of
+  it is the repo's text, so data.
 - **App feedback** is a door source: `POST /feedback/<app>` with the app's token becomes `POST /signals/feedback`
   (`FeedbackRequest`), from `feedback:<app>`, trust `outside`; the fingerprint is the repo (or app) and the title,
   never version or route.
