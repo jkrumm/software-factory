@@ -21,9 +21,49 @@ concurrency:
 # `failure`. (A red `static` is known minutes before the test jobs end. `gh run cancel` from a step does the same but
 # ends the run `cancelled`, which merge-guard reads as superseded, so a red head or master
 # would not show as red.) Job names are the matrix entries' `name`.
+#
+# On a push to the default branch the matrix may stand on the merged pull request's run: `proven` (scripts/ci-proven.ts)
+# names the head's green run when the pushed commit has exactly that head's tree, master's last judged run is green and
+# the head contains the commit's first parent. The matrix is then skipped, the run is still a `success` of this workflow
+# for `merge-guard`, the Watch and the intake, and the job summary names the run it stands on. Any doubt (a direct push,
+# another tree, a head with no green run, a red master, a lookup that failed) leaves the output empty and the matrix runs.
+# On a pull request `proven` is skipped and takes no runner.
 jobs:
+  proven:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # An optimisation, never a verdict: whatever goes wrong in this job (a download, a checkout, the script) leaves the
+    # output empty and the matrix runs, so the run's conclusion is the matrix's alone.
+    continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.judge.outputs.run }}
+    steps:
+      # Only the script and the one contract file it reads: no install, no history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/ci-proven.ts
+            packages/contract/src/landing.ts
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      # A crash is no verdict: the step may fail, the output stays empty and the matrix runs.
+      - id: judge
+        continue-on-error: true
+        run: bun scripts/ci-proven.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   ci:
     name: ${{ matrix.name }}
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true

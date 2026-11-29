@@ -101,7 +101,15 @@ balance file or test count, not time (a scenarios shard of three ran 265 s again
 the suite's median, so a new test file touches nothing; `make check` fails only on a weight naming a deleted file; the
 weights are refreshed from a CI log now and then. A screenshot variant is its own e2e file for the same reason.
 
-The run is green only when every job is, which is all `merge-guard` reads. The jobs are one matrix with `fail-fast`, so the
+The run is green only when every job is, which is all `merge-guard` reads. On a push to the default branch the nine jobs
+may be skipped: `proven` (`scripts/ci-proven.ts`, one job of a few seconds, skipped on a pull request) finds the merged
+pull request of the pushed commit and stands on the head's green `pull_request` run when the commit has exactly that
+head's tree, the head contains the commit's first parent and master's last judged run of the workflow is green. The run is
+then a `success` of `ci.yml` with `proven` green and the matrix skipped, and the job summary names the run it stands
+on. Any doubt (a direct push, another tree, a head with no green run, a red master, a lookup that failed) runs the full
+gate, so a fix of a red master is proven on master itself. `merge-guard`, the Watch and the intake read the run as before.
+
+The jobs are one matrix with `fail-fast`, so the
 first red job (`static` is known minutes before the tests end) cancels the rest and the run ends `failure`. A `gh run
 cancel` from a step would end it `cancelled`, which `merge-guard` skips as superseded and so hides a red head or
 master (measured 2026-11-15). `make check` stays the whole gate locally (a change to the test layout, the Makefile or CI
@@ -127,6 +135,8 @@ The verb reads the ship mode from `project.yaml`, else from the repo's host-loca
 | guard | `make merge-guard` where the Makefile `make` reads (`GNUmakefile`, else `makefile`, else `Makefile`) has the rule (read from the file, as the brief reads it, by one rule: `packages/contract/src/landing.ts`, which the hygiene pass's landing and `scripts/merge-guard.ts` read too; one that only includes another file asks `LC_ALL=C make -n merge-guard`, and a failure other than the absent target refuses); else the same rule: the head contains the default branch, which is not red; where the repo has its own rule it runs once before the lock too (a taken migration number or a red default branch refuses there, holding no window; a default branch that moved during the CI wait skips that run, the window rebases onto it) and again inside it | none |
 | merge | `gh pr merge --<method> --match-head-commit <head>` by the method GitHub allows (squash, then rebase, then merge; `--method` overrides), never `--admin` | none |
 | report | the landed commits on stdout, and a squash commit `agw review covered` lists stale with the `/review` command for it; a failed fetch after the merge is a warning, never exit 1 | the landed commits |
+
+The default branch's own run after the merge costs one job, not nine, when the merged tree is the head's: `land` merges only a head that contains the default branch and has a green `ci.yml` run, so `proven` stands on that run. `make merge-guard` on a branch rebased onto that commit reads the run's `success` and does not call the default branch red; a red default branch runs the full gate on the next push, and so does any commit with a tree its head did not have.
 
 A fix for a branch that is not the default (production runs from `v1` until a cutover) lands where its pull request is aimed: the base is `--base <branch>`, else the pull request's base, else origin's default, and the rebase, the CI guard and `make merge-guard` (`MERGE_GUARD_BASE`) all read it. `land` prints `factory issue ship <id> --base <branch>` when the base is not the default: the ship reads the landed commits, review ranges and `landedAt` against `origin/<branch>`, records the base on its commits evidence, and the Watch's checkout sync and scratch worktree follow it. Unset, everything reads the default branch as before.
 
