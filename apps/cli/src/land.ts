@@ -491,8 +491,9 @@ class Lander {
   }
 
   /**
-   * On every poll of the wait for the window: when the default branch moved, rebase again. A conflict ends the wait at once
-   * (the lead resolves it now, not after the rest of the queue); a failed fetch is a blip and waits on.
+   * On every poll of the wait for the window: when the default branch moved, rebase again and check the new range's review.
+   * A conflict or a range that needs a review ends the wait at once (the lead answers it now, not after the rest of the
+   * queue, and not while holding the window); a failed fetch or a failed review read is a blip and waits on.
    */
   async whileWaiting(): Promise<number | undefined> {
     if (Date.now() - this.lookedAt < this.rebasePollMs) return undefined
@@ -500,7 +501,10 @@ class Lander {
     try {
       const sha = await this.fetch('wait')
       if (sha === this.seen) return undefined
-      this.seen = (await this.rebase(sha)).base
+      const { base } = await this.rebase(sha)
+      await this.review(base, 'wait')
+      // set only once the range is checked, so a failed read is read again on the next look
+      this.seen = base
     } catch (error) {
       if (!(error instanceof Refused)) throw error
       if (error.step === 'wait') return undefined
@@ -568,9 +572,12 @@ class Lander {
     return { base, head }
   }
 
-  /** Step 3: every commit of the range that needs a review (standard or deep) sits under one. */
-  private async review(base: string): Promise<void> {
-    const uncovered = await this.uncovered(`${base}..HEAD`, 'review')
+  /**
+   * Step 3: every commit of the range that needs a review (standard or deep) sits under one. `readStep` names the step of a
+   * read that failed; a verdict that refuses is always the `review` step.
+   */
+  async review(base: string, readStep = 'review'): Promise<void> {
+    const uncovered = await this.uncovered(`${base}..HEAD`, readStep)
     if (uncovered.length === 0) {
       this.out('review: every commit that needs a review has one')
       return
@@ -977,11 +984,11 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
  * spelled out in shell. For a repo that ships by pull request (`project.yaml` `ship:` has `via: pr`): before the lock is asked
  * for, a rebase on origin's default branch (a conflict shows before the wait, and the wait rebases again whenever the branch
  * moves), the review check (`agw review covered`), the push, the pull request (opened here when the branch has none), the
- * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window; then the merge lock, rebase
- * on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
+ * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window (a rebase during the wait for
+ * the lock checks the review again); then the merge lock, rebase on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
  * one proven green), the merge guard (or the same rule held here), `gh pr merge` by the method the repo allows, and the landed
- * commits. A repo that ships by push: lock, rebase, review, push to the default branch. Every refusal names its step and
- * the next command and exits 1 with nothing merged; 75 is a window not free in time. Every step is safe to repeat, so a
+ * commits. A repo that ships by push: rebase and review before the lock, then lock, rebase, review, push to the default
+ * branch. Every refusal names its step and the next command and exits 1 with nothing merged; 75 is a window not free in time. Every step is safe to repeat, so a
  * second run resumes. It does not deploy and does not ship.
  */
 export async function landVerb(words: readonly string[], io: Io): Promise<number> {
@@ -1021,7 +1028,7 @@ export async function landVerb(words: readonly string[], io: Io): Promise<number
       const ready = await lander.beforeLock(pr, rebased.base, rebased.head)
       if (typeof ready === 'number') return ready
       pr = ready
-    }
+    } else await lander.review(rebased.base)
     return withLock(
       {
         project: repo.project,

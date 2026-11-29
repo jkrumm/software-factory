@@ -451,6 +451,47 @@ describe('factory land', () => {
     expect(result.err).not.toContain('lock: holding')
   })
 
+  test('a rebase during the wait that leaves the range without a review ends the wait, the window never held', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' })
+    while (((await calls()).match(/^gh pr checks/gm) ?? []).length < 2) await Bun.sleep(50)
+    await Bun.sleep(1_500)
+    await writeFile(
+      join(state, 'covered'),
+      '{"covered":false,"commits":[{"sha":"abc1234def","subject":"feat: the feature","required":"standard","reason":"stale"}],"uncovered":["abc1234def"],"state":"uncovered"}',
+    )
+    await masterMoves('second.txt', 'second\n')
+    const result = await run.done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: review: refused: 1 commit(s) need a review: abc1234 (standard, stale)')
+    expect(result.err).toContain('--thread factory-7-rebase')
+    expect(result.err).not.toContain('lock: holding')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a failed review read during the wait is a blip: the wait goes on and the window checks again', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' })
+    while (((await calls()).match(/^gh pr checks/gm) ?? []).length < 2) await Bun.sleep(50)
+    await Bun.sleep(1_500)
+    const reads = async () => (await calls()).match(/^agw review covered/gm)?.length ?? 0
+    const before = await reads()
+    await writeFile(join(state, 'covered'), 'not json')
+    await masterMoves('second.txt', 'second\n')
+    // read again and again with master standing still: a failed read leaves the new range unchecked
+    while ((await reads()) < before + 2) await Bun.sleep(50)
+    expect(run.proc.exitCode).toBeNull()
+    await writeFile(join(state, 'covered'), COVERED)
+    holder.kill()
+    expect((await run.done).code).toBe(0)
+  })
+
   test('a clean move of master during the wait is landed on top of', async () => {
     const holder = Bun.spawn(['sleep', '60'])
     sleepers.push(holder)
@@ -885,6 +926,25 @@ describe('factory land', () => {
     expect(result.code).toBe(1)
     expect(result.err).toContain('land: ci: refused: no CI check on')
     expect(result.err).not.toContain('could not read the checks')
+  })
+
+  test('a repo that ships by push refuses an unreviewed range before the window is asked for', async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
+    await git(work, 'commit', '--quiet', '-am', 'chore: ships by push')
+    await writeFile(
+      join(state, 'covered'),
+      '{"covered":false,"commits":[],"uncovered":["abc1234def"],"state":"uncovered"}',
+    )
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: review: refused')
+    expect(result.err).not.toContain('lock: holding')
+    expect(await masterOf()).toBe(before)
   })
 
   test('a repo that ships by push lands by pushing to the default branch, with no CI wait and no merge', async () => {

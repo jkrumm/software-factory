@@ -2,3 +2,8 @@
 # The driver (`git -c merge.plan.driver='factory plan merge %O %A %B' rebase …`, docs/operations.md "Rebasing a plan file") keeps master's file and appends the
 # branch's rows; git's own `union` drops the lines two rows share. Without the -c, git merges by line as for any file.
 docs/plan.yaml merge=plan
+
+# The two allow lists of `make check` are append-only, so two branches add their line at the same place: git keeps both. A
+# line one side deleted and the union brought back matches nothing, which fails the check that reads the list.
+scripts/public-scan.allow merge=union
+scripts/retired-words.allow merge=union
