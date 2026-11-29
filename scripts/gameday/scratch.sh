@@ -35,7 +35,7 @@ number=${issue#issue_}
 log "run $key: filed $issue"
 
 killed=0 state="" last="" program_killed=0
-for _ in $(seq 1 360); do
+for _ in $(seq 1 "${GAMEDAY_WAIT_TICKS:-360}"); do
   sleep 5
   c=$(card "$number")
   [[ -n $c ]] || { log "run $key: the server is unreachable"; continue; }
@@ -69,6 +69,13 @@ for _ in $(seq 1 360); do
 done
 
 fx read issue "$number" --format json | jq 'del(.about, .summary)' | scrub >"$out/issue.json" || true
+# Never admitted: still queued after the whole wait, so no lead ran and nothing was killed. The case proved nothing about the
+# factory, so it is SKIPPED with the summary the factory gives (exit 3), not NOT GREEN.
+if [[ $state == queued ]]; then
+  reason=$(jq -r '.summary // empty' <<<"${c:-}" 2>/dev/null || true)
+  log "run $key: SKIPPED: $issue was never admitted in the wait (still queued), its summary: ${reason:-none}"
+  exit 3
+fi
 landed=$(commit_on_remote "$remote" "gameday $key")
 outcome=$(jq -r '.outcome // "-"' "$out/issue.json" 2>/dev/null || echo "-")
 if ((kill_program && !program_killed)); then

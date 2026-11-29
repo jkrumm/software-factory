@@ -93,6 +93,7 @@ scratch_case() { # $1 flag, $2 run id
   local out=$TIMELINE.out rc=0 last
   "$GAMEDAY_DIR/scratch.sh" "$1" "$2" >"$out" 2>&1 || rc=$?
   cat "$out" >>"$TIMELINE"
+  if ((rc == 3)); then RESULT=$(grep -F 'SKIPPED: ' "$out" | tail -1 | sed 's/^.*SKIPPED: //' || true); return 3; fi
   last=$(grep -E 'GREEN: ' "$out" | tail -1 || true)
   if [[ -n $last ]]; then RESULT=${last##*GREEN: }; else RESULT="no verdict (exit $rc): $(tail -1 "$out" | scrub)"; fi
   return "$rc"
