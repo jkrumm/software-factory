@@ -68,56 +68,70 @@ const gitIn = async (args: string[], cwd?: string): Promise<void> => {
   expect(await proc.exited).toBe(0)
 }
 
-test('a scratch case whose Issue is never admitted is SKIPPED with its summary, not NOT GREEN', async () => {
+// A drill home whose factory stub answers the scratch Issue with the card in home/card.json; the drill's lines come back.
+const drillWithCard = async (home: string, card: object): Promise<string> => {
+  const stubs = join(home, 'stubs')
+  await mkdir(stubs)
+  const stub = async (name: string, body: string): Promise<void> => {
+    const path = join(stubs, name)
+    await writeFile(path, `#!/usr/bin/env bash\n${body}\n`)
+    await chmod(path, 0o755)
+  }
+  // secrets-run run --env-file=<tpl> -- <cmd>: runs the command after the separator
+  await stub('secrets-run', 'until [[ $1 == -- ]]; do shift; done\nshift\nexec "$@"')
+  await stub(
+    'factory',
+    [
+      'case "$1 $2" in',
+      '  "issue new") echo \'{"issue":"issue_9001"}\' ;;',
+      '  "read issue") cat "$HOME/card.json" ;;',
+      '  "health get") echo \'{"version":"abc123def456"}\' ;;',
+      "  *) echo '{}' ;;",
+      'esac',
+    ].join('\n'),
+  )
+  await stub('curl', 'echo \'{"status":"ok","version":"abc123def456"}\'')
+  await stub('sleep', 'exit 0')
+  await stub('launchctl', 'exit 1')
+  await writeFile(join(home, 'card.json'), JSON.stringify(card))
+
+  const remote = join(home, 'remotes', 'factory-gameday.git')
+  const src = join(home, 'src', 'factory-gameday')
+  await mkdir(join(home, 'remotes'))
+  await mkdir(join(home, 'src'))
+  await gitIn(['init', '-q', '--bare', remote])
+  await gitIn(['init', '-q', '-b', 'master', src])
+  await writeFile(join(src, 'Makefile'), 'deploy:\n\t@true\n')
+  await gitIn(['add', 'Makefile'], src)
+  await gitIn(['commit', '-q', '-m', 'init'], src)
+  await gitIn(['remote', 'add', 'origin', remote], src)
+  await gitIn(['push', '-q', 'origin', 'master'], src)
+  await writeFile(join(src, '.git', 'factory-gameday'), '')
+
+  const { out } = await run(DRILL, {
+    HOME: home,
+    PATH: `${stubs}:${process.env.PATH ?? ''}`,
+    FACTORY_ROOT: join(home, 'factory'),
+    FACTORY_DEPLOY_LOCK_DIR: join(home, 'locks'),
+    GAMEDAY_EVIDENCE: join(home, 'evidence'),
+    GAMEDAY_REMOTES: join(home, 'remotes'),
+    GAMEDAY_SOURCE_ROOT: join(home, 'src'),
+    GAMEDAY_WAIT_TICKS: '2',
+    LOAD_MAX: '0',
+  })
+  return out
+}
+
+test('a scratch case never admitted (queued, no admitted event) is SKIPPED with its summary, not NOT GREEN', async () => {
   const home = await mkdtemp(join(tmpdir(), 'drill-home-'))
   try {
-    const stubs = join(home, 'stubs')
-    await mkdir(stubs)
-    const stub = async (name: string, body: string): Promise<void> => {
-      const path = join(stubs, name)
-      await writeFile(path, `#!/usr/bin/env bash\n${body}\n`)
-      await chmod(path, 0o755)
-    }
-    // secrets-run run --env-file=<tpl> -- <cmd>: runs the command after the separator
-    await stub('secrets-run', 'until [[ $1 == -- ]]; do shift; done\nshift\nexec "$@"')
-    await stub(
-      'factory',
-      [
-        'case "$1 $2" in',
-        '  "issue new") echo \'{"issue":"issue_9001"}\' ;;',
-        '  "read issue") echo \'{"id":9001,"state":"queued","reason":null,"outcome":null,"phase":"not started","lead":null,"summary":"Ready: memory: the host takes 15 leads"}\' ;;',
-        '  "health get") echo \'{"version":"abc123def456"}\' ;;',
-        "  *) echo '{}' ;;",
-        'esac',
-      ].join('\n'),
-    )
-    await stub('curl', 'echo \'{"status":"ok","version":"abc123def456"}\'')
-    await stub('sleep', 'exit 0')
-    await stub('launchctl', 'exit 1')
-
-    const remote = join(home, 'remotes', 'factory-gameday.git')
-    const src = join(home, 'src', 'factory-gameday')
-    await mkdir(join(home, 'remotes'))
-    await mkdir(join(home, 'src'))
-    await gitIn(['init', '-q', '--bare', remote])
-    await gitIn(['init', '-q', '-b', 'master', src])
-    await writeFile(join(src, 'Makefile'), 'deploy:\n\t@true\n')
-    await gitIn(['add', 'Makefile'], src)
-    await gitIn(['commit', '-q', '-m', 'init'], src)
-    await gitIn(['remote', 'add', 'origin', remote], src)
-    await gitIn(['push', '-q', 'origin', 'master'], src)
-    await writeFile(join(src, '.git', 'factory-gameday'), '')
-
-    const { out } = await run(DRILL, {
-      HOME: home,
-      PATH: `${stubs}:${process.env.PATH ?? ''}`,
-      FACTORY_ROOT: join(home, 'factory'),
-      FACTORY_DEPLOY_LOCK_DIR: join(home, 'locks'),
-      GAMEDAY_EVIDENCE: join(home, 'evidence'),
-      GAMEDAY_REMOTES: join(home, 'remotes'),
-      GAMEDAY_SOURCE_ROOT: join(home, 'src'),
-      GAMEDAY_WAIT_TICKS: '2',
-      LOAD_MAX: '0',
+    const out = await drillWithCard(home, {
+      id: 9001,
+      state: 'queued',
+      phase: 'not started',
+      lead: null,
+      summary: 'Ready: memory: the host takes 15 leads',
+      timeline: [{ kind: 'filed' }, { kind: 'settled' }],
     })
     const lines = out.trim().split('\n')
     expect(lines.some((l) => l.startsWith('SKIPPED killed server: ') && l.includes('never admitted'))).toBe(true)
@@ -125,6 +139,25 @@ test('a scratch case whose Issue is never admitted is SKIPPED with its summary, 
     expect(lines.some((l) => l.startsWith('NOT GREEN killed server') || l.startsWith('NOT GREEN lost program'))).toBe(
       false,
     )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test('a scratch case whose lead was admitted and then lost is NOT GREEN, not a wait', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'drill-home-'))
+  try {
+    const out = await drillWithCard(home, {
+      id: 9001,
+      state: 'queued',
+      phase: 'not started',
+      lead: null,
+      summary: 'Ready: the lead was lost and is queued again',
+      timeline: [{ kind: 'filed' }, { kind: 'admitted' }, { kind: 'lead_gone' }],
+    })
+    const lines = out.trim().split('\n')
+    expect(lines.some((l) => l.startsWith('NOT GREEN killed server: '))).toBe(true)
+    expect(lines.some((l) => l.startsWith('SKIPPED killed server:'))).toBe(false)
   } finally {
     await rm(home, { recursive: true, force: true })
   }
