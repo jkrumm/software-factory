@@ -484,8 +484,8 @@ describe('factory land', () => {
     const before = await reads()
     await writeFile(join(state, 'covered'), 'not json')
     await masterMoves('second.txt', 'second\n')
-    while ((await reads()) === before) await Bun.sleep(50)
-    await Bun.sleep(500)
+    // read again and again with master standing still: a failed read leaves the new range unchecked
+    while ((await reads()) < before + 2) await Bun.sleep(50)
     expect(run.proc.exitCode).toBeNull()
     await writeFile(join(state, 'covered'), COVERED)
     holder.kill()

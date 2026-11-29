@@ -501,8 +501,10 @@ class Lander {
     try {
       const sha = await this.fetch('wait')
       if (sha === this.seen) return undefined
-      this.seen = (await this.rebase(sha)).base
-      await this.review(this.seen, 'wait')
+      const { base } = await this.rebase(sha)
+      await this.review(base, 'wait')
+      // set only once the range is checked, so a failed read is read again on the next look
+      this.seen = base
     } catch (error) {
       if (!(error instanceof Refused)) throw error
       if (error.step === 'wait') return undefined
