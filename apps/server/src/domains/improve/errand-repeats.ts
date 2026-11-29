@@ -30,7 +30,7 @@ export interface ReachedErrand {
 export interface ErrandGroup {
   /** the Errands' group key: a match key, or `same:<repo>:<ask>` for Errands with none */
   key: string
-  /** the repo whose Issue the finding is filed on: the one that raised most of them, else `NO_REPO_HOME` */
+  /** the repo whose Issue the finding is filed on (`owningRepo`) */
   repo: string
   /** oldest first */
   errands: ReachedErrand[]
@@ -38,12 +38,18 @@ export interface ErrandGroup {
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-/** The repo most of the Errands came from (ties by name); none of them has one: `NO_REPO_HOME`. */
-function owningRepo(errands: readonly ReachedErrand[]): string {
-  const counts = new Map<string, number>()
-  for (const e of errands) if (e.repo !== null) counts.set(e.repo, (counts.get(e.repo) ?? 0) + 1)
-  const ranked = [...counts].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : a > b ? 1 : 0))
-  return ranked[0]?.[0] ?? NO_REPO_HOME
+/**
+ * The repo a group is filed on, the same one every pass (intake's finding key carries it, so a repo that changed would file the
+ * group twice). A `need:`, `ask:` or `same:` key names its repo: that repo when an Issue of it raised an Errand of the group.
+ * A command is the same command in any repo: the one repo that raised it, else `NO_REPO_HOME`, where the plumbing for
+ * what no one repo owns lives (a second repo raising it later moves the group there once).
+ */
+function owningRepo(key: string, errands: readonly ReachedErrand[]): string {
+  const raised = new Set(errands.flatMap((e) => (e.repo === null ? [] : [e.repo])))
+  const named = /^(?:need|ask|same):([^:]*):/.exec(key)?.[1]
+  if (named !== undefined) return raised.has(named) ? named : NO_REPO_HOME
+  const [only] = raised
+  return raised.size === 1 && only !== undefined ? only : NO_REPO_HOME
 }
 
 /**
@@ -70,7 +76,7 @@ export function errandGroups(
       const sorted = found.toSorted(
         (a, b) => a.reachedAt.getTime() - b.reachedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
       )
-      return { key, repo: owningRepo(sorted), errands: sorted }
+      return { key, repo: owningRepo(key, sorted), errands: sorted }
     })
     .sort((a, b) => b.errands.length - a.errands.length || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
@@ -83,7 +89,8 @@ const ownWords = (group: ErrandGroup, e: ReachedErrand): boolean => e.repo === n
 
 /** The newest summary the Issue may carry: what it is named after. */
 export const newestSummary = (group: ErrandGroup): string =>
-  oneLine(group.errands.findLast((e) => ownWords(group, e))?.summary ?? '')
+  oneLine(group.errands.findLast((e) => ownWords(group, e))?.summary ?? '') ||
+  'the same command from more than one repo'
 
 const closing = (e: ReachedErrand, words: boolean): string =>
   e.closedKind === null

@@ -777,15 +777,16 @@ test('an Errand with no match key groups by its repo and normalised summary; one
   expect(groups[0]?.key).toBe(groupKeyOf({ matchKey: null, repo: 'vps', summary: 'copy the files' }) ?? '')
 })
 
-test('the repo of a group is the one that raised most of it; none raised it: dotfiles', () => {
-  const some = errandGroups(
-    [errand(1, { repo: 'b' }), errand(2, { repo: 'a' }), errand(3, { repo: 'a' })],
-    passNow,
-    groupKeyOf,
-  )
-  expect(some[0]?.repo).toBe('a')
-  const tied = errandGroups([errand(1, { repo: 'b' }), errand(2, { repo: 'a' })], passNow, groupKeyOf)
-  expect(tied[0]?.repo).toBe('a')
+test('a group is filed on the repo its key names, a command on the one repo that raised it, else dotfiles', () => {
+  const repoOf = (errands: ReachedErrand[]) => errandGroups(errands, passNow, groupKeyOf)[0]?.repo
+  // a need key names its repo, whichever Errands came first or last
+  expect(repoOf([errand(1), errand(2)])).toBe('vps')
+  // a command is the same everywhere: one repo raised it, or more than one did
+  const cmd = (daysAgo: number, repo: string | null) => errand(daysAgo, { matchKey: 'cmd:0123456789abcdef', repo })
+  expect(repoOf([cmd(1, 'a'), cmd(2, 'a')])).toBe('a')
+  expect(repoOf([cmd(1, 'b'), cmd(2, 'a')])).toBe('dotfiles')
+  expect(repoOf([cmd(1, 'b'), cmd(2, 'b'), cmd(3, 'a')])).toBe('dotfiles')
+  // no Issue raised it
   const none = errandGroups([errand(1, { repo: null }), errand(2, { repo: null })], passNow, groupKeyOf)
   expect(none[0]?.repo).toBe('dotfiles')
   expect(none[0] ? errandGroupText(none[0]) : '').toContain('no Issue raised them')
@@ -909,18 +910,20 @@ test('a closed errand finding gets no verdict from this pass', async () => {
   expect(w.verdicts).toEqual([])
 })
 
-test('a command two repos raised files on one of them without the words of the other', async () => {
+test('a command two repos raised files in dotfiles without the words of either', async () => {
   const cmd = 'cmd:0123456789abcdef'
   const mixed = [
-    errand(3, { matchKey: cmd, repo: 'a', summary: 'Reseal from a' }),
-    errand(2, { matchKey: cmd, repo: 'a', summary: 'Reseal from a again' }),
+    errand(3, { matchKey: cmd, repo: 'a', summary: 'Secret words of a', doneNote: 'private note of a' }),
+    errand(2, { matchKey: cmd, repo: 'a', summary: 'Secret words of a again' }),
     errand(1, { matchKey: cmd, repo: 'b', summary: 'Secret words of b', doneNote: 'private note of b' }),
   ]
   const w = frictionWorld({}, false, { counts: [], errands: async () => mixed })
   await frictionPass(w.deps)
   const body = w.bodies.find((b) => b.title.startsWith('End the need'))
-  expect(body).toMatchObject({ repo: 'a', title: 'End the need for hands: Reseal from a again' })
-  expect(body?.text).toContain('Reseal from a')
+  expect(body).toMatchObject({
+    repo: 'dotfiles',
+    title: 'End the need for hands: the same command from more than one repo',
+  })
   expect(body?.text).toContain('from another repo')
-  for (const word of ['Secret words of b', 'private note of b']) expect(body?.text).not.toContain(word)
+  for (const word of ['Secret words', 'private note']) expect(body?.text).not.toContain(word)
 })
