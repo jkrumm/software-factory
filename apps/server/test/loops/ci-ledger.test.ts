@@ -385,3 +385,35 @@ describe('a rerun of a run whose jobs were read', () => {
     expect(row).toEqual({ run_attempt: 2, job_count: 2 })
   })
 })
+
+describe('the job spans the store keeps', () => {
+  const spans: [Date, Date][] = [[new Date('2026-11-07T10:03:00Z'), new Date('2026-11-07T10:08:00Z')]]
+  const stats = {
+    jobs: 1,
+    jobMinutes: 5,
+    firstStartedAt: NOW,
+    spans,
+    longestWaitSeconds: 30,
+    selfHosted: false,
+    stoodIn: false,
+  }
+  const stored = () => db.sql`SELECT job_count, job_spans FROM factory.ci_runs WHERE repo = 'spans-app'`
+
+  test('are stored with the figures, outlive a refused second read and go with a new attempt', async () => {
+    const store = postgresLoopStore(db.sql)
+    const read = await github([run(501)])('spans-app', NOW)
+    expect(read.ok).toBe(true)
+    if (!read.ok) return
+    await store.recordCiRuns('spans-app', read.value)
+    await store.recordCiJobs('spans-app', 501, stats, NOW)
+    const kept = { job_count: 1, job_spans: [['2026-11-07T10:03:00.000Z', '2026-11-07T10:08:00.000Z']] }
+    expect(await stored()).toEqual([kept])
+    await store.recordCiJobs('spans-app', 501, null, NOW)
+    expect(await stored()).toEqual([kept])
+    await store.recordCiRuns(
+      'spans-app',
+      read.value.map((r) => ({ ...r, runAttempt: 2 })),
+    )
+    expect(await stored()).toEqual([{ job_count: null, job_spans: null }])
+  })
+})
