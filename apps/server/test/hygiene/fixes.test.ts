@@ -72,6 +72,17 @@ function branch(work: string, name: string, ageDays: number, mergeIt = false): v
 
 const tools = defaultTools()
 
+/** A gh whose `pr list --state closed` prints `closed`, `--state open` prints `open`, and any other `pr list` prints none. */
+function prGh(closed: string, open = '[]'): string {
+  const script = join(base, `gh-${++counter}`)
+  writeFileSync(
+    script,
+    `#!/bin/sh\ncase "$*" in *"--state closed"*) printf '%s' '${closed}' ;; *"--state open"*) case "$*" in *--base*) printf '[]' ;; *) printf '%s' '${open}' ;; esac ;; *) printf '%s' '[]' ;; esac\n`,
+  )
+  chmodSync(script, 0o755)
+  return script
+}
+
 describe('fixStale', () => {
   test('deletes the merged remote branches and nothing else', async () => {
     const f = fixture()
@@ -79,10 +90,76 @@ describe('fixStale', () => {
     branch(f.work, 'old-one', 90)
     git(f.throwaway, ['fetch', '-q', 'origin'])
     const entries = await fixStale(tools, f.checkout, new Set(['stale:branches', 'stale:worktrees']))
-    expect(entries).toEqual([{ key: 'stale:branches', outcome: 'fixed', detail: 'deleted 1 merged remote branch' }])
+    expect(entries).toEqual([{ key: 'stale:branches', outcome: 'fixed', detail: 'deleted 1 remote branch' }])
     expect(remoteBranches(f.origin)).toEqual(['master', 'old-one'])
     // run again: nothing is left to do, which is no entry and no error
     expect(await fixStale(tools, f.checkout, new Set(['stale:branches']))).toEqual([])
+  })
+
+  test('deletes an untouched branch whose pull request closed unmerged at its tip, and no other', async () => {
+    const f = fixture()
+    branch(f.work, 'closed-one', 90)
+    branch(f.work, 'open-one', 90)
+    git(f.throwaway, ['fetch', '-q', 'origin'])
+    const headOid = git(f.work, ['rev-parse', 'closed-one']).trim()
+    const row = { headRefName: 'closed-one', headRefOid: headOid, isCrossRepository: false }
+    const entries = await fixStale(
+      { ...tools, gh: prGh(JSON.stringify([row])) },
+      f.checkout,
+      new Set(['stale:branches']),
+    )
+    expect(entries).toEqual([{ key: 'stale:branches', outcome: 'fixed', detail: 'deleted 1 remote branch' }])
+    expect(remoteBranches(f.origin)).toEqual(['master', 'open-one'])
+  })
+
+  test('a branch that is also the head of an open pull request keeps its branch', async () => {
+    const f = fixture()
+    branch(f.work, 'reopened-one', 90)
+    git(f.throwaway, ['fetch', '-q', 'origin'])
+    const row = {
+      headRefName: 'reopened-one',
+      headRefOid: git(f.work, ['rev-parse', 'reopened-one']).trim(),
+      isCrossRepository: false,
+    }
+    const json = JSON.stringify([row])
+    const entries = await fixStale({ ...tools, gh: prGh(json, json) }, f.checkout, new Set(['stale:branches']))
+    expect(entries).toEqual([])
+    expect(remoteBranches(f.origin)).toContain('reopened-one')
+  })
+
+  test('a branch that moved past its closed pull request keeps its branch', async () => {
+    const f = fixture()
+    branch(f.work, 'moved-one', 90)
+    git(f.throwaway, ['fetch', '-q', 'origin'])
+    const row = { headRefName: 'moved-one', headRefOid: 'f'.repeat(40), isCrossRepository: false }
+    const entries = await fixStale(
+      { ...tools, gh: prGh(JSON.stringify([row])) },
+      f.checkout,
+      new Set(['stale:branches']),
+    )
+    expect(entries).toEqual([])
+    expect(remoteBranches(f.origin)).toContain('moved-one')
+  })
+
+  test("a lead's branch closed unmerged is left for a lead", async () => {
+    const f = fixture()
+    const date = new Date(Date.now() - 90 * 86_400_000).toISOString()
+    git(f.work, ['checkout', '-q', '-b', 'factory/9-1', 'master'])
+    writeFileSync(join(f.work, 'lead.txt'), 'lead')
+    git(f.work, ['add', '-A'])
+    git(f.work, ['commit', '-q', '-m', 'lead'], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date })
+    git(f.work, ['push', '-q', 'origin', 'factory/9-1'])
+    git(f.work, ['checkout', '-q', 'master'])
+    git(f.throwaway, ['fetch', '-q', 'origin'])
+    const headOid = git(f.work, ['rev-parse', 'factory/9-1']).trim()
+    const row = { headRefName: 'factory/9-1', headRefOid: headOid, isCrossRepository: false }
+    const entries = await fixStale(
+      { ...tools, gh: prGh(JSON.stringify([row])) },
+      f.checkout,
+      new Set(['stale:branches']),
+    )
+    expect(entries).toEqual([])
+    expect(remoteBranches(f.origin)).toContain('factory/9-1')
   })
 
   test('a branch the remote refuses to delete is a failed fix with the remote words', async () => {
