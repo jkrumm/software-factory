@@ -119,7 +119,7 @@ export interface LoopCall {
  * none has all its time counted). A call claimed before the pass began is not its own: a row a killed server left open excuses nothing. A loop makes one call at a time, so the times add up.
  */
 export function loopHung(
-  loop: { name: string; intervalMs: number; passSince: string | null },
+  loop: { name: string; intervalMs: number; passSince: string | null; hangMs?: number | null },
   calls: readonly LoopCall[],
   now: Date,
 ): boolean {
@@ -128,7 +128,8 @@ export function loopHung(
   const inCalls = calls
     .filter((call) => call.loop === loop.name && call.claimedAt.getTime() >= since)
     .reduce((sum, call) => sum + (call.finishedAt ?? now).getTime() - call.claimedAt.getTime(), 0)
-  return now.getTime() - since - inCalls >= Math.max(HUNG_INTERVALS * loop.intervalMs, HUNG_FLOOR_MS)
+  const limit = loop.hangMs ?? Math.max(HUNG_INTERVALS * loop.intervalMs, HUNG_FLOOR_MS)
+  return now.getTime() - since - inCalls >= limit
 }
 
 /** The oldest `passSince` among the loops: no call claimed before it can belong to a pass in flight. */

@@ -235,7 +235,7 @@ there with the script; its failure message says what to do.
 - **Heartbeat names** on `GET /health` (`ok`, `reason`, `tickAt`, `queueMovedAt`) are read by a pusher outside this repo.
   `ok` is false only for a stopped factory; `/health` never queries the database in the request.
 - **A hung loop.** `loops[].ok` is false, and `factory read health` has a loop line, once a pass has been in flight for
-  three of its intervals and at least five minutes, not counting time in the agw calls of `loop_calls`. The heartbeat
+  three of its intervals and at least five minutes (or the `hangMs` the loop states), not counting time in the agw calls of `loop_calls`. The heartbeat
   stays as it is: no page.
 - **The watchdog** (started with the loop runner) ends the server over a pass in flight for its loop's hang limit: 20
   minutes (`FACTORY_PASS_HANG_MS`), hygiene 5 hours, watch 60 minutes per check. Time inside an agw call or a MacBook

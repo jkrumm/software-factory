@@ -320,6 +320,8 @@ export const LoopView = z
     running: z.boolean(),
     /** when the oldest pass in flight began, or null with none in flight */
     passSince: z.iso.datetime({ offset: true }).nullable(),
+    /** the limit the loop states for one pass (`LoopSpec.hangMs`), or null: its pass is hung past that, not past three intervals */
+    hangMs: z.number().int().min(0).nullable(),
     runs: z.number().int().min(0),
     /** kicks that started a pass or marked one to run again, and kicks dropped by the loop guard */
     kicks: z.number().int().min(0),

@@ -348,6 +348,7 @@ export function createLoopRunner(input: {
         onChange: state.spec.onChange,
         running: state.inFlight.size > 0,
         passSince: passSince(state),
+        hangMs: state.spec.hangMs ?? null,
         runs: state.runs,
         kicks: state.kicks,
         droppedKicks: state.droppedKicks,

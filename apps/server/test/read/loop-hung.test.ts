@@ -16,6 +16,7 @@ const view = (passSince: Date | null): LoopView => ({
   onChange: true,
   running: passSince !== null,
   passSince: passSince?.toISOString() ?? null,
+  hangMs: null,
   runs: 1,
   kicks: 0,
   droppedKicks: 0,
@@ -33,6 +34,12 @@ describe('a loop that has not finished a pass', () => {
     expect(loopHung(pass(44 * MIN, 15 * MIN), [], NOW)).toBe(false)
     expect(loopHung(pass(45 * MIN, 15 * MIN), [], NOW)).toBe(true)
     expect(loopHung({ name: 'triage', intervalMs: 10_000, passSince: null }, [], NOW)).toBe(false)
+  })
+
+  test('a loop that states its own limit is hung at that limit', () => {
+    const hygiene = { ...pass(50 * MIN, 15 * MIN), hangMs: 75 * MIN }
+    expect(loopHung(hygiene, [], NOW)).toBe(false)
+    expect(loopHung({ ...hygiene, passSince: ago(75 * MIN).toISOString() }, [], NOW)).toBe(true)
   })
 
   test('does not count time inside an agw call of its own pass, open or finished', () => {
@@ -57,6 +64,12 @@ describe('the loops of GET /health', () => {
     expect(ok(ago(4 * MIN))).toBe(true)
     expect(ok(ago(20 * MIN))).toBe(false)
     expect(ok(ago(20 * MIN), [{ loop: 'queue', claimedAt: ago(19 * MIN), finishedAt: null }])).toBe(true)
+  })
+
+  test('reads a loop past its own stated limit as not ok, not at three intervals', () => {
+    const hygiene = { ...view(ago(50 * MIN)), intervalMs: 15 * MIN, hangMs: 75 * MIN }
+    expect(healthLoops([hygiene], [], NOW)[0]?.ok).toBe(true)
+    expect(healthLoops([{ ...hygiene, passSince: ago(80 * MIN).toISOString() }], [], NOW)[0]?.ok).toBe(false)
   })
 })
 
