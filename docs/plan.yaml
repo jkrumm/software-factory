@@ -2672,12 +2672,12 @@ rows:
         A test proves the `filed` event of a loop's signal carries `loop`. `make check-fast` passes.
 
   - key: ren-lead-aim-reads-load
-    not_before: 2026-12-01T07:00:00Z
-    prio: -5
+    prio: 60
     title: "The lead aim reads the test line and the host's load, not memory pressure, and its hold is recorded under its own word"
     facts:
       why: |-
         Admission's last gate is the lead aim: a count of leads the host takes, moved once a minute by `leadAimStep` in `apps/server/src/domains/capacity/slot-aim.ts`. It reads memory pressure: each pressured minute halves the count, so three take 14 leads to 1. Lens F11, 19 to 26 November 2026: the aim held 430 Issues for 323 hours, and pressure was normal in 2,346 of its 2,560 binding minutes. Its refusal is stored as `memory` (`no('memory', aimed, null, 'aim')` in `apps/server/src/domains/capacity/admission.ts`). What binds the host is the test line: steps per hour stop rising at 9 to 11 leads.
+        Brought forward on 29 November 2026 from the renovation's first day: the aim closed admission five times in eleven hours, each time for 40 to 60 minutes. A few minutes at pressure level 2 halved it down to 1 to 7 while 24 to 30 leads ran, and it then climbed one step per two quiet minutes back to the running count before it admitted anything. The host was at level 2 in 40 of 686 sampled minutes, with 39 to 49 % of memory free by the kernel's own figure in those minutes, and swapped out above its ceiling in 4. Up to 33 Issues waited on it at a time, among them the rows that untied the merge line.
       what: |-
         `leadAimStep` and `LeadAimSignals`; `apps/server/src/app/capacity-aim.ts`; `aimRefusal`, `LeadAimGate` and `REFUSALS` in `admission.ts`; `apps/server/src/domains/capacity/waits.ts`; the count of the aim's waiters in `apps/server/src/compose-loops.ts`; `apps/server/test/capacity/lead-aim.test.ts`; `docs/guide/capacity.md`. `aimStep` (test slots) is `ren-lead-aim-reads-load-slots`.
       change: |-
@@ -2699,6 +2699,7 @@ rows:
     kind: chore
     prio: -5
     after: [ren-lead-aim-reads-load]
+    not_before: 2026-12-01T07:00:00Z
     title: "The slot aim loses its static ceiling: test slots grow while the host is quiet and the load tripwire is clear"
     facts:
       why: |-
@@ -2724,6 +2725,7 @@ rows:
     prio: -5
     after: [ren-lead-aim-reads-load]
     after_needs: shipped
+    not_before: 2026-12-01T07:00:00Z
     title: "The hand-set lead caps per account and their idle bonus leave: an account's window and the host's aim decide"
     facts:
       why: |-
@@ -4575,35 +4577,6 @@ rows:
         After its merge, `gh run view <id> --json conclusion,jobs` of master's run shows `success`, `proven` green and the matrix skipped, within two minutes of the merge, and the job summary names the head's run.
         `make merge-guard` on a branch rebased onto that commit does not call master red.
         `make check` passes in a test slot (a change to CI runs the whole gate once).
-
-  - key: ren-ci-one-run-per-tree-projects
-    repo: basalt-ui
-    after: [ren-ci-one-run-per-tree]
-    after_needs: shipped
-    after_days: 1
-    title: "basalt-ui's CI run on master stands on the merged head's green run when the trees are identical: one job instead of nineteen"
-    facts:
-      why: |-
-        The owner, 29 November 2026: "Are we optimizing the CI and parallelization and throughput also per project e.g. basalt-ui I think has slow CI". From 22 to 29 November 2026 this repo finished 397 runs of `ci.yml` for 109 merged pull requests. 105 of them ran on master, each for a tree CI had already passed: 25 of 25 merged commits checked carry exactly the tree of their pull request's head, and each head had a green run. One run starts 19 jobs and costs 94 job-minutes, so the master runs took about 9,900 job-minutes that week, close to a third of all. GitHub's documented limit for hosted runners is 20 jobs at once on the Free plan: one run of this repo fills it, and on 29 November a run's median wall time rose from 9.9 minutes to 18.3 (five runs) while software-factory queued beside it.
-      what: |-
-        `.github/workflows/ci.yml` (jobs `checks`, `unit`, `node-cli`, `site`, `layout` in four shards, `gate`, `quality-matrix` in eight, `astro-matrix`, and the final `ci` job, which fails unless every job it needs succeeded and reads a skipped need as a failure), `docs/validation.md` (the paragraph on CI). This repo merges by rebase, so `github.sha` on master is the last commit of the merged range and its tree is the head's.
-        Untouched: `scripts/merge-guard.ts`, which reads the newest pull-request run of `ci.yml` for the head, never master's.
-      change: |-
-        1. Read software-factory's `.github/workflows/ci.yml` on its master: the job `proven` and the script it calls are the pattern. Build the same here: on `push`, when the merged commit's tree equals the tree of its pull request's head, the head contains the commit before the merged range, and the head has a completed `success` run of this workflow, every other job is skipped and the job summary names the run it stands on.
-        2. The final `ci` job passes when `proven` stood and the others were skipped, and judges as today in every other case.
-        3. It stands only while master's last judged run of this workflow is `success`. Any doubt runs all 19 jobs.
-        4. On a pull request `proven` is skipped and no job waits for it.
-        5. `checks` lints the pushed range with commitlint; after a rebase merge those are the commits the pull request's run linted. Keep in the stand-in any step that proves something the pull request's run did not, and name it in the ship.
-      decided: |-
-        Identical tree only, never "close enough" (this plan's).
-        Only this repo. No other pull-request repo of the factory held a merge window for more than seconds on 29 November 2026 (this plan's).
-      not: |-
-        Fewer or shorter jobs in a pull request's run: `ren-ci-jobs-fit-the-limit`. The local check steps: `ren-long-steps-leave-mini`.
-      acceptance: |-
-        This row's own pull request runs all 19 jobs.
-        After its merge, `gh run view <id> --json conclusion,jobs` of master's run shows `success` with `proven` and `ci` green and every other job skipped, within two minutes of the merge, and the summary names the head's run.
-        A push whose tree has no green run (state how you made one, or cite the script's test) runs all 19 jobs.
-        `make check-fast` passes.
 
   - key: ren-window-clean-rebase
     not_before: 2026-12-02T15:00:00Z
