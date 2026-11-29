@@ -57,7 +57,7 @@ Review your own change once per ship range, standard or deep, before you land it
 Order 7 on shipping:
 
 ```text
-Ship means land and deploy. … Then run `factory land` in the background with its exit code written out (`; echo rc=$?`) and end the turn: it takes the merge window, rebases, checks the review, pushes, waits for CI, runs the merge guard and merges. A refusal names the step and the next command …
+Ship means land and deploy. … Then run `factory land` in the background with its exit code written out (`; echo rc=$?`) and end the turn: it proves the head green (rebase, review, push, PR, CI, merge guard) before it takes the merge window, then merges. A refusal names the step and the next command …
 ```
 
 The steps of `factory land` per ship mode, and what it refuses: `factory land --help` and `docs/operations.md`, section Merging.

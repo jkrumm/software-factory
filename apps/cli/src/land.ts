@@ -16,7 +16,7 @@ import {
   scanGuard,
 } from '@software-factory/contract'
 import { parse } from 'yaml'
-import { type Held, withLock } from './deploy-lock.ts'
+import { type Held, type WindowFacts, withLock } from './deploy-lock.ts'
 import { usage } from './exit.ts'
 import type { Io } from './operation.ts'
 import { exitCodeOf } from './slot.ts'
@@ -351,6 +351,13 @@ class Lander {
   /** the default branch's sha the branch was last rebased onto, and when the wait last looked */
   private seen = ''
   private lookedAt = 0
+  /** the head the branch has now, and whether the window was held */
+  private head = ''
+  private entered = false
+  /** the head whose CI was read green (or whose `make check` passed, under `--no-ci`) before the window was asked for */
+  private proven: string | null = null
+  /** the step that refused this land, once one did */
+  private refusedStep: string | null = null
 
   constructor(
     private readonly sh: Shell,
@@ -368,8 +375,88 @@ class Lander {
    * Before the window is asked for: the branch on top of the default branch, so a conflict shows now, not after the wait,
    * and a clean rebase keeps its review (agw matches by patch) while the lead is not yet holding anybody up.
    */
-  async prepare(): Promise<void> {
-    this.seen = (await this.rebase()).base
+  async prepare(): Promise<{ base: string; head: string }> {
+    const rebased = await this.rebase()
+    this.seen = rebased.base
+    return rebased
+  }
+
+  /**
+   * Pull-request repos, before the window is asked for: the review check, the push, the pull request (opened here when the
+   * branch has none), the CI wait on the pushed head and the repo's merge guard, so a refusal here holds nobody up and a
+   * branch gets its first full CI run while no other lead waits. Returns the pull request, or the exit code of a stop.
+   */
+  async beforeLock(found: PullRequest | null, base: string, head: string): Promise<PullRequest | number> {
+    if (base === head)
+      throw new Refused(
+        'rebase',
+        `the branch has no commit beyond ${this.origin}`,
+        'nothing to land: close the pull request, or commit the change',
+      )
+    await this.review(base)
+    if (this.options.noCi) await this.check()
+    await this.push(head)
+    const pr = found ?? (await this.openPullRequest())
+    if (this.options.noCi) {
+      this.proven = head
+      return pr
+    }
+    const stopped = await this.ci(pr, head)
+    if (stopped !== null) return stopped
+    this.proven = head
+    await this.guardBeforeWindow()
+    return pr
+  }
+
+  /**
+   * The repo's own merge guard, once, before the window: a taken migration number or a red default branch refuses here and
+   * holds nobody up. It also demands that the head contains the default branch, which other leads' merges during the CI wait
+   * make untrue; that is the window's to settle (it rebases there), so a moved default branch skips this run.
+   */
+  private async guardBeforeWindow(): Promise<void> {
+    await this.fetch('guard')
+    if ((await this.sh.run(['git', 'merge-base', '--is-ancestor', this.origin, 'HEAD'])).code !== 0) {
+      this.out(`guard: ${this.origin} moved during the CI wait; the window rebases onto it and the guard runs there`)
+      return
+    }
+    await this.guard(true)
+  }
+
+  /** `gh pr create --fill` for the pushed branch; a pull request that appeared meanwhile is used as it is. */
+  private async openPullRequest(): Promise<PullRequest> {
+    const ran = await this.sh.run(['gh', 'pr', 'create', '--fill', '--base', this.repo.base])
+    const made = await pullRequest(this.sh, this.repo.branch)
+    if (!made)
+      throw new Refused(
+        'pr',
+        `gh pr create --fill --base ${this.repo.base} failed: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
+        'fix what it names, then factory land again',
+      )
+    if (made.state !== 'OPEN')
+      throw new Refused(
+        'pr',
+        `#${made.number} is ${made.state.toLowerCase()}`,
+        `gh pr reopen ${made.number}, then factory land again`,
+      )
+    this.out(`pr: opened #${made.number}`)
+    return made
+  }
+
+  /** What the window report says about this land, read after the body ended. */
+  facts(): WindowFacts {
+    return {
+      step: this.refusedStep,
+      head: this.head || null,
+      allowRed: this.options.allowRed,
+      noCi: this.options.noCi,
+      // the reported head is the one that was green before the window was entered: a rebase inside or during the wait is not
+      enteredGreen: this.entered && !this.options.noCi && this.proven !== null && this.proven === this.head,
+    }
+  }
+
+  /** Records the step of a refusal for the window report; the caller prints it. */
+  noteRefusal(error: Refused): void {
+    this.refusedStep = error.step
   }
 
   /**
@@ -386,6 +473,7 @@ class Lander {
     } catch (error) {
       if (!(error instanceof Refused)) throw error
       if (error.step === 'wait') return undefined
+      this.noteRefusal(error)
       reportRefusal(this.sh.io, error)
       return 1
     }
@@ -429,6 +517,8 @@ class Lander {
           `git rebase ${this.origin}, resolve the conflict, run the repo's check, then factory land again`,
         )
       }
+      // the report names the head the branch sits at, even when the plan check below refuses
+      this.head = (await this.sh.read(['git', 'rev-parse', 'HEAD'])) ?? this.head
       const attributes = join(this.repo.root, '.gitattributes')
       if (existsSync(attributes) && /\smerge=plan\b/.test(readFileSync(attributes, 'utf8'))) {
         const check = await this.sh.run(['factory', 'plan', 'check'])
@@ -443,6 +533,7 @@ class Lander {
     }
     const head = await this.sh.read(['git', 'rev-parse', 'HEAD'])
     if (!head) throw new Refused('rebase', 'HEAD cannot be read', 'git status, then factory land again')
+    this.head = head
     return { base, head }
   }
 
@@ -517,12 +608,15 @@ class Lander {
     this.out(`push: ${short(head)} to origin ${target}`)
   }
 
-  /** Step 5: every check of the pull request's head is pass or skipping; a red one refuses, nothing is re-run. */
-  private async ci(pr: PullRequest, head: string): Promise<number | null> {
+  /**
+   * Step 5: every check of the pull request's head is pass or skipping; a red one refuses, nothing is re-run. `confirm`: the
+   * head was read green before the window, so one more green read settles it.
+   */
+  private async ci(pr: PullRequest, head: string, confirm = false): Promise<number | null> {
     const started = Date.now()
     let previous = ''
     let unread = ''
-    let greens = 0
+    let greens = confirm ? GREEN_READS - 1 : 0
     let polls = 0
     for (;;) {
       const stopped = this.stopped()
@@ -631,9 +725,10 @@ class Lander {
     )
   }
 
-  /** Step 6: the repo's `make merge-guard`, or the same rule held here when it has none. */
-  private async guard(): Promise<void> {
+  /** Step 6: the repo's `make merge-guard`, or the same rule held here when it has none (`beforeWindow`: only the repo's own). */
+  private async guard(beforeWindow = false): Promise<void> {
     const has = await this.hasGuard()
+    if (beforeWindow && !has) return
     if (has) {
       const ran = await this.sh.run(['make', '-C', this.repo.root, 'merge-guard'], {
         inherit: true,
@@ -648,7 +743,7 @@ class Lander {
           'make merge-guard refused (its reasons are above)',
           'fix what it names, then factory land again',
         )
-      this.out('guard: make merge-guard is clear')
+      this.out(`guard: make merge-guard is clear${beforeWindow ? ' (before the window)' : ''}`)
       return
     }
     await this.fetch('guard')
@@ -767,9 +862,13 @@ class Lander {
     return signal ? 128 + (constants.signals[signal] ?? 1) : null
   }
 
-  /** The window: rebase, review, (check), push, CI, guard, merge, report. */
+  /**
+   * The window: rebase, review, (check), push, CI, guard, merge, report. A head read green before the window and unchanged by
+   * the rebase needs one confirming read; a default branch that moved during the wait is a new head and a full CI wait.
+   */
   async land(pr: PullRequest | null): Promise<number> {
     this.out(`lock: holding the merge window of ${this.repo.project}`)
+    this.entered = true
     const { base, head } = await this.rebase()
     if (base === head) {
       if (this.repo.mode === 'push') {
@@ -783,7 +882,7 @@ class Lander {
       )
     }
     await this.review(base)
-    if (this.options.noCi) await this.check()
+    if (this.options.noCi && this.proven !== head) await this.check()
     await this.push(head)
     if (this.repo.mode === 'push' || !pr) {
       this.landed(head)
@@ -791,7 +890,7 @@ class Lander {
       return 0
     }
     if (!this.options.noCi) {
-      const stopped = await this.ci(pr, head)
+      const stopped = await this.ci(pr, head, this.proven === head)
       if (stopped !== null) return stopped
       await this.guard()
     }
@@ -818,11 +917,12 @@ function reportRefusal(io: Io, error: Refused): void {
   io.err(`land: ${error.step}: refused: ${error.why}\nland: next: ${error.next}\n`)
 }
 
-async function refusing(io: Io, body: () => Promise<number>): Promise<number> {
+async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Refused) => void): Promise<number> {
   try {
     return await body()
   } catch (error) {
     if (!(error instanceof Refused)) throw error
+    noted?.(error)
     reportRefusal(io, error)
     return 1
   }
@@ -830,10 +930,12 @@ async function refusing(io: Io, body: () => Promise<number>): Promise<number> {
 
 /**
  * `factory land`: lands the worktree's branch inside the repo's merge window, the recipe order 7 of a lead's brief once
- * spelled out in shell. For a repo that ships by pull request (`project.yaml` `ship:` has `via: pr`): a rebase on
- * origin's default branch before the lock is asked for (a conflict shows before the wait, and the wait rebases again whenever
- * the branch moves), the merge lock, rebase on origin's default branch, the review check (`agw review covered`), push, the head's CI by check bucket, the
- * repo's `make merge-guard` (or the same rule held here), `gh pr merge` by the method the repo allows, and the landed
+ * spelled out in shell. For a repo that ships by pull request (`project.yaml` `ship:` has `via: pr`): before the lock is asked
+ * for, a rebase on origin's default branch (a conflict shows before the wait, and the wait rebases again whenever the branch
+ * moves), the review check (`agw review covered`), the push, the pull request (opened here when the branch has none), the
+ * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window; then the merge lock, rebase
+ * on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
+ * one proven green), the merge guard (or the same rule held here), `gh pr merge` by the method the repo allows, and the landed
  * commits. A repo that ships by push: lock, rebase, review, push to the default branch. Every refusal names its step and
  * the next command and exits 1 with nothing merged; 75 is a window not free in time. Every step is safe to repeat, so a
  * second run resumes. It does not deploy and does not ship.
@@ -858,14 +960,11 @@ export async function landVerb(words: readonly string[], io: Io): Promise<number
           )
         repo = { ...repo, base: pr.baseRefName }
       }
-      if (!pr)
-        throw new Refused(
-          'pr',
-          `no pull request for ${options.pr ? `#${options.pr}` : repo.branch}`,
-          `git push -u origin ${repo.branch} && gh pr create --fill --base ${repo.base}, then factory land again`,
-        )
-      if (pr.state === 'MERGED') return new Lander(sh, repo, options).alreadyMerged(pr)
-      if (pr.state !== 'OPEN')
+      // a branch with no pull request gets one after its push; a number that names none is a wrong argument
+      if (!pr && options.pr)
+        throw new Refused('pr', `no pull request #${options.pr}`, 'factory land without --pr, or the right number')
+      if (pr?.state === 'MERGED') return new Lander(sh, repo, options).alreadyMerged(pr)
+      if (pr && pr.state !== 'OPEN')
         throw new Refused(
           'pr',
           `#${pr.number} is ${pr.state.toLowerCase()}`,
@@ -873,10 +972,28 @@ export async function landVerb(words: readonly string[], io: Io): Promise<number
         )
     }
     const lander = new Lander(sh, repo, options)
-    await lander.prepare()
-    return withLock({ project: repo.project, kind: 'merge', whileWaiting: () => lander.whileWaiting() }, io, (held) => {
-      sh.held = held
-      return refusing(io, () => lander.land(pr))
-    })
+    const rebased = await lander.prepare()
+    if (repo.mode === 'pr') {
+      const ready = await lander.beforeLock(pr, rebased.base, rebased.head)
+      if (typeof ready === 'number') return ready
+      pr = ready
+    }
+    return withLock(
+      {
+        project: repo.project,
+        kind: 'merge',
+        whileWaiting: () => lander.whileWaiting(),
+        facts: () => lander.facts(),
+      },
+      io,
+      (held) => {
+        sh.held = held
+        return refusing(
+          io,
+          () => lander.land(pr),
+          (error) => lander.noteRefusal(error),
+        )
+      },
+    )
   })
 }

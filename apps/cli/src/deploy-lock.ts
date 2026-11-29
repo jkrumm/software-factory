@@ -65,6 +65,15 @@ async function deployLock(input: { project: string; command: string[]; kind?: Lo
   })
 }
 
+/** What a merge window's report says besides its times: what refused it, the head it was for and how the call was made. */
+export interface WindowFacts {
+  step: string | null
+  head: string | null
+  allowRed: boolean
+  noCi: boolean
+  enteredGreen: boolean
+}
+
 /** What a body run under a lock sees: the signal that asked it to stop, and the child that signal is passed on to. */
 export interface Held {
   stopped(): NodeJS.Signals | undefined
@@ -76,10 +85,17 @@ export interface Held {
  * Runs `body` while holding the project's lock of `kind` on this host, waiting for a live holder as `deploy-lock` and
  * `merge-lock` do (exit 75 past the wait or on an unreadable lock, without running the body), and returns its exit code.
  * A merge window is reported to the server afterwards, best effort, as `merge-lock` reports it. `whileWaiting` runs on every
- * poll while a live holder is waited for; a number it returns ends the wait with that exit code, the body never run.
+ * poll while a live holder is waited for; a number it returns ends the wait with that exit code, the body never run. `facts`
+ * is read once the call ended and goes into the report; a call that failed without ever holding the window and names no step
+ * was refused at `lock`.
  */
 export async function withLock(
-  input: { project: string; kind: LockKind; whileWaiting?: () => Promise<number | undefined> },
+  input: {
+    project: string
+    kind: LockKind
+    whileWaiting?: () => Promise<number | undefined>
+    facts?: () => WindowFacts
+  },
   io: Io,
   body: (held: Held) => Promise<number>,
 ): Promise<number> {
@@ -87,12 +103,14 @@ export async function withLock(
   const timing: Timing = {}
   const code = await holdAndRun(input, io, timing, body)
   if ((input.kind ?? 'deploy') === 'merge' && timing.requestedAt) {
+    const facts = input.facts?.()
     await reportWindow(io, {
       project: input.project,
       requestedAt: timing.requestedAt,
       acquiredAt: timing.acquiredAt ?? null,
       releasedAt: new Date(),
       exitCode: code,
+      ...(facts ? { ...facts, step: facts.step ?? (!timing.acquiredAt && code !== 0 ? 'lock' : null) } : {}),
     })
   }
   return code
@@ -107,7 +125,13 @@ interface Timing {
 /** The finished merge-lock call, appended to the server's ledger. Best effort: a failure changes nothing. */
 async function reportWindow(
   io: Io,
-  window: { project: string; requestedAt: Date; acquiredAt: Date | null; releasedAt: Date; exitCode: number },
+  window: {
+    project: string
+    requestedAt: Date
+    acquiredAt: Date | null
+    releasedAt: Date
+    exitCode: number
+  } & Partial<WindowFacts>,
 ): Promise<void> {
   try {
     const { token } = await credentialOf(io.env)
@@ -126,6 +150,15 @@ async function reportWindow(
         acquiredAt: window.acquiredAt?.toISOString() ?? null,
         releasedAt: window.releasedAt.toISOString(),
         exitCode: window.exitCode,
+        ...(window.step === undefined
+          ? {}
+          : {
+              step: window.step,
+              head: window.head,
+              allowRed: window.allowRed,
+              noCi: window.noCi,
+              enteredGreen: window.enteredGreen,
+            }),
       },
     })
   } catch {

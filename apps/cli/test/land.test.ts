@@ -52,7 +52,7 @@ case "$1 $2" in
     else
       printf '{"number":7,"state":"OPEN","url":"https://github.com/o/app/pull/7","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$head" "\${LAND_BASE:-master}"
     fi ;;
-  "pr checks") [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
+  "pr checks") [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
   "pr merge")
     sha=""; prev=""
     for a in "$@"; do [ "$prev" = "--match-head-commit" ] && sha="$a"; prev="$a"; done
@@ -60,6 +60,7 @@ case "$1 $2" in
     echo "$sha" > "$S/merged"
     [ -f "$S/break-origin" ] && mv "$LAND_ORIGIN" "$LAND_ORIGIN.gone"
     exit 0 ;;
+  "pr create") rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
   "repo view") echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
   "run list") cat "$S/master-runs" ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
@@ -522,12 +523,209 @@ describe('factory land', () => {
     expect(allowed.code).toBe(0)
   })
 
-  test('no pull request: refused before the window, naming gh pr create', async () => {
+  test('a branch with no pull request gets one after its push, and lands', async () => {
     await writeFile(join(state, 'no-pr'), '')
     const result = await land().done
+    expect(result.err).not.toContain('refused')
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: pr: opened #7')
+    const log = await calls()
+    expect(log).toContain('gh pr create --fill --base master')
+    expect(log).toContain('gh pr merge 7 --squash')
+  })
+
+  test('--pr naming no pull request is refused, and none is opened', async () => {
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land(['--pr', '9']).done
     expect(result.code).toBe(1)
-    expect(result.err).toContain('land: pr: refused: no pull request for factory/7-1')
-    expect(result.err).toContain('gh pr create --fill --base master')
+    expect(result.err).toContain('land: pr: refused: no pull request #9')
+    expect(await calls()).not.toContain('gh pr create')
+  })
+
+  /** A fake factory server that keeps every merge-window report. */
+  function ledger() {
+    const bodies: Record<string, unknown>[] = []
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (request) => {
+        bodies.push((await request.json()) as Record<string, unknown>)
+        return Response.json({ released: true })
+      },
+    })
+    return { bodies, url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) }
+  }
+
+  test('a red head is refused before any lock file exists and no window is reported', async () => {
+    await writeFile(join(state, 'checks'), '[{"name":"unit","bucket":"fail","link":"https://ci/9"}]')
+    const seen = ledger()
+    try {
+      const result = await land([], { FACTORY_URL: seen.url }).done
+      expect(result.code).toBe(1)
+      expect(result.err).toContain('land: ci: refused: CI on')
+      expect(result.err).not.toContain('lock: holding')
+    } finally {
+      await seen.stop()
+    }
+    expect(await Bun.file(join(locks, 'app.merge.lock')).exists()).toBe(false)
+    expect(seen.bodies).toEqual([])
+  })
+
+  test('CI is awaited while another lead holds the window, and a green head merges after one confirming read', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const run = land()
+    // green is read twice before the lock is asked for
+    while (((await calls()).match(/^gh pr checks/gm) ?? []).length < 2) await Bun.sleep(50)
+    expect(await calls()).not.toContain('gh pr merge')
+    expect(run.proc.exitCode).toBeNull()
+    const before = (await calls()).match(/^gh pr checks/gm)?.length ?? 0
+    holder.kill()
+    const result = await run.done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: ci: green')
+    const reads = (await calls()).match(/^gh pr checks/gm)?.length ?? 0
+    // the window needs the one read of a head green before it and unchanged
+    expect(reads - before).toBe(1)
+    // once before the window and once inside it
+    expect(result.err.match(/land: ci: green on \w+ \(/g)).toHaveLength(2)
+  })
+
+  test('a taken migration number (the repo merge guard refusing) is refused before the lock is asked for', async () => {
+    await writeFile(join(work, 'Makefile'), 'merge-guard:\n\t@echo migration-taken >&2; exit 1\n')
+    await git(work, 'add', 'Makefile')
+    await git(work, 'commit', '--quiet', '-m', 'chore: a guard that refuses')
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('migration-taken')
+    expect(result.err).toContain('land: guard: refused: make merge-guard refused')
+    expect(result.err).not.toContain('lock: holding')
+  })
+
+  test('master moving during the CI wait skips the guard before the window: the window rebases, waits again and runs it', async () => {
+    await writeFile(join(work, 'Makefile'), 'merge-guard:\n\t@echo guard-ran\n')
+    await git(work, 'add', 'Makefile')
+    await git(work, 'commit', '--quiet', '-m', 'chore: a guard')
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd "${join(dir, 'other')}" && git pull -q --rebase origin master && echo m > moved.txt && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
+    )
+    const result = await land().done
+    expect(result.err).toContain('moved during the CI wait; the window rebases onto it and the guard runs there')
+    expect(result.code).toBe(0)
+    // once, inside the window
+    expect(result.err.split('guard-ran').length - 1).toBe(1)
+    expect(result.err).toContain('land: guard: make merge-guard is clear')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('the window report carries the step, head, allowRed, noCi and enteredGreen', async () => {
+    const seen = ledger()
+    try {
+      const result = await land([], { FACTORY_URL: seen.url }).done
+      expect(result.code).toBe(0)
+    } finally {
+      await seen.stop()
+    }
+    const head = await git(work, 'rev-parse', 'HEAD')
+    expect(seen.bodies).toHaveLength(1)
+    expect(seen.bodies[0]).toMatchObject({
+      project: 'app',
+      exitCode: 0,
+      step: null,
+      head,
+      allowRed: false,
+      noCi: false,
+      enteredGreen: true,
+    })
+  })
+
+  test('a refusal inside the window is reported with its step, the head was still entered green', async () => {
+    await writeFile(join(state, 'master-runs'), '[{"status":"completed","conclusion":"failure","url":"https://ci/m"}]')
+    const seen = ledger()
+    try {
+      const result = await land([], { FACTORY_URL: seen.url }).done
+      expect(result.code).toBe(1)
+      expect(result.err).toContain("land: guard: refused: master's last finished CI run is failure")
+    } finally {
+      await seen.stop()
+    }
+    expect(seen.bodies[0]).toMatchObject({
+      exitCode: 1,
+      step: 'guard',
+      allowRed: false,
+      noCi: false,
+      enteredGreen: true,
+    })
+  })
+
+  test('a window never held is reported refused at the lock, and a --no-ci call says it was not proven green', async () => {
+    await writeFile(join(work, 'Makefile'), 'check:\n\t@true\n')
+    await git(work, 'add', 'Makefile')
+    await git(work, 'commit', '--quiet', '-m', 'chore: a check')
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const seen = ledger()
+    try {
+      const result = await land(['--no-ci'], { FACTORY_URL: seen.url, FACTORY_MERGE_LOCK_WAIT_MS: '100' }).done
+      expect(result.code).toBe(75)
+    } finally {
+      await seen.stop()
+    }
+    expect(seen.bodies[0]).toMatchObject({
+      acquiredAt: null,
+      exitCode: 75,
+      step: 'lock',
+      noCi: true,
+      enteredGreen: false,
+    })
+  })
+
+  test('a head the rebase moved after CI was read is not entered green, and the report names the head that landed', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const seen = ledger()
+    try {
+      const run = land([], { FACTORY_URL: seen.url, FACTORY_LAND_REBASE_POLL_MS: '0' })
+      while (((await calls()).match(/^gh pr checks/gm) ?? []).length < 2) await Bun.sleep(50)
+      await Bun.sleep(1_500)
+      await masterMoves('second.txt', 'second\n')
+      await Bun.sleep(1_500)
+      holder.kill()
+      expect((await run.done).code).toBe(0)
+    } finally {
+      await seen.stop()
+    }
+    expect(seen.bodies[0]).toMatchObject({
+      exitCode: 0,
+      step: null,
+      head: await git(work, 'rev-parse', 'HEAD'),
+      enteredGreen: false,
+    })
+  })
+
+  test('a window never held is not entered green even when CI was green before it', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const seen = ledger()
+    try {
+      const result = await land([], { FACTORY_URL: seen.url, FACTORY_MERGE_LOCK_WAIT_MS: '100' }).done
+      expect(result.code).toBe(75)
+    } finally {
+      await seen.stop()
+    }
+    expect(seen.bodies[0]).toMatchObject({ acquiredAt: null, step: 'lock', noCi: false, enteredGreen: false })
   })
 
   test('a repo whose project file is host-local lands by pull request, as the file in FACTORY_PROJECTS_DIR says', async () => {
@@ -536,8 +734,8 @@ describe('factory land', () => {
     await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: pr }\n')
     await writeFile(join(state, 'no-pr'), '')
     const result = await land().done
-    expect(result.code).toBe(1)
-    expect(result.err).toContain('land: pr: refused: no pull request for factory/7-1')
+    expect(result.err).toContain('land: pr: opened #7')
+    expect(result.code).toBe(0)
   })
 
   test('a worktree outside .claude/worktrees (the wtp layout) is named by its main checkout, so its host-local file is read', async () => {
@@ -549,8 +747,8 @@ describe('factory land', () => {
     await git(work, 'checkout', '--quiet', '--detach')
     await git(work, 'worktree', 'add', '--quiet', elsewhere, BRANCH)
     const result = await land([], {}, elsewhere).done
-    expect(result.code).toBe(1)
-    expect(result.err).toContain('land: pr: refused: no pull request for factory/7-1')
+    expect(result.err).toContain('land: pr: opened #7')
+    expect(result.code).toBe(0)
   })
 
   test('a relative FACTORY_PROJECTS_DIR is refused by name, as the server refuses it', async () => {

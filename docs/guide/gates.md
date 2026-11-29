@@ -42,11 +42,11 @@ The stale answer is agw's judgment, not the factory's. The Issue filed it there 
 
 ## The merge window
 
-The merge window is the one stretch per repo in which a lead rebases, pushes, waits for CI and merges.
+The merge window is the one stretch per repo in which a lead merges: `factory land` proves the head green (CI and the repo's guard) before it asks for the window, so the window holds the rebase, the review check, the guard, one confirming CI read and the merge (a full CI wait and a push only when the default branch moved); the steps are in `docs/operations.md` "Merging".
 
 - **One lead at a time.** `factory merge-lock --project <repo> -- <cmd>` runs the command while it holds `<project>.merge.lock`. Without it, CI (5.3 min p50, 6.2 p90 over 167 runs) outlasted the gap between merges and leads rebased against each other forever.
 - **It waits up to 90 minutes** by default, set by `FACTORY_MERGE_LOCK_WAIT_MS`. Past that it exits 75 without running the command.
-- **The command is the lead's.** The brief gives it: fetch, rebase onto `origin/master`, push with `--force-with-lease`, wait for CI on the pushed head, `make merge-guard`, `gh pr merge`.
+- **The command is the lead's.** `factory land` is it: fetch, rebase onto `origin/master`, push with `--force-with-lease` (only when the rebase moved the head), the CI read on the pushed head, `make merge-guard`, `gh pr merge`; a pass that merges by its own steps (the hygiene fix) runs its command here directly.
 - **A conflict ends the window.** The lead resolves it outside, runs `make check`, and takes the window again.
 - **A finished call is reported** to the server (`POST /merge-windows`) after the release, best effort. It changes neither the lock nor the exit code.
 
@@ -162,7 +162,7 @@ The brief wraps the deploy as `factory deploy-lock --project <repo> -- make -B -
 **Example files:**
 
 - [`pid-lock.ts`, `tryTake`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/pid-lock.ts#L61-L111): take, hold, retry or fail; reclaim a dead holder only
-- [`deploy-lock.ts`, `holdAndRun`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/deploy-lock.ts#L94-L153): the wait loop and its refusals
+- [`deploy-lock.ts`, `holdAndRun`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/deploy-lock.ts#L169-L241): the wait loop and its refusals
 
 ## Verify and the watch
 
