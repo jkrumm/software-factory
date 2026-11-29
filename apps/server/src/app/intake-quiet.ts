@@ -69,7 +69,7 @@ export function createQuiet(d: { deps: IntakeDeps; ledger: Ledger }) {
     return ok(triaged('amended', 'repeat', quiet.issue.id, stored, reason))
   }
 
-  /** The alert as filed after a close without a change: the count and the closing note of the Issue before. */
+  /** The alert as filed after a close without a change: its text says the count and the closing note of the Issue before. */
   async function afterQuiet(
     s: Stores,
     r: Received,
@@ -82,16 +82,7 @@ export function createQuiet(d: { deps: IntakeDeps; ledger: Ledger }) {
       `It still fires after ${before.id} closed ${before.outcome} without a change; ${latest.repeats} more firings since that Issue was filed.`,
       note ? `Its closing note: ${note}` : 'It closed with no note.',
     ].join('\n')
-    return {
-      signal: { ...r.signal, text: [r.signal.text, said].filter(Boolean).join('\n\n') },
-      alert: {
-        ...alert,
-        facts: {
-          details: alert.facts,
-          before: { issue: before.id, outcome: before.outcome, firings: latest.repeats, note },
-        },
-      },
-    }
+    return { signal: { ...r.signal, text: [r.signal.text, said].filter(Boolean).join('\n\n') }, alert }
   }
 
   /** The title (and repo) of a subject that keeps opening Issues nothing ships from; else the alert as it is. */

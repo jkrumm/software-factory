@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import type { AlertRequest, FeedbackRequest, Signal, SignalRequest } from '@software-factory/contract'
+import {
+  type AlertRequest,
+  type FeedbackRequest,
+  MAX_FACTS_BYTES,
+  type Signal,
+  type SignalRequest,
+} from '@software-factory/contract'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
@@ -16,6 +22,9 @@ import type {
   RunbookRun,
   TriageWorkflow,
 } from '../../src/domains/intake/ports.ts'
+import { createEvidence } from '../../src/app/intake-evidence.ts'
+import { evidenced } from '../../src/domains/intake/evidence.ts'
+import { signalLines } from '../../src/domains/leads/brief.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
@@ -574,6 +583,130 @@ describe('quiet after a close without a change', () => {
     }
     expect(await fire('e4')).toMatchObject({ outcome: 'filed', issue: 'issue_4' })
     expect((await titled('issue_4'))[0]).toEqual({ title: 'Fix or retune the alert: api', repo: 'argo' })
+  })
+})
+
+describe("what an alert's Issue starts with", () => {
+  const MINUTE = 60_000
+  const drop = async (id: IssueId, reason: string) => {
+    await send(id, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send(id, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    await send(id, 'closed', { kind: 'closed', payload: { attempt: 1, outcome: 'dropped', reason }, actor: 'lead' })
+  }
+  const factsOf = async (issue: string) => {
+    const [row] = await db.sql`
+      SELECT alert -> 'facts' AS facts FROM factory.intake_signals WHERE issue_id = ${issue} AND state = 'filed'`
+    return row?.facts as Record<string, unknown>
+  }
+
+  test('history holds the earlier firings and this one, before names the Issue and its outcome', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    clock.advance(MINUTE)
+    done(await intake.receive(down('kuma', 'api', 'e2')))
+    clock.advance(MINUTE)
+    done(await intake.receive(down('kuma', 'api', 'e3')))
+    await drop('issue_1' as IssueId, `a documented baseline ${'x'.repeat(500)}`)
+    clock.advance(25 * 60 * MINUTE)
+    done(await intake.receive(down('kuma', 'api', 'e4')))
+    const facts = await factsOf('issue_2')
+    expect(facts.history).toEqual({
+      events: [
+        '2026-03-02T13:02:00.000Z down',
+        '2026-03-01T12:02:00.000Z down',
+        '2026-03-01T12:01:00.000Z down',
+        '2026-03-01T12:00:00.000Z down',
+      ],
+      firings24h: 1,
+      firings7d: 4,
+    })
+    const before = facts.before as { reason: string }[]
+    expect(before).toMatchObject([{ issue: 'issue_1', outcome: 'dropped', shipped: false }])
+    expect(before[0]?.reason).toHaveLength(300)
+    expect(facts.look).toBeUndefined()
+  })
+
+  test('an up after the Issue closed is an event of the history; a first firing has nothing before', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    expect(await factsOf('issue_1')).toMatchObject({ history: { firings7d: 1 }, before: [], n: 1 })
+    await drop('issue_1' as IssueId, 'baseline')
+    clock.advance(MINUTE)
+    done(await intake.receive(up('kuma', 'api', 'u1')))
+    clock.advance(MINUTE)
+    done(await intake.receive(down('kuma', 'api', 'e2')))
+    expect(await factsOf('issue_2')).toMatchObject({
+      history: {
+        events: ['2026-03-01T12:02:00.000Z down', '2026-03-01T12:01:00.000Z up', '2026-03-01T12:00:00.000Z down'],
+      },
+    })
+  })
+
+  test('a firing a quiet held is one event of the history, when it files and after', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    await drop('issue_1' as IssueId, 'baseline')
+    clock.advance(MINUTE)
+    done(await intake.receive(down('kuma', 'api', 'e2')))
+    clock.advance(25 * 60 * MINUTE)
+    expect((await intake.heal()).ok).toBe(true)
+    const [row] = await db.sql`
+      SELECT alert -> 'facts' AS facts FROM factory.intake_signals WHERE issue_id = 'issue_2'`
+    const events = ['2026-03-01T12:01:00.000Z down', '2026-03-01T12:00:00.000Z down']
+    expect(row?.facts).toMatchObject({ history: { events, firings7d: 2 } })
+    clock.advance(MINUTE)
+    await drop('issue_2' as IssueId, 'baseline')
+    done(await intake.receive(up('kuma', 'api', 'u1')))
+    clock.advance(MINUTE)
+    done(await intake.receive(down('kuma', 'api', 'e3')))
+    expect(await factsOf('issue_3')).toMatchObject({ history: { firings7d: 3 } })
+  })
+
+  test('a history read the server refuses costs the history, never the alert', async () => {
+    await db.sql`ALTER TABLE factory.intake_subjects RENAME COLUMN up_at TO gone`
+    try {
+      const refused = createEvidence({ uow, clock } as unknown as Parameters<typeof createEvidence>[0])
+      expect(await refused.evidenceOf('kuma', 'api')).toBe('unread')
+    } finally {
+      await db.sql`ALTER TABLE factory.intake_subjects RENAME COLUMN gone TO up_at`
+    }
+    const filed = evidenced(down('kuma', 'api', 'e1'), {}, 'unread', clock.now())
+    expect(filed.alert?.facts).toMatchObject({ history: 'could not be read', n: 1 })
+  })
+
+  const logAlert = (facts: unknown): Received => {
+    const received = down('hyperdx', 'errors', 'h1')
+    return { ...received, alert: { ...(received.alert as NonNullable<Received['alert']>), facts } }
+  }
+
+  test("a log alert's facts hold the commands for its alert id and window", async () => {
+    const window = { start: '1793567100000', end: '2026-11-26T11:00:00.000Z' }
+    done(await intake.receive(logAlert({ alertId: '6af05726', window })))
+    expect((await factsOf('issue_1')).look).toEqual([
+      `agw hdx query clickstack_get_alert '{"id":"6af05726"}'`,
+      expect.stringContaining('"startTime":"2026-11-01T'),
+    ])
+  })
+
+  test('an alert id that could leave the quotes of a command builds none', async () => {
+    done(await intake.receive(logAlert({ alertId: "a'; rm -rf ~; '", window: {} })))
+    expect((await factsOf('issue_1')).look).toBeUndefined()
+  })
+
+  test('the history is long and the source sent much: the brief still shows all of the evidence', async () => {
+    for (const n of Array.from({ length: 15 }, (_, i) => i)) {
+      done(await intake.receive(down('kuma', 'api', `e${n}`)))
+      clock.advance(MINUTE)
+    }
+    await drop('issue_1' as IssueId, 'y'.repeat(4000))
+    clock.advance(25 * 60 * MINUTE)
+    const received = down('kuma', 'api', 'big')
+    const alert = received.alert as NonNullable<Received['alert']>
+    done(await intake.receive({ ...received, alert: { ...alert, facts: { msg: 'z'.repeat(MAX_FACTS_BYTES - 100) } } }))
+    const facts = await factsOf('issue_2')
+    expect((facts.history as { events: string[] }).events).toHaveLength(10)
+    expect(facts.msg).toStartWith('zzz')
+    expect(Buffer.byteLength(JSON.stringify(facts))).toBeLessThanOrEqual(MAX_FACTS_BYTES)
+    // as the brief prints them: nothing of it is clipped away
+    const brief = signalLines({ source: 'kuma', title: 'api is down', text: '', facts, at: clock.now() })
+    expect(brief).toContain(`facts: ${JSON.stringify(facts)}`)
   })
 })
 

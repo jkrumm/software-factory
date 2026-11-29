@@ -24,6 +24,7 @@ import {
   type IntakeDeps,
 } from './intake-kit.ts'
 import { type Alerts } from './intake-alerts.ts'
+import { createEvidence } from './intake-evidence.ts'
 import { type Signals } from './intake-signals.ts'
 import { type Quarantine } from './intake-quarantine.ts'
 
@@ -37,6 +38,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
   const { deps } = d
   const { uow, clock, settings } = d.deps
   const { downIn, upIn, causeOwner } = d.alerts
+  const { evidenceOf } = createEvidence(d.deps)
   const { eventIn, humanIn, findingIn, withoutFindings } = d.signals
   const { probeIn, outsideIn, fingerprintKnown } = d.quarantine
 
@@ -146,10 +148,11 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
       const decision = decided.value
       const owner = alert.status === 'down' ? await causeOwner(signal.source, alert.subject) : ok(null)
       if (!owner.ok) return owner
+      const evidence = alert.status === 'down' ? await evidenceOf(signal.source, alert.subject) : undefined
       return uow.run(async (s) => {
         await s.intake.lock(name)
         return alert.status === 'down'
-          ? downIn(s, r, alert, { info, topology: topology.value, decision, causeOwner: owner.value })
+          ? downIn(s, r, alert, { info, topology: topology.value, decision, causeOwner: owner.value, evidence })
           : upIn(s, r, alert)
       })
     }

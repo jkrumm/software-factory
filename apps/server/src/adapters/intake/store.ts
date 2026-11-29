@@ -243,6 +243,34 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       return rows.map(subjectOf)
     },
 
+    async firings(source, subject, now, limit) {
+      // an `up` after its Issue closed stores no signal: the episode's `up_at` is its only record. A firing a quiet
+      // held is stored again when it files, that second time with no key: it is one event
+      const events = tx`
+        SELECT received_at AS at, alert ->> 'status' AS status FROM factory.intake_signals
+        WHERE source = ${source} AND alert ->> 'subject' = ${subject} AND alert ->> 'status' IN ('down', 'up')
+          AND dismissed_by IS DISTINCT FROM 'probe' AND key IS NOT NULL
+        UNION ALL
+        SELECT e.up_at, 'up' FROM factory.intake_subjects e
+        WHERE e.source = ${source} AND e.subject = ${subject} AND e.up_at IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM factory.intake_signals g
+            WHERE g.source = ${source} AND g.alert ->> 'subject' = ${subject} AND g.alert ->> 'status' = 'up'
+              AND g.received_at BETWEEN e.up_at - interval '5 seconds' AND e.up_at + interval '5 seconds')`
+      const day = new Date(now.getTime() - 24 * 60 * 60_000)
+      const week = new Date(now.getTime() - 7 * 24 * 60 * 60_000)
+      const rows: Row[] = await tx`
+        SELECT at, status FROM (${events}) AS events ORDER BY at DESC LIMIT ${limit}`
+      const [count]: Row[] = await tx`
+        SELECT count(*) FILTER (WHERE at > ${day}) AS day, count(*) AS week
+        FROM (${events}) AS events WHERE status = 'down' AND at > ${week}`
+      return {
+        events: rows.map((row) => ({ at: date(row.at), status: z.enum(['down', 'up']).parse(row.status) })),
+        day: int(count?.day),
+        week: int(count?.week),
+      }
+    },
+
     async openedBy(source, subject, since) {
       const rows: Row[] = await tx`
         SELECT s.issue_id FROM factory.intake_subjects s
