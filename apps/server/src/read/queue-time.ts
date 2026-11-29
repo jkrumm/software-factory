@@ -46,7 +46,7 @@ export async function queuedHours(sql: SQL, w: QueueSpan): Promise<QueuedHours[]
 
 /** Queue reasons (`queue_intervals.kind`) in the four groups the owner reads, and the rest (`other`). */
 export const QUEUE_GROUPS: ReadonlyArray<readonly [key: string, label: string, kinds: readonly string[]]> = [
-  ['capacity', 'Capacity', ['memory', 'memory_fit', 'disk', 'claim', 'lane', 'window', 'cap', 'load', 'boot']],
+  ['capacity', 'Capacity', ['memory', 'memory_fit', 'disk', 'claim', 'lane', 'window', 'cap', 'load', 'boot', 'aim']],
   ['chain', 'An after edge', ['chain']],
   ['drain', 'Draining: the queue or a project', ['drain']],
   ['production_red', 'Production red', ['line']],

@@ -66,7 +66,7 @@ describe('the lead aim', () => {
       VALUES (1, 2, NULL, ${world.clock.now()}, ${target})`
   }
 
-  test('no stored count, an unread pressure or a count the running leads reach holds a new lead; room and a normal pressure admit it', async () => {
+  test('no stored count or a count the running leads reach holds a new lead, whatever the memory pressure says; room admits it', async () => {
     world.accounts.rows = [account('a')]
     const one = await world.queued({ repo: 'app' })
     await world.db.sql`DELETE FROM factory.slot_aim`
@@ -74,16 +74,11 @@ describe('the lead aim', () => {
     await sample(1)
     const start = value(await admissionPass(world.deps))
     expect(start.admitted).toEqual([])
-    expect(start.queue.find((e) => e.issue === one)?.reason).toMatchObject({ kind: 'memory', part: 'aim' })
+    expect(start.queue.find((e) => e.issue === one)?.reason).toMatchObject({ kind: 'aim' })
 
     await aim(1)
     await world.db.sql`DELETE FROM factory.host_samples`
-    await sample(null)
-    const unread = value(await admissionPass(world.deps))
-    expect(unread.queue.find((e) => e.issue === one)?.reason?.message).toContain('pressure is not read')
-
-    await world.db.sql`DELETE FROM factory.host_samples`
-    await sample(1)
+    await sample(2)
     const open = value(await admissionPass(world.deps))
     expect(open.admitted.map((a) => a.issue)).toEqual([one])
     // the claim it took is a lead running: with a count of one a second lead of the repo waits for the aim, not the claim
@@ -92,7 +87,46 @@ describe('the lead aim', () => {
     await world.db.sql`DELETE FROM factory.host_samples`
     await sample(1)
     const full = value(await admissionPass(world.deps))
-    expect(full.queue.find((e) => e.issue === two)?.reason).toMatchObject({ kind: 'memory', part: 'aim' })
+    expect(full.queue.find((e) => e.issue === two)?.reason).toMatchObject({ kind: 'aim' })
+    const [stored] = await world.db.sql`
+      SELECT kind FROM factory.queue_intervals WHERE issue_id = ${two} AND to_at IS NULL`
+    expect(stored?.kind).toBe('aim')
+  })
+})
+
+describe('the lead aim with the facts unread', () => {
+  test('neither signal is read: no lead beyond what runs, said as the aim', async () => {
+    world.accounts.rows = [account('a')]
+    const one = await world.queued({ repo: 'app' })
+    const { uow } = world.deps
+    let reads = 0
+    // the first transaction that reads the lead peaks is the host reading's: it fails, the admission's own go through
+    const lost = new Error('unreadable')
+    const failing: typeof uow = {
+      ...uow,
+      run: async (work) => {
+        try {
+          return await uow.run((stores) =>
+            work({
+              ...stores,
+              capacity: {
+                ...stores.capacity,
+                leadPeaks: (now) => (reads++ === 0 ? Promise.reject(lost) : stores.capacity.leadPeaks(now)),
+              },
+            }),
+          )
+        } catch (error) {
+          if (error !== lost) throw error
+          // what the unit of work answers when the database goes away under a statement
+          return err(portError('gone', lost.message))
+        }
+      },
+    }
+    const result = value(await admissionPass({ ...world.deps, uow: failing }))
+    expect(result.admitted).toEqual([])
+    const reason = result.queue.find((e) => e.issue === one)?.reason
+    expect(reason?.kind).toBe('aim')
+    expect(reason?.message).toContain('neither the test line nor the load is read')
   })
 })
 

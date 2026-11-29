@@ -417,7 +417,7 @@ export function composeLoops(ctx: LoopContext) {
           swapoutCeilingMb: planningEnv.memoryCeilings.swapoutMbPer300s,
           leadWaiters: async () => {
             const view = await planning.capacity.queue()
-            return view.ok ? view.value.queue.filter((e) => e.reason?.part === 'aim').length : null
+            return view.ok ? view.value.queue.filter((e) => e.reason?.kind === 'aim').length : null
           },
         }),
     ),

@@ -38,6 +38,7 @@ const PAUSED_BY_WAIT: Readonly<Record<string, PausedSplit>> = {
 const READY_BY_QUEUE: Readonly<Record<string, ReadyLimit>> = {
   load: 'host',
   memory: 'host',
+  aim: 'host',
   boot: 'host',
   doctor: 'host',
   claim: 'repo',

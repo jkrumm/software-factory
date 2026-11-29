@@ -1,7 +1,7 @@
 import { SAMPLE_MAX_AGE_MS } from '../domains/capacity/costs.ts'
 import { LOAD_TRIP_HISTORY_SAMPLES, loadTrip, sustainedSwapoutMb } from '../domains/capacity/host.ts'
 import { type AimState, aimStep, leadAimStep, swapGrowing } from '../domains/capacity/slot-aim.ts'
-import { slotCounts } from '../domains/capacity/slots.ts'
+import { slotCounts, STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
@@ -15,7 +15,7 @@ export interface SlotAimDeps extends PlanningDeps {
   slotsMax: number
   /** the load ceiling of the lead admission: the slot aim's tripwire is set at it */
   loadCeiling: number
-  /** the swapouts of 300 s above which the aim halves (`memoryCeilings.swapoutMbPer300s`) */
+  /** the swapouts of 300 s above which the slot aim halves (`memoryCeilings.swapoutMbPer300s`) */
   swapoutCeilingMb?: number
   /** the queued Issues that only the lead aim holds back; null: unread. Absent or unread, the lead aim adds nothing */
   leadWaiters?: () => Promise<number | null>
@@ -37,7 +37,8 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
     const newest = samples[0]
     const fresh = newest !== undefined && now.getTime() - newest.at.getTime() <= SAMPLE_MAX_AGE_MS
     const before: AimState = (await capacity.slotAim()) ?? { target: deps.slots, quietSince: null }
-    const { holders, waiters } = slotCounts(await capacity.slots(), now)
+    const slots = await capacity.slots()
+    const { holders, waiters } = slotCounts(slots, now)
     const growing = fresh && swapGrowing(samples)
     const swapouts =
       fresh && deps.swapoutCeilingMb !== undefined && sustainedSwapoutMb(samples, now) > deps.swapoutCeilingMb
@@ -57,14 +58,12 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       deps.slotsMax,
     )
     await capacity.saveSlotAim(step.state, now)
-    // The lead aim moves on the same signals: one verdict of the host, two counts it governs.
+    // The lead aim reads what binds a host that runs leads: the test line the admission judges, and the load tripwire.
+    const stepMs = await capacity.stepMedianMs(new Date(now.getTime() - STEP_WINDOW_MS))
     const running = (await capacity.claims()).length
     const lead = leadAimStep(await capacity.leadAim(), {
       at: now,
-      pressureLevel: fresh ? newest.pressureLevel : null,
-      swapGrowing: growing,
-      swapouts,
-      load: fresh ? newest.load : null,
+      tests: { ...testLineOf(slots, now), stepMs },
       loadTrip: trip,
       loadCeiling: deps.loadCeiling,
       running,

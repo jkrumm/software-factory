@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { type AdmissionInputs, aimRefusal, checkAdmission, type LeadFit } from '../../src/domains/capacity/admission.ts'
+import {
+  type AdmissionInputs,
+  aimRefusal,
+  checkAdmission,
+  type LeadFit,
+  type TestLine,
+} from '../../src/domains/capacity/admission.ts'
 import { freeMibOf, headroomMib } from '../../src/domains/capacity/costs.ts'
+import { waitKindOf } from '../../src/domains/capacity/waits.ts'
+import { slotAimPass } from '../../src/app/capacity-aim.ts'
+import { startWorld, value } from '../planning/support.ts'
 import {
   aimStep,
   LEAD_AIM_STEP_MS,
@@ -48,9 +57,14 @@ const reading = {
   opensAt: null,
   wallResetAt: null,
 }
+/** A line the admission lets by, and one it does not: more steps wait than run, for longer than a step takes. */
+const SHORT_LINE: TestLine = { waiters: 0, holders: 2, medianWaitMs: 0, stepMs: 120_000 }
+const LONG_LINE: TestLine = { waiters: 9, holders: 2, medianWaitMs: 600_000, stepMs: 120_000 }
+
 const verdict = (over: Partial<AdmissionInputs>) =>
   checkAdmission({
     now: AT,
+    tests: SHORT_LINE,
     state: 'run',
     leads: 40,
     holders: [],
@@ -93,33 +107,49 @@ describe('the state of 2026-11-18 11:48 UTC: pressure normal, swap steady, 22 of
     const free = freeMibOf({ at: AT, memoryUsedPct: 77.1, kernelFreePct: 57 }, RAM_MIB, AT) as number
     const admitted = verdict({
       leadFit: fit({ freeMib: free, headroomMib: 0 }),
-      leadAim: { target: 19, running: 18, pressureRead: true },
+      leadAim: { target: 19, running: 18 },
     })
     expect(admitted.admit).toBe(true)
   })
 
   test('as many leads as the aim allows run: no more, said in words', () => {
-    const refused = verdict({ leadAim: { target: 18, running: 18, pressureRead: true } })
+    const refused = verdict({ leadAim: { target: 18, running: 18 } })
     if (refused.admit) throw new Error('expected a refusal')
-    expect(refused.refusal).toMatchObject({ kind: 'memory', part: 'aim' })
-    expect(refused.refusal.message).toContain('the host takes 18 leads at its pressure now')
+    expect(refused.refusal.kind).toBe('aim')
+    expect(waitKindOf(refused.refusal)).toBe('aim')
+    expect(refused.refusal.message).toContain('the host takes 18 leads by its test line and load')
+    expect(refused.refusal.message).not.toContain('memory')
   })
 
   test('a lead that cannot fit at all (its learned peak over the free memory) is refused whatever the aim says', () => {
     const refused = verdict({
       leadFit: fit({ candidateMib: 20_000, freeMib: 18_000, headroomMib: 0, growing: { leads: 0, mib: 0 } }),
-      leadAim: { target: 40, running: 18, pressureRead: true },
+      leadAim: { target: 40, running: 18 },
     })
     if (refused.admit) throw new Error('expected a refusal')
     expect(refused.refusal.part).toBe('fit')
     expect(refused.refusal.message).not.toContain('headroom')
   })
 
-  test('an unread pressure admits nothing beyond what runs: the aim fails closed', () => {
-    const refused = verdict({ leadAim: { target: 40, running: 18, pressureRead: false } })
+  test('with neither signal read the aim admits nothing beyond what runs: it fails closed', () => {
+    const refused = verdict({ leadAim: { target: 40, running: 18 }, tests: null, loadTrip: null })
     if (refused.admit) throw new Error('expected a refusal')
-    expect(refused.refusal.part).toBe('aim')
-    expect(aimRefusal({ target: 40, running: 18, pressureRead: false })).toContain('not read')
+    expect(refused.refusal.kind).toBe('aim')
+    expect(refused.refusal.message).toContain('neither the test line nor the load is read')
+    expect(aimRefusal({ target: 40, running: 18 }, false)).toContain('no lead beyond the 18 running')
+  })
+
+  test('a fix passes a full count under a long line, and waits only with neither signal read', () => {
+    const candidate = { issue: 'issue_1' as never, urgent: true, since: null }
+    const full = { target: 17, running: 18 }
+    expect(verdict({ candidate, leadAim: full, tests: LONG_LINE }).admit).toBe(true)
+    expect(verdict({ candidate, leadAim: full, tests: null, loadTrip: null }).admit).toBe(false)
+  })
+
+  test('one signal read is enough for the count to gate', () => {
+    const leadAim = { target: 40, running: 18 }
+    expect(verdict({ leadAim, tests: null, loadTrip: { tripped: false } }).admit).toBe(true)
+    expect(verdict({ leadAim, loadTrip: null }).admit).toBe(true)
   })
 
   test('without an aim the fit decides alone, as before', () => {
@@ -130,24 +160,28 @@ describe('the state of 2026-11-18 11:48 UTC: pressure normal, swap steady, 22 of
 describe('the lead aim', () => {
   const signals = (over: Partial<LeadAimSignals> = {}): LeadAimSignals => ({
     at: AT,
-    pressureLevel: 1,
-    swapGrowing: false,
-    swapouts: false,
-    load: 4.3,
+    tests: SHORT_LINE,
     loadTrip: { tripped: false },
     loadCeiling: 36,
     running: 18,
     waiting: 24,
     ...over,
   })
-  const quiet = (target: number, minutes = 2): LeadAim => ({ target, since: at(-minutes) })
+  const clear = (target: number, minutes = 2): LeadAim => ({ target, since: at(-minutes) })
+  const TRIPPED = { tripped: true as const, loads: [50, 41, 40, 39, 38] }
+  /** The count after the minutes in turn, from a count whose signals have long been clear. */
+  const after = (target: number, minutes: Partial<LeadAimSignals>[]) =>
+    minutes.reduce<LeadAim>(
+      (state, over, i) => leadAimStep(state, signals({ at: at(i), ...over })).state,
+      clear(target),
+    )
 
   test('the first minute seeds the count at the leads running, never above what the host was taking', () => {
     expect(leadAimStep(null, signals()).state).toEqual({ target: 18, since: AT })
   })
 
-  test('one lead more after two quiet minutes when the count binds and a lead waits for it, and the quiet restarts', () => {
-    const step = leadAimStep(quiet(18), signals())
+  test('one lead more after two clear minutes when the count binds and a lead waits for it, and the clear time restarts', () => {
+    const step = leadAimStep(clear(18), signals())
     expect(step.state).toEqual({ target: 19, since: AT })
     expect(LEAD_AIM_STEP_MS).toBe(120_000)
     // 19 now allowed, 18 run: not binding, nothing more is added until the 19th runs
@@ -155,35 +189,78 @@ describe('the lead aim', () => {
     expect(leadAimStep({ target: 19, since: at(-3) }, signals({ running: 19 })).state.target).toBe(20)
   })
 
-  test('one quiet minute, nobody waiting for the aim, an unread load or the tripped load tripwire add nothing', () => {
-    expect(leadAimStep(quiet(18, 1), signals()).state.target).toBe(18)
-    expect(leadAimStep(quiet(18), signals({ waiting: 0 })).state.target).toBe(18)
-    expect(leadAimStep(quiet(18), signals({ load: null })).state.target).toBe(18)
-    const tripped = leadAimStep(
-      quiet(18),
-      signals({ load: 50, loadTrip: { tripped: true, loads: [50, 41, 40, 39, 38] } }),
-    )
-    expect(tripped.state.target).toBe(18)
-    expect(tripped.reason).toContain('load over 36 in each of the last 5 minutes')
+  test('one clear minute or nobody waiting for the aim adds nothing', () => {
+    expect(leadAimStep(clear(18, 1), signals()).state.target).toBe(18)
+    expect(leadAimStep(clear(18), signals({ waiting: 0 })).state.target).toBe(18)
   })
 
-  test('pressure warning, swap growth or swapouts halve what runs (never below one) and end the quiet', () => {
-    expect(leadAimStep(quiet(30), signals({ pressureLevel: 2 })).state).toEqual({ target: 9, since: null })
-    expect(leadAimStep(quiet(30), signals({ pressureLevel: 4 })).state).toEqual({ target: 9, since: null })
-    expect(leadAimStep(quiet(30), signals({ swapGrowing: true })).state).toEqual({ target: 9, since: null })
-    expect(leadAimStep(quiet(30), signals({ swapouts: true })).state).toEqual({ target: 9, since: null })
-    expect(leadAimStep(quiet(30), signals({ pressureLevel: 2, running: 0 })).state.target).toBe(1)
+  test('three minutes at memory pressure level 2 with a short line and a clear tripwire leave the count', async () => {
+    const world = await startWorld()
+    try {
+      await world.reset()
+      await world.db.sql`DELETE FROM factory.slot_aim`
+      await world.db.sql`DELETE FROM factory.host_samples`
+      await world.db.sql`
+        INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target, lead_since)
+        VALUES (1, 4, NULL, ${AT}, 18, ${at(-1)})`
+      // swap growing and swapouts over the ceiling too: neither is an input of the lead aim
+      const sample = (minute: number) => world.db.sql`
+        INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
+        VALUES (${at(minute)}, 4, 90, ${30 + minute}, 5000, 2)`
+      for (let minute = -5; minute < 0; minute++) await sample(minute)
+      for (let minute = 0; minute < 3; minute++) {
+        await sample(minute)
+        world.clock.set(at(minute))
+        const ran = value(
+          await slotAimPass({ ...world.deps, slots: 2, slotsMax: 6, loadCeiling: 36, swapoutCeilingMb: 2048 }),
+        )
+        expect(ran).toContain('pressure level 2: halved')
+        const [row] = await world.db.sql`SELECT lead_target FROM factory.slot_aim WHERE id = 1`
+        expect(row?.lead_target).toBe(18)
+      }
+    } finally {
+      await world.stop()
+    }
   })
 
-  test('with the count halved below the leads running, the gate admits none until they end', () => {
-    const halved = leadAimStep(quiet(19), signals({ pressureLevel: 2 })).state
-    expect(halved.target).toBe(9)
-    const refused = verdict({ leadAim: { target: halved.target, running: 18, pressureRead: true } })
-    expect(refused.admit).toBe(false)
+  test('a line that turns long sets the count to one less than runs, once', () => {
+    const first = leadAimStep(clear(30), signals({ tests: LONG_LINE }))
+    expect(first.state).toEqual({ target: 17, since: null })
+    expect(first.reason).toContain('the test line is long')
+    // the same episode: fewer leads run by now, and the count stays
+    expect(after(30, [{ tests: LONG_LINE }, { tests: LONG_LINE, running: 12 }]).target).toBe(17)
   })
 
-  test('an unread pressure holds the count and is not quiet', () => {
-    expect(leadAimStep(quiet(20), signals({ pressureLevel: null })).state).toEqual({ target: 20, since: null })
+  test('a tripped load tripwire steps down the same way, and a second signal opens no second episode', () => {
+    const first = leadAimStep(clear(30), signals({ loadTrip: TRIPPED }))
+    expect(first.state).toEqual({ target: 17, since: null })
+    expect(first.reason).toContain('load over 36 in each of the last 5 minutes')
+    expect(after(30, [{ loadTrip: TRIPPED }, { tests: LONG_LINE, running: 12 }]).target).toBe(17)
+  })
+
+  test('an episode ends only when both signals are clear; the next trouble steps down again', () => {
+    const half = [{ tests: LONG_LINE, loadTrip: TRIPPED }, { loadTrip: TRIPPED }, { tests: LONG_LINE, running: 10 }]
+    expect(after(30, half).target).toBe(17)
+    expect(after(30, [{ tests: LONG_LINE }, {}, { tests: LONG_LINE, running: 10 }]).target).toBe(9)
+  })
+
+  test('the count never steps under one', () => {
+    expect(leadAimStep(clear(5), signals({ tests: LONG_LINE, running: 1 })).state.target).toBe(1)
+    expect(leadAimStep(clear(5), signals({ tests: LONG_LINE, running: 0 })).state.target).toBe(1)
+  })
+
+  test('an unread signal holds the count, restarts the clear time and does not end an episode', () => {
+    for (const unread of [{ tests: null }, { loadTrip: null }, { tests: null, loadTrip: null }]) {
+      expect(leadAimStep(clear(20), signals(unread)).state).toEqual({ target: 20, since: AT })
+      expect(leadAimStep({ target: 20, since: null }, signals(unread)).state).toEqual({ target: 20, since: null })
+    }
+    expect(after(30, [{ tests: LONG_LINE }, { loadTrip: null }, { tests: LONG_LINE, running: 10 }]).target).toBe(17)
+  })
+
+  test('with the count stepped below the leads running, the gate admits none until they end', () => {
+    const down = leadAimStep(clear(19), signals({ tests: LONG_LINE })).state
+    expect(down.target).toBe(17)
+    expect(verdict({ leadAim: { target: down.target, running: 18 } }).admit).toBe(false)
   })
 
   test('the slot aim halves on swapouts too', () => {

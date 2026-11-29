@@ -585,6 +585,7 @@ const QUEUE_REASON_WORDS: Record<string, string> = {
   window: "An account's window",
   cap: "An account's lead cap",
   load: 'Host load',
+  aim: "The host's lead count",
   tests: 'The test line',
   boot: 'Host boot grace',
   drain: 'The whole queue is draining',

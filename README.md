@@ -336,7 +336,7 @@ Admission decides when a queued Issue may start. A queued Issue does not "wait f
 
 ```ts
 const REFUSALS = [
-  'drain', 'doctor', 'boot', 'load', 'memory', 'disk', 'tests', 'lane', 'claim', 'window', 'cap',
+  'drain', 'doctor', 'boot', 'load', 'memory', 'disk', 'tests', 'lane', 'claim', 'window', 'cap', 'aim',
 ] as const
 export type RefusalKind = (typeof REFUSALS)[number]
 ```

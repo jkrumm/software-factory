@@ -546,3 +546,17 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   handover turn before the strong lead starts. Revert: remove `moveUp` from the seats that ask for it (nothing moves up), and the
   `strong` row from `config/roles.json`. Count after two weeks: `read seats`, steps, lead to strong: the share moved, the first
   pass of what finished, the cost per Issue with the moved attempts counted, against the same Issues filed opus at the start.
+- **NL56 The lead aim reads what binds the host, the test line and the load, not memory pressure (Issue 3654, 2026-11-29).** It
+  replaces NL47's shared verdict for the lead count. From 19 to 26 November the aim held 430 Issues for 323 hours, and pressure
+  was normal in 2,346 of its 2,560 binding minutes; on 29 November it closed admission five times in eleven hours, 40 to 60
+  minutes each: a few minutes at level 2 halved it to between 1 and 7 while 24 to 30 leads ran, and it climbed back one step per
+  two quiet minutes, with 39 to 49 % of memory free by the kernel's figure. Steps per hour stop rising at 9 to 11 leads, so the
+  test line is what more leads would lengthen. Now `leadAimStep` reads the line `lineRefusal` judges and the load tripwire:
+  when either turns bad the count is one less than the leads running, once until both are clear again; one lead is added after
+  two clear minutes while it binds and holds an Issue; with neither read nothing is admitted beyond what runs. While a signal is
+  read, a fix passes the count, as it passes the line. Its hold is the
+  queue reason `aim`, no longer `memory`; intervals already stored keep their kind. Memory keeps its own guard (the swapout
+  and swap ceilings, and the learned fit), and the load tripwire stays a refusal of its own. The test slots' aim still reads
+  pressure. Not taken: a wait subject of its own for the throughput loop (like the line and the load, it is no cost a lead
+  cuts). Revert: the one commit. Count after a day: the hours of `aim` and `memory` in
+  `factory read throughput`, `answers.queue.byReason`, and the minutes at pressure level 2 beside them.
