@@ -117,6 +117,10 @@ export const FILING = {
         'the Issue waits for nothing, and says so: settling adds no edge (not with --after). Without --after or --alone the edges are unstated and settling may chain the Issue after open ones; file with --alone when later edges (an Issue after this one) are yours to add',
     },
     { flag: '--key', meaning: 'a stable key: a replay returns the stored Issue and ignores --after' },
-    { flag: '--source', meaning: 'request (a person asking; the default) or alert (something broke)' },
+    {
+      flag: '--source',
+      meaning:
+        "request (a person asking; the default) or alert (something broke): an incident that stops the repo's other work, under the owner's own token only; the orchestrator's alert is filed as a bug and the answer says so",
+    },
   ],
 } as const

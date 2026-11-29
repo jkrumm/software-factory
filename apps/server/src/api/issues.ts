@@ -279,6 +279,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
             state: filed.value.issue.state,
             filed: filed.value.filed,
             ...(seatCost ? { seatCost } : {}),
+            ...(filed.value.notice ? { notice: filed.value.notice } : {}),
           }),
         )
       },

@@ -98,7 +98,7 @@ export const LANGUAGE = {
   'idle allowance-hours':
     'The hours the allowance stood unused while Issues were queued: per minute the allowance less the leads running, counted only where an Issue waited, over 60. The hours behind a drained queue are left out, because the owner stopped admission. What to do: many hours with the load low mean a limit is too tight; Binding reason names which, and the settings in force show its value.',
   incident:
-    'One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue',
+    "One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue. Only a monitor or the owner makes an Issue an incident: issue new --source alert is an incident under the owner's token and a bug from the orchestrator, and a signal of agent trust is never one",
   issue: "One unit of work: one repo, one branch, one ship. Warp's work item",
   'issues closed':
     'How many Issues closed in the window, whatever the outcome, as the cycle KPI counts them, with the mean per UTC day. What to do: a fall while Issues are Ready means something holds them; read Idle allowance-hours and Binding reason next.',
@@ -110,7 +110,7 @@ export const LANGUAGE = {
   lead: 'The Claude Code session that owns one attempt of one Issue: understand, build, review, ship, verify',
   'light seat':
     "The role table's light row, the cheap seat a lead starts on when the Issue is mechanical: every hygiene finding, kind docs, a monitor with no route, and while the delivery tripwire is met, triage's small with no design choice, migration, security word or new surface. The filer's seat always wins, and is moved up like a light lead's only when it says moveUp: true. A light lead that struggles is moved up: the next lead starts on the lead row (apps/server/src/domains/leads/light.ts)",
-  line: "Stop the line: while a repo's alert is unsolved, only its fix is admitted",
+  line: "Stop the line: while a repo's incident is unsolved, only its fix is admitted. Only a monitor or the owner opens one",
   load: "The number of threads that wanted a core, averaged over the last minute (the 1-minute load average). It is a count, not a percentage, and it is not CPU busy: on 12 cores load 4 is a third of the cores' worth of threads, load 12 is one thread for every core, and above that threads wait. It also counts threads waiting on the disk, so it can be high with the CPU quiet. Admission uses load because a storm of waiting processes (git, tests) starves everything on the host whatever the CPU percent says. What to do: above the load ceiling nothing new starts, so wait it out; read CPU busy to tell real work from threads stuck on the disk",
   'load ceiling':
     'The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Ready Issues waited; a ceiling that is crossed every day is the next improvement to file',

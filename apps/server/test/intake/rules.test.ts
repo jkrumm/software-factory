@@ -138,6 +138,13 @@ describe('correlation, origin and kind', () => {
     expect(issueKindOf({ signal: signal({ kind: 'request' }), alert: null })).toBe('feature')
   })
 
+  test('a signal of agent trust never becomes an incident, whatever kind it claims', () => {
+    expect(issueKindOf({ signal: signal({ kind: 'alert', trust: 'agent', source: 'agent:argo' }), alert: null })).toBe(
+      'bug',
+    )
+    expect(issueKindOf({ signal: signal({ kind: 'alert', trust: 'agent', source: 'kuma' }), alert: null })).toBe('bug')
+  })
+
   test('a fingerprint ignores case, digits and punctuation', () => {
     expect(fingerprintOf('o/r', 'Crash on page 12!')).toBe(fingerprintOf('o/r', 'crash on page 7'))
     expect(fingerprintOf('o/r', 'crash on page')).not.toBe(fingerprintOf('o/x', 'crash on page'))

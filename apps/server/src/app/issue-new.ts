@@ -47,6 +47,26 @@ export interface NewIssued {
   issue: Issue
   /** false when the key was filed before */
   filed: boolean
+  /** one line the filer reads when the filing was changed on the way in (source alert from the orchestrator) */
+  notice?: string
+}
+
+/** The line an orchestrator's `--source alert` filing answers with: it is filed as a bug and stops no repo. */
+export const ALERT_NOTICE =
+  'filed as a bug: only a monitor or the owner stops a repo with an incident; raise its priority with factory issue prio <id> <value>'
+
+/**
+ * What a hand-filed Issue is. `source: alert` is an incident, the Issue that stops its repo's other work, under the
+ * owner's own token only; the orchestrator's alert is a bug, so nothing waits behind it.
+ */
+export function filedAs(input: Pick<NewIssueInput, 'source' | 'actor'>): {
+  kind: 'incident' | 'bug' | 'feature'
+  origin: 'application' | 'you'
+  notice?: string
+} {
+  if (input.source !== 'alert') return { kind: 'feature', origin: 'you' }
+  if (input.actor === 'owner') return { kind: 'incident', origin: 'application' }
+  return { kind: 'bug', origin: 'you', notice: ALERT_NOTICE }
 }
 
 export interface NewIssueDeps extends Omit<PlanningDeps, 'uow'>, Pick<FiledSpecDeps, 'blobs' | 'consoleUrl'> {
@@ -103,6 +123,7 @@ export async function fileNewIssue(
     if (!stored.ok) return stored
     spec = stored.value
   }
+  const filedKind = filedAs(input)
   return deps.uow.run<NewIssued, NewIssueError>(async (stores) => {
     // The edges are checked against the open chain and then written: two filings at once must not both pass.
     await stores.capacity.lock()
@@ -114,8 +135,8 @@ export async function fileNewIssue(
         payload: {
           repo: project ? repoTextOf(project) : repoNameOf(located.value),
           title,
-          kind: input.source === 'alert' ? 'incident' : 'feature',
-          origin: input.source === 'alert' ? 'application' : 'you',
+          kind: filedKind.kind,
+          origin: filedKind.origin,
           ...(seat ? { seat } : {}),
           ...(input.lane ? { lane: input.lane } : {}),
           ...(input.checkpoint || spec ? { checkpoint: input.checkpoint ?? ('spec' as const) } : {}),
@@ -125,7 +146,8 @@ export async function fileNewIssue(
       },
     })
     if (!filed.ok) return filed
-    if (filed.value.result === 'replayed') return ok({ issue: filed.value.issue, filed: false })
+    const notice = filedKind.notice ? { notice: filedKind.notice } : {}
+    if (filed.value.result === 'replayed') return ok({ issue: filed.value.issue, filed: false, ...notice })
     const issue = filed.value.issue
     const edges = await addEdges(stores, deps, issue.id, input.after)
     if (!edges.ok) return edges
@@ -134,12 +156,12 @@ export async function fileNewIssue(
       if (!attached.ok) return attached
     }
     const text = requestNote(input)
-    if (!text) return ok({ issue, filed: true })
+    if (!text) return ok({ issue, filed: true, ...notice })
     const noted = await recordIn(stores.work, deps, {
       issueId: issue.id,
       key: key('request', request, 'note'),
       event: { kind: 'noted', payload: { text }, actor: input.actor },
     })
-    return noted.ok ? ok({ issue: noted.value.issue, filed: true }) : noted
+    return noted.ok ? ok({ issue: noted.value.issue, filed: true, ...notice }) : noted
   })
 }

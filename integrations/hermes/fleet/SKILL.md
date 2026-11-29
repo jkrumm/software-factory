@@ -38,7 +38,7 @@ Speak these. One word per thing; the retired word is the one to avoid.
 | **Chain** | the dependency graph of Issues and plan rows, across projects: it decides what can run at once | linked Issues |
 | **Queue reason** | why a queued Issue still waits, as one plain sentence: `chain`, `line`, `finalizing`, `spec`, `unknown_project`, `drain`, `doctor`, `boot`, `load`, `memory`, `lane`, `claim`, `window`, `cap` | hold |
 | **Claim** | a lead's place in its repo (leads per repo are limited); a full repo keeps the rest queued | |
-| **Line** | "stop the line": while a repo's alert is unsolved, only its fix is admitted | |
+| **Line** | "stop the line": while a repo's alert is unsolved, only its fix is admitted; only a monitor or the owner opens one | |
 | **Window** | an account's 5-hour or weekly reset; a lead whose account hit one is `walled` | |
 | **Wait / stall** | a wait is a pause with a named exit; a stall is a wait with a machine cause (`wall`, `unreported`, `blocked`, `lead_gone`, `regressed`) that the steward ends | park |
 | **Defer** | the lead's verb for a wait it can name: until a time, or until other Issues close | wait (as a verb) |

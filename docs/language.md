@@ -38,7 +38,7 @@ fail the build.
 |-|-|-|
 | **Signal** | Anything that arrives and may become work. Has a kind, an origin and a trust level | Request as a concept of its own |
 | **Triage** | Deciding what a signal becomes: a new Issue, an amendment to an open one, part of an incident, held, or dropped | Classify and dedup, as words a person meets |
-| **Incident** | One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue | An Issue per alert |
+| **Incident** | One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue. Only a monitor or the owner makes an Issue an incident: `issue new --source alert` is an incident under the owner's token and a bug from the orchestrator, and a signal of agent trust is never one | An Issue per alert |
 | **Amend** | Adding to an open Issue's scope or facts instead of filing a new one. The lead hears it as a note | |
 | **Triage outcome** | What triage did with a signal: `filed`, `amended`, `incident`, `held` (quarantined, or a `down` waiting out its heal grace), `dropped`. Its detail says why: `new`, `matched`, `replayed`, `repeat`, `joined`, `regression`, `healed`, `quiet`, `unrouted`, `quarantined`, `promoted`; for a drop `work_repo`, `no_project`, `not_listened`, `loop_guard`, `no_repo`, `probe`, `settled` (the workflow found an Issue closed in the last day already covers it) | |
 | **Settle** | Triage and the chain finishing for an Issue: it leaves `settling` (the event `settled`, `factory planning settle`). The word's one sense | Settle, for a Decision (answer), the loop that runs the Decision steps (the checkpoints loop), intake's pass that waits out a `down`'s grace (the heal pass), an ask a closed Issue already covers (covered), the watch's wait before its first check (grace) |
@@ -72,7 +72,7 @@ fail the build.
 | **Window** | An account's 5-hour or weekly reset | |
 | **Account** | One Claude Code subscription the factory runs leads on. Whether it takes work, why not, when it opens again and the order of the open ones are `packages/accounts`' to decide (`claude-account status`, `GET /v1/accounts`); the factory adds only its allowance and the leads running on it. A mode (normal, drain, reserve, paused) can be set on it for a time | |
 | **Quota used at reset** | The capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, per week, from the reset ledger. What the accounts left unused shows as the rest | |
-| **Line** | Stop the line: while a repo's alert is unsolved, only its fix is admitted | |
+| **Line** | Stop the line: while a repo's incident is unsolved, only its fix is admitted. Only a monitor or the owner opens one | |
 | **Allowance** | How many leads the accounts may run at once: `leads` per account, plus the bonus the host's idle minutes earn (`domains/capacity/allowance.ts`). It is idle while work is queued and fewer leads run than it allows | Seat, for this sense (seat bonus, idle seat, seat-hours, a free seat) |
 | **Seat** | The tier, effort and role a lead runs on: the role table's row, or the one a filer or the owner set (`factory issue seat`, the event `seated`) | |
 | **Test slot** | A lease on the host's test capacity that `factory slot run` takes for a `make check`, test or e2e step; it waits while the host is busy and records what the step cost | |

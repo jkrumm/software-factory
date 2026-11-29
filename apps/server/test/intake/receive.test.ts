@@ -204,6 +204,26 @@ describe('a red default branch', () => {
     expect(first?.kind).toBe('incident')
   })
 
+  test('a signal of agent trust that claims kind alert files a bug, never an incident', async () => {
+    projects[1] = project('argo')
+    const agent: Received = {
+      signal: alertSignal({
+        source: 'agent:argo',
+        kind: 'alert',
+        origin: 'factory',
+        trust: 'agent',
+        repo: 'argo',
+        title: 'Improve the retry',
+        fingerprint: 'a:retry',
+      }),
+      alert: null,
+    }
+    expect(done(await intake.receive(agent))).toMatchObject({ outcome: 'filed', issue: 'issue_1' })
+    const [first] =
+      await db.sql`SELECT payload->>'kind' AS kind FROM factory.issue_events WHERE issue_id = 'issue_1' AND kind = 'filed'`
+    expect(first?.kind).toBe('bug')
+  })
+
   test('a check that turns green before a lead starts closes the incident as healed', async () => {
     projects[1] = project('argo', { sources: ['checks'] })
     done(await intake.receive(red()))

@@ -46,7 +46,7 @@ export const NewIssueBody = z
     specTitle: z.string().trim().min(1).max(NEW_ISSUE_SPEC_TITLE_MAX).optional(),
     text: Text.optional(),
     key: z.string().trim().min(1).max(200).optional(),
-    /** `request` is a person's ask; `alert` is something that broke */
+    /** `request` is a person's ask; `alert` is something that broke: an incident under the owner's token, a bug from the orchestrator */
     source: z.enum(['request', 'alert']).optional(),
     after: z.array(IssueRefInput).max(MAX_AFTER_IDS).optional(),
     /** the Issue waits for nothing; like `after`, this states its edges and settling adds none */
@@ -63,6 +63,8 @@ export const NewIssueAnswer = z
     filed: z.boolean(),
     /** one line: what a seat of this tier cost per Issue over the last 7 days beside the lead row's; absent without a seat or when the usage schema cannot be read */
     seatCost: z.string().optional(),
+    /** one line when the filing was changed on the way in: the orchestrator's `--source alert` is filed as a bug */
+    notice: z.string().optional(),
   })
   .meta({ id: 'NewIssueAnswer' })
 
