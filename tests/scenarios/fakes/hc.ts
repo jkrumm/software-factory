@@ -3,7 +3,7 @@
 // stdout, as the runner expects, over a state file the scenario can read and change (`hc-state.ts`). Every request is
 // logged to FACTORY_FAKE_LOG as `{tool: 'hc', args: [method, params as JSON]}`.
 import { appendFileSync } from 'node:fs'
-import { type FakeTerminal, statePathOf, withState } from './hc-state.ts'
+import { type FakeTerminal, readState, statePathOf, withState } from './hc-state.ts'
 
 const log = process.env.FACTORY_FAKE_LOG ?? ''
 const path = statePathOf(log || '/tmp/hc-fake/calls.jsonl')
@@ -129,6 +129,10 @@ for (const raw of input.split('\n')) {
   }
   if (log)
     appendFileSync(log, `${JSON.stringify({ tool: 'hc', args: [request.method, JSON.stringify(request.params)] })}\n`)
+  if (request.method === 'terminal.run' && readState(path).hangRun) {
+    while (readState(path).hangRun) await Bun.sleep(50)
+    process.exit(1)
+  }
   try {
     reply({ jsonrpc: '2.0', id: request.id, result: await handle(request) })
   } catch (error) {

@@ -871,6 +871,18 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         WHERE key = ${key} AND sent_at IS NULL`
     },
 
+    async releaseDeadClaims() {
+      const steps: unknown[] = await tx`
+        UPDATE factory.decision_steps SET claimed_until = NULL
+        WHERE claimed_until IS NOT NULL AND outcome IS NULL
+        RETURNING decision_id`
+      const pages: unknown[] = await tx`
+        UPDATE factory.checkpoint_pages SET claimed_until = NULL
+        WHERE claimed_until IS NOT NULL AND sent_at IS NULL AND cancelled_at IS NULL
+        RETURNING key`
+      return { steps: steps.length, pages: pages.length }
+    },
+
     async pages(limit) {
       const rows: unknown[] =
         await tx`SELECT * FROM factory.checkpoint_pages ORDER BY planned_at DESC, key DESC LIMIT ${limit}`

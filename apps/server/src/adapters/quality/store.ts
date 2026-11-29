@@ -216,6 +216,14 @@ export function postgresQualityStore(tx: SQL): QualityStore {
       await tx`UPDATE factory.quality_watches SET claimed_until = NULL WHERE key = ${key}`
     },
 
+    async releaseDeadClaims() {
+      const rows: unknown[] = await tx`
+        UPDATE factory.quality_watches SET claimed_until = NULL
+        WHERE claimed_until IS NOT NULL AND answer IS NULL
+        RETURNING key`
+      return rows.length
+    },
+
     async recordCheck(input) {
       const [next] = await tx`
         SELECT coalesce(max(n), 0) + 1 AS n FROM factory.quality_checks WHERE watch_key = ${input.watch}`

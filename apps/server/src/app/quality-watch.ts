@@ -73,7 +73,7 @@ export interface WatchDeps extends OpenDeps {
   checksFrom: Date
   /** the server stopping: a check that is killed says nothing */
   signal: AbortSignal
-  /** how long a check holds its watch; a server that dies lets it go after this */
+  /** how long a check holds its watch in a running server; boot gives back what a dead process held */
   leaseMs?: number
 }
 

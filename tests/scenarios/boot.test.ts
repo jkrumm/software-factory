@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { Health } from '@software-factory/contract'
 import { loadMigrations } from '../../apps/server/src/adapters/postgres/migrate.ts'
-import { factory, type ServerProcess, startServer, startWorld, type World } from './harness.ts'
+import { statePathOf, withState } from './fakes/hc-state.ts'
+import { tick } from './flow.ts'
+import { bearer, factory, type ServerProcess, startServer, startWorld, type World } from './harness.ts'
+import { startLeadsWorld } from './leads/support.ts'
+import { patient } from './patience.ts'
 
 let world: World
 let server: ServerProcess
@@ -79,3 +84,49 @@ test('a server boots on a schema one migration ahead of it, says so, and /health
 test('booting called neither hc nor agw', async () => {
   expect(await world.calls()).toEqual([])
 })
+
+test('an effect claimed by a server that is killed is run by the next boot, which says it released the claim', async () => {
+  const w = await startLeadsWorld()
+  const state = statePathOf(join(w.world.bin, 'calls.jsonl'))
+  const hang = (hangRun: boolean) =>
+    withState(state, (hc) => {
+      hc.hangRun = hangRun
+    })
+  let next: ServerProcess | null = null
+  try {
+    const issue = await w.admitted()
+    await hang(true)
+    // The pass never answers: its server is killed while the start is in its port call.
+    const pass = fetch(`${w.server.url}/v1/loops/leads/run`, { method: 'POST', headers: bearer() }).catch(() => null)
+    const asked = async () => (await w.world.calls()).some((call) => call.args[0] === 'terminal.run')
+    const deadline = Date.now() + patient(20_000)
+    while (!(await asked())) {
+      if (Date.now() >= deadline) throw new Error(`no terminal.run:\n${w.server.output()}`)
+      await Bun.sleep(50)
+    }
+    w.server.proc.kill('SIGKILL')
+    await w.server.exited()
+    await pass
+    await hang(false)
+    const claimed = () => w.world.db.sql`
+      SELECT key FROM factory.issue_effects WHERE claimed_until > now() AND done_at IS NULL`
+    expect(await claimed()).toHaveLength(1)
+
+    next = await startServer(w.world, { env: { FACTORY_REPO_ROOTS: w.root, FACTORY_GRACE_MS: '0' } })
+    expect(await claimed()).toHaveLength(0)
+    const first = await tick({ world: w.world, server: next })
+    expect(first.outbox).toEqual({ ran: 1, failed: 0 })
+    expect(w.terminals()).toHaveLength(1)
+    const [effect] = await w.world.db
+      .sql`SELECT done_at FROM factory.issue_effects WHERE key = ${`start_lead:${issue}:1`}`
+    expect(effect?.done_at).not.toBeNull()
+    expect(await next.stop()).toBe(0)
+    expect(next.output()).toContain(
+      'boot: released the claims of an earlier process: effects 1, watches 0, steps 0, pages 0',
+    )
+  } finally {
+    await hang(false)
+    await next?.stop()
+    await w.stop()
+  }
+}, 120_000)
