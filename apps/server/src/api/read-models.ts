@@ -114,6 +114,8 @@ export interface ReadModelDeps {
   tenantBudget?: { project: string; budgetMib: number }
   /** the host's cores, for the Throughput read to name beside the load */
   cores?: number
+  /** the projects the owner admitted to the step host (`FACTORY_STEP_REMOTE_PROJECTS`), for the Throughput read; absent, none */
+  stepRemoteProjects?: readonly string[]
   now?: () => Date
   /** how long a timed wait with Issues behind it must last to reach Needs you; absent, the default (`FACTORY_LONG_WAIT_MS`) */
   longWaitMs?: number
@@ -590,6 +592,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
             ...(deps.cores === undefined ? {} : { cores: deps.cores }),
             epoch: deps.epoch ?? null,
             queue: await deps.queueReasons?.().catch(() => null),
+            ...(deps.stepRemoteProjects === undefined ? {} : { stepRemoteProjects: deps.stepRemoteProjects }),
           }),
         )
         // a lead's read keeps every figure and loses the names of work repos and tenants
