@@ -1693,6 +1693,7 @@ rows:
         5. Land: what factory land does on the day, from its help; review once per range; deploy; stay through the Watch.
         6. Filing for another lead: why, what with paths, change, acceptance, decided, not.
         Then the rules that still hold and the verbs. No Spec order, no Judge; the gate's Checkpoint section stays. A refusal cites an order by name.
+        Added 29 November 2026 from the record: the landing order says that `factory land` pushes the branch and opens the pull request itself (pull request 802), so a lead pushes nothing and opens nothing before it. In basalt-ui 95 CI runs were cancelled in one week, about 4,600 job-minutes, most by a lead's own push that land's push then replaced.
       decided: |-
         Order and content: this plan's, on the owner's words quoted above. The wording is the lead's.
       not: |-
@@ -2562,6 +2563,7 @@ rows:
         1. `project[].mergeLock` of `factory read throughput` gains `merged` (exit 0), `burned` and `burnedMinutes` (acquired, held 20 s or longer, not merged), `enteredGreen` (share of acquired windows), `overtaken` (waits during which a later request got the window first), `gaveUp` (never acquired), `holdMedianMinutes` over merged windows and `refusedBy` (count per `step`).
         2. Run it over the seven days since `ren-green-before-lock` deployed and hand in a Report (`factory artifact submit <id> --kind report`): one table per repo beside the baseline.
         3. In the same pull request write the measured median hold per repo into the `why` of `ren-places-follow-merge` in `docs/plan.yaml`, and correct any figure of `ren-lock-is-queue`, `ren-watch-no-reprove` and `ren-landing-tokens-read` that the week contradicts.
+        Added 29 November 2026: also count the windows whose head changed inside (the default branch had moved during the wait) with their hold, and the CI runs per merged change. On the first day a window held 16 to 26 minutes against 6 to 10 that morning, and a merge cost 4.5 runs.
       decided: |-
         The read is built here and reads backwards: the ledger has the columns since `ren-green-before-lock` deployed (this plan's).
         This row drops no row. A waiting row whose premise the week removed stays, with corrected facts (this plan's).
@@ -4541,3 +4543,142 @@ rows:
         The ship names the Report's id; the Report holds the five figures, each with count, window and query.
         The new plan row is on master and factory plan check docs/plan.yaml exits 0.
         make check-fast passes.
+
+  # Renovation 2026-11, track H (added 2026-11-29 from the first day's record): CI runs. GitHub's hosted runners are shared by all
+  # repos of the account and both busy repos queued on them; a merge cost 4.5 runs. The default branch's run stands on the merged
+  # head's green run when the trees are identical, basalt-ui's run is cut, and runner wait becomes a line.
+  - key: ren-ci-one-run-per-tree
+    prio: 45
+    seat: { role: lead, moveUp: true }
+    title: "The default branch's CI run stands on the merged head's green run when the two trees are identical: one job of a minute instead of nine"
+    facts:
+      why: |-
+        The owner, 29 November 2026: "Less dead time where leads are waiting". `factory land` merges only a head that contains master and has a green `ci.yml` run; GitHub then runs the workflow again for the merged commit. On 29 November 2026, 09:08 to 15:05 UTC, 22 of this repo's 100 runs were on master. All 22 merged commits carry exactly the tree of their pull request's head (`git rev-parse <sha>^{tree}`), and every head had a green run. A master run is nine jobs and 29 job-minutes. GitHub's documented limit for hosted runners is 20 jobs at once on the Free plan, and two repos queued together: after 13:19 UTC a run's slowest job waited a median of 10.7 minutes for a runner, against 1.7 before.
+        The repeat also fails by chance. At 12:34 UTC `unit (2/2)` went red on master for a tree its head had passed. Master read red until 13:15, and three merge windows ran CI for 30 minutes in all before the guard refused them.
+      what: |-
+        `.github/workflows/ci.yml` (one matrix of nine jobs, on `push` to master and on `pull_request`; `permissions: contents: read`), one new script under `scripts/` with its test, `docs/operations.md` "Check tiers" and "Merging".
+        Readers of master's run, all untouched: `redRun` in `packages/contract/src/landing.ts` for the merge guard (the run's conclusion), `ciStateOf` in `apps/server/src/domains/quality/evidence.ts` for the Watch (one success and no red is green, a skipped check says nothing), `pollChecks` in `apps/server/src/adapters/intake/github.ts` (a red check opens a subject under its name; only a green check of that name closes it).
+      change: |-
+        1. A job `proven`, on `push` only. It finds the merged pull request of `github.sha` (`GET /repos/{repo}/commits/{sha}/pulls`), compares the tree of `github.sha` with the tree of that pull request's head, checks that the head contains the merged commit's first parent, and looks for a completed `success` run of this workflow on the head (`gh run list --workflow ci.yml --commit <head>`). git and gh are on the runner: no install. It sets an output and writes the run it stands on into the job summary. The token needs `actions: read` and `pull-requests: read`.
+        2. The matrix runs when that output is empty. On a pull request `proven` is skipped, takes no runner, and the matrix does not wait for it.
+        3. It stands only while master's last judged run of this workflow is `success`. On a red master the full gate runs, so the fix is proven on master and every red check gets its green.
+        4. Any doubt runs the full gate: no pull request, another tree, no green run, a lookup that failed. A failed lookup never fails the run.
+      decided: |-
+        Identical tree only, never "close enough" (this plan's).
+        The matrix is skipped, not started nine times to do nothing: one runner instead of nine. Part 3 is the price of that (both this plan's).
+        The run stays a `success` of `ci.yml`, so no reader changes (this plan's).
+      not: |-
+        The Watch's wait for master's run: `ren-watch-no-reprove`. basalt-ui: `ren-ci-one-run-per-tree-projects`. Keeping these short runs out of the CI time figures: `ren-ci-runner-wait-line`. `apps/cli/src/land.ts` and `scripts/merge-guard.ts` do not change.
+      acceptance: |-
+        A test of the script proves: equal trees with a green head run stand; another tree, a head with no green run, no pull request, a red master and a failed lookup each run the full gate.
+        This row's own pull request runs all nine jobs.
+        After its merge, `gh run view <id> --json conclusion,jobs` of master's run shows `success`, `proven` green and the matrix skipped, within two minutes of the merge, and the job summary names the head's run.
+        `make merge-guard` on a branch rebased onto that commit does not call master red.
+        `make check` passes in a test slot (a change to CI runs the whole gate once).
+
+  - key: ren-ci-one-run-per-tree-projects
+    repo: basalt-ui
+    after: [ren-ci-one-run-per-tree]
+    after_needs: shipped
+    after_days: 1
+    title: "basalt-ui's CI run on master stands on the merged head's green run when the trees are identical: one job instead of nineteen"
+    facts:
+      why: |-
+        The owner, 29 November 2026: "Are we optimizing the CI and parallelization and throughput also per project e.g. basalt-ui I think has slow CI". From 22 to 29 November 2026 this repo finished 397 runs of `ci.yml` for 109 merged pull requests. 105 of them ran on master, each for a tree CI had already passed: 25 of 25 merged commits checked carry exactly the tree of their pull request's head, and each head had a green run. One run starts 19 jobs and costs 94 job-minutes, so the master runs took about 9,900 job-minutes that week, close to a third of all. GitHub's documented limit for hosted runners is 20 jobs at once on the Free plan: one run of this repo fills it, and on 29 November a run's median wall time rose from 9.9 minutes to 18.3 (five runs) while software-factory queued beside it.
+      what: |-
+        `.github/workflows/ci.yml` (jobs `checks`, `unit`, `node-cli`, `site`, `layout` in four shards, `gate`, `quality-matrix` in eight, `astro-matrix`, and the final `ci` job, which fails unless every job it needs succeeded and reads a skipped need as a failure), `docs/validation.md` (the paragraph on CI). This repo merges by rebase, so `github.sha` on master is the last commit of the merged range and its tree is the head's.
+        Untouched: `scripts/merge-guard.ts`, which reads the newest pull-request run of `ci.yml` for the head, never master's.
+      change: |-
+        1. Read software-factory's `.github/workflows/ci.yml` on its master: the job `proven` and the script it calls are the pattern. Build the same here: on `push`, when the merged commit's tree equals the tree of its pull request's head, the head contains the commit before the merged range, and the head has a completed `success` run of this workflow, every other job is skipped and the job summary names the run it stands on.
+        2. The final `ci` job passes when `proven` stood and the others were skipped, and judges as today in every other case.
+        3. It stands only while master's last judged run of this workflow is `success`. Any doubt runs all 19 jobs.
+        4. On a pull request `proven` is skipped and no job waits for it.
+        5. `checks` lints the pushed range with commitlint; after a rebase merge those are the commits the pull request's run linted. Keep in the stand-in any step that proves something the pull request's run did not, and name it in the ship.
+      decided: |-
+        Identical tree only, never "close enough" (this plan's).
+        Only this repo. No other pull-request repo of the factory held a merge window for more than seconds on 29 November 2026 (this plan's).
+      not: |-
+        Fewer or shorter jobs in a pull request's run: `ren-ci-jobs-fit-the-limit`. The local check steps: `ren-long-steps-leave-mini`.
+      acceptance: |-
+        This row's own pull request runs all 19 jobs.
+        After its merge, `gh run view <id> --json conclusion,jobs` of master's run shows `success` with `proven` and `ci` green and every other job skipped, within two minutes of the merge, and the summary names the head's run.
+        A push whose tree has no green run (state how you made one, or cite the script's test) runs all 19 jobs.
+        `make check-fast` passes.
+
+  - key: ren-window-clean-rebase
+    not_before: 2026-12-02T15:00:00Z
+    prio: 45
+    title: "Count how often CI inside a merge window refused a cleanly rebased head, and commit the row that takes that run out of the window when it is rare"
+    facts:
+      why: |-
+        Since 29 November 2026 `factory land` proves a head green before it asks for the merge lock. A window still waits for a second full CI run whenever master moved during the wait: the rebase inside makes a new head, and with ten lands in line master always moved. On 29 November after 12:16 UTC the four software-factory windows that merged held a median of 15 minutes and basalt-ui's two rebased windows 20 and 29, against 0.2 to 1.1 minutes for basalt-ui's four windows whose head was unchanged. Every lead behind waits those minutes.
+        Whether the second run catches anything is not known. Of 10 windows entered with a rebased head that day, none was refused at step `ci`: 6 merged, 4 were refused by the guard for a red or moved master. Ten is too few to act on.
+      what: |-
+        `factory.merge_windows`: `step` (what refused, null when merged), `head`, `no_ci`, `entered_green`, `exit_code`, filled since migration `1076_merge_window_refusal.sql`. `entered_green` is false when the head in the window is not the head CI passed before the lock (`facts()` in `apps/cli/src/land.ts`). `gh run list --commit <head>` for a refused head. `docs/plan.yaml`. No code changes in this row.
+      change: |-
+        1. With one read-only SELECT (the database password is `FACTORY_DB_PASSWORD` of the release's `.env.tpl` through `secrets-run run`; never print it), take every window of a pull-request repo since 29 November 2026 12:16 UTC with `acquired_at` set, `no_ci` false and `entered_green` false. Count them per repo by `step`. A conflict refuses at `rebase` before CI, so each of them was a clean rebase.
+        2. For each with `step = 'ci'`, read the head's runs. A red that turned green on a re-run of the same commit is a flake. A red that a fix commit followed is a catch. Count the catches.
+        3. Hand in a Report (`factory artifact submit <id> --kind report`): the table per repo and each catch with its head.
+        4. Fewer than 30 windows: commit this read again as a row with `not_before` three days on.
+        5. At most one catch in thirty windows: commit the row `ren-window-clean-rebase-merge` (`lane: spine`, `prio: 45`, the two proof lines of `ren-lock-is-queue`). In `land.ts`, a head proven green before the lock and rebased cleanly inside the window merges after the guard with no second CI wait when no file the branch changes is among the files master gained since the proven head; otherwise as today. Its `decided` says: in a repo that deploys every merge, "merged" then means each side passed CI and their files do not meet, not that this tree passed; master's run proves the tree afterwards and a red there is an incident fix; the rule is switched off when a red master is traced to such a merge twice in fifty.
+        6. More catches than that: commit no row and say in the Report what the run caught.
+      decided: |-
+        One in thirty, the minimum of 30 windows and the stop at twice in fifty are this plan's.
+        The count covers every clean rebase, also those whose files meet master's: the ledger does not hold the head from before the rebase. A rate that is low for all is lower for the rest (this plan's).
+      acceptance: |-
+        The Report is on the Issue and holds the count per repo and step, and every catch.
+        `docs/plan.yaml` holds the row the count calls for, or the Report says why none.
+        `factory plan check docs/plan.yaml` and `make check-fast` pass.
+
+  - key: ren-ci-jobs-fit-the-limit
+    repo: basalt-ui
+    prio: 30
+    title: "basalt-ui's CI: a red pull-request run stops its remaining jobs, and the three jobs under two minutes fold into others"
+    facts:
+      why: |-
+        The owner, 29 November 2026: "basalt-ui I think has slow CI so it eventually can get optimized". A run of `ci.yml` starts 19 jobs and costs 94 job-minutes; GitHub's documented limit for hosted runners is 20 jobs at once on the Free plan, shared with the other repos. A week of runs, 22 to 29 November 2026 (397 finished, the jobs of 60 green and all 65 red ones read):
+        - The shards are not short. A `quality-matrix` shard takes 6.1 minutes, 47 seconds of it setup; `layout` 6.4, `astro-matrix` 6.6. Fewer shards would save nothing.
+        - Three jobs are short: `gate` 0.9 minutes, `site` 1.0, `node-cli` 1.5.
+        - 65 pull-request runs failed and burned 5,946 job-minutes, a median of 93 each: the whole run, because nothing stops the other jobs when one is red. `site` was among the failed jobs in at least 21 runs and is known after a minute, `unit` in at least 17, after 4.5.
+      what: |-
+        `.github/workflows/ci.yml` (409 lines: `checks`, `unit`, `node-cli`, `site`, `layout` in four shards with `fail-fast: false`, `gate`, `quality-matrix` in eight with `fail-fast: false`, `astro-matrix`, the final `ci` job) and the paragraph on CI in `docs/validation.md`. `scripts/merge-guard.ts` reads the newest pull-request run of `ci.yml` for the head that is not `cancelled`, and does not change.
+      change: |-
+        1. In a pull request's run, the first job that fails stops the jobs still queued or running, and the run ends `failure`. software-factory does it with one matrix and `fail-fast: true` (its `.github/workflows/ci.yml`). A `gh run cancel` from a step ended a run `cancelled` there (measured 15 November 2026), which a merge guard passes over as superseded: use it only if the run still ends `failure`. A run on master runs whole.
+        2. Fold `gate` and `node-cli` into jobs that already build the package, and `site` too if its steps keep their names in the log: 19 jobs become 16 or 17. The final `ci` job's needs and its message follow.
+        3. `docs/validation.md` says both.
+      decided: |-
+        What a pull request proves does not shrink, and no job is skipped by changed paths: 8 of 109 merged pull requests that week touched only docs, and the selectors a lead uses (`scripts/matrix-select.ts`) are a heuristic by `docs/validation.md`'s own words (this plan's).
+        The shard counts stay (this plan's).
+        If part 1 cannot keep the conclusion `failure`, ship part 2 alone and say so (this plan's).
+      not: |-
+        Master's run for a tree CI already passed, 105 runs that week: `ren-ci-one-run-per-tree-projects`. The check steps on the mini: `ren-long-steps-leave-mini`.
+      acceptance: |-
+        A scratch pull request with a failing `site` step, closed afterwards: `gh run view <id> --json conclusion,jobs` shows `failure` and the shards cancelled or never started, and `make merge-guard` on that head refuses with the red run, not with a missing one.
+        A green run shows at most 17 jobs, and every step of today's `gate`, `node-cli` and `site` jobs is in its log.
+        The ship states the job-minutes of one green and one red run before and after.
+        `make check-fast` passes.
+
+  - key: ren-ci-runner-wait-line
+    prio: -5
+    after: [ren-ci-time-line]
+    title: "factory read throughput shows per repo how long CI jobs waited for a runner, and how many jobs ran at once across all repos"
+    facts:
+      why: |-
+        Every repo on GitHub's hosted runners shares one limit of jobs at once (documented: 20 on the Free plan, 40 on Pro; the queues of two repos at the same time on 29 November 2026 say it is per account). The factory cannot see it. `factory.ci_runs` takes `queued_at` and `started_at` from the run's `created_at` and `run_started_at`, which are the same second on a first attempt, so `queueMinutes` in `factory read throughput` stays near zero while jobs wait. Read by hand from the jobs API for 50 green runs of this repo on 29 November: the slowest job of a run waited a median of 1.7 minutes for a runner before 13:19 UTC and 10.7 after, and a run's wall time went from 6.1 to 14.9 minutes with the same 29 job-minutes of work.
+      what: |-
+        `githubCiLedger` in `apps/server/src/adapters/selfwatch/github.ts`, `apps/server/src/domains/improve/ports.ts`, `apps/server/src/adapters/postgres/improve-store.ts`, `apps/server/src/app/loops/ci-ledger.ts`, one migration on `factory.ci_runs`, the `ci` block of `apps/server/src/read/throughput-account.ts` (row `ren-ci-time-line` changed it just before), `packages/contract/src/read-models.ts`, the CLI's plain form, their tests.
+      change: |-
+        1. For a run it has not stored, the ledger reads the jobs once (`GET /repos/{repo}/actions/runs/{id}/jobs`) and stores, nullable: how many jobs ran, their minutes in sum, the first job's start, the longest wait of a job from created to started, and whether a job ran on a self-hosted runner. A failed read leaves nulls.
+        2. `project[].ci` gains `runnerWaitP50Minutes`, `runnerWaitP90Minutes` and `jobMinutes`. The read gains `runners`: the peak and the p90 of hosted jobs running at once across all repos, and the minutes at 20 or more. A run counts all its jobs from its first job's start to its end: an upper estimate, said in the field's description.
+        3. A run whose only job that ran is named `proven` (the stand-in of row `ren-ci-one-run-per-tree`) is counted apart as `stoodIn` and left out of every CI duration figure, those of `ren-ci-time-line` included.
+        4. The plain form prints the two waits per repo and one line for `runners`.
+      decided: |-
+        Stored on the run's row, one read per run, never read again (this plan's).
+        No limit is configured: the read shows the peak, and the plan of the account is not readable with the factory's token (this plan's).
+        The migration takes the next free number from `make merge-guard` at the last rebase, never a number written here.
+      not: |-
+        No finder and no alert on the wait: the weekly retro reads throughput. Cutting the runs themselves: `ren-ci-one-run-per-tree` and `ren-ci-jobs-fit-the-limit`.
+      acceptance: |-
+        Tests prove: a run of three jobs stores the longest wait and the sum of minutes; a failed jobs read stores the run with nulls; a run whose only job is `proven` is `stoodIn` and in no duration figure; two overlapping runs of nine and nineteen jobs give a peak of 28.
+        `factory read throughput --hours 24 --format json` shows the runner waits for software-factory and basalt-ui and `runners.peak`.
+        `make check-fast` passes.
