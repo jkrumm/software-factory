@@ -20,14 +20,14 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
   /**
    * A lead (the agent token) names its open Issue and may route or move a monitor to any project (the route is its
    * Issue's to make: an alert's repo is rarely the repo of the Issue that wires the monitor). Returns who sets the route,
-   * `owner` or `lead:<issue id>`.
+   * `owner` or `lead:<issue id>`, and for a lead its Issue's repo.
    */
   async function setterOf(
     s: Stores,
     input: { source: string; monitor: string; issue?: string },
     caller: RequestCaller,
-  ): Out<string> {
-    if (caller !== 'agent') return ok('owner')
+  ): Out<{ by: string; leadRepo?: string | null }> {
+    if (caller !== 'agent') return ok({ by: 'owner' })
     if (!input.issue)
       return refuse(
         'trust_refused',
@@ -38,7 +38,7 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
     const issue = await loadIssue(s.work, id)
     if (!issue) return refuse('not_found', `no Issue ${input.issue}`)
     if (issue.state === 'closed') return refuse('trust_refused', `${id} is closed: a lead routes for an open Issue`)
-    return ok(`lead:${id}`)
+    return ok({ by: `lead:${id}`, leadRepo: issue.repo })
   }
 
   async function setRoute(
@@ -57,9 +57,9 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
     const topology = await deps.topology.load()
     if (!topology.ok) return topology
     return uow.run(async (s) => {
-      const setBy = await setterOf(s, named, caller)
-      if (!setBy.ok) return setBy
-      return routeIn(s, named, setBy.value, info, topology.value)
+      const setter = await setterOf(s, named, caller)
+      if (!setter.ok) return setter
+      return routeIn(s, named, setter.value.by, info, topology.value)
     })
   }
 
@@ -87,8 +87,16 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
 
   const removeRoute = (input: { source: string; monitor: string; issue?: string }, caller: RequestCaller) =>
     uow.run(async (s) => {
-      const setBy = await setterOf(s, input, caller)
-      if (!setBy.ok) return setBy
+      const setter = await setterOf(s, input, caller)
+      if (!setter.ok) return setter
+      // A removed route leaves no row that says who removed it: a lead removes only a route to its own Issue's repo.
+      const { leadRepo } = setter.value
+      const current = leadRepo === undefined ? null : await s.intake.routeFor(input.source, input.monitor)
+      if (current && current.repo !== leadRepo)
+        return refuse(
+          'trust_refused',
+          `${input.source} ${input.monitor} routes to ${current.repo}: a lead removes only a route to its own Issue's repo`,
+        )
       const gone = await s.intake.removeRoute(input.source, input.monitor)
       return gone ? ok(gone) : refuse('not_found', `no route for ${input.source} ${input.monitor}`)
     })

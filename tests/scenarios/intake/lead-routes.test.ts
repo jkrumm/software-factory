@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { bearer, startWorld, type ServerProcess, type World } from '../harness.ts'
 import { type Estate, get, makeEstate, post, startIntakeServer } from './support.ts'
 
-/** A lead's token (the agent caller) names an open Issue and routes, moves or removes a monitor's route to any project; the route records the Issue. The owner's token keeps every route. */
+/** A lead's token (the agent caller) names an open Issue and routes or moves a monitor to any project (the route records the Issue); it removes only a route to its Issue's repo. The owner's token keeps every route. */
 let world: World
 let estate: Estate
 let server: ServerProcess
@@ -58,8 +58,11 @@ test('a lead routes to another project, but not without naming an Issue that exi
   expect(await routeOf('argo-api')).toBeUndefined()
 })
 
-test("a lead moves or removes another project's route, recorded as its Issue's", async () => {
+test("a lead moves another project's route, recorded as its Issue's, and removes only a route to its own repo", async () => {
   expect((await post(server, '/door/routes', { source: 'kuma', monitor: 'shop', repo: 'vps' })).status).toBe(200)
+  expect(await routeOf('shop')).toMatchObject({ repo: 'vps', setBy: 'owner' })
+  const foreign = await asLead('/door/routes/remove', { source: 'kuma', monitor: 'shop', issue: argoIssue })
+  expect(foreign.status).toBe(403)
   expect(await routeOf('shop')).toMatchObject({ repo: 'vps', setBy: 'owner' })
   const overwrite = await asLead('/door/routes', { source: 'kuma', monitor: 'shop', repo: 'argo', issue: argoIssue })
   expect(overwrite.status).toBe(200)

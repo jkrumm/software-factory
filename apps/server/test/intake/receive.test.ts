@@ -1332,7 +1332,7 @@ describe('the door', () => {
     expect(await issues()).toHaveLength(1)
   })
 
-  test("a lead routes a monitor to any project, recorded as its Issue's; a closed Issue, no Issue and a work repo are refused", async () => {
+  test("a lead routes a monitor to any project, recorded as its Issue's, and removes only its own repo's; no Issue and a work repo are refused", async () => {
     projects[1] = project('argo', { sources: ['github'] })
     expect(done(await intake.alert(alert()))).toMatchObject({ outcome: 'dropped', detail: 'unrouted' })
     expect((await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'argo' }, 'owner')).ok).toBe(true)
@@ -1343,6 +1343,11 @@ describe('the door', () => {
     expect(await db.sql`SELECT monitor, repo, set_by FROM factory.intake_door_routes`).toEqual([
       { monitor: 'web - Push', repo: 'vps', set_by: 'lead:issue_1' },
     ])
+    // the route is vps's now: argo's lead may move it again, not remove it
+    expect(
+      await intake.removeRoute({ source: 'kuma', monitor: 'web - Push', issue: 'issue_1' }, 'agent'),
+    ).toMatchObject({ ok: false, error: { kind: 'trust_refused' } })
+    expect(await db.sql`SELECT repo FROM factory.intake_door_routes`).toEqual([{ repo: 'vps' }])
     // it names an Issue that exists, and the work repo still hears the owner only
     expect(await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'vps' }, 'agent')).toMatchObject({
       ok: false,
@@ -1354,6 +1359,13 @@ describe('the door', () => {
     expect(
       await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'chat', issue: 'issue_1' }, 'agent'),
     ).toMatchObject({ ok: false, error: { kind: 'unknown_project' } })
+    expect(
+      (await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'argo', issue: 'issue_1' }, 'agent')).ok,
+    ).toBe(true)
+    expect((await intake.removeRoute({ source: 'kuma', monitor: 'web - Push', issue: 'issue_1' }, 'agent')).ok).toBe(
+      true,
+    )
+    expect(await db.sql`SELECT repo FROM factory.intake_door_routes`).toEqual([])
   })
 
   test('a route for a monitor that is up files nothing', async () => {
