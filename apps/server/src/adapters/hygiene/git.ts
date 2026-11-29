@@ -87,6 +87,10 @@ export async function gitOut(tools: Tools, cwd: string, args: string[], timeoutM
 export async function gitTry(tools: Tools, cwd: string, args: string[]): Promise<string | undefined> {
   return gitOut(tools, cwd, args).then(
     (out) => out,
-    () => undefined,
+    (error: unknown) => {
+      // the stop is no answer of git's
+      if (error instanceof PassStopped) throw error
+      return undefined
+    },
   )
 }

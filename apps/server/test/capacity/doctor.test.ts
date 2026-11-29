@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDoctorReader } from '../../src/adapters/doctor/index.ts'
@@ -10,6 +10,7 @@ import {
   doctorDue,
   doctorMessage,
 } from '../../src/domains/capacity/doctor.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 
 const base = mkdtempSync(join(tmpdir(), 'doctor-'))
 afterAll(() => rmSync(base, { recursive: true, force: true }))
@@ -94,4 +95,48 @@ describe('doctor reader', () => {
     await Promise.all([read(reader, dir), read(reader, dir)])
     expect((await Bun.file(join(dir, 'runs.log')).text()).trim().split('\n')).toHaveLength(1)
   })
+})
+
+describe('doctor reader at a stop', () => {
+  /** A doctor that notes its pid and then waits for the file `go`. */
+  const waiting = () => repo('doctor:\n\t@echo $$$$ > pid; while [ ! -f go ]; do sleep 0.05; done\n')
+  const pidIn = async (dir: string): Promise<number> => {
+    const path = join(dir, 'pid')
+    while (!existsSync(path) || !readFileSync(path, 'utf8').trim()) await Bun.sleep(10)
+    return Number(readFileSync(path, 'utf8'))
+  }
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const ask = (reader: ReturnType<typeof createDoctorReader>, dir: string) =>
+    reader.read({ project: dir, repo: dir, command: 'make doctor' })
+
+  test('a run only a pass waits for ends with the pass', async () => {
+    const reader = createDoctorReader({ now: () => START })
+    const dir = waiting()
+    const draining = new AbortController()
+    const pass = withPassStop(draining.signal, () => ask(reader, dir)).catch((error: unknown) => error)
+    const pid = await pidIn(dir)
+    draining.abort()
+    expect(await pass).toBeInstanceOf(PassStopped)
+    expect(alive(pid)).toBe(false)
+  }, 20_000)
+
+  test('a run a route waits for too is finished for it, while the pass gives up at once', async () => {
+    const reader = createDoctorReader({ now: () => START })
+    const dir = waiting()
+    const draining = new AbortController()
+    const pass = withPassStop(draining.signal, () => ask(reader, dir)).catch((error: unknown) => error)
+    await pidIn(dir)
+    const route = ask(reader, dir)
+    draining.abort()
+    expect(await pass).toBeInstanceOf(PassStopped)
+    writeFileSync(join(dir, 'go'), '')
+    expect(await route).toMatchObject({ ok: true })
+  }, 20_000)
 })
