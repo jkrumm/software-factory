@@ -269,7 +269,7 @@ there with the script; its failure message says what to do.
   call (a dialog, a verb) does not count: each has its own hang guard (`kernel/pass-time.ts`). It writes
   `data/watchdog-exit.json` (loop, since, at), runs the normal stop and exits 0 with the deliberate-restart mark, so
   launchd's `KeepAlive` starts it again and nobody is paged. It does nothing while a deploy holds its lock. The next boot
-  removes the file and self-watch files one `pass_hung` finding per loop. It acts on a hung pass, never on a failing one,
+  removes the file and self-watch files one `pass_hung` finding per loop (none for a pass the drill's stall switch held). It acts on a hung pass, never on a failing one,
   and runs on the main thread: a blocked event loop is not its case. After one: `grep watchdog
   ~/Library/Logs/software-factory.err.log`.
 - **State words.** The Console, the Herdr bar and `read/describe.ts` show Running, Paused, Ready, Held, Checking and Planned,

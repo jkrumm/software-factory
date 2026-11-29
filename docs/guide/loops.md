@@ -111,7 +111,7 @@ Selfwatch looks at the factory itself every 5 minutes and files a signal for a c
 | `migration_clash` | one migration number on two file names, one of them on the default branch |
 | `wait_overdue`, `lead_idle` | a wait past its exit; a lead with no report for too long |
 | `heartbeat_stale` | the leads tick or the database stopped |
-| `pass_hung` | a pass that did not end: the watchdog restarted the server over it |
+| `pass_hung` | a pass that did not end: the watchdog restarted the server over it (not one the drill's stall switch held) |
 | `process_growth`, `swap_growth`, `process_storm`, `load_over_ceiling` | a runaway process, rising swap, too many processes, load over its ceiling (`load_over_ceiling`) |
 | `slot_line`, `gates_passed` | a test-slot line that does not move; a lead admitted past a load or memory gate |
 | `inert_regression`, `budget_breach` | a regression after a ship of documents or tests only; a project over its budget |

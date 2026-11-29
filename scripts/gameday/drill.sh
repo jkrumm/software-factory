@@ -183,8 +183,16 @@ case_rollback() {
   log "rollback: ${prev:0:12} is live; forward to ${live:0:12}"
   factory deploy-lock --project software-factory -- make -C "$ROOT" rollback >>"$TIMELINE" 2>&1 || true
   v=$(version)
+  if [[ $v == "$prev" ]]; then
+    # The forward swap failed and the factory is on the older release: one more try, so the drill does not leave it there.
+    log "rollback: still on ${prev:0:12}; forward to ${live:0:12} once more"
+    factory deploy-lock --project software-factory -- make -C "$ROOT" rollback >>"$TIMELINE" 2>&1 || true
+    v=$(version)
+    RESULT="the forward rollback failed once (${live:0:12} was restored by a second try: $([[ $v == "$live" ]] && echo yes || echo "no, /health reports ${v:-nothing}"))"
+    return 1
+  fi
   if [[ $v != "$live" ]]; then
-    RESULT="after the second rollback /health reports ${v:-nothing}, not ${live:0:12}"
+    RESULT="after the second rollback /health reports ${v:-nothing}, not ${live:0:12}; the live release to restore is ${live:0:12}"
     return 1
   fi
   RESULT="rolled back to ${prev:0:12} and forward to ${live:0:12}; /health reported each"
@@ -217,7 +225,9 @@ if [[ -n $reason ]]; then
   exit 0
 fi
 
-STAMP=$(date -u +%d%H%M)
+# Minutes since the epoch in hex (7 digits, plus the case letter: the 8 characters scratch.sh allows): unique per drill, since
+# scratch.sh files its Issue under the idempotent key gd-<run> and a replayed run would judge an old Issue and commit.
+STAMP=$(printf '%x' $(($(date -u +%s) / 60)))
 DRILL_DIR=$EVIDENCE/drill-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p "$DRILL_DIR"
 if ! ensure_scratch >"$DRILL_DIR/setup.txt" 2>&1; then
