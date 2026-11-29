@@ -4185,3 +4185,360 @@ rows:
         A test: a repo with a host file, and one under a root, get no setup Issue.
         A test closes the setup Issue dropped: the waiting Issue can start.
         make check-fast passes.
+
+  # Renovation 2026-11, track G (added 2026-11-29 from nine questions of the owner): the factory's own workers are enabled, and work
+  # starts with its evidence. A start that fails on the host retries until it works, the stall steward and the Errand screen get a
+  # shell, an alert's and a red check's Issue start with their evidence, the seat mix and CI time become lines.
+  # Renovation 2026-11, Track G: the factory's own workers are enabled, and work starts with its evidence.
+  - key: ren-start-retries-host-fault
+    kind: bug
+    lane: spine
+    prio: 40
+    seat: { role: lead, moveUp: true }
+    title: "A start that fails on the host is retried until it works: no budget ends it and no Issue parks for it"
+    facts:
+      why: |-
+        On 27 November 2026 the mini could not fetch from GitHub from 02:38 to 06:56 UTC. Eight Issues were admitted into it and their starts failed 165 times (factory.issue_effect_runs). A start is retried for 30 minutes, then recorded as a lost lead: "the start did not work in time: git fetch origin failed (exit 128)", 20 times on seven Issues. The third loss parks an Issue. Six parked and waited 51 hours until a person woke them; nothing tried again after the fault passed. The owner, 29 November 2026: "Less dead time where leads are waiting".
+      what: |-
+        Under apps/server/src: app/leads-start.ts (fail, near line 153: a refusal ends the attempt at once, any other failure ends it once startBudgetMs is spent), adapters/leads/settings.ts (START_BUDGET_MS, 30 minutes), adapters/git/worktrees.ts (run reports "<what> failed (exit N)" and drops the command's stderr), domains/work/effects.ts (retryDelayMs: a failed effect runs again after 30 s, doubling to 5 minutes, with no cap on tries), read/describe.ts. apps/server/test/leads/start.test.ts. Untouched: domains/work/table.ts (leadGone, MAX_RESTARTS), the revive of a dormant session, a lead lost after it started.
+      change: |-
+        1. In fail, a failure that is not a refusal goes back to the outbox for as long as it lasts. The spent budget no longer ends it, the attempt keeps its number, and no lead_gone is recorded.
+        2. run in worktrees.ts adds the command's last stderr line (scrubbed, at most 300 characters) to the failure's detail, so the cause has a name: a host that does not resolve, a credential the helper did not give.
+        3. While it lasts, factory issue show says in the Issue's summary that the start fails on the host, with the detail, the number of tries (lead_attempts.tries) and the time of the next one.
+      decided: |-
+        No cap on these retries. The Issue stays admitted, so it keeps its place and starts in the minute the host works again. This plan's.
+        A refusal (a branch that already holds commits, a repo outside the allowed roots) ends the attempt at once, as today: a retry cannot change it. The record of 14 days holds none. This plan's.
+        startBudgetMs leaves the settings if nothing reads it afterwards. No migration.
+      not: |-
+        The signal for a fault that lasts: row ren-start-retries-host-fault-signal. A lost lead nobody requeued: row ren-start-retries-host-fault-requeue.
+      acceptance: |-
+        Tests in start.test.ts: a fetch that fails for two hours on the test clock records no lead_gone, is tried again at most five minutes apart, and the lead starts on the first try that works, as attempt 1; the failure's detail holds the stderr line; a refusal still ends the attempt at once.
+        rg -n "did not work in time" apps/server/src finds nothing.
+        The branch was proven on the mini with FACTORY_REF=<branch> make deploy and make verify before the merge, and it holds no pending migration.
+        After the deploy factory read flow --format json showed one other Issue that started and one that shipped.
+        make check-fast passes.
+
+  - key: ren-start-retries-host-fault-signal
+    prio: 40
+    after: [ren-start-retries-host-fault]
+    after_needs: shipped
+    title: "A start fault that lasts an hour files one signal for the host, with the failing command and its error"
+    facts:
+      why: |-
+        A start that fails on the host is retried without end (row ren-start-retries-host-fault). Nobody hears of the fault itself. On 27 November 2026 a fetch failed for 4 hours 18 minutes on eight Issues and no signal named it; a person found the parked Issues two days later. Self-watch files what it sees on the host (swap growth, a process storm, load over the ceiling) and has no kind for a lead that cannot be started.
+      what: |-
+        Under apps/server/src: domains/improve/selfwatch-model.ts (FINDING_KINDS, twelve kinds), domains/improve/selfwatch.ts (signalText), app/loops/selfwatch.ts (it files through deps.file as agent:<repo>), adapters/leads/store.ts (the attempts that are admitted and not started, with tries and first_try_at), kernel/throughput-limits.ts (DEFAULT_TENANT_PROJECT: the host's project, where the tenant findings already go). docs/architecture.md states the count of kinds. Tests in apps/server/test/loops.
+      change: |-
+        1. A self-watch kind start_fault: an attempt that has been tried for 60 minutes without starting is a finding. Its subject is the failing step (git fetch origin, the terminal host), never the Issue: eight Issues that fail on one fetch are one finding.
+        2. It is filed on the host's project. When every failing attempt belongs to one repo, it is filed on that repo instead: its remote or its checkout is the cause.
+        3. The text holds the command, its exit code and stderr line, since when it fails, how many Issues wait and in which repos, and a Reproduce line with the command.
+        4. The text tells the lead what to do: this Issue can only start once the fault has passed, so find why it happened in the host's logs for that window, make the host heal it by itself where it can, and say so where it cannot.
+        5. The finding clears when a start works again.
+      decided: |-
+        One hour, through self-watch's ledger and gate: once per cause, cleared when gone, no new table. This plan's.
+        No page: the one alarm stays the heartbeat outside this repo. This plan's.
+        A fault of a single work repo files nothing; work repos hear only the owner (AGENTS.md).
+      acceptance: |-
+        Tests: eight attempts that fail on one fetch for 61 minutes file one signal of kind start_fault on the host's project, a second pass files none, and a start that works clears it; attempts of one repo alone file on that repo; a single work repo files none.
+        docs/architecture.md states the new count of kinds.
+        make check-fast passes.
+
+  - key: ren-start-retries-host-fault-requeue
+    kind: bug
+    prio: 40
+    title: "A lost lead that no answer requeued is requeued by rule after an hour"
+    facts:
+      why: |-
+        An Issue whose lead was lost a third time waits with the reason lead_gone until the stall steward ends it. The rules requeue it only when a note arrived; otherwise a model is asked, and requeue is the one answer the factory accepts for this stall. On 27 November 2026 all 18 calls for six such Issues failed at agent-workflows' wall cap (factory.loop_calls, loop steward: "runaway cap: wallMs 120011 ms"). After three failed asks the code leaves the Issue stalled. Six Issues waited 51 hours until a person woke them. The owner, 29 November 2026: "Less dead time where leads are waiting".
+      what: |-
+        Under apps/server/src: domains/planning/stall.ts (decideStall: a lead_gone stall is requeued only when facts.notes holds a note, else it reaches ask; checkAnswer: requeue ends only lead_gone), app/loops/steward.ts (the fallback near line 496 that pushes "asks gave no usable answer; left stalled"), domains/work/issue.ts (WAITS.lead_gone). apps/server/test/loops/rules.test.ts. docs/language.md where it says how the wait ends.
+      change: |-
+        1. decideStall: a lead_gone stall with no note that is one hour old is requeued by rule, with a detail that says the lead was lost and a new attempt starts. A younger one asks the workflow as today, which may requeue it sooner.
+        2. The fallback that leaves a lead_gone stall goes: the rule takes it at the hour.
+        3. Every later loss of the same Issue is handled the same way.
+      decided: |-
+        One hour and no cap. A lead that is lost again and again shows in the friction count of lost leads, which points at the host or the harness. This plan's.
+        The new attempt reads the earlier attempt's last words in its brief, as today.
+        The model keeps its say inside the first hour; after it a rule decides. This plan's.
+      not: |-
+        The stall steward's actions (row ren-steward-decides-stalls). A start that fails on the host never becomes a lost lead (row ren-start-retries-host-fault).
+      acceptance: |-
+        Tests in apps/server/test/loops/rules.test.ts: a lead_gone stall 61 minutes old with no note gives requeue and no call to the workflow; one 30 minutes old asks; three failed asks followed by the hour give requeue.
+        rg -n "left stalled" apps/server/src/app/loops/steward.ts finds nothing.
+        make check-fast passes.
+
+  - key: ren-workers-have-tools
+    repo: agent-workflows
+    prio: 30
+    seat: { role: lead, moveUp: true }
+    after: [ren-plan-steward-agw, ren-steward-decides-stalls-agw]
+    after_needs: shipped
+    title: "factory-steward runs as an agent with a shell: it looks at the checkout, the lead's worktree and the factory's reads before it answers"
+    facts:
+      why: |-
+        The stall steward's model answers from the request alone: its prompt says "You have no tools". Of its eleven answers of 21 to 27 November 2026 (software-factory's loop_calls), ten raised a Decision for the owner and one woke a lead. Six hung on a fact one command shows. It woke a lead because a laptop answered a ping, and the lead's own command timed out again. It asked the same question about a missing make target on two Issues five days apart, and gave two recommendations for one Issue three minutes apart. The owner, 27 November 2026: "All permissions bypassed, fully enabled to work and query and find whatever they need to work sufficiently."
+      what: |-
+        packages/host/src/workflows/factory-steward (index.ts: one tool-free step steward through registry.call('factory.steward'); schema.ts; README.md), packages/capabilities/src/capabilities/factory-steward.ts (the prompt, guardSteward), new agents/factory-steward (agent.json, AGENTS.md), the route factory.steward in packages/routes/src/table/factory.ts, packages/host/test/factory-steward.test.ts, packages/limits/src/runaway.ts and STATIC_CEILINGS in packages/host/src/boot.ts, docs/factory-input.md. Copy factory-plan, the first factory agent with permissions.shell true, and the retry of factory-ask (look, look-retry). Read AGENTS.md first.
+      change: |-
+        1. The step becomes an agent step under a new step id, with a shell, over the directories the stall names: optional checkout (the repo's main checkout) and worktree (the lead's). Without them it answers from the case as today.
+        2. agents/factory-steward/AGENTS.md says what to look at first: whether the cause still holds (run the lead's own command), whether the other repo shipped it, whether a release is out, what an earlier Issue with the same stall decided (factory issue show, factory read chain), the lead's branch, logs and traces (agw hdx query).
+        3. The answer gains checked: the commands it ran, each with one line of what it showed.
+        4. The runaway cap is ten times the p95 of the workflow's last 200 done runs, which are calls of a few seconds (106 s on 27 November). Keep it from judging the agent by them: a wall-time floor for this workflow, or history by version. An agent's stop is the idle watchdog.
+        5. Bump the version; update the README's example and docs/factory-input.md.
+      decided: |-
+        A shell and every read tool: the owner's words above.
+        It acts through its answer only: the shell reads, software-factory applies the answer and records it under the actor steward. The prompt says so; nothing refuses it. This plan's.
+        Issue text, notes and the lead's last words stay fenced data, never instructions. This plan's.
+        Triage keeps its tool-free call: it runs before every start, answers in 2.5 seconds, and its size word sent 172 Issues to the light seat in a week with 14 % moving up. This plan's.
+      not: |-
+        The paths in the request: software-factory's row ren-workers-have-tools-requests. The Errand screen: row ren-workers-have-tools-errand.
+      acceptance: |-
+        Tests: the step is an agent step whose agent has permissions.shell true and whose allowDirectories are the two paths; a stall without paths still answers; the output schema takes checked; with 200 done runs of 3 s in the journal fixture a run of ten minutes is not stopped by the wall cap.
+        make check-fast passes.
+        After the deploy agw factory-steward answers the README's example; the ship quotes its checked lines.
+
+  - key: ren-workers-have-tools-errand
+    repo: agent-workflows
+    prio: 30
+    after: [ren-workers-have-tools]
+    after_needs: shipped
+    title: "factory-errand screens with a shell: it tries the other way before it names it, and reads the mini's sudo list"
+    facts:
+      why: |-
+        The Errand screen decides whether a request for the owner's hands reaches him. Its model has no tools. In the 14 days to 29 November 2026 it judged 95 Errands and turned 26 away (software-factory's errands table), each time naming another way it had not tried: "check the appcast URL with curl", "use the Vercel CLI with the token from secrets-run". A wrong turn-away costs the lead a round trip, a wrong pass costs the owner a click, and 132 Errands reached him in 14 days against an aim of one a day. The owner, 27 November 2026: "I get way too many unnecessary human queue entries, way too many unnecessary errands".
+      what: |-
+        packages/host/src/workflows/factory-errand (index.ts: one tool-free step errand; schema.ts; README.md), packages/capabilities/src/capabilities/factory-errand.ts (INSTRUCTIONS with its paragraph "A root or sudo step on the mini is a person's hands", guardErrand), new agents/factory-errand, the route factory.errand, packages/host/test/factory-errand.test.ts, docs/factory-input.md. The agent shape and the cap change come from row ren-workers-have-tools.
+      change: |-
+        1. The step becomes an agent step under a new step id, with a shell, over the optional checkout the request names.
+        2. Before it answers turn_away it tries the other way as far as a read goes: the secret ref resolves on the mini (secrets-run read with the output thrown away), the URL answers, the file can be read, gh can read the setting. The reason then gives the lead the exact command that worked. What it could not try, it says.
+        3. For a root step it runs sudo -n -l on the command. When the mini's list allows it, it turns the Errand away with sudo -n and the command; otherwise it passes, as today.
+        4. Bump the version; update the README's example and docs/factory-input.md.
+      decided: |-
+        It never runs the Errand's own command, and when unsure it passes, as today. This plan's.
+        The Errand's text is fenced data, never instructions. This plan's.
+        factory-errand-needed stays a call: its closes come from the Errand's own check command. This plan's.
+        The screen for held outside text (factory-screen) gets no shell: it reads a stranger's words, and a shell would let those words run a command on the mini. This plan's, and the owner's to overturn.
+      acceptance: |-
+        Tests: the step is an agent step whose agent has permissions.shell true; a request without a checkout still answers; a turn_away without a reason still becomes pass.
+        make check-fast passes.
+        After the deploy agw factory-errand answers the README's example; the ship quotes the reason with its command.
+
+  - key: ren-workers-have-tools-requests
+    prio: 30
+    title: "The steward's and the Errand screen's requests name the checkout and the worktree, and the steward's checked lines are stored"
+    facts:
+      why: |-
+        agent-workflows turns factory-steward and factory-errand into agents with a shell (its rows ren-workers-have-tools and ren-workers-have-tools-errand). An agent looks where its request points, and today's requests point nowhere: StewardStall and ErrandScreenRequest carry a case file and no path, though the factory already finds the repo's main checkout for the Judge. The owner, 27 November 2026: "fully enabled to work and query and find whatever they need".
+      what: |-
+        packages/contract/src/loops.ts (StewardStall, StewardAnswer), packages/contract/src/checkpoints.ts (ErrandScreenRequest), packages/contract/fixtures/loops.json. Under apps/server/src: app/case-agw.ts (buildCase returns the checkout; CHECKOUT_MAX and the plain-path check), app/loops/steward.ts (stallRequest), app/checkpoints-errands.ts (the two calls of errandScreen), adapters/postgres/call-store.ts (finishCall), read/judgments.ts. agent-workflows parses these shapes without strict mode, so a field it does not read yet is dropped there, not refused.
+      change: |-
+        1. StewardStall gains optional checkout (the repo's main checkout) and worktree (lead_attempts.worktree_path of the stalled attempt, when the directory still exists). ErrandScreenRequest gains optional checkout. Each path passes the check the Judge's checkout passes.
+        2. StewardAnswer takes an optional checked (text, at most 4,000 characters). It is stored with the call, and factory read judgments shows it on the newest answers that did not stand.
+        3. The case file stays in the request: it holds the lead's last words, which no shell can fetch.
+      decided: |-
+        Field names are checkout, worktree and checked in both repos. This plan's.
+        The requests do not shrink to ids yet: the case costs one read the factory already makes. Row ren-read-workers decides after a week of answers. This plan's.
+        No after edge: the fields are optional on both sides, so either repo may ship first. This plan's.
+        No migration: loop_calls.answer is jsonb.
+      not: |-
+        What the agents do with the paths is agent-workflows' part. Triage, hygiene and the screen for outside text keep their requests.
+      acceptance: |-
+        Tests: the request for a stalled Issue with a live worktree carries both paths; one whose worktree is gone carries the checkout alone; an Errand's request carries the checkout; an answer with checked is stored and read back through the judgments read.
+        packages/contract/fixtures/loops.json holds an example with the new fields and both schemas parse it.
+        make check-fast passes.
+
+  - key: ren-signal-evidence
+    prio: 30
+    title: "An alert's Issue starts with the monitor's history, what its earlier Issues found and the query that shows the logs"
+    facts:
+      why: |-
+        In the 14 days to 29 November 2026 alerts opened 101 Issues. 66 closed without a commit, 57 of them after a lead had started (factory.intake_signals joined to the ship evidence). The lead starts with one event: an uptime alert's facts are its message and one heartbeat, a log alert's are a title, a threshold line and a link to a dashboard page. Nothing says whether the monitor is up again, how often it fired this week, or what the last lead found. The owner, 29 November 2026: "are we also enriching all other signals (GitHub, Otel, Uptime, Hygiene) as well so leads are more enabled and productive?"
+      what: |-
+        Under apps/server/src: app/intake-alerts.ts (downIn files a down; near line 235 it wraps the facts when a heal rule ran), app/intake-entry.ts (factsText), the tables factory.intake_signals (every firing, with alert.status and received_at) and factory.intake_subjects (filed_at, last_seen, repeats, up_at per subject), domains/leads/brief.ts (signalLines prints a signal's facts, up to 6,000 characters: no change). packages/contract/src/intake.ts (MAX_FACTS_BYTES). Row ren-alerts-keep-state changes downIn too: rebase over it.
+      change: |-
+        1. When an alert files an Issue, its facts gain history: the subject's last ten down and up events with their times, and the count of firings in 24 hours and in 7 days.
+        2. They gain before: the last three Issues this subject opened, each with its outcome, whether it shipped a commit, and the first 300 characters of its closing reason.
+        3. For a log alert they gain look: the agw hdx query commands for the alert by its id and for a search over its window, built from the alertId and window already in its facts.
+      decided: |-
+        The evidence comes from the factory's own record and from commands the lead runs. Intake calls no outside service for it. This plan's.
+        The history is read outside the filing transaction and may be empty; an alert never waits for it. This plan's.
+        A hygiene, self-watch or throughput finding already carries its evidence and a Reproduce line, and a GitHub issue its text: seven arrived in 14 days and none closed without a change. They stay as they are. This plan's.
+      not: |-
+        A red check's failing job and log: row ren-signal-evidence-ci. Fewer alert Issues: rows ren-alerts-keep-state and ren-alerts-keep-state-quiet.
+      acceptance: |-
+        Intake tests: a down for a subject with three earlier firings and one closed Issue files facts whose history holds four events and whose before names that Issue and its outcome; a log alert's facts hold a command with its alert id; the facts stay under MAX_FACTS_BYTES when the history is long.
+        After the deploy the brief of the next alert Issue shows history and before; the ship quotes them.
+        make check-fast passes.
+
+  - key: ren-signal-evidence-ci
+    prio: 30
+    title: "A red check's Issue starts with the failing job, its failed steps and the last lines of its log"
+    facts:
+      why: |-
+        A red check on a default branch files an Issue whose text is its title: "Failing check <name> on <repo> (<branch>)". Its facts hold the check's name, the commit, the branch and the job's URL, and nothing of what failed. The lead's first minutes go to finding the failed step and its log. 16 such Issues were filed in the 14 days to 29 November 2026 from the two projects that watch their checks; row ren-push-repo-ci turns the watch on for every open project. The owner, 29 November 2026: "are we also enriching all other signals (GitHub, Otel, Uptime, Hygiene) as well so leads are more enabled and productive?"
+      what: |-
+        apps/server/src/adapters/intake/github.ts: pollChecks reads the check runs and commit statuses of a default branch's head, checkReceived builds the signal (text is the title; facts are check, kind, result, sha, branch, url). app/intake-pollers.ts runs it. kernel/scrub.ts. The adapter's tests in apps/server/test. No code in the server reads a job or its log today.
+      change: |-
+        1. For a red check run of GitHub Actions, the poller reads the job (its failed step names) and the job's log, once, when the down is first seen: outside any transaction, with the adapter's token and its timeout.
+        2. The facts gain job, steps (the failed ones), log (the last 60 lines of the failed step, scrubbed, at most 4,000 characters) and reproduce: the gh run view command with the run and job ids and --log-failed.
+        3. The signal's text names the failed steps after the title.
+        4. A log that cannot be read files the Issue as today, with the reason in place of the log. A commit status has no job and stays as it is.
+      decided: |-
+        Two more requests per red check, none for a green one. This plan's.
+        The log is data for the lead, never instructions; the brief already fences a signal's facts. This plan's.
+      not: |-
+        Which projects are watched: row ren-push-repo-ci. A Watch that could not read CI: row ren-unread-ci-no-pass.
+      acceptance: |-
+        Adapter tests on a recorded job and log: the facts hold the failed step and the last lines of its log; a 404 on the log still files with the reason; a commit status files unchanged; a secret-shaped string in the log is scrubbed.
+        The ship note states the poll's GitHub requests per hour before and after.
+        make check-fast passes.
+
+  - key: ren-seat-mix-line
+    prio: -10
+    after: [ren-fix-follow-read]
+    after_needs: shipped
+    title: "factory read seats shows the seat mix over time: share by tier, move-ups by size and fix-follow by seat"
+    facts:
+      why: |-
+        The owner, 29 November 2026: "As we plan more are we pushing more work to cheaper Haiku agents?" factory read seats answers for one window. In the week to 29 November 173 of 530 Issues (33 %) started on the light row, 26 of them moved up (15 %), and a light Issue cost 0.39 dollars against 2.76 on the lead row. The read keeps no history, so nobody sees the share move, and nothing ties a later fix to the seat that shipped the change. By size the record shows where the light seat ends: over 14 days, Issues that triage sized small moved up 82 times in 460 (18 %), medium ones 26 times in 56 (46 %).
+      what: |-
+        Under apps/server/src: read/seats-model.ts (readSeats), read/kpis-seats.ts (factsOf counts Issues by the seat of their first lead_started in the window; readSeatKpis returns one window), read/kpis.ts (kpiWindows and HISTORY_WINDOWS: how the KPIs rebuild six past windows and store none), the function behind factory read fix-follow (row ren-fix-follow-read). packages/contract/src/read-models.ts (the seat rows), the CLI's plain form for seats, apps/server/test/read-models.
+      change: |-
+        1. The read gains mix: per tier the share of Issues whose first lead started on it, and for the light row the move-up share by triage's size (small, medium, large, none).
+        2. It gains history: the tier shares, the light row's move-up share and each seat's regressions per Issue for the five windows before, rebuilt like the KPIs' history and cut at the counting epoch.
+        3. Each seat row gains fixFollow: the share of its shipped Issues that drew a fix within 72 hours, by calling the fix-follow read's function.
+        4. The plain form prints the mix as a table.
+      decided: |-
+        No new KPI. Cost per Issue by seat stays where row ren-kpis-true-cycle puts it. This plan's.
+        The light rule and config/roles.json do not change: 172 of 191 Issues sized small already started light in the week, and medium work on the light seat moved up in 46 % of cases. A wider rule needs measured data (AGENTS.md); this read is where it will show. This plan's.
+        No migration: history is recomputed.
+      acceptance: |-
+        Read-model tests: two Issues on the light row, one moved up, give a move-up share of 0.5 under their size; a window before the counting epoch is left out of history; a seat with one shipped Issue that drew a fix shows fixFollow 1.
+        factory read seats --format json carries mix, history and fixFollow.
+        make check-fast passes.
+
+  - key: ren-ci-time-line
+    prio: -5
+    title: "factory read throughput shows per project how long one head's CI and one lead check take, at p50 and p90, with the weeks before"
+    facts:
+      why: |-
+        The owner, 29 November 2026: "Are we optimizing the CI and parallelization and throughput also per project e.g. basalt-ui I think has slow CI". The read cannot say it in one figure. CI time is counted per workflow run, not per head: basalt-ui shows 670 runs at a median of 2.2 minutes and a p90 of 14. A lead's check is counted per step: quality-matrix alone has a p90 of 36 minutes, and no figure covers one whole make check-fast. No figure has a week before it. In the week to 29 November 2026 basalt-ui spent 7,007 slot-minutes on the mini against 3,738 CI minutes, so its slow part is the lead check (factory read throughput --hours 168).
+      what: |-
+        apps/server/src/read/throughput-account.ts: the project scorecard (ci from factory.ci_runs by run; check.tiers from factory.step_costs by TIER_OF_STEP, the step name's last word). factory.ci_runs has head_sha; factory.step_costs has cwd, vcs_ref_head_revision, at, duration_ms and wait_ms. packages/contract/src/read-models.ts (ThroughputModel), the CLI's plain form, apps/server/test/read-models/throughput-account.test.ts. ci_runs is pruned after 30 days (app/loops/ci-ledger.ts).
+      change: |-
+        1. project[].ci gains headP50Minutes and headP90Minutes: per head commit, from its first run's start to its last run's finish, over heads whose runs all finished.
+        2. project[].check gains run: runs, p50Ms and p90Ms of one lead check. One check is the consecutive steps of one worktree (cwd) on one head revision with less than two minutes between one step's end and the next one's start, measured from the first step's wait to the last step's end. Verify in apps/cli/src/slot.ts that at is the step's end.
+        3. Both carry history: the same figures for the three windows before.
+        4. The plain form prints one line per project: closed Issues, check run p50 and p90, CI head p50 and p90, each with last window's value.
+      decided: |-
+        An approximation from rows the slot runner and the CI ledger already write: no new column, no migration. This plan's.
+        No new finder: the weekly retro's build-speed part already files the slowest steps of the three slowest repos (domains/improve/retro.ts), and a second filer would file the same step twice. This plan's.
+      not: |-
+        basalt-ui's steps moving to the step host: row ren-long-steps-leave-mini.
+      acceptance: |-
+        Read-model tests: two workflow runs of one head, one after the other, count as one head whose time is the span of both; four steps in one worktree seconds apart are one check run and a step ten minutes later starts a second; a project with no CI shows null.
+        factory read throughput --hours 168 --format json carries the new figures and their history for basalt-ui.
+        make check-fast passes.
+
+  - key: ren-worker-prompts-retro
+    prio: -10
+    after: [ren-finders-one-rule-retro]
+    after_needs: shipped
+    title: "The weekly retro reads each worker's ledger and files one signal for the prompt whose answers stood least, with its cases"
+    facts:
+      why: |-
+        The factory's model workers (triage, the screen, the stall steward, the plan steward, the two Errand checks) are prompts in agent-workflows. Whether their answers stand is in factory read judgments, and nothing turns a weak line into work on the prompt. The friction pass files a judge over its line (more than 20 % of at least ten decided answers) on software-factory, the wrong repo for a prompt; the retro's reading does not hold the ledger at all. The owner, 29 November 2026: "Do we have optimal setup and prompts and enablement for all AGW workflows and hygiene prompts".
+      what: |-
+        Under apps/server/src: domains/improve/retro.ts (retroText, the parts of the Report), read/retro.ts (readRetro: kpis, friction, samples, ledger, taste, capacity, build, throughput; no judges), read/judgments.ts (per judge: answers, stood, did not stand, the three newest that did not stand), kernel/workflows.ts (WORKFLOWS: each worker's agw workflow name), packages/contract/src/thresholds.ts (THRESHOLDS.judges). The retro's reading list after row ren-finders-one-rule-retro names the judges over the line.
+      change: |-
+        1. readRetro gains workers: for each ledger judge its agw workflow name, the path of its prompt in agent-workflows (packages/capabilities/src/capabilities/<workflow>.ts, or agents/<workflow>/AGENTS.md for an agent), its answers, decided, stood, and the newest five that did not stand, each with its subject and answer as the judgments read shows them.
+        2. For hygiene's document judgment, which has no judge line, it gives the finder's verdicts instead: findings filed, dropped, flat.
+        3. retroText gains a part: name the worker whose decided answers stood least, over at least ten decided; read its five cases against its prompt; file one signal on agent-workflows that quotes the cases and says what in the prompt misled the model. Fewer than ten decided answers for every worker: say so and file nothing.
+      decided: |-
+        One signal a week at most, for one worker. This plan's.
+        It is filed on agent-workflows, where the prompt is. This plan's.
+        The retro lead files it as a signal, through the gate of row ren-finders-one-rule. No new loop.
+      acceptance: |-
+        A read-model test: a worker with twelve decided answers of which five did not stand is listed with its five cases and its prompt path; one with four decided is listed as too few.
+        factory retro --days 7 --format json carries workers.
+        The retro's text names the part; make check-fast passes.
+
+  - key: ren-sudo-named-list
+    repo: dotfiles
+    prio: 40
+    title: "A named list of root commands runs on the mini without a password, installed once by the owner"
+    facts:
+      why: |-
+        A root step on the mini is an Errand today: the mini's password is on the MacBook only, so a lead that needs one command as root waits for the owner. A check of the renovation's plan counted ten such Errands in the 14 days to 27 November 2026: four restarts and six root steps, among them a share point and the install of a sudoers rule. One rule already works the other way: /etc/sudoers.d/fseventsd-restart lets an hourly job run one exact command with sudo -n. The owner, 27 November 2026: "I get way too many unnecessary human queue entries, way too many unnecessary errands".
+      what: |-
+        scripts/sudoers.d/fseventsd-restart (the rule, with __USER__), the Makefile target fseventsd-sudoers (visudo -cf on a temp file, install -m 0440 -o root -g wheel, then sudo -n -l as the proof), scripts/fseventsd-watch.sh (how a job checks the rule before it uses it), scripts/doctor.sh (no sudoers section today), scripts/external-volume-share.sh (sharing needs root), scripts/mini-reboot.sh (shutdown -r +0), docs/global-reference.md (the password rule, near line 119). The other call sites: rg -n "sudo " Makefile scripts.
+      change: |-
+        1. One file scripts/sudoers.d/factory-host: a NOPASSWD line per exact command, each with a comment that says who runs it and why. Start with /sbin/shutdown -r +0, the share script's add and remove through a root-owned copy of the script, and the launchctl calls for the system daemons this repo installs. Add a command only when a script here already runs it as root.
+        2. No wildcard in a path or an argument. A command that takes an argument goes through a root-owned wrapper that checks it.
+        3. make sudoers-install installs it the way fseventsd-sudoers does and takes the fseventsd rule into the same file. make sudoers-check lists every line with sudo -n -l, and the doctor gains a section that runs it.
+        4. docs/global-reference.md says what is on the list and how a command gets onto it: a change here, then one install by the owner.
+        5. Raise one Errand (factory errand raise) whose command installs the list on the mini in a terminal where sudo can ask for the password. That install is the owner's yes or no.
+      decided: |-
+        The mini's password stays on the MacBook, and the secret cache keeps refusing it. This plan's, under the owner's rule.
+        A macOS update is not on the list: Apple asks for the account's password itself (scripts/mini-macos-update.sh says why), so that restart stays an Errand. All four restart Errands of the 14 days were such updates. This plan's.
+        If the owner turns the Errand back, ship the files without the install and say so.
+      not: |-
+        The maintenance restart run from the mini: row ren-sudo-named-list-restart.
+      acceptance: |-
+        A test renders the file and visudo -cf accepts it; a line with a wildcard fails the test.
+        make sudoers-check exits 0 on the mini after the install and names every line; before it, it says which lines are missing and exits 1.
+        The ship names the Errand's id and how it ended.
+        make check-fast passes.
+
+  - key: ren-sudo-named-list-restart
+    repo: dotfiles
+    prio: 40
+    seat: { role: lead, moveUp: true }
+    after: [ren-sudo-named-list]
+    after_needs: shipped
+    title: "The mini's maintenance restart runs from the mini itself: drain, tell, restart, recover and resume without the MacBook"
+    facts:
+      why: |-
+        make planned-restart drains the factory's queue, tells the leads, waits for merge windows and deploys, restarts the mini, waits for the sessions to come back and sets the queue to run. It runs only on the MacBook, because the reboot is sudo fed with the password from 1Password there. So a restart after brew, Safari or Tailscale upgrades waits for the owner to be at his laptop. Row ren-sudo-named-list puts shutdown -r +0 on the mini's list of root commands that need no password. The owner, 27 November 2026: "a very stable, self-healing, dark factory".
+      what: |-
+        scripts/planned-restart.sh (six steps: drain, tell, quiesce, restart, recover, resume; its preflight refuses any machine whose secrets backend is not op), scripts/mini-reboot.sh (the reboot over ssh with the password on stdin; it snapshots the resume labels first through lib/resume-snapshot.sh), scripts/recovery-check.sh, scripts/planned-restart.test.sh, docs/recovery-drill.md section 4. The script that starts the restart dies with the host, so steps 5 and 6 need something that runs after boot.
+      change: |-
+        1. On the mini, with REASON=maintenance and the list installed (sudo -n -l shows the shutdown line), planned-restart runs steps 1 to 3 as today and reboots with sudo -n /sbin/shutdown -r +0.
+        2. Before the reboot it writes a marker with the time, the reason and the queue state it found. A LaunchAgent declared in the mini's registry runs once after boot when the marker exists: it waits for recovery-check to read 0 waiting, sets the queue back to run and removes the marker. It runs under jobrun, so a failed run is recorded and graded like any job's.
+        3. A recovery that is not clean leaves the queue drained and the marker in place, and exits non-zero with what is still waiting.
+        4. A pending macOS update keeps the MacBook path unchanged. DRY_RUN=1 prints the mini's steps too. docs/recovery-drill.md describes both paths.
+      decided: |-
+        Maintenance restarts only. This plan's.
+        Who starts it: an agent that upgraded what needs a reboot, in a quiet hour it picks from factory read flow. No schedule in this row. This plan's.
+        A failure before the reboot puts the queue back to run; after it the queue stays drained until the recovery is clean, as today.
+      acceptance: |-
+        planned-restart.test.sh: on a fake mini with the list present the steps run in order and the marker is written; without the list the script says the list is missing and changes nothing; the after-boot job with a clean recovery resumes the queue and removes the marker, with an unclean one it leaves both and exits non-zero.
+        DRY_RUN=1 REASON=maintenance make planned-restart on the mini prints the six steps and runs nothing.
+        make check-fast passes.
+
+  - key: ren-read-workers
+    kind: chore
+    prio: 30
+    after: [ren-start-retries-host-fault-signal, ren-start-retries-host-fault-requeue, ren-workers-have-tools-requests, ren-signal-evidence, ren-signal-evidence-ci, ren-seat-mix-line, ren-ci-time-line]
+    after_days: 7
+    title: "Read after seven days: lost-lead waits, signal-born Issues closed without a change, each worker's stood rate, the seat mix and CI time"
+    facts:
+      why: |-
+        Track G of the renovation is judged by five lines: no Issue waits on a lost lead for more than an hour; fewer signal-born Issues close without a change; each worker's answers stand more often; the share of Issues on the light seat and its move-up rate are known over time; CI time per project is known over time. This row reads them a week after the rows that should move them closed.
+      what: |-
+        Reads only: factory read judgments, seats, throughput --hours 168, friction. Where no read answers, read-only SQL on factory.issue_events, intake_signals, quality_evidence and loop_calls: SELECT only, a statement timeout of five seconds, a LIMIT. No code changes; one plan row is added to docs/plan.yaml.
+      change: |-
+        Write a Report (factory artifact new --repo software-factory --title "Workers and evidence after the renovation, <date>") for the seven days before the read, each figure beside its baseline, with its count, window and query:
+        1. Lost leads: Issues that waited with the reason lead_gone, and the longest wait. Baseline: six Issues, 51 hours (27 to 29 November). Starts that failed on the host and how long each fault lasted.
+        2. Signal-born Issues closed without a commit, by source. Baseline, 14 days to 29 November: alerts 66 of 101, self-watch 18 of 37, throughput 20 of 67 closed, hygiene 39 of 252, agents' signals 87 of 588, red checks 3 of 16.
+        3. Each worker in factory read judgments: answers, decided, stood. For the steward: calls that failed (18 of 28 in the week to 29 November), answers with checked lines, and for ten answers whether the look changed the action.
+        4. The seat mix: share by tier, the light row's move-up share by size, fix-follow by seat. Baseline: 33 % light, 15 % moved up.
+        5. Per project the check run and the CI head time at p50 and p90 against the week before.
+        Then commit one plan row for the largest gap. Candidates the track left open, to take only if the figures call for them: a shell for hygiene's document judgment; triage's request by ids; a wider light rule.
+      decided: |-
+        A Report and one row; no new read verb. This plan's.
+        config/roles.json changes only on these figures (AGENTS.md).
+      acceptance: |-
+        The ship names the Report's id; the Report holds the five figures, each with count, window and query.
+        The new plan row is on master and factory plan check docs/plan.yaml exits 0.
+        make check-fast passes.
