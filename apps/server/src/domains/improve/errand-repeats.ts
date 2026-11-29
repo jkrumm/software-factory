@@ -41,15 +41,12 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 /**
  * The repo a group is filed on, the same one every pass (intake's finding key carries it, so a repo that changed would file the
  * group twice). A `need:`, `ask:` or `same:` key names its repo: that repo when an Issue of it raised an Errand of the group.
- * A command is the same command in any repo: the one repo that raised it, else `NO_REPO_HOME`, where the plumbing for
- * what no one repo owns lives (a second repo raising it later moves the group there once).
+ * A command is the same command in any repo, so a group of one files in `NO_REPO_HOME`, where the plumbing for what no one repo
+ * owns lives: its repo cannot move as Errands age out of the window.
  */
 function owningRepo(key: string, errands: readonly ReachedErrand[]): string {
-  const raised = new Set(errands.flatMap((e) => (e.repo === null ? [] : [e.repo])))
   const named = /^(?:need|ask|same):([^:]*):/.exec(key)?.[1]
-  if (named !== undefined) return raised.has(named) ? named : NO_REPO_HOME
-  const [only] = raised
-  return raised.size === 1 && only !== undefined ? only : NO_REPO_HOME
+  return named !== undefined && errands.some((e) => e.repo === named) ? named : NO_REPO_HOME
 }
 
 /**

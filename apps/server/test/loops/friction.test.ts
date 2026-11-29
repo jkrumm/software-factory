@@ -777,15 +777,18 @@ test('an Errand with no match key groups by its repo and normalised summary; one
   expect(groups[0]?.key).toBe(groupKeyOf({ matchKey: null, repo: 'vps', summary: 'copy the files' }) ?? '')
 })
 
-test('a group is filed on the repo its key names, a command on the one repo that raised it, else dotfiles', () => {
+test('a group is filed on the repo its key names, a command and one no Issue raised in dotfiles', () => {
   const repoOf = (errands: ReachedErrand[]) => errandGroups(errands, passNow, groupKeyOf)[0]?.repo
   // a need key names its repo, whichever Errands came first or last
   expect(repoOf([errand(1), errand(2)])).toBe('vps')
-  // a command is the same everywhere: one repo raised it, or more than one did
+  // a command is the same everywhere: its group does not move with the Errands in the window
   const cmd = (daysAgo: number, repo: string | null) => errand(daysAgo, { matchKey: 'cmd:0123456789abcdef', repo })
-  expect(repoOf([cmd(1, 'a'), cmd(2, 'a')])).toBe('a')
-  expect(repoOf([cmd(1, 'b'), cmd(2, 'a')])).toBe('dotfiles')
-  expect(repoOf([cmd(1, 'b'), cmd(2, 'b'), cmd(3, 'a')])).toBe('dotfiles')
+  for (const repos of [
+    ['a', 'a'],
+    ['b', 'a'],
+    ['b', 'b', 'a'],
+  ])
+    expect(repoOf(repos.map((repo, i) => cmd(i + 1, repo)))).toBe('dotfiles')
   // no Issue raised it
   const none = errandGroups([errand(1, { repo: null }), errand(2, { repo: null })], passNow, groupKeyOf)
   expect(none[0]?.repo).toBe('dotfiles')
