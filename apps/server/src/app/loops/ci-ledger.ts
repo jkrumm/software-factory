@@ -47,7 +47,7 @@ export interface CiLedgerPass {
 
 /**
  * The jobs of the repo's stored runs that were never read, newest first, each read once and kept on its run: a run whose
- * jobs GitHub no longer shows (403, 404) is marked read with no figures; any other failure leaves the run for the next
+ * jobs GitHub no longer shows (403, 404) is marked read, with no figures but those an earlier read stored; any other failure leaves the run for the next
  * pass, and a third one in a pass ends the repo's reads (a rate limit, GitHub down).
  */
 async function readRunJobs(

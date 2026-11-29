@@ -247,7 +247,7 @@ export interface ImproveStore {
   pruneCiRuns(before: Date): Promise<number>
   /** the ids of up to `limit` stored runs whose jobs were never read, newest first */
   ciRunsWithoutJobs(repo: string, limit: number): Promise<number[]>
-  /** marks a run's jobs as read at `at`, with their figures, or with none (null) where GitHub refused the read */
+  /** marks a run's jobs as read at `at` and stores their figures; a null (GitHub refused the read) stores none and keeps what an earlier read stored */
   recordCiJobs(repo: string, runId: number, stats: CiJobStats | null, at: Date): Promise<void>
   /** the worktrees of the attempts that are live or ended since `since` */
   attemptWorktrees(since: Date): Promise<AttemptWorktree[]>
