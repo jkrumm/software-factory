@@ -974,8 +974,8 @@ rows:
   # four maturity checks. Rows without `after` start by prio; `lane: spine` rows change what a running lead depends on and run one
   # at a time (project.yaml `lanes`), each proven with FACTORY_REF before its merge; read rows measure their track a week later.
   # Waves, so each can be read before the next starts: track A, the rollback and hang rows of track C, fix-follow and the columns of
-  # green-before-lock at once; the rest of track C and track B from 2026-11-28, track D from 2026-11-29, tracks E and F from
-  # 2026-11-30 (`not_before` on the rows without `after`). Negative prios let a bug filed at 0 start before the removals.
+  # green-before-lock at once; the rest of track C and track B from 2026-11-30, track D from 2026-12-01, tracks E and F from
+  # 2026-12-02 (`not_before` on the rows without `after`). Negative prios let a bug filed at 0 start before the removals.
   # Renovation 2026-11, Track A: only what is his reaches the owner (Errands, held signals, the walls between the mini, the MacBook and 1Password).
   - key: ren-secrets-service-account
     repo: dotfiles
@@ -1476,7 +1476,7 @@ rows:
 
   # Renovation 2026-11, Track B: a lead decides, a plan enables it (the Judge and the Spec leave, one brief, a plan steward with tools).
   - key: ren-steward-decides-stalls
-    not_before: 2026-11-28T07:00:00Z
+    not_before: 2026-11-30T07:00:00Z
     prio: 30
     title: "The stall steward decides itself: wake, wait and retry, requeue, drop or an Errand, never a Decision"
     facts:
@@ -1705,7 +1705,7 @@ rows:
         A lead that started on the previous release finishes on this one without a hand, and after make rollback a lead started on this release finishes on the previous one: a test or one stated reason proves each direction.
         make check-fast passes.
   - key: ren-filing-guide
-    not_before: 2026-11-28T07:00:00Z
+    not_before: 2026-11-30T07:00:00Z
     prio: 30
     title: "Every door a filer uses says what a good Issue carries: why, what with paths, change, acceptance, decided, not"
     facts:
@@ -1730,7 +1730,7 @@ rows:
         After the deploy factory signal file --help names the six keys.
         make check-fast passes.
   - key: ren-plan-record
-    not_before: 2026-11-28T07:00:00Z
+    not_before: 2026-11-30T07:00:00Z
     prio: 30
     title: "An Issue records which session filed it"
     facts:
@@ -1779,7 +1779,7 @@ rows:
         After the deploy factory issue amend --help prints the verb.
         make check-fast and make docs-check pass.
   - key: ren-plan-record-paths
-    not_before: 2026-11-28T07:00:00Z
+    not_before: 2026-11-30T07:00:00Z
     prio: 30
     title: "factory read chain --paths shows which open Issues and unfiled plan rows name the same files"
     facts:
@@ -1846,7 +1846,7 @@ rows:
         make check-fast passes.
         After the deploy make verify passes and agw factory-queue is no command; the ship quotes the answer.
   - key: ren-plan-steward-agw
-    not_before: 2026-11-28T07:00:00Z
+    not_before: 2026-11-30T07:00:00Z
     repo: agent-workflows
     prio: 30
     seat: { tier: opus, effort: high, why: "The contract every later planning row applies and replays." }
@@ -2144,7 +2144,7 @@ rows:
         make check passes; after make deploy the heartbeat's log shows a run and no kill.
 
   - key: ren-restart-invisible
-    not_before: 2026-11-28T00:00:00Z
+    not_before: 2026-11-30T00:00:00Z
     kind: bug
     lane: spine
     prio: 40
@@ -2285,7 +2285,7 @@ rows:
         make check passes.
 
   - key: ren-red-health-files-fix
-    not_before: 2026-11-28T00:00:00Z
+    not_before: 2026-11-30T00:00:00Z
     kind: feature
     prio: 40
     title: "A health line that stands, and a project doctor that stays red, files its own fix once per cause"
@@ -2312,7 +2312,7 @@ rows:
         docs/architecture.md states the new count; make check-fast passes.
 
   - key: ren-red-health-files-fix-host
-    not_before: 2026-11-28T00:00:00Z
+    not_before: 2026-11-30T00:00:00Z
     repo: dotfiles
     kind: feature
     prio: 40
@@ -2339,7 +2339,7 @@ rows:
         One run started through launchd ended with a jobrun record; make check passes.
 
   - key: ren-unread-ci-no-pass
-    not_before: 2026-11-28T00:00:00Z
+    not_before: 2026-11-30T00:00:00Z
     kind: bug
     prio: 40
     title: "A Watch that could not read CI is stored as unread, and the first-verification figure counts it apart"
@@ -2365,7 +2365,7 @@ rows:
         make check-fast passes.
 
   - key: ren-push-repo-ci
-    not_before: 2026-11-28T00:00:00Z
+    not_before: 2026-11-30T00:00:00Z
     kind: feature
     prio: 40
     title: "A project that ships by push is told its CI gates nothing, and a red default branch files its own fix in every project"
@@ -2391,7 +2391,7 @@ rows:
         factory project check project.yaml passes here; docs/project.md states the default; make check-fast passes.
 
   - key: ren-finder-leaves-settings
-    not_before: 2026-11-28T00:00:00Z
+    not_before: 2026-11-30T00:00:00Z
     kind: bug
     prio: 40
     title: "No finder files work against a project's leads, a lane's cap, the switch or a priority; it recommends in the weekly retro"
@@ -2416,7 +2416,7 @@ rows:
         The loops table is regenerated; make check-fast passes.
 
   - key: ren-switch-remembers
-    not_before: 2026-11-28T00:00:00Z
+    not_before: 2026-11-30T00:00:00Z
     kind: feature
     prio: 40
     title: "The owner's switch stores who set it, why and when, and shows it wherever the switch is shown"
@@ -2671,7 +2671,7 @@ rows:
         A test proves the `filed` event of a loop's signal carries `loop`. `make check-fast` passes.
 
   - key: ren-lead-aim-reads-load
-    not_before: 2026-11-29T07:00:00Z
+    not_before: 2026-12-01T07:00:00Z
     prio: -5
     title: "The lead aim reads the test line and the host's load, not memory pressure, and its hold is recorded under its own word"
     facts:
@@ -2798,7 +2798,7 @@ rows:
         `make check-fast` passes.
 
   - key: ren-admission-dead-gates-finder
-    not_before: 2026-11-29T07:00:00Z
+    not_before: 2026-12-01T07:00:00Z
     kind: chore
     prio: -5
     title: "The cap finder and the clearing rate it trusts leave: nothing proposes to lift a repo's leads from a rate that is twice too high"
@@ -2822,7 +2822,7 @@ rows:
         `make check-fast` passes.
 
   - key: ren-admission-dead-gates-figure
-    not_before: 2026-11-29T07:00:00Z
+    not_before: 2026-12-01T07:00:00Z
     kind: chore
     prio: -5
     title: "The idle-allowance figure leaves the reads: it counts 40 account seats as supply on a host that carries ten leads"
@@ -2846,7 +2846,7 @@ rows:
         The Console's tests and `make check-fast` pass.
 
   - key: ren-long-steps-leave-mini
-    not_before: 2026-11-29T07:00:00Z
+    not_before: 2026-12-01T07:00:00Z
     repo: basalt-ui
     prio: -5
     title: "basalt-ui's four fast check steps are declared for the step host, so they leave the mini's test line when it is long"
@@ -2867,7 +2867,7 @@ rows:
         `make check-fast` passes on the mini with `FACTORY_SLOT_REMOTE=0`.
 
   - key: ren-strong-seat-by-reason
-    not_before: 2026-11-29T07:00:00Z
+    not_before: 2026-12-01T07:00:00Z
     prio: -5
     title: "Only a stated reason starts an Issue on the strong row: every other strong filing, a plan row's too, starts on the lead row and moves up"
     facts:
@@ -2962,7 +2962,7 @@ rows:
         - The Report states the 72-hour share for the ships since the range exists, beside the baseline of 8.4 %, and names what explains a gap over two points.
         - `factory read kpis --format json` lists `fix_follow_72h`, and `make check-fast` passes.
   - key: ren-reason-table
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     prio: -10
     seat: { role: lead, moveUp: true }
     title: "One typed table says why an Issue waits: three counts, a reason for each, no fallback"
@@ -3083,7 +3083,7 @@ rows:
         - After the deploy the Console strip, `factory read overview` and the Herdr bar show the same three numbers; the Report states them.
         - `make check-fast` passes.
   - key: ren-issue-row-columns-expand
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     prio: -10
     title: "The Issue row gets nullable columns for what its events say; nothing reads or writes them yet"
     facts:
@@ -3189,7 +3189,7 @@ rows:
         - A day after the deploy `factory read judgments --format json` shows answers above 0 for the steward, and every line carries `decided`.
         - `make check-fast` passes.
   - key: ren-first-verification-by-proof-ci-attempts
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: bug
     prio: -10
     title: "The CI ledger keeps every attempt of a run, so a rerun no longer hides a failure"
@@ -3237,7 +3237,7 @@ rows:
         - The Report gives this repo's failed runs of the last 7 days from `factory read throughput --hours 168 --format json` a day before and a day after the deploy.
         - `make verify` passes on the mini after the deploy, and `make check-fast` passes.
   - key: ren-finders-one-rule
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     prio: -10
     title: "Every finder passes one gate and one ledger rule: a figure, the day it is read again, and a flat reading counts like a drop"
     facts:
@@ -3307,7 +3307,7 @@ rows:
         - The e2e test of the Improve page passes.
         - `make check-fast` passes.
   - key: ren-kpis-true
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: chore
     prio: -10
     title: "Quota at reset stops being a KPI, and the catalogue is the one list the renovation is judged by"
@@ -3356,7 +3356,7 @@ rows:
         - The Report gives the old and the new median of the last 7 days.
         - `make check-fast` passes.
   - key: ren-loops-removed
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: chore
     prio: 45
     title: "A loop is declared in one place; its name, interval and help text follow"
@@ -3403,7 +3403,7 @@ rows:
         - The follow-up row is in `docs/plan.yaml` and `factory plan check docs/plan.yaml` passes.
         - `make check-fast` passes.
   - key: ren-loops-removed-finders
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: chore
     prio: -10
     title: "The migration-clash finder, the second process-growth finder and the cochange row leave"
@@ -3427,7 +3427,7 @@ rows:
         - The selfwatch kinds test counts ten conditions.
         - `make check-fast` passes.
   - key: ren-contract-cli-removed
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: chore
     prio: -10
     title: "The phase field and phaseOf leave the Issue reads"
@@ -3450,7 +3450,7 @@ rows:
         - The Console typechecks and the e2e test of the Issue page passes.
         - `make check-fast` passes.
   - key: ren-contract-cli-removed-commands
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: chore
     prio: -10
     title: "Nine CLI commands nobody calls leave the command list; their routes stay"
@@ -3499,7 +3499,7 @@ rows:
         - `rg -n "factory planning|project plan" apps packages integrations docs scripts tests --glob '!docs/plan.yaml' --glob '!apps/cli/src/retired.ts'` finds nothing.
         - `apps/server/test/policy.test.ts` passes unchanged, the generated file is current, and `make check-fast` passes.
   - key: ren-contract-cli-removed-hooks
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: chore
     lane: spine
     prio: -10
@@ -3527,7 +3527,7 @@ rows:
         - After the deploy `factory read flow --format json` showed one other Issue that started and one that shipped.
         - `make check-fast` passes.
   - key: ren-contract-cli-removed-unused
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: chore
     prio: -10
     title: "The unused Eden client and intake's loop guard, which nothing can trigger, leave"
@@ -3550,7 +3550,7 @@ rows:
         - The follow-up row is in `docs/plan.yaml` and `factory plan check docs/plan.yaml` passes.
         - `make check-fast` passes.
   - key: ren-contract-cli-removed-checks
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: chore
     prio: 45
     title: "Enum CHECK lists the contract already holds leave the database, bar those on the Issue's own tables"
@@ -3632,7 +3632,7 @@ rows:
         - The generator's `--check` runs in `check-static` and fails after a hand edit in a generated block.
         - `bun run --cwd apps/console language:check` and `make check-fast` pass.
   - key: ren-guide-quotes-out
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: docs
     prio: -20
     seat: { role: lead, moveUp: true }
@@ -3656,7 +3656,7 @@ rows:
         - A test shows `guide-links.ts` failing on a link that ends in `#L12`.
         - `make guide-check` and `make check-fast` pass.
   - key: ren-docs-archive-out
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     kind: docs
     prio: -20
     title: "docs/research and docs/archive leave the tree; one line says where the history is"
@@ -3677,7 +3677,7 @@ rows:
         - `rg -n "docs/(research|archive)" --glob '!docs/plan.yaml' .` finds only the line in `docs/decisions.md` and the generic skip lists of the hygiene code.
         - `make docs-check`, `make guide-check` and `make check-fast` pass.
   - key: ren-pictures-toolchain
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     prio: -20
     seat: { role: lead, moveUp: true }
     title: "One hand-written SVG per picture, a small script writes its light and dark file, and the first picture is drawn"
@@ -3816,7 +3816,7 @@ rows:
         - The Report shows the start page and one picture page at 1800 by 1200, light and dark.
         - `make guide-check` and `make check-fast` pass.
   - key: ren-demo-on-fakes
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     prio: -10
     title: "make demo runs one Issue from filed to verified on fakes, with no agw, no terminal host and no account"
     facts:
@@ -3842,7 +3842,7 @@ rows:
 
   # Renovation 2026-11, Track F: a second program and shadow projects (program profile, OpenCode on open models, three settings).
   - key: ren-program-profile
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     prio: -10
     lane: spine
     seat: { tier: opus, effort: high, why: "The seam every second lead program builds on: start, note, resume, events and stop of every lead pass through it." }
@@ -3901,7 +3901,7 @@ rows:
         make check-fast passes.
 
   - key: ren-opencode-by-hand
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     prio: -10
     kind: chore
     seat: { role: lead, moveUp: true }
@@ -4073,7 +4073,7 @@ rows:
         Met: the Issue is closed done, the Report's id in the reason.
 
   - key: ren-shadow-settings
-    not_before: 2026-11-30T07:00:00Z
+    not_before: 2026-12-02T07:00:00Z
     prio: -10
     title: "A project's file takes three settings: who merges, which accounts work there, where the repo's rules are"
     facts:
