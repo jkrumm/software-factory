@@ -109,6 +109,16 @@ async function screenOne(deps: ScreenDeps, row: SignalRow, names: string[], pass
   // every screening ends in a decision: nothing waits on the owner
   const checked = checkScreen({ signalRepo: signal.repo, openIssues: open.value, repoKnown }, answered.value)
 
+  // what the Judge decided is kept on the signal while it is still held (the case file's screen history reads it)
+  const advice = answered.value.recommendation?.trim() || answered.value.reason.trim()
+  const stamped = await record(deps, row.id, {
+    ...row.screening,
+    note: advice.slice(0, 600),
+    at: deps.clock.now(),
+    retryAt: null,
+  })
+  if (stamped) pass.problems.push(stamped)
+
   const acted =
     checked.action === 'promote'
       ? await deps.promote(row.id, { repo: checked.repo }, 'judge', checked.steer)

@@ -15,9 +15,9 @@ export interface Dismissal {
 
 /** What the Judge's screening made of a quarantined signal (`factory-screen`). */
 export interface Screening {
-  /** what it left to the owner, or why it was left; null before it was screened */
+  /** the Judge's advice or reason for what it decided; null before it was screened */
   note: string | null
-  /** set once it was screened: it is not screened again */
+  /** when the Judge decided it; null while it is not decided (a failed call keeps it null) */
   at: Date | null
   /** failed calls so far */
   attempts: number
