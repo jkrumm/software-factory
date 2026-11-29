@@ -4,6 +4,8 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { MainCheckoutLine } from '../domains/leads/checkout.ts'
 import { LINE_TEXT_MAX } from './asks.ts'
+import { loopHung, oldestPassSince } from './health.ts'
+import { readLoopCalls } from './loop-calls.ts'
 import { loopReads } from './loops.ts'
 import { cut, fallbackWords } from './plain.ts'
 import { issueNumberOf, loadBriefs } from './sessions.ts'
@@ -47,7 +49,7 @@ const line = (input: {
 
 /**
  * What needs a look and is not a question for the owner: a door line (a refused or silent source, an unrouted monitor), an
- * account stopped at its limit, a loop whose last pass failed, a watch whose checkout stays blocked, a repo's main checkout off its branch or dirty under a live lead, a working Issue whose lead has no agent in its terminal (`lead-no-agent`, an open row of `lead_losses`). Derived at read.
+ * account stopped at its limit, a loop whose last pass failed or whose pass in flight is hung (`loopHung`), a watch whose checkout stays blocked, a repo's main checkout off its branch or dirty under a live lead, a working Issue whose lead has no agent in its terminal (`lead-no-agent`, an open row of `lead_losses`). Derived at read.
  */
 export async function readHealthLines(
   sql: SQL,
@@ -73,7 +75,19 @@ export async function readHealthLines(
       )
     }
   }
-  for (const loop of sources.loops()) {
+  const loops = sources.loops()
+  const calls = await readLoopCalls(sql, oldestPassSince(loops))
+  for (const loop of loops) {
+    if (loop.passSince && loopHung(loop, calls, now)) {
+      lines.push(
+        line({
+          id: `loop-hung:${loop.name}`,
+          kind: 'loop',
+          since: loop.passSince,
+          text: `The ${loop.name} loop has not finished a pass since ${loop.passSince.slice(0, 16)}Z`,
+        }),
+      )
+    }
     if (!loop.lastError) continue
     lines.push(
       line({

@@ -101,6 +101,42 @@ function whyStopped(input: TickInput): string {
   return `the process is alive but starved${load}`
 }
 
+/** A pass is hung once it has been in flight this many of its loop's intervals… */
+const HUNG_INTERVALS = 3
+/** …and at least this long: most loops tick every 10 s, and a leads pass that makes a worktree takes minutes. */
+const HUNG_FLOOR_MS = 5 * 60_000
+
+/** One ask of an agw workflow a loop made (a row of `loop_calls`); `finishedAt` is null while it is open. */
+export interface LoopCall {
+  loop: string
+  claimedAt: Date
+  finishedAt: Date | null
+}
+
+/**
+ * Whether a loop has not finished a pass in time: the pass in flight since `passSince` is older than the limit, not counting
+ * the time inside the agw calls it made (a judgment takes as long as it takes). A call claimed before the pass began is
+ * not its own: a row a killed server left open excuses nothing. A loop makes one call at a time, so the times add up.
+ */
+export function loopHung(
+  loop: { name: string; intervalMs: number; passSince: string | null },
+  calls: readonly LoopCall[],
+  now: Date,
+): boolean {
+  if (loop.passSince === null) return false
+  const since = Date.parse(loop.passSince)
+  const inCalls = calls
+    .filter((call) => call.loop === loop.name && call.claimedAt.getTime() >= since)
+    .reduce((sum, call) => sum + (call.finishedAt ?? now).getTime() - call.claimedAt.getTime(), 0)
+  return now.getTime() - since - inCalls >= Math.max(HUNG_INTERVALS * loop.intervalMs, HUNG_FLOOR_MS)
+}
+
+/** The oldest `passSince` among the loops: no call claimed before it can belong to a pass in flight. */
+export function oldestPassSince(loops: readonly { passSince: string | null }[]): Date | null {
+  const [oldest] = loops.flatMap((loop) => (loop.passSince ? [Date.parse(loop.passSince)] : [])).sort((a, b) => a - b)
+  return oldest === undefined ? null : new Date(oldest)
+}
+
 /**
  * `/health` from what the server holds in memory: the last probe of the database and the tick. A failure of either is the
  * status and the heartbeat's reason; a notice is the reason of a factory that is still ok.

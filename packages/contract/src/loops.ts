@@ -318,6 +318,8 @@ export const LoopView = z
     /** an event kicks it, besides the clock */
     onChange: z.boolean(),
     running: z.boolean(),
+    /** when the oldest pass in flight began, or null with none in flight */
+    passSince: z.iso.datetime({ offset: true }).nullable(),
     runs: z.number().int().min(0),
     /** kicks that started a pass or marked one to run again, and kicks dropped by the loop guard */
     kicks: z.number().int().min(0),

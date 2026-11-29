@@ -74,7 +74,8 @@ import { freshFor } from './kernel/fresh-for.ts'
 import { ok } from './kernel/result.ts'
 import { type IssueId, systemIds } from './kernel/ids.ts'
 import { deployingSince } from './read/deploy-window.ts'
-import { healthOf, judgeTick } from './read/health.ts'
+import { healthOf, judgeTick, loopHung, oldestPassSince } from './read/health.ts'
+import { readLoopCalls } from './read/loop-calls.ts'
 import { startHealthProbe } from './read/health-probe.ts'
 import { hostRule, planningSettings } from './app/planning-settings.ts'
 import { queueMovedAt } from './read/queue.ts'
@@ -375,7 +376,11 @@ async function main(env: Environment): Promise<void> {
       const door = await intake
         .doorLines(DOOR_LINES_RECENT_MS)
         .catch((error: unknown) => [`the door's lines could not be read: ${String(error)}`])
-      return { queueMovedAt: (await queueMovedAt(sql))?.toISOString() ?? null, doorLines: door }
+      return {
+        queueMovedAt: (await queueMovedAt(sql))?.toISOString() ?? null,
+        doorLines: door,
+        loopCalls: await readLoopCalls(sql, oldestPassSince(runner.view())),
+      }
     },
   })
   const readHealth = async () => {
@@ -396,7 +401,8 @@ async function main(env: Environment): Promise<void> {
       lines: probed.doorLines.map((text) => ({ source: 'door', text, since: null })),
       loops: runner.view().map((loop) => ({
         name: loop.name,
-        ok: loop.lastError === null,
+        ok: loop.lastError === null && !loopHung(loop, probed.loopCalls, new Date()),
+        passSince: loop.passSince,
         lastOkAt: loop.lastOkAt,
         lastPassAt: loop.lastPassAt,
         lastError: loop.lastError,

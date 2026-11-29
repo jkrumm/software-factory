@@ -100,6 +100,8 @@ interface State {
   spec: LoopSpec
   timer: ReturnType<typeof setInterval> | ReturnType<typeof setTimeout> | null
   inFlight: Set<Promise<void>>
+  /** when each pass in flight began: one entry per pass, removed when it ends */
+  begun: Set<{ at: Date }>
   again: boolean
   runs: number
   kicks: number
@@ -131,6 +133,7 @@ export function createLoopRunner(input: {
         spec,
         timer: null,
         inFlight: new Set<Promise<void>>(),
+        begun: new Set<{ at: Date }>(),
         again: false,
         runs: 0,
         kicks: 0,
@@ -147,7 +150,9 @@ export function createLoopRunner(input: {
   /** One pass; never throws. A problem that stands is logged once, not on every pass. */
   async function pass(state: State): Promise<void> {
     state.runs++
-    state.lastStartedAt = input.clock.now()
+    const begun = { at: input.clock.now() }
+    state.lastStartedAt = begun.at
+    state.begun.add(begun)
     const before = state.lastError
     try {
       const result = (await tracePass(state.spec.name, () => state.spec.run())) as Result<string, PortError>
@@ -170,6 +175,13 @@ export function createLoopRunner(input: {
       log(`loop ${state.spec.name}: pass not recorded: ${error instanceof Error ? error.message : String(error)}`)
       logEvent('error', 'loop.pass_not_recorded', { loop: state.spec.name, ...errorAttrs(error) })
     }
+    state.begun.delete(begun)
+  }
+
+  /** When the oldest pass in flight began; a pass that never ends keeps it standing. */
+  const passSince = (state: State): string | null => {
+    const [oldest] = [...state.begun].map((pass) => pass.at.getTime()).sort((a, b) => a - b)
+    return oldest === undefined ? null : new Date(oldest).toISOString()
   }
 
   const busy = (state: State): boolean => state.inFlight.size >= (state.spec.maxPasses ?? 1)
@@ -278,6 +290,7 @@ export function createLoopRunner(input: {
         intervalMs: state.spec.intervalMs,
         onChange: state.spec.onChange,
         running: state.inFlight.size > 0,
+        passSince: passSince(state),
         runs: state.runs,
         kicks: state.kicks,
         droppedKicks: state.droppedKicks,

@@ -234,6 +234,9 @@ there with the script; its failure message says what to do.
   stops the start. `docs/architecture.md` "The counting epoch and the three answers".
 - **Heartbeat names** on `GET /health` (`ok`, `reason`, `tickAt`, `queueMovedAt`) are read by a pusher outside this repo.
   `ok` is false only for a stopped factory; `/health` never queries the database in the request.
+- **A hung loop.** `loops[].ok` is false, and `factory read health` has a loop line, once a pass has been in flight for
+  three of its intervals and at least five minutes, not counting time in the agw calls of `loop_calls`. The heartbeat
+  stays as it is: no page.
 - **State words.** The Console, the Herdr bar and `read/describe.ts` show Running, Paused, Ready, Held, Checking and Planned,
   never `queued`, `working`, `waiting`, `watching` or `settling`. `scripts/vocabulary.ts` and `scripts/retired-words.ts` fail
   the same way; an exception is a line with its reason in the script's `.allow` file.
