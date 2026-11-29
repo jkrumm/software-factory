@@ -4,8 +4,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { MainCheckoutLine } from '../domains/leads/checkout.ts'
 import { LINE_TEXT_MAX } from './asks.ts'
-import { loopHung, oldestPassSince } from './health.ts'
-import { readLoopCalls } from './loop-calls.ts'
+import { loopHung } from './health.ts'
 import { loopReads } from './loops.ts'
 import { cut, fallbackWords } from './plain.ts'
 import { issueNumberOf, loadBriefs } from './sessions.ts'
@@ -75,10 +74,8 @@ export async function readHealthLines(
       )
     }
   }
-  const loops = sources.loops()
-  const calls = await readLoopCalls(sql, oldestPassSince(loops))
-  for (const loop of loops) {
-    if (loop.passSince && loopHung(loop, calls, now)) {
+  for (const loop of sources.loops()) {
+    if (loop.passSince && loopHung(loop)) {
       lines.push(
         line({
           id: `loop-hung:${loop.name}`,

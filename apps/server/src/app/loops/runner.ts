@@ -248,6 +248,12 @@ export function createLoopRunner(input: {
     return oldest === undefined ? null : new Date(oldest).toISOString()
   }
 
+  /** What the watchdog holds against the limit, of the pass in flight the longest by it (see `countedMs`); null with none in flight. */
+  const passCountedMs = (state: State): number | null => {
+    const counted = [...state.begun].map((pass) => countedMs(pass.time))
+    return counted.length === 0 ? null : Math.max(...counted)
+  }
+
   const busy = (state: State): boolean => state.inFlight.size >= (state.spec.maxPasses ?? 1)
 
   /** Starts a pass unless the loop is at its limit (then waits for those); once more after it if something changed meanwhile. */
@@ -394,6 +400,8 @@ export function createLoopRunner(input: {
         onChange: state.spec.onChange,
         running: state.inFlight.size > 0,
         passSince: passSince(state),
+        passCountedMs: passCountedMs(state),
+        hangMs: state.spec.hangMs ?? null,
         runs: state.runs,
         kicks: state.kicks,
         droppedKicks: state.droppedKicks,
