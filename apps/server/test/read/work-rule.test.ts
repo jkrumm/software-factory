@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { createApp } from '../../src/api/app.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
@@ -10,8 +11,9 @@ import { loadBriefs } from '../../src/read/sessions.ts'
 import { isWorkRepo, loadOpenProjects } from '../../src/read/work.ts'
 
 /**
- * "Is this a work repo" is one rule with three spellings: `isWorkRepo` in TypeScript, and the WHERE clauses of the cards
- * (`issues.ts`) and of the briefs behind sessions and asks (`sessions.ts`). They must agree on every repo, the odd ones
+ * "Is this a work repo" is one rule with four spellings: `isWorkRepo` in TypeScript, and the WHERE clauses of the cards
+ * (`issues.ts`), of the briefs behind sessions and asks (`sessions.ts`) and of the Errand store's cross-repo join
+ * (`adapters/postgres/errand-store.ts`). They must agree on every repo, the odd ones
  * included: an underscore in a project path is a character, not a wildcard.
  */
 const OWNER = 'owner-token-0123456789'
@@ -75,6 +77,30 @@ beforeAll(async () => {
   })
 })
 afterAll(() => db.stop())
+
+test("the Errand store's cross-repo join says what isWorkRepo says, for every repo", async () => {
+  const open = await loadOpenProjects(db.sql)
+  const store = postgresErrandStore(db.sql)
+  for (const [index, repo] of REPOS.entries()) {
+    const n = index + 1
+    await db.sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, match_key)
+      VALUES (${`errand_${n}`}, ${`errand-key-${n}`}, ${`issue_${n}`}, 1, 'x', ${NOW}, ${`need:${repo}:k${n}`})`
+    const joins = async (joinerRepo: string) =>
+      (await store.openMatching({
+        command: null,
+        check: null,
+        matchKey: null,
+        anyRepoKey: `need:k${n}`,
+        joinerRepo,
+      })) !== null
+    // an open joiner gets an open repo's Errand only; a work repo, whose Issue is hidden anyway, gets any
+    expect([repo, await joins('argo')]).toEqual([repo, !isWorkRepo(repo, open)])
+    expect([repo, await joins('workrepo')]).toEqual([repo, true])
+    // and the joiner is judged by the same rule: from a work repo's Errand, only a work joiner
+    await db.sql`UPDATE factory.errands SET issue_id = ${`issue_${REPOS.indexOf('workrepo') + 1}`} WHERE id = ${`errand_${n}`}`
+    expect([repo, await joins(repo)]).toEqual([repo, isWorkRepo(repo, open)])
+  }
+})
 
 test('the cards and the briefs say what isWorkRepo says, for every repo', async () => {
   const open = await loadOpenProjects(db.sql)

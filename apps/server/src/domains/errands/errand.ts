@@ -25,7 +25,7 @@ export interface ErrandRaised extends ErrandInput {
   command: string | null
   /** where the hands must be; the MacBook when there is a command and none is named, null otherwise (read from the words) */
   host: Host | null
-  /** the lead's own name for the need (`--need-key`): another open Errand of the repo under the same name is the same Errand; null when it gave none */
+  /** the lead's own name for the need (`--need-key`): another open Errand under the same name, of this repo or of another the store lets it join, is the same Errand; null when it gave none */
   needKey: string | null
   /** what the lead says it needs from the owner (`--need`); required */
   need: StatedNeed

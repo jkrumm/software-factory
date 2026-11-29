@@ -11,7 +11,7 @@ export const ERRAND_REPEAT_MS = ERRAND_REPEAT_DAYS * 86_400_000
 const ERRAND_REPEAT_MIN = 2
 
 /** Where an Errand with no raising Issue belongs: the MacBook gate, the secret path and ask-human live here. */
-export const NO_REPO_HOME = 'dotfiles'
+const NO_REPO_HOME = 'dotfiles'
 
 /** One Errand that reached the owner, as the finder reads it. */
 export interface ReachedErrand {
@@ -21,6 +21,11 @@ export interface ReachedErrand {
   matchKey: string | null
   /** the repo of the Issue that raised it; null for a request nobody's Issue raised */
   repo: string | null
+  /**
+   * Whether its words may be copied onto another Issue: its repo is a known project that is not a work repo. A work or
+   * unknown repo's words stay there, and a request may be about one (`read/needs.ts` hides it from the read token too).
+   */
+  open: boolean
   reachedAt: Date
   closedKind: string | null
   closedBy: string | null
@@ -39,16 +44,14 @@ export interface ErrandGroup {
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /**
- * The repo a group is filed on, the same one every pass (intake's finding key carries it, so a repo that changed would file the
- * group twice). A `need:`, `ask:` or `same:` key names its repo: that repo when an Issue of it raised an Errand of the group.
- * The Errands of one such key all came from Issues of that repo or all from requests of that source (a request has no Issue, so
- * its group goes to `NO_REPO_HOME`), so the check is of the key's origin, not of which Errands are in the window.
- * A command is the same command in any repo, so a group of one files in `NO_REPO_HOME`, where the plumbing for what no one repo
- * owns lives: its repo cannot move as Errands age out of the window.
+ * The repo a group is filed on. A `need:`, `ask:` or `same:` key names its repo: that repo when it is open and an Issue of
+ * it raised an Errand of the group. Everything else files in `NO_REPO_HOME`, where the plumbing for what no one repo owns
+ * lives: a command, which is the same in any repo, a request, which has no Issue, and a repo whose words must stay there.
+ * The answer comes from the key, so it does not move as Errands age out of the window (intake's finding key carries it).
  */
 function owningRepo(key: string, errands: readonly ReachedErrand[]): string {
   const named = /^(?:need|ask|same):([^:]*):/.exec(key)?.[1]
-  return named !== undefined && errands.some((e) => e.repo === named) ? named : NO_REPO_HOME
+  return named !== undefined && errands.some((e) => e.open && e.repo === named) ? named : NO_REPO_HOME
 }
 
 /**
@@ -80,49 +83,32 @@ export function errandGroups(
     .sort((a, b) => b.errands.length - a.errands.length || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
 
-/**
- * Whose words the Issue may carry: its own repo's Errands and those no Issue raised. A command is the same command in any
- * repo, so a group can span repos, and one of them may hear the owner only.
- */
-const ownWords = (group: ErrandGroup, e: ReachedErrand): boolean => e.repo === null || e.repo === group.repo
-
 /** The newest summary the Issue may carry: what it is named after. */
 export const newestSummary = (group: ErrandGroup): string =>
-  oneLine(group.errands.findLast((e) => ownWords(group, e))?.summary ?? '') ||
-  'the same command from more than one repo'
+  oneLine(group.errands.findLast((e) => e.open)?.summary ?? '') || 'a need whose words stay where it was raised'
 
-const closing = (e: ReachedErrand, words: boolean): string =>
+const closing = (e: ReachedErrand): string =>
   e.closedKind === null
     ? 'still open'
-    : `closed ${e.closedKind.replace('_', ' ')}${e.closedBy ? ` by ${e.closedBy}` : ''}${words && e.doneNote ? `: ${oneLine(e.doneNote).slice(0, 160)}` : ''}`
+    : `closed ${e.closedKind.replace('_', ' ')}${e.closedBy ? ` by ${e.closedBy}` : ''}${e.open && e.doneNote ? `: ${oneLine(e.doneNote).slice(0, 160)}` : ''}`
+
+const line = (e: ReachedErrand): string =>
+  `- ${e.reachedAt.toISOString().slice(0, 16)}Z ${e.id}${e.open ? ` ${oneLine(e.summary).slice(0, 200)}` : ''} (${closing(e)})`
 
 /**
- * The signal's text: each Errand with its date, summary, how it closed and who closed it, and the ask. It holds nothing of
- * the pass (no window, no clock), so a pass that sees the same Errands says the same words and intake notes it once.
- * `redacted` is the text of a group a repo that hears the owner only raised, filed in dotfiles: no repo, key, summary or
- * note, only the dates, how each closed and the ask.
+ * The signal's text: the ask, then each Errand, newest first, so the new one survives the cut of a repeat's note. Only an
+ * open Errand's words are in it; the others are named by id and date. It holds nothing of the pass (no window, no clock),
+ * so a pass that sees the same Errands says the same words and intake notes it once.
  */
-export const REDACTED_TITLE = 'End the need for hands: a need of a repo that hears the owner only'
-
-export function errandGroupText(group: ErrandGroup, options: { redacted?: boolean } = {}): string {
-  if (options.redacted) {
-    return [
-      `Pattern: the same need of a repo that hears the owner only reached him ${group.errands.length} times in ${ERRAND_REPEAT_DAYS} days`,
-      'Errands, oldest first:',
-      ...group.errands.map((e) => `- ${e.reachedAt.toISOString().slice(0, 16)}Z (${closing(e, false)})`),
-      'Ask: read the Errands with `factory errand list` in that repo, and make the change after which no person is needed for this. Another answer to the same Errand is not the work.',
-    ].join('\n')
-  }
+export function errandGroupText(group: ErrandGroup): string {
   return [
-    `Pattern: the same need reached the owner ${group.errands.length} times in ${ERRAND_REPEAT_DAYS} days (${group.key})`,
-    `Repo: ${group.repo}${group.errands.some((e) => e.repo !== null) ? ', the repo of the Issue that raised them' : ', where the MacBook gate, the secret path and ask-human live: no Issue raised them'}`,
-    'Errands, oldest first:',
-    ...group.errands.map((e) =>
-      ownWords(group, e)
-        ? `- ${e.reachedAt.toISOString().slice(0, 16)}Z ${oneLine(e.summary).slice(0, 200)} (${closing(e, true)})`
-        : `- ${e.reachedAt.toISOString().slice(0, 16)}Z from another repo (${closing(e, false)})`,
-    ),
+    `Pattern: the same need reached the owner ${group.errands.length} times in ${ERRAND_REPEAT_DAYS} days`,
     'Ask: make the change after which no person is needed for this: a check that settles it itself, a command the factory runs, a path with no secret or file to hand over. Another answer to the same Errand is not the work.',
+    ...(group.errands.every((e) => e.open)
+      ? []
+      : ['A line with no summary is a request or an Errand of a work or unknown repo: its words are not copied here.']),
+    'Errands, newest first:',
+    ...group.errands.toReversed().map(line),
     'Reproduce: factory errand list',
   ].join('\n')
 }

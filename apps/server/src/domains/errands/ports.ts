@@ -132,6 +132,8 @@ export interface ErrandStore {
     check: string | null
     matchKey: string | null
     anyRepoKey: string | null
+    /** the repo of the Issue that would join; null for a request. By `anyRepoKey` an open repo joins an open repo's Errand only */
+    joinerRepo: string | null
   }): Promise<ErrandRecord | null>
   /** the latest turn-back, by the owner or the orchestrator, of an Errand with this match key at or after `since`: when, and his note (the same need is not raised again for a while) */
   declinedMatch(matchKey: string, since: Date): Promise<{ at: Date; note: string } | null>
