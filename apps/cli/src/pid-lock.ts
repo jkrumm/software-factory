@@ -28,12 +28,15 @@ const alive = (pid: number): boolean => {
 
 /**
  * When the process with this pid started, as `ps` prints it (one second apart at best), or undefined when it is gone or
- * `ps` cannot tell. A pid the system gave to another process later has another start time.
+ * `ps` cannot tell. A pid the system gave to another process later has another start time. `ps` prints the time in its
+ * caller's zone, so it runs without `TZ` (the host's zone): two callers must read one process alike, or a live holder
+ * reads as dead.
  */
 export function startTimeOf(pid: number): string | undefined {
   try {
+    const { TZ: _callersZone, ...env } = process.env
     const out = Bun.spawnSync(['ps', '-o', 'lstart=', '-p', String(pid)], {
-      env: { ...process.env, LC_ALL: 'C' },
+      env: { ...env, LC_ALL: 'C' },
       stdout: 'pipe',
       stderr: 'ignore',
     })

@@ -154,6 +154,20 @@ describe('factory deploy-lock', () => {
     expect(await readlink(join(locks, 'app.lock'))).toBe(target)
   })
 
+  test("a caller in another time zone reads the holder's start time alike and does not reclaim it", async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    const target = `${holder.pid}@${startTimeOf(holder.pid)}`
+    await symlink(target, join(locks, 'app.lock'))
+    for (const TZ of ['Asia/Tokyo', 'America/Los_Angeles']) {
+      const result = await start('app', marker('a', '0'), { TZ, FACTORY_DEPLOY_LOCK_WAIT_MS: '100' }).done
+      expect(result.code).toBe(75)
+    }
+    expect(await marksOf()).toEqual([])
+    expect(await readlink(join(locks, 'app.lock'))).toBe(target)
+  })
+
   test('a lock of a dead pid under a start time is reclaimed', async () => {
     await mkdir(locks, { recursive: true })
     await symlink(`${await deadPid()}@Mon Jan 1 00:00:00 2001`, join(locks, 'app.lock'))
