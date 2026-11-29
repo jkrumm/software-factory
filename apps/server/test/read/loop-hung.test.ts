@@ -2,13 +2,29 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { LoopView } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
-import { loopHung } from '../../src/read/health.ts'
+import { healthLoops, loopHung } from '../../src/read/health.ts'
 import { readHealthLines } from '../../src/read/lines.ts'
 
 const NOW = new Date('2026-11-15T09:00:00.000Z')
 const MIN = 60_000
 const ago = (ms: number) => new Date(NOW.getTime() - ms)
 const pass = (age: number, intervalMs = 10_000) => ({ name: 'triage', intervalMs, passSince: ago(age).toISOString() })
+
+const view = (passSince: Date | null): LoopView => ({
+  name: 'queue',
+  intervalMs: 10_000,
+  onChange: true,
+  running: passSince !== null,
+  passSince: passSince?.toISOString() ?? null,
+  runs: 1,
+  kicks: 0,
+  droppedKicks: 0,
+  lastStartedAt: passSince?.toISOString() ?? null,
+  lastPassAt: null,
+  lastOkAt: null,
+  lastError: null,
+  lastSummary: null,
+})
 
 describe('a loop that has not finished a pass', () => {
   test('is hung after three intervals and at least five minutes, and not before', () => {
@@ -34,6 +50,16 @@ describe('a loop that has not finished a pass', () => {
   })
 })
 
+describe('the loops of GET /health', () => {
+  test('a hung loop reads not ok, and ok while its time is in a call or before the limit', () => {
+    const ok = (since: Date, calls: Parameters<typeof healthLoops>[1] = []) =>
+      healthLoops([view(since)], calls, NOW)[0]?.ok
+    expect(ok(ago(4 * MIN))).toBe(true)
+    expect(ok(ago(20 * MIN))).toBe(false)
+    expect(ok(ago(20 * MIN), [{ loop: 'queue', claimedAt: ago(19 * MIN), finishedAt: null }])).toBe(true)
+  })
+})
+
 describe('the loop line of read health', () => {
   let db: TestCluster
   beforeAll(async () => {
@@ -42,22 +68,6 @@ describe('the loop line of read health', () => {
     await migrate(db.sql, await loadMigrations())
   })
   afterAll(() => db.stop())
-
-  const view = (passSince: Date | null): LoopView => ({
-    name: 'queue',
-    intervalMs: 10_000,
-    onChange: true,
-    running: passSince !== null,
-    passSince: passSince?.toISOString() ?? null,
-    runs: 1,
-    kicks: 0,
-    droppedKicks: 0,
-    lastStartedAt: passSince?.toISOString() ?? null,
-    lastPassAt: null,
-    lastOkAt: null,
-    lastError: null,
-    lastSummary: null,
-  })
 
   const lines = async (passSince: Date | null) =>
     (

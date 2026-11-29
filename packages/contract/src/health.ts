@@ -32,8 +32,9 @@ export type HealthLine = z.infer<typeof HealthLine>
 
 /**
  * One loop of the runner: when it last passed, how it last failed, how often it runs. `ok` is false while its last pass
- * is a failure, or while a pass has been in flight for three intervals and at least five minutes (time inside an agw call
- * not counted). It never changes the heartbeat.
+ * is a failure, or while a pass has been in flight for three intervals and at least five minutes. Time inside an agw call
+ * recorded in `loop_calls` (steward, triage, queue) is not counted; the other loops' agw calls are. It never changes the
+ * heartbeat.
  */
 export const HealthLoop = z
   .object({

@@ -74,7 +74,7 @@ import { freshFor } from './kernel/fresh-for.ts'
 import { ok } from './kernel/result.ts'
 import { type IssueId, systemIds } from './kernel/ids.ts'
 import { deployingSince } from './read/deploy-window.ts'
-import { healthOf, judgeTick, loopHung, oldestPassSince } from './read/health.ts'
+import { healthLoops, healthOf, judgeTick, oldestPassSince } from './read/health.ts'
 import { readLoopCalls } from './read/loop-calls.ts'
 import { startHealthProbe } from './read/health-probe.ts'
 import { hostRule, planningSettings } from './app/planning-settings.ts'
@@ -399,15 +399,7 @@ async function main(env: Environment): Promise<void> {
     })
     return healthOf({
       lines: probed.doorLines.map((text) => ({ source: 'door', text, since: null })),
-      loops: runner.view().map((loop) => ({
-        name: loop.name,
-        ok: loop.lastError === null && !loopHung(loop, probed.loopCalls, new Date()),
-        passSince: loop.passSince,
-        lastOkAt: loop.lastOkAt,
-        lastPassAt: loop.lastPassAt,
-        lastError: loop.lastError,
-        intervalMs: loop.intervalMs,
-      })),
+      loops: healthLoops(runner.view(), probed.loopCalls, new Date()),
       version: settings.version,
       databaseFailure: probed.databaseFailure,
       tickAt: tickAt?.toISOString() ?? null,

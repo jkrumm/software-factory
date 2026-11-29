@@ -1,4 +1,4 @@
-import type { Health, HealthLine, HealthLoop } from '@software-factory/contract'
+import type { Health, HealthLine, HealthLoop, LoopView } from '@software-factory/contract'
 
 export interface HealthFacts {
   version: string
@@ -115,8 +115,8 @@ export interface LoopCall {
 
 /**
  * Whether a loop has not finished a pass in time: the pass in flight since `passSince` is older than the limit, not counting
- * the time inside the agw calls it made (a judgment takes as long as it takes). A call claimed before the pass began is
- * not its own: a row a killed server left open excuses nothing. A loop makes one call at a time, so the times add up.
+ * the time inside the agw calls it recorded in `loop_calls` (a judgment takes as long as it takes; a loop that records
+ * none has all its time counted). A call claimed before the pass began is not its own: a row a killed server left open excuses nothing. A loop makes one call at a time, so the times add up.
  */
 export function loopHung(
   loop: { name: string; intervalMs: number; passSince: string | null },
@@ -135,6 +135,19 @@ export function loopHung(
 export function oldestPassSince(loops: readonly { passSince: string | null }[]): Date | null {
   const [oldest] = loops.flatMap((loop) => (loop.passSince ? [Date.parse(loop.passSince)] : [])).sort((a, b) => a - b)
   return oldest === undefined ? null : new Date(oldest)
+}
+
+/** The loops as `GET /health` shows them: not ok on a failed last pass or a hung one (`loopHung`). */
+export function healthLoops(loops: readonly LoopView[], calls: readonly LoopCall[], now: Date): HealthLoop[] {
+  return loops.map((loop) => ({
+    name: loop.name,
+    ok: loop.lastError === null && !loopHung(loop, calls, now),
+    lastOkAt: loop.lastOkAt,
+    lastPassAt: loop.lastPassAt,
+    lastError: loop.lastError,
+    passSince: loop.passSince,
+    intervalMs: loop.intervalMs,
+  }))
 }
 
 /**
