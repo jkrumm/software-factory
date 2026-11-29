@@ -453,6 +453,7 @@ export async function touchSlot(
           return Math.max(0, ((await sizeOf(row.name, row.cwd)).runMs ?? median) - ran)
         }),
       )
+      const waitedMs = now.getTime() - (all.find((row) => row.id === input.id)?.requestedAt.getTime() ?? now.getTime())
       const worth =
         pinnedVps ||
         worthTheVps({
@@ -461,7 +462,12 @@ export async function touchSlot(
           miniShort: (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind)),
           expectedWaitMs: touched?.view.granted
             ? 0
-            : expectedMiniWaitMs({ remainingMs: remaining, ahead: touched?.view.ahead ?? 0, medianRunMs: median }),
+            : expectedMiniWaitMs({
+                remainingMs: remaining,
+                ahead: touched?.view.ahead ?? 0,
+                medianRunMs: median,
+                waitedMs: Math.max(0, waitedMs),
+              }),
         })
       outlook = { room, worth, slot, project, dir }
       return outlook

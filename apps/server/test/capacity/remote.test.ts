@@ -161,10 +161,18 @@ describe('whether a step is worth the VPS', () => {
   })
 
   test('the expected wait is the end of the holder that frees the caller its slot', () => {
-    expect(expectedMiniWaitMs({ remainingMs: [300, 100], ahead: 0, medianRunMs: 1000 })).toBe(100)
-    expect(expectedMiniWaitMs({ remainingMs: [300, 100], ahead: 1, medianRunMs: 1000 })).toBe(300)
-    expect(expectedMiniWaitMs({ remainingMs: [300, 100], ahead: 2, medianRunMs: 1000 })).toBe(1100)
-    expect(expectedMiniWaitMs({ remainingMs: [], ahead: 3, medianRunMs: 1000 })).toBe(0)
+    const none = { waitedMs: 0 }
+    expect(expectedMiniWaitMs({ remainingMs: [300, 100], ahead: 0, medianRunMs: 1000, ...none })).toBe(100)
+    expect(expectedMiniWaitMs({ remainingMs: [300, 100], ahead: 1, medianRunMs: 1000, ...none })).toBe(300)
+    expect(expectedMiniWaitMs({ remainingMs: [300, 100], ahead: 2, medianRunMs: 1000, ...none })).toBe(1100)
+    expect(expectedMiniWaitMs({ remainingMs: [], ahead: 3, medianRunMs: 1000, ...none })).toBe(0)
+  })
+
+  test('the expected wait is never below the time the caller has already waited', () => {
+    // holders past their learned run read 0 while the load tripwire keeps their slots closed
+    expect(expectedMiniWaitMs({ remainingMs: [0], ahead: 0, medianRunMs: 1000, waitedMs: 236_000 })).toBe(236_000)
+    expect(expectedMiniWaitMs({ remainingMs: [0], ahead: 0, medianRunMs: 1000, waitedMs: 0 })).toBe(0)
+    expect(expectedMiniWaitMs({ remainingMs: [300], ahead: 0, medianRunMs: 1000, waitedMs: 1000 })).toBe(1000)
   })
 })
 

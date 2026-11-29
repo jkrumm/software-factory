@@ -174,17 +174,22 @@ export function decideRemote(input: {
 /**
  * How long the caller would still wait on the mini: the slot that frees for it is the `ahead + 1`-th to end. Each holder
  * ends after its learned run less what it has run (unknown: the median); past the holders, the next round takes a median
- * run each.
+ * run each. A holder past its learned run reads 0 here while it still holds its slot (the load tripwire keeps slots closed),
+ * so the estimate is never below the time the caller has already waited.
  */
 export function expectedMiniWaitMs(input: {
   remainingMs: readonly number[]
   ahead: number
   medianRunMs: number
+  waitedMs: number
 }): number {
   const remaining = [...input.remainingMs].sort((a, b) => a - b)
-  if (remaining.length === 0) return 0
-  const round = Math.floor(input.ahead / remaining.length)
-  return (remaining[input.ahead % remaining.length] ?? 0) + round * input.medianRunMs
+  const estimate =
+    remaining.length === 0
+      ? 0
+      : (remaining[input.ahead % remaining.length] ?? 0) +
+        Math.floor(input.ahead / remaining.length) * input.medianRunMs
+  return Math.max(estimate, input.waitedMs)
 }
 
 /** The queue waits (`waitKindOf`) that say the mini itself is what queued Issues wait for. */

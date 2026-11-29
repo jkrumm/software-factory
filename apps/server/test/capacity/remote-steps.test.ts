@@ -309,6 +309,31 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(await placements()).toEqual(['mini:free', 'vps:vps', 'mini:no_room', 'mini:not_sooner'])
   })
 
+  test('a step that has waited minutes for a full mini goes to the VPS though its holder reads overdue', async () => {
+    // the VPS has no room at first, so the step waits on the mini; a load wait keeps the mini closed to it
+    probed = answer({ at: new Date(AT.getTime() - 5 * 60_000) })
+    await world.db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_9001', 'p', 'queued', 1)`
+    await world.db.sql`
+      INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at, to_at)
+      VALUES ('issue_9001', 'p', 'load', 'queued', ${new Date(AT.getTime() - 60_000)}, null)`
+    await fillMini()
+    await world.db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
+      VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 28, 0, 0, 'mini'),
+             (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 2800, 0, 0, 'vps')`
+    expect(value(await step('p unit', { id: 'slow' })).granted).toBe(false)
+    // six minutes on, touched every 10 s: the holder keeps its lease (30 s), the step keeps its place (waiter TTL 15 s);
+    // the VPS has no room until the end
+    for (let s = 10; s <= 360; s += 10) {
+      world.clock.set(new Date(AT.getTime() + s * 1000))
+      await touchSlot(deps(), { id: 'held', name: 'q check', holding: true })
+      await step('p unit', { id: 'slow' })
+    }
+    // the holder has run past its median estimate while still holding its slot, and the VPS has room now
+    probed = answer({ at: new Date(AT.getTime() + 360_000) })
+    expect(value(await step('p unit', { id: 'slow' })).host).toBe('vps')
+  })
+
   test('the pressure line is 1 % until a day of samples with no step running exists, then just above their p99', async () => {
     probed = answer({ ioPressure: 0.7 })
     await fillMini()
