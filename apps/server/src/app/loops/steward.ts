@@ -494,8 +494,7 @@ async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promi
       }
       if (asking.value.kind === 'wait') return
       if (asking.value.kind === 'fallback' && facts.cause === 'lead_gone') {
-        // Its exit is a new attempt, which no Decision starts: it stays a stall the owner sees, and the problem says so.
-        pass.problems.push(`${id}: lead_gone: ${MAX_ROUNDS} asks gave no usable answer; left stalled`)
+        // No Decision starts a new attempt: the rule requeues it an hour after it stalled, and the asks wait until then.
         return
       }
       pass.asked++

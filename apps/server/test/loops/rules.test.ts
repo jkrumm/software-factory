@@ -69,6 +69,15 @@ test('a note that arrived while it waited is delivered: a wake, or a requeue for
   expect(decideStall(stall({ cause: 'wall', windowOpen: false, notes }), NOW, rules)).toMatchObject({ kind: 'wake' })
 })
 
+test('a lost lead with no note is asked for its first hour, then requeued by rule whatever the asks said', () => {
+  const lost = (minutes: number) => stall({ cause: 'lead_gone', stalledAt: new Date(NOW.getTime() - minutes * 60_000) })
+  expect(decideStall(lost(30), NOW, rules)).toEqual({ kind: 'ask' })
+  expect(decideStall(lost(61), NOW, rules)).toMatchObject({
+    kind: 'requeue',
+    detail: expect.stringContaining('the lead was lost'),
+  })
+})
+
 test('an unreported stop is woken twice per attempt, then asked about', () => {
   expect(decideStall(stall({ cause: 'unreported', stewardWakes: 0 }), NOW, rules)).toMatchObject({ kind: 'wake' })
   expect(decideStall(stall({ cause: 'unreported', stewardWakes: 1 }), NOW, rules)).toMatchObject({ kind: 'wake' })
