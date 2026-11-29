@@ -6,7 +6,7 @@ import { issueNumber } from '../kernel/ids.ts'
 import { key as keyOf } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
-import { type IntakeError, isOpen, loadIssue, type Out, type IntakeDeps } from './intake-kit.ts'
+import { closingReason, type IntakeError, isOpen, loadIssue, type Out, type IntakeDeps } from './intake-kit.ts'
 import { type Receive } from './intake-receive.ts'
 
 /** A write error as the port error a poller logs. */
@@ -91,14 +91,13 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
           if (!history) continue
           const issue = replay(row.issueId, history)
           if (issue.state !== 'closed' || !issue.outcome) continue
-          const closing = [...history].reverse().find((record) => record.kind === 'closed')
-          const reason = (closing?.payload as { reason?: unknown } | undefined)?.reason
+          const reason = closingReason(history)
           pending.push({
             issueId: row.issueId,
             subject: row.subject,
             outcome: issue.outcome,
             admitted: row.admitted,
-            summary: typeof reason === 'string' ? (reason.split('\n')[0] ?? null) : null,
+            summary: reason?.split('\n')[0] ?? null,
           })
           if (pending.length >= limit) break
         }

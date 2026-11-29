@@ -524,6 +524,19 @@ describe('quiet after a close without a change', () => {
     expect(await fire('e2')).toMatchObject({ detail: 'replayed' })
   })
 
+  test('a held firing is dropped once the Issue reopened and shipped', async () => {
+    await fire('e1')
+    await closeAs('issue_1' as IssueId, 'dropped')
+    await fire('e2')
+    await send('issue_1' as IssueId, 'reopened', { kind: 'reopened', payload: { reason: 'again' }, actor: 'owner' })
+    await send('issue_1' as IssueId, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send('issue_1' as IssueId, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    await send('issue_1' as IssueId, 'shipped', { kind: 'shipped', payload: { attempt: 2 }, actor: 'lead' })
+    clock.advance(25 * HOUR)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await issues()).toHaveLength(1)
+  })
+
   test('an up ends the quiet: the next down files, and no model is asked', async () => {
     await fire('e1')
     await closeAs('issue_1' as IssueId, 'dropped')

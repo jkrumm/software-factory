@@ -219,8 +219,9 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
 
     const latest = await s.intake.latestSubject(signal.source, alert.subject)
     const before = latest ? await loadIssue(s.work, latest.issueId) : null
-    // What a quiet held is covered by whatever opened since.
-    if (ctx.quietOver && isOpen(before)) return ok(dropped('repeat', `${before.id} is open for it`))
+    // What a quiet held is answered by anything since: a reopen, a ship, a newer Issue that is open or healed.
+    if (ctx.quietOver && !(before && closedWithoutChange(before)))
+      return ok(dropped('repeat', 'something answered it since the quiet began'))
     if (latest && isOpen(before)) return amendOpen(s, r, alert, before, latest)
     // An alert that never reported up since its last Issue was filed is the same one still firing: that Issue closing did not
     // clear it, so a closed Issue never covers it (on the first live read 36 of 37 such dismissals came back as an Issue of their own).

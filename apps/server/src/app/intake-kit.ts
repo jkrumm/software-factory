@@ -138,6 +138,13 @@ export async function joinableIncident(
   return isOpen(issue) ? issue : null
 }
 
+/** What the lead or the owner wrote when the Issue closed: the reason of its last closing event. */
+export function closingReason(history: readonly { kind: string; payload: unknown }[]): string | null {
+  const closing = history.findLast((record) => record.kind === 'closed' || record.kind === 'cancelled')
+  const reason = (closing?.payload as { reason?: unknown } | undefined)?.reason
+  return typeof reason === 'string' ? reason : null
+}
+
 /** Writing a signal's record and its note on an Issue: what every road of intake ends in. */
 export function createLedger(deps: IntakeDeps) {
   const { clock, ids } = deps

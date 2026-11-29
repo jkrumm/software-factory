@@ -13,18 +13,23 @@ import { type WorkStore } from '../domains/work/ports.ts'
 import { type Issue } from '../domains/work/issue.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { ok } from '../kernel/result.ts'
-import { eventKeyOf, loadIssue, type Out, type Stores, triaged, type IntakeDeps, type Ledger } from './intake-kit.ts'
+import {
+  closingReason,
+  eventKeyOf,
+  loadIssue,
+  type Out,
+  type Stores,
+  triaged,
+  type IntakeDeps,
+  type Ledger,
+} from './intake-kit.ts'
 
 /** A closing note as the next Issue quotes it. */
 const MAX_NOTE_CHARS = 2_000
 
 /** What the lead or the owner wrote when the Issue closed. */
 async function closingNote(work: WorkStore, id: IssueId): Promise<string> {
-  const closing = (await work.history(id))?.findLast(
-    (record) => record.kind === 'closed' || record.kind === 'cancelled',
-  )
-  const reason = (closing?.payload as { reason?: unknown } | undefined)?.reason
-  return typeof reason === 'string' ? reason.slice(0, MAX_NOTE_CHARS) : ''
+  return closingReason((await work.history(id)) ?? [])?.slice(0, MAX_NOTE_CHARS) ?? ''
 }
 
 /** The quiet after a close without a change, and what the Issue filed after it says. */
