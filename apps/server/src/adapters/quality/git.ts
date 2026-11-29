@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { issueOfBranch, LANDED_HEADS_DIR } from '@software-factory/contract'
 import { type CommitRead, deploys, type ReviewRange } from '../../domains/quality/evidence.ts'
 import type { BranchCut, Commits, LandedRead } from '../../domains/quality/ports.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
@@ -254,6 +255,8 @@ export class GitCommits implements Commits {
    * brought its tip in; it counts only when its reflog shows the lead made a commit on it, so a branch that merely took
    * the base in is no landing. A branch whose local ref is gone is read from the remote's copy, the same way, except
    * that a copy the base holds has no reflog to say it was the lead's and is left to a ship that names its commits.
+   * A branch landed more than once holds only its last range, so every head `factory land` recorded for the Issue is
+   * looked for too, newest first.
    */
   async landed(input: Parameters<Commits['landed']>[0]): Promise<Result<LandedRead>> {
     try {
@@ -306,7 +309,43 @@ export class GitCommits implements Commits {
       const holder = await this.holderOnLine(repo, ref, base, cut)
       if (holder) found.push(holder)
     }
+    found.push(...(await this.landedBefore(repo, branches, base)))
     return { commits: [...new Set(found)], held, base }
+  }
+
+  /**
+   * Where the heads `factory land` recorded for the branches' Issue landed. A head git no longer knows, one the base does
+   * not hold, and a landing the base held before the first attempt was cut are all passed over.
+   */
+  private async landedBefore(repo: string, branches: readonly BranchCut[], base: string): Promise<string[]> {
+    const git = (args: string[]) => gitIn(repo, args, this.options)
+    const first = branches.at(-1)
+    const issue = first && issueOfBranch(first.branch)
+    if (!first || !issue) return []
+    const common = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'])
+    if (common.exitCode !== 0) return []
+    const file = Bun.file(join(common.stdout.trim(), LANDED_HEADS_DIR, issue))
+    if (!(await file.exists())) return []
+    const found: string[] = []
+    // only a full sha reaches git: the file is a line of text, never an option
+    for (const head of lines(await file.text())
+      .filter((line) => /^[0-9a-f]{40,64}$/.test(line))
+      .reverse()) {
+      if ((await git(['rev-parse', '-q', '--verify', `${head}^{commit}`])).exitCode !== 0) continue
+      const holder = await this.holderOfHead(repo, head, base, first.cut)
+      if (!holder || (await git(['merge-base', '--is-ancestor', holder, first.cut])).exitCode === 0) continue
+      found.push(holder)
+    }
+    return found
+  }
+
+  /** The commit of `base` that holds what a landed head changed: itself or its merge, else its squash or its copy. */
+  private async holderOfHead(repo: string, head: string, base: string, cut: string): Promise<string | null> {
+    if ((await gitIn(repo, ['merge-base', '--is-ancestor', head, base], this.options)).exitCode === 0)
+      return this.holderOnLine(repo, head, base, cut)
+    const paths = await this.changedSinceFork(repo, head, base)
+    if (paths.length === 0) return null
+    return (await landedByPatch(repo, head, base, this.options)) ?? (await this.holderOf(repo, head, base, paths))
   }
 
   /** The files `ref` changed since it forked from `base`: its own change, whatever it took in from the base. */
