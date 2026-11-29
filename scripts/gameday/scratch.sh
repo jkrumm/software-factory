@@ -41,7 +41,13 @@ never_admitted() { # $1 card
 # starts no lead later. An admitted Issue is left alone: its lead owns it.
 # shellcheck disable=SC2329 # called by the EXIT trap
 withdraw_unstarted() {
-  never_admitted "$(card "$number")" || return 0
+  local last_card
+  last_card=$(card "$number")
+  if [[ -z $last_card ]]; then
+    log "run $key: $issue could not be read as the run ended; if it never started, cancel it by hand" || true
+    return 0
+  fi
+  never_admitted "$last_card" || return 0
   if fx issue cancel "$issue" --reason "drill $key: the run ended and this Issue never started" --call "gd-cancel-$key" >/dev/null 2>&1; then
     log "run $key: withdrew $issue, which never started" || true
   else
