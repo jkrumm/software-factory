@@ -85,3 +85,21 @@ test('commit_on_remote finds a commit that is on the remote, (the live remote ha
   expect(result.out).toBe('no\nno')
   expect(result.code).toBe(0)
 })
+
+test('a queued Issue the host holds (work split host) is a hold; anything else is not', async () => {
+  const held = { state: 'queued', work: { word: 'ready', split: 'host' } }
+  const pathOf = async (name: string, body: object) => {
+    const path = join(dir, `${name}.json`)
+    await writeFile(path, JSON.stringify(body))
+    return path
+  }
+  expect((await run(`hold ${await pathOf('held', held)}`)).out).toBe('host')
+  const notHeld = [
+    { state: 'queued', work: { word: 'ready', split: null } },
+    { state: 'working', work: { word: 'running', split: 'host' } },
+    { state: 'closed', outcome: 'done', work: { split: 'host' } },
+  ]
+  for (const [i, body] of notHeld.entries()) {
+    expect((await run(`hold ${await pathOf(`notheld${i}`, body)}`)).out).toBe('')
+  }
+})

@@ -71,6 +71,10 @@ done
 fx read issue "$number" --format json | jq 'del(.about, .summary)' | scrub >"$out/issue.json" || true
 landed=$(commit_on_remote "$remote" "gameday $key")
 outcome=$(jq -r '.outcome // "-"' "$out/issue.json" 2>/dev/null || echo "-")
+if [[ $(hold "$out/issue.json") == host ]]; then
+  log "run $key: SKIPPED: the host held the Issue queued for the whole wait (the machine is busy); no lead started, so nothing to drill now"
+  exit 3
+fi
 if ((kill_program && !program_killed)); then
   log "run $key: NOT GREEN: the Issue ended $state/$outcome before the lead's program could be killed"
   exit 1

@@ -15,6 +15,15 @@ commit_on_remote() {
   if grep -qF -- "$2" <<<"$log"; then echo yes; else echo no; fi
 }
 
+# hold <issue.json>: `host` when the Issue is still queued because the machine is busy (its work split is host: load or memory), else
+# nothing. A lead that never starts for that reason says nothing about the factory: the drill is skipped, not failed.
+hold() {
+  local card=$1 state split
+  state=$(jq -r '.state // "-"' "$card" 2>/dev/null) || state=-
+  split=$(jq -r '.work.split // "-"' "$card" 2>/dev/null) || split=-
+  if [[ $state == queued && $split == host ]]; then echo host; fi
+}
+
 # verdict <issue.json> <landed: yes|no>: one line on stdout, `GREEN: <how>` or `NOT GREEN: <why>`; exit 0 only for green.
 verdict() {
   local card=$1 landed=$2 state outcome shipped passed
