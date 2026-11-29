@@ -217,6 +217,8 @@ export const AnswerBody = z
     answer: z.string().optional(),
     /** the owner's words beside the option he chose: the lead hears them as a note of his, before the answer */
     note: z.string().max(4000).optional(),
+    /** the digest of the form the answer was written for (a page's button): refused when the Decision was amended since */
+    form: z.string().max(64).optional(),
   })
   .meta({ id: 'AnswerBody' })
 

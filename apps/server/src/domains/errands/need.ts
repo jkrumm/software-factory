@@ -1,5 +1,5 @@
+import { type Host, type Need, NEEDS } from '../../kernel/hands.ts'
 import { isRuleWrite } from '../../kernel/rule-write.ts'
-import type { Host } from '../../kernel/hands.ts'
 import { normalizeCommand } from './match.ts'
 
 /**
@@ -13,8 +13,7 @@ import { normalizeCommand } from './match.ts'
  * - `place`: must run on the MacBook, no secret. Needs you shows the command to copy; the desk pass does not push it as a
  *   dialog (his button "Push what waits to my MacBook" still does).
  */
-export const NEEDS = ['secret', 'hands', 'approval', 'place'] as const
-export type Need = (typeof NEEDS)[number]
+export { type Need, NEEDS }
 
 export interface NeedInput {
   summary: string

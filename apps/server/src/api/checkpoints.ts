@@ -206,6 +206,8 @@ export function failed(error: CheckpointError | PortError): Response {
       return failure(404, `no Issue ${error.issueId}`, 'not_found')
     case 'already_answered':
       return failure(409, `answered already by ${error.by}: ${error.answer}`, 'already_answered')
+    case 'form_changed':
+      return failure(409, `${error.id} was asked again since: answer it in the Console`, 'form_changed')
     case 'machine_refused':
       return failure(409, error.detail, 'refused')
     case 'filing_refused':
@@ -315,6 +317,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
           decisionId: id,
           answer: body.answer,
           ...(body.note ? { note: body.note } : {}),
+          ...(body.form ? { form: body.form } : {}),
           by: ownerActorOf(request),
         })
         if (!result.ok) return failed(result.error)

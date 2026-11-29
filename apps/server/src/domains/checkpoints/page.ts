@@ -1,3 +1,5 @@
+import { DECISION_LIMITS } from '@software-factory/contract'
+import type { Host, Need } from '../../kernel/hands.ts'
 import { type Key, key } from '../../kernel/keys.ts'
 
 /** What the owner's line carries: a checkpoint, and nothing else (NL20). Work the factory settles never pages. */
@@ -15,7 +17,26 @@ export interface Page {
   body: string
   /** where the checkpoint is answered */
   link: string
+  /** the answers the message itself can give, one button each; empty when it is answered at the link only */
+  actions: PageAction[]
 }
+
+/** A button on a message: a JSON `POST` of `body` to `url`. */
+export interface PageAction {
+  label: string
+  url: string
+  body: string
+}
+
+/** The most buttons one message carries (ntfy's limit). */
+const MAX_ACTIONS = 3
+
+/** The owner's quiet hours, in the host's local time: from this hour, until that one. */
+const QUIET_FROM = 23
+const QUIET_UNTIL = 7
+
+/** Whether a page waits: from 23:00 to 07:00 local only an incident's goes out. */
+export const isQuiet = (at: Date): boolean => at.getHours() >= QUIET_FROM || at.getHours() < QUIET_UNTIL
 
 /** A Decision pages once, however often its steps replay. */
 export const decisionPageKey = (decision: string): Key => key('page', 'decision', decision)
@@ -27,7 +48,12 @@ const errandPageKey = (errand: string): Key => key('page', 'errand', errand)
 export const deepLink = (base: string, checkpoint: string): string =>
   `${base.replace(/\/+$/, '')}/checkpoints/${encodeURIComponent(checkpoint)}`
 
+/** The Console listener's write that answers a Decision: what a button on its page posts to. */
+export const answerLink = (base: string, decision: string): string =>
+  `${base.replace(/\/+$/, '')}/v1/decisions/${encodeURIComponent(decision)}/answer`
+
 const MAX_QUOTE = 200
+const MAX_COMMAND = 300
 
 const SECRETS: RegExp[] = [
   /\bBearer\s+\S+/gi,
@@ -72,16 +98,44 @@ export const issueHead = (issue: { id: string; repo: string }): string => {
 
 type About = { issue: { id: string; repo: string }; link: string }
 
-/** The page is the question itself: one sentence, with the Issue it comes from. The card holds the rest. */
-export function decisionPage(about: About & { decision: string; question: string }): Page {
+/**
+ * A button posts the option's label as the answer, with the digest of the form it was written for (an amended Decision
+ * refuses it). A label redaction would change gets none (the label goes to the line as written), and neither does a
+ * Decision with more options than a message has buttons.
+ */
+function answerActions(url: string, labels: string[], form: string): PageAction[] {
+  if (labels.length < 2 || labels.length > MAX_ACTIONS || labels.some((label) => redact(label) !== label)) return []
+  return labels.map((label) => ({ label, url, body: JSON.stringify({ answer: label, form }) }))
+}
+
+/**
+ * The page is the question itself, with the Issue it comes from and its options, one line each, the default marked. The
+ * card holds the rest.
+ */
+export function decisionPage(
+  about: About & {
+    decision: string
+    question: string
+    options: readonly { label: string }[]
+    default: string | null
+    answerUrl: string
+    /** the digest of the form the page shows */
+    form: string
+  },
+): Page {
+  const labels = about.options.map((option) => option.label)
+  const lines = labels.map(
+    (label, at) => `${at + 1}. ${quote(label, DECISION_LIMITS.label)}${label === about.default ? ' (default)' : ''}`,
+  )
   return {
     key: decisionPageKey(about.decision),
     kind: 'decision',
     checkpoint: about.decision,
     issueId: about.issue.id,
     title: 'Decision',
-    body: `${issueHead(about.issue)} asks: ${quote(about.question)}`,
+    body: [`${issueHead(about.issue)} asks: ${quote(about.question)}`, ...lines].join('\n'),
     link: about.link,
+    actions: answerActions(about.answerUrl, labels, about.form),
   }
 }
 
@@ -96,18 +150,37 @@ export function reviewPage(
     title: about.kind === 'concept' ? 'Concept to review' : 'Spec to review',
     body: `${issueHead(about.issue)} waits for your verdict on ${quote(about.title)} (revision ${about.revision})`,
     link: about.link,
+    actions: [],
   }
 }
 
-export function errandPage(about: About & { errand: string; summary: string }): Page {
+/**
+ * Where an Errand's command runs, in the owner's words; null when nothing says. A host of `iphone` or `portal` says
+ * where his hands are, not where the command runs.
+ */
+function runsOn(host: Host | null, need: Need | null): string | null {
+  if (need === 'approval') return 'the mini'
+  if (host === 'iphone' || host === 'portal') return null
+  return host === 'macbook' || need === 'secret' || need === 'place' ? 'the MacBook' : null
+}
+
+export function errandPage(
+  about: About & { errand: string; summary: string; command: string | null; host: Host | null; need: Need | null },
+): Page {
+  const where = runsOn(about.host, about.need)
+  const command =
+    about.command === null
+      ? []
+      : [`Command${where === null ? '' : ` (on ${where})`}: ${quote(about.command, MAX_COMMAND)}`]
   return {
     key: errandPageKey(about.errand),
     kind: 'errand',
     checkpoint: about.errand,
     issueId: about.issue.id,
     title: 'Errand',
-    body: `${issueHead(about.issue)} needs your hands: ${quote(about.summary)}`,
+    body: [`${issueHead(about.issue)} needs your hands: ${quote(about.summary)}`, ...command].join('\n'),
     link: about.link,
+    actions: [],
   }
 }
 

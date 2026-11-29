@@ -11,7 +11,7 @@ import {
 } from '../domains/checkpoints/decision.ts'
 import type { ArtifactId } from '../domains/checkpoints/artifact.ts'
 import type { Precedent } from '../domains/checkpoints/decision.ts'
-import { decisionPage, deepLink } from '../domains/checkpoints/page.ts'
+import { answerLink, decisionPage, deepLink } from '../domains/checkpoints/page.ts'
 import { specHeadText } from '@software-factory/contract'
 import { type DecisionRecord, type DecisionStatus, type StepClaim, statusOf } from '../domains/checkpoints/ports.ts'
 import { type MacbookVerbPort } from '../domains/errands/ports.ts'
@@ -325,7 +325,11 @@ async function ownerStep(deps: CheckpointLoopDeps, decision: DecisionRecord): St
         issue: { id: decision.issueId, repo: decision.repo },
         link: deepLink(deps.consoleUrl, decision.id),
         decision: decision.id,
-        question: decision.form.question,
+        question: fresh.form.question,
+        options: fresh.form.options,
+        default: fresh.form.noAnswer.default,
+        answerUrl: answerLink(deps.consoleUrl, decision.id),
+        form: formDigest(fresh.form),
       }),
       at,
     )

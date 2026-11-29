@@ -299,7 +299,13 @@ export interface CheckpointStore {
   planPage(page: Page, at: Date): Promise<boolean>
   /** a checkpoint settled: its unsent pages are never sent */
   cancelPages(checkpoint: string, at: Date): Promise<void>
-  claimPages(input: { now: Date; until: Date; limit: number }): Promise<(Page & { attempts: number })[]>
+  /** takes the due pages for a send; `incidentsOnly` leaves every page of an Issue that is no incident where it is */
+  claimPages(input: {
+    now: Date
+    until: Date
+    limit: number
+    incidentsOnly: boolean
+  }): Promise<(Page & { attempts: number })[]>
   recordPage(key: Key, run: PageRun): Promise<void>
   pages(limit: number): Promise<PageRecord[]>
 }

@@ -75,6 +75,7 @@ import type {
   RevisionRecord,
   VerdictRecord,
 } from '../domains/checkpoints/ports.ts'
+import { statusOf } from '../domains/checkpoints/ports.ts'
 import type { CheckRunner, ErrandJoin, ErrandRecord, ErrandStore } from '../domains/errands/ports.ts'
 import type { IssueEvent } from '../domains/work/events.ts'
 import { backoffsIn, backoffUntil, isBackoff } from '../kernel/backoff.ts'
@@ -117,6 +118,8 @@ export type CheckpointError =
   | { kind: 'invalid'; detail: string }
   | { kind: 'not_found'; what: string; id: string }
   | { kind: 'already_answered'; by: Answerer; answer: string }
+  /** the answer was written for a form the lead has since amended */
+  | { kind: 'form_changed'; id: DecisionId }
 
 export type CheckpointResult<T> = Result<T, CheckpointError | PortError>
 
@@ -601,7 +604,7 @@ export interface Answered {
  */
 export function answerDecision(
   deps: CheckpointDeps,
-  input: { decisionId: DecisionId; answer: unknown; note?: string; by?: 'owner' | 'orchestrator' },
+  input: { decisionId: DecisionId; answer: unknown; note?: string; form?: string; by?: 'owner' | 'orchestrator' },
 ): Promise<CheckpointResult<Answered>> {
   const text = typeof input.answer === 'string' ? input.answer.trim() : ''
   const note = input.note?.trim() || null
@@ -609,8 +612,12 @@ export function answerDecision(
     return Promise.resolve(err({ kind: 'missing_field', fields: ['answer'], detail: 'an answer needs: answer' }))
   }
   return deps.uow.run(async (stores) => {
-    const decision = await stores.checkpoints.decision(input.decisionId)
+    // under its lock, so an amend cannot pass between the form check and the answer
+    const decision = await stores.checkpoints.lockDecision(input.decisionId)
     if (!decision) return err(notFound('Decision', input.decisionId))
+    if (input.form !== undefined && statusOf(decision) === 'open' && formDigest(decision.form) !== input.form) {
+      return err({ kind: 'form_changed', id: decision.id })
+    }
     const by = input.by ?? 'owner'
     const outcome = await answerIn(stores, deps, { decision, text, by, source: `the ${by}`, note })
     if (!outcome.ok) return outcome

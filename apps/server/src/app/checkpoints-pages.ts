@@ -1,4 +1,4 @@
-import { PAGE_LEASE_MS, pageBackoffMs } from '../domains/checkpoints/page.ts'
+import { isQuiet, PAGE_LEASE_MS, pageBackoffMs } from '../domains/checkpoints/page.ts'
 import type { Notifier } from '../domains/checkpoints/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
@@ -27,7 +27,8 @@ export interface PagesSent {
  * by side, so a dead ntfy costs one timeout), record each result in a new transaction. A failed send waits 30 s, doubling to
  * 5 min, and is tried again for as long as the checkpoint is open (a line that was down or not yet configured still reaches
  * the owner). A sent page is never sent again; a crash between a send and its record lets the
- * lease run out and the page goes again (at-least-once).
+ * lease run out and the page goes again (at-least-once). In the quiet hours (`isQuiet`) only an incident's pages go; the
+ * rest, a retry among them, go at 07:00.
  */
 export async function sendDuePages(
   deps: PageDeps,
@@ -35,7 +36,14 @@ export async function sendDuePages(
 ): Promise<Result<PagesSent, CheckpointError | PortError>> {
   const now = deps.clock.now()
   const claimed = await deps.uow.run(async ({ checkpoints }) =>
-    ok(await checkpoints.claimPages({ now, until: new Date(now.getTime() + PAGE_LEASE_MS), limit })),
+    ok(
+      await checkpoints.claimPages({
+        now,
+        until: new Date(now.getTime() + PAGE_LEASE_MS),
+        limit,
+        incidentsOnly: isQuiet(now),
+      }),
+    ),
   )
   if (!claimed.ok) return claimed
 
