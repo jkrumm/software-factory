@@ -89,14 +89,14 @@ describe.skipIf(!canRun)('the plans', () => {
   })
 
   /** The previous release's migration check, as its launcher would run it: `body` is what it prints and how it exits. */
-  async function withCheck(body: string): Promise<{ code: number; out: string }> {
+  async function withCheck(body: string, run = () => dry(['rollback'])): Promise<{ code: number; out: string }> {
     const prev = join(work, 'releases', PREV_SHA)
     const files = [join(prev, 'apps', 'server', 'src', 'migrate-check.ts'), join(prev, 'scripts', 'launch.sh')]
     await writeFile(files[0] as string, '')
     await writeFile(files[1] as string, `#!/bin/bash\n${body}\n`)
     await cp(join(ROOT, '.env.tpl'), join(prev, '.env.tpl'))
     try {
-      return await dry(['rollback'])
+      return await run()
     } finally {
       await Promise.all([...files, join(prev, '.env.tpl')].map((file) => rm(file)))
     }
@@ -115,6 +115,38 @@ describe.skipIf(!canRun)('the plans', () => {
     expect(run.code).not.toBe(0)
     expect(run.out).toContain('refuses this database; nothing was stopped')
     expect(run.out).not.toContain('launchctl bootout')
+  })
+
+  /** `rollback` for real, sourced, with the two steps that would reach launchd replaced: a stop only says it was asked. */
+  async function rollbackForReal(): Promise<{ code: number; out: string }> {
+    const home = await mkdtemp('/tmp/factory-rollback-')
+    const stubs = 'launchctl() { return 1; }; stop_service() { echo "STOP ASKED"; return 1; }'
+    const proc = Bun.spawn(['bash', '-c', `source ${DEPLOY} && ${stubs} && rollback`], {
+      env: {
+        ...process.env,
+        DRY_RUN: '',
+        HOME: home,
+        FACTORY_ROOT: work,
+        FACTORY_ENV_FILE: join(work, 'no-such-env'),
+        LOAD_MAX: '0',
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [out, err, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ])
+    await rm(home, { recursive: true, force: true })
+    return { code, out: `${out}\n${err}` }
+  }
+
+  test('make rollback asks the previous release before it stops anything', async () => {
+    const run = await withCheck('echo "migrate-check: refused" >&2; exit 1', rollbackForReal)
+    expect(run.code).not.toBe(0)
+    expect(run.out).toContain('refuses this database; nothing was stopped')
+    expect(run.out).not.toContain('STOP ASKED')
   })
 
   test('a rollback refuses, before stopping anything, a settings file the launcher of the previous release would refuse', async () => {

@@ -21,7 +21,8 @@
 # Before it stops anything it runs the previous release's migrate-check, which says how far the schema is ahead of that release (a
 # release boots on a schema that is ahead; nothing is undone) and refuses the rollback when that release would not boot.
 #
-# DRY_RUN=1 prints the plan and the rendered plist and touches nothing (no fetch, no launchd, no ~/.local/bin).
+# DRY_RUN=1 prints the plan and the rendered plist and touches nothing (no fetch, no launchd, no ~/.local/bin). A rollback's dry
+# run does run the previous release's migrate-check through its launcher, against the live database (rolled back).
 #
 # Everything lives inside `main`, called on the last line when the file is run (not when it is sourced): this file is
 # tracked in the repo the deploy exports. After the release is built `main` re-executes that release's copy once
@@ -593,7 +594,7 @@ rollback() {
   env_file_ok "$release" || die "the settings file is refused by ${prev:0:12}'s launcher (remove the keys it names, then roll back); nothing was changed"
 
   if [[ -n "$DRY_RUN" ]]; then
-    log "DRY RUN: nothing is stopped, started or written"
+    log "DRY RUN: nothing is stopped, started or written (the previous release's migration check does run, rolled back, against the live database)"
     log "the settings file is accepted by ${prev:0:12}'s launcher"
     log "would roll back ${live:-none} -> ${prev:0:12}, release $release"
     migration_dry_check "$release"

@@ -58,11 +58,12 @@ A setting is either a secret or not, and the two live in different places.
 
 A deploy exports one immutable release of a commit and switches the service to it. It never writes to the live release.
 
-- **`make deploy`, `make rollback`, `make verify`** act on the host only. `DRY_RUN=1` prints the plan and the rendered service file and touches nothing.
+- **`make deploy`, `make rollback`, `make verify`** act on the host only. `DRY_RUN=1` prints the plan and the rendered service file and touches nothing; a rollback's dry run does run the previous release's migration check, rolled back, against the live database.
 - **`FACTORY_REF=<branch>`** deploys that branch, the way to prove a change live before it merges.
 - **Health decides.** `/health` must report the new sha. If it never does, the previous release boots again and the deploy exits 1.
 - **A deploy whose commit is live restarts nothing.**
 - **Migrations are dry-run first.** Every deploy runs the pending migrations in a rolled-back transaction before it stops anything.
+- **A release boots on a schema that is ahead of it,** so a rollback across a migration comes up. Nothing is undone, and a rollback asks the previous release first.
 - **Load is a gate.** Before it stops anything, a deploy waits up to 600 s for the one-minute load to fall under 8 per core, and otherwise refuses with the live service untouched. At a load of 200 or more, the release and its rollback both missed their 60 s deadline.
 - **Locks fail closed.** The deploy lock is a host-local pid symlink: an unreadable one refuses the deploy, and only a dead holder is reclaimed.
 
@@ -74,7 +75,7 @@ A deploy exports one immutable release of a commit and switches the service to i
 
 **Example files:**
 
-- [`deploy.sh`](https://github.com/jkrumm/software-factory/blob/master/scripts/deploy.sh#L1-L22): the release layout, the rollback and `DRY_RUN`.
+- [`deploy.sh`](https://github.com/jkrumm/software-factory/blob/master/scripts/deploy.sh#L1-L25): the release layout, the rollback and `DRY_RUN`.
 - [`operations.md`](https://github.com/jkrumm/software-factory/blob/master/docs/operations.md#L131-L150): the deploy's variables, retries and timings.
 
 ## The CLI
