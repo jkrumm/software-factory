@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { PassStopped } from './pass-stop.ts'
 import type { PortError, Result } from './result.ts'
 
 /**
@@ -197,8 +198,12 @@ export async function tracePass<E = PortError>(
     }
     return result
   } catch (error) {
-    failed = true
-    outcome = { result: 'crashed', ...errorAttrs(error) }
+    // a pass the server's stop ended did not fail
+    if (error instanceof PassStopped) outcome = { result: 'stopped' }
+    else {
+      failed = true
+      outcome = { result: 'crashed', ...errorAttrs(error) }
+    }
     throw error
   } finally {
     const endMs = Date.now()

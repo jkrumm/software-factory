@@ -60,3 +60,44 @@ test('git in a repo throws GitTimeout when the limit is hit and returns the exit
   const done = await gitIn('/', ['rev-parse', '--is-inside-work-tree'], { timeoutMs: 5_000 })
   expect(typeof done.exitCode).toBe('number')
 })
+
+test('a stop with a grace asks first, so a program ends the process group it started itself', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'process-test-'))
+  try {
+    const pidFile = join(dir, 'pid')
+    // like `factory slot run`: its command leads a group of its own, which no kill of the caller's group reaches
+    const script = `
+      const child = Bun.spawn(['sleep', '30'], { detached: true })
+      process.on('SIGTERM', () => process.kill(-child.pid, 'SIGTERM'))
+      await Bun.write(${JSON.stringify(pidFile)}, String(child.pid))
+      await child.exited
+    `
+    const controller = new AbortController()
+    const pending = runProcess([process.execPath, '-e', script], 30_000, {
+      group: true,
+      signal: controller.signal,
+      stopGraceMs: 10_000,
+    })
+    while (!existsSync(pidFile) || !readFileSync(pidFile, 'utf8')) await Bun.sleep(10)
+    const nested = Number(readFileSync(pidFile, 'utf8'))
+    controller.abort()
+    expect(await pending).toMatchObject({ exitCode: EXIT_STOPPED })
+    expect(() => process.kill(nested, 0)).toThrow()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 20_000)
+
+test('a program that ignores the stop is killed when its grace is over', async () => {
+  const controller = new AbortController()
+  const pending = runProcess(['sh', '-c', "trap '' TERM; sleep 30"], 30_000, {
+    group: true,
+    signal: controller.signal,
+    stopGraceMs: 200,
+  })
+  await Bun.sleep(100)
+  const started = Date.now()
+  controller.abort()
+  expect(await pending).toMatchObject({ exitCode: EXIT_STOPPED })
+  expect(Date.now() - started).toBeLessThan(5_000)
+})

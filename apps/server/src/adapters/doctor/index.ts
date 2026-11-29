@@ -1,3 +1,4 @@
+import { unlessStopped, withPassStop } from '../../kernel/pass-stop.ts'
 import { type DoctorReader, type DoctorReading, DOCTOR_TIMEOUT_MS, doctorDue } from '../../domains/capacity/doctor.ts'
 import { exec, withStderr } from '../hygiene/git.ts'
 import { CannotExecute, EXIT_TIMEOUT } from '../process.ts'
@@ -80,10 +81,11 @@ export function createDoctorReader(options: DoctorOptions): DoctorReader {
         return last.reading
       }
       const inFlight = running.get(project)
-      if (inFlight) return inFlight
-      const started = run(project, repo, command).finally(() => running.delete(project))
+      if (inFlight) return unlessStopped(inFlight)
+      // One run serves a pass and a route alike, so it carries no pass's stop: a stopping pass gives up its own wait alone.
+      const started = withPassStop(undefined, () => run(project, repo, command)).finally(() => running.delete(project))
       running.set(project, started)
-      return started
+      return unlessStopped(started)
     },
   }
 }

@@ -45,6 +45,11 @@ export interface RunOptions {
   group?: boolean
   /** kills it early; the exit code is then `EXIT_STOPPED` */
   signal?: AbortSignal
+  /**
+   * The signal's stop sends SIGTERM first and kills after this long: for a program that starts a process group of its own
+   * (`factory slot run`), which only it can end. A time limit still kills at once.
+   */
+  stopGraceMs?: number
   /** `ignore` (default) drops stderr; `capture` returns it in `stderr` */
   stderr?: 'ignore' | 'capture'
 }
@@ -72,6 +77,25 @@ export function killGroup(pid: number): void {
       // already gone: what was wanted
     }
   }
+}
+
+/** Asks it to end (the group, where it leads one) and waits for it, at most `graceMs`. */
+async function terminate(
+  proc: { pid: number; exited: Promise<number> },
+  group: boolean,
+  graceMs: number,
+): Promise<void> {
+  try {
+    process.kill(group ? -proc.pid : proc.pid, 'SIGTERM')
+  } catch {
+    return
+  }
+  let timer: Timer | undefined
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, graceMs)
+  })
+  await Promise.race([proc.exited, late])
+  clearTimeout(timer)
 }
 
 /** The process groups running now: every way out of this process takes them along. */
@@ -173,6 +197,9 @@ const spawnProcess = async (
   try {
     const outcome = await Promise.race([finished, deadline, aborted])
     if (outcome !== 'timeout' && outcome !== 'stopped') return outcome
+    if (outcome === 'stopped' && options.stopGraceMs !== undefined) {
+      await terminate(proc, options.group === true, options.stopGraceMs)
+    }
     if (options.group) killGroup(proc.pid)
     else proc.kill('SIGKILL')
     return stopped(outcome === 'timeout')

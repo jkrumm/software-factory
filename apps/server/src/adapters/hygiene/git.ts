@@ -43,6 +43,9 @@ export class ProcessFailed extends Error {
   }
 }
 
+/** How long a child gets to end by itself at a stop: well inside the passes' grace. */
+const STOP_CHILD_GRACE_MS = 3_000
+
 /** A child the stop ended (or never started) answers nothing: no caller may read it as the command's own verdict. */
 const unlessCut = <T extends ProcessResult>(result: T): T => {
   if (result.exitCode === EXIT_STOPPED) throw new PassStopped()
@@ -51,11 +54,13 @@ const unlessCut = <T extends ProcessResult>(result: T): T => {
 
 /**
  * Runs `cmd` in `cwd` under the server's secret-free environment; the process cannot start -> `CannotExecute`. Inside a
- * loop pass the server's stop kills it with everything it started, and the call throws `PassStopped`.
+ * loop pass the server's stop ends it with everything it started (SIGTERM, which `factory slot run` passes to the group its
+ * command leads, then SIGKILL), and the call throws `PassStopped`.
  */
 export async function exec(cmd: string[], timeoutMs: number, cwd?: string): Promise<ProcessResult> {
   const signal = passStop()
-  return unlessCut(await runProcess(cmd, timeoutMs, { cwd, ...(signal ? { signal, group: true } : {}) }))
+  const stop = signal ? { signal, group: true, stopGraceMs: STOP_CHILD_GRACE_MS } : {}
+  return unlessCut(await runProcess(cmd, timeoutMs, { cwd, ...stop }))
 }
 
 export { withStderr } from '../process.ts'
