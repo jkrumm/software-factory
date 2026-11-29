@@ -1290,7 +1290,7 @@ export const SinceModel = z
       judge: SinceCategory,
       /** signals the Judge turned away and Errands screened off */
       screen: SinceCategory,
-      /** requests for the owner's hands that closed without him: their check said no, they expired, a newer request replaced them, or the still-needed look found them needless */
+      /** requests for the owner's hands that closed without him: their check said no, a lead whose Issue raised or joined them closed them as not needed, they expired, a newer request replaced them, or the still-needed look found them needless */
       errands: SinceCategory,
       filed: SinceFiled,
       /** incidents opened */
