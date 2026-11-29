@@ -30,7 +30,12 @@ export const HealthLine = z
   .meta({ id: 'HealthLine' })
 export type HealthLine = z.infer<typeof HealthLine>
 
-/** One loop of the runner: when it last passed, how it last failed, how often it runs. */
+/**
+ * One loop of the runner: when it last passed, how it last failed, how often it runs. `ok` is false while its last pass
+ * is a failure, or while a pass has been in flight for three intervals and at least five minutes. Time inside an agw call
+ * recorded in `loop_calls` (steward, triage, queue) is not counted; the other loops' agw calls are. It never changes the
+ * heartbeat.
+ */
 export const HealthLoop = z
   .object({
     name: z.string(),
@@ -38,6 +43,8 @@ export const HealthLoop = z
     lastOkAt: z.iso.datetime({ offset: true }).nullable(),
     lastPassAt: z.iso.datetime({ offset: true }).nullable().optional(),
     lastError: z.string().nullable(),
+    /** additive: when the oldest pass in flight began, or null */
+    passSince: z.iso.datetime({ offset: true }).nullable().optional(),
     intervalMs: z.number().int().min(0),
   })
   .meta({ id: 'HealthLoop' })

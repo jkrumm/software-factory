@@ -350,6 +350,17 @@ test('view().lastPassAt is seeded from the record and moves with a pass', async 
   expect(runner.view()[0]?.lastPassAt).toBe(clock.now().toISOString())
 })
 
+test('view().passSince stands while a pass never resolves and is null once one finished', async () => {
+  const runner = createLoopRunner({
+    loops: [spec('steward', { run: () => new Promise<never>(() => {}) }), spec('triage')],
+    clock,
+    ...quiet,
+  })
+  void runner.runNow('steward')
+  await runner.runNow('triage')
+  expect(runner.view().map((loop) => loop.passSince)).toEqual([clock.now().toISOString(), null])
+})
+
 test('createSaid logs a problem that stands once, and again when it changes or returns', () => {
   const lines: string[] = []
   const said = createSaid((line) => lines.push(line))
