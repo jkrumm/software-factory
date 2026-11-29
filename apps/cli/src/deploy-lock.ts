@@ -34,7 +34,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * same time. The exit code is the command's. A live holder is waited for (`FACTORY_DEPLOY_LOCK_WAIT_MS`, 30 min, polled
  * every `FACTORY_DEPLOY_LOCK_POLL_MS`, 2 s); past that, and whenever the lock cannot be created or read, it is one stderr
  * line and exit 75 without running the command. **Closed always:** there is no server call and no open-on-outage mode.
- * The lock is a symlink to the holder's pid in `FACTORY_DEPLOY_LOCK_DIR` (default `~/.local/state/factory/deploy-locks`).
+ * The lock is a symlink to the holder's pid and start time in `FACTORY_DEPLOY_LOCK_DIR` (default `~/.local/state/factory/deploy-locks`).
  * `kind: 'merge'` (`factory merge-lock`) is the same lock under `<project>.merge.lock`: the one merge window of a project,
  * so leads rebase, wait for CI and merge one at a time instead of rebasing against each other's merges forever. It waits
  * up to `FACTORY_MERGE_LOCK_WAIT_MS` (90 min) from the last time the line ahead moved, and is a queue: each waiter leaves a
