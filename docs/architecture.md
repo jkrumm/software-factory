@@ -552,7 +552,7 @@ What each decides in code and what it files:
 - `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs of this repo and of every
   stored project, queued, started and finished per run in `factory.ci_runs` (pruned after 30 days). An unreadable repo
   is a note in the pass.
-- `screen` (`app/loops/screen.ts`, `domains/intake/screen.ts`): up to 10 quarantined signals not yet decided (a work repo's excepted: it waits for the owner), one
+- `screen` (`app/loops/screen.ts`, `domains/intake/screen.ts`): up to 10 quarantined signals (after it released a lead's finding held for a work repo), one
   `factory-screen` call each outside any transaction. The answer is checked before anything is done (a promote needs a
   known non-work repo, a duplicate must be an open Issue it was shown, else it is looked into like a `leave`), then
   promote, join (a note on the open Issue) or dismiss as `judge`; a `leave` is promoted with the recommendation as the steer
