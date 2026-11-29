@@ -38,6 +38,13 @@ const callOf = (raw: unknown): CallRow => {
   }
 }
 
+/**
+ * A loop call's answer as a jsonb object, over `c` (`factory.loop_calls`). Calls finished before `finishCall` stored the
+ * object hold its JSON text as a jsonb string, whose `->>` reads null.
+ */
+export const callAnswer = (sql: SQL) =>
+  sql`(CASE WHEN jsonb_typeof(c.answer) = 'string' THEN (c.answer #>> '{}')::jsonb ELSE c.answer END)`
+
 /** The loops' agw calls (`migrations/0700_loops.sql`), on the transaction's connection. */
 export function postgresCallStore(tx: SQL): CallStore {
   return {

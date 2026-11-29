@@ -12,7 +12,7 @@ import {
 } from '@software-factory/contract'
 import { isCut } from '../kernel/epoch.ts'
 import { foldAnswers, HORIZON_MS } from '../kernel/judgments.ts'
-import { callAnswer } from '../kernel/loop-answer.ts'
+import { callAnswer } from '../adapters/postgres/call-store.ts'
 import { scrub } from '../kernel/scrub.ts'
 import { boundedRead } from './bounded.ts'
 import { edgeFacts } from './edge-need.ts'

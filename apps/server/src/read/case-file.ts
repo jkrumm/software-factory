@@ -5,7 +5,7 @@ import type { CaseRead, CaseSubject } from '../kernel/case-file.ts'
 import { scrub } from '../kernel/scrub.ts'
 import { transcriptPathNow } from '../kernel/transcript-archive.ts'
 import { boundedRead } from './bounded.ts'
-import { callAnswer } from '../kernel/loop-answer.ts'
+import { callAnswer } from '../adapters/postgres/call-store.ts'
 import { callOutcome, edgeOutcomes, outcomeOf } from './judgments.ts'
 
 /**
