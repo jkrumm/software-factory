@@ -16,30 +16,45 @@ import type { RemoteGrant, StepDisagreement, TestResult } from '@software-factor
  * (`hostFailed`) is never reported as the step's result: the caller goes back to the mini's line.
  */
 
-/** PostgreSQL's major in the step image (Ubuntu 24.04's own package, the major CI's `ubuntu-latest` ships). */
+/** PostgreSQL's major in the step image: Ubuntu 24.04's own package. */
 const POSTGRES_MAJOR = 16
 
 /**
  * Bumped when the factory's image changes without its bun: part of the tag, so a host that holds the old image builds the
  * new one once instead of keeping it. 2: PostgreSQL server binaries and jq (the shell tests of the unit step read JSON with it).
- * 3: shellcheck (software-factory's `check-fast` step runs it).
+ * 3: shellcheck (software-factory's `check-fast` step runs it). 4: shellcheck at `SHELLCHECK`'s version, not Ubuntu 24.04's.
  */
-const IMAGE_REVISION = 3
+const IMAGE_REVISION = 4
 
 /**
- * The factory's step image: Ubuntu 24.04 as the VPS and CI's `ubuntu-latest`, git, jq, make, shellcheck, the pinned bun and the PostgreSQL
+ * The shellcheck of the mini (Homebrew) and of CI's `ubuntu-latest`. Ubuntu 24.04 ships 0.9.0, which reports SC2317 where
+ * 0.11.0 reports SC2329, so a tree that was green on the mini was red off it on every run and benched the step. A mini
+ * upgrade moves this pin (and its digest) with it.
+ */
+const SHELLCHECK = {
+  version: '0.11.0',
+  sha256: 'b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6',
+}
+
+/**
+ * The factory's step image: Ubuntu 24.04 as the VPS, git, jq, make, the pinned shellcheck and bun, and the PostgreSQL
  * server binaries (`initdb`, `pg_ctl`, `postgres` on PATH, `PG_BIN_DIR` set) so a step can start a private cluster in its
  * container, as the mini's tests do. No cluster is created and none runs: the step starts and stops its own.
  */
 function stepDockerfile(): string {
   const bin = `/usr/lib/postgresql/${POSTGRES_MAJOR}/bin`
+  const shellcheck = `shellcheck-v${SHELLCHECK.version}`
   return [
     'FROM ubuntu:24.04',
     'ARG BUN',
     // the package's default cluster would be created at build time: no step reads it
     'RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf',
-    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq make shellcheck unzip postgresql-${POSTGRES_MAJOR} \\`,
+    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq make unzip postgresql-${POSTGRES_MAJOR} \\`,
     ' && rm -rf /var/lib/apt/lists/*',
+    `RUN curl -fsSL -o /tmp/shellcheck.tar.gz "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK.version}/${shellcheck}.linux.x86_64.tar.gz" \\`,
+    ` && echo "${SHELLCHECK.sha256}  /tmp/shellcheck.tar.gz" | sha256sum -c - \\`,
+    ` && tar -xzf /tmp/shellcheck.tar.gz -C /usr/local/bin --strip-components=1 ${shellcheck}/shellcheck \\`,
+    ' && rm /tmp/shellcheck.tar.gz',
     `ENV PG_BIN_DIR=${bin}`,
     `ENV PATH=${bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
     // `$BUN` is the Dockerfile's build argument, not a template placeholder
