@@ -120,7 +120,11 @@ export const KPI_DIRECTION_WORD: Record<KpiDirection, string> = {
 /** A target as the table and the screens say it. */
 export function targetPhrase(target: KpiTargetValue, unit: 'share' | 'ms' | 'raw' = 'raw'): string {
   const show = (n: number) =>
-    unit === 'share' ? `${Math.round(n * 100)}%` : unit === 'ms' ? `${Number((n / 3_600_000).toFixed(1))} h` : String(n)
+    unit === 'share'
+      ? `${Number((n * 100).toFixed(1))}%`
+      : unit === 'ms'
+        ? `${Number((n / 3_600_000).toFixed(1))} h`
+        : String(n)
   switch (target.kind) {
     case 'at_most':
       return `at most ${show(target.max ?? 0)}`
