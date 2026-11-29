@@ -67,6 +67,7 @@ export function judgeShip(input: {
       landedAt: read.landedAt,
       ...(read.base ? { base: read.base } : {}),
       mergedSha: read.mergedSha,
+      ...(read.landedRange ? { landedRange: read.landedRange } : {}),
       mergedAt: read.mergedAt?.toISOString() ?? null,
       deploys: deploys(read.paths, input.deployPaths),
       paths: read.paths.slice(0, MAX_RECORDED),

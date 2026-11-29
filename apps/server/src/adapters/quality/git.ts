@@ -437,9 +437,14 @@ export class GitCommits implements Commits {
     const from = issueCut ?? (await this.parentOfOldest(repo, full))
     const reviewRanges = landedAt && from ? await this.rangesOf(repo, from, landedAt, commits, onBranch) : []
     const mergedSha = landedAt && from ? await this.mergedCommit(repo, from, landedAt, full) : null
+    const landedRange =
+      mergedSha && from
+        ? await this.rangeAdded(repo, { from, head: mergedSha, named: full, branch, cut }).catch(() => null)
+        : null
     return {
       landedAt,
       mergedSha,
+      ...(landedRange ? { landedRange } : {}),
       commits,
       paths,
       mergedAt: await this.newestOf(repo, full),
@@ -470,6 +475,50 @@ export class GitCommits implements Commits {
       newest = Math.max(newest, (holder === undefined ? undefined : index.get(holder)) ?? -1)
     }
     return line[newest] ?? null
+  }
+
+  /**
+   * What the change added to its base branch, `base..head` with `head` the commit that holds it (`mergedSha`). A squash or
+   * a merge commit is that one commit. A rebase merge or a push added several: the range reaches down the first-parent
+   * line for as long as the commit below is the lead's own (named, made on the branch, or the same change as one of
+   * those, which is what a rebase merge leaves of it). Null where `head` has no parent.
+   */
+  private async rangeAdded(
+    repo: string,
+    input: { from: string; head: string; named: readonly string[]; branch: string | null; cut: string | null },
+  ): Promise<ReviewRange | null> {
+    const { from, head, named, branch, cut } = input
+    const listed = await gitIn(repo, ['rev-list', '--first-parent', `${from}..${head}`], this.options)
+    if (listed.exitCode !== 0) throw new Error(`git rev-list failed (exit ${listed.exitCode})`)
+    const own = new Set([...named, ...(branch && cut ? await this.madeSince(repo, branch, cut) : [])])
+    const changes = new Set(
+      own.size > 0 ? (await patchesOf(repo, ['--no-walk', ...own], [], this.options)).map(({ patch }) => patch) : [],
+    )
+    let lowest = head
+    for (const sha of lines(listed.stdout).slice(1)) {
+      if (!own.has(sha)) {
+        const [change] = await patchesOf(repo, ['--no-walk', sha], [], this.options)
+        if (!change || !changes.has(change.patch)) break
+      }
+      lowest = sha
+    }
+    const parent = await gitIn(repo, ['rev-parse', '-q', '--verify', `${lowest}^`], this.options)
+    return parent.exitCode === 0 ? { base: parent.stdout.trim(), head } : null
+  }
+
+  /**
+   * The commits the branch's reflog shows the lead made, and what each rebase carried on top of its onto. Narrower than
+   * `branchCommits`, which counts the whole branch where the reflog cannot say: here that would take in others' commits.
+   */
+  private async madeSince(repo: string, branch: string, cut: string): Promise<string[]> {
+    const reflog = await gitIn(repo, ['reflog', 'show', '--format=%H %gs', `refs/heads/${branch}`], this.options)
+    if (reflog.exitCode !== 0) return []
+    const { made, rebased } = readReflog(reflog.stdout)
+    for (const { onto, tip } of rebased) {
+      const carried = await gitIn(repo, ['rev-list', tip, '--not', onto, cut], this.options)
+      if (carried.exitCode === 0) for (const sha of lines(carried.stdout)) made.add(sha)
+    }
+    return [...made]
   }
 
   /** Every path the commits touched, sorted: a merge commit counts as what it brought in. */
