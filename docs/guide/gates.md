@@ -143,16 +143,16 @@ The second line states what production has not yet shown.
 
 The deploy lock is the host-local lock two leads of one project take so they never deploy at the same time.
 
-- **A pid symlink.** The lock is a symlink named `<project>.lock` to the holder's pid. `symlinkSync` is atomic and the pid is in place from the first instant.
+- **A symlink to the holder.** The lock is a symlink named `<project>.lock` to the holder's pid and start time (`<pid>@<start>`). `symlinkSync` is atomic and the holder is in place from the first instant. A pid alive under another start time is a dead holder, so a pid the system gave to another process holds nothing; a bare pid written before start times is still read, by the pid alone.
 - **Closed always.** There is no server call and no open-on-outage mode. A lock that cannot be created or read is one stderr line and exit 75 without running the command.
 - **Only a dead holder is reclaimed,** one reclaimer at a time, through a `<lock>.reclaim` directory. An unreadable lock is never reclaimed.
-- **It waits 30 minutes** by default for a live holder, set by `FACTORY_DEPLOY_LOCK_WAIT_MS`, polled every 2 s.
+- **It waits 30 minutes** by default for a live holder, set by `FACTORY_DEPLOY_LOCK_WAIT_MS`, polled every 2 s. It has no queue. The merge window (`factory merge-lock`, the same mechanism under `<project>.merge.lock`) is a queue: each waiter leaves an entry in `<project>.merge.queue` naming when it asked, only the oldest live entry takes the lock, and its 90 minutes count from the last time the line ahead moved.
 - **The exit code is the command's.** The lock runs the command with the caller's own stdin, stdout and stderr.
 
 <!-- snippet: apps/cli/src/deploy-lock.ts holdAndRun -->
 ```ts
-if ('failed' in outcome) {
-  io.err(`factory: ${kind} lock for ${input.project}: ${outcome.failed}; not running\n`)
+const refuse = (why: string): number => {
+  io.err(`factory: ${kind} lock for ${input.project}: ${why}; not running\n`)
   return EX_TEMPFAIL
 }
 ```
@@ -161,8 +161,8 @@ The brief wraps the deploy as `factory deploy-lock --project <repo> -- make -B -
 
 **Example files:**
 
-- [`pid-lock.ts`, `tryTake`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/pid-lock.ts#L61-L111): take, hold, retry or fail; reclaim a dead holder only
-- [`deploy-lock.ts`, `holdAndRun`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/deploy-lock.ts#L169-L241): the wait loop and its refusals
+- [`pid-lock.ts`, `tryTake`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/pid-lock.ts#L129-L182): take, hold, retry or fail; reclaim a dead holder only
+- [`deploy-lock.ts`, `holdAndRun`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/deploy-lock.ts#L172-L280): the wait loop and its refusals
 
 ## Verify and the watch
 
