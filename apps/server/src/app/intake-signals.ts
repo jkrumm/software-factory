@@ -18,6 +18,7 @@ import {
   type IntakeDeps,
   type Ledger,
 } from './intake-kit.ts'
+import { drillCaseOf } from '../domains/intake/rules.ts'
 import { type Alerts } from './intake-alerts.ts'
 
 /** What a signal that is no monitor does: a GitHub issue, a person's request, a loop's finding. */
@@ -107,12 +108,16 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     const { signal } = r
     // The same words twice are one note (a replay); the same title with other text is a new one the lead must hear.
     const said = new Bun.CryptoHasher('sha256').update(signal.text).digest('hex').slice(0, 12)
-    const repeat = await repeatIn(
-      s,
-      r,
-      (issue) => keyOf('noted', 'signal', signal.source, signal.fingerprint, issue, said),
-      null,
-    )
+    // A drill's failure is matched by its case alone (receive): a fingerprint would drop a case closed inside the window, and join one whose title differs by a digit.
+    const repeat =
+      drillCaseOf(signal.title) === null
+        ? await repeatIn(
+            s,
+            r,
+            (issue) => keyOf('noted', 'signal', signal.source, signal.fingerprint, issue, said),
+            null,
+          )
+        : null
     if (repeat) return repeat
     if (decision.settled) return coveredBy(s, r, decision, null)
     if (decision.amend) {

@@ -110,6 +110,15 @@ export function isRetroSignal(text: string): boolean {
   return RETRO_MARKER.test(text)
 }
 
+/**
+ * The drill case a `Drill: <case> failed` title names (`make drill` files one per failed case), lower-cased; null for any
+ * other title. A failure of a case joins only an open Issue of that same case.
+ */
+export function drillCaseOf(title: string): string | null {
+  const match = /^Drill: (.+) failed$/.exec(title.trim())
+  return match?.[1]?.trim().toLowerCase() ?? null
+}
+
 /** Every subject row a loop's finding keeps starts with this: an Issue with one answers its key alone. */
 export const FINDING_PREFIX = 'finding:'
 

@@ -8,7 +8,15 @@ import {
   type Triaged,
 } from '../domains/intake/model.ts'
 import { quietUntil } from '../domains/intake/quiet.ts'
-import { gate, groupOf, isRetroSignal, matchOpen, overlap, type Topology } from '../domains/intake/rules.ts'
+import {
+  drillCaseOf,
+  gate,
+  groupOf,
+  isRetroSignal,
+  matchOpen,
+  overlap,
+  type Topology,
+} from '../domains/intake/rules.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key } from '../kernel/keys.ts'
 import { ok, type Result } from '../kernel/result.ts'
@@ -172,12 +180,14 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     // An agent's words never land on an Issue a loop's finding filed: that Issue answers its own key.
     const kept = signal.trust === 'agent' ? await withoutFindings(others) : ok(others)
     if (!kept.ok) return kept
-    const open = kept.value
+    // A drill's failure joins only an open Issue of its own case, and the workflow is never asked about it: with none, it files its own.
+    const drill = drillCaseOf(signal.title)
+    const open = drill === null ? kept.value : kept.value.filter((issue) => drillCaseOf(issue.title) === drill)
     // A retro recommendation files its own Issue: only its own fingerprint (the same ask again) folds into an open one.
     const retro = isRetroSignal(signal.text)
     const match = retro ? ({ kind: 'none' } as const) : matchOpen(signal.title, open)
     let decision: Decision = { amend: match.kind === 'match' ? match.issue.id : null }
-    if (!retro && match.kind !== 'match') {
+    if (!retro && drill === null && match.kind !== 'match') {
       const known = await uow.run(async (s) => ok(await fingerprintKnown(s, r)))
       if (!known.ok) return known
       if (!known.value) {

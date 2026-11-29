@@ -892,6 +892,20 @@ describe("a person's or an agent's signal", () => {
     alert: null,
   })
 
+  const drill = (title: string): Received => ({
+    signal: alertSignal({
+      source: 'agent:argo',
+      kind: 'request',
+      origin: 'factory',
+      trust: 'agent',
+      repo: 'argo',
+      title,
+      text: '',
+      fingerprint: `d:${title}`,
+    }),
+    alert: null,
+  })
+
   test('with no open Issue near it, it files; the same request again is one effect', async () => {
     expect(done(await intake.receive(owner('Add a dark mode')))).toMatchObject({ outcome: 'filed', issue: 'issue_1' })
     expect(done(await intake.receive(owner('Add a dark mode')))).toMatchObject({
@@ -997,6 +1011,53 @@ describe("a person's or an agent's signal", () => {
     expect(triageCalls).toBe(0)
     expect(done(await intake.receive(retro))).toMatchObject({ outcome: 'amended', detail: 'repeat', issue: 'issue_2' })
     expect(await issues()).toHaveLength(2)
+  })
+
+  test("a drill failure joins only an open Issue of its own case: a longer case or another case's words file their own, and no workflow is asked", async () => {
+    done(await intake.receive(owner('Drill runner: deploy killed half way leaves the lock')))
+    triageAnswer = () => ok({ amend: 'issue_1' as IssueId })
+    expect(done(await intake.receive(drill('Drill: deploy killed half way failed')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_2',
+    })
+    expect(done(await intake.receive(drill('Drill: deploy killed half way failed')))).toMatchObject({
+      outcome: 'amended',
+      issue: 'issue_2',
+    })
+    expect(done(await intake.receive(drill('Drill: deploy killed half way late failed')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_3',
+    })
+    expect(done(await intake.receive(drill('Drill: deploy-lock held failed')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_4',
+    })
+    expect(triageCalls).toBe(0)
+    expect(await issues()).toHaveLength(4)
+  })
+
+  test('a drill whose case closed inside the fingerprint window files its own Issue, not a repeat', async () => {
+    expect(done(await intake.receive(drill('Drill: rollback failed')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_1',
+    })
+    await send('issue_1' as IssueId, 'cancel', { kind: 'cancelled', payload: { reason: 'x' }, actor: 'owner' })
+    expect(done(await intake.receive(drill('Drill: rollback failed')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_2',
+    })
+  })
+
+  test('digits and punctuation do not make two drill cases one: rollback 2 and rollback 3 are two Issues', async () => {
+    expect(done(await intake.receive(drill('Drill: rollback 2 failed')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_1',
+    })
+    expect(done(await intake.receive(drill('Drill: rollback 3 failed')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_2',
+    })
+    expect(triageCalls).toBe(0)
   })
 
   test('a request with no title overlap still reaches the workflow, whose amend answer amends the open Issue', async () => {

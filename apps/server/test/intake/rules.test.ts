@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Signal } from '@software-factory/contract'
 import type { OpenIssue, Received, RepoSignals } from '../../src/domains/intake/model.ts'
 import {
+  drillCaseOf,
   fingerprintOf,
   gate,
   groupOf,
@@ -97,6 +98,13 @@ describe("matching a person's signal against open Issues", () => {
     expect(isRetroSignal('a change. Retro: 2026-11-19 kpi=cycle_p50 before=none direction=down')).toBe(true)
     expect(isRetroSignal('Retro: 2026-11-19 kpi=cycle_p50 before=12 direction=up then more')).toBe(true)
     expect(isRetroSignal('the retro said so')).toBe(false)
+  })
+
+  test('a drill title names its case, lower-cased; any other title names none', () => {
+    expect(drillCaseOf('Drill: deploy killed half way failed')).toBe('deploy killed half way')
+    expect(drillCaseOf('Drill: Deploy-Lock held failed')).toBe('deploy-lock held')
+    expect(drillCaseOf('Drill: deploy killed half way')).toBeNull()
+    expect(drillCaseOf('the drill failed on Monday')).toBeNull()
   })
 
   test('two Issues that match equally well are unsure, never a coin flip', () => {
