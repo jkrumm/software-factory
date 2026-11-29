@@ -80,7 +80,7 @@ Triage is deciding what a signal becomes. It answers with one of five outcomes a
 | `filed` | a new Issue |
 | `amended` | a note on an open Issue |
 | `incident` | joined to the Issue of one root cause |
-| `held` | quarantined, or a `down` waiting out its heal grace |
+| `held` | quarantined, or a `down` waiting out its grace |
 | `dropped` | nothing filed: `work_repo`, `no_project`, `not_listened`, `loop_guard`, `no_repo`, `probe`, `settled`, `quiet` |
 
 The rules decide first and in this order:
@@ -123,8 +123,8 @@ The factory itself calls no model. Every judgment goes through an adapter in `ap
 An incident is one root cause seen through many signals. An amendment is a signal added to an open Issue as a note instead of a new Issue.
 
 - **Incident.** Alerts from `kuma` and `hyperdx` that sit on one host join one Issue. When the VPS is down, three monitors fire and one Issue opens. Once all of them are up again, a later alert starts anew.
-- **Amendment.** The lead of the open Issue hears the signal as a note. The Issue's scope grows; the queue does not.
-- **Healing.** A `down` waits out its project's heal grace. An `up` inside it files nothing (`healed`).
+- **Amendment.** The lead of the open Issue hears the signal as a note. The Issue's scope grows; the queue does not. A repeat of an alert on its open Issue raises the subject's count: the lead gets a note at the first repeat, then at most one an hour, with the count. A `down` during a watch is a regression and is recorded at once.
+- **Healing.** A `down` waits out the grace of its door route (ten minutes unless `factory door route-set --grace-ms` says otherwise; 0 files at once), or its project's heal rule when it has one, which overrides the route's. An `up` inside the grace files nothing (`healed`).
 - **A lead never amends itself.** The Issue whose lead files a signal is not a candidate for it: a follow-up is work for someone else.
 
 ### issue_1809 and issue_1818

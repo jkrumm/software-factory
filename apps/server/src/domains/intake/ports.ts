@@ -52,6 +52,8 @@ export interface SubjectRow {
   repeats: number
   /** the last `up` of this subject; null while it is down */
   upAt: Date | null
+  /** when its last repeat note was written; null before the first */
+  notedAt: Date | null
   /** a GitHub issue to answer when its Issue closes */
   writeback: boolean
   /** `label` or `author`, for GitHub */
@@ -84,6 +86,8 @@ export interface DoorRouteRow {
   repo: string
   /** `owner`, or `lead:<issue id>` */
   setBy: string
+  /** how long a `down` waits for its `up` before it files; 0 files at once */
+  graceMs: number
   quiet: number
   lastQuietAt: Date | null
   lastEvent: string | null
@@ -154,8 +158,8 @@ export interface IntakeStore {
   subjectsOfIssue(issueId: IssueId): Promise<SubjectRow[]>
   /** the newest row of every subject of the source whose name starts with `prefix` */
   latestSubjects(source: string, prefix: string): Promise<SubjectRow[]>
-  insertSubject(row: Omit<SubjectRow, 'id'>): Promise<void>
-  touchSubject(id: number, patch: { at: Date; upAt: Date | null; repeat?: boolean }): Promise<void>
+  insertSubject(row: Omit<SubjectRow, 'id' | 'notedAt'>): Promise<void>
+  touchSubject(id: number, patch: { at: Date; upAt: Date | null; repeat?: boolean; notedAt?: Date }): Promise<void>
 
   latestIncident(groupKey: string): Promise<IncidentRow | null>
   insertIncident(row: IncidentRow): Promise<void>
@@ -174,7 +178,7 @@ export interface IntakeStore {
 
   routeFor(source: string, monitor: string): Promise<DoorRouteRow | null>
   routes(): Promise<DoorRouteRow[]>
-  setRoute(source: string, monitor: string, repo: string, setBy: string): Promise<DoorRouteRow>
+  setRoute(source: string, monitor: string, repo: string, setBy: string, graceMs?: number): Promise<DoorRouteRow>
   removeRoute(source: string, monitor: string): Promise<DoorRouteRow | null>
   countQuiet(source: string, monitor: string, event: string, now: Date): Promise<boolean>
 

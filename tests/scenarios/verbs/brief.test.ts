@@ -29,7 +29,9 @@ const post = (path: string, body: object, as: 'owner' | 'machine' = 'owner') =>
   })
 
 test("an alert Issue's brief carries the alert's title and facts as data, and every verb in its flag form", async () => {
-  expect((await post('/door/routes', { source: 'kuma', monitor: 'billing', repo: 'example' })).status).toBe(200)
+  expect((await post('/door/routes', { source: 'kuma', monitor: 'billing', repo: 'example', graceMs: 0 })).status).toBe(
+    200,
+  )
   const filed = await post(
     '/signals/alerts',
     {

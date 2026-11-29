@@ -135,8 +135,11 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
   "already settled" (acked `dropped`, stored dismissed by the judge) or neither; a `down` whose subject never reported `up` since its last Issue was filed is still firing, so that answer is ignored and it files. `POST /signals` waits for it at most
   `triageWaitMs` (8 s); later it files anew and the run goes on unwatched, and the same signal sent again rejoins it
   by its key. A signal with the retro marker (`Retro: <date> kpi=…`) skips both and files its own Issue. A `down`
-  waits out a heal grace as `held`; an `up` inside it is `healed`, and a project's heal rule runs `make restart` in
-  its repo (`adapters/intake/runbook.ts`) before an Issue is filed.
+  waits out a grace as `held`: the grace of its door route (ten minutes unless `factory door route-set --grace-ms`
+  says otherwise; 0 files at once), or a project's own heal rule, which overrides it and runs `make restart` in its
+  repo (`adapters/intake/runbook.ts`) first. An `up` inside the grace is `healed` and files nothing. A repeat of an alert
+  on its open Issue raises the subject's count; its lead gets a note at the first repeat, then at most one an hour, with
+  the count. A `down` during a watch is recorded as a regression at once.
 - **Quarantine.** An outside signal is held and reaches a lead only when the owner, his orchestrator or the Judge promotes it, fenced as
   data. A later outside signal with a promoted one's fingerprint amends the Issue while it is open (`noted`, fenced),
   else is held anew. A quarantined signal can be dismissed (`POST /signals/:id/dismiss`, owner, orchestrator or Judge, a reason of 1 to 500

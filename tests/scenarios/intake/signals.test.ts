@@ -118,7 +118,9 @@ test('an Issue another source also reported is not the filer to withdraw', async
 }, 20000)
 
 test('a replayed alert is one effect', async () => {
-  expect((await post(server, '/door/routes', { source: 'kuma', monitor: 'billing', repo: 'argo' })).status).toBe(200)
+  expect(
+    (await post(server, '/door/routes', { source: 'kuma', monitor: 'billing', repo: 'argo', graceMs: 0 })).status,
+  ).toBe(200)
   const kuma = {
     msg: 'x',
     monitor: { name: 'billing', type: 'http', hostname: null, port: null },
@@ -193,7 +195,9 @@ test("the repo comes from the door's routes, never from a payload", async () => 
   expect(direct.status).toBe(422)
 
   // Through the door, a payload that carries one is read for its fields only: the Issue goes where the route says.
-  expect((await post(server, '/door/routes', { source: 'kuma', monitor: 'shop', repo: 'vps' })).status).toBe(200)
+  expect(
+    (await post(server, '/door/routes', { source: 'kuma', monitor: 'shop', repo: 'vps', graceMs: 0 })).status,
+  ).toBe(200)
   const sneaky = await door.post('kuma', {
     msg: 'x',
     repo: 'chat',

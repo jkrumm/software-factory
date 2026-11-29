@@ -262,6 +262,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'source', flag: 'source', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'monitor', flag: 'monitor', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'repo', flag: 'repo', kind: 'string', repeatable: false, required: true, untyped: false },
+      { name: 'graceMs', flag: 'grace-ms', kind: 'integer', repeatable: false, required: false, untyped: false },
       { name: 'issue', flag: 'issue', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],

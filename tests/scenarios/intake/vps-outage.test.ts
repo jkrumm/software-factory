@@ -71,7 +71,7 @@ test("a VPS outage's three alerts make one incident Issue, and their ups heal it
     ['hyperdx', 'API error rate'],
     ['hyperdx', INFRA_MONITOR],
   ] as const) {
-    expect((await post(server, '/door/routes', { source, monitor, repo: 'vps' })).status).toBe(200)
+    expect((await post(server, '/door/routes', { source, monitor, repo: 'vps', graceMs: 0 })).status).toBe(200)
   }
 
   // The infra alert first: a ClickStack alert for host.name=mini becomes a signal and an Issue.

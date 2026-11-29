@@ -49,7 +49,7 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
   }
 
   async function setRoute(
-    input: { source: string; monitor: string; repo: string; issue?: string },
+    input: { source: string; monitor: string; repo: string; graceMs?: number; issue?: string },
     caller: RequestCaller,
   ): Out<Awaited<ReturnType<IntakeStore['setRoute']>>> {
     const found = await deps.projects.find(input.repo)
@@ -73,17 +73,17 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
   /** Stores the route and, when the monitor was counted as down with no route, files its last alert in the route's repo. */
   async function routeIn(
     s: Stores,
-    route: { source: string; monitor: string; repo: string },
+    route: { source: string; monitor: string; repo: string; graceMs?: number },
     setBy: string,
     info: RepoSignals,
     topology: Topology,
   ): Out<Awaited<ReturnType<IntakeStore['setRoute']>>> {
     await s.intake.lock(`subject:${route.source}:${route.monitor}`)
     const waiting = await s.intake.unroutedOne(route.source, route.monitor)
-    const stored = await s.intake.setRoute(route.source, route.monitor, route.repo, setBy)
+    const stored = await s.intake.setRoute(route.source, route.monitor, route.repo, setBy, route.graceMs)
     if (waiting?.status !== 'down' || waiting.group) return ok(stored)
     const received = unroutedSignal(waiting, route.repo, waiting.lastTitle, '')
-    const filed = await downIn(s, received, received.alert as Alert, { info, topology })
+    const filed = await downIn(s, received, received.alert as Alert, { info, topology, waited: true })
     if (!filed.ok) return filed
     // The quarantined signal this monitor became while it had no route is answered by the Issue.
     const held = await s.intake.signalByKey(keyOf('held', waiting.source, waiting.monitor))
