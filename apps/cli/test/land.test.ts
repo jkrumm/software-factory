@@ -62,7 +62,7 @@ case "$1 $2" in
     exit 0 ;;
   "pr create") rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
   "repo view") echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
-  "run list") case "$*" in *--commit*) cat "$S/head-runs" ;; *) cat "$S/master-runs" ;; esac ;;
+  "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/head-runs" ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
 esac
 `
@@ -338,6 +338,27 @@ describe('factory land', () => {
     expect(result.code).toBe(1)
     expect(result.err).toContain('land: ci: refused: CI on')
     expect(result.err).toContain('finished failure')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a cancelled CI run is superseded: the success run behind it is the CI of the head', async () => {
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"completed","conclusion":"cancelled","url":"https://github.com/o/app/actions/runs/5"},{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/1"}]',
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: ci: green')
+    expect(await calls()).toContain('gh pr merge 7')
+  })
+
+  test('a failed read of the CI runs is not read as a run still queued: it waits and says so', async () => {
+    await writeFile(join(state, 'head-runs-blip'), '')
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('gh could not read the CI runs on')
+    expect(result.err).toContain('the CI runs on')
+    expect(result.err).not.toContain('waiting for the CI workflow run')
     expect(await calls()).not.toContain('gh pr merge')
   })
 

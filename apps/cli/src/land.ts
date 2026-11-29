@@ -699,7 +699,8 @@ class Lander {
           }
           state = `green on ${short(head)}, reading once more`
         } else if (settled.state === 'pending') {
-          if (!run) state = `waiting for the CI workflow run on ${short(head)}`
+          if ('blip' in runRead) state = `the CI runs on ${short(head)} are not read yet`
+          else if (!run) state = `waiting for the CI workflow run on ${short(head)}`
           else if (run.status !== 'completed') state = `CI run on ${short(head)} is ${run.status}`
           else
             state = `waiting for ${checks
