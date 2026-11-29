@@ -17,6 +17,7 @@ import { ERRAND_CLASSES, ERRAND_SOURCES, errandClass, errandSource } from './err
 import { countedFrom } from '../kernel/epoch.ts'
 import { QUEUE_GROUPS, hoursByKind, queuedHours } from './queue-time.ts'
 import { flowFigures, regressionParts } from './kpis-flow.ts'
+import { FOLLOW_MS, followFigures, followGroups, readFollowShips } from './fix-follow.ts'
 import { costBySeat, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
 
 /** The owner's actions on an Issue that the factory should have settled; the events that count are these kinds. */
@@ -613,7 +614,7 @@ export type QuotaAtResetReader = (span: { from: Date; to: Date }) => { percent: 
 type KpiOptions = { now: Date; usageTimeoutMs?: number; pointsCache?: PointsCache; quotaAtReset?: QuotaAtResetReader }
 
 /**
- * The six KPIs of one window. `detail` reads their parts and the figures beside them, and the usage schema behind the cost
+ * The seven KPIs of one window. `detail` reads their parts and the figures beside them, and the usage schema behind the cost
  * figures: only the current window shows those, so the history windows read the headlines alone.
  */
 async function kpisOf(
@@ -628,6 +629,7 @@ async function kpisOf(
     SELECT count(*) AS n FROM factory.quality_watches WHERE watch = 1 AND answer IN ('passed', 'regressed') AND answered_at >= ${w.from} AND answered_at < ${w.to}`)
   const firstPassed = await one(sql`
     SELECT count(*) AS n FROM factory.quality_watches WHERE watch = 1 AND answer = 'passed' AND answered_at >= ${w.from} AND answered_at < ${w.to}`)
+  const followed = await fixFollowOf(sql, w, options.now, detail)
   const cycles = await cycleTimes(sql, w)
   const waits = await queueWaits(sql, w)
   const quota = quotaAtReset(options.quotaAtReset, w)
@@ -672,6 +674,17 @@ async function kpisOf(
         "Of the first watches (the window after an Issue's first ship) that ended in the window as passed or regressed, the share that passed. A watch that ended because its Issue moved on is not counted. A pass is as strong as its watch: the first watch's median dwell is beside it. The parts are the shares of first watches that regressed, by what failed in the last run: the CI, the project's verify, a deployed version that lacks the landed commit, a missing version probe, the checkout, another check (the first of these in that order names a regression that failed several).",
       parts: side?.regressions ?? [],
       beside: side?.flow.passBeside ?? [],
+    }),
+    kpi({
+      key: 'fix_follow_72h',
+      value: followed.value,
+      unit: 'share',
+      n: followed.n,
+      count: followed.count,
+      measured: true,
+      definition:
+        "Of the shipped Issues whose 72 hours after landing ended in the window, the share whose code lines another Issue's fix or revert commit changed in those 72 hours: three lines or more that are 30 % of what the fix changed, found by git blame on the lines it removed or rewrote. A ship with no landed range, or one the fix-causes loop has not read, is counted apart (`factory read fix-follow`). A fix that only adds lines is linked to nothing. The parts are the repos with a follow, each its own share.",
+      parts: followed.parts,
     }),
     kpi({
       key: 'cycle_p50',
@@ -760,6 +773,31 @@ function errandPartsOf(taken: Awaited<ReturnType<typeof errandsTaken>>): KpiPart
       .toSorted((a, b) => b.value - a.value)
       .map((p) => part(p, false)),
   ]
+}
+
+/**
+ * Fix-follow of the Issues whose 72 hours after landing ended in the window: the share another Issue's fix followed in
+ * them, and with `detail` the same per repo that had a follow.
+ */
+async function fixFollowOf(sql: SQL, w: Window, now: Date, detail: boolean) {
+  const to = new Date(Math.min(w.to.getTime(), now.getTime()) - FOLLOW_MS)
+  const ships = await readFollowShips(sql, { from: new Date(w.from.getTime() - FOLLOW_MS), to })
+  const all = followFigures(ships, now)
+  const parts: KpiPart[] = (detail ? followGroups(ships, now, (ship) => ship.repo) : []).flatMap((repo) =>
+    repo.followed72h === 0 || repo.share72h === null
+      ? []
+      : [
+          {
+            key: `repo:${repo.key}`,
+            label: repo.key,
+            value: repo.share72h,
+            unit: 'share' as const,
+            count: repo.followed72h,
+            n: repo.due72h,
+          },
+        ],
+  )
+  return { value: all.share72h, n: all.due72h, count: all.followed72h, parts }
 }
 
 /** The parts and the beside-figures of the current window. */
@@ -909,7 +947,7 @@ function kpiWindows(now: Date, days: number, epoch: Date | null): Window[] {
 }
 
 /**
- * The six KPIs over the last `days` days from the event log and the checkpoint tables, with each one's history over the windows
+ * The seven KPIs over the last `days` days from the event log and the checkpoint tables, with each one's history over the windows
  * of `days` days before it since the counting epoch (`kpiWindows`). Only the current window reads the parts and the figures
  * beside a KPI.
  */
@@ -952,7 +990,7 @@ export async function readKpis(
 }
 
 /**
- * The six KPIs of one window with their parts and no history, the usage schema not read: what the friction pass judges
+ * The seven KPIs of one window with their parts and no history, the usage schema not read: what the friction pass judges
  * against the targets.
  */
 export const kpisOfWindow = (sql: SQL, w: Window, options: KpiOptions): Promise<Array<Omit<Kpi, 'history'>>> =>

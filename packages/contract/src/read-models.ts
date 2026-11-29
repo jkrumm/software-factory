@@ -318,13 +318,14 @@ export type ChainModel = z.infer<typeof ChainModel>
 // -- kpis ----------------------------------------------------------------------------------------------------------------
 
 /**
- * The six KPIs: each has a target that the friction loop acts on (`THRESHOLDS.kpis` in `thresholds.ts`), or the reason it has
+ * The seven KPIs: each has a target that the friction loop acts on (`THRESHOLDS.kpis` in `thresholds.ts`), or the reason it has
  * none yet. Every other figure is a part of one of them, or a figure beside one (`Kpi.beside`), or lives on the page that shows it.
  */
 export const KPI_KEYS = [
   'owner_acts',
   'errands_reached',
   'first_verification_passes',
+  'fix_follow_72h',
   'cycle_p50',
   'queue_wait_p90',
   'quota_at_reset',
@@ -1051,6 +1052,48 @@ export const FixCommitsModel = z
   })
   .meta({ id: 'FixCommitsModel' })
 export type FixCommitsModel = z.infer<typeof FixCommitsModel>
+
+// -- fix-follow ----------------------------------------------------------------------------------------------------------
+
+const figure = {
+  /** shipped Issues whose landed range the fix-causes loop has read */
+  ships: z.number().int().min(0),
+  /** shipped Issues whose ship recorded no landed range: counted apart, in no share */
+  noRange: z.number().int().min(0),
+  /** shipped Issues with a range the loop has not read yet */
+  unread: z.number().int().min(0),
+  /** of `ships`, those that landed 72 hours ago or longer */
+  due72h: z.number().int().min(0),
+  /** of `due72h`, those another Issue's fix followed within 72 hours */
+  followed72h: z.number().int().min(0),
+  /** `followed72h` of `due72h`; null while none is due */
+  share72h: z.number().nullable(),
+  due7d: z.number().int().min(0),
+  followed7d: z.number().int().min(0),
+  share7d: z.number().nullable(),
+}
+
+export const FixFollowFigures = z.strictObject(figure).meta({ id: 'FixFollowFigures' })
+export type FixFollowFigures = z.infer<typeof FixFollowFigures>
+
+export const FixFollowGroup = z.strictObject({ key: z.string(), ...figure }).meta({ id: 'FixFollowGroup' })
+
+export const FixFollowModel = z
+  .strictObject({
+    at,
+    days: z.number().int(),
+    /** when the oldest landed range read landed; null while there is none */
+    since: at.nullable(),
+    total: FixFollowFigures,
+    /** per repo, most ships first */
+    repos: z.array(FixFollowGroup),
+    /** by the tier of the Issue's first lead */
+    bySeat: z.array(FixFollowGroup),
+    /** by the files the Issue's ships touched: 1-2, 3-9, 10+ */
+    byFiles: z.array(FixFollowGroup),
+  })
+  .meta({ id: 'FixFollowModel' })
+export type FixFollowModel = z.infer<typeof FixFollowModel>
 
 // -- machine -------------------------------------------------------------------------------------------------------------
 

@@ -95,6 +95,7 @@ const KPI_ICON: Record<KpiKey, Icon> = {
   owner_acts: HandPointingIcon,
   errands_reached: HandPointingIcon,
   first_verification_passes: SealCheckIcon,
+  fix_follow_72h: WrenchIcon,
   cycle_p50: TimerIcon,
   queue_wait_p90: HourglassIcon,
   quota_at_reset: GaugeIcon,
@@ -317,7 +318,7 @@ function CardGrid({ kpis, model }: { kpis: Kpi[]; model: KpiModel }) {
   )
 }
 
-/** The six KPIs in one band, ordered by what needs attention: off target first, then those with no target yet, those on target and those with no figure (each says why). */
+/** The seven KPIs in one band, ordered by what needs attention: off target first, then those with no target yet, those on target and those with no figure (each says why). */
 function KpiSections({ model }: { model: KpiModel }) {
   const groups = groupKpis(model.kpis)
   const { met, judged } = targetTally(model.kpis)

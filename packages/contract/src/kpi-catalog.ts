@@ -2,7 +2,7 @@ import type { KpiDirection, KpiKey, KpiTargetValue } from './read-models.ts'
 import { THRESHOLDS } from './thresholds.ts'
 
 /**
- * What each of the six KPIs is, stated once: its label, what is counted over what, which way is good, where its target came
+ * What each of the seven KPIs is, stated once: its label, what is counted over what, which way is good, where its target came
  * from, and the decision it drives. The target itself is in `THRESHOLDS.kpis` (`thresholds.ts`), the one table the friction loop
  * judges by. The KPI read copies the label, target, direction and target source onto each figure, and the table in
  * `docs/product.md` is rendered from these rows (`renderKpiTable`, written by `bun scripts/kpi-table.ts`), so the code, the
@@ -64,6 +64,18 @@ export const KPI_CATALOG: Record<KpiKey, KpiSpec> = {
     decision:
       'Whether shipped changes hold in production; the parts name why each regression failed (CI, verify, deploy, probe), so the fix goes at the cause. Read beside the first watch dwell',
   },
+  fix_follow_72h: {
+    label: 'Fix-follow within 72 hours',
+    direction: 'lower',
+    target: THRESHOLDS.kpis.fix_follow_72h,
+    targetSource:
+      'The owner’s direction of 2026-11-27, "A removal is judged by fix-follow, not by argument", held to the baseline: 8.4 %, 39 of 465 Issues shipped from 19 to 23 November were followed by a fix within 72 hours (docs/plan.yaml, row ren-fix-follow-read)',
+    numerator:
+      'Shipped Issues whose code lines another Issue’s fix or revert changed within 72 hours: three lines or more that are 30 % of the fix',
+    denominator: 'Shipped Issues with a landed range whose 72 hours ended in the window',
+    decision:
+      'Whether what ships needs fixing more often than before a check was removed: off target, the parts name the repos where it happens, and the removed check comes back there',
+  },
   cycle_p50: {
     label: 'Cycle, median',
     direction: 'lower',
@@ -105,10 +117,13 @@ export const KPI_DIRECTION_WORD: Record<KpiDirection, string> = {
   watch: 'Watch only',
 }
 
+/** A share in percent, in whole percent from 10 % up and with one decimal below, so a line of 8.4 % does not read 8 %. */
+export const shareText = (share: number): string => `${Number((share * 100).toFixed(Math.abs(share) < 0.1 ? 1 : 0))}%`
+
 /** A target as the table and the screens say it. */
 export function targetPhrase(target: KpiTargetValue, unit: 'share' | 'ms' | 'raw' = 'raw'): string {
   const show = (n: number) =>
-    unit === 'share' ? `${Math.round(n * 100)}%` : unit === 'ms' ? `${Number((n / 3_600_000).toFixed(1))} h` : String(n)
+    unit === 'share' ? shareText(n) : unit === 'ms' ? `${Number((n / 3_600_000).toFixed(1))} h` : String(n)
   switch (target.kind) {
     case 'at_most':
       return `at most ${show(target.max ?? 0)}`
@@ -128,6 +143,7 @@ const TARGET_UNIT: Record<KpiKey, 'share' | 'ms' | 'raw'> = {
   owner_acts: 'raw',
   errands_reached: 'raw',
   first_verification_passes: 'share',
+  fix_follow_72h: 'share',
   cycle_p50: 'ms',
   queue_wait_p90: 'ms',
   quota_at_reset: 'share',

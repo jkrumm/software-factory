@@ -44,6 +44,16 @@
         "max": null
       }
     },
+    "fix_follow_72h": {
+      "value": null,
+      "n": 0,
+      "count": 0,
+      "target": {
+        "kind": "at_most",
+        "min": null,
+        "max": 0.084
+      }
+    },
     "cycle_p50": {
       "value": 5116916,
       "n": 1450,

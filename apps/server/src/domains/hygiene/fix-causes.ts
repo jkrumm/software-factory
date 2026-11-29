@@ -12,6 +12,8 @@ export interface FixCommit {
   committedAt: Date
   subject: string
   scope: string | null
+  /** a revert: blamed like a fix (`fix-follow.ts`), but not one of the stored fix commits */
+  revert: boolean
 }
 
 /** A fix commit with its cause, as stored (`migrations/0997_fix_commits.sql`, the column `class`). */

@@ -17,6 +17,19 @@ const FindingIssueRow = z.object({
 /** What the hygiene pass reads across the work tables: the Issues its finding keys filed. Read-only SQL on the caller's transaction. */
 export function hygieneReads(tx: SQL): HygieneReads {
   return {
+    async unreadShipRanges(repo) {
+      const rows: unknown[] = await tx`
+        SELECT q.id, q.payload->'landedRange'->>'base' AS base, q.payload->'landedRange'->>'head' AS head
+        FROM factory.quality_evidence q JOIN factory.issues i ON i.id = q.issue_id
+        WHERE i.repo = ${repo} AND q.kind = 'commits' AND q.payload->'landedRange' IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM factory.landed_commits l WHERE l.evidence_id = q.id)
+        ORDER BY q.at, q.id`
+      return rows.map((raw) => {
+        const row = z.object({ id: z.string(), base: z.string(), head: z.string() }).parse(raw)
+        return { evidenceId: row.id, base: row.base, head: row.head }
+      })
+    },
+
     async findingIssues(repo) {
       // the newest Issue of each key (by when it was filed), its state, how it closed and how often it was reopened
       const rows: unknown[] = await tx`

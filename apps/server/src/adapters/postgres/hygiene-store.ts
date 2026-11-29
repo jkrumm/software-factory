@@ -93,5 +93,37 @@ export function postgresHygieneStore(tx: SQL): HygieneStore {
           ON CONFLICT (repo, sha) DO NOTHING`
       }
     },
+
+    async recordLandedRange(repo, evidenceId, range) {
+      for (const sha of range.shas) {
+        await tx`
+          INSERT INTO factory.landed_commits (evidence_id, repo, sha, landed_at)
+          VALUES (${evidenceId}, ${repo}, ${sha}, ${range.landedAt})
+          ON CONFLICT (evidence_id, sha) DO NOTHING`
+      }
+    },
+
+    async firstLandedAt(repo) {
+      const [row] = await tx`SELECT min(landed_at) AS at FROM factory.landed_commits WHERE repo = ${repo}`
+      return z.object({ at: z.date().nullable() }).parse(row).at
+    },
+
+    async scannedFixShas(repo) {
+      const rows: unknown[] = await tx`SELECT sha FROM factory.fix_scans WHERE repo = ${repo}`
+      return new Set(rows.map((row) => z.object({ sha: z.string() }).parse(row).sha))
+    },
+
+    async recordFixScan(scan) {
+      await tx`
+        INSERT INTO factory.fix_scans (repo, sha, committed_at, code_lines, scanned_at)
+        VALUES (${scan.repo}, ${scan.sha}, ${scan.committedAt}, ${scan.codeLines}, ${scan.scannedAt})
+        ON CONFLICT (repo, sha) DO NOTHING`
+      for (const link of scan.links) {
+        await tx`
+          INSERT INTO factory.fix_links (repo, fix_sha, blamed_sha, lines, share)
+          VALUES (${scan.repo}, ${scan.sha}, ${link.sha}, ${link.lines}, ${link.lines / scan.codeLines})
+          ON CONFLICT (repo, fix_sha, blamed_sha) DO NOTHING`
+      }
+    },
   }
 }

@@ -84,6 +84,8 @@ export const LANGUAGE = {
     "A first watch (the window after an Issue's first ship) that ended passed, not regressed. The share of those is a KPI",
   'fix commit':
     'A commit that fixes something that went wrong, sorted by its fix cause (docs/product.md "Fix causes") by rule by the fix-causes loop and counted per week',
+  'fix-follow':
+    "A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (factory read fix-follow). The share of shipped Issues followed within 72 hours is a KPI",
   flow: 'The read model of Issues by state over time (GET /v1/flow), shown on the Overview; Chain is its graph',
   friction: 'Any counted waste: an avoidable touch, a refusal, an undelivered note',
   gate: 'A machine check a lead cannot talk past. Evidence is what a gate reads',

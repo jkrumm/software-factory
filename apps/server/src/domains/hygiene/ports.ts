@@ -3,6 +3,7 @@ import type { FixEntry, SweepReport } from './hygiene-model.ts'
 import type { FindingIssue, LifecycleAction } from './hygiene-lifecycle.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { FixCommit, FixCommitRow } from './fix-causes.ts'
+import type { FixBlame, FixScan, LandedRange, ShipRange } from './fix-follow.ts'
 
 /** What `factory-hygiene` made of a sweep's documents; `skipped` is final (nothing to judge), `failed` is retried a few times. */
 export interface HygieneJudgment {
@@ -32,9 +33,13 @@ export interface HygienePassRecord {
   fixes: (FixEntry & { at: Date })[]
 }
 
-/** The fix commits of one project's default branch, read from git (called outside any transaction). */
+/** The fix and revert commits of one project's default branch, read from git (called outside any transaction). */
 export interface FixCommitReader {
   read(repo: string, since: Date): Promise<Result<FixCommit[], PortError>>
+  /** the old code lines a commit removed or rewrote, by the commit they came from */
+  blame(repo: string, sha: string): Promise<Result<FixBlame, PortError>>
+  /** the commits `base..head` added */
+  range(repo: string, base: string, head: string): Promise<Result<LandedRange, PortError>>
 }
 
 /** The hygiene loop's own tables, inside one transaction: its passes and the fix commits it stored. */
@@ -51,10 +56,20 @@ export interface HygieneStore {
   storedFixShas(repo: string): Promise<Set<string>>
   /** a repeat is a no-op */
   recordFixCommits(rows: readonly FixCommitRow[]): Promise<void>
+  /** the commits of a ship's landed range; a repeat is a no-op */
+  recordLandedRange(repo: string, evidenceId: string, range: LandedRange): Promise<void>
+  /** when the repo's oldest landed range landed; null while it has none */
+  firstLandedAt(repo: string): Promise<Date | null>
+  /** the shas of one repo's commits blamed already */
+  scannedFixShas(repo: string): Promise<Set<string>>
+  /** a blamed fix with its links; a repeat is a no-op */
+  recordFixScan(scan: FixScan): Promise<void>
 }
 
 /** Read-only SQL on other domains' tables for the hygiene pass (`docs/architecture.md`: cross-domain SQL lives in `read/`). */
 export interface HygieneReads {
   /** the newest Issue each hygiene finding key of one repo filed, with how it stands (the lifecycle's input) */
   findingIssues(repo: string): Promise<FindingIssue[]>
+  /** the landed ranges of the repo's ships whose commits are not stored yet */
+  unreadShipRanges(repo: string): Promise<ShipRange[]>
 }
