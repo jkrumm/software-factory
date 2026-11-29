@@ -1,4 +1,4 @@
-import { CASE_MAX_CHARS, caseChars, CHECKOUT_PATH, type JudgeCase } from '@software-factory/contract'
+import { CASE_MAX_CHARS, caseChars, CheckoutPath, type JudgeCase } from '@software-factory/contract'
 import type { AgwPort } from '../kernel/agw.ts'
 import type { AgentsHead, CaseRead, CaseSubject, LastWords } from '../kernel/case-file.ts'
 import { scrub } from '../kernel/scrub.ts'
@@ -9,6 +9,8 @@ import { errorAttrs, kindAttrs, reportLine } from '../kernel/telemetry.ts'
 export interface CaseFiles {
   read(subject: CaseSubject): Promise<CaseRead>
   agents: AgentsHead
+  /** whether a recorded worktree is still there to look in */
+  directoryThere(path: string): Promise<boolean>
   /** the steward's pane: the stalled lead's last words; absent, the steward's case carries none */
   lastWords?: LastWords
 }
@@ -18,8 +20,8 @@ const PANE_CHARS = 4_000
 
 /** The Judge's `facts`, the Issue as filed: agw refuses more. */
 const JUDGE_FACTS_MAX = 8_000
-/** A checkout path agw takes: plain path characters, at most this long. */
-const CHECKOUT_MAX = 500
+/** A path agw takes (`CheckoutPath`): null for one it would refuse. */
+const plainPath = (path: string | null): string | null => (path && CheckoutPath.safeParse(path).success ? path : null)
 
 /** What a judgment request is about, as the case file reads it; null for a workflow that takes no case (hygiene). */
 function subjectOf<N extends WorkflowName>(name: N, request: WorkflowRequest<N>): CaseSubject | null {
@@ -86,6 +88,8 @@ interface BuiltCase {
   case: JudgeCase
   /** the repo's main checkout, when the factory knows it and agw can be told of it */
   checkout: string | null
+  /** the stalled attempt's worktree, when it is still there and agw can be told of it */
+  worktree: string | null
 }
 
 /**
@@ -107,8 +111,8 @@ async function buildCase(files: CaseFiles, subject: CaseSubject, own: JudgeCase 
         kindAttrs(head.error),
       )
   }
-  const checkout =
-    read.checkout && read.checkout.length <= CHECKOUT_MAX && CHECKOUT_PATH.test(read.checkout) ? read.checkout : null
+  const recorded = plainPath(read.worktree)
+  const worktree = recorded && (await files.directoryThere(recorded)) ? recorded : null
   let pane = ''
   if (read.transcript && files.lastWords) {
     const words = await files.lastWords(read.transcript, PANE_CHARS)
@@ -116,24 +120,34 @@ async function buildCase(files: CaseFiles, subject: CaseSubject, own: JudgeCase 
   }
   return {
     case: fitCase({ ...parts, repo: { project: project ?? '', agents }, ...(pane ? { pane } : {}), ...own }),
-    checkout,
+    checkout: plainPath(read.checkout),
+    worktree,
   }
 }
 
-/** The request with its case; the Judge's also gets the Issue as filed (`facts`) and the checkout it reads with its tools. */
+/**
+ * The request with its case. The Judge, the steward and the Errand screen also get the repo's main checkout, where their
+ * tools look; the steward the stalled attempt's worktree too, and the Judge the Issue as filed (`facts`).
+ */
 function withCase<N extends WorkflowName>(name: N, request: WorkflowRequest<N>, built: BuiltCase): WorkflowRequest<N> {
+  const checkout = built.checkout ? { checkout: built.checkout } : {}
+  if (name === 'steward') {
+    const worktree = built.worktree ? { worktree: built.worktree } : {}
+    return { ...request, case: built.case, ...checkout, ...worktree }
+  }
+  if (name === 'errandScreen') return { ...request, case: built.case, ...checkout }
   if (name !== 'judge') return { ...request, case: built.case }
   const judged = request as WorkflowRequest<'judge'>
   const filed = built.case.issue
   const facts =
     judged.facts ??
     (filed ? scrub([filed.text, filed.facts].filter(Boolean).join('\n\n')).slice(0, JUDGE_FACTS_MAX) : undefined)
-  const checkout = judged.checkout ?? built.checkout ?? undefined
+  const named = judged.checkout ?? built.checkout ?? undefined
   return {
     ...judged,
     case: built.case,
     ...(facts ? { facts } : {}),
-    ...(checkout ? { checkout } : {}),
+    ...(named ? { checkout: named } : {}),
   } as WorkflowRequest<N>
 }
 

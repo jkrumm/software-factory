@@ -32,7 +32,11 @@ afterAll(() => rm(dir, { recursive: true, force: true }))
 /** A stand-in `agw` that prints a finished run with this output. */
 async function binAnswering(name: string, output: unknown): Promise<string> {
   const path = join(dir, name)
-  await writeFile(path, `#!/bin/sh\ncat >/dev/null; echo '${JSON.stringify({ runId: 'r', status: 'done', output })}'\n`)
+  // `printf '%s'`, not `echo`: sh's echo turns a `\n` inside a JSON string into a line break
+  await writeFile(
+    path,
+    `#!/bin/sh\ncat >/dev/null; printf '%s\\n' '${JSON.stringify({ runId: 'r', status: 'done', output })}'\n`,
+  )
   await chmod(path, 0o755)
   return path
 }

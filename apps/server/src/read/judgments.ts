@@ -12,6 +12,7 @@ import {
 } from '@software-factory/contract'
 import { isCut } from '../kernel/epoch.ts'
 import { foldAnswers, HORIZON_MS } from '../kernel/judgments.ts'
+import { callAnswer } from '../adapters/postgres/call-store.ts'
 import { scrub } from '../kernel/scrub.ts'
 import { boundedRead } from './bounded.ts'
 import { edgeFacts } from './edge-need.ts'
@@ -28,6 +29,8 @@ import { isWorkRepo, loadOpenProjects, REDACTED_SUMMARY } from './work.ts'
 /** Rows read per judge: a window of the busiest judge (the screen) is hundreds, never this many. */
 const CAP = 5_000
 const TEXT = 300
+/** The steward's checked lines keep their line breaks and their own length (`StewardAnswer.checked`). */
+const CHECKED = 4_000
 
 const secs = (ms: number): number => ms / 1000
 
@@ -50,7 +53,7 @@ export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
       // the cause is that of the stall at the subject's version (`wait:<version>[:turn<n>]`); a call about an idle lead, whose
       // Issue is still working, names no stall event there and answers `unreported` (`app/loops/steward.ts`)
       return sql`CASE
-        WHEN c.loop <> 'steward' OR c.outcome IS DISTINCT FROM 'answered' OR c.answer->>'action' NOT IN ('wake', 'requeue') THEN 'unknown'
+        WHEN c.loop <> 'steward' OR c.outcome IS DISTINCT FROM 'answered' OR ${callAnswer(sql)}->>'action' NOT IN ('wake', 'requeue') THEN 'unknown'
         WHEN EXISTS (SELECT 1 FROM factory.issue_events r
           WHERE r.issue_id = c.issue_id AND r.result = 'applied' AND r.to_state = 'waiting' AND r.from_state IS DISTINCT FROM 'waiting'
             AND r.at > c.finished_at AND r.at <= c.finished_at + make_interval(secs => ${secs(HORIZON_MS.stewardStalled)}::float8)
@@ -117,6 +120,8 @@ const Row = z.object({
   repo: z.string().nullable(),
   subject: z.string().nullable(),
   answer: z.string().nullable(),
+  /** the steward's rows only */
+  checked: z.string().nullish(),
   outcome: z.enum(ANSWER_OUTCOMES),
 })
 
@@ -163,11 +168,12 @@ async function answersOf(
       rows = await tx`
         SELECT c.finished_at AS at, c.issue_id AS issue, i.repo,
           COALESCE(f.payload->>'title', c.issue_id) AS subject,
-          (c.answer->>'action') || ': ' || COALESCE(c.answer->>'reason', '') AS answer, ${outcome} AS outcome
+          (${callAnswer(tx)}->>'action') || ': ' || COALESCE(${callAnswer(tx)}->>'reason', '') AS answer,
+          ${callAnswer(tx)}->>'checked' AS checked, ${outcome} AS outcome
         FROM factory.loop_calls c
         JOIN factory.issues i ON i.id = c.issue_id
         LEFT JOIN factory.issue_events f ON f.issue_id = c.issue_id AND f.kind = 'filed' AND f.version = 1
-        WHERE c.loop = 'steward' AND c.outcome = 'answered' AND c.answer->>'action' IN ('wake', 'requeue')
+        WHERE c.loop = 'steward' AND c.outcome = 'answered' AND ${callAnswer(tx)}->>'action' IN ('wake', 'requeue')
           AND c.finished_at >= ${from} AND c.finished_at < ${to}
         ORDER BY c.finished_at DESC LIMIT ${CAP}`
       break
@@ -214,14 +220,20 @@ async function answersOf(
   }
   return rows
     .map((raw) => Row.parse(raw))
-    .map((row) => ({
-      at: row.at.toISOString(),
-      issue: row.issue,
-      repo: row.repo,
-      subject: words(row.subject),
-      answer: words(row.answer),
-      outcome: row.outcome,
-    }))
+    .map((row) => {
+      const checked = scrub(row.checked ?? '')
+        .trim()
+        .slice(0, CHECKED)
+      return {
+        at: row.at.toISOString(),
+        issue: row.issue,
+        repo: row.repo,
+        subject: words(row.subject),
+        answer: words(row.answer),
+        outcome: row.outcome,
+        ...(checked ? { checked } : {}),
+      }
+    })
 }
 
 /**
@@ -298,9 +310,10 @@ export function readJudgments(
     const open = options.redact ? await loadOpenProjects(tx) : []
     const judges = []
     for (const judge of LEDGER_JUDGES) {
-      const rows = (await answersOf(tx, judge, span)).map(({ repo, ...row }) =>
-        options.redact && isWorkRepo(repo, open) ? { ...row, subject: REDACTED_SUMMARY, answer: '' } : row,
-      )
+      const rows = (await answersOf(tx, judge, span)).map(({ repo, checked, ...row }) => {
+        if (options.redact && isWorkRepo(repo, open)) return { ...row, subject: REDACTED_SUMMARY, answer: '' }
+        return checked ? { ...row, checked } : row
+      })
       judges.push(foldAnswers(judge, rows))
     }
     return {

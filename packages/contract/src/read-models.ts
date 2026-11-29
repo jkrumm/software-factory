@@ -1019,6 +1019,8 @@ export const JudgmentAnswer = z
     subject: z.string(),
     answer: z.string(),
     outcome: z.enum(ANSWER_OUTCOMES),
+    /** what a steward answer says it looked at, a line each, when it said */
+    checked: z.string().optional(),
   })
   .meta({ id: 'JudgmentAnswer' })
 export type JudgmentAnswer = z.infer<typeof JudgmentAnswer>

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { JudgeCase } from './case-file.ts'
+import { CheckoutPath, JudgeCase } from './case-file.ts'
 import { ImageAnchor, ImageAnchorInput } from './image-anchor.ts'
 import { IssueRefInput, MAX_AFTER_IDS } from './issues.ts'
 
@@ -675,6 +675,8 @@ export const ErrandScreenRequest = z
       need: z.enum(ERRAND_NEEDS).nullable(),
     }),
     issue: z.object({ id: z.string(), repo: z.string(), title: z.string(), kind: z.string() }),
+    /** the repo's main checkout, when the factory has one to name */
+    checkout: CheckoutPath.optional(),
     case: JudgeCase.optional(),
   })
   .meta({ id: 'ErrandScreenRequest' })

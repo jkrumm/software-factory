@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { callAnswer } from './call-store.ts'
 import type { Edge } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
@@ -164,12 +165,10 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
     },
 
     async queueOrder() {
-      // An answer is stored as the JSON text of its object (`finishCall`'s `::jsonb` over a text parameter makes a jsonb
-      // string): read either form.
       const rows: unknown[] = await tx`
-        SELECT DISTINCT ON (repo) (CASE WHEN jsonb_typeof(answer) = 'string' THEN (answer #>> '{}')::jsonb ELSE answer END)->'order' AS "order"
-        FROM factory.loop_calls WHERE loop = 'queue' AND outcome = 'answered' AND answer IS NOT NULL
-        ORDER BY repo, finished_at DESC, key`
+        SELECT DISTINCT ON (c.repo) ${callAnswer(tx)}->'order' AS "order"
+        FROM factory.loop_calls c WHERE c.loop = 'queue' AND c.outcome = 'answered' AND c.answer IS NOT NULL
+        ORDER BY c.repo, c.finished_at DESC, c.key`
       const order = new Map<IssueId, number>()
       for (const raw of rows) {
         const row = OrderRow.parse(raw)

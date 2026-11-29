@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { JudgeCase } from './case-file.ts'
+import { CheckoutPath, JudgeCase } from './case-file.ts'
 import { DECISION_CLASSES } from './checkpoints.ts'
 import { ISSUE_KINDS, ISSUE_SIZES } from './vocab.ts'
 
@@ -15,9 +15,6 @@ const Line = z.string().regex(/^[^\r\n\u2028\u2029]{1,240}$/, 'one line, at most
 const Text = z.string().trim().min(1).max(4_000)
 
 // ---- factory-ask: the Judge (today's ask is the running factory's; this is the new core's Decision) ----------------------
-
-/** A checkout named outside agw's fence is held to plain path characters (agw's own rule): no prose rides on it. */
-export const CHECKOUT_PATH = /^\/[A-Za-z0-9._@+/-]+$/
 
 /** Why the Judge sends a question back: it is the lead's to decide, or the owner's but not ready for him. */
 export const BACK_KINDS = ['yours', 'not_ready'] as const
@@ -39,7 +36,7 @@ export const JudgeInputWire = z.object({
   /** the Issue as filed, scrubbed and cut to agw's 8,000 */
   facts: z.string().max(8_000).optional(),
   /** the repo's main checkout, which the Judge reads with read, glob and grep */
-  checkout: z.string().max(500).regex(CHECKOUT_PATH).optional(),
+  checkout: CheckoutPath.optional(),
   case: JudgeCase.optional(),
   /** the Judge may send the question back to its lead (verdict `back`): a lead's Decision on its first look only */
   sendBack: z.boolean().optional(),
@@ -79,6 +76,9 @@ export const StewardStall = z.object({
   stewardWakes: z.number().int().min(0),
   notes: z.array(z.string().max(500)).max(20),
   history: z.array(z.string().max(500)).max(40),
+  /** the repo's main checkout and the stalled attempt's worktree, when each is there to look in */
+  checkout: CheckoutPath.optional(),
+  worktree: CheckoutPath.optional(),
   case: JudgeCase.optional(),
 })
 export type StewardStall = z.infer<typeof StewardStall>
@@ -104,6 +104,8 @@ export const StewardAnswer = z.object({
   note: z.string().max(4_000),
   reason: Line,
   decision: StewardDecision.nullable(),
+  /** what the steward looked at for this answer, a line each */
+  checked: z.string().max(4_000).optional(),
 })
 export type StewardAnswer = z.infer<typeof StewardAnswer>
 

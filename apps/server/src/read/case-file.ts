@@ -5,6 +5,7 @@ import type { CaseRead, CaseSubject } from '../kernel/case-file.ts'
 import { scrub } from '../kernel/scrub.ts'
 import { transcriptPathNow } from '../kernel/transcript-archive.ts'
 import { boundedRead } from './bounded.ts'
+import { callAnswer } from '../adapters/postgres/call-store.ts'
 import { callOutcome, edgeOutcomes, outcomeOf } from './judgments.ts'
 
 /**
@@ -248,10 +249,15 @@ async function precedentsPart(tx: SQL, subject: CaseSubject, repo: string, issue
     case 'queue': {
       // a steward call is judged by the stall it ended; a triage or queue call by the edges it added (set below)
       const outcome = subject.judge === 'steward' ? outcomeOf(tx, 'steward', now) : tx`'unknown'`
+      // a steward answer in the order that survives the cut; a jsonb object's own text puts its note first
+      const answer =
+        subject.judge === 'steward'
+          ? tx`concat_ws(' ', (${callAnswer(tx)}->>'action') || ':', ${callAnswer(tx)}->>'reason', ${callAnswer(tx)}->>'note')`
+          : tx`(${callAnswer(tx)})::text`
       rows = await tx`
         SELECT c.finished_at AS at,
           COALESCE((SELECT f.payload->>'title' FROM factory.issue_events f WHERE f.issue_id = c.issue_id AND f.kind = 'filed' AND f.version = 1) || ' (' || c.subject || ')', c.subject) AS subject,
-          c.answer::text AS answer, ${outcome} AS outcome, c.issue_id AS call_issue, c.claimed_at, c.finished_at
+          ${answer} AS answer, ${outcome} AS outcome, c.issue_id AS call_issue, c.claimed_at, c.finished_at
         FROM factory.loop_calls c
         LEFT JOIN factory.issues i ON i.id = c.issue_id
         WHERE c.loop = ${subject.judge} AND c.outcome = 'answered' AND COALESCE(i.repo, c.repo) = ${repo}
@@ -322,8 +328,11 @@ export function readCaseFile(
       : []
     const issue = issueRaw ? IssueRow.parse(issueRaw) : null
     const repo = issue?.repo ?? subject.repo ?? null
-    const found: CaseRead = { repo, checkout: null, transcript: null, case: {} }
+    const found: CaseRead = { repo, checkout: null, worktree: null, transcript: null, case: {} }
     if (issue && subject.judge === 'steward' && subject.attempt) {
+      const [lead]: { path: string | null }[] = await tx`
+        SELECT worktree_path AS path FROM factory.lead_attempts WHERE issue_id = ${issue.id} AND attempt = ${subject.attempt}`
+      found.worktree = lead?.path ?? null
       const [hook]: { path: string | null }[] = await tx`
         SELECT h.payload->>'transcriptPath' AS path FROM factory.lead_hook_events h
         WHERE h.session = ${`lead-${issue.id.slice('issue_'.length)}-${subject.attempt}`} AND h.payload->>'transcriptPath' IS NOT NULL
