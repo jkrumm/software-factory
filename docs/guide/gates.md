@@ -162,7 +162,7 @@ The brief wraps the deploy as `factory deploy-lock --project <repo> -- make -B -
 **Example files:**
 
 - [`pid-lock.ts`, `tryTake`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/pid-lock.ts#L61-L111): take, hold, retry or fail; reclaim a dead holder only
-- [`deploy-lock.ts`, `holdAndRun`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/deploy-lock.ts#L94-L153): the wait loop and its refusals
+- [`deploy-lock.ts`, `holdAndRun`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/deploy-lock.ts#L169-L241): the wait loop and its refusals
 
 ## Verify and the watch
 
