@@ -77,7 +77,7 @@ scratch_catch_up() {
 ensure_scratch() {
   [[ -e $SCRATCH/.git/factory-gameday ]] || "$GAMEDAY_DIR/setup.sh" || return 1
   scratch_catch_up || return 1
-  if [[ ! -f $SCRATCH/Makefile ]]; then
+  if ! git -C "$SCRATCH" cat-file -e HEAD:Makefile 2>/dev/null; then
     cp "$GAMEDAY_DIR/template/Makefile" "$SCRATCH/Makefile" || return 1
     git -C "$SCRATCH" add Makefile || return 1
     git -C "$SCRATCH" commit --quiet -m "chore: a deploy target for the drill" || return 1
