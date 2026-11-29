@@ -95,6 +95,14 @@ file_signal() { # $1 title, $2 timeline
     || echo "  (the signal could not be filed; the evidence is $2)"
 }
 
+# The pid a `factory deploy-lock` lock names, or nothing: its link reads `<pid>@<start time>` (apps/cli/src/pid-lock.ts).
+lock_pid() { # $1 lock
+  local target
+  target=$(readlink "$1" 2>/dev/null) || return 0
+  [[ $target =~ ^([0-9]+)(@.*)?$ ]] && echo "${BASH_REMATCH[1]}"
+  return 0
+}
+
 # scratch.sh as a case: its last verdict line is the result.
 scratch_case() { # $1 flag, $2 run id
   local out=$TIMELINE.out rc=0 last
@@ -146,18 +154,28 @@ case_hung_pass() {
 }
 
 case_deploy_killed() {
-  local lock=${FACTORY_DEPLOY_LOCK_DIR:-$HOME/.local/state/factory/deploy-locks}/$REPO_NAME.lock holder="" child t0 rc=0 n
-  if [[ -L $lock ]] && kill -0 "$(readlink "$lock")" 2>/dev/null; then
-    RESULT="the scratch project's deploy lock is held by a live pid ($(readlink "$lock")); nothing to drill now"
+  local lock=${FACTORY_DEPLOY_LOCK_DIR:-$HOME/.local/state/factory/deploy-locks}/$REPO_NAME.lock holder deploy child t0 rc=0 n
+  holder=$(lock_pid "$lock")
+  if [[ -n $holder ]] && kill -0 "$holder" 2>/dev/null; then
+    RESULT="the scratch project's deploy lock is held by a live pid ($holder); nothing to drill now"
     return 3
   fi
+  holder=""
   DRILL_DEPLOY_SLEEP=300 factory deploy-lock --project "$REPO_NAME" -- make -C "$SCRATCH" deploy >>"$TIMELINE" 2>&1 &
+  deploy=$!
   for _ in $(seq 1 60); do
-    holder=$(readlink "$lock" 2>/dev/null || true)
-    [[ $holder =~ ^[0-9]+$ ]] && break
+    holder=$(lock_pid "$lock")
+    # only this deploy's own pid is ever killed below: not a dead holder's leftover link, not another caller's lock
+    [[ $holder == "$deploy" ]] && break
+    holder=""
     sleep 0.5
   done
-  if ! [[ $holder =~ ^[0-9]+$ ]]; then RESULT="the deploy did not take the scratch project's lock within 30 s"; return 1; fi
+  if [[ -z $holder ]]; then
+    # TERM reaches the deploy's make too, so no sleeping deploy is left behind
+    kill "$deploy" 2>/dev/null || true
+    RESULT="the deploy did not take the scratch project's lock within 30 s (the lock reads '$(readlink "$lock" 2>/dev/null || true)')"
+    return 1
+  fi
   child=$(pgrep -P "$holder" | head -1 || true)
   log "deploy: pid $holder holds the lock; its make is pid ${child:-none}; killing both with -9"
   kill -9 "$holder" 2>/dev/null || true
