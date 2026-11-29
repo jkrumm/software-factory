@@ -22,7 +22,7 @@ import { costBySeat, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
 /** The owner's actions on an Issue that the factory should have settled; the events that count are these kinds. */
 export const TOUCH_EVENTS = ['noted', 'woken', 'cancelled', 'reopened'] as const
 
-/** The kinds of avoidable touch in words: the parts of `avoidable_touches` and the friction loop's `touch:<kind>` counts. */
+/** The kinds of avoidable touch in words: the friction loop's `touch:<kind>` counts. */
 export const TOUCH_LABELS: Readonly<Record<string, string>> = {
   decision_answered: 'Decisions the owner answered that were not worth asking',
   noted: 'Notes the owner sent to a lead',
@@ -130,8 +130,9 @@ async function errandsTaken(sql: SQL, w: Window) {
     classes[cls] = (classes[cls] ?? 0) + 1
     sources[source] = (sources[source] ?? 0) + 1
   }
+  const noSecretNoHands = errands.filter((errand) => errand.need === 'place' || errand.need === 'approval').length
   const days = (w.to.getTime() - w.from.getTime()) / 86_400_000
-  return { n: errands.length, days, perDay: per(errands.length, days), classes, sources }
+  return { n: errands.length, noSecretNoHands, days, perDay: per(errands.length, days), classes, sources }
 }
 
 /** The kinds of act of the owner's that `owner_acts` counts, with their words. */
@@ -169,13 +170,14 @@ async function ownerActs(sql: SQL, w: Window) {
         ORDER BY issue_id, at DESC) closed
       WHERE outcome IN ('done', 'healed')),
     acted AS (
-      SELECT d.issue_id FROM factory.decisions d WHERE ${ownerDecision(sql, ever)}
+      SELECT d.issue_id FROM factory.decisions d WHERE d.issue_id IN (SELECT issue_id FROM shipped) AND ${ownerDecision(sql, ever)}
       UNION SELECT a.issue_id FROM factory.verdicts v JOIN factory.artifacts a ON a.id = v.artifact_id
-        WHERE ${ownerVerdict(sql, ever)}
+        WHERE a.issue_id IN (SELECT issue_id FROM shipped) AND ${ownerVerdict(sql, ever)}
       UNION SELECT issue_id FROM factory.errands WHERE closed_by = 'owner' AND done_at < ${w.to}
       UNION SELECT j.issue_id FROM factory.errand_joins j JOIN factory.errands r ON r.id = j.errand_id
         WHERE r.closed_by = 'owner' AND r.done_at < ${w.to}
-      UNION SELECT issue_id FROM factory.issue_events WHERE ${ownerTouch(sql, TOUCH_EVENTS)} AND at < ${w.to})
+      UNION SELECT issue_id FROM factory.issue_events
+        WHERE issue_id IN (SELECT issue_id FROM shipped) AND ${ownerTouch(sql, TOUCH_EVENTS)} AND at < ${w.to})
     SELECT count(*) AS n, count(*) FILTER (WHERE issue_id IN (SELECT issue_id FROM acted WHERE issue_id IS NOT NULL)) AS acted
     FROM shipped`
   const shipped = z.object({ n: z.coerce.number().int(), acted: z.coerce.number().int() }).parse(row)
@@ -655,7 +657,7 @@ async function kpisOf(
       count: taken.n,
       measured: true,
       definition:
-        'Errands that took the owner per day of the window: every one the screen let through to him, and every one he closed himself, whether or not it reached the screen first; each counts once. The parts are those per day by class (a secret; a command that only moves or reads files; withheld: his yes, sudo or a ruleset write; any other command; hands) and by who raised it (a lead, ask-human, other), the class derived from the stored row. Beside it: the share his MacBook ran by itself, the share of raised Errands the screen turned away, and the share of Errands and requests a rule refused when they were raised.',
+        'Errands that took the owner per day of the window: every one the screen let through to him, and every one he closed himself, whether or not it reached the screen first; each counts once, at the time it reached him, else when he closed it. The parts are those per day by class (a secret; a command that only moves or reads files; withheld: his yes, sudo or a ruleset write; any other command; hands) and by who raised it (a lead, ask-human, other), the class derived from the stored row. Beside it: the share that needed neither a secret nor hands, the share his MacBook ran by itself, the share of raised Errands the screen turned away, and the share of Errands and requests a rule refused when they were raised.',
       parts: side?.errandParts ?? [],
       beside: side?.errandBeside ?? [],
     }),
@@ -838,6 +840,12 @@ async function detailOf(
     ],
     errandParts: errandPartsOf(taken),
     errandBeside: [
+      ...partOf(
+        'errands_no_secret_no_hands',
+        'Took him needing neither a secret nor hands',
+        shareOf(taken.noSecretNoHands, taken.n),
+        'share',
+      ),
       ...partOf('errands_auto_run_share', 'Run by his MacBook by itself', shareOf(autoRun.auto, autoRun.n), 'share'),
       ...partOf(
         'errands_refused_by_rule_share',

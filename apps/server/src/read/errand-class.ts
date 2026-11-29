@@ -6,7 +6,7 @@ export const ERRAND_CLASSES = [
   ['file', 'A command that only moves or reads files'],
   ['withheld', 'A command the factory keeps from itself (his yes, sudo, a ruleset write)'],
   ['command', 'Any other command'],
-  ['hands', 'Hands: a device, a portal, a physical step'],
+  ['hands', 'No command to run: hands (a device, a portal, a physical step)'],
 ] as const
 export type ErrandClass = (typeof ERRAND_CLASSES)[number][0]
 
