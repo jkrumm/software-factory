@@ -79,6 +79,15 @@ test('the second Issue’s fix of three lines of the first is one follow; a fix 
   expect(kpi).toMatchObject({ value: 1 / 3, n: 3, count: 1, parts: [{ key: 'repo:example', count: 1, n: 3 }] })
 })
 
+test('a repo no open project covers is not named: its ships are in no figure', async () => {
+  const sql = lw.world.db.sql
+  await sql`UPDATE factory.planning_projects SET project = project || '{"work": true}'::jsonb WHERE name = 'example'`
+  const model = await read()
+  expect(model.repos).toEqual([])
+  expect(model.total).toMatchObject({ ships: 0, noRange: 0, unread: 0 })
+  await sql`UPDATE factory.planning_projects SET project = project - 'work' WHERE name = 'example'`
+})
+
 test('a ship whose evidence holds no range is counted apart', async () => {
   await lw.world.db.sql`
     UPDATE factory.quality_evidence SET payload = payload - 'landedRange'

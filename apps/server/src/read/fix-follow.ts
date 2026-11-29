@@ -1,9 +1,10 @@
 // Fix-follow: of the shipped Issues, those another Issue's fix followed. The links come from the blame of each fix and
-// revert commit (`app/loops/fix-follow.ts`); a work repo is not read and not listed.
+// revert commit (`app/loops/fix-follow.ts`). A work repo (`isWorkRepo`) is not counted and not named, for any caller.
 
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { FixFollowFigures, FixFollowModel } from '@software-factory/contract'
+import { isWorkRepo, loadOpenProjects } from './work.ts'
 
 const HOUR_MS = 3_600_000
 export const FOLLOW_MS = 72 * HOUR_MS
@@ -54,10 +55,7 @@ export async function readFollowShips(sql: SQL, w: { from: Date; to: Date }): Pr
       JOIN factory.issues i ON i.id = f.issue_id
       LEFT JOIN LATERAL (
         SELECT min(c.landed_at) AS landed_at FROM factory.landed_commits c WHERE c.evidence_id = f.evidence_id) l ON true
-      WHERE coalesce(l.landed_at, f.first_at) >= ${w.from} AND coalesce(l.landed_at, f.first_at) < ${w.to}
-        AND NOT EXISTS (
-          SELECT 1 FROM factory.planning_projects p
-          WHERE p.project->>'work' = 'true' AND i.repo = CASE WHEN p.name LIKE '%~%' THEN p.repo ELSE p.name END)),
+      WHERE coalesce(l.landed_at, f.first_at) >= ${w.from} AND coalesce(l.landed_at, f.first_at) < ${w.to}),
     own AS (
       SELECT DISTINCT s.issue_id, c.repo, c.sha
       FROM ships s
@@ -85,7 +83,8 @@ export async function readFollowShips(sql: SQL, w: { from: Date; to: Date }): Pr
         ORDER BY e.version LIMIT 1) AS seat,
       d.followed_at
     FROM ships s LEFT JOIN followed d ON d.issue_id = s.issue_id`
-  return rows.map((row) => Row.parse(row))
+  const open = await loadOpenProjects(sql)
+  return rows.map((row) => Row.parse(row)).filter((ship) => !isWorkRepo(ship.repo, open))
 }
 
 /** The counts of one group of shipped Issues as of `now`; a share is over the ships whose time to be followed has passed. */
