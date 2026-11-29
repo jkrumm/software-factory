@@ -885,6 +885,9 @@ describe('a secret in a vault the mini serves', () => {
     expect(refusal).toContain('secrets-run read')
     expect(refusal).toContain('secrets-run put')
     expect(request('Create the field X on item Y', 'secrets-run put: vault not served')).toBeNull()
+    // a one-line request has no detail: its summary carries the quote
+    expect(request('Create the field X on item Y: secrets-run put says vault not served')).toBeNull()
+    expect(request('Ref v2.3.0 missing from the build cache on the mini; the release needs a rerun')).toBeNull()
     expect(request('Secrets cache: 1 new ref missing from the mini cache', 'one biometric pass')).toBeNull()
     expect(request('Plug the cable into the device')).toBeNull()
     // a web form or a build cache is not a vault
