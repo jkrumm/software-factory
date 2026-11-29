@@ -48,23 +48,36 @@ case "$1 $2" in
     [ -f "$S/blip-twice" ] && case "$(grep -c '^gh pr view' "$S/calls")" in 2|4) echo "dial tcp: i/o timeout" >&2; exit 1 ;; esac
     [ -f "$S/gh-fail" ] && { echo "GraphQL: Could not resolve to a Repository with the name 'o/app'." >&2; exit 1; }
     head=$(git --git-dir="$LAND_ORIGIN" rev-parse "refs/heads/$LAND_BRANCH" 2>/dev/null)
+    number=$(cat "$S/number" 2>/dev/null || echo 7)
     if [ -f "$S/merged" ]; then
-      printf '{"number":7,"state":"MERGED","url":"https://github.com/o/app/pull/7","headRefOid":"%s","baseRefName":"%s","mergeCommit":{"oid":"%s"}}' "$head" "\${LAND_BASE:-master}" "$(cat "$S/merged")"
+      # a merged pull request keeps the head it merged, whatever the branch does next
+      printf '{"number":%s,"state":"MERGED","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":{"oid":"%s"}}' "$number" "$number" "$(cat "$S/merged-head")" "\${LAND_BASE:-master}" "$(cat "$S/merged")"
     else
-      printf '{"number":7,"state":"OPEN","url":"https://github.com/o/app/pull/7","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$head" "\${LAND_BASE:-master}"
+      printf '{"number":%s,"state":"OPEN","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$number" "$number" "$head" "\${LAND_BASE:-master}"
     fi ;;
   "pr checks") [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
   "pr merge")
     [ -f "$S/merge-refused" ] && { echo "X Pull request o/app#7 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
     sha=""; prev=""
     for a in "$@"; do [ "$prev" = "--match-head-commit" ] && sha="$a"; prev="$a"; done
-    git --git-dir="$LAND_ORIGIN" update-ref "refs/heads/\${LAND_BASE:-master}" "$sha" || exit 1
-    echo "$sha" > "$S/merged"
+    base="refs/heads/\${LAND_BASE:-master}"
+    echo "$sha" > "$S/merged-head"
+    if [ -f "$S/squash" ]; then
+      # GitHub's squash merge: one new commit on the base, and the branch is deleted
+      landed=$(git --git-dir="$LAND_ORIGIN" commit-tree "$sha^{tree}" -p "$base" -m "squash of $sha") || exit 1
+      git --git-dir="$LAND_ORIGIN" update-ref -d "refs/heads/$LAND_BRANCH" || exit 1
+    else
+      landed="$sha"
+    fi
+    git --git-dir="$LAND_ORIGIN" update-ref "$base" "$landed" || exit 1
+    echo "$landed" > "$S/merged"
     [ -f "$S/break-origin" ] && mv "$LAND_ORIGIN" "$LAND_ORIGIN.gone"
     exit 0 ;;
   "pr create")
     # gh finds no remote for a branch without an upstream unless it is named
     case " $* " in *" --head $LAND_BRANCH "*) ;; *) echo "aborted: you must first push the current branch to a remote, or use the --head flag" >&2; exit 1 ;; esac
+    [ -f "$S/create-fails" ] && { echo "GraphQL: something went wrong" >&2; exit 1; }
+    [ -f "$S/merged" ] && { rm "$S/merged"; echo 8 > "$S/number"; }
     rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
   "api "*) [ -f "$S/rules-error" ] && { cat "$S/rules-error" >&2; exit 1; }; cat "$S/rules" ;;
   "repo view") echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
@@ -1025,6 +1038,120 @@ describe('factory land', () => {
     expect(await heads()).toEqual([await git(work, 'rev-parse', 'HEAD')])
     expect((await land().done).code).toBe(0)
     expect(await heads()).toHaveLength(1)
+  })
+})
+
+describe('factory land on a branch whose pull request is merged', () => {
+  /** A branch of two commits on one file, squash-merged: replaying them on the squash would conflict. */
+  async function squashLanded(): Promise<string> {
+    await writeFile(join(state, 'squash'), '')
+    await writeFile(join(work, 'feature.txt'), 'two\n')
+    await git(work, 'commit', '--quiet', '-am', 'feat: more of the feature')
+    expect((await land().done).code).toBe(0)
+    return git(work, 'rev-parse', 'HEAD')
+  }
+
+  async function fixForward(): Promise<void> {
+    await writeFile(join(work, 'fix.txt'), 'fix\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'fix: forward')
+  }
+
+  const addedSince = async (from: string) => git(origin, 'log', '--format=%s', `${from}..master`)
+
+  test('nothing new: HEAD at the merged head, or reset to the default branch, is already merged', async () => {
+    await squashLanded()
+    const landed = await masterOf()
+    const again = await land().done
+    expect(again.code).toBe(0)
+    expect(again.err).toContain('land: pr: #7 is already merged')
+    await git(work, 'fetch', '--quiet', 'origin')
+    await git(work, 'reset', '--quiet', '--hard', 'origin/master')
+    const reset = await land().done
+    expect(reset.code).toBe(0)
+    expect(reset.err).toContain('land: pr: #7 is already merged')
+    expect(await masterOf()).toBe(landed)
+    expect(await calls()).not.toContain('gh pr create')
+  })
+
+  test('a commit on top of the merged head lands alone through the next pull request', async () => {
+    const mergedHead = await squashLanded()
+    const landed = await masterOf()
+    await fixForward()
+    const result = await land().done
+    expect(result.err).not.toContain('refused')
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: pr: #7 is merged; the commits it did not land take a new pull request')
+    expect(result.err).toContain('land: pr: opened #8')
+    expect(result.err).toContain('land: merge: #8 by squash')
+    expect(await addedSince(landed)).toStartWith('squash of ')
+    expect(await git(work, 'log', '--format=%s', `${landed}..HEAD`)).toBe('fix: forward')
+    const heads = (await readFile(join(work, '.git', 'factory-landed', '7'), 'utf8')).trim().split('\n')
+    expect(heads).toEqual([mergedHead, await git(work, 'rev-parse', 'HEAD')])
+  })
+
+  test('a commit on a branch reset to the default branch lands through the next pull request', async () => {
+    await squashLanded()
+    const landed = await masterOf()
+    await git(work, 'fetch', '--quiet', 'origin')
+    await git(work, 'reset', '--quiet', '--hard', 'origin/master')
+    await fixForward()
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: merge: #8 by squash')
+    expect(await masterOf()).not.toBe(landed)
+  })
+
+  test('without a squash, a commit on top of the merged head lands too', async () => {
+    expect((await land().done).code).toBe(0)
+    await fixForward()
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: merge: #8 by squash')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('--pr naming the merged pull request is refused while HEAD has commits it did not land', async () => {
+    await squashLanded()
+    const landed = await masterOf()
+    await fixForward()
+    const result = await land(['--pr', '7']).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: pr: refused: #7 is already merged, and HEAD has commits it did not land')
+    expect(await masterOf()).toBe(landed)
+  })
+
+  test('the next range is reviewed on its own thread, even when the first run did not count its merge', async () => {
+    await squashLanded()
+    await rm(join(work, '.git', 'factory-landed'), { recursive: true })
+    await fixForward()
+    await writeFile(
+      join(state, 'covered'),
+      '{"covered":false,"commits":[{"sha":"c","required":"standard","coveredBy":null}],"uncovered":["c"]}',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(/land: next: \/review [0-9a-f]{40}\.\.HEAD --thread factory-7-ship2,/)
+  })
+
+  test('a next pull request gh will not open is named as that, not as a closed one', async () => {
+    await squashLanded()
+    await fixForward()
+    await writeFile(join(state, 'create-fails'), '')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('gh pr create --fill --base master failed: GraphQL: something went wrong')
+    expect(result.err).not.toContain('gh pr reopen')
+  })
+
+  test('a copy of the landed change under another sha is dropped by the rebase: already merged', async () => {
+    await writeFile(join(state, 'squash'), '')
+    expect((await land().done).code).toBe(0)
+    await git(work, 'commit', '--quiet', '--amend', '-m', 'feat: the feature, reworded')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: pr: #7 is already merged')
+    expect(await calls()).not.toContain('gh pr create')
   })
 })
 

@@ -1,6 +1,15 @@
 // The landing rules that the hygiene pass's pull request landing (server), `factory land` (cli), `make merge-guard` (scripts) and
 // the brief's "has a merge guard" line each need. Pure, so the four read one rule and cannot drift apart.
 
+/**
+ * Under a repo's common git directory: one file per Issue, a line per branch head `factory land` landed. The CLI writes
+ * it; it reads it for the review thread, the server's ship for every landing of a branch landed more than once.
+ */
+export const LANDED_HEADS_DIR = 'factory-landed'
+
+/** The Issue number a lead branch names (`factory/<issue>-<attempt>`), undefined for any other branch. */
+export const issueOfBranch = (branch: string): string | undefined => /(?:^|\/)(\d+)-\d+$/.exec(branch)?.[1]
+
 /** A check of a pull request as `gh pr checks --json name,bucket` lists it. */
 export interface CheckRow {
   name?: string

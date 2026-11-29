@@ -7,10 +7,12 @@ import {
   CI_WORKFLOW,
   DEFAULT_CI_WORKFLOW,
   GREEN_READS,
+  LANDED_HEADS_DIR,
   MERGE_METHODS,
   METHOD_FIELDS,
   type MergeMethod,
   allowedMethod,
+  issueOfBranch,
   makefileIn,
   nextGreens,
   probeGuard,
@@ -78,6 +80,8 @@ interface Repo {
   /** origin's default branch, when it is known: a base that differs is shipped with `factory issue ship --base` */
   defaultBase?: string
   branch: string
+  /** the Issue the branch names */
+  issue?: string
   /** the review thread of this ship range */
   thread: string
   /** the file of the heads this Issue has landed, when the branch names an Issue */
@@ -341,10 +345,10 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const dirty = await sh.read(['git', 'status', '--porcelain', '--untracked-files=no'])
   if (dirty === null || dirty !== '')
     throw new Refused('setup', 'the worktree has uncommitted changes', 'commit them, then factory land again')
-  const issue = /(?:^|\/)(\d+)-\d+$/.exec(branch)?.[1]
+  const issue = issueOfBranch(branch)
   // the common git dir, so a later attempt in another worktree counts the same lands
   const common = await sh.read(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'])
-  const lands = issue && common ? join(common, 'factory-landed', issue) : undefined
+  const lands = issue && common ? join(common, LANDED_HEADS_DIR, issue) : undefined
   return {
     root,
     project: options.project ?? project.name ?? basename(url).replace(/\.git$/, ''),
@@ -354,6 +358,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     base,
     ...(defaultBase ? { defaultBase } : {}),
     branch,
+    ...(issue ? { issue } : {}),
     thread: threadOf(issue, lands),
     ...(lands ? { lands } : {}),
   }
@@ -437,6 +442,8 @@ class Lander {
     private readonly sh: Shell,
     private readonly repo: Repo,
     private readonly options: Options,
+    /** the head of the branch's earlier, merged pull request: what the commits to land now follow */
+    private readonly mergedHead?: string,
   ) {
     this.out = (line) => sh.io.err(`land: ${line}\n`)
     this.pollMs = number(sh.io.env.FACTORY_LAND_POLL_MS, DEFAULT_POLL_MS)
@@ -509,7 +516,8 @@ class Lander {
       this.repo.branch,
     ])
     const made = await pullRequest(this.sh, this.repo.branch)
-    if (!made)
+    // gh answers with the branch's earlier, merged pull request until it reads a new one
+    if (!made || made.state === 'MERGED')
       throw new Refused(
         'pr',
         ran.code === 0
@@ -588,22 +596,17 @@ class Lander {
   /** Step 2: the branch on top of the default branch; the plan merge driver resolves an append-only plan file. */
   private async rebase(fetched?: string): Promise<{ base: string; head: string }> {
     const base = fetched ?? (await this.fetch('rebase'))
-    if ((await this.sh.run(['git', 'merge-base', '--is-ancestor', this.origin, 'HEAD'])).code === 0) {
+    if (await this.isAncestor(this.origin, 'HEAD')) {
       this.out(`rebase: already on ${this.origin} (${short(base)})`)
     } else {
-      const ran = await this.sh.run([
-        'git',
-        '-c',
-        'merge.plan.driver=factory plan merge %O %A %B',
-        'rebase',
-        this.origin,
-      ])
+      const range = await this.rebaseRange()
+      const ran = await this.sh.run(['git', '-c', 'merge.plan.driver=factory plan merge %O %A %B', 'rebase', ...range])
       if (ran.code !== 0) {
         await this.sh.run(['git', 'rebase', '--abort'])
         throw new Refused(
           'rebase',
           `the rebase onto ${this.origin} stopped on a conflict, and was aborted: ${lastLines(ran.out + ran.err)}`,
-          `git rebase ${this.origin}, resolve the conflict, run the repo's check, then factory land again`,
+          `git rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again`,
         )
       }
       // the report names the head the branch sits at, even when the plan check below refuses
@@ -624,6 +627,45 @@ class Lander {
     if (!head) throw new Refused('rebase', 'HEAD cannot be read', 'git status, then factory land again')
     this.head = head
     return { base, head }
+  }
+
+  private async isAncestor(commit: string, of: string): Promise<boolean> {
+    return (await this.sh.run(['git', 'merge-base', '--is-ancestor', commit, of])).code === 0
+  }
+
+  /**
+   * What `git rebase` is told. A branch that goes on from a merged pull request's head, which the base does not hold (a
+   * squash or a rebase merge), replays only what follows that head: the landed commits would conflict with their squash.
+   */
+  private async rebaseRange(): Promise<string[]> {
+    const merged = this.mergedHead
+    if (merged && (await this.isAncestor(merged, 'HEAD')) && !(await this.isAncestor(merged, this.origin)))
+      return ['--onto', this.origin, merged]
+    return [this.origin]
+  }
+
+  /**
+   * Whether HEAD has commits a merged pull request did not land: none when HEAD is its head or behind it, or when the
+   * base and that head hold all of HEAD.
+   */
+  async holdsUnlanded(pr: PullRequest): Promise<boolean> {
+    if (await this.isAncestor('HEAD', pr.headRefOid)) return false
+    const known = () => this.sh.read(['git', 'rev-parse', '-q', '--verify', `${pr.headRefOid}^{commit}`])
+    // a head GitHub moved (an updated branch) is on no local ref; GitHub keeps it under the pull request's own
+    if ((await known()) === null) {
+      await this.sh.run(['git', 'fetch', '--quiet', 'origin', `refs/pull/${pr.number}/head`])
+      if (await this.isAncestor('HEAD', pr.headRefOid)) return false
+    }
+    await this.fetch('pr')
+    const landed = (await known()) === null ? [this.origin] : [this.origin, pr.headRefOid]
+    const count = await this.sh.read(['git', 'rev-list', '--count', 'HEAD', '--not', ...landed])
+    if (count === null)
+      throw new Refused(
+        'pr',
+        `#${pr.number} is merged, and the commits HEAD has beyond it cannot be read`,
+        'git status, then factory land again',
+      )
+    return count !== '0'
   }
 
   /**
@@ -972,7 +1014,7 @@ class Lander {
   }
 
   /** Counts a landed head once; the merge is done, so a failed write warns and never refuses. */
-  private landed(head: string): void {
+  landed(head: string): void {
     const file = this.repo.lands
     if (!file) return
     try {
@@ -1066,7 +1108,9 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
  * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window (a rebase during the wait for
  * the lock checks the review again); then the merge lock, rebase on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
  * one proven green), the merge guard (or the same rule held here), `gh pr merge` by the method the repo allows, and the landed
- * commits. A repo that ships by push: rebase and review before the lock, then lock, rebase, review, push to the default
+ * commits. A branch whose pull request is merged prints that landing and exits 0 only when HEAD has nothing it did not
+ * land; with such commits it opens the next pull request (`--pr` naming the merged one is refused). A repo that ships by
+ * push: rebase and review before the lock, then lock, rebase, review, push to the default
  * branch. Every refusal names its step and the next command and exits 1 with nothing merged; 75 is a window not free in time. Every step is safe to repeat, so a
  * second run resumes. It does not deploy and does not ship.
  */
@@ -1078,6 +1122,8 @@ export async function landVerb(words: readonly string[], io: Io): Promise<number
     const sh = new Shell(top, io)
     let repo = await readRepo(sh, options)
     let pr: PullRequest | null = null
+    /** the branch's earlier pull request, merged, with commits of HEAD still to land */
+    let merged: PullRequest | undefined
     if (repo.mode === 'pr') {
       pr = await pullRequest(sh, options.pr ?? repo.branch)
       // a pull request aimed at another branch (a fix for the branch that runs production) lands there; `--base` must agree with it
@@ -1093,7 +1139,22 @@ export async function landVerb(words: readonly string[], io: Io): Promise<number
       // a branch with no pull request gets one after its push; a number that names none is a wrong argument
       if (!pr && options.pr)
         throw new Refused('pr', `no pull request #${options.pr}`, 'factory land without --pr, or the right number')
-      if (pr?.state === 'MERGED') return new Lander(sh, repo, options).alreadyMerged(pr)
+      if (pr?.state === 'MERGED') {
+        const lander = new Lander(sh, repo, options)
+        if (!(await lander.holdsUnlanded(pr))) return lander.alreadyMerged(pr)
+        if (options.pr)
+          throw new Refused(
+            'pr',
+            `#${pr.number} is already merged, and HEAD has commits it did not land`,
+            'factory land without --pr: it opens the next pull request',
+          )
+        // counted before the thread of the next range is read, for a run that died after that merge
+        lander.landed(pr.headRefOid)
+        repo = { ...repo, thread: threadOf(repo.issue, repo.lands) }
+        io.err(`land: pr: #${pr.number} is merged; the commits it did not land take a new pull request\n`)
+        merged = pr
+        pr = null
+      }
       if (pr && pr.state !== 'OPEN')
         throw new Refused(
           'pr',
@@ -1101,8 +1162,10 @@ export async function landVerb(words: readonly string[], io: Io): Promise<number
           `gh pr reopen ${pr.number}, then factory land again`,
         )
     }
-    const lander = new Lander(sh, repo, options)
+    const lander = new Lander(sh, repo, options, merged?.headRefOid)
     const rebased = await lander.prepare()
+    // every commit was dropped by the rebase: the base holds the change under other shas
+    if (merged && rebased.base === rebased.head) return lander.alreadyMerged(merged)
     if (repo.mode === 'pr') {
       const ready = await lander.beforeLock(pr, rebased.base, rebased.head)
       if (typeof ready === 'number') return ready

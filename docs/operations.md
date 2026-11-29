@@ -142,7 +142,7 @@ A fix for a branch that is not the default (production runs from `v1` until a cu
 
 A refusal is exit 1 with `land: <step>: refused: <why>` and `land: next: <command>`, the lock released and nothing
 merged. Every step is safe to repeat, so a second run resumes (a rebased branch is not rebased again, a pushed head is not
-pushed again, a merged pull request prints its commit and exits 0). It does not deploy and does not ship. A remote that is
+pushed again, a merged pull request prints its commit and exits 0 while `HEAD` has nothing it did not land: `HEAD` is its head or behind it, or the base holds it). With commits it did not land (a fix forward on the same branch, on top of the merged head or reset to the base) `land` opens the next pull request; after a squash it replays only what follows the merged head (`git rebase --onto`), and `--pr` naming the merged one is refused. A ship that names no commit finds every landing of such a branch from the heads `land` recorded (`factory-landed/<issue>` under the repo's git directory). It does not deploy and does not ship. A remote that is
 not GitHub is refused with the by-hand steps. `FACTORY_LAND_POLL_MS` (15 s), `FACTORY_LAND_NO_RUN_MS` and
 `FACTORY_LAND_CI_MINUTES` tune the CI wait; the CI poll gap grows from the first to four times `FACTORY_LAND_POLL_MS` (60 s after twelve reads) and jumps to that cap after a rate-limited read, because every land on the host shares one GitHub token's budget; `FACTORY_LAND_REBASE_POLL_MS` (60 s) sets how often the wait for the lock looks for a moved default branch.
 
