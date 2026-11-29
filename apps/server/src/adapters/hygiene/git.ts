@@ -1,6 +1,6 @@
 import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { type PortError } from '../../kernel/result.ts'
-import { EXIT_STOPPED, GitTimeout, gitIn, type ProcessResult, runProcess } from '../process.ts'
+import { EXIT_STOPPED, GitTimeout, gitIn, type ProcessResult, runProcess, STOP_CHILD_GRACE_MS } from '../process.ts'
 
 /** The commands the sweep runs; the defaults are the PATH's, the tests put fakes here. */
 export interface Tools {
@@ -42,9 +42,6 @@ export class ProcessFailed extends Error {
     super(message)
   }
 }
-
-/** How long a child gets to end by itself at a stop: well inside the passes' grace. */
-const STOP_CHILD_GRACE_MS = 3_000
 
 /** A child the stop ended (or never started) answers nothing: no caller may read it as the command's own verdict. */
 const unlessCut = <T extends ProcessResult>(result: T): T => {

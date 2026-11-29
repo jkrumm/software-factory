@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { reapHygieneDir } from '../../src/adapters/hygiene/checkout.ts'
+import { reapHygieneDir, withCheckout } from '../../src/adapters/hygiene/checkout.ts'
+import { defaultTools } from '../../src/adapters/hygiene/git.ts'
+import { withPassStop } from '../../src/kernel/pass-stop.ts'
+import { ok } from '../../src/kernel/result.ts'
 
 describe('reapHygieneDir', () => {
   test('a boot removes the throwaway checkouts a killed pass left under the data directory, target and all', async () => {
@@ -19,4 +22,41 @@ describe('reapHygieneDir', () => {
     const data = mkdtempSync(join(tmpdir(), 'reap-'))
     expect(await reapHygieneDir(data)).toBe(0)
   })
+})
+
+describe('withCheckout at a stop', () => {
+  test('a stop that lands while the checkout is removed keeps what the finished pass came to', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'checkout-stop-'))
+    const repo = join(base, 'repo')
+    const run = (...args: string[]) => {
+      const done = Bun.spawnSync(['git', '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-C', repo, ...args])
+      if (done.exitCode !== 0) throw new Error(done.stderr.toString())
+    }
+    mkdirSync(repo)
+    run('init', '-q', '-b', 'master')
+    run('commit', '-q', '--allow-empty', '-m', 'init')
+    run('remote', 'add', 'origin', repo)
+    // git, but a worktree removal that never ends by itself
+    const removing = join(base, 'removing')
+    const git = join(base, 'git')
+    writeFileSync(
+      git,
+      `#!/bin/sh\ncase "$*" in *"worktree remove"*) : > ${removing}; exec sleep 300 ;; esac\nexec git "$@"\n`,
+    )
+    chmodSync(git, 0o755)
+    const draining = new AbortController()
+    const pass = withPassStop(draining.signal, () =>
+      withCheckout(
+        { ...defaultTools(git) },
+        { locate: async () => ok(repo) },
+        join(base, 'data'),
+        'repo',
+        null,
+        async () => 'swept',
+      ),
+    )
+    while (!existsSync(removing)) await Bun.sleep(10)
+    draining.abort()
+    expect(await pass).toEqual(ok('swept'))
+  }, 20_000)
 })

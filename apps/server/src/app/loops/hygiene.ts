@@ -266,7 +266,8 @@ async function judge(
   })
   if (!request) return skipped(nothingToRead(report))
 
-  // At a stop the pass gives up the wait: the next boot sweeps again.
+  // No call starts after the stop, and at one the pass gives up the wait: the next boot sweeps again.
+  throwIfStopping()
   const asked = await unlessStopped(
     deps.agw.run('hygiene', request, WORKFLOWS.hygiene.key(target.repoText, target.passId, input.attempt)),
   )

@@ -105,6 +105,7 @@ export async function withCheckout<T>(
     return err(portError('gone', `the hygiene pass failed in ${repo}: ${String(error)}`))
   } finally {
     // At a stop the checkout stays: removing an installed tree can take longer than the grace, and the next boot reaps it.
-    if (path && !stopping()) await discard(tools, dir, path)
+    // The cleanup never replaces what the pass came to: a stop during it leaves the rest to the same reap.
+    if (path && !stopping()) await discard(tools, dir, path).catch(() => {})
   }
 }

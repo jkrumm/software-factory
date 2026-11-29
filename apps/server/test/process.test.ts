@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CannotExecute, EXIT_STOPPED, EXIT_TIMEOUT, gitIn, GitTimeout, runProcess } from '../src/adapters/process.ts'
@@ -101,3 +101,22 @@ test('a program that ignores the stop is killed when its grace is over', async (
   expect(await pending).toMatchObject({ exitCode: EXIT_STOPPED })
   expect(Date.now() - started).toBeLessThan(5_000)
 })
+
+test('a git command the stop ends is asked first, so it can clean up after itself', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'process-test-'))
+  try {
+    // stands for git: it holds a lock file while it runs and removes it when asked to end
+    const git = join(dir, 'git')
+    const lock = join(dir, 'lock')
+    writeFileSync(git, `#!/bin/sh\ntrap 'rm -f ${lock}; exit 143' TERM\n: > ${lock}\nwhile :; do sleep 0.05; done\n`)
+    chmodSync(git, 0o755)
+    const controller = new AbortController()
+    const pending = gitIn(dir, ['fetch'], { git, signal: controller.signal })
+    while (!existsSync(lock)) await Bun.sleep(10)
+    controller.abort()
+    expect(await pending).toMatchObject({ exitCode: EXIT_STOPPED })
+    expect(existsSync(lock)).toBe(false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 20_000)
