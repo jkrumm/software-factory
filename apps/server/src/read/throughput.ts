@@ -6,6 +6,7 @@ import { readDeployDays } from './deploy-log.ts'
 import { countedFrom, epochNote } from '../kernel/epoch.ts'
 import { DEFAULT_TENANT_BUDGET_MIB, DEFAULT_TENANT_PROJECT } from '../kernel/throughput-limits.ts'
 import type { QueueReasons } from './flow.ts'
+import { REPO_OF_STEP } from './retro-build.ts'
 import { readAccount } from './throughput-account.ts'
 import { answersOf, readAnswerFacts } from './throughput-answers.ts'
 import { readSeries } from './throughput-series.ts'
@@ -343,20 +344,20 @@ export async function readThroughput(
     // flaky when the later of its first pass and first fail came in.
     const runRows: unknown[] = await tx`
       WITH runs AS (
-        SELECT repo, count(*) AS runs, count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed_runs,
+        SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS runs, count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed_runs,
           sum(duration_ms) AS run_ms,
           coalesce(sum(duration_ms) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0), 0) AS failed_ms
-        FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY repo),
+        FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1),
       results AS (
-        SELECT repo, count(*) AS results FROM factory.test_results
-        WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY repo),
+        SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS results FROM factory.test_results
+        WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1),
       per_run AS (
-        SELECT repo, test_suite_name AS suite, test_case_name AS name, vcs_ref_head_revision AS rev, step_cost_id,
+        SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, test_suite_name AS suite, test_case_name AS name, vcs_ref_head_revision AS rev, step_cost_id,
           min(at) AS at, bool_or(test_case_result_status = 'fail') AS failed
         FROM factory.test_results
         WHERE repo IS NOT NULL AND vcs_ref_head_revision IS NOT NULL AND dirty = false
           AND test_case_result_status IN ('pass', 'fail') AND at >= ${from} AND at < ${to}
-        GROUP BY repo, suite, name, rev, step_cost_id),
+        GROUP BY 1, suite, name, rev, step_cost_id),
       per_pair AS (
         SELECT repo, suite, name, rev, count(*) AS runs, bool_or(failed) AS has_fail, bool_or(NOT failed) AS has_pass
         FROM per_run GROUP BY repo, suite, name, rev),

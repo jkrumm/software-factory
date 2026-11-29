@@ -208,4 +208,16 @@ describe('readThroughput tests', () => {
       flaky: [],
     })
   })
+
+  test('a checkout path counts under its project name, the key the throughput loop files on', async () => {
+    const path = '/Users/someone/SourceRoot/lib'
+    await run({ at: at('11:40'), repo: path, exit: 1, ms: 60_000 })
+    try {
+      const { byProject } = (await read()).tests
+      expect(byProject.map((p) => p.repo)).toEqual(['app', 'lib'])
+      expect(byProject[1]).toMatchObject({ runs: 2, failedRuns: 1, runMinutes: 2.5, failedRunMinutes: 1 })
+    } finally {
+      await sql`DELETE FROM factory.step_costs WHERE repo = ${path}`
+    }
+  })
 })
