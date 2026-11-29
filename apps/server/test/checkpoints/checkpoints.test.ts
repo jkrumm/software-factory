@@ -2550,6 +2550,35 @@ describe("the owner's line", () => {
   })
 })
 
+describe("a dead process's claims", () => {
+  test('boot gives back an open step and an unsent page, and leaves a finished step and a sent page alone', async () => {
+    const asked = [await workingIssue(), await workingIssue()]
+    const decisions: DecisionId[] = []
+    for (const issueId of asked) decisions.push((await ask(issueId)).decision.id)
+    value(await tryAnswerOpen(deps))
+    const [done, open] = decisions
+    const until = new Date(clock.now().getTime() + 900_000)
+    // One step in flight and one page unsent; the others keep their outcome and their send, with a claim on all four.
+    await db.sql`UPDATE factory.decision_steps SET outcome = NULL, at = NULL WHERE decision_id = ${open} AND step = 'judge'`
+    await db.sql`DELETE FROM factory.decision_steps WHERE step <> 'judge'`
+    await db.sql`UPDATE factory.decision_steps SET claimed_until = ${until}`
+    await db.sql`UPDATE factory.checkpoint_pages SET sent_at = ${clock.now()} WHERE checkpoint = ${done}`
+    await db.sql`UPDATE factory.checkpoint_pages SET claimed_until = ${until}`
+    const released = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.releaseDeadClaims()))
+    expect(value(released)).toEqual({ steps: 1, pages: 1 })
+    const steps = await db.sql`
+      SELECT decision_id, claimed_until IS NOT NULL AS claimed FROM factory.decision_steps`
+    expect(steps).toHaveLength(2)
+    expect(steps).toContainEqual({ decision_id: done, claimed: true })
+    expect(steps).toContainEqual({ decision_id: open, claimed: false })
+    const pages = await db.sql`
+      SELECT checkpoint, claimed_until IS NOT NULL AS claimed FROM factory.checkpoint_pages`
+    expect(pages).toHaveLength(2)
+    expect(pages).toContainEqual({ checkpoint: done, claimed: true })
+    expect(pages).toContainEqual({ checkpoint: open, claimed: false })
+  })
+})
+
 describe('blobs', () => {
   test('a revision is a blob named by its content, written once', async () => {
     const issueId = await workingIssue()

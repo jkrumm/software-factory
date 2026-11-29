@@ -49,6 +49,8 @@ export interface WorkStore {
   recordRun(key: Key, run: EffectRun): Promise<void>
   /** gives claimed effects back, unrun and uncounted: the next pass may take them at once instead of after the lease */
   releaseEffects(keys: readonly Key[]): Promise<void>
+  /** boot only: gives back every claim on an open effect and answers how many; the process lock makes each a dead process's */
+  releaseDeadClaims(): Promise<number>
 }
 
 /**

@@ -159,6 +159,20 @@ async function main(env: Environment): Promise<void> {
   const lapsed = await uow.run(async ({ loops }) => ok(await loops.lapseOpen(new Date())))
   if (lapsed.ok && lapsed.value > 0)
     console.log(`loops: ${lapsed.value} agw call(s) of an earlier process will be taken up again`)
+  // Nor is any other claim held: a killed process gave none back, and each would otherwise wait out its lease.
+  const released = await uow.run(async ({ work, quality, checkpoints }) =>
+    ok({
+      effects: await work.releaseDeadClaims(),
+      watches: await quality.releaseDeadClaims(),
+      ...(await checkpoints.releaseDeadClaims()),
+    }),
+  )
+  if (released.ok && Object.values(released.value).some((count) => count > 0)) {
+    const { effects, watches, steps, pages } = released.value
+    console.log(
+      `boot: released the claims of an earlier process: effects ${effects}, watches ${watches}, steps ${steps}, pages ${pages}`,
+    )
+  }
   const startedAt = new Date()
   /** Times the server's own routes: the heartbeat's `routeP95Ms` reads the figure. */
   const routes = routeTimer()

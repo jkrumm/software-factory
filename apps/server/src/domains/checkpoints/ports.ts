@@ -307,6 +307,11 @@ export interface CheckpointStore {
     incidentsOnly: boolean
   }): Promise<(Page & { attempts: number })[]>
   recordPage(key: Key, run: PageRun): Promise<void>
+  /**
+   * Boot only: gives back every claim on a step with no outcome and on a page neither sent nor cancelled, and answers how
+   * many of each; the process lock makes each a dead process's.
+   */
+  releaseDeadClaims(): Promise<{ steps: number; pages: number }>
   pages(limit: number): Promise<PageRecord[]>
 }
 

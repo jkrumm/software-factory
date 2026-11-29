@@ -312,6 +312,22 @@ describe('the outbox: claim, commit, call, record', () => {
     expect(fake.acts).toEqual([`start_lead:${id}:1`])
   })
 
+  test('boot gives back the claim of an open effect and leaves a done one alone', async () => {
+    const id = await shippedIssue()
+    // The first effect is done, the second open; both carry a claim.
+    expect(value(await runOutbox({ uow, clock, ports: fakePorts().ports }))).toEqual({ ran: 1, failed: 0 })
+    await db.sql`UPDATE factory.issue_effects SET claimed_until = ${new Date(clock.now().getTime() + 900_000)}`
+    const release = () => uow.run(async ({ work }) => ok(await work.releaseDeadClaims()))
+    expect(value(await release())).toBe(1)
+    const claims = await db.sql`
+      SELECT key, claimed_until IS NOT NULL AS claimed FROM factory.issue_effects ORDER BY version`
+    expect(claims).toEqual([
+      { key: `start_lead:${id}:1`, claimed: true },
+      { key: `start_watch:${id}:1`, claimed: false },
+    ])
+    expect(value(await release())).toBe(0)
+  })
+
   test('a drain starts no effect and gives the claim back: the next pass runs it at once, not after the lease', async () => {
     await shippedIssue()
     const fake = fakePorts()

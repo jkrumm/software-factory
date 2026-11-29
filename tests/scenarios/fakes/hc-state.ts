@@ -32,6 +32,8 @@ export interface FakeHcState {
   failRun: { kind: string; message: string } | null
   /** the next `terminal.run` makes a terminal that ends at once, before it reports: a start that dies */
   runEnds?: boolean
+  /** `terminal.run` never answers while set: a start that is in its port call; unset, the hung fake exits having made nothing */
+  hangRun?: boolean
 }
 
 const EMPTY: FakeHcState = { next: 1, terminals: {}, doc: null, failRun: null }

@@ -197,5 +197,13 @@ export function postgresWorkStore(tx: SQL): WorkStore {
       for (const key of keys)
         await tx`UPDATE factory.issue_effects SET claimed_until = NULL WHERE key = ${key} AND done_at IS NULL`
     },
+
+    async releaseDeadClaims() {
+      const rows: unknown[] = await tx`
+        UPDATE factory.issue_effects SET claimed_until = NULL
+        WHERE claimed_until IS NOT NULL AND done_at IS NULL AND cancelled_at IS NULL
+        RETURNING key`
+      return rows.length
+    },
   }
 }

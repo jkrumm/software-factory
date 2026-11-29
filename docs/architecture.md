@@ -79,8 +79,9 @@ cell fails `tsc`. The diagram and the wait table in `docs/language.md` are gener
 
 - **One writer.** `app/` stores the event, the new state (`UPDATE … WHERE id = $1 AND version = $2`) and the effects
   in an outbox in one transaction, then the outbox runs the effects (`app/outbox.ts`): claimed with a lease, retried
-  with a doubling delay. A late event that names an old attempt, watch, wait or checkpoint is ignored or refused by
-  the table.
+  with a doubling delay. Boot gives back every claim still held on an effect, a watch, a Decision step or a page: one
+  process holds the process lock, so each is a dead process's. A late event that names an old attempt, watch, wait or
+  checkpoint is ignored or refused by the table.
 - **The owner's pause.** `factory issue pause <id> --reason "..." [--until <iso>]` records `paused`: a working Issue
   waits as `paused` and its lead hears it once; a stall or `timer` wait is replaced by it silently; a second pause
   updates in place; other waits, an unstarted Issue, a watch and a closed Issue refuse. It is no stall (the steward

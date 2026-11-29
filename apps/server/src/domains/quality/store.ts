@@ -83,6 +83,8 @@ export interface QualityStore {
   /** holds the watch until `until`; false when another check holds it */
   claimWatch(key: Key, now: Date, until: Date): Promise<boolean>
   releaseWatch(key: Key): Promise<void>
+  /** boot only: gives back every claim on an unanswered watch and answers how many; the process lock makes each a dead process's */
+  releaseDeadClaims(): Promise<number>
   /** a run of verify, as it ended */
   recordCheck(input: {
     watch: Key

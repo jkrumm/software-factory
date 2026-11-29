@@ -699,6 +699,21 @@ describe('the watch', () => {
     expect(inside).toEqual([])
   })
 
+  test('boot gives back the claim of an open watch and leaves an answered one alone', async () => {
+    await watching()
+    await watching()
+    const [done, open] = await db.sql`SELECT key FROM factory.quality_watches ORDER BY key`
+    await db.sql`UPDATE factory.quality_watches SET answer = 'passed', answered_at = ${clock.now()} WHERE key = ${done?.key}`
+    await db.sql`UPDATE factory.quality_watches SET claimed_until = ${new Date(clock.now().getTime() + 900_000)}`
+    expect(value(await uow.run(async ({ quality }) => ok(await quality.releaseDeadClaims())))).toBe(1)
+    const claims = await db.sql`
+      SELECT key, claimed_until IS NOT NULL AS claimed FROM factory.quality_watches ORDER BY key`
+    expect(claims).toEqual([
+      { key: done?.key, claimed: true },
+      { key: open?.key, claimed: false },
+    ])
+  })
+
   test('nothing runs before the window is over; then verify passes and the Issue closes done', async () => {
     const issueId = await watching()
     expect(value(await checkWatches(watchDeps()))).toEqual({ checked: 0, passed: 0, regressed: 0 })
