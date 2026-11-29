@@ -449,8 +449,10 @@ class Lander {
     if (!made)
       throw new Refused(
         'pr',
-        `gh pr create --fill --base ${this.repo.base} failed: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
-        'fix what it names, then factory land again',
+        ran.code === 0
+          ? 'gh pr create succeeded but the pull request cannot be read yet'
+          : `gh pr create --fill --base ${this.repo.base} failed: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
+        ran.code === 0 ? 'factory land again' : 'fix what it names, then factory land again',
       )
     if (made.state !== 'OPEN')
       throw new Refused(
