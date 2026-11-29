@@ -12,6 +12,7 @@ import { requestTelemetry } from '../../src/api/telemetry.ts'
 import { createLoopRunner, passLoop } from '../../src/app/loops/runner.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { PassStopped } from '../../src/kernel/pass-stop.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import {
   cleanAttrs,
@@ -535,4 +536,15 @@ describe('the wiring', () => {
     expect(logs.find((l) => l.event === 'api.unexpected_error')?.attrs['error.type']).toBe('RangeError')
     expect(JSON.stringify([spans, logs])).not.toContain('friday')
   })
+})
+
+test("a pass the server's stop ended is no failed pass: no error log, no failed span", async () => {
+  const cut = await tracePass('hygiene', async () => {
+    markActive()
+    throw new PassStopped()
+  }).catch((error: unknown) => error)
+  expect(cut).toBeInstanceOf(PassStopped)
+  expect(logs).toEqual([])
+  expect(spans).toHaveLength(1)
+  expect(spans[0]).toMatchObject({ name: 'loop.hygiene', failed: false, attrs: { result: 'stopped' } })
 })

@@ -1,6 +1,6 @@
+import { unlessStopped } from '../../kernel/pass-stop.ts'
 import { type DoctorReader, type DoctorReading, DOCTOR_TIMEOUT_MS, doctorDue } from '../../domains/capacity/doctor.ts'
-import { exec, withStderr } from '../hygiene/git.ts'
-import { CannotExecute, EXIT_TIMEOUT } from '../process.ts'
+import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
 
 /** The most lines of one doctor's output a reading keeps: the rest is a doctor that says too much. */
 const MAX_LINES = 20
@@ -54,9 +54,10 @@ export function createDoctorReader(options: DoctorOptions): DoctorReader {
 
   async function ask(repo: string, command: string): Promise<DoctorReading | null> {
     const target = command.replace(/^make /, '')
-    let result: Awaited<ReturnType<typeof exec>>
+    let result: Awaited<ReturnType<typeof runProcess>>
     try {
-      result = await exec(withStderr([make, target]), timeoutMs, repo)
+      // a group of its own: the process takes it along however it exits, so a stop leaves no doctor behind
+      result = await runProcess(withStderr([make, target]), timeoutMs, { cwd: repo, group: true })
     } catch (error) {
       if (error instanceof CannotExecute) return null
       throw error
@@ -79,11 +80,12 @@ export function createDoctorReader(options: DoctorOptions): DoctorReader {
       ) {
         return last.reading
       }
+      // One run serves every caller, so no stop ends it: a stopping pass gives up its wait alone.
       const inFlight = running.get(project)
-      if (inFlight) return inFlight
+      if (inFlight) return unlessStopped(inFlight)
       const started = run(project, repo, command).finally(() => running.delete(project))
       running.set(project, started)
-      return started
+      return unlessStopped(started)
     },
   }
 }

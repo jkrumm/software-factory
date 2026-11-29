@@ -32,6 +32,7 @@ import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import { type ChainReason, type OpenIssue, orderQueue } from '../domains/planning/queue.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
 import { replay } from '../domains/work/machine.ts'
+import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -844,6 +845,7 @@ export async function admissionPass(
   const skip = new Set<IssueId>()
   let queue: QueueEntry[] = []
   for (let i = 0; i < (options.limit ?? PASS_LIMIT); i++) {
+    throwIfStopping()
     // The load is read again before every admission, not once for the pass: the doctors and the
     // admissions before this one all take time, and the 1-minute load moves by tens in a minute on a busy host (Issue 1742:
     // a lead admitted with the load over its ceiling on the samples either side).

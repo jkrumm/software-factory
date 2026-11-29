@@ -1,6 +1,30 @@
 /** How long a stop may take before the process exits anyway; the loops' own grace (10 s) is inside it. */
 export const SHUTDOWN_DEADLINE_MS = 30_000
 
+/** How long the requests in flight get to answer once the server has stopped accepting. */
+export const REQUEST_GRACE_MS = 5_000
+
+/** How often a drain looks whether the requests in flight have answered. */
+const DRAIN_POLL_MS = 20
+
+/** What of `Bun.serve`'s server a drain uses. */
+export interface DrainableServer {
+  stop(closeActiveConnections?: boolean): unknown
+  readonly pendingRequests: number
+}
+
+/**
+ * Stops accepting, gives the requests in flight up to `graceMs` to answer, then closes every connection. The close is not
+ * left out when all have answered: an idle kept-alive socket would hold the server open. Bun's own graceful `stop()` is not
+ * awaited, since it never resolves past a request that does not end.
+ */
+export async function drainServer(server: DrainableServer, graceMs: number): Promise<void> {
+  void server.stop(false)
+  const until = performance.now() + graceMs
+  while (server.pendingRequests > 0 && performance.now() < until) await Bun.sleep(DRAIN_POLL_MS)
+  await server.stop(true)
+}
+
 /** A step is named in the timing line from this long on. */
 const SLOW_STEP_MS = 500
 
@@ -10,6 +34,23 @@ export interface ShutdownStep {
   /** named in the deadline's line: where the stop was when it ran out */
   name: string
   run(): Promise<unknown>
+  /** the step fails when it has not ended by then, and the stop goes on; absent, only the deadline ends it */
+  boundMs?: number
+}
+
+/** The step's run, given up at its bound. */
+async function runStep(step: ShutdownStep): Promise<void> {
+  const { boundMs } = step
+  if (boundMs === undefined) return void (await step.run())
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`did not end within ${seconds(boundMs)}s`)), boundMs)
+  })
+  try {
+    await Promise.race([step.run(), late])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export interface ShutdownOptions {
@@ -53,7 +94,7 @@ export function createShutdown(options: ShutdownOptions): (signal: string, exitC
       current = step.name
       const stepBegan = now()
       try {
-        await step.run()
+        await runStep(step)
       } catch (error) {
         clean = false
         log(`shutdown: ${step.name} failed: ${error instanceof Error ? error.message : String(error)}`)

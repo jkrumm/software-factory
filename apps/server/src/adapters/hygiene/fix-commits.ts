@@ -1,6 +1,7 @@
 import { type FixCommit, parseFixSubject } from '../../domains/hygiene/fix-causes.ts'
 import { type FixBlame, isRevertSubject, oldCodeLines } from '../../domains/hygiene/fix-follow.ts'
 import type { FixCommitReader } from '../../domains/hygiene/ports.ts'
+import { PassStopped } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { CannotExecute } from '../process.ts'
 import { originDefault, type RepoLocator } from './checkout.ts'
@@ -79,6 +80,8 @@ async function inRepo<T>(repos: RepoLocator, repo: string, use: (dir: string) =>
   try {
     return ok(await use(located.value))
   } catch (error) {
+    // not the port's failure: the pass ends here, unrecorded
+    if (error instanceof PassStopped) throw error
     if (error instanceof ProcessFailed) return err(portError(error.kind, error.message))
     if (error instanceof CannotExecute) return err(portError('gone', error.message))
     return err(portError('gone', `reading the fix commits of ${repo} failed: ${String(error)}`))

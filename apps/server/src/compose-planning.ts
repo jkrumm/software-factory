@@ -31,6 +31,7 @@ import { projectStates } from './app/planning-views.ts'
 import { applyReplan, fileReplan } from './app/planning-replan.ts'
 import { projectOf } from './domains/planning/sync.ts'
 import { type IssueId, issueId, issueNumber } from './kernel/ids.ts'
+import { throwIfStopping } from './kernel/pass-stop.ts'
 import { key } from './kernel/keys.ts'
 import { err, ok, type PortError, type Result } from './kernel/result.ts'
 
@@ -152,6 +153,7 @@ export function composePlanning(input: {
       if (fetch) fetchedAt = writes.clock.now().getTime()
       problems.push(...planned.value.errors.map((e) => `planning pass: ${e}`))
     }
+    throwIfStopping()
     const admitted = await admissionPass(capacity)
     if (!admitted.ok) problems.push(`admission pass: ${admitted.error.detail}`)
     else problems.push(...admitted.value.notes.map((n) => `admission pass: ${n}`))

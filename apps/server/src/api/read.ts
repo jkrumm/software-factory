@@ -32,7 +32,7 @@ const surfaceOf = (request: Request) => ({ redact: callerOf(request) === 'read' 
  * The read API (`/v1`, `docs/architecture.md`) and the change stream. GET only; the policy lets the owner, an
  * agent and the read token through (`api/policy.ts`, `GET /v1/*`). Unbound (the OpenAPI document alone), the routes answer 503.
  */
-export const readRoutes = (read: ReadApi | undefined) =>
+export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
   new Elysia({ prefix: '/v1' })
     .get(
       '/overview',
@@ -160,7 +160,8 @@ export const readRoutes = (read: ReadApi | undefined) =>
           const events = await read.stream({
             since: query.since ?? request.headers.get('last-event-id') ?? undefined,
             issue,
-            signal: abort.signal,
+            // the stream also ends at the server's stop: it would never answer by itself
+            signal: draining ? AbortSignal.any([abort.signal, draining]) : abort.signal,
           })
           return streamResponse(events, abort)
         } catch (error) {

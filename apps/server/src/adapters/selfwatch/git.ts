@@ -1,5 +1,6 @@
 import type { MigrationFiles } from '../../domains/improve/ports.ts'
 import { leadBranchIssue } from '../../kernel/ids.ts'
+import { passStop } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { CannotExecute, GitTimeout, gitIn, type Run } from '../process.ts'
 
@@ -36,7 +37,9 @@ export function gitMigrationFiles(
     async read(repo, scope) {
       const located = await repos.locate(repo)
       if (!located.ok) return located
-      const git = (args: string[]) => gitIn(located.value, args, { ...options, timeoutMs: GIT_TIMEOUT_MS })
+      const signal = passStop()
+      const git = (args: string[]) =>
+        gitIn(located.value, args, { ...options, timeoutMs: GIT_TIMEOUT_MS, ...(signal ? { signal } : {}) })
       try {
         const tree = await git(['ls-tree', '--name-only', BASE, `${MIGRATIONS_DIR}/`])
         if (tree.exitCode !== 0) return err(portError('unreadable', `${BASE} is not readable in ${repo}`))

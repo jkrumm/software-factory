@@ -8,6 +8,7 @@ import {
   readChecks,
   redRun,
 } from '@software-factory/contract'
+import { pause, stopping, throwIfStopping, unlessStopped } from '../../../kernel/pass-stop.ts'
 import { EXIT_TIMEOUT, childEnv, withStderr } from '../../process.ts'
 import { MAX_EVIDENCE_LINES } from '../../../domains/hygiene/hygiene-model.ts'
 import { exec, gitTry, type Tools } from '../git.ts'
@@ -20,6 +21,9 @@ const MAKE_TIMEOUT_MS = 10 * 60_000
 /** How long the pass waits for the repo's merge window before it asks again at the next pass (the window's own limit is 90 min). */
 const WINDOW_WAIT_MS = 30 * 60_000
 const WINDOW_GRACE_MS = 60_000
+/** How long the lock's child gets to end once the window is let go: before it is signalled, and at a stop at all. */
+const RELEASE_WAIT_MS = 10_000
+const STOP_RELEASE_WAIT_MS = 2_000
 
 /** How long the pass looks at the pull request's CI: a run that has not started, and one that has not finished. */
 export interface CiWait {
@@ -35,8 +39,6 @@ const tailOf = (text: string, lines = MAX_EVIDENCE_LINES): string[] =>
     .map((line) => line.trim().slice(0, 240))
     .filter(Boolean)
     .slice(-lines)
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /** What the pass found out about a bump it had committed: it merged, or why it did not, and whether asking again later can help. */
 export type Landed =
@@ -76,6 +78,7 @@ async function inWindow<T>(tools: Tools, project: string, cwd: string, use: () =
     cwd,
   })
   const reader = proc.stdout.getReader()
+  let holding = false
   let timer: Timer | undefined
   const deadline = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => resolve('timeout'), WINDOW_WAIT_MS + WINDOW_GRACE_MS)
@@ -90,8 +93,9 @@ async function inWindow<T>(tools: Tools, project: string, cwd: string, use: () =
     }
   })()
   try {
-    const outcome = await Promise.race([held, deadline])
+    const outcome = await unlessStopped(Promise.race([held, deadline]))
     if (outcome !== true) return undefined
+    holding = true
     return await use()
   } finally {
     clearTimeout(timer)
@@ -100,9 +104,11 @@ async function inWindow<T>(tools: Tools, project: string, cwd: string, use: () =
     } catch {
       // already closed
     }
+    // A child that holds the window ends with its stdin. One still waiting in line never reads it: at a stop it is signalled at once.
+    if (stopping() && !holding) proc.kill('SIGTERM')
     let kill: Timer | undefined
     const late = new Promise<'late'>((resolve) => {
-      kill = setTimeout(() => resolve('late'), 10_000)
+      kill = setTimeout(() => resolve('late'), stopping() ? STOP_RELEASE_WAIT_MS : RELEASE_WAIT_MS)
     })
     if ((await Promise.race([proc.exited, late])) === 'late') proc.kill('SIGTERM')
     clearTimeout(kill)
@@ -132,13 +138,15 @@ async function waitForCi(tools: Tools, cwd: string, number: number, wait: CiWait
   let greens = 0
   for (;;) {
     const checks = await checksOf(tools, cwd, number)
+    // a read the stop ended says nothing about the run
+    throwIfStopping()
     if (checks.state === 'red') return checks
     greens = nextGreens(greens, checks)
     if (greens >= GREEN_READS) return checks
     const elapsed = Date.now() - started
     if (checks.state === 'none' && elapsed >= wait.noChecksMs) return { state: 'none', failed: [] }
     if (elapsed >= wait.maxMs) return 'timeout'
-    await sleep(wait.everyMs)
+    await pause(wait.everyMs)
   }
 }
 

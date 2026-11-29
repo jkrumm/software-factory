@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test'
+import { createFixCommitReader } from '../../src/adapters/hygiene/fix-commits.ts'
 import { causeOf, parseFixSubject, type FixCommit } from '../../src/domains/hygiene/fix-causes.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
+import { ok } from '../../src/kernel/result.ts'
 
 const commit = (sha: string, subject: string): FixCommit => ({
   sha,
@@ -32,4 +35,12 @@ test('the scope settles tests, docs and tooling; a subject naming a review settl
   expect(by('fix: a race')).toBe('other')
   expect(by('fix(ci,docs): mixed')).toBe('other')
   expect(by('fix(ci, deps): both tooling')).toBe('tooling')
+})
+
+test('a read the stop ended is no port error: it ends the pass, so the next boot runs it', async () => {
+  const draining = new AbortController()
+  draining.abort()
+  const reader = createFixCommitReader({ repos: { locate: async () => ok('/tmp') } })
+  const cut = await withPassStop(draining.signal, () => reader.read('any', new Date())).catch((error: unknown) => error)
+  expect(cut).toBeInstanceOf(PassStopped)
 })

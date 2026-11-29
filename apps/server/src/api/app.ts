@@ -53,6 +53,8 @@ export interface ApiDeps {
   read?: ReadApi
   /** the computed screens (needs, flow, chain, kpis, friction); unbound, the routes answer 503 */
   readModels?: ReadModelDeps
+  /** aborted when the server stops: the change streams end at once */
+  draining?: AbortSignal
   /** where an unexpected error is reported; the answer itself never carries its detail */
   log?: (message: string) => void
 }
@@ -146,7 +148,7 @@ export function createApp(deps: ApiDeps) {
     .use(planningRoutes(deps.planning))
     .use(capacityRoutes(deps.capacity))
     .use(loopRoutes(deps.loops))
-    .use(readRoutes(deps.read))
+    .use(readRoutes(deps.read, deps.draining))
     .use(readModelRoutes(deps.readModels))
   for (const route of app.routes) {
     const id: unknown = route.hooks?.detail?.operationId

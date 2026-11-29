@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CannotExecute, EXIT_STOPPED, EXIT_TIMEOUT, gitIn, GitTimeout, runProcess } from '../src/adapters/process.ts'
@@ -60,3 +60,63 @@ test('git in a repo throws GitTimeout when the limit is hit and returns the exit
   const done = await gitIn('/', ['rev-parse', '--is-inside-work-tree'], { timeoutMs: 5_000 })
   expect(typeof done.exitCode).toBe('number')
 })
+
+test('a stop with a grace asks first, so a program ends the process group it started itself', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'process-test-'))
+  try {
+    const pidFile = join(dir, 'pid')
+    // like `factory slot run`: its command leads a group of its own, which no kill of the caller's group reaches
+    const script = `
+      const child = Bun.spawn(['sleep', '30'], { detached: true })
+      process.on('SIGTERM', () => process.kill(-child.pid, 'SIGTERM'))
+      await Bun.write(${JSON.stringify(pidFile)}, String(child.pid))
+      await child.exited
+    `
+    const controller = new AbortController()
+    const pending = runProcess([process.execPath, '-e', script], 30_000, {
+      group: true,
+      signal: controller.signal,
+      stopGraceMs: 10_000,
+    })
+    while (!existsSync(pidFile) || !readFileSync(pidFile, 'utf8')) await Bun.sleep(10)
+    const nested = Number(readFileSync(pidFile, 'utf8'))
+    controller.abort()
+    expect(await pending).toMatchObject({ exitCode: EXIT_STOPPED })
+    expect(() => process.kill(nested, 0)).toThrow()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 20_000)
+
+test('a program that ignores the stop is killed when its grace is over', async () => {
+  const controller = new AbortController()
+  const pending = runProcess(['sh', '-c', "trap '' TERM; sleep 30"], 30_000, {
+    group: true,
+    signal: controller.signal,
+    stopGraceMs: 200,
+  })
+  await Bun.sleep(100)
+  const started = Date.now()
+  controller.abort()
+  expect(await pending).toMatchObject({ exitCode: EXIT_STOPPED })
+  expect(Date.now() - started).toBeLessThan(5_000)
+})
+
+test('a git command the stop ends is asked first, so it can clean up after itself', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'process-test-'))
+  try {
+    // stands for git: it holds a lock file while it runs and removes it when asked to end
+    const git = join(dir, 'git')
+    const lock = join(dir, 'lock')
+    writeFileSync(git, `#!/bin/sh\ntrap 'rm -f ${lock}; exit 143' TERM\n: > ${lock}\nwhile :; do sleep 0.05; done\n`)
+    chmodSync(git, 0o755)
+    const controller = new AbortController()
+    const pending = gitIn(dir, ['fetch'], { git, signal: controller.signal })
+    while (!existsSync(lock)) await Bun.sleep(10)
+    controller.abort()
+    expect(await pending).toMatchObject({ exitCode: EXIT_STOPPED })
+    expect(existsSync(lock)).toBe(false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 20_000)

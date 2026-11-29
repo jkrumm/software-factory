@@ -2,6 +2,7 @@ import { readdirSync, existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, realpath, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Checkout } from '../../domains/hygiene/hygiene-model.ts'
+import { stopping } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { CannotExecute } from '../process.ts'
 import { gitOut, gitTry, ProcessFailed, type Tools } from './git.ts'
@@ -103,6 +104,8 @@ export async function withCheckout<T>(
     if (error instanceof CannotExecute) return err(portError('gone', error.message))
     return err(portError('gone', `the hygiene pass failed in ${repo}: ${String(error)}`))
   } finally {
-    if (path) await discard(tools, dir, path)
+    // At a stop the checkout stays: removing an installed tree can take longer than the grace, and the next boot reaps it.
+    // The cleanup never replaces what the pass came to: a stop during it leaves the rest to the same reap.
+    if (path && !stopping()) await discard(tools, dir, path).catch(() => {})
   }
 }

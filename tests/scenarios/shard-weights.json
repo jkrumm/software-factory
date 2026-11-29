@@ -70,6 +70,7 @@
   "scenarios/read/models.test.ts": 4,
   "scenarios/read/read.test.ts": 4,
   "scenarios/restart-wait.test.ts": 14,
+  "scenarios/shutdown-pass.test.ts": 5,
   "scenarios/shutdown.test.ts": 4,
   "scenarios/verbs/brief.test.ts": 6,
   "scenarios/verbs/issue-verbs.test.ts": 12

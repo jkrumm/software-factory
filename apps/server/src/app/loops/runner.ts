@@ -1,6 +1,7 @@
 import type { LoopName, LoopView } from '@software-factory/contract'
 import type { HungPass } from '../../domains/improve/selfwatch-model.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import { PassStopped, withPassStop } from '../../kernel/pass-stop.ts'
 import { countedMs, passTime, type PassTime, withPassTime } from '../../kernel/pass-time.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { errorAttrs, logEvent, markActive, quietly, tracePass } from '../../kernel/telemetry.ts'
@@ -21,6 +22,9 @@ export interface LoopSpec {
   hangMs?: number
   run(): Promise<Result<string, PortError>>
 }
+
+/** What a pass the stop ended says it did. */
+export const STOPPED_SUMMARY = 'stopped with the server'
 
 /** What the drill's switch (`adapters/loops/stall-switch.ts`) says of a loop: held, and against which limit; null: not held. */
 export type StallOf = (loop: string) => { limitMs: number | null } | null
@@ -159,6 +163,8 @@ export function createLoopRunner(input: {
   passes?: LoopPasses
   /** the drill's stall switch: a loop it names holds its next pass (the watchdog counts the hold) until the switch is gone */
   stall?: StallOf
+  /** the server's drain: once aborted no pass starts, and every pass in flight sees it (`kernel/pass-stop.ts`) */
+  draining?: AbortSignal
   log?: (message: string) => void
 }): LoopRunner {
   const log = input.log ?? ((message: string) => quietly(() => console.error(message)))
@@ -187,12 +193,12 @@ export function createLoopRunner(input: {
   async function holdWhileStalled(state: State, begun: Begun): Promise<boolean> {
     let held = input.stall?.(state.spec.name)
     const was = Boolean(held)
-    for (; held && !stopped; held = input.stall?.(state.spec.name)) {
+    for (; held && !halted(); held = input.stall?.(state.spec.name)) {
       begun.held = true
       begun.limitMs = held.limitMs
       await Bun.sleep(STALL_POLL_MS)
     }
-    if (!stopped) {
+    if (!halted()) {
       begun.held = false
       begun.limitMs = null
     }
@@ -212,13 +218,14 @@ export function createLoopRunner(input: {
     state.begun.add(begun)
     const before = state.lastError
     const wasHeld = await holdWhileStalled(state, begun)
-    if (stopped && wasHeld) {
+    if (halted() && wasHeld) {
       state.begun.delete(begun)
       return
     }
+    let cut = false
     try {
-      const result = (await withPassTime(begun.time, () =>
-        tracePass(state.spec.name, () => state.spec.run()),
+      const result = (await withPassStop(input.draining, () =>
+        withPassTime(begun.time, () => tracePass(state.spec.name, () => state.spec.run())),
       )) as Result<string, PortError>
       if (result.ok) {
         state.lastOkAt = input.clock.now()
@@ -228,9 +235,18 @@ export function createLoopRunner(input: {
         state.lastError = `${result.error.kind}: ${result.error.detail}`
       }
     } catch (error) {
-      state.lastError = `crashed: ${error instanceof Error ? error.message : String(error)}`
+      if (error instanceof PassStopped) {
+        cut = true
+        state.lastError = null
+        state.lastSummary = STOPPED_SUMMARY
+      } else state.lastError = `crashed: ${error instanceof Error ? error.message : String(error)}`
     }
     if (state.lastError !== null && state.lastError !== before) log(`loop ${state.spec.name}: ${state.lastError}`)
+    // a pass the stop ended is not recorded: the next boot finds it due
+    if (cut) {
+      state.begun.delete(begun)
+      return
+    }
     const at = input.clock.now()
     state.lastPassAt = at
     try {
@@ -259,11 +275,12 @@ export function createLoopRunner(input: {
   /** Starts a pass unless the loop is at its limit (then waits for those); once more after it if something changed meanwhile. */
   function start(state: State): Promise<void> {
     if (busy(state)) return Promise.all(state.inFlight).then(() => undefined)
+    if (input.draining?.aborted) return Promise.resolve()
     const running: Promise<void> = (async () => {
       do {
         state.again = false
         await pass(state)
-      } while (state.again)
+      } while (state.again && !input.draining?.aborted)
     })().finally(() => {
       state.inFlight.delete(running)
     })
@@ -272,6 +289,7 @@ export function createLoopRunner(input: {
   }
 
   let stopped = false
+  const halted = (): boolean => stopped || input.draining?.aborted === true
   let watching: ReturnType<typeof setInterval> | null = null
 
   function unwatch(): void {

@@ -1,5 +1,6 @@
+import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { type PortError } from '../../kernel/result.ts'
-import { GitTimeout, gitIn, type ProcessResult, runProcess } from '../process.ts'
+import { EXIT_STOPPED, GitTimeout, gitIn, type ProcessResult, runProcess, STOP_CHILD_GRACE_MS } from '../process.ts'
 
 /** The commands the sweep runs; the defaults are the PATH's, the tests put fakes here. */
 export interface Tools {
@@ -42,9 +43,21 @@ export class ProcessFailed extends Error {
   }
 }
 
-/** Runs `cmd` in `cwd` under the server's secret-free environment; the process cannot start -> `CannotExecute`. */
-export function exec(cmd: string[], timeoutMs: number, cwd?: string): Promise<ProcessResult> {
-  return runProcess(cmd, timeoutMs, { cwd })
+/** A child the stop ended (or never started) answers nothing: no caller may read it as the command's own verdict. */
+const unlessCut = <T extends ProcessResult>(result: T): T => {
+  if (result.exitCode === EXIT_STOPPED) throw new PassStopped()
+  return result
+}
+
+/**
+ * Runs `cmd` in `cwd` under the server's secret-free environment; the process cannot start -> `CannotExecute`. Inside a
+ * loop pass the server's stop ends it with everything it started (SIGTERM, which `factory slot run` passes to the group its
+ * command leads, then SIGKILL), and the call throws `PassStopped`.
+ */
+export async function exec(cmd: string[], timeoutMs: number, cwd?: string): Promise<ProcessResult> {
+  const signal = passStop()
+  const stop = signal ? { signal, group: true, stopGraceMs: STOP_CHILD_GRACE_MS } : {}
+  return unlessCut(await runProcess(cmd, timeoutMs, { cwd, ...stop }))
 }
 
 export { withStderr } from '../process.ts'
@@ -52,12 +65,17 @@ export { withStderr } from '../process.ts'
 /** The stdout of `git <args>` in `cwd`; a non-zero exit or a timeout is a `ProcessFailed`. */
 export async function gitOut(tools: Tools, cwd: string, args: string[], timeoutMs = GIT_TIMEOUT_MS): Promise<string> {
   const what = `git ${args[0] ?? ''}`
-  const result = await gitIn(cwd, ['-c', 'core.quotePath=false', ...args], { git: tools.git, timeoutMs }).catch(
-    (error: unknown) => {
+  const signal = passStop()
+  const result = await gitIn(cwd, ['-c', 'core.quotePath=false', ...args], {
+    git: tools.git,
+    timeoutMs,
+    ...(signal ? { signal } : {}),
+  })
+    .then(unlessCut)
+    .catch((error: unknown) => {
       if (!(error instanceof GitTimeout)) throw error
       throw new ProcessFailed(`${what} did not finish in ${Math.round(timeoutMs / 1000)} s`, 'timeout')
-    },
-  )
+    })
   if (result.exitCode !== 0) throw new ProcessFailed(`${what} failed (exit ${result.exitCode})`)
   return result.stdout
 }
@@ -66,6 +84,10 @@ export async function gitOut(tools: Tools, cwd: string, args: string[], timeoutM
 export async function gitTry(tools: Tools, cwd: string, args: string[]): Promise<string | undefined> {
   return gitOut(tools, cwd, args).then(
     (out) => out,
-    () => undefined,
+    (error: unknown) => {
+      // the stop is no answer of git's
+      if (error instanceof PassStopped) throw error
+      return undefined
+    },
   )
 }

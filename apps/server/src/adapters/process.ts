@@ -8,6 +8,8 @@ export const EXIT_STOPPED = -2
 
 /** Longest one `hc` or `git` invocation may run before it is killed, unless the caller says more. */
 export const DEFAULT_PROCESS_TIMEOUT_MS = 10_000
+/** How long a child gets to end by itself at its caller's stop before the kill: well inside the passes' 10 s grace. */
+export const STOP_CHILD_GRACE_MS = 3_000
 
 export interface ProcessResult {
   exitCode: number
@@ -45,6 +47,11 @@ export interface RunOptions {
   group?: boolean
   /** kills it early; the exit code is then `EXIT_STOPPED` */
   signal?: AbortSignal
+  /**
+   * The signal's stop sends SIGTERM first and kills after this long: for a program that starts a process group of its own
+   * (`factory slot run`), which only it can end. A time limit still kills at once.
+   */
+  stopGraceMs?: number
   /** `ignore` (default) drops stderr; `capture` returns it in `stderr` */
   stderr?: 'ignore' | 'capture'
 }
@@ -72,6 +79,25 @@ export function killGroup(pid: number): void {
       // already gone: what was wanted
     }
   }
+}
+
+/** Asks it to end (the group, where it leads one) and waits for it, at most `graceMs`. */
+async function terminate(
+  proc: { pid: number; exited: Promise<number> },
+  group: boolean,
+  graceMs: number,
+): Promise<void> {
+  try {
+    process.kill(group ? -proc.pid : proc.pid, 'SIGTERM')
+  } catch {
+    return
+  }
+  let timer: Timer | undefined
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, graceMs)
+  })
+  await Promise.race([proc.exited, late])
+  clearTimeout(timer)
 }
 
 /** The process groups running now: every way out of this process takes them along. */
@@ -173,6 +199,9 @@ const spawnProcess = async (
   try {
     const outcome = await Promise.race([finished, deadline, aborted])
     if (outcome !== 'timeout' && outcome !== 'stopped') return outcome
+    if (outcome === 'stopped' && options.stopGraceMs !== undefined) {
+      await terminate(proc, options.group === true, options.stopGraceMs)
+    }
     if (options.group) killGroup(proc.pid)
     else proc.kill('SIGKILL')
     return stopped(outcome === 'timeout')
@@ -211,7 +240,8 @@ export async function gitIn(
       env: childEnv({ GIT_TERMINAL_PROMPT: '0', ...options.env }),
       stderr: 'capture',
       ...(options.group || options.signal ? { group: true } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
+      // asked first: git then removes its lock files and a half-made worktree itself
+      ...(options.signal ? { signal: options.signal, stopGraceMs: STOP_CHILD_GRACE_MS } : {}),
     },
   )
   if (done.exitCode === EXIT_TIMEOUT) throw new GitTimeout(`git ${args[0]} did not finish in time`)

@@ -1,6 +1,7 @@
 import type { CiJobs, CiLedgerRuns } from '../../domains/improve/ports.ts'
 import type { LoopStore } from './stores.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import { throwIfStopping, unlessStopped } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
@@ -61,7 +62,9 @@ async function readRunJobs(
   let failures = 0
   let note: string | null = null
   for (const runId of unread.value) {
-    const jobs = await deps.jobs(repo, runId)
+    throwIfStopping()
+    // a GitHub read changes nothing: at a stop the pass does not wait for it
+    const jobs = await unlessStopped(deps.jobs(repo, runId))
     if (!jobs.ok && jobs.error.kind !== 'refused') {
       note ??= `ci ledger ${repo} jobs: ${jobs.error.detail}`
       if (++failures >= JOBS_FAILURES_PER_PASS) break
@@ -94,7 +97,8 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
     const since = newest.value
       ? new Date(newest.value.getTime() - DAY_MS)
       : new Date(now.getTime() - FIRST_READ_DAYS * DAY_MS)
-    const read = await deps.ledger(repo, since)
+    throwIfStopping()
+    const read = await unlessStopped(deps.ledger(repo, since))
     if (!read.ok) {
       pass.notes.push(`ci ledger ${repo}: ${read.error.detail}`)
       if (read.error.kind === 'refused') deps.refused.set(repo, now.getTime() + REFUSED_RETRY_MS)

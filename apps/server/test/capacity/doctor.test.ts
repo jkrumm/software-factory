@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDoctorReader } from '../../src/adapters/doctor/index.ts'
@@ -10,6 +10,7 @@ import {
   doctorDue,
   doctorMessage,
 } from '../../src/domains/capacity/doctor.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 
 const base = mkdtempSync(join(tmpdir(), 'doctor-'))
 afterAll(() => rmSync(base, { recursive: true, force: true }))
@@ -94,4 +95,57 @@ describe('doctor reader', () => {
     await Promise.all([read(reader, dir), read(reader, dir)])
     expect((await Bun.file(join(dir, 'runs.log')).text()).trim().split('\n')).toHaveLength(1)
   })
+})
+
+describe('doctor reader at a stop', () => {
+  /** A doctor that notes its pid and then waits for the file `go`. */
+  const waiting = () => repo('doctor:\n\t@echo $$$$ > pid; while [ ! -f go ]; do sleep 0.05; done\n')
+  const pidIn = async (dir: string): Promise<number> => {
+    const path = join(dir, 'pid')
+    while (!existsSync(path) || !readFileSync(path, 'utf8').trim()) await Bun.sleep(10)
+    return Number(readFileSync(path, 'utf8'))
+  }
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const ask = (reader: ReturnType<typeof createDoctorReader>, dir: string) =>
+    reader.read({ project: dir, repo: dir, command: 'make doctor' })
+
+  test('a pass gives up its wait at once, and the run answers a caller outside a pass, early or late', async () => {
+    const reader = createDoctorReader({ now: () => START })
+    const dir = waiting()
+    const draining = new AbortController()
+    const pass = withPassStop(draining.signal, () => ask(reader, dir)).catch((error: unknown) => error)
+    await pidIn(dir)
+    const early = ask(reader, dir)
+    draining.abort()
+    expect(await pass).toBeInstanceOf(PassStopped)
+    const late = ask(reader, dir)
+    writeFileSync(join(dir, 'go'), '')
+    expect(await early).toMatchObject({ ok: true })
+    expect(await late).toMatchObject({ ok: true })
+  }, 20_000)
+
+  test('a process that exits takes the doctor it started along', async () => {
+    const dir = waiting()
+    const adapter = join(import.meta.dir, '../../src/adapters/doctor/index.ts')
+    const script = `
+      const { createDoctorReader } = await import(${JSON.stringify(adapter)})
+      void createDoctorReader({ now: () => new Date() }).read({ project: 'p', repo: ${JSON.stringify(dir)}, command: 'make doctor' })
+      const { existsSync } = await import('node:fs')
+      while (!existsSync(${JSON.stringify(join(dir, 'pid'))})) await Bun.sleep(10)
+      await Bun.sleep(50)
+      process.exit(0)
+    `
+    expect(await Bun.spawn([process.execPath, '-e', script]).exited).toBe(0)
+    const pid = await pidIn(dir)
+    const deadline = Date.now() + 5_000
+    while (alive(pid) && Date.now() < deadline) await Bun.sleep(20)
+    expect(alive(pid)).toBe(false)
+  }, 20_000)
 })
