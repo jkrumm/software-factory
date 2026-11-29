@@ -165,12 +165,12 @@ An Errand is something only the owner's hands can do: a portal step, a device ru
 - **Turned away.** An Errand that asks a person for what the host does for the lead never reaches the owner. A refusal at raise costs the lead one refused call, and one at the screen costs the Issue its wait. The rules look first, then the `factory-errand` workflow.
 - **Never a review.** A request to approve one's own pull request is no Errand. The lead defers on the review instead.
 
-<!-- snippet: apps/server/src/domains/errands/errand.ts refuseHostClass -->
+<!-- snippet: apps/server/src/domains/errands/errand.ts refuseClasses -->
 ```ts
-export function refuseHostClass(input: ErrandRaised): string | null {
+function refuseClasses(classes: readonly HostClass[], input: HostClassInput): string | null {
   const text = `${input.summary}\n${input.detail ?? ''}`.toLowerCase()
   const tried = input.tried.toLowerCase()
-  for (const host of HOST_CLASSES) {
+  for (const host of classes) {
     if (!host.names.test(text) || host.settledBy?.test(tried) || host.settled?.(input)) continue
     return `an Errand is for a person's hands, and ${host.name} is not: ${host.route}. Nothing was raised.`
   }
@@ -178,7 +178,7 @@ export function refuseHostClass(input: ErrandRaised): string | null {
 }
 ```
 
-It turns away four classes: a door token or route, an install, a sudo step the lead can avoid, and a Report that does not show in Needs you. The last is a defect of the factory, not a person's hands, and the route it names is a signal.
+It turns away five classes: a door token or route, an install, a sudo step the lead can avoid, a Report that does not show in Needs you, and a secret in a personal vault the mini serves (`secrets-run read` fetches a missing ref and `secrets-run put` creates an item or field; the Errand is raised when `tried` quotes the refusal of secrets-run: the work account, a vault not served, the rate limit). The Report class is a defect of the factory, not a person's hands, and the route it names is a signal.
 
 issue_1714 closed that gap by rule. It was filed on 2026-11-16 at 20:42 as "An Errand that needs neither a secret nor the owner's hands never reaches him: run it by rule or refuse it". It closed done at 23:55 (`feat(errands): decide an Errand by rule before it reaches the owner`).
 

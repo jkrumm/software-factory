@@ -89,7 +89,7 @@ const since = async (at: Date) => (await readSince(db.sql, { now: clock.now(), s
 
 describe('a request', () => {
   test('is an Errand with no Issue that reaches the owner at once, with its command and where the hands must be', async () => {
-    const made = await request({ text: 'Reseal the cache on the MacBook', command: 'make secrets-seed', key: 'reseal' })
+    const made = await request({ text: 'Renew the cache on the MacBook', command: 'make secrets-seed', key: 'reseal' })
     expect(made).toMatchObject({ result: 'applied', superseded: [] })
     expect(made.errand).toMatchObject({
       issueId: null,
@@ -102,7 +102,7 @@ describe('a request', () => {
     // the read token never sees a request's words: it may be about a work repo
     const read = needsModel(await readNeeds(db.sql, clock.now()), { redact: true })
     expect(read.items[0]).toMatchObject({ kind: 'errand', redacted: true, command: null })
-    expect(read.items[0]?.title).not.toContain('Reseal')
+    expect(read.items[0]?.title).not.toContain('Renew')
     const needs = needsModel(await readNeeds(db.sql, clock.now()), { redact: false })
     expect(needs.items).toEqual([
       expect.objectContaining({
@@ -110,7 +110,7 @@ describe('a request', () => {
         id: made.errand.id,
         issue: null,
         repo: null,
-        title: 'Reseal the cache on the MacBook',
+        title: 'Renew the cache on the MacBook',
         command: 'make secrets-seed',
         host: 'macbook',
         source: 'test-agent',
@@ -120,25 +120,25 @@ describe('a request', () => {
   })
 
   test('the same request again is a replay; the same key with other words replaces the open one', async () => {
-    const first = await request({ text: 'Reseal the cache', key: 'reseal' })
-    expect(await request({ text: 'Reseal the cache', key: 'reseal' })).toMatchObject({
+    const first = await request({ text: 'Renew the cache', key: 'reseal' })
+    expect(await request({ text: 'Renew the cache', key: 'reseal' })).toMatchObject({
       result: 'replayed',
       errand: { id: first.errand.id },
     })
-    const second = await request({ text: 'Reseal the cache and the token', key: 'reseal' })
+    const second = await request({ text: 'Renew the cache and the token', key: 'reseal' })
     expect(second.superseded).toEqual([first.errand.id])
     expect(await errandRow(first.errand.id)).toMatchObject({ closed_kind: 'superseded', closed_by: 'request' })
     const needs = needsModel(await readNeeds(db.sql, clock.now()), { redact: false })
     expect(needs.items.map((item) => item.id)).toEqual([second.errand.id])
     // the band says so, once
     const band = await since(new Date(clock.now().getTime() - HOUR))
-    expect(band.items.map((item) => item.title)).toEqual(['Reseal the cache (replaced by a newer request)'])
+    expect(band.items.map((item) => item.title)).toEqual(['Renew the cache (replaced by a newer request)'])
   })
 
   test('asked again after it was closed is a new Errand', async () => {
-    const first = await request({ text: 'Reseal the cache', key: 'reseal' })
+    const first = await request({ text: 'Renew the cache', key: 'reseal' })
     value(await finishErrand(deps, { errandId: first.errand.id, note: 'done' }))
-    const again = await request({ text: 'Reseal the cache', key: 'reseal' })
+    const again = await request({ text: 'Renew the cache', key: 'reseal' })
     expect(again.result).toBe('applied')
     expect(again.errand.id).not.toBe(first.errand.id)
   })
@@ -268,7 +268,7 @@ describe('the expiry', () => {
 describe('the still-needed look at a request with no check', () => {
   test('waits a day, then reads the request and the same source’s other requests; `not_needed` with a reason closes it', async () => {
     const old = await request({ text: 'Reseed the cache (Issue 178)', expires: 'never' })
-    const newer = await request({ text: 'Reseal FACTORY_ORCHESTRATOR_TOKEN', expires: 'never' })
+    const newer = await request({ text: 'Renew FACTORY_ORCHESTRATOR_TOKEN', expires: 'never' })
     expect(await pass()).toMatchObject({ looks: 0 })
     clock.set(new Date(clock.now().getTime() + 25 * HOUR))
     needed = (id) =>
@@ -279,7 +279,7 @@ describe('the still-needed look at a request with no check', () => {
     expect(result).toMatchObject({ looks: 2, judgedOut: 1 })
     expect(neededCalls.map((call) => call.id).sort()).toEqual([old.errand.id, newer.errand.id].sort())
     expect(neededCalls.find((call) => call.id === old.errand.id)?.evidence).toContain(
-      'Reseal FACTORY_ORCHESTRATOR_TOKEN',
+      'Renew FACTORY_ORCHESTRATOR_TOKEN',
     )
     expect(await errandRow(old.errand.id)).toMatchObject({
       closed_kind: 'not_needed',
@@ -326,7 +326,7 @@ describe('done', () => {
   const lines = (n: number, prefix = 'line') => Array.from({ length: n }, (_, i) => `${prefix} ${i + 1}`).join('\n')
 
   test('a run that failed (exit 2) leaves the Errand open with the exit, the head and the tail', async () => {
-    const made = await request({ text: 'Reseal the cache', command: 'make secrets-seed' })
+    const made = await request({ text: 'Renew the cache', command: 'make secrets-seed' })
     const output = `error: the vault is locked\n${lines(98)}\nexit trap`
     const result = await done(made.errand.id, {
       note: 'ran on the MacBook and failed',
@@ -375,7 +375,7 @@ describe('done', () => {
   })
 
   test('a run that succeeded closes it as before', async () => {
-    const made = await request({ text: 'Reseal the cache' })
+    const made = await request({ text: 'Renew the cache' })
     const result = await done(made.errand.id, {
       note: 'answered on the MacBook (exit 0)',
       run: { status: 'done', exit: 0 },
@@ -440,7 +440,7 @@ describe('done', () => {
 })
 
 test('a request is in the read API’s asks overview with no Issue, hidden from a work-repo reader', async () => {
-  const made = await request({ text: 'Reseal the cache', command: 'make secrets-seed' })
+  const made = await request({ text: 'Renew the cache', command: 'make secrets-seed' })
   const { humanQueue: errands, asks } = await readAsks(db.sql, clock.now())
   expect(asks).toEqual([])
   expect(errands).toEqual([

@@ -79,6 +79,9 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
   })
 }
 
+/** What a host class reads of an Errand or a request: the words, what the lead tried, the command he would run. */
+export type HostClassInput = Pick<ErrandRaised, 'summary' | 'detail' | 'tried' | 'command' | 'host'>
+
 interface HostClass {
   name: string
   /** the summary and detail, lowercased, name this class */
@@ -86,9 +89,33 @@ interface HostClass {
   /** the lead's `tried` shows the class was already worked through; absent, nothing does */
   settledBy?: RegExp
   /** the Errand's own shape settles the class, whatever its words say; absent, nothing does */
-  settled?: (input: ErrandRaised) => boolean
+  settled?: (input: HostClassInput) => boolean
   /** the route to take instead */
   route: string
+}
+
+/**
+ * What stays the owner's in a secret: a biometric, a passphrase, the work organisation's account, the built-in Private vault,
+ * a portal token, a sign-in. The service account of the mini reaches none of these, so the class below never names them.
+ */
+const HIS_SECRET =
+  /\bbiometric|\btouch id\b|\bface id\b|\bpassphrase\b|\bwork (?:organi[sz]ation|account)\b|\bcareerpartner\b|\bprivate vault\b|\bop:\/\/private\/|\bportal token\b|\bsigned in\b|\bsign in\b/
+
+/** What `secrets-run` itself answers when it cannot serve a ref: quoted under `tried`, the Errand is a real one. */
+const SECRETS_RUN_REFUSED =
+  /\bnot served\b|\bwork account\b|\bcareerpartner\b|\brate[- ]?limit|\bfails? closed\b|\bnot in (?:the )?(?:cache|service account)|\bneither the cache nor\b/
+
+const VAULT_SECRET: HostClass = {
+  name: 'a secret in a vault the mini serves',
+  names:
+    /\b(?:re-?seal|secrets-(?:re)?seal|secrets-seed)\b|\b(?:ref|refs|reference|op:\/\/\S*)\b[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b|\bcache\b[^\n]{0,40}\b(?:lacks?|missing)\b[^\n]{0,60}\b(?:ref|refs|op:\/\/)|\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,80}\b(?:field|item)\b[^\n]{0,80}\b(?:item|field|vault|1password|op:\/\/)|\b(?:1password|vault|op:\/\/)[^\n]{0,80}\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,60}\b(?:field|item)\b/,
+  settledBy: SECRETS_RUN_REFUSED,
+  // a command that runs the full seal on his MacBook is his biometric pass whatever its words say
+  settled: (input) =>
+    HIS_SECRET.test(`${input.summary}\n${input.detail ?? ''}\n${input.tried}`.toLowerCase()) ||
+    /\bsecrets-(?:seed|reseal)/.test(input.command ?? ''),
+  route:
+    'the mini reads and creates a personal 1Password secret itself, through its service account: `secrets-run read op://<vault>/<item>/<field>` fetches a ref its cache lacks and keeps it, `secrets-run put op://<vault>/<item>/<field>` creates the item or field (`--generate` for a random value, a value on stdin otherwise). Run them; raise the Errand only if secrets-run refuses (the work account, a vault not served, the rate limit) and quote that refusal under `--tried`',
 }
 
 /**
@@ -125,13 +152,26 @@ const HOST_CLASSES: readonly HostClass[] = [
     route:
       'a Report that does not show in Needs you is a defect of the factory, not a person\'s hands: `factory signal file --from agent:<your repo> --repo software-factory --title "..." --text "the Report id, what Needs you shows"`, and ship',
   },
+  VAULT_SECRET,
 ]
 
 /** An Errand that asks a person for what the host does for the lead: the refusal says which class and the route to take. */
 export function refuseHostClass(input: ErrandRaised): string | null {
+  return refuseClasses(HOST_CLASSES, input)
+}
+
+/**
+ * A request (`factory errand request`, the path of ask-human) for a secret the mini reads or creates itself. A request has no
+ * `tried`: the refusal of secrets-run counts when its own text quotes it.
+ */
+export function refuseVaultSecret(input: Omit<HostClassInput, 'tried'>): string | null {
+  return refuseClasses([VAULT_SECRET], { ...input, tried: input.detail ?? '' })
+}
+
+function refuseClasses(classes: readonly HostClass[], input: HostClassInput): string | null {
   const text = `${input.summary}\n${input.detail ?? ''}`.toLowerCase()
   const tried = input.tried.toLowerCase()
-  for (const host of HOST_CLASSES) {
+  for (const host of classes) {
     if (!host.names.test(text) || host.settledBy?.test(tried) || host.settled?.(input)) continue
     return `an Errand is for a person's hands, and ${host.name} is not: ${host.route}. Nothing was raised.`
   }
