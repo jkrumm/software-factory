@@ -437,9 +437,14 @@ export class GitCommits implements Commits {
     const from = issueCut ?? (await this.parentOfOldest(repo, full))
     const reviewRanges = landedAt && from ? await this.rangesOf(repo, from, landedAt, commits, onBranch) : []
     const mergedSha = landedAt && from ? await this.mergedCommit(repo, from, landedAt, full) : null
+    const landedRange =
+      mergedSha && from
+        ? await this.rangeAdded(repo, { from, head: mergedSha, named: full, branch, cut }).catch(() => null)
+        : null
     return {
       landedAt,
       mergedSha,
+      ...(landedRange ? { landedRange } : {}),
       commits,
       paths,
       mergedAt: await this.newestOf(repo, full),
@@ -470,6 +475,69 @@ export class GitCommits implements Commits {
       newest = Math.max(newest, (holder === undefined ? undefined : index.get(holder)) ?? -1)
     }
     return line[newest] ?? null
+  }
+
+  /**
+   * What the change added to its base branch, `base..head` with `head` the commit that holds it (`mergedSha`). A squash or
+   * a merge commit is that one commit. A rebase merge or a push added several: the range reaches down the first-parent
+   * line for as long as the commit below is the lead's own (named, made on the branch, or the same change as one of
+   * those, which is what a rebase merge leaves of it). A pushed merge of the default branch into the lead's branch has
+   * the base as it was on its second parent: the range starts there, or it would take in what others landed. Null where
+   * the oldest commit of the run has no parent.
+   */
+  private async rangeAdded(
+    repo: string,
+    input: { from: string; head: string; named: readonly string[]; branch: string | null; cut: string | null },
+  ): Promise<ReviewRange | null> {
+    const { from, head, named, branch, cut } = input
+    const listed = await gitIn(repo, ['rev-list', '--first-parent', '--parents', `${from}..${head}`], this.options)
+    if (listed.exitCode !== 0) throw new Error(`git rev-list failed (exit ${listed.exitCode})`)
+    const own = new Set([...named, ...(branch && cut ? await this.madeSince(repo, branch, cut) : [])])
+    const changes = new Set(await Promise.all([...own].map((sha) => this.changeOf(repo, sha))))
+    changes.delete('')
+    const isOwn = async (sha: string) => own.has(sha) || changes.has(await this.changeOf(repo, sha))
+    // A merge of a side branch cut before this Issue is not the base's side of a push, whatever the reflog says of it.
+    const holdsFrom = async (sha: string) =>
+      (await gitIn(repo, ['merge-base', '--is-ancestor', from, sha], this.options)).exitCode === 0
+    const run = lines(listed.stdout).map((line) => line.split(' '))
+    for (const [at, [, first, second]] of run.entries()) {
+      if (!first) return null
+      if (second && own.has(first) && !own.has(second) && (await holdsFrom(second))) return { base: second, head }
+      const below = run[at + 1]?.[0]
+      if (!below || !(await isOwn(below))) return { base: first, head }
+    }
+    return null
+  }
+
+  /**
+   * What a commit changes, as two copies of it compare: its patch, else (a binary, a mode or an empty file) the blobs it
+   * moved. Empty for a merge or an empty commit, which is the same change as nothing.
+   */
+  private async changeOf(repo: string, sha: string): Promise<string> {
+    const [text] = await patchesOf(repo, ['--no-walk', sha], [], this.options)
+    if (text) return text.patch
+    const raw = await gitIn(
+      repo,
+      ['log', '--no-walk', '--no-merges', '--no-renames', '--raw', '--no-abbrev', '--format=', sha],
+      this.options,
+    )
+    if (raw.exitCode !== 0) throw new Error(`git log failed (exit ${raw.exitCode})`)
+    return raw.stdout.trim()
+  }
+
+  /**
+   * The commits the branch's reflog shows the lead made, and what each rebase carried on top of its onto. Narrower than
+   * `branchCommits`, which counts the whole branch where the reflog cannot say: here that would take in others' commits.
+   */
+  private async madeSince(repo: string, branch: string, cut: string): Promise<string[]> {
+    const reflog = await gitIn(repo, ['reflog', 'show', '--format=%H %gs', `refs/heads/${branch}`], this.options)
+    if (reflog.exitCode !== 0) return []
+    const { made, rebased } = readReflog(reflog.stdout)
+    for (const { onto, tip } of rebased) {
+      const carried = await gitIn(repo, ['rev-list', tip, '--not', onto, cut], this.options)
+      if (carried.exitCode === 0) for (const sha of lines(carried.stdout)) made.add(sha)
+    }
+    return [...made]
   }
 
   /** Every path the commits touched, sorted: a merge commit counts as what it brought in. */

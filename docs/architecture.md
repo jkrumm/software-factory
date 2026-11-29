@@ -310,6 +310,9 @@ Ubuntu 24.04. The step host is the owner's setting ([settings](settings.md)). On
   NL42); a repeat ship after an alert regression that names nothing new while the alert is still down
   (`afterAlertRegression`, `alertStillDown`); under deploy mode `make`, a deploying change while `make version` names
   a commit that does not hold the landed one (`notDeployed`, NL49).
+  The commits evidence also records `landedRange`, `base..head` of what the change added to its base branch (one
+  commit for a squash, the run of own commits for a rebase merge or a push): the join from a commit there to the ship
+  that brought it. A squash rewrites the branch's commits, so `commits` alone is not it. Absent where git could not say.
 - **Evidence, never a refusal.** Review: recorded when agw's ledger covers the range, its absence with the reason; a
   commit agw routes to light is `not_required` (NL12, NL23); `factory issue ship` prints the range to `/review` when
   it is `uncovered`. Acceptance: one `--acceptance "met: ..."` or `"not met: ..."` line per acceptance line of the

@@ -23,6 +23,11 @@ export interface CommitRead {
    * landed after it is not it. Null where the line could not say, and CI is then read at `landedAt`.
    */
   mergedSha: string | null
+  /**
+   * What the change added to its base branch: the commit before it as `base`, its last commit there (`mergedSha`) as
+   * `head`. What a later fix of the same lines is traced back through. Absent where git could not say.
+   */
+  landedRange?: ReviewRange
   /** the commits named, full, then what else the lead's branch holds */
   commits: string[]
   /** every path they touched */
@@ -75,6 +80,8 @@ export interface CommitsEvidence {
   base?: string
   /** the commit CI is read for; absent on evidence recorded before it existed, where `landedAt` stands in */
   mergedSha?: string | null
+  /** what the change added to its base branch (`CommitRead.landedRange`); absent where unread, and on older evidence */
+  landedRange?: ReviewRange
   mergedAt: string | null
   /** whether any path is one a deploy carries: docs, text and tests are not */
   deploys: boolean
