@@ -271,6 +271,7 @@ describe('the lead aim', () => {
         at: AT,
         pressureLevel: 1,
         swapGrowing: false,
+        pressuredBefore: false,
         load: 6,
         loadTrip: { tripped: false },
         loadCeiling: 36,

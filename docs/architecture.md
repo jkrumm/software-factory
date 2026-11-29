@@ -300,10 +300,11 @@ so repair still runs.
   minutes (`reservedStartMs`). Exclusive steps (`exclusiveStepOf`): an `apple` step runs one at a time, whichever repo
   runs it.
 - **Aim** (`domains/capacity/slot-aim.ts`, `app/capacity-aim.ts`): once a minute the slot count moves AIMD on the
-  kernel's pressure level and swap (`factory.slot_aim`, `factory.slot_shadow`). The lead aim (`leadAimStep`,
-  `slot_aim.lead_target`) gates lead admission by the test line and the load tripwire, never by memory pressure: it
-  steps to one less than the leads running when either turns bad, once per episode, and fails closed with neither read.
-  While a signal is read, a fix passes the count.
+  kernel's pressure level and swap (`factory.slot_aim`, `factory.slot_shadow`). Level 2 halves it once per episode,
+  which ends after five minutes without a level 2 sample; growing swap and swapouts halve it every minute. The lead aim
+  (`leadAimStep`, `slot_aim.lead_target`) gates lead admission by the test line and the load tripwire, never by memory
+  pressure: it steps to one less than the leads running when either turns bad, once per episode, and fails closed with
+  neither read. While a signal is read, a fix passes the count.
 - **Waits**: each wait counts its reason in `factory.slot_waits`; `factory read capacity-loop` shows the split.
 - **Holds**: every grant is a row in `factory.slot_holds`, written by `saveSlots` with each change of the slots:
   `released_at` is the release call, at the latest the end of the lease.

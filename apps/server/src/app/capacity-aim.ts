@@ -1,6 +1,6 @@
 import { SAMPLE_MAX_AGE_MS } from '../domains/capacity/costs.ts'
 import { LOAD_TRIP_HISTORY_SAMPLES, loadTrip, sustainedSwapoutMb } from '../domains/capacity/host.ts'
-import { type AimState, aimStep, leadAimStep, swapGrowing } from '../domains/capacity/slot-aim.ts'
+import { type AimState, aimStep, leadAimStep, pressuredBefore, swapGrowing } from '../domains/capacity/slot-aim.ts'
 import { slotCounts, STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
@@ -49,6 +49,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
         at: now,
         pressureLevel: fresh ? newest.pressureLevel : null,
         swapGrowing: growing,
+        pressuredBefore: fresh && pressuredBefore(samples),
         load: fresh ? newest.load : null,
         loadTrip: trip,
         loadCeiling: deps.loadCeiling,

@@ -2707,7 +2707,7 @@ rows:
       what: |-
         `aimStep` and its `ceiling`; `slotsMax` in `apps/server/src/app/capacity-aim.ts` and its wiring in `apps/server/src/compose-loops.ts`; `FACTORY_SLOTS_MAX` in `apps/server/src/app/planning-settings.ts` and `scripts/env-file.sh`; `liveMax` of the slot shadow record; `apps/server/test/capacity/slot-aim.test.ts`; the scenarios under `tests/scenarios/capacity/` that set the variable; `docs/settings.md`, `docs/operations.md`.
       change: |-
-        1. `aimStep` takes no ceiling. Its other rules stay: pressure level 4 drops to one slot, level 2, growing swap or swap-outs halve, and a slot is added only after five quiet minutes with a waiter and a clear tripwire.
+        1. `aimStep` takes no ceiling. Its other rules stay: pressure level 4 drops to one slot, level 2 halves once per episode (`pressuredBefore`), growing swap or swap-outs halve, and a slot is added only after five quiet minutes with a waiter and a clear tripwire.
         2. `FACTORY_SLOTS_MAX` leaves the settings, the allow-list and the docs. `FACTORY_SLOTS` stays as the count the aim starts from, and `apps/cli/src/local-slots.ts` keeps reading it.
         3. The shadow record keeps its column and stores null.
       decided: |-
