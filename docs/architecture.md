@@ -145,9 +145,14 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
   else is held anew. A quarantined signal can be dismissed (`POST /signals/:id/dismiss`, owner, orchestrator or Judge, a reason of 1 to 500
   characters; `dismissed_by` is `owner`, `orchestrator`, `judge` or `probe`); only a quarantined signal can be dismissed or promoted. A
   **probe** (`probe: true`) passes the guards, is stored dismissed by `probe`, files nothing and never reaches triage.
-- **Screen.** The `screen` loop has the Judge look at quarantined signals; its verdict can only promote, dismiss or leave the
-  one signal it was shown (`domains/intake/screen.ts`), and a promoted signal's text stays outside text, fenced in the
-  brief.
+- **Screen.** The `screen` loop has the Judge look at quarantined signals; its verdict can only promote, dismiss or join
+  the one signal it was shown to an open Issue it was shown (`domains/intake/screen.ts`), and a promoted signal's text stays
+  outside text, fenced in the brief. The first look decides: nothing waits on the owner. A `leave` becomes a filed Issue in a
+  known project, with the screen's recommendation as the lead's steer, else a dismissal with the reason.
+- **The repo's own Actions bot.** A GitHub issue written by `github-actions[bot]` is trust `machine`, not a stranger's. Its
+  subject is the repo and the title without dates, times and run numbers (`workflowSubject`), so one workflow's failures
+  are one Issue: while it is open each further GitHub issue adds one note with the count and raises the subject's repeats
+  (`botIn`); with none open the next one files anew.
 - **Loop guard.** A change a loop made never fires that loop again.
 
 ## Capacity and leads
@@ -547,12 +552,12 @@ What each decides in code and what it files:
 - `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs of this repo and of every
   stored project, queued, started and finished per run in `factory.ci_runs` (pruned after 30 days). An unreadable repo
   is a note in the pass.
-- `screen` (`app/loops/screen.ts`, `domains/intake/screen.ts`): up to 10 quarantined signals not yet screened, one
+- `screen` (`app/loops/screen.ts`, `domains/intake/screen.ts`): up to 10 quarantined signals (after it released a lead's finding held for a work repo), one
   `factory-screen` call each outside any transaction. The answer is checked before anything is done (a promote needs a
-  known non-work repo, a duplicate must be an open Issue it was shown, else `leave`), then promote or dismiss as
-  `judge`. A failed call leaves the signal held with a backoff of `min(10 min * 2^n, 6 h)`, 5 attempts; a quarantined signal
-  72 h old (`FINAL_SCREEN_MS`) gets a last look whose `leave` is replaced (`decideFinal`) by promote, for a known
-  non-work project, or dismiss.
+  known non-work repo, a duplicate must be an open Issue it was shown, else it is looked into like a `leave`), then
+  promote, join (a note on the open Issue) or dismiss as `judge`; a `leave` is promoted with the recommendation as the steer
+  in a known non-work project, else dismissed with the reason. A failed call leaves the signal held with a backoff of
+  `min(10 min * 2^n, 6 h)`, tried again with no end.
 - `errands` (`app/loops/errands.ts`): hourly over open requests (Errands no Issue raised): past `expires_at` closes
   `expired`; with a `check`, up to 20 a pass, exit 0 keeps it, 1..125 closes `not_needed`, anything else is noted;
   with none, from 24 h old and daily (5 a pass), `factory-errand-needed` reads it and only `not_needed` with a reason

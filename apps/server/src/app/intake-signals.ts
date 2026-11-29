@@ -47,11 +47,43 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     return ok(triaged('amended', 'repeat', issue.id, stored))
   }
 
+  /**
+   * An issue the repo's own Actions bot opened: its subject is the workflow, so one workflow's failures are one Issue. While
+   * that Issue is open each further GitHub issue adds one note with the count and raises the subject's repeats; with none
+   * open it is a new episode and files anew. A replay (the same GitHub issue polled again) is its first answer.
+   */
+  async function botIn(s: Stores, r: Received, alert: Alert, evKey: Key): Out<Triaged> {
+    const { signal } = r
+    const latest = await s.intake.latestSubject(signal.source, alert.subject)
+    const issue = latest ? await loadIssue(s.work, latest.issueId) : null
+    if (latest && isOpen(issue)) {
+      // the filed one is the first occurrence, each repeat one more
+      const count = latest.repeats + 2
+      const noted = await note(
+        s,
+        issue.id,
+        keyOf('noted', 'signal', signal.source, alert.subject, alert.event),
+        r,
+        `the same workflow failed again (${count} times now)`,
+      )
+      if (!noted.ok) return noted
+      await s.intake.touchSubject(latest.id, { at: clock.now(), upAt: latest.upAt, repeat: true })
+      const stored = await store(s, r, evKey, 'amended', issue.id)
+      return ok(triaged('amended', 'repeat', issue.id, stored))
+    }
+    return fileNew(s, r, keyOf('filed', 'signal', signal.source, alert.subject, alert.event), {
+      groupKey: null,
+      writeback: false,
+      admitted: null,
+    })
+  }
+
   async function eventIn(s: Stores, r: Received, alert: Alert): Out<Triaged> {
     const { signal } = r
     const evKey = eventKeyOf(r) as Key
     const prior = await s.intake.signalByKey(evKey)
     if (prior) return ok(replayedOf(prior))
+    if ((alert.facts as { bot?: unknown } | null)?.bot === true) return botIn(s, r, alert, evKey)
     // One GitHub issue is one subject however often it is labelled: seen once, it is not filed again.
     if (await s.intake.latestSubject(signal.source, alert.subject))
       return ok(dropped('replayed', 'this subject was filed before'))

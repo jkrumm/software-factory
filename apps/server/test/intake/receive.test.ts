@@ -520,6 +520,103 @@ describe('stateless sources and a replayed signal', () => {
   })
 })
 
+describe("the repo's own Actions bot", () => {
+  const nightly = (n: number, night: string): Received => ({
+    signal: alertSignal({
+      source: 'github',
+      kind: 'request',
+      origin: 'github',
+      repo: 'argo',
+      title: `Nightly e2e failed (${night})`,
+      text: `run ${n}`,
+      fingerprint: 'fp:nightly',
+    }),
+    alert: {
+      subject: 'o/argo:actions:nightly e2e failed',
+      event: `bot#${n}`,
+      status: 'event',
+      facts: { bot: true, number: n, writeback: false },
+    },
+  })
+
+  test('three nightly issues of one workflow are one Issue with a count of three, one note each; a replay is nothing', async () => {
+    expect(done(await intake.receive(nightly(31, '2026-11-26')))).toMatchObject({ outcome: 'filed', issue: 'issue_1' })
+    expect(done(await intake.receive(nightly(32, '2026-11-27')))).toMatchObject({
+      outcome: 'amended',
+      detail: 'repeat',
+      issue: 'issue_1',
+    })
+    expect(done(await intake.receive(nightly(33, '2026-11-28')))).toMatchObject({
+      outcome: 'amended',
+      issue: 'issue_1',
+    })
+    expect(done(await intake.receive(nightly(33, '2026-11-28')))).toMatchObject({ detail: 'replayed' })
+    expect(await issues()).toHaveLength(1)
+    const notes =
+      await db.sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE kind = 'noted' ORDER BY at, id`
+    expect(notes).toHaveLength(2)
+    expect(notes[1]?.text).toContain('3 times now')
+    const [subject] = await db.sql`SELECT repeats FROM factory.intake_subjects`
+    expect(subject?.repeats).toBe(2)
+  })
+
+  test('once its Issue is closed the next night is a new Issue', async () => {
+    done(await intake.receive(nightly(31, '2026-11-26')))
+    await send('issue_1' as IssueId, 'cancel', { kind: 'cancelled', payload: { reason: 'x' }, actor: 'owner' })
+    expect(done(await intake.receive(nightly(32, '2026-11-27')))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+    expect(done(await intake.receive(nightly(33, '2026-11-28')))).toMatchObject({
+      outcome: 'amended',
+      issue: 'issue_2',
+    })
+  })
+})
+
+describe('a quarantined signal that repeats an open Issue', () => {
+  const outside = (title: string): Received => ({
+    signal: alertSignal({
+      source: 'feedback:argo',
+      kind: 'feedback',
+      origin: 'feedback',
+      trust: 'outside',
+      repo: null,
+      title,
+      text: 'it is broken',
+      fingerprint: `fb:${title}`,
+    }),
+    alert: null,
+  })
+
+  test('joins that Issue as a note: stored as amended, never filed; a closed Issue dismisses it with the reason', async () => {
+    const first = done(await intake.receive(outside('Button is broken')))
+    done(await intake.promote(first.signal as string, { repo: 'argo' }))
+    const second = done(await intake.receive(outside('Button broken on mobile')))
+    expect(
+      done(await intake.join(second.signal as string, { issue: 'issue_1', reason: 'same button' }, 'judge')),
+    ).toMatchObject({ outcome: 'amended', issue: 'issue_1' })
+    expect(await issues()).toHaveLength(1)
+    const noted = await db.sql`SELECT actor, payload->>'text' AS text FROM factory.issue_events WHERE kind = 'noted'`
+    expect(noted).toEqual([{ actor: 'factory', text: expect.stringContaining('> it is broken') }])
+    const [stored] = await db.sql`SELECT state, issue_id FROM factory.intake_signals WHERE id = ${second.signal}`
+    expect(stored).toEqual({ state: 'amended', issue_id: 'issue_1' })
+    expect(await intake.join(second.signal as string, { issue: 'issue_1', reason: 'x' }, 'judge')).toMatchObject({
+      ok: false,
+      error: { kind: 'not_held' },
+    })
+
+    await send('issue_1' as IssueId, 'cancel', { kind: 'cancelled', payload: { reason: 'x' }, actor: 'owner' })
+    const third = done(await intake.receive(outside('Button vanished')))
+    expect(
+      done(await intake.join(third.signal as string, { issue: 'issue_1', reason: 'same button' }, 'judge')),
+    ).toMatchObject({ outcome: 'dropped', issue: null })
+    const [dismissed] =
+      await db.sql`SELECT state, dismissed_reason FROM factory.intake_signals WHERE id = ${third.signal}`
+    expect(dismissed).toMatchObject({
+      state: 'dismissed',
+      dismissed_reason: expect.stringContaining('which is closed'),
+    })
+  })
+})
+
 describe("a person's or an agent's signal", () => {
   const owner = (title: string, text = ''): Received => ({
     signal: alertSignal({

@@ -165,14 +165,12 @@ A quarantined signal is outside text the factory did not trust enough to turn in
 
 - **Quarantine.** A signal with trust `outside` is held. It reaches a lead only when the owner, his orchestrator or the Judge promotes it.
 - **Promote** makes it work. **Dismiss** turns it away with a reason of 1 to 500 characters and keeps it on record as `dismissed`.
-- **The screen.** The `screen` loop shows each quarantined signal once to the `factory-screen` workflow, with the open Issues and the project names. The Judge promotes, dismisses (a duplicate names the open Issue) or leaves it held with a recommendation the owner reads.
-- **Bounded retries.** A failed call backs off from 10 minutes to 6 hours and gives up after five tries. After 72 hours the signal gets one last look and is filed for a lead to investigate, who drafts any reply as an Errand and posts nothing itself.
+- **The screen.** The `screen` loop shows each quarantined signal once to the `factory-screen` workflow, with the open Issues and the project names. The first look decides: the Judge promotes it, joins it as a note to the open Issue it duplicates, or dismisses it with a reason. A `leave` is filed for a lead in a known project, with the recommendation as its steer, else dismissed with the reason. Nothing waits on the owner.
+- **Retries without an end.** A failed call backs off from 10 minutes to 6 hours and is tried again. The lead of a filed signal is told its words are data and posts no reply to the sender itself.
 - **A dismissed report is answered.** The next one with the same words is a new report, under the key after it.
 
-<!-- snippet: apps/server/src/domains/intake/screen.ts MAX_SCREEN_ATTEMPTS -->
+<!-- snippet: apps/server/src/domains/intake/screen.ts SCREEN_BATCH -->
 ```ts
-/** A quarantined signal whose screening failed this often is left unscreened for good: the owner sees it as it is. */
-export const MAX_SCREEN_ATTEMPTS = WORKFLOWS.screen.retry.tries
 /** Signals the Judge looks at in one pass. */
 export const SCREEN_BATCH = 10
 ```

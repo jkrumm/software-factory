@@ -3,7 +3,7 @@ import { cleanText, MAX_TITLE_CHARS, storable } from '@software-factory/contract
 import * as z from 'zod'
 import type { Received, RepoSignals, Triaged } from '../../domains/intake/model.ts'
 import type { IntakeSink, ProjectSignals, Writeback } from '../../domains/intake/ports.ts'
-import { fingerprintOf } from '../../domains/intake/rules.ts'
+import { fingerprintOf, workflowSubject } from '../../domains/intake/rules.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { conclusionVerdict, statusVerdict } from '../../kernel/checks.ts'
 import { CheckRuns, CommitStatus, githubGet, githubHeaders } from '../github/checks.ts'
@@ -129,6 +129,9 @@ function checkReceived(project: RepoSignals, repo: string, branch: string, check
   }
 }
 
+/** The login GitHub gives an issue a workflow of the repo itself opened with its own token. */
+const ACTIONS_BOT = 'github-actions[bot]'
+
 /** How an issue came in: through the label, as the owner's own, or not at all (a stranger's, held). */
 type Admitted = 'label' | 'author' | null
 
@@ -145,8 +148,12 @@ function issueReceived(
   how: { event: string; admitted: Admitted; backlog?: { trusted: boolean } },
 ): Received {
   const { event, admitted, backlog } = how
-  const trusted = backlog ? backlog.trusted : admitted !== null
+  // An issue the repo's own Actions bot wrote is the repo's own machinery, not a stranger: trust machine.
+  const bot = issue.user?.login.toLowerCase() === ACTIONS_BOT
+  const trusted = bot || (backlog ? backlog.trusted : admitted !== null)
   const title = cleanText(issue.title.slice(0, MAX_TITLE_CHARS)) || `${repo}#${issue.number}`
+  // One workflow's failures on different nights are one subject, so one investigation; each GitHub issue is its own event.
+  const subject = bot ? workflowSubject(repo, title) : `${repo}#${issue.number}`
   const body = (issue.body ?? '').slice(0, MAX_BODY_CHARS)
   return {
     signal: {
@@ -155,7 +162,7 @@ function issueReceived(
       origin: 'github',
       trust: trusted ? 'machine' : 'outside',
       repo: project.repo,
-      fingerprint: fingerprintOf(repo, title),
+      fingerprint: bot ? fingerprintOf(repo, subject) : fingerprintOf(repo, title),
       title,
       text: String(storable(body)),
       link: issue.html_url,
@@ -163,18 +170,20 @@ function issueReceived(
       probe: false,
     },
     alert: {
-      subject: `${repo}#${issue.number}`,
-      event,
+      subject,
+      event: bot ? `bot#${issue.number}` : event,
       status: 'event',
       facts: storable({
         url: issue.html_url,
         number: issue.number,
+        ...(bot ? { bot: true } : {}),
         labels: issue.labels.map((label) => label.name),
         ...(issue.user ? { author: issue.user.login } : {}),
         body,
-        ...(admitted ? { admitted } : {}),
+        ...(admitted && !bot ? { admitted } : {}),
         ...(backlog ? { backlog: true } : {}),
-        writeback: admitted !== null,
+        // the write-back answers one GitHub issue by its number; a workflow's subject spans many
+        writeback: admitted !== null && !bot,
       }),
     },
   }

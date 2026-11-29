@@ -7,7 +7,7 @@ import { callsOf, runLoop, script } from './support.ts'
 
 /**
  * The screen loop against the real server and Postgres with the fake agw: the Judge looks at quarantined signals and promotes,
- * dismisses or leaves them. `factory-screen` is scripted by a phrase of the signal (`FACTORY_FAKE_SCREEN_SCRIPT`); every pass
+ * dismisses or joins them to an open Issue: the first look decides, a leave included. `factory-screen` is scripted by a phrase of the signal (`FACTORY_FAKE_SCREEN_SCRIPT`); every pass
  * is driven through `factory loop run screen` (the interval is off).
  */
 let lab: Lab
@@ -61,7 +61,7 @@ const needs = async () =>
     items: { id: string; kind: string; judge: string | null }[]
   }>
 
-test('a pass dismisses the probe and the duplicate, leaves the unclear one with its recommendation, and screens it once', async () => {
+test('a pass dismisses the probe, joins the duplicate to its open Issue, files the unclear one with its recommendation, and screens each once', async () => {
   const existing = await lab.file('app', 'Pay button dead on Safari checkout')
   const probe = await held('probe from the app')
   const dup = await held('Checkout pay button does nothing in Safari')
@@ -95,23 +95,27 @@ test('a pass dismisses the probe and the duplicate, leaves the unclear one with 
 
   const ran = await runLoop(lab, 'screen')
   expect(ran).toMatchObject({ started: true, error: null })
-  expect(ran.summary).toContain('dismissed 2')
-  expect(ran.summary).toContain('left 1')
+  expect(ran.summary).toContain('promoted 1')
+  expect(ran.summary).toContain('joined 1')
+  expect(ran.summary).toContain('dismissed 1')
 
   expect(await row(probe)).toMatchObject({
     state: 'dismissed',
     dismissed_by: 'judge',
     dismissed_reason: 'a test signal',
   })
-  const duplicate = await row(dup)
-  expect(duplicate).toMatchObject({ state: 'dismissed', dismissed_by: 'judge' })
-  expect(duplicate.dismissed_reason).toContain(`duplicate of ${existing}`)
-  const left = await row(unclear)
-  expect(left).toMatchObject({ state: 'held', screen_note: 'Ask the reporter which screen is slow' })
-  expect(left.screened_at).not.toBeNull()
+  expect(await row(dup)).toMatchObject({ state: 'amended', issue_id: existing })
+  const joined =
+    await sql()`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${existing} AND kind = 'noted'`
+  expect(joined).toHaveLength(1)
+  expect(String(joined[0]?.text)).toContain('Checkout pay button does nothing in Safari')
 
-  const item = (await needs()).items.find((i) => i.id === unclear)
-  expect(item).toMatchObject({ kind: 'held_signal', judge: 'Ask the reporter which screen is slow' })
+  const left = await row(unclear)
+  expect(left).toMatchObject({ state: 'promoted', repo: 'app' })
+  const steer =
+    await sql()`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${left.issue_id} AND kind = 'noted'`
+  expect(String(steer[0]?.text)).toContain('Ask the reporter which screen is slow')
+  expect((await needs()).items.some((i) => i.kind === 'held_signal')).toBe(false)
 
   const calls = await screenCalls()
   expect(calls).toBe(3)
@@ -120,7 +124,7 @@ test('a pass dismisses the probe and the duplicate, leaves the unclear one with 
   expect(await screenCalls()).toBe(calls)
 }, 30000)
 
-test('a promote verdict files an Issue in the repo the signal names; one that names an unknown repo is left', async () => {
+test('a promote verdict files an Issue in the repo the signal names; one that names an unknown repo is dismissed with the reason', async () => {
   const named = await held('Add a dark theme to the app')
   const unnamed = await held('Dark mode for the shop please', null)
   const bogus = await held('Rename the moon repo', null)
@@ -147,11 +151,11 @@ test('a promote verdict files an Issue in the repo the signal names; one that na
   const issues = await sql()`SELECT repo FROM factory.issues WHERE id IN (${first}, ${second}) ORDER BY repo`
   expect(issues.map((i: { repo: string }) => i.repo)).toEqual(['app', 'shop'])
   const refused = await row(bogus)
-  expect(refused).toMatchObject({ state: 'held' })
-  expect(String(refused.screen_note)).toContain('screen named an unknown repo')
+  expect(refused).toMatchObject({ state: 'dismissed', dismissed_by: 'judge' })
+  expect(String(refused.dismissed_reason)).toContain('screen named an unknown repo')
 }, 30000)
 
-test('a duplicate of an Issue the Judge was not shown is left, not dismissed', async () => {
+test('a duplicate of an Issue the Judge was not shown is not trusted: the signal is filed for a lead to look into', async () => {
   const id = await held('Totally unrelated thing happens')
   await script(screenScript, [
     {
@@ -161,8 +165,10 @@ test('a duplicate of an Issue the Judge was not shown is left, not dismissed', a
   ])
   await runLoop(lab, 'screen')
   const r = await row(id)
-  expect(r).toMatchObject({ state: 'held' })
-  expect(String(r.screen_note)).toContain('issue_999')
+  expect(r).toMatchObject({ state: 'promoted', repo: 'app' })
+  const steer =
+    await sql()`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${r.issue_id} AND kind = 'noted'`
+  expect(String(steer[0]?.text)).toContain('issue_999')
 }, 30000)
 
 test('the owner dismissing a signal while the Judge is on it is no error', async () => {
@@ -196,8 +202,8 @@ test('a missing factory-screen leaves everything held, records the attempts and 
   await runLoop(lab, 'screen')
   expect(await screenCalls()).toBe(before + 1)
 
-  // due again: asked once more, the attempt counted; after five the signal is left alone for good
-  for (let attempt = 2; attempt <= 5; attempt++) {
+  // due again: asked once more, the attempt counted, with no end
+  for (let attempt = 2; attempt <= 6; attempt++) {
     await sql()`UPDATE factory.intake_signals SET screen_retry_at = now() - interval '1 minute' WHERE id = ${id}`
     await runLoop(lab, 'screen')
     expect((await row(id)).screen_attempts).toBe(attempt)
@@ -205,6 +211,6 @@ test('a missing factory-screen leaves everything held, records the attempts and 
   await sql()`UPDATE factory.intake_signals SET screen_retry_at = now() - interval '1 minute' WHERE id = ${id}`
   const calls = await screenCalls()
   await runLoop(lab, 'screen')
-  expect(await screenCalls()).toBe(calls)
-  expect(await row(id)).toMatchObject({ state: 'held', screen_attempts: 5 })
+  expect(await screenCalls()).toBe(calls + 1)
+  expect(await row(id)).toMatchObject({ state: 'held', screen_attempts: 7 })
 }, 60000)
