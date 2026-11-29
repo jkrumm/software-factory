@@ -71,6 +71,8 @@ skip_reason() {
 # The scratch repo and its deploy target exist; made here when they do not.
 ensure_scratch() {
   [[ -e $SCRATCH/.git/factory-gameday ]] || "$GAMEDAY_DIR/setup.sh" || return 1
+  # The leads of the scratch repo push to its remote from their own worktrees, so the checkout lags it: catch up first.
+  git -C "$SCRATCH" pull --quiet --rebase origin master || return 1
   [[ -f $SCRATCH/Makefile ]] && return 0
   cp "$GAMEDAY_DIR/template/Makefile" "$SCRATCH/Makefile"
   git -C "$SCRATCH" add Makefile
