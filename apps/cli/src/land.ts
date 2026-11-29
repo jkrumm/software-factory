@@ -275,7 +275,8 @@ const PR_RULES = new Set(['pull_request', 'required_status_checks', 'merge_queue
 /** GitHub's answer for a private repo whose plan has no rulesets: no rule can hold there. */
 const NO_RULES_ON_PLAN = /upgrade to github (pro|team)/i
 /** A rejected push that only a pull request gets past: a ruleset's (GH013) or classic branch protection's (GH006) words. */
-const NEEDS_PULL_REQUEST = /changes must be made through a pull request|required status checks? .*(expected|failing|pending)/i
+const NEEDS_PULL_REQUEST =
+  /changes must be made through a pull request|required status checks? .*(expected|failing|pending)/i
 
 /**
  * How a repo whose project file states no `ship:` lands: by pull request where GitHub's rules for the base branch demand
@@ -330,8 +331,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   if (!branch) throw new Refused('setup', 'HEAD is detached', 'git switch <your branch>, then factory land again')
   // `--pr` names a pull request, so an unstated mode is that; a remote that is a local path has no rules to ask
   const mode =
-    project.ship?.mode ??
-    (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push')
+    project.ship?.mode ?? (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push')
   if (mode === 'pr' && branch === base)
     throw new Refused(
       'setup',
@@ -692,7 +692,11 @@ class Lander {
         : ['git', 'push', 'origin', `HEAD:refs/heads/${target}`]
     const ran = await this.sh.run(cmd)
     if (ran.code !== 0)
-      throw new Refused('push', `${cmd.join(' ')} failed: ${lastLines(ran.err || ran.out)}`, this.afterRejectedPush(ran))
+      throw new Refused(
+        'push',
+        `${cmd.join(' ')} failed: ${lastLines(ran.err || ran.out)}`,
+        this.afterRejectedPush(ran),
+      )
     this.out(`push: ${short(head)} to origin ${target}`)
   }
 
@@ -903,17 +907,28 @@ class Lander {
     return method
   }
 
+  /** The review gate of a refused merge, when it is what still blocks: an unreadable or satisfied one is null. */
+  private async reviewDecision(pr: PullRequest): Promise<'REVIEW_REQUIRED' | 'CHANGES_REQUESTED' | null> {
+    const ran = await this.sh.run(['gh', 'pr', 'view', String(pr.number), '--json', 'reviewDecision'])
+    const decision = ran.code === 0 ? json<{ reviewDecision?: string }>(ran.out)?.reviewDecision : undefined
+    return decision === 'REVIEW_REQUIRED' || decision === 'CHANGES_REQUESTED' ? decision : null
+  }
+
   private async merge(pr: PullRequest, head: string): Promise<void> {
     const method = await this.method()
     const ran = await this.sh.run(['gh', 'pr', 'merge', String(pr.number), `--${method}`, '--match-head-commit', head])
     if (ran.code !== 0) {
       const text = lastLines(ran.err || ran.out)
+      // gh words a missing approval as "the base branch policy prohibits the merge", so the review decision is asked too
+      const decision = await this.reviewDecision(pr)
       throw new Refused(
         'merge',
-        `gh pr merge ${pr.number} --${method} failed: ${text}`,
-        /review|approv/i.test(text)
-          ? `it waits on another person's review: factory issue defer <id> --attempt <n> --review ${pr.url}`
-          : 'fix what it names, then factory land again',
+        `gh pr merge ${pr.number} --${method} failed: ${text}${decision ? ` (review decision: ${decision})` : ''}`,
+        decision === 'CHANGES_REQUESTED'
+          ? 'a reviewer asked for changes: answer them, commit, then factory land again'
+          : decision === 'REVIEW_REQUIRED' || /review|approv/i.test(text)
+            ? `it waits on another person's review: factory issue defer <id> --attempt <n> --review ${pr.url}`
+            : 'fix what it names, then factory land again',
       )
     }
     this.out(`merge: #${pr.number} by ${method}`)

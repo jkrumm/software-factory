@@ -42,6 +42,7 @@ S="$LAND_STATE"
 echo "gh $*" >> "$S/calls"
 case "$1 $2" in
   "pr view")
+    case "$*" in *reviewDecision*) printf '{"reviewDecision":"%s"}' "$(cat "$S/review-decision" 2>/dev/null)"; exit 0 ;; esac
     [ -f "$S/no-pr" ] && { echo "no pull requests found" >&2; exit 1; }
     [ -f "$S/blip" ] && [ "$(grep -c '^gh pr view' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }
     [ -f "$S/blip-twice" ] && case "$(grep -c '^gh pr view' "$S/calls")" in 2|4) echo "dial tcp: i/o timeout" >&2; exit 1 ;; esac
@@ -54,6 +55,7 @@ case "$1 $2" in
     fi ;;
   "pr checks") [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
   "pr merge")
+    [ -f "$S/merge-refused" ] && { echo "X Pull request o/app#7 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
     sha=""; prev=""
     for a in "$@"; do [ "$prev" = "--match-head-commit" ] && sha="$a"; prev="$a"; done
     git --git-dir="$LAND_ORIGIN" update-ref "refs/heads/\${LAND_BASE:-master}" "$sha" || exit 1
@@ -1023,6 +1025,21 @@ describe('factory land', () => {
     expect(await heads()).toEqual([await git(work, 'rev-parse', 'HEAD')])
     expect((await land().done).code).toBe(0)
     expect(await heads()).toHaveLength(1)
+  })
+})
+
+describe('factory land on a refused merge', () => {
+  test.each([
+    ['REVIEW_REQUIRED', "it waits on another person's review: factory issue defer"],
+    ['CHANGES_REQUESTED', 'a reviewer asked for changes'],
+    ['APPROVED', 'fix what it names, then factory land again'],
+  ])('a review decision of %s names the next step', async (decision, next) => {
+    await writeFile(join(state, 'merge-refused'), '')
+    await writeFile(join(state, 'review-decision'), decision)
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: merge: refused')
+    expect(result.err).toContain(`land: next: ${next}`)
   })
 })
 
