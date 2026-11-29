@@ -369,6 +369,7 @@ export function composeLoops(ctx: LoopContext) {
       projects: planning.signals,
       promote: intake.api.promote,
       dismiss: intake.api.dismiss,
+      join: intake.api.join,
     }),
     fixCausesLoop(wiring('fix-causes'), {
       ...writes,

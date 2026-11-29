@@ -144,11 +144,8 @@ export interface IntakeStore {
   signals(state: SignalState | null, limit: number): Promise<SignalRow[]>
   /** quarantined signals an agent sent that are no alert, oldest first: a lead's findings, whichever repo they name */
   heldFromAgents(limit: number): Promise<SignalRow[]>
-  /**
-   * quarantined signals whose retry is due, oldest first: those not screened yet with failed calls under `maxAttempts`, and those
-   * held `finalAfterMs` that have not been screened since they got that old (their failed calls are not capped)
-   */
-  screenable(now: Date, maxAttempts: number, limit: number, finalAfterMs: number): Promise<SignalRow[]>
+  /** quarantined signals whose retry is due, oldest first; every screening decides, and a failed call is tried again with no end */
+  screenable(now: Date, limit: number): Promise<SignalRow[]>
   /** records a screening on a signal that is still held; false when it is not */
   setScreening(id: string, screening: Screening): Promise<boolean>
 

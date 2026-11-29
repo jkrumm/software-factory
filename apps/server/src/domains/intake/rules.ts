@@ -130,6 +130,38 @@ export function fingerprintOf(repo: string | null, title: string): string {
     .slice(0, 16)
 }
 
+const MONTH =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+const DAY = '\\d{1,2}(?:st|nd|rd|th)?'
+/** What changes between one night's issue of a workflow and the next: a date, a time, a run or an attempt number. */
+const VARYING = new RegExp(
+  [
+    '\\d{4}-\\d{2}-\\d{2}(?:[t ]\\d{2}:\\d{2}(?::\\d{2})?(?:\\.\\d+)?z?)?',
+    '\\d{1,2}[./]\\d{1,2}[./]\\d{2,4}',
+    `${DAY}\\.?\\s+${MONTH}\\.?,?(?:\\s+\\d{4})?`,
+    `${MONTH}\\.?\\s+${DAY},?(?:\\s+\\d{4})?`,
+    '\\d{1,2}:\\d{2}(?::\\d{2})?',
+    '(?:run|attempt|build|job)\\s*#?\\d+',
+    '#\\d+',
+  ].join('|'),
+  'gu',
+)
+
+/**
+ * The subject of an issue the repo's own Actions bot opened: the repo and the title without dates, times and run numbers, so
+ * one workflow's failures on different nights are one subject, and one investigation.
+ */
+export function workflowSubject(repo: string, title: string): string {
+  const text = title
+    .toLowerCase()
+    .replace(VARYING, ' ')
+    .replace(/\(\s*\)|\[\s*\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/(?:\s+(?:on|at|for|from|of))+$/, '')
+    .replace(/^[\s\-:–—,.|/]+|[\s\-:–—,.|/]+$/g, '')
+  return `${repo}:actions:${text || 'untitled'}`.slice(0, 300)
+}
+
 /** What the lead reads of a signal: the title, then its text. Outside text is fenced as data wherever it is shown. */
 export function fence(text: string): string {
   return text

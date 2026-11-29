@@ -23,7 +23,7 @@ export function createIntake(deps: IntakeDeps) {
   const quarantine = createQuarantine({ deps, ledger })
   const receive = createReceive({ deps, alerts, signals, quarantine })
   const routes = createRoutes({ deps, alerts })
-  const held = createHeld({ deps, routes })
+  const held = createHeld({ deps, routes, ledger })
   const entry = createEntry({ deps, receive })
   const heal = createHeal({ deps, alerts, routes, quarantine })
   const pollers = createPollers({ deps, receive })
@@ -35,6 +35,7 @@ export function createIntake(deps: IntakeDeps) {
     feedback: entry.feedback,
     promote: held.promote,
     dismiss: held.dismiss,
+    join: held.join,
     list: held.list,
     doorReport: entry.doorReport,
     routes: routes.routes,

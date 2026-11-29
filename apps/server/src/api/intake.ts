@@ -31,7 +31,17 @@ import { errorResponses } from './errors.ts'
 /** The use cases the routes call, bound in `main.ts`. */
 export type IntakeApi = Pick<
   Intake,
-  'file' | 'alert' | 'feedback' | 'promote' | 'dismiss' | 'list' | 'doorReport' | 'routes' | 'setRoute' | 'removeRoute'
+  | 'file'
+  | 'alert'
+  | 'feedback'
+  | 'promote'
+  | 'dismiss'
+  | 'join'
+  | 'list'
+  | 'doorReport'
+  | 'routes'
+  | 'setRoute'
+  | 'removeRoute'
 >
 
 const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ error, code })
@@ -109,6 +119,7 @@ export const unwiredIntake: IntakeApi = (() => {
     feedback: unavailable,
     promote: unavailable,
     dismiss: unavailable,
+    join: unavailable,
     list: unavailable,
     doorReport: unavailable,
     routes: unavailable,

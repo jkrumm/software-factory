@@ -1,21 +1,32 @@
 import { type DismissRequest, type PromoteRequest, type SignalDismissed } from '@software-factory/contract'
 import { type Received, type RepoSignals, type Triaged } from '../domains/intake/model.ts'
+import { type IssueId } from '../kernel/ids.ts'
 import { type SignalRow, type SignalState } from '../domains/intake/ports.ts'
 import { issueKindOf } from '../domains/intake/rules.ts'
 import { key as keyOf } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
 import { fileIn, recordIn } from './issues.ts'
-import { MAX_DISMISS_REASON, type Out, refuse, triaged, type IntakeDeps } from './intake-kit.ts'
+import {
+  isOpen,
+  type Ledger,
+  loadIssue,
+  MAX_DISMISS_REASON,
+  type Out,
+  refuse,
+  triaged,
+  type IntakeDeps,
+} from './intake-kit.ts'
 import { type Routes } from './intake-routes.ts'
 
 /** Who promotes or dismisses a quarantined signal: the owner, his delegate agent (recorded as itself) or the Judge. */
 export type Releaser = 'owner' | 'orchestrator' | 'judge'
 
 /** A quarantined signal the owner, his orchestrator or the Judge promotes to an Issue or dismisses. */
-export function createHeld(d: { deps: IntakeDeps; routes: Routes }) {
+export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger }) {
   const { deps } = d
   const { uow, clock } = d.deps
   const { routeIn } = d.routes
+  const { note } = d.ledger
 
   /** `steer`: what the lead of the new Issue is told first (a note from the factory). */
   async function promote(id: string, body: PromoteRequest, by: Releaser = 'owner', steer?: string): Out<Triaged> {
@@ -133,9 +144,54 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes }) {
     })
   }
 
+  /**
+   * A quarantined signal that repeats an open Issue the Judge was shown becomes a note on it (fenced data) and is stored as
+   * amended; the Issue carries its fingerprint from then on. An Issue that closed meanwhile has nothing to note: the signal is
+   * dismissed with that reason.
+   */
+  async function join(id: string, body: { issue: string; reason: string }, by: Releaser = 'judge'): Out<Triaged> {
+    return uow.run(async (s): Out<Triaged> => {
+      await s.intake.lock(`promote:${id}`)
+      const current = await s.intake.signal(id)
+      if (!current) return refuse('not_found', `no signal ${id}`)
+      if (current.state !== 'held') return refuse('not_held', `signal ${id} is ${current.state}`)
+      const issue = await loadIssue(s.work, body.issue as IssueId)
+      if (!isOpen(issue)) {
+        const reason = `${body.reason} (duplicate of ${body.issue}, which is closed)`.slice(0, MAX_DISMISS_REASON)
+        await s.intake.setSignal(id, { state: 'dismissed', issueId: null, dismissal: { reason, by, at: clock.now() } })
+        return ok(triaged('dropped', 'repeat', null, id, reason))
+      }
+      const noted = await note(
+        s,
+        issue.id,
+        keyOf('noted', 'join', id),
+        current.received,
+        'the same thing, reported again',
+      )
+      if (!noted.ok) return noted
+      await s.intake.setSignal(id, { state: 'amended', issueId: issue.id })
+      const now = clock.now()
+      const { signal, alert } = current.received
+      await s.intake.insertSubject({
+        source: signal.source,
+        subject: alert?.subject ?? signal.fingerprint,
+        fingerprint: signal.fingerprint,
+        issueId: issue.id,
+        groupKey: null,
+        filedAt: now,
+        lastSeen: now,
+        repeats: 0,
+        upAt: null,
+        writeback: false,
+        admitted: null,
+      })
+      return ok(triaged('amended', 'matched', issue.id, id))
+    })
+  }
+
   function list(state: SignalState | null): Out<SignalRow[]> {
     return uow.run(async (s) => ok(await s.intake.signals(state, 200)))
   }
 
-  return { promote, dismiss, list }
+  return { promote, dismiss, join, list }
 }

@@ -292,6 +292,23 @@ describe('the GitHub label source', () => {
 })
 
 describe('the held outside issues', () => {
+  test("an issue the repo's own Actions bot wrote is trust machine, its subject the workflow without the night's date", async () => {
+    const gh = setup()
+    gh.world.everyone = [
+      stranger(21, 'Nightly e2e failed (2026-11-27)', { user: { login: 'github-actions[bot]' }, body: 'run 4521' }),
+      stranger(22, 'Nightly e2e failed (2026-11-28)', { user: { login: 'github-actions[bot]' } }),
+    ]
+    await gh.poller.pass()
+    const [first, second] = gh.received
+    expect(first?.signal).toMatchObject({ trust: 'machine', kind: 'request' })
+    expect(first?.alert?.subject).toBe('o/r:actions:nightly e2e failed')
+    expect(second?.alert?.subject).toBe(first?.alert?.subject)
+    expect(first?.alert?.event).toBe('bot#21')
+    expect(second?.alert?.event).toBe('bot#22')
+    expect(first?.signal.fingerprint).toBe(second?.signal.fingerprint)
+    expect(first?.alert?.facts).toMatchObject({ bot: true, number: 21, writeback: false })
+  })
+
   test('another author issue without the label is handed over as outside, to be held', async () => {
     const gh = setup()
     gh.world.everyone = [stranger(11, 'Please add a thing', { body: 'hello' })]

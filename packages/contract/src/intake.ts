@@ -351,8 +351,6 @@ export const ScreenRequest = z
     openIssues: z.array(z.object({ id: z.string(), title: z.string(), kind: z.string(), state: z.string() })).max(40),
     /** the names of the projects the factory knows that are not work repos */
     projects: z.array(z.string()).max(60),
-    /** the signal has been held 72 hours and was screened before: this is the last look, and `promote` or `dismiss` is wanted, not `leave` */
-    final: z.boolean().optional(),
     case: JudgeCase.optional(),
   })
   .meta({ id: 'ScreenRequest' })
@@ -360,7 +358,7 @@ export type ScreenRequest = z.infer<typeof ScreenRequest>
 
 export const SCREEN_VERDICTS = ['promote', 'dismiss', 'leave'] as const
 
-/** What `factory-screen` says of the signal: promote it, dismiss it, or leave it to the owner with a recommendation. */
+/** What `factory-screen` says of the signal: promote it, dismiss it (a duplicate names the open Issue), or leave it with a recommendation, which the factory files for a lead as its steer. */
 export const ScreenAnswer = z
   .object({
     verdict: z.enum(SCREEN_VERDICTS),
@@ -369,7 +367,7 @@ export const ScreenAnswer = z
     repo: z.string().nullable(),
     /** dismiss as a duplicate: an Issue id from `openIssues` */
     duplicateOf: z.string().nullable(),
-    /** leave: what the owner should do with it */
+    /** leave: what a lead should look into */
     recommendation: ScreenLine.nullable(),
   })
   .meta({ id: 'ScreenAnswer' })

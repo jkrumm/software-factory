@@ -151,7 +151,8 @@ export const WORKFLOWS = {
     answer: ScreenAnswer,
     keyed: ['screen'],
     failsWhenUnavailable: false,
-    retry: { tries: 5, backoffMs: 10 * MINUTE, capMs: 6 * HOUR },
+    // no end: the loop asks again at every backoff, so `tries` is unbounded
+    retry: { tries: Number.POSITIVE_INFINITY, backoffMs: 10 * MINUTE, capMs: 6 * HOUR },
   }),
 } as const
 
