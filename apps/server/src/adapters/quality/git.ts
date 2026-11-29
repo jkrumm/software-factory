@@ -496,10 +496,13 @@ export class GitCommits implements Commits {
     const changes = new Set(await Promise.all([...own].map((sha) => this.changeOf(repo, sha))))
     changes.delete('')
     const isOwn = async (sha: string) => own.has(sha) || changes.has(await this.changeOf(repo, sha))
+    // A merge of a side branch cut before this Issue is not the base's side of a push, whatever the reflog says of it.
+    const holdsFrom = async (sha: string) =>
+      (await gitIn(repo, ['merge-base', '--is-ancestor', from, sha], this.options)).exitCode === 0
     const run = lines(listed.stdout).map((line) => line.split(' '))
     for (const [at, [, first, second]] of run.entries()) {
       if (!first) return null
-      if (second && own.has(first) && !own.has(second)) return { base: second, head }
+      if (second && own.has(first) && !own.has(second) && (await holdsFrom(second))) return { base: second, head }
       const below = run[at + 1]?.[0]
       if (!below || !(await isOwn(below))) return { base: first, head }
     }

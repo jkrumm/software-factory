@@ -184,6 +184,20 @@ test('landedRange of a push that merged the default branch in starts where the b
   expect(got.landedRange).toEqual({ base: theirs, head: merge })
 })
 
+test('landedRange of a push that merged an older side branch in keeps the walk on the base’s own line', async () => {
+  const repo = await fresh()
+  const { cut: old } = await branchWith(repo, 'side', 'side.ts')
+  const cut = await repo.commit('theirs.ts', 'x\n', 'feat: theirs')
+  await repo.git('checkout', '-q', '-b', 'factory/1-1')
+  await repo.commit('src/a.ts', 'a\n', 'feat: a')
+  await repo.git('merge', '-q', '--no-edit', 'side')
+  const merge = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'factory/1-1:master')
+  const got = value(await read(repo, [merge], { branch: 'factory/1-1', cut }))
+  expect(old).not.toBe(cut)
+  expect(got.landedRange).toEqual({ base: cut, head: merge })
+})
+
 test('landedRange of a merge commit that brought the branch in starts at the base’s side of it', async () => {
   const repo = await fresh()
   const { cut } = await branchWith(repo, 'factory/1-1', 'src/a.ts')
