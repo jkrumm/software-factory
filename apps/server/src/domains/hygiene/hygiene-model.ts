@@ -204,6 +204,8 @@ export interface FixOptions {
   landing: Landing
   /** the project's name: the merge window a pull request lands in is the project's */
   project: string
+  /** the project's CI workflow file (`ciWorkflow`): the merge guard judges its runs, as `factory land` does */
+  ciWorkflow: string
 }
 
 /** The sweep after its scripted fixes: the report with the fixed probes' second run in it, and what each fix did. */

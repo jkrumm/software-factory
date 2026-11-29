@@ -147,14 +147,18 @@ async function waitForCi(tools: Tools, cwd: string, number: number, wait: CiWait
  * and any `include`; a Makefile that is broken refuses, never reads as no guard), else the branch contains master and master's
  * last judged run is not red (the rule `factory land` and `make merge-guard` read).
  */
-async function guard(tools: Tools, cwd: string, base: string): Promise<string[] | undefined> {
+async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string): Promise<string[] | undefined> {
   const probe = await exec(withStderr(['env', 'LC_ALL=C', tools.make, '-n', 'merge-guard']), GIT_TIMEOUT_MS, cwd).catch(
     () => undefined,
   )
   const declared = probe ? probeGuard({ exitCode: probe.exitCode, output: probe.stdout }) : 'broken'
   if (declared === 'broken') return ['make -n merge-guard failed, so whether the repo has a merge guard is unknown']
   if (declared === 'has') {
-    const run = await exec(withStderr([tools.make, 'merge-guard']), MAKE_TIMEOUT_MS, cwd)
+    const run = await exec(
+      withStderr(['env', `MERGE_GUARD_BASE=${base}`, `MERGE_GUARD_WORKFLOW=${ciWorkflow}`, tools.make, 'merge-guard']),
+      MAKE_TIMEOUT_MS,
+      cwd,
+    )
     return run.exitCode === 0 ? undefined : tailOf(run.stdout)
   }
   const contains = await exec([tools.git, 'merge-base', '--is-ancestor', `origin/${base}`, 'HEAD'], GIT_TIMEOUT_MS, cwd)
@@ -199,6 +203,7 @@ export async function landByPullRequest(input: {
   cwd: string
   project: string
   base: string
+  ciWorkflow: string
   method: string
   title: string
   body: string
@@ -290,7 +295,7 @@ export async function landByPullRequest(input: {
         'CI is red with these bumps.',
       )
     }
-    const refused = await guard(tools, cwd, base)
+    const refused = await guard(tools, cwd, base, input.ciWorkflow)
     if (refused) {
       return stop(
         { kind: 'deferred', detail: `the merge guard refused pull request #${number}: asked again at the next pass` },

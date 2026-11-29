@@ -237,6 +237,8 @@ interface Target {
   idleAfterDays?: number
   /** how the project's changes land (`ship`): a scripted fix pushes where the repo ships by push and merges a pull request where it ships by pull request */
   landing?: Landing
+  /** the project's CI workflow file (`ciWorkflow`), the one the merge guard of a pull request judges */
+  ciWorkflow: string
 }
 
 /**
@@ -389,6 +391,7 @@ async function sweepPass(
         sweep: sweepOptions,
         landing: target.landing ?? 'push',
         project: target.name,
+        ciWorkflow: target.ciWorkflow,
       })
       report = fixed.report
       fixes.push(...fixed.fixes.map((entry) => ({ ...entry, at: now })))
@@ -589,7 +592,11 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
   const project = byText.get(work.repo)
   if (!project) return err(portError('unreadable', `the project ${work.repo} is gone`))
   if (work.kind === 'retry') {
-    return retryPass(deps, { repoText: work.repo, name: project.name, passId: work.row.id }, work.row)
+    return retryPass(
+      deps,
+      { repoText: work.repo, name: project.name, passId: work.row.id, ciWorkflow: project.project.ciWorkflow },
+      work.row,
+    )
   }
   const { hygiene } = project.project
   // A red default branch is filed by one detector: the intake's `signals.github.checks` where the project has it, this probe where it has not.
@@ -613,6 +620,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
       },
       idleAfterDays: hygiene.idleAfterDays,
       landing: project.project.ship.some((rule) => rule.via === 'pr') ? 'pr' : 'push',
+      ciWorkflow: project.project.ciWorkflow,
     },
     now,
     {

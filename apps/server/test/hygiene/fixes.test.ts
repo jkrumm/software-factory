@@ -276,7 +276,12 @@ const MAKE_GREEN = 'check-fast:\n\t@echo green\n'
 describe('fixDeps', () => {
   test('bumps the patches and minors past their cooldown, runs the check, pushes to the default branch', async () => {
     const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
-    const entries = await fixDeps(withBun(), f.checkout, { landing: 'push', released: released(30), now: NOW })
+    const entries = await fixDeps(withBun(), f.checkout, {
+      landing: 'push',
+      ciWorkflow: 'ci.yml',
+      released: released(30),
+      now: NOW,
+    })
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({
       key: 'deps',
@@ -298,7 +303,12 @@ describe('fixDeps', () => {
       Makefile: 'check-fast:\n\t@echo boom-in-test\n\t@exit 1\n',
     })
     const before = git(f.origin, ['rev-parse', 'master']).trim()
-    const [entry] = await fixDeps(withBun(), f.checkout, { landing: 'push', released: released(30), now: NOW })
+    const [entry] = await fixDeps(withBun(), f.checkout, {
+      landing: 'push',
+      ciWorkflow: 'ci.yml',
+      released: released(30),
+      now: NOW,
+    })
     expect(entry).toMatchObject({ outcome: 'failed', detail: expect.stringContaining('make check-fast is red') })
     expect(entry?.output?.join('\n')).toContain('boom-in-test')
     expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(before)
@@ -309,6 +319,7 @@ describe('fixDeps', () => {
     const before = git(f.origin, ['rev-parse', 'master']).trim()
     const [late] = await fixDeps(withBun(TABLE, ['sh', '-c', 'exit 75', 'sh']), f.checkout, {
       landing: 'push',
+      ciWorkflow: 'ci.yml',
       released: released(30),
       now: NOW,
     })
@@ -320,21 +331,38 @@ describe('fixDeps', () => {
     const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
     const before = git(f.origin, ['rev-parse', 'master']).trim()
     const table = TABLE.replace('| left-pad | 1.0.0 | 1.0.1 | 2.0.0 |\n', '')
-    expect(await fixDeps(withBun(table), f.checkout, { landing: 'push', released: released(1), now: NOW })).toEqual([])
+    expect(
+      await fixDeps(withBun(table), f.checkout, {
+        landing: 'push',
+        ciWorkflow: 'ci.yml',
+        released: released(1),
+        now: NOW,
+      }),
+    ).toEqual([])
     expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(before)
   })
 
   test('a package.json without a tracked bun.lock is not ours', async () => {
     const f = fixture({ 'package.json': PKG, 'package-lock.json': '{}\n', Makefile: MAKE_GREEN })
     const before = git(f.origin, ['rev-parse', 'master']).trim()
-    const [entry] = await fixDeps(withBun(), f.checkout, { landing: 'push', released: released(30), now: NOW })
+    const [entry] = await fixDeps(withBun(), f.checkout, {
+      landing: 'push',
+      ciWorkflow: 'ci.yml',
+      released: released(30),
+      now: NOW,
+    })
     expect(entry).toMatchObject({ outcome: 'skipped', detail: expect.stringContaining('not a bun repo') })
     expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(before)
   })
 
   test('a version with no release date is never bumped by script', async () => {
     const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
-    const entries = await fixDeps(withBun(), f.checkout, { landing: 'push', released: async () => undefined, now: NOW })
+    const entries = await fixDeps(withBun(), f.checkout, {
+      landing: 'push',
+      ciWorkflow: 'ci.yml',
+      released: async () => undefined,
+      now: NOW,
+    })
     expect(entries).toEqual([])
   })
 })
@@ -379,7 +407,14 @@ esac
 }
 
 const byPr = (gh: string, mergeLock = PASSTHROUGH): Tools => ({ ...withBun(), gh, mergeLock })
-const prInput = { landing: 'pr' as const, project: 'demo', released: released(30), now: NOW, wait: FAST }
+const prInput = {
+  landing: 'pr' as const,
+  project: 'demo',
+  ciWorkflow: 'ci.yml',
+  released: released(30),
+  now: NOW,
+  wait: FAST,
+}
 const callsOf = (dir: string): string => readFileSync(join(dir, 'calls.log'), 'utf8')
 
 describe('fixDeps for a repo that ships by pull request', () => {
@@ -480,6 +515,21 @@ describe('fixDeps for a repo that ships by pull request', () => {
     const [deferred] = await fixDeps(byPr(second.gh), broken.checkout, prInput)
     expect(deferred).toMatchObject({ outcome: 'deferred', detail: expect.stringContaining('merge guard refused') })
     expect(callsOf(second.dir)).not.toContain('pr merge')
+  })
+
+  test("the merge guard is told the branch it lands on and the project's CI workflow", async () => {
+    const guard =
+      'merge-guard:\n\t@test "$$MERGE_GUARD_WORKFLOW" = build.yml || { echo "guard saw $$MERGE_GUARD_WORKFLOW" >&2; exit 1; }\n\t@test "$$MERGE_GUARD_BASE" = master || { echo "guard base $$MERGE_GUARD_BASE" >&2; exit 1; }\n'
+    const judgedAsCi = fixture({ ...files, Makefile: `${MAKE_GREEN}${guard}` })
+    const first = fakeGh()
+    const [refused] = await fixDeps(byPr(first.gh), judgedAsCi.checkout, prInput)
+    expect(refused).toMatchObject({ outcome: 'deferred', detail: expect.stringContaining('merge guard refused') })
+    expect(callsOf(first.dir)).not.toContain('pr merge')
+
+    const right = fixture({ ...files, Makefile: `${MAKE_GREEN}${guard}` })
+    const second = fakeGh()
+    const [landed] = await fixDeps(byPr(second.gh), right.checkout, { ...prInput, ciWorkflow: 'build.yml' })
+    expect(landed).toMatchObject({ outcome: 'fixed' })
   })
 
   test('a gh that cannot read the repo skips the fix before any work', async () => {
