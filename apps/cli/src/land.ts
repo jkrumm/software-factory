@@ -71,6 +71,8 @@ interface Repo {
   root: string
   project: string
   mode: 'pr' | 'push'
+  /** the project file whose `ship:` chose the mode; absent when none states one */
+  shipFile?: string
   /** the branch the change lands on: `--base`, else the pull request's base, else origin's default branch */
   base: string
   /** origin's default branch, when it is known: a base that differs is shipped with `factory issue ship --base` */
@@ -233,16 +235,23 @@ function ciWorkflowOf(value: unknown, path: string): string {
   )
 }
 
-/** `ship:` with any `via: pr` lands through a pull request; no project file or only `via: push` pushes. A committed project.yaml wins, else the host-local one. */
-function readProject(root: string, repo: string): { name?: string; mode: 'pr' | 'push'; ciWorkflow: string } {
+interface Project {
+  name?: string
+  /** what the file's `ship:` says; absent with no file or no `ship:`, so the default branch's own rules decide */
+  ship?: { mode: 'pr' | 'push'; file: string }
+  ciWorkflow: string
+}
+
+/** `ship:` with any `via: pr` lands through a pull request, only `via: push` pushes. A committed project.yaml wins, else the host-local one. */
+function readProject(root: string, repo: string): Project {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
-  if (!path || !existsSync(path)) return { mode: 'push', ciWorkflow: DEFAULT_CI_WORKFLOW }
+  if (!path || !existsSync(path)) return { ciWorkflow: DEFAULT_CI_WORKFLOW }
   const doc = parse(readFileSync(path, 'utf8')) as { name?: unknown; ship?: unknown; ciWorkflow?: unknown } | null
-  const ship = Array.isArray(doc?.ship) ? (doc.ship as { via?: unknown }[]) : []
+  const rules = Array.isArray(doc?.ship) ? (doc.ship as { via?: unknown }[]) : null
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
-    mode: ship.some((rule) => rule?.via === 'pr') ? 'pr' : 'push',
+    ...(rules ? { ship: { mode: rules.some((rule) => rule?.via === 'pr') ? 'pr' : 'push', file: path } } : {}),
     ciWorkflow: ciWorkflowOf(doc?.ciWorkflow, path),
   }
 }
@@ -259,6 +268,31 @@ function threadOf(issue: string | undefined, file: string | undefined): string {
   const landed = landedHeads(file).length
   const first = `factory-${issue ?? '<issue number>'}`
   return landed === 0 ? first : `${first}-ship${landed + 1}`
+}
+
+/** The branch rules under which GitHub rejects a direct push of a new commit. */
+const PR_RULES = new Set(['pull_request', 'required_status_checks', 'merge_queue'])
+/** GitHub's answer for a private repo whose plan has no rulesets: no rule can hold there. */
+const NO_RULES_ON_PLAN = /upgrade to github (pro|team)/i
+/** A rejected push that only a pull request gets past: a ruleset's (GH013) or classic branch protection's (GH006) words. */
+const NEEDS_PULL_REQUEST =
+  /changes must be made through a pull request|required status checks? .*(expected|failing|pending)/i
+
+/**
+ * How a repo whose project file states no `ship:` lands: by pull request where GitHub's rules for the base branch demand
+ * one, else by push. An unreadable answer refuses, because an account that may bypass the rules would push past them.
+ */
+async function modeFromRules(sh: Shell, base: string): Promise<'pr' | 'push'> {
+  const cmd = ['gh', 'api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(base)}?per_page=100`]
+  const ran = await sh.run(cmd)
+  const rules = ran.code === 0 ? json<{ type?: string }[]>(ran.out) : null
+  if (Array.isArray(rules)) return rules.some((rule) => PR_RULES.has(rule.type ?? '')) ? 'pr' : 'push'
+  if (NO_RULES_ON_PLAN.test(ran.err + ran.out)) return 'push'
+  throw new Refused(
+    'setup',
+    `no project file states how this repo ships, and GitHub's rules for ${base} cannot be read: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
+    'check the gh account (gh auth status), then factory land again; with a pull request already open: factory land --pr <n>',
+  )
 }
 
 /** A remote URL on a forge (not a local path) whose host is not GitHub. */
@@ -295,7 +329,9 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     )
   const branch = await sh.read(['git', 'symbolic-ref', '--short', 'HEAD'])
   if (!branch) throw new Refused('setup', 'HEAD is detached', 'git switch <your branch>, then factory land again')
-  const mode = project.mode
+  // `--pr` names a pull request, so an unstated mode is that; a remote that is a local path has no rules to ask
+  const mode =
+    project.ship?.mode ?? (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push')
   if (mode === 'pr' && branch === base)
     throw new Refused(
       'setup',
@@ -313,6 +349,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     root,
     project: options.project ?? project.name ?? basename(url).replace(/\.git$/, ''),
     mode,
+    ...(project.ship ? { shipFile: project.ship.file } : {}),
     ciWorkflow: project.ciWorkflow,
     base,
     ...(defaultBase ? { defaultBase } : {}),
@@ -658,9 +695,21 @@ class Lander {
       throw new Refused(
         'push',
         `${cmd.join(' ')} failed: ${lastLines(ran.err || ran.out)}`,
-        'factory land again (it rebases and pushes again)',
+        this.afterRejectedPush(ran),
       )
     this.out(`push: ${short(head)} to origin ${target}`)
+  }
+
+  /** The command after a rejected push: pushing again cannot pass a rule that demands a pull request. */
+  private afterRejectedPush(ran: Ran): string {
+    if (this.repo.mode === 'pr' || !NEEDS_PULL_REQUEST.test(ran.err + ran.out))
+      return 'factory land again (it rebases and pushes again)'
+    const file = this.repo.shipFile
+    if (file)
+      return file === join(this.repo.root, 'project.yaml')
+        ? `the branch takes pull requests only: set ship: [{ via: pr }] in ${file}, commit it, then factory land again`
+        : `the branch takes pull requests only, and ${file} is the owner's host file: raise an Errand for ship: [{ via: pr }] in it (factory errand raise --help), then factory land again`
+    return `the branch takes pull requests only: git push -u origin HEAD && gh pr create --fill --base ${this.repo.base} --head ${this.repo.branch}, then factory land --pr <n>`
   }
 
   /**
@@ -861,17 +910,28 @@ class Lander {
     return method
   }
 
+  /** The review gate of a refused merge, when it is what still blocks: an unreadable or satisfied one is null. */
+  private async reviewDecision(pr: PullRequest): Promise<'REVIEW_REQUIRED' | 'CHANGES_REQUESTED' | null> {
+    const ran = await this.sh.run(['gh', 'pr', 'view', String(pr.number), '--json', 'reviewDecision'])
+    const decision = ran.code === 0 ? json<{ reviewDecision?: string }>(ran.out)?.reviewDecision : undefined
+    return decision === 'REVIEW_REQUIRED' || decision === 'CHANGES_REQUESTED' ? decision : null
+  }
+
   private async merge(pr: PullRequest, head: string): Promise<void> {
     const method = await this.method()
     const ran = await this.sh.run(['gh', 'pr', 'merge', String(pr.number), `--${method}`, '--match-head-commit', head])
     if (ran.code !== 0) {
       const text = lastLines(ran.err || ran.out)
+      // gh words a missing approval as "the base branch policy prohibits the merge", so the review decision is asked too
+      const decision = await this.reviewDecision(pr)
       throw new Refused(
         'merge',
-        `gh pr merge ${pr.number} --${method} failed: ${text}`,
-        /review|approv/i.test(text)
-          ? `it waits on another person's review: factory issue defer <id> --attempt <n> --review ${pr.url}`
-          : 'fix what it names, then factory land again',
+        `gh pr merge ${pr.number} --${method} failed: ${text}${decision ? ` (review decision: ${decision})` : ''}`,
+        decision === 'CHANGES_REQUESTED'
+          ? 'a reviewer asked for changes: answer them, commit, then factory land again'
+          : decision === 'REVIEW_REQUIRED' || /review|approv/i.test(text)
+            ? `it waits on another person's review: factory issue defer <id> --attempt <n> --review ${pr.url}`
+            : 'fix what it names, then factory land again',
       )
     }
     this.out(`merge: #${pr.number} by ${method}`)
@@ -999,7 +1059,8 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
 
 /**
  * `factory land`: lands the worktree's branch inside the repo's merge window, the recipe order 7 of a lead's brief once
- * spelled out in shell. For a repo that ships by pull request (`project.yaml` `ship:` has `via: pr`): before the lock is asked
+ * spelled out in shell. For a repo that ships by pull request (`project.yaml` `ship:` has `via: pr`, or none is stated and
+ * GitHub's rules for the base branch demand one): before the lock is asked
  * for, a rebase on origin's default branch (a conflict shows before the wait, and the wait rebases again whenever the branch
  * moves), the review check (`agw review covered`), the push, the pull request (opened here when the branch has none), the
  * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window (a rebase during the wait for

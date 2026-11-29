@@ -42,6 +42,7 @@ S="$LAND_STATE"
 echo "gh $*" >> "$S/calls"
 case "$1 $2" in
   "pr view")
+    case "$*" in *reviewDecision*) printf '{"reviewDecision":"%s"}' "$(cat "$S/review-decision" 2>/dev/null)"; exit 0 ;; esac
     [ -f "$S/no-pr" ] && { echo "no pull requests found" >&2; exit 1; }
     [ -f "$S/blip" ] && [ "$(grep -c '^gh pr view' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }
     [ -f "$S/blip-twice" ] && case "$(grep -c '^gh pr view' "$S/calls")" in 2|4) echo "dial tcp: i/o timeout" >&2; exit 1 ;; esac
@@ -54,6 +55,7 @@ case "$1 $2" in
     fi ;;
   "pr checks") [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
   "pr merge")
+    [ -f "$S/merge-refused" ] && { echo "X Pull request o/app#7 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
     sha=""; prev=""
     for a in "$@"; do [ "$prev" = "--match-head-commit" ] && sha="$a"; prev="$a"; done
     git --git-dir="$LAND_ORIGIN" update-ref "refs/heads/\${LAND_BASE:-master}" "$sha" || exit 1
@@ -64,6 +66,7 @@ case "$1 $2" in
     # gh finds no remote for a branch without an upstream unless it is named
     case " $* " in *" --head $LAND_BRANCH "*) ;; *) echo "aborted: you must first push the current branch to a remote, or use the --head flag" >&2; exit 1 ;; esac
     rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
+  "api "*) [ -f "$S/rules-error" ] && { cat "$S/rules-error" >&2; exit 1; }; cat "$S/rules" ;;
   "repo view") echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
   "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
@@ -73,6 +76,12 @@ esac
 const FAKE_AGW = `#!/bin/sh
 echo "agw $*" >> "$LAND_STATE/calls"
 cat "$LAND_STATE/covered"
+`
+
+/** An ssh that serves the scratch origin, so origin can be a github.com URL. */
+const FAKE_SSH = `#!/bin/sh
+for last; do :; done
+exec "\${last%% *}" "$LAND_ORIGIN"
 `
 
 const GREEN =
@@ -1016,6 +1025,112 @@ describe('factory land', () => {
     expect(await heads()).toEqual([await git(work, 'rev-parse', 'HEAD')])
     expect((await land().done).code).toBe(0)
     expect(await heads()).toHaveLength(1)
+  })
+})
+
+describe('factory land on a refused merge', () => {
+  test.each([
+    ['REVIEW_REQUIRED', "it waits on another person's review: factory issue defer"],
+    ['CHANGES_REQUESTED', 'a reviewer asked for changes'],
+    ['APPROVED', 'fix what it names, then factory land again'],
+  ])('a review decision of %s names the next step', async (decision, next) => {
+    await writeFile(join(state, 'merge-refused'), '')
+    await writeFile(join(state, 'review-decision'), decision)
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: merge: refused')
+    expect(result.err).toContain(`land: next: ${next}`)
+  })
+})
+
+describe('factory land with no stated ship rule', () => {
+  beforeEach(async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\n')
+    await git(work, 'commit', '--quiet', '-am', 'chore: no ship rule')
+  })
+
+  /** origin as GitHub spells it, served from the scratch repo. */
+  async function onGitHub(): Promise<Record<string, string>> {
+    const ssh = join(dir, 'bin', 'fake-ssh')
+    await writeFile(ssh, FAKE_SSH)
+    await chmod(ssh, 0o755)
+    await git(work, 'remote', 'set-url', 'origin', 'git@github.com:o/app.git')
+    return { GIT_SSH_COMMAND: ssh, GIT_SSH_VARIANT: 'simple' }
+  }
+
+  /** origin refuses a push to master with a ruleset's words; the fake gh's merge moves the ref past it. */
+  async function protectMaster(): Promise<void> {
+    const hook = join(origin, 'hooks', 'pre-receive')
+    await writeFile(
+      hook,
+      '#!/bin/sh\nwhile read -r _ _ ref; do [ "$ref" = refs/heads/master ] && { echo "error: GH013: Repository rule violations found for $ref." >&2; echo "- Changes must be made through a pull request." >&2; exit 1; }; done\nexit 0\n',
+    )
+    await chmod(hook, 0o755)
+  }
+
+  test.each(['pull_request', 'required_status_checks'])(
+    'a %s rule on the default branch lands by pull request',
+    async (type) => {
+      await writeFile(join(state, 'rules'), JSON.stringify([{ type: 'deletion' }, { type }]))
+      const result = await land([], await onGitHub()).done
+      expect(result.err).not.toContain('refused')
+      expect(result.code).toBe(0)
+      expect(result.err).toContain('land: merge: #7 by squash')
+      expect(await calls()).toContain('gh api repos/{owner}/{repo}/rules/branches/master?per_page=100')
+    },
+  )
+
+  test.each([
+    ['no rule that demands a pull request', 'rules', '[{"type":"deletion"},{"type":"non_fast_forward"}]'],
+    ['a plan with no rulesets', 'rules-error', 'gh: Upgrade to GitHub Pro or make this repository public (HTTP 403)'],
+  ])('%s lands by push', async (_name, file, text) => {
+    await writeFile(join(state, file), text)
+    const result = await land([], await onGitHub()).done
+    expect(result.code).toBe(0)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+    expect(await calls()).not.toContain('gh pr')
+  })
+
+  test('rules that cannot be read refuse before anything is pushed', async () => {
+    await writeFile(join(state, 'rules-error'), 'dial tcp: i/o timeout')
+    const before = await masterOf()
+    const result = await land([], await onGitHub()).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: setup: refused: no project file states how this repo ships')
+    expect(result.err).toContain('dial tcp: i/o timeout')
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('a push rejected for want of a pull request names the way through, and --pr takes it', async () => {
+    await protectMaster()
+    const before = await masterOf()
+    const rejected = await land().done
+    expect(rejected.code).toBe(1)
+    expect(rejected.err).toContain('land: push: refused')
+    expect(rejected.err).toContain(`gh pr create --fill --base master --head ${BRANCH}, then factory land --pr <n>`)
+    expect(await masterOf()).toBe(before)
+    const landed = await land(['--pr', '7']).done
+    expect(landed.code).toBe(0)
+    expect(landed.err).toContain('land: merge: #7 by squash')
+  })
+
+  test('a stated push whose push is rejected for want of a pull request names the file to change', async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
+    await git(work, 'commit', '--quiet', '-am', 'chore: ship by push')
+    await protectMaster()
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(/land: next: .*set ship: \[\{ via: pr \}\] in \S+project\.yaml, commit it/)
+  })
+
+  test('a rejected push that a host-local file chose sends the lead to the owner, who owns that file', async () => {
+    await git(work, 'rm', '--quiet', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: no committed project file')
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: push }\n')
+    await protectMaster()
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(/land: next: .*\/projects\/work\.yaml is the owner's host file: raise an Errand/)
   })
 })
 

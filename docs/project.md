@@ -121,7 +121,8 @@ factory never edits another repo's file. The server also serves the schema it pa
   when nothing the factory can run deploys it. `hold` is how long the Watch keeps verifying before the Issue is done:
   `0m` for a synchronous `make deploy`, the length of the pipeline (`10m`) for an asynchronous one.
 - **`ship`**: `- { via: pr }` for a repo whose changes land through a pull request; the Watch then expects CI on the
-  head. One rule is enough: the factory reads only whether any rule says `pr`.
+  head. One rule is enough: the factory reads only whether any rule says `pr`. Left out, the server reads `push`, but
+  `factory land` asks GitHub whether the branch takes pull requests only (`docs/operations.md` "Merging").
 - **`hygiene`**: the weekly pass runs every built-in probe and the repo's `make check`. Switch one off only with a
   reason (`skip: [{ probe: browser, reason: … }]`, or `check: false` with `reason` when `make check` needs a lab this host
   lacks); add the repo's own read-only checks as `probes: [{ name, target }]`, each a Makefile target. The dependency
