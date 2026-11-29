@@ -126,11 +126,12 @@ export interface ErrandStore {
   needlessErrands(limit: number): Promise<ErrandRecord[]>
   /** stores what an Errand that has none needs; false when it has one or is done */
   setNeed(id: ErrandId, need: Need): Promise<boolean>
-  /** the open Errand that has this command, this check or this match key, oldest first (a `null` matches nothing); one that was turned away, or whose raising Issue is closed, is not open */
+  /** the open Errand that has this command, this check, this match key or this key without its repo (`anyRepoKeyOf`), oldest first (a `null` matches nothing); one that was turned away, or whose raising Issue is closed, is not open */
   openMatching(input: {
     command: string | null
     check: string | null
     matchKey: string | null
+    anyRepoKey: string | null
   }): Promise<ErrandRecord | null>
   /** the latest turn-back, by the owner or the orchestrator, of an Errand with this match key at or after `since`: when, and his note (the same need is not raised again for a while) */
   declinedMatch(matchKey: string, since: Date): Promise<{ at: Date; note: string } | null>

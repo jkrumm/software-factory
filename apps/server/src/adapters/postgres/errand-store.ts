@@ -248,14 +248,15 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.length === 1
     },
 
-    async openMatching({ command, check, matchKey }) {
-      if (command === null && check === null && matchKey === null) return null
+    async openMatching({ command, check, matchKey, anyRepoKey }) {
+      if (command === null && check === null && matchKey === null && anyRepoKey === null) return null
       const [row] = await tx`
         SELECT * FROM factory.errands
         WHERE done_at IS NULL AND turned_away_at IS NULL
           AND (issue_id IS NULL OR EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = errands.issue_id AND i.state <> 'closed'))
           AND ((${command}::text IS NOT NULL AND command = ${command}) OR (${check}::text IS NOT NULL AND check_command = ${check})
-            OR (${matchKey}::text IS NOT NULL AND match_key = ${matchKey}))
+            OR (${matchKey}::text IS NOT NULL AND match_key = ${matchKey})
+            OR (${anyRepoKey}::text IS NOT NULL AND regexp_replace(match_key, '^(need|ask):[^:]*:', '\\1:') = ${anyRepoKey}))
         ORDER BY raised_at, id LIMIT 1`
       return row ? errandOf(row) : null
     },

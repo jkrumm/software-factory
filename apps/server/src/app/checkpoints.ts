@@ -35,7 +35,7 @@ import {
   refuseQueuedAsk,
 } from '../domains/errands/errand.ts'
 import { autoRunClassOf } from '../kernel/auto-run.ts'
-import { matchKeyOf } from '../domains/errands/match.ts'
+import { anyRepoKeyOf, matchKeyOf } from '../domains/errands/match.ts'
 import { failedTwiceNote, MAX_RUN_TRIES, needOf } from '../domains/errands/need.ts'
 import {
   DECLINE_HOLD_MS,
@@ -1540,7 +1540,12 @@ async function raiseChecked(
 
     // the same command, check, need key or ask as an open Errand: the Issue waits on that one, and the owner is paged once
     const matchKey = matchKeyOf({ repo: issue.repo, needKey: read.needKey, command: read.command, summary })
-    const same = await errands.openMatching({ command: read.command, check: read.check, matchKey })
+    const same = await errands.openMatching({
+      command: read.command,
+      check: read.check,
+      matchKey,
+      anyRepoKey: anyRepoKeyOf(matchKey),
+    })
     if (same) {
       if (same.issueId === input.issueId)
         return ok<ErrandWritten>({ result: 'replayed', errand: same, issue: moveOf(issue) })
@@ -1969,7 +1974,12 @@ function requestedErrand(deps: CheckpointDeps, input: { raw: unknown }): Promise
       command: request.command,
       summary: request.summary,
     })
-    const open = await errands.openMatching({ command: request.command, check: request.check, matchKey })
+    const open = await errands.openMatching({
+      command: request.command,
+      check: request.check,
+      matchKey,
+      anyRepoKey: anyRepoKeyOf(matchKey),
+    })
     const corrected =
       open !== null &&
       request.key !== null &&

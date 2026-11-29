@@ -3,8 +3,9 @@ import { createHash } from 'node:crypto'
 /**
  * What makes two Errands the same need, so the second joins the first instead of paging the owner again. One key per
  * Errand, stored when it is raised: `need:` (the lead stated it), else `cmd:` (the same command, whitespace and a trailing
- * `;` aside), else `ask:` (the same one-line ask in the same repo). A need key and an ask are the repo's own; a command is
- * the same command wherever it is raised.
+ * `;` aside), else `ask:` (the same one-line ask in the same repo). A need key and an ask carry their repo; a command is
+ * the same command wherever it is raised, and a need key or an ask is the same need in any repo for the raise
+ * (`anyRepoKeyOf`).
  */
 
 /** the alphabet of a lead's own need key: a short name, lowercase */
@@ -25,6 +26,25 @@ export const normalizeAsk = (summary: string): string =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
+
+/**
+ * A `need:` or `ask:` key without its repo, or null for a key that has none (`cmd:` is the same command everywhere). One
+ * outage raised the same need from three repos: the raise compares this form too, so it is one Errand.
+ */
+export function anyRepoKeyOf(matchKey: string | null): string | null {
+  const m = matchKey === null ? null : /^(need|ask):[^:]*:(.+)$/s.exec(matchKey)
+  return m ? `${m[1]}:${m[2]}` : null
+}
+
+/**
+ * The group an Errand that reached the owner belongs to: its match key; with none, its repo (none for a request) and its
+ * ask. Null when the summary says nothing to group by.
+ */
+export function groupKeyOf(input: { matchKey: string | null; repo: string | null; summary: string }): string | null {
+  if (input.matchKey !== null) return input.matchKey
+  const ask = normalizeAsk(input.summary)
+  return ask === '' ? null : `same:${input.repo ?? '-'}:${digest(ask)}`
+}
 
 export function matchKeyOf(input: {
   /** the repo whose Issue raised it, or the asker of a request */

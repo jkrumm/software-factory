@@ -12,7 +12,9 @@ import {
   THRESHOLDS,
 } from '@software-factory/contract'
 import { isFinding } from '../../kernel/judgments.ts'
+import { key as keyOf } from '../../kernel/keys.ts'
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
+import { type ErrandGroup, errandGroupText, newestSummary } from './errand-repeats.ts'
 
 /** A pass reads this many days of counts: the thresholds below are a week's. */
 export const FRICTION_WINDOW_DAYS = 7
@@ -62,10 +64,17 @@ export const isRetired = (key: string): boolean => RETIRED.some((pattern) => pat
 const ruleOf = (key: string, group: Judged): Rule => BY_KEY[key] ?? GROUP_RULES[group]
 
 /** Groups whose events map to Issues; the others (an undelivered note, a quarantined signal) carry no Issue refs. */
-const WITHOUT_ISSUES = new Set<PatternGroup>(['undelivered_note', 'signal', 'api_refused', 'kpi', 'judge'])
+const WITHOUT_ISSUES = new Set<PatternGroup>([
+  'undelivered_note',
+  'signal',
+  'api_refused',
+  'kpi',
+  'judge',
+  'errand_repeat',
+])
 
-/** A friction count's group, `kpi` (one of the seven KPIs off its target) or `judge` (a judge whose answers did not stand). */
-export type PatternGroup = FrictionCount['group'] | 'kpi' | 'judge'
+/** A friction count's group, `kpi` (one of the seven KPIs off its target), `judge` (a judge whose answers did not stand) or `errand_repeat` (a need that reached the owner again). */
+export type PatternGroup = FrictionCount['group'] | 'kpi' | 'judge' | 'errand_repeat'
 
 export interface Pattern {
   key: string
@@ -81,6 +90,8 @@ export interface Pattern {
   kpi?: { value: number; unit: Kpi['unit']; n: number; target: KpiTargetValue; largest: KpiPart | null }
   /** a judge finding's ledger: its counts and the newest answers that did not stand; absent on a count and a KPI */
   judge?: JudgmentLedger
+  /** an errand finding's group: its Errands and the repo it is filed on; absent on every other finding */
+  errands?: ErrandGroup
 }
 
 /** `refusal:total` and the like add up the detail keys beside them; filing them too would double every finding. */
@@ -185,6 +196,24 @@ export function judgesOverruled(model: Pick<JudgmentsModel, 'judges'>): Pattern[
   }))
 }
 
+/**
+ * The Errands that reached the owner more than once for one need (`errandGroups`), as patterns keyed `errand:<group>`. The
+ * label is the Issue's title; the count is the Errands in the group. The pass gives a closed errand finding no verdict.
+ */
+export function errandsRepeated(groups: readonly ErrandGroup[]): Pattern[] {
+  return groups.map((group) => ({
+    key: keyOf('errand', group.key),
+    group: 'errand_repeat' as const,
+    label: `End the need for hands: ${newestSummary(group)}`,
+    count: group.errands.length,
+    perIssue: null,
+    threshold: 2,
+    rate: null,
+    why: 'the same need reached the owner again and nobody removed its cause',
+    errands: group,
+  }))
+}
+
 /** A judge finding's text: its counts, the rule that says an answer did not stand, the newest that did not, and how to look again. */
 function judgeSignalText(pattern: Pattern, ledger: JudgmentLedger, facts: PassFacts, last: string | null): string {
   const decided = ledger.stood + ledger.didNotStand
@@ -219,7 +248,8 @@ export function withinBudget(patterns: readonly Pattern[]): { file: Pattern[]; o
 export const hasIssueRefs = (pattern: Pattern): boolean => !WITHOUT_ISSUES.has(pattern.group)
 
 /** Stable per pattern for the lead's reading; intake matches a repeat by the pattern key, never by this title. */
-export const signalTitle = (pattern: Pattern): string => `Friction: ${pattern.label}`.slice(0, 512)
+export const signalTitle = (pattern: Pattern): string =>
+  (pattern.errands ? pattern.label : `Friction: ${pattern.label}`).slice(0, 512)
 
 export interface PassFacts {
   from: string
@@ -248,6 +278,7 @@ export function signalText(
 ): string {
   if (pattern.kpi) return kpiSignalText(pattern, pattern.kpi, facts, last)
   if (pattern.judge) return judgeSignalText(pattern, pattern.judge, facts, last)
+  if (pattern.errands) return errandGroupText(pattern.errands)
   const evidence = !hasIssueRefs(pattern)
     ? 'Evidence: this count has no Issue behind it (it counts notes or quarantined signals, not Issue events), so there are no refs.'
     : refs.length === 0
