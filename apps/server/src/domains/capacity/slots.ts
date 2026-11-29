@@ -571,6 +571,69 @@ export function slotLines(rows: readonly SlotRow[], now: Date): string[] {
   return [...held, ...waits]
 }
 
+/** One grant of a test slot as the ledger keeps it (`factory.slot_holds`). */
+export interface SlotHold {
+  name: string
+  cwd: string | null
+  host: StepHost | null
+  grantedAt: Date
+  leasedUntil: Date
+  /** never after `leasedUntil`; equal to it when the holder stopped renewing; null: not closed yet */
+  releasedAt: Date | null
+}
+
+/** The most characters of the hold lines: a signal's text is bounded (20 000), and the rest of the evidence needs its share. */
+const HOLD_LINES_MAX_CHARS = 8_000
+const HOLDS_PER_LINE = 6
+
+/**
+ * Every step that held a test slot at any time from `from` to `to`: a heading, then the holds of one step name in one
+ * directory together, each as `<grant>-<release>` in UTC, in the order of the first grant. Past `maxChars` the remaining
+ * holds are counted, not listed.
+ */
+export function slotHoldLines(
+  holds: readonly SlotHold[],
+  from: Date,
+  to: Date,
+  maxChars: number = HOLD_LINES_MAX_CHARS,
+): string[] {
+  const day = to.toISOString().slice(0, 10)
+  // the date is said only for a time on another day than the window's end
+  const time = (at: Date): string => {
+    const text = at.toISOString()
+    return text.startsWith(day) ? text.slice(11, 19) : `${text.slice(0, 19)}Z`
+  }
+  const groups = new Map<string, string[]>()
+  let count = 0
+  for (const hold of [...holds].sort((a, b) => a.grantedAt.getTime() - b.grantedAt.getTime())) {
+    const lapsed = (hold.releasedAt ?? to).getTime() >= hold.leasedUntil.getTime()
+    const end = lapsed ? hold.leasedUntil : hold.releasedAt
+    if (hold.grantedAt.getTime() > to.getTime() || (end !== null && end.getTime() < from.getTime())) continue
+    const dir = hold.cwd?.replace(/\/+$/, '').split('/').pop()
+    const label = `"${hold.name}"${dir ? ` in ${dir}` : ''}${hold.host === 'vps' ? ' on the VPS' : ''}`
+    const span = `${time(hold.grantedAt)}-${end === null ? 'still held' : time(end)}${lapsed ? ' (lease ended)' : ''}`
+    groups.set(label, [...(groups.get(label) ?? []), span])
+    count++
+  }
+  const lines = [
+    `Test slot holds from ${from.toISOString()} to ${to.toISOString()} (grant-release, UTC): ${count === 0 ? 'none' : count}`,
+  ]
+  let chars = 0
+  let listed = 0
+  for (const [label, spans] of groups) {
+    for (let i = 0; i < spans.length; i += HOLDS_PER_LINE) {
+      const part = spans.slice(i, i + HOLDS_PER_LINE)
+      const line = `held ${label}: ${part.join(', ')}`
+      if (chars + line.length > maxChars)
+        return [...lines, `held: ${count - listed} more not listed here (factory.slot_holds has them all)`]
+      lines.push(line)
+      chars += line.length
+      listed += part.length
+    }
+  }
+  return lines
+}
+
 /**
  * Whether a slot is held or asked for (the waiter still polls) by a command started in `dir` or below it: the live work
  * of the lead whose worktree `dir` is.

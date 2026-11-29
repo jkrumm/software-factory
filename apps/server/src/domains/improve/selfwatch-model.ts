@@ -41,6 +41,8 @@ export interface Finding {
   /** more to read for the lead (the time now, a count): never hashed */
   context: string[]
   reproduce: string
+  /** when the run of samples a finding names began (`load_over_ceiling`): never hashed */
+  runSince?: Date
   /** the evidence block of a capacity finding (`overloadEvidence`): read when it is filed, never hashed */
   evidence?: string[]
   /** the number the condition is filed against, when it has one (MiB, percent, milliseconds): never hashed, read again once the Issue closed */

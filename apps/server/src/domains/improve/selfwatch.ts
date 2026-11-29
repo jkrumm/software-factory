@@ -428,8 +428,8 @@ export function evidenceHash(finding: Pick<Finding, 'facts'>): string {
   return new Bun.CryptoHasher('sha256').update(finding.facts.join('\n')).digest('hex').slice(0, 16)
 }
 
-/** The most lines of a capacity finding's evidence block (`overloadEvidence`) a signal carries. */
-const MAX_EVIDENCE_LINES = 60
+/** The most lines of a capacity finding's evidence block (`overloadEvidence`) a signal carries: the test slot holds come last and are bounded by their characters. */
+const MAX_EVIDENCE_LINES = 240
 
 /**
  * A finding as a signal's text: what was seen, where, how to look again; at most `MAX_LINES` lines, and after them the

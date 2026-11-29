@@ -235,11 +235,10 @@ export async function touchSlot(
         seenAt: now,
         leasedUntil: new Date(now.getTime() + SLOT_LEASE_MS),
       }
-      await capacity.saveSlots([
-        ...all.filter((row) => !onVps(row)),
-        ...vpsRows.filter((r) => r.id !== input.id),
-        renewed,
-      ])
+      await capacity.saveSlots(
+        [...all.filter((row) => !onVps(row)), ...vpsRows.filter((r) => r.id !== input.id), renewed],
+        now,
+      )
       return ok({ ...grantView(renewed, runMs), remote: null })
     }
     const rows = all.filter((row) => !onVps(row))
@@ -474,7 +473,7 @@ export async function touchSlot(
     const beatsFreeSlot = freeOnMini ? await vpsOutlook() : null
     const takeVps = beatsFreeSlot !== null && beatsFreeSlot.worth && beatsFreeSlot.room.grant
     if (touched && ((touched.view.granted && !takeVps) || !remoteAllowed)) {
-      await capacity.saveSlots([...touched.rows, ...keep])
+      await capacity.saveSlots([...touched.rows, ...keep], now)
       await record(touched.waited, 'mini')
       // a step the project declared remote, granted on the mini: said once, at the grant, with why it did not go
       if (eligible && touched.view.granted && input.holding !== true) {
@@ -512,7 +511,7 @@ export async function touchSlot(
         })
       if (touched) {
         const waitWhy = `${touched.view.why ?? 'waiting'}; ${why}`
-        await capacity.saveSlots([...touched.rows, ...keep])
+        await capacity.saveSlots([...touched.rows, ...keep], now)
         return ok({ ...touched.view, why: waitWhy, remote: null })
       }
       // pinned to the VPS: it waits there alone, its own reason given
@@ -524,7 +523,7 @@ export async function touchSlot(
         whyKind: 'slots',
         host: 'vps',
       }
-      await capacity.saveSlots([...miniRows, ...keep, waiter])
+      await capacity.saveSlots([...miniRows, ...keep, waiter], now)
       return ok({ ...grantView(waiter, runMs), why, remote: null })
     }
     // the caller's row as this call left it in the mini's line (its wait split brought up to now), else as stored
@@ -541,7 +540,7 @@ export async function touchSlot(
       why: null,
       whyKind: null,
     }
-    await capacity.saveSlots([...miniRows.filter((row) => row.id !== input.id), ...keep, granted])
+    await capacity.saveSlots([...miniRows.filter((row) => row.id !== input.id), ...keep, granted], now)
     const waitedMs = Math.max(0, now.getTime() - base.requestedAt.getTime())
     await record(prior ? { ms: waitedMs, split: base.waitSplit } : undefined, 'vps')
     await capacity.recordPlacement({ at: now, name: mine.key, host: 'vps', reason: 'vps' })
@@ -729,7 +728,7 @@ export async function giveSlotBack(deps: PlanningDeps, id: string): Promise<Resu
     await capacity.lock()
     const rows = await capacity.slots()
     const released = releaseSlot(rows, id)
-    if (released.had) await capacity.saveSlots(released.rows)
+    if (released.had) await capacity.saveSlots(released.rows, deps.clock.now())
     // a waiter that leaves the line without a slot still waited: its split is the answer to what the line cost it
     const left = rows.find((row) => row.id === id)
     if (left?.slot === null && Object.keys(left.waitSplit).length > 0)

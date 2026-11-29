@@ -54,6 +54,7 @@ export function loadOverCeilingFindings(
     {
       kind: 'load_over_ceiling',
       subject: 'host',
+      runSince: first.at,
       figure: Number(peak.toFixed(1)),
       title: 'Self-watch: the one-minute load of the host has been over the load ceiling for ten samples in a row',
       facts: [`the one-minute load stayed over the load ceiling in ${LOAD_SAMPLES} consecutive host samples`],
@@ -324,6 +325,8 @@ export interface EvidenceInputs {
   now: Date
   /** `slotLines(rows, now)`: a held slot past half its limit, and a waiter with its reason */
   slotLines: readonly string[]
+  /** `slotHoldLines` over the run of over-ceiling samples; absent: no such run in this pass, or the ledger was not read */
+  holdLines?: readonly string[]
   queue: readonly QueueReasonCount[]
   /** `classCpu`: the CPU by class and repo over the newest host minutes; null: not read */
   cpu: ClassCpuWindow | null
@@ -388,5 +391,7 @@ export function overloadEvidence(input: EvidenceInputs): string[] {
 
   lines.push(`- Last deploy lines:${input.deployLines.length === 0 ? ' none read' : ''}`)
   for (const line of input.deployLines) lines.push(`- deploy log: ${oneLine(scrub(line), 200)}`)
+  // last, as the longest section; never cut here, `slotHoldLines` bounds it and counts what it leaves out
+  for (const line of input.holdLines ?? []) lines.push(`- ${scrub(line).replace(/\s+/g, ' ')}`)
   return lines
 }

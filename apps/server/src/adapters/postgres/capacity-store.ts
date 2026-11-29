@@ -79,6 +79,14 @@ const SlotDbRow = z.object({
   ),
   host: z.enum(['mini', 'vps']).nullable(),
 })
+const SlotHoldDbRow = z.object({
+  name: z.string(),
+  cwd: z.string().nullable(),
+  host: z.enum(['mini', 'vps']).nullable(),
+  granted_at: z.date(),
+  leased_until: z.date(),
+  released_at: z.date().nullable(),
+})
 
 const RunRow = z.object({
   peak_rss_mib: z.number().int().nullable(),
@@ -315,7 +323,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       })
     },
 
-    async saveSlots(rows) {
+    async saveSlots(rows, at) {
       // The table holds a handful of rows, all rewritten under the capacity lock.
       await tx`DELETE FROM factory.capacity_slots`
       for (const r of rows) {
@@ -325,7 +333,36 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           VALUES (${r.id}, ${r.name}, ${r.requestedAt}, ${r.seenAt}, ${r.slot}, ${r.leasedUntil}, ${r.grantedAt}, ${r.runMs},
                   ${r.rssMib}, ${r.peakRssMib}, ${r.why}, ${r.cwd}, ${r.passedAt}, ${r.passedBy}, ${r.whyKind},
                   ${JSON.stringify(r.waitSplit)}::text::jsonb, ${r.host})`
+        if (r.slot === null || r.grantedAt === null || r.leasedUntil === null) continue
+        await tx`
+          INSERT INTO factory.slot_holds (slot_id, granted_at, name, cwd, host, leased_until)
+          VALUES (${r.id}, ${r.grantedAt}, ${r.name}, ${r.cwd}, ${r.host}, ${r.leasedUntil})
+          ON CONFLICT (slot_id, granted_at) DO UPDATE SET leased_until = EXCLUDED.leased_until`
       }
+      await tx`
+        UPDATE factory.slot_holds h SET released_at = LEAST(${at}::timestamptz, h.leased_until)
+        WHERE h.released_at IS NULL AND NOT EXISTS (
+          SELECT 1 FROM factory.capacity_slots s
+          WHERE s.id = h.slot_id AND s.granted_at = h.granted_at AND s.slot IS NOT NULL)`
+    },
+
+    async slotHolds(since) {
+      // a hold ends at the latest with its lease, so the first condition lets the index on it narrow the rows
+      const rows: unknown[] = await tx`
+        SELECT name, cwd, host, granted_at, leased_until, released_at FROM factory.slot_holds
+        WHERE leased_until >= ${since} AND coalesce(released_at, leased_until) >= ${since}
+        ORDER BY granted_at, slot_id`
+      return rows.map((raw) => {
+        const r = SlotHoldDbRow.parse(raw)
+        return {
+          name: r.name,
+          cwd: r.cwd,
+          host: r.host,
+          grantedAt: r.granted_at,
+          leasedUntil: r.leased_until,
+          releasedAt: r.released_at,
+        }
+      })
     },
 
     async recordSlotWait(w) {
