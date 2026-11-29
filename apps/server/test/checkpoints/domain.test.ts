@@ -868,6 +868,7 @@ describe('a secret in a vault the mini serves', () => {
     // a web form or a build cache is not a vault
     expect(request('Create a new item in the Shopify admin and add the field SKU')).toBeNull()
     expect(request('The build cache lacks refs for the next run')).toBeNull()
+    expect(request('Ref dev/app/token missing from the cache; needs fetching')).toContain('secrets-run read')
   })
 })
 

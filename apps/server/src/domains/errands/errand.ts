@@ -114,7 +114,7 @@ const VAULT_SECRET: HostClass = {
       // the secrets cache of the mini lacks something, or an op:// ref is missing from it
       String.raw`\b(?:secrets|mini'?s?)[ -]cache\b[^\n]{0,80}\b(?:lacks?|missing|absent|not in)\b`,
       String.raw`\b(?:lacks?|missing|absent|not in)\b[^\n]{0,60}\b(?:secrets|mini'?s?)[ -]cache\b`,
-      String.raw`op:\/\/\S*[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b`,
+      String.raw`\b(?:refs?|references?|op:\/\/\S*)[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b`,
       // a new field on an item, or an item or field made in 1Password or a vault
       String.raw`\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,80}\bfield\b[^\n]{0,40}\b(?:on|in|to)\b[^\n]{0,20}\bitem\b`,
       String.raw`\b(?:1password|vault|op:\/\/)[^\n]{0,80}\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,60}\b(?:field|item)\b`,

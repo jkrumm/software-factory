@@ -94,6 +94,7 @@ describe('a request', () => {
     })
     expect(refused.ok).toBe(false)
     expect(JSON.stringify(!refused.ok && refused.error)).toContain('secrets-run put')
+    expect(await db.sql`SELECT id FROM factory.errands`).toHaveLength(0)
     const settled = await requestErrand(deps, {
       raw: {
         source: 'test-agent',
