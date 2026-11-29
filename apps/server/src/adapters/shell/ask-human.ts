@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { SCREEN_STATES } from '../../domains/errands/desk.ts'
 import type { MacbookVerbPort, PushPort, SyncPort } from '../../domains/errands/ports.ts'
 import { verbWords } from '../../domains/errands/need.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
@@ -15,7 +16,8 @@ const PROBE_TIMEOUT_MS = 15_000
  * owner a dialog on the MacBook with the exact command; his answer closes the Errand through the factory CLI. Any exit is
  * an answer of some kind (done, denied, unanswered, unreachable) and none of it is the factory's to act on: the Errand
  * stays as the script left it. `bin` is the script's path; unset, the dotfiles' own copy is used. `probe` asks the same ssh
-alias the script pushes through whether the MacBook answers: the gate's reachability verb, which runs nothing.
+ * alias the script pushes through whether the MacBook answers: the gate's reachability verb, which runs nothing. `inUse`
+ * asks it the gate's read-only `in-use` verb.
  */
 export function askHumanPush(options: {
   bin: string | null
@@ -26,6 +28,17 @@ export function askHumanPush(options: {
 }): PushPort {
   const run = options.run ?? runProcess
   const bin = options.bin ?? join(options.home, 'SourceRoot', 'dotfiles', 'scripts', 'ask-human.sh')
+  /** one verb of the gate that answers at once; null with no alias, or when ssh could not start */
+  const ask = async (verb: string) => {
+    if (!options.host) return null
+    try {
+      return await run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', options.host, verb], PROBE_TIMEOUT_MS, {
+        group: true,
+      })
+    } catch {
+      return null
+    }
+  }
   return {
     async push(errand) {
       try {
@@ -36,18 +49,13 @@ export function askHumanPush(options: {
       }
     },
     async probe() {
-      const host = options.host
-      if (!host) return false
-      try {
-        const done = await run(
-          ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', host, 'true'],
-          PROBE_TIMEOUT_MS,
-          { group: true },
-        )
-        return done.exitCode === 0
-      } catch {
-        return false
-      }
+      return (await ask('true'))?.exitCode === 0
+    },
+    async inUse() {
+      const done = await ask('in-use')
+      if (done?.exitCode !== 0) return null
+      const word = done.stdout.trim().split('\n').at(-1)
+      return SCREEN_STATES.find((state) => state === word) ?? null
     },
   }
 }

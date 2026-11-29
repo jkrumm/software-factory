@@ -24,6 +24,7 @@ import { errandsPass } from '../../src/app/loops/errands.ts'
 import { endRequest } from '../../src/app/checkpoints-errands.ts'
 import { reviewsPass } from '../../src/app/loops/reviews.ts'
 import { registerVisit } from '../../src/app/visit.ts'
+import type { ScreenState } from '../../src/domains/errands/desk.ts'
 import type { PushPort, SyncPort } from '../../src/domains/errands/ports.ts'
 import type { CheckRun } from '../../src/domains/errands/request.ts'
 import type { ReviewPort } from '../../src/domains/work/reviews.ts'
@@ -55,6 +56,8 @@ let pushed: string[]
 let pushExit: number
 let probeUp: boolean
 let probes: number
+let screen: ScreenState | null
+let screenLooks: number
 let inFlight: number
 let ghJson: string
 let ghCalls: string[][]
@@ -73,6 +76,11 @@ const push: PushPort = {
   probe: () => {
     probes++
     return Promise.resolve(probeUp)
+  },
+  inUse: () => {
+    expect(deps.uow.inTransaction()).toBe(false)
+    screenLooks++
+    return Promise.resolve(screen)
   },
 }
 
@@ -105,6 +113,8 @@ beforeEach(async () => {
   pushExit = 75
   probeUp = false
   probes = 0
+  screen = 'active'
+  screenLooks = 0
   inFlight = 0
   ghCalls = []
   ghJson = JSON.stringify({
@@ -354,6 +364,72 @@ describe('the desk pass', () => {
     const again = value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
     expect(again).toMatchObject({ ran: true, returned: true, pushed: [first.errand.id, second.errand.id] })
     expect(pushed).toEqual([first.errand.id, second.errand.id, first.errand.id, second.errand.id])
+  })
+
+  const tick = async () => {
+    clock.set(new Date(clock.now().getTime() + 60_000))
+    return value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
+  }
+  const needLine = async () => (await readNeeds(db.sql, clock.now())).items[0]?.tried
+
+  test('a push that met a locked screen waits, is no failed run, and goes once when the screen is back', async () => {
+    const asked = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
+    value(await screenErrands(deps))
+    screen = 'locked'
+    expect((await tick()).pushed).toEqual([asked.errand.id])
+    expect(await errandRow(asked.errand.id)).toMatchObject({ done_at: null, run_attempts: 0, screen_wait: 'locked' })
+    expect(await needLine()).toBe('waits for the MacBook to be unlocked')
+
+    // still locked: one look, nothing due
+    screenLooks = 0
+    expect((await tick()).ran).toBe(false)
+    expect(screenLooks).toBe(1)
+
+    screen = 'active'
+    pushExit = 0
+    expect(await tick()).toMatchObject({ ran: true, returned: true, pushed: [asked.errand.id] })
+    expect(await errandRow(asked.errand.id)).toMatchObject({ run_attempts: 0, screen_wait: null })
+    screenLooks = 0
+    expect((await tick()).ran).toBe(false)
+    // nothing waits, so the MacBook is not asked
+    expect(screenLooks).toBe(0)
+    expect(pushed).toEqual([asked.errand.id, asked.errand.id])
+  })
+
+  test('a command that needs the MacBook in use waits while it is idle, and unlocking counts for a locked one', async () => {
+    const asked = value(await macbook('Log in again', 'make relogin', 'relogin'))
+    value(await screenErrands(deps))
+    screen = 'idle'
+    await tick()
+    expect(await needLine()).toBe('waits for the MacBook to be in use')
+    // idle as before is no return, so an idle MacBook is not pushed to on every tick
+    expect((await tick()).ran).toBe(false)
+    // locked, then unlocked: that is one
+    screen = 'locked'
+    expect((await tick()).ran).toBe(false)
+    expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: 'locked' })
+    screen = 'idle'
+    expect((await tick()).pushed).toEqual([asked.errand.id])
+    expect(pushed).toHaveLength(2)
+  })
+
+  test('a dialog left unanswered on a MacBook in use does not wait for the screen', async () => {
+    const asked = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys'))
+    value(await screenErrands(deps))
+    await tick()
+    expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: null })
+    expect((await tick()).ran).toBe(false)
+  })
+
+  test('two pushes the MacBook did not answer leave the Errand open with no failed run', async () => {
+    const asked = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
+    value(await screenErrands(deps))
+    pushExit = 69
+    await tick()
+    probeUp = true
+    await tick()
+    expect(pushed).toEqual([asked.errand.id, asked.errand.id])
+    expect(await errandRow(asked.errand.id)).toMatchObject({ done_at: null, run_attempts: 0, screen_wait: null })
   })
 
   test("a lead's check now closes an Errand its check answers and wakes the lead, with no desk pass", async () => {

@@ -5,7 +5,14 @@ import { ERRAND_NEEDS, UNSTARTED_ISSUE_STATES } from '@software-factory/contract
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { JUDGE_MAX_TRIES } from '../kernel/judge-tries.ts'
-import { CHECK_BROKEN_NOTE, RUN_STATUSES, STILL_NEEDED_NOTE, triedLine } from '../kernel/run.ts'
+import {
+  CHECK_BROKEN_NOTE,
+  RUN_STATUSES,
+  SCREEN_WAIT_LINES,
+  SCREEN_WAITS,
+  STILL_NEEDED_NOTE,
+  triedLine,
+} from '../kernel/run.ts'
 import { hostOf } from '../kernel/hands.ts'
 import { readLongWaits } from './long-waits.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
@@ -127,13 +134,18 @@ const ErrandRow = z.object({
   run_head: z.string().nullable(),
   check_at: z.date().nullable(),
   check_note: z.string().nullable(),
+  screen_wait: z.enum(SCREEN_WAITS).nullable(),
   need: z.enum(ERRAND_NEEDS).nullable(),
   joined: z.number().int(),
   joined_issues: z.array(z.string()),
 })
 
-/** What the last attempt at an Errand said, newest first: a run that came back unsuccessful, or a check that overruled a done. */
+/**
+ * What the last attempt at an Errand said: a push that waits for the MacBook's screen (the newest state, cleared by the
+ * next push), else the newest of a run that came back unsuccessful and a check that overruled a done.
+ */
 function triedOf(row: z.infer<typeof ErrandRow>): string | null {
+  if (row.screen_wait) return SCREEN_WAIT_LINES[row.screen_wait]
   const run =
     row.run_status && row.run_at
       ? {
@@ -238,7 +250,8 @@ export async function readNeeds(
     ORDER BY at DESC, issue_id DESC`
   const errands: unknown[] = await sql`
     SELECT r.id, r.issue_id, i.repo, r.summary, r.detail, r.raised_at, r.screen_note, r.source, r.command, r.host,
-      r.run_status, r.run_exit, r.run_at, r.run_attempts, r.run_head, r.check_at, r.check_note, r.need,
+      r.run_status, r.run_exit, r.run_at, r.run_attempts, r.run_head, r.check_at, r.check_note, r.screen_wait,
+      r.need,
       (SELECT count(*)::int FROM factory.errand_joins j WHERE j.errand_id = r.id) AS joined,
       ARRAY(SELECT j.issue_id FROM factory.errand_joins j WHERE j.errand_id = r.id ORDER BY j.joined_at, j.issue_id) AS joined_issues,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = r.issue_id AND f.kind = 'filed' AND f.version = 1) AS origin

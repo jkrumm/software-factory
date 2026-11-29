@@ -130,6 +130,19 @@ export function triedLine(run: { status: RunStatus; exit: number | null; head: s
   return `tried, ${what}${times}: ${firstErrorLine(run.head)}`
 }
 
+/**
+ * What a pushed MacBook command that could not use the screen waits for, as the MacBook answered then: it was locked, or
+ * unlocked and not in use (a command that opens something on the screen).
+ */
+export const SCREEN_WAITS = ['locked', 'idle'] as const
+export type ScreenWait = (typeof SCREEN_WAITS)[number]
+
+/** The Errand's wait for the screen in the owner's words, as Needs you says it. */
+export const SCREEN_WAIT_LINES: Record<ScreenWait, string> = {
+  locked: 'waits for the MacBook to be unlocked',
+  idle: 'waits for the MacBook to be in use',
+}
+
 /** The desk pass runs at least this often, whether or not the owner came back; the read of an Errand's next check says it too. */
 export const DESK_EVERY_MS = 6 * 3_600_000
 

@@ -4,8 +4,12 @@ import {
   deskDue,
   hasUnpushed,
   isReturn,
+  PUSH_PENDING,
   PUSH_UNREACHABLE,
   pushQueue,
+  screenBack,
+  screenWaitOf,
+  waitingForScreen,
 } from '../../domains/errands/desk.ts'
 import type { ErrandId } from '../../domains/errands/errand.ts'
 import type { CheckRun } from '../../domains/errands/request.ts'
@@ -69,7 +73,9 @@ type Out<T> = Promise<Result<T, PortError>>
  *    click); away, the one not pushed lately, so the dialogs do not pile up. A push the MacBook did not answer ends the
  *    run: the rest would find it down too, and the next sign of it answering is his return.
  *
- * Before any of it, a MacBook known to be down is probed; the probe answering counts as his return.
+ * Before any of it, a MacBook known to be down is probed; the probe answering counts as his return. Else, while a command
+ * waits for the screen (its push stayed pending and the MacBook was not in use), the MacBook is asked whether it is in use,
+ * and the screen coming back counts as his return too. One of the two calls a tick, outside any transaction.
  */
 export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   const { checkpoints } = deps
@@ -92,13 +98,18 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
     await deps.desk.run(async ({ desk }) => ok(await desk.setMacbook(true, now)))
     macbookDown = false
   }
+  const read = await checkpoints.uow.run(async ({ errands }) => ok(await errands.openErrands(500)))
+  if (!read.ok) return read
+  // the probe above was this tick's call to a MacBook known to be down
+  if (!down.value) {
+    const seen = await lookAtScreen(deps, read.value, now)
+    if (!seen.ok) return seen
+  }
   const state = await deps.desk.run(async ({ desk }) =>
     ok({ lastPassAt: await desk.lastPassAt(), returnedAt: await desk.returnedAt() }),
   )
   if (!state.ok) return state
   const force = deps.force === true
-  const read = await checkpoints.uow.run(async ({ errands }) => ok(await errands.openErrands(500)))
-  if (!read.ok) return read
   // a command Errand never pushed goes at once; not to a MacBook known to be down, which the probe above asks again each tick
   const fresh = !macbookDown && hasUnpushed(read.value)
   if (!deskDue({ now, ...state.value, force, fresh })) return ok(pass)
@@ -197,8 +208,38 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
       break
     }
     pass.pushed.push(next.id)
+    if (pushed.value.exit === PUSH_PENDING) {
+      const wait = screenWaitOf(await deps.push.inUse())
+      if (wait !== null)
+        await checkpoints.uow.run(async ({ errands }) => ok(await errands.recordScreenWait(next.id, wait)))
+    }
   }
   return ok(pass)
+}
+
+/**
+ * Asks the MacBook about its screen while a command waits for it. Back: no Errand waits any more and the return is
+ * recorded, so this tick's pass is due and pushes every pending command. Not back: an idle MacBook that is locked now is
+ * remembered, so its unlock counts.
+ */
+async function lookAtScreen(deps: DeskDeps, open: readonly ErrandRecord[], now: Date): Out<null> {
+  const waiting = waitingForScreen(open)
+  if (waiting.length === 0) return ok(null)
+  const seen = await deps.push.inUse()
+  if (seen === null) return ok(null)
+  if (waiting.some((errand) => screenBack(errand.screenWait, seen))) {
+    const cleared = await deps.checkpoints.uow.run(async ({ errands }) => ok(await errands.clearScreenWaits()))
+    if (!cleared.ok) return cleared
+    return deps.desk.run(async ({ desk }) => {
+      await desk.setMacbook(true, now)
+      return ok(null)
+    })
+  }
+  if (seen !== 'locked') return ok(null)
+  return deps.checkpoints.uow.run(async ({ errands }) => {
+    for (const errand of waiting) if (errand.screenWait !== seen) await errands.recordScreenWait(errand.id, seen)
+    return ok(null)
+  })
 }
 
 const deskSummary = (pass: DeskPass): string =>

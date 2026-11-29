@@ -36,7 +36,7 @@ const Env = z.object({
   FACTORY_GH_CONFIG_DIR_WORK: z.string().trim().min(1).optional(),
   /** the script the desk pass pushes a MacBook command through; unset, the dotfiles' own copy */
   FACTORY_ASK_HUMAN_BIN: z.string().trim().min(1).optional(),
-  /** the ssh alias of the MacBook, for the probe whose answer counts as the owner's return; unset, no probe runs */
+  /** the ssh alias of the MacBook, for the probe and the `in-use` look whose answers count as the owner's return; unset, neither runs */
   FACTORY_ASK_HUMAN_HOST: z.string().trim().min(1).optional(),
   /** a timer or dependency wait is overdue this long after its exit */
   FACTORY_SELFWATCH_GRACE_MS: ms.optional(),

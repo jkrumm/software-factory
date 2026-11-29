@@ -1618,6 +1618,7 @@ async function raiseChecked(
       runHead: null,
       runTail: null,
       pushedAt: null,
+      screenWait: null,
       // what the lead stated it needs, the rules' word first (an `approval` stays one whatever it states): the screen is told it
       need: needOf(read, read.need),
       approvedAt: null,
@@ -2018,6 +2019,7 @@ function requestedErrand(deps: CheckpointDeps, input: { raw: unknown }): Promise
       runHead: null,
       runTail: null,
       pushedAt: null,
+      screenWait: null,
       // a request the screen reads keeps the need its asker stated until it reaches the owner; the rest reach him now
       need:
         SCREENED_SOURCES.includes(request.source) && request.need === null

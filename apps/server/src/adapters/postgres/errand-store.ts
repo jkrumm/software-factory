@@ -1,7 +1,7 @@
 import type { ErrandStore } from '../../domains/errands/ports.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { RUN_STATUSES } from '../../kernel/run.ts'
+import { RUN_STATUSES, SCREEN_WAITS } from '../../kernel/run.ts'
 import type { ErrandId } from '../../domains/errands/errand.ts'
 import { NEEDS } from '../../domains/errands/need.ts'
 import { HOSTS } from '../../domains/errands/request.ts'
@@ -44,6 +44,7 @@ const ErrandRow = z.object({
   run_head: z.string().nullable(),
   run_tail: z.string().nullable(),
   pushed_at: z.date().nullable(),
+  screen_wait: z.enum(SCREEN_WAITS).nullable(),
   need: z.enum(NEEDS).nullable(),
   approved_at: z.date().nullable(),
   match_key: z.string().nullable(),
@@ -94,6 +95,7 @@ const errandOf = (raw: unknown): ErrandRecord => {
     runHead: row.run_head,
     runTail: row.run_tail,
     pushedAt: row.pushed_at,
+    screenWait: row.screen_wait,
     need: row.need,
     approvedAt: row.approved_at,
     matchKey: row.match_key,
@@ -187,8 +189,18 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
 
     async recordPush(id, at) {
       const rows: unknown[] = await tx`
-        UPDATE factory.errands SET pushed_at = ${at} WHERE id = ${id} AND done_at IS NULL RETURNING id`
+        UPDATE factory.errands SET pushed_at = ${at}, screen_wait = NULL WHERE id = ${id} AND done_at IS NULL RETURNING id`
       return rows.length === 1
+    },
+
+    async recordScreenWait(id, wait) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.errands SET screen_wait = ${wait} WHERE id = ${id} AND done_at IS NULL RETURNING id`
+      return rows.length === 1
+    },
+
+    async clearScreenWaits() {
+      await tx`UPDATE factory.errands SET screen_wait = NULL WHERE screen_wait IS NOT NULL`
     },
 
     async openErrands(limit) {

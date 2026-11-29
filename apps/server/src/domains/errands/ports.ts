@@ -1,7 +1,8 @@
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { Result } from '../../kernel/result.ts'
-import type { RunStatus } from '../../kernel/run.ts'
+import type { RunStatus, ScreenWait } from '../../kernel/run.ts'
+import type { ScreenState } from './desk.ts'
 import type { ErrandId } from './errand.ts'
 import type { Need } from './need.ts'
 import type { CheckRun, Host } from './request.ts'
@@ -51,6 +52,8 @@ export interface ErrandRecord {
   runTail: string | null
   /** the last time the desk pass pushed its command to the MacBook */
   pushedAt: Date | null
+  /** its last push met a screen it could not use, and what the MacBook said then; null when it does not wait for the screen */
+  screenWait: ScreenWait | null
   /** what it needs from the owner, set when it reached him; null for an Errand that reached him before `need` existed */
   need: Need | null
   /** when the owner pressed Approve: the server ran (or is running) its command on the mini */
@@ -101,8 +104,12 @@ export interface ErrandStore {
   recordCheck(id: ErrandId, run: { at: Date; note: string; fails: number }): Promise<boolean>
   /** the still-needed workflow looked and kept it */
   recordNeeded(id: ErrandId, run: { at: Date; note: string }): Promise<boolean>
-  /** the desk pass pushed the Errand's command to the MacBook; false when it is done already */
+  /** the desk pass pushed the Errand's command to the MacBook, which ends a wait for the screen; false when it is done already */
   recordPush(id: ErrandId, at: Date): Promise<boolean>
+  /** its push met a screen it could not use, or the screen it waits for changed; false when it is done already */
+  recordScreenWait(id: ErrandId, wait: ScreenWait): Promise<boolean>
+  /** the screen is back: no Errand waits for it */
+  clearScreenWaits(): Promise<void>
   /** every open Errand, an Issue's and a request, oldest first */
   openErrands(limit: number): Promise<ErrandRecord[]>
   /** the open Errands the screen has not let through, oldest first, whose retry is due */
@@ -149,6 +156,8 @@ export interface PushPort {
   push(errand: ErrandId): Promise<Result<{ exit: number }>>
   /** whether the MacBook answers the ask-human ssh probe: one call, never inside a transaction */
   probe(): Promise<boolean>
+  /** what the MacBook's `in-use` verb says of its screen; null when it did not say. One call, never inside a transaction */
+  inUse(): Promise<ScreenState | null>
 }
 
 /**

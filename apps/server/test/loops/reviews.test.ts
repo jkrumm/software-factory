@@ -132,6 +132,7 @@ describe('the desk pass is due', () => {
       host: 'macbook',
       source: 'ask-human',
       pushedAt: null,
+      screenWait: null,
       need: 'hands',
       runAttempts: 0,
       ...patch,

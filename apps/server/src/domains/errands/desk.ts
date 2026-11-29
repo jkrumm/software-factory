@@ -1,4 +1,4 @@
-import { DESK_EVERY_MS } from '../../kernel/run.ts'
+import { DESK_EVERY_MS, type ScreenWait } from '../../kernel/run.ts'
 import { MAX_RUN_TRIES, needOf } from './need.ts'
 import type { ErrandRecord } from './ports.ts'
 
@@ -12,6 +12,35 @@ export const DESK_RESCREENS = 10
 
 /** `ask-human.sh push`'s exit when the MacBook did not answer (ssh failed, or the answer made no sense). */
 export const PUSH_UNREACHABLE = 69
+
+/**
+ * `ask-human.sh push`'s exit when nothing ran and the request stays pending: the MacBook's gate refused a granted class on a
+ * locked screen (or, for one that needs the MacBook in use, an idle one), or a dialog went unanswered.
+ */
+export const PUSH_PENDING = 75
+
+/** What the MacBook's `in-use` verb prints. */
+export const SCREEN_STATES = ['active', 'idle', 'locked'] as const
+export type ScreenState = (typeof SCREEN_STATES)[number]
+
+/**
+ * What an Errand whose push stayed pending waits for, from what the MacBook says right after: nothing when it is in use
+ * (an unanswered dialog is not a matter of the screen, and pushing it again on the next tick would pile dialogs up). A
+ * MacBook that did not say counts as locked.
+ */
+export const screenWaitOf = (seen: ScreenState | null): ScreenWait | null =>
+  seen === 'active' ? null : (seen ?? 'locked')
+
+/** Whether the screen an Errand waits for is back: in use now, or unlocked after it was locked. */
+export const screenBack = (wait: ScreenWait, seen: ScreenState): boolean =>
+  seen === 'active' || (wait === 'locked' && seen === 'idle')
+
+/** The open Errands with a MacBook command that waits for the screen: while there is one, each tick asks the MacBook. */
+export const waitingForScreen = (open: readonly ErrandRecord[]): (ErrandRecord & { screenWait: ScreenWait })[] =>
+  open.filter(
+    (errand): errand is ErrandRecord & { screenWait: ScreenWait } =>
+      errand.screenWait !== null && pushable(errand, true),
+  )
 
 /** Whether the owner coming back is a new visit: the first ever, or a read this long after the last one. */
 export const cameBack = (seenAt: Date | null, now: Date): boolean =>
@@ -28,7 +57,8 @@ export function isReturn(input: { lastPassAt: Date | null; returnedAt: Date | nu
 }
 
 /**
- * The desk pass is due when it never ran, when the owner came back since it last ran, when he asked for it, and in any
+ * The desk pass is due when it never ran, when the owner came back since it last ran (the MacBook answering again, or its
+ * screen coming back for a command that waits for it, is that too), when he asked for it, and in any
  * case every `DESK_EVERY_MS`: one pass over the open Errands, so a list that grew while he was away is cleaned before he
  * reads it. An Errand with a MacBook command that reached him and was never pushed makes it due as well (`fresh`): the
  * dialog waits on his MacBook until he is there, so it goes when the Errand is raised, not when he next comes back.
@@ -54,9 +84,10 @@ export function deskDue(input: {
  * never pushed again (the desk pass turns it back to its lead), and one whose command came back unsuccessful
  * `MAX_RUN_TRIES` times is not offered unchanged.
  *
- * He is back: every one, oldest raised first, to be pushed one dialog at a time (the next after the last was answered or
- * timed out). He is away: the one never pushed, oldest first, else the one pushed longest ago, and none within
- * `PUSH_AGAIN_MS` of its last push; a pile of dialogs is what he would come back to.
+ * He is back: every one (a `place` too when it waits for the screen: his button pushed it), oldest raised first, to be
+ * pushed one dialog at a time (the next after the last was answered or timed out). He is away: the one never pushed,
+ * oldest first, else the one pushed longest ago, and none within `PUSH_AGAIN_MS` of its last push; a pile of dialogs is
+ * what he would come back to.
  */
 export function pushQueue(
   open: readonly ErrandRecord[],
@@ -64,7 +95,9 @@ export function pushQueue(
   returned: boolean,
   options: { includePlace?: boolean } = {},
 ): ErrandRecord[] {
-  const pending = open.filter((errand) => pushable(errand, options.includePlace === true))
+  const pending = open.filter((errand) =>
+    pushable(errand, options.includePlace === true || (returned && errand.screenWait !== null)),
+  )
   // a stable sort: among equals the list's order stays
   if (returned) return pending.toSorted((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime())
   const pushedAt = (errand: ErrandRecord): number => errand.pushedAt?.getTime() ?? 0
