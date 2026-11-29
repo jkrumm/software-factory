@@ -1,6 +1,7 @@
 import { placeByName } from '../domains/intake/place.ts'
 import { type Alert } from '../domains/intake/model.ts'
 import { type PendingRow, type UnroutedRow } from '../domains/intake/ports.ts'
+import { QUIET_RULE } from '../domains/intake/quiet.ts'
 import { type Topology } from '../domains/intake/rules.ts'
 import { ok, type Result } from '../kernel/result.ts'
 import { type IntakeError, type Out, type IntakeDeps } from './intake-kit.ts'
@@ -21,7 +22,7 @@ const SUFFIX = /\s+[-–—]\s+(push|door)$/i
 export function createHeal(d: { deps: IntakeDeps; alerts: Alerts; routes: Routes; quarantine: Quarantine }) {
   const { deps } = d
   const { uow, clock, settings } = d.deps
-  const { downIn } = d.alerts
+  const { downIn, causeOwner } = d.alerts
   const { routeIn, unroutedSignal } = d.routes
   const { hold } = d.quarantine
 
@@ -32,6 +33,8 @@ export function createHeal(d: { deps: IntakeDeps; alerts: Alerts; routes: Routes
     const found = await deps.projects.find(waiting.value.repo)
     if (!found.ok) return found
     const info = found.value
+    const owner = await causeOwner(source, subject)
+    if (!owner.ok) return owner
 
     // (a) Claim the run, or file: one short transaction, no port.
     const claimed = await uow.run(async (s): Out<{ row: PendingRow } | null> => {
@@ -55,7 +58,10 @@ export function createHeal(d: { deps: IntakeDeps; alerts: Alerts; routes: Routes
       const filed = await downIn(s, row.received, row.received.alert as Alert & { status: 'down' }, {
         info,
         topology,
-        heal: { graceMs: row.rule.graceMs, attempts: row.attempts, results },
+        causeOwner: owner.value,
+        ...(row.rule.when === QUIET_RULE
+          ? { quietOver: true }
+          : { heal: { graceMs: row.rule.graceMs, attempts: row.attempts, results } }),
       })
       return filed.ok ? ok(null) : filed
     })

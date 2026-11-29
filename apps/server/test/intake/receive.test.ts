@@ -474,6 +474,109 @@ describe('settle and heal', () => {
   })
 })
 
+describe('quiet after a close without a change', () => {
+  const HOUR = 3_600_000
+  const start = async (id: IssueId) => {
+    await send(id, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send(id, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+  }
+  const closeAs = async (id: IssueId, outcome: 'dropped' | 'done', reason = 'a documented baseline') => {
+    await start(id)
+    await send(id, 'closed', { kind: 'closed', payload: { attempt: 1, outcome, reason }, actor: 'lead' })
+  }
+  const fire = async (event: string) => done(await intake.receive(down('kuma', 'api', event)))
+  const titled = (id: string) =>
+    db.sql`SELECT payload->>'title' AS title, payload->>'repo' AS repo FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'filed'`
+
+  for (const outcome of ['dropped', 'done'] as const) {
+    test(`${outcome} without a ship: nothing files for a day, then once with the count and the note`, async () => {
+      await fire('e1')
+      await closeAs('issue_1' as IssueId, outcome)
+      clock.advance(5 * 60_000)
+      expect(await fire('e2')).toMatchObject({ outcome: 'amended', detail: 'repeat', issue: 'issue_1' })
+      clock.advance(23 * HOUR)
+      expect(await fire('e3')).toMatchObject({ outcome: 'amended', issue: 'issue_1' })
+      expect(await issues()).toHaveLength(1)
+      expect(triageCalls).toBe(0)
+      clock.advance(HOUR)
+      expect(await fire('e4')).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+      expect((await intake.heal()).ok).toBe(true)
+      expect(await fire('e5')).toMatchObject({ outcome: 'amended', issue: 'issue_2' })
+      expect(await issues()).toHaveLength(2)
+      const [stored] =
+        await db.sql`SELECT text FROM factory.intake_signals WHERE issue_id = 'issue_2' ORDER BY id LIMIT 1`
+      expect(String(stored?.text)).toContain('2 more firings')
+      expect(String(stored?.text)).toContain('a documented baseline')
+    })
+  }
+
+  test('a firing the source never repeats files when the day is over, once', async () => {
+    await fire('e1')
+    await closeAs('issue_1' as IssueId, 'dropped')
+    await fire('e2')
+    clock.advance(23 * HOUR)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await issues()).toHaveLength(1)
+    clock.advance(2 * HOUR)
+    expect((await intake.heal()).ok).toBe(true)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await issues()).toHaveLength(2)
+    expect(await fire('e2')).toMatchObject({ detail: 'replayed' })
+  })
+
+  for (const up_ of [true, false]) {
+    test(`a held firing after a reopen and a ship ${up_ ? 'that came up is dropped' : 'with no up still files'}`, async () => {
+      await fire('e1')
+      await closeAs('issue_1' as IssueId, 'dropped')
+      await fire('e2')
+      const id = 'issue_1' as IssueId
+      await send(id, 'reopened', { kind: 'reopened', payload: { reason: 'again' }, actor: 'owner' })
+      await send(id, 'settled-2', { kind: 'settled', payload: {}, actor: 'factory' })
+      await send(id, 'admitted-2', { kind: 'admitted', payload: {}, actor: 'factory' })
+      await send(id, 'shipped', { kind: 'shipped', payload: { attempt: 2 }, actor: 'lead' })
+      if (up_) done(await intake.receive(up('kuma', 'api', 'u1')))
+      await send(id, 'watch_passed', { kind: 'watch_passed', payload: { watch: 1 }, actor: 'factory' })
+      expect((await issues())[0]).toMatchObject({ state: 'closed', outcome: 'done' })
+      clock.advance(25 * HOUR)
+      expect((await intake.heal()).ok).toBe(true)
+      expect(await issues()).toHaveLength(up_ ? 1 : 2)
+    })
+  }
+
+  test('an up ends the quiet: the next down files, and no model is asked', async () => {
+    await fire('e1')
+    await closeAs('issue_1' as IssueId, 'dropped')
+    await fire('e2')
+    // a poller sends the up only for a subject it is told is open
+    const subjects = await intake.sink.subjects('kuma', 'api')
+    expect(subjects.ok && subjects.value).toMatchObject([{ subject: 'api', open: true }])
+    done(await intake.receive(up('kuma', 'api', 'u1')))
+    triageAnswer = () => ok({ amend: null, settled: 'issue_1' as IssueId, reason: 'a baseline' })
+    expect(await fire('e3')).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+    expect(triageCalls).toBe(0)
+  })
+
+  test('a close with a ship leaves no quiet', async () => {
+    await fire('e1')
+    await start('issue_1' as IssueId)
+    await send('issue_1' as IssueId, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' })
+    await send('issue_1' as IssueId, 'watch_passed', { kind: 'watch_passed', payload: { watch: 1 }, actor: 'factory' })
+    clock.advance(5 * 60_000)
+    expect(await fire('e2')).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+  })
+
+  test('the fourth Issue of a subject in a week is a retune, in the repo the last note names', async () => {
+    for (const n of [1, 2, 3]) {
+      expect(await fire(`e${n}`)).toMatchObject({ outcome: 'filed', issue: `issue_${n}` })
+      expect((await titled(`issue_${n}`))[0]).toEqual({ title: 'api is down', repo: 'vps' })
+      await closeAs(`issue_${n}` as IssueId, 'dropped', n === 3 ? 'the disk is argo’s. cause owner: argo.' : 'baseline')
+      clock.advance(25 * HOUR)
+    }
+    expect(await fire('e4')).toMatchObject({ outcome: 'filed', issue: 'issue_4' })
+    expect((await titled('issue_4'))[0]).toEqual({ title: 'Fix or retune the alert: api', repo: 'argo' })
+  })
+})
+
 describe('stateless sources and a replayed signal', () => {
   const github = (n: number, title: string, event = 'labeled'): Received => ({
     signal: alertSignal({

@@ -7,6 +7,7 @@ import {
   type RepoSignals,
   type Triaged,
 } from '../domains/intake/model.ts'
+import { quietUntil } from '../domains/intake/quiet.ts'
 import { gate, groupOf, isRetroSignal, matchOpen, overlap, type Topology } from '../domains/intake/rules.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key } from '../kernel/keys.ts'
@@ -35,7 +36,7 @@ const MAX_OPEN_SHOWN = 40
 export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Signals; quarantine: Quarantine }) {
   const { deps } = d
   const { uow, clock, settings } = d.deps
-  const { downIn, upIn } = d.alerts
+  const { downIn, upIn, causeOwner } = d.alerts
   const { eventIn, humanIn, findingIn, withoutFindings } = d.signals
   const { probeIn, outsideIn, fingerprintKnown } = d.quarantine
 
@@ -64,8 +65,9 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
   }
 
   /**
-   * A `down` that no fingerprint-free road already handles (a replayed event, a subject with an open Issue, an open
-   * incident of its host) goes to the workflow, which may amend an open Issue or call it already covered.
+   * A `down` that no fingerprint-free road already handles (a replayed event, a subject with an open Issue or one
+   * quiet after a close without a change, an open incident of its host) goes to the workflow, which may amend an open
+   * Issue or call it already covered.
    */
   async function decideDown(
     r: Received,
@@ -78,7 +80,9 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     const handled = await uow.run(async (s) => {
       if ((await s.intake.signalByKey(evKey)) || (await s.intake.seen(evKey))) return ok(true)
       const latest = await s.intake.latestSubject(signal.source, alert.subject)
-      if (latest && isOpen(await loadIssue(s.work, latest.issueId))) return ok(true)
+      const issue = latest ? await loadIssue(s.work, latest.issueId) : null
+      // quiet, or fired again after an `up` inside the quiet: a rule decides both
+      if (issue && (isOpen(issue) || quietUntil(issue, clock.now()))) return ok(true)
       const groupKey = groupOf(topology, r, signal.repo as string, info.host)
       if (!groupKey) return ok(false)
       return ok((await joinableIncident(s, groupKey, clock.now(), settings.incidentWindowMs)) !== null)
@@ -140,10 +144,12 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
       const decided = alert.status === 'down' ? await decideDown(r, alert, info, topology.value) : ok(undefined)
       if (!decided.ok) return decided
       const decision = decided.value
+      const owner = alert.status === 'down' ? await causeOwner(signal.source, alert.subject) : ok(null)
+      if (!owner.ok) return owner
       return uow.run(async (s) => {
         await s.intake.lock(name)
         return alert.status === 'down'
-          ? downIn(s, r, alert, { info, topology: topology.value, decision })
+          ? downIn(s, r, alert, { info, topology: topology.value, decision, causeOwner: owner.value })
           : upIn(s, r, alert)
       })
     }

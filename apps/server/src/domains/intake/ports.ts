@@ -153,6 +153,8 @@ export interface IntakeStore {
   /** the newest subject of the source with this fingerprint */
   latestByFingerprint(source: string, fingerprint: string): Promise<SubjectRow | null>
   subjectsOfIssue(issueId: IssueId): Promise<SubjectRow[]>
+  /** the Issues this subject opened (not merely joined) since `since` */
+  openedBy(source: string, subject: string, since: Date): Promise<IssueId[]>
   /** the newest row of every subject of the source whose name starts with `prefix` */
   latestSubjects(source: string, prefix: string): Promise<SubjectRow[]>
   insertSubject(row: Omit<SubjectRow, 'id' | 'notedAt'>): Promise<void>
@@ -247,7 +249,8 @@ export interface IntakeSink {
   receive(received: Received): Promise<Result<Triaged, PortError>>
   /**
    * Every subject of `source` whose name starts with `prefix` that intake has filed or holds pending: whether its Issue
-   * is still open (a `down` waiting to settle is open) and when its Issue was filed.
+   * is still open (a `down` waiting to settle is open, and so is one quiet after a close without a change) and when its
+   * Issue was filed.
    */
   subjects(source: string, prefix: string): Promise<Result<SubjectState[], PortError>>
   /** GitHub Issues that closed and were not answered yet */

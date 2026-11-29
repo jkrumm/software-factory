@@ -243,6 +243,15 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       return rows.map(subjectOf)
     },
 
+    async openedBy(source, subject, since) {
+      const rows: Row[] = await tx`
+        SELECT s.issue_id FROM factory.intake_subjects s
+        WHERE s.source = ${source} AND s.subject = ${subject} AND s.filed_at >= ${since}
+          AND NOT EXISTS (SELECT 1 FROM factory.intake_subjects o WHERE o.issue_id = s.issue_id AND o.id < s.id)
+        ORDER BY s.id`
+      return rows.map((row) => text(row.issue_id) as IssueId)
+    },
+
     async latestSubjects(source, prefix) {
       const rows: Row[] = await tx`
         SELECT DISTINCT ON (subject) * FROM factory.intake_subjects

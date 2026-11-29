@@ -126,13 +126,20 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
 - **Incidents.** Monitoring alerts on one host or dependency inside `FACTORY_INCIDENT_WINDOW_MIN` join one incident
   and one Issue, while one of its alerts is still down. Once all have reported up the incident is over: a later alert is
   not joined by host, though the triage workflow may still amend an open Issue with it.
+- **Quiet after a close without a change** (`domains/intake/quiet.ts`, a rule, no model). An alert's Issue closed
+  `dropped`, or `done` without a ship, keeps its subject quiet for 24 h from the close: a firing raises the count, is
+  stored on the closed Issue, and waits pending for the day's end; an `up` ends the quiet, so the next firing files.
+  Still red after the day, it files one Issue whose signal carries the count and the closing note. A subject that opened
+  three Issues without a ship in seven days files the next as `Fix or retune the alert: <subject>`, in the project the
+  last closing note names (`cause owner: <repo>`). No source sends a severity, so no firing is "worse" and breaks the
+  quiet.
 - **Amend or new.** A loop's finding (`intake.api.file` with a `LoopFinding`) is matched by its key alone
   (`findingKeyOf`: loop, class, repo, subject): an open Issue of that key takes it as a note, one closed within its
   repeat window counts it as a repeat (24 h from the filing, or `LoopFinding.repeatWindowMs` from the close), else it
   files anew; no title match, no workflow call. Any other signal that clearly overlaps an open Issue's title amends it
   and reaches its lead as a note; otherwise, unless a fingerprint, subject or open incident settles it, the
   `factory-triage` workflow sees the repo's open Issues and those closed in the last day and answers amend `<Issue>`,
-  "already settled" (acked `dropped`, stored dismissed by the judge) or neither; a `down` whose subject never reported `up` since its last Issue was filed is still firing, so that answer is ignored and it files. `POST /signals` waits for it at most
+  "already settled" (acked `dropped`, stored dismissed by the judge) or neither; a `down` whose subject never reported `up` since its last Issue was filed is still firing, so that answer is ignored and it files (unless it is quiet, above). `POST /signals` waits for it at most
   `triageWaitMs` (8 s); later it files anew and the run goes on unwatched, and the same signal sent again rejoins it
   by its key. A signal with the retro marker (`Retro: <date> kpi=…`) skips both and files its own Issue. A `down`
   waits out a grace as `held`: the grace of its door route (ten minutes unless `factory door route-set --grace-ms`

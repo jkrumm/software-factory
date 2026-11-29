@@ -1,3 +1,4 @@
+import { quietUntil } from '../domains/intake/quiet.ts'
 import { type IntakeSink, type RedBranch, type SubjectState, type Writeback } from '../domains/intake/ports.ts'
 import { leadBranch } from '../domains/leads/names.ts'
 import { replay } from '../domains/work/machine.ts'
@@ -5,7 +6,7 @@ import { issueNumber } from '../kernel/ids.ts'
 import { key as keyOf } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
-import { type IntakeError, isOpen, loadIssue, type Out, type IntakeDeps } from './intake-kit.ts'
+import { closingReason, type IntakeError, isOpen, loadIssue, type Out, type IntakeDeps } from './intake-kit.ts'
 import { type Receive } from './intake-receive.ts'
 
 /** A write error as the port error a poller logs. */
@@ -65,9 +66,12 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
       const out = await uow.run(async (s) => {
         const states = new Map<string, SubjectState>()
         for (const subject of await s.intake.latestSubjects(source, prefix)) {
+          const issue = await loadIssue(s.work, subject.issueId)
+          // A quiet subject still wants its `up`: that is what ends the quiet early.
+          const quiet = subject.upAt === null && issue !== null && quietUntil(issue, clock.now()) !== null
           states.set(subject.subject, {
             subject: subject.subject,
-            open: isOpen(await loadIssue(s.work, subject.issueId)),
+            open: quiet || isOpen(issue),
             since: subject.filedAt,
           })
         }
@@ -87,14 +91,13 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
           if (!history) continue
           const issue = replay(row.issueId, history)
           if (issue.state !== 'closed' || !issue.outcome) continue
-          const closing = [...history].reverse().find((record) => record.kind === 'closed')
-          const reason = (closing?.payload as { reason?: unknown } | undefined)?.reason
+          const reason = closingReason(history)
           pending.push({
             issueId: row.issueId,
             subject: row.subject,
             outcome: issue.outcome,
             admitted: row.admitted,
-            summary: typeof reason === 'string' ? (reason.split('\n')[0] ?? null) : null,
+            summary: reason?.split('\n')[0] ?? null,
           })
           if (pending.length >= limit) break
         }

@@ -7,6 +7,7 @@ import {
   type Triaged,
 } from '../domains/intake/model.ts'
 import { type SubjectRow } from '../domains/intake/ports.ts'
+import { closedWithoutChange, QUIET_RULE, quietUntil } from '../domains/intake/quiet.ts'
 import { groupOf, issueKindOf, type Topology } from '../domains/intake/rules.ts'
 import { type Issue } from '../domains/work/issue.ts'
 import { type IssueId } from '../kernel/ids.ts'
@@ -31,12 +32,14 @@ import {
   type IntakeDeps,
   type Ledger,
 } from './intake-kit.ts'
+import { createQuiet } from './intake-quiet.ts'
 
 /** The monitor path: a `down` amends, joins or files; an `up` heals or notes. */
 export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
   const { deps } = d
   const { clock, settings } = d.deps
   const { note, store } = d.ledger
+  const { stayQuiet, afterQuiet, retuned, causeOwner } = createQuiet(d)
 
   async function amendOpen(s: Stores, r: Received, alert: Alert, issue: Issue, subject: SubjectRow): Out<Triaged> {
     const now = clock.now()
@@ -199,23 +202,40 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       decision?: Decision
       /** the alert was down before its route existed: it waited already, so the route's grace does not start over */
       waited?: boolean
+      /** the heal pass files the firing a quiet held: its event is stored already, and it waited a day */
+      quietOver?: boolean
+      /** the project the last closing note names as owner of the cause (`causeOwner`) */
+      causeOwner?: RepoSignals | null
     },
   ): Out<Triaged> {
     const now = clock.now()
     const { signal } = r
     const evKey = eventKeyOf(r) as Key
-    const prior = await s.intake.signalByKey(evKey)
-    if (prior) return ok(replayedOf(prior))
-    if (await s.intake.seen(evKey)) return ok(dropped('replayed', 'this event already settled'))
+    if (!ctx.quietOver) {
+      const prior = await s.intake.signalByKey(evKey)
+      if (prior) return ok(replayedOf(prior))
+      if (await s.intake.seen(evKey)) return ok(dropped('replayed', 'this event already settled'))
+    }
 
     const latest = await s.intake.latestSubject(signal.source, alert.subject)
-    if (latest) {
-      const issue = await loadIssue(s.work, latest.issueId)
-      if (isOpen(issue)) return amendOpen(s, r, alert, issue, latest)
-    }
+    const before = latest ? await loadIssue(s.work, latest.issueId) : null
+    // What a quiet held is answered by an open Issue or an `up`; a ship without one leaves it still firing.
+    if (ctx.quietOver && (isOpen(before) || latest?.upAt !== null))
+      return ok(dropped('repeat', 'an open Issue or an up answered it since the quiet began'))
+    if (latest && isOpen(before)) return amendOpen(s, r, alert, before, latest)
     // An alert that never reported up since its last Issue was filed is the same one still firing: that Issue closing did not
     // clear it, so a closed Issue never covers it (on the first live read 36 of 37 such dismissals came back as an Issue of their own).
     const stillFiring = latest?.upAt === null
+
+    // Its Issue closed without a change less than a day ago: nothing files until the day is over or it reports up.
+    if (latest && before && stillFiring) {
+      const until = quietUntil(before, now)
+      if (until) return stayQuiet(s, r, alert, latest, { issue: before, until })
+    }
+    // The quiet is over: a firing it still holds is this one's to answer.
+    if ((await s.intake.pendingOf(signal.source, alert.subject))?.rule.when === QUIET_RULE) {
+      await s.intake.deletePending(signal.source, alert.subject)
+    }
 
     const groupKey = groupOf(ctx.topology, r, signal.repo as string, ctx.info.host)
     if (groupKey) {
@@ -232,7 +252,9 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     }
 
     const rule =
-      ctx.heal === undefined ? await graceRuleOf(s, ctx.info, signal.source, alert.subject, !ctx.waited) : undefined
+      ctx.heal === undefined && !ctx.quietOver
+        ? await graceRuleOf(s, ctx.info, signal.source, alert.subject, !ctx.waited)
+        : undefined
     if (rule) {
       if (!(await s.intake.pendingOf(signal.source, alert.subject))) {
         await s.intake.insertPending({
@@ -261,7 +283,16 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     // the heal pass's facts are stored under the key `settle`, the name rows already carry
     const withHeal: Received =
       ctx.heal === undefined ? r : { ...r, alert: { ...alert, facts: { details: alert.facts, settle: ctx.heal } } }
-    return fileNew(s, withHeal, keyOf('filed', 'signal', signal.source, alert.subject, alert.event), { groupKey })
+    const stillRed =
+      latest && before && stillFiring && closedWithoutChange(before)
+        ? await afterQuiet(s, withHeal, withHeal.alert as Alert, latest, before)
+        : withHeal
+    const filing = await retuned(s, stillRed, stillRed.alert as Alert, ctx.causeOwner ?? null)
+    return fileNew(s, filing, keyOf('filed', 'signal', signal.source, alert.subject, alert.event), {
+      // an Issue moved to the cause's repo is no incident of this host
+      groupKey: filing.signal.repo === signal.repo ? groupKey : null,
+      ...(ctx.quietOver ? { stateKey: null } : {}),
+    })
   }
 
   async function upIn(s: Stores, r: Received, alert: Alert): Out<Triaged> {
@@ -322,7 +353,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     return ok(dropped('quiet', 'it is up and nothing of it is open'))
   }
 
-  return { downIn, upIn, fileNew, coveredBy }
+  return { downIn, upIn, fileNew, coveredBy, causeOwner }
 }
 
 export type Alerts = ReturnType<typeof createAlerts>
