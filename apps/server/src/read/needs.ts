@@ -140,12 +140,8 @@ const ErrandRow = z.object({
   joined_issues: z.array(z.string()),
 })
 
-/**
- * What the last attempt at an Errand said: a push that waits for the MacBook's screen (the newest state, cleared by the
- * next push), else the newest of a run that came back unsuccessful and a check that overruled a done.
- */
+/** What the last attempt at an Errand said, newest first: a run that came back unsuccessful, or a check that overruled a done. */
 function triedOf(row: z.infer<typeof ErrandRow>): string | null {
-  if (row.screen_wait) return SCREEN_WAIT_LINES[row.screen_wait]
   const run =
     row.run_status && row.run_at
       ? {
@@ -293,6 +289,7 @@ export async function readNeeds(
         sourceLink: null,
         unrouted: null,
         tried: null,
+        screenWait: null,
         need: null,
         joined: 0,
         joinedIssues: [],
@@ -325,6 +322,7 @@ export async function readNeeds(
         sourceLink: null,
         unrouted: null,
         tried: null,
+        screenWait: null,
         need: null,
         joined: 0,
         joinedIssues: [],
@@ -354,6 +352,7 @@ export async function readNeeds(
         sourceLink: null,
         unrouted: null,
         tried: triedOf(row),
+        screenWait: row.screen_wait === null ? null : SCREEN_WAIT_LINES[row.screen_wait],
         need: row.need,
         joined: row.joined,
         joinedIssues: row.joined_issues,
@@ -390,6 +389,7 @@ export async function readNeeds(
                 proposal: proposalOf(row.screen_note, open),
               },
         tried: null,
+        screenWait: null,
         need: null,
         joined: 0,
         joinedIssues: [],
@@ -416,6 +416,7 @@ export async function readNeeds(
       sourceLink: null,
       unrouted: null,
       tried: null,
+      screenWait: null,
       need: null,
       joined: 0,
       joinedIssues: [],

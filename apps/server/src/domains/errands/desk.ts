@@ -25,11 +25,13 @@ export type ScreenState = (typeof SCREEN_STATES)[number]
 
 /**
  * What an Errand whose push stayed pending waits for, from what the MacBook says right after: nothing when it is in use
- * (an unanswered dialog is not a matter of the screen, and pushing it again on the next tick would pile dialogs up). A
- * MacBook that did not say counts as locked.
+ * (an unanswered dialog is not a matter of the screen, and pushing it again on the next tick would pile dialogs up), and
+ * nothing when there is no MacBook to ask. A MacBook that did not say counts as locked.
  */
-export const screenWaitOf = (seen: ScreenState | null): ScreenWait | null =>
-  seen === 'active' ? null : (seen ?? 'locked')
+export const screenWaitOf = (seen: ScreenState | 'silent' | null): ScreenWait | null => {
+  if (seen === 'silent') return 'locked'
+  return seen === 'active' ? null : seen
+}
 
 /** Whether the screen an Errand waits for is back: in use now, or unlocked after it was locked. */
 export const screenBack = (wait: ScreenWait, seen: ScreenState): boolean =>

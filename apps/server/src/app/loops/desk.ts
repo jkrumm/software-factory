@@ -208,28 +208,24 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
       break
     }
     pass.pushed.push(next.id)
-    if (pushed.value.exit === PUSH_PENDING) {
-      const wait = screenWaitOf(await deps.push.inUse())
-      if (wait !== null)
-        await checkpoints.uow.run(async ({ errands }) => ok(await errands.recordScreenWait(next.id, wait)))
-    }
+    // the wait ends here, not before: a queue that broke off keeps it, so the next look pushes what never arrived
+    const wait = pushed.value.exit === PUSH_PENDING ? screenWaitOf(await deps.push.inUse()) : null
+    await checkpoints.uow.run(async ({ errands }) => ok(await errands.recordScreenWait(next.id, wait)))
   }
   return ok(pass)
 }
 
 /**
- * Asks the MacBook about its screen while a command waits for it. Back: no Errand waits any more and the return is
- * recorded, so this tick's pass is due and pushes every pending command. Not back: an idle MacBook that is locked now is
- * remembered, so its unlock counts.
+ * Asks the MacBook about its screen while a command waits for it. Back: the return is recorded, so this tick's pass is due
+ * and pushes every pending command; each wait stays until its own push has arrived. Not back: an idle MacBook that is locked
+ * now is remembered, so its unlock counts.
  */
 async function lookAtScreen(deps: DeskDeps, open: readonly ErrandRecord[], now: Date): Out<null> {
   const waiting = waitingForScreen(open)
   if (waiting.length === 0) return ok(null)
   const seen = await deps.push.inUse()
-  if (seen === null) return ok(null)
+  if (seen === null || seen === 'silent') return ok(null)
   if (waiting.some((errand) => screenBack(errand.screenWait, seen))) {
-    const cleared = await deps.checkpoints.uow.run(async ({ errands }) => ok(await errands.clearScreenWaits()))
-    if (!cleared.ok) return cleared
     return deps.desk.run(async ({ desk }) => {
       await desk.setMacbook(true, now)
       return ok(null)

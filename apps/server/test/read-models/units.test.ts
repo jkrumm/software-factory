@@ -67,6 +67,7 @@ const need = (id: string, work: boolean, kind: ScopedNeed['kind'] = 'decision'):
   sourceLink: null,
   unrouted: null,
   tried: null,
+  screenWait: null,
   need: null,
   joined: 0,
   joinedIssues: [],

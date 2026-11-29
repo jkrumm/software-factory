@@ -52,10 +52,11 @@ export function askHumanPush(options: {
       return (await ask('true'))?.exitCode === 0
     },
     async inUse() {
+      if (!options.host) return null
       const done = await ask('in-use')
-      if (done?.exitCode !== 0) return null
+      if (done?.exitCode !== 0) return 'silent'
       const word = done.stdout.trim().split('\n').at(-1)
-      return SCREEN_STATES.find((state) => state === word) ?? null
+      return SCREEN_STATES.find((state) => state === word) ?? 'silent'
     },
   }
 }

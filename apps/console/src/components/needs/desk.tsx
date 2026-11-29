@@ -109,6 +109,7 @@ function DeskItem({ item, onSent }: { item: NeedItem; onSent: (message: string) 
             .join(' · ')}
         </p>
       </div>
+      {item.screenWait ? <p className="text-sm text-muted-foreground">{item.screenWait}</p> : null}
       {item.tried ? <p className="text-sm text-destructive [overflow-wrap:anywhere]">{item.tried}</p> : null}
       {item.command ? <Command command={item.command} /> : null}
       {approval ? (

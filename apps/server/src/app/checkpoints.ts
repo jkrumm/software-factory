@@ -1786,6 +1786,8 @@ function keepOpen(deps: CheckpointDeps, errandId: ErrandId, why: KeptOpen): Prom
       return ok<ErrandWritten>({ result: 'replayed', errand, issue: issue ? moveOf(issue) : null })
     }
     const at = deps.clock.now()
+    // what came back now is newer than a push that waits for the MacBook's screen
+    await errands.recordScreenWait(errand.id, null)
     if (why.kind === 'run') {
       const { head, tail } = headTail(why.failure.output)
       await errands.recordRun(errand.id, { at, status: why.failure.status, exit: why.failure.exit, head, tail })

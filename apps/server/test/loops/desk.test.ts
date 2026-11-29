@@ -56,7 +56,7 @@ let pushed: string[]
 let pushExit: number
 let probeUp: boolean
 let probes: number
-let screen: ScreenState | null
+let screen: ScreenState
 let screenLooks: number
 let inFlight: number
 let ghJson: string
@@ -370,7 +370,7 @@ describe('the desk pass', () => {
     clock.set(new Date(clock.now().getTime() + 60_000))
     return value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
   }
-  const needLine = async () => (await readNeeds(db.sql, clock.now())).items[0]?.tried
+  const needLine = async () => (await readNeeds(db.sql, clock.now())).items[0]?.screenWait
 
   test('a push that met a locked screen waits, is no failed run, and goes once when the screen is back', async () => {
     const asked = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
@@ -430,6 +430,31 @@ describe('the desk pass', () => {
     await tick()
     expect(pushed).toEqual([asked.errand.id, asked.errand.id])
     expect(await errandRow(asked.errand.id)).toMatchObject({ done_at: null, run_attempts: 0, screen_wait: null })
+  })
+
+  test('a wait outlives a push that never arrived, so a place command still goes once the MacBook is back', async () => {
+    const asked = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
+    value(await screenErrands(deps))
+    screen = 'locked'
+    await tick()
+    await db.sql`UPDATE factory.errands SET need = 'place' WHERE id = ${asked.errand.id}`
+    screen = 'active'
+    pushExit = 69
+    expect((await tick()).pushed).toEqual([])
+    expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: 'locked' })
+    probeUp = true
+    pushExit = 0
+    expect((await tick()).pushed).toEqual([asked.errand.id])
+    expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: null, run_attempts: 0 })
+  })
+
+  test('a run that came back ends the wait for the screen', async () => {
+    const asked = value(await macbook('Reseal the cache', 'make secrets-seed', 'reseal'))
+    value(await screenErrands(deps))
+    screen = 'locked'
+    await tick()
+    value(await finishErrand(deps, { errandId: asked.errand.id, note: null, run: { status: 'failed', exit: 2 } }))
+    expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: null, run_attempts: 1 })
   })
 
   test("a lead's check now closes an Errand its check answers and wakes the lead, with no desk pass", async () => {

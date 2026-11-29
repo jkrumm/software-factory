@@ -49,8 +49,10 @@ export const NeedItem = z
     unrouted: z.strictObject({ source: z.string(), monitor: z.string(), proposal: z.string().nullable() }).nullable(),
     /** a quarantined signal's link to the thing it is about; null for everything else and for a work-repo item the caller may not read */
     sourceLink: z.string().nullable(),
-    /** an Errand whose command waits for the MacBook's screen ("waits for the MacBook to be unlocked", or "… in use"), whose last run failed or whose check overruled a done ("tried, failed: <first error line>" or the check's note); null for everything else and for a work-repo item the caller may not read */
+    /** an Errand whose last run failed or whose check overruled a done: "tried, failed: <first error line>" or the check's note; null for everything else and for a work-repo item the caller may not read */
     tried: z.string().nullable(),
+    /** an Errand whose pushed command waits for the MacBook's screen, no failed run: "waits for the MacBook to be unlocked" (or "… to be in use"); null for everything else */
+    screenWait: z.string().nullable(),
     /** an Errand's need: `secret`, `hands`, `approval` (Approve button; its command runs on the mini) or `place` (his MacBook, no secret); null for everything else */
     need: z.enum(['secret', 'hands', 'approval', 'place']).nullable(),
     /** an Errand other Issues wait on too (their command, check, need key or ask was the same): how many besides the one that raised it; 0 for everything else */

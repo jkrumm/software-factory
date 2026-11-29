@@ -104,12 +104,13 @@ export interface ErrandStore {
   recordCheck(id: ErrandId, run: { at: Date; note: string; fails: number }): Promise<boolean>
   /** the still-needed workflow looked and kept it */
   recordNeeded(id: ErrandId, run: { at: Date; note: string }): Promise<boolean>
-  /** the desk pass pushed the Errand's command to the MacBook, which ends a wait for the screen; false when it is done already */
+  /** the desk pass pushed the Errand's command to the MacBook; false when it is done already */
   recordPush(id: ErrandId, at: Date): Promise<boolean>
-  /** its push met a screen it could not use, or the screen it waits for changed; false when it is done already */
-  recordScreenWait(id: ErrandId, wait: ScreenWait): Promise<boolean>
-  /** the screen is back: no Errand waits for it */
-  clearScreenWaits(): Promise<void>
+  /**
+   * what the Errand waits for now: set by a push that met a screen it could not use (and when that screen changes), null once
+   * a push came to something else or a newer outcome was written (`recordRun` clears it too); false when it is done already
+   */
+  recordScreenWait(id: ErrandId, wait: ScreenWait | null): Promise<boolean>
   /** every open Errand, an Issue's and a request, oldest first */
   openErrands(limit: number): Promise<ErrandRecord[]>
   /** the open Errands the screen has not let through, oldest first, whose retry is due */
@@ -156,8 +157,11 @@ export interface PushPort {
   push(errand: ErrandId): Promise<Result<{ exit: number }>>
   /** whether the MacBook answers the ask-human ssh probe: one call, never inside a transaction */
   probe(): Promise<boolean>
-  /** what the MacBook's `in-use` verb says of its screen; null when it did not say. One call, never inside a transaction */
-  inUse(): Promise<ScreenState | null>
+  /**
+   * what the MacBook's `in-use` verb says of its screen; `silent` when it did not say, null when there is no MacBook to ask
+   * (no ssh alias). One call, never inside a transaction
+   */
+  inUse(): Promise<ScreenState | 'silent' | null>
 }
 
 /**

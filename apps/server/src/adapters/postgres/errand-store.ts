@@ -168,7 +168,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       const rows: unknown[] = await tx`
         UPDATE factory.errands
         SET run_attempts = run_attempts + ${run.status === 'done' ? 0 : 1}, run_status = ${run.status}, run_exit = ${run.exit}, run_at = ${run.at},
-            run_head = ${run.head}, run_tail = ${run.tail}
+            run_head = ${run.head}, run_tail = ${run.tail}, screen_wait = NULL
         WHERE id = ${id} AND done_at IS NULL RETURNING id`
       return rows.length === 1
     },
@@ -189,7 +189,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
 
     async recordPush(id, at) {
       const rows: unknown[] = await tx`
-        UPDATE factory.errands SET pushed_at = ${at}, screen_wait = NULL WHERE id = ${id} AND done_at IS NULL RETURNING id`
+        UPDATE factory.errands SET pushed_at = ${at} WHERE id = ${id} AND done_at IS NULL RETURNING id`
       return rows.length === 1
     },
 
@@ -197,10 +197,6 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       const rows: unknown[] = await tx`
         UPDATE factory.errands SET screen_wait = ${wait} WHERE id = ${id} AND done_at IS NULL RETURNING id`
       return rows.length === 1
-    },
-
-    async clearScreenWaits() {
-      await tx`UPDATE factory.errands SET screen_wait = NULL WHERE screen_wait IS NOT NULL`
     },
 
     async openErrands(limit) {

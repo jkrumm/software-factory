@@ -28,8 +28,8 @@ test('in-use asks the gate verb and reads its word; anything else says nothing',
   expect(await answer(0, 'welcome\nlocked\n')).toBe('locked')
   expect(calls[0]?.slice(-2)).toEqual(['macbook-alias', 'in-use'])
   expect(await answer(0, 'active\n')).toBe('active')
-  expect(await answer(126, 'refused: in-use')).toBeNull()
-  expect(await answer(0, 'what')).toBeNull()
+  expect(await answer(126, 'refused: in-use')).toBe('silent')
+  expect(await answer(0, 'what')).toBe('silent')
   expect(await answer(0, 'active', null)).toBeNull()
 })
 

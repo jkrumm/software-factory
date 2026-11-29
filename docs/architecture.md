@@ -383,8 +383,8 @@ request's review by someone else. Each rule is one line with the symbol that hol
   `place` waits on Needs you; an `approval` never goes to the MacBook.
 - A push that stays pending (`PUSH_PENDING`) is followed by the gate's `in-use` verb: unless the answer is `active`, the
   Errand's `screen_wait` is set. While one is, the desk loop asks `in-use` each tick; the screen coming back
-  (`screenBack`) clears the marks and records a return, which pushes the waiting commands (a `place` his button pushed
-  too). Neither a pending nor an unreachable push counts in `run_attempts`.
+  (`screenBack`) records a return, which pushes the waiting commands (a `place` his button pushed too); a mark goes once
+  its own push came to something else, or a run was recorded. Neither a pending nor an unreachable push counts in `run_attempts`.
 - Fixed gate verbs run with no dialog (`askHumanVerbs`); a class the owner granted runs by itself
   (`kernel/auto-run.ts`).
 - A done is checked: `finishErrand` reopens an Errand whose check still says needed, and keeps a failed run open
