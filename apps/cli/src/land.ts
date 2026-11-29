@@ -3,6 +3,7 @@ import { constants } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
   BRANCH_NAME,
+  type BranchRun,
   GREEN_READS,
   MERGE_METHODS,
   METHOD_FIELDS,
@@ -333,9 +334,28 @@ async function checksOf(sh: Shell, ref: string, head: string): Promise<{ checks:
   }
 }
 
-/** A check that links to a GitHub Actions workflow run: the one that says CI ran on the head. */
-const isWorkflowRun = (check: Check): boolean =>
-  check.bucket !== 'skipping' && check.link?.includes('/actions/runs/') === true
+/** The newest CI run (`ci.yml`) of the head, as `make merge-guard` reads it: a cancelled one was superseded. `run` is undefined while none is registered. */
+async function headCiRun(sh: Shell, head: string): Promise<{ run?: BranchRun } | { blip: string }> {
+  const ran = await sh.run([
+    'gh',
+    'run',
+    'list',
+    '--workflow',
+    'ci.yml',
+    '--commit',
+    head,
+    '--limit',
+    '10',
+    '--json',
+    'status,conclusion,url',
+  ])
+  const runs = ran.code === 0 ? json<BranchRun[]>(ran.out) : null
+  if (runs === null)
+    return {
+      blip: `gh could not read the CI runs on ${short(head)}: ${lastLines(ran.err) || `gh exited ${ran.code} with no output`}`,
+    }
+  return { run: runs.find((run) => run.conclusion !== 'cancelled') }
+}
 
 /** The gap before the next CI read: the base for the first reads, growing by a quarter of it per read up to `POLL_CAP` times it; the cap at once when this round's failed reads (`said`) name a rate limit. */
 export function pollGap(base: number, polls: number, said: string): number {
@@ -655,11 +675,22 @@ class Lander {
               .join('; ')}`,
             'fix it and commit (a flake: gh run rerun --failed <run id>), then factory land again',
           )
+        const runRead = await headCiRun(this.sh, head)
+        if ('blip' in runRead) blipped(runRead.blip)
+        const run = 'run' in runRead ? runRead.run : undefined
+        if (run?.status === 'completed' && run.conclusion !== 'success')
+          throw new Refused(
+            'ci',
+            `CI on ${short(head)} finished ${run.conclusion} (${run.url})`,
+            'fix it and commit (a flake: gh run rerun --failed <run id>), then factory land again',
+          )
         // a set that is all skipped (a path or `if` filter) is no CI at all, as the hygiene pass reads it
         anyCheck = reading.state !== 'none'
-        // green is the workflow run's word alone: another service's status (a Vercel one) can pass before CI registers
-        workflowRan = checks.some(isWorkflowRun)
-        const settled = reading.state === 'green' && !workflowRan ? { state: 'pending' as const, failed: [] } : reading
+        // green is CI's word alone: the newest ci.yml run on the head, as make merge-guard reads it. Another service's status
+        // (a Vercel one) or another workflow's run (PR Commenter) can pass before CI registers or finishes
+        workflowRan = run !== undefined
+        const settled =
+          reading.state === 'green' && run?.status !== 'completed' ? { state: 'pending' as const, failed: [] } : reading
         greens = nextGreens(greens, settled)
         if (settled.state === 'green') {
           if (greens >= GREEN_READS) {
@@ -668,12 +699,13 @@ class Lander {
           }
           state = `green on ${short(head)}, reading once more`
         } else if (settled.state === 'pending') {
-          state = workflowRan
-            ? `waiting for ${checks
-                .filter((c) => c.bucket !== 'pass' && c.bucket !== 'skipping')
-                .map((c) => c.name)
-                .join(', ')}`
-            : `waiting for the CI workflow run on ${short(head)}`
+          if (!run) state = `waiting for the CI workflow run on ${short(head)}`
+          else if (run.status !== 'completed') state = `CI run on ${short(head)} is ${run.status}`
+          else
+            state = `waiting for ${checks
+              .filter((c) => c.bucket !== 'pass' && c.bucket !== 'skipping')
+              .map((c) => c.name)
+              .join(', ')}`
         } else if ('blip' in read) {
           state = `the checks on ${short(head)} are not read yet`
         } else {

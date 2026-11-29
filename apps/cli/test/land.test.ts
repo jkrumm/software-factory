@@ -62,7 +62,7 @@ case "$1 $2" in
     exit 0 ;;
   "pr create") rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
   "repo view") echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
-  "run list") cat "$S/master-runs" ;;
+  "run list") case "$*" in *--commit*) cat "$S/head-runs" ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
 esac
 `
@@ -92,6 +92,10 @@ beforeEach(async () => {
   await writeFile(join(state, 'checks'), GREEN)
   await writeFile(join(state, 'covered'), COVERED)
   await writeFile(join(state, 'master-runs'), '[{"status":"completed","conclusion":"success","url":"https://ci/m"}]')
+  await writeFile(
+    join(state, 'head-runs'),
+    '[{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/1"}]',
+  )
 
   await git(dir, 'init', '--quiet', '--bare', '--initial-branch=master', origin)
   await git(dir, 'clone', '--quiet', origin, work)
@@ -287,6 +291,7 @@ describe('factory land', () => {
 
   test('a status from another service that passes before the CI workflow run registers is not green: waits, never merged', async () => {
     await writeFile(join(state, 'checks'), '[{"name":"Vercel","bucket":"pass","link":"https://vercel.com/o/app"}]')
+    await writeFile(join(state, 'head-runs'), '[]')
     const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
     expect(result.code).toBe(1)
     expect(result.err).toContain('land: ci: waiting for the CI workflow run on')
@@ -295,7 +300,8 @@ describe('factory land', () => {
     expect(await calls()).not.toContain('gh pr merge')
   })
 
-  test('a skipped workflow run is no CI: a status from another service that passes beside it waits, never merged', async () => {
+  test('no CI run on the head: a status from another service that passes beside a skipped check waits, never merged', async () => {
+    await writeFile(join(state, 'head-runs'), '[]')
     await writeFile(
       join(state, 'checks'),
       '[{"name":"Vercel","bucket":"pass","link":"https://vercel.com/o/app"},{"name":"ci","bucket":"skipping","link":"https://github.com/o/app/actions/runs/1/job/1"}]',
@@ -303,6 +309,35 @@ describe('factory land', () => {
     const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
     expect(result.code).toBe(1)
     expect(result.err).toContain('land: ci: waiting for the CI workflow run on')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a PR Commenter run that passes while the CI run is queued is not green: waits, never merged', async () => {
+    await writeFile(
+      join(state, 'checks'),
+      '[{"name":"comment","bucket":"pass","link":"https://github.com/o/app/actions/runs/2/job/2"}]',
+    )
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"queued","conclusion":"","url":"https://github.com/o/app/actions/runs/3"}]',
+    )
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: CI run on')
+    expect(result.err).toContain('is queued')
+    expect(result.err).not.toContain('ci: green')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a CI run that finished red is refused even when the checks read green', async () => {
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://github.com/o/app/actions/runs/1"}]',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: refused: CI on')
+    expect(result.err).toContain('finished failure')
     expect(await calls()).not.toContain('gh pr merge')
   })
 
