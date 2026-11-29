@@ -322,3 +322,43 @@ describe('ciLedgerPass reads the jobs of a run once', () => {
     expect(asked).toEqual([203])
   })
 })
+
+describe('a rerun of a run whose jobs were read', () => {
+  test('is read again, and the same attempt seen again is not', async () => {
+    const stats = {
+      jobs: 2,
+      jobMinutes: 4,
+      firstStartedAt: NOW,
+      longestWaitSeconds: 30,
+      selfHosted: false,
+      stoodIn: false,
+    }
+    const asked: number[] = []
+    const jobs: CiJobs = async (_repo, id) => {
+      asked.push(id)
+      return ok(stats)
+    }
+    let attempt = 1
+    const ledger: CiLedgerRuns = async (repo, since) => {
+      const read = await github([run(401, { run_attempt: attempt })])(repo, since)
+      return read
+    }
+    const deps = {
+      uow,
+      clock,
+      ledger,
+      jobs,
+      projects: async () => ['rerun-app'],
+      always: [],
+      refused: new Map<string, number>(),
+    }
+    await ciLedgerPass(deps)
+    await ciLedgerPass(deps)
+    expect(asked).toEqual([401])
+    attempt = 2
+    await ciLedgerPass(deps)
+    expect(asked).toEqual([401, 401])
+    const [row] = await db.sql`SELECT run_attempt, job_count FROM factory.ci_runs WHERE repo = 'rerun-app'`
+    expect(row).toEqual({ run_attempt: 2, job_count: 2 })
+  })
+})
