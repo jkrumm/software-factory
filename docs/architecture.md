@@ -580,7 +580,11 @@ What each decides in code and what it files:
   open Issue; a subject that no longer holds is cleared. A red default branch is filed by `signals.github.checks`
   alone. `docs/guide/loops.md` lists the kinds.
 - `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs of this repo and of every
-  stored project, queued, started and finished per run in `factory.ci_runs` (pruned after 30 days). An unreadable repo
+  stored project, queued, started and finished per run in `factory.ci_runs` (pruned after 30 days). Each stored run's
+  jobs are read once (`githubCiJobs`, up to 40 runs a repo a pass, newest first) and kept on its row: the jobs that ran,
+  their minutes, the longest wait of one for a runner (job created to started), a self-hosted flag, and whether the only
+  job that ran is the stand-in `proven`. `read throughput` shows the wait per project (`ci.runnerWait*`, `ci.jobMinutes`)
+  and the hosted jobs at once across all repos (`runners`), since the repos share one limit. An unreadable repo
   is a note in the pass.
 - `screen` (`app/loops/screen.ts`, `domains/intake/screen.ts`): up to 10 quarantined signals (after it released a lead's finding held for a work repo), one
   `factory-screen` call each outside any transaction. The answer is checked before anything is done (a promote needs a

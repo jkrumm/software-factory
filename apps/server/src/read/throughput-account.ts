@@ -52,6 +52,9 @@ const CiRow = z.object({
   failed_runs: num,
   failed_minutes: num,
 })
+const WaitRow = z.object({ wait_p50: nullNum, wait_p90: nullNum })
+const RunnerRow = WaitRow.extend({ repo: z.string(), stood_in: num, read: num, job_minutes: num })
+const OverlapRow = z.object({ s: z.coerce.date(), e: z.coerce.date(), n: num })
 const LockRow = z.object({
   repo: z.string(),
   windows: num,
@@ -200,13 +203,66 @@ const numberOf = (issue: string): number => Number(issue.slice('issue_'.length))
 
 type Lead = ThroughputModel['lead']
 type Project = ThroughputModel['project']
+type Runners = ThroughputModel['runners']
+
+/** GitHub's documented limit of jobs at once on hosted runners, Free plan: the line `runners.minutesAtCap` counts against. */
+const FREE_CAP_JOBS = 20
+const MINUTE_MS = 60_000
+/** The runs a CI figure counts: finished green, red or timed out, and not the stand-in of a head's green run. */
+const COUNTED_RUN = `conclusion IN ('success', 'failure', 'timed_out') AND NOT coalesce(stood_in, false)`
+
+/**
+ * The hosted jobs running at once: each run is its job count from its first job's start to its end, clipped to the window.
+ * The peak, the time-weighted 90th percentile over the time any ran, and the minutes at the cap.
+ */
+export function overlapOf(
+  runs: readonly { s: Date; e: Date; n: number }[],
+  window: { from: Date; to: Date },
+): Pick<Runners, 'peak' | 'p90' | 'minutesAtCap'> {
+  const edges: [number, number][] = []
+  for (const run of runs) {
+    const s = Math.max(run.s.getTime(), window.from.getTime())
+    const e = Math.min(run.e.getTime(), window.to.getTime())
+    if (e <= s || run.n <= 0) continue
+    edges.push([s, run.n], [e, -run.n])
+  }
+  // at one instant the jobs of an ended run leave before the jobs of a starting one arrive
+  edges.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const held = new Map<number, number>()
+  let running = 0
+  let peak = 0
+  let atCap = 0
+  for (const [i, [at, delta]] of edges.entries()) {
+    running += delta
+    peak = Math.max(peak, running)
+    const next = edges[i + 1]?.[0]
+    if (running <= 0 || next === undefined || next <= at) continue
+    held.set(running, (held.get(running) ?? 0) + (next - at))
+    if (running >= FREE_CAP_JOBS) atCap += next - at
+  }
+  const total = [...held.values()].reduce((sum, ms) => sum + ms, 0)
+  let seen = 0
+  let p90: number | null = null
+  for (const [jobs, ms] of [...held].sort((a, b) => a[0] - b[0])) {
+    seen += ms
+    if (seen >= 0.9 * total) {
+      p90 = jobs
+      break
+    }
+  }
+  return { peak, p90, minutesAtCap: round(atCap / MINUTE_MS, 2) }
+}
 
 /**
  * The lead part and the project scorecards over `[from, to)`: every figure is SQL over the stored rows (`issue_events`,
  * `lead_attempts`, `lead_hook_events`, `step_costs`, `merge_windows`, `ci_runs`); only the sums over Issues and the
  * rounding happen here.
  */
-export async function readAccount(tx: SQL, from: Date, to: Date): Promise<{ lead: Lead; project: Project }> {
+export async function readAccount(
+  tx: SQL,
+  from: Date,
+  to: Date,
+): Promise<{ lead: Lead; project: Project; runners: Runners }> {
   const issues = await readLeadSplits(tx, from, to)
   const perIssue = issues.map((row) => ({
     issue: row.issue_id,
@@ -273,7 +329,29 @@ export async function readAccount(tx: SQL, from: Date, to: Date): Promise<{ lead
       count(*) FILTER (WHERE conclusion <> 'success') AS failed_runs,
       coalesce(sum(extract(epoch FROM finished_at - started_at)) FILTER (WHERE conclusion <> 'success'), 0)::float8 / 60 AS failed_minutes
     FROM factory.ci_runs
+    WHERE ${tx.unsafe(COUNTED_RUN)} AND finished_at >= ${from} AND finished_at < ${to} GROUP BY repo`
+  // what the runs' jobs say: the stand-ins, the job minutes, and the longest wait of a hosted run (hosted only: a self-hosted
+  // runner has no shared limit to wait for); every figure is over the runs whose jobs were read
+  const runnerRows: unknown[] = await tx`
+    SELECT repo, count(*) FILTER (WHERE coalesce(stood_in, false)) AS stood_in, count(job_count) AS read,
+      coalesce(sum(job_minutes) FILTER (WHERE NOT coalesce(stood_in, false)), 0)::float8 AS job_minutes,
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY runner_wait_seconds / 60)
+        FILTER (WHERE NOT coalesce(stood_in, false) AND NOT coalesce(self_hosted, false) AND runner_wait_seconds IS NOT NULL)::float8 AS wait_p50,
+      percentile_cont(0.9) WITHIN GROUP (ORDER BY runner_wait_seconds / 60)
+        FILTER (WHERE NOT coalesce(stood_in, false) AND NOT coalesce(self_hosted, false) AND runner_wait_seconds IS NOT NULL)::float8 AS wait_p90
+    FROM factory.ci_runs
     WHERE conclusion IN ('success', 'failure', 'timed_out') AND finished_at >= ${from} AND finished_at < ${to} GROUP BY repo`
+  const accountWait: unknown[] = await tx`
+    SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY runner_wait_seconds / 60)::float8 AS wait_p50,
+      percentile_cont(0.9) WITHIN GROUP (ORDER BY runner_wait_seconds / 60)::float8 AS wait_p90
+    FROM factory.ci_runs
+    WHERE conclusion IN ('success', 'failure', 'timed_out') AND finished_at >= ${from} AND finished_at < ${to}
+      AND NOT coalesce(stood_in, false) AND NOT coalesce(self_hosted, false) AND runner_wait_seconds IS NOT NULL`
+  // every run that held hosted runners in the window, whatever its conclusion (a cancelled run held them too)
+  const overlapRows: unknown[] = await tx`
+    SELECT first_job_started_at AS s, finished_at AS e, job_count AS n FROM factory.ci_runs
+    WHERE NOT coalesce(self_hosted, false) AND job_count > 0 AND first_job_started_at IS NOT NULL
+      AND first_job_started_at < ${to} AND finished_at > ${from}`
   const lockRows: unknown[] = await tx`
     SELECT project AS repo, count(*) AS windows,
       coalesce(sum(extract(epoch FROM coalesce(acquired_at, released_at) - requested_at)), 0)::float8 / 60 AS wait_minutes,
@@ -285,6 +363,7 @@ export async function readAccount(tx: SQL, from: Date, to: Date): Promise<{ lead
   const closed = new Map(closedRows.map((raw) => ClosedRow.parse(raw)).map((r) => [r.repo, r.closed]))
   const steps = new Map(stepRows.map((raw) => ProjectStepRow.parse(raw)).map((r) => [r.repo, r]))
   const ci = new Map(ciRows.map((raw) => CiRow.parse(raw)).map((r) => [r.repo, r]))
+  const runnerOf = new Map(runnerRows.map((raw) => RunnerRow.parse(raw)).map((r) => [r.repo, r]))
   const locks = new Map(lockRows.map((raw) => LockRow.parse(raw)).map((r) => [r.repo, r]))
   const tiers = new Map<string, z.infer<typeof TierRow>[]>()
   for (const raw of tierRows) {
@@ -292,11 +371,21 @@ export async function readAccount(tx: SQL, from: Date, to: Date): Promise<{ lead
     tiers.set(row.repo, [...(tiers.get(row.repo) ?? []), row])
   }
 
-  const repos = [...new Set([...closed.keys(), ...steps.keys(), ...ci.keys(), ...locks.keys(), ...byRepo.keys()])]
+  const repos = [
+    ...new Set([
+      ...closed.keys(),
+      ...steps.keys(),
+      ...ci.keys(),
+      ...runnerOf.keys(),
+      ...locks.keys(),
+      ...byRepo.keys(),
+    ]),
+  ]
   const project: Project = repos
     .map((repo) => {
       const s = steps.get(repo)
       const c = ci.get(repo)
+      const jobs = runnerOf.get(repo)
       const m = locks.get(repo)
       const own = byRepo.get(repo)
       const closedIssues = closed.get(repo) ?? 0
@@ -330,6 +419,12 @@ export async function readAccount(tx: SQL, from: Date, to: Date): Promise<{ lead
           p90Minutes: c?.p90 ?? null,
           failedRuns: c?.failed_runs ?? 0,
           failedMinutes: round(c?.failed_minutes ?? 0, 2),
+          stoodIn: jobs?.stood_in ?? 0,
+          jobMinutes: round(jobs?.job_minutes ?? 0, 2),
+          jobMinutesPerClosedIssue:
+            closedIssues > 0 && jobs && jobs.read > 0 ? round(jobs.job_minutes / closedIssues, 2) : null,
+          runnerWaitP50Minutes: jobs?.wait_p50 === null || jobs === undefined ? null : round(jobs.wait_p50 ?? 0, 2),
+          runnerWaitP90Minutes: jobs?.wait_p90 === null || jobs === undefined ? null : round(jobs.wait_p90 ?? 0, 2),
         },
         localToCi: {
           localMinutes: round(localMinutes, 2),
@@ -352,5 +447,15 @@ export async function readAccount(tx: SQL, from: Date, to: Date): Promise<{ lead
     })
     .sort((a, b) => b.slot.minutes - a.slot.minutes || a.repo.localeCompare(b.repo))
 
-  return { lead, project }
+  const overlapping = overlapRows.map((raw) => OverlapRow.parse(raw))
+  const account = WaitRow.parse(accountWait[0])
+  const runners: Runners = {
+    runs: overlapping.length,
+    ...overlapOf(overlapping, { from, to }),
+    capJobs: FREE_CAP_JOBS,
+    waitP50Minutes: account.wait_p50 === null ? null : round(account.wait_p50, 2),
+    waitP90Minutes: account.wait_p90 === null ? null : round(account.wait_p90, 2),
+  }
+
+  return { lead, project, runners }
 }

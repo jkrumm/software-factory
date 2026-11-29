@@ -177,6 +177,24 @@ export interface CiLedgerRun {
 /** The finished workflow runs of a repo created since a date, whatever their conclusion (called outside any transaction). */
 export type CiLedgerRuns = (repo: string, since: Date) => Promise<Result<CiLedgerRun[], PortError>>
 
+/** What one run's jobs say: how many ran, for how long, and how long the slowest waited for a runner. */
+export interface CiJobStats {
+  /** jobs that ran: a skipped job, or one cancelled before a runner took it, is not counted */
+  jobs: number
+  /** the minutes of those jobs, started to completed, in sum */
+  jobMinutes: number
+  firstStartedAt: Date | null
+  /** the longest wait of one job from created to started; null when no job ran */
+  longestWaitSeconds: number | null
+  /** a job ran on a self-hosted runner */
+  selfHosted: boolean
+  /** the only job that ran is the stand-in `proven` */
+  stoodIn: boolean
+}
+
+/** The jobs of one workflow run, read once (called outside any transaction). A `refused` answer is a run GitHub no longer shows. */
+export type CiJobs = (repo: string, runId: number) => Promise<Result<CiJobStats, PortError>>
+
 /** Whether a branch has a workflow run that is queued or in progress (called outside any transaction). */
 export interface CiLive {
   running(repo: string, branch: string): Promise<Result<boolean, PortError>>
@@ -225,6 +243,10 @@ export interface ImproveStore {
   recordCiRuns(repo: string, runs: readonly CiLedgerRun[]): Promise<number>
   /** drops the runs that finished before `before`; how many */
   pruneCiRuns(before: Date): Promise<number>
+  /** the ids of up to `limit` stored runs whose jobs were never read, newest first */
+  ciRunsWithoutJobs(repo: string, limit: number): Promise<number[]>
+  /** marks a run's jobs as read at `at`, with their figures, or with none (null) where GitHub refused the read */
+  recordCiJobs(repo: string, runId: number, stats: CiJobStats | null, at: Date): Promise<void>
   /** the worktrees of the attempts that are live or ended since `since` */
   attemptWorktrees(since: Date): Promise<AttemptWorktree[]>
   /** when the newest friction pass ran; null before the first */

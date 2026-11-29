@@ -1,4 +1,4 @@
-import type { CiLedgerRuns } from '../../domains/improve/ports.ts'
+import type { CiJobs, CiLedgerRuns } from '../../domains/improve/ports.ts'
 import type { LoopStore } from './stores.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -12,12 +12,18 @@ const FIRST_READ_DAYS = 14
 const REFUSED_RETRY_MS = DAY_MS
 /** The ledger keeps its runs this long, past the longest window `read throughput` takes (14 days). */
 const KEEP_DAYS = 30
+/** Runs whose jobs are read in one pass of one repo: the backlog of a new ledger is worked off over several passes, newest first. */
+const JOBS_PER_PASS = 40
+/** A repo whose jobs read failed (other than a refusal) this many times in a pass is left to the next pass. */
+const JOBS_FAILURES_PER_PASS = 3
 
 export interface CiLedgerDeps {
   uow: UnitOfWork<{ loops: LoopStore }>
   clock: Clock
   /** one read of a repo's finished runs (`githubCiLedger`) */
   ledger: CiLedgerRuns
+  /** one read of a run's jobs (`githubCiJobs`), made once per stored run */
+  jobs: CiJobs
   /** the repos of the stored projects (their directory names): the repos followed */
   projects: () => Promise<readonly string[]>
   /** followed whether or not a project is stored for it (the factory's own) */
@@ -27,14 +33,46 @@ export interface CiLedgerDeps {
 }
 
 const ciLedgerSummary = (pass: CiLedgerPass): string =>
-  [`ci ledger ${pass.runs} run(s) of ${pass.repos} repo(s)`, ...pass.notes].join('; ')
+  [`ci ledger ${pass.runs} run(s) of ${pass.repos} repo(s), jobs of ${pass.jobs}`, ...pass.notes].join('; ')
 
 export interface CiLedgerPass {
   repos: number
   runs: number
+  /** runs whose jobs were read in this pass */
+  jobs: number
   pruned: number
   /** a repo whose CI could not be read, with why, told once for a refusal: the pass goes on with the others */
   notes: string[]
+}
+
+/**
+ * The jobs of the repo's stored runs that were never read, newest first, each read once and kept on its run: a run whose
+ * jobs GitHub no longer shows (403, 404) is marked read with no figures; any other failure leaves the run for the next
+ * pass, and a third one in a pass ends the repo's reads (a rate limit, GitHub down).
+ */
+async function readRunJobs(
+  deps: CiLedgerDeps,
+  repo: string,
+  now: Date,
+): Promise<Result<{ read: number; note: string | null }, PortError>> {
+  const unread = await deps.uow.run(async ({ loops }) => ok(await loops.ciRunsWithoutJobs(repo, JOBS_PER_PASS)))
+  if (!unread.ok) return unread
+  let read = 0
+  let failures = 0
+  let note: string | null = null
+  for (const runId of unread.value) {
+    const jobs = await deps.jobs(repo, runId)
+    if (!jobs.ok && jobs.error.kind !== 'refused') {
+      note ??= `ci ledger ${repo} jobs: ${jobs.error.detail}`
+      if (++failures >= JOBS_FAILURES_PER_PASS) break
+      continue
+    }
+    const stats = jobs.ok ? jobs.value : null
+    const stored = await deps.uow.run(async ({ loops }) => ok(await loops.recordCiJobs(repo, runId, stats, now)))
+    if (!stored.ok) return stored
+    read++
+  }
+  return ok({ read, note })
 }
 
 /**
@@ -48,7 +86,7 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
   const now = deps.clock.now()
   const repos = [...new Set([...deps.always, ...(await deps.projects())])].sort()
 
-  const pass: CiLedgerPass = { repos: 0, runs: 0, pruned: 0, notes: [] }
+  const pass: CiLedgerPass = { repos: 0, runs: 0, jobs: 0, pruned: 0, notes: [] }
   for (const repo of repos) {
     if ((deps.refused.get(repo) ?? 0) > now.getTime()) continue
     const newest = await deps.uow.run(async ({ loops }) => ok(await loops.newestCiRun(repo)))
@@ -67,6 +105,10 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
     if (!stored.ok) return stored
     pass.repos++
     pass.runs += stored.value
+    const readJobs = await readRunJobs(deps, repo, now)
+    if (!readJobs.ok) return readJobs
+    pass.jobs += readJobs.value.read
+    if (readJobs.value.note) pass.notes.push(readJobs.value.note)
   }
   const pruned = await deps.uow.run(async ({ loops }) =>
     ok(await loops.pruneCiRuns(new Date(now.getTime() - KEEP_DAYS * DAY_MS))),
@@ -76,7 +118,7 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
   return ok(pass)
 }
 
-/** The finished CI runs of every stored project and of the factory's own repo, kept per head for `read throughput`. A repo GitHub or the checkout refuses is told once and left alone for a day. */
+/** The finished CI runs of every stored project and of the factory's own repo, kept per head for `read throughput`, and per run what its jobs cost and how long they waited for a runner. A repo GitHub or the checkout refuses is told once and left alone for a day. */
 export const ciLedgerLoop = (wiring: LoopWiring, deps: CiLedgerDeps): LoopSpec =>
   passLoop(wiring, {
     name: 'ci-ledger',

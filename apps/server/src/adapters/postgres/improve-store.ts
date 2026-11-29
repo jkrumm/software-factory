@@ -205,7 +205,16 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
              finished_at, conclusion)
           VALUES (${repo}, ${r.runId}, ${r.workflow}, ${r.event}, ${r.headBranch}, ${r.headSha}, ${r.runAttempt}, ${r.queuedAt},
                   ${r.startedAt}, ${r.finishedAt}, ${r.conclusion})
-          ON CONFLICT (repo, run_id) DO UPDATE SET workflow = excluded.workflow, event = excluded.event,
+          ON CONFLICT (repo, run_id) DO UPDATE SET
+            -- a rerun is another attempt with other jobs: what was read of the earlier attempt is dropped, so they are read again
+            jobs_read_at = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.jobs_read_at END,
+            job_count = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.job_count END,
+            job_minutes = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.job_minutes END,
+            first_job_started_at = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.first_job_started_at END,
+            runner_wait_seconds = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.runner_wait_seconds END,
+            self_hosted = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.self_hosted END,
+            stood_in = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.stood_in END,
+            workflow = excluded.workflow, event = excluded.event,
             head_branch = excluded.head_branch, head_sha = excluded.head_sha, run_attempt = excluded.run_attempt,
             queued_at = excluded.queued_at, started_at = excluded.started_at, finished_at = excluded.finished_at,
             conclusion = excluded.conclusion`
@@ -215,6 +224,22 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     async pruneCiRuns(before) {
       const rows: unknown[] = await tx`DELETE FROM factory.ci_runs WHERE finished_at < ${before} RETURNING run_id`
       return rows.length
+    },
+
+    async ciRunsWithoutJobs(repo, limit) {
+      const rows: unknown[] = await tx`
+        SELECT run_id::text AS id FROM factory.ci_runs WHERE repo = ${repo} AND jobs_read_at IS NULL
+        ORDER BY finished_at DESC LIMIT ${limit}`
+      return rows.map((raw) => Number(z.object({ id: z.string() }).parse(raw).id))
+    },
+
+    async recordCiJobs(repo, runId, stats, at) {
+      await tx`
+        UPDATE factory.ci_runs SET jobs_read_at = ${at}, job_count = ${stats?.jobs ?? null},
+          job_minutes = ${stats?.jobMinutes ?? null}, first_job_started_at = ${stats?.firstStartedAt ?? null},
+          runner_wait_seconds = ${stats?.longestWaitSeconds ?? null}, self_hosted = ${stats?.selfHosted ?? null},
+          stood_in = ${stats?.stoodIn ?? null}
+        WHERE repo = ${repo} AND run_id = ${runId}`
     },
 
     async attemptWorktrees(since) {
