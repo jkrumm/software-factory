@@ -351,9 +351,9 @@ class Lander {
   /** the default branch's sha the branch was last rebased onto, and when the wait last looked */
   private seen = ''
   private lookedAt = 0
-  /** the head the branch has now, and the one that held the window when it was entered */
+  /** the head the branch has now, and whether the window was held */
   private head = ''
-  private entered: string | undefined
+  private entered = false
   /** the head whose CI was read green (or whose `make check` passed, under `--no-ci`) before the window was asked for */
   private proven: string | null = null
   /** the step that refused this land, once one did */
@@ -430,13 +430,13 @@ class Lander {
 
   /** What the window report says about this land, read after the body ended. */
   facts(): WindowFacts {
-    const at = this.entered ?? this.head
     return {
       step: this.refusedStep,
       head: this.head || null,
       allowRed: this.options.allowRed,
       noCi: this.options.noCi,
-      enteredGreen: !this.options.noCi && this.proven !== null && this.proven === at,
+      // the reported head is the one that was green before the window was entered: a rebase inside or during the wait is not
+      enteredGreen: this.entered && !this.options.noCi && this.proven !== null && this.proven === this.head,
     }
   }
 
@@ -852,7 +852,7 @@ class Lander {
    */
   async land(pr: PullRequest | null): Promise<number> {
     this.out(`lock: holding the merge window of ${this.repo.project}`)
-    this.entered = this.head
+    this.entered = true
     const { base, head } = await this.rebase()
     if (base === head) {
       if (this.repo.mode === 'push') {

@@ -671,6 +671,46 @@ describe('factory land', () => {
     })
   })
 
+  test('a head the rebase moved after CI was read is not entered green, and the report names the head that landed', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const seen = ledger()
+    try {
+      const run = land([], { FACTORY_URL: seen.url, FACTORY_LAND_REBASE_POLL_MS: '0' })
+      while (((await calls()).match(/^gh pr checks/gm) ?? []).length < 2) await Bun.sleep(50)
+      await Bun.sleep(1_500)
+      await masterMoves('second.txt', 'second\n')
+      await Bun.sleep(1_500)
+      holder.kill()
+      expect((await run.done).code).toBe(0)
+    } finally {
+      await seen.stop()
+    }
+    expect(seen.bodies[0]).toMatchObject({
+      exitCode: 0,
+      step: null,
+      head: await git(work, 'rev-parse', 'HEAD'),
+      enteredGreen: false,
+    })
+  })
+
+  test('a window never held is not entered green even when CI was green before it', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const seen = ledger()
+    try {
+      const result = await land([], { FACTORY_URL: seen.url, FACTORY_MERGE_LOCK_WAIT_MS: '100' }).done
+      expect(result.code).toBe(75)
+    } finally {
+      await seen.stop()
+    }
+    expect(seen.bodies[0]).toMatchObject({ acquiredAt: null, step: 'lock', noCi: false, enteredGreen: false })
+  })
+
   test('a repo whose project file is host-local lands by pull request, as the file in FACTORY_PROJECTS_DIR says', async () => {
     await git(work, 'rm', '--quiet', 'project.yaml')
     await git(work, 'commit', '--quiet', '-m', 'chore: the project file is host-local')
