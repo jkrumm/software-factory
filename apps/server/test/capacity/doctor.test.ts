@@ -116,27 +116,36 @@ describe('doctor reader at a stop', () => {
   const ask = (reader: ReturnType<typeof createDoctorReader>, dir: string) =>
     reader.read({ project: dir, repo: dir, command: 'make doctor' })
 
-  test('a run only a pass waits for ends with the pass', async () => {
-    const reader = createDoctorReader({ now: () => START })
-    const dir = waiting()
-    const draining = new AbortController()
-    const pass = withPassStop(draining.signal, () => ask(reader, dir)).catch((error: unknown) => error)
-    const pid = await pidIn(dir)
-    draining.abort()
-    expect(await pass).toBeInstanceOf(PassStopped)
-    expect(alive(pid)).toBe(false)
-  }, 20_000)
-
-  test('a run a route waits for too is finished for it, while the pass gives up at once', async () => {
+  test('a pass gives up its wait at once, and the run answers a caller outside a pass, early or late', async () => {
     const reader = createDoctorReader({ now: () => START })
     const dir = waiting()
     const draining = new AbortController()
     const pass = withPassStop(draining.signal, () => ask(reader, dir)).catch((error: unknown) => error)
     await pidIn(dir)
-    const route = ask(reader, dir)
+    const early = ask(reader, dir)
     draining.abort()
     expect(await pass).toBeInstanceOf(PassStopped)
+    const late = ask(reader, dir)
     writeFileSync(join(dir, 'go'), '')
-    expect(await route).toMatchObject({ ok: true })
+    expect(await early).toMatchObject({ ok: true })
+    expect(await late).toMatchObject({ ok: true })
+  }, 20_000)
+
+  test('a process that exits takes the doctor it started along', async () => {
+    const dir = waiting()
+    const adapter = join(import.meta.dir, '../../src/adapters/doctor/index.ts')
+    const script = `
+      const { createDoctorReader } = await import(${JSON.stringify(adapter)})
+      void createDoctorReader({ now: () => new Date() }).read({ project: 'p', repo: ${JSON.stringify(dir)}, command: 'make doctor' })
+      const { existsSync } = await import('node:fs')
+      while (!existsSync(${JSON.stringify(join(dir, 'pid'))})) await Bun.sleep(10)
+      await Bun.sleep(50)
+      process.exit(0)
+    `
+    expect(await Bun.spawn([process.execPath, '-e', script]).exited).toBe(0)
+    const pid = await pidIn(dir)
+    const deadline = Date.now() + 5_000
+    while (alive(pid) && Date.now() < deadline) await Bun.sleep(20)
+    expect(alive(pid)).toBe(false)
   }, 20_000)
 })

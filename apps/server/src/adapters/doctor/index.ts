@@ -1,7 +1,6 @@
-import { PassStopped, passStop, throwIfStopping, withPassStop } from '../../kernel/pass-stop.ts'
+import { unlessStopped } from '../../kernel/pass-stop.ts'
 import { type DoctorReader, type DoctorReading, DOCTOR_TIMEOUT_MS, doctorDue } from '../../domains/capacity/doctor.ts'
-import { exec, withStderr } from '../hygiene/git.ts'
-import { CannotExecute, EXIT_TIMEOUT } from '../process.ts'
+import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
 
 /** The most lines of one doctor's output a reading keeps: the rest is a doctor that says too much. */
 const MAX_LINES = 20
@@ -28,14 +27,6 @@ export interface DoctorOptions {
   now: () => Date
 }
 
-interface Flight {
-  done: Promise<DoctorReading | null>
-  /** ends the run: the stop of a pass, while no caller outside a pass waits for the answer */
-  end: AbortController
-  /** a caller outside a pass waits: its answer is still owed at a stop, so the run is left to finish */
-  owed: boolean
-}
-
 interface Held {
   command: string
   /** `null`: the doctor could not be run; asked again after the red interval, so a hang is not paid every pass */
@@ -53,7 +44,7 @@ export function createDoctorReader(options: DoctorOptions): DoctorReader {
   const make = options.make ?? 'make'
   const timeoutMs = options.timeoutMs ?? DOCTOR_TIMEOUT_MS
   const held = new Map<string, Held>()
-  const running = new Map<string, Flight>()
+  const running = new Map<string, Promise<DoctorReading | null>>()
 
   async function run(project: string, repo: string, command: string): Promise<DoctorReading | null> {
     const reading = await ask(repo, command)
@@ -63,9 +54,10 @@ export function createDoctorReader(options: DoctorOptions): DoctorReader {
 
   async function ask(repo: string, command: string): Promise<DoctorReading | null> {
     const target = command.replace(/^make /, '')
-    let result: Awaited<ReturnType<typeof exec>>
+    let result: Awaited<ReturnType<typeof runProcess>>
     try {
-      result = await exec(withStderr([make, target]), timeoutMs, repo)
+      // a group of its own: the process takes it along however it exits, so a stop leaves no doctor behind
+      result = await runProcess(withStderr([make, target]), timeoutMs, { cwd: repo, group: true })
     } catch (error) {
       if (error instanceof CannotExecute) return null
       throw error
@@ -79,38 +71,6 @@ export function createDoctorReader(options: DoctorOptions): DoctorReader {
     }
   }
 
-  /** One run serves every caller that asks while it runs; it carries a stop of its own, no one pass's. */
-  function flightOf(project: string, repo: string, command: string): Flight {
-    const current = running.get(project)
-    if (current) return current
-    const end = new AbortController()
-    const done = withPassStop(end.signal, () => run(project, repo, command)).finally(() => running.delete(project))
-    const flight = { done, end, owed: false }
-    running.set(project, flight)
-    return flight
-  }
-
-  /** A stopping pass ends a run only passes wait for, and waits for its end; beside a route it gives up its own wait alone. */
-  async function waitFor(flight: Flight): Promise<DoctorReading | null> {
-    const stop = passStop()
-    if (!stop) {
-      flight.owed = true
-      return flight.done
-    }
-    const gaveUp = Promise.withResolvers<never>()
-    // decided at the stop: a route may have joined since the pass began to wait
-    const onStop = () => {
-      if (flight.owed) gaveUp.reject(new PassStopped())
-      else flight.end.abort()
-    }
-    stop.addEventListener('abort', onStop, { once: true })
-    try {
-      return await Promise.race([flight.done, gaveUp.promise])
-    } finally {
-      stop.removeEventListener('abort', onStop)
-    }
-  }
-
   return {
     async read({ project, repo, command }) {
       const last = held.get(project)
@@ -120,8 +80,12 @@ export function createDoctorReader(options: DoctorOptions): DoctorReader {
       ) {
         return last.reading
       }
-      throwIfStopping()
-      return waitFor(flightOf(project, repo, command))
+      // One run serves every caller, so no stop ends it: a stopping pass gives up its wait alone.
+      const inFlight = running.get(project)
+      if (inFlight) return unlessStopped(inFlight)
+      const started = run(project, repo, command).finally(() => running.delete(project))
+      running.set(project, started)
+      return unlessStopped(started)
     },
   }
 }
