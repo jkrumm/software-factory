@@ -67,6 +67,7 @@ import type { ServerUow } from './compose-store.ts'
 import { THRESHOLDS } from '@software-factory/contract'
 import { FRICTION_WINDOW_DAYS } from './domains/improve/friction.ts'
 import { confirmedHeartbeat, DEFAULT_PROCESS_CAP } from './domains/improve/selfwatch.ts'
+import type { HungPass } from './domains/improve/selfwatch-model.ts'
 import type { Clock } from './kernel/clock.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { err, ok, portError } from './kernel/result.ts'
@@ -112,11 +113,16 @@ export interface LoopContext {
   doctor: ReturnType<typeof createDoctorReader>
   mainCheckoutLines: MainCheckoutLines
   dataDir: string
+  /** the pass the watchdog ended the last process over: self-watch files it */
+  hungPass: HungPass | null
   startedAt: Date
   reaperProcesses: ReturnType<typeof reaperProcesses>
   /** the heartbeat `GET /health` answers, read when the self-watch pass asks (the health read is built after the runner) */
   heartbeat: Parameters<typeof confirmedHeartbeat>[0]
 }
+
+/** One Watch check runs `make verify` and the repo's make targets, ten minutes each at most: past the watchdog's default. */
+const WATCH_HANG_MS = 60 * 60_000
 
 /** The one repo the self-watch loop watches: the factory itself. */
 const SELFWATCH_REPO = 'software-factory'
@@ -198,6 +204,7 @@ export function composeLoops(ctx: LoopContext) {
     // The Watch's checks run on a loop of their own, so a `make verify` of minutes never holds the leads' tick.
     passLoop(wiring('watch'), {
       name: 'watch',
+      hangMs: WATCH_HANG_MS,
       active: (w) => w.checked > 0,
       pass: () =>
         checkWatches({
@@ -317,6 +324,7 @@ export function composeLoops(ctx: LoopContext) {
       cores: planningEnv.cores,
       overload: hostOverload({ dataDir: ctx.dataDir }),
       budgets: async (now) => readBudgetFacts(sql, { now, budgets: await projectBudgets(), epoch: ctx.epoch }),
+      hungPass: ctx.hungPass,
       heartbeat: () => confirmedHeartbeat(ctx.heartbeat, (ms) => Bun.sleep(ms)),
       file,
     }),

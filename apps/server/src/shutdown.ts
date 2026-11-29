@@ -28,14 +28,15 @@ export interface ShutdownOptions {
  * The one way the server ends on a signal: the steps run in order, a step that throws is logged and the rest still run
  * (the lock must be let go even when a loop's stop failed), and the deadline ends the process with code 1 whatever
  * step it is stuck in. Exit 0 only when every step finished without error. A second signal does nothing.
+ * A caller that names the exit code gets it however the stop went (the watchdog's restart is deliberate even over a stuck step).
  */
-export function createShutdown(options: ShutdownOptions): (signal: string) => Promise<void> {
+export function createShutdown(options: ShutdownOptions): (signal: string, exitCode?: number) => Promise<void> {
   const log = options.log ?? ((line: string) => console.error(line))
   const exit = options.exit ?? ((code: number) => process.exit(code))
   const report = options.report ?? ((line: string) => console.log(line))
   const now = options.now ?? (() => performance.now())
   let stopping = false
-  return async (signal) => {
+  return async (signal, exitCode) => {
     if (stopping) return
     stopping = true
     console.log(`${signal}: stopping`)
@@ -43,7 +44,7 @@ export function createShutdown(options: ShutdownOptions): (signal: string) => Pr
     // Referenced on purpose: a stop stuck on something that keeps no handle open must still end in the deadline.
     const deadline = setTimeout(() => {
       log(`shutdown took too long (still in: ${current}), exiting`)
-      exit(1)
+      exit(exitCode ?? 1)
     }, options.deadlineMs)
     let clean = true
     const began = now()
@@ -63,6 +64,6 @@ export function createShutdown(options: ShutdownOptions): (signal: string) => Pr
     clearTimeout(deadline)
     // Where a restart's stop seconds go (`scripts/deploy.sh` prints the whole of it as `stopped_s`): the steps that took a while.
     report(`stopped in ${seconds(now() - began)}s${slow.length ? ` (${slow.join(', ')})` : ''}`)
-    exit(clean ? 0 : 1)
+    exit(exitCode ?? (clean ? 0 : 1))
   }
 }

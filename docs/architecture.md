@@ -529,10 +529,10 @@ What each decides in code and what it files:
   `deps` and `advisories` fold into one finding per repo, filed past the bar of `docs/hygiene.md`
   (`domains/hygiene/dependency-refresh.ts`). A project's settings are `hygiene:` in `project.yaml`
   (`docs/project.md`).
-- `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `domains/improve/overload.ts`): twelve
+- `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `domains/improve/overload.ts`): thirteen
   deterministic conditions, no model; all but `budget_breach` are the factory itself on this repo. The kinds are
   `migration_clash`, `wait_overdue`, `lead_idle`, `inert_regression`, `heartbeat_stale`, `process_growth`,
-  `swap_growth`, `process_storm`, `load_over_ceiling`, `slot_line`, `gates_passed` and `budget_breach` (a project's
+  `swap_growth`, `process_storm`, `load_over_ceiling`, `slot_line`, `gates_passed`, `pass_hung` (the pass the runner's watchdog restarted the server over) and `budget_breach` (a project's
   `budgets:` against its last 24 hours of `step_costs`, `readBudgetFacts` in `read/throughput-loop.ts`). The `fail`
   share counts the steps run outside a lead's worktree (a step records no branch: the main checkout stands for the default
   branch) and, inside one, only a clean tree at a commit CI ran on a push to the default branch, so a lead branch's

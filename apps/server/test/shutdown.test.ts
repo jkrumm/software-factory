@@ -41,6 +41,20 @@ test('a step that throws is logged, the later steps still run (the lock is let g
   expect(exits).toEqual([1])
 })
 
+test('an exit code the caller names stands, however the stop goes', async () => {
+  const exits: number[] = []
+  await createShutdown({ deadlineMs: 1_000, exit: (code) => exits.push(code), steps: [] })('watchdog', 0)
+  const cut = new Promise<number>((resolve) => {
+    void createShutdown({
+      deadlineMs: 30,
+      log: () => {},
+      exit: resolve,
+      steps: [{ name: 'server.stop', run: forever }],
+    })('watchdog', 0)
+  })
+  expect([...exits, await cut]).toEqual([0, 0])
+})
+
 test('a stuck step is cut off by the deadline: the line names it and the exit is 1', async () => {
   const lines: string[] = []
   const exited = new Promise<number>((resolve) => {

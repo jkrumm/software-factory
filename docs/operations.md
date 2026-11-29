@@ -237,6 +237,14 @@ there with the script; its failure message says what to do.
 - **A hung loop.** `loops[].ok` is false, and `factory read health` has a loop line, once a pass has been in flight for
   three of its intervals and at least five minutes, not counting time in the agw calls of `loop_calls`. The heartbeat
   stays as it is: no page.
+- **The watchdog** (started with the loop runner) ends the server over a pass in flight for its loop's hang limit: 20
+  minutes (`FACTORY_PASS_HANG_MS`), hygiene 5 hours, watch 60 minutes per check. Time inside an agw call or a MacBook
+  call (a dialog, a verb) does not count: each has its own hang guard (`kernel/pass-time.ts`). It writes
+  `data/watchdog-exit.json` (loop, since, at), runs the normal stop and exits 0 with the deliberate-restart mark, so
+  launchd's `KeepAlive` starts it again and nobody is paged. It does nothing while a deploy holds its lock. The next boot
+  removes the file and self-watch files one `pass_hung` finding per loop. It acts on a hung pass, never on a failing one,
+  and runs on the main thread: a blocked event loop is not its case. After one: `grep watchdog
+  ~/Library/Logs/software-factory.err.log`.
 - **State words.** The Console, the Herdr bar and `read/describe.ts` show Running, Paused, Ready, Held, Checking and Planned,
   never `queued`, `working`, `waiting`, `watching` or `settling`. `scripts/vocabulary.ts` and `scripts/retired-words.ts` fail
   the same way; an exception is a line with its reason in the script's `.allow` file.

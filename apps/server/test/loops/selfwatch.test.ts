@@ -31,8 +31,8 @@ import { isBuiltinInert } from '../../src/domains/quality/evidence.ts'
 const NOW = new Date('2026-11-08T12:00:00Z')
 const minutes = (n: number) => new Date(NOW.getTime() - n * 60_000)
 
-test('the kinds: twelve conditions, and neither ci_red nor routes_slow, which the factory no longer files', () => {
-  expect(FINDING_KINDS).toHaveLength(12)
+test('the kinds: thirteen conditions, and neither ci_red nor routes_slow, which the factory no longer files', () => {
+  expect(FINDING_KINDS).toHaveLength(13)
   expect(FINDING_KINDS).not.toContain('ci_red')
   expect(FINDING_KINDS).not.toContain('routes_slow')
 })

@@ -18,6 +18,7 @@ import type { EffectPorts } from '../domains/work/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { IdSource } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
+import { passMoved } from '../kernel/pass-time.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
 import { moveUpIfDue } from './move-up.ts'
@@ -104,6 +105,7 @@ export async function checkWatches(deps: WatchDeps): Promise<Result<WatchPass, P
     if (nextCheckAt(watch, watch.ran, deps.timing) > now) continue
     const checked = await checkOne(deps, watch, pass)
     if (!checked.ok) return checked
+    passMoved()
   }
   return ok(pass)
 }

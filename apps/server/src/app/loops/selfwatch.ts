@@ -29,6 +29,7 @@ import {
   idleFindings,
   inertRegressionFindings,
   migrationFindings,
+  passHungFindings,
   planSelfwatch,
   processGrowthFindings,
   processStormFindings,
@@ -42,6 +43,7 @@ import {
 import {
   type Finding,
   type HeartbeatFact,
+  type HungPass,
   type IdleLead,
   type RegressionFact,
   type SelfwatchChange,
@@ -104,6 +106,8 @@ export interface SelfwatchDeps {
   cores?: number
   /** the process list and `deploys.log` for the evidence block; absent, a capacity signal carries none */
   overload?: OverloadHost
+  /** the pass the watchdog ended the last process over, when it did */
+  hungPass?: HungPass | null
   /** `GET /health`'s heartbeat, as `healthOf` computes it */
   heartbeat(): Promise<HeartbeatFact>
   /** intake's entry for a loop (`intake.api.file` with the finding): the finding's key decides a repeat, never its words */
@@ -251,6 +255,7 @@ async function gather(deps: SelfwatchDeps, now: Date): Out<Gathered> {
   gathered.findings.push(...inertRegressionFindings(regressed.value, isBuiltinInert))
 
   gathered.findings.push(...heartbeatFindings(await deps.heartbeat(), now))
+  gathered.findings.push(...passHungFindings(deps.hungPass ?? null))
 
   // the host's own samples: the hour of notable processes, and the minutes the swap and process-count rules read
   const host = await deps.uow.run(async ({ loopReads }) =>
@@ -311,7 +316,7 @@ async function gather(deps: SelfwatchDeps, now: Date): Out<Gathered> {
 }
 
 /**
- * One tick of the self-watch loop: twelve deterministic conditions (migrations, waits, leads, regressions, the heartbeat, the host process growth, swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed), filed through intake as signals on
+ * One tick of the self-watch loop: thirteen deterministic conditions (migrations, waits, leads, regressions, the heartbeat, the host process growth, swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
  * the watched repo. A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
  * evidence is filed again under the same key (intake amends the open Issue), and a subject that no longer holds is
  * cleared. At most `MAX_SIGNALS_PER_PASS` a pass, the rest on the next. A row is written only after intake took the signal, so a
@@ -443,8 +448,8 @@ const selfwatchSummary = (pass: SelfwatchPass): string =>
     .join('; ')
 
 /**
- * Twelve deterministic conditions (a project `budgets:` breach among them, filed on that project repo, and three of the
- * factory's own capacity: load over the ceiling, the slot line, gates passed), filed once per subject as signals on
+ * Thirteen deterministic conditions (a project `budgets:` breach among them, filed on that project repo, and three of the
+ * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
  * the factory's own repo.
  */
 export const selfwatchLoop = (wiring: LoopWiring, deps: SelfwatchDeps): LoopSpec =>

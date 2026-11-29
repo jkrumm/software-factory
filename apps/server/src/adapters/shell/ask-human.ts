@@ -4,6 +4,7 @@ import type { MacbookVerbPort, PushPort, SyncPort } from '../../domains/errands/
 import { verbWords } from '../../domains/errands/need.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 import { type Run, runProcess } from '../process.ts'
+import { uncounted } from '../../kernel/pass-time.ts'
 
 /** A dialog waits for a click; this is a hang guard on the script, never a budget. */
 const HANG_GUARD_MS = 30 * 60_000
@@ -42,7 +43,7 @@ export function askHumanPush(options: {
   return {
     async push(errand) {
       try {
-        const done = await run([bin, 'push', errand], HANG_GUARD_MS, { group: true })
+        const done = await uncounted(() => run([bin, 'push', errand], HANG_GUARD_MS, { group: true }))
         return ok({ exit: done.exitCode })
       } catch (cause) {
         return err(portError('gone', `ask-human.sh could not start: ${String(cause).slice(0, 200)}`))
@@ -75,11 +76,8 @@ export function askHumanVerbs(options: { host: string | null; run?: Run }): Macb
     async run(verb, call) {
       if (!options.host) return err(portError('gone', 'no MacBook ssh alias is set (FACTORY_ASK_HUMAN_HOST)'))
       try {
-        const done = await run(
-          ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', options.host, ...verbWords(verb)],
-          call?.timeoutMs ?? VERB_TIMEOUT_MS,
-          { group: true },
-        )
+        const argv = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', options.host, ...verbWords(verb)]
+        const done = await uncounted(() => run(argv, call?.timeoutMs ?? VERB_TIMEOUT_MS, { group: true }))
         return ok({ exit: done.exitCode, output: done.stdout })
       } catch (cause) {
         return err(portError('gone', `ssh could not start: ${String(cause).slice(0, 200)}`))

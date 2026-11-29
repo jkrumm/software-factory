@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import type { LoopName } from '@software-factory/contract'
 import { createLoopRunner, createSaid, type LoopSpec, passLoop } from '../../src/app/loops/runner.ts'
-import { fixedClock } from '../../src/kernel/clock.ts'
+import { fixedClock, systemClock } from '../../src/kernel/clock.ts'
+import { passMoved, uncounted } from '../../src/kernel/pass-time.ts'
 import { err, ok, type PortError, portError, type Result } from '../../src/kernel/result.ts'
 
 const clock = fixedClock('2026-11-07T10:00:00Z')
@@ -393,4 +394,58 @@ test('passLoop: a failed pass is the loop failure, problems are said, null leave
   next = ok({ due: true })
   await looped.run()
   expect(lines).toEqual(['friction loop: bad'])
+})
+
+const never = () => new Promise<never>(() => {})
+
+test('the watchdog reports a pass past its limit once, and nothing while a deploy holds its lock', async () => {
+  let deploying = true
+  const hung: string[] = []
+  const runner = createLoopRunner({ loops: [spec('reaper', { run: never })], clock: systemClock, ...quiet })
+  await runner.start({ hangMs: 20, deploying: () => deploying, onHang: (pass) => hung.push(pass.loop) })
+  void runner.runNow('reaper')
+  await Bun.sleep(80)
+  expect(hung).toEqual([])
+  deploying = false
+  await Bun.sleep(80)
+  expect(hung).toEqual(['reaper'])
+  await runner.stop(0)
+})
+
+test('the watchdog counts no time inside an uncounted call, and a loop with its own limit is held to that', async () => {
+  const hung: string[] = []
+  const runner = createLoopRunner({
+    loops: [spec('triage', { run: () => uncounted(never) }), spec('hygiene', { run: never, hangMs: 60_000 })],
+    clock: systemClock,
+    ...quiet,
+  })
+  await runner.start({ hangMs: 20, deploying: () => false, onHang: (pass) => hung.push(pass.loop) })
+  void runner.runNow('triage')
+  void runner.runNow('hygiene')
+  await Bun.sleep(100)
+  expect(hung).toEqual([])
+  await runner.stop(0)
+})
+
+test('a batch that keeps finishing items is not hung, however long the whole pass takes', async () => {
+  const hung: string[] = []
+  const runner = createLoopRunner({
+    loops: [
+      spec('watch', {
+        run: async () => {
+          for (let item = 0; item < 8; item++) {
+            await Bun.sleep(30)
+            passMoved()
+          }
+          return ok('batch done')
+        },
+      }),
+    ],
+    clock: systemClock,
+    ...quiet,
+  })
+  await runner.start({ hangMs: 150, deploying: () => false, onHang: (pass) => hung.push(pass.loop) })
+  expect((await runner.runNow('watch'))?.summary).toBe('batch done')
+  expect(hung).toEqual([])
+  await runner.stop(0)
 })

@@ -54,7 +54,7 @@ const PS_ROWS = `    1     0   0.1    12288 /sbin/launchd
  */
 const PS = (host: string) => `#!/bin/sh
 case "$*" in
-  *-Eww*) [ -e "${host}/ps-env.fail" ] && exit 1; cat "${host}/ps-env.txt";;
+  *-Eww*) [ -e "${host}/ps-env.fail" ] && exit 1; [ -e "${host}/ps-env.hang" ] && exec sleep 60; cat "${host}/ps-env.txt";;
   *etime=*) echo "1-00:00:00";;
   *) cat "${host}/ps.txt";;
 esac
