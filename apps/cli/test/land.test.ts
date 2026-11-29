@@ -62,7 +62,7 @@ case "$1 $2" in
     exit 0 ;;
   "pr create") rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
   "repo view") echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
-  "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/head-runs" ;; *) cat "$S/master-runs" ;; esac ;;
+  "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
 esac
 `
@@ -95,6 +95,10 @@ beforeEach(async () => {
   await writeFile(
     join(state, 'head-runs'),
     '[{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/1"}]',
+  )
+  await writeFile(
+    join(state, 'head-other-runs'),
+    '[{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/9"}]',
   )
 
   await git(dir, 'init', '--quiet', '--bare', '--initial-branch=master', origin)
