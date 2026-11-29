@@ -34,7 +34,7 @@ issue=$(jq -r '.issue // .id' <<<"$filed")
 number=${issue#issue_}
 log "run $key: filed $issue"
 
-killed=0 state="" last="" program_killed=0 seen_lead=0 summary=""
+killed=0 state="" last="" program_killed=0 seen_lead=0 summary="" split=""
 for _ in $(seq 1 360); do
   sleep 5
   c=$(card "$number")
@@ -46,6 +46,7 @@ for _ in $(seq 1 360); do
   lead_now=$(jq -r '.lead // "-"' <<<"$c")
   [[ $lead_now == - ]] || seen_lead=1
   summary=$(jq -r '.summary // ""' <<<"$c")
+  split=$(jq -r '.work.split // ""' <<<"$c")
   if ((kill_server && !killed)) && [[ $state == working ]] && [[ $kill_at == working || $lead_now != - ]]; then
     killed=1
     "$GAMEDAY_DIR/kill-server.sh" "$kill_at" "$issue" || { log "run $key: the server did not come back"; break; }
@@ -72,7 +73,8 @@ done
 
 # An Issue the factory never started (the host is over its admission ceiling, the queue is long) proves nothing about the fault:
 # the run is inconclusive (exit 3, the drill prints SKIPPED), and the Issue is cancelled so it does not start later on its own.
-if ((!seen_lead)) && [[ $state == queued || $state == settling ]]; then
+# Only the host's own line counts (work.split host: load over the admission ceiling); any other stall is the factory's and fails.
+if ((!seen_lead)) && [[ $state == queued && $split == host ]]; then
   log "run $key: never started ($state): $summary"
   fx issue cancel "$issue" --reason "drill: the Issue was never started" --call "gd-cancel-$key" 2>&1 | head -1 | scrub | tee -a "$TIMELINE" >/dev/null || true
   log "run $key: SKIPPED: the scratch Issue was never started, so the fault was not tried ($summary)"
