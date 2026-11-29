@@ -9,19 +9,19 @@ This guide goes through one implementation chapter by chapter: a lifecycle serve
 The scarce resource is the owner's attention, so the factory counts it.
 
 <!-- results:start -->
-From 2026-11-15 11:03 UTC (the counting epoch) to 2026-11-21 12:57 UTC, all projects. Read on 2026-11-21 with `factory read kpis` and `factory read friction`; `bun scripts/readme-results.ts --refresh` reads them again.
+From 2026-11-22 09:45 UTC to 2026-11-29 09:45 UTC, all projects. Read on 2026-11-29 with `factory read kpis` and `factory read friction`; `bun scripts/readme-results.ts --refresh` reads them again.
 
 | What | Result |
 |-|-|
-| Issues filed | 1,388, of which the factory's own loops filed 267 |
-| Issues closed | 1,450 |
-| Median time from filed to closed | 85 minutes (the target is at most 3.0 h) |
-| Queue wait, 90th percentile | 3.7 h (the target is at most 8.0 h) |
-| First verifications that passed | 97.3 % of 1,220 (the target is at least 90 %) |
-| Decisions answered | 48: the Judge 36, a default 6, the owner 5, his delegate 1 |
-| Acts of the owner on what the factory ran | 95 (11.8 per 100 Issues shipped; the target is at most 2) |
-| Errands that took the owner | 11.4 a day (160; the target is at most 1) |
-| Quota used at the weekly reset | 97.0 % over 4 resets (the target is at least 90 %) |
+| Issues filed | 577, of which the factory's own loops filed 77 |
+| Issues closed | 583 |
+| Median time from filed to closed | 63 minutes (the target is at most 3.0 h) |
+| Queue wait, 90th percentile | 2.3 h (the target is at most 8.0 h) |
+| First verifications that passed | 95.5 % of 471 (the target is at least 90 %) |
+| Decisions answered | 22: the Judge 16, a default 1, the owner 4, his delegate 1 |
+| Acts of the owner on what the factory ran | 38 (7.4 per 100 Issues shipped; the target is at most 2) |
+| Errands that took the owner | 12.6 a day (88; the target is at most 1) |
+| Quota used at the weekly reset | not measured over 2 resets (the target is at least 90 %) |
 <!-- results:end -->
 
 No person read a diff in this window. A kind of owner touch that repeats becomes an Issue the friction loop files.

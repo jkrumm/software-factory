@@ -1,23 +1,23 @@
 {
-  "at": "2026-11-21T12:57:44.502Z",
+  "at": "2026-11-29T09:45:47.840Z",
   "window": {
-    "from": "2026-11-15T11:03:08.359Z",
-    "to": "2026-11-21T12:57:44.502Z"
+    "from": "2026-11-22T09:45:47.840Z",
+    "to": "2026-11-29T09:45:47.840Z"
   },
-  "filed": 1388,
-  "loopFiled": 267,
-  "closed": 1450,
+  "filed": 577,
+  "loopFiled": 77,
+  "closed": 583,
   "decisionsAnswered": {
-    "judge": 36,
-    "default": 6,
-    "owner": 5,
+    "judge": 16,
+    "default": 1,
+    "owner": 4,
     "orchestrator": 1
   },
   "kpis": {
     "owner_acts": {
-      "value": 11.845386533665835,
-      "n": 802,
-      "count": 95,
+      "value": 7.392996108949417,
+      "n": 514,
+      "count": 38,
       "target": {
         "kind": "at_most",
         "min": null,
@@ -25,9 +25,9 @@
       }
     },
     "errands_reached": {
-      "value": 11.428571428571429,
-      "n": 14,
-      "count": 160,
+      "value": 12.571428571428571,
+      "n": 7,
+      "count": 88,
       "target": {
         "kind": "at_most",
         "min": null,
@@ -35,9 +35,9 @@
       }
     },
     "first_verification_passes": {
-      "value": 0.9729508196721312,
-      "n": 1220,
-      "count": 1187,
+      "value": 0.9554140127388535,
+      "n": 471,
+      "count": 450,
       "target": {
         "kind": "at_least",
         "min": 0.9,
@@ -55,8 +55,8 @@
       }
     },
     "cycle_p50": {
-      "value": 5116916,
-      "n": 1450,
+      "value": 3772527,
+      "n": 583,
       "count": null,
       "target": {
         "kind": "at_most",
@@ -65,8 +65,8 @@
       }
     },
     "queue_wait_p90": {
-      "value": 13438940.5,
-      "n": 1536,
+      "value": 8237508,
+      "n": 641,
       "count": null,
       "target": {
         "kind": "at_most",
@@ -75,9 +75,9 @@
       }
     },
     "quota_at_reset": {
-      "value": 0.97,
-      "n": 4,
-      "count": 4,
+      "value": null,
+      "n": 2,
+      "count": 2,
       "target": {
         "kind": "at_least",
         "min": 0.9,

@@ -15,7 +15,8 @@ export const RESULTS_END = '<!-- results:end -->'
 
 /** A KPI as the snapshot keeps it: its value, what it stands on and the target it was read against. */
 export interface KpiFigure {
-  value: number
+  /** null when the KPI had no figure on the day */
+  value: number | null
   n: number | null
   count: number | null
   target: { kind: string; min: number | null; max: number | null }
@@ -42,6 +43,10 @@ const utc = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} U
 const hours = (ms: number): string => `${(ms / 3_600_000).toFixed(1)} h`
 const duration = (ms: number): string => (ms < 3 * 3_600_000 ? `${Math.round(ms / 60_000)} minutes` : hours(ms))
 
+/** A KPI's figure in words; one with no figure is stored as null and reads as not measured, never as zero. */
+const shown = (kpi: KpiFigure, show: (value: number) => string): string =>
+  kpi.value === null ? 'not measured' : show(kpi.value)
+
 const targetOf = (kpi: KpiFigure, show: (v: number) => string): string => {
   const { kind, min, max } = kpi.target
   if (kind === 'at_most' && max !== null) return `the target is at most ${show(max)}`
@@ -67,11 +72,11 @@ export function renderResults(r: Results): string {
   const rows: [string, string][] = [
     ['Issues filed', `${number(r.filed)}, of which the factory's own loops filed ${number(r.loopFiled)}`],
     ['Issues closed', number(r.closed)],
-    ['Median time from filed to closed', `${duration(cycle.value)} (${targetOf(cycle, hours)})`],
-    ['Queue wait, 90th percentile', `${hours(queue.value)} (${targetOf(queue, hours)})`],
+    ['Median time from filed to closed', `${shown(cycle, duration)} (${targetOf(cycle, hours)})`],
+    ['Queue wait, 90th percentile', `${shown(queue, hours)} (${targetOf(queue, hours)})`],
     [
       'First verifications that passed',
-      `${percent(passes.value)} of ${number(passes.n ?? 0)} (${targetOf(passes, (v) => `${v * 100} %`)})`,
+      `${shown(passes, percent)} of ${number(passes.n ?? 0)} (${targetOf(passes, (v) => `${v * 100} %`)})`,
     ],
     [
       'Decisions answered',
@@ -79,20 +84,20 @@ export function renderResults(r: Results): string {
     ],
     [
       'Acts of the owner on what the factory ran',
-      `${number(acts.count ?? 0)} (${acts.value.toFixed(1)} per 100 Issues shipped; ${targetOf(acts, String)})`,
+      `${number(acts.count ?? 0)} (${shown(acts, (v) => `${v.toFixed(1)} per 100 Issues shipped`)}; ${targetOf(acts, String)})`,
     ],
     [
       'Errands that took the owner',
-      `${errands.value.toFixed(1)} a day (${number(errands.count ?? 0)}; ${targetOf(errands, String)})`,
+      `${shown(errands, (v) => `${v.toFixed(1)} a day`)} (${number(errands.count ?? 0)}; ${targetOf(errands, String)})`,
     ],
     [
       'Quota used at the weekly reset',
-      `${percent(quota.value)} over ${quota.n ?? 0} resets (${targetOf(quota, (v) => `${v * 100} %`)})`,
+      `${shown(quota, percent)} over ${quota.n ?? 0} resets (${targetOf(quota, (v) => `${v * 100} %`)})`,
     ],
   ]
   const lines = [
     RESULTS_START,
-    `From ${utc(r.window.from)} (the counting epoch) to ${utc(r.window.to)}, all projects. Read on ${r.at.slice(0, 10)} with \`factory read kpis\` and \`factory read friction\`; \`bun scripts/readme-results.ts --refresh\` reads them again.`,
+    `From ${utc(r.window.from)} to ${utc(r.window.to)}, all projects. Read on ${r.at.slice(0, 10)} with \`factory read kpis\` and \`factory read friction\`; \`bun scripts/readme-results.ts --refresh\` reads them again.`,
     '',
     '| What | Result |',
     '|-|-|',
@@ -138,7 +143,7 @@ async function readResults(): Promise<Results> {
     window: { from: string; to: string }
     kpis: {
       key: string
-      value: number
+      value: number | null
       n: number | null
       count: number | null
       target: KpiFigure['target']
