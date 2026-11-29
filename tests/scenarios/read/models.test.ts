@@ -100,8 +100,8 @@ test('flow and chain list both Issues, whatever state the loops have moved them 
 test('kpis and friction count the two Issues; the read token may read them; a bad window is refused', async () => {
   const kpis = await read('/v1/kpis?days=7', (json) => KpiModel.parse(json))
   expect(kpis.days).toBe(7)
-  const touches = kpis.kpis.find((k) => k.key === 'avoidable_touches')
-  expect(touches).toMatchObject({ n: 2, count: 0, value: 0, measured: true })
+  const touches = kpis.kpis.find((k) => k.key === 'owner_acts')
+  expect(touches).toMatchObject({ n: 0, count: 0, value: null, measured: false })
   expect(touches?.beside.find((p) => p.key === 'asks')).toMatchObject({ value: 0.5, unit: 'per_issue' })
   // no usage schema in this database: no dollars beside the quota, not an error
   expect(kpis.kpis.find((k) => k.key === 'quota_at_reset')?.beside).toEqual([])

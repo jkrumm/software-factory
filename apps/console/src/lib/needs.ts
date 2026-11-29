@@ -1,5 +1,16 @@
-import type { DecisionClass, NeedItem, NeedKind } from '@software-factory/contract'
+import type { DecisionClass, NeedItem, NeedKind, OwnerLoad } from '@software-factory/contract'
 import { plainExcerpt } from './plain.ts'
+
+/** The owner's two load figures in words; a figure with nothing under it says so, never a zero. */
+export function loadWords(load: OwnerLoad): { acts: string; neededHim: string; errands: string } {
+  const { per100, neededHim, shipped } = load.ownerActs
+  return {
+    acts: per100 === null ? 'nothing shipped' : per100.toFixed(1),
+    neededHim:
+      neededHim === null ? `${shipped} shipped` : `${(neededHim * 100).toFixed(1)}% of ${shipped} shipped needed you`,
+    errands: load.errandsReached.perDay.toFixed(1),
+  }
+}
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE

@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { KpiModel } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import { fakeAgw } from '../support/agw.ts'
 import { fileBlobStore } from '../../src/adapters/blobs/filesystem.ts'
@@ -27,7 +26,6 @@ import {
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readFrictionEvidence } from '../../src/read/friction-evidence.ts'
-import { readKpis } from '../../src/read/kpis.ts'
 import { readNeeds } from '../../src/read/needs.ts'
 import { type FixedClock, fixedClock } from '../../src/kernel/clock.ts'
 import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
@@ -409,14 +407,6 @@ describe('the Specs that wait', () => {
 
     // a window ends before its `now`: read a minute later
     clock.set(new Date(clock.now().getTime() + 60_000))
-    const kpis = KpiModel.parse(await readKpis(db.sql, { now: clock.now(), days: 7 }))
-    // one verdict is counted but is under the floor of three, so no share is claimed from it
-    expect(kpis.kpis.find((k) => k.key === 'asks_not_needed')).toMatchObject({
-      count: 1,
-      n: 1,
-      value: null,
-      measured: false,
-    })
     const friction = await readFriction(db.sql, { now: clock.now(), days: 7 })
     expect(friction.counts.find((c) => c.key === 'ask_unneeded:filer')).toMatchObject({
       group: 'ask_unneeded',

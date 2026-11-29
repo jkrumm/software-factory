@@ -56,9 +56,8 @@ From 2026-11-15 11:03 UTC (the counting epoch) to 2026-11-21 12:57 UTC, all proj
 | Queue wait, 90th percentile | 3.7 h (the target is at most 8.0 h) |
 | First verifications that passed | 97.3 % of 1,220 (the target is at least 90 %) |
 | Decisions answered | 48: the Judge 36, a default 6, the owner 5, his delegate 1 |
-| Times the owner stepped in where the factory should have settled it | 6 (0.005 per Issue filed by a person, an agent or an alert; the target is at most 0.07) |
-| Answers of the owner that changed nothing | 43.4 % of 83 answers to Specs, Concepts and Decisions (the target is at most 20 %) |
-| Errands that reached the owner | 3.4 per 100 Issues (47; no target yet) |
+| Acts of the owner on what the factory ran | 95 (11.8 per 100 Issues shipped; the target is at most 2) |
+| Errands that took the owner | 11.4 a day (160; the target is at most 1) |
 | Quota used at the weekly reset | 97.0 % over 4 resets (the target is at least 90 %) |
 <!-- results:end -->
 
@@ -695,7 +694,7 @@ The guide follows this Issue through five chapters, starting at [Issues](docs/gu
 
 An audit of 2026-11-20 ([`docs/research/2026-11-maturation`](docs/research/2026-11-maturation/README.md)) found the core sound and four weaknesses around it. The `mat-*` rows of [`docs/plan.yaml`](docs/plan.yaml) are the ones still open; the figures below are the audit's, counted on 2026-11-20.
 
-- **It measured more than it acted on.** 28 KPIs, 5 with a target, and no code acted on one; the friction loop had thresholds of its own. Since then seven KPIs carry their targets in one table with the friction rules, and a KPI off its target over a whole window is a friction finding.
+- **It measured more than it acted on.** 28 KPIs, 5 with a target, and no code acted on one; the friction loop had thresholds of its own. Since then six KPIs carry their targets in one table with the friction rules, and a KPI off its target over a whole window is a friction finding.
 - **Most loops do not check their own effect.** They filed 18 % of all Issues in the audit's week, and only throughput looks again after the ship to see whether its number moved.
 - **A lead pays for what the server knows.** The gate refused 101 ships in the audit's week, about 70 for a commit sha typed by hand.
 - **The reference documents were too long.** `docs/architecture.md` was 201 KB and is now about 60 KB; this page and the guide are the way in.

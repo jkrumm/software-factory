@@ -501,16 +501,18 @@ test('a pattern no longer counted is at 0, a count that did not fall is flat or 
   )
 })
 
-/** Avoidable touches above the target: notes are the largest kind, then cancels. */
+const TOUCH_TARGET = { kind: 'at_most', min: null, max: 0.07 } as const
+
+/** The owner’s acts above a target: notes are the largest kind, then cancels. */
 const touchesOver = (value = 0.12): KpiReading => ({
-  key: 'avoidable_touches',
+  key: 'owner_acts',
   label: 'Avoidable touches per Issue',
   value,
   unit: 'per_issue',
   n: 200,
   count: Math.round(value * 200),
   measured: true,
-  target: THRESHOLDS.kpis.avoidable_touches,
+  target: TOUCH_TARGET,
   parts: [
     { key: 'touch:cancelled', label: 'Issues the owner cancelled', value: 0.03, unit: 'per_issue' },
     { key: 'touch:noted', label: 'Notes the owner sent to a lead', value: 0.08, unit: 'per_issue' },
@@ -526,7 +528,7 @@ const touchesOver = (value = 0.12): KpiReading => ({
 test('a KPI off its target over a whole window is a finding that names its largest part', () => {
   const [pattern, ...rest] = kpisOffTarget([touchesOver()], { whole: true })
   expect(rest).toEqual([])
-  expect(pattern?.key).toBe('kpi:avoidable_touches')
+  expect(pattern?.key).toBe('kpi:owner_acts')
   expect(pattern?.group).toBe('kpi')
   expect(pattern?.label).toContain('Notes the owner sent to a lead')
   expect(pattern?.kpi?.largest?.key).toBe('touch:noted')
@@ -536,14 +538,14 @@ test('a KPI off its target over a whole window is a finding that names its large
 
 test('the largest part of a KPI of shares is the one with the most answers, not the highest share of a small group', () => {
   const asks: KpiReading = {
-    key: 'asks_not_needed',
-    label: 'Asks that did not need the owner',
+    key: 'errands_reached',
+    label: 'Errands that took the owner per day',
     value: 0.42,
     unit: 'share',
     n: 85,
     count: 36,
     measured: true,
-    target: THRESHOLDS.kpis.asks_not_needed,
+    target: { kind: 'at_most', min: null, max: 0.2 },
     parts: [
       { key: 'kind:spec', label: 'Spec verdicts that changed nothing', value: 0.42, unit: 'share' },
       {
@@ -569,21 +571,21 @@ test('the largest part of a KPI of shares is the one with the most answers, not 
 })
 
 test('a KPI on its target, unmeasured, with no number yet, or over a window the epoch cut is no finding', () => {
-  const target = THRESHOLDS.kpis.avoidable_touches.max ?? 0
+  const target = TOUCH_TARGET.max
   expect(kpisOffTarget([touchesOver(target)], { whole: true })).toEqual([])
   expect(kpisOffTarget([{ ...touchesOver(), measured: false, value: null }], { whole: true })).toEqual([])
   expect(kpisOffTarget([touchesOver()], { whole: false })).toEqual([])
   // three Issues are no sample for a rate: no friction rate is judged under ten either
   expect(kpisOffTarget([{ ...touchesOver(), n: 3 }], { whole: true })).toEqual([])
   const errands: KpiReading = {
-    key: 'errands_reached_per_100',
-    label: 'Errands that reached the owner per 100 Issues',
+    key: 'errands_reached',
+    label: 'Errands that took the owner per day',
     value: 40,
     unit: 'per_100_issues',
     n: 100,
     count: 40,
     measured: true,
-    target: THRESHOLDS.kpis.errands_reached_per_100,
+    target: { kind: 'trend', min: null, max: null },
     parts: [],
   }
   expect(kpisOffTarget([errands], { whole: true })).toEqual([])
@@ -606,15 +608,15 @@ test('a higher-is-better KPI under its target is a finding judged by its shortfa
   expect(pattern?.count).toBeCloseTo(0.2)
 })
 
-test('with avoidable touches above their target for a whole window the pass files a finding naming the largest touch kind', async () => {
+test('with the owner’s acts above their target for a whole window the pass files a finding naming the largest touch kind', async () => {
   const w = frictionWorld({}, false, { counts: [], kpis: async () => [touchesOver()] })
   expect((await frictionPass(w.deps)).ok).toBe(true)
-  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['kpi:avoidable_touches'])
+  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['kpi:owner_acts'])
   const body = w.bodies.find((b) => b.title !== RETRO_TITLE)
   expect(body?.title).toContain('Notes the owner sent to a lead')
   expect(body?.text).toContain('Largest part: Notes the owner sent to a lead (touch:noted, 0.08)')
   expect(body?.text).toContain('target at most 0.07')
-  expect(w.finds.find((f) => f.subject === 'kpi:avoidable_touches')?.class).toBe('kpi')
+  expect(w.finds.find((f) => f.subject === 'kpi:owner_acts')?.class).toBe('kpi')
 })
 
 test('a judge whose answers did not stand over 0.2 of ten decided ones is filed once, with its newest misses', async () => {
@@ -681,7 +683,7 @@ test('a closed KPI finding waits for the next pass when the KPIs could not be re
         issue: 'issue_7',
         loop: 'friction',
         repo: 'software-factory',
-        key: 'kpi:avoidable_touches',
+        key: 'kpi:owner_acts',
         figure: 0.12,
         verdict: null,
         outcome: 'done',
@@ -709,11 +711,11 @@ test('a closed KPI finding is judged against the KPI now, and one with no figure
   const w = frictionWorld({}, false, {
     counts: [],
     kpis: async () => [touchesOver(0.05)],
-    closedFindings: [closed('issue_7', 'kpi:avoidable_touches'), closed('issue_8', 'kpi:cycle_p50')],
+    closedFindings: [closed('issue_7', 'kpi:owner_acts'), closed('issue_8', 'kpi:cycle_p50')],
   })
   await frictionPass(w.deps)
   expect(w.verdicts).toEqual([
-    { issue: 'issue_7', key: 'kpi:avoidable_touches', verdict: 'moved', measured: 0.05 },
+    { issue: 'issue_7', key: 'kpi:owner_acts', verdict: 'moved', measured: 0.05 },
     { issue: 'issue_8', key: 'kpi:cycle_p50', verdict: 'unmeasured', measured: null },
   ])
 })

@@ -109,10 +109,9 @@ export function targetTally(kpis: readonly Pick<Kpi, 'value' | 'measured' | 'tar
 }
 
 const SAMPLE_NOUN: Record<KpiKey, readonly [string, string]> = {
-  avoidable_touches: ['Issue', 'Issues'],
+  owner_acts: ['shipped Issue', 'shipped Issues'],
+  errands_reached: ['day', 'days'],
   first_verification_passes: ['watch', 'watches'],
-  asks_not_needed: ['answer', 'answers'],
-  errands_reached_per_100: ['Issue', 'Issues'],
   cycle_p50: ['sample', 'samples'],
   queue_wait_p90: ['sample', 'samples'],
   quota_at_reset: ['reset', 'resets'],
@@ -126,10 +125,9 @@ export function sampleWords(kpi: Pick<Kpi, 'key' | 'n'>): string {
 
 /** The domain word each KPI's title carries an InfoHint for. */
 export const KPI_HINT = {
-  avoidable_touches: 'avoidable touch',
+  owner_acts: 'owner act',
+  errands_reached: 'errand',
   first_verification_passes: 'first verification pass',
-  asks_not_needed: 'asks not needed',
-  errands_reached_per_100: 'errand',
   cycle_p50: 'cycle',
   queue_wait_p90: 'queue wait',
   quota_at_reset: 'quota used at reset',
@@ -424,13 +422,11 @@ export const subWords = (
 
 /** One sentence per KPI, for a reader who knows none of the words: what it is, then which way is good. */
 export const MEANING: Record<KpiKey, string> = {
-  avoidable_touches:
-    'How often you had to step in on something the factory should have settled, per Issue a person, an agent or an alert filed. Lower is better.',
+  owner_acts:
+    'How often you answered, judged, closed an Errand, noted, woke, cancelled or reopened, per 100 Issues that shipped. Lower is better.',
+  errands_reached:
+    'How many Errands took you per day: a device, a portal, a secret or a command only you can run. Lower is better.',
   first_verification_passes: 'Of the first checks after a ship, how many passed. Higher is better.',
-  asks_not_needed:
-    'Of your answers to Specs, Concepts and Decisions, how many changed nothing: Looks good with no word, or the recommendation taken. Lower is better.',
-  errands_reached_per_100:
-    'How many Errands got through to you per 100 Issues: a device, a portal or a secret only you can supply. Lower is better.',
   cycle_p50: 'How long a typical Issue takes from filed to closed. Shorter is better.',
   queue_wait_p90: 'How long the slowest tenth of Issues wait before a lead starts on them. Shorter is better.',
   quota_at_reset:
@@ -442,10 +438,9 @@ export const FIX_MEANING = 'How many fix commits landed per week, each one a mis
 
 /** The KPIs the page lists as cards, in the order each group keeps (fix commits have their own band). */
 export const KPI_ORDER: readonly KpiKey[] = [
-  'avoidable_touches',
+  'owner_acts',
+  'errands_reached',
   'first_verification_passes',
-  'asks_not_needed',
-  'errands_reached_per_100',
   'cycle_p50',
   'queue_wait_p90',
   'quota_at_reset',
@@ -488,11 +483,16 @@ export interface PartRow {
   share: number
 }
 
-/** The parts of a KPI as rows, largest first, each with its share of the whole; none when the parts add up to nothing. */
-export function partRows(kpi: Pick<Kpi, 'parts'>): PartRow[] {
-  const total = kpi.parts.reduce((sum, part) => sum + part.value, 0)
+/**
+ * The parts of a KPI as rows, largest first, each with its share of the whole; none when the parts add up to nothing. Only
+ * parts in the KPI's own unit add up to it (`needed_him` is a share), and the Errands by source split the same total again
+ * as the Errands by class, so one split is drawn.
+ */
+export function partRows(kpi: Pick<Kpi, 'parts' | 'unit'>): PartRow[] {
+  const parts = kpi.parts.filter((part) => part.unit === kpi.unit && !part.key.startsWith('source:'))
+  const total = parts.reduce((sum, part) => sum + part.value, 0)
   if (total <= 0) return []
-  return kpi.parts
+  return parts
     .toSorted((a, b) => b.value - a.value)
     .map((part) => ({
       key: part.key,
@@ -503,11 +503,7 @@ export function partRows(kpi: Pick<Kpi, 'parts'>): PartRow[] {
 }
 
 /** The KPIs whose card shows what the figure is made of (the others keep that in the popover). */
-export const PARTS_ON_CARD: ReadonlySet<KpiKey> = new Set([
-  'avoidable_touches',
-  'errands_reached_per_100',
-  'queue_wait_p90',
-])
+export const PARTS_ON_CARD: ReadonlySet<KpiKey> = new Set(['owner_acts', 'errands_reached', 'queue_wait_p90'])
 
 // ---- the fix-commit card -----------------------------------------------------------------------------------------------
 

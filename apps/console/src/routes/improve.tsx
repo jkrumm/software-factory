@@ -10,7 +10,6 @@ import type {
   SeatsModel,
 } from '@software-factory/contract'
 import {
-  FileTextIcon,
   GaugeIcon,
   HandPointingIcon,
   HourglassIcon,
@@ -93,10 +92,9 @@ const LATTICE = 'grid-cols-1 @3xl:grid-cols-2 @7xl:grid-cols-4'
 const BAND_CARD = 'row-span-3 grid grid-rows-subgrid gap-y-1 self-stretch'
 
 const KPI_ICON: Record<KpiKey, Icon> = {
-  avoidable_touches: HandPointingIcon,
+  owner_acts: HandPointingIcon,
+  errands_reached: HandPointingIcon,
   first_verification_passes: SealCheckIcon,
-  asks_not_needed: FileTextIcon,
-  errands_reached_per_100: HandPointingIcon,
   cycle_p50: TimerIcon,
   queue_wait_p90: HourglassIcon,
   quota_at_reset: GaugeIcon,
@@ -319,7 +317,7 @@ function CardGrid({ kpis, model }: { kpis: Kpi[]; model: KpiModel }) {
   )
 }
 
-/** The seven KPIs in one band, ordered by what needs attention: off target first, then those with no target yet, those on target and those with no figure (each says why). */
+/** The six KPIs in one band, ordered by what needs attention: off target first, then those with no target yet, those on target and those with no figure (each says why). */
 function KpiSections({ model }: { model: KpiModel }) {
   const groups = groupKpis(model.kpis)
   const { met, judged } = targetTally(model.kpis)

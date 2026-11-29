@@ -1,9 +1,10 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { ChainModel, NeedItem, NeedKind, NeedsModel } from '@software-factory/contract'
+import type { ChainModel, NeedItem, NeedKind, NeedsModel, OwnerLoad } from '@software-factory/contract'
 import { ERRAND_NEEDS, UNSTARTED_ISSUE_STATES } from '@software-factory/contract'
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName } from './holds.ts'
+import { readOwnerLoad } from './kpis.ts'
 import { JUDGE_MAX_TRIES } from '../kernel/judge-tries.ts'
 import {
   CHECK_BROKEN_NOTE,
@@ -33,6 +34,7 @@ type Unseated = Omit<ScopedNeed, 'seat' | 'holds'>
 
 export interface ScopedNeeds {
   at: Date
+  load: OwnerLoad
   items: ScopedNeed[]
 }
 
@@ -56,6 +58,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
   const count = (kind: NeedKind) => items.filter((item) => item.kind === kind).length
   return {
     at: needs.at.toISOString(),
+    load: needs.load,
     items,
     counts: {
       decision: count('decision'),
@@ -190,6 +193,8 @@ export async function readNeeds(
     seatTable?: SeatTable
     /** the chain, when the caller read it already; read here otherwise */
     chain?: ChainModel
+    /** the counting epoch, for the owner's load figures; absent or null, the whole window counts */
+    epoch?: Date | null
   } = {},
 ): Promise<ScopedNeeds> {
   const open = await loadOpenProjects(sql)
@@ -443,6 +448,7 @@ export async function readNeeds(
   // stable: within a kind and an equal weight, the SQL's newest-first order stands
   return {
     at: now,
+    load: await readOwnerLoad(sql, now, options.epoch ?? null),
     items: items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || weight(b) - weight(a)),
   }
 }

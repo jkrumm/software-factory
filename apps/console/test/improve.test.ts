@@ -45,7 +45,7 @@ const point = (value: number | null, n = 4) => ({ value, n })
 const history = (...values: (number | null)[]) => values.map((v) => point(v))
 
 const kpi = (over: Partial<Kpi>): Kpi => ({
-  key: 'avoidable_touches',
+  key: 'owner_acts',
   label: 'x',
   value: 0.25,
   unit: 'per_issue',
@@ -119,7 +119,7 @@ test('targetWords and targetStatus are literal', () => {
 })
 
 test('sampleWords and windowWords', () => {
-  expect(sampleWords({ key: 'avoidable_touches', n: 13 })).toBe('13 Issues')
+  expect(sampleWords({ key: 'owner_acts', n: 13 })).toBe('13 shipped Issues')
   expect(sampleWords({ key: 'quota_at_reset', n: 1 })).toBe('1 reset')
   expect(sampleWords({ key: 'queue_wait_p90', n: 0 })).toBe('0 samples')
   expect(windowWords({ from: '2026-11-01T00:00:00Z', to: '2026-11-08T10:00:00Z' })).toBe('2026-11-01 to 2026-11-08')
@@ -254,17 +254,20 @@ test('history labels, x labels, subtitle and footer', () => {
     { from: '2026-10-26T00:00:00.000Z', to: '2026-11-02T00:00:00.000Z' },
     { from: '2026-11-02T00:00:00.000Z', to: '2026-11-09T00:00:00.000Z' },
   ]
-  const labels = historyLabels(kpi({ key: 'avoidable_touches', history: [point(1, 1), point(null, 0)] }), windows)
-  expect(labels).toEqual(['Oct 5 to Oct 12, 1 Issue', 'Oct 12 to Oct 19, 0 Issues'])
+  const labels = historyLabels(kpi({ key: 'owner_acts', history: [point(1, 1), point(null, 0)] }), windows)
+  expect(labels).toEqual(['Oct 5 to Oct 12, 1 shipped Issue', 'Oct 12 to Oct 19, 0 shipped Issues'])
   expect(historyXLabels(7, windows)).toEqual(['Oct 5', '7-day windows', 'Nov 9'])
   expect(historyXLabels(7, [])).toEqual(['', '7-day windows', ''])
   expect(comparisonWords(30)).toBe('Last 30 days against the 30 before')
   // a rate says its absolute count first, beside the Issues it stands on
   expect(kpiFooter(kpi({ n: 4 }))).toEqual([
     { label: 'Target', value: '0.05 to 0.07' },
-    { label: 'Counted', value: '1 over 4 Issues' },
+    { label: 'Counted', value: '1 over 4 shipped Issues' },
   ])
-  expect(kpiFooter(kpi({ measured: false, n: 2, count: null }))[1]).toEqual({ label: 'Counted', value: '2 Issues' })
+  expect(kpiFooter(kpi({ measured: false, n: 2, count: null }))[1]).toEqual({
+    label: 'Counted',
+    value: '2 shipped Issues',
+  })
   expect(kpiFooter(kpi({ key: 'cycle_p50', unit: 'ms', n: 5, count: null }))[1]).toEqual({
     label: 'Counted',
     value: '5 samples',
@@ -324,7 +327,7 @@ test('the footer hints the watches of the first verification passes, and no othe
   const footer = (key: Kpi['key']) =>
     kpiFooter({ key, n: 3, count: 2, measured: true, target: { kind: 'trend', min: null, max: null }, unit: 'share' })
   expect(footer('first_verification_passes')[1]).toMatchObject({ value: '3 watches', hint: 'watch' })
-  expect(footer('asks_not_needed')[1].hint).toBeUndefined()
+  expect(footer('errands_reached')[1].hint).toBeUndefined()
 })
 
 test('a KPI with no target yet says why on its card, one with a target how far it is', () => {
@@ -377,14 +380,14 @@ test('every KPI has one plain sentence that says which way is good, and the card
 test('groupKpis puts what is off target first, then what has no figure, what is met, and what no target judges', () => {
   const none = { kind: 'unset', min: null, max: null } as const
   const groups = groupKpis([
-    kpi({ key: 'asks_not_needed', value: 0.06 }),
-    kpi({ key: 'avoidable_touches', value: 0.9 }),
+    kpi({ key: 'errands_reached', value: 0.06 }),
+    kpi({ key: 'owner_acts', value: 0.9 }),
     kpi({ key: 'quota_at_reset', value: null, measured: false, target: none }),
     kpi({ key: 'cycle_p50', value: 5, target: none }),
     kpi({ key: 'queue_wait_p90', value: null, measured: true, target: { kind: 'at_most', min: null, max: 0.25 } }),
   ])
-  expect(groups.off.map((k) => k.key)).toEqual(['avoidable_touches'])
-  expect(groups.met.map((k) => k.key)).toEqual(['asks_not_needed'])
+  expect(groups.off.map((k) => k.key)).toEqual(['owner_acts'])
+  expect(groups.met.map((k) => k.key)).toEqual(['errands_reached'])
   expect(groups.unmeasured.map((k) => k.key)).toEqual(['queue_wait_p90', 'quota_at_reset'])
   expect(groups.trend.map((k) => k.key)).toEqual(['cycle_p50'])
 })
@@ -399,11 +402,16 @@ test('partRows: largest first, each with its share; nothing when the parts add u
     { key: 'chain', label: 'An after edge', value: 1 * 3_600_000, unit: 'ms' as const },
     { key: 'capacity', label: 'Capacity', value: 3 * 3_600_000, unit: 'ms' as const },
   ]
-  expect(partRows({ parts })).toEqual([
+  // a part in another unit and the second split by source are not slices of the headline
+  const aside = [
+    { key: 'needed_him', label: 'Needed him', value: 0.5, unit: 'share' as const },
+    { key: 'source:lead', label: 'A lead', value: 4 * 3_600_000, unit: 'ms' as const },
+  ]
+  expect(partRows({ unit: 'ms', parts: [...parts, ...aside] })).toEqual([
     { key: 'capacity', label: 'Capacity', value: '3.0 h', share: 0.75 },
     { key: 'chain', label: 'An after edge', value: '1.0 h', share: 0.25 },
   ])
-  expect(partRows({ parts: [] })).toEqual([])
+  expect(partRows({ unit: 'ms', parts: [] })).toEqual([])
 })
 
 test('frictionRanking: most first, the totals left out, the top five apart, the change against the window before', () => {

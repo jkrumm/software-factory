@@ -179,7 +179,7 @@ export interface FlowFigures {
   cycleBeside: KpiPart[]
   /** beside queue_wait_p90: the share of queued hours in which an account had room */
   queueBeside: KpiPart[]
-  /** beside errands_reached_per_100: the share of raised Errands the screen turned away */
+  /** beside errands_reached: the share of raised Errands the screen turned away */
   errandsBeside: KpiPart[]
   /** beside first_verification_passes: the first watches' median dwell */
   passBeside: KpiPart[]

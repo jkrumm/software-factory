@@ -2,7 +2,7 @@ import type { KpiDirection, KpiKey, KpiTargetValue } from './read-models.ts'
 import { THRESHOLDS } from './thresholds.ts'
 
 /**
- * What each of the seven KPIs is, stated once: its label, what is counted over what, which way is good, where its target came
+ * What each of the six KPIs is, stated once: its label, what is counted over what, which way is good, where its target came
  * from, and the decision it drives. The target itself is in `THRESHOLDS.kpis` (`thresholds.ts`), the one table the friction loop
  * judges by. The KPI read copies the label, target, direction and target source onto each figure, and the table in
  * `docs/product.md` is rendered from these rows (`renderKpiTable`, written by `bun scripts/kpi-table.ts`), so the code, the
@@ -31,18 +31,28 @@ const PROPOSED =
   'Proposed in the Spec of Issue 2606 (2026-11-20) and taken by the owner with "looks good", no measured basis beyond'
 
 export const KPI_CATALOG: Record<KpiKey, KpiSpec> = {
-  avoidable_touches: {
-    label: 'Avoidable touches per Issue',
+  owner_acts: {
+    label: 'Owner acts per 100 shipped Issues',
     direction: 'lower',
-    target: THRESHOLDS.kpis.avoidable_touches,
+    target: THRESHOLDS.kpis.owner_acts,
     targetSource:
-      'The owner, 2026-11-07, "Maybe 5% is a good KPI, 7% or so": signed as "at most 0.05 to 0.07" (docs/archive/strategy/2026-11-next/definition.html). Read as at most 0.07',
+      'The maturity check of the renovation, 2026-11-27 (plan row ren-owner-load-line): 95 acts on 802 shipped Issues in the week to 2026-11-26 (11.8 per 100), 5.0 % of them needing him; the part needed_him aims at 1 %',
     numerator:
-      'Owner actions on an Issue the factory should have settled, a loop’s Issues included (a Decision answered, a note, a wake, a cancel, a reopen; one burst of a kind counts once)',
-    denominator:
-      'Issues filed in the window by a person, an agent or an alert (the factory’s own loops left out: friction, hygiene, selfwatch, throughput)',
+      'His answered Decisions, his verdicts, the Errands of an Issue he closed, and his notes, wakes, cancels and reopens (one burst of a kind counts once); the part needed_him is the share of shipped Issues with at least one of them',
+    denominator: 'Issues closed done or healed in the window (per 100)',
     decision:
-      'Which touch kind to remove first: off target, the friction loop files a finding naming the largest kind, and a touch that repeats becomes a rule, a default or a brief change',
+      'Which act to remove first: off target, the friction loop files a finding naming the largest kind, and an act that repeats becomes a rule, a default or a brief change',
+  },
+  errands_reached: {
+    label: 'Errands that took the owner per day',
+    direction: 'lower',
+    target: THRESHOLDS.kpis.errands_reached,
+    targetSource:
+      'The maturity check of the renovation, 2026-11-27 (plan row ren-owner-load-line): 160 Errands took him in the 14 days to 2026-11-27, 11.4 a day',
+    numerator: 'Errands that reached him or that he closed',
+    denominator: 'Days in the window',
+    decision:
+      'Which class of Errand to take off him: the parts split by class (secret, file, withheld, command, hands) and by who raised it; beside them, the share the screen turned away and the share his MacBook ran by itself',
   },
   first_verification_passes: {
     label: 'First verification passes',
@@ -53,29 +63,6 @@ export const KPI_CATALOG: Record<KpiKey, KpiSpec> = {
     denominator: 'First watches that ended passed or regressed in the window',
     decision:
       'Whether shipped changes hold in production; the parts name why each regression failed (CI, verify, deploy, probe), so the fix goes at the cause. Read beside the first watch dwell',
-  },
-  asks_not_needed: {
-    label: 'Asks that did not need the owner',
-    direction: 'lower',
-    target: THRESHOLDS.kpis.asks_not_needed,
-    targetSource:
-      'Carried over from the earlier line for Specs alone (#306, 2026-11-10: one ask in five wasted on him), now read from his answers: of 85 verdicts in the eight days to 2026-11-21, 27 carried no word from him',
-    numerator:
-      'The owner’s own answers that changed nothing: a verdict of Looks good with no note and no comment, a Decision answered with the recommendation',
-    denominator: 'The owner’s own verdicts on a Concept or Spec and Decisions he answered in the window',
-    decision:
-      'Which kind of ask and, for a Spec, which source made it owed (triage, the filer, a Replan, the lead) and so which rule to change; a preference about how much to ask goes to order 2 of the lead brief',
-  },
-  errands_reached_per_100: {
-    label: 'Errands that reached the owner per 100 Issues',
-    direction: 'lower',
-    target: THRESHOLDS.kpis.errands_reached_per_100,
-    targetSource:
-      'No target yet: one is set once three full weeks after the counting epoch exist (the first ends 2026-11-22); the first weeks gave 0, 1.8 and 5.0 per 100',
-    numerator: 'Errands the screen let through to the owner',
-    denominator: 'Issues filed in the window (per 100)',
-    decision:
-      'Which kind of Errand to take off him: the parts split by need (secret, hands, a place on his MacBook, only his yes); beside them, the share the screen turned away and the share his MacBook ran by itself',
   },
   cycle_p50: {
     label: 'Cycle, median',
@@ -138,10 +125,9 @@ export function targetPhrase(target: KpiTargetValue, unit: 'share' | 'ms' | 'raw
 
 /** How the table writes each KPI's target number: a share as a percent, a duration in hours. */
 const TARGET_UNIT: Record<KpiKey, 'share' | 'ms' | 'raw'> = {
-  avoidable_touches: 'raw',
+  owner_acts: 'raw',
+  errands_reached: 'raw',
   first_verification_passes: 'share',
-  asks_not_needed: 'share',
-  errands_reached_per_100: 'raw',
   cycle_p50: 'ms',
   queue_wait_p90: 'ms',
   quota_at_reset: 'share',

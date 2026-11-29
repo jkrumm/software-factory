@@ -279,7 +279,7 @@ export function composeLoops(ctx: LoopContext) {
     frictionLoop(wiring('friction'), {
       ...writes,
       friction: (now) => readFriction(sql, { now, days: FRICTION_WINDOW_DAYS, epoch: ctx.epoch }),
-      // the seven KPIs over the pass's window, judged against their targets; the accounts' reset ledger gives quota_at_reset
+      // the six KPIs over the pass's window, judged against their targets; the accounts' reset ledger gives quota_at_reset
       kpis: (window) => kpisOfWindow(sql, window, { now: window.to, quotaAtReset }),
       judgments: (now) => readJudgments(sql, { now, days: THRESHOLDS.judges.windowDays, epoch: ctx.epoch }),
       evidence: (now, keys) => readFrictionEvidence(sql, { now, days: FRICTION_WINDOW_DAYS, epoch: ctx.epoch }, keys),

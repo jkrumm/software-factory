@@ -32,12 +32,11 @@ interface FrictionModel {
   counts: { key: string; label: string; count: number; perIssue: number | null; previous: number | null }[]
 }
 
-/** The seven KPIs; the fix-commit card follows them. */
+/** The six KPIs; the fix-commit card follows them. */
 const CARD_ORDER = [
-  'avoidable_touches',
+  'owner_acts',
+  'errands_reached',
   'first_verification_passes',
-  'asks_not_needed',
-  'errands_reached_per_100',
   'cycle_p50',
   'queue_wait_p90',
   'quota_at_reset',
@@ -66,7 +65,7 @@ const openFolds = async (page: Page) => {
 
 /** Each KPI card shows what the lib makes of the API's figure, history and target: figure, change, distance, footer. */
 async function expectCards(page: Page, model: KpiModel) {
-  expect(model.kpis).toHaveLength(7)
+  expect(model.kpis).toHaveLength(6)
   // the history starts at the counting epoch: the seed's epoch is ten days back
   expect(model.windows.length).toBeGreaterThanOrEqual(1)
   for (const kpi of cardKpis(model)) {
@@ -102,7 +101,7 @@ async function expectCards(page: Page, model: KpiModel) {
   }
 }
 
-test('the seven KPIs are one band, what is off target first, with the tally of the targets met', async ({
+test('the six KPIs are one band, what is off target first, with the tally of the targets met', async ({
   page,
   apiUrl,
 }) => {
@@ -114,7 +113,7 @@ test('the seven KPIs are one band, what is off target first, with the tally of t
   await expect(
     band.getByText(judged > 0 ? `${met} of ${judged} targets met` : 'No target could be judged'),
   ).toBeVisible()
-  await expect(band.getByRole('article')).toHaveCount(7)
+  await expect(band.getByRole('article')).toHaveCount(6)
   await expect(band.locator('article h3')).toHaveText(cardKpis(kpis).map((k) => k.label))
 })
 
@@ -362,7 +361,7 @@ test('the queue wait card names what the wait is made of, largest first, from th
 }) => {
   const [kpis] = await read(apiUrl, 7)
   const wait = kpis.kpis.find((k) => k.key === 'queue_wait_p90')
-  const rows = partRows(wait ?? { parts: [] })
+  const rows = partRows(wait ?? { unit: 'ms', parts: [] })
   expect(rows.length, 'the seed queued an Issue behind an edge and a cap').toBeGreaterThan(1)
   await page.goto('/improve')
   await openFolds(page)

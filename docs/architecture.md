@@ -716,7 +716,7 @@ over earlier days waits three days after the epoch, the ranking files nothing fr
 three answers the Throughput page opens on: `host`, `queue`, `cost`. Each read has a test in
 `apps/server/test/read-models/` that restates its figures in plain SQL over seeded rows.
 
-- `GET /v1/kpis` (`read/kpis.ts`): seven KPIs with parts, the figures beside them, six history windows.
+- `GET /v1/kpis` (`read/kpis.ts`): six KPIs with parts, the figures beside them, six history windows.
 - `GET /v1/seats` (`read/seats.ts`, `read/seats-model.ts`): the light-seat and cheap-reviewer gates.
 - `GET /v1/capacity-loop` (`read/capacity-loop.ts`, `read/capacity-tuning.ts`): closed Issues, idle allowance-hours, slot
   waits, queue by reason, edges, the setting to change first.

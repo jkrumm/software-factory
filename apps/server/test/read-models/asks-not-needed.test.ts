@@ -1,15 +1,14 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { KpiModel, RetroModel } from '@software-factory/contract'
+import { RetroModel } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readFrictionEvidence } from '../../src/read/friction-evidence.ts'
-import { readKpis } from '../../src/read/kpis.ts'
 import { readRetro } from '../../src/read/retro.ts'
 
 /**
- * Whether an ask needed the owner is read from his answer: a verdict of Looks good with no note and no comment, a Decision
+ * Whether an ask needed the owner is read from his answer, by friction and the retro: a verdict of Looks good with no note and no comment, a Decision
  * answered with the recommendation. A mark he sets afterwards counts for nothing, and neither do the answers of the factory
  * and of his delegate.
  */
@@ -74,31 +73,6 @@ beforeAll(async () => {
   await decision('decision_5', 'Use pino', 'owner', new Date(NOW.getTime() - 20 * 24 * 3_600_000))
 })
 afterAll(() => db.stop())
-
-test('the KPI is the share of his own answers that changed nothing, verdicts and Decisions together', async () => {
-  const model = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
-  const kpi = model.kpis.find((k) => k.key === 'asks_not_needed')
-  // six verdicts on a Concept or Spec (three changed nothing) and two Decisions (one did)
-  expect(kpi).toMatchObject({ n: 8, count: 4, value: 0.5, measured: true })
-  expect(Object.fromEntries(kpi?.parts.map((p) => [p.key, p.value]) ?? [])).toEqual({
-    'kind:spec': 2 / 5,
-    'kind:concept': 1,
-    'kind:decision': 1 / 2,
-    'source:filer': 1 / 2,
-    'source:triage': 1,
-    'source:lead': 0,
-  })
-  // a part that is a share of its own group says how many of how many; the Specs by kind are the sum of the sources
-  const counts = Object.fromEntries(kpi?.parts.map((p) => [p.key, p.count === undefined ? null : [p.count, p.n]]) ?? [])
-  expect(counts).toMatchObject({
-    'kind:spec': null,
-    'kind:concept': [1, 1],
-    'kind:decision': [1, 2],
-    'source:filer': [1, 2],
-    'source:triage': [1, 1],
-    'source:lead': [0, 2],
-  })
-})
 
 test('friction counts the same answers by kind and by who made the ask owed, and its evidence names their Issues', async () => {
   const friction = await readFriction(sql, { now: NOW, days: 7 })

@@ -210,11 +210,8 @@ describe('what leads and the loops cost', () => {
   test('Errands the screen turned away are beside the ones that reached the owner', async () => {
     const k = await flow()
     // three raised: one turned away by a rule, one by the Judge, one reached him
-    expect(k('errands_reached_per_100')).toMatchObject({ count: 1 })
-    expect(k('errands_reached_per_100').beside.find((p) => p.key === 'errands_turned_away')?.value).toBeCloseTo(
-      2 / 3,
-      6,
-    )
+    expect(k('errands_reached')).toMatchObject({ count: 1 })
+    expect(k('errands_reached').beside.find((p) => p.key === 'errands_turned_away')?.value).toBeCloseTo(2 / 3, 6)
   })
 
   test('first watches: the dwell, and each regression by the checks of its last run', async () => {

@@ -1,0 +1,23 @@
+import { type OwnerLoad, THRESHOLDS } from '@software-factory/contract'
+import { loadWords } from '@/lib/needs'
+
+/** The owner's own load, the two figures of the KPIs behind his list, one line above it. */
+export function OwnerLoadLine({ load }: { load: OwnerLoad }) {
+  const words = loadWords(load)
+  return (
+    <dl aria-label={`Your load, last ${load.days} days`} className="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <dt className="text-muted-foreground">Last {load.days} days: your acts per 100 shipped Issues</dt>
+        <dd className="font-medium tabular-nums">{words.acts}</dd>
+        <dd className="text-muted-foreground">
+          {words.neededHim}, target {THRESHOLDS.kpis.owner_acts.max}
+        </dd>
+      </div>
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <dt className="text-muted-foreground">Errands per day</dt>
+        <dd className="font-medium tabular-nums">{words.errands}</dd>
+        <dd className="text-muted-foreground">target {THRESHOLDS.kpis.errands_reached.max}</dd>
+      </div>
+    </dl>
+  )
+}

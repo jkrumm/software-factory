@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { InfoHint, type InfoWord } from '@/components/kit'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
 import { NeedCard } from '@/components/needs/card'
+import { OwnerLoadLine } from '@/components/needs/owner-load'
 import { SinceBand } from '@/components/needs/since-band'
 import { NeedsSkeleton } from '@/components/skeletons'
 import { EmptyState, Page, PageHeader } from '@/components/page'
@@ -123,6 +124,7 @@ function NeedsYou() {
       <Page wide>
         <PageHeader title="Needs you" />
         <SinceBand now={now} />
+        <OwnerLoadLine load={data.load} />
         {notice}
         <EmptyState title="Nothing waits on you">The factory will say here when it needs a decision.</EmptyState>
       </Page>
@@ -208,6 +210,7 @@ function NeedsYou() {
         note={needsNote(visible.length, total, only !== undefined || project !== undefined)}
       />
       <SinceBand now={now} />
+      <OwnerLoadLine load={data.load} />
       {modes}
       <SidebarSection title="Kinds">
         <SidebarEntry

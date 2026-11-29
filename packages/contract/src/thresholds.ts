@@ -1,7 +1,7 @@
 import type { FrictionCount, KpiKey, KpiTargetValue } from './read-models.ts'
 
 /**
- * Every number the factory acts on when it judges its own figures, in one table: the targets of the seven KPIs and the rules
+ * Every number the factory acts on when it judges its own figures, in one table: the targets of the six KPIs and the rules
  * of the friction loop. The KPI catalog (`kpi-catalog.ts`) and `docs/product.md` read the targets from here, and the friction
  * pass (`apps/server/src/domains/improve/friction.ts`) reads both halves: a KPI off its target over a whole window is a friction
  * finding, the same as a count over its rule. Neither keeps a number of its own.
@@ -11,8 +11,6 @@ const HOUR_MS = 3_600_000
 
 const atMost = (max: number): KpiTargetValue => ({ kind: 'at_most', min: null, max })
 const atLeast = (min: number): KpiTargetValue => ({ kind: 'at_least', min, max: null })
-/** No number yet: the catalog's `targetSource` says why and when one is due. */
-const NONE_YET: KpiTargetValue = { kind: 'trend', min: null, max: null }
 
 /** What makes a friction count a finding: `min` is the least count, `rate` the least share of Issues closed in the window (null: the count alone decides), `why` the reason in one line. */
 export interface FrictionRule {
@@ -50,12 +48,13 @@ const REGRESSION_RULE: FrictionRule = {
 }
 
 export const THRESHOLDS = {
-  /** The seven KPI targets. A `trend` target is a KPI with no number yet; its catalog row says why. */
+  /** The target of `owner_acts`' part `needed_him`: the share of shipped Issues with an act of his on them. */
+  ownerNeededHimShare: 0.01,
+  /** The six KPI targets. A `trend` target is a KPI with no number yet; its catalog row says why. */
   kpis: {
-    avoidable_touches: atMost(0.07),
+    owner_acts: atMost(2),
+    errands_reached: atMost(1),
     first_verification_passes: atLeast(0.9),
-    asks_not_needed: atMost(0.2),
-    errands_reached_per_100: NONE_YET,
     cycle_p50: atMost(3 * HOUR_MS),
     queue_wait_p90: atMost(8 * HOUR_MS),
     quota_at_reset: atLeast(0.9),
