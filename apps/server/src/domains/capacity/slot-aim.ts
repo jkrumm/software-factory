@@ -54,8 +54,8 @@ export function swapGrowing(samplesNewestFirst: readonly { swapUsedPct: number |
 
 /**
  * One minute of the aim, AIMD on the host's pressure: level 4 drops to one slot, level 2 halves the count once per episode
- * (halved for every minute, three minutes took eight slots to one, and each came back five quiet minutes
- * apart), growing swap or swapouts over the ceiling halve it every minute, and one more slot is added after five quiet
+ * (halved for every minute, three minutes took eight slots to one, and each came back five quiet minutes apart),
+ * growing swap or swapouts over the ceiling halve it every minute, and one more slot is added after five quiet
  * minutes at level 1 with a waiter in line and the load tripwire clear (a peak over the ceiling adds nothing to the
  * count's caution; minutes on end over it do). An unread pressure level holds the count and counts as not quiet.
  */

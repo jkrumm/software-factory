@@ -214,7 +214,8 @@ describe('the lead aim', () => {
         const ran = value(
           await slotAimPass({ ...world.deps, slots: 2, slotsMax: 6, loadCeiling: 36, swapoutCeilingMb: 2048 }),
         )
-        expect(ran).toContain('pressure level 2: halved')
+        // the slot aim answers level 2 in the episode's first minute; after it, the growing swap cuts it
+        expect(ran).toContain(minute === 0 ? 'pressure level 2: halved' : 'swap growing: halved')
         const [row] = await world.db.sql`SELECT lead_target FROM factory.slot_aim WHERE id = 1`
         expect(row?.lead_target).toBe(18)
       }
