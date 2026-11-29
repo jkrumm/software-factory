@@ -26,8 +26,8 @@ export interface PagesSent {
  * The owner's line: claim the due pages and commit, call the notifier with no transaction open (the calls of one pass side
  * by side, so a dead ntfy costs one timeout), record each result in a new transaction. A failed send waits 30 s, doubling to
  * 5 min, and is tried again for as long as the checkpoint is open (a line that was down or not yet configured still reaches
- * the owner). A sent page is never sent again; a crash between a send and its record lets the
- * lease run out and the page goes again (at-least-once). In the quiet hours (`isQuiet`) only an incident's pages go; the
+ * the owner). A sent page is never sent again; after a crash between a send and its record the
+ * next boot gives the claim back and the page goes again (at-least-once). In the quiet hours (`isQuiet`) only an incident's pages go; the
  * rest, a retry among them, go at 07:00.
  */
 export async function sendDuePages(

@@ -8,7 +8,7 @@ export interface OutboxDeps {
   uow: IssueWrites
   clock: Clock
   ports: EffectPorts
-  /** how long a claim holds; a runner that dies lets its effects go after this */
+  /** how long a claim holds against another pass of a running server; boot gives back what a dead process held */
   leaseMs?: number
   /** effects per pass */
   limit?: number
@@ -53,7 +53,7 @@ export async function runOutbox(deps: OutboxDeps): Promise<Result<{ ran: number;
   let ran = 0
   for (const [index, effect] of claimed.value.entries()) {
     if (deps.signal?.aborted) {
-      // Unrun and uncounted: without this the lease holds them past the restart, for minutes.
+      // Unrun and uncounted. A stop cut short never gets here: the next boot gives these claims back.
       const rest = claimed.value.slice(index).map((left) => left.key)
       const released = await deps.uow.run(async ({ work }) => ok(await work.releaseEffects(rest)))
       if (!released.ok) return released
