@@ -85,6 +85,27 @@ describe('migrate', () => {
     expect(await rejection(migrate(db.sql, []))).toContain('missing from this release')
   })
 
+  test('a schema ahead of the release (names past its newest file) applies nothing and says which', async () => {
+    const a = m('0001_a.sql', 'CREATE TABLE factory.a (id int)')
+    const b = m('0002_b.sql', 'CREATE TABLE factory.b (id int)')
+    await migrate(db.sql, [a, b])
+    for (const dryRun of [false, true]) {
+      const ahead: string[][] = []
+      expect(await migrate(db.sql, [a], { dryRun, onAhead: (names) => ahead.push(names) })).toEqual([])
+      expect(ahead).toEqual([['0002_b.sql']])
+    }
+    // the same ledger still refuses an edited migration and a missing one before the release's newest
+    const edited = m('0001_a.sql', 'CREATE TABLE factory.a (id bigint)')
+    expect(await rejection(migrate(db.sql, [edited]))).toContain('edited after it was applied')
+    expect(await rejection(migrate(db.sql, [b]))).toContain('0001_a.sql is applied but missing from this release')
+  })
+
+  test('a pending migration behind a schema that is ahead is refused', async () => {
+    const a = m('0001_a.sql', 'CREATE TABLE factory.a (id int)')
+    await migrate(db.sql, [a, m('0003_c.sql', 'CREATE TABLE factory.c (id int)')])
+    expect(await rejection(migrate(db.sql, [a, m('0002_b.sql', 'SELECT 1')]))).toContain('sorts before the applied')
+  })
+
   test('a new migration that sorts before an applied one refuses the start', async () => {
     await migrate(db.sql, [m('0002_b.sql', 'CREATE TABLE factory.b (id int)')])
     expect(

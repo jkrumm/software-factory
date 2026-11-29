@@ -36,6 +36,15 @@ export async function loadMigrations(dir: string = MIGRATIONS_DIR): Promise<Migr
 
 const checksum = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
+export interface MigrateOptions {
+  dryRun?: boolean
+  /** Called with the applied migrations this release lacks, all past its newest file, when there are any. */
+  onAhead?: (names: string[]) => void
+}
+
+/** The line a boot and `migrate-check` print for a schema that is ahead. */
+export const aheadLine = (names: string[]): string => `the schema is ahead of this release by ${names.join(', ')}`
+
 /**
  * Applies every migration not yet in `factory.schema_migrations`, in name order, in one transaction behind a
  * transaction-level advisory lock: a second copy waits, then finds everything applied.
@@ -43,14 +52,14 @@ const checksum = (text: string): string => new Bun.CryptoHasher('sha256').update
  * The rules are enforced here, not trusted: an applied migration's text never changes (its checksum is stored), a new
  * file never sorts before an applied one, and a migration runs with an empty `search_path`, so every name it uses is
  * qualified with `factory.` or the statement fails. Changes are expand then contract: add, move the code, drop later.
+ *
+ * That last rule is what lets a release start on a schema that is ahead of it (a rollback across a migration): applied
+ * names that sort after the release's newest file are accepted, never undone, and handed to `onAhead`. An applied name
+ * the release lacks that sorts before its newest file is refused: that is not an older release.
  */
-export async function migrate(
-  sql: SQL,
-  migrations: Migration[],
-  options: { dryRun?: boolean } = {},
-): Promise<string[]> {
+export async function migrate(sql: SQL, migrations: Migration[], options: MigrateOptions = {}): Promise<string[]> {
   try {
-    return await applyPending(sql, migrations, options.dryRun === true)
+    return await applyPending(sql, migrations, options)
   } catch (error) {
     if (error instanceof DryRunApplied) return error.applied
     throw error
@@ -68,7 +77,8 @@ class DryRunApplied extends Error {
 const DRY_RUN_LOCK_TIMEOUT_MS = 3_000
 const DRY_RUN_STATEMENT_TIMEOUT_MS = 120_000
 
-async function applyPending(sql: SQL, migrations: Migration[], dryRun: boolean): Promise<string[]> {
+async function applyPending(sql: SQL, migrations: Migration[], options: MigrateOptions): Promise<string[]> {
+  const dryRun = options.dryRun === true
   return sql.begin(async (tx) => {
     // A migration may legitimately run past the pool's session limits; they come back with the transaction's end.
     await (dryRun
@@ -99,15 +109,23 @@ async function applyPending(sql: SQL, migrations: Migration[], dryRun: boolean):
       await tx`SELECT name, checksum FROM factory.schema_migrations ORDER BY name`
     const applied = new Map(rows.map((row) => [row.name, row.checksum]))
     const known = new Map(migrations.map((m) => [m.name, m]))
+    const newest = migrations.at(-1)?.name
+    const ahead: string[] = []
     for (const [name, sum] of applied) {
       const migration = known.get(name)
-      if (!migration) throw new Error(`migration ${name} is applied but missing from this release`)
+      if (!migration) {
+        if (newest === undefined || name < newest)
+          throw new Error(`migration ${name} is applied but missing from this release`)
+        ahead.push(name)
+        continue
+      }
       if (checksum(migration.text) !== sum) throw new Error(`migration ${name} was edited after it was applied`)
     }
     const last = rows.at(-1)?.name
     const pending = migrations.filter((m) => !applied.has(m.name))
     const early = pending.find((m) => last !== undefined && m.name < last)
     if (early) throw new Error(`migration ${early.name} sorts before the applied ${last}: give it a later number`)
+    if (ahead.length) options.onAhead?.(ahead)
 
     await tx.unsafe(`SET LOCAL search_path TO ''`)
     for (const migration of pending) {

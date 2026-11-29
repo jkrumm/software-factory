@@ -18,8 +18,12 @@
 # `make rollback` (`deploy.sh rollback`) swaps back to the previous release (data/previous-sha) with the same steps as a deploy's switch:
 # the plist, the service, /health at the old sha, then `current`, the CLI link, deployed-sha, the door. The two shas trade places, so a
 # second rollback swaps forward again. Nothing is fetched or built: the previous release is on disk or the rollback is refused.
+# Before it stops anything it runs the previous release's migrate-check, which says how far the schema is ahead of that release (a
+# release boots on a schema that is ahead; nothing is undone) and refuses the rollback when that release would not boot.
 #
-# DRY_RUN=1 prints the plan and the rendered plist and touches nothing (no fetch, no launchd, no ~/.local/bin).
+# DRY_RUN=1 prints the plan and the rendered plist and stops, starts and deploys nothing (no fetch, no launchd, no ~/.local/bin). A
+# deploy's dry run writes nothing. A rollback's dry run runs the previous release's migrate-check against the live database (rolled
+# back) through its launcher, which resolves its secret refs and rewrites ~/.software-factory/env.launch.tpl (refs, no values).
 #
 # Everything lives inside `main`, called on the last line when the file is run (not when it is sourced): this file is
 # tracked in the repo the deploy exports. After the release is built `main` re-executes that release's copy once
@@ -451,8 +455,8 @@ newer_on_ref() { # $1 sha
 }
 
 # The release's pending migrations run against the live database in a transaction that is rolled back, before anything is
-# stopped (apps/server/src/migrate-check.ts): a migration the database refuses refuses the deploy, instead of a stop, a failed
-# start and a rollback of minutes. A lock the live server holds is only a warning: it says nothing about the migrations.
+# stopped (apps/server/src/migrate-check.ts): a migration the database refuses refuses the deploy or rollback, instead of a stop, a
+# failed start and a rollback of minutes. A lock the live server holds is only a warning: it says nothing about the migrations.
 # Output that is not the check's own (secrets-run failing, a missing binary) is a warning too; check_refs already proved the refs.
 migration_dry_check() { # $1 release dir
   local script="$1/apps/server/src/migrate-check.ts" out rc
@@ -462,11 +466,11 @@ migration_dry_check() { # $1 release dir
   out=$(FACTORY_LAUNCH_ENTRY=apps/server/src/migrate-check.ts /bin/bash "$1/scripts/launch.sh" 2>&1); rc=$?
   case "$rc" in
     0) log "migrations: $out" ;;
-    3) log "WARNING: the migration dry check could not take a lock the live server holds; the migrations run for real after the stop" ;;
+    3) log "WARNING: the migration dry check could not take a lock the live server holds; the migrations are judged for real after the stop" ;;
     *)
       if [[ "$out" == *"migrate-check:"* ]]; then
         echo "$out" >&2
-        die "a pending migration of ${1##*/} is refused by the database; nothing was stopped"
+        die "the migration check of ${1##*/} refuses this database; nothing was stopped"
       fi
       log "WARNING: the migration dry check did not run (exit $rc): ${out:0:300}"
       ;;
@@ -591,9 +595,10 @@ rollback() {
   env_file_ok "$release" || die "the settings file is refused by ${prev:0:12}'s launcher (remove the keys it names, then roll back); nothing was changed"
 
   if [[ -n "$DRY_RUN" ]]; then
-    log "DRY RUN: nothing is stopped, started or written"
+    log "DRY RUN: nothing is stopped or started. The previous release's migration check runs against the live database (rolled back); its launcher rewrites ~/.software-factory/env.launch.tpl"
     log "the settings file is accepted by ${prev:0:12}'s launcher"
     log "would roll back ${live:-none} -> ${prev:0:12}, release $release"
+    migration_dry_check "$release"
     log "rendered $PLIST (points at the release, not at current):"
     render_plist "$(template_of "$release")" "$release" "$prev"
     act "while the live service is healthy, wait up to ${LOAD_WAIT_SECS}s for the one-minute load average to be at most ${LOAD_MAX} (now $(load_avg)); still above: refuse, nothing changed"
@@ -622,6 +627,7 @@ rollback() {
   mkdir -p "$DATA_DIR" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs" "$BIN_DIR"
   take_lock
   wait_calm_host || die "the host is starved (load above $LOAD_MAX); the live service was not touched. Retry when it calms, or set LOAD_MAX"
+  migration_dry_check "$release"
 
   log "rolling back ${live:-none} -> ${prev:0:12}, stopping the service"
   mark_down

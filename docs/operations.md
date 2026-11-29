@@ -158,6 +158,11 @@ proves a branch live before it is merged.
 - A deploy whose commit is live and healthy restarts nothing (`FACTORY_DEPLOY_FORCE=1` restarts anyway; a settings-file
   change needs it), builds the newer commit when master moved during its build (`DEPLOY_ROUNDS`, 3), and dry-runs the
   pending migrations in a rolled-back transaction before it stops anything.
+- A release boots on a schema that is ahead of it (applied migrations past its newest file) and says which in its boot
+  line; `make rollback` prints the same line from the previous release's check before it stops anything, and refuses when
+  that release would not boot. Nothing is undone: there are no down migrations.
+- A migration that drops or renames ships one release after the code that stopped using it.
+- A branch with a pending migration is never proven with `FACTORY_REF`.
 - It writes `unreachable_s=N stopped_s=N started_s=N load_down=N load_up=N` on its `deploys.log` end line (`factory read
   throughput`, `deploys.days` sums the first). The other two seconds split it: the old process told to stop to gone, then
   to `/health` ok. The last two are the one-minute load at the stop and at `/health` ok, so a slow boot reads from the log.
