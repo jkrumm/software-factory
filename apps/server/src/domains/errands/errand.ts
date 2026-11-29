@@ -109,7 +109,7 @@ const SECRETS_RUN_REFUSED =
 const NOT_ONEPASSWORD =
   /\b(?:admin|dashboard|portal|web ?(?:site|form|page)|console|hashicorp|shopify|jira|notion|airtable)\b/
 
-const VAULT_SIDE = String.raw`(?:1password|\bsecrets?\b|\bvault\b|\bmini\b)`
+const VAULT_SIDE = String.raw`(?:1password|\bsecrets?\b|\bvault\b)`
 
 const VAULT_SECRET: HostClass = {
   name: 'a secret in a vault the mini serves',
@@ -191,7 +191,7 @@ export function refuseHostClass(input: ErrandRaised): string | null {
  * `tried`: the refusal of secrets-run counts when its own text quotes it.
  */
 export function refuseVaultSecret(input: Omit<HostClassInput, 'tried'>): string | null {
-  return refuseClasses([VAULT_SECRET], { ...input, tried: input.detail ?? '' })
+  return refuseClasses([VAULT_SECRET], { ...input, tried: `${input.summary}\n${input.detail ?? ''}` })
 }
 
 function refuseClasses(classes: readonly HostClass[], input: HostClassInput): string | null {
