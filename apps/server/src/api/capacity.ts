@@ -92,6 +92,11 @@ export interface CapacityApi {
     acquiredAt: Date | null
     releasedAt: Date
     exitCode: number | null
+    step: string | null
+    head: string | null
+    allowRed: boolean | null
+    noCi: boolean | null
+    enteredGreen: boolean | null
   }): Promise<Result<true, PortError>>
 }
 
@@ -485,6 +490,11 @@ export const capacityRoutes = (api?: CapacityApi) => {
           acquiredAt: body.acquiredAt === null ? null : new Date(body.acquiredAt),
           releasedAt: new Date(body.releasedAt),
           exitCode: body.exitCode,
+          step: body.step ?? null,
+          head: body.head ?? null,
+          allowRed: body.allowRed ?? null,
+          noCi: body.noCi ?? null,
+          enteredGreen: body.enteredGreen ?? null,
         })
         return recorded.ok
           ? status(200, SlotRelease.parse({ released: true }))
