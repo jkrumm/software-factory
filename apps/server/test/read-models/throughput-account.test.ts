@@ -99,10 +99,11 @@ interface Jobs {
 /** A run of `rig` with the figures of its jobs, as the CI ledger stores them after reading the jobs. */
 async function rigRun(id: number, start: Date, end: Date, conclusion: string, jobs: Jobs | null) {
   await sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, queued_at, started_at, finished_at,
-      conclusion, jobs_read_at, job_count, job_minutes, first_job_started_at, runner_wait_seconds, self_hosted, stood_in)
+      conclusion, jobs_read_at, job_count, job_minutes, first_job_started_at, runner_wait_seconds, self_hosted, stood_in, job_spans)
     VALUES ('rig', ${id}, 'CI', 'push', 'master', ${`sha${id}`}, ${start}, ${start}, ${end}, ${conclusion},
       ${jobs ? end : null}, ${jobs?.count ?? null}, ${jobs?.minutes ?? null}, ${jobs?.first ?? null}, ${jobs?.wait ?? null},
-      ${jobs ? (jobs.selfHosted ?? false) : null}, ${jobs ? (jobs.stoodIn ?? false) : null})`
+      ${jobs ? (jobs.selfHosted ?? false) : null}, ${jobs ? (jobs.stoodIn ?? false) : null},
+      ${jobs ? JSON.stringify(Array.from({ length: jobs.count }, () => [jobs.first, end])) : null}::text::jsonb)`
 }
 
 async function seed() {
@@ -442,22 +443,24 @@ describe('the runner wait', () => {
 
 describe('overlapOf', () => {
   const window = { from: t('00:00'), to: t('12:00') }
-  const run = (from: string, to: string, n: number) => ({ s: t(from), e: t(to), n })
+  const jobs = (from: string, to: string, n: number) => Array.from({ length: n }, () => ({ s: t(from), e: t(to) }))
 
-  test('runs that end where another starts do not add up, and one that starts first is clipped to the window', () => {
-    expect(overlapOf([run('09:00', '09:10', 20), run('09:10', '09:20', 20)], window)).toEqual({
+  test('jobs that end where others start do not add up, and one that starts first is clipped to the window', () => {
+    expect(overlapOf([...jobs('09:00', '09:10', 20), ...jobs('09:10', '09:20', 20)], window)).toEqual({
       peak: 20,
       p90: 20,
       minutesAtCap: 20,
     })
-    expect(overlapOf([{ s: t('23:00', '11-06'), e: t('00:30'), n: 5 }], window)).toEqual({
-      peak: 5,
-      p90: 5,
-      minutesAtCap: 0,
-    })
+    const early = Array.from({ length: 5 }, () => ({ s: t('23:00', '11-06'), e: t('00:30') }))
+    expect(overlapOf(early, window)).toEqual({ peak: 5, p90: 5, minutesAtCap: 0 })
   })
 
-  test('no run is no peak', () => {
+  test('jobs that waited for each other count one at a time, however long their run was open', () => {
+    const queued = [...jobs('09:00', '09:05', 1), ...jobs('09:05', '09:10', 1), ...jobs('09:30', '09:35', 1)]
+    expect(overlapOf(queued, window)).toEqual({ peak: 1, p90: 1, minutesAtCap: 0 })
+  })
+
+  test('no job is no peak', () => {
     expect(overlapOf([], window)).toEqual({ peak: 0, p90: null, minutesAtCap: 0 })
   })
 })

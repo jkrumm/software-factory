@@ -214,6 +214,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
             runner_wait_seconds = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.runner_wait_seconds END,
             self_hosted = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.self_hosted END,
             stood_in = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.stood_in END,
+            job_spans = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.job_spans END,
             workflow = excluded.workflow, event = excluded.event,
             head_branch = excluded.head_branch, head_sha = excluded.head_sha, run_attempt = excluded.run_attempt,
             queued_at = excluded.queued_at, started_at = excluded.started_at, finished_at = excluded.finished_at,
@@ -234,11 +235,17 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     },
 
     async recordCiJobs(repo, runId, stats, at) {
+      // a refused read marks the run only: figures an earlier read stored stay (a rerun has already cleared its own)
+      if (!stats) {
+        await tx`UPDATE factory.ci_runs SET jobs_read_at = ${at} WHERE repo = ${repo} AND run_id = ${runId}`
+        return
+      }
       await tx`
-        UPDATE factory.ci_runs SET jobs_read_at = ${at}, job_count = ${stats?.jobs ?? null},
-          job_minutes = ${stats?.jobMinutes ?? null}, first_job_started_at = ${stats?.firstStartedAt ?? null},
-          runner_wait_seconds = ${stats?.longestWaitSeconds ?? null}, self_hosted = ${stats?.selfHosted ?? null},
-          stood_in = ${stats?.stoodIn ?? null}
+        UPDATE factory.ci_runs SET jobs_read_at = ${at}, job_count = ${stats.jobs},
+          job_minutes = ${stats.jobMinutes}, first_job_started_at = ${stats.firstStartedAt},
+          runner_wait_seconds = ${stats.longestWaitSeconds}, self_hosted = ${stats.selfHosted},
+          stood_in = ${stats.stoodIn},
+          job_spans = ${JSON.stringify(stats.spans)}::text::jsonb
         WHERE repo = ${repo} AND run_id = ${runId}`
     },
 

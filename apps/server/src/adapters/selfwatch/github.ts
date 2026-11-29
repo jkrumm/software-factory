@@ -230,11 +230,13 @@ export function githubCiJobs(options: GithubCiOptions): CiJobs {
     let minutes = 0
     let first: Date | null = null
     let longest: number | null = null
+    const spans: [Date, Date][] = []
     for (const job of jobs) {
       const started = new Date(job.started_at ?? '')
       const completed = new Date(job.completed_at ?? '')
       if (Number.isNaN(started.getTime()) || Number.isNaN(completed.getTime())) continue
       minutes += Math.max(0, completed.getTime() - started.getTime()) / MINUTE_MS
+      spans.push([started, completed < started ? started : completed])
       if (!first || started < first) first = started
       const created = job.created_at ? new Date(job.created_at) : started
       const wait = Math.max(0, started.getTime() - (Number.isNaN(created.getTime()) ? started : created).getTime())
@@ -244,6 +246,7 @@ export function githubCiJobs(options: GithubCiOptions): CiJobs {
       jobs: jobs.length,
       jobMinutes: minutes,
       firstStartedAt: first,
+      spans,
       longestWaitSeconds: longest,
       selfHosted: jobs.some((j) => j.labels?.includes('self-hosted')),
       stoodIn: jobs.length === 1 && jobs[0]?.name === STAND_IN_JOB,
