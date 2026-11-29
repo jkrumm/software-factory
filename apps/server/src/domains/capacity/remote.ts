@@ -208,7 +208,9 @@ export function worthTheVps(input: {
   const mini = miniRunMs ?? (input.vpsRunMs ?? 0) / VPS_SLOWDOWN
   const vps = input.vpsRunMs ?? mini * VPS_SLOWDOWN
   const onMini = expectedWaitMs + mini
-  return miniShort ? vps <= onMini * VPS_SLOWDOWN : vps < onMini
+  // a millisecond's grace: with only the VPS run learned, `mini` is that run over `VPS_SLOWDOWN`, and multiplying back
+  // can round just under it
+  return miniShort ? vps <= onMini * VPS_SLOWDOWN + 1 : vps < onMini
 }
 
 /** The VPS slot numbers in use, and the lowest free one: a slot number is a copy of the project on the VPS. */

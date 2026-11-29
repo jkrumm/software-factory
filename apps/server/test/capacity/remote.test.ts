@@ -154,6 +154,8 @@ describe('whether a step is worth the VPS', () => {
     // never run there: exactly the 1.7 times taken for it, so it goes and is learned
     expect(worthTheVps({ ...free, vpsRunMs: null })).toBe(true)
     expect(worthTheVps({ ...free, miniRunMs: null, vpsRunMs: null })).toBe(true)
+    // only the VPS run learned: 57 s over 1.7 and back rounds just under 57 s
+    expect(worthTheVps({ ...free, miniRunMs: null, vpsRunMs: 57_000 })).toBe(true)
     // a wait on the mini counts into what the VPS may take
     expect(worthTheVps({ ...free, expectedWaitMs: 100_000, vpsRunMs: 330_000 })).toBe(true)
   })

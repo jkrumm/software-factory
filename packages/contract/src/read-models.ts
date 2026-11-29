@@ -1866,7 +1866,7 @@ export const ThroughputModel = z
             /** runs of the window per host */
             miniRuns: z.number().int(),
             vpsRuns: z.number().int(),
-            /** placements of the window: on the step host, or on the mini because a slot was free, the VPS had no room, would not finish sooner, or the step was benched (stored as the placement reason `held`) */
+            /** placements of the window: on the step host, or on the mini because a slot was free, the VPS had no room, the move was not worth it (`worthTheVps`), or the step was benched (stored as the placement reason `held`) */
             placed: z.strictObject({
               vps: z.number().int(),
               free: z.number().int(),
