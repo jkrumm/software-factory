@@ -5,7 +5,8 @@ import type { CaseRead, CaseSubject } from '../kernel/case-file.ts'
 import { scrub } from '../kernel/scrub.ts'
 import { transcriptPathNow } from '../kernel/transcript-archive.ts'
 import { boundedRead } from './bounded.ts'
-import { callAnswer, callOutcome, edgeOutcomes, outcomeOf } from './judgments.ts'
+import { callAnswer } from '../kernel/loop-answer.ts'
+import { callOutcome, edgeOutcomes, outcomeOf } from './judgments.ts'
 
 /**
  * The case file's parts the database holds (`docs/architecture.md` §Loops and agw, "The case file"): the Issue as filed, the

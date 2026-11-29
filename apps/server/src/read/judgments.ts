@@ -12,6 +12,7 @@ import {
 } from '@software-factory/contract'
 import { isCut } from '../kernel/epoch.ts'
 import { foldAnswers, HORIZON_MS } from '../kernel/judgments.ts'
+import { callAnswer } from '../kernel/loop-answer.ts'
 import { scrub } from '../kernel/scrub.ts'
 import { boundedRead } from './bounded.ts'
 import { edgeFacts } from './edge-need.ts'
@@ -32,13 +33,6 @@ const TEXT = 300
 const CHECKED = 4_000
 
 const secs = (ms: number): number => ms / 1000
-
-/**
- * A loop call's answer as a jsonb object, over `c` (loop_calls). Calls finished before `finishCall` stored the object hold
- * its JSON text as a jsonb string, whose `->>` reads null.
- */
-export const callAnswer = (sql: SQL) =>
-  sql`(CASE WHEN jsonb_typeof(c.answer) = 'string' THEN (c.answer #>> '{}')::jsonb ELSE c.answer END)`
 
 /**
  * The outcome of one answer as a SQL expression over the aliases of its table (`d` decisions, `c` loop_calls, `s`

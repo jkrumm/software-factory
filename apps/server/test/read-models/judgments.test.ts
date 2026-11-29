@@ -199,6 +199,17 @@ test('the steward: moved within 30 minutes stood; stalled again on the same caus
   })
 })
 
+test("the read token's steward ledger of a work repo carries no checked lines", async () => {
+  // `app` has no project of its own, so it reads as a work repo (fails closed)
+  const redacted = JudgmentsModel.parse(await readJudgments(sql, { now: NOW, days: 60, redact: true }))
+  const newest = redacted.judges.find((j) => j.judge === 'steward')?.newest ?? []
+  expect(newest).toHaveLength(3)
+  for (const answer of newest) {
+    expect(answer.answer).toBe('')
+    expect(answer).not.toHaveProperty('checked')
+  }
+})
+
 test('triage: an amend whose words came back as their own Issue, and an edge touching no common file, did not stand', async () => {
   const triage = await ledger('triage')
   // two amends (one came back); two edges (the plan file and the lockfiles do not count as a file in common)
