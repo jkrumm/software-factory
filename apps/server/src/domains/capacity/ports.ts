@@ -132,6 +132,8 @@ export interface CapacityStore {
   saveLeadAim(state: LeadAim): Promise<void>
   /** one minute of the aim beside the live rule (shadow) */
   recordSlotShadow(row: SlotShadowRow): Promise<void>
+  /** whether a minute the aim judged at or after `since` read pressure level 2 or higher (its shadow rows, written with the aim) */
+  slotAimPressuredSince(since: Date): Promise<boolean>
   pruneSlotShadow(before: Date): Promise<number>
 }
 

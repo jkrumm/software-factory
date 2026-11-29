@@ -17,6 +17,7 @@ const signals = (over: Partial<AimSignals> = {}): AimSignals => ({
   at: AT,
   pressureLevel: 1,
   swapGrowing: false,
+  pressuredBefore: false,
   load: 6,
   loadTrip: { tripped: false },
   loadCeiling: 36,
@@ -58,6 +59,14 @@ describe('the aim moves by AIMD on the host pressure', () => {
     expect(aimStep(quiet(6), signals({ pressureLevel: 2 }), 6).state).toEqual({ target: 3, quietSince: null })
     expect(aimStep(quiet(5), signals({ swapGrowing: true }), 6).state).toEqual({ target: 2, quietSince: null })
     expect(aimStep(quiet(1), signals({ pressureLevel: 2 }), 6).state.target).toBe(1)
+  })
+
+  test('a level 2 that goes on holds the halved count; swap, swapouts and level 4 still cut it', () => {
+    const again = signals({ pressureLevel: 2, pressuredBefore: true })
+    expect(aimStep({ target: 4, quietSince: null }, again, 8).state).toEqual({ target: 4, quietSince: null })
+    expect(aimStep({ target: 4, quietSince: null }, { ...again, swapGrowing: true }, 8).state.target).toBe(2)
+    expect(aimStep({ target: 4, quietSince: null }, { ...again, swapouts: true }, 8).state.target).toBe(2)
+    expect(aimStep({ target: 4, quietSince: null }, { ...again, pressureLevel: 4 }, 8).state.target).toBe(1)
   })
 
   test('level 4 drops to one slot', () => {
@@ -155,6 +164,26 @@ describe('the aim pass and the grant', () => {
     world.clock.set(at(30))
     value(await slotAimPass(aimDeps()))
     expect((await shadow()).map((r) => r.reason)).toEqual(['pressure level 2: halved', 'pressure not read: held'])
+  })
+
+  test('minutes at level 2 halve the aim once; a level 2 after five calm minutes halves it again', async () => {
+    await world.db.sql`INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at) VALUES (1, 6, NULL, ${AT})`
+    // three minutes at level 2, a calm one, one more at level 2, six calm ones, then level 2 again
+    const levels = [2, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1, 2]
+    for (const [m, level] of levels.entries()) {
+      await sample(m, { level })
+      value(await slotAimPass(aimDeps()))
+    }
+    expect((await shadow()).map((r) => r.aim_slots)).toEqual([3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1])
+  })
+
+  test('a level 2 sample the aim never judged does not stand for a halving', async () => {
+    await world.db.sql`INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at) VALUES (1, 6, NULL, ${AT})`
+    await sample(0, { level: 2 })
+    // the pass of that minute never ran
+    await sample(1, { level: 2 })
+    value(await slotAimPass(aimDeps()))
+    expect((await shadow()).map((r) => r.aim_slots)).toEqual([3])
   })
 
   test('the lead aim is seeded and stored beside the slot aim, with the leads that waited for it', async () => {

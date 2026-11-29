@@ -1,6 +1,6 @@
 import { SAMPLE_MAX_AGE_MS } from '../domains/capacity/costs.ts'
 import { LOAD_TRIP_HISTORY_SAMPLES, loadTrip, sustainedSwapoutMb } from '../domains/capacity/host.ts'
-import { type AimState, aimStep, leadAimStep, swapGrowing } from '../domains/capacity/slot-aim.ts'
+import { AIM_QUIET_MS, type AimState, aimStep, leadAimStep, swapGrowing } from '../domains/capacity/slot-aim.ts'
 import { slotCounts, STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
@@ -43,12 +43,14 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
     const swapouts =
       fresh && deps.swapoutCeilingMb !== undefined && sustainedSwapoutMb(samples, now) > deps.swapoutCeilingMb
     const trip = loadTrip(samples, deps.loadCeiling, now, fresh ? newest.load : null)
+    const pressuredBefore = await capacity.slotAimPressuredSince(new Date(now.getTime() - AIM_QUIET_MS))
     const step = aimStep(
       before,
       {
         at: now,
         pressureLevel: fresh ? newest.pressureLevel : null,
         swapGrowing: growing,
+        pressuredBefore,
         load: fresh ? newest.load : null,
         loadTrip: trip,
         loadCeiling: deps.loadCeiling,
