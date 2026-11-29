@@ -623,9 +623,10 @@ export function slotHoldLines(
   for (const [label, spans] of groups) {
     for (let i = 0; i < spans.length; i += HOLDS_PER_LINE) {
       const part = spans.slice(i, i + HOLDS_PER_LINE)
-      const line = `held ${label}: ${part.join(', ')}`
+      // no `:` or `=` after the label: a scrubber would read `…oauth-gateway: 12:00:00` as a secret and its value
+      const line = `held ${label} at ${part.join(', ')}`
       if (chars + line.length > maxChars)
-        return [...lines, `held: ${count - listed} more not listed here (factory.slot_holds has them all)`]
+        return [...lines, `${count - listed} more holds not listed here (factory.slot_holds has them all)`]
       lines.push(line)
       chars += line.length
       listed += part.length

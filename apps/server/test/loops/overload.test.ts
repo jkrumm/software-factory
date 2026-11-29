@@ -423,11 +423,11 @@ test('slotHoldLines: every hold that overlapped the window, with its grant and r
   )
   expect(lines).toEqual([
     'Test slot holds from 2026-11-14T19:50:00.000Z to 2026-11-14T20:00:00.000Z (grant-release, UTC): 5',
-    'held "the day before": 2026-11-13T20:00:00Z-19:51:00',
-    'held "over the start": 19:46:00-19:52:00',
-    'held "lapsed unclosed": 19:51:00-19:53:00 (lease ended)',
-    'held "short" in app on the VPS: 19:54:00-19:54:30',
-    'held "still": 19:57:00-still held',
+    'held "the day before" at 2026-11-13T20:00:00Z-19:51:00',
+    'held "over the start" at 19:46:00-19:52:00',
+    'held "lapsed unclosed" at 19:51:00-19:53:00 (lease ended)',
+    'held "short" in app on the VPS at 19:54:00-19:54:30',
+    'held "still" at 19:57:00-still held',
   ])
   expect(slotHoldLines([], ago(10), NOW)[0]).toEndWith('(grant-release, UTC): none')
 })
@@ -458,7 +458,33 @@ test('the holds of a busy run all reach the signal text, which stays under its l
   expect(all.length).toBeLessThan(MAX_TEXT_CHARS)
   const cut = slotHoldLines(busy, ago(10), NOW, 500)
   const listed = cut.join('\n').match(/\d\d:\d\d:\d\d-\d\d:\d\d:\d\d/g)?.length ?? 0
-  expect(cut.at(-1)).toBe(`held: ${200 - listed} more not listed here (factory.slot_holds has them all)`)
+  expect(cut.at(-1)).toBe(`${200 - listed} more holds not listed here (factory.slot_holds has them all)`)
+})
+
+test('a hold in a directory or under a name that reads like a secret keeps its times; a real credential is still redacted', () => {
+  const lines = overloadEvidence({
+    now: NOW,
+    slotLines: [],
+    holdLines: slotHoldLines(
+      [
+        heldFor('bun test', 6, 5, { cwd: '/src/oauth-gateway' }),
+        heldFor('token', 4, 3),
+        heldFor('curl --token=hunter2hunter2', 2, 1),
+      ],
+      ago(10),
+      NOW,
+    ),
+    queue: [],
+    cpu: null,
+    host: null,
+    ps: { rows: [] },
+    serverPid: 1,
+    deployLines: [],
+  })
+  expect(lines).toContain('- held "bun test" in oauth-gateway at 19:54:00-19:55:00')
+  expect(lines).toContain('- held "token" at 19:56:00-19:57:00')
+  expect(lines.join('\n')).not.toContain('hunter2hunter2')
+  expect(lines.join('\n')).toContain('19:58:00-19:59:00')
 })
 
 test('overloadEvidence: a credential in a command line or a log line never reaches the signal text', () => {

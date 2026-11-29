@@ -133,8 +133,10 @@ interface SelfwatchPass {
 /** Open Issues a pass looks at for a quiet lead or a regression. */
 const ISSUE_LIMIT = 100
 
-/** The host and slot minutes the capacity conditions read: the longest of them needs fifteen, and a few more are a margin. */
+/** The slot minutes and admissions the capacity conditions read: the longest of them needs fifteen, and a few more are a margin. */
 const OVERLOAD_LOOKBACK_MS = 20 * 60_000
+/** The host minutes are read this far back, so a load signal filed late (muted, deferred, failed) still starts where its run began. */
+const LOAD_RUN_LOOKBACK_MS = 6 * 60 * 60_000
 /** The newest host sample the evidence block quotes is looked for this far back. */
 const EVIDENCE_HOST_MS = 10 * 60_000
 /** The lines of `deploys.log` the evidence carries. */
@@ -288,7 +290,7 @@ async function gather(deps: SelfwatchDeps, now: Date): Out<Gathered> {
   // the factory's own capacity: the host minutes with their capacity facts, the slot minutes and the admissions
   const capacity = await deps.uow.run(async ({ loopReads }) =>
     ok({
-      minutes: await loopReads.capacityMinutes(new Date(now.getTime() - OVERLOAD_LOOKBACK_MS)),
+      minutes: await loopReads.capacityMinutes(new Date(now.getTime() - LOAD_RUN_LOOKBACK_MS)),
       slots: await loopReads.slotMinutes(new Date(now.getTime() - OVERLOAD_LOOKBACK_MS)),
       admissions: await loopReads.admissions(new Date(now.getTime() - OVERLOAD_LOOKBACK_MS)),
     }),

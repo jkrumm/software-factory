@@ -62,7 +62,7 @@ test('a holder that stops renewing is closed at the end of its lease, and one th
   ])
   expect(slotHoldLines(holds, AT, after(121))).toEqual([
     'Test slot holds from 2026-11-14T12:00:00.000Z to 2026-11-14T12:02:01.000Z (grant-release, UTC): 3',
-    'held "lint" in factory-1-1: 12:00:00-12:00:30 (lease ended)',
-    'held "unit" in factory-1-1: 12:00:00-12:00:30 (lease ended), 12:02:00-still held',
+    'held "lint" in factory-1-1 at 12:00:00-12:00:30 (lease ended)',
+    'held "unit" in factory-1-1 at 12:00:00-12:00:30 (lease ended), 12:02:00-still held',
   ])
 })
