@@ -194,6 +194,8 @@ in software-factory (`--from agent:software-factory`) with its scrubbed timeline
 - **Skipped, exit 0:** every case while a deploy holds its lock, over the deploy's load gate (`LOAD_MAX`, 8 per core) or with the
   factory unhealthy; the rollback case alone when the live and previous release differ in migration files (it names them): the
   live swap is drilled only where it cannot meet a drop.
+- **Skipped, exit 0, per case:** a scratch case whose lead the host holds in queue (the Issue's work split is `host`: load over its
+  ceiling, memory, boot) ends SKIPPED, not NOT GREEN: no lead started, so the case was not exercised.
 - **The stall switch:** `data/drill/stall-<loop>` holds that loop's next pass while the file exists; its content, a number of
   milliseconds, is the hang limit for that held pass, so the drill does not wait the loop's own 20 minutes. Boot removes every
   `stall-*` file. A pass the switch held is no `pass_hung` finding of self-watch: it is the drill.
