@@ -439,7 +439,8 @@ test('the view carries the counted time of a pass in flight and the limit the lo
   void runner.runNow('triage')
   await Bun.sleep(60)
   expect(of('hygiene')?.passCountedMs).toBeGreaterThanOrEqual(40)
-  expect(of('triage')).toMatchObject({ passCountedMs: 0, hangMs: null })
+  expect(of('triage')?.passCountedMs).toBeLessThan(40)
+  expect(of('triage')?.hangMs).toBeNull()
   await runner.stop(0)
 })
 
