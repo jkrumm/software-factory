@@ -1,3 +1,4 @@
+import { quietUntil } from '../domains/intake/quiet.ts'
 import { type IntakeSink, type RedBranch, type SubjectState, type Writeback } from '../domains/intake/ports.ts'
 import { leadBranch } from '../domains/leads/names.ts'
 import { replay } from '../domains/work/machine.ts'
@@ -65,9 +66,12 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
       const out = await uow.run(async (s) => {
         const states = new Map<string, SubjectState>()
         for (const subject of await s.intake.latestSubjects(source, prefix)) {
+          const issue = await loadIssue(s.work, subject.issueId)
+          // A quiet subject still wants its `up`: that is what ends the quiet early.
+          const quiet = subject.upAt === null && issue !== null && quietUntil(issue, clock.now()) !== null
           states.set(subject.subject, {
             subject: subject.subject,
-            open: isOpen(await loadIssue(s.work, subject.issueId)),
+            open: quiet || isOpen(issue),
             since: subject.filedAt,
           })
         }
