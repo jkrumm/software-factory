@@ -53,18 +53,19 @@ Friction is any counted waste: an avoidable touch, a refusal, an undelivered not
 - **One signal per pattern,** with the evidence Issues (five at most) and the command that shows the count again. An open Issue of the same pattern is amended, not doubled.
 - **Retired mechanisms are never judged.** The review gate is gone, so its refusals do not count.
 - **A judge whose answers did not stand is a finding.** The pass reads the judge ledger (`read/judgments.ts`, 30 days): when more than 0.2 of at least ten decided answers of one judge were overruled or came back, it files `judge:<judge>`, with the newest answers that did not stand. `factory read judgments` shows the same figures.
-- **A KPI off its target is a finding.** Each pass also reads the six KPIs over its window. One off its target over a whole window (seven days the counting epoch did not cut) files `kpi:<key>`, and the signal names the KPI's largest part: for the owner’s acts, the kind of act to remove first. The KPI targets and the friction rules are one table in the contract, so the loop and the Improve screen judge by the same numbers.
+- **A KPI off its target is a finding.** Each pass also reads the seven KPIs over its window. One off its target over a whole window (seven days the counting epoch did not cut) files `kpi:<key>`, and the signal names the KPI's largest part: for the owner’s acts, the kind of act to remove first. The KPI targets and the friction rules are one table in the contract, so the loop and the Improve screen judge by the same numbers.
 
 <!-- snippet: packages/contract/src/thresholds.ts THRESHOLDS -->
 ```ts
 export const THRESHOLDS = {
   /** The target of `owner_acts`' part `needed_him`: the share of shipped Issues with an act of his on them. */
   ownerNeededHimShare: 0.01,
-  /** The six KPI targets. A `trend` target is a KPI with no number yet; its catalog row says why. */
+  /** The seven KPI targets. A `trend` target is a KPI with no number yet; its catalog row says why. */
   kpis: {
     owner_acts: atMost(2),
     errands_reached: atMost(1),
     first_verification_passes: atLeast(0.9),
+    fix_follow_72h: atMost(0.084),
     cycle_p50: atMost(3 * HOUR_MS),
     queue_wait_p90: atMost(8 * HOUR_MS),
     quota_at_reset: atLeast(0.9),
@@ -82,7 +83,7 @@ export const THRESHOLDS = {
       stall: { min: 2, rate: null, why: 'a stall twice in a week is a cause, not weather' },
 ```
 
-The excerpt is the start of `THRESHOLDS`: the six KPI targets, then the friction rules, not the whole table. `issue_1818` came from the `stall` rule. On 2026-11-17 at 02:06 the loop filed "Stalled because something blocked the lead" (`factory issue show issue_1818 --format json`, 2026-11-17):
+The excerpt is the start of `THRESHOLDS`: the seven KPI targets, then the friction rules, not the whole table. `issue_1818` came from the `stall` rule. On 2026-11-17 at 02:06 the loop filed "Stalled because something blocked the lead" (`factory issue show issue_1818 --format json`, 2026-11-17):
 
 ```text
 Pattern: Stalled because something blocked the lead (stall:blocked)

@@ -205,7 +205,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
   nodes are folded. Smaller chains are drawn whole. Under it a schedule puts every
   row that waits on a date on a time axis from now, with a gridline per day or week (a row past 120 days sits in "Later",
   after a break mark on the axis).
-- **Improve**: ordered by what needs attention, not by topic. The six KPIs in one band, "N of M targets met" beside the
+- **Improve**: ordered by what needs attention, not by topic. The seven KPIs in one band, "N of M targets met" beside the
   heading, off target first, then those with no target yet (the sub line says why), on target and not measured, all on one
   4-column lattice of equal StatCards (a shared subgrid keeps header, figure and chart level); Fix commits (the
   stacked-bar card, its weeks and classes in the chart's table); Friction, a ranked list (the top five with a bar, the count and the change

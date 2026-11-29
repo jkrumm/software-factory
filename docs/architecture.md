@@ -571,7 +571,13 @@ What each decides in code and what it files:
   dotfiles' ask-human script, all of them on a return, one a pass while he is away.
 - `fix-causes` (`app/loops/fix-causes.ts`, `domains/hygiene/fix-causes.ts`): every 6 hours, per project, the
   conventional `fix` commits of 35 days on origin's default branch (`adapters/hygiene/fix-commits.ts`) classed by rule
-  into `fix_commits` (`FIX_CAUSES`, `docs/product.md`). No model.
+  into `fix_commits` (`FIX_CAUSES`, `docs/product.md`). The same pass (`app/loops/fix-follow.ts`,
+  `domains/hygiene/fix-follow.ts`) stores the commits of each ship's `landedRange` (`landed_commits`) and blames the
+  code lines each fix or revert commit since the repo's oldest such range removed or rewrote, at most 100 commits a
+  repo a pass (`fix_scans`, `fix_links`: one link per fix and blamed commit). `GET /v1/fix-follow`
+  (`read/fix-follow.ts`) and the KPI `fix_follow_72h` count an Issue as followed when one fix of another Issue (or of
+  none) changed three or more of its code lines that are 30 % of the fix. A fix that only adds lines links nothing; a
+  work repo is neither counted nor named. No model.
 - `host` (`app/loops/host.ts`, `domains/capacity/classes.ts`, `adapters/planning/snapshot.ts`): every minute, one
   reading of the host in `host_samples` (load, memory as Activity Monitor counts it, swap, the kernel's pressure level
   and free share, compressor, processes, CPU) beside that minute's capacity facts (`leads`, `queued`, `seats`,
@@ -721,7 +727,7 @@ over earlier days waits three days after the epoch, the ranking files nothing fr
 three answers the Throughput page opens on: `host`, `queue`, `cost`. Each read has a test in
 `apps/server/test/read-models/` that restates its figures in plain SQL over seeded rows.
 
-- `GET /v1/kpis` (`read/kpis.ts`): six KPIs with parts, the figures beside them, six history windows.
+- `GET /v1/kpis` (`read/kpis.ts`): seven KPIs with parts, the figures beside them, six history windows.
 - `GET /v1/seats` (`read/seats.ts`, `read/seats-model.ts`): the light-seat and cheap-reviewer gates.
 - `GET /v1/capacity-loop` (`read/capacity-loop.ts`, `read/capacity-tuning.ts`): closed Issues, idle allowance-hours, slot
   waits, queue by reason, edges, the setting to change first.

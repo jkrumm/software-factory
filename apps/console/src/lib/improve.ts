@@ -112,6 +112,7 @@ const SAMPLE_NOUN: Record<KpiKey, readonly [string, string]> = {
   owner_acts: ['shipped Issue', 'shipped Issues'],
   errands_reached: ['day', 'days'],
   first_verification_passes: ['watch', 'watches'],
+  fix_follow_72h: ['ship', 'ships'],
   cycle_p50: ['sample', 'samples'],
   queue_wait_p90: ['sample', 'samples'],
   quota_at_reset: ['reset', 'resets'],
@@ -128,6 +129,7 @@ export const KPI_HINT = {
   owner_acts: 'owner act',
   errands_reached: 'errand',
   first_verification_passes: 'first verification pass',
+  fix_follow_72h: 'fix-follow',
   cycle_p50: 'cycle',
   queue_wait_p90: 'queue wait',
   quota_at_reset: 'quota used at reset',
@@ -427,6 +429,8 @@ export const MEANING: Record<KpiKey, string> = {
   errands_reached:
     'How many Errands took you per day: a device, a portal, a secret or a command only you can run. Lower is better.',
   first_verification_passes: 'Of the first checks after a ship, how many passed. Higher is better.',
+  fix_follow_72h:
+    'Of the Issues shipped, how many had their lines fixed by another Issue within three days. Lower is better.',
   cycle_p50: 'How long a typical Issue takes from filed to closed. Shorter is better.',
   queue_wait_p90: 'How long the slowest tenth of Issues wait before a lead starts on them. Shorter is better.',
   quota_at_reset:
@@ -441,6 +445,7 @@ export const KPI_ORDER: readonly KpiKey[] = [
   'owner_acts',
   'errands_reached',
   'first_verification_passes',
+  'fix_follow_72h',
   'cycle_p50',
   'queue_wait_p90',
   'quota_at_reset',

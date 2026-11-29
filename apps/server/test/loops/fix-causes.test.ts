@@ -6,6 +6,7 @@ const commit = (sha: string, subject: string): FixCommit => ({
   committedAt: new Date('2026-11-01T00:00:00Z'),
   subject,
   scope: parseFixSubject(subject)?.scope ?? null,
+  revert: false,
 })
 
 test('a conventional fix subject parses with or without scope and breaking mark; anything else does not', () => {

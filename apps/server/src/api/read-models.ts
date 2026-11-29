@@ -8,6 +8,7 @@ import {
   JudgmentsModel,
   LoopYieldModel,
   FixCommitsModel,
+  FixFollowModel,
   FlowModel,
   FLOW_TREND_DEFAULT_WINDOW,
   flowTrendBucketOf,
@@ -52,6 +53,7 @@ import { readProjectSetup } from '../read/project-setup.ts'
 import { type QueueReasons, readFlow } from '../read/flow.ts'
 import { readFlowTrend } from '../read/flow-trend.ts'
 import { readFixCommits } from '../read/fix-commits.ts'
+import { readFixFollow } from '../read/fix-follow.ts'
 import { readFriction } from '../read/friction.ts'
 import { readHostSamples } from '../read/host.ts'
 import { type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
@@ -155,6 +157,9 @@ const noHost = () =>
  * the friction. `caller` says who is reading; the read token gets work-repo text replaced. Unbound (the OpenAPI document
  * alone), the routes answer 503.
  */
+/** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
+const FIX_FOLLOW_DAYS = 14
+
 export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (request: Request) => Caller = callerOf) => {
   const now = () => (deps?.now ?? (() => new Date()))()
   const days = (query: { days?: string | undefined }) => (query.days === undefined ? DEFAULT_DAYS : Number(query.days))
@@ -443,7 +448,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.kpis',
           summary:
-            'the six KPIs over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch',
+            'the seven KPIs over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch',
         },
       },
     )
@@ -630,6 +635,23 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.loop-yield',
           summary:
             'what each loop that files signals (friction, hygiene, selfwatch, throughput) yielded over the last 7 and 30 days: passes, signals filed, the Issues they opened and how those ended (done, healed, dropped, cancelled, still open), the median time to close and the three kinds of finding with most Issues',
+        },
+      },
+    )
+    .get(
+      '/fix-follow',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        const window = query.days === undefined ? FIX_FOLLOW_DAYS : Number(query.days)
+        return Response.json(FixFollowModel.parse(await readFixFollow(deps.sql, { now: now(), days: window })))
+      },
+      {
+        query: DaysQuery,
+        response: { 200: FixFollowModel, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'read.fix-follow',
+          summary:
+            "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart",
         },
       },
     )

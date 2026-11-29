@@ -32,11 +32,12 @@ interface FrictionModel {
   counts: { key: string; label: string; count: number; perIssue: number | null; previous: number | null }[]
 }
 
-/** The six KPIs; the fix-commit card follows them. */
+/** The seven KPIs; the fix-commit card follows them. */
 const CARD_ORDER = [
   'owner_acts',
   'errands_reached',
   'first_verification_passes',
+  'fix_follow_72h',
   'cycle_p50',
   'queue_wait_p90',
   'quota_at_reset',
@@ -65,7 +66,7 @@ const openFolds = async (page: Page) => {
 
 /** Each KPI card shows what the lib makes of the API's figure, history and target: figure, change, distance, footer. */
 async function expectCards(page: Page, model: KpiModel) {
-  expect(model.kpis).toHaveLength(6)
+  expect(model.kpis).toHaveLength(7)
   // the history starts at the counting epoch: the seed's epoch is ten days back
   expect(model.windows.length).toBeGreaterThanOrEqual(1)
   for (const kpi of cardKpis(model)) {
@@ -101,7 +102,7 @@ async function expectCards(page: Page, model: KpiModel) {
   }
 }
 
-test('the six KPIs are one band, what is off target first, with the tally of the targets met', async ({
+test('the seven KPIs are one band, what is off target first, with the tally of the targets met', async ({
   page,
   apiUrl,
 }) => {
@@ -113,7 +114,7 @@ test('the six KPIs are one band, what is off target first, with the tally of the
   await expect(
     band.getByText(judged > 0 ? `${met} of ${judged} targets met` : 'No target could be judged'),
   ).toBeVisible()
-  await expect(band.getByRole('article')).toHaveCount(6)
+  await expect(band.getByRole('article')).toHaveCount(7)
   await expect(band.locator('article h3')).toHaveText(cardKpis(kpis).map((k) => k.label))
 })
 
