@@ -71,6 +71,8 @@ skip_reason() {
 # The scratch repo and its deploy target exist; made here when they do not.
 ensure_scratch() {
   [[ -e $SCRATCH/.git/factory-gameday ]] || "$GAMEDAY_DIR/setup.sh" || return 1
+  # The leads of the scratch repo push to its remote from their own worktrees, so the checkout lags it: catch up first.
+  git -C "$SCRATCH" pull --quiet --rebase --autostash origin master || { git -C "$SCRATCH" rebase --abort 2>/dev/null; return 1; }
   [[ -f $SCRATCH/Makefile ]] && return 0
   cp "$GAMEDAY_DIR/template/Makefile" "$SCRATCH/Makefile"
   git -C "$SCRATCH" add Makefile
@@ -206,7 +208,8 @@ run_case() { # $1 slug
   export TIMELINE
   : >"$TIMELINE"
   RESULT=""
-  "case_${slug//-/_}" >>"$TIMELINE" 2>&1 || status=$?
+  # stdout is dropped: `log` writes the timeline itself, and a command whose output matters is redirected into it in the case.
+  "case_${slug//-/_}" >/dev/null 2>>"$TIMELINE" || status=$?
   RESULT=$(scrub <<<"$RESULT")
   case $status in
     0) echo "GREEN $title: $RESULT" ;;

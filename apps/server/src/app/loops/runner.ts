@@ -183,13 +183,20 @@ export function createLoopRunner(input: {
     ]),
   )
 
-  /** The drill's switch holds the pass while its file exists; a stop ends the hold. */
-  async function holdWhileStalled(state: State, begun: Begun): Promise<void> {
-    for (let held = input.stall?.(state.spec.name); held && !stopped; held = input.stall?.(state.spec.name)) {
+  /** The drill's switch holds the pass while its file exists; a stop ends the hold, and so does the file's removal (the pass then runs on its own limit). */
+  async function holdWhileStalled(state: State, begun: Begun): Promise<boolean> {
+    let held = input.stall?.(state.spec.name)
+    const was = Boolean(held)
+    for (; held && !stopped; held = input.stall?.(state.spec.name)) {
       begun.held = true
       begun.limitMs = held.limitMs
       await Bun.sleep(STALL_POLL_MS)
     }
+    if (!stopped) {
+      begun.held = false
+      begun.limitMs = null
+    }
+    return was
   }
 
   /** One pass; never throws. A problem that stands is logged once, not on every pass. */
@@ -204,8 +211,8 @@ export function createLoopRunner(input: {
     state.lastStartedAt = begun.at
     state.begun.add(begun)
     const before = state.lastError
-    await holdWhileStalled(state, begun)
-    if (stopped && begun.held) {
+    const wasHeld = await holdWhileStalled(state, begun)
+    if (stopped && wasHeld) {
       state.begun.delete(begun)
       return
     }
