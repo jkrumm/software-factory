@@ -835,6 +835,23 @@ describe('a secret in a vault the mini serves', () => {
     expect(refusal).toContain('secrets-run read')
     expect(refusal).toContain('secrets-run put')
     expect(raised('Create the field X on item Y', 'checked the vault')).toContain('secrets-run put')
+    // a command that runs the full seal on his MacBook is his biometric pass
+    expect(
+      refuseHostClass({
+        summary: 'The ref op://dev/app/token is missing from the mini cache',
+        detail: null,
+        tried: 'looked around',
+        check: null,
+        command: 'make secrets-seed',
+        host: 'macbook',
+        needKey: null,
+        need: 'secret',
+      }),
+    ).toBeNull()
+    // a gate that fails closed is no refusal of secrets-run
+    expect(raised('Create the field X on item Y', 'the deploy gate fails closed on a missing ref')).toContain(
+      'secrets-run put',
+    )
     // a rate limit of another tool is no refusal of secrets-run
     expect(raised('Create the field X on item Y', 'gh api hit a rate limit')).toContain('secrets-run put')
     expect(raised('Reseal the secrets cache', 'looked around')).toContain('secrets-run read')
@@ -872,6 +889,9 @@ describe('a secret in a vault the mini serves', () => {
     expect(request('The build cache lacks refs for the next run')).toBeNull()
     expect(request('1Password ref dev/app/token missing from the cache; needs fetching')).toContain('secrets-run read')
     expect(request('Ref v3.1 missing from the yarn cache; rerun the install')).toBeNull()
+    expect(request('1Password ref dev/app/token is missing from the cache; the portal is down')).toContain(
+      'secrets-run read',
+    )
     expect(request('1Password admin: missing ref op://dev/app/token from the mini cache')).toContain('secrets-run read')
     expect(request('Ref v2.3.0 missing from the build cache; the release needs a rerun')).toBeNull()
     expect(request('Add the SKU field to the item in the Shopify admin')).toBeNull()

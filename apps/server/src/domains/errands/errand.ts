@@ -103,7 +103,7 @@ const HIS_SECRET =
 
 /** What `secrets-run` itself answers when it cannot serve a ref: quoted under `tried`, the Errand is a real one. */
 const SECRETS_RUN_REFUSED =
-  /\bnot served\b|\bwork account\b|\bcareerpartner\b|\bfails? closed\b|\bnot in (?:the )?(?:cache|service account)|\bneither the cache nor\b|\bsecrets-run\b[^\n]{0,60}\brate[- ]?limit|\brate[- ]?limit[^\n]{0,60}\bsecrets-run\b/
+  /\bnot served\b|\bwork account\b|\bcareerpartner\b|\bnot in (?:the )?(?:cache|service account)|\bneither the cache nor\b|\bsecrets-run\b[^\n]{0,60}\b(?:rate[- ]?limit|fails? closed)|\bfails? closed\b[^\n]{0,60}\bsecrets-run\b|\brate[- ]?limit[^\n]{0,60}\bsecrets-run\b/
 
 /** A web form or another vault product: a field or item there is a person's step, not 1Password's. */
 const NOT_ONEPASSWORD =
@@ -134,9 +134,11 @@ const VAULT_SECRET: HostClass = {
   // a command that runs the full seal on his MacBook is his biometric pass whatever its words say
   settled: (input) =>
     HIS_SECRET.test(`${input.summary}\n${input.detail ?? ''}\n${input.tried}`.toLowerCase()) ||
-    // a web-form word settles the class unless the text also names an op:// ref or the secrets cache
+    // a web-form word settles the class unless the text also names 1Password, an op:// ref or the secrets cache
     (NOT_ONEPASSWORD.test(`${input.summary}\n${input.detail ?? ''}`.toLowerCase()) &&
-      !/op:\/\/|\b(?:secrets|mini'?s?)[ -]cache\b/.test(`${input.summary}\n${input.detail ?? ''}`.toLowerCase())) ||
+      !/op:\/\/|1password|\b(?:secrets|mini'?s?)[ -]cache\b/.test(
+        `${input.summary}\n${input.detail ?? ''}`.toLowerCase(),
+      )) ||
     /\bsecrets-(?:seed|reseal)/.test(input.command ?? ''),
   route:
     'the mini reads and creates a personal 1Password secret itself, through its service account: `secrets-run read op://<vault>/<item>/<field>` fetches a ref its cache lacks and keeps it, `secrets-run put op://<vault>/<item>/<field>` creates the item or field (`--generate` for a random value, a value on stdin otherwise). Run them; raise the Errand only if secrets-run refuses (the work account, a vault not served, the rate limit) and quote that refusal under `--tried`',
