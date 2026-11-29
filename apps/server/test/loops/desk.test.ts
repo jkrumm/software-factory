@@ -34,6 +34,7 @@ import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 import { loadErrands } from '../../src/read/issues.ts'
+import { readReachedErrands } from '../../src/read/errand-repeats.ts'
 import { needsModel, readNeeds } from '../../src/read/needs.ts'
 
 /**
@@ -1017,7 +1018,7 @@ describe('an Errand that needs only his yes', () => {
     expect(await issueRow(second)).toMatchObject({ state: 'working' })
   })
 
-  test('the same ask in the same repo joins, even with no command or check, and another repo does not', async () => {
+  test('the same ask joins, even with no command or check, whichever repo raised it', async () => {
     const first = await workingIssue('/w/work-repo-1')
     const same = await workingIssue('/w/work-repo-1')
     const other = await workingIssue('/w/work-repo-2')
@@ -1026,8 +1027,44 @@ describe('an Errand that needs only his yes', () => {
     const joined = await raise(same, { summary: 'set the census contact in the Portal' })
     expect(joined).toMatchObject({ result: 'joined', errand: { id: raised.errand.id } })
     expect(await issueRow(same)).toMatchObject({ state: 'waiting', wait_reason: 'errand' })
-    expect(await raise(other, { summary: 'Set the census contact in the portal' })).toMatchObject({ result: 'applied' })
+    // one outage raised the same need from three repos: the raise compares the key without its repo
+    expect(await raise(other, { summary: 'Set the census contact in the portal' })).toMatchObject({
+      result: 'joined',
+      errand: { id: raised.errand.id },
+    })
+    const billing = await raise(await workingIssue('/w/work-repo-2'), {
+      summary: 'Set the billing contact in the portal',
+    })
+    expect(billing.result).toBe('applied')
     expect((await db.sql`SELECT count(*)::int AS n FROM factory.errands`)[0]?.n).toBe(2)
+  })
+
+  test('a need key joins an open Errand of another repo', async () => {
+    const first = await workingIssue('/w/work-repo-1')
+    const other = await workingIssue('/w/work-repo-2')
+    const raised = await raise(first, { summary: 'Unlock the service', needKey: 'unlock-service' })
+    const joined = await raise(other, { summary: 'The service is locked after my deploy', needKey: 'unlock-service' })
+    expect(joined).toMatchObject({ result: 'joined', errand: { id: raised.errand.id } })
+    const unlike = await raise(await workingIssue('/w/work-repo-2'), { summary: 'Unlock it', needKey: 'other-need' })
+    expect(unlike.result).toBe('applied')
+    expect(raised.errand.matchKey).toMatch(/^need:.+:unlock-service$/)
+  })
+
+  test('the Errands that reached the owner come with the repo of the Issue that raised them, and a request has none', async () => {
+    const issueId = await workingIssue('/w/work-repo-1')
+    const raised = await raise(issueId, { summary: 'Reseal the cache', needKey: 'reseal' })
+    const asked = value(
+      await requestErrand(deps, { raw: { source: 'ask-human', need: 'hands', text: 'Copy the files' } }),
+    )
+    value(await screenErrands(deps))
+    const reached = await readReachedErrands(db.sql, { now: clock.now(), days: 14 })
+    expect(reached.map((e) => [e.id, e.matchKey?.split(':')[0], e.repo === null])).toEqual([
+      [raised.errand.id, 'need', false],
+      [asked.errand.id, 'ask', true],
+    ])
+    expect(
+      await readReachedErrands(db.sql, { now: new Date(clock.now().getTime() + 15 * 86_400_000), days: 14 }),
+    ).toEqual([])
   })
 
   test("a lead's need key joins another wording of the need, and a command differing in whitespace joins", async () => {

@@ -10,6 +10,7 @@ import {
   clockTrigger,
   FRICTION_WINDOW_DAYS,
   hasIssueRefs,
+  errandsRepeated,
   judgesOverruled,
   kpiFigure,
   type KpiReading,
@@ -24,6 +25,15 @@ import {
   volumeDue,
   withinBudget,
 } from '../../domains/improve/friction.ts'
+import { groupKeyOf } from '../../domains/errands/match.ts'
+import {
+  ERRAND_REPEAT_MS,
+  errandGroups,
+  errandGroupText,
+  NO_REPO_HOME,
+  REDACTED_TITLE,
+  type ReachedErrand,
+} from '../../domains/improve/errand-repeats.ts'
 import type { FrictionPassRecord } from '../../domains/improve/ports.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
@@ -56,6 +66,8 @@ export interface FrictionDeps {
   kpis(window: { from: Date; to: Date }): Promise<KpiReading[]>
   /** what became of each judge's answers over the last `THRESHOLDS.judges.windowDays` days ending at `now` (`read/judgments.ts`) */
   judgments(now: Date): Promise<JudgmentsModel>
+  /** the Errands that reached the owner in the last `ERRAND_REPEAT_DAYS` days to `now` (`read/errand-repeats.ts`) */
+  errands(now: Date): Promise<ReachedErrand[]>
   /** the most recent Issue refs behind the counts of these keys, for the same window */
   evidence(now: Date, keys: string[]): Promise<Record<string, string[]>>
   /** Issues closed from `since` to `now`: what the volume trigger counts */
@@ -108,6 +120,8 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
   let kpiFailure: string | null = null
   let judgments: JudgmentsModel | null = null
   let judgeFailure: string | null = null
+  let reached: ReachedErrand[] = []
+  let errandFailure: string | null = null
   const held: Pattern[] = []
   try {
     model = await deps.friction(now)
@@ -124,9 +138,15 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
     } catch (error) {
       judgeFailure = `the judge ledger could not be read: ${String(error).slice(0, 250)}`
     }
+    try {
+      reached = await deps.errands(now)
+    } catch (error) {
+      errandFailure = `the Errands could not be read: ${String(error).slice(0, 250)}`
+    }
     const found = [
       ...kpisOffTarget(kpis, { whole: model.since === null }),
       ...(judgments ? judgesOverruled(judgments) : []),
+      ...errandsRepeated(errandGroups(reached, now, groupKeyOf)),
       ...patternsOver(model.counts, model.closed),
     ]
     const allowed = found.filter((pattern) => {
@@ -156,7 +176,10 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
     if (kpi.measured && kpi.value !== null) counted.set(`kpi:${kpi.key}`, kpiFigure(kpi.target, kpi.value))
   for (const ledger of judgments?.judges ?? [])
     if (ledger.share !== null) counted.set(`judge:${ledger.judge}`, ledger.share)
+  // An errand finding has no verdict here: its figure is the one finder rule's (plan row ren-finders-one-rule), and the
+  // rolling window the Errands are read over cannot say what reached the owner since its Issue closed.
   const readNow = (key: string): number | null | undefined => {
+    if (key.startsWith('errand:')) return undefined
     const figure = counted.get(key)
     if (figure !== undefined) return figure
     if (key.startsWith('judge:')) return judgeFailure === null ? null : undefined
@@ -177,6 +200,7 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
     failed: [
       ...(kpiFailure === null ? [] : [{ key: 'kpi', reason: kpiFailure }]),
       ...(judgeFailure === null ? [] : [{ key: 'judge', reason: judgeFailure }]),
+      ...(errandFailure === null ? [] : [{ key: 'errand', reason: errandFailure }]),
     ],
   }
   for (const pattern of over.file)
@@ -235,22 +259,28 @@ async function fileOne(
   record: FrictionPassRecord,
 ): Promise<void> {
   const title = signalTitle(pattern)
-  const filed = await deps.file(
-    {
-      from: FRICTION_SOURCE,
-      kind: 'request',
-      title,
-      text: signalText(pattern, facts, refs, ledger.lastTime(pattern.key, pattern.count)),
-      repo: FRICTION_REPO,
-      probe: false,
-    },
-    {
-      loop: 'friction',
-      class: finderOf('friction', pattern.key),
-      subject: pattern.key,
-      repeatWindowMs: PATTERN_REPEAT_MS,
-    },
-  )
+  const text = signalText(pattern, facts, refs, ledger.lastTime(pattern.key, pattern.count))
+  const send = (repo: string, words: { title: string; text: string } = { title, text }) =>
+    deps.file(
+      { from: FRICTION_SOURCE, kind: 'request', title: words.title, text: words.text, repo, probe: false },
+      {
+        loop: 'friction',
+        class: finderOf('friction', pattern.key),
+        subject: pattern.key,
+        repeatWindowMs: pattern.errands ? ERRAND_REPEAT_MS : PATTERN_REPEAT_MS,
+      },
+    )
+  // an errand finding is filed on the repo that raised the Errands; every other finding is the factory's own
+  let repo = pattern.errands?.repo ?? FRICTION_REPO
+  let filed = await send(repo)
+  // a work repo hears the owner only and an unknown repo no one: the need goes to where the owner's own plumbing lives
+  const refused =
+    filed.ok && filed.value.outcome === 'dropped' && ['work_repo', 'no_project'].includes(filed.value.detail)
+  if (pattern.errands && refused && repo !== NO_REPO_HOME) {
+    // the words of a repo that hears the owner only stay out of an Issue of dotfiles
+    repo = NO_REPO_HOME
+    filed = await send(repo, { title: REDACTED_TITLE, text: errandGroupText(pattern.errands, { redacted: true }) })
+  }
   if (!filed.ok) {
     record.failed.push({ key: pattern.key, reason: reasonOf(filed.error).slice(0, 300) })
     return
@@ -260,7 +290,7 @@ async function fileOne(
   const stands = outcome === 'filed' || outcome === 'amended' || (outcome === 'dropped' && detail === 'repeat')
   if (stands) {
     record.filed.push({ key: pattern.key, count: pattern.count, title })
-    const lost = await gate.record(filed.value.issue, pattern.key, FRICTION_REPO, {
+    const lost = await gate.record(filed.value.issue, pattern.key, repo, {
       figure: pattern.count,
       signal: filed.value.signal,
       at: now,

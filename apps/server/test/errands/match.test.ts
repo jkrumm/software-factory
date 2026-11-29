@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test'
-import { matchKeyOf, normalizeAsk, normalizeCommand } from '../../src/domains/errands/match.ts'
+import {
+  anyRepoKeyOf,
+  matchKeyOf,
+  normalizeAsk,
+  normalizeCommand,
+  groupKeyOf,
+} from '../../src/domains/errands/match.ts'
 import { readErrand } from '../../src/domains/errands/errand.ts'
 
 test('a command is the same through whitespace and a trailing separator', () => {
@@ -31,4 +37,22 @@ test('a need key a lead states is a short lowercase name, else the Errand is ref
   const refused = readErrand({ ...raw, needKey: 'Census Contact' })
   expect(refused).toMatchObject({ ok: false })
   expect(JSON.stringify(refused)).toContain('needKey')
+})
+
+test('a need key and an ask are the same need in any repo; a command key has no repo to drop', () => {
+  expect(anyRepoKeyOf('need:vps:reseal-cache')).toBe('need:reseal-cache')
+  expect(anyRepoKeyOf('need:vps:a:b')).toBe('need:a:b')
+  expect(anyRepoKeyOf(matchKeyOf({ repo: 'a', needKey: null, command: null, summary: 'Set it.' }))).toBe(
+    anyRepoKeyOf(matchKeyOf({ repo: 'b', needKey: null, command: null, summary: 'set it' })),
+  )
+  expect(anyRepoKeyOf('cmd:0123456789abcdef')).toBeNull()
+  expect(anyRepoKeyOf(null)).toBeNull()
+})
+
+test('an Errand with no match key is grouped by its repo and normalised ask', () => {
+  const key = (repo: string | null, summary: string) => groupKeyOf({ matchKey: null, repo, summary })
+  expect(key('a', 'Copy the files!')).toBe(key('a', 'copy the files'))
+  expect(key('a', 'copy the files')).not.toBe(key(null, 'copy the files'))
+  expect(key('a', '!!!')).toBeNull()
+  expect(groupKeyOf({ matchKey: 'need:a:k', repo: 'a', summary: 'x' })).toBe('need:a:k')
 })

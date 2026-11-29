@@ -8,6 +8,7 @@ import {
   THRESHOLDS,
 } from '@software-factory/contract'
 import {
+  errandsRepeated,
   isRetired,
   type KpiReading,
   kpisOffTarget,
@@ -18,6 +19,7 @@ import {
   signalTitle,
   withinBudget,
 } from '../../src/domains/improve/friction.ts'
+import { groupKeyOf } from '../../src/domains/errands/match.ts'
 import type { LoopFinding } from '../../src/domains/intake/model.ts'
 import type { FinderIssue } from '../../src/domains/improve/finders.ts'
 import type { ClosedFinding, Judged } from '../../src/domains/improve/ledger.ts'
@@ -25,6 +27,12 @@ import type { FrictionPassRecord } from '../../src/domains/improve/ports.ts'
 import type { LoopReads, LoopStore } from '../../src/app/loops/stores.ts'
 import { frictionPass, frictionSummary, type FrictionDeps } from '../../src/app/loops/friction.ts'
 import { RETRO_TITLE, type RetroOutcomes } from '../../src/domains/improve/retro.ts'
+import {
+  ERRAND_REPEAT_MS,
+  errandGroups,
+  errandGroupText,
+  type ReachedErrand,
+} from '../../src/domains/improve/errand-repeats.ts'
 import { sequentialIds } from '../../src/kernel/ids.ts'
 import { err, ok } from '../../src/kernel/result.ts'
 
@@ -263,6 +271,7 @@ function frictionWorld(
     kpis?: () => Promise<KpiReading[]>
     judgments?: () => Promise<JudgmentsModel>
     since?: string | null
+    errands?: () => Promise<ReachedErrand[]>
   } = {},
 ) {
   const recorded: { issue: string; class: string; key: string; figure: number | null }[] = []
@@ -298,6 +307,7 @@ function frictionWorld(
     }),
     kpis: extra.kpis ?? (async () => []),
     judgments: extra.judgments ?? (async () => ({ ...NO_JUDGMENTS, at: passNow.toISOString() })),
+    errands: extra.errands ?? (async () => []),
     evidence: async () => ({}),
     closedSince: async () => extra.closed ?? 0,
     retroFiledAt: async () => extra.retroFiled ?? null,
@@ -718,4 +728,199 @@ test('a closed KPI finding is judged against the KPI now, and one with no figure
     { issue: 'issue_7', key: 'kpi:owner_acts', verdict: 'moved', measured: 0.05 },
     { issue: 'issue_8', key: 'kpi:cycle_p50', verdict: 'unmeasured', measured: null },
   ])
+})
+
+// ---- the errand finder --------------------------------------------------------------------------------------------
+
+let errandSeq = 0
+const errand = (daysAgo: number, over: Partial<ReachedErrand> = {}): ReachedErrand => ({
+  id: `errand_${++errandSeq}`,
+  summary: 'Unlock the service after the deploy',
+  matchKey: 'need:vps:unlock-service',
+  repo: 'vps',
+  reachedAt: new Date(passNow.getTime() - daysAgo * DAY),
+  closedKind: 'done',
+  closedBy: 'owner',
+  doneNote: 'unlocked',
+  ...over,
+})
+
+test('two Errands of one match key in 14 days are one group; one Errand, an old one and another key are not', () => {
+  const groups = errandGroups(
+    [errand(1), errand(3), errand(2, { matchKey: 'need:vps:other', summary: 'Other' }), errand(15), errand(20)],
+    passNow,
+    groupKeyOf,
+  )
+  expect(groups.map((g) => [g.key, g.errands.length, g.repo])).toEqual([['need:vps:unlock-service', 2, 'vps']])
+  // oldest first
+  const times = groups[0]?.errands.map((e) => e.reachedAt.getTime()) ?? []
+  expect(times).toEqual(times.toSorted((a, b) => a - b))
+  expect(errandGroups([errand(1)], passNow, groupKeyOf)).toEqual([])
+})
+
+test('an Errand with no match key groups by its repo and normalised summary; one that says nothing is left out', () => {
+  const bare = (daysAgo: number, summary: string, repo: string | null) =>
+    errand(daysAgo, { matchKey: null, summary, repo })
+  const groups = errandGroups(
+    [
+      bare(1, 'Copy the files!', 'vps'),
+      bare(2, 'copy the files', 'vps'),
+      bare(3, 'copy the files', 'other'),
+      bare(1, '!!!', 'vps'),
+      bare(2, '!!!', 'vps'),
+    ],
+    passNow,
+    groupKeyOf,
+  )
+  expect(groups).toHaveLength(1)
+  expect(groups[0]?.errands).toHaveLength(2)
+  expect(groups[0]?.key).toBe(groupKeyOf({ matchKey: null, repo: 'vps', summary: 'copy the files' }) ?? '')
+})
+
+test('the repo of a group is the one that raised most of it; none raised it: dotfiles', () => {
+  const some = errandGroups(
+    [errand(1, { repo: 'b' }), errand(2, { repo: 'a' }), errand(3, { repo: 'a' })],
+    passNow,
+    groupKeyOf,
+  )
+  expect(some[0]?.repo).toBe('a')
+  const tied = errandGroups([errand(1, { repo: 'b' }), errand(2, { repo: 'a' })], passNow, groupKeyOf)
+  expect(tied[0]?.repo).toBe('a')
+  const none = errandGroups([errand(1, { repo: null }), errand(2, { repo: null })], passNow, groupKeyOf)
+  expect(none[0]?.repo).toBe('dotfiles')
+  expect(none[0] ? errandGroupText(none[0]) : '').toContain('no Issue raised them')
+})
+
+test('two reached Errands file one Issue, named for the newest, with both as evidence and how each closed', async () => {
+  const older = errand(3, {
+    summary: 'Unlock it (first)',
+    closedKind: 'not_needed',
+    closedBy: 'orchestrator',
+    doneNote: null,
+  })
+  const newer = errand(1, { summary: 'Unlock it', closedKind: null, closedBy: null, doneNote: null })
+  const w = frictionWorld({}, false, { counts: [], errands: async () => [older, newer] })
+  expect((await frictionPass(w.deps)).ok).toBe(true)
+  const body = w.bodies.find((b) => b.title.startsWith('End the need for hands'))
+  expect(body).toMatchObject({
+    title: 'End the need for hands: Unlock it',
+    repo: 'vps',
+    from: 'agent:software-factory',
+  })
+  for (const part of ['Unlock it (first)', 'closed not needed by orchestrator', 'still open', 'no person is needed'])
+    expect(body?.text).toContain(part)
+  const find = w.finds.find((f) => f.subject.startsWith('errand:'))
+  expect(find).toMatchObject({ loop: 'friction', class: 'errand', repeatWindowMs: ERRAND_REPEAT_MS })
+  expect(w.records[0]?.filed.map((f) => f.key)).toEqual([find?.subject ?? ''])
+  expect(w.recorded.map((r) => [r.class, r.key])).toEqual([['errand', find?.subject ?? '']])
+})
+
+test('a third Errand is the same finding under the same key: intake notes it on the open Issue', async () => {
+  const two = [errand(3), errand(1)]
+  const three = [...two, errand(0.5)]
+  const a = frictionWorld({}, false, { counts: [], errands: async () => two })
+  const b = frictionWorld({}, false, { counts: [], errands: async () => three })
+  await frictionPass(a.deps)
+  await frictionPass(b.deps)
+  const [first] = a.finds.filter((f) => f.class === 'errand')
+  const [second] = b.finds.filter((f) => f.class === 'errand')
+  expect(second?.subject).toBe(first?.subject ?? 'x')
+  expect(b.bodies.find((x) => x.title.startsWith('End the need'))?.text).toContain('3 times')
+})
+
+test('a replayed pass says the same words, so intake notes nothing twice', async () => {
+  const errands = [errand(3), errand(1)]
+  const texts: string[] = []
+  for (let i = 0; i < 2; i++) {
+    const w = frictionWorld({}, false, { counts: [], errands: async () => errands })
+    await frictionPass(w.deps)
+    texts.push(w.bodies.find((b) => b.title.startsWith('End the need'))?.text ?? '')
+  }
+  expect(texts[0]).not.toBe('')
+  expect(texts[1]).toBe(texts[0])
+})
+
+test('two Errands with no repo file in dotfiles; one Errand files nothing', async () => {
+  const w = frictionWorld({}, false, {
+    counts: [],
+    errands: async () => [errand(2, { repo: null, matchKey: null }), errand(1, { repo: null, matchKey: null })],
+  })
+  await frictionPass(w.deps)
+  expect(w.bodies.find((b) => b.title.startsWith('End the need'))).toMatchObject({ repo: 'dotfiles' })
+  const one = frictionWorld({}, false, { counts: [], errands: async () => [errand(1)] })
+  await frictionPass(one.deps)
+  expect(one.bodies.some((b) => b.title.startsWith('End the need'))).toBe(false)
+})
+
+test('an unreadable Errand table is named in the record and the rest of the pass stands', async () => {
+  const w = frictionWorld({}, false, {
+    errands: async () => {
+      throw new Error('db down')
+    },
+  })
+  expect((await frictionPass(w.deps)).ok).toBe(true)
+  expect(w.records[0]?.failed.map((f) => f.key)).toContain('errand')
+  expect(w.records[0]?.filed.map((f) => f.key)).toContain('regression')
+})
+
+test('a group of a work or unknown repo, which hears the owner only, is filed in dotfiles instead', async () => {
+  const w = frictionWorld({}, false, { counts: [], errands: async () => [errand(2), errand(1)] })
+  const base = w.deps
+  const deps: FrictionDeps = {
+    ...base,
+    file: async (body, finding) =>
+      body.repo === 'vps'
+        ? (ok({ outcome: 'dropped', detail: 'work_repo', issue: null, signal: null, reason: null }) as never)
+        : base.file(body, finding),
+  }
+  await frictionPass(deps)
+  const errandBodies = w.bodies.filter((b) => b.title.startsWith('End the need'))
+  expect(errandBodies.map((b) => b.repo)).toEqual(['dotfiles'])
+  // nothing of the repo that hears the owner only travels with it
+  const text = errandBodies[0]?.text ?? ''
+  expect(errandBodies[0]?.title).not.toContain('Unlock')
+  for (const word of ['Unlock', 'vps', 'need:', 'unlocked']) expect(text).not.toContain(word)
+  expect(text).toContain('closed done by owner')
+  expect(w.records[0]?.filed).toHaveLength(1)
+  expect(w.recorded[0]?.class).toBe('errand')
+})
+
+test('a closed errand finding gets no verdict from this pass', async () => {
+  const key = errandsRepeated(errandGroups([errand(5), errand(4)], passNow, groupKeyOf))[0]?.key ?? ''
+  expect(key).not.toBe('')
+  const w = frictionWorld({}, false, {
+    counts: [],
+    errands: async () => [errand(1)],
+    closedFindings: [
+      {
+        issue: 'issue_7',
+        loop: 'friction',
+        repo: 'vps',
+        key,
+        figure: 2,
+        verdict: null,
+        outcome: 'done',
+        filedAt: new Date(passNow.getTime() - 20 * DAY),
+        closedAt: new Date(passNow.getTime() - 15 * DAY),
+      },
+    ],
+  })
+  await frictionPass(w.deps)
+  expect(w.verdicts).toEqual([])
+})
+
+test('a command two repos raised files on one of them without the words of the other', async () => {
+  const cmd = 'cmd:0123456789abcdef'
+  const mixed = [
+    errand(3, { matchKey: cmd, repo: 'a', summary: 'Reseal from a' }),
+    errand(2, { matchKey: cmd, repo: 'a', summary: 'Reseal from a again' }),
+    errand(1, { matchKey: cmd, repo: 'b', summary: 'Secret words of b', doneNote: 'private note of b' }),
+  ]
+  const w = frictionWorld({}, false, { counts: [], errands: async () => mixed })
+  await frictionPass(w.deps)
+  const body = w.bodies.find((b) => b.title.startsWith('End the need'))
+  expect(body).toMatchObject({ repo: 'a', title: 'End the need for hands: Reseal from a again' })
+  expect(body?.text).toContain('Reseal from a')
+  expect(body?.text).toContain('from another repo')
+  for (const word of ['Secret words of b', 'private note of b']) expect(body?.text).not.toContain(word)
 })
