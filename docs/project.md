@@ -194,6 +194,9 @@ checks: { fast: make check-fast, full: make check, ci: true }
   **`ci: true`**: CI runs `full` on the pull request head, so the lead relies on that run; hosted runners for a public
   repo, `runs-on: [self-hosted, vps]` for a private one (never the self-hosted runner for a public repo), sharded with a
   matrix where the suite allows. Both commands are `make <target>`: the brief quotes them as data.
+- **`ciWorkflow`** (default `ci.yml`): the file name of the repo's CI workflow in `.github/workflows`. `factory land` waits for the run of that
+  workflow on the head and passes the name to `make merge-guard` as `MERGE_GUARD_WORKFLOW`, so both judge the same run. Set it only
+  where the workflow is not called `ci.yml`.
 - **The brief** (`domains/leads/brief.ts`) gets a `## Checks in this repo` section for such a project: run `fast`
   where the standing orders say `make check`; with `ci: true` leave the full gate to CI (`merge-guard` still demands
   its green run on the exact head); rerun one heavy suite locally only to reproduce a CI failure, inside a slot. A
@@ -273,6 +276,7 @@ list's entry, `<name>` a map's key.
 | `checks.fast` | string | required | what a lead runs locally before each push (`make check-fast`) |
 | `checks.full` | string | `"make check"` | the complete gate |
 | `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head, so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green) |
+| `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted and the hygiene `check` probe from running |
 | `hygiene` | object | `{"check":true,"skip":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
 | `hygiene.check` | boolean | `true` | `false`: the repo's `make check` needs a lab the factory host does not have, so the weekly pass skips its `check` probe (with `reason`) |

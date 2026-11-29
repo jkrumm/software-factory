@@ -542,6 +542,43 @@ describe('factory land', () => {
     expect(await calls()).not.toContain('gh pr merge')
   })
 
+  test("a repo's ciWorkflow names the workflow whose run is the CI of the head", async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\nciWorkflow: build.yml\n')
+    await git(work, 'add', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: name the CI workflow')
+    // the fake answers every workflow but ci.yml from head-other-runs: a red one there is build.yml's run
+    await writeFile(
+      join(state, 'head-other-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://github.com/o/app/actions/runs/9"}]',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('finished failure')
+    expect(await calls()).toContain('--workflow build.yml')
+    expect(await calls()).not.toContain('--workflow ci.yml')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a ciWorkflow that is no workflow file name is refused before anything is read', async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\nciWorkflow: build\n')
+    await git(work, 'add', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: a bad CI workflow name')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('ciWorkflow in')
+    expect(await calls()).not.toContain('gh run list')
+  })
+
+  test("a repo's make merge-guard is told the same CI workflow name", async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\nciWorkflow: build.yml\n')
+    await writeFile(join(work, 'Makefile'), 'merge-guard:\n\t@echo guard-workflow=$$MERGE_GUARD_WORKFLOW\n')
+    await git(work, 'add', 'project.yaml', 'Makefile')
+    await git(work, 'commit', '--quiet', '-m', 'chore: name the CI workflow')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('guard-workflow=build.yml')
+  })
+
   test("the repo's make merge-guard runs, its output goes to stderr and stdout keeps the landed commits alone", async () => {
     await writeFile(join(work, 'Makefile'), 'merge-guard:\n\t@echo guard-clear\n')
     await git(work, 'add', 'Makefile')

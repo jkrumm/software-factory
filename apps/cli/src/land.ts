@@ -4,6 +4,8 @@ import { basename, dirname, join } from 'node:path'
 import {
   BRANCH_NAME,
   type BranchRun,
+  CI_WORKFLOW,
+  DEFAULT_CI_WORKFLOW,
   GREEN_READS,
   MERGE_METHODS,
   METHOD_FIELDS,
@@ -78,6 +80,8 @@ interface Repo {
   thread: string
   /** the file of the heads this Issue has landed, when the branch names an Issue */
   lands?: string
+  /** the CI workflow file whose run on the head is the CI: `project.yaml` `ciWorkflow`, else `ci.yml` */
+  ciWorkflow: string
 }
 
 interface PullRequest {
@@ -218,16 +222,28 @@ function hostLocalPath(repo: string): string | null {
   return dir ? join(dir, `${repo}.yaml`) : null
 }
 
+/** The `ciWorkflow` a project file names (default `ci.yml`); a value the schema refuses is refused here too, so land and the guard never judge different runs. */
+function ciWorkflowOf(value: unknown, path: string): string {
+  if (value === undefined) return DEFAULT_CI_WORKFLOW
+  if (typeof value === 'string' && CI_WORKFLOW.test(value)) return value
+  throw new Refused(
+    'setup',
+    `ciWorkflow in ${path} is not a workflow file name (${String(value)})`,
+    'name the file in .github/workflows (ci.yml), then factory land again',
+  )
+}
+
 /** `ship:` with any `via: pr` lands through a pull request; no project file or only `via: push` pushes. A committed project.yaml wins, else the host-local one. */
-function readProject(root: string, repo: string): { name?: string; mode: 'pr' | 'push' } {
+function readProject(root: string, repo: string): { name?: string; mode: 'pr' | 'push'; ciWorkflow: string } {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
-  if (!path || !existsSync(path)) return { mode: 'push' }
-  const doc = parse(readFileSync(path, 'utf8')) as { name?: unknown; ship?: unknown } | null
+  if (!path || !existsSync(path)) return { mode: 'push', ciWorkflow: DEFAULT_CI_WORKFLOW }
+  const doc = parse(readFileSync(path, 'utf8')) as { name?: unknown; ship?: unknown; ciWorkflow?: unknown } | null
   const ship = Array.isArray(doc?.ship) ? (doc.ship as { via?: unknown }[]) : []
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
     mode: ship.some((rule) => rule?.via === 'pr') ? 'pr' : 'push',
+    ciWorkflow: ciWorkflowOf(doc?.ciWorkflow, path),
   }
 }
 
@@ -297,6 +313,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     root,
     project: options.project ?? project.name ?? basename(url).replace(/\.git$/, ''),
     mode,
+    ciWorkflow: project.ciWorkflow,
     base,
     ...(defaultBase ? { defaultBase } : {}),
     branch,
@@ -334,14 +351,14 @@ async function checksOf(sh: Shell, ref: string, head: string): Promise<{ checks:
   }
 }
 
-/** The newest CI run (`ci.yml`) of the head, as `make merge-guard` reads it: a cancelled one was superseded. `run` is undefined while none is registered. */
-async function headCiRun(sh: Shell, head: string): Promise<{ run?: BranchRun } | { blip: string }> {
+/** The newest CI run (the repo's `ciWorkflow`) of the head, as `make merge-guard` reads it: a cancelled one was superseded. `run` is undefined while none is registered. */
+async function headCiRun(sh: Shell, workflow: string, head: string): Promise<{ run?: BranchRun } | { blip: string }> {
   const ran = await sh.run([
     'gh',
     'run',
     'list',
     '--workflow',
-    'ci.yml',
+    workflow,
     '--commit',
     head,
     '--limit',
@@ -693,7 +710,7 @@ class Lander {
               .join('; ')}`,
             'fix it and commit (a flake: gh run rerun --failed <run id>), then factory land again',
           )
-        const runRead = await headCiRun(this.sh, head)
+        const runRead = await headCiRun(this.sh, this.repo.ciWorkflow, head)
         if ('blip' in runRead) blipped(runRead.blip)
         const run = 'run' in runRead ? runRead.run : undefined
         if (run?.status === 'completed' && run.conclusion !== 'success')
@@ -704,7 +721,7 @@ class Lander {
           )
         // a set that is all skipped (a path or `if` filter) is no CI at all, as the hygiene pass reads it
         anyCheck = reading.state !== 'none'
-        // green is CI's word alone: the newest ci.yml run on the head, as make merge-guard reads it. Another service's status
+        // green is CI's word alone: the newest run of the repo's CI workflow on the head, as make merge-guard reads it. Another service's status
         // (a Vercel one) or another workflow's run (PR Commenter) can pass before CI registers or finishes
         workflowRan = run !== undefined
         const settled =
@@ -785,6 +802,7 @@ class Lander {
         inherit: true,
         env: {
           MERGE_GUARD_BASE: this.repo.base,
+          MERGE_GUARD_WORKFLOW: this.repo.ciWorkflow,
           ...(this.options.allowRed ? { MERGE_GUARD_ARGS: '--allow-red' } : {}),
         },
       })

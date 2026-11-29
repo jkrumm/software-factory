@@ -9,13 +9,14 @@
  *     red (`--allow-red` never skips this; a merge needs green CI on the exact head),
  *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master). A master run
  *     still running is no refusal: the head contains origin/master and its green CI proved that exact combination.
+ * The CI is the runs of the workflow `MERGE_GUARD_WORKFLOW` names (`factory land` sets it from `project.yaml` `ciWorkflow`; default ci.yml).
  * `--wait` polls the head's CI every 30 s until its newest non-cancelled run is completed, then judges;
  * `--wait-minutes <n>` (default 45) bounds it, and on timeout the run is refused as still running.
  * `--next-migration` prints the next free migration number and nothing else; `make check` prints it too.
  * Exit 0 when clear, 1 on a refusal (the reasons on stderr), 2 on a usage error.
  */
 import { spawnSync } from 'node:child_process'
-import { redRun } from '../packages/contract/src/landing.ts'
+import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW, redRun } from '../packages/contract/src/landing.ts'
 
 const MIGRATIONS_PATH = 'apps/server/migrations'
 const MIGRATION_FILE = /^(\d{4})_[a-z0-9_]+\.sql$/
@@ -33,7 +34,7 @@ export interface GuardPorts {
   git(args: string[]): string | null
   /** master's workflow runs, newest first; null when they cannot be read */
   ciRuns(): CiRun[] | null
-  /** the ci.yml runs for exactly this commit, newest first; null when they cannot be read */
+  /** the CI workflow's runs for exactly this commit, newest first; null when they cannot be read */
   headRuns(sha: string): CiRun[] | null
 }
 
@@ -55,6 +56,9 @@ const names = (listing: string | null): string[] =>
 const BASE = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(process.env.MERGE_GUARD_BASE ?? '')
   ? (process.env.MERGE_GUARD_BASE as string)
   : 'master'
+
+/** The CI workflow file whose runs are the CI (`MERGE_GUARD_WORKFLOW`, set by `factory land` from `project.yaml` `ciWorkflow`): ci.yml unless the repo names another. */
+const WORKFLOW = process.env.MERGE_GUARD_WORKFLOW || DEFAULT_CI_WORKFLOW
 
 export function nextFree(ports: GuardPorts, ref = `origin/${BASE}`): string {
   const onMaster = names(ports.git(['ls-tree', '--name-only', ref, `${MIGRATIONS_PATH}/`]))
@@ -168,7 +172,7 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}
 function ghRuns(filter: string[]): CiRun[] | null {
   const out = spawnSync(
     'gh',
-    ['run', 'list', ...filter, '--workflow', 'ci.yml', '--limit', '10', '--json', 'status,conclusion,url'],
+    ['run', 'list', ...filter, '--workflow', WORKFLOW, '--limit', '10', '--json', 'status,conclusion,url'],
     { encoding: 'utf8' },
   )
   if (out.status !== 0) return null
@@ -210,6 +214,10 @@ if (import.meta.main) {
   const unknown = rest.filter((a) => !flags.includes(a))
   if (unknown.length > 0) {
     console.error(`merge-guard: unknown argument ${unknown[0]}`)
+    process.exit(2)
+  }
+  if (!CI_WORKFLOW.test(WORKFLOW)) {
+    console.error(`merge-guard: MERGE_GUARD_WORKFLOW is not a workflow file name: ${WORKFLOW}`)
     process.exit(2)
   }
   const ports = realPorts()

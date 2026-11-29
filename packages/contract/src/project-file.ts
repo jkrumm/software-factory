@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { DEFAULT_SLOT_RUN_MS } from './capacity.ts'
 import { HYGIENE_DEFAULTS, SKIPPABLE_PROBES } from './hygiene-catalogue.ts'
 import { LaneName } from './lane.ts'
+import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW } from './landing.ts'
 import { issuesMessage } from './plan-file.ts'
 
 /**
@@ -760,6 +761,16 @@ const projectObject = <L extends LaneSchema>(lane: L) =>
           about(
             "check tiers: a fast local check and the full gate (CI's when `ci` is true). Unset: the lead runs `make check`",
             BRIEF,
+          ),
+        ),
+      ciWorkflow: z
+        .string()
+        .regex(CI_WORKFLOW, 'a workflow file name in .github/workflows, such as ci.yml')
+        .default(DEFAULT_CI_WORKFLOW)
+        .meta(
+          about(
+            "the file name of the repo's CI workflow (`ci.yml`, `build.yml`): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges",
+            'the land verb (apps/cli/src/land.ts)',
           ),
         ),
       doctor: MakeCommand.nullable()

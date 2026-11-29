@@ -93,13 +93,13 @@ The reasons, as the code words them:
         refusals.push(`migration ${name} takes ${n}, which master already uses: rename it to ${next}_<words>.sql`)
 ```
 
-`BASE` is `master` unless `factory land` lands a fix on another branch (`MERGE_GUARD_BASE`). A master run still running is not a refusal: the head contains `origin/master`, and its green CI proved that exact combination. A refusal prints as `merge-guard: refused: <reason>`.
+`BASE` is `master` unless `factory land` lands a fix on another branch (`MERGE_GUARD_BASE`). The CI runs are those of the workflow file `project.yaml` names as `ciWorkflow` (default `ci.yml`; `factory land` passes it as `MERGE_GUARD_WORKFLOW`), so land and the guard read the same one. A master run still running is not a refusal: the head contains `origin/master`, and its green CI proved that exact combination. A refusal prints as `merge-guard: refused: <reason>`.
 
 **Example files:**
 
-- [`merge-guard.ts`, header](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L1-L16): what it refuses and the exit codes
-- [`merge-guard.ts`, `headRed`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L75-L87): the head's CI verdict, four cases
-- [`merge-guard.ts`, `evaluate`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L117-L159): every refusal in order
+- [`merge-guard.ts`, header](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L1-L17): what it refuses and the exit codes
+- [`merge-guard.ts`, `headRed`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L85-L97): the head's CI verdict, four cases
+- [`merge-guard.ts`, `evaluate`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts#L127-L170): every refusal in order
 
 ## Ship
 

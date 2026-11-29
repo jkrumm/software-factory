@@ -49,6 +49,12 @@ export function allowedMethod(allowed: Record<string, unknown> | null | undefine
   return MERGE_METHODS.find((method) => allowed[methodField(method)] === true)
 }
 
+/** A CI workflow file name in `.github/workflows` (`project.yaml` `ciWorkflow`, `MERGE_GUARD_WORKFLOW`), as land, the guard and the schema all read it. */
+export const CI_WORKFLOW = /^[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$/
+
+/** The CI workflow of a repo that names none. */
+export const DEFAULT_CI_WORKFLOW = 'ci.yml'
+
 /** A finished or running CI run of a branch, as `gh run list --json status,conclusion,url` lists it. */
 export interface BranchRun {
   status?: string
