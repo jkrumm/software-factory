@@ -29,6 +29,7 @@ import { fixedClock } from '../../src/kernel/clock.ts'
 import type { Actor } from '../../src/kernel/events.ts'
 import { type IssueId, issueId as issueIdOf, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { countedMs, passTime, withPassTime } from '../../src/kernel/pass-time.ts'
 import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 
 let db: TestCluster
@@ -712,6 +713,16 @@ describe('the watch', () => {
     expect(view.watches[0]?.checks).toMatchObject([{ n: 1, outcome: 'green' }])
     expect(view.ships[0]?.evidence.map((e) => e.kind)).toEqual(['commits', 'review', 'acceptance', 'ci'])
     expect(inside).toEqual([])
+  })
+
+  test('a finished check restarts the watchdog’s count: the hang limit is for one check, not for the batch', async () => {
+    await watching()
+    clock.advance(30 * 60_000)
+    let at = 0
+    const time = passTime(() => at)
+    at = 60_000
+    expect(value(await withPassTime(time, () => checkWatches(watchDeps()))).checked).toBe(1)
+    expect(countedMs(time)).toBe(0)
   })
 
   test('a pass over a watch that is answered runs nothing: a replayed tick does nothing twice', async () => {
