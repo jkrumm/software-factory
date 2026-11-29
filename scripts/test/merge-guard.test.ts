@@ -103,6 +103,22 @@ describe('two leads adding migrations', () => {
     expect(nextFree(portsFor(two, [GREEN]))).toBe('0004')
   })
 
+  test('a number below the newest on master is refused, even a free one: the migrator would not apply it', async () => {
+    const later = await leadAdding('later', '0004_later.sql')
+    const earlier = await leadAdding('earlier', '0003_earlier.sql')
+    git(later, 'push', '-q', 'origin', 'HEAD:master')
+    git(earlier, 'fetch', '-q', 'origin', 'master')
+    git(earlier, 'rebase', '-q', 'origin/master')
+
+    expect(evaluate(portsFor(earlier, [GREEN])).refusals).toEqual([
+      expect.stringContaining('0003_earlier.sql sorts before 0004_later.sql on master: rename it to 0005_'),
+    ])
+
+    git(earlier, 'mv', 'apps/server/migrations/0003_earlier.sql', 'apps/server/migrations/0005_earlier.sql')
+    git(earlier, 'commit', '-q', '-am', 'take the next number')
+    expect(evaluate(portsFor(earlier, [GREEN])).refusals).toEqual([])
+  })
+
   test('the colliding branch is refused with the free number, then clears after the rename', async () => {
     const one = await leadAdding('one', '0003_one.sql')
     const two = await leadAdding('two', '0003_two.sql')
