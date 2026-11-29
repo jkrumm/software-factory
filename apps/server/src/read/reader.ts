@@ -11,6 +11,7 @@ import {
 } from '@software-factory/contract'
 import { readAccounts } from './accounts.ts'
 import { readAsks } from './asks.ts'
+import { countYours } from './needs.ts'
 import { DEFAULT_LIMIT, issueDetail, type IssueScope, listCards, MAX_LIMIT } from './issues.ts'
 import type { QueueReasons } from './flow.ts'
 import { type LineSources, readHealthLines } from './lines.ts'
@@ -87,8 +88,9 @@ export function createReader(deps: ReadDeps): ReadApi {
         queueKind: reasons?.get(row.id)?.kind ?? null,
       })),
     )
-    const [{ asks, humanQueue }, health, issues, states] = await Promise.all([
+    const [{ asks, humanQueue }, yours, health, issues, states] = await Promise.all([
       readAsks(sql, now),
+      countYours(sql),
       readHealthLines(sql, { now, accounts, sources: deps }),
       listCards(deps, { scope: 'open', limit: MAX_LIMIT, quota, queue: queueOnce }),
       sql`SELECT project, state FROM factory.capacity_queue_states` as Promise<
@@ -101,6 +103,7 @@ export function createReader(deps: ReadDeps): ReadApi {
       builtAt: now.toISOString(),
       counts: {
         work,
+        yours,
         asks: asks.length,
         humanQueue: humanQueue.filter((ask) => !ask.stale).length,
         health: health.length,

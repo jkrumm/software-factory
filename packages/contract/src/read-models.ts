@@ -17,6 +17,10 @@ const at = z.string().describe('an ISO timestamp')
 
 export const NEED_KINDS = ['decision', 'review', 'errand', 'held_signal', 'long_wait'] as const
 export type NeedKind = (typeof NEED_KINDS)[number]
+/** The kinds that are the owner's to act on: `counts.yours`. */
+export const YOURS_KINDS = ['decision', 'review', 'errand'] as const satisfies readonly NeedKind[]
+/** The kinds that wait in intake, shown apart and counted apart: `counts.intake`. */
+export const INTAKE_KINDS = ['held_signal', 'long_wait'] as const satisfies readonly NeedKind[]
 
 export const NeedItem = z
   .strictObject({
@@ -99,6 +103,30 @@ export const OwnerLoad = z
   .meta({ id: 'OwnerLoad' })
 export type OwnerLoad = z.infer<typeof OwnerLoad>
 
+/** Something the owner set himself, which the factory keeps to: shown, never counted and never paged. */
+export const SetByYou = z
+  .strictObject({
+    /** `switch`: a project's queue switch that is not run; `pause`: an Issue he paused */
+    kind: z.enum(['switch', 'pause']),
+    /** `switch:<project>` (`switch:` is the whole queue's) or the Issue */
+    id: z.string(),
+    /** the project of a switch (null: the whole queue) or the paused Issue's repo */
+    repo: z.string().nullable(),
+    issue: IssueRef.nullable(),
+    /** a switch's state; null for a pause */
+    state: z.enum(['pace', 'drain']).nullable(),
+    title: z.string(),
+    /** what the switch does, or the reason of the pause */
+    summary: z.string(),
+    since: at,
+    /** when a pause ends by itself; null: only his word ends it */
+    until: at.nullable(),
+    /** the title and summary were replaced: work-repo text the caller may not read */
+    redacted: z.boolean(),
+  })
+  .meta({ id: 'SetByYou' })
+export type SetByYou = z.infer<typeof SetByYou>
+
 export const NeedsModel = z
   .strictObject({
     at,
@@ -111,7 +139,13 @@ export const NeedsModel = z
       errand: z.number().int(),
       held_signal: z.number().int(),
       long_wait: z.number().int(),
+      /** `YOURS_KINDS` together: the one number every surface shows. An old item stays counted */
+      yours: z.number().int(),
+      /** `INTAKE_KINDS` together: waiting in intake, not in `yours` */
+      intake: z.number().int(),
     }),
+    /** the switches that are not run and the Issues he paused, oldest first within each */
+    setByYou: z.array(SetByYou),
   })
   .meta({ id: 'NeedsModel' })
 export type NeedsModel = z.infer<typeof NeedsModel>

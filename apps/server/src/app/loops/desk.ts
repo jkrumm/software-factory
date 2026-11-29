@@ -17,7 +17,14 @@ import { exitedNote } from '../../kernel/run.ts'
 import { MAX_RUN_TRIES } from '../../domains/errands/need.ts'
 import type { DeskStore, ErrandRecord, PushPort } from '../../domains/errands/ports.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
-import { rescreenErrand, resolveErrand, retireErrand, tellCheckBroken, turnBackRan } from '../checkpoints-errands.ts'
+import {
+  closeLeftErrand,
+  rescreenErrand,
+  resolveErrand,
+  retireErrand,
+  tellCheckBroken,
+  turnBackRan,
+} from '../checkpoints-errands.ts'
 import { runCheck } from './errands.ts'
 import type { CheckpointLoopDeps } from '../checkpoints-loop.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -41,6 +48,8 @@ export interface DeskPass {
   ran: boolean
   /** open Errands the pass looked at */
   looked: number
+  /** closed because their Issue no longer waits for them */
+  left: number
   /** closed because their check exited 1..125 */
   resolved: number
   /** turned back by the second screen */
@@ -73,6 +82,8 @@ type Out<T> = Promise<Result<T, PortError>>
  *    click); away, the one not pushed lately, so the dialogs do not pile up. A push the MacBook did not answer ends the
  *    run: the rest would find it down too, and the next sign of it answering is his return.
  *
+ * Before the checks, an Errand whose Issue no longer waits for it is closed with that reason.
+ *
  * Before any of it, a MacBook known to be down is probed; the probe answering counts as his return. Else, while a command
  * waits for the screen (its push stayed pending and the MacBook was not in use), the MacBook is asked whether it is in use,
  * and the screen coming back counts as his return too. One of the two calls a tick, outside any transaction.
@@ -83,6 +94,7 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   const pass: DeskPass = {
     ran: false,
     looked: 0,
+    left: 0,
     resolved: 0,
     turnedAway: 0,
     retired: 0,
@@ -120,7 +132,7 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   pass.looked = read.value.length
   let checks = 0
   let rescreens = 0
-  const left = []
+  const rest = []
   // the errands loop's own check step, with an Issue's Errand closed through its wait
   const checked = { kept: 0, checkedOut: 0, unrunnable: 0, problems: pass.problems }
   // the checks this pass saw say "still needed" (exit 0), with what they printed
@@ -141,6 +153,15 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
     },
   }
   for (const errand of read.value) {
+    // its Issue went on without it: nothing to check, screen or push. A command that is running is left to finish.
+    if (errand.issueId !== null && errand.runStatus !== 'running') {
+      const closed = await closeLeftErrand(checkpoints, errand.id)
+      if (!closed.ok) pass.problems.push(`${errand.id}: ${JSON.stringify(closed.error)}`.slice(0, 300))
+      else if (closed.value) {
+        pass.left++
+        continue
+      }
+    }
     if (errand.checkCommand !== null && checks < DESK_CHECKS) {
       checks++
       const before = checked.checkedOut
@@ -150,11 +171,11 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
         continue
       }
     }
-    left.push(errand)
+    rest.push(errand)
   }
 
   const stillOpen = []
-  for (const errand of left) {
+  for (const errand of rest) {
     // its command came back unsuccessful twice: it is not offered again, and whoever raised it is told to correct it
     // its command ran and exited 0, and the check this pass just ran still says the step is needed: it is not pushed again,
     // and whoever raised it is told once with what the check printed
@@ -240,7 +261,7 @@ async function lookAtScreen(deps: DeskDeps, open: readonly ErrandRecord[], now: 
 
 const deskSummary = (pass: DeskPass): string =>
   pass.ran
-    ? `${pass.looked} open Errands: ${pass.resolved} closed by their check, ${pass.turnedAway} turned back by the second screen, ${pass.retired} ended after a command failed twice, ${pass.ranBack} turned back after their command ran and the check still said needed, ${pass.pushed.length > 0 ? `${pass.pushed.length} pushed${pass.returned ? ' (he was back)' : ''}` : 'none pushed'}${
+    ? `${pass.looked} open Errands: ${pass.left} closed because their Issue went on, ${pass.resolved} closed by their check, ${pass.turnedAway} turned back by the second screen, ${pass.retired} ended after a command failed twice, ${pass.ranBack} turned back after their command ran and the check still said needed, ${pass.pushed.length > 0 ? `${pass.pushed.length} pushed${pass.returned ? ' (he was back)' : ''}` : 'none pushed'}${
         pass.problems.length ? `: ${pass.problems.slice(0, 3).join(' | ')}` : ''
       }`
     : 'not due'

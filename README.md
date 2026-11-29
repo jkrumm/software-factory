@@ -704,7 +704,7 @@ An audit of 2026-11-20 ([`docs/research/2026-11-maturation`](docs/research/2026-
 
 The Console is the owner's window: a React PWA the server itself serves. Every screenshot shows the seeded demo data of the end-to-end suite (`make e2e`) at 1800 by 1200, not the owner's real projects.
 
-**Needs you** lists what waits on the owner and nothing else: a Decision with the lead's recommendation, a Spec to judge, an Errand that only hands can do.
+**Needs you** counts what waits on the owner and nothing else: a Decision with the lead's recommendation, a Spec to judge, an Errand that only hands can do. Beside that count, never in it, it shows intake (quarantined signals, long waits) and what the owner set himself (a drained project, a paused Issue).
 
 ![Needs you: a Decision, a Spec and an Errand, each with what the lead recommends](docs/demo/needs-you.png)
 

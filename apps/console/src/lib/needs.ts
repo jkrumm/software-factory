@@ -1,4 +1,13 @@
-import type { DecisionClass, NeedItem, NeedKind, OwnerLoad } from '@software-factory/contract'
+import {
+  type DecisionClass,
+  INTAKE_KINDS,
+  type NeedItem,
+  type NeedKind,
+  type NeedsModel,
+  type OwnerLoad,
+  type SetByYou,
+  YOURS_KINDS,
+} from '@software-factory/contract'
 import { plainExcerpt } from './plain.ts'
 
 /** The owner's two load figures in words; a figure with nothing under it says so, never a zero. */
@@ -142,9 +151,31 @@ export function decisionParts(
   return issueTitle ? { before: `${before}, Issue `, issue: issueTitle, after } : { before, issue: null, after }
 }
 
-/** The page note: everything that waits on the owner, or how much of it the filters show. */
-export const needsNote = (shown: number, total: number, filtered: boolean): string =>
-  filtered ? `Showing ${shown} of ${total}` : `${total} need you`
+const among = (kinds: readonly NeedKind[], item: Pick<NeedItem, 'kind'>): boolean => kinds.includes(item.kind)
+/** The items that are the owner's, in their order. */
+export const yoursOf = <T extends Pick<NeedItem, 'kind'>>(items: readonly T[]): T[] =>
+  items.filter((item) => among(YOURS_KINDS, item))
+/** The items that wait in intake, in their order. */
+export const intakeOf = <T extends Pick<NeedItem, 'kind'>>(items: readonly T[]): T[] =>
+  items.filter((item) => among(INTAKE_KINDS, item))
+
+/** The page note: how many are the owner's and how many wait in intake, or how much of the list the filters show. */
+export const needsNote = (shown: number, counts: NeedsModel['counts'], filtered: boolean): string => {
+  if (filtered) return `Showing ${shown} of ${counts.yours + counts.intake}`
+  const yours = counts.yours === 1 ? '1 needs you' : `${counts.yours} need you`
+  return counts.intake === 0 ? yours : `${yours} \u00b7 ${counts.intake} in intake`
+}
+
+/** What he set and since when, as one line: "Paused 2 days ago", "Drain set 5 hours ago". */
+export function setWords(setting: Pick<SetByYou, 'kind' | 'state' | 'since'>, now: number): string {
+  const when = agoWords(now - Date.parse(setting.since))
+  if (setting.kind === 'pause') return `Paused ${when}`
+  return `${setting.state === 'pace' ? 'Pace' : 'Drain'} set ${when}`
+}
+
+/** The settings the project filter leaves; the whole queue's names no project, so a project filter hides it. */
+export const visibleSettings = (settings: readonly SetByYou[], filters: NeedFilters): SetByYou[] =>
+  filters.kind ? [] : settings.filter((s) => !filters.project || s.repo === filters.project)
 
 export const KIND_LABEL = {
   decision: 'Decisions',

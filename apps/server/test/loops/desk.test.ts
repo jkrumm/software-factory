@@ -34,7 +34,7 @@ import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 import { loadErrands } from '../../src/read/issues.ts'
-import { readNeeds } from '../../src/read/needs.ts'
+import { needsModel, readNeeds } from '../../src/read/needs.ts'
 
 /**
  * Errands converge (issue 1020) over a real Postgres: an Errand that asks the owner to approve a pull request is turned back
@@ -475,6 +475,28 @@ describe('the desk pass', () => {
     expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: 'locked' })
     value(await finishErrand(deps, { errandId: asked.errand.id, note: 'ran it' }))
     expect(await errandRow(asked.errand.id)).toMatchObject({ done_at: null, screen_wait: null })
+  })
+
+  test('an Errand whose Issue went on is closed with the reason, without him', async () => {
+    const issueId = await workingIssue('example')
+    const raised = await raise(issueId, { summary: 'Plug in the sensor' })
+    value(await screenErrands(deps))
+    // the Issue leaves the wait while the Errand stays open
+    await record(issueId, 'went_on', {
+      kind: 'errand_done',
+      payload: { errand: raised.errand.id },
+      actor: 'factory',
+    })
+    expect(await errandRow(raised.errand.id)).toMatchObject({ done_at: null })
+
+    const pass = value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true }))
+    expect(pass).toMatchObject({ ran: true, left: 1 })
+    expect(await errandRow(raised.errand.id)).toMatchObject({
+      done_note: 'No longer needed: the Issue no longer waits for it',
+      closed_kind: 'not_needed',
+      closed_by: 'loop',
+    })
+    expect(needsModel(await readNeeds(db.sql, clock.now()), { redact: false }).counts.yours).toBe(0)
   })
 
   test("a lead's check now closes an Errand its check answers and wakes the lead, with no desk pass", async () => {

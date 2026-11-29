@@ -93,9 +93,24 @@ async function openUnder(
     turnedAway: 'the Issue that raised it no longer waits for it, so it ended: raise it again if it still applies',
   })
   if (!ended.ok) throw new Error(`errand ${errand.id} could not end its joined Issues: ${JSON.stringify(ended.error)}`)
-  await errands.finishErrand(errand.id, at, 'the Issue no longer waits for it')
+  // closed without him: the default of `finishErrand` would record it as his done
+  await errands.finishErrand(errand.id, at, closedNote('not_needed', 'the Issue no longer waits for it'), {
+    kind: 'not_needed',
+    by: 'loop',
+  })
   await checkpoints.cancelPages(errand.id, at)
   return 'finished'
+}
+
+/**
+ * The desk pass closes an Errand whose Issue no longer waits for it (the Issue went on after it reached the owner), with
+ * the reason, so nothing the factory is done with stays on his list. False when the Issue still waits, the Errand is a
+ * request or it closed under the call.
+ */
+export function closeLeftErrand(deps: CheckpointLoopDeps, id: ErrandId): Step<boolean> {
+  return deps.uow.run<boolean, CheckpointError>(async (stores) =>
+    ok((await openUnder(stores, deps, id, true)) === 'finished'),
+  )
 }
 
 /** The Errand reaches the owner: recorded and paged (the page's key is the Errand's) in one transaction. */

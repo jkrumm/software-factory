@@ -343,6 +343,25 @@ test.describe('answered elsewhere first', () => {
   })
 })
 
+test('his list comes first, intake after it with its own count, and what he set himself with since when', async ({
+  page,
+  apiUrl,
+}) => {
+  const scope = { project: 'chat', state: 'drain' }
+  await api(apiUrl, '/queue', scope, 'PUT')
+  try {
+    const { counts } = await api<{ counts: { yours: number; intake: number } }>(apiUrl, '/v1/needs')
+    await page.goto('/needs-you')
+    await expect(page.getByRole('link', { name: `Yours (${counts.yours})` })).toBeVisible()
+    await expect(page.getByText(`Intake ${counts.intake}`, { exact: true })).toBeVisible()
+    const set = page.getByRole('region', { name: /^Set by you/ })
+    await expect(set.getByText('chat is set to drain')).toBeVisible()
+    await expect(set.getByText(/Drain set/)).toBeVisible()
+  } finally {
+    await api(apiUrl, '/queue', { ...scope, state: 'run' }, 'PUT')
+  }
+})
+
 test.describe('nothing waits', () => {
   test.use({ serviceWorkers: 'block' })
 
@@ -354,12 +373,13 @@ test.describe('nothing waits', () => {
         json: {
           at: new Date().toISOString(),
           items: [],
-          counts: { decision: 0, review: 0, errand: 0, held_signal: 0, long_wait: 0 },
+          counts: { decision: 0, review: 0, errand: 0, held_signal: 0, long_wait: 0, yours: 0, intake: 0 },
           load: {
             days: 7,
             ownerActs: { per100: null, acts: 0, shipped: 0, neededHim: null },
             errandsReached: { perDay: 0, errands: 0 },
           },
+          setByYou: [],
         },
       }),
     )

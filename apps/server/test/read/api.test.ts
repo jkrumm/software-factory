@@ -255,7 +255,13 @@ describe('as the owner', () => {
       version: 'v1',
       now: NOW,
       builtAt: NOW,
-      counts: { work: { running: 1, paused: 1, ready: 0, held: 0, checking: 0 }, asks: 1, humanQueue: 1, health: 2 },
+      counts: {
+        work: { running: 1, paused: 1, ready: 0, held: 0, checking: 0 },
+        yours: 1,
+        asks: 1,
+        humanQueue: 1,
+        health: 2,
+      },
       queue: { effective: 'run', spawns: [] },
     })
     expect(body.issues).toHaveLength(2)

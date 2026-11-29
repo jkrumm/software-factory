@@ -117,6 +117,7 @@ export const REQUESTS: readonly ClientRequest[] = [
     root: OVERVIEW_ROOT,
     nested: {
       counts: {
+        yours: 'number',
         humanQueue: 'number',
         work: 'object',
         asks: 'number',
@@ -156,7 +157,15 @@ export const REQUESTS: readonly ClientRequest[] = [
     root: { items: 'array', counts: 'object', load: 'object' },
     nested: {
       load: { days: 'number', ownerActs: 'object', errandsReached: 'object' },
-      counts: { decision: 'number', review: 'number', errand: 'number', held_signal: 'number', long_wait: 'number' },
+      counts: {
+        decision: 'number',
+        review: 'number',
+        errand: 'number',
+        held_signal: 'number',
+        long_wait: 'number',
+        yours: 'number',
+        intake: 'number',
+      },
     },
   },
   {

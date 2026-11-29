@@ -1,0 +1,96 @@
+import type { SQL } from 'bun'
+import * as z from 'zod'
+import type { SetByYou } from '@software-factory/contract'
+import { plain } from './words.ts'
+import { isWorkRepo, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
+
+/** A setting with the scope the redaction needs; the scope never leaves the server. */
+export type ScopedSetting = Omit<SetByYou, 'redacted'> & { work: boolean }
+
+const SwitchRow = z.object({ project: z.string(), state: z.enum(['pace', 'drain']), set_at: z.date() })
+const PauseRow = z.object({
+  id: z.string(),
+  repo: z.string(),
+  title: z.string().nullable(),
+  detail: z.string().nullable(),
+  until: z.string().nullable(),
+  began: z.date(),
+})
+
+const SWITCH_WORDS = {
+  drain: 'No new lead starts here until you set it to run.',
+  pace: 'New leads start here at the paced rate until you set it to run.',
+} as const
+
+/**
+ * What the owner set himself and the factory keeps to: each project whose switch is not run (the whole queue's has no
+ * project), then each Issue he paused, the oldest first in each. It is shown, never counted and never paged. A paused
+ * Issue's pause is his verb (`issue pause`, or his orchestrator's for him). Read-only SQL.
+ */
+export async function readSetByYou(sql: SQL, open: readonly OpenProject[]): Promise<ScopedSetting[]> {
+  const switches: unknown[] = await sql`
+    SELECT project, state, set_at FROM factory.capacity_queue_states WHERE state <> 'run' ORDER BY set_at, project`
+  const pauses: unknown[] = await sql`
+    SELECT i.id, i.repo, f.payload->>'title' AS title, e.wait->>'detail' AS detail, e.wait->>'until' AS until, s.at AS began
+    FROM factory.issues i
+    JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
+    JOIN LATERAL (
+      SELECT x.wait FROM factory.issue_events x
+      WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
+    ) e ON true
+    JOIN factory.issue_events s ON s.issue_id = i.id AND s.result = 'applied' AND s.version = (e.wait->>'since')::int
+    WHERE i.state = 'waiting' AND i.wait_reason = 'paused'
+    ORDER BY s.at, i.id`
+  return [
+    ...switches.map((raw): ScopedSetting => {
+      const row = SwitchRow.parse(raw)
+      const repo = row.project === '' ? null : row.project
+      return {
+        kind: 'switch',
+        id: `switch:${row.project}`,
+        repo,
+        issue: null,
+        state: row.state,
+        title: repo === null ? `The whole queue is set to ${row.state}` : plain(`${repo} is set to ${row.state}`, 120),
+        summary: SWITCH_WORDS[row.state],
+        since: row.set_at.toISOString(),
+        until: null,
+        work: repo !== null && isWorkRepo(repo, open),
+      }
+    }),
+    ...pauses.map((raw): ScopedSetting => {
+      const row = PauseRow.parse(raw)
+      return {
+        kind: 'pause',
+        id: row.id,
+        repo: row.repo,
+        issue: row.id,
+        state: null,
+        title: plain(row.title ?? 'A paused Issue', 120),
+        summary: plain(row.detail ?? '', 200),
+        since: row.began.toISOString(),
+        until: row.until === null ? null : new Date(row.until).toISOString(),
+        work: isWorkRepo(row.repo, open),
+      }
+    }),
+  ]
+}
+
+/**
+ * The settings as the contract has them. For the read token a work project's switch is left out (its name is its words, as
+ * in `read overview`) and a work repo's paused Issue loses its title and reason.
+ */
+export function settingsModel(settings: readonly ScopedSetting[], options: { redact: boolean }): SetByYou[] {
+  return settings.flatMap(({ work, ...setting }): SetByYou[] => {
+    const hide = options.redact && work
+    if (hide && setting.kind === 'switch') return []
+    return [
+      {
+        ...setting,
+        title: hide ? REDACTED_TITLE : setting.title,
+        summary: hide ? REDACTED_SUMMARY : setting.summary,
+        redacted: hide,
+      },
+    ]
+  })
+}

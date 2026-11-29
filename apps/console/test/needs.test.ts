@@ -5,6 +5,7 @@ import {
   decisionParts,
   needsTitle,
   needsNote,
+  setWords,
   defaultLine,
   summaryLine,
   defaultWhen,
@@ -169,8 +170,14 @@ test('a summary that repeats the title or the Issue title is not shown again', (
 })
 
 test('the page note says how many need the owner, or how many the filters show', () => {
-  expect(needsNote(10, 10, false)).toBe('10 need you')
-  expect(needsNote(1, 10, true)).toBe('Showing 1 of 10')
+  const counts = { decision: 2, review: 0, errand: 0, held_signal: 8, long_wait: 0, yours: 2, intake: 8 }
+  expect(needsNote(10, counts, false)).toBe('2 need you \u00b7 8 in intake')
+  expect(needsNote(0, { ...counts, yours: 1, intake: 0 }, false)).toBe('1 needs you')
+  expect(needsNote(1, counts, true)).toBe('Showing 1 of 10')
+  const since = '2026-11-07T10:00:00.000Z'
+  const now = Date.parse('2026-11-07T12:00:00.000Z')
+  expect(setWords({ kind: 'pause', state: null, since }, now)).toBe('Paused 2 hours ago')
+  expect(setWords({ kind: 'switch', state: 'drain', since }, now)).toBe('Drain set 2 hours ago')
 })
 
 test('an age is one phrase', () => {

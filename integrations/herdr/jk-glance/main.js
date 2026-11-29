@@ -134,6 +134,9 @@ function parseNeeds(text) {
     held_signal: num(c.held_signal),
     long_wait: num(c.long_wait),
   }
+  // The owner's one number and the intake's; a server older than them sends neither, and the kinds give the same sums.
+  counts.yours = Number.isFinite(c.yours) ? c.yours : counts.decision + counts.review + counts.errand
+  counts.intake = Number.isFinite(c.intake) ? c.intake : counts.held_signal + counts.long_wait
   // Only what a row draws or links: no title, summary or text of an item is kept.
   const items = d.items
     .filter((i) => i && typeof i === 'object')
@@ -144,7 +147,17 @@ function parseNeeds(text) {
       issue: typeof i.issue === 'string' ? i.issue : null,
       ageMs: i.ageMs,
     }))
-  return { items, counts }
+  // What he set himself: which project, what and since when; never its title or reason.
+  const setByYou = asArray(d.setByYou)
+    .filter((s) => s && typeof s === 'object')
+    .map((s) => ({
+      kind: s.kind === 'pause' ? 'pause' : 'switch',
+      repo: typeof s.repo === 'string' ? clip(s.repo, 40) : null,
+      state: typeof s.state === 'string' ? s.state.slice(0, 8) : null,
+      issue: typeof s.issue === 'string' ? s.issue : null,
+      since: typeof s.since === 'string' ? s.since : null,
+    }))
+  return { items, counts, setByYou }
 }
 
 // Where work stands: the five words and the splits of three of them (packages/contract/src/work-words.ts, copied: the mod
@@ -239,8 +252,7 @@ function parseOverview(text) {
   const c = d.counts
   return {
     work: parseWork(c.work) ?? emptyWork(),
-    asks: num(c.asks),
-    humanQueue: num(c.humanQueue),
+    yours: Number.isFinite(c.yours) ? c.yours : null,
     health: num(c.health),
     healthKinds: asArray(d.health).map((h) => (typeof h?.kind === 'string' ? h.kind.slice(0, 32) : 'other')),
     projects: parseProjects(d.issues),
@@ -417,10 +429,13 @@ function terminalsMap(issues, sessions, needs, base) {
   return out
 }
 
-const needsTotal = (needs) => (needs ? Object.values(needs.counts).reduce((s, n) => s + n, 0) : 0)
+// What is the owner's to act on, one number on every surface (`counts.yours`): the overview's, else the needs read's.
+// Quarantined signals and long waits are intake, never in it.
+const needsCount = (overview, needs) => overview?.yours ?? needs?.counts.yours ?? 0
 
-// What waits on the owner: the overview's asks and human queue; the needs read when the overview is missing.
-const needsCount = (overview, needs) => (overview ? overview.asks + overview.humanQueue : needsTotal(needs))
+// copied from the contract (packages/contract/src/read-models.ts INTAKE_KINDS): the mod has no imports
+const INTAKE_KINDS = ['held_signal', 'long_wait']
+const yoursItems = (needs) => asArray(needs?.items).filter((i) => !INTAKE_KINDS.includes(i.kind))
 
 // The newest item: the smallest ageMs (falls back to the first listed).
 function newestItem(needs) {
@@ -532,24 +547,50 @@ const ageText = (ms) => {
   return h < 48 ? `${h}h` : `${Math.floor(h / 24)}d`
 }
 
-const KIND_WORD = { held_signal: 'signal', long_wait: 'wait' }
-
 // At most `max` rows: a longer list ends in one "+N more" row (that link, when there is one).
 function capRows(rows, moreLink, max = MAX_ROWS) {
   if (rows.length <= max) return rows
   return [...rows.slice(0, max - 1), { text: `+${rows.length - max + 1} more`, tone: 'dim', link: moreLink }]
 }
 
-// The items that wait on the owner, the newest first, one row each: kind, repo, age; the link opens that item in the Console.
+// The items that are the owner's, the newest first, one row each: kind, repo, age; the link opens that item in the Console.
 function needsRows(needs, base) {
-  const byAge = [...asArray(needs?.items)].sort(
+  const byAge = [...yoursItems(needs)].sort(
     (a, b) => (Number.isFinite(a.ageMs) ? a.ageMs : Infinity) - (Number.isFinite(b.ageMs) ? b.ageMs : Infinity),
   )
   return byAge.map((i) => ({
-    text: [KIND_WORD[i.kind] ?? i.kind ?? 'item', i.repo].filter(Boolean).join(' · '),
+    text: [i.kind ?? 'item', i.repo].filter(Boolean).join(' · '),
     right: ageText(i.ageMs),
     link: consoleLink(base, 'needs', i),
   }))
+}
+
+// How many rows of the needs popover the settings take at most.
+const SET_ROWS = 3
+
+// The needs popover: what is his, the newest first, then the intake as its count, then what he set himself with since when.
+// The last two are never in the number on the bar.
+function needsDetailRows(needs, base, now, n) {
+  const link = consoleLink(base, 'needs', null)
+  const intake = needs?.counts.intake ?? 0
+  const intakeRows = intake > 0 ? [{ text: 'intake', right: String(intake), tone: 'dim', link }] : []
+  const settings = capRows(
+    asArray(needs?.setByYou).map((s) => ({
+      text: `set by you · ${s.repo ?? 'whole queue'}`,
+      note: s.kind === 'pause' ? 'paused' : s.state,
+      right: ageText(now - Date.parse(s.since)),
+      tone: 'dim',
+      link: s.kind === 'pause' ? consoleLink(base, 'issue', Number(s.issue?.replace('issue_', ''))) : link,
+    })),
+    link,
+    SET_ROWS,
+  )
+  const room = MAX_ROWS - intakeRows.length - settings.length
+  const yours = needsRows(needs, base)
+  // a count with no items to list (the needs read failed, the overview did not) says where to look
+  const none = { text: n > 0 ? 'Open the Console' : 'Nothing to answer', tone: 'dim' }
+  const first = yours.length ? capRows(yours, link, room) : [none]
+  return [...first, ...intakeRows, ...settings]
 }
 
 // A state's projects, the busiest first, one row each: the project and its count, never an Issue of its own. A click opens
@@ -717,7 +758,7 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
   ]
 
   const flowLink = consoleLink(base, 'flow', null)
-  const needsLink = consoleLink(base, 'needs', newestItem(needs))
+  const needsLink = consoleLink(base, 'needs', newestItem({ items: yoursItems(needs) }))
   const trendRow = (c, text = 'Change in 7 days') =>
     c.delta === null ? [] : [{ text, right: deltaText(c.delta), tone: c.tone }]
   const detail = (title, tone, link, rows, chart = null) => ({
@@ -728,7 +769,6 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
     ...(chart ? { chart } : {}),
     height: popupHeight(rows.length, chart ? chartHeight(chart.length) : 0),
   })
-  const needsList = needsRows(needs, base)
   const work = workOf(overview, trend)
   const notStarted = 'Not started, change in 7 days'
   // A word's popover: its split rows (Paused, Ready, Held), then one row per project with its count, the busiest first, then
@@ -771,14 +811,7 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
       )
     : [{ text: trend ? 'Nothing shipped in the last day' : 'No trend yet', tone: 'dim' }]
   const details = {
-    needs: detail(
-      needsLabel(n),
-      n > 0 ? 'bad' : 'dim',
-      needsLink,
-      needsList.length
-        ? capRows(needsList, needsLink)
-        : [{ text: n > 0 ? 'Open the Console' : 'Nothing to answer', tone: 'dim' }],
-    ),
+    needs: detail(needsLabel(n), n > 0 ? 'bad' : 'dim', needsLink, needsDetailRows(needs, base, now, n)),
     running: byWord('running'),
     paused: byWord('paused'),
     ready: byWord('ready', notStarted),

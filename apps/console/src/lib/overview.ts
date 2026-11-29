@@ -6,14 +6,25 @@ import {
   type ProjectIndexRow,
 } from '@software-factory/contract'
 import { queueReasonWords } from './improve.ts'
+import { yoursOf } from './needs.ts'
 
 /** How many needs the Overview names; the rest are the count. */
 const TOP_NEEDS = 3
 
-/** What wants the owner: the total and the oldest few (the longest open first: they cost the most). */
-export function needsOf(model: Pick<NeedsModel, 'items'>): { total: number; top: NeedItem[] } {
-  const top = [...model.items].sort((a, b) => b.ageMs - a.ageMs).slice(0, TOP_NEEDS)
-  return { total: model.items.length, top }
+/**
+ * What wants the owner: the one count (`counts.yours`) and the oldest few of those (the longest open first: they cost the
+ * most), and beside them the two groups the count leaves out.
+ */
+export function needsOf(model: Pick<NeedsModel, 'items' | 'counts' | 'setByYou'>): {
+  total: number
+  top: NeedItem[]
+  intake: number
+  setByYou: number
+} {
+  const top = yoursOf(model.items)
+    .sort((a, b) => b.ageMs - a.ageMs)
+    .slice(0, TOP_NEEDS)
+  return { total: model.counts.yours, top, intake: model.counts.intake, setByYou: model.setByYou.length }
 }
 
 export interface ProjectCount {

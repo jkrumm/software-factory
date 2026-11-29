@@ -64,7 +64,7 @@ export const LANGUAGE = {
     "The lead's verb for a wait it can name: until a time, until other Issues close, or on the review of its pull request (--review, which is the external wait) (factory issue defer). The event is deferred",
   delivery: 'What was typed into a lead: its brief, or a note. Keyed, so a replay types nothing twice',
   'desk pass':
-    'The desk loop\'s one pass over every open Errand when the owner returns (a Console read after two hours or more away, the MacBook answering after it was unreachable, or his button "Push what waits to my MacBook"; each starts it at once) and every six hours otherwise: each check runs (the resolved ones close and wake their lead), the rest are screened again, and the MacBook commands are pushed through ask-human.sh push, every pending one oldest first on a return and one while he is away. A push that stays pending while the MacBook is locked or idle waits for the screen (Needs you says "waits for the MacBook to be unlocked", or "to be in use"): each tick asks the gate\'s in-use verb, and the screen coming back counts as his return. Waiting, like a MacBook that does not answer, is never a failed run',
+    'The desk loop\'s one pass over every open Errand when the owner returns (a Console read after two hours or more away, the MacBook answering after it was unreachable, or his button "Push what waits to my MacBook"; each starts it at once) and every six hours otherwise: an Errand whose Issue no longer waits for it is closed with that reason, each check runs (the resolved ones close and wake their lead), the rest are screened again, and the MacBook commands are pushed through ask-human.sh push, every pending one oldest first on a return and one while he is away. A push that stays pending while the MacBook is locked or idle waits for the screen (Needs you says "waits for the MacBook to be unlocked", or "to be in use"): each tick asks the gate\'s in-use verb, and the screen coming back counts as his return. Waiting, like a MacBook that does not answer, is never a failed run',
   dismiss:
     'A quarantined signal the owner, his orchestrator (recorded as orchestrator) or the Judge turns away, with a reason; it files nothing and stays on record as dismissed',
   'door route':
@@ -99,6 +99,8 @@ export const LANGUAGE = {
     'The hours the allowance stood unused while Issues were queued: per minute the allowance less the leads running, counted only where an Issue waited, over 60. The hours behind a drained queue are left out, because the owner stopped admission. What to do: many hours with the load low mean a limit is too tight; Binding reason names which, and the settings in force show its value.',
   incident:
     "One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue. Only a monitor or the owner makes an Issue an incident: issue new --source alert is an incident under the owner's token and a bug from the orchestrator, and a signal of agent trust is never one",
+  intake:
+    'The second group of Needs you: quarantined signals and long waits, with a count of its own (counts.intake). Nothing in it is yours to answer today',
   issue: "One unit of work: one repo, one branch, one ship. Warp's work item",
   'issues closed':
     'How many Issues closed in the window, whatever the outcome, as the cycle KPI counts them, with the mean per UTC day. What to do: a fall while Issues are Ready means something holds them; read Idle allowance-hours and Binding reason next.',
@@ -115,14 +117,14 @@ export const LANGUAGE = {
   'load ceiling':
     'The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Ready Issues waited; a ceiling that is crossed every day is the next improvement to file',
   'long wait':
-    'An Issue in a timed wait of an hour or more with other open Issues waiting behind it. It appears in Needs you until the wait ends',
+    'An Issue in a timed wait of an hour or more with other open Issues waiting behind it. It appears in Needs you, under intake, until the wait ends',
   loop: 'A named recurring job with a trigger, a budget and one way to act. Its judgment is an agw workflow with its own prompt, tools and skills',
   'memory pressure':
     "The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on Throughput to see what holds the memory; no new lead is admitted until it is normal again",
   'memory used':
     "The RAM in use, in GB of the RAM installed, as Activity Monitor's Memory Used counts it: app memory plus wired plus compressed. Cached files are not in it, so a high figure is real use, not a full cache. GB here is 1024 x 1024 x 1024 bytes. What to do: nothing at normal pressure; read Memory pressure before acting on a high figure",
   needs:
-    'What waits on the owner right now: open Decisions, artifacts awaiting a verdict, open Errands, quarantined signals, long waits',
+    'What waits on the owner right now: open Decisions, artifacts awaiting a verdict and open Errands. They are one count (counts.yours), the same on every surface, and age takes none off. Needs you shows two more groups beside them, never in that count: intake and what is set by you',
   'not measured':
     'A KPI with no figure: nothing was counted in the window, fewer samples than the floor of three stand under a share or a duration, or the source is not there (the usage schema). It never reads as zero, and its card says which. A friction count is read against the window of the same length just before it',
   'not started': 'The Issues no lead has begun: Ready and Held. The trend shows them as one line',
@@ -190,6 +192,8 @@ export const LANGUAGE = {
   seat: "The tier, effort and role a lead runs on: the role table's row, or the one a filer or the owner set (factory issue seat, the event seated)",
   'session state':
     "What a lead's session is, derived from its hook events: starting (no hook yet), working (a turn is running), idle (its last turn ended), compacted (its context was just compacted, no turn since), walled (its account hit a limit), gone (its session ended or its terminal is gone)",
+  'set by you':
+    'The third group of Needs you: each project whose queue switch is not run and each Issue you paused, with since when. Shown, never counted and never paged',
   settle:
     "Triage and the chain finishing for an Issue: it leaves settling (the event settled, factory planning settle). The word's one sense",
   settling: 'State: triage is not done; shown as Held',

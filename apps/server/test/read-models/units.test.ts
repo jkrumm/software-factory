@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { StoredSignal } from '@software-factory/contract'
+import type { ScopedSetting } from '../../src/read/set-by-you.ts'
 import { isWorkRepo, needsModel, REDACTED_SUMMARY, REDACTED_TITLE, type ScopedNeed } from '../../src/read/needs.ts'
 import { redactSignals } from '../../src/read/signals.ts'
 import { per, percentile, windowOf } from '../../src/read/stats.ts'
@@ -85,11 +86,11 @@ test('needsModel under the read token: work-repo words are replaced, ids, kinds 
     ownerActs: { per100: null, acts: 0, shipped: 0, neededHim: null },
     errandsReached: { perDay: 0, errands: 0 },
   }
-  const owner = needsModel({ at, load, items }, { redact: false })
+  const owner = needsModel({ at, load, items, setByYou: [] }, { redact: false })
   expect(owner.items.map((item) => item.title)).toEqual(['title of a', 'title of b', 'title of c'])
   expect(owner.items.every((item) => !item.redacted)).toBe(true)
 
-  const read = needsModel({ at, load, items }, { redact: true })
+  const read = needsModel({ at, load, items, setByYou: [] }, { redact: true })
   expect(read.items.map((item) => [item.id, item.title, item.redacted])).toEqual([
     ['a', REDACTED_TITLE, true],
     ['b', 'title of b', false],
@@ -103,7 +104,54 @@ test('needsModel under the read token: work-repo words are replaced, ids, kinds 
     since: '2026-11-07T10:00:00.000Z',
   })
   expect(read.items[0]).not.toHaveProperty('work')
-  expect(read.counts).toEqual({ decision: 2, review: 0, errand: 1, held_signal: 0, long_wait: 0 })
+  expect(read.counts).toEqual({
+    decision: 2,
+    review: 0,
+    errand: 1,
+    held_signal: 0,
+    long_wait: 0,
+    yours: 3,
+    intake: 0,
+  })
+})
+
+test('needsModel: intake is counted apart, and under the read token a work switch is left out and a work pause redacted', () => {
+  const at = new Date('2026-11-07T12:00:00Z')
+  const setting = (id: string, kind: 'switch' | 'pause', work: boolean): ScopedSetting => ({
+    kind,
+    id,
+    repo: work ? 'work-app' : 'app',
+    issue: kind === 'pause' ? id : null,
+    state: kind === 'switch' ? 'drain' : null,
+    title: `title of ${id}`,
+    summary: `summary of ${id}`,
+    since: '2026-11-07T10:00:00.000Z',
+    until: null,
+    work,
+  })
+  const needs = {
+    at,
+    load: {
+      days: 7,
+      ownerActs: { per100: null, acts: 0, shipped: 0, neededHim: null },
+      errandsReached: { perDay: 0, errands: 0 },
+    },
+    items: [need('a', false), need('s', false, 'held_signal'), need('w', false, 'long_wait')],
+    setByYou: [
+      setting('switch:app', 'switch', false),
+      setting('switch:work-app', 'switch', true),
+      setting('issue_2', 'pause', true),
+    ],
+  }
+  const owner = needsModel(needs, { redact: false })
+  expect(owner.counts).toMatchObject({ yours: 1, intake: 2 })
+  expect(owner.setByYou.map((s) => s.id)).toEqual(['switch:app', 'switch:work-app', 'issue_2'])
+  const read = needsModel(needs, { redact: true })
+  expect(read.setByYou.map((s) => [s.id, s.title, s.redacted])).toEqual([
+    ['switch:app', 'title of switch:app', false],
+    ['issue_2', REDACTED_TITLE, true],
+  ])
+  expect(read.setByYou[0]).not.toHaveProperty('work')
 })
 
 test('redactSignals keeps ids, kinds, times and states and drops every word, the owner’s signals too', () => {
