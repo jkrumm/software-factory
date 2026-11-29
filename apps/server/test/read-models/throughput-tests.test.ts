@@ -3,6 +3,7 @@ import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readThroughput } from '../../src/read/throughput.ts'
+import { redactThroughput } from '../../src/read/throughput-redact.ts'
 
 /**
  * Test runs per project, failed-run minutes and flaky tests, over seeded `step_costs` and `test_results` rows. A flake is a
@@ -155,6 +156,23 @@ describe('readThroughput tests', () => {
                   AND s.exit_code IS DISTINCT FROM 0 AND s.exit_code IS NOT NULL)::float8 AS failed_minutes`
       expect(p.failedRunMinutes).toBeCloseTo(Number(row.failed_minutes), 1)
     }
+  })
+
+  test('a lead sees the work repos as one row: runs, minutes and results summed, no flake rate', async () => {
+    // no open project of its own: both repos are work repos
+    const { byProject } = redactThroughput(await read(), []).tests
+    expect(byProject).toEqual([
+      {
+        repo: 'private',
+        runs: 7,
+        failedRuns: 3,
+        runMinutes: 25.5,
+        failedRunMinutes: 17,
+        testResults: 12,
+        flakyTests: 1,
+        flakeRate: null,
+      },
+    ])
   })
 
   test('the flake rate is the flaky (test, commit) pairs over the pairs seen in two or more clean runs', async () => {
