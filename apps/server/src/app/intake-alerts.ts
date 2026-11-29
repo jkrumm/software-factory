@@ -1,3 +1,4 @@
+import { type Evidence, evidenced } from '../domains/intake/evidence.ts'
 import {
   type Alert,
   type HealRule,
@@ -206,6 +207,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       quietOver?: boolean
       /** the project the last closing note names as owner of the cause (`causeOwner`) */
       causeOwner?: RepoSignals | null
+      /** the subject's own record, read before this transaction (`evidenceOf`) */
+      evidence?: Evidence
     },
   ): Out<Triaged> {
     const now = clock.now()
@@ -287,7 +290,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       latest && before && stillFiring && closedWithoutChange(before)
         ? await afterQuiet(s, withHeal, withHeal.alert as Alert, latest, before)
         : withHeal
-    const filing = await retuned(s, stillRed, stillRed.alert as Alert, ctx.causeOwner ?? null)
+    const retitled = await retuned(s, stillRed, stillRed.alert as Alert, ctx.causeOwner ?? null)
+    const filing = evidenced(retitled, alert.facts, ctx.evidence ?? null, now)
     return fileNew(s, filing, keyOf('filed', 'signal', signal.source, alert.subject, alert.event), {
       // an Issue moved to the cause's repo is no incident of this host
       groupKey: filing.signal.repo === signal.repo ? groupKey : null,

@@ -6,6 +6,7 @@ import { type Topology } from '../domains/intake/rules.ts'
 import { ok, type Result } from '../kernel/result.ts'
 import { type IntakeError, type Out, type IntakeDeps } from './intake-kit.ts'
 import { type Alerts } from './intake-alerts.ts'
+import { createEvidence } from './intake-evidence.ts'
 import { type Routes } from './intake-routes.ts'
 import { type Quarantine } from './intake-quarantine.ts'
 
@@ -25,6 +26,7 @@ export function createHeal(d: { deps: IntakeDeps; alerts: Alerts; routes: Routes
   const { downIn, causeOwner } = d.alerts
   const { routeIn, unroutedSignal } = d.routes
   const { hold } = d.quarantine
+  const { evidenceOf } = createEvidence(d.deps)
 
   async function healOne(source: string, subject: string, topology: Topology): Promise<Result<void, IntakeError>> {
     const waiting = await uow.run(async (s) => ok(await s.intake.pendingOf(source, subject)))
@@ -35,6 +37,7 @@ export function createHeal(d: { deps: IntakeDeps; alerts: Alerts; routes: Routes
     const info = found.value
     const owner = await causeOwner(source, subject)
     if (!owner.ok) return owner
+    const evidence = await evidenceOf(source, subject)
 
     // (a) Claim the run, or file: one short transaction, no port.
     const claimed = await uow.run(async (s): Out<{ row: PendingRow } | null> => {
@@ -59,6 +62,7 @@ export function createHeal(d: { deps: IntakeDeps; alerts: Alerts; routes: Routes
         info,
         topology,
         causeOwner: owner.value,
+        evidence,
         ...(row.rule.when === QUIET_RULE
           ? { quietOver: true }
           : { heal: { graceMs: row.rule.graceMs, attempts: row.attempts, results } }),

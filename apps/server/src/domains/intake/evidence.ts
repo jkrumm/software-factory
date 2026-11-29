@@ -1,0 +1,116 @@
+import type { Received } from './model.ts'
+
+/** How many of a subject's events and earlier Issues an alert's facts name, and how much of a closing reason. */
+export const HISTORY_EVENTS = 10
+export const BEFORE_ISSUES = 3
+const REASON_CHARS = 300
+/**
+ * The brief clips a signal's facts at this many characters (`domains/leads/brief.ts`), and the stored facts come back
+ * with their keys in jsonb's order, not this one: so the whole of them stays within it, and under `MAX_FACTS_BYTES`.
+ */
+const FACTS_CHARS = 6_000
+/** The lengths a source's long strings are cut to, in turn, until the facts fit. */
+const STRING_CAPS = [2_000, 500, 100]
+/** What is left of source facts that cut strings did not make fit. */
+const CLIPPED_CHARS = 1_500
+
+export interface SubjectEvent {
+  at: Date
+  status: 'down' | 'up'
+}
+
+/** A subject's recorded events before the one being filed, newest first, and its `down`s of the last day and week. */
+export interface Firings {
+  events: readonly SubjectEvent[]
+  day: number
+  week: number
+}
+
+export interface EarlierIssue {
+  issue: string
+  /** how it closed, or its state while it is not closed */
+  outcome: string
+  shipped: boolean
+  reason: string | null
+}
+
+/** What the factory's own record says of a subject; `unread` when it could not be read. */
+export type Evidence = { firings: Firings; before: readonly EarlierIssue[] } | 'unread'
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+// Both reach a shell command the lead runs and come from the payload: nothing that could leave the quotes passes.
+const ALERT_ID = /^[A-Za-z0-9_-]{1,64}$/
+function instant(value: unknown): string | null {
+  if (typeof value !== 'string' || value === '') return null
+  // epoch seconds or milliseconds, as an unquoted template slot sends them
+  const at = /^\d+$/.test(value) ? new Date(Number(value) * (value.length <= 10 ? 1000 : 1)) : new Date(value)
+  return Number.isNaN(at.getTime()) ? null : at.toISOString()
+}
+
+/** The commands that show a log alert's logs, built from the alert id and window in its facts; null for any other alert. */
+function lookCommands(facts: unknown): string[] | null {
+  if (!isRecord(facts) || typeof facts.alertId !== 'string' || !ALERT_ID.test(facts.alertId)) return null
+  const commands = [`agw hdx query clickstack_get_alert '{"id":"${facts.alertId}"}'`]
+  const window = isRecord(facts.window) ? facts.window : {}
+  const [startTime, endTime] = [instant(window.start), instant(window.end)]
+  if (startTime && endTime) {
+    const args = { sourceId: '<source id from the alert>', where: '<its filter>', startTime, endTime }
+    commands.push(`agw hdx query clickstack_search '${JSON.stringify(args)}'`)
+  }
+  return commands
+}
+
+/** The history as the facts say it, the event being filed first. */
+function historyOf(firings: Firings, now: Date) {
+  const events = [{ at: now, status: 'down' as const }, ...firings.events].slice(0, HISTORY_EVENTS)
+  return {
+    events: events.map((event) => `${event.at.toISOString()} ${event.status}`),
+    firings24h: firings.day + 1,
+    firings7d: firings.week + 1,
+  }
+}
+
+const fits = (facts: unknown): boolean => JSON.stringify(facts).length <= FACTS_CHARS
+
+function cut(value: unknown, cap: number): unknown {
+  if (typeof value === 'string') return value.length > cap ? `${value.slice(0, cap)}…` : value
+  if (Array.isArray(value)) return value.map((item) => cut(item, cap))
+  return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cut(v, cap)])) : value
+}
+
+/** The evidence whole, the source's facts as far as they fit beside it (the signal's text holds them too). */
+function beside(own: Record<string, unknown>, rest: Record<string, unknown>): Record<string, unknown> {
+  const whole = { ...own, ...rest }
+  if (fits(whole)) return whole
+  for (const cap of STRING_CAPS) {
+    const shorter = { ...own, ...(cut(rest, cap) as Record<string, unknown>) }
+    if (fits(shorter)) return shorter
+  }
+  return { ...own, truncated: true, details: JSON.stringify(rest).slice(0, CLIPPED_CHARS) }
+}
+
+/** The alert as filed: its facts gain `history`, `before` and `look`. `source` is the facts as the source sent them. */
+export function evidenced(received: Received, source: unknown, evidence: Evidence | null, now: Date): Received {
+  const { alert } = received
+  if (!alert) return received
+  const look = lookCommands(source)
+  const own = {
+    ...(evidence === 'unread' ? { history: 'could not be read' } : {}),
+    ...(evidence && evidence !== 'unread'
+      ? {
+          history: historyOf(evidence.firings, now),
+          before: evidence.before.map((earlier) => ({
+            ...earlier,
+            reason: earlier.reason?.slice(0, REASON_CHARS) ?? null,
+          })),
+        }
+      : {}),
+    ...(look ? { look } : {}),
+  }
+  if (Object.keys(own).length === 0) return received
+  const base = isRecord(alert.facts) ? alert.facts : { details: alert.facts }
+  const rest = Object.fromEntries(Object.entries(base).filter(([name]) => !(name in own)))
+  return { ...received, alert: { ...alert, facts: beside(own, rest) } }
+}

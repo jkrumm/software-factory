@@ -1,6 +1,7 @@
 import type { Signal } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
+import type { Firings } from './evidence.ts'
 import type { ClosedIssue, HealRule, OpenIssue, Received, RepoSignals, Triaged } from './model.ts'
 import type { Topology } from './rules.ts'
 
@@ -153,6 +154,11 @@ export interface IntakeStore {
   /** the newest subject of the source with this fingerprint */
   latestByFingerprint(source: string, fingerprint: string): Promise<SubjectRow | null>
   subjectsOfIssue(issueId: IssueId): Promise<SubjectRow[]>
+  /**
+   * The subject's `down` and `up` events: the newest `limit`, newest first, and the `down`s of the day and the week
+   * before `now`. A stored signal is an event, and so is the `up` of an episode that stored none.
+   */
+  firings(source: string, subject: string, now: Date, limit: number): Promise<Firings>
   /** the Issues this subject opened (not merely joined) since `since` */
   openedBy(source: string, subject: string, since: Date): Promise<IssueId[]>
   /** the newest row of every subject of the source whose name starts with `prefix` */

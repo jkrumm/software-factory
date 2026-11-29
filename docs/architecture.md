@@ -133,6 +133,12 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
   three Issues without a ship in seven days files the next as `Fix or retune the alert: <subject>`, in the project the
   last closing note names (`cause owner: <repo>`). No source sends a severity, so no firing is "worse" and breaks the
   quiet.
+- **What an alert's Issue starts with** (`domains/intake/evidence.ts`). A `down` that files adds to its facts
+  `history` (the subject's last ten `down` and `up` events and its firings in 24 h and 7 d), `before` (the last three
+  Issues the subject opened: outcome, whether it shipped, 300 characters of the closing reason) and, for a log alert,
+  `look` (the `agw hdx query` commands for its alert id and window). All from the factory's own record, read before
+  the filing transaction; a read that fails is said in `history` and the alert files. No outside service is asked.
+  The facts stay within what the brief prints: the source's long strings give way, never the evidence.
 - **Amend or new.** A loop's finding (`intake.api.file` with a `LoopFinding`) is matched by its key alone
   (`findingKeyOf`: loop, class, repo, subject): an open Issue of that key takes it as a note, one closed within its
   repeat window counts it as a repeat (24 h from the filing, or `LoopFinding.repeatWindowMs` from the close), else it

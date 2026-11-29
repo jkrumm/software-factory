@@ -1,0 +1,33 @@
+import { BEFORE_ISSUES, type EarlierIssue, type Evidence, HISTORY_EVENTS } from '../domains/intake/evidence.ts'
+import { ok } from '../kernel/result.ts'
+import { closingReason, loadIssue, type IntakeDeps } from './intake-kit.ts'
+
+/**
+ * A subject's own record: its events and the last Issues it opened. Read in a transaction of its own, before the one
+ * that files: a read that fails says so in the facts and the alert files all the same.
+ */
+export function createEvidence(deps: IntakeDeps) {
+  const { uow, clock } = deps
+
+  async function evidenceOf(source: string, subject: string): Promise<Evidence> {
+    const read = await uow.run(async (s) => {
+      const firings = await s.intake.firings(source, subject, clock.now(), HISTORY_EVENTS)
+      const opened = await s.intake.openedBy(source, subject, new Date(0))
+      const before: EarlierIssue[] = []
+      for (const id of opened.slice(-BEFORE_ISSUES).reverse()) {
+        const issue = await loadIssue(s.work, id)
+        if (!issue) continue
+        before.push({
+          issue: id,
+          outcome: issue.outcome ?? issue.state,
+          shipped: issue.watch > 0,
+          reason: closingReason((await s.work.history(id)) ?? []),
+        })
+      }
+      return ok({ firings, before })
+    })
+    return read.ok ? read.value : 'unread'
+  }
+
+  return { evidenceOf }
+}
