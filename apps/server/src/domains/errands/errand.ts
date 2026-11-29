@@ -109,6 +109,8 @@ const SECRETS_RUN_REFUSED =
 const NOT_ONEPASSWORD =
   /\b(?:admin|dashboard|portal|web ?(?:site|form|page)|console|hashicorp|shopify|jira|notion|airtable)\b/
 
+const VAULT_SIDE = String.raw`(?:1password|\bsecrets?\b|\bvault\b|\bmini\b)`
+
 const VAULT_SECRET: HostClass = {
   name: 'a secret in a vault the mini serves',
   names: new RegExp(
@@ -118,8 +120,10 @@ const VAULT_SECRET: HostClass = {
       // the secrets cache of the mini lacks something, or an op:// ref is missing from it
       String.raw`\b(?:secrets|mini'?s?)[ -]cache\b[^\n]{0,80}\b(?:lacks?|missing|absent|not in)\b`,
       String.raw`\b(?:lacks?|missing|absent|not in)\b[^\n]{0,60}\b(?:secrets|mini'?s?)[ -]cache\b`,
-      // a ref or an op:// path missing from a cache that is not a build, git or package cache
-      String.raw`(?:\b(?:refs?|references?)\b|\bop:\/\/\S*)[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}(?<!\b(?:build|git|docker|npm|bun|cdn|browser|http) )\bcache\b`,
+      // an op:// path missing from a cache, or a ref when the text itself names the vault side (1Password, secrets, a vault, the mini):
+      // the cache is identified by what the text says about it, never by a list of the caches it is not
+      String.raw`\bop:\/\/\S*[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b`,
+      String.raw`(?:(?<=${VAULT_SIDE}[\s\S]*)|(?=[\s\S]*${VAULT_SIDE}))\b(?:refs?|references?)\b[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b`,
       // a new field on an item, or an item or field made in 1Password or a vault
       String.raw`\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,80}\bfield\b[^\n]{0,40}\b(?:on|in|to)\b[^\n]{0,20}\bitem\b`,
       String.raw`\b(?:1password|vault|op:\/\/)[^\n]{0,80}\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,60}\b(?:field|item)\b`,
