@@ -7,9 +7,7 @@ export function loadWords(load: OwnerLoad): { acts: string; neededHim: string; e
   return {
     acts: per100 === null ? 'nothing shipped' : per100.toFixed(1),
     neededHim:
-      neededHim === null
-        ? `${shipped} shipped`
-        : `${(neededHim * 100).toFixed(1)}% of ${shipped} shipped needed you`,
+      neededHim === null ? `${shipped} shipped` : `${(neededHim * 100).toFixed(1)}% of ${shipped} shipped needed you`,
     errands: load.errandsReached.perDay.toFixed(1),
   }
 }

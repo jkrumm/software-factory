@@ -804,7 +804,12 @@ async function detailOf(
     actParts: actPartsOf(head.acts),
     // the keys of the figures beside a KPI are the keys they had as KPIs of their own: a retro marker naming one still reads it
     actBeside: [
-      ...partOf('loop_filed', 'Issues the factory’s own loops filed', issues - (await issuesFiledOutsideLoops(sql, w)), 'count'),
+      ...partOf(
+        'loop_filed',
+        'Issues the factory’s own loops filed',
+        issues - (await issuesFiledOutsideLoops(sql, w)),
+        'count',
+      ),
       ...partOf('asks', 'Decisions the factory did not settle, per Issue filed', per(asked, issues), 'per_issue'),
       ...partOf(
         'owner_decisions_per_100',

@@ -361,7 +361,7 @@ test('the queue wait card names what the wait is made of, largest first, from th
 }) => {
   const [kpis] = await read(apiUrl, 7)
   const wait = kpis.kpis.find((k) => k.key === 'queue_wait_p90')
-  const rows = partRows(wait ?? { parts: [] })
+  const rows = partRows(wait ?? { unit: 'ms', parts: [] })
   expect(rows.length, 'the seed queued an Issue behind an edge and a cap').toBeGreaterThan(1)
   await page.goto('/improve')
   await openFolds(page)

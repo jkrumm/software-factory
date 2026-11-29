@@ -76,7 +76,7 @@ beforeAll(async () => {
   // and a ruleset write that reached him, one the MacBook closed by itself without reaching him, and one before the window
   await errand('errand_1', { issue: 'issue_3', need: 'secret', reached: ago(9), done: ago(8), by: 'owner' })
   await errand('errand_2', { source: 'ask-human', need: 'place', command: 'rsync -a x y', done: ago(7), by: 'owner' })
-  await errand('errand_3', { issue: 'issue_4', need: 'approval', command: "ssh mini 'make x'", reached: ago(6) })
+  await errand('errand_3', { issue: 'issue_4', need: 'approval', command: 'make deploy', reached: ago(6) })
   await errand('errand_4', { source: 'deploy', need: 'hands', reached: ago(5) })
   await errand('errand_5', { source: 'ask-human', need: 'place', command: 'make y', done: ago(4), by: 'orchestrator' })
   await errand('errand_6', { source: 'ask-human', need: 'secret', done: ago(300), by: 'owner' })

@@ -10,7 +10,6 @@ import type {
   SeatsModel,
 } from '@software-factory/contract'
 import {
-  FileTextIcon,
   GaugeIcon,
   HandPointingIcon,
   HourglassIcon,

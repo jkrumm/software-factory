@@ -503,11 +503,7 @@ export function partRows(kpi: Pick<Kpi, 'parts' | 'unit'>): PartRow[] {
 }
 
 /** The KPIs whose card shows what the figure is made of (the others keep that in the popover). */
-export const PARTS_ON_CARD: ReadonlySet<KpiKey> = new Set([
-  'owner_acts',
-  'errands_reached',
-  'queue_wait_p90',
-])
+export const PARTS_ON_CARD: ReadonlySet<KpiKey> = new Set(['owner_acts', 'errands_reached', 'queue_wait_p90'])
 
 // ---- the fix-commit card -----------------------------------------------------------------------------------------------
 

@@ -11,8 +11,6 @@ const HOUR_MS = 3_600_000
 
 const atMost = (max: number): KpiTargetValue => ({ kind: 'at_most', min: null, max })
 const atLeast = (min: number): KpiTargetValue => ({ kind: 'at_least', min, max: null })
-/** No number yet: the catalog's `targetSource` says why and when one is due. */
-const NONE_YET: KpiTargetValue = { kind: 'trend', min: null, max: null }
 
 /** What makes a friction count a finding: `min` is the least count, `rate` the least share of Issues closed in the window (null: the count alone decides), `why` the reason in one line. */
 export interface FrictionRule {
