@@ -1618,6 +1618,7 @@ async function raiseChecked(
       runHead: null,
       runTail: null,
       pushedAt: null,
+      screenWait: null,
       // what the lead stated it needs, the rules' word first (an `approval` stays one whatever it states): the screen is told it
       need: needOf(read, read.need),
       approvedAt: null,
@@ -1785,6 +1786,8 @@ function keepOpen(deps: CheckpointDeps, errandId: ErrandId, why: KeptOpen): Prom
       return ok<ErrandWritten>({ result: 'replayed', errand, issue: issue ? moveOf(issue) : null })
     }
     const at = deps.clock.now()
+    // what came back now is newer than a push that waits for the MacBook's screen
+    await errands.recordScreenWait(errand.id, null)
     if (why.kind === 'run') {
       const { head, tail } = headTail(why.failure.output)
       await errands.recordRun(errand.id, { at, status: why.failure.status, exit: why.failure.exit, head, tail })
@@ -2018,6 +2021,7 @@ function requestedErrand(deps: CheckpointDeps, input: { raw: unknown }): Promise
       runHead: null,
       runTail: null,
       pushedAt: null,
+      screenWait: null,
       // a request the screen reads keeps the need its asker stated until it reaches the owner; the rest reach him now
       need:
         SCREENED_SOURCES.includes(request.source) && request.need === null

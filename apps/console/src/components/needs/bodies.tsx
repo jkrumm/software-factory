@@ -374,6 +374,7 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
         ]}
       />
       {approval && item.command ? <Command command={item.command} /> : null}
+      {item.screenWait ? <p className="text-sm text-muted-foreground">{item.screenWait}</p> : null}
       <LastTry tried={item.tried} run={errand?.lastRun} />
       <ScreenNote note={item.judge} />
       <form

@@ -96,6 +96,7 @@ const record = (seen: Seen, need: ReturnType<typeof needOf>): ErrandRecord =>
     reachedOwnerAt: new Date('2026-11-10T08:00:00Z'),
     raisedAt: new Date('2026-11-10T08:00:00Z'),
     pushedAt: null,
+    screenWait: null,
     runStatus: null,
     runAttempts: 0,
     source: 'ask-human',

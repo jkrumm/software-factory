@@ -381,6 +381,10 @@ request's review by someone else. Each rule is one line with the symbol that hol
 - The desk pass (`app/loops/desk.ts`, `domains/errands/desk.ts`) pushes MacBook dialogs through the dotfiles'
   ask-human script (the caller is `pushQueue`, `adapters/shell/ask-human.ts`), for `secret` and `hands` only. A
   `place` waits on Needs you; an `approval` never goes to the MacBook.
+- A push that stays pending (`PUSH_PENDING`) is followed by the gate's `in-use` verb: unless the answer is `active`, the
+  Errand's `screen_wait` is set. While one is, the desk loop asks `in-use` each tick; the screen coming back
+  (`screenBack`) records a return, which pushes the waiting commands (a `place` his button pushed too); a mark goes once
+  its own push came to something else, or a run was recorded. Neither a pending nor an unreachable push counts in `run_attempts`.
 - Fixed gate verbs run with no dialog (`askHumanVerbs`); a class the owner granted runs by itself
   (`kernel/auto-run.ts`).
 - A done is checked: `finishErrand` reopens an Errand whose check still says needed, and keeps a failed run open
@@ -553,7 +557,7 @@ What each decides in code and what it files:
   or `glab mr view` in the repo's checkout: an approval, a change request, a comment by someone else, a merge or a
   close wakes the lead (`woken:<issue>:external:<since>`); a failed read changes nothing.
 - `desk` (`app/loops/desk.ts`, `domains/errands/desk.ts`): asks every 15 min whether the desk pass is due (the owner
-  back after 2 h, the MacBook answering after it was down, the Console's button, 6 h since the last, a command never
+  back after 2 h, the MacBook answering after it was down or its screen coming back for a waiting command, the Console's button, 6 h since the last, a command never
   pushed), then runs checks, a second Errand screen (`rescreenErrand`) and pushes MacBook commands through the
   dotfiles' ask-human script, all of them on a return, one a pass while he is away.
 - `fix-causes` (`app/loops/fix-causes.ts`, `domains/hygiene/fix-causes.ts`): every 6 hours, per project, the

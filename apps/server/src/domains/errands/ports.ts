@@ -1,7 +1,8 @@
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { Result } from '../../kernel/result.ts'
-import type { RunStatus } from '../../kernel/run.ts'
+import type { RunStatus, ScreenWait } from '../../kernel/run.ts'
+import type { ScreenState } from './desk.ts'
 import type { ErrandId } from './errand.ts'
 import type { Need } from './need.ts'
 import type { CheckRun, Host } from './request.ts'
@@ -51,6 +52,8 @@ export interface ErrandRecord {
   runTail: string | null
   /** the last time the desk pass pushed its command to the MacBook */
   pushedAt: Date | null
+  /** its last push met a screen it could not use, and what the MacBook said then; null when it does not wait for the screen */
+  screenWait: ScreenWait | null
   /** what it needs from the owner, set when it reached him; null for an Errand that reached him before `need` existed */
   need: Need | null
   /** when the owner pressed Approve: the server ran (or is running) its command on the mini */
@@ -103,6 +106,11 @@ export interface ErrandStore {
   recordNeeded(id: ErrandId, run: { at: Date; note: string }): Promise<boolean>
   /** the desk pass pushed the Errand's command to the MacBook; false when it is done already */
   recordPush(id: ErrandId, at: Date): Promise<boolean>
+  /**
+   * what the Errand waits for now: set by a push that met a screen it could not use (and when that screen changes), null once
+   * a push came to something else or a newer outcome was written (`recordRun` clears it too); false when it is done already
+   */
+  recordScreenWait(id: ErrandId, wait: ScreenWait | null): Promise<boolean>
   /** every open Errand, an Issue's and a request, oldest first */
   openErrands(limit: number): Promise<ErrandRecord[]>
   /** the open Errands the screen has not let through, oldest first, whose retry is due */
@@ -149,6 +157,11 @@ export interface PushPort {
   push(errand: ErrandId): Promise<Result<{ exit: number }>>
   /** whether the MacBook answers the ask-human ssh probe: one call, never inside a transaction */
   probe(): Promise<boolean>
+  /**
+   * what the MacBook's `in-use` verb says of its screen; `silent` when it did not say, null when there is no MacBook to ask
+   * (no ssh alias). One call, never inside a transaction
+   */
+  inUse(): Promise<ScreenState | 'silent' | null>
 }
 
 /**
