@@ -119,7 +119,7 @@ The verb reads the ship mode from `project.yaml`, else from the repo's host-loca
 
 | Step | Pull request | Push |
 |-|-|-|
-| lock | the merge lock of `merge-lock` (`<project>.merge.lock`, waits up to 90 min, then exit 75), asked for only after the head is proven green (the steps below marked "before the lock"); the branch is rebased before the lock is asked for, and the wait looks at the default branch every 60 s and rebases again when it moved, so a conflict ends the wait at once | same |
+| lock | the merge lock of `merge-lock` (`<project>.merge.lock`, a queue by request time: the wait is up to 90 min from the last time the line ahead moved, then exit 75), asked for only after the head is proven green (the steps below marked "before the lock"); the branch is rebased before the lock is asked for, and the wait looks at the default branch every 60 s and rebases again when it moved, so a conflict ends the wait at once | same |
 | rebase | (also before the lock and during its wait) `git fetch`, `git rebase origin/<default>` with the plan merge driver, `factory plan check` where `.gitattributes` declares `merge=plan`; a conflict aborts the rebase and refuses | same |
 | review | before the lock, and again inside it: `agw review covered` on the range: a commit uncovered at standard or deep refuses with the `/review` command | inside the lock |
 | push | before the lock: `git push --force-with-lease` (skipped when origin has the head), then `gh pr create --fill --base <default> --head <branch>` when the branch has no pull request (`--pr <n>` that names none refuses); inside the lock again only when the rebase changed the head | `git push origin HEAD:<default>` |
@@ -137,7 +137,7 @@ not GitHub is refused with the by-hand steps. `FACTORY_LAND_POLL_MS` (15 s), `FA
 `FACTORY_LAND_CI_MINUTES` tune the CI wait; the CI poll gap grows from the first to four times `FACTORY_LAND_POLL_MS` (60 s after twelve reads) and jumps to that cap after a rate-limited read, because every land on the host shares one GitHub token's budget; `FACTORY_LAND_REBASE_POLL_MS` (60 s) sets how often the wait for the lock looks for a moved default branch.
 
 The lock is `factory merge-lock --project <repo> -- <cmd>`'s (`apps/cli/src/deploy-lock.ts`, the deploy lock's mechanism
-under `<project>.merge.lock`, closed; the finished window is reported to `POST /merge-windows` afterwards, best effort, and
+under `<project>.merge.lock`, closed, and a queue: a waiter leaves an entry in `<project>.merge.queue` beside it (a file named by its request time and pid, holding its pid and start time, written under a dot name and renamed in), takes the lock only when no live entry is older, prints its place in line, and an entry whose process is dead is removed by whoever sees it; the 90 minutes (`FACTORY_MERGE_LOCK_WAIT_MS`) count from the last time the line ahead moved or the window changed hands, so a waiter behind a moving line is never given up on; an unreadable line directory or entry is exit 75; the finished window is reported to `POST /merge-windows` afterwards, best effort, and
 never changes the lock or the exit code; `land`'s report also names `step` (what refused it, `lock` for a window never held, else null), `head`, `allowRed`, `noCi` and `enteredGreen`; a refusal before the lock holds no window and is not reported; a server without those fields only loses them); `merge-lock` stays for a pass that lands by its own steps (the hygiene fix).
 With several leads a CI run (5.3 min p50, 6.2 p90 over 167 runs from 2026-11-13, before the shards were rebalanced)
 outlasts the gap between merges, so unserialised leads rebased against each other forever (NL29).
@@ -232,8 +232,8 @@ there with the script; its failure message says what to do.
   `projectOf`); only a second directory of a taken name (`<name>~<hash>`) is stored as its path.
 - **Every effect has a deterministic key** (`kernel/keys.ts`: terminal labels, prompt ids, comment markers, signal
   fingerprints). The Runner looks before it acts. Admission is decided again at every claim.
-- **Deploy locks.** `factory deploy-lock --project <name> -- <cmd>` and the factory's own deploy hold a host-local pid
-  symlink; an unreadable or uncreatable lock refuses the deploy (exit 75 / 1); only a dead holder is reclaimed.
+- **Deploy locks.** `factory deploy-lock --project <name> -- <cmd>` and the factory's own deploy hold a host-local symlink
+  to the holder's pid and start time (a pid alive under another start time is a dead holder; a bare pid written before start times is still read, by the pid alone); an unreadable or uncreatable lock refuses the deploy (exit 75 / 1); only a dead holder is reclaimed. The deploy lock has no queue. A CLI from before the start time reads the new target as unreadable and exits 75 (its lead lands again), and the lock files it leaves behind stay readable by this one.
 - **CLI contract.** Commands are generated from the OpenAPI document (`apps/cli/src/generated/operations.ts`); `make check`
   fails when it is stale. The hand-written verbs and the credential rules: "The CLI" above.
 - **Tooling.** `bunfig.toml` sets `exact` and a 3-day release-age cooldown; never exclude a package from it.

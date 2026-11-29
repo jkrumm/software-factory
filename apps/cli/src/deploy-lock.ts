@@ -6,7 +6,7 @@ import { credentialOf } from './credentials.ts'
 import { usage } from './exit.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
 import { callerCwd, EX_TEMPFAIL, exitCodeOf, signalGroup } from './slot.ts'
-import { reason, releaseLock, tryTake } from './pid-lock.ts'
+import { enterLine, leaveLine, reason, releaseLock, tryTake, waitersAhead } from './pid-lock.ts'
 
 const USAGE = 'usage: deploy-lock --project <name> -- <cmd> [args…]'
 const MERGE_USAGE = 'usage: merge-lock --project <name> -- <cmd> [args…]'
@@ -37,7 +37,10 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * The lock is a symlink to the holder's pid in `FACTORY_DEPLOY_LOCK_DIR` (default `~/.local/state/factory/deploy-locks`).
  * `kind: 'merge'` (`factory merge-lock`) is the same lock under `<project>.merge.lock`: the one merge window of a project,
  * so leads rebase, wait for CI and merge one at a time instead of rebasing against each other's merges forever. It waits
- * up to `FACTORY_MERGE_LOCK_WAIT_MS` (90 min). A finished merge-lock call is also reported to the server (`POST /merge-windows`:
+ * up to `FACTORY_MERGE_LOCK_WAIT_MS` (90 min) from the last time the line ahead moved, and is a queue: each waiter leaves a
+ * entry in `<project>.merge.queue` naming when it asked, and only the oldest live entry takes the lock, so nobody
+ * overtakes. A lock names its holder by pid and start time, so a pid the system gave to another process is a dead holder.
+ * A finished merge-lock call is also reported to the server (`POST /merge-windows`:
  * when it asked, when it got the window, when it gave it back), after the command and the release, best effort: a server
  * that cannot be reached changes neither the lock nor the exit code.
  */
@@ -191,35 +194,70 @@ async function holdAndRun(
   const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
   for (const signal of signals) process.on(signal, onSignal)
 
+  const refuse = (why: string): number => {
+    io.err(`factory: ${kind} lock for ${input.project}: ${why}; not running\n`)
+    return EX_TEMPFAIL
+  }
+  // The merge window is a line: a waiter's entry names when it asked, and only the oldest live entry may take the lock.
+  const line = kind === 'merge' ? join(dir, `${input.project}.merge.queue`) : undefined
+  let entry: string | undefined
   let held = false
   try {
     try {
       mkdirSync(dir, { recursive: true })
     } catch (error) {
-      io.err(`factory: ${kind} lock for ${input.project}: cannot create ${dir}: ${reason(error)}; not running\n`)
-      return EX_TEMPFAIL
+      return refuse(`cannot create ${dir}: ${reason(error)}`)
     }
     timing.requestedAt = new Date()
-    const deadline = Date.now() + waitMs
+    if (line) {
+      const entered = enterLine(line, timing.requestedAt.getTime())
+      if ('failed' in entered) return refuse(entered.failed)
+      entry = entered.entry
+    }
+    // The wait counts from the last time the line ahead moved: an entry ahead gone, or another holder in the window.
+    let movedAt = Date.now()
+    let progress = ''
+    let place = 0
     for (;;) {
-      const outcome = tryTake(lock)
-      if (outcome === 'taken') {
-        held = true
-        timing.acquiredAt = new Date()
-        break
+      let holder = ''
+      let heldBy: number | undefined
+      let ahead: string[] = []
+      if (line && entry) {
+        const waiting = waitersAhead(line, entry)
+        if ('failed' in waiting) return refuse(waiting.failed)
+        ahead = waiting.ahead
       }
-      if (outcome === 'retry') {
-        if (stopped) return 128 + (constants.signals[stopped] ?? 1)
-        continue
-      }
-      if ('failed' in outcome) {
-        io.err(`factory: ${kind} lock for ${input.project}: ${outcome.failed}; not running\n`)
-        return EX_TEMPFAIL
+      if (ahead.length === 0) {
+        const outcome = tryTake(lock)
+        if (outcome === 'taken') {
+          held = true
+          timing.acquiredAt = new Date()
+          break
+        }
+        if (outcome === 'retry') {
+          if (stopped) return 128 + (constants.signals[stopped] ?? 1)
+          continue
+        }
+        if ('failed' in outcome) return refuse(outcome.failed)
+        holder = outcome.holder
+        heldBy = outcome.held
       }
       if (stopped) return 128 + (constants.signals[stopped] ?? 1)
-      if (Date.now() >= deadline) {
+      const now = line ? `${ahead.join(',')}|${holder}` : ''
+      if (now !== progress) {
+        progress = now
+        movedAt = Date.now()
+      }
+      if (line && ahead.length + 1 !== place) {
+        place = ahead.length + 1
         io.err(
-          `factory: ${kind} lock for ${input.project} still held by pid ${outcome.held} after ${Math.round(waitMs / 1000)}s; not running\n`,
+          `factory: ${kind} lock for ${input.project}: place ${place} in line${heldBy === undefined ? '' : `, the window is held by pid ${heldBy}`}\n`,
+        )
+      }
+      if (Date.now() - movedAt >= waitMs) {
+        const by = heldBy === undefined ? `still ${ahead.length} in line ahead` : `still held by pid ${heldBy}`
+        io.err(
+          `factory: ${kind} lock for ${input.project} ${by} after ${Math.round(waitMs / 1000)}s without moving; not running\n`,
         )
         return EX_TEMPFAIL
       }
@@ -237,6 +275,7 @@ async function holdAndRun(
   } finally {
     for (const signal of signals) process.off(signal, onSignal)
     if (held) releaseLock(lock)
+    if (line && entry) leaveLine(line, entry)
   }
 }
 

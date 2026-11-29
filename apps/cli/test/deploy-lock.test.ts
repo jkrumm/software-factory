@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmod, mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { startTimeOf } from '../src/pid-lock.ts'
 
 const BIN = join(import.meta.dir, '..', 'bin', 'factory.ts')
 
@@ -120,6 +121,48 @@ describe('factory deploy-lock', () => {
     expect(result.code).toBe(0)
     expect(await marksOf()).toEqual(['a start', 'a end'])
     expect(await Bun.file(join(locks, 'app.lock.reclaim')).exists()).toBe(false)
+  })
+
+  test('a lock names its holder by pid and start time while the command runs, and is gone after', async () => {
+    const run = start('app', marker('a', '0.6'))
+    while ((await marksOf()).length === 0) await Bun.sleep(10)
+    const target = await readlink(join(locks, 'app.lock'))
+    expect(target).toBe(`${run.proc.pid}@${startTimeOf(run.proc.pid)}`)
+    await run.done
+    expect(await Bun.file(join(locks, 'app.lock')).exists()).toBe(false)
+  })
+
+  test('a live pid under another start time is a dead holder and is reclaimed', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(`${holder.pid}@Mon Jan 1 00:00:00 2001`, join(locks, 'app.lock'))
+    const result = await start('app', marker('a', '0'), { FACTORY_DEPLOY_LOCK_WAIT_MS: '100' }).done
+    expect(result.code).toBe(0)
+    expect(await marksOf()).toEqual(['a start', 'a end'])
+  })
+
+  test('a live pid under its own start time holds the lock', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    const target = `${holder.pid}@${startTimeOf(holder.pid)}`
+    await symlink(target, join(locks, 'app.lock'))
+    const result = await start('app', marker('a', '0'), { FACTORY_DEPLOY_LOCK_WAIT_MS: '100' }).done
+    expect(result.code).toBe(75)
+    expect(result.err).toContain(`pid ${holder.pid}`)
+    expect(await readlink(join(locks, 'app.lock'))).toBe(target)
+  })
+
+  test('a lock of a dead pid under a start time is reclaimed', async () => {
+    await mkdir(locks, { recursive: true })
+    await symlink(`${await deadPid()}@Mon Jan 1 00:00:00 2001`, join(locks, 'app.lock'))
+    expect((await start('app', marker('a', '0')).done).code).toBe(0)
+  })
+
+  test('the deploy lock has no line: no queue directory is made', async () => {
+    await start('app', ['true']).done
+    expect(await readdir(locks)).toEqual([])
   })
 
   test('a lock whose target is not a pid: exit 75, the command did not run, the lock is kept', async () => {
@@ -304,6 +347,134 @@ describe('factory merge-lock', () => {
     }
     expect(bodies).toHaveLength(1)
     expect(bodies[0]).toMatchObject({ project: 'app', acquiredAt: null, exitCode: 75 })
+  })
+
+  const line = () => join(locks, 'app.merge.queue')
+
+  /** Waits until the line holds this many entries. */
+  const waitForEntries = async (count: number) => {
+    for (let i = 0; i < 2000; i++) {
+      const names = await readdir(line()).catch(() => [])
+      if (names.filter((name) => !name.startsWith('.')).length >= count) return
+      await Bun.sleep(10)
+    }
+    throw new Error(`the line never held ${count} entries`)
+  }
+
+  /** An entry the way a waiter of pid `pid` asked at `at` ms leaves it. */
+  const writeEntry = async (at: number, pid: number, text: string) => {
+    await mkdir(line(), { recursive: true })
+    const name = `${String(at).padStart(15, '0')}-${pid}-${Math.random().toString(16).slice(2, 10)}`
+    await writeFile(join(line(), name), text)
+    return name
+  }
+
+  test('five waiters get the window in the order they asked', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(`${holder.pid}@${startTimeOf(holder.pid)}`, join(locks, 'app.merge.lock'))
+    const waiters = []
+    for (const tag of ['a', 'b', 'c', 'd', 'e']) {
+      waiters.push(startMerge('app', marker(tag, '0.05')))
+      // the next one asks only after this one's entry is in the line
+      await waitForEntries(waiters.length)
+    }
+    holder.kill()
+    for (const proc of waiters) expect((await finish(proc)).code).toBe(0)
+    expect(await marksOf()).toEqual(['a', 'b', 'c', 'd', 'e'].flatMap((tag) => [`${tag} start`, `${tag} end`]))
+    expect(await readdir(line())).toEqual([])
+  }, 60_000)
+
+  test('a waiter prints its place in line', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const result = await finish(startMerge('app', marker('a', '0'), { FACTORY_MERGE_LOCK_WAIT_MS: '150' }))
+    expect(result.code).toBe(75)
+    expect(result.err).toContain(`place 1 in line, the window is held by pid ${holder.pid}`)
+  })
+
+  test("a dead waiter's entry is skipped and removed", async () => {
+    const dead = await deadPid()
+    await writeEntry(1, dead, String(dead))
+    await writeEntry(2, dead, `${dead}@Mon Jan 1 00:00:00 2001`)
+    const result = await finish(startMerge('app', marker('a', '0')))
+    expect(result.code).toBe(0)
+    expect(await marksOf()).toEqual(['a start', 'a end'])
+    expect(await readdir(line())).toEqual([])
+  })
+
+  test('a live waiter that asked earlier goes first, a later one waits', async () => {
+    const early = Bun.spawn(['sleep', '60'])
+    sleepers.push(early)
+    const entry = await writeEntry(Date.now() - 60_000, early.pid, `${early.pid}@${startTimeOf(early.pid)}`)
+    const proc = startMerge('app', marker('b', '0'), { FACTORY_MERGE_LOCK_WAIT_MS: '400' })
+    const result = await finish(proc)
+    expect(result.code).toBe(75)
+    expect(result.err).toContain('place 2 in line')
+    expect(result.err).toContain('1 in line ahead')
+    expect(await marksOf()).toEqual([])
+    expect(await readdir(line())).toEqual([entry])
+  })
+
+  test('a waiter behind a moving line outlives the wait limit', async () => {
+    const aheads: { name: string; proc: ReturnType<typeof Bun.spawn> }[] = []
+    for (let i = 0; i < 4; i++) {
+      const proc = Bun.spawn(['sleep', '60'])
+      sleepers.push(proc)
+      aheads.push({ name: await writeEntry(i + 1, proc.pid, `${proc.pid}@${startTimeOf(proc.pid)}`), proc })
+    }
+    const waiter = startMerge('app', marker('w', '0'), { FACTORY_MERGE_LOCK_WAIT_MS: '1500' })
+    await waitForEntries(5)
+    const started = Date.now()
+    // the line ahead moves every 600 ms: 2.4 s in all, longer than the 1.5 s limit, which counts from the last move
+    for (const ahead of aheads) {
+      await Bun.sleep(600)
+      await rm(join(line(), ahead.name))
+    }
+    const result = await finish(waiter)
+    expect(Date.now() - started).toBeGreaterThan(1500)
+    expect(result.code).toBe(0)
+    expect(await marksOf()).toEqual(['w start', 'w end'])
+  })
+
+  test('a waiter behind a line that does not move gives up after the limit', async () => {
+    const early = Bun.spawn(['sleep', '60'])
+    sleepers.push(early)
+    await writeEntry(1, early.pid, `${early.pid}@${startTimeOf(early.pid)}`)
+    const result = await finish(startMerge('app', marker('w', '0'), { FACTORY_MERGE_LOCK_WAIT_MS: '300' }))
+    expect(result.code).toBe(75)
+    expect(result.err).toContain('without moving')
+  })
+
+  test('a line directory that cannot be read: exit 75, the command did not run', async () => {
+    await mkdir(locks, { recursive: true })
+    await writeFile(line(), '')
+    const result = await finish(startMerge('app', marker('a', '0')))
+    expect(result.code).toBe(75)
+    expect(result.err).toContain('app.merge.queue')
+    expect(await marksOf()).toEqual([])
+  })
+
+  test('an entry that is not a pid: exit 75, the entry is kept', async () => {
+    const name = await writeEntry(1, 1, 'garbage')
+    const result = await finish(startMerge('app', marker('a', '0')))
+    expect(result.code).toBe(75)
+    expect(result.err).toContain('is not a pid')
+    expect(await marksOf()).toEqual([])
+    expect(await readFile(join(line(), name), 'utf8')).toBe('garbage')
+  })
+
+  test('a lock written before start times (a bare pid) is read, and a waiter still queues behind it', async () => {
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const result = await finish(startMerge('app', marker('a', '0'), { FACTORY_MERGE_LOCK_WAIT_MS: '150' }))
+    expect(result.code).toBe(75)
+    expect(result.err).toContain(`held by pid ${holder.pid}`)
   })
 
   test('a missing --project is a usage error naming merge-lock', async () => {
