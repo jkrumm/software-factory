@@ -143,7 +143,7 @@ export const EXIT = {
 } as const
 ```
 
-A lead's token is the `agent` caller. It reads Errands (`factory errand list`), its project (`project list|show|sync`) and the queue (`queue get`), reads and sets door routes (a monitor to any project; the route records `lead:<issue>`), and closes an Errand its own Issue raised or joined, only as `not_needed` and with a note (`factory errand done <id> --outcome not_needed --note "…"`, recorded as the lead's). The queue's order and prio (`queue order`, `queue set`, `queue prio`) and approving an Errand stay the owner's. With `FACTORY_SESSION` set, `factory --help` lists only the verbs it may call, such as `factory read overview`.
+A lead's token is the `agent` caller. It reads Errands (`factory errand list`), its project (`project list|show|sync`) and the queue (`queue get`), reads and sets door routes (a monitor to any project; the route records `lead:<issue>`; it removes only a route to its own Issue's repo), and closes an Errand its own Issue raised or joined, only as `not_needed` and with a note (`factory errand done <id> --outcome not_needed --note "…"`, recorded as the lead's). The queue's order and prio (`queue order`, `queue set`, `queue prio`) and approving an Errand stay the owner's. With `FACTORY_SESSION` set, `factory --help` lists only the verbs it may call, such as `factory read overview`.
 
 **Example files:**
 

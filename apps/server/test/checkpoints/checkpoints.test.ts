@@ -2184,6 +2184,36 @@ describe('errands', () => {
     expect(done).toMatchObject({ ok: true, value: { errand: { closedBy: 'lead' } } })
   })
 
+  test('a request a lead closes is in the band of requests closed without the owner', async () => {
+    const joiner = await workingIssue()
+    const made = value(
+      await requestErrand(deps, { raw: { source: 'test-agent', need: 'hands', text: 'Plug the sensor in' } }),
+    )
+    await deps.uow.run(async ({ errands }) =>
+      ok(
+        await errands.joinErrand({
+          errandId: made.errand.id,
+          issueId: joiner,
+          attempt: 1,
+          joinedAt: clock.now(),
+          key: key('join', made.errand.id, joiner),
+        }),
+      ),
+    )
+    const before = new Date(clock.now().getTime() - 1000)
+    value(
+      await finishErrand(deps, {
+        errandId: made.errand.id,
+        note: 'it is plugged in already',
+        outcome: 'not_needed',
+        by: 'lead',
+        issue: joiner,
+      }),
+    )
+    const band = (await readSince(db.sql, { now: clock.now(), since: before })).categories.errands
+    expect(band.items.map((item) => item.title)).toEqual(['Plug the sensor in (no longer needed)'])
+  })
+
   test('an auto-run close says the MacBook ran it by itself, and is stored with its evidence', async () => {
     const issueId = await workingIssue()
     const raised = await raise(issueId)

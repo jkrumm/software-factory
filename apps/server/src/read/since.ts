@@ -101,7 +101,7 @@ export async function readSince(sql: SQL, options: { now: Date; since: Date; red
         CASE e.closed_kind WHEN 'expired' THEN 'expired' WHEN 'superseded' THEN 'replaced by a newer request' WHEN 'done' THEN CASE WHEN e.closed_by = 'orchestrator' THEN 'ran by itself on your MacBook' ELSE 'run by the factory' END ELSE 'no longer needed' END || ')' AS title,
       e.done_at AS at, count(*) OVER () AS total
     FROM factory.errands e
-    WHERE e.issue_id IS NULL AND e.done_at > ${since} AND (e.closed_by IN ('check', 'judge', 'loop', 'request') OR (e.closed_by = 'orchestrator' AND e.done_note ~ ${AUTO_RUN_NOTE_PATTERN}))
+    WHERE e.issue_id IS NULL AND e.done_at > ${since} AND (e.closed_by IN ('lead', 'check', 'judge', 'loop', 'request') OR (e.closed_by = 'orchestrator' AND e.done_note ~ ${AUTO_RUN_NOTE_PATTERN}))
     ORDER BY e.done_at DESC, e.id DESC LIMIT ${SINCE_ITEMS}`,
   )
 
