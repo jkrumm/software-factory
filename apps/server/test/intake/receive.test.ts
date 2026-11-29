@@ -524,18 +524,24 @@ describe('quiet after a close without a change', () => {
     expect(await fire('e2')).toMatchObject({ detail: 'replayed' })
   })
 
-  test('a held firing is dropped once the Issue reopened and shipped', async () => {
-    await fire('e1')
-    await closeAs('issue_1' as IssueId, 'dropped')
-    await fire('e2')
-    await send('issue_1' as IssueId, 'reopened', { kind: 'reopened', payload: { reason: 'again' }, actor: 'owner' })
-    await send('issue_1' as IssueId, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
-    await send('issue_1' as IssueId, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
-    await send('issue_1' as IssueId, 'shipped', { kind: 'shipped', payload: { attempt: 2 }, actor: 'lead' })
-    clock.advance(25 * HOUR)
-    expect((await intake.heal()).ok).toBe(true)
-    expect(await issues()).toHaveLength(1)
-  })
+  for (const up_ of [true, false]) {
+    test(`a held firing after a reopen and a ship ${up_ ? 'that came up is dropped' : 'with no up still files'}`, async () => {
+      await fire('e1')
+      await closeAs('issue_1' as IssueId, 'dropped')
+      await fire('e2')
+      const id = 'issue_1' as IssueId
+      await send(id, 'reopened', { kind: 'reopened', payload: { reason: 'again' }, actor: 'owner' })
+      await send(id, 'settled-2', { kind: 'settled', payload: {}, actor: 'factory' })
+      await send(id, 'admitted-2', { kind: 'admitted', payload: {}, actor: 'factory' })
+      await send(id, 'shipped', { kind: 'shipped', payload: { attempt: 2 }, actor: 'lead' })
+      if (up_) done(await intake.receive(up('kuma', 'api', 'u1')))
+      await send(id, 'watch_passed', { kind: 'watch_passed', payload: { watch: 1 }, actor: 'factory' })
+      expect((await issues())[0]).toMatchObject({ state: 'closed', outcome: 'done' })
+      clock.advance(25 * HOUR)
+      expect((await intake.heal()).ok).toBe(true)
+      expect(await issues()).toHaveLength(up_ ? 1 : 2)
+    })
+  }
 
   test('an up ends the quiet: the next down files, and no model is asked', async () => {
     await fire('e1')
