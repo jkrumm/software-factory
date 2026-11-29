@@ -320,6 +320,7 @@ export const progress = (
 const QUEUE_WORDS: Record<string, string> = {
   memory: 'Host memory',
   load: 'Host load',
+  aim: "The host's lead count",
   window: 'An account whose window is closed',
   cap: 'An account at its lead cap',
   lane: "A lane's cap",

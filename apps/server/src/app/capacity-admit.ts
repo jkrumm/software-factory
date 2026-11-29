@@ -1,7 +1,7 @@
 import { type AccountReading, pickAccount, POLL_EVERY_MS } from '../domains/capacity/accounts.ts'
 import type { BootSample } from '../domains/capacity/boot.ts'
 import { checkAdmission, type LeadFit, type RefusalKind, type TestLine } from '../domains/capacity/admission.ts'
-import { freeMibOf, headroomMib, SAMPLE_MAX_AGE_MS } from '../domains/capacity/costs.ts'
+import { freeMibOf, headroomMib } from '../domains/capacity/costs.ts'
 import { type DoctorReader, doctorMessage } from '../domains/capacity/doctor.ts'
 import {
   DEFAULT_TYPICAL_LEAD_MIB,
@@ -20,7 +20,7 @@ import {
   reservedOf,
   sustainedSwapoutMb,
 } from '../domains/capacity/host.ts'
-import { testLineOf } from '../domains/capacity/slots.ts'
+import { STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { type LaneInput, laneRoom } from '../domains/capacity/lanes.ts'
 import type { AccountDesk, AccountSource, Assignment, HostReader } from '../domains/capacity/ports.ts'
 import { effectiveScope, type QueueStates } from '../domains/capacity/queue-state.ts'
@@ -96,10 +96,10 @@ export interface HostInputs {
   /** per project name: why its doctor says this host cannot run it; a project whose doctor is green, or has none, is absent */
   doctors: ReadonlyMap<string, string>
   /**
-   * the lead aim (`domains/capacity/slot-aim.ts`): its count (0 before its first minute) and whether the newest minute sample,
-   * not older than five minutes, read the pressure level; absent or null (an unread host): no aim, the memory fit decides alone
+   * the lead aim (`domains/capacity/slot-aim.ts`): its count (0 before its first minute); absent or null (an unread
+   * host): no aim, the memory fit decides alone
    */
-  leadAim?: { target: number; pressureRead: boolean } | null
+  leadAim?: { target: number } | null
   /** the load tripwire over the minute samples; absent or null: too few fresh samples, the instant reading decides */
   loadTrip?: LoadTrip
   /** the host's test line now; absent or null: unread, it keeps nobody out */
@@ -124,9 +124,6 @@ const NO_HOST: HostInputs = {
   notes: [],
 }
 
-/** The steps whose median run is how long a step takes, for the test line (`lineRefusal`): those of the last day. */
-const STEP_WINDOW_MS = 86_400_000
-
 /** A lead's own sample is read as what it holds now only when it is this fresh. */
 const RSS_MAX_AGE_MS = 3 * 60_000
 
@@ -138,8 +135,8 @@ export interface QueueReason {
   message: string
   /** when a reading says the reason may end */
   opensAt: Date | null
-  /** `fit`: the memory refusal is the learned cost of the candidate's lead (see `waitKindOf`); `aim`: the lead aim's count */
-  part?: 'fit' | 'aim'
+  /** `fit`: the memory refusal is the learned cost of the candidate's lead (see `waitKindOf`) */
+  part?: 'fit'
 }
 
 export interface QueueEntry {
@@ -292,15 +289,7 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
         ? facts.value.recent.slice(0, ALLOWANCE_SAMPLES).map((s) => ({ load: s.load, swapUsedPct: s.swapUsedPct }))
         : [],
     doctors,
-    leadAim: facts.ok
-      ? {
-          target: facts.value.leadAim,
-          pressureRead:
-            newest !== undefined &&
-            now.getTime() - newest.at.getTime() <= SAMPLE_MAX_AGE_MS &&
-            newest.pressureLevel !== null,
-        }
-      : null,
+    leadAim: facts.ok ? { target: facts.value.leadAim } : null,
     loadTrip: facts.ok ? loadTrip(facts.value.recent, deps.limits.loadCeiling, now, load.ok ? load.value : null) : null,
     tests: facts.ok ? { ...testLineOf(facts.value.slots, now), stepMs: facts.value.stepMs } : null,
     notes,
@@ -605,7 +594,7 @@ function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus:
       typicalMib: learned?.typicalMib ?? null,
       relearnedAt: host.relearns.get(project.name) ?? null,
       freeMib: host.freeMib,
-      // under the lead aim the headroom is the pressure level's to keep: the fit refuses only what cannot fit at all
+      // under the lead aim the fit keeps no headroom and refuses only what cannot fit at all
       headroomMib: host.leadAim ? 0 : headroomMib(host.ramMib),
       running: claims.length,
       growing: youngGrowth(claims, snap, host),

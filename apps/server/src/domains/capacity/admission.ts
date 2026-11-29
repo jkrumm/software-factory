@@ -35,6 +35,7 @@ const REFUSALS = [
   'claim',
   'window',
   'cap',
+  'aim',
 ] as const
 export type RefusalKind = (typeof REFUSALS)[number]
 
@@ -44,8 +45,8 @@ export interface Refusal {
   message: string
   /** when a reading says the reason may end (a window's reset); null when nothing names a time */
   opensAt: Date | null
-  /** `fit`: the memory refusal is the learned cost of the candidate's lead, not the host's reading; `aim`: the lead aim's count (the host's pressure) holds it; absent otherwise */
-  part?: 'fit' | 'aim'
+  /** `fit`: the memory refusal is the learned cost of the candidate's lead, not the host's reading; absent otherwise */
+  part?: 'fit'
 }
 
 /**
@@ -111,9 +112,9 @@ export interface AdmissionInputs {
   /** the learned worktree footprint of the candidate's repo against the free disk (`disk.ts`); null or absent: nothing learned or no reading, and disk keeps nobody out */
   diskFit?: DiskFit | null
   /**
-   * The lead aim: the count of leads the host takes at its pressure now, and the leads running. Then the
-   * memory fit above is only the guard of what cannot fit at all, and this count is the gate. Null or absent (an unread host): no aim, the fit
-   * decides alone.
+   * The lead aim: the count of leads the host takes by its test line and load, and the leads running. Then the
+   * memory fit above is only the guard of what cannot fit at all, and this count is the gate. Null or absent (an unread
+   * host): no aim, the fit decides alone.
    */
   leadAim?: LeadAimGate | null
   /** the memory the running leads' lanes and the candidate's lane reserve (the lanes' `memory`); null: none */
@@ -133,14 +134,13 @@ export interface AdmissionInputs {
 
 export type Admission = { admit: true; account: AccountReading } | { admit: false; refusal: Refusal }
 
-/** The lead aim as the admission sees it: its count, the leads running (this pass's admissions included), and whether the pressure was read. */
+/** The lead aim as the admission sees it: its count, and the leads running (this pass's admissions included). */
 export interface LeadAimGate {
   target: number
   running: number
-  pressureRead: boolean
 }
 
-const no = (kind: RefusalKind, message: string, opensAt: Date | null = null, part?: 'fit' | 'aim'): Admission => ({
+const no = (kind: RefusalKind, message: string, opensAt: Date | null = null, part?: 'fit'): Admission => ({
   admit: false,
   refusal: { kind, message, opensAt, ...(part ? { part } : {}) },
 })
@@ -206,8 +206,9 @@ export function checkAdmission(input: AdmissionInputs): Admission {
   // Last: the aim holds back only a lead every other rule lets in, so its reason is the true one and what it holds back is
   // what the aim's count binds (`leadWaiters`).
   if (pick.picked) {
-    const aimed = input.leadAim ? aimRefusal(input.leadAim) : null
-    return aimed ? no('memory', aimed, null, 'aim') : { admit: true, account: pick.picked }
+    const signalRead = (input.tests ?? null) !== null || (input.loadTrip ?? null) !== null
+    const aimed = input.leadAim ? aimRefusal(input.leadAim, signalRead) : null
+    return aimed ? no('aim', aimed) : { admit: true, account: pick.picked }
   }
   if (!pick.capped) return no('window', pick.why, pick.opensAt)
   return no('cap', raise > 0 ? `${pick.why} (raised by ${raise}: the host is idle)` : pick.why)
@@ -247,13 +248,17 @@ export function lineRefusal(line: TestLine): string | null {
 }
 
 /**
- * The lead aim's refusal: no new lead while as many run as the host takes at its pressure, and none while the pressure is not
- * read (a missing reading admits nothing beyond what runs). Null: the aim has room.
+ * The lead aim's refusal: no new lead while as many run as the host takes, and none while neither of its signals (the test
+ * line, the load tripwire) is read (a missing reading admits nothing beyond what runs). Null: the aim has room.
  */
-export function aimRefusal(aim: LeadAimGate): string | null {
-  if (!aim.pressureRead) return `memory: the host's pressure is not read, so no lead beyond the ${aim.running} running`
+export function aimRefusal(aim: LeadAimGate, signalRead: boolean): string | null {
+  if (!signalRead)
+    return `the lead aim: neither the test line nor the load is read, so no lead beyond the ${aim.running} running`
   if (aim.running < aim.target) return null
-  return `memory: the host takes ${aim.target} leads at its pressure now (the aim adds one after two quiet minutes), ${aim.running} run`
+  return (
+    `the lead aim: the host takes ${aim.target} leads by its test line and load (one more after two minutes with both clear), ` +
+    `${aim.running} run`
+  )
 }
 
 /** The refusal of a lead that would not fit by what its repo's leads are learned to take; null: it fits or nothing is known. */

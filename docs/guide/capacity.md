@@ -27,6 +27,7 @@ const REFUSALS = [
   'claim',
   'window',
   'cap',
+  'aim',
 ] as const
 ```
 
@@ -39,7 +40,7 @@ const REFUSALS = [
 
 A queue reason is the one plain sentence that says why a Ready Issue has no lead yet, with the numbers of the reading that refused it.
 
-Two groups share the field. The chain answers first with `chain`, `line`, `finalizing`, `spec` and `unknown_project`: the Issue is Held, whatever the host has free. The eleven refusals above are the second group: the Issue is Ready and capacity alone keeps it out.
+Two groups share the field. The chain answers first with `chain`, `line`, `finalizing`, `spec` and `unknown_project`: the Issue is Held, whatever the host has free. The twelve refusals above are the second group: the Issue is Ready and capacity alone keeps it out.
 
 | Kind | The sentence says |
 |-|-|
@@ -47,13 +48,14 @@ Two groups share the field. The chain answers first with `chain`, `line`, `final
 | `doctor` | the project's own `doctor:` command reports a missing prerequisite |
 | `boot` | the host booted recently and has not yet been calm for five minutes |
 | `load` | load over the ceiling in each of the last 5 minutes, or too many processes |
-| `memory` | swapouts or swap over their ceilings, the repo's learned lead cannot fit the free memory at all, or as many leads run as the lead aim allows at the host's pressure now |
+| `memory` | swapouts or swap over their ceilings, or the repo's learned lead cannot fit the free memory at all |
 | `disk` | a worktree of the repo, with its build output, does not fit the free disk beside the leads still growing, and a lead already runs |
 | `tests` | more steps wait for a test slot than run, for longer than a step takes |
 | `lane` | the repo's cap on a resource is full |
 | `claim` | the repo runs `leads` leads already |
 | `window` | every account is closed; the sentence names when the first opens |
 | `cap` | every open account is at its lead cap |
+| `aim` | as many leads run as the lead aim allows by the host's test line and load, or neither is read |
 
 Each sentence names the figures it compared where there are any. The `tests` sentence is built from two measured sides, the line now and the median step of the last day:
 
@@ -104,6 +106,19 @@ A load of 61.6 against a ceiling of 36 refuses nothing by itself. A reading back
 - [`host.ts` L39-L58](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L39-L58): `overMemory` and the measured basis of the tripwire.
 - [`host.ts` L62-L137](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L62-L137): the release line and `loadTrip`.
 - [`host.ts` L145-L151](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L145-L151): the per-core ceiling and the process cap.
+
+## Lead aim
+
+The lead aim is the count of leads the host takes, moved once a minute and looked at last: it holds back only an Issue every other rule lets in.
+
+- **Two signals.** The test line that the `tests` refusal judges, and the load tripwire. Memory pressure and swap are no input: memory has its own refusal.
+- **Down once.** When the line turns long or the tripwire trips, the count is one less than the leads running, never under one. It does not step again until both have been clear.
+- **Up slowly.** One lead more after two clear minutes, while as many run as the count allows and the aim alone holds a queued Issue.
+- **Unread holds.** A minute with a signal unread leaves the count. With neither read, nothing is admitted beyond what runs.
+
+**Example files:**
+
+- [`slot-aim.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slot-aim.ts): `leadAimStep`, one minute of the count.
 
 ## Seats and accounts
 

@@ -1048,13 +1048,14 @@ test('splitRows: one row per non-empty split, the largest first; every queue kin
         'spec',
         'line',
         'finalizing',
+        'aim',
       ].map((kind) => ({ queue: { kind } })),
     },
   })
-  expect(work.split.ready).toEqual({ seat: 0, host: 4, repo: 3, account: 1 })
+  expect(work.split.ready).toEqual({ seat: 0, host: 5, repo: 3, account: 1 })
   expect(work.split.held).toEqual({ issue: 1, line: 1, drain: 1, spec: 1, settling: 1 })
   expect(lib.splitRows(work, 'ready', base)).toEqual([
-    { text: 'the host', right: '4', link: `${base}/flow?state=ready` },
+    { text: 'the host', right: '5', link: `${base}/flow?state=ready` },
     { text: "the repo's claims", right: '3', link: `${base}/flow?state=ready` },
     { text: "the account's window", right: '1', link: `${base}/flow?state=ready` },
   ])

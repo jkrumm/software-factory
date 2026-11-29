@@ -506,6 +506,9 @@ export function lineOrder(rows: readonly SlotRow[], runMsByName?: ReadonlyMap<st
   )
 }
 
+/** The steps whose median run is how long a step takes, for the test line (`lineRefusal`): those of the last day. */
+export const STEP_WINDOW_MS = 86_400_000
+
 /**
  * The host's test line for the lead admission (`TestLine` of `admission.ts`): the live waiters and holders, and the median
  * of how long the waiters have waited so far. A waiter its exclusive group holds back waits for that group, not for a

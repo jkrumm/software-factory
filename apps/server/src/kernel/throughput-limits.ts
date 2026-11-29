@@ -57,7 +57,7 @@ export const SLOT_MEMORY_MIB = DEFAULT_PEAK_MIB
  * The queue waits the throughput loop ranks, by the interval kinds each counts (`domains/capacity/waits.ts`): the minutes
  * Issues waited for host memory (the host's reading, or a repo's lead not fitting the free memory), for an account (its
  * window closed, or its lead cap), for a repo's claim, for a lane's cap. A wait behind an `after` edge, a stopped line, a
- * Spec at the owner, a drain, the boot grace or the load is no cost a lead can cut and is left out.
+ * Spec at the owner, a drain, the boot grace, the load or the lead aim is no cost a lead can cut and is left out.
  */
 export const WAIT_SUBJECTS = {
   memory: ['memory', 'memory_fit'],

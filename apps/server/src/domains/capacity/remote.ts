@@ -188,7 +188,7 @@ export function expectedMiniWaitMs(input: {
 }
 
 /** The queue waits (`waitKindOf`) that say the mini itself is what queued Issues wait for. */
-export const MINI_SHORT_WAITS: readonly string[] = ['load', 'memory', MEMORY_FIT_KIND]
+export const MINI_SHORT_WAITS: readonly string[] = ['load', 'memory', MEMORY_FIT_KIND, 'aim']
 
 /**
  * Whether the step is worth sending to the VPS. Its VPS run (learned, else the mini's run times `VPS_SLOWDOWN`) is held

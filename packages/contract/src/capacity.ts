@@ -19,6 +19,7 @@ export const QUEUE_REASONS = [
   'claim',
   'window',
   'cap',
+  'aim',
 ] as const
 
 export const QueueReason = z.object({

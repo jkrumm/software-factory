@@ -15,6 +15,7 @@ const hoursText = (hours: number): string => `${round(hours)} h`
 const REASON_WORDS: Record<string, string> = {
   memory: 'host memory',
   load: 'the host load',
+  aim: "the host's lead count",
   window: 'an account whose window is closed',
   cap: 'an account at its lead cap',
   lane: "a lane's cap",

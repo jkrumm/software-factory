@@ -179,6 +179,7 @@ const PAUSED_BY_WAIT = {
 const READY_BY_QUEUE = {
   load: 'host',
   memory: 'host',
+  aim: 'host',
   boot: 'host',
   doctor: 'host',
   claim: 'repo',
