@@ -10,7 +10,8 @@ export function createEvidence(deps: IntakeDeps) {
   const { uow, clock } = deps
 
   async function evidenceOf(source: string, subject: string): Promise<Evidence> {
-    const read = await uow.run(async (s) => {
+    // the unit of work throws a statement the server refused: here that too only costs the history
+    const read = uow.run(async (s) => {
       const firings = await s.intake.firings(source, subject, clock.now(), HISTORY_EVENTS)
       const opened = await s.intake.openedBy(source, subject, new Date(0))
       const before: EarlierIssue[] = []
@@ -26,7 +27,10 @@ export function createEvidence(deps: IntakeDeps) {
       }
       return ok({ firings, before })
     })
-    return read.ok ? read.value : 'unread'
+    return read.then(
+      (result) => (result.ok ? result.value : 'unread'),
+      () => 'unread' as const,
+    )
   }
 
   return { evidenceOf }

@@ -291,7 +291,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
         ? await afterQuiet(s, withHeal, withHeal.alert as Alert, latest, before)
         : withHeal
     const retitled = await retuned(s, stillRed, stillRed.alert as Alert, ctx.causeOwner ?? null)
-    const filing = evidenced(retitled, alert.facts, ctx.evidence ?? null, now)
+    const filing = evidenced(retitled, alert.facts, ctx.evidence ?? null, ctx.quietOver ? null : now)
     return fileNew(s, filing, keyOf('filed', 'signal', signal.source, alert.subject, alert.event), {
       // an Issue moved to the cause's repo is no incident of this host
       groupKey: filing.signal.repo === signal.repo ? groupKey : null,

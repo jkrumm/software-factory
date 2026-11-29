@@ -244,11 +244,12 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
     },
 
     async firings(source, subject, now, limit) {
-      // an `up` after its Issue closed stores no signal: the episode's `up_at` is its only record
+      // an `up` after its Issue closed stores no signal: the episode's `up_at` is its only record. A firing a quiet
+      // held is stored again when it files, that second time with no key: it is one event
       const events = tx`
         SELECT received_at AS at, alert ->> 'status' AS status FROM factory.intake_signals
         WHERE source = ${source} AND alert ->> 'subject' = ${subject} AND alert ->> 'status' IN ('down', 'up')
-          AND dismissed_by IS DISTINCT FROM 'probe'
+          AND dismissed_by IS DISTINCT FROM 'probe' AND key IS NOT NULL
         UNION ALL
         SELECT e.up_at, 'up' FROM factory.intake_subjects e
         WHERE e.source = ${source} AND e.subject = ${subject} AND e.up_at IS NOT NULL

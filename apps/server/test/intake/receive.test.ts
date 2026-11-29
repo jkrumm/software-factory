@@ -638,6 +638,25 @@ describe("what an alert's Issue starts with", () => {
     })
   })
 
+  test('a firing a quiet held is one event of the history, when it files and after', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    await drop('issue_1' as IssueId, 'baseline')
+    clock.advance(MINUTE)
+    done(await intake.receive(down('kuma', 'api', 'e2')))
+    clock.advance(25 * 60 * MINUTE)
+    expect((await intake.heal()).ok).toBe(true)
+    const [row] = await db.sql`
+      SELECT alert -> 'facts' AS facts FROM factory.intake_signals WHERE issue_id = 'issue_2'`
+    const events = ['2026-03-01T12:01:00.000Z down', '2026-03-01T12:00:00.000Z down']
+    expect(row?.facts).toMatchObject({ history: { events, firings7d: 2 } })
+    clock.advance(MINUTE)
+    await drop('issue_2' as IssueId, 'baseline')
+    done(await intake.receive(up('kuma', 'api', 'u1')))
+    clock.advance(MINUTE)
+    done(await intake.receive(down('kuma', 'api', 'e3')))
+    expect(await factsOf('issue_3')).toMatchObject({ history: { firings7d: 3 } })
+  })
+
   const logAlert = (facts: unknown): Received => {
     const received = down('hyperdx', 'errors', 'h1')
     return { ...received, alert: { ...(received.alert as NonNullable<Received['alert']>), facts } }

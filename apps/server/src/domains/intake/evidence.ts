@@ -62,13 +62,15 @@ function lookCommands(facts: unknown): string[] | null {
   return commands
 }
 
-/** The history as the facts say it, the event being filed first. */
-function historyOf(firings: Firings, now: Date) {
-  const events = [{ at: now, status: 'down' as const }, ...firings.events].slice(0, HISTORY_EVENTS)
+/** The history as the facts say it: the event being filed first, unless the record holds it already (`filing` null). */
+function historyOf(firings: Firings, filing: Date | null) {
+  const own = filing ? [{ at: filing, status: 'down' as const }] : []
   return {
-    events: events.map((event) => `${event.at.toISOString()} ${event.status}`),
-    firings24h: firings.day + 1,
-    firings7d: firings.week + 1,
+    events: [...own, ...firings.events]
+      .slice(0, HISTORY_EVENTS)
+      .map((event) => `${event.at.toISOString()} ${event.status}`),
+    firings24h: firings.day + own.length,
+    firings7d: firings.week + own.length,
   }
 }
 
@@ -91,8 +93,16 @@ function beside(own: Record<string, unknown>, rest: Record<string, unknown>): Re
   return { ...own, truncated: true, details: JSON.stringify(rest).slice(0, CLIPPED_CHARS) }
 }
 
-/** The alert as filed: its facts gain `history`, `before` and `look`. `source` is the facts as the source sent them. */
-export function evidenced(received: Received, source: unknown, evidence: Evidence | null, now: Date): Received {
+/**
+ * The alert as filed: its facts gain `history`, `before` and `look`. `source` is the facts as the source sent them;
+ * `filing` is when this `down` came, null when the record holds it already (a firing a quiet held).
+ */
+export function evidenced(
+  received: Received,
+  source: unknown,
+  evidence: Evidence | null,
+  filing: Date | null,
+): Received {
   const { alert } = received
   if (!alert) return received
   const look = lookCommands(source)
@@ -100,7 +110,7 @@ export function evidenced(received: Received, source: unknown, evidence: Evidenc
     ...(evidence === 'unread' ? { history: 'could not be read' } : {}),
     ...(evidence && evidence !== 'unread'
       ? {
-          history: historyOf(evidence.firings, now),
+          history: historyOf(evidence.firings, filing),
           before: evidence.before.map((earlier) => ({
             ...earlier,
             reason: earlier.reason?.slice(0, REASON_CHARS) ?? null,
