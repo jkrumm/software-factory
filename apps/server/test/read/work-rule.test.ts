@@ -11,8 +11,9 @@ import { loadBriefs } from '../../src/read/sessions.ts'
 import { isWorkRepo, loadOpenProjects } from '../../src/read/work.ts'
 
 /**
- * "Is this a work repo" is one rule with three spellings: `isWorkRepo` in TypeScript, and the WHERE clauses of the cards
- * (`issues.ts`) and of the briefs behind sessions and asks (`sessions.ts`). They must agree on every repo, the odd ones
+ * "Is this a work repo" is one rule with four spellings: `isWorkRepo` in TypeScript, and the WHERE clauses of the cards
+ * (`issues.ts`), of the briefs behind sessions and asks (`sessions.ts`) and of the Errand store's cross-repo join
+ * (`adapters/postgres/errand-store.ts`). They must agree on every repo, the odd ones
  * included: an underscore in a project path is a character, not a wildcard.
  */
 const OWNER = 'owner-token-0123456789'
