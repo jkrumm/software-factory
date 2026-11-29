@@ -219,7 +219,7 @@ export const StoredSignal = z
     /** why a dismissed signal was turned away (it can quote outside text: the read token does not see it) */
     dismissedReason: z.string().nullable(),
     dismissedBy: z.enum(DISMISSERS).nullable(),
-    /** what the Judge made of a quarantined signal it left to the owner (it can quote outside text: the read token does not see it) */
+    /** the Judge's advice or reason for what it decided on a quarantined signal (it can quote outside text: the read token does not see it) */
     screenNote: z.string().nullable(),
     /** the text was hidden: the read token does not see outside text */
     redacted: z.boolean(),

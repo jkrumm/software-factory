@@ -228,7 +228,17 @@ test('a promote the factory refuses at act time records the attempt with a backo
     join: async () => err({ kind: 'not_held', detail: 'x' }),
   })
   expect(pass).toMatchObject({ ok: true, value: { looked: 1, promoted: 0, failed: 1, actFailed: 1 } })
-  expect(recorded).toEqual([expect.objectContaining({ attempts: 1, retryAt: new Date('2026-11-08T11:10:00Z') })])
+  // the decision is stamped on the signal, then the refused act records the attempt with its backoff
+  expect(recorded).toEqual([
+    expect.objectContaining({ at: new Date('2026-11-08T11:00:00Z'), note: 'because', retryAt: null }),
+    // a refused act keeps the stamp
+    expect.objectContaining({
+      note: 'because',
+      at: new Date('2026-11-08T11:00:00Z'),
+      attempts: 1,
+      retryAt: new Date('2026-11-08T11:10:00Z'),
+    }),
+  ])
   expect(screenSummary((pass as { value: ScreenPass }).value)).toStartWith('acting failed')
 })
 
@@ -252,7 +262,14 @@ const uowOf = (store: object) => ({
 
 test('a first screening that answers leave files an Issue in a known project, with the recommendation as the steer', async () => {
   const promoted: unknown[] = []
-  const store = { screenable: async () => [row()], setScreening: async () => true }
+  const stamped: unknown[] = []
+  const store = {
+    screenable: async () => [row()],
+    setScreening: async (_id: string, screening: unknown) => {
+      stamped.push(screening)
+      return true
+    },
+  }
   const pass = await screenPass(
     base({
       uow: uowOf(store),
@@ -270,6 +287,8 @@ test('a first screening that answers leave files an Issue in a known project, wi
   expect(promoted).toEqual([
     { id: 'signal_1', body: { repo: 'app' }, by: 'judge', steer: expect.stringContaining('check the log') },
   ])
+  // the decision is kept on the signal for the case file's screen history
+  expect(stamped).toEqual([expect.objectContaining({ note: 'check the log', at: new Date('2026-11-13T08:00:00Z') })])
 })
 
 test('a leave in no known project is dismissed with a reason', async () => {
