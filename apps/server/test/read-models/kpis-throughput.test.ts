@@ -33,16 +33,16 @@ afterAll(() => db.stop())
 
 const read = async () => KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
 
-test('the recommendation taken is the answers that name the recommended option, ignoring case and spaces, beside avoidable touches', async () => {
-  const touches = (await read()).kpis.find((k) => k.key === 'avoidable_touches')
+test('the recommendation taken is the answers that name the recommended option, ignoring case and spaces, beside the owner’s acts', async () => {
+  const touches = (await read()).kpis.find((k) => k.key === 'owner_acts')
   const taken = touches?.beside.find((p) => p.key === 'recommendation_taken')
   expect(taken).toMatchObject({ unit: 'share' })
   expect(taken?.value).toBeCloseTo(2 / 3, 6)
-  // the three answers are touches of the owner too; with no Issue filed in the window there is no rate, so no parts
+  // the three answers are acts of the owner too; with no Issue shipped in the window there is no rate, so no parts
   expect(touches).toMatchObject({ count: 3, n: 0, value: null, measured: false, parts: [] })
 })
 
-test('an Issue a loop filed (its intake subject a finding key) is left out of the touch rate and counted beside it', async () => {
+test('an Issue a loop filed (its intake subject a finding key) is counted beside the owner’s acts', async () => {
   for (const id of ['issue_20', 'issue_21']) {
     await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, 'app', 'queued', 1)`
     await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
@@ -53,8 +53,7 @@ test('an Issue a loop filed (its intake subject a finding key) is left out of th
     VALUES ('agent:software-factory', 'finding:friction:retro:software-factory:retro', 'issue_21', ${ago(3)}, ${ago(3)})`
   // the read matches the prefix as a literal (read/ imports no domain code): it must be the one intake writes
   expect(FINDING_PREFIX).toBe('finding:')
-  const touches = (await read()).kpis.find((k) => k.key === 'avoidable_touches')
-  expect(touches).toMatchObject({ n: 1, count: 3 })
+  const touches = (await read()).kpis.find((k) => k.key === 'owner_acts')
   expect(touches?.beside.find((p) => p.key === 'loop_filed')?.value).toBe(1)
 })
 

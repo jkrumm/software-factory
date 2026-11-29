@@ -97,7 +97,8 @@ describe('the empty database', () => {
     const kpis = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
     expect(kpis.kpis.map((k) => k.key)).toEqual([...KPI_KEYS])
     // every figure has nothing to divide and is null, and nothing stands beside it
-    for (const kpi of kpis.kpis) expect(kpi.value).toBeNull()
+    // no Errand in a window is a result (none a day), every other figure has nothing to divide
+    for (const kpi of kpis.kpis) expect(kpi.value, kpi.key).toBe(kpi.key === 'errands_reached' ? 0 : null)
     expect(kpis.kpis.find((k) => k.key === 'quota_at_reset')?.beside).toEqual([])
 
     const friction = FrictionModel.parse(await readFriction(sql, { now: NOW, days: 7 }))
@@ -457,15 +458,15 @@ describe('the fixture', () => {
   test('kpis over 7 days: each definition’s count, with the usage schema absent', async () => {
     const model = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
     const by = Object.fromEntries(model.kpis.map((k) => [k.key, k]))
-    // nine Issues were filed in the window
-    expect(by.avoidable_touches).toMatchObject({ n: 9, count: 3, value: 3 / 9, measured: true })
+    // one Issue shipped in the window, with four acts of his; nine were filed, which the figures beside it divide by
+    expect(by.owner_acts).toMatchObject({ n: 1, count: 4, value: 400, measured: true })
     const beside = (kpi: string, key: string) => by[kpi]?.beside.find((p) => p.key === key)
-    expect(beside('avoidable_touches', 'asks')).toMatchObject({ value: 3 / 9, unit: 'per_issue' })
+    expect(beside('owner_acts', 'asks')).toMatchObject({ value: 3 / 9, unit: 'per_issue' })
     // no loop filed any of the nine: nothing is left out of the rate
-    expect(beside('avoidable_touches', 'loop_filed')).toMatchObject({ value: 0, unit: 'count' })
+    expect(beside('owner_acts', 'loop_filed')).toMatchObject({ value: 0, unit: 'count' })
     // two samples are under the floor of three: a share of two is a coin, so it is not shown beside the touches
     // (the owner's two answers were 'pino' to the recommendation 'Use pino': neither names it as an option label)
-    expect(beside('avoidable_touches', 'recommendation_taken')).toBeUndefined()
+    expect(beside('owner_acts', 'recommendation_taken')).toBeUndefined()
     expect(by.first_verification_passes).toMatchObject({ n: 2, count: 1, value: null, measured: false })
     expect(by.cycle_p50).toMatchObject({ n: 2, value: null, measured: false })
     expect(by.queue_wait_p90).toMatchObject({ n: 7, value: 7_200_000 })
@@ -482,7 +483,7 @@ describe('the fixture', () => {
     // a window that starts after the fixture sees none of it
     const later = new Date(NOW.getTime() + 10 * 24 * 3_600_000)
     const narrow = KpiModel.parse(await readKpis(sql, { now: later, days: 1 }))
-    expect(narrow.kpis.find((k) => k.key === 'avoidable_touches')).toMatchObject({ n: 0, value: null })
+    expect(narrow.kpis.find((k) => k.key === 'owner_acts')).toMatchObject({ n: 0, value: null })
   })
 
   test('kpis: quota used at reset is the accounts’ ledger over each window, a share, and has no figure without three resets or a reader', async () => {
@@ -519,7 +520,7 @@ describe('the fixture', () => {
     ).toMatchObject({ measured: false, reason: expect.stringContaining('no ledger') })
   })
 
-  test('kpis: Errands that reached the owner per 100 Issues, and what they needed', async () => {
+  test('kpis: Errands that took the owner per day, by class and source', async () => {
     // the fixture's one Errand reached him 2 hours ago with no need stored; three more with one, one before the window
     await sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at, need) VALUES
       ('errand_k1', 'key_k1', 'issue_4', 1, 'a', ${ago(3)}, ${ago(3)}, 'secret'),
@@ -528,12 +529,10 @@ describe('the fixture', () => {
       ('errand_k4', 'key_k4', 'issue_4', 1, 'd', ${ago(400)}, ${ago(400)}, 'secret')`
     try {
       const model = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
-      const kpi = model.kpis.find((k) => k.key === 'errands_reached_per_100')
-      // four reached him in the window over nine Issues filed
-      expect(kpi).toMatchObject({ n: 9, count: 4, measured: true, unit: 'per_100_issues' })
-      expect(kpi?.value).toBeCloseTo((4 / 9) * 100, 6)
+      const kpi = model.kpis.find((k) => k.key === 'errands_reached')
+      expect(kpi).toMatchObject({ n: 7, count: 4, value: 4 / 7, measured: true, unit: 'per_day' })
       const parts = Object.fromEntries((kpi?.parts ?? []).map((part) => [part.key, part.value]))
-      expect(parts).toEqual({ secret: 1 / 4, hands: 1 / 4, place: 1 / 4, approval: 0 })
+      expect(parts).toEqual({ 'class:hands': 3 / 7, 'class:secret': 1 / 7, 'source:lead': 4 / 7 })
     } finally {
       await sql`DELETE FROM factory.errands WHERE id LIKE 'errand_k%'`
     }
@@ -549,7 +548,7 @@ describe('the fixture', () => {
       ('errand_a4', 'key_a4', 'ask-human', 'd', ${ago(3)}, ${ago(2)}, ${`${AUTO_RUN_NOTE}secrets-seed (granted)`}, 'done', 'orchestrator')`
     try {
       const model = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
-      const kpi = model.kpis.find((k) => k.key === 'errands_reached_per_100')
+      const kpi = model.kpis.find((k) => k.key === 'errands_reached')
       // the fixture's own Errand and three above reached him in the window, a fourth (a request) ran by itself before the screen reached it: two of five were auto-runs
       const auto = kpi?.beside.find((p) => p.key === 'errands_auto_run_share')
       expect(auto?.unit).toBe('share')
@@ -571,6 +570,8 @@ describe('the fixture', () => {
     await filed('issue_92', 'app', 'Earlier two', ago(250))
     await event('issue_92', 2, 'settled', ago(249.9), { from: 'settling', to: 'queued' })
     await event('issue_92', 3, 'admitted', ago(247), { from: 'queued', to: 'working' })
+    await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state, outcome)
+      VALUES ('event_ship_92', 'issue_92', 'closed:issue_92', 'closed', '{}'::jsonb, 'factory', ${ago(175)}, 'applied', 4, 'working', 'closed', 'done')`
     await issue('issue_93', 'app', 'working', 3)
     // one Issue 30 days back (the second window of six): the windows that skip usage must still report n 0 for cost and points
     await issue('issue_94', 'app', 'working', 1)
@@ -600,22 +601,22 @@ describe('the fixture', () => {
         expect(kpi.history).toHaveLength(HISTORY_WINDOWS)
         expect(kpi.history.at(-1)).toEqual({ value: kpi.value, n: kpi.n })
       }
-      // the Issue 30 days back counts in its window's touch rate (its real n)
-      expect(by.avoidable_touches?.history.slice(0, 4).map((p) => p.n)).toEqual([0, 1, 0, 0])
+      // only the window before holds a shipped Issue of its own
+      expect(by.owner_acts?.history.slice(0, 4).map((p) => p.n)).toEqual([0, 0, 0, 0])
 
       // the window before: two Issues filed, one owner note, one Decision raised and answered by the owner (worth asking),
       // three first watches with two passes, admissions after waits of 2 h and 3 h
       const before = (key: string) => by[key]?.history.at(-2)
-      expect(before('avoidable_touches')).toEqual({ value: 1 / 2, n: 2 })
+      expect(before('owner_acts')).toEqual({ value: 200, n: 1 })
       expect(before('first_verification_passes')).toEqual({ value: 2 / 3, n: 3 })
       expect(before('queue_wait_p90')).toEqual({ value: null, n: 2 })
-      expect(before('cycle_p50')).toEqual({ value: null, n: 0 })
+      expect(before('cycle_p50')).toEqual({ value: null, n: 1 })
       // the current window is unchanged by them
-      expect(by.avoidable_touches).toMatchObject({ n: 9, count: 3 })
+      expect(by.owner_acts).toMatchObject({ n: 1, count: 4 })
 
       // the same window read directly gives the same figures as the history entry
       const shifted = KpiModel.parse(await readKpis(sql, { now: new Date(NOW.getTime() - week), days: 7 }))
-      for (const key of ['avoidable_touches', 'first_verification_passes', 'queue_wait_p90']) {
+      for (const key of ['owner_acts', 'first_verification_passes', 'queue_wait_p90']) {
         const direct = shifted.kpis.find((k) => k.key === key)
         expect(before(key)).toEqual({ value: direct?.value ?? null, n: direct?.n ?? -1 })
       }
@@ -712,7 +713,7 @@ describe('the fixture', () => {
       if (!model) throw new Error('readKpis did not answer')
       expect(usageBeside(model, 'cost')).toBeUndefined()
       expect(usageBeside(model, 'window_points')).toBeUndefined()
-      expect(model.kpis.find((k) => k.key === 'avoidable_touches')?.measured).toBe(true)
+      expect(model.kpis.find((k) => k.key === 'owner_acts')?.measured).toBe(true)
     } finally {
       await sql`DROP OWNED BY kpi_no_usage`
       await sql`DROP ROLE kpi_no_usage`

@@ -185,7 +185,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
   table, collapsed until a word, project or origin is picked, with a link to the Chain. There are no state columns; the
   Chain is the view of the work. Regressions stay on a project's own page: the band reads only what the Overview already
   loads (the flow model, the needs, the host meters).
-- **Needs you**: a "Since you were here" band on top. Its head says since when, in words; each category that has something shows a
+- **Needs you**: a "Since you were here" band on top, and under it one line of the owner's own load (the last 7 days: acts per 100 shipped Issues with the share that needed him, Errands per day, each beside its target; text, no cards, so the list stays near the top). Its head says since when, in words; each category that has something shows a
   figure, its label with an InfoHint, and one plain sentence of what happened and whether it wants anything from the owner;
   an empty category is absent, and what he may act on (Regressed, Incidents, Dropped) reads first. Its entries are SinceRows, never cards, and the detail lives in their popover. Then the checkpoints, project first and then title. A Decision
   shows its options as cards: the recommendation marked with its reason, cost and consequence per option, free text last.
@@ -205,7 +205,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
   nodes are folded. Smaller chains are drawn whole. Under it a schedule puts every
   row that waits on a date on a time axis from now, with a gridline per day or week (a row past 120 days sits in "Later",
   after a break mark on the axis).
-- **Improve**: ordered by what needs attention, not by topic. The seven KPIs in one band, "N of M targets met" beside the
+- **Improve**: ordered by what needs attention, not by topic. The six KPIs in one band, "N of M targets met" beside the
   heading, off target first, then those with no target yet (the sub line says why), on target and not measured, all on one
   4-column lattice of equal StatCards (a shared subgrid keeps header, figure and chart level); Fix commits (the
   stacked-bar card, its weeks and classes in the chart's table); Friction, a ranked list (the top five with a bar, the count and the change

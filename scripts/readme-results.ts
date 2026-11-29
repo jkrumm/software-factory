@@ -21,7 +21,7 @@ export interface KpiFigure {
   target: { kind: string; min: number | null; max: number | null }
 }
 
-/** What the factory said on one day: the window, the Issues and Decisions of it, and the seven KPIs. */
+/** What the factory said on one day: the window, the Issues and Decisions of it, and the six KPIs. */
 export interface Results {
   at: string
   window: { from: string; to: string }
@@ -58,10 +58,9 @@ export function renderResults(r: Results): string {
   }
   const answered = r.decisionsAnswered
   const total = answered.judge + answered.default + answered.owner + answered.orchestrator
-  const touches = k('avoidable_touches')
+  const acts = k('owner_acts')
   const passes = k('first_verification_passes')
-  const asks = k('asks_not_needed')
-  const errands = k('errands_reached_per_100')
+  const errands = k('errands_reached')
   const cycle = k('cycle_p50')
   const queue = k('queue_wait_p90')
   const quota = k('quota_at_reset')
@@ -79,16 +78,12 @@ export function renderResults(r: Results): string {
       `${total}: the Judge ${answered.judge}, a default ${answered.default}, the owner ${answered.owner}, his delegate ${answered.orchestrator}`,
     ],
     [
-      'Times the owner stepped in where the factory should have settled it',
-      `${touches.count ?? 0} (${touches.value.toFixed(3)} per Issue filed by a person, an agent or an alert; ${targetOf(touches, (v) => String(v))})`,
+      'Acts of the owner on what the factory ran',
+      `${number(acts.count ?? 0)} (${acts.value.toFixed(1)} per 100 Issues shipped; ${targetOf(acts, String)})`,
     ],
     [
-      'Answers of the owner that changed nothing',
-      `${percent(asks.value)} of ${asks.n ?? 0} answers to Specs, Concepts and Decisions (${targetOf(asks, (v) => `${v * 100} %`)})`,
-    ],
-    [
-      'Errands that reached the owner',
-      `${errands.value.toFixed(1)} per 100 Issues (${errands.count ?? 0}; ${targetOf(errands, String)})`,
+      'Errands that took the owner',
+      `${errands.value.toFixed(1)} a day (${number(errands.count ?? 0)}; ${targetOf(errands, String)})`,
     ],
     [
       'Quota used at the weekly reset',
@@ -156,12 +151,12 @@ async function readResults(): Promise<Results> {
     counts: { key: string; count: number }[]
   }
   const count = (key: string): number => friction.counts.find((c) => c.key === key)?.count ?? 0
-  const touches = kpis.kpis.find((x) => x.key === 'avoidable_touches')
+  const acts = kpis.kpis.find((x) => x.key === 'owner_acts')
   return {
     at: kpis.at,
     window: kpis.window,
     filed: friction.issues,
-    loopFiled: touches?.beside.find((b) => b.key === 'loop_filed')?.value ?? 0,
+    loopFiled: acts?.beside.find((b) => b.key === 'loop_filed')?.value ?? 0,
     closed: friction.closed,
     decisionsAnswered: {
       judge: count('decision_answered:judge'),

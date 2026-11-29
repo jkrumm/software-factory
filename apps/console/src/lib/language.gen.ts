@@ -14,8 +14,6 @@ export const LANGUAGE = {
   artifact:
     'What a lead hands to a person. One model, four kinds: Concept, Spec, Decision, Report. An Issue owns it, or none does (a standalone Report, artifact new); links name the other Issues it concerns; it may belong to one collection (a named set with one lead page, pinned or not)',
   ask: "The lead's verb that raises a Decision (factory issue ask)",
-  'asks not needed':
-    "The KPI of the owner's own answers that changed nothing: a verdict of Looks good with no note and no comment of his on that revision, or a Decision answered with the lead's recommendation. The factory's defaults and his delegate's answers are not his. It reads the answer, never a mark set afterwards; its parts are by kind of ask and, for Specs, by who made the Spec owed. What to do: off target, the friction loop names the source that made the most of them, and a preference about how much to ask goes to order 2 of the lead brief",
   attempt: 'Lead number n of an Issue',
   'auto-run':
     "The MacBook gate's verb that runs a command with no dialog when it is exactly a catalogue class the owner granted once (dotfiles config/macbook-auto-classes.tsv, his local consent file; first class secrets-seed). ask-human.sh push tries it before the dialog, so an Issue's Errand and an ask-human request take the same path; a command no granted class covers keeps its dialog. It closes the Errand through the orchestrator's done with the evidence ask-human: auto-run class <class>, which the factory reads as \"ran by itself\" (errands_auto_run_share, beside the KPI errands_reached_per_100)",
@@ -132,6 +130,8 @@ export const LANGUAGE = {
   overview:
     "The Console's home screen (/): what needs the owner, production, what shipped in a day, the host and the queue's binding reason, then the flow's counts and trend. It was the Flow screen",
   owed: 'Working in a repo without a claim, because the wait that gave it up has ended. Owed Issues are served first, so a new lead never takes the place a resumed one waits for. Among themselves they are served by the earliest wait end, then the Issue number; an owed lead is held up only by those ahead of it in that order, never by itself or one behind it. An owed lead counts in the leads of the account it resumes on, and the account cap never refuses its resume. A note refused for a claim for 15 minutes while a claim would be granted to that lead now is a steward stall; a herd waiting its turn is not',
+  'owner act':
+    "One thing the owner did that the KPI owner_acts counts: a Decision he answered, a verdict he gave, an Errand of an Issue he closed, a note, wake, cancel or reopen. The orchestrator's acts are not his. Counted per 100 Issues closed done or healed; its part needed_him is the share of those Issues with at least one act on them. What to do: off target, the friction loop names the largest kind of act",
   'owner gate':
     "An Issue filed with the checkpoint gate, the one way a filer makes the owner read: it owes the same Spec as spec, but that Spec waits, and only the owner's own verdict ends the wait. No default after 24 hours, no settle by rule. A gate holds what needs its answer: after two hours with work behind it a Replan frees the rest (what stands under every answer and a revert undoes), and what needs the answer is released by him alone. Only a filer sets it, never triage",
   page: "One message on the owner's line (ntfy). It carries a checkpoint, is never sent twice, and goes on until the checkpoint is answered",

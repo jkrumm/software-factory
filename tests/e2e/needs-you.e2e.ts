@@ -355,6 +355,11 @@ test.describe('nothing waits', () => {
           at: new Date().toISOString(),
           items: [],
           counts: { decision: 0, review: 0, errand: 0, held_signal: 0, long_wait: 0 },
+          load: {
+            days: 7,
+            ownerActs: { per100: null, acts: 0, shipped: 0, neededHim: null },
+            errandsReached: { perDay: 0, errands: 0 },
+          },
         },
       }),
     )

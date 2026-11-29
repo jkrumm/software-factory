@@ -1,11 +1,20 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { HISTORY_WINDOWS, type Kpi, type KpiModel, type KpiPart, type SpecSource } from '@software-factory/contract'
+import {
+  DEFAULT_DAYS,
+  HISTORY_WINDOWS,
+  type Kpi,
+  type KpiModel,
+  type KpiPart,
+  type OwnerLoad,
+  THRESHOLDS,
+} from '@software-factory/contract'
 import { AUTO_RUN_NOTE_PATTERN } from '../kernel/auto-run.ts'
 import { boundedRead } from './bounded.ts'
 import { MIN_SAMPLES, percentile, per, shareOf, windowOf } from './stats.ts'
 import { catalogFields, type CatalogField } from './kpi-fields.ts'
-import { specSourceSql } from './spec-path.ts'
+import { ERRAND_CLASSES, ERRAND_SOURCES, errandClass, errandSource } from './errand-class.ts'
+import { countedFrom } from '../kernel/epoch.ts'
 import { QUEUE_GROUPS, hoursByKind, queuedHours } from './queue-time.ts'
 import { flowFigures, regressionParts } from './kpis-flow.ts'
 import { costBySeat, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
@@ -91,79 +100,107 @@ export const ownerDecision = (sql: SQL, w: Window) =>
 /** A Decision answered with the lead's recommendation and nothing else: an answer is an option or his own words, and his words differ. */
 export const decisionChangedNothing = (sql: SQL) => sql`lower(btrim(d.answer)) = lower(btrim(d.recommendation))`
 
-const ASK_KINDS: ReadonlyArray<readonly [string, string]> = [
-  ['spec', 'Spec verdicts that changed nothing'],
-  ['concept', 'Concept verdicts that changed nothing'],
-  ['decision', 'Decision answers that took the recommendation'],
-]
-const ASK_SOURCES: Record<SpecSource, string> = {
-  filer: 'Specs the filer made owed that changed nothing',
-  triage: 'Specs triage made owed that changed nothing',
-  replan: 'Replan Specs that changed nothing',
-  lead: 'Specs a lead judged due that changed nothing',
-}
-
 /**
- * The owner's own answers in the window that asked him something (verdicts on a Concept or Spec, Decisions he answered) and
- * how many of them changed nothing: `n` and `count` over all of them, and the same per kind and, for Specs, per who made the
- * Spec owed. Each part is a share of its own group's answers.
+ * Every Errand that took the owner in the window: one that reached him, or one he closed whatever `reached_owner_at` says (a
+ * request closed on its dialog within the minute never reached the screen). Each counts once, at the time it reached him,
+ * else the time he closed it.
  */
-async function askAnswers(sql: SQL, w: Window): Promise<{ n: number; count: number; parts: KpiPart[] }> {
+async function errandsTaken(sql: SQL, w: Window) {
   const rows: unknown[] = await sql`
-    SELECT 'kind:' || a.kind AS key, count(*) AS n, count(*) FILTER (WHERE ${verdictChangedNothing(sql)}) AS nothing
-    FROM factory.verdicts v JOIN factory.artifacts a ON a.id = v.artifact_id
-    WHERE ${askVerdict(sql, w)} GROUP BY a.kind
-    UNION ALL
-    SELECT 'source:' || ${specSourceSql(sql)}, count(*), count(*) FILTER (WHERE ${verdictChangedNothing(sql)})
-    FROM factory.verdicts v JOIN factory.artifacts a ON a.id = v.artifact_id AND a.kind = 'spec'
-    LEFT JOIN factory.spec_paths s ON s.artifact_id = v.artifact_id AND s.revision = v.revision
-    WHERE ${ownerVerdict(sql, w)} GROUP BY 1
-    UNION ALL
-    SELECT 'kind:decision', count(*), count(*) FILTER (WHERE ${decisionChangedNothing(sql)})
-    FROM factory.decisions d WHERE ${ownerDecision(sql, w)}`
-  const found = new Map(
-    rows.map((raw) => {
-      const row = z.object({ key: z.string(), n: z.coerce.number().int(), nothing: z.coerce.number().int() }).parse(raw)
-      return [row.key, row] as const
-    }),
+    SELECT need, command, source, issue_id FROM (
+      SELECT need, command, source, issue_id,
+        COALESCE(reached_owner_at, CASE WHEN closed_by = 'owner' THEN done_at END) AS taken_at
+      FROM factory.errands) e
+    WHERE taken_at >= ${w.from} AND taken_at < ${w.to}`
+  const errands = rows.map((raw) =>
+    z
+      .object({
+        need: z.string().nullable(),
+        command: z.string().nullable(),
+        source: z.string().nullable(),
+        issue_id: z.string().nullable(),
+      })
+      .parse(raw),
   )
-  const part = (key: string, label: string, leaf = true): KpiPart[] => {
-    const row = found.get(key)
-    if (!row || row.n === 0) return []
-    const share: KpiPart = { key, label, value: row.nothing / row.n, unit: 'share' }
-    return [leaf ? { ...share, count: row.nothing, n: row.n } : share]
+  const classes: Record<string, number> = {}
+  const sources: Record<string, number> = {}
+  for (const errand of errands) {
+    const cls = errandClass(errand)
+    const source = errandSource({ issueId: errand.issue_id, source: errand.source })
+    classes[cls] = (classes[cls] ?? 0) + 1
+    sources[source] = (sources[source] ?? 0) + 1
   }
-  const kinds = ASK_KINDS.map(([kind]) => found.get(`kind:${kind}`))
-  return {
-    n: kinds.reduce((sum, row) => sum + (row?.n ?? 0), 0),
-    count: kinds.reduce((sum, row) => sum + (row?.nothing ?? 0), 0),
-    parts: [
-      // the Specs by kind are the Specs by source below: the sum of those parts, so it carries no count to rank by
-      ...ASK_KINDS.flatMap(([kind, label]) => part(`kind:${kind}`, label, kind !== 'spec')),
-      ...Object.entries(ASK_SOURCES).flatMap(([source, label]) => part(`source:${source}`, label)),
-    ],
-  }
+  const days = (w.to.getTime() - w.from.getTime()) / 86_400_000
+  return { n: errands.length, days, perDay: per(errands.length, days), classes, sources }
+}
+
+/** The kinds of act of the owner's that `owner_acts` counts, with their words. */
+const ACT_LABELS: Readonly<Record<string, string>> = {
+  decision: 'Decisions he answered',
+  verdict: 'Verdicts he gave on a Concept, Spec or Report',
+  errand: 'Errands of an Issue he closed',
+  noted: 'Notes he sent to a lead',
+  woken: 'Waits he woke by hand',
+  cancelled: 'Issues he cancelled',
+  reopened: 'Issues he reopened',
 }
 
 /**
- * Errands that reached the owner in the window, by what they need. One that reached him before `need` was stored counts under
- * none of the four (the total still has it).
+ * The owner's acts in the window by kind (his answered Decisions, his verdicts, the Errands of an Issue he closed, and the
+ * notes, wakes, cancels and reopens, a burst of one kind counting once) over the Issues that closed done or healed in it,
+ * and how many of those Issues had at least one such act on them, at any time up to the window's end. The orchestrator's
+ * acts are not his. An Errand no Issue raised is only in `errands_reached`.
  */
-async function errandsReached(sql: SQL, w: Window) {
+async function ownerActs(sql: SQL, w: Window) {
+  const counts: Record<string, number> = {
+    decision: await one(sql`SELECT count(*) AS n FROM factory.decisions d WHERE ${ownerDecision(sql, w)}`),
+    verdict: await one(sql`SELECT count(*) AS n FROM factory.verdicts v WHERE ${ownerVerdict(sql, w)}`),
+    errand: await one(sql`
+      SELECT count(*) AS n FROM factory.errands
+      WHERE closed_by = 'owner' AND issue_id IS NOT NULL AND done_at >= ${w.from} AND done_at < ${w.to}`),
+    ...(await touchEvents(sql, w)),
+  }
+  const ever = { from: new Date(0), to: w.to }
   const [row] = await sql`
-    SELECT count(*) AS n,
-      count(*) FILTER (WHERE need = 'secret') AS secret, count(*) FILTER (WHERE need = 'hands') AS hands,
-      count(*) FILTER (WHERE need = 'place') AS place, count(*) FILTER (WHERE need = 'approval') AS approval
-    FROM factory.errands WHERE reached_owner_at >= ${w.from} AND reached_owner_at < ${w.to}`
-  return z
-    .object({
-      n: z.coerce.number().int(),
-      secret: z.coerce.number().int(),
-      hands: z.coerce.number().int(),
-      place: z.coerce.number().int(),
-      approval: z.coerce.number().int(),
-    })
-    .parse(row)
+    WITH shipped AS (
+      SELECT issue_id FROM (
+        SELECT DISTINCT ON (issue_id) issue_id, outcome FROM factory.issue_events
+        WHERE result = 'applied' AND to_state = 'closed' AND at >= ${w.from} AND at < ${w.to}
+        ORDER BY issue_id, at DESC) closed
+      WHERE outcome IN ('done', 'healed')),
+    acted AS (
+      SELECT d.issue_id FROM factory.decisions d WHERE ${ownerDecision(sql, ever)}
+      UNION SELECT a.issue_id FROM factory.verdicts v JOIN factory.artifacts a ON a.id = v.artifact_id
+        WHERE ${ownerVerdict(sql, ever)}
+      UNION SELECT issue_id FROM factory.errands WHERE closed_by = 'owner' AND done_at < ${w.to}
+      UNION SELECT j.issue_id FROM factory.errand_joins j JOIN factory.errands r ON r.id = j.errand_id
+        WHERE r.closed_by = 'owner' AND r.done_at < ${w.to}
+      UNION SELECT issue_id FROM factory.issue_events WHERE ${ownerTouch(sql, TOUCH_EVENTS)} AND at < ${w.to})
+    SELECT count(*) AS n, count(*) FILTER (WHERE issue_id IN (SELECT issue_id FROM acted WHERE issue_id IS NOT NULL)) AS acted
+    FROM shipped`
+  const shipped = z.object({ n: z.coerce.number().int(), acted: z.coerce.number().int() }).parse(row)
+  const acts = Object.values(counts).reduce((a, b) => a + b, 0)
+  return {
+    counts,
+    acts,
+    shipped: shipped.n,
+    per100: shipped.n === 0 ? null : (acts / shipped.n) * 100,
+    neededHim: shareOf(shipped.acted, shipped.n),
+  }
+}
+
+/** The owner's two load figures over the last `DEFAULT_DAYS` days, cut at the counting epoch: what `read needs` and his list show. */
+export async function readOwnerLoad(sql: SQL, now: Date, epoch: Date | null): Promise<OwnerLoad> {
+  const asked = windowOf(now, DEFAULT_DAYS)
+  const from = countedFrom(asked.from, epoch)
+  const w = from < asked.to ? { from, to: asked.to } : asked
+  const acts = await ownerActs(sql, w)
+  const errands = await errandsTaken(sql, w)
+  return {
+    days: DEFAULT_DAYS,
+    ownerActs: { per100: acts.per100, acts: acts.acts, shipped: acts.shipped, neededHim: acts.neededHim },
+    errandsReached: { perDay: errands.perDay ?? 0, errands: errands.n },
+  }
 }
 
 /**
@@ -203,8 +240,7 @@ export const issuesFiled = (sql: SQL, w: Window): Promise<number> =>
  * Issues filed in the window that no loop of the factory filed: what a person, an agent or an alert asked for. A loop files
  * through intake with a finding, so its Issue's intake subject is a finding key (`finding:`, the `FINDING_PREFIX` of intake's rules, which a test holds equal): the
  * friction patterns and the weekly retro, hygiene, selfwatch and throughput alike; `loop_findings` holds the rows the ledger
- * imported from before. The owner-touch rate divides by these, so a week the loops file hundreds of hygiene Issues does not
- * make the owner's touches look rarer.
+ * imported from before.
  */
 const issuesFiledOutsideLoops = (sql: SQL, w: Window): Promise<number> =>
   one(sql`
@@ -217,17 +253,11 @@ const issuesFiledOutsideLoops = (sql: SQL, w: Window): Promise<number> =>
 const TOUCH_BURST_MS = 60_000
 
 /**
- * Avoidable touches by kind: an owner action on an Issue the factory should have settled. A Decision the owner answered and
- * did not mark worth asking, an owner note sent to a lead, an owner wake, a cancel, a reopen. Not the first note of a
- * filing, not the orchestrator steering a lead, not a verdict on a Concept or Spec and not an Errand done: the owner
- * wanted those. Touches of one kind within `TOUCH_BURST_MS` of the one before count once (one action fanned across Issues).
+ * The owner's notes, wakes, cancels and reopens of the window by kind. Touches of one kind within `TOUCH_BURST_MS` of the one
+ * before count once (one action fanned across Issues).
  */
-export async function avoidableTouches(sql: SQL, w: Window): Promise<Record<string, number>> {
-  const counts: Record<string, number> = {
-    decision_answered: await one(sql`
-      SELECT count(*) AS n FROM factory.decisions
-      WHERE settled_by = 'owner' AND worth_asking IS NOT TRUE AND answered_at >= ${w.from} AND answered_at < ${w.to}`),
-  }
+async function touchEvents(sql: SQL, w: Window): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {}
   for (const kind of TOUCH_EVENTS) counts[kind] = 0
   const events: unknown[] = await sql`
     WITH t AS (
@@ -240,6 +270,21 @@ export async function avoidableTouches(sql: SQL, w: Window): Promise<Record<stri
     counts[row.kind] = row.n
   }
   return counts
+}
+
+/**
+ * Avoidable touches by kind: an owner action on an Issue the factory should have settled. A Decision the owner answered and
+ * did not mark worth asking, an owner note sent to a lead, an owner wake, a cancel, a reopen. Not the first note of a
+ * filing, not the orchestrator steering a lead, not a verdict on a Concept or Spec and not an Errand done: the owner
+ * wanted those. The friction loop counts these by kind.
+ */
+export async function avoidableTouches(sql: SQL, w: Window): Promise<Record<string, number>> {
+  return {
+    decision_answered: await one(sql`
+      SELECT count(*) AS n FROM factory.decisions
+      WHERE settled_by = 'owner' AND worth_asking IS NOT TRUE AND answered_at >= ${w.from} AND answered_at < ${w.to}`),
+    ...(await touchEvents(sql, w)),
+  }
 }
 
 /**
@@ -566,7 +611,7 @@ export type QuotaAtResetReader = (span: { from: Date; to: Date }) => { percent: 
 type KpiOptions = { now: Date; usageTimeoutMs?: number; pointsCache?: PointsCache; quotaAtReset?: QuotaAtResetReader }
 
 /**
- * The seven KPIs of one window. `detail` reads their parts and the figures beside them, and the usage schema behind the cost
+ * The six KPIs of one window. `detail` reads their parts and the figures beside them, and the usage schema behind the cost
  * figures: only the current window shows those, so the history windows read the headlines alone.
  */
 async function kpisOf(
@@ -575,11 +620,8 @@ async function kpisOf(
   options: KpiOptions,
   { detail, usage }: { detail: boolean; usage: boolean },
 ): Promise<Array<Omit<Kpi, 'history'>>> {
-  const filed = await issuesFiledOutsideLoops(sql, w)
-  const touches = await avoidableTouches(sql, w)
-  const touchCount = Object.values(touches).reduce((a, b) => a + b, 0)
-  const reached = await errandsReached(sql, w)
-  const asks = await askAnswers(sql, w)
+  const acts = await ownerActs(sql, w)
+  const taken = await errandsTaken(sql, w)
   const firstWatches = await one(sql`
     SELECT count(*) AS n FROM factory.quality_watches WHERE watch = 1 AND answer IN ('passed', 'regressed') AND answered_at >= ${w.from} AND answered_at < ${w.to}`)
   const firstPassed = await one(sql`
@@ -590,20 +632,32 @@ async function kpisOf(
   // every Issue filed, loops' included: the Errand and Spec rates and the cost figures divide by these
   const issues = await issuesFiled(sql, w)
 
-  const side = detail ? await detailOf(sql, w, { ...options, usage }, { issues, filed, touches, reached }) : null
+  const side = detail ? await detailOf(sql, w, { ...options, usage }, { issues, acts, taken }) : null
 
   const figures = [
     kpi({
-      key: 'avoidable_touches',
-      value: per(touchCount, filed),
-      unit: 'per_issue',
-      n: filed,
-      count: touchCount,
+      key: 'owner_acts',
+      value: acts.per100,
+      unit: 'per_100_issues',
+      n: acts.shipped,
+      count: acts.acts,
       measured: true,
       definition:
-        'Owner actions in the window on an Issue the factory should have settled, divided by the Issues filed in the window that no loop of the factory filed (a person, an agent or an alert asked for them; the friction, hygiene, selfwatch and throughput loops’ Issues are left out): a Decision the owner answered and did not mark worth asking, an owner note, an owner wake, a cancel, a reopen. The first note of a filing, anything the orchestrator did (its own friction line), a verdict on a Concept or Spec and a done Errand are not counted: those are the request or the owner wanted them. Touches of one kind within a minute of the one before count once: one steer sent to a dozen Issues, or one re-planned batch cancelled, is one action. A touch on an Issue a loop filed counts too: the factory filed work the owner had to step into. The parts are the touches by kind, per Issue; the count is beside the rate.',
-      parts: side?.touchParts ?? [],
-      beside: side?.touchBeside ?? [],
+        'The owner’s acts in the window per 100 Issues that closed done or healed in it: the Decisions he answered, the verdicts he gave on a Concept, Spec or Report, the Errands of an Issue he closed, and his notes, wakes, cancels and reopens (one burst of a kind within a minute counts once). The orchestrator’s acts, the first note of a filing, the factory’s defaults and an Errand no Issue raised are not counted here. The parts are the acts by kind, per 100, and `needed_him`: the share of those Issues with at least one such act on them (an Errand they joined counts too), at any time up to the window’s end.',
+      parts: side?.actParts ?? [],
+      beside: side?.actBeside ?? [],
+    }),
+    kpi({
+      key: 'errands_reached',
+      value: taken.perDay,
+      unit: 'per_day',
+      n: Math.max(1, Math.round(taken.days)),
+      count: taken.n,
+      measured: true,
+      definition:
+        'Errands that took the owner per day of the window: every one the screen let through to him, and every one he closed himself, whether or not it reached the screen first; each counts once. The parts are those per day by class (a secret; a command that only moves or reads files; withheld: his yes, sudo or a ruleset write; any other command; hands) and by who raised it (a lead, ask-human, other), the class derived from the stored row. Beside it: the share his MacBook ran by itself, the share of raised Errands the screen turned away, and the share of Errands and requests a rule refused when they were raised.',
+      parts: side?.errandParts ?? [],
+      beside: side?.errandBeside ?? [],
     }),
     kpi({
       key: 'first_verification_passes',
@@ -616,30 +670,6 @@ async function kpisOf(
         "Of the first watches (the window after an Issue's first ship) that ended in the window as passed or regressed, the share that passed. A watch that ended because its Issue moved on is not counted. A pass is as strong as its watch: the first watch's median dwell is beside it. The parts are the shares of first watches that regressed, by what failed in the last run: the CI, the project's verify, a deployed version that lacks the landed commit, a missing version probe, the checkout, another check (the first of these in that order names a regression that failed several).",
       parts: side?.regressions ?? [],
       beside: side?.flow.passBeside ?? [],
-    }),
-    kpi({
-      key: 'asks_not_needed',
-      value: per(asks.count, asks.n),
-      unit: 'share',
-      n: asks.n,
-      count: asks.count,
-      measured: true,
-      definition:
-        "Of the owner's own answers in the window to what the factory asked of him (a verdict on a Concept or a Spec, a Decision he answered; the factory's defaults and his delegate's answers are not his), the share that changed nothing: a verdict of Looks good with no note and no comment of his on that revision, or a Decision answered with the lead's recommendation and nothing else. It reads his answer, never a mark he sets afterwards. The parts are that share by kind of ask and, for Specs, by who made the Spec owed (the filer, triage, a Replan, the lead). Beside it: the Specs per 100 Issues (near zero for weeks means the Spec path is silent) and the share of his verdicts that asked for notes or changes.",
-      parts: asks.parts,
-      beside: side?.specBeside ?? [],
-    }),
-    kpi({
-      key: 'errands_reached_per_100',
-      value: issues === 0 ? null : (reached.n / issues) * 100,
-      unit: 'per_100_issues',
-      n: issues,
-      count: reached.n,
-      measured: true,
-      definition:
-        "Errands, an Issue's and a request's, that the screen let through to the owner in the window (the rules of their shape, the fixed MacBook verbs and the screen model keep the rest away from him), per 100 Issues filed in the window. The parts are the share of those that needs a secret (1Password, a biometric, a password), hands (a device, a portal, a physical step), a place on his MacBook or only his yes on the mini. Beside it: the share that needed neither a secret nor hands, the share his MacBook ran by itself, the share of raised Errands the screen turned away, and the share of Errands and requests a rule refused when they were raised.",
-      parts: side?.errandParts ?? [],
-      beside: side?.errandBeside ?? [],
     }),
     kpi({
       key: 'cycle_p50',
@@ -681,6 +711,55 @@ async function kpisOf(
   return figures.map(withReason)
 }
 
+/** The acts by kind per 100 shipped Issues, largest first, and the share of shipped Issues that needed him. */
+function actPartsOf(acts: Awaited<ReturnType<typeof ownerActs>>): KpiPart[] {
+  if (acts.shipped === 0) return []
+  const kinds = Object.entries(acts.counts)
+    .filter(([, count]) => count > 0)
+    .toSorted((a, b) => b[1] - a[1])
+    .map(([kind, count]): KpiPart => ({
+      key: `act:${kind}`,
+      label: ACT_LABELS[kind] ?? kind,
+      value: (count / acts.shipped) * 100,
+      unit: 'per_100_issues',
+      count,
+      n: acts.acts,
+    }))
+  return [
+    ...kinds,
+    ...partOf(
+      'needed_him',
+      `Shipped Issues that needed him (target at most ${THRESHOLDS.ownerNeededHimShare * 100}%)`,
+      acts.neededHim,
+      'share',
+    ),
+  ]
+}
+
+/** The Errands per day by class (each with its count, so the friction loop starts at the largest class) and by source. */
+function errandPartsOf(taken: Awaited<ReturnType<typeof errandsTaken>>): KpiPart[] {
+  const rows = (group: string, names: readonly (readonly [string, string])[], counts: Record<string, number>) =>
+    names.flatMap(([key, label]) => {
+      const count = counts[key] ?? 0
+      return count === 0 || taken.days <= 0 ? [] : [{ key: `${group}:${key}`, label, value: count / taken.days, count }]
+    })
+  const part = (p: { key: string; label: string; value: number; count: number }, counted: boolean): KpiPart => ({
+    key: p.key,
+    label: p.label,
+    value: p.value,
+    unit: 'per_day',
+    ...(counted ? { count: p.count, n: taken.n } : {}),
+  })
+  return [
+    ...rows('class', ERRAND_CLASSES, taken.classes)
+      .toSorted((a, b) => b.value - a.value)
+      .map((p) => part(p, true)),
+    ...rows('source', ERRAND_SOURCES, taken.sources)
+      .toSorted((a, b) => b.value - a.value)
+      .map((p) => part(p, false)),
+  ]
+}
+
 /** The parts and the beside-figures of the current window. */
 async function detailOf(
   sql: SQL,
@@ -688,12 +767,11 @@ async function detailOf(
   options: KpiOptions & { usage: boolean },
   head: {
     issues: number
-    filed: number
-    touches: Record<string, number>
-    reached: Awaited<ReturnType<typeof errandsReached>>
+    acts: Awaited<ReturnType<typeof ownerActs>>
+    taken: Awaited<ReturnType<typeof errandsTaken>>
   },
 ) {
-  const { issues, filed, touches, reached } = head
+  const { issues, taken } = head
   const asked = await one(sql`
     SELECT count(*) AS n FROM factory.decisions
     WHERE asked_at >= ${w.from} AND asked_at < ${w.to}
@@ -723,21 +801,10 @@ async function detailOf(
     flow,
     regressions: await regressionParts(sql, w),
     queueParts: await queueWaitParts(sql, w),
-    touchParts:
-      filed === 0
-        ? []
-        : Object.entries(touches)
-            .filter(([, count]) => count > 0)
-            .toSorted((a, b) => b[1] - a[1])
-            .map(([kind, count]): KpiPart => ({
-              key: `touch:${kind}`,
-              label: TOUCH_LABELS[kind] ?? kind,
-              value: count / filed,
-              unit: 'per_issue',
-            })),
+    actParts: actPartsOf(head.acts),
     // the keys of the figures beside a KPI are the keys they had as KPIs of their own: a retro marker naming one still reads it
-    touchBeside: [
-      ...partOf('loop_filed', 'Issues the factory’s own loops filed (not in the rate)', issues - filed, 'count'),
+    actBeside: [
+      ...partOf('loop_filed', 'Issues the factory’s own loops filed', issues - (await issuesFiledOutsideLoops(sql, w)), 'count'),
       ...partOf('asks', 'Decisions the factory did not settle, per Issue filed', per(asked, issues), 'per_issue'),
       ...partOf(
         'owner_decisions_per_100',
@@ -751,8 +818,6 @@ async function detailOf(
         shareOf(recommended, byOwner),
         'share',
       ),
-    ],
-    specBeside: [
       ...partOf(
         'specs_per_100',
         'Specs per 100 Issues filed',
@@ -766,37 +831,8 @@ async function detailOf(
         'share',
       ),
     ],
-    errandParts:
-      reached.n === 0
-        ? []
-        : [
-            {
-              key: 'secret',
-              label: 'Needing a secret or a password',
-              value: reached.secret / reached.n,
-              unit: 'share' as const,
-            },
-            { key: 'hands', label: 'Needing hands', value: reached.hands / reached.n, unit: 'share' as const },
-            {
-              key: 'place',
-              label: 'Needing a place on his MacBook',
-              value: reached.place / reached.n,
-              unit: 'share' as const,
-            },
-            {
-              key: 'approval',
-              label: 'Needing only his yes',
-              value: reached.approval / reached.n,
-              unit: 'share' as const,
-            },
-          ].toSorted((a, b) => b.value - a.value),
+    errandParts: errandPartsOf(taken),
     errandBeside: [
-      ...partOf(
-        'errands_no_secret_no_hands',
-        'Reached him needing neither a secret nor hands',
-        shareOf(reached.place + reached.approval, reached.n),
-        'share',
-      ),
       ...partOf('errands_auto_run_share', 'Run by his MacBook by itself', shareOf(autoRun.auto, autoRun.n), 'share'),
       ...partOf(
         'errands_refused_by_rule_share',
@@ -860,7 +896,7 @@ function kpiWindows(now: Date, days: number, epoch: Date | null): Window[] {
 }
 
 /**
- * The seven KPIs over the last `days` days from the event log and the checkpoint tables, with each one's history over the windows
+ * The six KPIs over the last `days` days from the event log and the checkpoint tables, with each one's history over the windows
  * of `days` days before it since the counting epoch (`kpiWindows`). Only the current window reads the parts and the figures
  * beside a KPI.
  */
@@ -903,7 +939,7 @@ export async function readKpis(
 }
 
 /**
- * The seven KPIs of one window with their parts and no history, the usage schema not read: what the friction pass judges
+ * The six KPIs of one window with their parts and no history, the usage schema not read: what the friction pass judges
  * against the targets.
  */
 export const kpisOfWindow = (sql: SQL, w: Window, options: KpiOptions): Promise<Array<Omit<Kpi, 'history'>>> =>

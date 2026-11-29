@@ -79,9 +79,30 @@ export const NeedItem = z
   .meta({ id: 'NeedItem' })
 export type NeedItem = z.infer<typeof NeedItem>
 
+/**
+ * The owner's own load over the last `days` days, the two figures of the KPIs `owner_acts` and `errands_reached`: his acts
+ * per 100 Issues closed done or healed, with the share of those that needed him, and the Errands that took him per day.
+ */
+export const OwnerLoad = z
+  .strictObject({
+    days: z.number().int(),
+    ownerActs: z.strictObject({
+      /** null when no Issue closed done or healed */
+      per100: z.number().nullable(),
+      acts: z.number().int(),
+      shipped: z.number().int(),
+      /** null under three shipped Issues */
+      neededHim: z.number().nullable(),
+    }),
+    errandsReached: z.strictObject({ perDay: z.number(), errands: z.number().int() }),
+  })
+  .meta({ id: 'OwnerLoad' })
+export type OwnerLoad = z.infer<typeof OwnerLoad>
+
 export const NeedsModel = z
   .strictObject({
     at,
+    load: OwnerLoad,
     /** within a kind, the item that holds the most first (`holds`: Issues and plan rows), then newest; kinds in the order of `counts` */
     items: z.array(NeedItem),
     counts: z.strictObject({
@@ -297,14 +318,13 @@ export type ChainModel = z.infer<typeof ChainModel>
 // -- kpis ----------------------------------------------------------------------------------------------------------------
 
 /**
- * The seven KPIs: each has a target that the friction loop acts on (`THRESHOLDS.kpis` in `thresholds.ts`), or the reason it has
+ * The six KPIs: each has a target that the friction loop acts on (`THRESHOLDS.kpis` in `thresholds.ts`), or the reason it has
  * none yet. Every other figure is a part of one of them, or a figure beside one (`Kpi.beside`), or lives on the page that shows it.
  */
 export const KPI_KEYS = [
-  'avoidable_touches',
+  'owner_acts',
+  'errands_reached',
   'first_verification_passes',
-  'asks_not_needed',
-  'errands_reached_per_100',
   'cycle_p50',
   'queue_wait_p90',
   'quota_at_reset',

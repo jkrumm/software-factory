@@ -163,7 +163,11 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       '/needs',
       async ({ request }) => {
         if (!deps) return unavailable
-        const needs = await readNeeds(deps.sql, now(), { longWaitMs: deps.longWaitMs, seatTable: deps.seatTable })
+        const needs = await readNeeds(deps.sql, now(), {
+          longWaitMs: deps.longWaitMs,
+          seatTable: deps.seatTable,
+          epoch: deps.epoch,
+        })
         return Response.json(NeedsModel.parse(needsModel(needs, { redact: caller(request) === 'read' })))
       },
       {
@@ -439,7 +443,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.kpis',
           summary:
-            'the seven KPIs over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch',
+            'the six KPIs over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch',
         },
       },
     )

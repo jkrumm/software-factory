@@ -5,7 +5,8 @@ import { WORKFLOWS } from '../../kernel/workflows.ts'
 import type { ErrandScreenAnswer, ErrandScreenRequest } from '@software-factory/contract'
 import type { MissingFields } from '../../kernel/missing-fields.ts'
 import { NEED_KEY_RE } from './match.ts'
-import { isApprovalCommand, isRuleWrite, namesPhysical, namesSecret, type Need, needByRule } from './need.ts'
+import { isRuleWrite } from '../../kernel/rule-write.ts'
+import { isApprovalCommand, namesPhysical, namesSecret, type Need, needByRule } from './need.ts'
 import { STATED_NEEDS, type StatedNeed } from './triage.ts'
 
 export type ErrandId = Id<'errand'>

@@ -88,7 +88,7 @@ describe('owner touches by note', () => {
     const friction = FrictionModel.parse(await readFriction(db.sql, w))
     expect(friction.counts.find((c) => c.key === 'touch:noted')?.count).toBe(1)
     const kpis = KpiModel.parse(await readKpis(db.sql, w))
-    expect(kpis.kpis.find((k) => k.key === 'avoidable_touches')?.count).toBe(1)
+    expect(kpis.kpis.find((k) => k.key === 'owner_acts')?.count).toBe(1)
     expect(await readFrictionEvidence(db.sql, w, ['touch:noted'])).toEqual({ 'touch:noted': [plain] })
   })
 

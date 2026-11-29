@@ -80,11 +80,16 @@ const need = (id: string, work: boolean, kind: ScopedNeed['kind'] = 'decision'):
 test('needsModel under the read token: work-repo words are replaced, ids, kinds and times stay, counts are per kind', () => {
   const at = new Date('2026-11-07T12:00:00Z')
   const items = [need('a', true), need('b', false), need('c', true, 'errand')]
-  const owner = needsModel({ at, items }, { redact: false })
+  const load = {
+    days: 7,
+    ownerActs: { per100: null, acts: 0, shipped: 0, neededHim: null },
+    errandsReached: { perDay: 0, errands: 0 },
+  }
+  const owner = needsModel({ at, load, items }, { redact: false })
   expect(owner.items.map((item) => item.title)).toEqual(['title of a', 'title of b', 'title of c'])
   expect(owner.items.every((item) => !item.redacted)).toBe(true)
 
-  const read = needsModel({ at, items }, { redact: true })
+  const read = needsModel({ at, load, items }, { redact: true })
   expect(read.items.map((item) => [item.id, item.title, item.redacted])).toEqual([
     ['a', REDACTED_TITLE, true],
     ['b', 'title of b', false],

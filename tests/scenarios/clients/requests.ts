@@ -153,8 +153,9 @@ export const REQUESTS: readonly ClientRequest[] = [
     via: 'cli',
     argv: ['--format', 'json', 'read', 'needs'],
     token: 'owner',
-    root: { items: 'array', counts: 'object' },
+    root: { items: 'array', counts: 'object', load: 'object' },
     nested: {
+      load: { days: 'number', ownerActs: 'object', errandsReached: 'object' },
       counts: { decision: 'number', review: 'number', errand: 'number', held_signal: 'number', long_wait: 'number' },
     },
   },

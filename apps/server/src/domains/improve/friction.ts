@@ -64,7 +64,7 @@ const ruleOf = (key: string, group: Judged): Rule => BY_KEY[key] ?? GROUP_RULES[
 /** Groups whose events map to Issues; the others (an undelivered note, a quarantined signal) carry no Issue refs. */
 const WITHOUT_ISSUES = new Set<PatternGroup>(['undelivered_note', 'signal', 'api_refused', 'kpi', 'judge'])
 
-/** A friction count's group, `kpi` (one of the seven KPIs off its target) or `judge` (a judge whose answers did not stand). */
+/** A friction count's group, `kpi` (one of the six KPIs off its target) or `judge` (a judge whose answers did not stand). */
 export type PatternGroup = FrictionCount['group'] | 'kpi' | 'judge'
 
 export interface Pattern {
@@ -112,7 +112,7 @@ export function patternsOver(counts: readonly FrictionCount[], closed: number): 
   return over.sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
 
-/** One of the seven KPIs as the friction pass reads it: the figure of the pass's window with its parts, no history. */
+/** One of the six KPIs as the friction pass reads it: the figure of the pass's window with its parts, no history. */
 export type KpiReading = Pick<Kpi, 'key' | 'label' | 'value' | 'unit' | 'n' | 'count' | 'measured' | 'target' | 'parts'>
 
 /**
@@ -139,7 +139,7 @@ function largestPart(parts: readonly KpiPart[]): KpiPart | null {
 
 /**
  * The KPIs off their target (`THRESHOLDS.kpis`) over a whole window, as patterns keyed `kpi:<key>`, each naming its largest
- * part: for avoidable touches, the touch kind to remove first. A window the counting epoch cut is not whole and judges none; a
+ * part: for the owner’s acts, the kind of act to remove first. A window the counting epoch cut is not whole and judges none; a
  * KPI with no figure, a rate over fewer than `MIN_CLOSED` Issues, or no number for a target yet, is never a finding.
  */
 export function kpisOffTarget(readings: readonly KpiReading[], window: { whole: boolean }): Pattern[] {
