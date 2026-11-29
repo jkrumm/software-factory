@@ -41,6 +41,8 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 /**
  * The repo a group is filed on, the same one every pass (intake's finding key carries it, so a repo that changed would file the
  * group twice). A `need:`, `ask:` or `same:` key names its repo: that repo when an Issue of it raised an Errand of the group.
+ * The Errands of one such key all came from Issues of that repo or all from requests of that source (a request has no Issue, so
+ * its group goes to `NO_REPO_HOME`), so the check is of the key's origin, not of which Errands are in the window.
  * A command is the same command in any repo, so a group of one files in `NO_REPO_HOME`, where the plumbing for what no one repo
  * owns lives: its repo cannot move as Errands age out of the window.
  */
