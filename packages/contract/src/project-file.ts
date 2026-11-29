@@ -762,6 +762,16 @@ const projectObject = <L extends LaneSchema>(lane: L) =>
             BRIEF,
           ),
         ),
+      ciWorkflow: z
+        .string()
+        .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$/, 'a workflow file name in .github/workflows, such as ci.yml')
+        .default('ci.yml')
+        .meta(
+          about(
+            "the file name of the repo's CI workflow (`ci.yml`, `build.yml`): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges",
+            'the land verb (apps/cli/src/land.ts)',
+          ),
+        ),
       doctor: MakeCommand.nullable()
         .default(null)
         .meta(
