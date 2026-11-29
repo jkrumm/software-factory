@@ -224,7 +224,7 @@ function hostLocalPath(repo: string): string | null {
 
 /** The `ciWorkflow` a project file names (default `ci.yml`); a value the schema refuses is refused here too, so land and the guard never judge different runs. */
 function ciWorkflowOf(value: unknown, path: string): string {
-  if (value === undefined || value === null) return DEFAULT_CI_WORKFLOW
+  if (value === undefined) return DEFAULT_CI_WORKFLOW
   if (typeof value === 'string' && CI_WORKFLOW.test(value)) return value
   throw new Refused(
     'setup',

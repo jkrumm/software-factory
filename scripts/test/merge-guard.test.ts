@@ -80,6 +80,17 @@ async function leadAdding(name: string, file: string): Promise<string> {
   return dir
 }
 
+describe('MERGE_GUARD_WORKFLOW', () => {
+  test('a value that is no workflow file name exits 2, never falls back to ci.yml', () => {
+    const out = spawnSync('bun', [join(import.meta.dir, '..', 'merge-guard.ts'), '--no-fetch'], {
+      encoding: 'utf8',
+      env: { ...process.env, MERGE_GUARD_WORKFLOW: 'build' },
+    })
+    expect(out.status).toBe(2)
+    expect(out.stderr).toContain('MERGE_GUARD_WORKFLOW is not a workflow file name: build')
+  })
+})
+
 describe('two leads adding migrations', () => {
   test('the first to merge is clear; the next free number moves past it for the second', async () => {
     const one = await leadAdding('one', '0003_one.sql')
