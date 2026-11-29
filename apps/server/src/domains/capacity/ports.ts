@@ -283,6 +283,12 @@ export interface MergeWindowRow {
   acquiredAt: Date | null
   releasedAt: Date
   exitCode: number | null
+  /** the step that refused the window; null when none did, or the report did not say */
+  step: string | null
+  head: string | null
+  allowRed: boolean | null
+  noCi: boolean | null
+  enteredGreen: boolean | null
 }
 
 /** The machine the server runs on. Every reading may fail; admission then goes on without it. */

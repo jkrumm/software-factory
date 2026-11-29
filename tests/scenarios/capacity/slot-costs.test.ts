@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { join } from 'node:path'
+import { bearer } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 
 /** The cost ledger of `factory slot run` and the grant rule that follows free memory: two base slots, never more. */
@@ -110,6 +111,27 @@ test('a finished merge-lock call leaves a row with when it asked, got the window
   expect(row.acquired_at.getTime()).toBeGreaterThanOrEqual(row.requested_at.getTime())
   expect(row.released_at.getTime() - row.acquired_at.getTime()).toBeGreaterThanOrEqual(900)
 }, 30_000)
+
+test('POST /merge-windows stores what refused a window, and nulls for a report without it', async () => {
+  const at = new Date().toISOString()
+  const report = async (project: string, refusal: object) => {
+    const response = await fetch(`${lab.server.url}/merge-windows`, {
+      method: 'POST',
+      headers: { ...bearer(), 'content-type': 'application/json' },
+      body: JSON.stringify({ project, requestedAt: at, acquiredAt: at, releasedAt: at, exitCode: 1, ...refusal }),
+    })
+    expect(response.status).toBe(200)
+  }
+  await report('refused', { step: 'ci', head: 'a'.repeat(40), allowRed: false, noCi: true, enteredGreen: false })
+  await report('silent', {})
+  const rows = await sql()`
+    SELECT project, step, head, allow_red, no_ci, entered_green
+    FROM factory.merge_windows WHERE project IN ('refused', 'silent') ORDER BY project`
+  expect([...rows]).toEqual([
+    { project: 'refused', step: 'ci', head: 'a'.repeat(40), allow_red: false, no_ci: true, entered_green: false },
+    { project: 'silent', step: null, head: null, allow_red: null, no_ci: null, entered_green: null },
+  ])
+})
 
 test('a nested pass-through records nothing', async () => {
   const result = await lab.cli(['slot', 'run', '--name', 'nested', '--', 'true'], { ...env, FACTORY_SLOT_ACTIVE: '1' })
