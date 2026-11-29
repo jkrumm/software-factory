@@ -740,6 +740,117 @@ describe('the GitHub red checks source', () => {
   })
 })
 
+describe('what a red Actions job says', () => {
+  const recorded = async (name: string) => Bun.file(`${import.meta.dir}/fixtures/${name}`).text()
+  const PAGE = 'https://github.com/o/r/actions/runs/46253476699/job/141316747053'
+  const JOB = `${API}/repos/o/r/actions/jobs/141316747053`
+  const BLOB = 'https://blob.test/log?sig=signed'
+  const STEP = 'Run make e2e E2E_SHARD=1/3'
+  const TITLE = 'Failing check "e2e (1/3)" on o/r (main)'
+  const REPRODUCE = 'gh run view 46253476699 --job 141316747053 --log-failed --repo o/r'
+
+  /** One red check run of the recorded job; the log answers with a redirect to its blob, as GitHub does. */
+  async function redJob(options: { log?: string; logStatus?: number; subjects?: SubjectState[] } = {}) {
+    const { world, answer, run } = checksWorld()
+    world.runs = [{ ...run('e2e (1/3)', 'failure'), html_url: PAGE }]
+    const job = await recorded('red-job.json')
+    const log = options.log ?? (await recorded('red-job.log'))
+    const gh = setup({
+      projects: [WITH_CHECKS],
+      ...(options.subjects ? { subjects: options.subjects } : {}),
+      answer: (url) => {
+        if (url === JOB) return new Response(job)
+        if (url === `${JOB}/logs`) {
+          return options.logStatus
+            ? new Response('boom', { status: options.logStatus })
+            : new Response(null, { status: 302, headers: { location: BLOB } })
+        }
+        if (url === BLOB) return new Response(log)
+        return answer(url)
+      },
+    })
+    const checks = () => gh.received.filter((r) => r.signal.source === 'checks')
+    const facts = () => checks()[0]?.alert?.facts as { log: string }
+    const jobCalls = () => gh.calls.filter((c) => c.url.includes('/actions/') || c.url === BLOB)
+    return { gh, world, checks, facts, jobCalls }
+  }
+
+  test('the facts hold the failed step and the last lines of its log, and the text names the step', async () => {
+    const red = await redJob()
+    await red.gh.poller.pass()
+    expect(red.checks()[0]?.signal.title).toBe(TITLE)
+    expect(red.checks()[0]?.signal.text).toBe(`${TITLE}\nFailed steps: ${STEP}`)
+    expect(red.facts()).toMatchObject({ check: 'e2e (1/3)', job: 'e2e (1/3)', steps: [STEP], reproduce: REPRODUCE })
+    const { log } = red.facts()
+    expect(log.split('\n').length).toBeLessThanOrEqual(60)
+    expect(JSON.stringify(log).length - 2).toBeLessThanOrEqual(4000)
+    expect(log).toContain('1 failed')
+    expect(log.endsWith('##[error]Process completed with exit code 2.')).toBe(true)
+    // no stamps, no terminal colours, nothing of the step after
+    expect(log).not.toMatch(/\d{4}-\d\d-\d\dT\d\d:/)
+    expect(log).not.toContain('\u001b')
+    expect(log).not.toContain('upload')
+    // the token goes to GitHub and never to the blob store
+    expect(red.jobCalls().map((c) => [c.url, c.headers.get('Authorization')])).toEqual([
+      [JOB, `Bearer ${TOKEN}`],
+      [`${JOB}/logs`, `Bearer ${TOKEN}`],
+      [BLOB, null],
+    ])
+  })
+
+  test('a log that cannot be read still files, with the reason in its place', async () => {
+    const red = await redJob({ logStatus: 404 })
+    await red.gh.poller.pass()
+    expect(red.facts()).toMatchObject({ steps: [STEP], log: 'not read: github 404', reproduce: REPRODUCE })
+    expect(red.gh.logged).toEqual(['github intake: o/r job 141316747053 log not read: github 404'])
+  })
+
+  test('a secret-shaped string in the log is scrubbed', async () => {
+    const secret = `ghp_${'a1'.repeat(18)}`
+    const log = (await recorded('red-job.log')).replace(
+      /^(.*)##\[error\]/m,
+      `2026-11-29T10:46:17.7900000Z using ${secret} and DB_PASSWORD=hunter22\n$1##[error]`,
+    )
+    const red = await redJob({ log })
+    await red.gh.poller.pass()
+    expect(red.facts().log).toContain('using [redacted] and DB_PASSWORD=[redacted]')
+    expect(JSON.stringify(red.checks())).not.toContain(secret)
+    expect(JSON.stringify(red.checks())).not.toContain('hunter22')
+  })
+
+  test('the job is read once: not again on the next pass, and not for a subject that is open', async () => {
+    const red = await redJob()
+    await red.gh.poller.pass()
+    await red.gh.poller.pass()
+    expect(red.jobCalls()).toHaveLength(3)
+    expect(red.checks()).toHaveLength(2)
+    expect(red.checks()[1]?.alert?.facts).toEqual(red.facts())
+
+    const known = await redJob({ subjects: [open('o/r:e2e (1/3)')] })
+    await known.gh.poller.pass()
+    expect(known.jobCalls()).toEqual([])
+    expect(known.checks()[0]?.signal.text).toBe(TITLE)
+  })
+
+  test('a commit status has no job and stays as it is', async () => {
+    const { world, answer } = checksWorld()
+    world.statuses = [{ context: 'ci/legacy', state: 'failure', target_url: PAGE }]
+    const gh = setup({ projects: [WITH_CHECKS], answer })
+    await gh.poller.pass()
+    const [status] = gh.received.filter((r) => r.signal.source === 'checks')
+    expect(status?.signal.text).toBe(status?.signal.title ?? '')
+    expect(status?.alert?.facts).toEqual({
+      check: 'ci/legacy',
+      kind: 'status',
+      result: 'failure',
+      sha: SHA1,
+      branch: 'main',
+      url: PAGE,
+    })
+    expect(gh.calls.some((c) => c.url.includes('/actions/'))).toBe(false)
+  })
+})
+
 describe('the GitHub write-back', () => {
   const ID = issueId(12)
   const MARKER = `<!-- factory-issue:${ID} -->`

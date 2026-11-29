@@ -7,6 +7,7 @@ import { fingerprintOf, workflowSubject } from '../../domains/intake/rules.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { conclusionVerdict, statusVerdict } from '../../kernel/checks.ts'
 import { CheckRuns, CommitStatus, githubGet, githubHeaders } from '../github/checks.ts'
+import { type JobEvidence, jobRef, readJobEvidence } from './github-job.ts'
 import { GITHUB_API, parseRemote, plainName } from '../github/reader.ts'
 import { helperEnv, runHelper, type RunProcess } from './process.ts'
 
@@ -90,7 +91,13 @@ const markerOf = (issueId: string): string => `<!-- factory-issue:${issueId} -->
 /** A check's name is a third party's text: cleaned and clipped, and the same everywhere it is used as a key. */
 const checkName = (name: string): string => cleanText(name.slice(0, MAX_CHECK_NAME_CHARS)) || 'unnamed'
 
-function checkReceived(project: RepoSignals, repo: string, branch: string, check: Check): Received {
+function checkReceived(
+  project: RepoSignals,
+  repo: string,
+  branch: string,
+  check: Check,
+  evidence: JobEvidence | undefined,
+): Received {
   const name = checkName(check.name)
   const subject = `${repo}:${name}`
   const title = cleanText(
@@ -108,7 +115,7 @@ function checkReceived(project: RepoSignals, repo: string, branch: string, check
       repo: project.repo,
       fingerprint: `checks:${subject}`,
       title,
-      text: title,
+      text: evidence?.steps?.length ? `${title}\nFailed steps: ${evidence.steps.join('; ')}` : title,
       link: check.url,
       madeBy: null,
       probe: false,
@@ -124,6 +131,7 @@ function checkReceived(project: RepoSignals, repo: string, branch: string, check
         sha: check.sha,
         branch,
         ...(check.url ? { url: check.url } : {}),
+        ...evidence,
       }),
     },
   }
@@ -343,6 +351,42 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     return found
   }
 
+  /** per repo, what was read of the head's red jobs, by sha and check name: each job is read once per process */
+  const jobsRead = new Map<string, Map<string, JobEvidence>>()
+
+  /**
+   * What each red Actions job of the head says, read when its `down` is first seen: not for a subject that is open already,
+   * and not again while the head stays red under a closed Issue.
+   */
+  async function evidenceOf(repo: string, checks: Check[], open: Set<string>): Promise<Map<Check, JobEvidence>> {
+    const before = jobsRead.get(repo)
+    const kept = new Map<string, JobEvidence>()
+    const found = new Map<Check, JobEvidence>()
+    for (const check of checks) {
+      const ref = check.state === 'down' && check.kind === 'check_run' ? jobRef(check.url) : null
+      if (!ref) continue
+      const name = checkName(check.name)
+      const key = `${check.sha}:${name}`
+      let evidence = before?.get(key)
+      if (!evidence && !open.has(`${repo}:${name}`)) {
+        evidence = await readJobEvidence({
+          api,
+          repo,
+          ref,
+          token: deps.token,
+          fetch: doFetch,
+          timeoutMs: HTTP_TIMEOUT_MS,
+        })
+        if (evidence.log.startsWith('not read:')) log(`github intake: ${repo} job ${ref.job} log ${evidence.log}`)
+      }
+      if (!evidence) continue
+      kept.set(key, evidence)
+      found.set(check, evidence)
+    }
+    jobsRead.set(repo, kept)
+    return found
+  }
+
   /**
    * The default branch head's checks. A check run or commit status is a stateful subject `<owner>/<repo>:<name>`: red is
    * `down`, green is `up`, running, neutral, skipped and cancelled say nothing. A green check is sent only while its
@@ -393,9 +437,12 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
 
       step = 'episodes'
       const open = await openChecks(repo)
-      return [...checks.values()]
-        .filter((check) => check.state === 'down' || open.has(`${repo}:${checkName(check.name)}`))
-        .map((check) => checkReceived(project, repo, branch, check))
+      const sent = [...checks.values()].filter(
+        (check) => check.state === 'down' || open.has(`${repo}:${checkName(check.name)}`),
+      )
+      step = 'jobs'
+      const evidence = await evidenceOf(repo, sent, open)
+      return sent.map((check) => checkReceived(project, repo, branch, check, evidence.get(check)))
     } catch (error) {
       log(`github intake: ${repo} ${step} ${statusOf(error)}`)
       return []
