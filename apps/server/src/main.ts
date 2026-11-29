@@ -15,7 +15,7 @@ import { fileBlobStore } from './adapters/blobs/filesystem.ts'
 import { makeNotifier } from './adapters/ntfy/ntfy.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
 import { askHumanVerbs } from './adapters/shell/ask-human.ts'
-import { loadMigrations, migrate } from './adapters/postgres/migrate.ts'
+import { aheadLine, loadMigrations, migrate } from './adapters/postgres/migrate.ts'
 import { acquireProcessLock } from './adapters/postgres/process-lock.ts'
 import { loadLeadSettings } from './adapters/leads/settings.ts'
 import { GitCommits } from './adapters/quality/git.ts'
@@ -140,7 +140,7 @@ async function main(env: Environment): Promise<void> {
   }
 
   const lockedAtS = process.uptime()
-  const applied = await migrate(sql, await loadMigrations())
+  const applied = await migrate(sql, await loadMigrations(), { onAhead: (names) => console.log(aheadLine(names)) })
   if (applied.length) console.log(`migrated: ${applied.join(', ')}`)
   const migratedAtS = process.uptime()
 

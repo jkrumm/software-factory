@@ -64,6 +64,18 @@ test('a stopped server lets go of the lock: the next copy boots', async () => {
   expect((await fetch(`${server.url}/health`)).status).toBe(200)
 })
 
+test('a server boots on a schema one migration ahead of it, says so, and /health answers', async () => {
+  expect(await server.stop()).toBe(0)
+  await world.db.sql`INSERT INTO factory.schema_migrations (name, checksum) VALUES ('9999_ahead.sql', 'x')`
+  server = await startServer(world, { env: { FACTORY_LOCK_WAIT_MS: '5000' } })
+  expect((await fetch(`${server.url}/health`)).status).toBe(200)
+  // the process's whole output is there only once it has ended
+  expect(await server.stop()).toBe(0)
+  expect(server.output()).toContain('the schema is ahead of this release by 9999_ahead.sql')
+  await world.db.sql`DELETE FROM factory.schema_migrations WHERE name = '9999_ahead.sql'`
+  server = await startServer(world, { env: { FACTORY_LOCK_WAIT_MS: '5000' } })
+})
+
 test('booting called neither hc nor agw', async () => {
   expect(await world.calls()).toEqual([])
 })

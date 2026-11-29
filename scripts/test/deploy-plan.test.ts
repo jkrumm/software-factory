@@ -88,6 +88,35 @@ describe.skipIf(!canRun)('the plans', () => {
     expect(out).toContain('one-minute load average')
   })
 
+  /** The previous release's migration check, as its launcher would run it: `body` is what it prints and how it exits. */
+  async function withCheck(body: string): Promise<{ code: number; out: string }> {
+    const prev = join(work, 'releases', PREV_SHA)
+    const files = [join(prev, 'apps', 'server', 'src', 'migrate-check.ts'), join(prev, 'scripts', 'launch.sh')]
+    await writeFile(files[0] as string, '')
+    await writeFile(files[1] as string, `#!/bin/bash\n${body}\n`)
+    await cp(join(ROOT, '.env.tpl'), join(prev, '.env.tpl'))
+    try {
+      return await dry(['rollback'])
+    } finally {
+      await Promise.all([...files, join(prev, '.env.tpl')].map((file) => rm(file)))
+    }
+  }
+
+  test('DRY_RUN=1 make rollback prints how far the schema is ahead of the previous release', async () => {
+    const run = await withCheck('echo "the schema is ahead of this release by 9999_ahead.sql"')
+    expect(run.code).toBe(0)
+    expect(run.out).toContain('migrations: the schema is ahead of this release by 9999_ahead.sql')
+  })
+
+  test('a rollback to a release that would not boot on this schema is refused before anything is stopped', async () => {
+    const run = await withCheck(
+      'echo "migrate-check: migration 0001_a.sql was edited after it was applied" >&2; exit 1',
+    )
+    expect(run.code).not.toBe(0)
+    expect(run.out).toContain('refuses this database; nothing was stopped')
+    expect(run.out).not.toContain('launchctl bootout')
+  })
+
   test('a rollback refuses, before stopping anything, a settings file the launcher of the previous release would refuse', async () => {
     const env = join(work, 'env')
     await writeFile(env, 'FACTORY_NOT_A_SETTING=1\n', { mode: 0o600 })
