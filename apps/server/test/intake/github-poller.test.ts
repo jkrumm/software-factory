@@ -754,7 +754,7 @@ describe('what a red Actions job says', () => {
     const { world, answer, run } = checksWorld()
     world.runs = [{ ...run('e2e (1/3)', 'failure'), html_url: PAGE }]
     const job = await recorded('red-job.json')
-    const log = options.log ?? (await recorded('red-job.log'))
+    const log = options.log ?? (await recorded('red-job-log.txt'))
     const gh = setup({
       projects: [WITH_CHECKS],
       ...(options.subjects ? { subjects: options.subjects } : {}),
@@ -807,7 +807,7 @@ describe('what a red Actions job says', () => {
 
   test('a secret-shaped string in the log is scrubbed', async () => {
     const secret = `ghp_${'a1'.repeat(18)}`
-    const log = (await recorded('red-job.log')).replace(
+    const log = (await recorded('red-job-log.txt')).replace(
       /^(.*)##\[error\]/m,
       `2026-11-29T10:46:17.7900000Z using ${secret} and DB_PASSWORD=hunter22\n$1##[error]`,
     )
