@@ -476,6 +476,7 @@ async function main(env: Environment): Promise<void> {
       projectGroupsFile: settings.projectGroupsFile,
       tenantBudget: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
       cores: planningEnv.cores,
+      stepRemoteProjects: planningEnv.stepRemote?.projects ?? [],
       queueReasons,
       seatTable,
       reviewerRows,

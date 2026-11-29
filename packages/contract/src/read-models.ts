@@ -1831,6 +1831,20 @@ export const ThroughputModel = z
        * why the mini kept them, and the hold a disagreement put them under (issue 2028).
        */
       remote: z.strictObject({
+        /**
+         * Every project that declares a step remote in its `project.yaml` or that the owner admitted to the step host
+         * (`FACTORY_STEP_REMOTE_PROJECTS`), by name: whether it is admitted (a step of one that is not never leaves the mini),
+         * the steps it declares `remote: true`, and the placements of its steps in the window on the step host and on the mini.
+         */
+        projects: z.array(
+          z.strictObject({
+            project: z.string(),
+            admitted: z.boolean(),
+            declared: z.array(z.string()),
+            placedVps: z.number().int(),
+            placedMini: z.number().int(),
+          }),
+        ),
         /** the lines above which production's pressure on the step host refuses a step, and what they come from */
         pressure: z.strictObject({
           memoryPct: z.number(),
@@ -1852,7 +1866,7 @@ export const ThroughputModel = z
             /** runs of the window per host */
             miniRuns: z.number().int(),
             vpsRuns: z.number().int(),
-            /** placements of the window: on the step host, or on the mini because a slot was free, the VPS had no room, would not finish sooner, or the step was benched (stored as the placement reason `held`) */
+            /** placements of the window: on the step host, or on the mini because a slot was free, the VPS had no room, the move was not worth it (`worthTheVps`), or the step was benched (stored as the placement reason `held`) */
             placed: z.strictObject({
               vps: z.number().int(),
               free: z.number().int(),

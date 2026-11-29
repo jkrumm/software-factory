@@ -1,12 +1,13 @@
 /**
  * Steps off the mini (issue 1793, docs/architecture.md "Steps off the mini"). A step its project declares for the VPS goes
- * there when the VPS has room for it now and finishes it sooner than the mini (its wait plus its run; no wait when a mini
- * slot is free now, so a step learned faster on the VPS goes there too). There is no fixed
+ * there when the VPS has room for it now and the move is worth it (`worthTheVps`: it ends sooner there than the mini's
+ * wait plus run, or, while queued Issues wait for the mini's load or memory, not much later). There is no fixed
  * share of the VPS: a step takes what its live reading shows free, and production wins by priority (the container's lowest
  * CPU weight and its first place for the OOM killer, `apps/cli/src/remote-step.ts`), so the reading only has to keep the
  * VPS out of swap and its disk under the infra alert's line.
  */
 import { type PressureThreshold } from '../../kernel/remote-pressure.ts'
+import { MEMORY_FIT_KIND } from '../../kernel/throughput-limits.ts'
 import { headroomMib } from './costs.ts'
 
 /** What the VPS reported at its newest probe (`ssh <target>`: /proc/meminfo, /proc/loadavg, nproc, df of the home). */
@@ -186,21 +187,30 @@ export function expectedMiniWaitMs(input: {
   return (remaining[input.ahead % remaining.length] ?? 0) + round * input.medianRunMs
 }
 
+/** The queue waits (`waitKindOf`) that say the mini itself is what queued Issues wait for. */
+export const MINI_SHORT_WAITS: readonly string[] = ['load', 'memory', MEMORY_FIT_KIND]
+
 /**
- * Whether the VPS ends the step sooner than the mini would: its VPS run (learned, else the mini's run times
- * `VPS_SLOWDOWN`) against the expected wait plus the mini run. A step with no run learned anywhere goes when the mini
- * has a wait to save.
+ * Whether the step is worth sending to the VPS. Its VPS run (learned, else the mini's run times `VPS_SLOWDOWN`) is held
+ * against the expected mini wait plus the mini run. With the mini to spare, the VPS must end it sooner, and a step with
+ * no run learned anywhere goes when the mini has a wait to save. While queued Issues wait for the mini's load or memory
+ * (`miniShort`), a free slot there is not free: the step goes as long as the VPS ends it within `VPS_SLOWDOWN` times
+ * that, and so does a step with no run learned.
  */
-export function finishesSooner(input: {
+export function worthTheVps(input: {
   miniRunMs: number | null
   vpsRunMs: number | null
   expectedWaitMs: number
+  miniShort: boolean
 }): boolean {
-  const { miniRunMs, expectedWaitMs } = input
-  if (miniRunMs === null && input.vpsRunMs === null) return expectedWaitMs > 0
+  const { miniRunMs, expectedWaitMs, miniShort } = input
+  if (miniRunMs === null && input.vpsRunMs === null) return miniShort || expectedWaitMs > 0
   const mini = miniRunMs ?? (input.vpsRunMs ?? 0) / VPS_SLOWDOWN
   const vps = input.vpsRunMs ?? mini * VPS_SLOWDOWN
-  return vps < expectedWaitMs + mini
+  const onMini = expectedWaitMs + mini
+  // a millisecond's grace: with only the VPS run learned, `mini` is that run over `VPS_SLOWDOWN`, and multiplying back
+  // can round just under it
+  return miniShort ? vps <= onMini * VPS_SLOWDOWN + 1 : vps < onMini
 }
 
 /** The VPS slot numbers in use, and the lowest free one: a slot number is a copy of the project on the VPS. */

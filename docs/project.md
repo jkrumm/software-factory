@@ -104,8 +104,9 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`steps`**: one entry per step the Makefile runs through `factory slot run --name "<project> <step>"`, keyed by
   `<step>`: `{ make: test, needs: [git], remote: true, carry: [packages/x/dist] }`. `remote: true` lets the factory run
   the step on its Linux step host when the mini's line would make it wait longer than that host takes, or when its learned
-  run there is shorter than on the mini even with a mini slot free. Set it only for a
-  step that passes in the step image: Ubuntu 24.04 with git, jq, make, shellcheck, the bun of `packageManager` and the PostgreSQL 16 server
+  run there is shorter than on the mini even with a mini slot free; while queued Issues wait for the mini's load or
+  memory, also when that host is at most 1.7 times slower. Set it only for a
+  step that passes in the step image: Ubuntu 24.04 with git, jq, make, shellcheck (the mini's version), the bun of `packageManager` and the PostgreSQL 16 server
   binaries (`initdb` and `pg_ctl` on `PATH`, `PG_BIN_DIR` set, so a step starts a private cluster in its container as it
   does on the mini; no cluster runs and no `needs` word is declared for it), the install with the network and the step
   without it. Green on `ubuntu-latest` is not that proof, because GitHub's image has Node, Chrome
@@ -260,7 +261,7 @@ list's entry, `<name>` a map's key.
 | `steps` | map of object | `{}` | the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named runs on the mini |
 | `steps.<name>.make` | string | — | the Makefile target that runs the step (`test`); `factory project check` warns when it is missing |
 | `steps.<name>.needs` | list of `linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network` | `[]` | `linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network`: what the step needs of its host. `mac`, `apple`, `secrets` and `services` keep it on the mini |
-| `steps.<name>.remote` | boolean | `false` | `true`: the factory may run the step off the mini, on a Linux step host of its own settings, when that finishes it sooner. The repo's word that the step passes on Ubuntu 24.04 in the step image; the owner still admits the project (`FACTORY_STEP_REMOTE_PROJECTS`), and a step red there but green on the mini loses its place off the mini for a hold that starts at 1 hour and doubles with each repeat, up to 7 days |
+| `steps.<name>.remote` | boolean | `false` | `true`: the factory may run the step off the mini, on a Linux step host of its own settings, when that finishes it sooner, or, while queued Issues wait for the mini's load or memory, when that host is at most 1.7 times slower. The repo's word that the step passes on Ubuntu 24.04 in the step image; the owner still admits the project (`FACTORY_STEP_REMOTE_PROJECTS`), and a step red there but green on the mini loses its place off the mini for a hold that starts at 1 hour and doubles with each repeat, up to 7 days |
 | `steps.<name>.dockerfile` | string | — | the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini |
 | `steps.<name>.bun` | string | — | the bun of the step image; unset: the version of the repo's `packageManager` (`bun@1.4.3` in package.json) |
 | `steps.<name>.carry` | list of string | `[]` | git-ignored paths the step reads (build output such as `packages/x/dist`): they travel with the tracked and untracked files |

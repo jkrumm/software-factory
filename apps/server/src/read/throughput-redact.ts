@@ -148,6 +148,7 @@ export function redactThroughput(model: ThroughputModel, open: readonly OpenProj
       // a step is named `<project> <kind>`: a work repo's steps and what they failed on stay out
       remote: {
         ...model.tests.remote,
+        projects: model.tests.remote.projects.filter((row) => keep(row.project)),
         steps: model.tests.remote.steps.filter((row) => keep(stepProject(row.step))),
       },
       flaky: model.tests.flaky.filter((row) => keep(row.repo)),

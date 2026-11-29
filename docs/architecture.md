@@ -313,14 +313,20 @@ Ubuntu 24.04. The step host is the owner's setting ([settings](settings.md)). On
 (`apps/cli/src/slot.ts`), so they are not in the table.
 
 - **Placement** (`app/capacity-slots.ts` `touchSlot`, `domains/capacity/remote.ts`): the VPS takes a step when
-  `decideRemote` finds room and `finishesSooner` holds. A caller may run off the mini when the mini makes it wait, or
-  when a slot is free but the VPS is learned to run the step in less time (issue 2668). A step that needs what only
-  the mini has (`mac`, `apple`, `secrets`, `services`), or the exclusive step `apple`, never leaves the mini. Sooner:
-  the learned VPS run against the expected mini wait (zero when a slot is free now) plus the mini run.
+  `decideRemote` finds room and `worthTheVps` holds. It holds the learned VPS run against the expected mini wait (zero
+  when a slot is free now) plus the mini run: sooner there, and the step goes, a free mini slot or not (issue 2668).
+  While a queued Issue waits for the mini's load or memory (an open `queue_intervals` row of those kinds), a free slot is
+  not free: the step goes as long as the VPS run is at most 1.7 times that, and so does a step with no run learned
+  (issue 3608). A step that needs what only the mini has (`mac`, `apple`, `secrets`, `services`), or the exclusive step
+  `apple`, never leaves the mini.
+- **Admitted, declared, placed**: `read throughput` (`tests.remote.projects`) and the Throughput screen name every
+  project that declares a remote step or is admitted, so an unadmitted one with remote steps shows.
 - **Pressure line** (`kernel/remote-pressure.ts`): the VPS's own memory and io stall against a p99 baseline.
 - **Why** (`step_placements`): `free`, `no_room`, `not_sooner` or `held`.
 - **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot (`commit-tree`) into a bare
-  repository on the host. The image is built once per content and revision (`IMAGE_REVISION`). Install runs with
+  repository on the host. The image is built once per content and revision (`IMAGE_REVISION`). Its shellcheck is
+  pinned to the version of the mini and CI (`SHELLCHECK`): a tool whose version differs gives a different verdict, and
+  every such red benches the step. Install runs with
   network, the step without, under a memory ceiling of 1.5 times the learned peak.
 - **Results**: the exit code is the step's own. ssh's 255 and docker's 125 to 127 are the host's failure: the step
   goes back to the mini's line. A red on the VPS runs again on the mini, and only that result counts; a green there is

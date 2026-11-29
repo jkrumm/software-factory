@@ -36,7 +36,31 @@ const placed = (when: Date, host: string, reason: string) =>
 describe('the remote steps of the Throughput read', () => {
   test('no step placed off the mini: no row, the default line, no baseline', async () => {
     const { tests } = await readThroughput(sql, { now: NOW, hours: 24 })
-    expect(tests.remote).toEqual({ pressure: { memoryPct: 1, ioPct: 1, from: 'default', baseline: null }, steps: [] })
+    expect(tests.remote).toEqual({
+      projects: [],
+      pressure: { memoryPct: 1, ioPct: 1, from: 'default', baseline: null },
+      steps: [],
+    })
+  })
+
+  test('each project that declares a step remote or is admitted: both facts, and where its steps were placed', async () => {
+    const project = (name: string, steps: object) => sql`
+      INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES (${name}, ${`/src/${name}`}, 'file', ${JSON.stringify({ name, steps })}::text::jsonb)`
+    await project('declares', { unit: { remote: true }, lint: {}, e2e: { remote: true } })
+    await project('home', { unit: { remote: false } })
+    await sql`
+      INSERT INTO factory.step_placements (at, name, host, reason) VALUES
+        (${at('12:00')}, 'declares unit', 'vps', 'vps'),
+        (${at('12:01')}, 'declares unit', 'mini', 'free'),
+        (${at('12:02')}, 'declares e2e', 'mini', 'no_room')`
+    const { tests } = await readThroughput(sql, { now: NOW, hours: 24, stepRemoteProjects: ['bare'] })
+    expect(tests.remote.projects).toEqual([
+      { project: 'bare', admitted: true, declared: [], placedVps: 0, placedMini: 0 },
+      { project: 'declares', admitted: false, declared: ['e2e', 'unit'], placedVps: 1, placedMini: 2 },
+    ])
+    await sql`DELETE FROM factory.step_placements`
+    await sql`DELETE FROM factory.planning_projects`
   })
 
   test('a step with a disagreement: runs, placements, the bench with its end, and the failing test', async () => {

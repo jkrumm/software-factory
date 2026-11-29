@@ -204,7 +204,7 @@ describe('readThroughput tests', () => {
     expect(empty.tests).toEqual({
       byProject: [],
       byHost: [],
-      remote: { pressure: { memoryPct: 1, ioPct: 1, from: 'default', baseline: null }, steps: [] },
+      remote: { projects: [], pressure: { memoryPct: 1, ioPct: 1, from: 'default', baseline: null }, steps: [] },
       flaky: [],
     })
   })

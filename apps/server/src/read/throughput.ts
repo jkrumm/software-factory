@@ -13,6 +13,29 @@ import { readSeries } from './throughput-series.ts'
 import { BASELINE_WINDOW_MS, pressureThreshold } from '../kernel/remote-pressure.ts'
 import { activeBench, BENCH_LOOKBACK_MS, benchOf } from '../kernel/remote-bench.ts'
 
+/**
+ * The projects that declare a step remote or are admitted to the step host, each with both facts and where the placements
+ * of its steps went (a placement's name is `<project> <kind>`): an unadmitted project with remote steps shows here.
+ */
+function remoteProjects(input: {
+  declared: readonly z.infer<typeof DeclaredRow>[]
+  admitted: readonly string[]
+  placements: readonly z.infer<typeof PlacementRow>[]
+}): ThroughputModel['tests']['remote']['projects'] {
+  const declared = new Map(input.declared.map((row) => [row.name, row.steps]))
+  return [...new Set([...declared.keys(), ...input.admitted])].sort().map((project) => {
+    const placed = input.placements.filter((p) => p.name.startsWith(`${project} `))
+    const count = (vps: boolean) => placed.filter((p) => (p.reason === 'vps') === vps).reduce((sum, p) => sum + p.n, 0)
+    return {
+      project,
+      admitted: input.admitted.includes(project),
+      declared: declared.get(project) ?? [],
+      placedVps: count(true),
+      placedMini: count(false),
+    }
+  })
+}
+
 /** The steps off the mini of the window as the read shows them: their runs and placements, the hold and the pressure line. */
 function remoteOf(input: {
   now: Date
@@ -21,6 +44,8 @@ function remoteOf(input: {
   events: readonly z.infer<typeof HoldRow>[]
   last: readonly z.infer<typeof DisagreementRow>[]
   baseline: z.infer<typeof BaselineRow>
+  declared: readonly z.infer<typeof DeclaredRow>[]
+  admitted: readonly string[]
 }): ThroughputModel['tests']['remote'] {
   const { now, baseline } = input
   const found =
@@ -35,6 +60,7 @@ function remoteOf(input: {
   const threshold = pressureThreshold(found)
   const names = [...new Set([...input.runs.map((r) => r.name), ...input.placements.map((p) => p.name)])].sort()
   return {
+    projects: remoteProjects(input),
     pressure: {
       memoryPct: threshold.memory,
       ioPct: threshold.io,
@@ -163,6 +189,7 @@ const HostRow = z.object({
 })
 const RemoteRunRow = z.object({ name: z.string(), host: z.string(), runs: num })
 const PlacementRow = z.object({ name: z.string(), reason: z.string(), n: num })
+const DeclaredRow = z.object({ name: z.string(), steps: z.array(z.string()) })
 const HoldRow = z.object({ name: z.string(), at: z.coerce.date(), disagreed: z.boolean() })
 const DisagreementRow = z.object({
   name: z.string(),
@@ -268,6 +295,8 @@ export async function readThroughput(
     epoch?: Date | null
     /** why each queued Issue stays queued now; absent, the host answer names no waiting Issue */
     queue?: QueueReasons | null
+    /** the projects the owner admitted to the step host; absent, none */
+    stepRemoteProjects?: readonly string[]
   },
 ): Promise<ThroughputModel> {
   const { now, hours } = options
@@ -394,6 +423,11 @@ export async function readThroughput(
     const disagreementRows: unknown[] = await tx`
       SELECT DISTINCT ON (name) name, at, disagreement FROM factory.step_costs
       WHERE disagreed AND at < ${to} ORDER BY name, at DESC`
+    const declaredRows: unknown[] = await tx`
+      SELECT p.name, array_agg(s.key ORDER BY s.key) AS steps
+      FROM factory.planning_projects p, jsonb_each(coalesce(p.project -> 'steps', '{}'::jsonb)) AS s
+      WHERE s.value ->> 'remote' = 'true'
+      GROUP BY p.name`
     const baselineRows: unknown[] = await tx`
       SELECT count(*) AS n, extract(epoch FROM max(at) - min(at)) * 1000 AS span_ms,
         percentile_cont(0.99) WITHIN GROUP (ORDER BY memory_pressure)::float8 AS memory_p99,
@@ -664,6 +698,8 @@ export async function readThroughput(
           placements: placementRows.map((raw) => PlacementRow.parse(raw)),
           events: holdRows.map((raw) => HoldRow.parse(raw)),
           last: disagreementRows.map((raw) => DisagreementRow.parse(raw)),
+          declared: declaredRows.map((raw) => DeclaredRow.parse(raw)),
+          admitted: options.stepRemoteProjects ?? [],
           baseline: BaselineRow.parse(baselineRows[0] ?? { n: 0, span_ms: null, memory_p99: null, io_p99: null }),
         }),
         flaky: flakyRows.map((raw) => {

@@ -970,7 +970,7 @@ const utc = (iso: string): string => `${iso.slice(0, 16).replace('T', ' ')} UTC`
 
 /** The steps their project declared remote: where they ran, why the mini kept them, the bench, and the pressure line. */
 function RemoteSteps({ model }: { model: Model }) {
-  const { pressure, steps } = model.tests.remote
+  const { pressure, steps, projects } = model.tests.remote
   const baseline = pressure.baseline
   return (
     <div className="mt-6 grid gap-3">
@@ -982,6 +982,32 @@ function RemoteSteps({ model }: { model: Model }) {
             ? `the default until a day of samples exists (${baseline.samples} so far over ${baseline.spanHours} h, p99 memory ${baseline.memoryP99} %, io ${baseline.ioP99} %).`
             : 'the default until a day of samples with no step running exists (none yet).'}
       </p>
+      {projects.length === 0 ? null : (
+        <Table
+          label="One row per project that declares a step remote or is admitted"
+          head={
+            <>
+              <th className={TH}>Project</th>
+              <th className={TH}>Admitted</th>
+              <th className={TH}>Declared remote</th>
+              <th className={cn(TH, NUM)}>Placed VPS</th>
+              <th className={cn(TH, NUM)}>Placed mini</th>
+            </>
+          }
+        >
+          {projects.map((p) => (
+            <tr key={p.project}>
+              <th scope="row" className={cn(TD, 'text-left font-medium')}>
+                {p.project}
+              </th>
+              <td className={TD}>{p.admitted ? 'Yes' : 'No, its steps stay on the mini'}</td>
+              <td className={TD}>{p.declared.length === 0 ? '–' : p.declared.join(', ')}</td>
+              <td className={cn(TD, NUM)}>{p.placedVps}</td>
+              <td className={cn(TD, NUM)}>{p.placedMini}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
       {steps.length === 0 ? (
         <Nothing>No step declared remote was placed in this window.</Nothing>
       ) : (

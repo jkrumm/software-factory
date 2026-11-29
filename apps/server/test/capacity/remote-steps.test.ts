@@ -133,6 +133,41 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       expect(await placed()).toEqual(['mini:free'])
     })
 
+    /** an admission look's wait of one queued Issue, open or already ended */
+    const queued = async (kind: string, to: Date | null = null) => {
+      const [{ n }] = await world.db.sql`SELECT count(*)::int + 1 AS n FROM factory.issues`
+      const id = `issue_${n}`
+      await world.db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, 'p', 'queued', 1)`
+      await world.db.sql`
+        INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at, to_at)
+        VALUES (${id}, 'p', ${kind}, 'queued', ${new Date(AT.getTime() - 60_000)}, ${to})`
+    }
+
+    test.each(['load', 'memory', 'memory_fit'])(
+      'while an Issue is queued for %s, a step not much slower on the VPS leaves the free mini',
+      async (kind) => {
+        await learn(100_000, 150_000)
+        await queued(kind)
+        expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'vps' })
+        expect(await placed()).toEqual(['vps:vps'])
+      },
+    )
+
+    test('a wait that is not for the mini, and one that has ended, leave the step on the free mini', async () => {
+      await learn(100_000, 150_000)
+      await queued('tests')
+      await queued('load', AT)
+      expect(value(await step('p unit')).host).toBe('mini')
+      expect(await placed()).toEqual(['mini:free'])
+    })
+
+    test('while an Issue is queued for load, a step far slower on the VPS still stays on the free mini', async () => {
+      await learn(100_000, 190_000)
+      await queued('load')
+      expect(value(await step('p unit')).host).toBe('mini')
+      expect(await placed()).toEqual(['mini:free'])
+    })
+
     test('the VPS without room keeps the faster-there step on the free mini, placed as no_room', async () => {
       await learn(400_000, 190_000)
       probed = answer({ at: new Date(AT.getTime() - 5 * 60_000) })
