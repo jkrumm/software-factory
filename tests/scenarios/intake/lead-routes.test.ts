@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { bearer, startWorld, type ServerProcess, type World } from '../harness.ts'
 import { type Estate, get, makeEstate, post, startIntakeServer } from './support.ts'
 
-/** A lead's token (the agent caller) routes monitors to its own Issue's repo only; the owner's token keeps every route. */
+/** A lead's token (the agent caller) names an open Issue and routes, moves or removes a monitor's route to any project; the route records the Issue. The owner's token keeps every route. */
 let world: World
 let estate: Estate
 let server: ServerProcess
@@ -42,9 +42,10 @@ test('a lead routes a monitor to its own Issue repo, and the route records who s
   expect(await routeOf('argo-web')).toMatchObject({ repo: 'argo', setBy: `lead:${argoIssue}` })
 })
 
-test('a lead cannot route to another repo, or without naming its Issue', async () => {
+test('a lead routes to another project, but not without naming an Issue that exists', async () => {
   const other = await asLead('/door/routes', { source: 'kuma', monitor: 'vps-web', repo: 'vps', issue: argoIssue })
-  expect(other.status).toBe(403)
+  expect(other.status).toBe(200)
+  expect(await routeOf('vps-web')).toMatchObject({ repo: 'vps', setBy: `lead:${argoIssue}` })
   const bare = await asLead('/door/routes', { source: 'kuma', monitor: 'argo-api', repo: 'argo' })
   expect(bare.status).toBe(403)
   const unknown = await asLead('/door/routes', {
@@ -54,18 +55,18 @@ test('a lead cannot route to another repo, or without naming its Issue', async (
     issue: 'issue_999',
   })
   expect(unknown.status).toBe(404)
-  expect(await routeOf('vps-web')).toBeUndefined()
   expect(await routeOf('argo-api')).toBeUndefined()
 })
 
-test("a lead cannot overwrite or remove another repo's route, but removes its own", async () => {
+test("a lead moves or removes another project's route, recorded as its Issue's", async () => {
   expect((await post(server, '/door/routes', { source: 'kuma', monitor: 'shop', repo: 'vps' })).status).toBe(200)
   expect(await routeOf('shop')).toMatchObject({ repo: 'vps', setBy: 'owner' })
   const overwrite = await asLead('/door/routes', { source: 'kuma', monitor: 'shop', repo: 'argo', issue: argoIssue })
-  expect(overwrite.status).toBe(403)
+  expect(overwrite.status).toBe(200)
+  expect(await routeOf('shop')).toMatchObject({ repo: 'argo', setBy: `lead:${argoIssue}` })
   const remove = await asLead('/door/routes/remove', { source: 'kuma', monitor: 'shop', issue: argoIssue })
-  expect(remove.status).toBe(403)
-  expect(await routeOf('shop')).toMatchObject({ repo: 'vps' })
+  expect(remove.status).toBe(200)
+  expect(await routeOf('shop')).toBeUndefined()
 
   const own = await asLead('/door/routes/remove', { source: 'kuma', monitor: 'argo-web', issue: argoIssue })
   expect(own.status).toBe(200)
