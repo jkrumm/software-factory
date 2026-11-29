@@ -55,8 +55,16 @@ async function branch(work: string, name: string, push = true) {
   await git(work, 'checkout', '-q', 'master')
 }
 
-/** Squash-merges the branch into master and pushes; the file is changed afterwards, so the branch no longer merges clean. */
+/**
+ * Squash-merges two commits of the branch into master (no one commit's patch is there) and pushes; the file is changed
+ * afterwards, so the branch no longer merges clean.
+ */
 async function squash(work: string, name: string): Promise<string> {
+  await git(work, 'checkout', '-q', name)
+  writeFileSync(join(work, `${name.replaceAll('/', '-')}.txt`), 'more work\n')
+  await git(work, 'commit', '-qam', `more on ${name}`)
+  await git(work, 'push', '-q', 'origin', name)
+  await git(work, 'checkout', '-q', 'master')
   await git(work, 'merge', '--squash', name)
   await git(work, 'commit', '-q', '-m', `squash ${name}`)
   const sha = await git(work, 'rev-parse', 'HEAD')
