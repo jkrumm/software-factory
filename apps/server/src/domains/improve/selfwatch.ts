@@ -203,12 +203,13 @@ export function inertRegressionFindings(
 // ---- pass_hung ------------------------------------------------------------------------------------------------------------
 
 /**
- * The server was ended by its watchdog over a pass that did not end (`app/loops/runner.ts`). One finding per loop: the
+ * The server was ended by its watchdog over a pass that did not end (`app/loops/runner.ts`); a pass the drill's stall switch
+ * held is no finding. One finding per loop: the
  * times are context, so a second hang of the loop is the same evidence. It holds for the life of the process that boot
  * started, so a failed filing is tried again.
  */
 export function passHungFindings(hung: HungPass | null): Finding[] {
-  if (!hung) return []
+  if (!hung || hung.drill) return []
   return [
     {
       kind: 'pass_hung',

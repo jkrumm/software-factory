@@ -9,7 +9,7 @@ const EXIT_FILE = 'watchdog-exit.json'
 /** The server's launchd label (`deploy/com.jkrumm.software-factory.plist.template`). */
 const SERVER_LABEL = 'com.jkrumm.software-factory'
 
-const Exit = z.object({ loop: z.string().min(1), since: z.string(), at: z.string() })
+const Exit = z.object({ loop: z.string().min(1), since: z.string(), at: z.string(), drill: z.literal(true).optional() })
 
 const failed = (what: string, error: unknown) =>
   console.error(`watchdog: ${what}: ${error instanceof Error ? error.message : String(error)}`)
