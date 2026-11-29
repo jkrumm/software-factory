@@ -165,8 +165,8 @@ case_deploy_killed() {
   deploy=$!
   for _ in $(seq 1 60); do
     holder=$(lock_pid "$lock")
-    # a dead holder's leftover link is not this deploy's
-    [[ -n $holder ]] && kill -0 "$holder" 2>/dev/null && break
+    # only this deploy's own pid is ever killed below: not a dead holder's leftover link, not another caller's lock
+    [[ $holder == "$deploy" ]] && break
     holder=""
     sleep 0.5
   done
