@@ -510,8 +510,10 @@ describe('auth', () => {
     expect(signals.signals.find((s) => s.source === 'kuma')?.trust).toBe('machine')
   })
 
-  test('an agent token cannot read the owner-only errand list or file an owner verb', async () => {
-    expect((await http('/v1/errands', { as: 'agent' })).status).toBe(403)
+  test("an agent token reads the Errand list, but not the read token, and not the owner's queue prio", async () => {
+    expect((await http('/v1/errands', { as: 'agent' })).status).toBe(200)
+    expect((await http('/v1/errands', { as: 'read' })).status).toBe(403)
+    expect((await http('/queue/prio', { as: 'agent', method: 'PUT' })).status).toBe(403)
     expect((await http('/v1/overview', { as: 'agent' })).status).toBe(200)
   })
 })

@@ -18,7 +18,11 @@ function counted() {
     app.handle(
       new Request(`http://localhost${path}`, {
         ...init,
-        headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
+        headers: {
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          'content-type': 'application/json',
+          ...(init.headers as Record<string, string> | undefined),
+        },
       }),
     )
   // the count is written after the answer is sent
@@ -53,6 +57,17 @@ test('a 422, a 403, a 404 and a 401 are counted by operation, caller and status,
   for (const value of ['nonsense', '987654', 'private sentence', 'owner-secret', 'agent-secret']) {
     expect(stored).not.toContain(value)
   }
+})
+
+test('a request that carries the probe header is refused as any, and counted as none', async () => {
+  const { call, settled } = counted()
+  const probe = { headers: { 'x-factory-probe': '1' } }
+  expect((await call('/v1/issues', null, probe)).status).toBe(401)
+  // the same request without the header is counted
+  expect((await call('/v1/issues', null)).status).toBe(401)
+  expect((await settled()).map(({ operation, status }) => ({ operation, status }))).toEqual([
+    { operation: 'issue.list', status: 401 },
+  ])
 })
 
 test('a path no route has is counted as the operation unknown; an answer that is not a 4xx counts nothing', async () => {

@@ -88,7 +88,7 @@ test('an owner verb with the agent token is 403 forbidden (exit 3)', async () =>
     ['issue', 'answer', issue, 'yes'],
     ['issue', 'prio', issue, '5'],
     ['queue', 'set', 'drain'],
-    ['errand', 'list'],
+    ['errand', 'approve', 'errand_1'],
   ]) {
     const refused = await asLead(args)
     expect({ args, code: refused.code, kind: refused.error?.code }).toEqual({ args, code: 3, kind: 'forbidden' })

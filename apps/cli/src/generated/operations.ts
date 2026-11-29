@@ -247,6 +247,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
+    agent: true,
     responses: { 200: DoorRouteList, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -805,6 +806,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
+    agent: true,
     responses: { 200: ProjectList, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -820,6 +822,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'fetch', values: ['true', 'false'] }],
     bodyFields: [],
     args: [],
+    agent: true,
     responses: {
       200: ProjectSyncAnswer,
       400: ErrorBody,
@@ -842,6 +845,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
+    agent: true,
     responses: { 200: ProjectView, 401: ErrorBody, 403: ErrorBody, 404: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -857,6 +861,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'project', minLength: 1 }],
     bodyFields: [],
     args: [],
+    agent: true,
     responses: {
       200: QueueStatesView,
       400: ErrorBody,
@@ -1854,6 +1859,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
+    agent: true,
     responses: {
       200: ErrandList,
       400: ErrorBody,
@@ -1955,7 +1961,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/errands/{id}/done',
     summary:
-      "the owner did it, or found it not needed (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's): the lead hears it as its next turn",
+      "the owner did it, or found it not needed (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's); a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn",
     pathParams: ['id'],
     queryParams: [],
     body: true,
@@ -1964,9 +1970,11 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'note', flag: 'note', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'outcome', flag: 'outcome', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'confirmedBy', flag: 'confirmed-by', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'issue', flag: 'issue', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'run', flag: 'run', kind: 'json', repeatable: false, required: false, untyped: false },
     ],
     args: [],
+    agent: true,
     bodySchema: ErrandDoneBody,
     responses: {
       200: ErrandReply,

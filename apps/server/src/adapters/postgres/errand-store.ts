@@ -32,7 +32,7 @@ const ErrandRow = z.object({
   expires_at: z.date().nullable(),
   request_key: z.string().nullable(),
   closed_kind: z.enum(['done', 'not_needed', 'expired', 'superseded', 'turned_away', 'turned_back']).nullable(),
-  closed_by: z.enum(['owner', 'orchestrator', 'check', 'judge', 'loop', 'request']).nullable(),
+  closed_by: z.enum(['owner', 'orchestrator', 'lead', 'check', 'judge', 'loop', 'request']).nullable(),
   check_at: z.date().nullable(),
   check_note: z.string().nullable(),
   check_fails: z.number().int(),

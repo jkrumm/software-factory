@@ -47,7 +47,7 @@ import {
 } from '../domains/checkpoints/ports.ts'
 import { idOf } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
-import { ownerActorOf } from './auth.ts'
+import { callerOf, ownerActorOf } from './auth.ts'
 import { type ErrorStatus, errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 
@@ -200,6 +200,8 @@ export function failed(error: CheckpointError | PortError): Response {
       return failure(422, error.detail, 'missing_field', { fields: error.fields })
     case 'invalid':
       return failure(422, error.detail, 'invalid_request')
+    case 'not_yours':
+      return failure(403, error.detail, 'forbidden')
     case 'not_found':
       return failure(404, `no ${error.what} ${error.id}`, 'not_found')
     case 'unknown_issue':
@@ -724,10 +726,15 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
       async ({ params, body, request }) => {
         const id = idOf('errand', params.id)
         if (!id) return unknownId('Errand', params.id)
+        // a lead (the agent token) closes for the Issue it names, as the lead's close
+        const lead = callerOf(request) === 'agent'
+        const leadIssue = lead && body.issue ? issueRef(body.issue) : undefined
+        if (lead && body.issue && !leadIssue) return unknownId('Issue', body.issue)
         const result = await uses.finishErrand({
           errandId: id,
           note: body.note ?? null,
-          by: ownerActorOf(request),
+          by: lead ? 'lead' : ownerActorOf(request),
+          ...(leadIssue ? { issue: leadIssue } : {}),
           ...(body.confirmedBy ? { confirmedBy: body.confirmedBy } : {}),
           ...(body.outcome ? { outcome: body.outcome } : {}),
           ...(body.run ? { run: body.run } : {}),
@@ -748,7 +755,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'errand.done',
           summary:
-            "the owner did it, or found it not needed (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's): the lead hears it as its next turn",
+            "the owner did it, or found it not needed (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's); a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn",
         },
       },
     )

@@ -85,7 +85,8 @@ else
 fi
 
 # 3. the API refuses a caller without the token: every route but GET /health needs a bearer
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$PORT/v1/overview")
+# (the probe header keeps this deliberate refusal out of the friction count: `api/refusals.ts`)
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H 'x-factory-probe: 1' "http://127.0.0.1:$PORT/v1/overview")
 [[ "$code" == "401" ]] || fail "GET /v1/overview without a token answered $code, expected 401"
 ok "GET /v1/overview without a token is 401"
 

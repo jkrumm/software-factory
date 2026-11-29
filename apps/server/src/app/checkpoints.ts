@@ -116,6 +116,8 @@ export type CheckpointError =
   /** the Issue's machine refused the event: the reason is the machine's own */
   | { kind: 'machine_refused'; detail: string }
   | { kind: 'invalid'; detail: string }
+  /** a lead asks for what is not its Issue's: the Errand is another Issue's */
+  | { kind: 'not_yours'; detail: string }
   | { kind: 'not_found'; what: string; id: string }
   | { kind: 'already_answered'; by: Answerer; answer: string }
   /** the answer was written for a form the lead has since amended */
@@ -1673,12 +1675,32 @@ export async function finishErrand(
     note: string | null
     outcome?: ErrandOutcome
     run?: ErrandRun
-    /** who closes it: the owner (default) or his delegate, which must say who confirmed the work */
-    by?: 'owner' | 'orchestrator'
+    /** who closes it: the owner (default), his delegate, which must say who confirmed the work, or a lead, for its own Issue's Errand */
+    by?: 'owner' | 'orchestrator' | 'lead'
     confirmedBy?: string
+    /** the lead's Issue: with `by: 'lead'` the Errand must be one it raised or joined */
+    issue?: IssueId
   },
 ): Promise<CheckpointResult<ErrandWritten>> {
   const outcome = input.outcome ?? 'done'
+  if (input.by === 'lead') {
+    if (outcome !== 'not_needed')
+      return err({
+        kind: 'invalid',
+        detail:
+          "a lead closes an Errand as not_needed only (--outcome not_needed): a done is the owner's hands; turn it back or wait for him",
+      })
+    if (!input.note?.trim())
+      return err({
+        kind: 'invalid',
+        detail: 'a lead closes an Errand with a note that says why it is not needed (--note)',
+      })
+    if (!input.issue)
+      return err({
+        kind: 'invalid',
+        detail: 'a lead names its Issue to close its Errand: --issue <id> (the CLI fills it in a lead session)',
+      })
+  }
   if (input.by === 'orchestrator') {
     if (outcome !== 'done')
       return err({
@@ -1833,10 +1855,12 @@ function closeErrand(
     errandId: ErrandId
     note: string | null
     outcome: ErrandOutcome | 'turned_back'
-    /** who closes it: the owner, or his delegate (a turn-back, or a done with evidence) */
-    by?: 'owner' | 'orchestrator'
+    /** who closes it: the owner, his delegate (a turn-back, or a done with evidence), or a lead (a not_needed for its own Issue's Errand) */
+    by?: 'owner' | 'orchestrator' | 'lead'
     /** the delegate's evidence for a done */
     confirmedBy?: string | undefined
+    /** the lead's Issue */
+    issue?: IssueId | undefined
   },
 ): Promise<CheckpointResult<ErrandWritten>> {
   const { outcome } = input
@@ -1846,6 +1870,17 @@ function closeErrand(
     if (!errand) return err(notFound('Errand', input.errandId))
     const issue = errand.issueId ? await issueOf(work, errand.issueId) : null
     if (errand.issueId && !issue) return err({ kind: 'unknown_issue', issueId: errand.issueId })
+    if (by === 'lead') {
+      // a lead closes only what its own Issue raised or joined, replay or not
+      const mine =
+        errand.issueId === input.issue ||
+        (await errands.joinsOf(errand.id)).some((join) => join.issueId === input.issue)
+      if (!mine)
+        return err({
+          kind: 'not_yours',
+          detail: `Errand ${errand.id} is not ${input.issue}'s: a lead closes only an Errand its own Issue raised or joined`,
+        })
+    }
     if (errand.doneAt) return ok<ErrandWritten>({ result: 'replayed', errand, issue: issue ? moveOf(issue) : null })
 
     const at = deps.clock.now()
@@ -1860,7 +1895,7 @@ function closeErrand(
       outcome === 'turned_back'
         ? null
         : outcome === 'not_needed'
-          ? `The owner says the Errand "${errand.summary}" is not needed${note ? `: ${note}` : ''}. Go on without it.`
+          ? `${by === 'lead' ? `The lead of ${input.issue} says` : 'The owner says'} the Errand "${errand.summary}" is not needed${note ? `: ${note}` : ''}. Go on without it.`
           : autoRun !== null
             ? `The Errand "${errand.summary}" ran by itself on the owner's MacBook (auto-run class ${autoRun}), with no dialog and no owner${said0 ? `: ${said0}` : ''}.`
             : by === 'orchestrator'
@@ -1868,6 +1903,8 @@ function closeErrand(
               : note
                 ? `The owner did the Errand "${errand.summary}": ${note}`
                 : null
+    // a lead's close is the factory's event on the Issue (the machine takes no `errand_done` from a lead); the Errand keeps `closed_by: lead`
+    const actor = by === 'lead' ? 'factory' : by
     // the Issue that raised it, and every Issue that joined it, hear the end the same way
     const endFor = async (issueId: IssueId): Promise<Result<IssueMove | null, CheckpointError>> => {
       if (said) {
@@ -1875,7 +1912,7 @@ function closeErrand(
           await recordIn(work, deps, {
             issueId,
             key: key('noted', 'errand', errand.id, ...(issueId === errand.issueId ? [] : [issueId])),
-            event: { kind: 'noted', payload: { text: said }, actor: by },
+            event: { kind: 'noted', payload: { text: said }, actor },
           }),
           'noted',
         )
@@ -1887,8 +1924,8 @@ function closeErrand(
           key: key('errand_done', errand.id, ...(issueId === errand.issueId ? [] : [issueId])),
           event:
             outcome === 'turned_back'
-              ? { kind: 'errand_turned_back', payload: { errand: errand.id, note: note ?? '' }, actor: by }
-              : { kind: 'errand_done', payload: { errand: errand.id }, actor: by },
+              ? { kind: 'errand_turned_back', payload: { errand: errand.id, note: note ?? '' }, actor }
+              : { kind: 'errand_done', payload: { errand: errand.id }, actor },
         }),
         outcome === 'turned_back' ? 'errand_turned_back' : 'errand_done',
       )

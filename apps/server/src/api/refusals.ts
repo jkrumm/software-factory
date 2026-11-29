@@ -18,6 +18,9 @@ export interface ApiRefusal {
 /** Where a refusal goes. Fire and forget: it returns nothing, reports its own failure, and a throw is swallowed so counting never changes an answer. */
 export type RefusalSink = (refusal: ApiRefusal) => void
 
+/** A request that carries this header is a probe of the refusal itself: it is answered as any, and never counted. */
+const PROBE_HEADER = 'x-factory-probe'
+
 /** The fields of a validation refusal, by request: `onError` knows them, `onAfterResponse` counts them. */
 const named = new WeakMap<Request, readonly string[]>()
 
@@ -47,6 +50,8 @@ export const refusalCounter = (options: {
     const { request, response, set } = context
     const status = response instanceof Response ? response.status : Number(set.status ?? 200)
     if (status < 400 || status > 499) return
+    // a deliberate refusal (`scripts/verify.sh` proves the API answers 401 without a token) is no caller's friction
+    if (request.headers.has(PROBE_HEADER)) return
     const route: unknown = context.route
     const operation =
       typeof route === 'string' && route

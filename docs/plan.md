@@ -155,7 +155,7 @@ state):
 
 | Row state | Change the edge by |
 |-|-|
-| `waiting` or `filable` (no Issue yet) | editing the row's `after` in `docs/plan.yaml`, `factory plan check`, push, `factory project sync --fetch true` (the owner's; a lead waits for the planning pass) |
+| `waiting` or `filable` (no Issue yet) | editing the row's `after` in `docs/plan.yaml`, `factory plan check`, push, `factory project sync --fetch true` (a lead may call it too) |
 | `open` (its Issue exists) | `factory planning after --issue <id> --after <id>` / `factory planning unafter --issue <id> --after <id>` on the Issue; editing the row's `after` changes nothing now |
 
 The Issue's edges are not in `factory issue show`; `factory read chain --format plain` lists what blocks each Issue
@@ -175,7 +175,7 @@ The Issue's edges are not in `factory issue show`; `factory read chain --format 
   the lead can run (a scenario test, a read of the deployed read model).
 - A lead splits its own work into ordered follow-ups here, not by signal: a signal carries no `after`. It commits rows to
   its repo's plan (a row's `repo` may target another project) and lands them with its change; the server files them, and
-  the lead reads them back with `factory project plan <name>` (`project sync` and `show` are the owner's). To order them
+  the lead reads them back with `factory project plan <name>` (`project sync` and `show` are a lead's too). To order them
   after an existing Issue, adopt it as a stub row (`key` and `issue`) and name that key in `after`.
 - The `facts` carry everything the lead needs. It cannot see this plan or the session that wrote it: exact paths, scope
   limits and any research already verified go in.
@@ -211,8 +211,7 @@ and the next read replaces it. `warnings` lists what is read but retired.
 factory project plan <name> [--format plain]
 ```
 
-is the same rows for a lead: every caller of the read class (a lead's token too) may call it, where `project show` is the
-owner's. A row carries its `state` (`open`: its Issue exists and is not closed; `done`: it closed, whatever the outcome;
+is the same rows for a lead: every caller of the read class (a lead's token too) may call it, and `project show` is a lead's too. A row carries its `state` (`open`: its Issue exists and is not closed; `done`: it closed, whatever the outcome;
 `filable`; `waiting` with its `reason`), its `title`, `kind`, `after` keys and `what` (`facts.what`), so a lead can tell whether
 an open row owns a gap without reading the plan from git. The read token gets a 404 for a work project and `private` for a
 row target that is one.

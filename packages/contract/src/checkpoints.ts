@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { CheckoutPath, JudgeCase } from './case-file.ts'
 import { ImageAnchor, ImageAnchorInput } from './image-anchor.ts'
-import { IssueRefInput, MAX_AFTER_IDS } from './issues.ts'
+import { ISSUE_ID_META, IssueRefInput, MAX_AFTER_IDS } from './issues.ts'
 
 /**
  * Where the factory stops for a person: Decisions, artifacts, Errands and the owner's line (`docs/language.md`, "Where
@@ -524,6 +524,12 @@ export const ErrandDoneBody = z
      */
     confirmedBy: z.string().trim().min(1).max(300).optional(),
     /**
+     * the Issue a lead closes the Errand for; required with the agent token (the CLI fills it in from the lead's session),
+     * ignored for the owner. A lead closes only an Errand that Issue raised or joined, only as `not_needed` and with a note;
+     * it is recorded as the lead's.
+     */
+    issue: z.string().min(1).max(64).optional().meta(ISSUE_ID_META),
+    /**
      * what the command pushed for this Errand came to. Anything but `done` (a non-zero exit, 124, `running`) is not done: the
      * Errand stays open and records the run. `output` is kept as its first and last 20 lines.
      */
@@ -608,7 +614,7 @@ const ErrandView = z.object({
   requestKey: z.string().nullable(),
   /** how it ended and who ended it; null while open */
   closedKind: z.enum(ERRAND_CLOSED_KINDS).nullable(),
-  closedBy: z.enum(['owner', 'orchestrator', 'check', 'judge', 'loop', 'request']).nullable(),
+  closedBy: z.enum(['owner', 'orchestrator', 'lead', 'check', 'judge', 'loop', 'request']).nullable(),
   /** the last run of its check or look of the still-needed workflow: what it said */
   checkNote: z.string().nullable(),
   /** the last pushed run that left it open: it failed, timed out, is still running, or exited 0 and the check still says it is needed; null when none did */
