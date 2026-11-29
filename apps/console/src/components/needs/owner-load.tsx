@@ -9,8 +9,9 @@ export function OwnerLoadLine({ load }: { load: OwnerLoad }) {
       <div className="flex flex-wrap items-baseline gap-x-2">
         <dt className="text-muted-foreground">Last {load.days} days: your acts per 100 shipped Issues</dt>
         <dd className="font-medium tabular-nums">{words.acts}</dd>
+        <dd className="text-muted-foreground">target {THRESHOLDS.kpis.owner_acts.max}</dd>
         <dd className="text-muted-foreground">
-          {words.neededHim}, target {THRESHOLDS.kpis.owner_acts.max}
+          · {words.neededHim}, target {THRESHOLDS.ownerNeededHimShare * 100}%
         </dd>
       </div>
       <div className="flex flex-wrap items-baseline gap-x-2">
