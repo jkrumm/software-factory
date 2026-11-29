@@ -2,6 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtemp, rm } from 'node:fs/promises'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import { srcHash } from '@software-factory/contract'
+import { createApp } from '../../src/api/app.ts'
+import { checkpointUses } from '../../src/app/checkpoints-uses.ts'
+import { healthOf } from '../../src/read/health.ts'
 import { fileBlobStore } from '../../src/adapters/blobs/filesystem.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
@@ -2066,6 +2069,119 @@ describe('errands', () => {
     expect(events.filter((e: { kind: string }) => e.kind === 'errand_done')).toMatchObject([{ actor: 'orchestrator' }])
     expect(events.some((e: { actor: string }) => e.actor === 'owner')).toBe(false)
     expect(await effectsOf(issueId, 'note_lead')).toBe(1)
+  })
+
+  test("a lead closes its own Issue's Errand as not_needed with a note, recorded as the lead's; another Issue's is refused", async () => {
+    const issueId = await workingIssue()
+    const other = await workingIssue()
+    const raised = await raise(issueId)
+    const close = (patch: Record<string, unknown>) =>
+      finishErrand(deps, {
+        errandId: raised.errand.id,
+        note: 'the build is on TestFlight already',
+        by: 'lead',
+        ...patch,
+      })
+
+    // a done is the owner's hands; a close with no note, or naming no Issue, is a bad form
+    expect(await close({ issue: issueId })).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+    expect(await close({ issue: issueId, outcome: 'done' })).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+    expect(await close({ issue: issueId, outcome: 'not_needed', note: ' ' })).toMatchObject({
+      ok: false,
+      error: { kind: 'invalid' },
+    })
+    expect(await close({ outcome: 'not_needed' })).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+    // another Issue's Errand is not its to close
+    expect(await close({ issue: other, outcome: 'not_needed' })).toMatchObject({
+      ok: false,
+      error: { kind: 'not_yours' },
+    })
+    expect(value(await raiseErrandRead(raised.errand.id)).doneAt).toBeNull()
+
+    const done = value(await close({ issue: issueId, outcome: 'not_needed' }))
+    expect(done).toMatchObject({
+      result: 'applied',
+      errand: { closedBy: 'lead', closedKind: 'not_needed', doneNote: 'the build is on TestFlight already' },
+      issue: { state: 'working' },
+    })
+    const events = await db.sql`
+      SELECT kind, actor FROM factory.issue_events WHERE issue_id = ${issueId} AND kind IN ('errand_done', 'noted') ORDER BY id`
+    expect(events.map((e: { actor: string }) => e.actor)).toEqual(['factory', 'factory'])
+    // a replay is the same answer, and still only its own Issue's
+    expect(await close({ issue: issueId, outcome: 'not_needed' })).toMatchObject({
+      ok: true,
+      value: { result: 'replayed' },
+    })
+    expect(await close({ issue: other, outcome: 'not_needed' })).toMatchObject({
+      ok: false,
+      error: { kind: 'not_yours' },
+    })
+  })
+
+  test("over HTTP a lead lists Errands and closes its Issue's as not_needed; another Issue's is 403, a done is 422, and the owner is never counted", async () => {
+    const TOKENS = { owner: 'owner-token-0123456789', agent: 'agent-token-0123456789' }
+    const app = createApp({
+      tokens: TOKENS,
+      health: {
+        read: async () => healthOf({ version: 'test', databaseFailure: null, tickAt: null, queueMovedAt: null }),
+      },
+      checkpoints: checkpointUses(deps),
+      log: () => {},
+    })
+    const call = (method: string, path: string, token: string, body?: unknown) =>
+      app.handle(
+        new Request(`http://localhost${path}`, {
+          method,
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      )
+    const issueId = await workingIssue()
+    const other = await workingIssue()
+    const raised = await raise(issueId)
+    const path = `/v1/errands/${raised.errand.id}/done`
+
+    const listed = await call('GET', '/v1/errands?open=yes', TOKENS.agent)
+    expect(listed.status).toBe(200)
+    expect(((await listed.json()) as { errands: { id: string }[] }).errands.map((e) => e.id)).toEqual([
+      raised.errand.id,
+    ])
+
+    const notes = { note: 'the build is on TestFlight already', outcome: 'not_needed' }
+    expect((await call('POST', path, TOKENS.agent, { ...notes, issue: other })).status).toBe(403)
+    expect((await call('POST', path, TOKENS.agent, { note: 'did it', issue: issueId })).status).toBe(422)
+    expect((await call('POST', path, TOKENS.agent, { outcome: 'not_needed', issue: issueId })).status).toBe(422)
+    expect((await call('POST', path, TOKENS.agent, notes)).status).toBe(422)
+    const closed = await call('POST', path, TOKENS.agent, { ...notes, issue: issueId })
+    expect(closed.status).toBe(200)
+    expect(await closed.json()).toMatchObject({ errand: { closedBy: 'lead', closedKind: 'not_needed' } })
+    const [row] = await db.sql`SELECT closed_by FROM factory.errands WHERE id = ${raised.errand.id}`
+    expect(row.closed_by).toBe('lead')
+  })
+
+  test('a lead closes an Errand its Issue joined', async () => {
+    const issueId = await workingIssue()
+    const joiner = await workingIssue()
+    const raised = await raise(issueId)
+    await deps.uow.run(async ({ errands }) =>
+      ok(
+        await errands.joinErrand({
+          errandId: raised.errand.id,
+          issueId: joiner,
+          attempt: 1,
+          joinedAt: clock.now(),
+          key: key('join', raised.errand.id, joiner),
+        }),
+      ),
+    )
+    const done = await finishErrand(deps, {
+      errandId: raised.errand.id,
+      note: 'not needed after all',
+      outcome: 'not_needed',
+      by: 'lead',
+      issue: joiner,
+    })
+    expect(done).toMatchObject({ ok: true, value: { errand: { closedBy: 'lead' } } })
   })
 
   test('an auto-run close says the MacBook ran it by itself, and is stored with its evidence', async () => {

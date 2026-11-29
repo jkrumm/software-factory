@@ -1332,6 +1332,30 @@ describe('the door', () => {
     expect(await issues()).toHaveLength(1)
   })
 
+  test("a lead routes a monitor to any project, recorded as its Issue's; a closed Issue, no Issue and a work repo are refused", async () => {
+    projects[1] = project('argo', { sources: ['github'] })
+    expect(done(await intake.alert(alert()))).toMatchObject({ outcome: 'dropped', detail: 'unrouted' })
+    expect((await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'argo' }, 'owner')).ok).toBe(true)
+    // issue_1 is in argo: its lead moves the monitor to vps, another project
+    expect(
+      (await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'vps', issue: 'issue_1' }, 'agent')).ok,
+    ).toBe(true)
+    expect(await db.sql`SELECT monitor, repo, set_by FROM factory.intake_door_routes`).toEqual([
+      { monitor: 'web - Push', repo: 'vps', set_by: 'lead:issue_1' },
+    ])
+    // it names an Issue that exists, and the work repo still hears the owner only
+    expect(await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'vps' }, 'agent')).toMatchObject({
+      ok: false,
+      error: { kind: 'trust_refused' },
+    })
+    expect(
+      await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'vps', issue: 'issue_99' }, 'agent'),
+    ).toMatchObject({ ok: false, error: { kind: 'not_found' } })
+    expect(
+      await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'chat', issue: 'issue_1' }, 'agent'),
+    ).toMatchObject({ ok: false, error: { kind: 'unknown_project' } })
+  })
+
   test('a route for a monitor that is up files nothing', async () => {
     done(await intake.alert(alert({ status: 'up', event: 'u1' })))
     expect((await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'vps' }, 'owner')).ok).toBe(true)

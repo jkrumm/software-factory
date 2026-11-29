@@ -18,12 +18,13 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
     uow.run(async (s) => ok({ routes: await s.intake.routes(), unrouted: await s.intake.unrouted(200) }))
 
   /**
-   * A lead (the agent token) names its Issue and may route or remove only a route of that Issue's repo: the owner's
-   * registry stays the owner's for every other repo. Returns who sets the route, `owner` or `lead:<issue id>`.
+   * A lead (the agent token) names its open Issue and may route or move a monitor to any project (the route is its
+   * Issue's to make: an alert's repo is rarely the repo of the Issue that wires the monitor). Returns who sets the route,
+   * `owner` or `lead:<issue id>`.
    */
   async function setterOf(
     s: Stores,
-    input: { source: string; monitor: string; repo?: string; issue?: string },
+    input: { source: string; monitor: string; issue?: string },
     caller: RequestCaller,
   ): Out<string> {
     if (caller !== 'agent') return ok('owner')
@@ -37,14 +38,6 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
     const issue = await loadIssue(s.work, id)
     if (!issue) return refuse('not_found', `no Issue ${input.issue}`)
     if (issue.state === 'closed') return refuse('trust_refused', `${id} is closed: a lead routes for an open Issue`)
-    if (input.repo !== undefined && input.repo !== issue.repo)
-      return refuse('trust_refused', `${id} is in ${issue.repo}: a lead routes only to its own repo`)
-    const current = await s.intake.routeFor(input.source, input.monitor)
-    if (current && current.repo !== issue.repo)
-      return refuse(
-        'trust_refused',
-        `${input.source} ${input.monitor} routes to ${current.repo}: that is not a lead's to change`,
-      )
     return ok(`lead:${id}`)
   }
 

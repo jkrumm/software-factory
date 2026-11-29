@@ -153,7 +153,7 @@ const HOST_CLASSES: readonly HostClass[] = [
     name: 'a door token or a door route',
     names: /\bdoor (?:token|route)|\broute-set\b|\bmonitor routes?\b|\bhyperdx\b.*\broutes?\b/,
     route:
-      'mint a token with `factory door token new <source>` (offline, on the host) and set a route into your own repo with `factory door route-set --source <s> --monitor <m> --repo <your repo> --issue <id>`; a route into another repo is that repo\'s lead\'s: `factory signal file --from agent:<your repo> --repo <that repo> --title "..." --text "..."`',
+      'mint a token with `factory door token new <source>` (offline, on the host) and route a monitor to any project with `factory door route-set --source <s> --monitor <m> --repo <project> --issue <id>` (a lead may route or move a monitor to any project; the route records your Issue; a work repo hears the owner only)',
   },
   {
     name: 'an install',

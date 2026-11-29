@@ -13,18 +13,18 @@
  *
  * **The classes** (the owner is on every row but `public`; the orchestrator is on every row the owner is, bar the six `PERSON` rows):
  * - public: `GET /health`, the only route without a token.
- * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/errands` (the owner's hands) and a lead's own session read
+ * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/errands` (a lead reads Errands; the read token does not: their words are the owner's) and a lead's own session read
  *   (`GET /v1/issues/:id/lead`), which are placed before it. A GET outside `/v1` is the owner's.
  * - lead verbs: what a lead session calls on its own Issue (owner and agent): `POST /issues/:id/withdraw` (the filer of the Issue's signals takes it back while no lead has it; the server checks the state and that `from` is the only source, and records `cancelled` as the factory, never as an owner touch), the `POST /v1/issues/:id/*` verbs (`replan` included: the server gates it on the Replan's approved Spec and its own project's Issues, while `/planning/after|unafter` and `cancel` stay owner only), `ship`,
  *   `quality`, a revision, a standalone Report (`POST /v1/artifacts`), an artifact's link to an Issue (`POST /v1/artifacts/:id/links`), and a Report's retire and restore (`POST /v1/artifacts/:id/retire|restore`; none is scoped to the caller's own Issue: an agent may file a Report under any repo inside the roots and link or retire any artifact), a collection of artifacts and its pin (`POST /v1/artifact-collections[/:id[/pin|/unpin]]`), its answer to an annotation (`POST /v1/artifacts/:id/annotations/:annotationId/reply`; the server gates it on the Issue's current attempt when an Issue owns the artifact), a request for the owner's hands that no Issue raised (`POST /v1/errands/requests`: its `check` is a shell command the `errands` loop runs, so only a caller that can run shell itself may set one), an Errand's check run now (`POST /v1/errands/:id/check`: it runs the command the Errand already carries), its own session read, a note to a session, a note on an Issue (`POST /issues/:id/note`: recorded as the factory's and fenced as data, `wake` refused; a closed Issue answers 409), the signal it files, the test slots it takes, a repo's relearn point (`POST /capacity/relearn`: an Issue's own ship step may set one, any repo; the actor is recorded as `agent`) and the
- *   door routes it sets or removes for its own Issue's repo (`POST /door/routes`, `/door/routes/remove`; `app/intake.ts` holds the repo check).
- * - owner only: everything else, and every route nobody has listed yet (new, cancel, seat, answer, prio, reopen, verdicts, projects, queue,
- *   capacity writes, loops, reading the door's registry; `GET /capacity` is the one capacity read a lead has). When in doubt, the owner alone.
+ *   door routes it sets or removes (`POST /door/routes`, `/door/routes/remove`; a lead may route a monitor to any project, and a route is recorded as `lead:<issue>`; `app/intake-routes.ts` holds the check), the registry it reads (`GET /door/routes`), its project (`GET /projects`, `GET /projects/:name`, `POST /projects/sync`) and the queue it waits in (`GET /queue`).
+ * - owner only: everything else, and every route nobody has listed yet (new, cancel, seat, answer, prio, reopen, verdicts, the queue's order and its writes (`GET /queue/order`, `PUT /queue`, `PUT /queue/prio`: the owner's steering),
+ *   capacity writes, loops; `GET /capacity` is the one capacity read a lead has). When in doubt, the owner alone.
  * - person: the owner's own judgment and hands, never the orchestrator's: `POST /v1/decisions/:id/worth-asking`,
  *   `POST /v1/artifacts/:id/annotations` and its `PATCH`/`DELETE /v1/artifacts/:id/annotations/:annotationId`, and `POST /v1/errands/:id/approve` (his yes: the server runs the Errand's command on the mini).
  * - Signal release (`POST /signals/:id/promote` and `/dismiss`) is an owner row: the orchestrator may release or refuse a quarantined signal (it may already file an Issue with any text), recorded as `orchestrator`, never `owner`. A lead and the outside callers still may not.
- * - Errand done (`POST /v1/errands/:id/done`) is an owner row: the orchestrator may close an Errand its operator confirmed, with `confirmedBy`
- *   and only as `done` (the server refuses the rest, 422), recorded as `orchestrator`, never `owner`. A `not_needed` stays the owner's.
+ * - Errand done (`POST /v1/errands/:id/done`) is the owner's, with two narrower closers: the orchestrator may close an Errand its operator confirmed, with `confirmedBy`
+ *   and only as `done` (the server refuses the rest, 422), recorded as `orchestrator`, never `owner`; a lead (the agent token, naming its Issue) may close an Errand that Issue raised or joined, only as `not_needed` and with a note (another Issue's Errand is 403, a `done` is 422), recorded as `lead`, never `owner`. Approving an Errand stays the owner's alone.
  * - verdict: `POST /v1/artifacts/:id/verdict` is an owner row. The orchestrator's verdict is recorded as its own (`by: orchestrator`), on a Spec that is no owner gate only, and his verdict on the same revision replaces it.
  * - orchestrator: the owner's delegate agent. It has the owner's rights on every other row (it steers, cancels, reopens, files and
  *   answers) so the log and the owner-touch counts can tell it from the owner; its token is the only difference.
@@ -101,7 +101,7 @@ export const POLICY: readonly Rule[] = [
   // -- inside /v1 where a wider row would let a reader in -----------------------------------------------------------
   // Whole texts and contents (a Decision's form, an artifact's revisions, the owner's pages, the Errands): the read token
   // sees them only through the read models, which hide a work repo's words.
-  rule('GET', '/v1/errands', OWNER),
+  rule('GET', '/v1/errands', LEAD),
   rule('GET', '/v1/decisions', LEAD),
   rule('GET', '/v1/decisions/:id', LEAD),
   rule('GET', '/v1/artifacts', LEAD),
@@ -136,8 +136,9 @@ export const POLICY: readonly Rule[] = [
   rule('DELETE', '/v1/artifacts/:id/annotations/:annotationId', PERSON),
   // his delegate may give a Spec's verdict for him (not an owner gate's: `giveVerdict` refuses it), recorded as `orchestrator`; his own verdict replaces it
   rule('POST', '/v1/artifacts/:id/verdict', OWNER),
-  // the orchestrator closes an Errand only with evidence, as `done`, recorded as itself (`finishErrand`); approve stays his
-  rule('POST', '/v1/errands/:id/done', OWNER),
+  // the orchestrator closes an Errand only with evidence, as `done`, recorded as itself; a lead closes its own Issue's Errand
+  // as `not_needed` with a note, recorded as the lead (`finishErrand` checks both); approve stays his
+  rule('POST', '/v1/errands/:id/done', LEAD),
   rule('POST', '/v1/errands/:id/approve', PERSON),
   rule('POST', '/v1/errands/:id/turn-back', OWNER),
   // a pin is one reversible timestamp, and an Issue may be filed for the owner to have one pinned: a lead pins like it retires
@@ -148,12 +149,12 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/desk/push', OWNER),
   rule('POST', '/signals/:id/promote', OWNER),
   rule('POST', '/signals/:id/dismiss', OWNER),
-  rule('GET', '/door/routes', OWNER),
+  rule('GET', '/door/routes', LEAD),
   rule('POST', '/door/routes', LEAD),
   rule('POST', '/door/routes/remove', LEAD),
-  rule('GET', '/projects', OWNER),
-  rule('GET', '/projects/:name', OWNER),
-  rule('POST', '/projects/sync', OWNER),
+  rule('GET', '/projects', LEAD),
+  rule('GET', '/projects/:name', LEAD),
+  rule('POST', '/projects/sync', LEAD),
   rule('POST', '/planning/pass', OWNER),
   rule('POST', '/planning/settle', OWNER),
   rule('POST', '/planning/after', OWNER),
@@ -168,7 +169,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/capacity/admit', OWNER),
   rule('POST', '/capacity/relearn', LEAD),
   rule('GET', '/queue/order', OWNER),
-  rule('GET', '/queue', OWNER),
+  rule('GET', '/queue', LEAD),
   rule('PUT', '/queue', OWNER),
   rule('PUT', '/queue/prio', OWNER),
 ]

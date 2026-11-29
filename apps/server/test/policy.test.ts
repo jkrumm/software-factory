@@ -102,15 +102,15 @@ describe('the policy table', () => {
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/projects/digests')).toBe(
       true,
     )
-    expect(allowed('GET', '/projects')).toEqual(['owner', 'orchestrator'])
+    expect(allowed('GET', '/projects')).toEqual(['owner', 'orchestrator', 'agent'])
   })
 
-  test("a project's plan rows are a read route: a lead reads them, while project show stays the owner's", async () => {
+  test("a project's plan rows are a read route: a lead reads them, and so is project show", async () => {
     expect(allowed('GET', '/v1/projects/:name/plan')).toEqual(['owner', 'orchestrator', 'agent', 'read'])
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/projects/:name/plan')).toBe(
       true,
     )
-    expect(allowed('GET', '/projects/:name')).toEqual(['owner', 'orchestrator'])
+    expect(allowed('GET', '/projects/:name')).toEqual(['owner', 'orchestrator', 'agent'])
   })
 
   test("the machine is allowed on exactly the door's three calls", async () => {
@@ -148,11 +148,34 @@ describe('the policy table', () => {
     }
   })
 
+  test("a lead has the routes it was refused for routine acts; the queue's order and prio stay the owner's", () => {
+    for (const [method, route] of [
+      ['GET', '/v1/errands'],
+      ['POST', '/v1/errands/:id/done'],
+      ['GET', '/door/routes'],
+      ['POST', '/door/routes'],
+      ['GET', '/projects'],
+      ['GET', '/projects/:name'],
+      ['POST', '/projects/sync'],
+      ['GET', '/queue'],
+    ] as const) {
+      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'agent'])
+    }
+    for (const [method, route] of [
+      ['GET', '/queue/order'],
+      ['PUT', '/queue'],
+      ['PUT', '/queue/prio'],
+      ['POST', '/v1/errands/:id/approve'],
+      ['POST', '/v1/errands/:id/turn-back'],
+    ] as const) {
+      expect(allowed(method, route)).not.toContain('agent')
+    }
+  })
+
   test('an agent is not allowed on an owner verb', () => {
     for (const [method, route] of [
       ['POST', '/issues/:id/reopen'],
       ['POST', '/v1/decisions/:id/answer'],
-      ['GET', '/v1/errands'],
       ['POST', '/issues'],
       ['POST', '/issues/:id/cancel'],
       ['POST', '/issues/:id/pause'],
@@ -249,6 +272,12 @@ describe('the auth plugin over HTTP', () => {
     expect((await call('GET', '/capacity', TOKENS.read)).status).toBe(403)
     expect((await call('POST', '/signals/alerts', TOKENS.read)).status).toBe(403)
     expect((await call('POST', '/issues/issue_1/reopen', TOKENS.machine)).status).toBe(403)
+    // a lead lists Errands, reads its project and the queue; the queue's prio stays the owner's, and the read token sees no Errand
+    for (const path of ['/v1/errands', '/projects', '/queue', '/door/routes']) {
+      expect((await call('GET', path, TOKENS.agent)).status).not.toBe(403)
+    }
+    expect((await call('GET', '/v1/errands', TOKENS.read)).status).toBe(403)
+    expect((await call('PUT', '/queue/prio', TOKENS.agent)).status).toBe(403)
     for (const [method, path] of [
       ['GET', '/v1/loops'],
       ['POST', '/issues'],
@@ -288,9 +317,10 @@ describe('the auth plugin over HTTP', () => {
     // a verdict is an owner row since 2541: the orchestrator passes the plugin (the unwired route answers 503, never 403); a lead does not
     expect((await call('POST', '/v1/artifacts/a1/verdict', TOKENS.orchestrator)).status).not.toBe(403)
     expect((await call('POST', '/v1/artifacts/a1/verdict', TOKENS.agent)).status).toBe(403)
-    // an Errand's done is an owner row: the orchestrator passes the plugin (the unwired route answers 503, never 403)
+    // an Errand's done is the owner's and a lead's own: both pass the plugin (the unwired route answers 503, never 403); the read token does not
     expect((await call('POST', '/v1/errands/e1/done', TOKENS.orchestrator)).status).not.toBe(403)
-    expect((await call('POST', '/v1/errands/e1/done', TOKENS.agent)).status).toBe(403)
+    expect((await call('POST', '/v1/errands/e1/done', TOKENS.agent)).status).not.toBe(403)
+    expect((await call('POST', '/v1/errands/e1/done', TOKENS.read)).status).toBe(403)
     const without = createApp({
       tokens: { owner: TOKENS.owner },
       health: { read: () => Promise.reject(new Error('unused')) },

@@ -793,10 +793,8 @@ describe('errands', () => {
       refuseHostClass({ summary, detail, tried, check: null, command: null, host: null, needKey: null, need: 'hands' })
     // Issue 409: a token mint and a door route.
     expect(refusal('Mint a door token for kuma and set its route')).toContain('factory door token new')
-    // Issue 412: monitor routes into other repos.
-    expect(refusal('Set the 11 HyperDX monitor routes to the other repos')).toContain(
-      'factory signal file --from agent:',
-    )
+    // Issue 412: monitor routes into other repos: a lead routes to any project itself.
+    expect(refusal('Set the 11 HyperDX monitor routes to the other repos')).toContain('route a monitor to any project')
     // Issue 425: installs.
     expect(refusal('Install exiftool and magick on the mini')).toContain('Makefile target')
     expect(refusal('Run brew install exiftool')).toContain('Makefile target')
