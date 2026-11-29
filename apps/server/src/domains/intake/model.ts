@@ -59,7 +59,7 @@ export interface HealRule {
 /** What a repo's project says about itself to the intake, from its `project.yaml`. */
 export interface RepoSignals {
   repo: string
-  /** a work repo hears the owner only (NL18) */
+  /** a work repo hears the owner and the lead of an Issue (NL18) */
   work: boolean
   /** the host named in its project.yaml */
   host: string | null

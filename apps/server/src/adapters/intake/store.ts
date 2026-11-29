@@ -198,6 +198,13 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       return rows.map(signalOf)
     },
 
+    async heldFromAgents(limit) {
+      const rows: Row[] = await tx`
+        SELECT * FROM factory.intake_signals
+        WHERE state = 'held' AND trust = 'agent' AND alert IS NULL ORDER BY received_at, id LIMIT ${limit}`
+      return rows.map(signalOf)
+    },
+
     async screenable(now, maxAttempts, limit, finalAfterMs) {
       const finalBefore = new Date(now.getTime() - finalAfterMs)
       const rows: Row[] = await tx`

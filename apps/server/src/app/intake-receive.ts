@@ -37,7 +37,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
   const { uow, clock, settings } = d.deps
   const { downIn, upIn } = d.alerts
   const { eventIn, humanIn, findingIn, withoutFindings } = d.signals
-  const { probeIn, hold, outsideIn, fingerprintKnown } = d.quarantine
+  const { probeIn, outsideIn, fingerprintKnown } = d.quarantine
 
   /** The answer, or null when it is not there after `ms`: the call is not cancelled, only no longer waited for. */
   async function withinWait<T>(call: Promise<T>, ms: number): Promise<T | null> {
@@ -90,12 +90,13 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     return ok((await askTriage(signal, open.value.slice(0, MAX_OPEN_SHOWN))) ?? undefined)
   }
 
-  /** Whether an agent's signal is the follow-up of an Issue the owner filed, from that Issue's own repo (its lead). */
-  async function ownerFiledBy(signal: Signal, filer: IssueId | null): Promise<boolean> {
+  /** Whether an agent's signal comes from the lead of an Issue of a project the factory knows: the Issue's own repo is its source. */
+  async function sentByLead(signal: Signal, filer: IssueId | null): Promise<boolean> {
     if (signal.trust !== 'agent' || filer === null) return false
     const issue = await uow.run(async (s) => ok(await loadIssue(s.work, filer)))
-    if (!issue.ok || !issue.value) return false
-    return issue.value.origin === 'you' && signal.source === `agent:${issue.value.repo}`
+    if (!issue.ok || !issue.value || signal.source !== `agent:${issue.value.repo}`) return false
+    const home = await deps.projects.find(issue.value.repo)
+    return home.ok && home.value !== null
   }
 
   async function receive(
@@ -119,17 +120,10 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
 
     const found = signal.repo ? await deps.projects.find(signal.repo) : ok(null)
     if (!found.ok) return found
-    const verdict = gate(signal, found.value)
-    if (!verdict.pass) {
-      // A work repo hears the owner only, but the lead of an Issue the owner filed may owe work there: its signal waits
-      // as a held one for the owner to promote (never work by itself, never screened).
-      if (verdict.detail === 'work_repo' && !signal.probe && (await ownerFiledBy(signal, filer))) {
-        return uow.run(async (s) =>
-          hold(s, r, undefined, 'a work repo hears the owner only: the signal waits for the owner to promote it'),
-        )
-      }
-      return ok(dropped(verdict.detail, verdict.reason))
-    }
+    // A work repo hears the owner, and the lead of an Issue speaks for him: its finding is filed or joined like any agent's.
+    const byLead = found.value?.work === true && (await sentByLead(signal, filer))
+    const verdict = gate(signal, found.value, byLead)
+    if (!verdict.pass) return ok(dropped(verdict.detail, verdict.reason))
     if (signal.probe) return uow.run(async (s) => probeIn(s, r))
     if (findingKey && !alert) {
       return uow.run(async (s) => {

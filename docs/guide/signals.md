@@ -86,7 +86,7 @@ Triage is deciding what a signal becomes. It answers with one of five outcomes a
 The rules decide first and in this order:
 
 - **The loop guard.** A signal that reports a change a loop made never fires an automatic sender again (`loop_guard`). A loop cannot trigger itself through its own filing.
-- **The gate.** An unknown repo hears no one, a work repo hears only the owner, and a project hears the automatic sources its `signals:` list names.
+- **The gate.** An unknown repo hears no one, a work repo hears the owner and the lead of an Issue, who speaks for him, and a project hears the automatic sources its `signals:` list names.
 - **A match on an open Issue.** A title that clearly names an open Issue amends it. A retro recommendation (its text carries the `Retro: <date> kpi=…` marker) is the exception: it files its own Issue, since it asks for a change of its own.
 - **The fingerprint.** A signal an open Issue already carries, or one closed in the last 24 hours, is a `repeat`, not a second Issue. An amend by title or by the workflow keeps the fingerprint too.
 - **A loop's finding key.** Friction, hygiene, selfwatch and throughput file with a key (loop, class, repo, subject) and skip the title match and the workflow: an open Issue of the key takes a note, one closed in the last 24 hours makes a `repeat`, else a new Issue. An agent's own signal is never folded into an open Issue a finding filed.
@@ -113,8 +113,8 @@ The factory itself calls no model. Every judgment goes through an adapter in `ap
 
 **Example files:**
 
-- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts#L101-L194): `receive`, the whole decision in order
-- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L44-L59): `gate`, who may put work in which repo
+- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts#L102-L188): `receive`, the whole decision in order
+- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L45-L60): `gate`, who may put work in which repo
 - [`adapters/agw/amend.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/agw/amend.ts#L17-L70): the `factory-triage` call in amend mode and its checks
 - [`domains/planning/settle.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/settle.ts#L46-L61): `settleRule`, deterministic first
 
@@ -216,10 +216,10 @@ export const AlertRequest = z
 
 ## Work repos
 
-A work repo is a repo no `project.yaml` describes, or one whose `project.yaml` says `work: true`. It hears only the owner.
+A work repo is a repo no `project.yaml` describes, or one whose `project.yaml` says `work: true`. It hears the owner, and the lead of an Issue of any project speaks for him.
 
-- **Everything else is dropped.** The gate answers `work_repo` for any signal whose trust is not `owner`.
-- **One exception.** A lead's signal for a work repo, when its own Issue the owner filed, is held instead: the owner can promote work it owes there. The screen never reads it.
+- **A lead's signal passes.** Agent trust, its source the filer Issue's own repo: it is filed or joined like an agent's signal in an open project, and keeps its filer.
+- **Everything else is dropped.** The gate answers `work_repo` for outside text, a machine source and an agent signal with no filer Issue.
 - **Outside text is dropped before it is stored** (`work_repo`), and the read token never sees a work repo's words, only shape, ids, states and counts.
 
 <!-- snippet: apps/server/src/app/intake-receive.ts receive -->
@@ -232,8 +232,8 @@ A work repo is a repo no `project.yaml` describes, or one whose `project.yaml` s
 
 **Example files:**
 
-- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L40-L59): `gate`, work repo before any other rule
-- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts#L101-L127): `receive`, where the exception for an owner-filed lead sits
+- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L40-L60): `gate`, work repo before any other rule
+- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts#L102-L188): `receive`, where a lead's signal for a work repo passes the gate
 
 **Read more:**
 
