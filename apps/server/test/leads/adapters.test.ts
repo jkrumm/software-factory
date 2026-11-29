@@ -486,6 +486,111 @@ describe('git worktrees', () => {
     expect(existsSync(tree.path)).toBe(false)
   })
 
+  test('remove takes a worktree whose commits reached the base as patches, though a merge of the branch now conflicts', async () => {
+    const work = await repo()
+    const tree = await value(trees.create({ repo: work, branch: 'factory/24-1' }))
+    writeFileSync(join(tree.path, 'a.txt'), 'one\n')
+    await git(tree.path, 'commit', '-q', '-am', 'one')
+    writeFileSync(join(tree.path, 'a.txt'), 'two\n')
+    await git(tree.path, 'commit', '-q', '-am', 'two')
+    // rebased onto a base that had moved, and the base moves again on the same line
+    writeFileSync(join(work, 'other.txt'), 'o')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '-q', '-m', 'other')
+    await git(work, 'cherry-pick', 'factory/24-1~1', 'factory/24-1')
+    writeFileSync(join(work, 'a.txt'), 'later\n')
+    await git(work, 'commit', '-q', '-am', 'later')
+    await git(work, 'push', '-q', 'origin', 'master')
+    expect(await value(trees.remove(input(work, 'factory/24-1', tree.path)))).toEqual({ removed: true })
+    expect(existsSync(tree.path)).toBe(false)
+  })
+
+  test('remove keeps a branch whose patches are on the base but for one, and one that holds a merge commit', async () => {
+    const work = await repo()
+    const part = await value(trees.create({ repo: work, branch: 'factory/25-1' }))
+    writeFileSync(join(part.path, 'a.txt'), 'one\n')
+    await git(part.path, 'commit', '-q', '-am', 'one')
+    const merging = await value(trees.create({ repo: work, branch: 'factory/26-1' }))
+    writeFileSync(join(merging.path, 'm.txt'), 'm')
+    await git(merging.path, 'add', '.')
+    await git(merging.path, 'commit', '-q', '-m', 'm')
+
+    await git(work, 'cherry-pick', 'factory/25-1', 'factory/26-1')
+    writeFileSync(join(work, 'a.txt'), 'later\n')
+    writeFileSync(join(work, 'm.txt'), 'later')
+    await git(work, 'commit', '-q', '-am', 'later')
+    await git(work, 'push', '-q', 'origin', 'master')
+    writeFileSync(join(part.path, 'own.txt'), 'own')
+    await git(part.path, 'add', '.')
+    await git(part.path, 'commit', '-q', '-m', 'only here')
+    // a merge whose resolution is in no patch
+    await git(merging.path, 'fetch', '-q', 'origin')
+    await git(merging.path, 'merge', '-q', '--no-ff', '-X', 'ours', '-m', 'merge', 'origin/master')
+
+    for (const [branch, path] of [
+      ['factory/25-1', part.path],
+      ['factory/26-1', merging.path],
+    ] as const) {
+      expect(await value(trees.remove(input(work, branch, path)))).toEqual({
+        kept: 'its commits are not on origin/master',
+        path,
+      })
+    }
+  })
+
+  test('remove takes a tree a removal left half done: tracked files gone, .gitignore among them, ignored output left', async () => {
+    const work = await repo()
+    writeFileSync(join(work, '.gitignore'), 'dist/\n')
+    mkdirSync(join(work, 'sub'))
+    writeFileSync(join(work, 'sub', 'b.txt'), 'b')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '-q', '-m', 'more')
+    await git(work, 'push', '-q', 'origin', 'master')
+    const archiveDir = mkdtempSync(join(base, 'archive-'))
+    const archiving = gitWorktrees({ archiveDir })
+    const tree = await value(trees.create({ repo: work, branch: 'factory/27-1' }))
+    mkdirSync(join(tree.path, 'dist'))
+    writeFileSync(join(tree.path, 'dist', 'out.js'), 'x')
+    for (const gone of ['.gitignore', 'a.txt', 'sub']) rmSync(join(tree.path, gone), { recursive: true })
+    expect(await value(archiving.remove({ ...input(work, 'factory/27-1', tree.path), issue: 27 }))).toEqual({
+      removed: true,
+    })
+    expect(existsSync(tree.path)).toBe(false)
+    expect(existsSync(join(archiveDir, '27'))).toBe(false)
+  })
+
+  test('remove never writes to the checkout around a locked tree that lost its .git file', async () => {
+    const work = await repo()
+    const tree = await value(trees.create({ repo: work, branch: 'factory/30-1' }))
+    await git(work, 'worktree', 'lock', tree.path)
+    rmSync(join(tree.path, '.git'))
+    rmSync(join(work, 'a.txt'))
+    await value(trees.remove(input(work, 'factory/30-1', tree.path)))
+    expect(existsSync(join(work, 'a.txt'))).toBe(false)
+  })
+
+  test('remove keeps a tree with a staged deletion, or a deletion beside an edit', async () => {
+    const work = await repo()
+    writeFileSync(join(work, 'b.txt'), 'b\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '-q', '-m', 'b')
+    await git(work, 'push', '-q', 'origin', 'master')
+    const staged = await value(trees.create({ repo: work, branch: 'factory/28-1' }))
+    await git(staged.path, 'rm', '-q', 'a.txt')
+    const mixed = await value(trees.create({ repo: work, branch: 'factory/29-1' }))
+    rmSync(join(mixed.path, 'a.txt'))
+    writeFileSync(join(mixed.path, 'b.txt'), 'edited\n')
+    for (const [branch, path] of [
+      ['factory/28-1', staged.path],
+      ['factory/29-1', mixed.path],
+    ] as const) {
+      expect(await value(trees.remove(input(work, branch, path)))).toMatchObject({
+        kept: expect.stringContaining('tracked files'),
+      })
+      expect(existsSync(join(path, 'a.txt'))).toBe(false)
+    }
+  })
+
   test('a branch somebody else made, with commits and no finished setup, is left as it is', async () => {
     const work = await repo()
     await git(work, 'checkout', '-q', '-b', 'factory/5-1')
