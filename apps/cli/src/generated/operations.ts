@@ -2583,7 +2583,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/needs',
     summary:
-      'everything that waits on the owner: open Decisions, artifacts awaiting a verdict, open Errands and quarantined signals; within a kind, the item that holds the most first, then newest',
+      "the owner's list: open Decisions, artifacts awaiting a verdict and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest",
     pathParams: [],
     queryParams: [],
     body: false,

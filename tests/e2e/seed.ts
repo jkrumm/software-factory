@@ -31,10 +31,20 @@ export async function holdSignal(url: string, title = 'The export button does no
   })
 }
 
-/** The open needs the API reports, summed over the kinds. */
+/** One more thing that is the owner's, so the count moves: a request for his hands, which reaches him at once. */
+export async function askHands(url: string, text = 'Plug in the sensor'): Promise<void> {
+  await api(url, '/v1/errands/requests', {
+    source: 'e2e',
+    text: `${text} (${Date.now()}-${++held})`,
+    where: 'any',
+    need: 'hands',
+  })
+}
+
+/** The number every surface shows: `counts.yours`. */
 export async function needsCount(url: string): Promise<number> {
-  const model = await api<{ counts: Record<string, number> }>(url, '/v1/needs')
-  return Object.values(model.counts).reduce((sum, count) => sum + count, 0)
+  const model = await api<{ counts: { yours: number } }>(url, '/v1/needs')
+  return model.counts.yours
 }
 
 /** one repo per lead the seed starts: a project takes one lead at a time */

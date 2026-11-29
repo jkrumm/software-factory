@@ -393,9 +393,11 @@ export const ReadOverviewCounts = z
   .object({
     /** the open Issues by the five words (`workOf`) and their splits: they add up to the open Issues */
     work: WorkCounts,
-    /** what waits on the owner: Decisions and artifacts awaiting a verdict */
+    /** what is the owner's to act on, the same number as `read needs` `counts.yours`: Decisions, artifacts awaiting a verdict, Errands; every surface shows this one */
+    yours: z.number().int(),
+    /** Decisions and artifacts awaiting a verdict; kept one release for installed clients, `yours` replaces it */
     asks: z.number().int(),
-    /** open Errands that are not stale */
+    /** open Errands that are not stale; kept one release for installed clients, `yours` replaces it */
     humanQueue: z.number().int(),
     health: z.number().int(),
   })

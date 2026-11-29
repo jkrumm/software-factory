@@ -32,10 +32,15 @@ const states = (parts: Partial<Record<keyof FlowModel['states'], Open[]>>): Flow
 })
 
 describe('needsOf', () => {
-  test('counts every item and names the three open longest', () => {
-    const items = [5, 50, 1, 30, 20].map((ageMs, i) => ({ id: `n${i}`, ageMs }) as NeedItem)
-    const { total, top } = needsOf({ items })
-    expect(total).toBe(5)
+  test('shows counts.yours and names the three of his open longest; intake is counted beside it', () => {
+    const items = [5, 50, 1, 30, 20].map((ageMs, i) => ({ id: `n${i}`, ageMs, kind: 'errand' }) as NeedItem)
+    const signal = { id: 's', ageMs: 900, kind: 'held_signal' } as NeedItem
+    const { total, top, intake, setByYou } = needsOf({
+      items: [...items, signal],
+      counts: { decision: 0, review: 0, errand: 5, held_signal: 1, long_wait: 0, yours: 5, intake: 1 },
+      setByYou: [],
+    })
+    expect([total, intake, setByYou]).toEqual([5, 1, 0])
     expect(top.map((item) => item.ageMs)).toEqual([50, 30, 20])
   })
 })

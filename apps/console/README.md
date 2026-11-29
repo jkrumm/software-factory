@@ -54,7 +54,7 @@ opens, from `GET /v1/flow`, refreshed by the stream like every other screen. The
 the view of the work.
 
 **Band** (`components/overview/band.tsx`, pure logic in `src/lib/overview.ts`): four panels, each linking to the screen with its
-detail. Needs you: the count and the three open longest (`GET /v1/needs`). Production: the projects with an open incident Issue
+detail. Needs you: `counts.yours`, the three of those open longest, and what the count leaves out as one line, `N in intake · M set by you` (`GET /v1/needs`). Production: the projects with an open incident Issue
 (red), the projects that regressed in the last 7 days without an open incident (`regressedOf`, from `GET /v1/projects`, the lamp the Projects table shows) and how many ships are Checking. Shipped in 24 h: done and healed closes of `closedRecently` in the last rolling 24 hours, by project. Host and queue:
 load, memory and swap on the strip's meter rule (`/v1/machine`, `/v1/host`, the queries the strip already holds) and the queue's
 binding reason, the queue reason kind that keeps the most not-started Issues out, with the first one's message. It reads only queries the Console already holds.
@@ -98,7 +98,12 @@ quiet minutes; inside a visit every read returns the same band), so only this sc
 never polls, is never refetched by the stream (an open tab would keep the visit alive) and never enters the persisted snapshot, and it loads when the screen opens and when the window gets focus, and only while the tab is on screen (a hidden tab that reloads after a deploy waits until it is shown). A
 loading band is a skeleton of its height, and an error leaves the band out while the checkpoints show.
 
-The checkpoints are grouped by kind (Decisions, Reviews, Errands, Quarantined signals, each with its count and an InfoHint). Every
+The list has three groups. **Yours** is the Decisions, Reviews and Errands: `counts.yours`, the one number of the sidebar
+badge, the tab bar, the browser tab, the view link and the page note, and the Herdr bar's. **Intake** follows under its own
+heading with its own count: quarantined signals and long waits. **Set by you** (`components/needs/set-by-you.tsx`) ends the
+page: each project whose queue switch is not run and each Issue he paused, one line each with since when; it is not
+counted, a kind filter hides it and a project filter narrows it. Within a group the items are grouped by kind (each heading
+with its count and an InfoHint). Every
 card leads with its project, a chip that opens `/projects/<repo>` (the word "App feedback" when it names none), then the
 title, the age in the verb of its kind (open, raised, received; the absolute time on hover), a Stale lozenge, and the
 Issue's title as a link. Closed, the whole card opens it (the title button is stretched over the card, the links sit above it).

@@ -1,7 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { ChainModel, NeedItem, NeedKind, NeedsModel, OwnerLoad } from '@software-factory/contract'
-import { ERRAND_NEEDS, UNSTARTED_ISSUE_STATES } from '@software-factory/contract'
+import { ERRAND_NEEDS, INTAKE_KINDS, UNSTARTED_ISSUE_STATES, YOURS_KINDS } from '@software-factory/contract'
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { readOwnerLoad } from './kpis.ts'
@@ -17,6 +17,7 @@ import {
 import { hostOf } from '../kernel/hands.ts'
 import { readLongWaits } from './long-waits.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
+import { readSetByYou, type ScopedSetting, settingsModel } from './set-by-you.ts'
 import { specAtOwner } from './spec-path.ts'
 import { DEFAULT_LONG_WAIT_MS } from './needs-settings.ts'
 import { plain } from './words.ts'
@@ -36,6 +37,7 @@ export interface ScopedNeeds {
   at: Date
   load: OwnerLoad
   items: ScopedNeed[]
+  setByYou: ScopedSetting[]
 }
 
 const KIND_ORDER: readonly NeedKind[] = ['decision', 'review', 'errand', 'held_signal', 'long_wait']
@@ -56,6 +58,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
     }
   })
   const count = (kind: NeedKind) => items.filter((item) => item.kind === kind).length
+  const sum = (kinds: readonly NeedKind[]) => kinds.reduce((total, kind) => total + count(kind), 0)
   return {
     at: needs.at.toISOString(),
     load: needs.load,
@@ -66,7 +69,10 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
       errand: count('errand'),
       held_signal: count('held_signal'),
       long_wait: count('long_wait'),
+      yours: sum(YOURS_KINDS),
+      intake: sum(INTAKE_KINDS),
     },
+    setByYou: settingsModel(needs.setByYou, options),
   }
 }
 
@@ -181,29 +187,12 @@ const SignalRow = z.object({
 })
 
 /**
- * Everything that waits on the owner; within a kind, the item that holds the most first (`holds`), then newest: Decisions that reached him (the owner's step is open, or the Judge passed it on while a default still runs down its wait),
- * Concepts and Specs under review, open Errands (a lead's, whose Issue is still open, and requests no Issue raised), held
- * signals, and the long timed waits other Issues wait behind (`longWaitMs` and up) whose time has passed. Read-only SQL.
+ * The rows that are the owner's to act on: Decisions that reached him (the owner's step is open, or the Judge passed it on
+ * while a default still runs down its wait), Concepts and Specs under review, open Errands (a lead's, whose Issue is still
+ * open, and requests no Issue raised). `read needs` draws them and `read overview` counts them, so the two give one number.
+ * Age takes nothing off. Read-only SQL.
  */
-export async function readNeeds(
-  sql: SQL,
-  now: Date,
-  options: {
-    longWaitMs?: number
-    seatTable?: SeatTable
-    /** the chain, when the caller read it already; read here otherwise */
-    chain?: ChainModel
-    /** the counting epoch, for the owner's load figures; absent or null, the whole window counts */
-    epoch?: Date | null
-  } = {},
-): Promise<ScopedNeeds> {
-  const open = await loadOpenProjects(sql)
-  // A timer that is still running is information, not a request: Flow shows the waiting Issue. It reaches the owner only once
-  // its time has passed and the Issue is still not awake.
-  const longWaits = (await readLongWaits(sql, options.longWaitMs ?? DEFAULT_LONG_WAIT_MS)).filter(
-    (wait) => Date.parse(wait.until) <= now.getTime(),
-  )
-
+async function readYoursRows(sql: SQL): Promise<{ decisions: unknown[]; reviews: unknown[]; errands: unknown[] }> {
   const decisions: unknown[] = await sql`
     SELECT d.id, d.issue_id, d.repo, d.question, d.artifact_id, d.recommendation, d.asked_at, d.no_answer,
       (SELECT j.detail FROM factory.decision_steps j WHERE j.decision_id = d.id AND j.step = 'judge') AS judge,
@@ -259,6 +248,40 @@ export async function readNeeds(
     FROM factory.errands r LEFT JOIN factory.issues i ON i.id = r.issue_id
     WHERE r.done_at IS NULL AND r.reached_owner_at IS NOT NULL AND (r.issue_id IS NULL OR i.state <> 'closed')
     ORDER BY r.raised_at DESC, r.id DESC`
+  return { decisions, reviews, errands }
+}
+
+/** How many things wait on the owner (`counts.yours`). */
+export async function countYours(sql: SQL): Promise<number> {
+  const { decisions, reviews, errands } = await readYoursRows(sql)
+  return decisions.length + reviews.length + errands.length
+}
+
+/**
+ * Everything on the owner's list; within a kind, the item that holds the most first (`holds`), then newest. Three groups:
+ * what is his (`readYoursRows`), intake (held signals, and the long timed waits other Issues wait behind, `longWaitMs` and
+ * up, whose time has passed) and what he set himself (`set-by-you.ts`, never counted). Read-only SQL.
+ */
+export async function readNeeds(
+  sql: SQL,
+  now: Date,
+  options: {
+    longWaitMs?: number
+    seatTable?: SeatTable
+    /** the chain, when the caller read it already; read here otherwise */
+    chain?: ChainModel
+    /** the counting epoch, for the owner's load figures; absent or null, the whole window counts */
+    epoch?: Date | null
+  } = {},
+): Promise<ScopedNeeds> {
+  const open = await loadOpenProjects(sql)
+  // A timer that is still running is information, not a request: Flow shows the waiting Issue. It reaches the owner only once
+  // its time has passed and the Issue is still not awake.
+  const longWaits = (await readLongWaits(sql, options.longWaitMs ?? DEFAULT_LONG_WAIT_MS)).filter(
+    (wait) => Date.parse(wait.until) <= now.getTime(),
+  )
+
+  const { decisions, reviews, errands } = await readYoursRows(sql)
   const signals: unknown[] = await sql`
     SELECT id, repo, title, text, received_at, issue_id, screen_note, origin, source, link,
       CASE WHEN alert->'facts'->>'unrouted' = 'true' THEN alert->>'subject' END AS unrouted_monitor
@@ -449,6 +472,7 @@ export async function readNeeds(
   return {
     at: now,
     load: await readOwnerLoad(sql, now, options.epoch ?? null),
+    setByYou: await readSetByYou(sql, open),
     items: items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || weight(b) - weight(a)),
   }
 }

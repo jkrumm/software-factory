@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.ts'
 import { badge, chip } from './shell-support.ts'
-import { holdSignal, needsCount } from './seed.ts'
+import { askHands, needsCount } from './seed.ts'
 
 // the first test restarts the server, which comes back on another port
 test.describe.configure({ mode: 'serial' })
@@ -23,7 +23,7 @@ test('after the server restarts, a new checkpoint appears without a reload and t
 
   const before = await needsCount(apiUrl)
   await expect(badge(page)).toHaveText(String(before), { timeout: 30_000 })
-  await holdSignal(apiUrl, 'After the restart')
+  await askHands(apiUrl, 'After the restart')
   await expect(badge(page)).toHaveText(String(before + 1), { timeout: 30_000 })
   await expect(chip(page)).toHaveText(/Live/, { timeout: 30_000 })
   expect(await page.evaluate('window.__kept')).toBe(true)
@@ -54,7 +54,7 @@ test('after the stream drops, the count follows by polling and the chip is Live 
   await page.route('**/v1/stream*', (route) => route.abort())
   await page.evaluate("window.__streams.forEach((source) => source.dispatchEvent(new Event('error')))")
   await expect(chip(page)).toHaveText(/Polling/, { timeout: 30_000 })
-  await holdSignal(apiUrl, 'While the stream is down')
+  await askHands(apiUrl, 'While the stream is down')
   await expect(badge(page)).toHaveText(String(before + 1), { timeout: 30_000 })
 
   await page.unroute('**/v1/stream*')

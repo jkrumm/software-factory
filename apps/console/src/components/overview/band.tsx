@@ -118,7 +118,7 @@ function NeedsPanel({ now }: { now: number }) {
         <span />
       </Panel>
     )
-  const { total, top } = needsOf(data)
+  const { total, top, intake, setByYou } = needsOf(data)
   return (
     <Panel
       icon={LightningIcon}
@@ -153,6 +153,15 @@ function NeedsPanel({ now }: { now: number }) {
           ))}
         </ul>
       )}
+      {intake > 0 || setByYou > 0 ? (
+        <p className="mt-auto text-xs text-muted-foreground" data-testid="overview-needs-groups">
+          <Link to="/needs-you" className={cn(LINK, 'tabular-nums')}>
+            {[intake > 0 ? `${intake} in intake` : null, setByYou > 0 ? `${setByYou} set by you` : null]
+              .filter(Boolean)
+              .join(' \u00b7 ')}
+          </Link>
+        </p>
+      ) : null}
     </Panel>
   )
 }

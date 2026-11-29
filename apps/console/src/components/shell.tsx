@@ -89,8 +89,7 @@ function usePalettePreload(): { preloaded: boolean; preload: () => void } {
 /** The open needs, summed over the kinds of the needs model; null until the model has loaded. */
 function useNeedsCount(): number | null {
   const { data } = useNeeds()
-  if (!data) return null
-  return Object.values(data.counts).reduce((sum, count) => sum + count, 0)
+  return data?.counts.yours ?? null
 }
 
 function TabBar({ count }: { count: number | null }) {

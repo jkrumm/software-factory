@@ -30,6 +30,8 @@ apps/console/src/lib/needs.ts held signal  # reads the Needs item kind `held_sig
 apps/console/src/routes/needs-you.tsx held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/console/test/needs.test.ts held signal  # fixtures of the Needs item kind `held_signal`, a wire name
 apps/server/test/intake/screenable.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
+apps/console/test/overview.test.ts held signal  # fixtures of the Needs item kind `held_signal`, a wire name
+apps/server/test/read-models/owner-list.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/server/test/read-models/models.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/server/test/read-models/units.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 tests/e2e/flow.e2e.ts held signal  # reads the Needs item kind `held_signal`, a wire name

@@ -8,7 +8,7 @@ const src = readFileSync(join(import.meta.dir, 'jk-glance/main.js'), 'utf8')
 const block = /\/\/ <glance>[^\n]*\n([\s\S]*?)\/\/ <\/glance>/.exec(src)?.[1]
 if (!block) throw new Error('jk-glance: no <glance> block')
 const lib = new Function(
-  `${block}; return { GLANCE_H, BAR_W, BAR_H, POPUP_W, POPUP_GAP, EDGE, MAX_ROWS, SHIPPED_ROWS, WORST_POPUP_H, popupHeight, chartHeight, placePopup, popupSpec, barWidth, capRows, parseNeeds, parseOverview, parseFlow, parseMachine, parseProjects, shippedProjectsOf, queueReasons, parseWork, workFromColumns, splitRows, needsRows, projectRows, productionRows, hostOf, healthRows, ageText, parsePoll, terminalsMap, needsTotal, needsCount, newestItem, needsLabel, consoleLink, issueLink, toneOf, deltaText, kpiCells, glanceModel }`,
+  `${block}; return { GLANCE_H, BAR_W, BAR_H, POPUP_W, POPUP_GAP, EDGE, MAX_ROWS, SHIPPED_ROWS, WORST_POPUP_H, popupHeight, chartHeight, placePopup, popupSpec, barWidth, capRows, parseNeeds, parseOverview, parseFlow, parseMachine, parseProjects, shippedProjectsOf, queueReasons, parseWork, workFromColumns, splitRows, needsRows, projectRows, productionRows, hostOf, healthRows, ageText, parsePoll, terminalsMap, needsCount, newestItem, needsLabel, consoleLink, issueLink, toneOf, deltaText, kpiCells, glanceModel }`,
 )() as any
 
 const needs = (counts: object, items: object[] = []) => JSON.stringify({ at: 1, items, counts })
@@ -17,13 +17,14 @@ test('parseNeeds: valid, invalid, empty', () => {
   const n = lib.parseNeeds(
     needs({ decision: 1, review: 2, errand: 0, held_signal: 0, long_wait: 0 }, [{ id: 'a', title: 'T', ageMs: 5 }]),
   )
-  expect(n.counts).toEqual({ decision: 1, review: 2, errand: 0, held_signal: 0, long_wait: 0 })
-  expect(lib.needsTotal(n)).toBe(3)
+  // a server older than `yours` and `intake` sends the kinds only: the same sums
+  expect(n.counts).toEqual({ decision: 1, review: 2, errand: 0, held_signal: 0, long_wait: 0, yours: 3, intake: 0 })
+  expect(n.setByYou).toEqual([])
   expect(lib.parseNeeds('')).toBeNull()
   expect(lib.parseNeeds('not json')).toBeNull()
   expect(lib.parseNeeds('{}')).toBeNull()
   expect(lib.parseNeeds(null)).toBeNull()
-  expect(lib.needsTotal(lib.parseNeeds(needs({})))).toBe(0)
+  expect(lib.parseNeeds(needs({})).counts.yours).toBe(0)
 })
 
 // The server's `counts.work`: five words and the splits of three, the same shape in the overview and the flow.
@@ -57,7 +58,7 @@ const noProjects = { running: [], paused: [], ready: [], held: [], checking: [] 
 test('parseOverview: counts, health kinds and the projects by word; nothing else', () => {
   const o = lib.parseOverview(
     JSON.stringify({
-      counts: { work: workBody(), asks: 2, humanQueue: 1, health: 2 },
+      counts: { work: workBody(), yours: 3, asks: 2, humanQueue: 1, health: 2 },
       health: [
         { kind: 'door', short: 'Secret title', text: 'Secret text' },
         { kind: 'account', summary: 'Secret' },
@@ -69,8 +70,7 @@ test('parseOverview: counts, health kinds and the projects by word; nothing else
   )
   expect(o).toEqual({
     work: workBody(),
-    asks: 2,
-    humanQueue: 1,
+    yours: 3,
     health: 2,
     healthKinds: ['door', 'account', 'other'],
     projects: noProjects,
@@ -81,8 +81,7 @@ test('parseOverview: counts, health kinds and the projects by word; nothing else
   const bare = lib.parseOverview('{"counts":{}}')
   expect(bare).toEqual({
     work: zeroWork,
-    asks: 0,
-    humanQueue: 0,
+    yours: null,
     health: 0,
     healthKinds: [],
     projects: noProjects,
@@ -346,16 +345,52 @@ test('newestItem picks the smallest ageMs', () => {
   expect(lib.newestItem(lib.parseNeeds(needs({})))).toBeNull()
 })
 
-test('needsLabel and needsCount: the overview first, the needs read as the fallback', () => {
+test('needsLabel and needsCount: counts.yours of the overview, the needs read as the fallback', () => {
   expect(lib.needsLabel(0)).toBe('Nothing waits on you')
   expect(lib.needsLabel(1)).toBe('Needs you · 1')
   expect(lib.needsLabel(9)).toBe('Needs you · 9')
-  const o = lib.parseOverview('{"counts":{"asks":3,"humanQueue":2}}')
-  const n = lib.parseNeeds(needs({ decision: 1, review: 1 }))
-  expect(lib.needsCount(o, n)).toBe(5)
+  // `factory read overview --format json` and `factory read needs` carry the one number; intake is not in it
+  const o = lib.parseOverview('{"counts":{"yours":2,"asks":3,"humanQueue":2}}')
+  const n = lib.parseNeeds(needs({ decision: 1, errand: 1, held_signal: 15, long_wait: 0, yours: 2, intake: 15 }))
+  expect(lib.needsCount(o, n)).toBe(2)
   expect(lib.needsCount(null, n)).toBe(2)
-  expect(lib.needsCount(o, null)).toBe(5)
+  expect(lib.needsCount(o, null)).toBe(2)
+  expect(lib.needsCount(lib.parseOverview('{"counts":{}}'), n)).toBe(2)
   expect(lib.needsCount(null, null)).toBe(0)
+})
+
+test('the needs popover with a count and no items to list says where to look', () => {
+  const overview = lib.parseOverview('{"counts":{"yours":3}}')
+  const m = lib.glanceModel({ needs: null, overview, flow: null, machine: null, base, at: NOW, flowAt: NOW, now: NOW })
+  expect(m.details.needs.rows).toEqual([{ text: 'Open the Console', tone: 'dim' }])
+})
+
+test('the needs popover: what is his, the intake as a count, then what he set himself with since when', () => {
+  const at = '2026-01-01T12:00:00.000Z'
+  const now = Date.parse(at) + 2 * 3600000
+  const n = lib.parseNeeds(
+    JSON.stringify({
+      items: [
+        { id: 'e', kind: 'errand', repo: 'dotfiles', ageMs: 30 * 3600000 },
+        { id: 's', kind: 'held_signal', repo: 'argo', ageMs: 60000 },
+      ],
+      counts: { yours: 1, intake: 1 },
+      setByYou: [
+        { kind: 'switch', repo: 'argo', state: 'drain', issue: null, since: at, title: 'Secret' },
+        { kind: 'pause', repo: 'iris', state: null, issue: 'issue_7', since: at, summary: 'Secret' },
+      ],
+    }),
+  )
+  expect(JSON.stringify(n)).not.toContain('Secret')
+  const m = lib.glanceModel({ needs: n, overview: null, flow: null, machine: null, base, at: now, flowAt: now, now })
+  expect(m.details.needs.title).toBe('Needs you · 1')
+  expect(m.details.needs.link).toBe(`${base}/needs-you?item=e`)
+  expect(m.details.needs.rows).toEqual([
+    { text: 'errand · dotfiles', right: '30h', link: `${base}/needs-you?item=e` },
+    { text: 'intake', right: '1', tone: 'dim', link: `${base}/needs-you` },
+    { text: 'set by you · argo', note: 'drain', right: '2h', tone: 'dim', link: `${base}/needs-you` },
+    { text: 'set by you · iris', note: 'paused', right: '2h', tone: 'dim', link: `${base}/issues/7` },
+  ])
 })
 
 test('consoleLink', () => {
@@ -414,8 +449,7 @@ const fullOverview = () =>
     JSON.stringify({
       counts: {
         work: workBody({ running: 4, paused: 5, ready: 19, held: 0, checking: 0 }),
-        asks: 2,
-        humanQueue: 1,
+        yours: 3,
         health: 2,
       },
       health: [
@@ -608,8 +642,7 @@ const essentials = () => ({
             held: { issue: 2, line: 2, drain: 1, spec: 0, settling: 0 },
           },
         }),
-        asks: 1,
-        humanQueue: 0,
+        yours: 1,
         health: 0,
       },
       health: [],
@@ -888,7 +921,7 @@ test('the sidebar block is one line: Needs you and the lead count', () => {
   })
   const quiet = lib.glanceModel({
     ...essentials(),
-    overview: lib.parseOverview(JSON.stringify({ counts: { work: workBody({ running: 1 }) } })),
+    overview: lib.parseOverview(JSON.stringify({ counts: { work: workBody({ running: 1 }), yours: 0 } })),
   })
   expect(quiet.side).toMatchObject({ text: 'Nothing waits on you · 1 lead', tone: 'dim' })
   expect(lib.glanceModel({ ...essentials(), overview: null }).side.text).toBe('Needs you · 2')
@@ -971,13 +1004,14 @@ test('needsRows: the newest first, kind and repo and age, each a link to its ite
     needs({ review: 4 }, [
       { id: 'old', kind: 'errand', repo: 'dotfiles', ageMs: 90 * 3600000 },
       { id: 'new', kind: 'review', repo: 'shutterflow', ageMs: 5 * 60000 },
-      { id: 'mid', kind: 'held_signal', repo: null, ageMs: 2 * 3600000 },
+      { id: 'mid', kind: 'errand', repo: null, ageMs: 2 * 3600000 },
+      { id: 'signal', kind: 'held_signal', repo: null, ageMs: 1 },
       { id: 'noage', kind: 'decision', repo: 'iris' },
     ]),
   )
   expect(lib.needsRows(n, base)).toEqual([
     { text: 'review · shutterflow', right: '5m', link: `${base}/needs-you?item=new` },
-    { text: 'signal', right: '2h', link: `${base}/needs-you?item=mid` },
+    { text: 'errand', right: '2h', link: `${base}/needs-you?item=mid` },
     { text: 'errand · dotfiles', right: '3d', link: `${base}/needs-you?item=old` },
     { text: 'decision · iris', right: '', link: `${base}/needs-you?item=noage` },
   ])
@@ -1108,7 +1142,7 @@ const worstCase = () => {
         { decision: 99 },
         Array.from({ length: 30 }, (_, i) => ({
           id: `n${i}`,
-          kind: 'held_signal',
+          kind: 'errand',
           repo: 'software-factory',
           ageMs: i * 60000,
         })),
@@ -1129,8 +1163,7 @@ const worstCase = () => {
               held: { issue: 20, line: 20, drain: 20, spec: 20, settling: 19 },
             },
           },
-          asks: 99,
-          humanQueue: 99,
+          yours: 99,
           health: 99,
         },
         health: Array.from({ length: 12 }, (_, i) => ({ kind: `kind${i}` })),

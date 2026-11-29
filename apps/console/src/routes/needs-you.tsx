@@ -1,15 +1,17 @@
-import { NEED_KINDS, type NeedItem } from '@software-factory/contract'
+import { INTAKE_KINDS, NEED_KINDS, type NeedItem } from '@software-factory/contract'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { InfoHint, type InfoWord } from '@/components/kit'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
 import { NeedCard } from '@/components/needs/card'
 import { OwnerLoadLine } from '@/components/needs/owner-load'
+import { SetByYouList } from '@/components/needs/set-by-you'
 import { SinceBand } from '@/components/needs/since-band'
 import { NeedsSkeleton } from '@/components/skeletons'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { ActiveFilters, type FilterChip, SidebarEntry, SidebarSection } from '@/components/sidebar'
 import {
+  intakeOf,
   KIND_LABEL,
   kindCounts,
   needsNote,
@@ -17,6 +19,7 @@ import {
   projectCounts,
   projectsOfNeeds,
   visibleNeeds,
+  visibleSettings,
 } from '@/lib/needs'
 import { useNow } from '@/lib/now'
 import { useOpenIssueCards, useNeeds } from '@/lib/queries'
@@ -75,8 +78,8 @@ function NeedsYou() {
   // a snapshot restored from storage may be older than the item: say it is settled only on data fetched since the page opened
   const openedAt = useRef(Date.now())
 
-  // the tab says how many wait: every need on the list, the Errands at the desk
-  const waiting = data ? data.items.filter((i) => !desk || i.kind === 'errand').length : 0
+  // the tab says the one number: what is his, and at the desk the Errands
+  const waiting = data ? (desk ? data.counts.errand : data.counts.yours) : 0
   useEffect(() => {
     document.title = needsTitle(waiting, desk)
     return () => {
@@ -104,6 +107,7 @@ function NeedsYou() {
       </Page>
     )
 
+  const { yours } = data.counts
   const total = data.items.length
   const unknown = openId !== undefined && dataUpdatedAt >= openedAt.current && !data.items.some((i) => i.id === openId)
   const notice = unknown ? (
@@ -119,7 +123,7 @@ function NeedsYou() {
     </p>
   ) : null
 
-  if (total === 0) {
+  if (total === 0 && data.setByYou.length === 0) {
     return (
       <Page wide>
         <PageHeader title="Needs you" />
@@ -131,7 +135,7 @@ function NeedsYou() {
     )
   }
 
-  const errandCount = data.items.filter((i) => i.kind === 'errand').length
+  const errandCount = data.counts.errand
   const modes = (
     <nav aria-label="View" className="mb-4 flex items-center gap-4 text-sm">
       <Link
@@ -142,7 +146,7 @@ function NeedsYou() {
           desk ? 'text-muted-foreground underline-offset-4 hover:underline' : 'font-medium underline underline-offset-4'
         }
       >
-        Everything ({total})
+        Yours ({yours})
       </Link>
       <Link
         to="/needs-you"
@@ -176,6 +180,8 @@ function NeedsYou() {
 
   const titles = new Map((cards.data?.issues ?? []).map((card) => [card.ref, card.title]))
   const visible = visibleNeeds(data.items, filters, openId)
+  const settings = visibleSettings(data.setByYou, filters)
+  const firstIntake = INTAKE_KINDS.find((kind) => visible.some((i) => i.kind === kind))
   const kinds = kindCounts(data.items, project)
   const projects = projectCounts(data.items, only)
   const projectNames = projectsOfNeeds(data.items, project)
@@ -207,7 +213,7 @@ function NeedsYou() {
     <Page wide>
       <PageHeader
         title="Needs you"
-        note={needsNote(visible.length, total, only !== undefined || project !== undefined)}
+        note={needsNote(visible.length, data.counts, only !== undefined || project !== undefined)}
       />
       <SinceBand now={now} />
       <OwnerLoadLine load={data.load} />
@@ -301,7 +307,10 @@ function NeedsYou() {
           </Link>
         </p>
       ) : null}
-      {visible.length === 0 ? (
+      {yours === 0 && !only && !project ? (
+        <p className="mb-4 text-sm text-muted-foreground">Nothing waits on you.</p>
+      ) : null}
+      {visible.length === 0 && settings.length === 0 && (only || project) ? (
         <EmptyState
           title={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
           action={
@@ -321,6 +330,14 @@ function NeedsYou() {
               aria-labelledby={`needs-${kind}`}
               className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3"
             >
+              {kind === firstIntake ? (
+                <div className="flex items-center gap-1 border-t pt-6">
+                  <p className="text-base font-semibold tracking-tight">
+                    Intake <span className="tabular-nums">{intakeOf(visible).length}</span>
+                  </p>
+                  <InfoHint word="intake" />
+                </div>
+              ) : null}
               <div className="flex items-center gap-1">
                 <h2 id={`needs-${kind}`} className="text-sm font-medium text-muted-foreground">
                   {KIND_LABEL[kind]} <span className="tabular-nums">{items.length}</span>
@@ -341,6 +358,7 @@ function NeedsYou() {
             </section>
           )
         })}
+        <SetByYouList settings={settings} now={now} />
       </div>
     </Page>
   )

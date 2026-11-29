@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.ts'
 import { badge, chip } from './shell-support.ts'
-import { accountsInService, api, holdSignal, needsCount } from './seed.ts'
+import { accountsInService, api, askHands, needsCount } from './seed.ts'
 
 const SCREENS = [
   { label: 'Overview', path: '/', key: 'O' },
@@ -89,7 +89,7 @@ test('a new thing that waits on the owner moves the badge without a reload, and 
   await expect(chip(page)).toHaveText(/Live/)
   await page.evaluate('window.__kept = true')
 
-  await holdSignal(apiUrl, 'Live update')
+  await askHands(apiUrl, 'Live update')
   await expect(badge(page)).toHaveText(String(before + 1))
   await expect(chip(page)).toHaveText(/Live/)
   expect(await page.evaluate('window.__kept')).toBe(true)
@@ -106,7 +106,7 @@ test.describe('without the event stream', () => {
     await expect(chip(page)).toHaveText(/Polling/)
     await expect(badge(page)).toHaveText(String(before))
 
-    await holdSignal(apiUrl, 'Polled update')
+    await askHands(apiUrl, 'Polled update')
     await expect(badge(page)).toHaveText(String(before + 1), { timeout: 25_000 })
     await expect(chip(page)).toHaveText(/Polling/)
   })

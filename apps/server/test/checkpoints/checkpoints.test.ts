@@ -2227,7 +2227,9 @@ describe('errands', () => {
     expect(value(await screenErrands(deps))).toEqual([{ errand: raised.errand.id, outcome: 'dropped' }])
     expect(screenCalls).toEqual([])
     expect(value(await raiseErrandRead(raised.errand.id))).toMatchObject({
-      doneNote: 'the Issue no longer waits for it',
+      doneNote: 'No longer needed: the Issue no longer waits for it',
+      closedKind: 'not_needed',
+      closedBy: 'loop',
     })
     expect(await eventsOf(issueId)).not.toContain('errand_done')
     expect(await pageCount()).toBe(0)
