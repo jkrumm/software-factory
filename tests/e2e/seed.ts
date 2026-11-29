@@ -33,7 +33,12 @@ export async function holdSignal(url: string, title = 'The export button does no
 
 /** One more thing that is the owner's, so the count moves: a request for his hands, which reaches him at once. */
 export async function askHands(url: string, text = 'Plug in the sensor'): Promise<void> {
-  await api(url, '/v1/errands/requests', { source: 'e2e', text: `${text} (${Date.now()}-${++held})`, where: 'any' })
+  await api(url, '/v1/errands/requests', {
+    source: 'e2e',
+    text: `${text} (${Date.now()}-${++held})`,
+    where: 'any',
+    need: 'hands',
+  })
 }
 
 /** The number every surface shows: `counts.yours`. */
