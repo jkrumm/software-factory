@@ -481,29 +481,45 @@ export class GitCommits implements Commits {
    * What the change added to its base branch, `base..head` with `head` the commit that holds it (`mergedSha`). A squash or
    * a merge commit is that one commit. A rebase merge or a push added several: the range reaches down the first-parent
    * line for as long as the commit below is the lead's own (named, made on the branch, or the same change as one of
-   * those, which is what a rebase merge leaves of it). Null where `head` has no parent.
+   * those, which is what a rebase merge leaves of it). A pushed merge of the default branch into the lead's branch has
+   * the base as it was on its second parent: the range starts there, or it would take in what others landed. Null where
+   * the oldest commit of the run has no parent.
    */
   private async rangeAdded(
     repo: string,
     input: { from: string; head: string; named: readonly string[]; branch: string | null; cut: string | null },
   ): Promise<ReviewRange | null> {
     const { from, head, named, branch, cut } = input
-    const listed = await gitIn(repo, ['rev-list', '--first-parent', `${from}..${head}`], this.options)
+    const listed = await gitIn(repo, ['rev-list', '--first-parent', '--parents', `${from}..${head}`], this.options)
     if (listed.exitCode !== 0) throw new Error(`git rev-list failed (exit ${listed.exitCode})`)
     const own = new Set([...named, ...(branch && cut ? await this.madeSince(repo, branch, cut) : [])])
-    const changes = new Set(
-      own.size > 0 ? (await patchesOf(repo, ['--no-walk', ...own], [], this.options)).map(({ patch }) => patch) : [],
-    )
-    let lowest = head
-    for (const sha of lines(listed.stdout).slice(1)) {
-      if (!own.has(sha)) {
-        const [change] = await patchesOf(repo, ['--no-walk', sha], [], this.options)
-        if (!change || !changes.has(change.patch)) break
-      }
-      lowest = sha
+    const changes = new Set(await Promise.all([...own].map((sha) => this.changeOf(repo, sha))))
+    changes.delete('')
+    const isOwn = async (sha: string) => own.has(sha) || changes.has(await this.changeOf(repo, sha))
+    const run = lines(listed.stdout).map((line) => line.split(' '))
+    for (const [at, [, first, second]] of run.entries()) {
+      if (!first) return null
+      if (second && own.has(first) && !own.has(second)) return { base: second, head }
+      const below = run[at + 1]?.[0]
+      if (!below || !(await isOwn(below))) return { base: first, head }
     }
-    const parent = await gitIn(repo, ['rev-parse', '-q', '--verify', `${lowest}^`], this.options)
-    return parent.exitCode === 0 ? { base: parent.stdout.trim(), head } : null
+    return null
+  }
+
+  /**
+   * What a commit changes, as two copies of it compare: its patch, else (a binary, a mode or an empty file) the blobs it
+   * moved. Empty for a merge or an empty commit, which is the same change as nothing.
+   */
+  private async changeOf(repo: string, sha: string): Promise<string> {
+    const [text] = await patchesOf(repo, ['--no-walk', sha], [], this.options)
+    if (text) return text.patch
+    const raw = await gitIn(
+      repo,
+      ['log', '--no-walk', '--no-merges', '--no-renames', '--raw', '--no-abbrev', '--format=', sha],
+      this.options,
+    )
+    if (raw.exitCode !== 0) throw new Error(`git log failed (exit ${raw.exitCode})`)
+    return raw.stdout.trim()
   }
 
   /**

@@ -151,6 +151,50 @@ test('landedRange of a rebase merge is every copied commit, and none of what the
   expect(got.landedRange).toEqual({ base: theirs, head })
 })
 
+test('landedRange of a rebase merge reaches past a copy with no lines to compare (an empty file)', async () => {
+  const repo = await fresh()
+  const cut = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '-q', '-b', 'factory/1-1')
+  const one = await repo.commit('src/a.ts', 'a\n', 'feat: a')
+  const empty = await repo.commit('src/marker', '', 'feat: marker')
+  const three = await repo.commit('src/c.ts', 'c\n', 'feat: c')
+  await repo.git('checkout', '-q', 'master')
+  for (const sha of [one, empty, three]) {
+    await repo.git('cherry-pick', '-n', sha)
+    await repo.git('commit', '-q', '-m', `copy of ${sha}`)
+  }
+  await repo.git('push', '-q', 'origin', 'master')
+  const head = await repo.git('rev-parse', 'HEAD')
+  const got = value(await read(repo, [head], { branch: 'factory/1-1', cut }))
+  expect(got.landedRange).toEqual({ base: cut, head })
+})
+
+test('landedRange of a push that merged the default branch in starts where the base was, without others’ commits', async () => {
+  const repo = await fresh()
+  const cut = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '-q', '-b', 'factory/1-1')
+  await repo.commit('src/a.ts', 'a\n', 'feat: a')
+  await repo.git('checkout', '-q', 'master')
+  const theirs = await repo.commit('theirs.ts', 'x\n', 'feat: theirs')
+  await repo.git('checkout', '-q', 'factory/1-1')
+  await repo.git('merge', '-q', '--no-edit', 'master')
+  const merge = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'factory/1-1:master')
+  const got = value(await read(repo, [merge], { branch: 'factory/1-1', cut }))
+  expect(got.landedRange).toEqual({ base: theirs, head: merge })
+})
+
+test('landedRange of a merge commit that brought the branch in starts at the base’s side of it', async () => {
+  const repo = await fresh()
+  const { cut } = await branchWith(repo, 'factory/1-1', 'src/a.ts')
+  const theirs = await repo.commit('theirs.ts', 'x\n', 'feat: theirs')
+  await repo.git('merge', '-q', '--no-ff', '-m', 'Merge pull request #1', 'factory/1-1')
+  const merge = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'master')
+  const got = value(await read(repo, [merge], { branch: 'factory/1-1', cut }))
+  expect(got.landedRange).toEqual({ base: theirs, head: merge })
+})
+
 test('two neighbouring commits are one range; a commit by someone else between them splits it', async () => {
   const repo = await fresh()
   const one = await repo.commit('a.ts', '1\n')
