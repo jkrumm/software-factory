@@ -58,7 +58,7 @@ A setting is either a secret or not, and the two live in different places.
 
 A deploy exports one immutable release of a commit and switches the service to it. It never writes to the live release.
 
-- **`make deploy`, `make rollback`, `make verify`** act on the host only. `DRY_RUN=1` prints the plan and the rendered service file and touches nothing; a rollback's dry run does run the previous release's migration check, rolled back, against the live database.
+- **`make deploy`, `make rollback`, `make verify`** act on the host only. `DRY_RUN=1` prints the plan and the rendered service file and stops and starts nothing. A rollback's dry run also runs the previous release's migration check against the live database (rolled back), whose launcher rewrites the refs-only launch template in `~/.software-factory`.
 - **`FACTORY_REF=<branch>`** deploys that branch, the way to prove a change live before it merges.
 - **Health decides.** `/health` must report the new sha. If it never does, the previous release boots again and the deploy exits 1.
 - **A deploy whose commit is live restarts nothing.**
@@ -75,7 +75,7 @@ A deploy exports one immutable release of a commit and switches the service to i
 
 **Example files:**
 
-- [`deploy.sh`](https://github.com/jkrumm/software-factory/blob/master/scripts/deploy.sh#L1-L25): the release layout, the rollback and `DRY_RUN`.
+- [`deploy.sh`](https://github.com/jkrumm/software-factory/blob/master/scripts/deploy.sh#L1-L26): the release layout, the rollback and `DRY_RUN`.
 - [`operations.md`](https://github.com/jkrumm/software-factory/blob/master/docs/operations.md#L131-L150): the deploy's variables, retries and timings.
 
 ## The CLI
