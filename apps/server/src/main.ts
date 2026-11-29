@@ -1,6 +1,7 @@
 import { REVIEWER_CHEAP_ROLE, REVIEWER_ROLE } from '@software-factory/contract'
 import { connect } from './adapters/postgres/connection.ts'
 import { agwAmend } from './adapters/agw/amend.ts'
+import { clearStallSwitches } from './adapters/loops/stall-switch.ts'
 import { leaveWatchdogExit, takeWatchdogExit } from './adapters/loops/watchdog-exit.ts'
 import { agwPort } from './adapters/agw/port.ts'
 import { gitAgentsHead } from './adapters/git/agents-head.ts'
@@ -318,6 +319,7 @@ async function main(env: Environment): Promise<void> {
 
   const dataDir = factoryDataDir(env, { home: leadSettings.home })
   // after the lock and the migrations: a copy that does not boot leaves it for the one that does
+  clearStallSwitches(dataDir)
   const hungPass = takeWatchdogExit(dataDir)
   if (hungPass)
     console.log(

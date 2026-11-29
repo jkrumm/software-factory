@@ -3,16 +3,18 @@
 # read API and the CLI. The Issue is admitted and built by a lead in the scratch repo; the
 # run is green when the Issue closes `done` and its commit is on the scratch remote (verdict.sh: an Issue that shipped must
 # also have passed its watch; one closed by the lead's `close`, the scratch repo's normal shape, is not asked to). With --kill-server the server is
-# killed once the lead works, to show that the Issue goes on after the LaunchAgent brings the server back.
-# Usage: scratch.sh [--kill-server|--kill-server=lead] [run-id]   (=lead: the kill waits until the lead's terminal runs)      (setup.sh first; teardown.sh after the evidence is written)
+# killed once the lead works, to show that the Issue goes on after the LaunchAgent brings the server back. With --kill-program the
+# lead's program is killed in its terminal (`hc kill`) once it runs, to show that the factory starts the session again.
+# Usage: scratch.sh [--kill-server|--kill-server=lead|--kill-program] [run-id]   (=lead: the kill waits until the lead's terminal runs)      (setup.sh first; teardown.sh after the evidence is written)
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 # shellcheck disable=SC1091
 source "$GAMEDAY_DIR/verdict.sh"
 
-kill_server=0
+kill_server=0 kill_program=0
 kill_at=working
 if [[ ${1:-} == --kill-server || ${1:-} == --kill-server=lead ]]; then kill_server=1; [[ $1 == *=lead ]] && kill_at=lead; shift; fi
+if [[ ${1:-} == --kill-program ]]; then kill_program=1; shift; fi
 run=${1:-$(date -u +%m%d%H%M)}
 [[ $run =~ ^[a-z0-9]{1,8}$ ]] || { echo "scratch: the run id must be 1-8 characters of [a-z0-9]" >&2; exit 2; }
 repo=$SOURCE_ROOT/$REPO_NAME remote=$REMOTES/$REPO_NAME.git
@@ -32,7 +34,7 @@ issue=$(jq -r '.issue // .id' <<<"$filed")
 number=${issue#issue_}
 log "run $key: filed $issue"
 
-killed=0 state="" last=""
+killed=0 state="" last="" program_killed=0
 for _ in $(seq 1 360); do
   sleep 5
   c=$(card "$number")
@@ -46,6 +48,18 @@ for _ in $(seq 1 360); do
     killed=1
     "$GAMEDAY_DIR/kill-server.sh" "$kill_at" "$issue" || { log "run $key: the server did not come back"; break; }
   fi
+  if ((kill_program && !program_killed)) && [[ $state == working ]]; then
+    terminal=$(jq -r '[.sessions[]? | select(.state == "working") | .terminal.id // empty] | first // empty' <<<"$c")
+    if [[ -n $terminal ]]; then
+      program_killed=1
+      if hc kill "$terminal" >/dev/null 2>&1; then
+        log "kill: the program of the lead's terminal $terminal ended (hc kill) for Issue $issue"
+      else
+        log "run $key: hc kill $terminal failed"
+        break
+      fi
+    fi
+  fi
   [[ $state == closed ]] && break
   # Waiting on a person is an answer the drill cannot give: stop and say what it holds.
   if [[ $state == waiting ]]; then
@@ -57,6 +71,10 @@ done
 fx read issue "$number" --format json | jq 'del(.about, .summary)' | scrub >"$out/issue.json" || true
 landed=$(commit_on_remote "$remote" "gameday $key")
 outcome=$(jq -r '.outcome // "-"' "$out/issue.json" 2>/dev/null || echo "-")
+if ((kill_program && !program_killed)); then
+  log "run $key: NOT GREEN: the Issue ended $state/$outcome before the lead's program could be killed"
+  exit 1
+fi
 log "run $key: ended $state/$outcome, commit on the scratch remote: $landed"
 if result=$(verdict "$out/issue.json" "$landed"); then
   log "run $key: $result"

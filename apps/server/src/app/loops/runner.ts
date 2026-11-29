@@ -22,6 +22,12 @@ export interface LoopSpec {
   run(): Promise<Result<string, PortError>>
 }
 
+/** What the drill's switch (`adapters/loops/stall-switch.ts`) says of a loop: held, and against which limit; null: not held. */
+export type StallOf = (loop: string) => { limitMs: number | null } | null
+
+/** How often a held pass looks at its switch again. */
+const STALL_POLL_MS = 250
+
 /** Ends a hung server (`LoopRunner.start`): a pass has no time limit of its own, and launchd restarts only a process that exits. */
 export interface Watchdog {
   /** the limit of a loop whose spec states none */
@@ -121,7 +127,7 @@ interface State {
   timer: ReturnType<typeof setInterval> | ReturnType<typeof setTimeout> | null
   inFlight: Set<Promise<void>>
   /** when each pass in flight began and what of it the hang limit counts: one entry per pass, removed when it ends */
-  begun: Set<{ at: Date; time: PassTime }>
+  begun: Set<Begun>
   again: boolean
   runs: number
   kicks: number
@@ -131,6 +137,14 @@ interface State {
   lastOkAt: Date | null
   lastError: string | null
   lastSummary: string | null
+}
+
+/** One pass in flight: when it began, what of it the limit counts, the limit the drill's switch gave it, and whether the switch holds it. */
+interface Begun {
+  at: Date
+  time: PassTime
+  limitMs: number | null
+  held: boolean
 }
 
 /** When each loop's pass last ended, kept across restarts (`migrations/1000_loop_passes.sql`). */
@@ -143,6 +157,8 @@ export function createLoopRunner(input: {
   loops: readonly LoopSpec[]
   clock: Clock
   passes?: LoopPasses
+  /** the drill's stall switch: a loop it names holds its next pass (the watchdog counts the hold) until the switch is gone */
+  stall?: StallOf
   log?: (message: string) => void
 }): LoopRunner {
   const log = input.log ?? ((message: string) => quietly(() => console.error(message)))
@@ -153,7 +169,7 @@ export function createLoopRunner(input: {
         spec,
         timer: null,
         inFlight: new Set<Promise<void>>(),
-        begun: new Set<{ at: Date; time: PassTime }>(),
+        begun: new Set<Begun>(),
         again: false,
         runs: 0,
         kicks: 0,
@@ -167,13 +183,32 @@ export function createLoopRunner(input: {
     ]),
   )
 
+  /** The drill's switch holds the pass while its file exists; a stop ends the hold. */
+  async function holdWhileStalled(state: State, begun: Begun): Promise<void> {
+    for (let held = input.stall?.(state.spec.name); held && !stopped; held = input.stall?.(state.spec.name)) {
+      begun.held = true
+      begun.limitMs = held.limitMs
+      await Bun.sleep(STALL_POLL_MS)
+    }
+  }
+
   /** One pass; never throws. A problem that stands is logged once, not on every pass. */
   async function pass(state: State): Promise<void> {
     state.runs++
-    const begun = { at: input.clock.now(), time: passTime(() => input.clock.now().getTime()) }
+    const begun: Begun = {
+      at: input.clock.now(),
+      time: passTime(() => input.clock.now().getTime()),
+      limitMs: null,
+      held: false,
+    }
     state.lastStartedAt = begun.at
     state.begun.add(begun)
     const before = state.lastError
+    await holdWhileStalled(state, begun)
+    if (stopped && begun.held) {
+      state.begun.delete(begun)
+      return
+    }
     try {
       const result = (await withPassTime(begun.time, () =>
         tracePass(state.spec.name, () => state.spec.run()),
@@ -235,10 +270,14 @@ export function createLoopRunner(input: {
   function hungPass(hangMs: number): HungPass | null {
     const now = input.clock.now()
     for (const state of states.values()) {
-      const limit = state.spec.hangMs ?? hangMs
       for (const pass of state.begun) {
-        if (countedMs(pass.time) < limit) continue
-        return { loop: state.spec.name, since: pass.at.toISOString(), at: now.toISOString() }
+        if (countedMs(pass.time) < (pass.limitMs ?? state.spec.hangMs ?? hangMs)) continue
+        return {
+          loop: state.spec.name,
+          since: pass.at.toISOString(),
+          at: now.toISOString(),
+          ...(pass.held ? { drill: true as const } : {}),
+        }
       }
     }
     return null

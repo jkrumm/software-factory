@@ -5,6 +5,7 @@ import type { rootedRepos } from './adapters/git/repos.ts'
 import { createFixCommitReader } from './adapters/hygiene/fix-commits.ts'
 import { createHygieneChecker } from './adapters/hygiene/index.ts'
 import type { LeadSettings } from './adapters/leads/settings.ts'
+import { stallSwitch } from './adapters/loops/stall-switch.ts'
 import { SHARED_NUMBERS } from './adapters/postgres/migrate.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
 import { readCapComment } from './adapters/planning/cap-comments.ts'
@@ -447,6 +448,7 @@ export function composeLoops(ctx: LoopContext) {
   const runner: LoopRunner = createLoopRunner({
     loops: specs,
     clock: ctx.runnerClock,
+    stall: stallSwitch(ctx.dataDir),
     passes: {
       load: async () => {
         const passes = await uow.run(async ({ loops }) => ok(await loops.passes()))

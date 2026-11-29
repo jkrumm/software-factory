@@ -5,6 +5,8 @@ export interface HungPass {
   since: string
   /** when the watchdog ended the process */
   at: string
+  /** the pass was held by the drill's stall switch: a drill, not a finding */
+  drill?: true
 }
 
 /** The thirteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */

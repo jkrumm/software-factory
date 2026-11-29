@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help docs-check check check-fast check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard e2e fmt deploy rollback verify version hygiene-tools
+.PHONY: help docs-check check check-fast check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard e2e fmt deploy rollback verify version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, Issue diagram, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -14,6 +14,8 @@ help:
 	@echo "make fmt     apply formatting"
 	@echo "make deploy  deploy origin/master (or FACTORY_REF=<branch>) on the mini: release, LaunchAgent, health check, rollback (DRY_RUN=1 prints the plan)"
 	@echo "make rollback swap back to the previous release (data/previous-sha): service, /health at the old sha, current, CLI, door (DRY_RUN=1 prints the plan)"
+	@echo "make drill   the weekly drill on the mini: five failure cases on the scratch project, GREEN or NOT GREEN each, a failed case files a signal (DRY_RUN=1 prints the cases and touches nothing)"
+	@echo "make drill-setup install the drill's weekly schedule (jobrun under launchd) from the main checkout (DRY_RUN=1 prints the plist)"
 	@echo "make version print the deployed commit sha (one line; what the hold checks the shipped commits against)"
 	@echo "make verify  prove the deployment: /health at the deployed sha, which is origin/master (or FACTORY_REF; behind it only by docs/tests, or by a merge younger than FACTORY_VERIFY_DEPLOY_GRACE_S=1800 whose deploy is pending, is fine), and the factory CLI against it"
 
@@ -184,6 +186,13 @@ deploy:
 
 rollback:
 	@DRY_RUN="$(DRY_RUN)" /bin/bash scripts/deploy.sh rollback
+
+# The failure drill (docs/operations.md "The weekly drill"): runs against the live factory, so only from the mini's main checkout.
+drill:
+	@DRY_RUN="$(DRY_RUN)" /bin/bash scripts/gameday/drill.sh
+
+drill-setup:
+	@DRY_RUN="$(DRY_RUN)" /bin/bash scripts/gameday/drill-setup.sh
 
 verify:
 	@/bin/bash scripts/verify.sh
