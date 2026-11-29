@@ -11,7 +11,7 @@ import type { PressureBaseline } from '../../kernel/remote-pressure.ts'
 import type { RemoteReading } from './remote.ts'
 import type { BenchEvent } from '../../kernel/remote-bench.ts'
 import type { AimState, LeadAim } from './slot-aim.ts'
-import type { SlotRow, StepHost, WaitKind } from './slots.ts'
+import type { SlotHold, SlotRow, StepHost, WaitKind } from './slots.ts'
 import type { OpenWait, WaitPlan } from './waits.ts'
 
 /** A lead's account, chosen when it was admitted. Package 4's `start_lead` reads the account of its attempt. */
@@ -60,7 +60,10 @@ export interface CapacityStore {
   removeQueueState(project: string): Promise<void>
 
   slots(): Promise<SlotRow[]>
-  saveSlots(rows: readonly SlotRow[]): Promise<void>
+  /** replaces the slots with `rows` and keeps the ledger of holds: a holder no longer in them is closed at `at`, at the latest at its lease's end */
+  saveSlots(rows: readonly SlotRow[], at: Date): Promise<void>
+  /** the grants whose slot was held at or after `since`, oldest grant first */
+  slotHolds(since: Date): Promise<SlotHold[]>
   /** appends one finished step to the cost ledger */
   recordStepCost(cost: StepCostRow): Promise<void>
   /** appends one finished wait for a slot */

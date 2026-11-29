@@ -9,7 +9,7 @@ import {
   SUSTAINED_LOAD_SAMPLES,
   SUSTAINED_SPAN_MS,
 } from '../../domains/capacity/host.ts'
-import { slotLines } from '../../domains/capacity/slots.ts'
+import { slotHoldLines, slotLines } from '../../domains/capacity/slots.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
 import type { MigrationFiles, OverloadHost } from '../../domains/improve/ports.ts'
 import {
@@ -133,8 +133,10 @@ interface SelfwatchPass {
 /** Open Issues a pass looks at for a quiet lead or a regression. */
 const ISSUE_LIMIT = 100
 
-/** The host and slot minutes the capacity conditions read: the longest of them needs fifteen, and a few more are a margin. */
+/** The slot minutes and admissions the capacity conditions read: the longest of them needs fifteen, and a few more are a margin. */
 const OVERLOAD_LOOKBACK_MS = 20 * 60_000
+/** The host minutes are read this far back, so a load signal filed late (muted, deferred, failed) still starts where its run began. */
+const LOAD_RUN_LOOKBACK_MS = 6 * 60 * 60_000
 /** The newest host sample the evidence block quotes is looked for this far back. */
 const EVIDENCE_HOST_MS = 10 * 60_000
 /** The lines of `deploys.log` the evidence carries. */
@@ -143,22 +145,28 @@ const DEPLOY_LINES = 6
 /**
  * The evidence block of a capacity incident: the slot lines with their reasons, the queue by reason, the host's memory,
  * compressor and swap, the busiest processes with their scheduling priority, the priority of the server, the door and Postgres
- * against a lead's, and the last deploy lines. Read once for a pass, and only when a capacity signal is about to be filed:
+ * against a lead's, the last deploy lines and, with a run of over-ceiling load (`loadSince`), every test slot hold during it. Read once for a pass, and only when a capacity signal is about to be filed:
  * the database reads in one transaction, the process list and the log outside it.
  */
-async function overloadLines(deps: SelfwatchDeps & { overload: OverloadHost }, now: Date): Promise<string[]> {
+async function overloadLines(
+  deps: SelfwatchDeps & { overload: OverloadHost },
+  now: Date,
+  loadSince: Date | undefined,
+): Promise<string[]> {
   const stored = await deps.uow.run(async ({ capacity, loopReads }) =>
     ok({
       slots: slotLines(await capacity.slots(), now),
       queue: await loopReads.queueReasons(),
       host: (await loopReads.capacityMinutes(new Date(now.getTime() - EVIDENCE_HOST_MS))).at(-1) ?? null,
       cpu: await loopReads.classCpu(new Date(now.getTime() - EVIDENCE_HOST_MS)),
+      holds: loadSince ? slotHoldLines(await capacity.slotHolds(loadSince), loadSince, now) : [],
     }),
   )
   const [ps, deployLines] = await Promise.all([deps.overload.processes(), deps.overload.deployLines(DEPLOY_LINES)])
   const lines = overloadEvidence({
     now,
     slotLines: stored.ok ? stored.value.slots : [],
+    holdLines: stored.ok ? stored.value.holds : [],
     queue: stored.ok ? stored.value.queue : [],
     cpu: stored.ok ? stored.value.cpu : null,
     host: stored.ok ? stored.value.host : null,
@@ -169,7 +177,10 @@ async function overloadLines(deps: SelfwatchDeps & { overload: OverloadHost }, n
   })
   return stored.ok
     ? lines
-    : [...lines, `The database was not read for the slot lines, the queue and the host: ${stored.error.detail}`]
+    : [
+        ...lines,
+        `The database was not read for the slot lines, the slot holds, the queue and the host: ${stored.error.detail}`,
+      ]
 }
 
 const reasonOf = (error: IntakeError): string => ('detail' in error ? `${error.kind}: ${error.detail}` : error.kind)
@@ -279,7 +290,7 @@ async function gather(deps: SelfwatchDeps, now: Date): Out<Gathered> {
   // the factory's own capacity: the host minutes with their capacity facts, the slot minutes and the admissions
   const capacity = await deps.uow.run(async ({ loopReads }) =>
     ok({
-      minutes: await loopReads.capacityMinutes(new Date(now.getTime() - OVERLOAD_LOOKBACK_MS)),
+      minutes: await loopReads.capacityMinutes(new Date(now.getTime() - LOAD_RUN_LOOKBACK_MS)),
       slots: await loopReads.slotMinutes(new Date(now.getTime() - OVERLOAD_LOOKBACK_MS)),
       admissions: await loopReads.admissions(new Date(now.getTime() - OVERLOAD_LOOKBACK_MS)),
     }),
@@ -377,11 +388,12 @@ async function selfwatchPass(deps: SelfwatchDeps): Promise<Result<SelfwatchPass,
 
   const rows: SelfwatchRow[] = []
   let evidence: Promise<string[]> | null = null
+  const loadSince = gathered.value.findings.find((finding) => finding.kind === 'load_over_ceiling')?.runSince
   for (const action of due) {
     const { overload } = deps
     const finding =
       overload && OVERLOAD_KINDS.has(action.finding.kind)
-        ? { ...action.finding, evidence: await (evidence ??= overloadLines({ ...deps, overload }, now)) }
+        ? { ...action.finding, evidence: await (evidence ??= overloadLines({ ...deps, overload }, now, loadSince)) }
         : action.finding
     const id = key('selfwatch', finding.kind, finding.subject, action.hash)
     const filed = await deps.file(

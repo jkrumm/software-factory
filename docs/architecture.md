@@ -302,6 +302,8 @@ so repair still runs.
   kernel's pressure level and swap (`factory.slot_aim`, `factory.slot_shadow`). The lead aim (`leadAimStep`,
   `slot_aim.lead_target`) gates lead admission and fails closed without a pressure reading.
 - **Waits**: each wait counts its reason in `factory.slot_waits`; `factory read capacity-loop` shows the split.
+- **Holds**: every grant is a row in `factory.slot_holds`, written by `saveSlots` with each change of the slots:
+  `released_at` is the release call, at the latest the end of the lease.
 - **Results**: each step writes `factory.step_costs` and its JUnit results (`apps/cli/src/junit.ts`,
   `factory.test_results`). Only a run inside a slot reports.
 
@@ -572,7 +574,8 @@ What each decides in code and what it files:
   not filed while the throughput loop's `failed_run_minutes` improvement of the project is open, nor again after a
   `dropped` Issue unless the share is worse than the one that Issue named (`failBreachHeld`). The host
   kinds read the host loop's rows; the overload kinds (`load_over_ceiling`, `slot_line`, `gates_passed`) carry an
-  evidence block (`overloadEvidence`). A subject is its newest row in `loop_findings`: filed once and through the
+  evidence block (`overloadEvidence`), which with a run of over-ceiling load lists every test slot hold during it
+  (`slotHoldLines`). A subject is its newest row in `loop_findings`: filed once and through the
   finder gate; the same evidence files nothing; changed evidence is filed again, which intake turns into a note on the
   open Issue; a subject that no longer holds is cleared. A red default branch is filed by `signals.github.checks`
   alone. `docs/guide/loops.md` lists the kinds.

@@ -14,6 +14,8 @@ import {
   SLOT_WAITERS,
   slotLineFindings,
 } from '../../src/domains/improve/overload.ts'
+import { type SlotHold, slotHoldLines } from '../../src/domains/capacity/slots.ts'
+import { MAX_TEXT_CHARS } from '@software-factory/contract'
 import { evidenceHash, signalText } from '../../src/domains/improve/selfwatch.ts'
 import { parsePs } from '../../src/adapters/selfwatch/overload.ts'
 import type { CapacityMinute, Finding, SlotMinute } from '../../src/domains/improve/selfwatch-model.ts'
@@ -52,6 +54,7 @@ test('load_over_ceiling: ten consecutive samples over the ceiling fire once, wit
   expect(found[0]?.kind).toBe('load_over_ceiling')
   expect(found[0]?.subject).toBe('host')
   expect(found[0]?.context.join('\n')).toContain('10 samples in a row')
+  expect(found[0]?.runSince).toEqual(ago(LOAD_SAMPLES - 1))
   // a longer run is the same evidence: one signal until it clears
   const longer = overCeiling(loads(Array(25).fill(150)), NOW)
   expect(evidenceHash(longer[0] as Finding)).toBe(evidenceHash(found[0] as Finding))
@@ -392,6 +395,96 @@ test('a signal carries the evidence block after the eight lines, which never mov
   expect(signalText(finding, 'software-factory')).not.toContain('Evidence at the time')
   expect(OVERLOAD_KINDS.has(finding.kind)).toBe(true)
   expect([...OVERLOAD_KINDS].sort()).toEqual(['gates_passed', 'load_over_ceiling', 'slot_line'])
+})
+
+const heldFor = (name: string, from: number, to: number | null, over: Partial<SlotHold> = {}): SlotHold => ({
+  name,
+  cwd: null,
+  host: null,
+  grantedAt: ago(from),
+  leasedUntil: ago((to ?? 0) - 0.5),
+  releasedAt: to === null ? null : ago(to),
+  ...over,
+})
+
+test('slotHoldLines: every hold that overlapped the window, with its grant and release; a lapsed lease is said', () => {
+  const lines = slotHoldLines(
+    [
+      heldFor('before', 30, 11),
+      heldFor('over the start', 14, 8),
+      heldFor('short', 6, 5.5, { cwd: '/src/app/', host: 'vps' }),
+      heldFor('still', 3, null),
+      heldFor('lapsed unclosed', 9, null, { leasedUntil: ago(7) }),
+      heldFor('after', -1, -2),
+      heldFor('the day before', 24 * 60, 9),
+    ],
+    ago(10),
+    NOW,
+  )
+  expect(lines).toEqual([
+    'Test slot holds from 2026-11-14T19:50:00.000Z to 2026-11-14T20:00:00.000Z (grant-release, UTC): 5',
+    'held "the day before" at 2026-11-13T20:00:00Z-19:51:00',
+    'held "over the start" at 19:46:00-19:52:00',
+    'held "lapsed unclosed" at 19:51:00-19:53:00 (lease ended)',
+    'held "short" in app on the VPS at 19:54:00-19:54:30',
+    'held "still" at 19:57:00-still held',
+  ])
+  expect(slotHoldLines([], ago(10), NOW)[0]).toEndWith('(grant-release, UTC): none')
+})
+
+test('the holds of a busy run all reach the signal text, which stays under its limit; past the bound the rest is counted', () => {
+  const busy = Array.from({ length: 200 }, (_, i) => heldFor(`make step-${i % 12}`, 10 - i / 40, 9 - i / 40))
+  const finding = overCeiling(loads(Array(LOAD_SAMPLES).fill(200)), NOW)[0] as Finding
+  const text = (holdLines: string[]) =>
+    signalText(
+      {
+        ...finding,
+        evidence: overloadEvidence({
+          now: NOW,
+          slotLines: [],
+          holdLines,
+          queue: [],
+          cpu: null,
+          host: null,
+          ps: { rows: parsePs(PS) },
+          serverPid: 777,
+          deployLines: [],
+        }),
+      },
+      'software-factory',
+    )
+  const all = text(slotHoldLines(busy, ago(10), NOW))
+  expect(all.match(/\d\d:\d\d:\d\d-\d\d:\d\d:\d\d/g)).toHaveLength(200)
+  expect(all.length).toBeLessThan(MAX_TEXT_CHARS)
+  const cut = slotHoldLines(busy, ago(10), NOW, 500)
+  const listed = cut.join('\n').match(/\d\d:\d\d:\d\d-\d\d:\d\d:\d\d/g)?.length ?? 0
+  expect(cut.at(-1)).toBe(`${200 - listed} more holds not listed here (factory.slot_holds has them all)`)
+})
+
+test('a hold in a directory or under a name that reads like a secret keeps its times; a real credential is still redacted', () => {
+  const lines = overloadEvidence({
+    now: NOW,
+    slotLines: [],
+    holdLines: slotHoldLines(
+      [
+        heldFor('bun test', 6, 5, { cwd: '/src/oauth-gateway' }),
+        heldFor('token', 4, 3),
+        heldFor('curl --token=hunter2hunter2', 2, 1),
+      ],
+      ago(10),
+      NOW,
+    ),
+    queue: [],
+    cpu: null,
+    host: null,
+    ps: { rows: [] },
+    serverPid: 1,
+    deployLines: [],
+  })
+  expect(lines).toContain('- held "bun test" in oauth-gateway at 19:54:00-19:55:00')
+  expect(lines).toContain('- held "token" at 19:56:00-19:57:00')
+  expect(lines.join('\n')).not.toContain('hunter2hunter2')
+  expect(lines.join('\n')).toContain('19:58:00-19:59:00')
 })
 
 test('overloadEvidence: a credential in a command line or a log line never reaches the signal text', () => {
