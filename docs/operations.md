@@ -203,7 +203,8 @@ in software-factory (`--from agent:software-factory`) with its scrubbed timeline
 
 - **Skipped, exit 0:** every case while a deploy holds its lock, over the deploy's load gate (`LOAD_MAX`, 8 per core) or with the
   factory unhealthy; a scratch case (killed server, lost program) whose Issue was never admitted (no admitted event; still queued or settling at the end of its wait) is SKIPPED with the
-  summary the factory gives, never NOT GREEN (no lead ever ran); the rollback case alone when the live and previous release differ in migration files (it names them): the
+  summary the factory gives, never NOT GREEN (no lead ever ran; however a scratch run ends, a terminated one too, it cancels
+  an Issue that was never admitted, so none starts a lead later); the rollback case alone when the live and previous release differ in migration files (it names them): the
   live swap is drilled only where it cannot meet a drop.
 - **The stall switch:** `data/drill/stall-<loop>` holds that loop's next pass while the file exists; its content, a number of
   milliseconds, is the hang limit for that held pass, so the drill does not wait the loop's own 20 minutes. Boot removes every

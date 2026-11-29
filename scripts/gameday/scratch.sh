@@ -34,6 +34,23 @@ issue=$(jq -r '.issue // .id' <<<"$filed")
 number=${issue#issue_}
 log "run $key: filed $issue"
 
+never_admitted() { # $1 card
+  jq -e '(.state == "queued" or .state == "settling") and ([.timeline[]? | select(.kind == "admitted")] | length == 0)' <<<"$1" >/dev/null 2>&1
+}
+# However the run ends (its wait is over, or the drill is terminated), an Issue that never started is withdrawn, so it
+# starts no lead later. An admitted Issue is left alone: its lead owns it.
+# shellcheck disable=SC2329 # called by the EXIT trap
+withdraw_unstarted() {
+  never_admitted "$(card "$number")" || return 0
+  if fx issue cancel "$issue" --reason "drill $key: the run ended and this Issue never started" --call "gd-cancel-$key" >/dev/null 2>&1; then
+    log "run $key: withdrew $issue, which never started" || true
+  else
+    log "run $key: $issue never started and could not be withdrawn; cancel it by hand" || true
+  fi
+}
+trap withdraw_unstarted EXIT
+trap 'exit 143' HUP INT TERM
+
 killed=0 state="" last="" program_killed=0
 for _ in $(seq 1 "${GAMEDAY_WAIT_TICKS:-360}"); do
   sleep 5
@@ -72,7 +89,7 @@ fx read issue "$number" --format json | jq 'del(.about, .summary)' | scrub >"$ou
 # Never admitted: no admitted event on the card, still queued or settling after the whole wait. No lead ever ran, so the case
 # proved nothing about the factory: SKIPPED with the summary the factory gives (exit 3). A lead that was admitted and then lost
 # (killed by the drill or by the server) is a failure, not a wait, and falls through to the verdict.
-if [[ $state == queued || $state == settling ]] && jq -e '[.timeline[]? | select(.kind == "admitted")] | length == 0' <<<"${c:-}" >/dev/null 2>&1; then
+if never_admitted "${c:-}"; then
   reason=$(jq -r '.summary // empty' <<<"${c:-}" 2>/dev/null || true)
   log "run $key: SKIPPED: $issue was never admitted in the wait ($state), its summary: ${reason:-none}"
   exit 3

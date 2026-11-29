@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 const DRILL = join(import.meta.dir, '..', 'gameday', 'drill.sh')
 const SETUP = join(import.meta.dir, '..', 'gameday', 'drill-setup.sh')
+const SCRATCH_SH = join(import.meta.dir, '..', 'gameday', 'scratch.sh')
 const TEMPLATE_MAKEFILE = join(import.meta.dir, '..', 'gameday', 'template', 'Makefile')
 const CLI = join(import.meta.dir, '..', '..', 'apps', 'cli', 'bin', 'factory.ts')
 
@@ -71,7 +72,11 @@ const gitIn = async (args: string[], cwd?: string): Promise<void> => {
 }
 
 // A drill home whose factory stub answers the scratch Issue with the card in home/card.json; the drill's lines come back.
-const drillWithCard = async (home: string, card: object, makefile = 'deploy:\n\t@true\n'): Promise<string> => {
+const drillHome = async (
+  home: string,
+  card: object,
+  makefile = 'deploy:\n\t@true\n',
+): Promise<Record<string, string>> => {
   const stubs = join(home, 'stubs')
   await mkdir(stubs)
   const stub = async (name: string, body: string): Promise<void> => {
@@ -88,6 +93,7 @@ const drillWithCard = async (home: string, card: object, makefile = 'deploy:\n\t
       `[[ $1 == deploy-lock ]] && exec "${process.execPath}" "${CLI}" "$@"`,
       'case "$1 $2" in',
       '  "issue new") echo \'{"issue":"issue_9001"}\' ;;',
+      '  "issue cancel") echo "$3" >>"$HOME/cancelled" ;;',
       '  "read issue") cat "$HOME/card.json" ;;',
       '  "health get") echo \'{"version":"abc123def456"}\' ;;',
       "  *) echo '{}' ;;",
@@ -113,7 +119,7 @@ const drillWithCard = async (home: string, card: object, makefile = 'deploy:\n\t
   await gitIn(['push', '-q', 'origin', 'master'], src)
   await writeFile(join(src, '.git', 'factory-gameday'), '')
 
-  const { out } = await run(DRILL, {
+  return {
     HOME: home,
     PATH: `${stubs}:${process.env.PATH ?? ''}`,
     FACTORY_ROOT: join(home, 'factory'),
@@ -123,8 +129,16 @@ const drillWithCard = async (home: string, card: object, makefile = 'deploy:\n\t
     GAMEDAY_SOURCE_ROOT: join(home, 'src'),
     GAMEDAY_WAIT_TICKS: '2',
     LOAD_MAX: '0',
-  })
-  return out
+  }
+}
+
+const drillWithCard = async (home: string, card: object, makefile?: string): Promise<string> =>
+  (await run(DRILL, await drillHome(home, card, makefile))).out
+
+/** The Issues the run withdrew, one per cancel call. */
+const cancelled = async (home: string): Promise<string[]> => {
+  const file = Bun.file(join(home, 'cancelled'))
+  return (await file.exists()) ? (await file.text()).trim().split('\n') : []
 }
 
 test('a scratch case never admitted (queued, no admitted event) is SKIPPED with its summary, not NOT GREEN', async () => {
@@ -144,6 +158,7 @@ test('a scratch case never admitted (queued, no admitted event) is SKIPPED with 
     expect(lines.some((l) => l.startsWith('NOT GREEN killed server') || l.startsWith('NOT GREEN lost program'))).toBe(
       false,
     )
+    expect(await cancelled(home)).toEqual(['issue_9001', 'issue_9001']) // one per scratch case
   } finally {
     await rm(home, { recursive: true, force: true })
   }
@@ -163,10 +178,25 @@ test('a scratch case whose lead was admitted and then lost is NOT GREEN, not a w
     const lines = out.trim().split('\n')
     expect(lines.some((l) => l.startsWith('NOT GREEN killed server: '))).toBe(true)
     expect(lines.some((l) => l.startsWith('SKIPPED killed server:'))).toBe(false)
+    expect(await cancelled(home)).toEqual([]) // an admitted Issue is its lead's
   } finally {
     await rm(home, { recursive: true, force: true })
   }
 }, 120_000)
+
+test('a scratch run that is terminated while its Issue waits for a lead withdraws it', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'drill-home-'))
+  try {
+    const env = await drillHome(home, { id: 9001, state: 'queued', lead: null, timeline: [{ kind: 'filed' }] })
+    // the first wait of the run is cut by a TERM to the script, as a terminated make drill does
+    await writeFile(join(home, 'stubs', 'sleep'), '#!/usr/bin/env bash\nkill -TERM "$PPID"\n')
+    const { code } = await run(SCRATCH_SH, env)
+    expect(code).toBe(143)
+    expect(await cancelled(home)).toEqual(['issue_9001'])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}, 60_000)
 
 test('the deploy-killed case reads the lock factory deploy-lock writes, kills its holder and takes the lock again', async () => {
   const home = await mkdtemp(join(tmpdir(), 'drill-home-'))
