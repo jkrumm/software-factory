@@ -106,42 +106,21 @@ const HUNG_INTERVALS = 3
 /** …and at least this long: most loops tick every 10 s, and a leads pass that makes a worktree takes minutes. */
 const HUNG_FLOOR_MS = 5 * 60_000
 
-/** One ask of an agw workflow a loop made (a row of `loop_calls`); `finishedAt` is null while it is open. */
-export interface LoopCall {
-  loop: string
-  claimedAt: Date
-  finishedAt: Date | null
-}
-
 /**
- * Whether a loop has not finished a pass in time: the pass in flight since `passSince` is older than the limit, not counting
- * the time inside the agw calls it recorded in `loop_calls` (a judgment takes as long as it takes; a loop that records
- * none has all its time counted). A call claimed before the pass began is not its own: a row a killed server left open excuses nothing. A loop makes one call at a time, so the times add up.
+ * Whether a loop has not finished a pass in time: the time of the pass in flight that the watchdog counts (not the time
+ * inside an agw or MacBook call, and for a batch only since its last finished item) has reached the loop's own hang limit
+ * (`LoopSpec.hangMs`), else three intervals and at least five minutes. One measure for the watchdog and for health.
  */
-export function loopHung(
-  loop: { name: string; intervalMs: number; passSince: string | null },
-  calls: readonly LoopCall[],
-  now: Date,
-): boolean {
-  if (loop.passSince === null) return false
-  const since = Date.parse(loop.passSince)
-  const inCalls = calls
-    .filter((call) => call.loop === loop.name && call.claimedAt.getTime() >= since)
-    .reduce((sum, call) => sum + (call.finishedAt ?? now).getTime() - call.claimedAt.getTime(), 0)
-  return now.getTime() - since - inCalls >= Math.max(HUNG_INTERVALS * loop.intervalMs, HUNG_FLOOR_MS)
-}
-
-/** The oldest `passSince` among the loops: no call claimed before it can belong to a pass in flight. */
-export function oldestPassSince(loops: readonly { passSince: string | null }[]): Date | null {
-  const [oldest] = loops.flatMap((loop) => (loop.passSince ? [Date.parse(loop.passSince)] : [])).sort((a, b) => a - b)
-  return oldest === undefined ? null : new Date(oldest)
+export function loopHung(loop: Pick<LoopView, 'intervalMs' | 'passCountedMs' | 'hangMs'>): boolean {
+  if (loop.passCountedMs === null) return false
+  return loop.passCountedMs >= (loop.hangMs ?? Math.max(HUNG_INTERVALS * loop.intervalMs, HUNG_FLOOR_MS))
 }
 
 /** The loops as `GET /health` shows them: not ok on a failed last pass or a hung one (`loopHung`). */
-export function healthLoops(loops: readonly LoopView[], calls: readonly LoopCall[], now: Date): HealthLoop[] {
+export function healthLoops(loops: readonly LoopView[]): HealthLoop[] {
   return loops.map((loop) => ({
     name: loop.name,
-    ok: loop.lastError === null && !loopHung(loop, calls, now),
+    ok: loop.lastError === null && !loopHung(loop),
     lastOkAt: loop.lastOkAt,
     lastPassAt: loop.lastPassAt,
     lastError: loop.lastError,

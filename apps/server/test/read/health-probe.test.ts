@@ -17,11 +17,11 @@ describe('the health probe', () => {
       now: () => new Date(),
       read: async () => {
         calls++
-        if (calls === 1) return { queueMovedAt: '2026-11-12T10:00:00.000Z', doorLines: ['a line'], loopCalls: [] }
+        if (calls === 1) return { queueMovedAt: '2026-11-12T10:00:00.000Z', doorLines: ['a line'] }
         await new Promise<void>((resolve) => {
           release = resolve
         })
-        return { queueMovedAt: null, doorLines: [], loopCalls: [] }
+        return { queueMovedAt: null, doorLines: [] }
       },
     })
     probe = p
@@ -30,7 +30,6 @@ describe('the health probe', () => {
     expect(p.snapshot()).toEqual({
       queueMovedAt: '2026-11-12T10:00:00.000Z',
       doorLines: ['a line'],
-      loopCalls: [],
       databaseFailure: null,
     })
     expect(performance.now() - started).toBeLessThan(50)
@@ -48,7 +47,7 @@ describe('the health probe', () => {
       now: () => at,
       read: async () => {
         if (fail) throw new Error('connection refused')
-        return { queueMovedAt: null, doorLines: [], loopCalls: [] }
+        return { queueMovedAt: null, doorLines: [] }
       },
     })
     probe = p

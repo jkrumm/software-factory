@@ -271,9 +271,10 @@ there with the script; its failure message says what to do.
   stops the start. `docs/architecture.md` "The counting epoch and the three answers".
 - **Heartbeat names** on `GET /health` (`ok`, `reason`, `tickAt`, `queueMovedAt`) are read by a pusher outside this repo.
   `ok` is false only for a stopped factory; `/health` never queries the database in the request.
-- **A hung loop.** `loops[].ok` is false, and `factory read health` has a loop line, once a pass has been in flight for
-  three of its intervals and at least five minutes, not counting time in the agw calls of `loop_calls`. The heartbeat
-  stays as it is: no page.
+- **A hung loop.** `loops[].ok` is false, and `factory read health` has a loop line, once the pass in flight has used
+  the loop's own hang limit (hygiene 5 hours, watch 60 minutes), else three of its intervals and at least five minutes.
+  It is the time the watchdog counts: not the time inside an agw or MacBook call, and for a batch only since its last
+  finished item (`kernel/pass-time.ts`). The heartbeat stays as it is: no page.
 - **The watchdog** (started with the loop runner) ends the server over a pass in flight for its loop's hang limit: 20
   minutes (`FACTORY_PASS_HANG_MS`), hygiene 5 hours, watch 60 minutes per check. Time inside an agw call or a MacBook
   call (a dialog, a verb) does not count: each has its own hang guard (`kernel/pass-time.ts`). It writes

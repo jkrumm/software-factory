@@ -1,10 +1,6 @@
-import type { LoopCall } from './health.ts'
-
 export interface Probed {
   queueMovedAt: string | null
   doorLines: readonly string[]
-  /** the agw calls a pass in flight may have made, for the hung-loop rule */
-  loopCalls: readonly LoopCall[]
 }
 
 export interface ProbeSnapshot extends Probed {
@@ -24,7 +20,7 @@ export function startHealthProbe(input: { everyMs: number; now: () => Date; read
   snapshot(): ProbeSnapshot
   stop(): void
 } {
-  let last: Probed = { queueMovedAt: null, doorLines: [], loopCalls: [] }
+  let last: Probed = { queueMovedAt: null, doorLines: [] }
   let failing: { since: Date; why: string } | null = null
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | null = null

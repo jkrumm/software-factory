@@ -322,6 +322,10 @@ export const LoopView = z
     running: z.boolean(),
     /** when the oldest pass in flight began, or null with none in flight */
     passSince: z.iso.datetime({ offset: true }).nullable(),
+    /** the time of the pass in flight the watchdog counts against its limit (not the time inside an agw or MacBook call), or null with none in flight */
+    passCountedMs: z.number().int().min(0).nullable(),
+    /** the limit the loop states for one pass (`LoopSpec.hangMs`), or null: the default limit applies */
+    hangMs: z.number().int().min(0).nullable(),
     runs: z.number().int().min(0),
     /** kicks that started a pass or marked one to run again, and kicks dropped by the loop guard */
     kicks: z.number().int().min(0),

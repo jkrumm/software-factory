@@ -427,6 +427,23 @@ test('the watchdog counts no time inside an uncounted call, and a loop with its 
   await runner.stop(0)
 })
 
+test('the view carries the counted time of a pass in flight and the limit the loop states', async () => {
+  const runner = createLoopRunner({
+    loops: [spec('hygiene', { run: never, hangMs: 60_000 }), spec('triage', { run: () => uncounted(never) })],
+    clock: systemClock,
+    ...quiet,
+  })
+  const of = (name: string) => runner.view().find((loop) => loop.name === name)
+  expect(of('hygiene')).toMatchObject({ passCountedMs: null, hangMs: 60_000 })
+  void runner.runNow('hygiene')
+  void runner.runNow('triage')
+  await Bun.sleep(60)
+  expect(of('hygiene')?.passCountedMs).toBeGreaterThanOrEqual(40)
+  expect(of('triage')?.passCountedMs).toBeLessThan(40)
+  expect(of('triage')?.hangMs).toBeNull()
+  await runner.stop(0)
+})
+
 test('a batch that keeps finishing items is not hung, however long the whole pass takes', async () => {
   const hung: string[] = []
   const runner = createLoopRunner({
