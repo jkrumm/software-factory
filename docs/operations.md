@@ -192,7 +192,7 @@ in software-factory (`--from agent:software-factory`) with its scrubbed timeline
 | rollback | `make rollback` twice, back and forward | `/health` reports the previous sha, then the live one (a forward swap that needs a third call is NOT GREEN even when it restores the live release) |
 
 - **Skipped, exit 0:** every case while a deploy holds its lock, over the deploy's load gate (`LOAD_MAX`, 8 per core) or with the
-  factory unhealthy, and the two scratch-lead cases when the scratch Issue stays queued behind the host's admission line (`work.split` host: load over its ceiling; the drill cancels it; any other stall fails the case); the rollback case alone when the live and previous release differ in migration files (it names them): the
+  factory unhealthy, and the two scratch-lead cases when the scratch Issue stays queued behind the host's admission line (`work.split` host: a host limit, load, memory, boot or doctor; the drill cancels it; any other stall fails the case); the rollback case alone when the live and previous release differ in migration files (it names them): the
   live swap is drilled only where it cannot meet a drop.
 - **The stall switch:** `data/drill/stall-<loop>` holds that loop's next pass while the file exists; its content, a number of
   milliseconds, is the hang limit for that held pass, so the drill does not wait the loop's own 20 minutes. Boot removes every

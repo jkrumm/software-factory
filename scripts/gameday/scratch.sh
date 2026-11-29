@@ -73,7 +73,7 @@ done
 
 # An Issue the factory never started (the host is over its admission ceiling, the queue is long) proves nothing about the fault:
 # the run is inconclusive (exit 3, the drill prints SKIPPED), and the Issue is cancelled so it does not start later on its own.
-# Only the host's own line counts (work.split host: load over the admission ceiling); any other stall is the factory's and fails.
+# Only the host's own line counts (work.split host: a host limit, load, memory, boot or doctor); any other stall is the factory's and fails.
 if ((!seen_lead)) && [[ $state == queued && $split == host ]]; then
   log "run $key: never started ($state): $summary"
   fx issue cancel "$issue" --reason "drill: the Issue was never started" --call "gd-cancel-$key" 2>&1 | head -1 | scrub | tee -a "$TIMELINE" >/dev/null || true
