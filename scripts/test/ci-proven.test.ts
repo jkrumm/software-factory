@@ -1,0 +1,109 @@
+import { describe, expect, test } from 'bun:test'
+import { judge, report, type ProvenPorts, type PullRef, type Run } from '../ci-proven.ts'
+
+const SHA = 'c'.repeat(40)
+const PARENT = 'b'.repeat(40)
+const HEAD = 'a'.repeat(40)
+
+const green = (id: number, event = 'push'): Run => ({
+  id,
+  event,
+  status: 'completed',
+  conclusion: 'success',
+  url: `https://ci/${id}`,
+})
+const pull: PullRef = { number: 7, headSha: HEAD, mergeSha: SHA, merged: true }
+
+/** Everything proves: equal trees, a head containing the parent, a green pull_request run, a green master. */
+function ports(over: Partial<ProvenPorts> = {}): ProvenPorts {
+  return {
+    branchRuns: () => [green(90), green(80)],
+    pullsOf: () => [pull],
+    commit: (sha) => (sha === SHA ? { tree: 'T', parents: [PARENT] } : { tree: 'T', parents: [PARENT] }),
+    contains: () => true,
+    runsOn: () => [green(50, 'pull_request')],
+    ...over,
+  }
+}
+
+describe('judge', () => {
+  test('equal trees with a green head run stand on that run', () => {
+    expect(judge({ ports: ports(), sha: SHA })).toEqual({
+      stands: true,
+      run: green(50, 'pull_request'),
+      head: HEAD,
+      pull: 7,
+    })
+  })
+
+  test('another tree runs the full gate', () => {
+    const verdict = judge({
+      ports: ports({ commit: (sha) => ({ tree: sha === SHA ? 'T1' : 'T2', parents: [PARENT] }) }),
+      sha: SHA,
+    })
+    expect(verdict).toMatchObject({ stands: false, reason: expect.stringContaining('tree') })
+  })
+
+  test('a head with no green pull_request run runs the full gate', () => {
+    const none = [
+      { ...green(50, 'pull_request'), conclusion: 'failure' },
+      { ...green(51, 'push') },
+      { id: 52, event: 'pull_request', status: 'in_progress' },
+    ]
+    expect(judge({ ports: ports({ runsOn: () => none }), sha: SHA })).toMatchObject({ stands: false })
+    expect(judge({ ports: ports({ runsOn: () => [] }), sha: SHA })).toMatchObject({ stands: false })
+  })
+
+  test('no merged pull request runs the full gate', () => {
+    expect(judge({ ports: ports({ pullsOf: () => [] }), sha: SHA })).toMatchObject({ stands: false })
+    expect(judge({ ports: ports({ pullsOf: () => [{ ...pull, merged: false }] }), sha: SHA })).toMatchObject({
+      stands: false,
+    })
+    expect(judge({ ports: ports({ pullsOf: () => [{ ...pull, mergeSha: 'd'.repeat(40) }] }), sha: SHA })).toMatchObject(
+      { stands: false },
+    )
+    expect(judge({ ports: ports({ pullsOf: () => [pull, { ...pull, number: 8 }] }), sha: SHA })).toMatchObject({
+      stands: false,
+    })
+  })
+
+  test('a head that lacks the first parent runs the full gate', () => {
+    expect(judge({ ports: ports({ contains: () => false }), sha: SHA })).toMatchObject({ stands: false })
+  })
+
+  test('a red master runs the full gate, a cancelled or running run does not make it red', () => {
+    const red: Run = { id: 91, status: 'completed', conclusion: 'failure', url: 'https://ci/91' }
+    const verdict = judge({ ports: ports({ branchRuns: () => [red, green(80)] }), sha: SHA })
+    expect(verdict).toMatchObject({ stands: false, reason: expect.stringContaining('failure') })
+    const noise: Run[] = [
+      { id: 93, status: 'in_progress' },
+      { id: 92, status: 'completed', conclusion: 'cancelled' },
+      green(80),
+    ]
+    expect(judge({ ports: ports({ branchRuns: () => noise }), sha: SHA })).toMatchObject({ stands: true })
+  })
+
+  test('a lookup that failed runs the full gate and never throws', () => {
+    const failed: (keyof ProvenPorts)[] = ['branchRuns', 'pullsOf', 'commit', 'contains', 'runsOn']
+    for (const name of failed) {
+      const verdict = judge({ ports: ports({ [name]: () => null }), sha: SHA })
+      expect(verdict).toMatchObject({ stands: false })
+    }
+  })
+})
+
+describe('report', () => {
+  test('a standing run is the output and the summary names the head run', () => {
+    const verdict = judge({ ports: ports(), sha: SHA })
+    const { output, summary } = report(verdict)
+    expect(output).toBe('run=50\n')
+    expect(summary).toContain('https://ci/50')
+    expect(summary).toContain(HEAD)
+  })
+
+  test('the full gate leaves the output empty and says why', () => {
+    const { output, summary } = report(judge({ ports: ports({ pullsOf: () => [] }), sha: SHA }))
+    expect(output).toBe('run=\n')
+    expect(summary).toStartWith('Full gate:')
+  })
+})
