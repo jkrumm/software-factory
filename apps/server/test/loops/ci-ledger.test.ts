@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { githubCiLedger } from '../../src/adapters/selfwatch/github.ts'
+import { githubCiJobs, githubCiLedger } from '../../src/adapters/selfwatch/github.ts'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { ciLedgerPass } from '../../src/app/loops/ci-ledger.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import type { CiLedgerRuns } from '../../src/domains/improve/ports.ts'
+import type { CiJobs, CiLedgerRuns } from '../../src/domains/improve/ports.ts'
 import type { LoopStore } from '../../src/app/loops/stores.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 
@@ -27,6 +27,10 @@ const uow: UnitOfWork<{ loops: LoopStore }> = {
   run: (work) => work({ loops: postgresLoopStore(db.sql) }),
   inTransaction: () => false,
 }
+
+/** A jobs read that finds a run with no job that ran. */
+const noJobs: CiJobs = async () =>
+  ok({ jobs: 0, jobMinutes: 0, firstStartedAt: null, longestWaitSeconds: null, selfHosted: false, stoodIn: false })
 
 const github = (runs: unknown[], calls: string[] = []) =>
   githubCiLedger({
@@ -122,8 +126,16 @@ describe('ciLedgerPass', () => {
       const read = await github([run(repo === 'app' ? 1 : 2)])(repo, NOW)
       return read.ok ? read.value : []
     }
-    const pass = await ciLedgerPass({ uow, clock, ledger, projects, always: ['broken', 'factory'], refused: new Map() })
-    expect(pass).toEqual(ok({ repos: 2, runs: 2, pruned: 0, notes: ['ci ledger broken: github 500'] }))
+    const pass = await ciLedgerPass({
+      uow,
+      clock,
+      ledger,
+      jobs: noJobs,
+      projects,
+      always: ['broken', 'factory'],
+      refused: new Map(),
+    })
+    expect(pass).toEqual(ok({ repos: 2, runs: 2, jobs: 2, pruned: 0, notes: ['ci ledger broken: github 500'] }))
     // a repo with no run is read 14 days back
     expect(asked.map(([repo]) => repo)).toEqual(['app', 'broken', 'factory'])
     expect(asked[0]?.[1]).toBe(new Date(NOW.getTime() - 14 * DAY).toISOString())
@@ -141,7 +153,9 @@ describe('ciLedgerPass', () => {
       const read = await github([run(1, { conclusion: 'failure' })])(repo, since)
       return read
     }
-    expect((await ciLedgerPass({ uow, clock, ledger, projects, always: [], refused: new Map() })).ok).toBe(true)
+    expect(
+      (await ciLedgerPass({ uow, clock, ledger, jobs: noJobs, projects, always: [], refused: new Map() })).ok,
+    ).toBe(true)
     // the newest run of `app` finished 2026-11-07T10:12
     expect(asked).toEqual(['2026-11-06T10:12:00.000Z'])
     const [row] = await db.sql`SELECT conclusion, count(*) OVER ()::int AS n FROM factory.ci_runs WHERE repo = 'app'`
@@ -153,8 +167,8 @@ describe('ciLedgerPass', () => {
       VALUES ('app', 99, 'CI', 'push', 'x', ${new Date(NOW.getTime() - 31 * DAY)}, ${new Date(NOW.getTime() - 31 * DAY)},
               ${new Date(NOW.getTime() - 31 * DAY)}, 'success')`
     const ledger: CiLedgerRuns = async () => ok([])
-    expect(await ciLedgerPass({ uow, clock, ledger, projects, always: [], refused: new Map() })).toEqual(
-      ok({ repos: 1, runs: 0, pruned: 1, notes: [] }),
+    expect(await ciLedgerPass({ uow, clock, ledger, jobs: noJobs, projects, always: [], refused: new Map() })).toEqual(
+      ok({ repos: 1, runs: 0, jobs: 1, pruned: 1, notes: [] }),
     )
   })
 
@@ -167,7 +181,7 @@ describe('ciLedgerPass', () => {
       return ok([])
     }
     const refused = new Map<string, number>()
-    const deps = { uow, ledger, projects: async () => ['app', 'gone', 'slow'], always: [], refused }
+    const deps = { uow, ledger, jobs: noJobs, projects: async () => ['app', 'gone', 'slow'], always: [], refused }
     const first = await ciLedgerPass({ ...deps, clock })
     expect(first.ok && first.value.notes).toEqual([
       'ci ledger gone: github 404',
@@ -182,5 +196,129 @@ describe('ciLedgerPass', () => {
     ])
     expect(asked.filter((repo) => repo === 'gone')).toHaveLength(2)
     expect(asked.filter((repo) => repo === 'slow')).toHaveLength(3)
+  })
+})
+
+const job = (name: string, over: Record<string, unknown> = {}) => ({
+  name,
+  conclusion: 'success',
+  created_at: '2026-11-07T10:00:00Z',
+  started_at: '2026-11-07T10:03:00Z',
+  completed_at: '2026-11-07T10:08:00Z',
+  runner_name: 'GitHub Actions 12',
+  labels: ['ubuntu-latest'],
+  ...over,
+})
+
+const githubJobs = (answer: () => Response, calls: string[] = []) =>
+  githubCiJobs({
+    token: 't',
+    apiUrl: 'https://api.example.test',
+    locate: async (repo) => ok(`/work/${repo}`),
+    run: async () => ({ exitCode: 0, stdout: 'git@github.com:o/app.git\n' }),
+    fetch: (async (input: Request | string | URL) => {
+      const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
+      calls.push(`${url.pathname}${url.search}`)
+      return answer()
+    }) as unknown as typeof fetch,
+  })
+
+describe('githubCiJobs', () => {
+  test('a run of three jobs gives the longest wait and the sum of minutes, and leaves out a skipped job and one no runner took', async () => {
+    const calls: string[] = []
+    const read = await githubJobs(
+      () =>
+        Response.json({
+          jobs: [
+            job('a'),
+            job('b', { started_at: '2026-11-07T10:09:00Z', completed_at: '2026-11-07T10:11:00Z' }),
+            job('c', { started_at: '2026-11-07T10:01:00Z', completed_at: '2026-11-07T10:02:00Z' }),
+            job('d', { conclusion: 'skipped' }),
+            job('e', { conclusion: 'cancelled', runner_name: null }),
+          ],
+        }),
+      calls,
+    )('app', 77)
+    expect(read).toEqual(
+      ok({
+        jobs: 3,
+        jobMinutes: 5 + 2 + 1,
+        firstStartedAt: new Date('2026-11-07T10:01:00Z'),
+        longestWaitSeconds: 9 * 60,
+        selfHosted: false,
+        stoodIn: false,
+      }),
+    )
+    expect(calls[0]).toContain('/repos/o/app/actions/runs/77/jobs?filter=latest')
+  })
+
+  test('a run whose only job that ran is proven is the stand-in; a self-hosted label is told', async () => {
+    const stood = await githubJobs(() =>
+      Response.json({ jobs: [job('proven'), job('unit', { conclusion: 'skipped' })] }),
+    )('app', 1)
+    expect(stood.ok && stood.value).toMatchObject({ jobs: 1, stoodIn: true, selfHosted: false })
+    const own = await githubJobs(() => Response.json({ jobs: [job('x', { labels: ['self-hosted', 'vps'] })] }))(
+      'app',
+      2,
+    )
+    expect(own.ok && own.value).toMatchObject({ jobs: 1, stoodIn: false, selfHosted: true })
+  })
+
+  test('a run with no job that ran has no wait; a 404 is refused', async () => {
+    const empty = await githubJobs(() => Response.json({ jobs: [job('s', { conclusion: 'skipped' })] }))('app', 3)
+    expect(empty).toEqual(
+      ok({ jobs: 0, jobMinutes: 0, firstStartedAt: null, longestWaitSeconds: null, selfHosted: false, stoodIn: false }),
+    )
+    const gone = await githubJobs(() => new Response('{}', { status: 404 }))('app', 4)
+    expect(!gone.ok && gone.error.kind).toBe('refused')
+  })
+})
+
+describe('ciLedgerPass reads the jobs of a run once', () => {
+  const stats = {
+    jobs: 3,
+    jobMinutes: 8,
+    firstStartedAt: new Date('2026-11-07T10:01:00Z'),
+    longestWaitSeconds: 540,
+    selfHosted: false,
+    stoodIn: false,
+  }
+  const rows = () =>
+    db.sql`SELECT run_id::int AS id, job_count, job_minutes, runner_wait_seconds, jobs_read_at IS NOT NULL AS read
+      FROM factory.ci_runs WHERE repo = 'jobs-app' ORDER BY run_id`
+  const ledger: CiLedgerRuns = async (repo, since) => {
+    const read = await github([run(201), run(202), run(203), run(204)])(repo, since)
+    return read
+  }
+
+  test('stores the figures of a read, marks a refused run read with none, leaves a failed one for the next pass, and asks no run twice', async () => {
+    const asked: number[] = []
+    const jobs: CiJobs = async (_repo, runId) => {
+      asked.push(runId)
+      if (runId === 202) return err(portError('refused', 'github 404'))
+      if (runId === 203) return err(portError('unreadable', 'github 500'))
+      return ok(stats)
+    }
+    const deps = {
+      uow,
+      clock,
+      ledger,
+      jobs,
+      projects: async () => ['jobs-app'],
+      always: [],
+      refused: new Map<string, number>(),
+    }
+    const first = await ciLedgerPass(deps)
+    expect(first).toEqual(ok({ repos: 1, runs: 4, jobs: 3, pruned: 0, notes: ['ci ledger jobs-app jobs: github 500'] }))
+    expect(await rows()).toEqual([
+      { id: 201, job_count: 3, job_minutes: 8, runner_wait_seconds: 540, read: true },
+      { id: 202, job_count: null, job_minutes: null, runner_wait_seconds: null, read: true },
+      { id: 203, job_count: null, job_minutes: null, runner_wait_seconds: null, read: false },
+      { id: 204, job_count: 3, job_minutes: 8, runner_wait_seconds: 540, read: true },
+    ])
+    asked.length = 0
+    const second = await ciLedgerPass(deps)
+    expect(second.ok && second.value.jobs).toBe(0)
+    expect(asked).toEqual([203])
   })
 })

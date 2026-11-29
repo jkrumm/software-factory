@@ -217,6 +217,22 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       return rows.length
     },
 
+    async ciRunsWithoutJobs(repo, limit) {
+      const rows: unknown[] = await tx`
+        SELECT run_id::text AS id FROM factory.ci_runs WHERE repo = ${repo} AND jobs_read_at IS NULL
+        ORDER BY finished_at DESC LIMIT ${limit}`
+      return rows.map((raw) => Number(z.object({ id: z.string() }).parse(raw).id))
+    },
+
+    async recordCiJobs(repo, runId, stats, at) {
+      await tx`
+        UPDATE factory.ci_runs SET jobs_read_at = ${at}, job_count = ${stats?.jobs ?? null},
+          job_minutes = ${stats?.jobMinutes ?? null}, first_job_started_at = ${stats?.firstStartedAt ?? null},
+          runner_wait_seconds = ${stats?.longestWaitSeconds ?? null}, self_hosted = ${stats?.selfHosted ?? null},
+          stood_in = ${stats?.stoodIn ?? null}
+        WHERE repo = ${repo} AND run_id = ${runId}`
+    },
+
     async attemptWorktrees(since) {
       const rows: unknown[] = await tx`
         SELECT a.worktree_path, a.issue_id, a.attempt, a.repo_path, i.repo, pr.name AS project

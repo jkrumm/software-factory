@@ -1975,18 +1975,30 @@ export const ThroughputModel = z
             }),
           ),
         }),
-        /** the finished CI runs (success, failure or timed out; a cancelled or skipped one is left out) */
+        /**
+         * the finished CI runs (success, failure or timed out; a cancelled or skipped one is left out). A run that only
+         * stood in for its head's green run (`stoodIn`) is counted apart and is in none of the other figures.
+         */
         ci: z.strictObject({
           runs: z.number().int(),
           /** started to finished, summed */
           minutes: z.number(),
-          /** queued to started, summed */
+          /** the run was created to the run started, summed: near 0 while jobs wait, see `runnerWait*` */
           queueMinutes: z.number(),
           p50Minutes: nullableNumber,
           p90Minutes: nullableNumber,
           /** runs that ended red or timed out, and their minutes */
           failedRuns: z.number().int(),
           failedMinutes: z.number(),
+          /** runs of the window whose only job that ran was the stand-in `proven`, left out of every figure here */
+          stoodIn: z.number().int(),
+          /** the minutes of the runs' jobs on runners, summed over the runs whose jobs were read (hosted and self-hosted) */
+          jobMinutes: z.number(),
+          /** `jobMinutes` over the Issues the project closed in the window, null when it closed none */
+          jobMinutesPerClosedIssue: nullableNumber,
+          /** the longest wait of one hosted job of a run, from created to started, at the median and 90th percentile over the runs; null when no run's jobs were read */
+          runnerWaitP50Minutes: nullableNumber,
+          runnerWaitP90Minutes: nullableNumber,
         }),
         /** the work done on the host (`slot.minutes`) against the work done in CI (`ci.minutes`) */
         localToCi: z.strictObject({
@@ -2012,6 +2024,25 @@ export const ThroughputModel = z
         }),
       }),
     ),
+    /**
+     * The hosted runners every repo shares, from the jobs of the CI ledger's runs that ended or were running in the window.
+     * A run counts all its jobs from its first job's start to its end: an upper estimate of the jobs running at once. Only
+     * time with at least one hosted job running is counted. `capJobs` is GitHub's documented limit on the Free plan; the
+     * account's own plan is not readable with the factory's token, so no limit is configured.
+     */
+    runners: z.strictObject({
+      /** hosted runs whose jobs were read and overlap the window */
+      runs: z.number().int(),
+      /** the most hosted jobs running at once, and the 90th percentile over the time any ran */
+      peak: z.number().int(),
+      p90: nullableNumber,
+      capJobs: z.number().int(),
+      /** minutes with `capJobs` or more hosted jobs running */
+      minutesAtCap: z.number(),
+      /** the longest wait of one job of a run for a hosted runner, over all repos, at the median and 90th percentile; null when none was read */
+      waitP50Minutes: nullableNumber,
+      waitP90Minutes: nullableNumber,
+    }),
     /**
      * The deploys that ended in the window, by UTC day, from `data/deploys.log` (empty where the server has no such log): how
      * many ran, how many restarted the server, how many found their commit live and restarted nothing, how many ended red, and
@@ -2200,6 +2231,7 @@ export const RetroThroughput = z
     host: ThroughputModel.shape.host.pick({ minutes: true, signals: true, byCause: true }),
     lead: ThroughputModel.shape.lead.omit({ issues: true }),
     project: ThroughputModel.shape.project,
+    runners: ThroughputModel.shape.runners,
     improvements: ThroughputModel.shape.improvements,
   })
   .meta({ id: 'RetroThroughput' })

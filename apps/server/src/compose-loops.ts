@@ -17,7 +17,7 @@ import { processTable, sharedCwds } from './adapters/planning/processes.ts'
 import { processKiller, type reaperProcesses } from './adapters/planning/reaper-processes.ts'
 import { hostSnapshot } from './adapters/planning/snapshot.ts'
 import { prReview } from './adapters/reviews/pr.ts'
-import { githubCiLedger, githubCiLive } from './adapters/selfwatch/github.ts'
+import { githubCiJobs, githubCiLedger, githubCiLive } from './adapters/selfwatch/github.ts'
 import { gitMigrationFiles } from './adapters/selfwatch/git.ts'
 import { hostOverload } from './adapters/selfwatch/overload.ts'
 import { askHumanPush, askHumanSync } from './adapters/shell/ask-human.ts'
@@ -335,6 +335,7 @@ export function composeLoops(ctx: LoopContext) {
       always: [SELFWATCH_REPO],
       refused: new Map<string, number>(),
       ledger: githubCiLedger({ locate, ...github }),
+      jobs: githubCiJobs({ locate, ...github }),
     }),
     throughputLoop(wiring('throughput'), {
       ...writes,

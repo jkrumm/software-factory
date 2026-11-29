@@ -259,6 +259,7 @@ async function throughputOf(
     host: { minutes, signals, byCause },
     lead,
     project: model.project,
+    runners: model.runners,
     improvements: model.improvements,
   }
 }

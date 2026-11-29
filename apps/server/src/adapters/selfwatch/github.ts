@@ -1,5 +1,13 @@
 import * as z from 'zod'
-import type { CiLedgerRun, CiLedgerRuns, CiLive, CiRunTime, CiTimes } from '../../domains/improve/ports.ts'
+import type {
+  CiJobs,
+  CiJobStats,
+  CiLedgerRun,
+  CiLedgerRuns,
+  CiLive,
+  CiRunTime,
+  CiTimes,
+} from '../../domains/improve/ports.ts'
 import { ok } from '../../kernel/result.ts'
 import { githubReader, type GithubReaderOptions } from '../github/reader.ts'
 
@@ -172,5 +180,74 @@ export function githubCiLedger(options: GithubCiOptions): CiLedgerRuns {
       if (answer.value.workflow_runs.length < TIMES_PAGE_SIZE) break
     }
     return ok(runs)
+  }
+}
+
+const JOBS_PAGE_SIZE = 100
+/** A run has at most this many jobs read: 300 is far past any matrix. */
+const JOBS_MAX_PAGES = 3
+/** The stand-in job of a default-branch run that rests on its head's green run. */
+const STAND_IN_JOB = 'proven'
+const SECOND_MS = 1000
+
+const RunJobs = z.looseObject({
+  jobs: z.array(
+    z.looseObject({
+      name: z.string(),
+      conclusion: z.string().nullish(),
+      created_at: z.string().nullish(),
+      started_at: z.string().nullish(),
+      completed_at: z.string().nullish(),
+      runner_name: z.string().nullish(),
+      labels: z.array(z.string()).nullish(),
+    }),
+  ),
+})
+
+/**
+ * What the jobs of one workflow run say, for the CI ledger: the jobs that ran (on a runner, not skipped), their minutes,
+ * the first start, the longest wait of one job from created to started, whether one ran on a self-hosted runner, and
+ * whether the only job that ran is the stand-in `proven`. The latest attempt's jobs. Reads only; errors are
+ * `githubReader`'s, and a run GitHub no longer shows is `refused`.
+ */
+export function githubCiJobs(options: GithubCiOptions): CiJobs {
+  const { api, read, slugOf } = githubReader(options)
+
+  return async (repo, runId) => {
+    const found = await slugOf(repo)
+    if (!found.ok) return found
+    const listed: z.infer<typeof RunJobs>['jobs'] = []
+    for (let page = 1; page <= JOBS_MAX_PAGES; page++) {
+      const answer = await read(
+        `${api}/repos/${found.value}/actions/runs/${runId}/jobs?filter=latest&per_page=${JOBS_PAGE_SIZE}&page=${page}`,
+        RunJobs,
+      )
+      if (!answer.ok) return answer
+      listed.push(...answer.value.jobs)
+      if (answer.value.jobs.length < JOBS_PAGE_SIZE) break
+    }
+    const jobs = listed.filter((j) => j.runner_name && j.started_at && j.completed_at && j.conclusion !== 'skipped')
+    let minutes = 0
+    let first: Date | null = null
+    let longest: number | null = null
+    for (const job of jobs) {
+      const started = new Date(job.started_at ?? '')
+      const completed = new Date(job.completed_at ?? '')
+      if (Number.isNaN(started.getTime()) || Number.isNaN(completed.getTime())) continue
+      minutes += Math.max(0, completed.getTime() - started.getTime()) / MINUTE_MS
+      if (!first || started < first) first = started
+      const created = job.created_at ? new Date(job.created_at) : started
+      const wait = Math.max(0, started.getTime() - (Number.isNaN(created.getTime()) ? started : created).getTime())
+      longest = Math.max(longest ?? 0, wait / SECOND_MS)
+    }
+    const stats: CiJobStats = {
+      jobs: jobs.length,
+      jobMinutes: minutes,
+      firstStartedAt: first,
+      longestWaitSeconds: longest,
+      selfHosted: jobs.some((j) => j.labels?.includes('self-hosted')),
+      stoodIn: jobs.length === 1 && jobs[0]?.name === STAND_IN_JOB,
+    }
+    return ok(stats)
   }
 }

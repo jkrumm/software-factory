@@ -3,6 +3,7 @@ import { ThroughputModel } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { overlapOf } from '../../src/read/throughput-account.ts'
 import { readThroughput } from '../../src/read/throughput.ts'
 
 /**
@@ -85,6 +86,25 @@ async function ciRun(
     VALUES (${repo}, ${id}, 'CI', 'pull_request', ${branch}, 'abc', ${queued}, ${started}, ${finished}, ${conclusion})`
 }
 
+interface Jobs {
+  count: number
+  minutes: number
+  /** the longest wait of one job, seconds */
+  wait: number
+  first: Date
+  selfHosted?: boolean
+  stoodIn?: boolean
+}
+
+/** A run of `rig` with the figures of its jobs, as the CI ledger stores them after reading the jobs. */
+async function rigRun(id: number, start: Date, end: Date, conclusion: string, jobs: Jobs | null) {
+  await sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, queued_at, started_at, finished_at,
+      conclusion, jobs_read_at, job_count, job_minutes, first_job_started_at, runner_wait_seconds, self_hosted, stood_in)
+    VALUES ('rig', ${id}, 'CI', 'push', 'master', ${`sha${id}`}, ${start}, ${start}, ${end}, ${conclusion},
+      ${jobs ? end : null}, ${jobs?.count ?? null}, ${jobs?.minutes ?? null}, ${jobs?.first ?? null}, ${jobs?.wait ?? null},
+      ${jobs ? (jobs.selfHosted ?? false) : null}, ${jobs ? (jobs.stoodIn ?? false) : null})`
+}
+
 async function seed() {
   // Issue 1 (app): a lead from 08:00 to the close at 09:00 that waited on the owner, a slot, a step, the merge lock and CI
   await issue(1, 'app', [
@@ -151,6 +171,27 @@ async function seed() {
   await ciRun(102, 'app', 'master', t('07:00'), t('07:01'), t('07:11'), 'failure')
   await ciRun(103, 'app', 'master', t('07:30'), t('07:31'), t('07:40'), 'cancelled')
   await ciRun(104, 'app', 'master', t('06:00', '11-05'), t('06:01', '11-05'), t('06:10', '11-05'), 'success')
+
+  // `rig`: runs with their jobs read. Nine and nineteen hosted jobs overlap from 09:05 to 09:15; one run is the stand-in
+  // of a green head, one ran on a self-hosted runner after a long wait, one has its jobs unread.
+  await rigRun(301, t('11:00'), t('11:10'), 'success', { count: 3, minutes: 8, wait: 540, first: t('11:00') })
+  await rigRun(302, t('09:00'), t('09:20'), 'success', { count: 9, minutes: 29, wait: 60, first: t('09:00') })
+  await rigRun(303, t('09:05'), t('09:15'), 'failure', { count: 19, minutes: 98, wait: 600, first: t('09:05') })
+  await rigRun(304, t('10:00'), t('10:01'), 'success', {
+    count: 1,
+    minutes: 1,
+    wait: 5,
+    first: t('10:00'),
+    stoodIn: true,
+  })
+  await rigRun(305, t('08:00'), t('08:10'), 'success', {
+    count: 2,
+    minutes: 12,
+    wait: 7200,
+    first: t('08:00'),
+    selfHosted: true,
+  })
+  await rigRun(306, t('07:00'), t('07:10'), 'success', null)
 }
 
 type Split = ThroughputModel['lead']['issues'][number]['split']
@@ -300,7 +341,20 @@ describe('the project scorecard', () => {
           { tier: 'fast', runs: 1, p50Ms: 300_000, p90Ms: 300_000 },
         ],
       },
-      ci: { runs: 2, minutes: 20, queueMinutes: 3, p50Minutes: 10, p90Minutes: 10, failedRuns: 1, failedMinutes: 10 },
+      ci: {
+        runs: 2,
+        minutes: 20,
+        queueMinutes: 3,
+        p50Minutes: 10,
+        p90Minutes: 10,
+        failedRuns: 1,
+        failedMinutes: 10,
+        stoodIn: 0,
+        jobMinutes: 0,
+        jobMinutesPerClosedIssue: null,
+        runnerWaitP50Minutes: null,
+        runnerWaitP90Minutes: null,
+      },
       localToCi: { localMinutes: 15, ciMinutes: 20, localShare: 0.4286 },
       mergeLock: { windows: 1, waitMinutes: 3, waitP90Minutes: 3, waitMaxMinutes: 3, holdMinutes: 12 },
       leadTime: {
@@ -329,6 +383,11 @@ describe('the project scorecard', () => {
       p90Minutes: null,
       failedRuns: 0,
       failedMinutes: 0,
+      stoodIn: 0,
+      jobMinutes: 0,
+      jobMinutesPerClosedIssue: null,
+      runnerWaitP50Minutes: null,
+      runnerWaitP90Minutes: null,
     })
     expect(lib?.mergeLock).toEqual({
       windows: 0,
@@ -343,6 +402,62 @@ describe('the project scorecard', () => {
   })
 
   test('the projects are listed by slot minutes, then name', async () => {
-    expect((await read()).project.map((p) => p.repo)).toEqual(['app', 'lib'])
+    expect((await read()).project.map((p) => p.repo)).toEqual(['app', 'lib', 'rig'])
+  })
+})
+
+describe('the runner wait', () => {
+  test('a project shows the jobs of its runs: the minutes, the wait of a hosted run, and the stand-in apart', async () => {
+    const rig = (await read()).project.find((p) => p.repo === 'rig')
+    // runs 301, 302, 303, 305 and 306 count; 304 stood in and is in no figure
+    expect(rig?.ci).toEqual({
+      runs: 5,
+      minutes: 60,
+      queueMinutes: 0,
+      p50Minutes: 10,
+      p90Minutes: 16, // 10, 10, 10, 10 and 20
+      failedRuns: 1,
+      failedMinutes: 10,
+      stoodIn: 1,
+      jobMinutes: 8 + 29 + 98 + 12,
+      jobMinutesPerClosedIssue: null, // `rig` closed no Issue
+      // the longest wait of 301, 302 and 303: 9, 1 and 10 minutes; the self-hosted run's 120 is not a hosted wait
+      runnerWaitP50Minutes: 9,
+      runnerWaitP90Minutes: 9.8,
+    })
+  })
+
+  test('the account shows the peak of hosted jobs at once across repos, its p90, the minutes at the cap and the wait', async () => {
+    expect((await read()).runners).toEqual({
+      runs: 4, // 301 to 304: the self-hosted run and the one with unread jobs are not hosted jobs
+      peak: 28, // 09:05 to 09:15: nine and nineteen jobs
+      p90: 28, // 31 minutes with a job running: 1 at one, 10 at three, 10 at nine, 10 at 28
+      capJobs: 20,
+      minutesAtCap: 10,
+      waitP50Minutes: 9,
+      waitP90Minutes: 9.8,
+    })
+  })
+})
+
+describe('overlapOf', () => {
+  const window = { from: t('00:00'), to: t('12:00') }
+  const run = (from: string, to: string, n: number) => ({ s: t(from), e: t(to), n })
+
+  test('runs that end where another starts do not add up, and one that starts first is clipped to the window', () => {
+    expect(overlapOf([run('09:00', '09:10', 20), run('09:10', '09:20', 20)], window)).toEqual({
+      peak: 20,
+      p90: 20,
+      minutesAtCap: 20,
+    })
+    expect(overlapOf([{ s: t('23:00', '11-06'), e: t('00:30'), n: 5 }], window)).toEqual({
+      peak: 5,
+      p90: 5,
+      minutesAtCap: 0,
+    })
+  })
+
+  test('no run is no peak', () => {
+    expect(overlapOf([], window)).toEqual({ peak: 0, p90: null, minutesAtCap: 0 })
   })
 })
