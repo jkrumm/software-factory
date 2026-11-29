@@ -55,3 +55,17 @@ test('a quarantined signal that the last look promoted or dismissed is no longer
   await db.sql`UPDATE factory.intake_signals SET state = 'dismissed', dismissed_at = ${NOW}, dismissed_by = 'judge', dismissed_reason = 'held 72 hours with no decision' WHERE id = 'old_left'`
   expect((await readNeeds(db.sql, NOW)).items).toEqual([])
 })
+
+test('the lead findings are read by SQL: held, agent trust, no alert, oldest first, whatever else is held before them', async () => {
+  const agent = (id: string, receivedAt: Date, alert: string | null = null) =>
+    db.sql`INSERT INTO factory.intake_signals
+      (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, alert)
+      VALUES (${id}, 'agent:vps', 'request', 'factory', 'agent', 'chat', ${`fp-${id}`}, ${`Title ${id}`}, 'a finding', ${receivedAt}, 'held',
+        ${alert}::text::jsonb)`
+  await hold('outside_first', ago(300))
+  await agent('lead_new', ago(10))
+  await agent('lead_old', ago(50))
+  await agent('lead_alert', ago(30), JSON.stringify({ subject: 's', event: 'e', status: 'down', facts: {} }))
+  const rows = await postgresIntakeStore(db.sql).heldFromAgents(10)
+  expect(rows.map((row) => row.id)).toEqual(['lead_old', 'lead_new'])
+})

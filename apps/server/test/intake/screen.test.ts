@@ -104,7 +104,7 @@ test('the request scrubs the words and bounds what the workflow is shown', () =>
 })
 
 test('a signal the owner dismissed meanwhile is counted, not an error', async () => {
-  const store = { signals: async () => [], screenable: async () => [row()], setScreening: async () => false }
+  const store = { heldFromAgents: async () => [], screenable: async () => [row()], setScreening: async () => false }
   const pass = await screenPass({
     uow: { run: async (fn) => fn({ intake: store as unknown as IntakeStore }), inTransaction: () => false },
     clock: { now: () => new Date('2026-11-08T11:00:00Z') },
@@ -127,7 +127,6 @@ test('a lead finding held for a work repo is released first, oldest first, and n
         alert: null,
       },
     }),
-    row({ id: 'signal_other', received: { ...row().received, signal: { ...row().received.signal, repo: 'chat' } } }),
     row({
       id: 'signal_w',
       received: {
@@ -136,7 +135,7 @@ test('a lead finding held for a work repo is released first, oldest first, and n
       },
     }),
   ]
-  const store = { signals: async () => held, screenable: async () => [], setScreening: async () => true }
+  const store = { heldFromAgents: async () => held, screenable: async () => [], setScreening: async () => true }
   const pass = await screenPass({
     uow: { run: async (fn) => fn({ intake: store as unknown as IntakeStore }), inTransaction: () => false },
     clock: { now: () => new Date('2026-11-12T11:00:00Z') },
@@ -153,7 +152,7 @@ test('a lead finding held for a work repo is released first, oldest first, and n
     },
     dismiss: async () => err({ kind: 'not_held', detail: 'x' }),
   })
-  // the outside-trust row stays: only a lead's (agent trust) signal is released
+  // which rows are a lead's finding is the store's: its own test reads them over Postgres
   expect(promoted).toEqual([
     ['signal_old', { repo: 'chat' }, 'judge'],
     ['signal_w', { repo: 'chat' }, 'judge'],
@@ -165,7 +164,7 @@ test('a lead finding held for a work repo is released first, oldest first, and n
 test('a held lead finding for a project that is not a work repo is left to the screen', async () => {
   const promoted: unknown[] = []
   const store = {
-    signals: async () => [
+    heldFromAgents: async () => [
       row({
         id: 'signal_w',
         received: {
@@ -196,7 +195,7 @@ test('a held lead finding for a project that is not a work repo is left to the s
 test('a promote the factory refuses at act time records the attempt with a backoff, so it is not asked again at once', async () => {
   const recorded: unknown[] = []
   const store = {
-    signals: async () => [],
+    heldFromAgents: async () => [],
     screenable: async () => [row()],
     setScreening: async (_id: string, screening: unknown) => {
       recorded.push(screening)
@@ -259,7 +258,7 @@ test('a quarantined signal older than 72 h is screened again with final, a leave
   const promoted: unknown[] = []
   let held = true
   const store = {
-    signals: async () => [],
+    heldFromAgents: async () => [],
     screenable: async (_now: Date, _max: number, _limit: number, finalAfterMs: number) => {
       expect(finalAfterMs).toBe(72 * 3_600_000)
       return held
@@ -301,7 +300,7 @@ test('the first and the last look of one attempt use different keys, a replayed 
   const keys: string[] = []
   const lookAt = async (now: string) => {
     const store = {
-      signals: async () => [],
+      heldFromAgents: async () => [],
       screenable: async () => [
         row({
           receivedAt: new Date('2026-11-05T10:00:00Z'),

@@ -59,7 +59,7 @@ factory (it reads the default branch). For such a repo the owner keeps the same 
 - **`source` is `local`** in `factory project show`. Edits are picked up by the next sync (the planning pass, or
   `factory project sync`); deleting the file puts the repo back on the defaults. A local file that does not parse keeps the last
   valid content and files the same broken-file Issue, naming the host-local file.
-- **A local project is always a work project:** the read token never sees its words and it hears the owner only, whatever
+- **A local project is always a work project:** the read token never sees its words and it hears the owner and the lead of an Issue only, whatever
   `work` says. It is the one class of repo the owner does not alone own, so the safe reading is fixed. The weekly hygiene
   sweep, the digests and the fix-cause reading, which read committed documents, skip it.
 - **A lead never writes or commits it.** It is the owner's host file, outside every repo.
@@ -132,7 +132,7 @@ factory never edits another repo's file. The server also serves the schema it pa
   `github.checks` a red check run on the default branch, `launchd` a crashed LaunchAgent. Uptime Kuma and HyperDX alerts
   are routed by the door's registry (`factory door route-set`), not by this file.
 - **`work: true`**: a repo of another organisation the factory builds in. The read token never sees its words, and it
-  hears the owner only.
+  hears the owner and the lead of an Issue only.
 
 ## Lanes
 
@@ -249,7 +249,7 @@ list's entry, `<name>` a map's key.
 | `deploy.probes[].expect` | integer 100–599 | `200` | the HTTP status the probe expects |
 | `ship` | list of object | `[{"via":"push"}]` | how a change lands: a list of `{ via }` rules; any `via: pr` makes the Watch expect CI |
 | `ship[].via` | `push`, `pr` | required | `pr`: changes land through a pull request, so the Watch expects CI on the head; `push`: straight to the default branch |
-| `work` | boolean | `false` | `true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner only. For a repo of another organisation the factory builds in |
+| `work` | boolean | `false` | `true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in |
 | `leads` | integer 1–64 | `64` | how many leads may work in the repo at once (one more for a fix while the line is stopped). Unset: 64, no cap beyond the host's memory, load and accounts; a value above 64 is clamped with a warning. A lower cap is an exception the file gives its reason for (NL32) |
 | `lanes` | map of integer 1–64 or object | `{}` | resources inside the repo: `{apple: 1}` lets one lead of lane apple run at once; `{apple: {leads: 1, memory: 18GiB}}` also reserves that memory on the host for every running lead of the lane. A lane a row or Issue names and this does not declare is unlimited within `leads` |
 | `lanes.<name>.leads` | integer 1–64 | required | how many leads of the lane run at once |

@@ -233,7 +233,7 @@ A work repo is a repo no `project.yaml` describes, or one whose `project.yaml` s
 **Example files:**
 
 - [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L40-L60): `gate`, work repo before any other rule
-- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts#L101-L127): `receive`, where the exception for an owner-filed lead sits
+- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts#L102-L188): `receive`, where a lead's signal for a work repo passes the gate
 
 **Read more:**
 

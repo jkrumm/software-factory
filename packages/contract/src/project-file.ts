@@ -695,7 +695,7 @@ const projectObject = <L extends LaneSchema>(lane: L) =>
         .default(false)
         .meta(
           about(
-            '`true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner only. For a repo of another organisation the factory builds in',
+            '`true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in',
             'read redaction and intake (apps/server/src/domains/planning/signals.ts, apps/server/src/api/planning.ts)',
           ),
         ),

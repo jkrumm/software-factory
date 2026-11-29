@@ -152,14 +152,14 @@ const RELEASE_SCAN = 200
  * No workflow reads it. A refusal is a problem of the pass; the signal stays quarantined and is tried again on the next.
  */
 async function releaseWorkRepoFindings(deps: ScreenDeps, pass: ScreenPass): Promise<void> {
-  const held = await deps.uow.run(async ({ intake }) => ok(await intake.signals('held', RELEASE_SCAN)))
+  const held = await deps.uow.run(async ({ intake }) => ok(await intake.heldFromAgents(RELEASE_SCAN)))
   if (!held.ok) {
     pass.problems.push(held.error.detail.slice(0, 300))
     return
   }
   for (const row of held.value) {
-    const { signal, alert } = row.received
-    if (signal.trust !== 'agent' || alert !== null || !signal.repo) continue
+    const { signal } = row.received
+    if (!signal.repo) continue
     const home = await deps.projects.find(signal.repo)
     if (!home.ok) {
       pass.problems.push(`${row.id}: ${home.error.detail}`.slice(0, 300))

@@ -138,6 +138,8 @@ export interface IntakeStore {
     patch: { state: SignalState; issueId: IssueId | null; repo?: string | null; dismissal?: Dismissal },
   ): Promise<void>
   signals(state: SignalState | null, limit: number): Promise<SignalRow[]>
+  /** quarantined signals an agent sent that are no alert, oldest first: a lead's findings, whichever repo they name */
+  heldFromAgents(limit: number): Promise<SignalRow[]>
   /**
    * quarantined signals whose retry is due, oldest first: those not screened yet with failed calls under `maxAttempts`, and those
    * held `finalAfterMs` that have not been screened since they got that old (their failed calls are not capped)
