@@ -1052,7 +1052,7 @@ describe('an Errand that needs only his yes', () => {
 
   test('the Errands that reached the owner come with the repo of the Issue that raised them, and a request has none', async () => {
     const issueId = await workingIssue('/w/work-repo-1')
-    const raised = await raise(issueId, { summary: 'Reseal the cache', needKey: 'reseal' })
+    const raised = await raise(issueId, { summary: 'Set the portal contact', needKey: 'portal-contact' })
     const asked = value(
       await requestErrand(deps, { raw: { source: 'ask-human', need: 'hands', text: 'Copy the files' } }),
     )
