@@ -52,7 +52,7 @@ case "$1 $2" in
     else
       printf '{"number":7,"state":"OPEN","url":"https://github.com/o/app/pull/7","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$head" "\${LAND_BASE:-master}"
     fi ;;
-  "pr checks") [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
+  "pr checks") [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
   "pr merge")
     sha=""; prev=""
     for a in "$@"; do [ "$prev" = "--match-head-commit" ] && sha="$a"; prev="$a"; done
@@ -605,6 +605,23 @@ describe('factory land', () => {
     expect(result.err).toContain('migration-taken')
     expect(result.err).toContain('land: guard: refused: make merge-guard refused')
     expect(result.err).not.toContain('lock: holding')
+  })
+
+  test('master moving during the CI wait skips the guard before the window: the window rebases, waits again and runs it', async () => {
+    await writeFile(join(work, 'Makefile'), 'merge-guard:\n\t@echo guard-ran\n')
+    await git(work, 'add', 'Makefile')
+    await git(work, 'commit', '--quiet', '-m', 'chore: a guard')
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd "${join(dir, 'other')}" && git pull -q --rebase origin master && echo m > moved.txt && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
+    )
+    const result = await land().done
+    expect(result.err).toContain('moved during the CI wait; the window rebases onto it and the guard runs there')
+    expect(result.code).toBe(0)
+    // once, inside the window
+    expect(result.err.split('guard-ran').length - 1).toBe(1)
+    expect(result.err).toContain('land: guard: make merge-guard is clear')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
   test('the window report carries the step, head, allowRed, noCi and enteredGreen', async () => {

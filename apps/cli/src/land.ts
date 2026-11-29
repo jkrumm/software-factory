@@ -403,9 +403,23 @@ class Lander {
     }
     const stopped = await this.ci(pr, head)
     if (stopped !== null) return stopped
-    await this.guard(true)
     this.proven = head
+    await this.guardBeforeWindow()
     return pr
+  }
+
+  /**
+   * The repo's own merge guard, once, before the window: a taken migration number or a red default branch refuses here and
+   * holds nobody up. It also demands that the head contains the default branch, which other leads' merges during the CI wait
+   * make untrue; that is the window's to settle (it rebases there), so a moved default branch skips this run.
+   */
+  private async guardBeforeWindow(): Promise<void> {
+    await this.fetch('guard')
+    if ((await this.sh.run(['git', 'merge-base', '--is-ancestor', this.origin, 'HEAD'])).code !== 0) {
+      this.out(`guard: ${this.origin} moved during the CI wait; the window rebases onto it and the guard runs there`)
+      return
+    }
+    await this.guard(true)
   }
 
   /** `gh pr create --fill` for the pushed branch; a pull request that appeared meanwhile is used as it is. */
