@@ -208,7 +208,8 @@ run_case() { # $1 slug
   export TIMELINE
   : >"$TIMELINE"
   RESULT=""
-  "case_${slug//-/_}" >>"$TIMELINE" 2>&1 || status=$?
+  # stdout is dropped: `log` writes the timeline itself, and a command whose output matters is redirected into it in the case.
+  "case_${slug//-/_}" >/dev/null 2>>"$TIMELINE" || status=$?
   RESULT=$(scrub <<<"$RESULT")
   case $status in
     0) echo "GREEN $title: $RESULT" ;;

@@ -70,6 +70,33 @@ test('a stall file of another loop holds nothing, and a stop ends the hold witho
   expect(counts.runs).toBe(1)
 })
 
+test('a pass released from the hold is judged by its own limit again, not the stall limit, and is no drill', async () => {
+  const hung: { loop: string; drill?: true }[] = []
+  const runner = createLoopRunner({
+    loops: [
+      {
+        ...loop({ runs: 0 }),
+        run: async () => {
+          await Bun.sleep(500)
+          return ok('slow')
+        },
+      },
+    ],
+    clock: systemClock,
+    stall: stallSwitch(dataDir),
+    log: () => {},
+  })
+  await writeFile(file('reaper'), '60000')
+  await runner.start({ hangMs: 150, deploying: () => false, onHang: (pass) => hung.push(pass) })
+  const pass = runner.runNow('reaper')
+  await Bun.sleep(100)
+  await rm(file('reaper'))
+  await pass
+  expect(hung).toHaveLength(1)
+  expect(hung[0]?.drill).toBeUndefined()
+  await runner.stop(0)
+})
+
 test('boot removes every stall file and leaves the rest of the data directory alone', async () => {
   await writeFile(file('reaper'), '')
   await writeFile(file('selfwatch'), '5000')
