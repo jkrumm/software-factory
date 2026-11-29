@@ -120,7 +120,7 @@ runs it); to reproduce one CI failure, run that suite alone inside a slot.
 Parallel leads share one master, so a lead lands its branch with `factory land` in its worktree
 (`apps/cli/src/land.ts`), started in the background with its exit code written out. `make check` runs locally before the
 first push and after every change the lead authors; a rebase that only brings in master's commits or only resolves conflicts is not re-run locally;
-CI on the rebased head is that check (NL28). A new migration takes the next free number (`make check` prints it;
+CI on the rebased head is that check (NL28). A new migration takes the next free number, past master's newest (`make check` prints it;
 `scripts/merge-guard.ts --next-migration` too).
 
 The verb reads the ship mode from `project.yaml`, else from the repo's host-local project file (`docs/project.md` "A host-local file"; a committed file wins). `ship:` with any `via: pr` lands by pull request; no file or only `via: push` pushes to the default branch. It runs, partly before and partly inside the repo's merge window:
@@ -153,7 +153,7 @@ With several leads a CI run (5.3 min p50, 6.2 p90 over 167 runs from 2026-11-13,
 outlasts the gap between merges, so unserialised leads rebased against each other forever (NL29).
 
 The guard refuses, with the reason: a branch that does not contain `origin/master`, a new migration whose number master (or
-the branch) already uses, a head with no finished green CI run on its exact sha, and a master whose last finished CI run is
+the branch) already uses or that sorts before master's newest (the migrator would refuse it at the deploy), a head with no finished green CI run on its exact sha, and a master whose last finished CI run is
 red (a cancelled run was superseded and a skipped one judged nothing, so both are passed over; the hygiene pass's landing and `factory land` read the same rule from `packages/contract/src/landing.ts`; an unreadable `gh` refuses too; a master run still running is not a
 refusal). `factory land --allow-red` (`MERGE_GUARD_ARGS=--allow-red`) is for the one change that fixes a red master and
 never skips the head's CI.

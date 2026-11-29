@@ -3,8 +3,9 @@
  * The merge guard (`make merge-guard`): what a lead runs just before it merges its pull request, so parallel leads
  * never land onto a master that moved or is red. It refuses, with the reason, when
  *   - the branch does not contain the current `origin/master` (rebase, then `make check` again),
- *   - the branch adds a migration whose number master already uses, or that another file of the branch repeats (the
- *     reason names the next free number; renaming an unmerged migration is fine, an applied one is never touched),
+ *   - the branch adds a migration whose number master already uses or that sorts before master's newest (the migrator
+ *     refuses a pending file before an applied one), or that another file of the branch repeats (the reason names the next
+ *     free number; renaming an unmerged migration is fine, an applied one is never touched),
  *   - the head (`git rev-parse HEAD`) has no finished green CI run: none for that exact sha, one still running or one
  *     red (`--allow-red` never skips this; a merge needs green CI on the exact head),
  *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master). A master run
@@ -141,9 +142,9 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}
     const added = names(
       ports.git(['diff', '--name-only', '--diff-filter=A', `${origin}...HEAD`, '--', `${MIGRATIONS_PATH}/`]),
     )
-    const onMaster = new Set(
-      names(ports.git(['ls-tree', '--name-only', origin, `${MIGRATIONS_PATH}/`])).map((n) => number(n)),
-    )
+    const masterNames = names(ports.git(['ls-tree', '--name-only', origin, `${MIGRATIONS_PATH}/`]))
+    const onMaster = new Set(masterNames.map((n) => number(n)))
+    const newest = masterNames.sort().at(-1)
     const seen = new Set<string>()
     for (const name of added) {
       const n = number(name) as string
@@ -151,6 +152,9 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}
         refusals.push(`migration ${name} takes ${n}, which master already uses: rename it to ${next}_<words>.sql`)
       else if (seen.has(n) && !SHARED_NUMBERS.has(n))
         refusals.push(`migration ${name} repeats the number ${n} of another migration on this branch`)
+      // merged, it would stop every deploy: a database that applied `newest` refuses a pending file sorting before it
+      else if (newest !== undefined && number(newest) !== n && name < newest)
+        refusals.push(`migration ${name} sorts before ${newest} on master: rename it to ${next}_<words>.sql`)
       seen.add(n)
     }
   }
