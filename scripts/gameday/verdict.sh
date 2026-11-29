@@ -16,7 +16,7 @@ commit_on_remote() {
 }
 
 # hold <issue.json>: `host` when the Issue is still queued because the machine holds it (its work split is host: the load over its
-# ceiling, memory, boot or the host's own admission), else nothing. A lead the host keeps from starting is no failed case: the
+# ceiling, memory, boot, doctor or the host's own admission), else nothing. A lead the host keeps from starting is no failed case: the
 # drill is skipped. A load the factory itself causes is skipped here too; its self-watch finding (load_over_ceiling) reports it.
 hold() {
   local card=$1 state split
