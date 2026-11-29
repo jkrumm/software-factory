@@ -442,9 +442,18 @@ class Lander {
     await this.guard(true)
   }
 
-  /** `gh pr create --fill` for the pushed branch; a pull request that appeared meanwhile is used as it is. */
+  /** `gh pr create --fill` for the pushed branch, named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
   private async openPullRequest(): Promise<PullRequest> {
-    const ran = await this.sh.run(['gh', 'pr', 'create', '--fill', '--base', this.repo.base])
+    const ran = await this.sh.run([
+      'gh',
+      'pr',
+      'create',
+      '--fill',
+      '--base',
+      this.repo.base,
+      '--head',
+      this.repo.branch,
+    ])
     const made = await pullRequest(this.sh, this.repo.branch)
     if (!made)
       throw new Refused(
