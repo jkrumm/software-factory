@@ -1613,3 +1613,115 @@ describe("a loop's finding is matched by its key alone", () => {
     expect(await notes()).toHaveLength(1)
   })
 })
+
+describe("a route's grace and the count of repeats", () => {
+  const alert = (over: Partial<AlertRequest> = {}): AlertRequest => ({
+    source: 'kuma',
+    monitor: 'web - Push',
+    event: 'e1',
+    status: 'down',
+    title: 'web is down',
+    facts: {},
+    ...over,
+  })
+  const route = (repo = 'vps', graceMs?: number) =>
+    intake.setRoute(
+      { source: 'kuma', monitor: 'web - Push', repo, ...(graceMs === undefined ? {} : { graceMs }) },
+      'owner',
+    )
+  const pending = () => db.sql`SELECT subject FROM factory.intake_pending`
+  const noted = async (id: string) =>
+    (await db.sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'noted' ORDER BY at, id`) as {
+      text: string
+    }[]
+
+  test('every route has a grace of ten minutes unless set, and the list shows it', async () => {
+    expect((await route()).ok).toBe(true)
+    const listed = await intake.routes()
+    expect(listed.ok && listed.value.routes.map((r) => r.graceMs)).toEqual([600_000])
+    // a route set again without a grace keeps the one it has
+    expect((await route('vps', 0)).ok).toBe(true)
+    expect((await route('vps')).ok).toBe(true)
+    const again = await intake.routes()
+    expect(again.ok && again.value.routes.map((r) => r.graceMs)).toEqual([0])
+  })
+
+  test('a down that comes back up inside the grace files nothing and leaves no pending row', async () => {
+    await route()
+    expect(done(await intake.alert(alert()))).toMatchObject({ outcome: 'held', detail: 'settling' })
+    expect(await pending()).toHaveLength(1)
+    clock.advance(9 * 60_000)
+    expect(done(await intake.alert(alert({ status: 'up', event: 'u1' })))).toMatchObject({
+      outcome: 'dropped',
+      detail: 'healed',
+    })
+    expect(await pending()).toEqual([])
+    clock.advance(60 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await issues()).toEqual([])
+  })
+
+  test('a down that outlasts the grace files once', async () => {
+    await route()
+    done(await intake.alert(alert()))
+    clock.advance(9 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await issues()).toEqual([])
+    clock.advance(2 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'settling', outcome: null }])
+    expect(await pending()).toEqual([])
+  })
+
+  test('a route with grace 0 files at once', async () => {
+    await route('vps', 0)
+    expect(done(await intake.alert(alert()))).toMatchObject({ outcome: 'filed', issue: 'issue_1' })
+    expect(await pending()).toEqual([])
+  })
+
+  test("a project's own heal rule overrides the route's grace", async () => {
+    projects[0] = project('vps', { heal: [{ when: 'kuma.down', graceMs: 60_000, runbook: null, max: 1 }] })
+    await route()
+    done(await intake.alert(alert()))
+    clock.advance(61_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await issues()).toHaveLength(1)
+  })
+
+  test('ten repeats in an hour write one note; the next after the hour carries the count', async () => {
+    await route('vps', 0)
+    done(await intake.alert(alert()))
+    for (let n = 2; n <= 11; n++) {
+      clock.advance(5 * 60_000)
+      expect(done(await intake.alert(alert({ event: `e${n}` })))).toMatchObject({
+        outcome: 'amended',
+        detail: 'repeat',
+      })
+    }
+    // the first repeat was noted; the other nine, inside the hour, raised the count
+    expect(await noted('issue_1')).toHaveLength(1)
+    const [subject] = await db.sql`SELECT repeats FROM factory.intake_subjects`
+    expect(subject).toEqual({ repeats: 10 })
+    clock.advance(60 * 60_000)
+    done(await intake.alert(alert({ event: 'e12' })))
+    const texts = (await noted('issue_1')).map((n) => n.text)
+    expect(texts).toHaveLength(2)
+    expect(texts[1]).toContain('11 repeats')
+  })
+
+  test('a down during a watch is recorded at once', async () => {
+    done(await intake.receive(down('kuma', 'web - Push', 'e1')))
+    for (const [name, event] of [
+      ['settled', { kind: 'settled', payload: {}, actor: 'factory' }],
+      ['admitted', { kind: 'admitted', payload: {}, actor: 'factory' }],
+      ['shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }],
+    ] as const) {
+      await send('issue_1' as IssueId, name, event)
+    }
+    await route()
+    expect(done(await intake.alert(alert({ event: 'e2' })))).toMatchObject({ outcome: 'amended', detail: 'regression' })
+    expect(await pending()).toEqual([])
+    expect((await issues())[0]).toMatchObject({ state: 'working' })
+  })
+})

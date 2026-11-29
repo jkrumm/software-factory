@@ -94,6 +94,7 @@ const routeOf = (row: DoorRouteRow): DoorRoute =>
     quiet: row.quiet,
     lastQuietAt: row.lastQuietAt?.toISOString() ?? null,
     setBy: row.setBy,
+    graceMs: row.graceMs,
   })
 
 const RESPONSES = { 200: SignalAck, ...errorResponses(400, 404, 409, 422, 503) }

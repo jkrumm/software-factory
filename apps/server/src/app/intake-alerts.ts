@@ -1,4 +1,12 @@
-import { type Alert, type Received, type RepoSignals, type Triaged } from '../domains/intake/model.ts'
+import {
+  type Alert,
+  type HealRule,
+  type Received,
+  REPEAT_NOTE_MS,
+  type RepoSignals,
+  type Triaged,
+} from '../domains/intake/model.ts'
+import { type SubjectRow } from '../domains/intake/ports.ts'
 import { groupOf, issueKindOf, type Topology } from '../domains/intake/rules.ts'
 import { type Issue } from '../domains/work/issue.ts'
 import { type IssueId } from '../kernel/ids.ts'
@@ -30,14 +38,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
   const { clock, settings } = d.deps
   const { note, store } = d.ledger
 
-  async function amendOpen(
-    s: Stores,
-    r: Received,
-    alert: Alert,
-    issue: Issue,
-    subjectId: number,
-    groupKey: string | null,
-  ): Out<Triaged> {
+  async function amendOpen(s: Stores, r: Received, alert: Alert, issue: Issue, subject: SubjectRow): Out<Triaged> {
     const now = clock.now()
     const evKey = eventKeyOf(r) as Key
     let detail: Triaged['detail'] = 'repeat'
@@ -64,18 +65,21 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       recorded = regressed.value.result === 'applied'
       if (recorded) detail = 'regression'
     }
-    if (!recorded) {
+    // A repeat raises the subject's count; the lead hears of the first one, then at most once an hour, with the count.
+    const count = subject.repeats + 1
+    const noteDue = !recorded && (!subject.notedAt || now.getTime() - subject.notedAt.getTime() >= REPEAT_NOTE_MS)
+    if (noteDue) {
       const noted = await note(
         s,
         issue.id,
         keyOf('noted', 'signal', r.signal.source, alert.subject, alert.event),
         r,
-        'down again',
+        `down again (${count} ${count === 1 ? 'repeat' : 'repeats'} since it was filed)`,
       )
       if (!noted.ok) return noted
     }
-    await s.intake.touchSubject(subjectId, { at: now, upAt: null, repeat: true })
-    if (groupKey) await s.intake.touchIncident(issue.id, now)
+    await s.intake.touchSubject(subject.id, { at: now, upAt: null, repeat: true, ...(noteDue ? { notedAt: now } : {}) })
+    if (subject.groupKey) await s.intake.touchIncident(issue.id, now)
     const signal = await store(s, r, evKey, 'amended', issue.id)
     return ok(triaged('amended', detail, issue.id, signal))
   }
@@ -168,11 +172,34 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     return ok(triaged('filed', 'new', issue.id, stored))
   }
 
+  /** The project's own heal rule, else the grace of the alert's route: a `down` that waits for its `up` before it files. */
+  async function graceRuleOf(
+    s: Stores,
+    info: RepoSignals,
+    source: string,
+    monitor: string,
+    viaRoute: boolean,
+  ): Promise<HealRule | undefined> {
+    const when = `${source}.down`
+    const own = info.heal.find((h) => h.when === when)
+    if (own || !viaRoute) return own
+    const route = await s.intake.routeFor(source, monitor)
+    if (!route || route.graceMs <= 0) return undefined
+    return { when, graceMs: route.graceMs, runbook: null, max: 1 }
+  }
+
   async function downIn(
     s: Stores,
     r: Received,
     alert: Alert,
-    ctx: { info: RepoSignals; topology: Topology; heal?: unknown; decision?: Decision },
+    ctx: {
+      info: RepoSignals
+      topology: Topology
+      heal?: unknown
+      decision?: Decision
+      /** the alert was down before its route existed: it waited already, so the route's grace does not start over */
+      waited?: boolean
+    },
   ): Out<Triaged> {
     const now = clock.now()
     const { signal } = r
@@ -184,7 +211,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     const latest = await s.intake.latestSubject(signal.source, alert.subject)
     if (latest) {
       const issue = await loadIssue(s.work, latest.issueId)
-      if (isOpen(issue)) return amendOpen(s, r, alert, issue, latest.id, latest.groupKey)
+      if (isOpen(issue)) return amendOpen(s, r, alert, issue, latest)
     }
     // An alert that never reported up since its last Issue was filed is the same one still firing: that Issue closing did not
     // clear it, so a closed Issue never covers it (on the first live read 36 of 37 such dismissals came back as an Issue of their own).
@@ -204,7 +231,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       if (isOpen(issue)) return join(s, r, alert, issue, groupKey)
     }
 
-    const rule = ctx.heal === undefined ? ctx.info.heal.find((h) => h.when === `${signal.source}.down`) : undefined
+    const rule =
+      ctx.heal === undefined ? await graceRuleOf(s, ctx.info, signal.source, alert.subject, !ctx.waited) : undefined
     if (rule) {
       if (!(await s.intake.pendingOf(signal.source, alert.subject))) {
         await s.intake.insertPending({

@@ -1,7 +1,7 @@
 import { Signal } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { Received as ReceivedInput } from '../../domains/intake/model.ts'
+import { DEFAULT_ROUTE_GRACE_MS, type Received as ReceivedInput } from '../../domains/intake/model.ts'
 import type {
   DoorRouteRow,
   DoorSourceRow,
@@ -96,6 +96,7 @@ const subjectOf = (row: Row): SubjectRow => ({
   lastSeen: date(row.last_seen),
   repeats: int(row.repeats),
   upAt: dateOrNull(row.up_at),
+  notedAt: dateOrNull(row.noted_at),
   writeback: z.boolean().parse(row.writeback),
   admitted: textOrNull(row.admitted),
 })
@@ -119,6 +120,7 @@ const routeOf = (row: Row): DoorRouteRow => ({
   monitor: text(row.monitor),
   repo: text(row.repo),
   setBy: text(row.set_by),
+  graceMs: int(row.grace_ms),
   quiet: int(row.quiet),
   lastQuietAt: dateOrNull(row.last_quiet_at),
   lastEvent: textOrNull(row.last_event),
@@ -267,7 +269,8 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
     async touchSubject(id, patch) {
       await tx`
         UPDATE factory.intake_subjects
-        SET last_seen = ${patch.at}, up_at = ${patch.upAt}, repeats = repeats + ${patch.repeat ? 1 : 0}
+        SET last_seen = ${patch.at}, up_at = ${patch.upAt}, repeats = repeats + ${patch.repeat ? 1 : 0},
+            noted_at = COALESCE(${patch.notedAt ?? null}, noted_at)
         WHERE id = ${id}`
     },
 
@@ -357,11 +360,13 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       return rows.map(routeOf)
     },
 
-    async setRoute(source, monitor, repo, setBy) {
+    async setRoute(source, monitor, repo, setBy, graceMs) {
+      // A grace not given stays what the route had; a new route takes the column's default.
       const [row]: Row[] = await tx`
-        INSERT INTO factory.intake_door_routes (source, monitor, repo, set_by)
-        VALUES (${source}, ${monitor}, ${repo}, ${setBy})
-        ON CONFLICT (source, monitor) DO UPDATE SET repo = EXCLUDED.repo, set_by = EXCLUDED.set_by
+        INSERT INTO factory.intake_door_routes (source, monitor, repo, set_by, grace_ms)
+        VALUES (${source}, ${monitor}, ${repo}, ${setBy}, COALESCE(${graceMs ?? null}::integer, ${DEFAULT_ROUTE_GRACE_MS}))
+        ON CONFLICT (source, monitor) DO UPDATE SET repo = EXCLUDED.repo, set_by = EXCLUDED.set_by,
+          grace_ms = COALESCE(${graceMs ?? null}::integer, factory.intake_door_routes.grace_ms)
         RETURNING *`
       await tx`DELETE FROM factory.intake_door_unrouted WHERE source = ${source} AND monitor = ${monitor}`
       if (!row) throw new Error('route was not stored')

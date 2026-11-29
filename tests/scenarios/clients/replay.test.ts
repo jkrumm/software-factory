@@ -472,7 +472,18 @@ describe('auth', () => {
   })
 
   test('the door token is accepted on signal alert and door report, and refused elsewhere', async () => {
-    const route = await call(v, ['door', 'route-set', '--source', 'kuma', '--monitor', 'billing', '--repo', 'example'])
+    const route = await call(v, [
+      'door',
+      'route-set',
+      '--source',
+      'kuma',
+      '--monitor',
+      'billing',
+      '--repo',
+      'example',
+      '--grace-ms',
+      '0',
+    ])
     expect(route.code).toBe(0)
     const alert = JSON.stringify({
       source: 'kuma',

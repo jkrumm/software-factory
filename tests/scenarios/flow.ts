@@ -73,7 +73,18 @@ export async function fileIssue(
 /** A door alert files an incident in the repo its monitor is routed to; returns the Issue. */
 export async function fileIncident(flow: Flow, input: { repo: string; title: string }): Promise<string> {
   const monitor = `flow-monitor-${++filings}`
-  await must(flow, ['door', 'route-set', '--source', 'kuma', '--monitor', monitor, '--repo', input.repo])
+  await must(flow, [
+    'door',
+    'route-set',
+    '--source',
+    'kuma',
+    '--monitor',
+    monitor,
+    '--repo',
+    input.repo,
+    '--grace-ms',
+    '0',
+  ])
   const alert = {
     source: 'kuma',
     monitor,

@@ -47,6 +47,12 @@ export interface Triaged {
   reason: string | null
 }
 
+/** How long a door route's `down` waits for its `up` before it files, unless the route says otherwise (0 files at once). */
+export const DEFAULT_ROUTE_GRACE_MS = 600_000
+
+/** A repeat of an alert on its open Issue writes a note at the first repeat, then at most this often. */
+export const REPEAT_NOTE_MS = 3_600_000
+
 /** One `heal:` rule of a project: a `down` of the source waits `graceMs` for its `up`, after the runbook. */
 export interface HealRule {
   /** `<source>.down` */

@@ -259,6 +259,10 @@ export const DoorRoute = z
     quiet: z.number().int(),
     lastQuietAt: z.string().nullable(),
     setBy: z.string(),
+    graceMs: z
+      .number()
+      .int()
+      .meta({ description: 'how long a down waits for its up before it files, in milliseconds; 0 files at once' }),
   })
   .meta({ id: 'DoorRoute' })
 export type DoorRoute = z.infer<typeof DoorRoute>
@@ -268,6 +272,10 @@ export const DoorRouteInput = z
     source: DoorSource,
     monitor: z.string().min(1).max(256),
     repo: z.string().min(1).max(256),
+    graceMs: z.number().int().min(0).max(86_400_000).optional().meta({
+      description:
+        "how long a down waits for its up before it files, in milliseconds (default 600000, at most 1 day); 0 files at once; a repo's own heal rule overrides it; left out, a route keeps the grace it has",
+    }),
     issue: z
       .string()
       .min(1)
