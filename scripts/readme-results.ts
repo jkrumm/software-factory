@@ -15,7 +15,8 @@ export const RESULTS_END = '<!-- results:end -->'
 
 /** A KPI as the snapshot keeps it: its value, what it stands on and the target it was read against. */
 export interface KpiFigure {
-  value: number
+  /** null when the KPI had no figure on the day */
+  value: number | null
   n: number | null
   count: number | null
   target: { kind: string; min: number | null; max: number | null }
@@ -67,11 +68,11 @@ export function renderResults(r: Results): string {
   const rows: [string, string][] = [
     ['Issues filed', `${number(r.filed)}, of which the factory's own loops filed ${number(r.loopFiled)}`],
     ['Issues closed', number(r.closed)],
-    ['Median time from filed to closed', `${duration(cycle.value)} (${targetOf(cycle, hours)})`],
-    ['Queue wait, 90th percentile', `${hours(queue.value)} (${targetOf(queue, hours)})`],
+    ['Median time from filed to closed', `${duration(cycle.value ?? 0)} (${targetOf(cycle, hours)})`],
+    ['Queue wait, 90th percentile', `${hours(queue.value ?? 0)} (${targetOf(queue, hours)})`],
     [
       'First verifications that passed',
-      `${percent(passes.value)} of ${number(passes.n ?? 0)} (${targetOf(passes, (v) => `${v * 100} %`)})`,
+      `${percent(passes.value ?? 0)} of ${number(passes.n ?? 0)} (${targetOf(passes, (v) => `${v * 100} %`)})`,
     ],
     [
       'Decisions answered',
@@ -79,20 +80,21 @@ export function renderResults(r: Results): string {
     ],
     [
       'Acts of the owner on what the factory ran',
-      `${number(acts.count ?? 0)} (${acts.value.toFixed(1)} per 100 Issues shipped; ${targetOf(acts, String)})`,
+      `${number(acts.count ?? 0)} (${(acts.value ?? 0).toFixed(1)} per 100 Issues shipped; ${targetOf(acts, String)})`,
     ],
     [
       'Errands that took the owner',
-      `${errands.value.toFixed(1)} a day (${number(errands.count ?? 0)}; ${targetOf(errands, String)})`,
+      `${(errands.value ?? 0).toFixed(1)} a day (${number(errands.count ?? 0)}; ${targetOf(errands, String)})`,
     ],
     [
       'Quota used at the weekly reset',
-      `${percent(quota.value)} over ${quota.n ?? 0} resets (${targetOf(quota, (v) => `${v * 100} %`)})`,
+      // a KPI with no figure is stored as null: it reads as not measured, never as zero
+      `${quota.value === null ? 'not measured' : percent(quota.value)} over ${quota.n ?? 0} resets (${targetOf(quota, (v) => `${v * 100} %`)})`,
     ],
   ]
   const lines = [
     RESULTS_START,
-    `From ${utc(r.window.from)} (the counting epoch) to ${utc(r.window.to)}, all projects. Read on ${r.at.slice(0, 10)} with \`factory read kpis\` and \`factory read friction\`; \`bun scripts/readme-results.ts --refresh\` reads them again.`,
+    `From ${utc(r.window.from)} to ${utc(r.window.to)}, all projects. Read on ${r.at.slice(0, 10)} with \`factory read kpis\` and \`factory read friction\`; \`bun scripts/readme-results.ts --refresh\` reads them again.`,
     '',
     '| What | Result |',
     '|-|-|',
