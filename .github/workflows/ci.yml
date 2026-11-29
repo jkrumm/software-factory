@@ -32,6 +32,10 @@ jobs:
   proven:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    # An optimisation, never a verdict: whatever goes wrong in this job (a download, a checkout, the script) leaves the
+    # output empty and the matrix runs, so the run's conclusion is the matrix's alone.
+    continue-on-error: true
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
