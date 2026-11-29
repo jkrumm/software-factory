@@ -301,7 +301,8 @@ so repair still runs.
   runs it.
 - **Aim** (`domains/capacity/slot-aim.ts`, `app/capacity-aim.ts`): once a minute the slot count moves AIMD on the
   kernel's pressure level and swap (`factory.slot_aim`, `factory.slot_shadow`). Level 2 halves it once per episode,
-  which ends after five minutes without a level 2 sample; growing swap and swapouts halve it every minute. The lead aim
+  kernel's pressure level and swap (`factory.slot_aim`, `factory.slot_shadow`). Level 2 halves it once per episode,
+  which ends after five minutes without a level 2 minute; growing swap and swapouts halve it every minute. The lead aim
   (`leadAimStep`, `slot_aim.lead_target`) gates lead admission by the test line and the load tripwire, never by memory
   pressure: it steps to one less than the leads running when either turns bad, once per episode, and fails closed with
   neither read. While a signal is read, a fix passes the count.

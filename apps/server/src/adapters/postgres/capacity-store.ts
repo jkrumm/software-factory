@@ -585,6 +585,12 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         ON CONFLICT (at) DO NOTHING`
     },
 
+    async slotAimPressuredSince(since) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.slot_shadow WHERE at >= ${since} AND pressure_level >= 2 LIMIT 1`
+      return rows.length > 0
+    },
+
     async pruneSlotShadow(before) {
       const rows: unknown[] = await tx`DELETE FROM factory.slot_shadow WHERE at < ${before} RETURNING at`
       return rows.length

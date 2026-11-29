@@ -6,7 +6,6 @@ import {
   type AimSignals,
   type AimState,
   aimStep,
-  pressuredBefore,
   swapGrowing,
 } from '../../src/domains/capacity/slot-aim.ts'
 import { ok } from '../../src/kernel/result.ts'
@@ -68,17 +67,6 @@ describe('the aim moves by AIMD on the host pressure', () => {
     expect(aimStep({ target: 4, quietSince: null }, { ...again, swapGrowing: true }, 8).state.target).toBe(2)
     expect(aimStep({ target: 4, quietSince: null }, { ...again, swapouts: true }, 8).state.target).toBe(2)
     expect(aimStep({ target: 4, quietSince: null }, { ...again, pressureLevel: 4 }, 8).state.target).toBe(1)
-  })
-
-  test('the episode lasts until five minutes passed without a level 2 reading before the newest sample', () => {
-    const s = (...samples: [number, number | null][]) =>
-      samples.map(([min, pressureLevel]) => ({ at: at(min), pressureLevel }))
-    expect(pressuredBefore(s([10, 2], [9, 2]))).toBe(true)
-    expect(pressuredBefore(s([10, 2], [9, 1], [8, null], [5, 4]))).toBe(true)
-    expect(pressuredBefore(s([10, 2], [9, 1], [4, 2]))).toBe(false)
-    // the newest sample is the one being judged, never its own past
-    expect(pressuredBefore(s([10, 2], [9, 1]))).toBe(false)
-    expect(pressuredBefore([])).toBe(false)
   })
 
   test('level 4 drops to one slot', () => {
@@ -187,6 +175,15 @@ describe('the aim pass and the grant', () => {
       value(await slotAimPass(aimDeps()))
     }
     expect((await shadow()).map((r) => r.aim_slots)).toEqual([3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1])
+  })
+
+  test('a level 2 sample the aim never judged does not stand for a halving', async () => {
+    await world.db.sql`INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at) VALUES (1, 6, NULL, ${AT})`
+    await sample(0, { level: 2 })
+    // the pass of that minute never ran
+    await sample(1, { level: 2 })
+    value(await slotAimPass(aimDeps()))
+    expect((await shadow()).map((r) => r.aim_slots)).toEqual([3])
   })
 
   test('the lead aim is seeded and stored beside the slot aim, with the leads that waited for it', async () => {

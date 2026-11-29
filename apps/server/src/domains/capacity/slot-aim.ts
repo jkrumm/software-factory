@@ -20,7 +20,10 @@ export interface AimSignals {
   /** `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warning, 4 critical; null when unread */
   pressureLevel: number | null
   swapGrowing: boolean
-  /** a sample of the five minutes before this one already read level 2 or higher (`pressuredBefore`) */
+  /**
+   * a minute the aim judged in the five before this one read level 2 or higher: the count was already halved for this
+   * episode, which ends with five minutes without such a reading, the quiet that also earns a slot back
+   */
   pressuredBefore: boolean
   load: number | null
   /** the load tripwire over the minute samples (`loadTrip`): no slot is added while it is tripped; null: too few samples */
@@ -50,21 +53,8 @@ export function swapGrowing(samplesNewestFirst: readonly { swapUsedPct: number |
 }
 
 /**
- * Whether a sample before the newest one, at most five minutes older, read pressure level 2 or higher: the newest sample
- * belongs to an episode the aim has already halved for. The episode ends with five minutes without such a reading, the
- * quiet that also earns a slot back.
- */
-export function pressuredBefore(samplesNewestFirst: readonly { at: Date; pressureLevel: number | null }[]): boolean {
-  const [newest, ...older] = samplesNewestFirst
-  if (newest === undefined) return false
-  return older.some(
-    (s) => s.pressureLevel !== null && s.pressureLevel >= 2 && newest.at.getTime() - s.at.getTime() <= AIM_QUIET_MS,
-  )
-}
-
-/**
  * One minute of the aim, AIMD on the host's pressure: level 4 drops to one slot, level 2 halves the count once per episode
- * (`pressuredBefore`: halved for every minute, three minutes took eight slots to one, and each came back five quiet minutes
+ * (halved for every minute, three minutes took eight slots to one, and each came back five quiet minutes
  * apart), growing swap or swapouts over the ceiling halve it every minute, and one more slot is added after five quiet
  * minutes at level 1 with a waiter in line and the load tripwire clear (a peak over the ceiling adds nothing to the
  * count's caution; minutes on end over it do). An unread pressure level holds the count and counts as not quiet.
