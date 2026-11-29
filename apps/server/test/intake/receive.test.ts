@@ -22,6 +22,8 @@ import type {
   RunbookRun,
   TriageWorkflow,
 } from '../../src/domains/intake/ports.ts'
+import { createEvidence } from '../../src/app/intake-evidence.ts'
+import { evidenced } from '../../src/domains/intake/evidence.ts'
 import { signalLines } from '../../src/domains/leads/brief.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
@@ -655,6 +657,18 @@ describe("what an alert's Issue starts with", () => {
     clock.advance(MINUTE)
     done(await intake.receive(down('kuma', 'api', 'e3')))
     expect(await factsOf('issue_3')).toMatchObject({ history: { firings7d: 3 } })
+  })
+
+  test('a history read the server refuses costs the history, never the alert', async () => {
+    await db.sql`ALTER TABLE factory.intake_subjects RENAME COLUMN up_at TO gone`
+    try {
+      const refused = createEvidence({ uow, clock } as unknown as Parameters<typeof createEvidence>[0])
+      expect(await refused.evidenceOf('kuma', 'api')).toBe('unread')
+    } finally {
+      await db.sql`ALTER TABLE factory.intake_subjects RENAME COLUMN gone TO up_at`
+    }
+    const filed = evidenced(down('kuma', 'api', 'e1'), {}, 'unread', clock.now())
+    expect(filed.alert?.facts).toMatchObject({ history: 'could not be read', n: 1 })
   })
 
   const logAlert = (facts: unknown): Received => {
