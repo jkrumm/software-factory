@@ -322,8 +322,14 @@ export class GitCommits implements Commits {
     const first = branches.at(-1)
     const issue = first && issueOfBranch(first.branch)
     if (!first || !issue) return []
+    // a git that does not answer fails the read: a head dropped in silence would ship without its evidence
+    const asked = async (args: string[]) => {
+      const done = await git(args)
+      if (done.exitCode > 1) throw new Error(`git ${args[0]} failed (exit ${done.exitCode})`)
+      return done
+    }
     const common = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'])
-    if (common.exitCode !== 0) return []
+    if (common.exitCode !== 0) throw new Error(`git rev-parse failed (exit ${common.exitCode})`)
     const file = Bun.file(join(common.stdout.trim(), LANDED_HEADS_DIR, issue))
     if (!(await file.exists())) return []
     const found: string[] = []
@@ -331,9 +337,9 @@ export class GitCommits implements Commits {
     for (const head of lines(await file.text())
       .filter((line) => /^[0-9a-f]{40,64}$/.test(line))
       .reverse()) {
-      if ((await git(['rev-parse', '-q', '--verify', `${head}^{commit}`])).exitCode !== 0) continue
+      if ((await asked(['rev-parse', '-q', '--verify', `${head}^{commit}`])).exitCode !== 0) continue
       const holder = await this.holderOfHead(repo, head, base, first.cut)
-      if (!holder || (await git(['merge-base', '--is-ancestor', holder, first.cut])).exitCode === 0) continue
+      if (!holder || (await asked(['merge-base', '--is-ancestor', holder, first.cut])).exitCode === 0) continue
       found.push(holder)
     }
     return found
@@ -341,8 +347,9 @@ export class GitCommits implements Commits {
 
   /** The commit of `base` that holds what a landed head changed: itself or its merge, else its squash or its copy. */
   private async holderOfHead(repo: string, head: string, base: string, cut: string): Promise<string | null> {
-    if ((await gitIn(repo, ['merge-base', '--is-ancestor', head, base], this.options)).exitCode === 0)
-      return this.holderOnLine(repo, head, base, cut)
+    const onBase = await gitIn(repo, ['merge-base', '--is-ancestor', head, base], this.options)
+    if (onBase.exitCode > 1) throw new Error(`git merge-base failed (exit ${onBase.exitCode})`)
+    if (onBase.exitCode === 0) return this.holderOnLine(repo, head, base, cut)
     const paths = await this.changedSinceFork(repo, head, base)
     if (paths.length === 0) return null
     return (await landedByPatch(repo, head, base, this.options)) ?? (await this.holderOf(repo, head, base, paths))
