@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { passStop } from '../../../kernel/pass-stop.ts'
 import { EXIT_TIMEOUT } from '../../process.ts'
 import { exec, gitOut, type Tools } from '../git.ts'
 import type { DependencyEcosystem, DependencyRow, ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
@@ -299,9 +300,11 @@ export function newestSameShape(current: string, tags: string[]): string | undef
 }
 
 async function fetchJson(url: string): Promise<Record<string, unknown>> {
+  const timeout = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
+  const stop = passStop()
   const response = await fetch(url, {
     headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
-    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+    signal: stop ? AbortSignal.any([timeout, stop]) : timeout,
   })
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`)
   return asRecord(await response.json()) ?? {}

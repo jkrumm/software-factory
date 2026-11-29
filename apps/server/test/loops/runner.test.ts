@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import type { LoopName } from '@software-factory/contract'
-import { createLoopRunner, createSaid, type LoopSpec, passLoop } from '../../src/app/loops/runner.ts'
+import { createLoopRunner, createSaid, type LoopSpec, passLoop, STOPPED_SUMMARY } from '../../src/app/loops/runner.ts'
 import { fixedClock, systemClock } from '../../src/kernel/clock.ts'
+import { pause } from '../../src/kernel/pass-stop.ts'
 import { passMoved, uncounted } from '../../src/kernel/pass-time.ts'
 import { err, ok, type PortError, portError, type Result } from '../../src/kernel/result.ts'
 
@@ -465,4 +466,49 @@ test('a batch that keeps finishing items is not hung, however long the whole pas
   expect((await runner.runNow('watch'))?.summary).toBe('batch done')
   expect(hung).toEqual([])
   await runner.stop(0)
+})
+
+test("the server's drain reaches the pass in flight: a pass the stop ends is no failure and is not recorded", async () => {
+  const draining = new AbortController()
+  const passes = fakePasses([])
+  const logged: string[] = []
+  const counts = { runs: 0 }
+  const runner = createLoopRunner({
+    loops: [
+      spec('hygiene', {
+        counts,
+        run: async () => {
+          counts.runs++
+          await pause(60_000)
+          return ok('slept')
+        },
+      }),
+      spec('triage'),
+    ],
+    clock,
+    passes,
+    draining: draining.signal,
+    log: (message) => logged.push(message),
+  })
+  const inFlight = runner.runNow('hygiene')
+  await Bun.sleep(10)
+  // a change while the pass runs asks for one more: the drain drops it
+  runner.changed(null)
+  await Bun.sleep(10)
+  draining.abort()
+  expect(await inFlight).toEqual({ started: true, summary: STOPPED_SUMMARY, error: null })
+  expect(counts.runs).toBe(1)
+  expect(passes.written.filter(([loop]) => loop === 'hygiene')).toEqual([])
+  expect(logged).toEqual([])
+})
+
+test('no pass starts once the server drains', async () => {
+  const draining = new AbortController()
+  draining.abort()
+  const counts = { runs: 0 }
+  const runner = createLoopRunner({ loops: [spec('steward', { counts })], clock, draining: draining.signal, ...quiet })
+  await runner.runNow('steward')
+  runner.changed(null)
+  await Bun.sleep(20)
+  expect(counts.runs).toBe(0)
 })

@@ -14,6 +14,7 @@ import { type HeldRow, OWNER_WAIT_MS } from '../domains/planning/replan.ts'
 import { projectOf, repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
+import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
@@ -376,6 +377,7 @@ export async function planningPass(
 
   const filed: Filed[] = []
   for (const at of due.value) {
+    throwIfStopping()
     const result = await deps.uow.run((stores) => fileRow(stores, deps, at))
     if (!result.ok) errors.push(`${at.project}:${at.row}: ${result.error.detail}`)
     else if (result.value) filed.push(result.value)
@@ -392,6 +394,7 @@ export async function planningPass(
     if (!timers.ok) return timers
     return ok({ satisfied, woken: [...dependents.value, ...timers.value] })
   })
+  throwIfStopping()
   if (options.longWaitMs !== undefined) errors.push(...(await replanStalled(deps, options.longWaitMs)))
   errors.push(...(await replanOwnerWaits(deps)))
   errors.push(...(await replanHeld(deps)))

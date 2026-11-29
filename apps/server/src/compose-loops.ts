@@ -72,6 +72,7 @@ import { confirmedHeartbeat, DEFAULT_PROCESS_CAP } from './domains/improve/selfw
 import type { HungPass } from './domains/improve/selfwatch-model.ts'
 import type { Clock } from './kernel/clock.ts'
 import type { IdSource } from './kernel/ids.ts'
+import { pause } from './kernel/pass-stop.ts'
 import { err, ok, portError } from './kernel/result.ts'
 import { readCapFacts } from './read/cap-facts.ts'
 import { readReachedErrands } from './read/errand-repeats.ts'
@@ -329,7 +330,7 @@ export function composeLoops(ctx: LoopContext) {
       overload: hostOverload({ dataDir: ctx.dataDir }),
       budgets: async (now) => readBudgetFacts(sql, { now, budgets: await projectBudgets(), epoch: ctx.epoch }),
       hungPass: ctx.hungPass,
-      heartbeat: () => confirmedHeartbeat(ctx.heartbeat, (ms) => Bun.sleep(ms)),
+      heartbeat: () => confirmedHeartbeat(ctx.heartbeat, pause),
       file,
     }),
     ciLedgerLoop(wiring('ci-ledger'), {
@@ -453,6 +454,7 @@ export function composeLoops(ctx: LoopContext) {
     loops: specs,
     clock: ctx.runnerClock,
     stall: stallSwitch(ctx.dataDir),
+    draining: ctx.draining,
     passes: {
       load: async () => {
         const passes = await uow.run(async ({ loops }) => ok(await loops.passes()))

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fixDeps } from '../../src/adapters/hygiene/fixes/deps.ts'
@@ -7,6 +7,7 @@ import { fixStale } from '../../src/adapters/hygiene/fixes/stale.ts'
 import { defaultTools, type Tools } from '../../src/adapters/hygiene/git.ts'
 import type { CiWait } from '../../src/adapters/hygiene/fixes/landing.ts'
 import type { Checkout } from '../../src/domains/hygiene/hygiene-model.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 
 const ID = {
   GIT_AUTHOR_NAME: 'T',
@@ -530,6 +531,50 @@ describe('fixDeps for a repo that ships by pull request', () => {
     const second = fakeGh()
     const [landed] = await fixDeps(byPr(second.gh), right.checkout, { ...prInput, ciWorkflow: 'build.yml' })
     expect(landed).toMatchObject({ outcome: 'fixed' })
+  })
+
+  /** Starts the landing as a loop pass does and stops it once `ready` holds; resolves how long the pass took to end. */
+  async function stopped(run: () => Promise<unknown>, ready: () => boolean): Promise<number> {
+    const draining = new AbortController()
+    const pass = withPassStop(draining.signal, run)
+    pass.catch(() => {})
+    const deadline = Date.now() + 30_000
+    while (!ready() && Date.now() < deadline) await Bun.sleep(10)
+    expect(ready()).toBe(true)
+    const started = Date.now()
+    draining.abort()
+    expect(await pass.catch((error: unknown) => error)).toBeInstanceOf(PassStopped)
+    return Date.now() - started
+  }
+
+  test('a stop during the CI wait lets the merge window go and leaves the pull request to the next pass', async () => {
+    const f = fixture(files)
+    const { gh, dir } = fakeGh({ pending: 100_000 })
+    const released = join(dir, 'released')
+    const lock = ['sh', '-c', `while [ "$1" != -- ]; do shift; done; shift; "$@"; echo yes > ${released}`, 'sh']
+    const took = await stopped(
+      () => fixDeps(byPr(gh, lock), f.checkout, { ...prInput, wait: { everyMs: 60_000, noChecksMs: 1, maxMs: 1e9 } }),
+      () => existsSync(join(dir, 'calls.log')) && callsOf(dir).includes('pr checks'),
+    )
+    expect(took).toBeLessThan(5_000)
+    expect(readFileSync(released, 'utf8').trim()).toBe('yes')
+    expect(callsOf(dir)).not.toContain('pr merge')
+    expect(callsOf(dir)).not.toContain('pr close')
+    expect(remoteBranches(f.origin)).toEqual(['factory/hygiene-deps', 'master'])
+  })
+
+  test('a stop while the pass waits in line for the merge window ends the wait and its child', async () => {
+    const f = fixture(files)
+    const { gh, dir } = fakeGh()
+    const waiting = join(dir, 'waiting')
+    const lock = ['sh', '-c', `echo $$ > ${waiting}; exec sleep 300`, 'sh']
+    const took = await stopped(
+      () => fixDeps(byPr(gh, lock), f.checkout, prInput),
+      () => existsSync(waiting) && readFileSync(waiting, 'utf8').trim() !== '',
+    )
+    expect(took).toBeLessThan(5_000)
+    expect(() => process.kill(Number(readFileSync(waiting, 'utf8')), 0)).toThrow()
+    expect(callsOf(dir)).not.toContain('pr create')
   })
 
   test('a gh that cannot read the repo skips the fix before any work', async () => {

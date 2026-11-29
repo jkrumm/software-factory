@@ -6,8 +6,9 @@ import { MAX_PLAN_BYTES } from '../../domains/planning/plan.ts'
 import type { ProjectSource, RepoRef } from '../../domains/planning/ports.ts'
 import { isProjectDirName, MAX_PROJECT_BYTES } from '@software-factory/contract/project'
 import type { FileRead, RepoRead } from '../../domains/planning/sync.ts'
+import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
-import { CannotExecute, GitTimeout, gitIn } from '../process.ts'
+import { CannotExecute, EXIT_STOPPED, GitTimeout, gitIn } from '../process.ts'
 
 export interface GitProjectsOptions {
   /** directories whose direct children are repos */
@@ -36,7 +37,15 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource {
     args: string[],
   ): Promise<{ code: number; stdout: string; stderr: string; timedOut: boolean }> => {
     try {
-      const done = await gitIn(repo, args, { timeoutMs: options.timeoutMs, group: true, env: { LC_ALL: 'C' } })
+      const signal = passStop()
+      const done = await gitIn(repo, args, {
+        timeoutMs: options.timeoutMs,
+        group: true,
+        env: { LC_ALL: 'C' },
+        ...(signal ? { signal } : {}),
+      })
+      // a read the stop ended is no answer about the repo
+      if (done.exitCode === EXIT_STOPPED) throw new PassStopped()
       return { code: done.exitCode, stdout: done.stdout, stderr: done.stderr ?? '', timedOut: false }
     } catch (error) {
       if (error instanceof GitTimeout) return { code: -1, stdout: '', stderr: '', timedOut: true }

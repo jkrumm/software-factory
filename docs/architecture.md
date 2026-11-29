@@ -698,6 +698,13 @@ words are blanked for the read token.
   token from the deployed release's `.env.tpl` through `secrets-run` (`apps/cli/src/credentials.ts`). Retired commands
   answer with the way to the same thing (`apps/cli/src/retired.ts`). Flag help and client-side validation derive from
   the request body's schema (`apps/cli/src/body-schema.ts`; `--schema` prints it).
+- **A stop cuts no work** (`shutdown.ts`, `kernel/pass-stop.ts`): the drain signal comes first. The loop runner gives it to
+  every pass and starts none after it. Hygiene, self-watch and planning end at their next step: a hygiene or git child is
+  killed with what it started, a hygiene landing lets its merge window go (the next pass closes its branch), and the pass
+  throws `PassStopped`, which is neither a failure nor a recorded pass, so the next boot runs it. Event streams close at
+  once. The listeners then stop accepting, the requests in flight get 5 s to answer, and the connections close. The passes
+  keep a 10 s grace inside the 30 s deadline, the hook socket's close gets 2 s, and a pass cut anyway is replayed by the
+  next boot.
 - **A restart is waited out** (`packages/client` `sendPatient`, `apps/cli/src/restart-wait.ts`): a call that finds the
   port closed retries with a backoff for up to 90 s (`FACTORY_RESTART_WAIT_MS`), 10 minutes while `data/deploy.lock`
   names a live pid (`FACTORY_DEPLOY_WAIT_MS`); a refused connection is retried for every verb, a reset or timeout only

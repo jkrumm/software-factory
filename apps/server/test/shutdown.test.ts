@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { createShutdown } from '../src/shutdown.ts'
+import { createShutdown, drainServer } from '../src/shutdown.ts'
 
 const forever = () => new Promise<never>(() => {})
 
@@ -112,4 +112,70 @@ test('a stop with no slow step says only the total', async () => {
     steps: [{ name: 'a', run: async () => void (clock += 120) }],
   })('SIGTERM')
   expect(lines).toEqual(['stopped in 0.1s'])
+})
+
+test('a step past its bound is named as failed and the later steps still run', async () => {
+  const ran: string[] = []
+  const lines: string[] = []
+  const exits: number[] = []
+  await createShutdown({
+    deadlineMs: 5_000,
+    log: (line) => lines.push(line),
+    exit: (code) => exits.push(code),
+    steps: [
+      { name: 'hook socket.stop', boundMs: 30, run: forever },
+      { name: 'lock.release', run: async () => ran.push('lock') },
+    ],
+  })('SIGTERM')
+  expect(ran).toEqual(['lock'])
+  expect(lines).toEqual(['shutdown: hook socket.stop failed: did not end within 0.0s'])
+  expect(exits).toEqual([1])
+})
+
+/** A server whose `/slow` answers once `release` is called and whose `/never` never does. */
+function drainable() {
+  const gate = Promise.withResolvers<void>()
+  const arrived: string[] = []
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname
+      arrived.push(path)
+      if (path === '/never') await forever()
+      await gate.promise
+      return new Response('answered')
+    },
+  })
+  const ask = (path: string) =>
+    fetch(`http://127.0.0.1:${server.port}${path}`).then(
+      (response) => response.text(),
+      () => 'cut',
+    )
+  const waitFor = async (count: number) => {
+    while (arrived.length < count) await Bun.sleep(5)
+  }
+  return { server, ask, waitFor, release: () => gate.resolve() }
+}
+
+test('a drain refuses new connections and lets a request in flight get its answer', async () => {
+  const { server, ask, waitFor, release } = drainable()
+  const inFlight = ask('/slow')
+  await waitFor(1)
+  const drained = drainServer(server, 5_000)
+  await Bun.sleep(50)
+  expect(await ask('/late')).toBe('cut')
+  release()
+  expect(await inFlight).toBe('answered')
+  const started = Date.now()
+  await drained
+  expect(Date.now() - started).toBeLessThan(1_000)
+})
+
+test('a drain closes the connection of a request that does not answer within the grace', async () => {
+  const { server, ask, waitFor } = drainable()
+  const inFlight = ask('/never')
+  await waitFor(1)
+  await drainServer(server, 100)
+  expect(await inFlight).toBe('cut')
 })

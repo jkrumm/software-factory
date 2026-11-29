@@ -86,7 +86,7 @@ import { loadEpoch } from './adapters/throughput-epoch.ts'
 import { loadSettings } from './settings.ts'
 import { composeLoops } from './compose-loops.ts'
 import { composeUow } from './compose-store.ts'
-import { createShutdown, SHUTDOWN_DEADLINE_MS } from './shutdown.ts'
+import { createShutdown, drainServer, REQUEST_GRACE_MS, SHUTDOWN_DEADLINE_MS } from './shutdown.ts'
 
 /** The API and the Console's listener both bind loopback only; dotfiles-private's serve row publishes the Console's. */
 const HOSTNAME = '127.0.0.1'
@@ -96,6 +96,9 @@ const IDLE_TIMEOUT_S = 255
 
 /** How long a stop waits for the passes in flight (the loops, the intake pollers, the uptime push) before it goes on. */
 const PASS_GRACE_MS = 10_000
+
+/** How long the stop waits for the hook socket to close. */
+const HOOK_SOCKET_STOP_MS = 2_000
 
 /** How often the queued logs and spans are pushed to ClickStack. */
 const TELEMETRY_EVERY_MS = 5_000
@@ -435,6 +438,7 @@ async function main(env: Environment): Promise<void> {
   }
   const app = createApp({
     tokens: settings.tokens,
+    draining: draining.signal,
     intake: intake.api,
     health: { read: readHealth },
     routes,
@@ -585,15 +589,21 @@ async function main(env: Environment): Promise<void> {
   // filed at once: a restart before self-watch's next pass would lose it
   if (hungPass && loopSettings.intervalMs.selfwatch > 0) void runner.runNow('selfwatch')
 
-  // Active connections are closed (`stop(true)`): an SSE stream never completes on its own, and without the flag Bun
-  // waits for it, so the stop would never return and the process would keep the lock. The deadline ends the process
-  // whatever step is stuck; the lock is let go before the pool closes, so a copy waiting for it boots as soon as the work is done.
+  // The drain comes first: every pass in flight sees it and ends at its next step, and the event streams, which never
+  // complete on their own, close at once. Then the listeners stop accepting and the requests in flight may answer. The
+  // deadline ends the process whatever step is stuck; the lock is let go before the pool closes, so a copy waiting for it
+  // boots as soon as the work is done.
   const stop = createShutdown({
     deadlineMs: SHUTDOWN_DEADLINE_MS,
     steps: [
       { name: 'draining', run: async () => draining.abort() },
-      { name: 'console.stop', run: async () => void (await consoleServer?.stop(true)) },
-      { name: 'server.stop', run: () => app.stop(true) },
+      {
+        name: 'server.stop',
+        run: () =>
+          Promise.all(
+            [consoleServer, app.server].flatMap((server) => (server ? [drainServer(server, REQUEST_GRACE_MS)] : [])),
+          ),
+      },
       // The loops, the intake pollers and the uptime push wait for their pass in flight side by side, one grace for all of them
       // (a restart measured them one after the other: 10 s of loops, then 17 s of a GitHub pass). A pass in an agw call is
       // taken up again at the next boot under the same key; one cut off is named, so the next `stopped in …` line says who held it.
@@ -616,7 +626,7 @@ async function main(env: Environment): Promise<void> {
           if (cut.length) console.log(`stop: still running after ${PASS_GRACE_MS / 1000}s: ${cut.join(', ')}`)
         },
       },
-      { name: 'hook socket.stop', run: () => socket.stop() },
+      { name: 'hook socket.stop', boundMs: HOOK_SOCKET_STOP_MS, run: () => socket.stop() },
       { name: 'lock.release', run: () => lock.release() },
       { name: 'health.probe.stop', run: async () => healthProbe.stop() },
       { name: 'database.close', run: () => sql.close() },

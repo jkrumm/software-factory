@@ -48,6 +48,7 @@ import { repoTextOf, type StoredProject } from '../../domains/planning/sync.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import type { IdSource, IssueId } from '../../kernel/ids.ts'
 import { key } from '../../kernel/keys.ts'
+import { throwIfStopping, unlessStopped } from '../../kernel/pass-stop.ts'
 import type { AgwPort } from '../../kernel/agw.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
@@ -265,10 +266,9 @@ async function judge(
   })
   if (!request) return skipped(nothingToRead(report))
 
-  const asked = await deps.agw.run(
-    'hygiene',
-    request,
-    WORKFLOWS.hygiene.key(target.repoText, target.passId, input.attempt),
+  // At a stop the pass gives up the wait: the next boot sweeps again.
+  const asked = await unlessStopped(
+    deps.agw.run('hygiene', request, WORKFLOWS.hygiene.key(target.repoText, target.passId, input.attempt)),
   )
   const judgedAt = deps.clock.now()
   if (!asked.ok) {
@@ -385,6 +385,8 @@ async function sweepPass(
       idleAfterDays: target.idleAfterDays,
     }
     let report = await deps.checker.sweep(checkout, sweepOptions)
+    // A sweep or a fix the stop ended says nothing of the branch: nothing is healed, filed or recorded from it.
+    throwIfStopping()
     // A finding with a script is fixed before anything is filed; the probe, run again, says what is still red.
     if (deps.fixes && deps.checker.fix) {
       const fixed = await deps.checker.fix(checkout, report, {
@@ -397,6 +399,7 @@ async function sweepPass(
       fixes.push(...fixed.fixes.map((entry) => ({ ...entry, at: now })))
     }
     report = await readAgain(deps, target, sweepOptions, checkout, report)
+    throwIfStopping()
     const plan = planLifecycle({
       red: report.findings,
       runs: report.runs,
@@ -457,6 +460,8 @@ async function sweepPass(
     await fileBatch(deps, gate, { ...target, ref: report.ref, sections }, added)
     return { report, judgment }
   })
+  // A failure at a stop is the stop's: only a pass that finished is recorded.
+  if (!swept.ok) throwIfStopping()
   // A checkout that cannot be made is recorded as a sweep that ran nothing: the project is asked again after `retryMs`, and
   // the projects behind it are not starved by one that fails on every tick.
   const record: HygienePassRecord = swept.ok
@@ -523,6 +528,7 @@ async function retryPass(
     const retried = await deps.checker.withCheckout(target.repoText, row.report.ref, (checkout) =>
       judge(deps, gate, target, checkout, row.report, { probeFiled, attempt, held }, added, sections),
     )
+    if (!retried.ok) throwIfStopping()
     // A checkout that cannot be made counts as an attempt, or the same project would be retried every tick.
     judgment = retried.ok
       ? retried.value

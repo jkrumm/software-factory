@@ -60,6 +60,7 @@ import type { WorkStore } from '../../domains/work/ports.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { issueNumber } from '../../kernel/ids.ts'
 import { key } from '../../kernel/keys.ts'
+import { stopping, throwIfStopping } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -192,6 +193,7 @@ async function idleLeads(deps: SelfwatchDeps): Out<IdleLead[]> {
   if (!working.ok) return working
   const found: IdleLead[] = []
   for (const id of working.value) {
+    throwIfStopping()
     const loaded = await loadIdle(deps, id)
     if (!loaded.ok) return loaded
     const idle = loaded.value
@@ -245,6 +247,7 @@ async function gather(deps: SelfwatchDeps, now: Date): Out<Gathered> {
   const open = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.openIssueIds(deps.repo)))
   if (!open.ok) return open
   const files = await deps.migrations.read(deps.repo, { openIssues: open.value.map(issueNumber) })
+  throwIfStopping()
   if (files.ok) gathered.findings.push(...migrationFindings(files.value, deps.sharedNumbers))
   else {
     gathered.unread.add('migration_clash')
@@ -266,6 +269,7 @@ async function gather(deps: SelfwatchDeps, now: Date): Out<Gathered> {
   gathered.findings.push(...inertRegressionFindings(regressed.value, isBuiltinInert))
 
   gathered.findings.push(...heartbeatFindings(await deps.heartbeat(), now))
+  throwIfStopping()
   gathered.findings.push(...passHungFindings(deps.hungPass ?? null))
 
   // the host's own samples: the hour of notable processes, and the minutes the swap and process-count rules read
@@ -390,6 +394,8 @@ async function selfwatchPass(deps: SelfwatchDeps): Promise<Result<SelfwatchPass,
   let evidence: Promise<string[]> | null = null
   const loadSince = gathered.value.findings.find((finding) => finding.kind === 'load_over_ceiling')?.runSince
   for (const action of due) {
+    // what was filed so far is still written below
+    if (stopping()) break
     const { overload } = deps
     const finding =
       overload && OVERLOAD_KINDS.has(action.finding.kind)
@@ -443,6 +449,7 @@ async function selfwatchPass(deps: SelfwatchDeps): Promise<Result<SelfwatchPass,
     return ok(undefined)
   })
   if (!recorded.ok) return recorded
+  throwIfStopping()
   return ok(pass)
 }
 
