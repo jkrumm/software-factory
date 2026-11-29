@@ -1120,7 +1120,17 @@ describe('factory land with no stated ship rule', () => {
     await protectMaster()
     const result = await land().done
     expect(result.code).toBe(1)
-    expect(result.err).toMatch(/land: next: .*set ship: \[\{ via: pr \}\] in \S+project\.yaml/)
+    expect(result.err).toMatch(/land: next: .*set ship: \[\{ via: pr \}\] in \S+project\.yaml, commit it/)
+  })
+
+  test('a rejected push that a host-local file chose sends the lead to the owner, who owns that file', async () => {
+    await git(work, 'rm', '--quiet', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: no committed project file')
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: push }\n')
+    await protectMaster()
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(/land: next: .*\/projects\/work\.yaml is the owner's host file: raise an Errand/)
   })
 })
 

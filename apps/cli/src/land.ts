@@ -704,8 +704,11 @@ class Lander {
   private afterRejectedPush(ran: Ran): string {
     if (this.repo.mode === 'pr' || !NEEDS_PULL_REQUEST.test(ran.err + ran.out))
       return 'factory land again (it rebases and pushes again)'
-    if (this.repo.shipFile)
-      return `the branch takes pull requests only: set ship: [{ via: pr }] in ${this.repo.shipFile} (a committed file: commit it), then factory land again`
+    const file = this.repo.shipFile
+    if (file)
+      return file === join(this.repo.root, 'project.yaml')
+        ? `the branch takes pull requests only: set ship: [{ via: pr }] in ${file}, commit it, then factory land again`
+        : `the branch takes pull requests only, and ${file} is the owner's host file: raise an Errand for ship: [{ via: pr }] in it (factory errand raise --help), then factory land again`
     return `the branch takes pull requests only: git push -u origin HEAD && gh pr create --fill --base ${this.repo.base} --head ${this.repo.branch}, then factory land --pr <n>`
   }
 
