@@ -999,6 +999,38 @@ describe("a person's or an agent's signal", () => {
     expect(await issues()).toHaveLength(2)
   })
 
+  test('a drill failure joins only an open Issue of its own case: an unrelated one is never asked about, and a new case files its own', async () => {
+    const drill = (title: string): Received => ({
+      signal: alertSignal({
+        source: 'agent:argo',
+        kind: 'request',
+        origin: 'factory',
+        trust: 'agent',
+        repo: 'argo',
+        title,
+        text: '',
+        fingerprint: `d:${title}`,
+      }),
+      alert: null,
+    })
+    done(await intake.receive(owner('Drill runner: deploy killed half way leaves the lock')))
+    triageAnswer = () => ok({ amend: 'issue_1' as IssueId })
+    expect(done(await intake.receive(drill('Drill: deploy killed half way failed')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_2',
+    })
+    expect(done(await intake.receive(drill('Drill: deploy killed half way failed')))).toMatchObject({
+      outcome: 'amended',
+      issue: 'issue_2',
+    })
+    expect(done(await intake.receive(drill('Drill: deploy-lock held failed')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_3',
+    })
+    expect(triageCalls).toBe(0)
+    expect(await issues()).toHaveLength(3)
+  })
+
   test('a request with no title overlap still reaches the workflow, whose amend answer amends the open Issue', async () => {
     done(await intake.receive(owner('Login page crashes on submit')))
     triageAnswer = () => ok({ amend: 'issue_1' as IssueId })

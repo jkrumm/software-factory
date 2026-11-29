@@ -68,7 +68,7 @@ export function originOf(source: string): IssueOrigin {
 
 - [`contract/src/intake.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/intake.ts#L52-L80): the envelope: kinds, origins, trusts, and the fields the receiver sets
 - [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L10-L18): `originOf`, source name to origin
-- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L118-L129): `fingerprintOf`
+- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L129-L140): `fingerprintOf`
 - [`kernel/keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts#L12-L23): `key`, the one way to build a deterministic key
 
 ## Triage
