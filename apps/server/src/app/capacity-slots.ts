@@ -155,7 +155,7 @@ const onVps = (row: SlotRow): boolean => row.host === 'vps'
  * the mini (`remote`), whose project the owner admitted and whose step the project declares for the VPS, is granted a VPS
  * slot when the VPS has room now (`decideRemote`) and the move is worth it (`worthTheVps`): the mini would make it wait,
  * its learned run on the VPS is shorter than on the mini even with a mini slot free (issue 2668), or queued Issues wait
- * for the mini's load or memory and the VPS is not much slower (issue 3608).
+ * for the mini's load, memory or lead aim and the VPS is not much slower (issue 3608).
  * A caller the VPS failed (`notOn`) goes back to the mini's line at its old place.
  */
 export async function touchSlot(
@@ -423,7 +423,7 @@ export async function touchSlot(
     // The VPS's side of the placement, read once and only when a branch needs it: room now (`decideRemote`) and whether the
     // step is worth sending there (`worthTheVps`). The mini's wait is zero when its slot is free now, so a step the VPS runs
     // in less time than the mini does (its learned runs on each host) goes to the VPS even with a mini slot free; while
-    // queued Issues wait for the mini's load or memory, one that is not much slower there goes too.
+    // queued Issues wait for the mini's load, memory or lead aim, one that is not much slower there goes too.
     let outlook:
       | { room: ReturnType<typeof decideRemote>; worth: boolean; slot: number; project: string; dir: string }
       | undefined

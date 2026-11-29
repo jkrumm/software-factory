@@ -139,6 +139,13 @@ describe('the state of 2026-11-18 11:48 UTC: pressure normal, swap steady, 22 of
     expect(aimRefusal({ target: 40, running: 18 }, false)).toContain('no lead beyond the 18 running')
   })
 
+  test('a fix passes a full count under a long line, and waits only with neither signal read', () => {
+    const candidate = { issue: 'issue_1' as never, urgent: true, since: null }
+    const full = { target: 17, running: 18 }
+    expect(verdict({ candidate, leadAim: full, tests: LONG_LINE }).admit).toBe(true)
+    expect(verdict({ candidate, leadAim: full, tests: null, loadTrip: null }).admit).toBe(false)
+  })
+
   test('one signal read is enough for the count to gate', () => {
     const leadAim = { target: 40, running: 18 }
     expect(verdict({ leadAim, tests: null, loadTrip: { tripped: false } }).admit).toBe(true)

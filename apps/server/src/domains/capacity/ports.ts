@@ -127,7 +127,7 @@ export interface CapacityStore {
   /** the aimed slot count and the minute since which the host has been quiet; null before the first minute */
   slotAim(): Promise<AimState | null>
   saveSlotAim(state: AimState, at: Date): Promise<void>
-  /** the count of leads the host takes (the lead aim) and the minute since which it has been quiet; null before the first minute */
+  /** the count of leads the host takes (the lead aim) and since when both its signals are clear (a null `since`: an open episode, the count stepped down); a null result: no count stored yet */
   leadAim(): Promise<LeadAim | null>
   saveLeadAim(state: LeadAim): Promise<void>
   /** one minute of the aim beside the live rule (shadow) */

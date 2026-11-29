@@ -96,8 +96,8 @@ export interface HostInputs {
   /** per project name: why its doctor says this host cannot run it; a project whose doctor is green, or has none, is absent */
   doctors: ReadonlyMap<string, string>
   /**
-   * the lead aim (`domains/capacity/slot-aim.ts`): its count (0 before its first minute); absent or null (an unread
-   * host): no aim, the memory fit decides alone
+   * the lead aim (`domains/capacity/slot-aim.ts`): its count (0 before its first minute, or with the facts unread);
+   * absent or null (a look with no host reading, `NO_HOST`): no aim, the memory fit decides alone
    */
   leadAim?: { target: number } | null
   /** the load tripwire over the minute samples; absent or null: too few fresh samples, the instant reading decides */
@@ -236,7 +236,9 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
     }),
   )
   if (!facts.ok)
-    notes.push(`the learned lead costs could not be read (${facts.error.detail}): admission goes on without them`)
+    notes.push(
+      `the learned lead costs and the lead aim's signals could not be read (${facts.error.detail}): no new lead until they are`,
+    )
   const fresh = facts.ok
     ? facts.value.recent.length >= ALLOWANCE_SAMPLES &&
       facts.value.recent
@@ -289,7 +291,8 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
         ? facts.value.recent.slice(0, ALLOWANCE_SAMPLES).map((s) => ({ load: s.load, swapUsedPct: s.swapUsedPct }))
         : [],
     doctors,
-    leadAim: facts.ok ? { target: facts.value.leadAim } : null,
+    // Unread facts leave the aim in place with neither signal (`tests`, `loadTrip`): it admits nothing beyond what runs.
+    leadAim: { target: facts.ok ? facts.value.leadAim : 0 },
     loadTrip: facts.ok ? loadTrip(facts.value.recent, deps.limits.loadCeiling, now, load.ok ? load.value : null) : null,
     tests: facts.ok ? { ...testLineOf(facts.value.slots, now), stepMs: facts.value.stepMs } : null,
     notes,

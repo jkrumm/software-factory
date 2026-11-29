@@ -553,7 +553,8 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   two quiet minutes, with 39 to 49 % of memory free by the kernel's figure. Steps per hour stop rising at 9 to 11 leads, so the
   test line is what more leads would lengthen. Now `leadAimStep` reads the line `lineRefusal` judges and the load tripwire:
   when either turns bad the count is one less than the leads running, once until both are clear again; one lead is added after
-  two clear minutes while it binds and holds an Issue; with neither read nothing is admitted beyond what runs. Its hold is the
+  two clear minutes while it binds and holds an Issue; with neither read nothing is admitted beyond what runs. A fix passes the
+  count, as it passes the line. Its hold is the
   queue reason `aim`, no longer `memory`; intervals already stored keep their kind. Memory keeps its own guard (the swapout
   and swap ceilings, and the learned fit), and the load tripwire stays a refusal of its own. The test slots' aim still reads
   pressure. Not taken: a wait subject of its own for the throughput loop (like the line and the load, it is no cost a lead

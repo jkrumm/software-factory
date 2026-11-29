@@ -1,7 +1,7 @@
 /**
  * Steps off the mini (issue 1793, docs/architecture.md "Steps off the mini"). A step its project declares for the VPS goes
  * there when the VPS has room for it now and the move is worth it (`worthTheVps`: it ends sooner there than the mini's
- * wait plus run, or, while queued Issues wait for the mini's load or memory, not much later). There is no fixed
+ * wait plus run, or, while queued Issues wait for the mini's load, memory or lead aim, not much later). There is no fixed
  * share of the VPS: a step takes what its live reading shows free, and production wins by priority (the container's lowest
  * CPU weight and its first place for the OOM killer, `apps/cli/src/remote-step.ts`), so the reading only has to keep the
  * VPS out of swap and its disk under the infra alert's line.
@@ -193,8 +193,8 @@ export const MINI_SHORT_WAITS: readonly string[] = ['load', 'memory', MEMORY_FIT
 /**
  * Whether the step is worth sending to the VPS. Its VPS run (learned, else the mini's run times `VPS_SLOWDOWN`) is held
  * against the expected mini wait plus the mini run. With the mini to spare, the VPS must end it sooner, and a step with
- * no run learned anywhere goes when the mini has a wait to save. While queued Issues wait for the mini's load or memory
- * (`miniShort`), a free slot there is not free: the step goes as long as the VPS ends it within `VPS_SLOWDOWN` times
+ * no run learned anywhere goes when the mini has a wait to save. While queued Issues wait for the mini's load, memory
+ * or lead aim (`miniShort`), a free slot there is not free: the step goes as long as the VPS ends it within `VPS_SLOWDOWN` times
  * that, and so does a step with no run learned.
  */
 export function worthTheVps(input: {

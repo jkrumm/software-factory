@@ -94,6 +94,42 @@ describe('the lead aim', () => {
   })
 })
 
+describe('the lead aim with the facts unread', () => {
+  test('neither signal is read: no lead beyond what runs, said as the aim', async () => {
+    world.accounts.rows = [account('a')]
+    const one = await world.queued({ repo: 'app' })
+    const { uow } = world.deps
+    let reads = 0
+    // the first transaction that reads the lead peaks is the host reading's: it fails, the admission's own go through
+    const lost = new Error('unreadable')
+    const failing: typeof uow = {
+      ...uow,
+      run: async (work) => {
+        try {
+          return await uow.run((stores) =>
+            work({
+              ...stores,
+              capacity: {
+                ...stores.capacity,
+                leadPeaks: (now) => (reads++ === 0 ? Promise.reject(lost) : stores.capacity.leadPeaks(now)),
+              },
+            }),
+          )
+        } catch (error) {
+          if (error !== lost) throw error
+          // what the unit of work answers when the database goes away under a statement
+          return err(portError('gone', lost.message))
+        }
+      },
+    }
+    const result = value(await admissionPass({ ...world.deps, uow: failing }))
+    expect(result.admitted).toEqual([])
+    const reason = result.queue.find((e) => e.issue === one)?.reason
+    expect(reason?.kind).toBe('aim')
+    expect(reason?.message).toContain('neither the test line nor the load is read')
+  })
+})
+
 describe('admission', () => {
   test('leads: 2 admits two leads in one repo, a third waits for a claim, and a close frees it', async () => {
     world.accounts.rows = [account('a'), account('b')]

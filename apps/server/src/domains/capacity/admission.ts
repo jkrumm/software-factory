@@ -207,7 +207,10 @@ export function checkAdmission(input: AdmissionInputs): Admission {
   // what the aim's count binds (`leadWaiters`).
   if (pick.picked) {
     const signalRead = (input.tests ?? null) !== null || (input.loadTrip ?? null) !== null
-    const aimed = input.leadAim ? aimRefusal(input.leadAim, signalRead) : null
+    // A fix passes the count as it passes the line the count steps down on (a tripped load holds it by its own rule above);
+    // with neither signal read it waits like any other.
+    const aim = input.candidate.urgent && signalRead ? null : (input.leadAim ?? null)
+    const aimed = aim ? aimRefusal(aim, signalRead) : null
     return aimed ? no('aim', aimed) : { admit: true, account: pick.picked }
   }
   if (!pick.capped) return no('window', pick.why, pick.opensAt)

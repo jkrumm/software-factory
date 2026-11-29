@@ -9,7 +9,7 @@ Admission is the pure function that answers, for one Issue the chain lets throug
 - **First no wins.** The rules run in a fixed order and the first refusal is the answer. The order is the `REFUSALS` list.
 - **Pure.** `checkAdmission` takes the readings as arguments and touches nothing. The caller reads the host, takes a claim and records the outcome in one transaction.
 - **Never spills.** With every account closed the answer is to wait for the first opening, never to start on a metered key.
-- **Urgent passes.** A fix for a red production skips the test line and the lane cap. It takes the one place beyond `leads`.
+- **Urgent passes.** A fix for a red production skips the test line, the lead aim's count and the lane cap. It takes the one place beyond `leads`.
 
 ![Admission as a data flow: the chain, the host and test line, and the repo and accounts feed checkAdmission, whose first refusal becomes a queue reason and whose clear answer starts a lead.](./diagrams/admission-dataflow.svg)
 
@@ -33,8 +33,8 @@ const REFUSALS = [
 
 **Example files:**
 
-- [`admission.ts` L26-L38](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L26-L38): the refusals in the order they are looked at.
-- [`admission.ts` L162-L214](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L162-L214): `checkAdmission`, one `if` per refusal, then the account pick.
+- [`admission.ts` L26-L39](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L26-L39): the refusals in the order they are looked at.
+- [`admission.ts` L162-L218](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L162-L218): `checkAdmission`, one `if` per refusal, then the account pick.
 
 ## Queue reasons
 
@@ -69,7 +69,7 @@ Each sentence names the figures it compared where there are any. The `tests` sen
 
 **Example files:**
 
-- [`admission.ts` L241-L247](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L241-L247): `lineRefusal`, the `tests` reason.
+- [`admission.ts` L245-L251](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L245-L251): `lineRefusal`, the `tests` reason.
 - [`queue-state.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/queue-state.ts): the three queue states, `run`, `pace` and `drain`.
 
 ## Host
@@ -114,7 +114,8 @@ The lead aim is the count of leads the host takes, moved once a minute and looke
 - **Two signals.** The test line that the `tests` refusal judges, and the load tripwire. Memory pressure and swap are no input: memory has its own refusal.
 - **Down once.** When the line turns long or the tripwire trips, the count is one less than the leads running, never under one. It does not step again until both have been clear.
 - **Up slowly.** One lead more after two clear minutes, while as many run as the count allows and the aim alone holds a queued Issue.
-- **Unread holds.** A minute with a signal unread leaves the count. With neither read, nothing is admitted beyond what runs.
+- **Unread holds.** A minute with a signal unread leaves the count. With neither read, nothing is admitted beyond what runs, a fix included.
+- **A fix passes the count.** The count steps down on a long line, which never holds a fix; a tripped load holds it by the load rule.
 
 **Example files:**
 
@@ -276,7 +277,7 @@ export function learnedLeadMib(attemptPeaks: readonly number[]): number | null {
 
 - [`leadcost.ts` L142-L177](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/leadcost.ts#L142-L177): the share, the median and the falling rule.
 - [`leadcost.ts` L194-L210](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/leadcost.ts#L194-L210): `leadGrowth`.
-- [`admission.ts` L259-L278](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L259-L278): `fitRefusal`, the learned cost against the free memory.
+- [`admission.ts` L267-L286](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L267-L286): `fitRefusal`, the learned cost against the free memory.
 
 **Read more:**
 

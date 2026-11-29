@@ -302,6 +302,7 @@ so repair still runs.
   kernel's pressure level and swap (`factory.slot_aim`, `factory.slot_shadow`). The lead aim (`leadAimStep`,
   `slot_aim.lead_target`) gates lead admission by the test line and the load tripwire, never by memory pressure: it
   steps to one less than the leads running when either turns bad, once per episode, and fails closed with neither read.
+  A fix passes the count.
 - **Waits**: each wait counts its reason in `factory.slot_waits`; `factory read capacity-loop` shows the split.
 - **Holds**: every grant is a row in `factory.slot_holds`, written by `saveSlots` with each change of the slots:
   `released_at` is the release call, at the latest the end of the lease.
@@ -318,7 +319,7 @@ Ubuntu 24.04. The step host is the owner's setting ([settings](settings.md)). On
 - **Placement** (`app/capacity-slots.ts` `touchSlot`, `domains/capacity/remote.ts`): the VPS takes a step when
   `decideRemote` finds room and `worthTheVps` holds. It holds the learned VPS run against the expected mini wait (zero
   when a slot is free now) plus the mini run: sooner there, and the step goes, a free mini slot or not (issue 2668).
-  While a queued Issue waits for the mini's load or memory (an open `queue_intervals` row of those kinds), a free slot is
+  While a queued Issue waits for the mini's load, memory or lead aim (an open `queue_intervals` row of those kinds), a free slot is
   not free: the step goes as long as the VPS run is at most 1.7 times that, and so does a step with no run learned
   (issue 3608). A step that needs what only the mini has (`mac`, `apple`, `secrets`, `services`), or the exclusive step
   `apple`, never leaves the mini.
