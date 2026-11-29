@@ -231,7 +231,13 @@ test('a promote the factory refuses at act time records the attempt with a backo
   // the decision is stamped on the signal, then the refused act records the attempt with its backoff
   expect(recorded).toEqual([
     expect.objectContaining({ at: new Date('2026-11-08T11:00:00Z'), note: 'because', retryAt: null }),
-    expect.objectContaining({ attempts: 1, retryAt: new Date('2026-11-08T11:10:00Z') }),
+    // a refused act keeps the stamp
+    expect.objectContaining({
+      note: 'because',
+      at: new Date('2026-11-08T11:00:00Z'),
+      attempts: 1,
+      retryAt: new Date('2026-11-08T11:10:00Z'),
+    }),
   ])
   expect(screenSummary((pass as { value: ScreenPass }).value)).toStartWith('acting failed')
 })

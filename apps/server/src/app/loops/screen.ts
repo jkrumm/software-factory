@@ -86,12 +86,14 @@ async function screenOne(deps: ScreenDeps, row: SignalRow, names: string[], pass
     screenRequest(row, open.value, names, scrub),
     screenKey(row.id, attempt),
   )
+  // what the signal carries now: the stamp of the Judge's decision once there is one, which a refused act keeps
+  let screening = row.screening
   const fail = async (why: string): Promise<void> => {
     pass.failed++
     pass.problems.push(`${row.id}: ${why}`.slice(0, 300))
     const now = deps.clock.now()
     const problem = await record(deps, row.id, {
-      ...row.screening,
+      ...screening,
       attempts: attempt + 1,
       retryAt: new Date(now.getTime() + screenBackoffMs(attempt)),
     })
@@ -111,12 +113,8 @@ async function screenOne(deps: ScreenDeps, row: SignalRow, names: string[], pass
 
   // what the Judge decided is kept on the signal while it is still held (the case file's screen history reads it)
   const advice = answered.value.recommendation?.trim() || answered.value.reason.trim()
-  const stamped = await record(deps, row.id, {
-    ...row.screening,
-    note: advice.slice(0, 600),
-    at: deps.clock.now(),
-    retryAt: null,
-  })
+  screening = { ...row.screening, note: advice.slice(0, 600), at: deps.clock.now(), retryAt: null }
+  const stamped = await record(deps, row.id, screening)
   if (stamped) pass.problems.push(stamped)
 
   const acted =
