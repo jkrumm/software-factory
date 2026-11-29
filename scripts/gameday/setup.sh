@@ -9,7 +9,7 @@ repo=$SOURCE_ROOT/$REPO_NAME remote=$REMOTES/$REPO_NAME.git
 mkdir -p "$REMOTES" "$EVIDENCE"
 git init --quiet --bare --initial-branch=master "$remote"
 git init --quiet --initial-branch=master "$repo"
-cp "$GAMEDAY_DIR/template/AGENTS.md" "$repo/AGENTS.md"
+cp "$GAMEDAY_DIR/template/AGENTS.md" "$GAMEDAY_DIR/template/Makefile" "$repo/"
 git -C "$repo" remote add origin "$remote"
 git -C "$repo" add -A
 git -C "$repo" commit --quiet -m "chore: scratch repo for the factory gamedays"

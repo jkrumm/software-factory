@@ -175,6 +175,33 @@ proves a branch live before it is merged.
   untouched (issue 885: at load 200+ the new release and its rollback both missed 60 s).
 
 
+## The weekly drill
+
+`make drill` (`scripts/gameday/drill.sh`) runs five failure cases against the live factory on the mini, through the scratch project
+`factory-gameday` (`scripts/gameday/setup.sh` makes it, with a local bare remote). It prints one line per case: `GREEN`,
+`NOT GREEN` or `SKIPPED`, and exits 1 when a case is not green. A case that is not green files a signal `Drill: <case> failed`
+in software-factory (`--from agent:software-factory`) with its scrubbed timeline, and pages nobody. The evidence of a run is
+`~/.local/share/factory/gameday-evidence/drill-<utc>/`. `DRY_RUN=1 make drill` prints the five cases and touches nothing.
+
+| Case | What it does | Green when |
+|-|-|-|
+| killed server | `kill -9` of the server under a working scratch lead (`scratch.sh --kill-server`) | the Issue closes done, its commit on the scratch remote |
+| hung pass | writes `data/drill/stall-reaper` (content: the hang limit in ms, 5000) and kicks that loop | the watchdog ends the server, it is healthy again as a new pid, boot removed the file, the watchdog's line is in the log |
+| lost program | `hc kill` of the scratch lead's terminal (`scratch.sh --kill-program`) | the factory starts the session again; the Issue closes done |
+| deploy killed half way | the scratch project's `make deploy` (it sleeps) under `factory deploy-lock` is killed with `-9` | the next deploy takes the lock within 30 s |
+| rollback | `make rollback` twice, back and forward | `/health` reports the previous sha, then the live one |
+
+- **Skipped, exit 0:** every case while a deploy holds its lock, over the deploy's load gate (`LOAD_MAX`, 8 per core) or with the
+  factory unhealthy; the rollback case alone when the live and previous release differ in migration files (it names them): the
+  live swap is drilled only where it cannot meet a drop.
+- **The stall switch:** `data/drill/stall-<loop>` holds that loop's next pass while the file exists; its content, a number of
+  milliseconds, is the hang limit for that held pass, so the drill does not wait the loop's own 20 minutes. Boot removes every
+  `stall-*` file. A pass the switch held is no `pass_hung` finding of self-watch: it is the drill.
+- Each kill marks itself deliberate (`kill-server.sh`; the watchdog and `deploy.sh` do it themselves), so the heartbeat pages nobody.
+  The core is never restarted: it would end every session on the host; the lost-program case ends one terminal's program.
+- **Schedule:** `make drill-setup` (main checkout only) installs `deploy/com.jkrumm.software-factory-drill.plist.template` as a
+  jobrun under launchd, Sunday 04:30, `--every 604800`. The registry entry is a separate row.
+
 ## Logs and traces
 
 Where to look when the server failed or did something odd. ClickStack first, the local files for the words.

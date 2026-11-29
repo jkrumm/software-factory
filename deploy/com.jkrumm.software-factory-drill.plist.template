@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.jkrumm.software-factory-drill</string>
+
+  <!-- The weekly drill (docs/operations.md "The weekly drill"): make drill in the main checkout, five failure cases on the
+       scratch project; a case that fails files "Drill: <case> failed" in software-factory. jobrun records the run and
+       jobs-grade grades a week that did not run (--every 604800: overdue after a week and two hours). Rendered and installed by
+       `make drill-setup` (scripts/gameday/drill-setup.sh), never by `make deploy`: the program is the main checkout, not a release.
+       --timeout 7200: the two cases that wait on a scratch lead take up to 30 minutes each. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__HOME__/.local/bin/jobrun</string>
+    <string>com.jkrumm.software-factory-drill</string>
+    <string>--owner</string>
+    <string>software-factory</string>
+    <string>--every</string>
+    <string>604800</string>
+    <string>--timeout</string>
+    <string>7200</string>
+    <string>--</string>
+    <string>/usr/bin/make</string>
+    <string>-C</string>
+    <string>__CHECKOUT__</string>
+    <string>drill</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__HOME__/.local/bin:__HOME__/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+
+  <!-- Sunday 04:30, when the leads are fewest. No RunAtLoad: installing the schedule must not start a drill. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>0</integer>
+    <key>Hour</key>
+    <integer>4</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+
+  <key>ProcessType</key>
+  <string>Interactive</string>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/software-factory-drill.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/software-factory-drill.log</string>
+</dict>
+</plist>
