@@ -59,6 +59,8 @@ export interface StewardRules {
   verdictGraceMs: number
   /** after a `changes` verdict the Issue waits on the lead's revision: an idle lead is told so once after this long */
   reviseAfterMs: number
+  /** a lead_gone stall with no note this old is requeued by rule: the asks had their say before it */
+  leadGoneMs: number
 }
 
 export const DEFAULT_STEWARD_RULES: StewardRules = {
@@ -68,6 +70,7 @@ export const DEFAULT_STEWARD_RULES: StewardRules = {
   idleBackgroundMs: 90 * 60_000,
   verdictGraceMs: 30 * 60_000,
   reviseAfterMs: 60 * 60_000,
+  leadGoneMs: 60 * 60_000,
 }
 
 /** What the rules say. `ask`: they do not, so the `factory-steward` workflow is asked. */
@@ -102,6 +105,13 @@ export function decideStall(facts: StallFacts, now: Date, rules: StewardRules): 
     return facts.cause === 'lead_gone'
       ? { kind: 'requeue', detail: `${STEWARD_DETAIL}a note arrived: a new attempt reads it` }
       : { kind: 'wake', detail: `${STEWARD_DETAIL}delivers ${facts.notes.length} note(s) that arrived while it waited` }
+  }
+  // A lost lead that no note requeued: after an hour the rule starts its new attempt, whatever the asks said before.
+  if (facts.cause === 'lead_gone' && age >= rules.leadGoneMs) {
+    return {
+      kind: 'requeue',
+      detail: `${STEWARD_DETAIL}the lead was lost and no answer requeued it: a new attempt starts`,
+    }
   }
   if (facts.cause === 'wall') return { kind: 'move' }
   if (facts.cause === 'unreported' && facts.stewardWakes < rules.maxWakes) {
