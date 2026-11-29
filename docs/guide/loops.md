@@ -29,7 +29,7 @@ export interface LoopSpec {
   onChange: boolean
   /** passes that may run at once; 1 (single-flight) unless a pass can take minutes and must not hold the next back */
   maxPasses?: number
-  /** the watchdog's limit for one pass, agw calls not counted, where a pass runs longer than the default by design */
+  /** the watchdog's limit for one pass (`kernel/pass-time.ts` says what it counts), where a pass runs longer than the default by design */
   hangMs?: number
   run(): Promise<Result<string, PortError>>
 }

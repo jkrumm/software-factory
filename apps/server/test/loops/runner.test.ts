@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import type { LoopName } from '@software-factory/contract'
 import { createLoopRunner, createSaid, type LoopSpec, passLoop } from '../../src/app/loops/runner.ts'
 import { fixedClock, systemClock } from '../../src/kernel/clock.ts'
-import { duringAgwCall } from '../../src/kernel/pass-time.ts'
+import { passMoved, uncounted } from '../../src/kernel/pass-time.ts'
 import { err, ok, type PortError, portError, type Result } from '../../src/kernel/result.ts'
 
 const clock = fixedClock('2026-11-07T10:00:00Z')
@@ -412,10 +412,10 @@ test('the watchdog reports a pass past its limit once, and nothing while a deplo
   await runner.stop(0)
 })
 
-test('the watchdog counts no time inside an agw call, and a loop with its own limit is held to that', async () => {
+test('the watchdog counts no time inside an uncounted call, and a loop with its own limit is held to that', async () => {
   const hung: string[] = []
   const runner = createLoopRunner({
-    loops: [spec('triage', { run: () => duringAgwCall(never) }), spec('hygiene', { run: never, hangMs: 60_000 })],
+    loops: [spec('triage', { run: () => uncounted(never) }), spec('hygiene', { run: never, hangMs: 60_000 })],
     clock: systemClock,
     ...quiet,
   })
@@ -423,6 +423,29 @@ test('the watchdog counts no time inside an agw call, and a loop with its own li
   void runner.runNow('triage')
   void runner.runNow('hygiene')
   await Bun.sleep(100)
+  expect(hung).toEqual([])
+  await runner.stop(0)
+})
+
+test('a batch that keeps finishing items is not hung, however long the whole pass takes', async () => {
+  const hung: string[] = []
+  const runner = createLoopRunner({
+    loops: [
+      spec('watch', {
+        run: async () => {
+          for (let item = 0; item < 8; item++) {
+            await Bun.sleep(30)
+            passMoved()
+          }
+          return ok('batch done')
+        },
+      }),
+    ],
+    clock: systemClock,
+    ...quiet,
+  })
+  await runner.start({ hangMs: 150, deploying: () => false, onHang: (pass) => hung.push(pass.loop) })
+  expect((await runner.runNow('watch'))?.summary).toBe('batch done')
   expect(hung).toEqual([])
   await runner.stop(0)
 })

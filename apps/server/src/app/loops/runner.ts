@@ -1,7 +1,7 @@
 import type { LoopName, LoopView } from '@software-factory/contract'
 import type { HungPass } from '../../domains/improve/selfwatch-model.ts'
 import type { Clock } from '../../kernel/clock.ts'
-import { agwMs, passTime, type PassTime, withPassTime } from '../../kernel/pass-time.ts'
+import { countedMs, passTime, type PassTime, withPassTime } from '../../kernel/pass-time.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { errorAttrs, logEvent, markActive, quietly, tracePass } from '../../kernel/telemetry.ts'
 
@@ -17,7 +17,7 @@ export interface LoopSpec {
   onChange: boolean
   /** passes that may run at once; 1 (single-flight) unless a pass can take minutes and must not hold the next back */
   maxPasses?: number
-  /** the watchdog's limit for one pass, agw calls not counted, where a pass runs longer than the default by design */
+  /** the watchdog's limit for one pass (`kernel/pass-time.ts` says what it counts), where a pass runs longer than the default by design */
   hangMs?: number
   run(): Promise<Result<string, PortError>>
 }
@@ -93,7 +93,7 @@ export interface LoopRunner {
   /**
    * Starts the clocks; a loop with no interval has none. With `passes` each loop is scheduled from its last recorded pass
    * (the first one after the time left of its interval, at once when it never ran); without, from now. With a watchdog,
-   * a pass in flight past its loop's limit (the time inside agw calls not counted) is reported to it.
+   * a pass in flight past its loop's limit (`countedMs`) is reported to it.
    */
   start(watchdog?: Watchdog): Promise<void>
   /**
@@ -120,7 +120,7 @@ interface State {
   spec: LoopSpec
   timer: ReturnType<typeof setInterval> | ReturnType<typeof setTimeout> | null
   inFlight: Set<Promise<void>>
-  /** when each pass in flight began and what it spent in agw calls: one entry per pass, removed when it ends */
+  /** when each pass in flight began and what of it the hang limit counts: one entry per pass, removed when it ends */
   begun: Set<{ at: Date; time: PassTime }>
   again: boolean
   runs: number
@@ -237,7 +237,7 @@ export function createLoopRunner(input: {
     for (const state of states.values()) {
       const limit = state.spec.hangMs ?? hangMs
       for (const pass of state.begun) {
-        if (now.getTime() - pass.at.getTime() - agwMs(pass.time) < limit) continue
+        if (countedMs(pass.time) < limit) continue
         return { loop: state.spec.name, since: pass.at.toISOString(), at: now.toISOString() }
       }
     }

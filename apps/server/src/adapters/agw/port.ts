@@ -3,7 +3,7 @@ import type { Key } from '../../kernel/keys.ts'
 import type { WorkflowName, WorkflowRequest } from '../../kernel/workflows.ts'
 import { AGW_IDLE_MS } from '../../kernel/agw.ts'
 import { killGroup } from '../process.ts'
-import { duringAgwCall } from '../../kernel/pass-time.ts'
+import { uncounted } from '../../kernel/pass-time.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 import { judgeResult, tracePort } from '../../kernel/telemetry.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
@@ -128,7 +128,7 @@ export function agwPort(options: AgwOptions): AgwPort {
   const port: AgwPort = {
     // One span per call (a model ran, so the pass it is in did something): the workflow by name and the Issue id the key names, the Result kind, no request and no answer.
     run: (name, request, key) =>
-      duringAgwCall(() =>
+      uncounted(() =>
         tracePort(
           {
             name: `agw.${WORKFLOWS[name].agw}`,

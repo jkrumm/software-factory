@@ -237,8 +237,9 @@ there with the script; its failure message says what to do.
 - **A hung loop.** `loops[].ok` is false, and `factory read health` has a loop line, once a pass has been in flight for
   three of its intervals and at least five minutes, not counting time in the agw calls of `loop_calls`. The heartbeat
   stays as it is: no page.
-- **The watchdog** (started with the loop runner) ends the server over a pass in flight for its loop's hang limit, not
-  counting time inside an open agw call: 20 minutes (`FACTORY_PASS_HANG_MS`), watch 60, hygiene 5 hours. It writes
+- **The watchdog** (started with the loop runner) ends the server over a pass in flight for its loop's hang limit: 20
+  minutes (`FACTORY_PASS_HANG_MS`), hygiene 5 hours, watch 60 minutes per check. Time inside an agw call or a MacBook
+  call (a dialog, a verb) does not count: each has its own hang guard (`kernel/pass-time.ts`). It writes
   `data/watchdog-exit.json` (loop, since, at), runs the normal stop and exits 0 with the deliberate-restart mark, so
   launchd's `KeepAlive` starts it again and nobody is paged. It does nothing while a deploy holds its lock. The next boot
   removes the file and self-watch files one `pass_hung` finding per loop. It acts on a hung pass, never on a failing one,

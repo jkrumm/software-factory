@@ -121,7 +121,7 @@ export interface LoopContext {
   heartbeat: Parameters<typeof confirmedHeartbeat>[0]
 }
 
-/** A Watch pass runs its due checks one after the other, each `make verify` up to ten minutes: past the watchdog's default. */
+/** One Watch check runs `make verify` and the repo's make targets, ten minutes each at most: past the watchdog's default. */
 const WATCH_HANG_MS = 60 * 60_000
 
 /** The one repo the self-watch loop watches: the factory itself. */
