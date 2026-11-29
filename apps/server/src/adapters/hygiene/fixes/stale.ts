@@ -17,8 +17,10 @@ const firstLine = (text: string): string =>
 const GONE = /remote ref does not exist|unable to delete .*remote ref does not exist/i
 
 /**
- * The scripted fix of the `stale` probe: it deletes what the probe calls merged and nothing else. A remote branch merged
- * into the default branch loses nothing (its content is in the default, through the merge or squash that closed its pull request); a worktree whose head is in the default branch and
+ * The scripted fix of the `stale` probe: it deletes what the probe calls merged or closed with its pull request, and nothing
+ * else. A remote branch merged into the default branch loses nothing (its content is in the default, through the merge or squash
+ * that closed its pull request), and a branch at the head of a pull request closed unmerged loses nothing either (GitHub keeps
+ * that head under `refs/pull/N/head`). A worktree whose head is in the default branch and
  * that nobody touched for two days loses nothing either, and `git worktree remove` without `--force` still refuses one with
  * changes or a lock. A branch or worktree that is only untouched is a decision, not a script's. Idempotent: a branch that is
  * gone already counts as deleted.
@@ -29,11 +31,11 @@ export async function fixStale(tools: Tools, checkout: Checkout, keys: ReadonlyS
   const entries: FixEntry[] = []
 
   if (keys.has('stale:branches')) {
-    const merged = scan.branches.filter((branch) => branch.why === 'merged')
-    if (merged.length) {
+    const deletable = scan.branches.filter((branch) => branch.why === 'merged' || branch.closedPr)
+    if (deletable.length) {
       let deleted = 0
       const refused: string[] = []
-      for (const branch of merged) {
+      for (const branch of deletable) {
         const result = await exec(
           withStderr([tools.git, 'push', '-q', 'origin', `:refs/heads/${branch.name}`]),
           GIT_TIMEOUT_MS,
@@ -51,13 +53,13 @@ export async function fixStale(tools: Tools, checkout: Checkout, keys: ReadonlyS
           ? {
               key: 'stale:branches',
               outcome: 'failed',
-              detail: `deleted ${deleted} of ${merged.length} merged remote branches; ${refused.length} refused`,
+              detail: `deleted ${deleted} of ${deletable.length} remote branches; ${refused.length} refused`,
               output: refused.slice(0, 8),
             }
           : {
               key: 'stale:branches',
               outcome: 'fixed',
-              detail: `deleted ${deleted} merged remote branch${deleted === 1 ? '' : 'es'}`,
+              detail: `deleted ${deleted} remote branch${deleted === 1 ? '' : 'es'}`,
             },
       )
     }

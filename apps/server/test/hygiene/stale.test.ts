@@ -106,7 +106,7 @@ describe('staleProbe', () => {
   /** A gh whose `pr list` prints `json` and exits `exit`. */
   const fakeGh = (json = '[]', exit = 0): string => {
     const script = join(base, `gh-${++counter}`)
-    writeFileSync(script, `#!/bin/sh\necho "$*" > '${script}.args'\nprintf '%s' '${json}'\nexit ${exit}\n`)
+    writeFileSync(script, `#!/bin/sh\necho "$*" >> '${script}.args'\nprintf '%s' '${json}'\nexit ${exit}\n`)
     chmodSync(script, 0o755)
     return script
   }
