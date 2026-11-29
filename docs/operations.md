@@ -189,7 +189,7 @@ in software-factory (`--from agent:software-factory`) with its scrubbed timeline
 | hung pass | writes `data/drill/stall-reaper` (content: the hang limit in ms, 5000) and kicks that loop | the watchdog ends the server, it is healthy again as a new pid, boot removed the file, the watchdog's line is in the log |
 | lost program | `hc kill` of the scratch lead's terminal (`scratch.sh --kill-program`) | the factory starts the session again; the Issue closes done |
 | deploy killed half way | the scratch project's `make deploy` (it sleeps) under `factory deploy-lock` is killed with `-9` | the next deploy takes the lock within 30 s |
-| rollback | `make rollback` twice, back and forward | `/health` reports the previous sha, then the live one |
+| rollback | `make rollback` twice, back and forward | `/health` reports the previous sha, then the live one (a forward swap that needs a third call is NOT GREEN even when it restores the live release) |
 
 - **Skipped, exit 0:** every case while a deploy holds its lock, over the deploy's load gate (`LOAD_MAX`, 8 per core) or with the
   factory unhealthy; the rollback case alone when the live and previous release differ in migration files (it names them): the
