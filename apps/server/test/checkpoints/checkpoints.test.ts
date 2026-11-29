@@ -15,6 +15,7 @@ import {
   replyAnnotation,
   answerDecision,
   askDecision,
+  formDigest,
   finishErrand,
   turnBackErrand,
   giveVerdict,
@@ -161,7 +162,10 @@ const record = async (issueId: IssueId, name: string, event: AnyIssueEvent) =>
   value(await recordIssueEvent(deps, { issueId, key: key('test', issueId, name), event }))
 
 /** An Issue with a lead working: attempt 1. */
-async function workingIssue(repo = 'example', extra: { checkpoint?: 'spec' | 'gate' } = {}): Promise<IssueId> {
+async function workingIssue(
+  repo = 'example',
+  extra: { checkpoint?: 'spec' | 'gate'; kind?: 'incident' } = {},
+): Promise<IssueId> {
   const filed = value(
     await fileIssue(deps, {
       key: key('filed', deps.ids.next('signal')),
@@ -2351,6 +2355,42 @@ describe("the owner's line", () => {
     expect(value(await sendDuePages(deps))).toEqual({ sent: [], failed: [] })
     const [page] = await db.sql`SELECT cancelled_at FROM factory.checkpoint_pages`
     expect(page?.cancelled_at).not.toBeNull()
+  })
+
+  test("a button's answer is refused once the Decision was amended, and taken for the form it was written for", async () => {
+    const issueId = await workingIssue()
+    const { decision } = await ask(issueId)
+    value(await tryAnswerOpen(deps))
+    const [row] = await db.sql`SELECT actions FROM factory.checkpoint_pages`
+    const stale = JSON.parse((row as { actions: { body: string }[] }).actions[0]?.body ?? '') as {
+      answer: string
+      form: string
+    }
+    expect((await ask(issueId, { question: 'Which logger should the server really use?' })).result).toBe('amended')
+    const refused = errorOf(await answerDecision(deps, { decisionId: decision.id, ...stale }))
+    expect(refused).toMatchObject({ kind: 'form_changed' })
+    const { form } = value(await showDecision(deps, decision.id))
+    value(await answerDecision(deps, { decisionId: decision.id, answer: 'pino', form: formDigest(form) }))
+  })
+
+  test('a page due at 02:00 local waits for 07:00', async () => {
+    clock.set(new Date(2026, 2, 2, 2, 0))
+    const issueId = await workingIssue()
+    await ask(issueId)
+    value(await tryAnswerOpen(deps))
+    expect(value(await sendDuePages(deps))).toEqual({ sent: [], failed: [] })
+    clock.set(new Date(2026, 2, 2, 6, 59))
+    expect(value(await sendDuePages(deps)).sent).toHaveLength(0)
+    clock.set(new Date(2026, 2, 2, 7, 0))
+    expect(value(await sendDuePages(deps)).sent).toHaveLength(1)
+  })
+
+  test("an incident Issue's page goes at once, at 02:00 too", async () => {
+    clock.set(new Date(2026, 2, 2, 2, 0))
+    const issueId = await workingIssue('example', { kind: 'incident' })
+    await ask(issueId)
+    value(await tryAnswerOpen(deps))
+    expect(value(await sendDuePages(deps)).sent).toHaveLength(1)
   })
 
   test('a claim that was not recorded lapses and the page goes again (at-least-once)', async () => {

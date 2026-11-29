@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import type { PageAction } from '../../domains/checkpoints/page.ts'
 import type { Notifier } from '../../domains/checkpoints/ports.ts'
 import { loadConsoleSettings } from '../../console-settings.ts'
 import { parseEnv } from '../../kernel/env.ts'
@@ -64,7 +65,24 @@ function fitBody(message: string): string {
 const headerSafe = (value: string): string => value.replace(/[^\x20-\x7e]/g, '?')
 
 /**
- * Publishes a page to `<url>/<topic>` with a bearer token; the `Click` header is the deep link. The token never appears
+ * The `Actions` header as ntfy's JSON array, every character past ASCII as a `\u` escape: Latin-1 safe, and a button's
+ * label and answer arrive as written.
+ */
+const actionsHeader = (actions: PageAction[]): string =>
+  JSON.stringify(
+    actions.map(({ label, url, body }) => ({
+      action: 'http',
+      label,
+      url,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      clear: true,
+    })),
+  ).replace(/[\u007f-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
+/**
+ * Publishes a page to `<url>/<topic>` with a bearer token; the `Click` header is the deep link and `Actions` its buttons. The token never appears
  * in an error. At-least-once: the outbox may send a page again after a crash between the send and its record.
  */
 function ntfyNotifier(line: OwnersLine & { url: string; token: string }, timeoutMs = SEND_TIMEOUT_MS): Notifier {
@@ -79,6 +97,7 @@ function ntfyNotifier(line: OwnersLine & { url: string; token: string }, timeout
             Title: headerSafe(page.title),
             Click: headerSafe(page.link),
             Tags: page.kind,
+            ...(page.actions.length > 0 && { Actions: actionsHeader(page.actions) }),
           },
           signal: AbortSignal.timeout(timeoutMs),
         })

@@ -1752,6 +1752,7 @@ export const OPERATIONS: readonly Operation[] = [
     bodyFields: [
       { name: 'answer', flag: 'answer', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'note', flag: 'note', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'form', flag: 'form', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: ['answer'],
     bodySchema: AnswerBody,

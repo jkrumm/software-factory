@@ -75,6 +75,8 @@ beforeAll(async () => {
       },
     ]),
   )
+  // Pages wait from 23:00 to 07:00 local, so the server's zone puts the run's hour at noon (`Etc/GMT-3` is UTC+3).
+  const offset = 12 - new Date().getUTCHours()
   lab = await startLab({
     leads: true,
     repos: Object.fromEntries(PROJECTS.map((name) => [name, { project: `apiVersion: factory/v2\nname: ${name}\n` }])),
@@ -86,6 +88,7 @@ beforeAll(async () => {
       FACTORY_NTFY_TOPIC: 'factory',
       NTFY_TOKEN: 'scenario-token',
       FACTORY_CONSOLE_URL: 'https://console.example.test',
+      TZ: `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`,
     },
   })
   world = lab.world
@@ -235,7 +238,9 @@ test('a Decision no one settles reaches the owner: paged once, with a deep link,
     click: `https://console.example.test/checkpoints/${id}`,
     authorization: 'Bearer scenario-token',
   })
-  expect(decisionPages()[0]?.body).toBe('Issue 2 (example-owner) asks: “Which retention for the audit log rows?”')
+  expect(decisionPages()[0]?.body).toBe(
+    'Issue 2 (example-owner) asks: “Which retention for the audit log rows?”\n1. “pino”\n2. “winston”',
+  )
   for (let i = 0; i < 3; i++) await pass()
   expect(decisionPages()).toHaveLength(1)
 

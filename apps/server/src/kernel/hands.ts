@@ -2,6 +2,10 @@
 export const HOSTS = ['macbook', 'iphone', 'portal', 'any'] as const
 export type Host = (typeof HOSTS)[number]
 
+/** What an Errand needs from the owner (`domains/errands/need.ts` says which words decide it). */
+export const NEEDS = ['secret', 'hands', 'approval', 'place'] as const
+export type Need = (typeof NEEDS)[number]
+
 /** The words that name where a person's hands must be; the first match wins, and nothing is `any`. */
 const WHERE: readonly { host: Host; names: RegExp }[] = [
   { host: 'iphone', names: /\b(?:iphone|ipad|ios|testflight|ntfy topic|on the phone)\b/i },

@@ -34,9 +34,12 @@ import {
   screenByNeed,
 } from '../../src/domains/errands/errand.ts'
 import {
+  answerLink,
+  decisionPage,
   decisionPageKey,
   deepLink,
   errandPage,
+  isQuiet,
   issueHead,
   pageBackoffMs,
   quote,
@@ -1116,9 +1119,65 @@ describe("the owner's line", () => {
       link: deepLink('https://console.example.test/', 'errand_1'),
       errand: 'errand_1',
       summary: 'Approve the App Store build',
+      command: null,
+      host: null,
+      need: null,
     })
     expect(page).toMatchObject({ kind: 'errand', link: 'https://console.example.test/checkpoints/errand_1' })
     expect(page.body).toBe('Issue 3 (example) needs your hands: “Approve the App Store build”')
+  })
+
+  const paged = (labels: string[], fallback: string | null = null) =>
+    decisionPage({
+      issue: { id: 'issue_3', repo: 'example' },
+      link: deepLink('https://console.example.test', 'decision_1'),
+      answerUrl: answerLink('https://console.example.test/', 'decision_1'),
+      decision: 'decision_1',
+      question: 'Which logger?',
+      options: labels.map((label) => ({ label })),
+      default: fallback,
+      form: 'f1',
+    })
+
+  test('three options are three lines, the default marked, and three buttons that answer', () => {
+    const page = paged(['pino', 'winston', 'none'], 'winston')
+    expect(page.body.split('\n').slice(1)).toEqual(['1. “pino”', '2. “winston” (default)', '3. “none”'])
+    const url = 'https://console.example.test/v1/decisions/decision_1/answer'
+    expect(page.actions).toEqual(
+      ['pino', 'winston', 'none'].map((label) => ({ label, url, body: `{"answer":"${label}","form":"f1"}` })),
+    )
+  })
+
+  test('four options give the lines and no button, and so does a label the line may not carry', () => {
+    const four = paged(['a', 'b', 'c', 'd'])
+    expect(four.body.split('\n')).toHaveLength(5)
+    expect(four.actions).toEqual([])
+    const secret = paged(['use op://vault/item/field', 'keep'])
+    expect(secret.actions).toEqual([])
+    expect(secret.body).toContain('1. “use [secret]”')
+  })
+
+  test("an Errand's page states its command and where it runs", () => {
+    const errand = (command: string | null, need: 'approval' | 'place' | 'hands', host: 'portal' | null = null) =>
+      errandPage({
+        issue: { id: 'issue_3', repo: 'example' },
+        link: deepLink('https://console.example.test', 'errand_1'),
+        errand: 'errand_1',
+        summary: 'Release it',
+        command,
+        host,
+        need,
+      }).body.split('\n')[1]
+    expect(errand('make release', 'approval')).toBe('Command (on the mini): “make release”')
+    expect(errand('make release', 'place')).toBe('Command (on the MacBook): “make release”')
+    expect(errand('make release', 'hands')).toBe('Command: “make release”')
+    expect(errand('make release', 'place', 'portal')).toBe('Command: “make release”')
+    expect(errand(null, 'hands')).toBeUndefined()
+  })
+
+  test('the quiet hours run from 23:00 to 07:00 local', () => {
+    const at = (hour: number, minute = 0) => isQuiet(new Date(2026, 10, 29, hour, minute))
+    expect([at(22, 59), at(23), at(2), at(6, 59), at(7), at(12)]).toEqual([false, true, true, true, false, false])
   })
 
   test('the backoff doubles from 30 s to 5 min', () => {

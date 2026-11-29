@@ -280,6 +280,17 @@ there with the script; its failure message says what to do.
 - **Hygiene probes** are one catalogue (`packages/contract/src/hygiene-catalogue.ts`): add a probe there, with its default,
   cadence and silence; `docs/hygiene.md` is generated from it.
 
+## Pages to the owner
+
+- `domains/checkpoints/page.ts` writes the text, `adapters/ntfy/ntfy.ts` sends it, `app/checkpoints-pages.ts` is the outbox.
+- A Decision with two or three options carries one ntfy `http` action each: a `POST` of `{"answer": label, "form":
+  digest}` to the Console listener's `decisions/:id/answer` (`FACTORY_CONSOLE_URL`), recorded as the owner's. A
+  Decision amended since the page was sent refuses it (409 `form_changed`). It works where the phone
+  reaches the Console, and in ntfy's apps; the web app's cross-site `POST` is refused. With four options, or a label
+  redaction would change, there is no button and the lines in the body still say the options.
+- From 23:00 to 07:00 in the host's local time only a page of an Issue of kind `incident` is sent; every other one, a
+  retry among them, goes at 07:00. There is no setting. A held page reads `pending`.
+
 ## Rebasing a plan file
 
 Leads append rows to `docs/plan.yaml` faster than a check and a CI run take, so a plain rebase conflicts on the last

@@ -155,6 +155,8 @@ const PageRow = z.object({
   title: z.string(),
   body: z.string(),
   link: z.string(),
+  /** null on a page planned before buttons existed */
+  actions: z.array(z.object({ label: z.string(), url: z.string(), body: z.string() })).nullable(),
   planned_at: z.date(),
   attempts: z.number().int(),
   sent_at: z.date().nullable(),
@@ -805,10 +807,11 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
 
     async planPage(page: Page, at) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.checkpoint_pages (key, kind, checkpoint, issue_id, title, body, link, planned_at)
-        VALUES (${page.key}, ${page.kind}, ${page.checkpoint}, ${page.issueId}, ${page.title}, ${page.body}, ${page.link}, ${at})
+        INSERT INTO factory.checkpoint_pages (key, kind, checkpoint, issue_id, title, body, link, actions, planned_at)
+        VALUES (${page.key}, ${page.kind}, ${page.checkpoint}, ${page.issueId}, ${page.title}, ${page.body}, ${page.link},
+                ${page.actions}, ${at})
         ON CONFLICT (key) DO UPDATE SET
-          title = ${page.title}, body = ${page.body}, link = ${page.link}, planned_at = ${at},
+          title = ${page.title}, body = ${page.body}, link = ${page.link}, actions = ${page.actions}, planned_at = ${at},
           cancelled_at = NULL, attempts = 0, error = NULL, claimed_until = NULL
         WHERE factory.checkpoint_pages.sent_at IS NULL AND factory.checkpoint_pages.cancelled_at IS NOT NULL
         RETURNING key`
@@ -821,13 +824,18 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         WHERE checkpoint = ${checkpoint} AND sent_at IS NULL AND cancelled_at IS NULL`
     },
 
-    async claimPages({ now, until, limit }) {
+    async claimPages({ now, until, limit, incidentsOnly }) {
       const rows: unknown[] = await tx`
         WITH due AS (
           SELECT key FROM factory.checkpoint_pages
           WHERE sent_at IS NULL AND cancelled_at IS NULL
             AND (not_before IS NULL OR not_before <= ${now})
             AND (claimed_until IS NULL OR claimed_until <= ${now})
+            AND (NOT ${incidentsOnly}::boolean OR (
+              SELECT e.payload->>'kind' FROM factory.issue_events e
+              WHERE e.issue_id = checkpoint_pages.issue_id AND e.kind IN ('filed', 'settled') AND e.result = 'applied'
+                AND e.payload->>'kind' IS NOT NULL
+              ORDER BY e.version DESC LIMIT 1) = 'incident')
           ORDER BY planned_at, key
           LIMIT ${limit}
           FOR UPDATE SKIP LOCKED
@@ -846,6 +854,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           title: row.title,
           body: row.body,
           link: row.link,
+          actions: row.actions ?? [],
           attempts: row.attempts,
         }))
     },
@@ -875,6 +884,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           title: row.title,
           body: row.body,
           link: row.link,
+          actions: row.actions ?? [],
           plannedAt: row.planned_at,
           attempts: row.attempts,
           sentAt: row.sent_at,

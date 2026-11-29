@@ -125,13 +125,8 @@ async function reachOwner(
 ): Promise<void> {
   const at = deps.clock.now()
   const { errand } = found
-  await stores.errands.reachOwner(errand.id, {
-    at,
-    by,
-    note,
-    tries: errand.screenTries,
-    need: needOf(errand, need ?? errand.need),
-  })
+  const needed = needOf(errand, need ?? errand.need)
+  await stores.errands.reachOwner(errand.id, { at, by, note, tries: errand.screenTries, need: needed })
   // a request no Issue raised is on the owner's list through its row; only an Issue's Errand is paged
   if (!found.issueId) return
   await stores.checkpoints.planPage(
@@ -140,6 +135,9 @@ async function reachOwner(
       link: deepLink(deps.consoleUrl, errand.id),
       errand: errand.id,
       summary: errand.summary,
+      command: errand.command,
+      host: errand.host,
+      need: needed,
     }),
     at,
   )
