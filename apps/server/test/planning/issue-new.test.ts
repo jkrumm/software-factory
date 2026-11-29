@@ -83,6 +83,19 @@ describe('POST /issues with source alert', () => {
     }
   })
 
+  test('a key the owner filed as an incident is replayed by the orchestrator with no bug notice', async () => {
+    const file = filing()
+    await file(TOKENS.owner, { repo: 'app', title: 'Down', source: 'alert', key: 'k2' })
+    const again = (await (
+      await file(TOKENS.orchestrator, { repo: 'app', title: 'Down', source: 'alert', key: 'k2' })
+    ).json()) as {
+      filed: boolean
+      notice?: string
+    }
+    expect(again.filed).toBe(false)
+    expect(again.notice).toBeUndefined()
+  })
+
   test('a replayed key answers with the same notice', async () => {
     const file = filing()
     const send = () => file(TOKENS.orchestrator, { repo: 'app', title: 'Again', source: 'alert', key: 'k1' })

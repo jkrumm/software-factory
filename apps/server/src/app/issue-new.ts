@@ -146,7 +146,11 @@ export async function fileNewIssue(
       },
     })
     if (!filed.ok) return filed
-    const notice = filedKind.notice ? { notice: filedKind.notice } : {}
+    // On a replay the stored Issue decides: a key the owner filed as an incident is not a bug because the orchestrator repeats it.
+    const notice =
+      filedKind.notice && (filed.value.result !== 'replayed' || filed.value.issue.kind === 'bug')
+        ? { notice: filedKind.notice }
+        : {}
     if (filed.value.result === 'replayed') return ok({ issue: filed.value.issue, filed: false, ...notice })
     const issue = filed.value.issue
     const edges = await addEdges(stores, deps, issue.id, input.after)
