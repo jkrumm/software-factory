@@ -480,6 +480,8 @@ test('landed: an earlier attempt’s squashed branch, whose local ref is gone, i
 
 test('landed: a branch squashed, reset and squashed again is both squashes, from the heads factory land recorded', async () => {
   const repo = await fresh()
+  const older = await repo.git('rev-parse', 'HEAD')
+  await repo.commit('before.ts', 'before\n', 'feat: before the Issue')
   const { cut, sha: first } = await branchWith(repo, 'factory/1-1', 'a1.ts')
   const s1 = await squash(repo, 'factory/1-1')
   await repo.git('checkout', '-q', 'factory/1-1')
@@ -491,7 +493,7 @@ test('landed: a branch squashed, reset and squashed again is both squashes, from
   // the ref holds the last range only
   expect(value(await landed(repo, branches)).commits).toEqual([s2])
   // a line that is no sha, a sha git does not know and a head older than the cut count for nothing
-  await Bun.write(`${repo.path}/.git/factory-landed/1`, `--all\n${'f'.repeat(40)}\n${cut}\n${first}\n${second}\n`)
+  await Bun.write(`${repo.path}/.git/factory-landed/1`, `--all\n${'f'.repeat(40)}\n${older}\n${first}\n${second}\n`)
   expect(value(await landed(repo, branches)).commits).toEqual([s2, s1])
   const got = value(await read(repo, [s2, s1], { branch: 'factory/1-1', cut }))
   expect(got.paths).toEqual(['a1.ts', 'a2.ts'])

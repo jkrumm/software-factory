@@ -314,8 +314,8 @@ export class GitCommits implements Commits {
   }
 
   /**
-   * Where the heads `factory land` recorded for the branches' Issue landed. A head git no longer knows, one the base does
-   * not hold, and a landing the base held before the first attempt was cut are all passed over.
+   * Where the heads `factory land` recorded for the branches' Issue landed. A head git no longer knows, one whose change
+   * the base holds in no form, and a landing the base held before the first attempt was cut are all passed over.
    */
   private async landedBefore(repo: string, branches: readonly BranchCut[], base: string): Promise<string[]> {
     const git = (args: string[]) => gitIn(repo, args, this.options)
