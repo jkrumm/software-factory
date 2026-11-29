@@ -118,8 +118,8 @@ const VAULT_SECRET: HostClass = {
       // the secrets cache of the mini lacks something, or an op:// ref is missing from it
       String.raw`\b(?:secrets|mini'?s?)[ -]cache\b[^\n]{0,80}\b(?:lacks?|missing|absent|not in)\b`,
       String.raw`\b(?:lacks?|missing|absent|not in)\b[^\n]{0,60}\b(?:secrets|mini'?s?)[ -]cache\b`,
-      String.raw`(?:\b(?:refs?|references?)\b|\bop:\/\/\S*)[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\b(?:secrets|mini'?s?)[ -]cache\b`,
-      String.raw`\bop:\/\/\S*[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}\bcache\b`,
+      // a ref or an op:// path missing from a cache that is not a build, git or package cache
+      String.raw`(?:\b(?:refs?|references?)\b|\bop:\/\/\S*)[^\n]{0,80}\b(?:missing|lacks?|absent|not in)\b[^\n]{0,40}(?<!\b(?:build|git|docker|npm|bun|cdn|browser|http) )\bcache\b`,
       // a new field on an item, or an item or field made in 1Password or a vault
       String.raw`\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,80}\bfield\b[^\n]{0,40}\b(?:on|in|to)\b[^\n]{0,20}\bitem\b`,
       String.raw`\b(?:1password|vault|op:\/\/)[^\n]{0,80}\b(?:creat(?:e|es|ing)|add(?:s|ing)?)\b[^\n]{0,60}\b(?:field|item)\b`,
@@ -130,7 +130,9 @@ const VAULT_SECRET: HostClass = {
   // a command that runs the full seal on his MacBook is his biometric pass whatever its words say
   settled: (input) =>
     HIS_SECRET.test(`${input.summary}\n${input.detail ?? ''}\n${input.tried}`.toLowerCase()) ||
-    NOT_ONEPASSWORD.test(`${input.summary}\n${input.detail ?? ''}`.toLowerCase()) ||
+    // a web-form word settles the class unless the text also names an op:// ref or the secrets cache
+    (NOT_ONEPASSWORD.test(`${input.summary}\n${input.detail ?? ''}`.toLowerCase()) &&
+      !/op:\/\/|\b(?:secrets|mini'?s?)[ -]cache\b/.test(`${input.summary}\n${input.detail ?? ''}`.toLowerCase())) ||
     /\bsecrets-(?:seed|reseal)/.test(input.command ?? ''),
   route:
     'the mini reads and creates a personal 1Password secret itself, through its service account: `secrets-run read op://<vault>/<item>/<field>` fetches a ref its cache lacks and keeps it, `secrets-run put op://<vault>/<item>/<field>` creates the item or field (`--generate` for a random value, a value on stdin otherwise). Run them; raise the Errand only if secrets-run refuses (the work account, a vault not served, the rate limit) and quote that refusal under `--tried`',

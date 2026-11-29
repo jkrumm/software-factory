@@ -870,7 +870,8 @@ describe('a secret in a vault the mini serves', () => {
     // a web form or a build cache is not a vault
     expect(request('Create a new item in the Shopify admin and add the field SKU')).toBeNull()
     expect(request('The build cache lacks refs for the next run')).toBeNull()
-    expect(request('Ref dev/app/token missing from the mini cache; needs fetching')).toContain('secrets-run read')
+    expect(request('Ref dev/app/token missing from the cache; needs fetching')).toContain('secrets-run read')
+    expect(request('1Password admin: missing ref op://dev/app/token from the mini cache')).toContain('secrets-run read')
     expect(request('Ref v2.3.0 missing from the build cache; the release needs a rerun')).toBeNull()
     expect(request('Add the SKU field to the item in the Shopify admin')).toBeNull()
     expect(request('Add the item to the HashiCorp Vault config')).toBeNull()
