@@ -7,6 +7,7 @@ import { ciLedgerPass } from '../../src/app/loops/ci-ledger.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
 import type { CiJobs, CiLedgerRuns } from '../../src/domains/improve/ports.ts'
 import type { LoopStore } from '../../src/app/loops/stores.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 
 /** The CI ledger: GitHub's runs as the adapter maps them, and what a pass stores, repeats and prunes, on a real Postgres. */
@@ -416,4 +417,28 @@ describe('the job spans the store keeps', () => {
     )
     expect(await stored()).toEqual([{ job_count: null, job_spans: null }])
   })
+})
+
+test('a stop ends the pass at once, in the middle of a GitHub read that does not come back, and reads no further repo', async () => {
+  const draining = new AbortController()
+  const read: string[] = []
+  const hanging: CiLedgerRuns = (repo) => {
+    read.push(repo)
+    return new Promise<never>(() => {})
+  }
+  const pass = withPassStop(draining.signal, () =>
+    ciLedgerPass({
+      uow,
+      clock,
+      ledger: hanging,
+      jobs: noJobs,
+      projects,
+      always: ['software-factory'],
+      refused: new Map(),
+    }),
+  ).catch((error: unknown) => error)
+  while (read.length === 0) await Bun.sleep(5)
+  draining.abort()
+  expect(await pass).toBeInstanceOf(PassStopped)
+  expect(read).toHaveLength(1)
 })
