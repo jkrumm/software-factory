@@ -1342,7 +1342,7 @@ describe('a repo is stored as its project name, never as a path', () => {
   })
 })
 
-describe("a lead's follow-up for a work repo", () => {
+describe("a lead's finding for a work repo", () => {
   const request = (from: string, title: string, filer?: string): SignalRequest => ({
     from,
     kind: 'request',
@@ -1354,32 +1354,72 @@ describe("a lead's follow-up for a work repo", () => {
   })
   const owned = (title: string) => intake.file({ ...request('owner:hermes', title), repo: 'argo' }, 'owner')
 
-  test('an owner-filed Issue’s lead gets a quarantined signal for the owner, never an Issue', async () => {
+  test('is filed as an Issue there, never held, and keeps its filer', async () => {
     done(await owned('Consolidate the databases'))
-    const held = done(await intake.file(request('agent:argo', 'Move the chat database', 'issue_1'), 'agent'))
-    expect(held).toMatchObject({ outcome: 'held', detail: 'quarantined' })
-    expect(held.reason).toContain('owner to promote')
-    expect(await issues()).toHaveLength(1)
-    const [row] = await db.sql`SELECT state, repo, trust FROM factory.intake_signals WHERE id = ${held.signal}`
-    expect(row).toEqual({ state: 'held', repo: 'chat', trust: 'agent' })
-    // a replay is the held one
+    const filed = done(await intake.file(request('agent:argo', 'Move the chat database', 'issue_1'), 'agent'))
+    expect(filed).toMatchObject({ outcome: 'filed', detail: 'new', issue: 'issue_2' })
+    expect(await issues()).toEqual([
+      expect.objectContaining({ id: 'issue_1', repo: 'argo' }),
+      expect.objectContaining({ id: 'issue_2', repo: 'chat' }),
+    ])
+    const [row] = await db.sql`SELECT state, repo, trust, source FROM factory.intake_signals WHERE id = ${filed.signal}`
+    expect(row).toEqual({ state: 'filed', repo: 'chat', trust: 'agent', source: 'agent:argo' })
+    expect(await intake.list('held')).toEqual({ ok: true, value: [] })
+  })
+
+  test('a second with the same finding joins the Issue; a replay is the same effect', async () => {
+    done(await owned('Consolidate the databases'))
+    const first = done(await intake.file(request('agent:argo', 'Move the chat database', 'issue_1'), 'agent'))
+    const again = done(
+      await intake.file(
+        { ...request('agent:argo', 'Move the chat database now', 'issue_1'), text: 'it still runs apart' },
+        'agent',
+      ),
+    )
+    expect(again).toMatchObject({ outcome: 'amended', issue: first.issue })
+    expect(await issues()).toHaveLength(2)
+  })
+
+  test('an Issue the owner did not file speaks for him as well', async () => {
+    done(await intake.file({ ...request('agent:argo', 'A request from an agent'), repo: 'argo' }, 'agent'))
     expect(done(await intake.file(request('agent:argo', 'Move the chat database', 'issue_1'), 'agent'))).toMatchObject({
-      outcome: 'held',
-      detail: 'replayed',
-      signal: held.signal,
+      outcome: 'filed',
+      issue: 'issue_2',
     })
   })
 
-  test('no filer, a filer the owner did not file, or a source that is not its repo is dropped', async () => {
-    done(await intake.file({ ...request('agent:argo', 'A request from an agent'), repo: 'argo' }, 'agent'))
+  test('no filer, an unknown filer or a source that is not the filer’s repo is dropped', async () => {
     done(await owned('Consolidate the databases'))
     const dropped = (from: string, filer?: string) =>
       intake.file(request(from, 'Move the chat database', filer), 'agent').then(done)
     expect(await dropped('agent:argo')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
-    expect(await dropped('agent:argo', 'issue_1')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
-    expect(await dropped('agent:vps', 'issue_2')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
+    expect(await dropped('agent:vps', 'issue_1')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
     expect(await dropped('agent:argo', 'issue_99')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
+    expect(await issues()).toHaveLength(1)
     expect(await intake.list('held')).toEqual({ ok: true, value: [] })
+  })
+
+  test('outside text and a machine source are refused as before', async () => {
+    done(await owned('Consolidate the databases'))
+    const outside = alertSignal({
+      source: 'feedback:chat',
+      kind: 'feedback',
+      origin: 'feedback',
+      trust: 'outside',
+      repo: 'chat',
+      title: 'Move the chat database',
+      text: 'text',
+      fingerprint: 'fb:chat',
+    })
+    expect(done(await intake.receive({ signal: outside, alert: null }))).toMatchObject({
+      outcome: 'dropped',
+      detail: 'work_repo',
+    })
+    expect(done(await intake.receive(down('kuma', 'chat-api', 'e1', 'chat')))).toMatchObject({
+      outcome: 'dropped',
+      detail: 'work_repo',
+    })
+    expect(await issues()).toHaveLength(1)
   })
 })
 

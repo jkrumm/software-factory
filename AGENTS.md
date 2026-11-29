@@ -44,8 +44,9 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **The Console listener** (`api/console.ts`) answers 405 to anything but `GET`/`HEAD` bar its `WRITES` verbs, and can never
   start a session or cancel, reopen or file an Issue by its own words. **A new write goes through the Issue, never onto that
   list.** `docs/operations.md` "The Console listener".
-- **Work repos hear only the owner** (NL18: no `project.yaml`, or `work: true`). The read token never sees their words
-  (`read/surface.ts`). Their text may go to agw (NL22).
+- **Work repos hear the owner, and the lead of his Issue speaks for him** (NL18: no `project.yaml`, or `work: true`): a lead's
+  signal for one is filed or joined like any agent's; outside text and machine sources are refused. The read token never sees
+  their words (`read/surface.ts`). Their text may go to agw (NL22).
 - **The door** (`apps/door`) holds only `FACTORY_DOOR_TOKEN` and takes the repo from `factory.door_routes`, never the payload.
 - **Hooks: spool first, then post.** `factory hook` exits 0 whatever happens (one exception: the Stop send-back exits 2) and keeps
   stdout empty (one exception: a lead's post-compaction `session-start` prints one re-read line), because Claude Code

@@ -26,7 +26,7 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
 - **NL15 Everything enters as a signal.** Triage decides new Issue, amend, incident, held or drop, and correlates alerts with one root cause. The owner, Hermes and agents file signals; `factory issue new` stays for plan rows and the orchestrator.
 - **NL16 Screens name an origin a person uses** (you, application, infrastructure, GitHub, feedback, factory) and a kind, never a tool.
 - **NL17 Steward and Judge are deterministic first and call dedicated agw workflows** for judgment, each with its own prompt, tools and skills.
-- **NL18 Work repos hear only the owner's signals;** no monitoring files work into them.
+- **NL18 Work repos hear only the owner's signals;** no monitoring files work into them. Amended 2026-11-29 (this plan's, under the owner's direction of 27 November 2026): the lead of an Issue speaks for him, so its own signal for a work repo is filed like an agent's; outside text and machine sources stay refused.
 - **NL19 Modular monolith:** domains without I/O behind ports, Elysia with OpenAPI and Eden, a generated CLI, `apps/` and `packages/`, unit, scenario and Playwright tests on Bun with oxlint and oxfmt.
 - **NL20 Usage and cost come from the `usage` schema by join;** Argo's collectors are not rebuilt. ntfy carries checkpoints only.
 - **NL21 Argo's Slack proxy is deleted** (Issue 177).

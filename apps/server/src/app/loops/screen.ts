@@ -71,29 +71,6 @@ export const screenKey = (id: string, attempt: number, final: boolean): Key =>
 
 async function screenOne(deps: ScreenDeps, row: SignalRow, names: string[], pass: ScreenPass): Promise<void> {
   const signal = row.received.signal
-  // A work repo's quarantined signal (a lead's follow-up for an owner-filed Issue) is the owner's alone: no workflow reads it
-  // and the last look never dismisses it.
-  const home = signal.repo ? await deps.projects.find(signal.repo) : ok(null)
-  if (!home.ok) {
-    pass.problems.push(`${row.id}: ${home.error.detail}`.slice(0, 300))
-    return
-  }
-  if (home.value?.work) {
-    const stored = await deps.uow.run(async ({ intake }) =>
-      ok(
-        await intake.setScreening(row.id, {
-          ...row.screening,
-          note: 'a work repo: it waits for the owner',
-          at: deps.clock.now(),
-          retryAt: null,
-        }),
-      ),
-    )
-    if (!stored.ok) pass.problems.push(`${row.id}: ${stored.error.detail}`.slice(0, 300))
-    else if (stored.value) pass.left++
-    else pass.notHeld++
-    return
-  }
   const open = signal.repo ? await deps.openIssues.inRepo(signal.repo) : ok([])
   if (!open.ok) {
     pass.problems.push(`${row.id}: ${open.error.detail}`.slice(0, 300))
@@ -166,8 +143,38 @@ async function screenOne(deps: ScreenDeps, row: SignalRow, names: string[], pass
   return fail(detailOf(acted.error))
 }
 
+/** The quarantined signals a pass reads when it looks for a lead's finding the owner no longer has to promote. */
+const RELEASE_SCAN = 200
+
 /**
- * One pass of the screen loop: the Judge looks at up to ten quarantined signals it has not screened (oldest first), one
+ * A lead's finding for a work repo is no longer quarantined (the lead speaks for the owner): one quarantined before that is filed the
+ * way a promoted signal is, oldest first, so its words never wait for the owner and a later duplicate joins its Issue.
+ * No workflow reads it. A refusal is a problem of the pass; the signal stays quarantined and is tried again on the next.
+ */
+async function releaseWorkRepoFindings(deps: ScreenDeps, pass: ScreenPass): Promise<void> {
+  const held = await deps.uow.run(async ({ intake }) => ok(await intake.signals('held', RELEASE_SCAN)))
+  if (!held.ok) {
+    pass.problems.push(held.error.detail.slice(0, 300))
+    return
+  }
+  for (const row of held.value) {
+    const { signal, alert } = row.received
+    if (signal.trust !== 'agent' || alert !== null || !signal.repo) continue
+    const home = await deps.projects.find(signal.repo)
+    if (!home.ok) {
+      pass.problems.push(`${row.id}: ${home.error.detail}`.slice(0, 300))
+      continue
+    }
+    if (!home.value?.work) continue
+    const filed = await deps.promote(row.id, { repo: signal.repo }, 'judge')
+    if (filed.ok) pass.promoted++
+    else if (filed.error.kind === 'not_held') pass.notHeld++
+    else pass.problems.push(`${row.id}: ${detailOf(filed.error)}`.slice(0, 300))
+  }
+}
+
+/**
+ * One pass of the screen loop: first a lead's finding quarantined for a work repo is released, then the Judge looks at up to ten quarantined signals it has not screened (oldest first), one
  * `factory-screen` call each, and the answer is checked against what it was shown before the signal is promoted, dismissed or
  * left. The list is read and committed first, the call is made outside any transaction, and promote and dismiss open their
  * own and look at the state again, so a replayed pass cannot act twice (the call's key is `screen:<signal>:<attempt>`, and `:final` more on the last look).
@@ -184,6 +191,7 @@ export async function screenPass(deps: ScreenDeps): Out<ScreenPass> {
     actFailed: 0,
     problems: [],
   }
+  await releaseWorkRepoFindings(deps, pass)
   const due = await deps.uow.run(async ({ intake }) =>
     ok(await intake.screenable(deps.clock.now(), MAX_SCREEN_ATTEMPTS, SCREEN_BATCH, FINAL_SCREEN_MS)),
   )
@@ -199,7 +207,13 @@ export async function screenPass(deps: ScreenDeps): Out<ScreenPass> {
 }
 
 export function screenSummary(pass: ScreenPass): string {
-  if (pass.looked === 0) return 'no quarantined signal to screen'
+  if (pass.looked === 0 && pass.promoted === 0 && pass.problems.length === 0) return 'no quarantined signal to screen'
+  if (pass.looked === 0) {
+    const problems = pass.problems.length
+      ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).join(' | ')}`
+      : ''
+    return `released ${pass.promoted} lead finding(s) quarantined for a work repo${problems}`
+  }
   const done = `looked at ${pass.looked} held; promoted ${pass.promoted}, dismissed ${pass.dismissed}, left ${pass.left}, owner first ${pass.notHeld}`
   if (pass.failed === pass.looked) {
     const what = pass.actFailed === pass.failed ? 'acting failed' : 'screen workflow unavailable'

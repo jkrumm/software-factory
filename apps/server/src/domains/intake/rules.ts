@@ -39,14 +39,15 @@ export type Gate =
   | { pass: false; detail: 'work_repo' | 'no_project' | 'not_listened' | 'no_repo'; reason: string }
 
 /**
- * Who may put work in which repo (NL18): a work repo hears the owner only, an unknown repo hears no one, and a project
- * hears the automatic sources its `signals:` lists. The owner and agents are never gated by `signals:`.
+ * Who may put work in which repo (NL18): a work repo hears the owner and the lead of an Issue of any project (`byLead`:
+ * it speaks for the owner), an unknown repo hears no one, and a project hears the automatic sources its `signals:`
+ * lists. The owner and agents are never gated by `signals:`.
  */
-export function gate(signal: Signal, info: RepoSignals | null): Gate {
+export function gate(signal: Signal, info: RepoSignals | null, byLead = false): Gate {
   if (signal.repo === null) return { pass: false, detail: 'no_repo', reason: 'the signal names no repo' }
   if (info === null)
     return { pass: false, detail: 'no_project', reason: `${signal.repo} is not a project the factory knows` }
-  if (info.work && signal.trust !== 'owner') {
+  if (info.work && signal.trust !== 'owner' && !(byLead && signal.trust === 'agent')) {
     return { pass: false, detail: 'work_repo', reason: `${signal.repo} is a work repo: it hears the owner only` }
   }
   if (signal.trust === 'machine' && !hears(info, signal.source)) {

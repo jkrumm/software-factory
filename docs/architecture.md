@@ -118,10 +118,11 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
 - **Backlog sweep.** With `FACTORY_GITHUB_BACKLOG=1` the first GitHub pass after a start also files every open issue
   of each polled project (`writeback: false`; everyone but the label and the owner is `outside`, held). Unset it
   after.
-- **Who may file where** (`domains/intake/rules.ts`): a work repo hears only the owner (NL18), an unknown repo no one,
-  a project the automatic sources its `signals:` lists. A lead's signal about an Issue the owner filed (origin `you`)
-  is held, not dropped, so the owner can promote work it owes a work repo; any other agent signal to a work repo is
-  dropped (`work_repo`). The `screen` loop never reads a work repo's signal.
+- **Who may file where** (`domains/intake/rules.ts`): a work repo hears the owner (NL18) and the lead of an Issue of any project,
+  who speaks for him; an unknown repo hears no one, a project the automatic sources its `signals:` lists. A lead's signal
+  for a work repo (agent trust, its source the filer Issue's own repo) is filed or joined like an agent's in an open
+  project; outside text, machine sources and an agent signal with no filer Issue are dropped (`work_repo`). The `screen`
+  loop releases a lead's finding still held for a work repo, oldest first, and files it as promoted.
 - **Incidents.** Monitoring alerts on one host or dependency inside `FACTORY_INCIDENT_WINDOW_MIN` join one incident
   and one Issue, while one of its alerts is still down. Once all have reported up the incident is over: a later alert is
   not joined by host, though the triage workflow may still amend an open Issue with it.
