@@ -155,9 +155,14 @@ describe('budgets in project.yaml', () => {
 
   test('a duration, a size and a share are read, a project without any has none, a bad one is refused', () => {
     const ok = parse({ fast: '90s', peak: '2GiB', fail: '10%' })
-    expect(ok.ok && budgetsOf(ok.project)).toEqual({ fastMs: 90_000, peakMib: 2048, failShare: 0.1 })
+    expect(ok.ok && budgetsOf(ok.project)).toEqual({ fastTier: 'full', fastMs: 90_000, peakMib: 2048, failShare: 0.1 })
     const none = parse(undefined)
-    expect(none.ok && budgetsOf(none.project)).toEqual({ fastMs: null, peakMib: null, failShare: null })
+    expect(none.ok && budgetsOf(none.project)).toEqual({
+      fastTier: 'full',
+      fastMs: null,
+      peakMib: null,
+      failShare: null,
+    })
     expect(parse({ fast: 'quick' }).ok).toBe(false)
     expect(parse({ peak: '2' }).ok).toBe(false)
     expect(parse({ fail: '0%' }).ok).toBe(false)
@@ -178,7 +183,9 @@ describe('a seeded budget breach', () => {
     for (const [i, ms] of [120_000, 130_000, 125_000].entries()) {
       await step({ repo: 'shop', name: 'shop check-fast', at: ago((i + 1) * HOUR), ms, peak: 500 })
     }
-    const budgets = [{ project: 'shop', repo: 'shop', fastMs: 90_000, peakMib: 2048, failShare: 0.1 }]
+    const budgets = [
+      { project: 'shop', repo: 'shop', fastTier: 'fast' as const, fastMs: 90_000, peakMib: 2048, failShare: 0.1 },
+    ]
     const facts = await readBudgetFacts(db.sql, { now: T0, budgets })
     expect(facts.map((f) => [f.budget, f.over])).toEqual([
       ['fast', true],
@@ -226,7 +233,9 @@ describe('a seeded budget breach', () => {
         peak: 3000,
       })
     }
-    const budgets = [{ project: 'cut', repo: 'cut', fastMs: 90_000, peakMib: 2048, failShare: null }]
+    const budgets = [
+      { project: 'cut', repo: 'cut', fastTier: 'fast' as const, fastMs: 90_000, peakMib: 2048, failShare: null },
+    ]
     const over = (epoch: Date | null) =>
       readBudgetFacts(db.sql, { now: T0, budgets, epoch }).then((facts) => facts.map((f) => [f.budget, f.over]))
     expect(await over(null)).toEqual([
@@ -247,7 +256,9 @@ describe('a seeded budget breach', () => {
     const run = (at: Date, name: string, exit: number, tree: { cwd?: string; commit?: string; dirty?: boolean } = {}) =>
       step({ repo: project, name: `${project} ${name}`, at, ms: 1000, exit, ...tree })
     const fail = async (epoch: Date | null = null) => {
-      const budgets = [{ project, repo: project, fastMs: null, peakMib: null, failShare: 0.3 }]
+      const budgets = [
+        { project, repo: project, fastTier: 'fast' as const, fastMs: null, peakMib: null, failShare: 0.3 },
+      ]
       const [fact] = await readBudgetFacts(db.sql, { now: T0, budgets, epoch })
       if (!fact) throw new Error('no fail fact')
       return fact
@@ -366,13 +377,26 @@ describe('a seeded budget breach', () => {
     await db.sql`DELETE FROM factory.loop_findings WHERE issue_id IN ('issue_99001', 'issue_99002', 'issue_99003')`
   })
 
+  test('without check tiers the fast budget judges the full gate', async () => {
+    for (const hours of [1, 2, 3]) {
+      await step({ repo: 'flat', name: 'flat check', at: ago(hours * HOUR), ms: 120_000, peak: 100 })
+    }
+    const tiered = parseProject({ apiVersion: 'factory/v2', name: 'flat', budgets: { fast: '90s' } }, 'flat')
+    if (!tiered.ok) throw new Error(tiered.message)
+    const untiered = { project: 'flat', repo: 'flat', ...budgetsOf(tiered.project) }
+    const [fact] = await readBudgetFacts(db.sql, { now: T0, budgets: [untiered] })
+    expect(fact).toMatchObject({ over: true, value: 'the median of 3 full runs is 120s' })
+    const [other] = await readBudgetFacts(db.sql, { now: T0, budgets: [{ ...untiered, fastTier: 'fast' }] })
+    expect(other?.over).toBe(false)
+  })
+
   test('too few runs say nothing, and a budget left out is not judged', async () => {
     await step({ repo: 'few', name: 'few check-fast', at: ago(HOUR), ms: 600_000, peak: 100 })
     const facts = await readBudgetFacts(db.sql, {
       now: T0,
       budgets: [
-        { project: 'few', repo: 'few', fastMs: 90_000, peakMib: null, failShare: null },
-        { project: 'none', repo: 'none', fastMs: null, peakMib: null, failShare: null },
+        { project: 'few', repo: 'few', fastTier: 'fast' as const, fastMs: 90_000, peakMib: null, failShare: null },
+        { project: 'none', repo: 'none', fastTier: 'fast' as const, fastMs: null, peakMib: null, failShare: null },
       ],
     })
     expect(facts.map((f) => [f.project, f.over])).toEqual([['few', false]])

@@ -270,7 +270,12 @@ const THROUGHPUT = 'the throughput loop (apps/server/src/app/loops/throughput.ts
 const Budgets = z.strictObject({
   fast: Duration({ min: 1000 }, 'a duration like 90s or 2m')
     .optional()
-    .meta(about("the most the median of a day's fast-tier check runs may take (`5m`)", THROUGHPUT)),
+    .meta(
+      about(
+        "the most the median of a day's fast-tier check runs may take (`5m`); without `checks:`, of its `make check` runs",
+        THROUGHPUT,
+      ),
+    ),
   peak: z
     .string()
     .regex(SIZE, 'a size like 2GiB or 512MiB')
@@ -292,8 +297,12 @@ const Budgets = z.strictObject({
     ),
 })
 
-/** A project's budgets as numbers: milliseconds, MiB, a share of 1; each `null` when the project sets none. */
-export function budgetsOf(project: Pick<ProjectFile, 'budgets'>): {
+/**
+ * A project's budgets as numbers: milliseconds, MiB, a share of 1; each `null` when the project sets none. `fastTier` is
+ * the tier of the steps `fast` judges: the check a lead runs before each push, which without `checks:` is the full gate.
+ */
+export function budgetsOf(project: Pick<ProjectFile, 'budgets' | 'checks'>): {
+  fastTier: 'fast' | 'full'
   fastMs: number | null
   peakMib: number | null
   failShare: number | null
@@ -302,6 +311,7 @@ export function budgetsOf(project: Pick<ProjectFile, 'budgets'>): {
   const size = peak === undefined ? null : SIZE.exec(peak)
   const share = fail === undefined ? null : PERCENT.exec(fail)
   return {
+    fastTier: project.checks ? 'fast' : 'full',
     fastMs: fast === undefined ? null : (durationMs(fast) ?? null),
     peakMib: size ? Number(size[1]) * (size[2] === 'GiB' ? 1024 : 1) : null,
     failShare: share ? Number(share[1]) / 100 : null,

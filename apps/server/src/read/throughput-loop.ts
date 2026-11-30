@@ -424,7 +424,7 @@ const seconds = (ms: number): string => `${Math.round(ms / 1000)}s`
 const share = (value: number): string => `${Math.round(value * 1000) / 10}%`
 
 /**
- * Each set budget against the last 24 hours of the project's steps: `fast` the median of the fast-tier runs (at least
+ * Each set budget against the last 24 hours of the project's steps: `fast` the median of the `fastTier` runs (at least
  * `MIN_FAST_RUNS` of them), `peak` the largest peak memory of one step, `fail` the share of steps that exited non-zero (at
  * least `MIN_FAIL_RUNS` steps). A budget the day has too few runs to judge is not over, and neither is a median or a share
  * over a window the counting epoch cut under a day: it is one lead's red-green loop, not the project's day (the ranking
@@ -456,7 +456,7 @@ export async function readBudgetFacts(
     const mine = steps.filter((s) => s.repo === b.project)
     if (b.fastMs !== null) {
       const fast = mine
-        .filter((s) => tierOf(s.name) === 'fast')
+        .filter((s) => tierOf(s.name) === b.fastTier)
         .map((s) => s.duration_ms)
         .toSorted((x, y) => x - y)
       const median = percentile(fast, 0.5)
@@ -465,7 +465,7 @@ export async function readBudgetFacts(
         repo: b.repo,
         budget: 'fast',
         limit: seconds(b.fastMs),
-        value: `the median of ${fast.length} fast runs is ${seconds(median)}`,
+        value: `the median of ${fast.length} ${b.fastTier} runs is ${seconds(median)}`,
         over: wholeDay && fast.length >= MIN_FAST_RUNS && median > b.fastMs,
       })
     }
