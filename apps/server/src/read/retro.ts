@@ -22,6 +22,7 @@ import type { QueueReasons } from './flow.ts'
 import { readThroughput } from './throughput.ts'
 import { readKpis, type Window } from './kpis.ts'
 import { readRetroBuild } from './retro-build.ts'
+import { readRetroSettings } from './retro-settings.ts'
 import { readWaste } from './retro-waste.ts'
 import { readTaste } from './retro-taste.ts'
 import { REGRESSION_CAUSES, regressionCause } from './kpis-flow.ts'
@@ -302,7 +303,7 @@ async function capacityOf(
 /**
  * What the weekly retro reads from the database over the last `days` days: the KPI table (with its history, so the window
  * before is in it), the friction counts, the lead sessions with their transcript paths (the CLI reads those), samples of
- * the Issues worth reading, the ledger of the earlier retro signals and the owner's taste (his verdict notes and annotations). `redact` (the read token) drops transcript paths
+ * the Issues worth reading, the owner's caps that bound while seats idled, the ledger of the earlier retro signals and the owner's taste (his verdict notes and annotations). `redact` (the read token) drops transcript paths
  * and the words of the samples: a work repository's words never leave it.
  */
 export async function readRetro(
@@ -362,6 +363,7 @@ export async function readRetro(
     capacity,
     build,
     throughput: await throughputOf(sql, { now, days, epoch: options.epoch ?? null, queue: options.queue ?? null }),
+    settings: await readRetroSettings(sql, w, options.epoch ?? null),
     waste: await readWaste(sql, options.epoch && options.epoch > w.from ? { from: options.epoch, to: w.to } : w),
   }
   if (!options.redact) return model

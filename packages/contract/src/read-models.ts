@@ -2253,6 +2253,27 @@ export const RetroWasteSource = z
 export type RetroWasteSource = z.infer<typeof RetroWasteSource>
 
 /**
+ * One cap of the owner's that kept Issues queued while account seats sat idle in the retro's window: what the retro writes
+ * under "Owner's settings" and no signal changes.
+ */
+export const RetroSetting = z
+  .strictObject({
+    project: z.string(),
+    /** the lane whose cap bound; null: the project's `leads` */
+    lane: z.string().nullable(),
+    /** the cap's number in force now */
+    cap: z.number().int(),
+    /** the host's sampled minutes in which an Issue was queued for this cap while an account seat sat idle */
+    bindingMinutes: z.number(),
+    /** the distinct Issues that waited in those minutes */
+    issues: z.number().int(),
+    /** the median of the seats free in those minutes */
+    seatsFree: z.number().int(),
+  })
+  .meta({ id: 'RetroSetting' })
+export type RetroSetting = z.infer<typeof RetroSetting>
+
+/**
  * What the weekly retro reads, all of it from the event log and the tables (no model): the KPI table with its history, the
  * friction counts, the lead sessions with their transcripts (the CLI reads those: `factory retro`), samples of Issues worth
  * reading, the ledger of the earlier retro signals and the capacity loop's figures with the one setting to change.
@@ -2281,6 +2302,8 @@ export const RetroModel = z
     build: RetroBuild,
     /** where the host's memory and the leads' hours went over the window */
     throughput: RetroThroughput,
+    /** the owner's caps that held Issues back while seats idled, the most binding minutes first */
+    settings: z.array(RetroSetting),
     /** the five sources of waste in hours, largest first: the first three are what the Report leads with */
     waste: z.array(RetroWasteSource),
   })

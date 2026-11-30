@@ -4,7 +4,6 @@ import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
 import type { LoopStore } from './stores.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { budgetsOf } from '@software-factory/contract/project'
-import { bindingCaps, type CapFact, capName, capText, capTitle, mergeLimited } from '../../domains/improve/caps.ts'
 import { repoTextOf } from '../../domains/planning/sync.ts'
 import {
   type Candidate,
@@ -20,7 +19,6 @@ import {
   type IssueFate,
   lastFixOf,
   type ProjectBudgets,
-  type ProjectShape,
   type TenantPolicy,
   RANK_DAYS,
   rankCandidates,
@@ -42,10 +40,6 @@ export interface ThroughputProject {
   project: string
   repo: string
   peakMib: number | null
-  /** its `leads` and lane caps; absent: a claim or lane wait does not name them */
-  shape?: ProjectShape
-  /** the repo's absolute path; absent: the comment of a cap is not quoted */
-  path?: string
 }
 
 export interface ThroughputDeps {
@@ -62,14 +56,8 @@ export interface ThroughputDeps {
     options: {
       baseline: boolean
       peakBudgetMib: ReadonlyMap<string, number>
-      shapes: ReadonlyMap<string, ProjectShape>
     },
   ): Promise<WindowFacts>
-  /**
-   * the caps that bound while seats idled, over the newest hours (`readCapFacts`, the cap's comment filled in); absent: caps are
-   * not checked. `shapes` are the caps in force now.
-   */
-  caps?(at: Date, shapes: ReadonlyMap<string, ProjectShape>): Promise<CapFact[]>
   /** how the Issues ended and when they shipped (`readIssueFates`) */
   fates(ids: readonly string[]): Promise<ReadonlyMap<string, IssueFate>>
   /** intake's entry for a loop (`intake.api.file` with the finding): the finding's key decides a repeat, never its words */
@@ -83,10 +71,6 @@ export interface ThroughputPass {
   filed: { project: string; kpi: string; subject: string; issue: string | null; costMinutes: number }[]
   /** projects with a finding left for the next pass (an improvement already open, or nothing over its threshold) */
   held: string[]
-  /** the caps whose binding was filed (or found already open) this pass */
-  caps: { project: string; cap: string; issue: string | null }[]
-  /** the caps that bound but whose repo cannot merge more pull requests than it does: no lift was proposed (Issue 2959) */
-  capsHeld: { project: string; cap: string; reason: string }[]
   failed: { key: string; reason: string }[]
   notes: string[]
 }
@@ -98,12 +82,7 @@ export async function projectBudgets(uow: UnitOfWork<{ planning: PlanningStore }
   return stored.value.map((p) => ({
     project: p.name,
     repo: repoTextOf(p),
-    path: p.repo,
     ...budgetsOf(p.project),
-    shape: {
-      leads: p.project.leads,
-      lanes: new Map(Object.entries(p.project.lanes).map(([name, lane]) => [name, lane.leads])),
-    },
   }))
 }
 
@@ -122,7 +101,7 @@ const reasonOf = (error: IntakeError): string => ('detail' in error ? `${error.k
  */
 export async function throughputPass(deps: ThroughputDeps): Promise<Result<ThroughputPass, PortError>> {
   const now = deps.clock.now()
-  const pass: ThroughputPass = { ledger: [], filed: [], held: [], caps: [], capsHeld: [], failed: [], notes: [] }
+  const pass: ThroughputPass = { ledger: [], filed: [], held: [], failed: [], notes: [] }
   const read = async () => deps.uow.run(async ({ loops }) => ok(await loops.throughputFindings()))
   const stored = await read()
   if (!stored.ok) return stored
@@ -130,7 +109,6 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
 
   const projects = await deps.projects()
   const peakBudgetMib = new Map(projects.filter((p) => p.peakMib !== null).map((p) => [p.project, p.peakMib as number]))
-  const shapes = new Map(projects.flatMap((p) => (p.shape ? [[p.project, p.shape] as const] : [])))
 
   // 1. the ledger
   const openIssues = rows.filter((r) => r.status === 'open' && r.issueId !== null).map((r) => r.issueId)
@@ -147,7 +125,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     now,
     async (row, window) => {
       try {
-        return figureOf(await deps.facts(window, { baseline: false, peakBudgetMib, shapes }), row)
+        return figureOf(await deps.facts(window, { baseline: false, peakBudgetMib }), row)
       } catch (error) {
         pass.notes.push(`after of ${row.id} not read: ${error instanceof Error ? error.message : String(error)}`)
         return undefined
@@ -179,20 +157,17 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     }
   }
 
-  // 1b. the caps that bind while seats idle: a finding of their own, whatever the ranking says
-  await fileBindingCaps(deps, pass, projects, shapes, now)
-
   // 2. the ranking
   let facts: WindowFacts
   let recent: WindowFacts
   try {
     facts = await deps.facts(
       { from: new Date(now.getTime() - RANK_DAYS * DAY_MS), to: now },
-      { baseline: true, peakBudgetMib, shapes },
+      { baseline: true, peakBudgetMib },
     )
     recent = await deps.facts(
       { from: new Date(now.getTime() - AFTER_DAYS * DAY_MS), to: now },
-      { baseline: false, peakBudgetMib, shapes },
+      { baseline: false, peakBudgetMib },
     )
   } catch (error) {
     pass.notes.push(`costs not read: ${error instanceof Error ? error.message : String(error)}`)
@@ -212,7 +187,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   let ranked: Candidate[]
   try {
     ranked = await withoutFixedRuns(rankCandidates(facts, deps.tenants), rows, now, (from) =>
-      deps.facts({ from, to: now }, { baseline: false, peakBudgetMib, shapes }),
+      deps.facts({ from, to: now }, { baseline: false, peakBudgetMib }),
     )
   } catch (error) {
     pass.notes.push(`costs since a fix not read: ${error instanceof Error ? error.message : String(error)}`)
@@ -221,16 +196,8 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   if (!byProject.has(deps.tenants.project) && ranked.some((c) => c.project === deps.tenants.project)) {
     pass.notes.push(`standing memory not filed: ${deps.tenants.project} is not a followed project`)
   }
-  // a claim or lane wait of a repo whose cap was just filed as binding is that finding's: not asked for twice
-  const capped = new Set(pass.caps.map((c) => c.project))
   for (const candidate of ranked) {
     if (!byProject.has(candidate.project) || top.has(candidate.project) || pass.held.includes(candidate.project))
-      continue
-    if (
-      candidate.kpi === 'queued_minutes' &&
-      (candidate.subject === 'claim' || candidate.subject === 'lane') &&
-      capped.has(candidate.project)
-    )
       continue
     if (held.has(subjectKey(candidate))) continue
     // a cost the newest days already left behind (fixed, or a burst that ended) is not asked for again
@@ -332,81 +299,11 @@ async function withoutFixedRuns(
   return rankOrder(kept)
 }
 
-/**
- * One signal per cap that kept Issues queued for an hour or more while seats idled: its finding key is the cap and the repo,
- * so intake notes a repeat on the open one and files again once it is closed and the cap still binds.
- */
-async function fileBindingCaps(
-  deps: ThroughputDeps,
-  pass: ThroughputPass,
-  projects: readonly ThroughputProject[],
-  shapes: ReadonlyMap<string, ProjectShape>,
-  now: Date,
-): Promise<void> {
-  if (!deps.caps) return
-  let facts: CapFact[]
-  try {
-    facts = await deps.caps(now, shapes)
-  } catch (error) {
-    pass.notes.push(`caps not read: ${error instanceof Error ? error.message : String(error)}`)
-    return
-  }
-  const byProject = new Map(projects.map((p) => [p.project, p]))
-  for (const fact of bindingCaps(facts)
-    .filter((fact) => {
-      if (!mergeLimited(fact) || !fact.figures.mergeCapacity) return true
-      const c = fact.figures.mergeCapacity
-      pass.capsHeld.push({
-        project: fact.project,
-        cap: capName(fact),
-        reason: `its merge window was held ${Math.round(c.busyShare * 100)} % of the day and a call waited a median ${c.waitMedianMinutes} min (slowest tenth ${c.waitP90Minutes} min)`,
-      })
-      return false
-    })
-    .toSorted(
-      (a, b) =>
-        b.bindingMinutes - a.bindingMinutes ||
-        a.project.localeCompare(b.project) ||
-        capName(a).localeCompare(capName(b)),
-    )) {
-    const target = byProject.get(fact.project)
-    if (!target || pass.caps.length >= MAX_SIGNALS_PER_PASS) continue
-    const filed = await deps.file(
-      {
-        from: `agent:${fact.project}`,
-        kind: 'request',
-        title: capTitle(fact).slice(0, 512),
-        text: capText(fact),
-        repo: target.repo,
-        probe: false,
-      },
-      { loop: 'throughput', class: 'cap', subject: capName(fact) },
-    )
-    const id = key('cap', fact.project, capName(fact))
-    if (!filed.ok) {
-      pass.failed.push({ key: id, reason: reasonOf(filed.error).slice(0, 300) })
-      continue
-    }
-    const { outcome, detail } = filed.value
-    if (outcome === 'filed' || outcome === 'amended' || (outcome === 'dropped' && detail === 'repeat')) {
-      pass.caps.push({ project: fact.project, cap: capName(fact), issue: filed.value.issue })
-    } else {
-      pass.failed.push({ key: id, reason: `${outcome}: ${detail}`.slice(0, 300) })
-    }
-  }
-}
-
 export const throughputSummary = (pass: ThroughputPass): string =>
   [
     `ledger moved ${pass.ledger.length}${pass.ledger.length > 0 ? ` (${pass.ledger.map((l) => `${l.project} ${l.kpi} ${l.status}`).join(', ')})` : ''}`,
     `filed ${pass.filed.length}${pass.filed.length > 0 ? ` (${pass.filed.map((f) => `${f.project} ${f.kpi}`).join(', ')})` : ''}`,
     pass.held.length > 0 ? `${pass.held.length} project(s) with an improvement already open` : null,
-    pass.caps.length > 0
-      ? `${pass.caps.length} binding cap(s) (${pass.caps.map((c) => `${c.project} ${c.cap}`).join(', ')})`
-      : null,
-    pass.capsHeld.length > 0
-      ? `${pass.capsHeld.length} cap(s) left in place, the merge window is the limit (${pass.capsHeld.map((c) => `${c.project} ${c.cap}`).join(', ')})`
-      : null,
     pass.failed.length > 0 ? `${pass.failed.length} failed` : null,
     ...pass.notes,
   ]

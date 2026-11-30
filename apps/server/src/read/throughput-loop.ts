@@ -4,7 +4,6 @@ import type {
   BudgetFact,
   IssueFate,
   ProjectBudgets,
-  ProjectShape,
   StepRun,
   TenantFacts,
   WaitFact,
@@ -70,16 +69,15 @@ const percentile = (sorted: readonly number[], p: number): number => {
 interface WaitRow {
   kind: string
   project: string
-  lane: string
   issue_ids: string
   minutes: number
 }
 
 /**
  * The wait rows as findings read them: memory and account waits are the factory's (one fact per reason, the repos they hit
- * named), a claim or lane wait is the repo's own (one fact per project, with its `leads` and the lanes its Issues waited in).
+ * named), a claim or lane wait is the repo's own (one fact per project).
  */
-function waitFacts(rows: readonly WaitRow[], shapes: ReadonlyMap<string, ProjectShape>): WaitFact[] {
+function waitFacts(rows: readonly WaitRow[]): WaitFact[] {
   const facts = new Map<string, WaitFact & { ids: Set<string> }>()
   const byRepo = new Map<string, Map<string, number>>()
   for (const row of rows) {
@@ -88,7 +86,6 @@ function waitFacts(rows: readonly WaitRow[], shapes: ReadonlyMap<string, Project
     const factory = reason === 'memory' || reason === 'account'
     const project = factory ? QUEUE_PROJECT : row.project
     const k = `${reason}\n${project}`
-    const shape = shapes.get(row.project)
     const fact = facts.get(k) ?? {
       reason,
       project,
@@ -96,18 +93,11 @@ function waitFacts(rows: readonly WaitRow[], shapes: ReadonlyMap<string, Project
       issues: 0,
       repos: [],
       fitMinutes: 0,
-      leads: factory ? null : (shape?.leads ?? null),
-      lanes: [],
       ids: new Set<string>(),
     }
     fact.minutes += row.minutes
     for (const id of row.issue_ids.split(',')) fact.ids.add(id)
     if (row.kind === MEMORY_FIT_KIND) fact.fitMinutes += row.minutes
-    if (!factory && row.lane !== '') {
-      const named = fact.lanes.find((l) => l.name === row.lane)
-      if (named) named.minutes += row.minutes
-      else fact.lanes.push({ name: row.lane, leads: shape?.lanes.get(row.lane) ?? null, minutes: row.minutes })
-    }
     const repos = byRepo.get(k) ?? new Map<string, number>()
     repos.set(row.project, (repos.get(row.project) ?? 0) + row.minutes)
     byRepo.set(k, repos)
@@ -119,7 +109,6 @@ function waitFacts(rows: readonly WaitRow[], shapes: ReadonlyMap<string, Project
     repos: [...(byRepo.get(k) ?? [])]
       .map(([project, minutes]) => ({ project, minutes }))
       .toSorted((a, b) => b.minutes - a.minutes || a.project.localeCompare(b.project)),
-    lanes: fact.lanes.toSorted((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name)),
   }))
 }
 
@@ -229,8 +218,6 @@ export async function readWindowFacts(
     to: Date
     peakBudgetMib: ReadonlyMap<string, number>
     baseline: boolean
-    /** per project: its `leads` and lane caps, named in a claim or lane wait's finding; absent: not named */
-    shapes?: ReadonlyMap<string, ProjectShape>
     /** the counting epoch: the window starts there when it is later, and a baseline it cuts needs 3 days after it */
     epoch?: Date | null
   },
@@ -312,33 +299,18 @@ export async function readWindowFacts(
       SELECT name, class, coalesce(repo, '') AS repo, max(footprint_mib) - min(footprint_mib) AS grown, count(*) AS minutes
       FROM factory.host_process_samples WHERE at >= ${from} AND at < ${to}
       GROUP BY pid, name, class, repo HAVING max(footprint_mib) - min(footprint_mib) >= ${PROCESS_GROWTH_MIB}`
-    // the waits a lead can cut, by interval kind, project and the lane the Issue was filed in, clipped to the window
+    // the waits the loop reads, by interval kind and project, clipped to the window
     const waitKinds = new Set<string>(Object.values(WAIT_SUBJECTS).flat())
     const spans = (await queuedHours(tx, { from, to })).filter((s) => waitKinds.has(s.kind))
-    const queuedIssues = [...new Set(spans.map((s) => s.issue))]
-    const laneRows: unknown[] =
-      queuedIssues.length === 0
-        ? []
-        : await tx`
-      SELECT issue_id, coalesce(payload->>'lane', '') AS lane FROM factory.issue_events
-      WHERE kind = 'filed' AND version = 1 AND issue_id IN ${tx(queuedIssues)}`
-    const laneOf = new Map(
-      laneRows
-        .map((raw) => z.object({ issue_id: z.string(), lane: z.string() }).parse(raw))
-        .map((r) => [r.issue_id, r.lane]),
-    )
-    const waited = [...Map.groupBy(spans, (s) => JSON.stringify([s.kind, s.project, laneOf.get(s.issue) ?? '']))].map(
-      ([key, rows]) => {
-        const [kind, project, lane] = z.tuple([z.string(), z.string(), z.string()]).parse(JSON.parse(key))
-        return {
-          kind,
-          project,
-          lane,
-          issue_ids: [...new Set(rows.map((s) => s.issue))].join(','),
-          minutes: rows.reduce((sum, s) => sum + s.hours * 60, 0),
-        }
-      },
-    )
+    const waited = [...Map.groupBy(spans, (s) => JSON.stringify([s.kind, s.project]))].map(([key, rows]) => {
+      const [kind, project] = z.tuple([z.string(), z.string()]).parse(JSON.parse(key))
+      return {
+        kind,
+        project,
+        issue_ids: [...new Set(rows.map((s) => s.issue))].join(','),
+        minutes: rows.reduce((sum, s) => sum + s.hours * 60, 0),
+      }
+    })
 
     const tenants = await readTenantFacts(tx, from, to, options.baseline, epoch)
     const projects = new Set([...runs.keys(), ...closed.keys()])
@@ -380,7 +352,7 @@ export async function readWindowFacts(
           minutes: r.minutes,
         }
       }),
-      waits: waitFacts(waited, options.shapes ?? new Map()),
+      waits: waitFacts(waited),
       tenants,
     }
   })

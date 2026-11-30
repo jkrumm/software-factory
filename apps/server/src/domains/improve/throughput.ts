@@ -10,7 +10,6 @@ import { subjectKeyOf, type Finding } from './selfwatch-model.ts'
 import {
   BASELINE_DAYS,
   DEFAULT_PEAK_MIB,
-  QUEUE_PROJECT,
   PROCESS_GROWTH_MIB,
   SLOT_MEMORY_MIB,
   TENANT_DAY_HOURS,
@@ -120,16 +119,11 @@ export interface TenantPolicy {
   budgetMib: number
 }
 
-/** A project's `leads` and the cap it sets on each lane (`leads` of the lane; null: none), as its project.yaml declares them. */
-export interface ProjectShape {
-  leads: number
-  lanes: ReadonlyMap<string, number | null>
-}
-
 /**
  * Queue minutes (`factory.queue_intervals`) clipped to the window, for one reason of `WAIT_SUBJECTS`. A memory or account wait
- * is the factory's to cut (`project` is the factory); a claim or lane wait is a repo's (`project` is that repo), whose
- * `leads` and lanes the finding names.
+ * is the factory's to cut (`project` is the factory); a claim or lane wait is a repo's (`project` is that repo). A claim or
+ * lane wait is never a candidate: its cap is the owner's setting (the weekly retro recommends). The ledger still reads it as
+ * the after of an earlier finding.
  */
 export interface WaitFact {
   reason: WaitSubject
@@ -141,10 +135,6 @@ export interface WaitFact {
   repos: { project: string; minutes: number }[]
   /** memory only: the minutes of `minutes` that were the lead-fit refusal (a repo's lead learned to take more than is free) */
   fitMinutes: number
-  /** claim and lane: the project's `leads`; null when not known */
-  leads: number | null
-  /** claim and lane: the lanes the waiting Issues were filed in, with the project's cap on each (null: none) and the minutes waited */
-  lanes: { name: string; leads: number | null; minutes: number }[]
 }
 
 /** One thing that costs capacity, with the figure that measures it. */
@@ -216,14 +206,12 @@ const hitMost = (repos: WaitFact['repos']): string =>
         .slice(0, 3)
         .map((r) => `${r.project} ${minutesText(r.minutes)}`)
         .join(', ')}`
-const lanesText = (lanes: WaitFact['lanes']): string =>
-  lanes.length === 0
-    ? ''
-    : `; lanes: ${lanes.map((l) => `${l.name}${l.leads === null ? '' : ` (leads: ${l.leads})`} ${minutesText(l.minutes)}`).join(', ')}`
-const leadsText = (leads: number | null): string => (leads === null ? '' : ` (\`leads: ${leads}\` in its project.yaml)`)
+/** The waits that rank: the factory's own to cut. A claim or lane wait is a repo's cap, the owner's setting. */
+type RankedWait = WaitFact & { reason: 'memory' | 'account' }
+const isRanked = (q: WaitFact): q is RankedWait => q.reason === 'memory' || q.reason === 'account'
 
 /** What a wait finding says it measured, and who it hit. */
-function waitLabel(q: WaitFact): string {
+function waitLabel(q: RankedWait): string {
   const issues = `${q.issues} Issue${q.issues === 1 ? '' : 's'}`
   switch (q.reason) {
     case 'memory': {
@@ -232,20 +220,13 @@ function waitLabel(q: WaitFact): string {
     }
     case 'account':
       return `${round(q.minutes)} minutes queued for an account (its window closed, or its lead cap) by ${issues}${hitMost(q.repos)}`
-    case 'claim':
-      return `${round(q.minutes)} minutes ${issues} of ${q.project} queued for a free claim in the repo${leadsText(q.leads)}${lanesText(q.lanes)}`
-    case 'lane':
-      return `${round(q.minutes)} minutes ${issues} of ${q.project} queued for a lane's cap${leadsText(q.leads)}${lanesText(q.lanes)}`
   }
 }
 
 /** The read that shows a wait finding's figure again. */
-function waitQuery(q: WaitFact, days: number): string {
+function waitQuery(q: RankedWait, days: number): string {
   const kinds = WAIT_SUBJECTS[q.reason].map((k) => `.kind == "${k}"`).join(' or ')
-  const all = `\`factory read capacity-loop --days ${days} | .queueByReason[] | select(${kinds})\` (queuedHours, divided by the ${days} days)`
-  return q.project === QUEUE_PROJECT
-    ? all
-    : `the queue_intervals of ${q.project} of kind ${WAIT_SUBJECTS[q.reason].join(' or ')} (the minutes between from_at and to_at in the window, divided by the ${days} days); ${all} for every project together`
+  return `\`factory read capacity-loop --days ${days} | .queueByReason[] | select(${kinds})\` (queuedHours, divided by the ${days} days)`
 }
 
 /** What the window's facts rank as costs, largest first (then project, kpi, subject). */
@@ -324,7 +305,7 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
     })
   }
   for (const q of facts.waits) {
-    if (q.minutes < MIN_COST_MINUTES) continue
+    if (!isRanked(q) || q.minutes < MIN_COST_MINUTES) continue
     const perDay = q.minutes / days
     found.push({
       project: q.project,
@@ -599,8 +580,6 @@ const num = (value: number): string => {
 const QUEUE_WAITS: Record<string, string> = {
   memory: 'host memory',
   account: 'an account',
-  claim: 'a claim',
-  lane: 'a lane',
 }
 
 /** The improvement signal's title: stable per project and figure, so a repeat of an open Issue amends it. */
@@ -721,10 +700,6 @@ export interface ProjectBudgets {
   fastMs: number | null
   peakMib: number | null
   failShare: number | null
-  /** its `leads` and lane caps, named by a claim or lane wait's finding */
-  shape?: ProjectShape
-  /** the repo's absolute path: where its `project.yaml` is read to quote the comment of a cap */
-  path?: string
 }
 
 /**
