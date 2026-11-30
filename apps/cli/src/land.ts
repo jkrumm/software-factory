@@ -682,13 +682,17 @@ class Lander {
       return
     }
     const stale = uncovered.some((commit) => commit.reason === 'stale')
+    const blocked = uncovered.some((commit) => commit.reason === 'open-important')
     const list = uncovered.map((c) =>
       `${short(c.sha)} (${c.required}${c.reason ? `, ${c.reason}` : ''}) ${c.subject ?? ''}`.trim(),
     )
+    const next = `/review ${base}..HEAD --thread ${this.repo.thread}${stale ? '-rebase' : ''}, then factory land again`
     throw new Refused(
       'review',
       `${uncovered.length} commit(s) need a review: ${list.join('; ')}`,
-      `/review ${base}..HEAD --thread ${this.repo.thread}${stale ? '-rebase' : ''}, then factory land again`,
+      blocked
+        ? `${next}; if the thread answers needs-human, step back and review the whole range on /review ${base}..HEAD --thread ${this.repo.thread}-redesign`
+        : next,
     )
   }
 
