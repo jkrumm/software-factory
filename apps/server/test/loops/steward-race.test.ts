@@ -7,7 +7,7 @@ import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import { steward, type StewardDeps } from '../../src/app/loops/steward.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
-import { DEFAULT_STEWARD_RULES } from '../../src/domains/planning/stall.ts'
+import { DEFAULT_STEWARD_RULES, LEFT_UNDONE } from '../../src/domains/planning/stall.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
@@ -134,7 +134,7 @@ test('a note that lands while the drop files its signal stops the close', async 
     async () => {},
     async () => {
       await w.note(id)
-      return ok({ outcome: 'filed', detail: 'new', issue: null, signal: null, reason: null })
+      return ok({ outcome: 'filed', detail: 'new', issue: 'issue_kept' as IssueId, signal: null, reason: null })
     },
   )
   await steward(deps, id, counted)
@@ -145,16 +145,76 @@ test('a note that lands while the drop files its signal stops the close', async 
 
 test('with nothing new the same answers are written', async () => {
   const w = world()
+  const keeps: StewardDeps['file'] = async () =>
+    ok({ outcome: 'filed', detail: 'new', issue: 'issue_kept' as IssueId, signal: null, reason: null })
   for (const [action, last] of [
     ['backoff', 'deferred'],
     ['drop', 'closed'],
   ] as const) {
     const id = await w.blocked(`quiet, ${action}`)
     await steward(
-      depsOf(w, action, async () => {}),
+      depsOf(w, action, async () => {}, keeps),
       id,
       pass(),
     )
     expect((await w.kinds(id)).at(-1)).toBe(last)
   }
+})
+
+test('a drop whose intake keeps no Issue backs off on the top rung: the Issue stays open, with the reason', async () => {
+  const w = world()
+  const id = await w.blocked('intake keeps nothing')
+  const counted = pass()
+  const file: StewardDeps['file'] = async () =>
+    ok({ outcome: 'dropped', detail: 'quiet', issue: null, signal: null, reason: 'the budget is spent' })
+  await steward(
+    depsOf(w, 'drop', async () => {}, file),
+    id,
+    counted,
+  )
+  expect(counted.problems).toEqual([])
+  expect(counted).toMatchObject({ dropped: 0, deferred: 1 })
+  expect((await w.kinds(id)).slice(-2)).toEqual(['noted', 'deferred'])
+  const noted =
+    await db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'noted' ORDER BY version`
+  expect(JSON.stringify(noted)).toContain('the budget is spent')
+  const deferred =
+    await db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'deferred' ORDER BY version`
+  expect(deferred.at(-1)?.payload).toMatchObject({ until: new Date(T0.getTime() + 12 * 60 * 60_000).toISOString() })
+})
+
+test('a drop whose signal is kept by an Issue closes the Issue dropped', async () => {
+  const w = world()
+  const kept = await w.blocked('the work lives here')
+  const id = await w.blocked('kept by an Issue')
+  const counted = pass()
+  const file: StewardDeps['file'] = async () =>
+    ok({ outcome: 'filed', detail: 'new', issue: kept, signal: null, reason: null })
+  await steward(
+    depsOf(w, 'drop', async () => {}, file),
+    id,
+    counted,
+  )
+  expect(counted.problems).toEqual([])
+  expect(counted.dropped).toBe(1)
+  expect((await w.kinds(id)).at(-1)).toBe('closed')
+})
+
+test('the work of an Issue that an earlier drop left undone is not filed again: its drop closes it', async () => {
+  const w = world()
+  const id = await w.blocked(`${LEFT_UNDONE}an earlier drop`)
+  const counted = pass()
+  let filed = 0
+  const file: StewardDeps['file'] = async () => {
+    filed++
+    return ok({ outcome: 'filed', detail: 'new', issue: null, signal: null, reason: null })
+  }
+  await steward(
+    depsOf(w, 'drop', async () => {}, file),
+    id,
+    counted,
+  )
+  expect(filed).toBe(0)
+  expect(counted.dropped).toBe(1)
+  expect((await w.kinds(id)).at(-1)).toBe('closed')
 })

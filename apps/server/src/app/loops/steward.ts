@@ -396,14 +396,18 @@ async function backoffOrDrop(deps: StewardDeps, facts: StallFacts, said: SaidWor
   return done.ok ? ok(done.value ? 'backed_off' : 'nothing') : done
 }
 
+/** Where a dropped Issue's work went: into an Issue, or into none (intake dropped the signal). */
+type Kept = { kept: true; note: string } | { kept: false; reason: string }
+
 /**
  * Keeps a dropped Issue's work as one signal for its repo, filed under the Issue's own finding key, so a replayed pass
  * files no second one. The Issue is named as the filer: a work repo hears it as that Issue's lead (NL18). An Issue that was
- * itself filed from a drop files none: the work would go round for ever. Returns what the drop's note says of it.
+ * itself filed from a drop files none: the work would go round for ever. Returns whether an Issue keeps the work, and what
+ * the drop's note says of it.
  */
-async function keepWork(deps: StewardDeps, facts: StallFacts, account: string): Out<string> {
+async function keepWork(deps: StewardDeps, facts: StallFacts, account: string): Out<Kept> {
   if (facts.title.startsWith(LEFT_UNDONE)) {
-    return ok('No further signal: this Issue was filed for work an earlier drop left undone.')
+    return ok({ kept: true, note: 'No further signal: this Issue was filed for work an earlier drop left undone.' })
   }
   const filed = await deps.file(
     {
@@ -425,16 +429,14 @@ async function keepWork(deps: StewardDeps, facts: StallFacts, account: string): 
     return err(portError('refused', `the signal for the drop was not filed: ${detail}`))
   }
   const { issue, reason, detail } = filed.value
-  return ok(
-    issue
-      ? `The work is kept as ${issue}.`
-      : `No Issue keeps the work: intake dropped the signal (${reason ?? detail}).`,
-  )
+  if (!issue) return ok({ kept: false, reason: `intake dropped the signal (${reason ?? detail})` })
+  return ok({ kept: true, note: `The work is kept as ${issue}.` })
 }
 
 /**
  * Ends a stall the work cannot be got out of: the signal first (a crash after it replays safely, and a close before it could
- * lose the work), then the note that names the cause and what was tried, and the close, in one transaction.
+ * lose the work), then the note that names the cause and what was tried, and the close, in one transaction. A drop closes
+ * the Issue only when an Issue keeps its work; otherwise the Issue stays open on a backoff.
  */
 async function drop(deps: StewardDeps, facts: StallFacts, said: SaidWords): Out<Acted> {
   const before = await deps.uow.run(async ({ work }) => ok(await unmoved(work, facts)))
@@ -443,8 +445,25 @@ async function drop(deps: StewardDeps, facts: StallFacts, said: SaidWords): Out<
   const account = dropAccount(facts, said)
   const kept = await keepWork(deps, facts, account)
   if (!kept.ok) return kept
+  if (!kept.value.kept) {
+    // No Issue keeps the work: the drop is not applied. The Issue stays open and visible on the ladder's top rung, and the
+    // next round may try again.
+    const until = backoffUntil(deps.clock.now(), BACKOFF_RUNGS - 1)
+    const held = await backoff(
+      deps,
+      facts,
+      until,
+      [
+        `the steward did not drop this Issue (${said.reason}), since no Issue keeps its work: ${kept.value.reason}. The Issue stays open`,
+        account,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    )
+    return held.ok ? ok(held.value ? 'backed_off' : 'nothing') : held
+  }
   const text = scrub(
-    [`steward: this Issue is dropped. ${kept.value}`, account, said.note].filter(Boolean).join('\n'),
+    [`steward: this Issue is dropped. ${kept.value.note}`, account, said.note].filter(Boolean).join('\n'),
   ).slice(0, 4_000)
   return deps.uow.run<Acted, PortError>(async ({ work }) => {
     if (!(await unmoved(work, facts))) return ok('nothing')
