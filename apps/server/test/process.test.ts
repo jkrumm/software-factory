@@ -4,6 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CannotExecute, EXIT_STOPPED, EXIT_TIMEOUT, gitIn, GitTimeout, runProcess } from '../src/adapters/process.ts'
 
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 test('stdout comes back, stderr only when asked for', async () => {
   const cmd = ['sh', '-c', 'echo out; echo err >&2; exit 3']
   expect(await runProcess(cmd, 5_000)).toMatchObject({ exitCode: 3, stdout: 'out\n', stderr: '', timedOut: false })
@@ -47,7 +56,7 @@ test('a group kill reaches what the program started', async () => {
     controller.abort()
     await pending
     const grandchild = Number(readFileSync(pidFile, 'utf8').trim())
-    await Bun.sleep(100)
+    for (let waited = 0; alive(grandchild) && waited < 5_000; waited += 20) await Bun.sleep(20)
     expect(() => process.kill(grandchild, 0)).toThrow()
   } finally {
     rmSync(dir, { recursive: true, force: true })
