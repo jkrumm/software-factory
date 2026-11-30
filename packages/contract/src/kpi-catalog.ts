@@ -62,7 +62,7 @@ export const KPI_CATALOG: Record<KpiKey, KpiSpec> = {
     numerator: 'First watches that ended passed with CI read',
     denominator: 'First watches that ended passed or regressed in the window',
     decision:
-      'Whether shipped changes hold in production; the parts name why each regression failed (CI, verify, deploy, probe) and the share that passed with CI unread, so the fix goes at the cause. Read beside the first watch dwell',
+      'Whether shipped changes hold in production; the parts name why each regression failed (CI, verify, deploy, probe), the share that passed with CI unread, so the fix goes at the cause, and what each pass proved. Read beside the share with a full proof, the regressions of later watches and the first watch dwell',
   },
   fix_follow_72h: {
     label: 'Fix-follow within 72 hours',

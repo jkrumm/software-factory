@@ -1,6 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { KpiPart } from '@software-factory/contract'
+import { type KpiPart, PROOF_PART_PREFIX } from '@software-factory/contract'
 import { MIN_SAMPLES, percentile, shareOf } from './stats.ts'
 import { isCiUnread } from './ci-unread.ts'
 import type { Window } from './kpis.ts'
@@ -154,6 +154,10 @@ export async function firstWatches(sql: SQL, w: Window) {
         .filter((check) => !check.ok && !check.inherited)
         .map((check) => `${check.name}|${check.detail ?? ''}`),
       ciUnread: checks.some(isCiUnread),
+      // what the last run saw: a `make` check ran whatever it said (a passed run's red one is inherited)
+      verifyRan: checks.some((check) => check.name.startsWith('make ')),
+      versionHeld: checks.some((check) => check.name === 'deployed version' && check.ok),
+      ciGreen: checks.some((check) => check.name === 'ci' && check.ok && !isCiUnread(check)),
     }
   })
 }
@@ -162,6 +166,49 @@ export type FirstWatch = Awaited<ReturnType<typeof firstWatches>>[number]
 
 /** The numerator of `first_verification_passes`: it passed and its last run read CI. */
 export const passedWithCiRead = (watch: FirstWatch): boolean => watch.answer === 'passed' && !watch.ciUnread
+
+/** What a passed first watch can have proved, strongest first; each counts once, under the first that holds. */
+const PASS_PROOFS: ReadonlyArray<readonly [string, string, (watch: FirstWatch) => boolean]> = [
+  ['verify', 'the project’s verify ran', (watch) => watch.verifyRan],
+  ['version', 'the deployed version holds the landed commit', (watch) => watch.versionHeld],
+  ['ci_green', 'CI was read green', (watch) => watch.ciGreen],
+  ['ci_unread', 'CI was not read', (watch) => watch.ciUnread],
+  ['none', 'no verify, deployed version or CI was checked', () => true],
+]
+
+/** All five proofs, as shares of the first watches that passed (CI read or not); none when no watch passed. */
+function proofParts(watches: readonly FirstWatch[]): KpiPart[] {
+  const passed = watches.filter((watch) => watch.answer === 'passed')
+  if (passed.length === 0) return []
+  const proven = passed.map((watch) => PASS_PROOFS.find(([, , holds]) => holds(watch))?.[0])
+  return PASS_PROOFS.map(([key, label]) => {
+    const count = proven.filter((one) => one === key).length
+    return {
+      ...part(`${PROOF_PART_PREFIX}${key}`, `Pass proof: ${label}`, count / passed.length, 'share'),
+      count,
+      n: passed.length,
+    }
+  })
+}
+
+/** A pass with a full proof: the verify ran or the deployed version held, and no CI check went unread. */
+const fullyProven = (watch: FirstWatch): boolean =>
+  watch.answer === 'passed' && (watch.verifyRan || watch.versionHeld) && !watch.ciUnread
+
+/** Later watches (an Issue's second on) that regressed in the window, and those of them whose Issue's first watch passed. */
+async function laterRegressions(sql: SQL, w: Window): Promise<KpiPart[]> {
+  const [row] = await sql`
+    SELECT count(*) AS n, count(*) FILTER (WHERE EXISTS (
+      SELECT 1 FROM factory.quality_watches f
+      WHERE f.issue_id = w.issue_id AND f.watch = 1 AND f.answer = 'passed')) AS after_pass
+    FROM factory.quality_watches w
+    WHERE w.watch > 1 AND w.answer = 'regressed' AND w.answered_at >= ${w.from} AND w.answered_at < ${w.to}`
+  const found = z.object({ n: z.coerce.number(), after_pass: z.coerce.number() }).parse(row)
+  return [
+    part('later_regressions', 'Later watches that regressed', found.n, 'count'),
+    part('regressed_after_first_pass', 'Of those, after a first watch that passed', found.after_pass, 'count'),
+  ]
+}
 
 /** The cause class of a regression from the names and details of the checks that failed in its last run. */
 export function regressionCause(failed: readonly string[]): (typeof REGRESSION_CAUSES)[number][0] {
@@ -180,10 +227,10 @@ export function regressionCause(failed: readonly string[]): (typeof REGRESSION_C
 }
 
 /**
- * Why first watches that ended did not count as passed, as shares of all of them: the parts of
- * `first_verification_passes`. Those that regressed by cause (one that failed several checks counts under the first in
+ * The parts of `first_verification_passes`: why first watches that ended did not count as passed, as shares of all of
+ * them, then what the passed ones proved (`proofParts`). Of the misses, those that regressed by cause (one that failed several checks counts under the first in
  * `REGRESSION_CAUSES`), and those that passed with CI unread. Every part carries its `count` of `n`, so the friction loop
- * ranks them all by it. Which of them was the change's fault is for a reader of the sample.
+ * ranks the misses by it. Which of them was the change's fault is for a reader of the sample.
  */
 export function verificationParts(watches: readonly FirstWatch[]): KpiPart[] {
   const counts = new Map<string, number>()
@@ -196,10 +243,11 @@ export function verificationParts(watches: readonly FirstWatch[]): KpiPart[] {
     ...REGRESSION_CAUSES.map(([key, label]) => [key, `Regressed: ${label}`] as const),
     ['passed_ci_unread', 'Passed, CI unread'],
   ]
-  return labels.flatMap(([key, label]) => {
+  const misses = labels.flatMap(([key, label]) => {
     const count = counts.get(key)
     return count ? [{ ...part(key, label, count / watches.length, 'share'), count, n: watches.length }] : []
   })
+  return [...misses, ...proofParts(watches)]
 }
 
 /** The flow figures of one window, as parts and beside-figures of the KPIs they explain. */
@@ -212,7 +260,7 @@ export interface FlowFigures {
   queueBeside: KpiPart[]
   /** beside errands_reached: the share of raised Errands the screen turned away */
   errandsBeside: KpiPart[]
-  /** beside first_verification_passes: the first watches' median dwell */
+  /** beside first_verification_passes: the first watches' median dwell, the full proofs and later regressions */
   passBeside: KpiPart[]
 }
 
@@ -230,6 +278,9 @@ export async function flowFigures(sql: SQL, w: Window): Promise<FlowFigures> {
   const closed = await closedWithLead(sql, w)
   const errands = await errandCounts(sql, w)
   const watches = await firstWatches(sql, w)
+
+  const later = await laterRegressions(sql, w)
+  const passed = watches.filter((x) => x.answer === 'passed')
 
   const working = states.get('working') ?? 0
   const waiting = [...states].filter(([key]) => key.startsWith('waiting:')).reduce((sum, [, ms]) => sum + ms, 0)
@@ -262,9 +313,17 @@ export async function flowFigures(sql: SQL, w: Window): Promise<FlowFigures> {
       errands.rule + errands.judge,
       errands.n,
     ),
-    passBeside:
-      dwell === null || watches.length < MIN_SAMPLES
+    passBeside: [
+      ...(dwell === null || watches.length < MIN_SAMPLES
         ? []
-        : [part('first_watch_dwell_p50', 'First watch dwell, median', dwell, 'ms')],
+        : [part('first_watch_dwell_p50', 'First watch dwell, median', dwell, 'ms')]),
+      ...sharePart(
+        'full_proof',
+        'Passes with a full proof: verify or version, and CI read where checked',
+        passed.filter(fullyProven).length,
+        passed.length,
+      ),
+      ...later,
+    ],
   }
 }

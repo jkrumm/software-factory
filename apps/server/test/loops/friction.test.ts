@@ -611,9 +611,14 @@ test('a higher-is-better KPI under its target is a finding judged by its shortfa
     count: 40,
     measured: true,
     target: THRESHOLDS.kpis.first_verification_passes,
-    parts: [{ key: 'ci', label: 'Regressed: CI', value: 0.15, unit: 'share' }],
+    parts: [
+      { key: 'ci', label: 'Regressed: CI', value: 0.15, unit: 'share', count: 6, n: 50 },
+      // what the passes proved is no cause of the miss, however many they are
+      { key: 'proof:verify', label: 'Pass proof: verify', value: 0.9, unit: 'share', count: 40, n: 44 },
+    ],
   }
   const [pattern] = kpisOffTarget([passes], { whole: true })
+  expect(pattern?.kpi?.largest?.key).toBe('ci')
   expect(pattern?.key).toBe('kpi:first_verification_passes')
   expect(pattern?.count).toBeCloseTo(0.2)
 })

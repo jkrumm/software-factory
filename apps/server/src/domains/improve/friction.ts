@@ -8,6 +8,7 @@ import {
   type KpiPart,
   type KpiTargetValue,
   meetsTarget,
+  PROOF_PART_PREFIX,
   targetPhrase,
   THRESHOLDS,
 } from '@software-factory/contract'
@@ -138,9 +139,11 @@ const OVER_ISSUES: ReadonlySet<Kpi['unit']> = new Set(['per_issue', 'per_100_iss
 
 /**
  * Where to start in a KPI's breakdown. Parts that are shares of their own group's answers (`count` of `n`) are ranked by
- * `count`: the share of a group of two says nothing next to one of sixty-five. The rest are ranked by value.
+ * `count`: the share of a group of two says nothing next to one of sixty-five. The rest are ranked by value. What each
+ * pass proved is no cause of a miss and is left out.
  */
-function largestPart(parts: readonly KpiPart[]): KpiPart | null {
+function largestPart(all: readonly KpiPart[]): KpiPart | null {
+  const parts = all.filter((part) => !part.key.startsWith(PROOF_PART_PREFIX))
   const counted = parts.filter((part) => part.count !== undefined)
   if (counted.length > 0) {
     return counted.toSorted((a, b) => (b.count ?? 0) - (a.count ?? 0) || b.value - a.value)[0] ?? null
