@@ -3,7 +3,14 @@ import { join } from 'node:path'
 import { FACTS_EXAMPLE, FACTS_KEYS, MAX_AFTER_IDS, PLAN_LIMITS } from '@software-factory/contract'
 import { parseProject } from '@software-factory/contract/project'
 import { parseYamlText } from '../../src/adapters/planning/git-projects.ts'
-import { factsNote, filable, parsePlan, type PlanFile, rowStatuses } from '../../src/domains/planning/plan.ts'
+import {
+  factsNote,
+  filable,
+  parsePlan,
+  type PlanFile,
+  rowStatuses,
+  unneededDoneRows,
+} from '../../src/domains/planning/plan.ts'
 import { issueId } from '../../src/kernel/ids.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..', '..')
@@ -64,6 +71,38 @@ describe('docs/plan.yaml', () => {
     const filed = result.plan.rows.find((r) => r.key === 'export-paging')
     expect(filed && Object.keys(filed.facts ?? {})).toEqual(FACTS_KEYS.map((k) => k.key))
     expect(filed?.facts).toEqual(FACTS_EXAMPLE)
+  })
+
+  test('the done rows to prune are those no open or waiting row of any plan names in after', () => {
+    const plans = [
+      {
+        project: 'a',
+        plan: plan([
+          { key: 'old', issue: 1 },
+          { key: 'named-here', issue: 2 },
+          { key: 'named-abroad', issue: 3 },
+          { key: 'named-by-done', issue: 4 },
+          { key: 'open', issue: 5 },
+          row('waits', { after: ['named-here'] }),
+        ]),
+      },
+      { project: 'b', plan: plan([row('abroad', { after: ['a:named-abroad'] }), { key: 'old', issue: 6 }]) },
+      // a done row's `after` keeps nothing: it is pruned with it
+      { project: 'c', plan: plan([row('finished', { after: ['a:named-by-done'] })]) },
+    ]
+    const statuses = rowStatuses({
+      plans,
+      projects: new Set(['a', 'b', 'c']),
+      filed: new Map([['c:finished', issueId(7)]]),
+      states: new Map(
+        [1, 2, 3, 4, 5, 6, 7].map((n) => [issueId(n), n === 5 ? ('open' as const) : ('closed' as const)]),
+      ),
+      outcomes: new Map(),
+      closedAt: new Map(),
+      now: new Date('2026-11-20T00:00:00Z'),
+    })
+    expect(unneededDoneRows('a', plans, statuses)).toEqual(['old', 'named-by-done'])
+    expect(unneededDoneRows('b', plans, statuses)).toEqual(['old'])
   })
 
   test('the retired stable_days is read, flagged and never evaluated', () => {

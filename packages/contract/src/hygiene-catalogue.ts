@@ -56,6 +56,9 @@ export const HYGIENE_DEFAULTS = {
   deps: { runtimeStaleDays: 30, behindRows: 10 },
 } as const
 
+/** The `project` probe's bar: a plan holding more done rows than this that no open or waiting row names in `after` is a finding. */
+export const MAX_UNNEEDED_DONE_ROWS = 20
+
 export interface DepsThresholds {
   runtimeStaleDays: number
   behindRows: number
@@ -113,7 +116,7 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'project',
     summary:
-      'The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason.',
+      'The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason. And its `docs/plan.yaml`, which holds open rows only (`docs/plan.md` "Pruning"): more than 20 done rows that no open or waiting row names in `after` are one finding that names them.',
     enabled: 'auto',
     detect: 'the repo has a `project.yaml`',
     cost: 'file',
