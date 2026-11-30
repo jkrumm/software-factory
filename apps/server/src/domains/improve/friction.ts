@@ -62,6 +62,13 @@ const RETIRED: readonly RegExp[] = [/^ship_refused:review_gate_retired$/]
 
 export const isRetired = (key: string): boolean => RETIRED.some((pattern) => pattern.test(key))
 
+/**
+ * Counts that stay visible and are never a finding, because another count's finding holds all of theirs. The owner's answers
+ * that took the recommendation with no note are part of `ask_unneeded:decision` (with or without a note), whose rule is the
+ * lower one: one set of Decisions files one finding, and none goes unfiled.
+ */
+const CARRIED_BY_ANOTHER: ReadonlySet<string> = new Set(['touch:decision_answered'])
+
 const ruleOf = (key: string, group: Judged): Rule => BY_KEY[key] ?? GROUP_RULES[group]
 
 /** Groups whose events map to Issues; the others (an undelivered note, a quarantined signal) carry no Issue refs. */
@@ -107,6 +114,7 @@ export function patternsOver(counts: readonly FrictionCount[], closed: number): 
   for (const c of counts) {
     if (c.group === 'decision_answered' || c.group === 'api_transient' || isAggregate(c.key) || isRetired(c.key))
       continue
+    if (CARRIED_BY_ANOTHER.has(c.key)) continue
     const rule = ruleOf(c.key, c.group)
     if (c.count < rule.min) continue
     if (rule.rate !== null && (closed < MIN_CLOSED || c.perIssue === null || c.perIssue < rule.rate)) continue
