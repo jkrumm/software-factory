@@ -489,7 +489,10 @@ async function drop(deps: StewardDeps, facts: StallFacts, said: SaidWords): Out<
   })
 }
 
-/** The steward's Errand as a raise reads it: what it looked at stands for what a lead says it tried. */
+/**
+ * The steward's Errand as a raise reads it: what it looked at stands for what a lead says it tried. Its command and check
+ * are read by the shape rules only; the stored Errand holds them as words (`asWordsOnly`).
+ */
 const errandForm = (errand: StewardErrand, said: { reason: string; checked: string | null }) => ({
   summary: errand.summary,
   detail: errand.detail ?? null,

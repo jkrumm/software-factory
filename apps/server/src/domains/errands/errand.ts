@@ -100,6 +100,39 @@ export function raiseRefusal(read: ErrandRaised): { rule: string; detail: string
   return null
 }
 
+/** How much of each of the steward's two shell texts the detail keeps, and the most a stored detail holds. */
+const STEWARD_WORDS_MAX = 1_500
+
+const cutTo = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max)} … (cut)`)
+
+/**
+ * A steward's Errand as it is stored. The steward is a model over untrusted stall text, so nothing it wrote is runnable: no
+ * check the factory runs and no command a dialog, a fixed verb or an approval could run. Both stay in the detail as words
+ * for a person, who closes the Errand by hand like any with no check. The rules of its shape judge it before this.
+ */
+export function asWordsOnly(read: ErrandRaised): ErrandRaised {
+  const { command, check } = read
+  if (command === null && check === null) return read
+  const words = [
+    "The steward wrote what follows from the stall's own text. The factory runs none of it: read it before you run it.",
+    ...(check === null
+      ? []
+      : [`How to confirm it (as written, exit 0 means still needed): ${cutTo(check, STEWARD_WORDS_MAX)}`]),
+    ...(command === null ? [] : [`The command it named: ${cutTo(command, STEWARD_WORDS_MAX)}`]),
+  ].join('\n')
+  const room = MAX_DETAIL - words.length - 2
+  const own = read.detail === null ? null : cutTo(read.detail, room - ' … (cut)'.length)
+  return {
+    ...read,
+    detail: own === null ? words : `${own}\n\n${words}`,
+    check: null,
+    command: null,
+    host: null,
+    // `place` is a command for his MacBook, and there is none left to place
+    need: read.need === 'place' ? 'hands' : read.need,
+  }
+}
+
 /** What a host class reads of an Errand or a request: the words, what the lead tried, the command he would run. */
 export type HostClassInput = Pick<ErrandRaised, 'summary' | 'detail' | 'tried' | 'command' | 'host'>
 

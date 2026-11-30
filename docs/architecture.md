@@ -573,7 +573,9 @@ What each decides in code and what it files:
   lead, note a watch whose checkout stays blocked, break a claim deadlock; `factory-steward` says what a stalled Issue
   needs when the rules do not: wake, requeue, backoff, drop, errand or none, never a Decision (an older workflow's
   `raise_decision` is read as a backoff, and so are three asks with no usable answer). A drop files the work left undone as one signal for the repo (the Issue as filer), then closes the Issue `dropped` with a note of the cause and what was tried, and only when an Issue keeps that work (an Issue filed from such a signal files none when dropped). When intake keeps no Issue, the drop is not applied: the Issue stays open on a backoff at the ladder's top rung, with intake's reason in the note. An Errand passes the rules and the screen a lead's
-  does, and one a rule refuses is a refused answer. A lost lead is ended by a requeue alone. A quiet lead is no idle one while a call from its worktree waits in a merge line or holds
+  does, and one a rule refuses is a refused answer. The rules read its command; the stored Errand has no command, no
+  check and no host (`asWordsOnly`, in `raiseErrand`): both are words in its detail, since the steward is a model over
+  untrusted stall text, and it closes by `errand done` like any Errand without a check. A lost lead is ended by a requeue alone. A quiet lead is no idle one while a call from its worktree waits in a merge line or holds
   the window (`adapters/selfwatch/merge-line.ts`: the entries of `<project>.merge.queue` whose pid lives under the
   start time the entry names, each one's directory from `lsof`): no nudge and no `lead_idle`, however long. While a project has a live lead it reads the main checkout once a pass from local refs
   (`domains/leads/checkout.ts`): off the default branch or dirty is a `main-checkout` health line and, when the branch
