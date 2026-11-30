@@ -454,6 +454,18 @@ describe('fixDeps across workspaces', () => {
     expect(git(f.origin, ['log', '-1', '--format=%b', 'master']).match(/- hono /g)).toHaveLength(1)
   })
 
+  test("a root bun still calls by its lockfile's old name is bumped, a catalog row is a lead's", async () => {
+    const f = monorepo()
+    const table = recursiveTable(
+      ['hono', '4.2.3', '4.2.9', 'old-name'],
+      ['zod', '3.22.0', '3.23.8', 'catalog (@x/api)'],
+    )
+    const [entry] = await runWs(f, table, released(30))
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 1 package') })
+    expect(pushed(f.origin).dependencies).toEqual({ hono: '4.2.9' })
+    expect(pushed(f.origin, 'apps/api/').dependencies?.zod).toBe('^3.22.0')
+  })
+
   test('a version younger than seven days in a workspace is held', async () => {
     const f = monorepo()
     const [entry] = await runWs(f, WS_TABLE, releasedByName({ 'kleur@4.1.5': 6 }))

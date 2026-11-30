@@ -58,11 +58,13 @@ export async function workspaces(tools: Tools, path: string): Promise<Workspace[
   return [workspaceOf('', root), ...members]
 }
 
-/** The workspace a row of `bun outdated --recursive` names; a repo without members has only the root. */
+/**
+ * The workspace a row of `bun outdated --recursive` names. A name no `package.json` carries is the root's: bun prints the root
+ * as `bun.lock` names it, and a renamed root keeps its old name there. A `catalog` cell is no workspace's.
+ */
 export function workspaceNamed(all: readonly Workspace[], name: string | undefined): Workspace | undefined {
-  const [root] = all
-  if (name === undefined || all.length === 1) return root
-  return all.find((workspace) => workspace.name === name)
+  const named = all.find((workspace) => workspace.name === name)
+  return named ?? (name?.startsWith('catalog') ? undefined : all[0])
 }
 
 /** The installed version of a package as a workspace resolves it: its own `node_modules`, else the root's. */
