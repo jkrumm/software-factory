@@ -1,6 +1,7 @@
 import { NEW_ISSUE_TEXT_MAX } from './issues.ts'
 import { SPEC_BUILD_LINES, SPEC_VISIBLE_MAX } from './checkpoints.ts'
 import { SPEC_WAIT_HOURS } from './lane.ts'
+import { bareWords, namedPaths } from './paths.ts'
 import { EFFORTS, TIERS } from './roles.ts'
 
 /**
@@ -59,6 +60,7 @@ export function textFacts(text: string): Record<string, string> {
   return facts
 }
 
+/** a file by its name alone: `chain.ts`, `Makefile` */
 const FILE_NAME =
   /(?:[\w-]\.(?:astro|cjs|conf|css|go|html|java|js|json|jsonc|jsx|kt|lock|md|mjs|plist|py|rb|rs|sh|sql|svelte|swift|toml|tpl|ts|tsx|txt|vue|xml|yaml|yml|zsh)|(?:^|\/)(?:Brewfile|Dockerfile|Makefile))$/
 /** two segments of two characters or more (`src/export`, `docs/`), so `n/a` and `I/O` are no path */
@@ -71,34 +73,22 @@ const wordText = (value: unknown): string => {
   return json === '[]' || json === '{}' || json === '""' ? '' : json
 }
 
-const tokensOf = (value: unknown): string[] =>
-  wordText(value)
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ')
-    .split(/[\s,;()[\]{}"'`<>|=]+/)
-    // no path is longer, and the patterns below backtrack on a very long word
-    .filter((token) => token.length <= 300)
-    .map((token) => token.replace(/(?::\d+)*[.:!?]*$/, ''))
-
-const isPath = (token: string): boolean =>
-  FILE_NAME.test(token) || (DIRECTORY.test(token) && /[a-z]/i.test(token) && token.toLowerCase() !== 'and/or')
-
-/** The files named; a bare name that is the end of a full path is that file. */
-function filesIn(values: readonly unknown[]): number {
-  const names = new Set(values.flatMap(tokensOf).filter((token) => FILE_NAME.test(token)))
-  const full = [...names].filter((name) => name.includes('/'))
-  const bare = [...names].filter((name) => !name.includes('/') && !full.some((path) => path.endsWith(`/${name}`)))
-  return full.length + bare.length
-}
+/** Whether a scope names anything to open: looser than `namedPaths`, a directory or a bare file name will do. */
+const namesAPath = (value: unknown): boolean =>
+  bareWords(wordText(value)).some(
+    (word) =>
+      !word.includes('://') &&
+      (FILE_NAME.test(word) || (DIRECTORY.test(word) && /[a-z]/i.test(word) && word.toLowerCase() !== 'and/or')),
+  )
 
 /** Advice on what a filing's lead will miss. Never a reason to refuse. `why` (evidence) and `not` (out of scope) count no file. */
 export function filingAdvice(facts: Readonly<Record<string, unknown>>): string[] {
   const advice: string[] = []
-  if (!tokensOf(facts.what).some(isPath))
-    advice.push('what names no path: name the exact files or directories in scope')
+  if (!namesAPath(facts.what)) advice.push('what names no path: name the exact files or directories in scope')
   if (!wordText(facts.acceptance).trim()) advice.push('acceptance is missing: state the checks that prove it')
-  const files = filesIn(
+  const files = namedPaths(
     Object.entries(facts).flatMap(([name, value]) => (name === 'why' || name === 'not' ? [] : [value])),
-  )
+  ).length
   if (files > SPLIT_ABOVE_FILES) advice.push(`the facts name ${files} files: split it into Issues that can ship alone`)
   return advice
 }

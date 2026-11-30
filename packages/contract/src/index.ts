@@ -29,6 +29,7 @@ export {
 } from './issues.ts'
 export * from './filer.ts'
 export * from './filing.ts'
+export { namedPaths } from './paths.ts'
 export {
   ImageAnchor,
   ImageAnchorInput,

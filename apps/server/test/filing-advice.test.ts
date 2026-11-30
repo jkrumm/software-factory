@@ -25,7 +25,10 @@ describe('filingAdvice', () => {
 
   test('advises a split above ten files, counting a file once and nothing under not', () => {
     const files = (n: number) => Array.from({ length: n }, (_, i) => `src/f${i}.ts:12`).join(', ')
-    expect(filingAdvice({ ...good, what: files(10), change: 'f1.ts and f2.ts.', not: 'other.ts' })).toEqual([])
+    expect(
+      filingAdvice({ ...good, what: files(10), change: 'src/f1.ts#L3-L9 and f2.ts.', not: 'src/other.ts' }),
+    ).toEqual([])
+    expect(filingAdvice({ ...good, what: files(11).replaceAll(':12', ':12-30') })).toHaveLength(1)
     expect(filingAdvice({ ...good, what: files(11) })).toEqual([expect.stringContaining('11 files: split it')])
   })
 })

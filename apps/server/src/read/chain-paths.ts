@@ -6,46 +6,8 @@ import { meaningfulPaths } from '../kernel/edge-need.ts'
  * no git, so a path is what the words look like, never what the tree holds.
  */
 
-const PATHS_PER_NODE = 40
 /** A path named by more than this share of a repo's open nodes is hot: it says nothing about a pair. */
 const HOT_SHARE = 0.05
-
-/** What ends a word: space, quotes, brackets, list punctuation. */
-const BETWEEN = /[\s,;()<>{}"'`|=]+/
-/** Directories and a file with an extension. An absolute path, `~`, a URL and a glob do not match. */
-const FILE = /^(?!-)(?:[\w.@$+[\]-]+\/)+[\w.@$+[\]-]*\.[A-Za-z][A-Za-z0-9]{0,9}$/
-const HOST = /^[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|de)\//
-
-function pathOf(word: string): string | null {
-  const bare = word
-    // brackets and punctuation of the sentence around it (a Markdown link's `[`, a closing `]`)
-    .replace(/^\[+/, '')
-    .replace(/[.:!?\]*]+$/, '')
-    // a line, a range or a column behind it
-    .replace(/(?:#L\d+(?:-L?\d+)?|(?::\d+(?:-\d+)?)+)$/, '')
-    .replace(/^(?:\*\*)?(?:\.\/)?/, '')
-  if (!FILE.test(bare) || HOST.test(bare) || bare.split('/').includes('..')) return null
-  return bare
-}
-
-function strings(value: unknown): string[] {
-  if (typeof value === 'string') return [value]
-  if (value === null || typeof value !== 'object') return []
-  return Object.values(value).flatMap(strings)
-}
-
-/** The repo-relative file paths a node's facts (text, or an object of them) name, in the order named, at most 40. */
-export function namedPaths(facts: unknown): string[] {
-  const found = new Set<string>()
-  for (const text of strings(facts)) {
-    for (const word of text.split(BETWEEN)) {
-      const path = pathOf(word)
-      if (path !== null) found.add(path)
-      if (found.size === PATHS_PER_NODE) return [...found]
-    }
-  }
-  return [...found]
-}
 
 /**
  * Per repo, each path two or more of its open nodes name, the most shared first; `hot` holds those more than 5 % of the
