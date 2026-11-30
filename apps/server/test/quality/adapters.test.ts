@@ -554,6 +554,18 @@ test('github CI: a red commit is cleared by a later commit of the branch that co
     ok: true,
     value: 'm',
   })
+  // a search past its time is unread, never "none cleared it"
+  const late = githubCi({
+    token: 't',
+    apiUrl: 'https://api.example.test',
+    clearanceMs: 0,
+    fetch: github({
+      '/repos/o/app/commits': log,
+      '/repos/o/app/commits/red/check-runs': { check_runs: red },
+      '/repos/o/app/commits/red/status': { sha: 'red', statuses: [] },
+    }),
+  })
+  expect(await late.clearedBy(asked)).toMatchObject({ ok: false, error: { kind: 'timeout' } })
   // a later commit whose CI cannot be read is an error, never a clearance
   expect(await ciOfCommits(log, { red }).clearedBy(asked)).toMatchObject({ ok: false })
 })

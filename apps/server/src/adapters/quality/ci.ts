@@ -17,6 +17,8 @@ const MAX_COMMIT_PAGES = 3
  */
 const OLDEST_ASKED = 20
 const NEWEST_ASKED = 10
+/** The whole search, which a ship waits for: past it the later commits count as unread, which refuses no ship (NL23). */
+const CLEARANCE_MS = 20_000
 
 const Branch = z.array(
   z.looseObject({ sha: z.string().min(1), parents: z.array(z.looseObject({ sha: z.string().min(1) })) }),
@@ -34,7 +36,10 @@ const Pulls = z.array(
 )
 
 /** The reader's options, without `locate`: the repo is the checkout's path. */
-export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'>
+export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'> & {
+  /** how long `clearedBy` may take */
+  clearanceMs?: number
+}
 
 /**
  * CI as GitHub's REST API has it, for the repo's `origin` (named by the raw `remote.origin.url`, so a rewrite of the
@@ -151,6 +156,7 @@ export function githubCi(options: GithubCiOptions): Ci {
     },
 
     async clearedBy({ repo, sha, base }): Promise<Result<string | null>> {
+      const until = Date.now() + (options.clearanceMs ?? CLEARANCE_MS)
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
       const red = await linesOf(slug.value, sha)
@@ -162,6 +168,7 @@ export function githubCi(options: GithubCiOptions): Ci {
           ? [...later.value.slice(0, OLDEST_ASKED), ...later.value.slice(-NEWEST_ASKED)]
           : later.value
       for (const candidate of asked) {
+        if (Date.now() >= until) return err(portError('timeout', 'the later commits were not all read in time'))
         const lines = await linesOf(slug.value, candidate)
         if (!lines.ok) return lines
         if (clearsRed(red.value, lines.value)) return ok(candidate)

@@ -1,5 +1,5 @@
 import type { ReviewThread } from '@software-factory/contract'
-import { conclusionVerdict } from '../../kernel/checks.ts'
+import { conclusionVerdict, shardFamilyOf } from '../../kernel/checks.ts'
 import { EVIDENCE_SAMPLE_CAP } from '../../kernel/edge-need.ts'
 import { globMatches } from '../../kernel/glob.ts'
 
@@ -297,8 +297,8 @@ export function ciStateOf(lines: readonly CiLine[]): CiState {
   }
 }
 
-/** A check's name without a matrix shard suffix, "e2e (1/3)": a reshuffle or another shard count keeps the family. */
-const familyOf = (name: string): string => name.replace(/\s*\(\d+\/\d+\)$/, '')
+/** A check's name without a shard suffix: a reshuffle or another shard count keeps the family. */
+const familyOf = (name: string): string => shardFamilyOf(name) ?? name
 
 /**
  * Whether the later commit's checks clear what was red in `red`: its CI is green, and for each red check the checks of
