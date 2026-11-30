@@ -4630,28 +4630,3 @@ rows:
         A green run shows at most 17 jobs, and every step of today's `gate`, `node-cli` and `site` jobs is in its log.
         The ship states the job-minutes of one green and one red run before and after.
         `make check-fast` passes.
-
-  - key: ren-ci-runner-wait-line
-    prio: -5
-    after: [ren-ci-time-line]
-    title: "factory read throughput shows per repo how long CI jobs waited for a runner, and how many jobs ran at once across all repos"
-    facts:
-      why: |-
-        Every repo on GitHub's hosted runners shares one limit of jobs at once (documented: 20 on the Free plan, 40 on Pro; the queues of two repos at the same time on 29 November 2026 say it is per account). The factory cannot see it. `factory.ci_runs` takes `queued_at` and `started_at` from the run's `created_at` and `run_started_at`, which are the same second on a first attempt, so `queueMinutes` in `factory read throughput` stays near zero while jobs wait. Read by hand from the jobs API for 50 green runs of this repo on 29 November: the slowest job of a run waited a median of 1.7 minutes for a runner before 13:19 UTC and 10.7 after, and a run's wall time went from 6.1 to 14.9 minutes with the same 29 job-minutes of work.
-      what: |-
-        `githubCiLedger` in `apps/server/src/adapters/selfwatch/github.ts`, `apps/server/src/domains/improve/ports.ts`, `apps/server/src/adapters/postgres/improve-store.ts`, `apps/server/src/app/loops/ci-ledger.ts`, one migration on `factory.ci_runs`, the `ci` block of `apps/server/src/read/throughput-account.ts` (row `ren-ci-time-line` changed it just before), `packages/contract/src/read-models.ts`, the CLI's plain form, their tests.
-      change: |-
-        1. For a run it has not stored, the ledger reads the jobs once (`GET /repos/{repo}/actions/runs/{id}/jobs`) and stores, nullable: how many jobs ran, their minutes in sum, the first job's start, the longest wait of a job from created to started, and whether a job ran on a self-hosted runner. A failed read leaves nulls.
-        2. `project[].ci` gains `runnerWaitP50Minutes`, `runnerWaitP90Minutes` and `jobMinutes`. The read gains `runners`: the peak and the p90 of hosted jobs running at once across all repos, and the minutes at 20 or more. A run counts all its jobs from its first job's start to its end: an upper estimate, said in the field's description.
-        3. A run whose only job that ran is named `proven` (the stand-in of row `ren-ci-one-run-per-tree`) is counted apart as `stoodIn` and left out of every CI duration figure, those of `ren-ci-time-line` included.
-        4. The plain form prints the two waits per repo and one line for `runners`.
-      decided: |-
-        Stored on the run's row, one read per run, never read again (this plan's).
-        No limit is configured: the read shows the peak, and the plan of the account is not readable with the factory's token (this plan's).
-        The migration takes the next free number from `make merge-guard` at the last rebase, never a number written here.
-      not: |-
-        No finder and no alert on the wait: the weekly retro reads throughput. Cutting the runs themselves: `ren-ci-one-run-per-tree` and `ren-ci-jobs-fit-the-limit`.
-      acceptance: |-
-        Tests prove: a run of three jobs stores the longest wait and the sum of minutes; a failed jobs read stores the run with nulls; a run whose only job is `proven` is `stoodIn` and in no duration figure; two overlapping runs of nine and nineteen jobs give a peak of 28.
-        `factory read throughput --hours 24 --format json` shows the runner waits for software-factory and basalt-ui and `runners.peak`.
-        `make check-fast` passes.
