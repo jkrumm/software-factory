@@ -83,6 +83,8 @@ export interface AdmissionInputs {
   stateProject?: string | null
   /** who set that state, when and why; null or absent: nothing is recorded */
   stateSwitch?: QueueSwitch | null
+  /** the whole queue is paced: a project's drain lets an incident through, and the queue's pace still holds it to one lead */
+  queuePace?: boolean
   /** why the project's own doctor says this host cannot run it (`doctor:` of its `project.yaml`); null or absent: it says nothing, or says it can */
   doctor?: string | null
   /** `leads: N` of the project */
@@ -169,7 +171,7 @@ const drainMessage = (project: string | null, set: QueueSwitch | null): string =
  * in, and the caller decides again at every claim, inside one transaction.
  */
 export function checkAdmission(input: AdmissionInputs): Admission {
-  const pace = input.state === 'pace'
+  const pace = input.state === 'pace' || input.queuePace === true
   // An incident passes its project's drain: the fix of a red line must not wait behind the drain it is in. The queue's drain
   // still starts nothing, and the other rules below still apply to the incident.
   const drained = input.state === 'drain' && !(input.candidate.urgent && input.stateProject)

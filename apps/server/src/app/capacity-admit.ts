@@ -625,6 +625,7 @@ function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus:
       state: scope.state,
       stateProject: scope.project,
       stateSwitch: snap.states.switches.get(scope.project ?? WHOLE_QUEUE) ?? null,
+      queuePace: snap.states.global === 'pace',
       doctor: snap.doctorFixes.has(issue.id) ? null : (host.doctors.get(project.name) ?? null),
       leads: project.project.leads,
       holders: claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
