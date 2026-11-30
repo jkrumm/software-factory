@@ -8,7 +8,7 @@ import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { conclusionVerdict, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
 import { CheckRuns, CommitStatus, githubGet, githubHeaders } from '../github/checks.ts'
-import { type JobEvidence, jobRef, readJobEvidence } from './github-job.ts'
+import { type JobEvidence, jobRef, readJobEvidence, runRef } from './github-job.ts'
 import { GITHUB_API, parseRemote, plainName } from '../github/reader.ts'
 import { helperEnv, runHelper, type RunProcess } from './process.ts'
 
@@ -415,27 +415,29 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   const workflowsRead = new Map<string, Map<string, string>>()
 
   /**
-   * The workflow each red Actions check ran in, one read per run and the same answer for all of a run's checks. A run
-   * that cannot be read stands for itself, so its checks still join each other. No other check has one.
+   * The workflow each red Actions check ran in, one read per run and the same answer for all of a run's checks: a check
+   * run of a job, or a commit status that links a run of this repo. A run that cannot be read stands for itself, so its
+   * checks still join each other. No other check has one.
    */
   async function workflowsOf(repo: string, checks: Check[]): Promise<Map<Check, string>> {
     const before = workflowsRead.get(repo)
     const kept = new Map<string, string>()
     const found = new Map<Check, string>()
     for (const check of checks) {
-      const ref = check.state === 'down' && check.kind === 'check_run' ? jobRef(check.url) : null
-      if (!ref) continue
-      let workflow = kept.get(ref.run) ?? before?.get(ref.run)
+      if (check.state !== 'down') continue
+      const run = check.kind === 'check_run' ? jobRef(check.url)?.run : runRef(check.url, repo)
+      if (!run) continue
+      let workflow = kept.get(run) ?? before?.get(run)
       if (!workflow) {
         try {
-          workflow = String((await read(`${api}/repos/${repo}/actions/runs/${ref.run}`, WorkflowRun)).workflow_id)
+          workflow = String((await read(`${api}/repos/${repo}/actions/runs/${run}`, WorkflowRun)).workflow_id)
         } catch (error) {
-          log(`github intake: ${repo} run ${ref.run} workflow ${statusOf(error)}`)
-          workflow = `run-${ref.run}`
+          log(`github intake: ${repo} run ${run} workflow ${statusOf(error)}`)
+          workflow = `run-${run}`
         }
       }
       // the fallback is kept too: a run's late job joins its earlier ones
-      kept.set(ref.run, workflow)
+      kept.set(run, workflow)
       found.set(check, workflow)
     }
     workflowsRead.set(repo, kept)
