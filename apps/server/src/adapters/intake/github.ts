@@ -5,6 +5,7 @@ import type { Received, RepoSignals, Triaged } from '../../domains/intake/model.
 import type { IntakeSink, ProjectSignals, Writeback } from '../../domains/intake/ports.ts'
 import { fingerprintOf, workflowSubject } from '../../domains/intake/rules.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { conclusionVerdict, statusVerdict } from '../../kernel/checks.ts'
 import { CheckRuns, CommitStatus, githubGet, githubHeaders } from '../github/checks.ts'
 import { type JobEvidence, jobRef, readJobEvidence } from './github-job.ts'
@@ -571,6 +572,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   async function sweepBacklog(projects: readonly RepoSignals[]): Promise<boolean> {
     let complete = true
     for (const project of projects) {
+      throwIfStopping()
       if (project.work || !project.github) continue
       const remote = await remoteOf(project.repo)
       if (!remote) {
@@ -606,7 +608,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   async function pollProjects(projects: readonly RepoSignals[]): Promise<void> {
     let skippedHost = false
     for (const project of projects) {
-      // A work repo hears the owner only (NL18): nothing of it is read.
+      // A work repo hears the owner only (NL18): nothing of it is read. The stop is checked between repos.
+      throwIfStopping()
       const checks = project.sources.includes('checks')
       if (project.work || (!project.github && !checks)) continue
       const remote = await remoteOf(project.repo)
@@ -673,6 +676,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       return
     }
     for (const back of pending.value) {
+      throwIfStopping()
       const found = /^([^/#]+)\/([^/#]+)#(\d+)$/.exec(back.subject)
       const [, owner, name, number] = found ?? []
       if (!owner || !name || !number || !plainName(owner) || !plainName(name)) continue

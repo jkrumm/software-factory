@@ -8,6 +8,7 @@ import { fingerprintOf } from '../../src/domains/intake/rules.ts'
 import { signalsView } from '../../src/domains/planning/signals.ts'
 import type { StoredProject } from '../../src/domains/planning/sync.ts'
 import { type IssueId, issueId } from '../../src/kernel/ids.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 
 const TOKEN = 'ghp_secret_token_value'
@@ -1051,5 +1052,23 @@ describe('the GitHub write-back', () => {
     await gh.poller.pass()
     expect(writes).toEqual([])
     expect(gh.wroteBack).toEqual([])
+  })
+})
+
+describe('the pass stop between repos', () => {
+  test('a stop during one repo ends the pass before the next repo is read', async () => {
+    const stop = new AbortController()
+    const { poller, calls } = setup({
+      projects: [project({ repo: 'a' }), project({ repo: 'b' })],
+      remotes: { '/src/a': 'https://github.com/o/a.git', '/src/b': 'https://github.com/o/b.git' },
+      answer: (url) => {
+        if (url.includes('/repos/o/a/')) stop.abort()
+        return undefined
+      },
+    })
+    const ended = await withPassStop(stop.signal, () => poller.pass()).catch((error: unknown) => error)
+    expect(ended).toBeInstanceOf(PassStopped)
+    expect(calls.some((call) => call.url.includes('/repos/o/a/'))).toBe(true)
+    expect(calls.some((call) => call.url.includes('/repos/o/b/'))).toBe(false)
   })
 })

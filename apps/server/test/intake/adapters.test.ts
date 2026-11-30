@@ -7,6 +7,7 @@ import { selfPaced } from '../../src/adapters/intake/schedule.ts'
 import { everyMs, loadIntakeEnv } from '../../src/adapters/intake/settings.ts'
 import { infraTopology } from '../../src/adapters/intake/topology.ts'
 import { parseInfra } from '../../src/domains/intake/infra.ts'
+import { pause } from '../../src/kernel/pass-stop.ts'
 
 let dir: string | undefined
 afterEach(async () => {
@@ -168,6 +169,36 @@ describe('selfPaced', () => {
     await stop(50)
     expect(performance.now() - began).toBeLessThan(1_000)
     expect(lines).toEqual(['slow: still running 0.05s after the stop; going on without it'])
+  })
+
+  test('a pass in flight under the pass stop ends at the stop, not at the grace', async () => {
+    const lines: string[] = []
+    const stop = selfPaced('polling', 10_000, () => pause(10_000), { firstMs: 1, log: (line) => lines.push(line) })
+    await Bun.sleep(20)
+    const began = performance.now()
+    await stop(5_000)
+    expect(performance.now() - began).toBeLessThan(1_000)
+    expect(lines).toEqual([])
+  })
+
+  test('the server drain ends a self-paced pass in flight, and no pass starts after it', async () => {
+    const drain = new AbortController()
+    let started = 0
+    const stop = selfPaced(
+      'drained',
+      10,
+      () => {
+        started++
+        return pause(10_000)
+      },
+      { firstMs: 1, draining: drain.signal },
+    )
+    await Bun.sleep(30)
+    const began = performance.now()
+    drain.abort()
+    await stop(5_000)
+    expect(performance.now() - began).toBeLessThan(1_000)
+    expect(started).toBe(1)
   })
 
   test('with no grace the stop waits for the pass to finish', async () => {

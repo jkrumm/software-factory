@@ -565,13 +565,18 @@ async function main(env: Environment): Promise<void> {
     : null
   if (consoleServer) console.log(`console listening on http://${HOSTNAME}:${consoleServer.port}`)
   else console.log(`console not started: ${join(consoleSettings.dir, 'index.html')} is not built`)
-  intake.start()
+  intake.start(draining.signal)
   const stopUptime = uptime.enabled
-    ? selfPaced('uptime', uptimeEnv.everyMs, () => uptime.pass(), { firstMs: 1_000 })
+    ? selfPaced('uptime', uptimeEnv.everyMs, () => uptime.pass(), { firstMs: 1_000, draining: draining.signal })
     : null
-  const stopOtel = otel.enabled ? selfPaced('otel', otelEnv.everyMs, () => otel.pass(), { firstMs: 15_000 }) : null
+  const stopOtel = otel.enabled
+    ? selfPaced('otel', otelEnv.everyMs, () => otel.pass(), { firstMs: 15_000, draining: draining.signal })
+    : null
   const stopTelemetry = telemetry.enabled
-    ? selfPaced('telemetry', TELEMETRY_EVERY_MS, () => telemetry.flush(), { firstMs: TELEMETRY_EVERY_MS })
+    ? selfPaced('telemetry', TELEMETRY_EVERY_MS, () => telemetry.flush(), {
+        firstMs: TELEMETRY_EVERY_MS,
+        draining: draining.signal,
+      })
     : null
   await runner.start({
     hangMs: loopSettings.passHangMs,

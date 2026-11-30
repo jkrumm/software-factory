@@ -18,8 +18,8 @@ export interface ComposedIntake {
   api: IntakeApi
   /** the door's health lines (a refused or silent source, an unrouted monitor that stays down); what the read API shows */
   doorLines(finishedMs: number): Promise<string[]>
-  /** starts the pollers and the heal pass on their schedules */
-  start(): void
+  /** starts the pollers and the heal pass on their schedules; `draining` is the server's drain, which ends a pass in flight */
+  start(draining?: AbortSignal): void
   /** stops them and waits for the pass in flight, `graceMs` at most */
   stop(graceMs?: number): Promise<void>
 }
@@ -87,7 +87,7 @@ export async function composeIntake(input: {
       if (!lines.ok) throw new Error(`the door's lines could not be read: ${JSON.stringify(lines.error)}`)
       return lines.value
     },
-    start() {
+    start(draining) {
       const heal = async () => {
         const out = await intake.heal()
         if (!out.ok) throw new Error(`heal failed: ${JSON.stringify(out.error)}`)
@@ -98,7 +98,7 @@ export async function composeIntake(input: {
         ['launchd intake', env.launchd.everyMs, launchd.enabled, () => launchd.pass()],
       ]
       for (const [name, every, enabled, pass] of jobs) {
-        if (every !== null && enabled) stops.push(selfPaced(name, every, pass))
+        if (every !== null && enabled) stops.push(selfPaced(name, every, pass, { draining }))
       }
     },
     async stop(graceMs) {
