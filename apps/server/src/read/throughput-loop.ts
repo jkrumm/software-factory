@@ -421,12 +421,49 @@ function failureLines(steps: readonly z.infer<typeof StepRow>[], left: number): 
 }
 
 const seconds = (ms: number): string => `${Math.round(ms / 1000)}s`
+
+/** How far back a `fast` budget looks for a run to judge before it says there is none: one quiet day proves nothing. */
+const UNMEASURED_DAYS = 7
+
+/** How many of the recorded step names an unmeasured `fast` budget lists. */
+const STEPS_NAMED = 8
+
+/** Each repo's step names since `from` with how often each ran: a week of whole rows is too much for a 5-minute pass. */
+const stepNames = async (tx: SQL, from: Date, to: Date) =>
+  (
+    (await tx`
+      SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, name, count(*) AS runs
+      FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1, 2`) as unknown[]
+  ).map((raw) => StepName.parse(raw))
+
+const StepName = z.object({ repo: z.string(), name: z.string(), runs: num })
+
+/** What a `fast` budget says when no recorded step is one it judges: what was recorded instead, and what to change. */
+function unmeasuredFast(
+  budget: ProjectBudgets,
+  recorded: readonly z.infer<typeof StepName>[],
+): Pick<BudgetFact, 'unmeasured' | 'value' | 'detail'> {
+  const target = budget.fastTier === 'fast' ? 'check-fast' : 'check'
+  const names = recorded.map((s) => s.name).toSorted()
+  const runs = recorded.reduce((sum, s) => sum + s.runs, 0)
+  const rest = names.length - STEPS_NAMED
+  return {
+    unmeasured: true,
+    value: `the last ${UNMEASURED_DAYS} days hold ${runs} recorded steps and none whose name ends in \` ${target}\``,
+    detail: [
+      `Recorded instead: ${names.slice(0, STEPS_NAMED).join(', ')}${rest > 0 ? `, ${rest} more` : ''}.`,
+      `A Makefile that takes slots for inner steps only records no whole run. Take one slot around the whole check under a name that ends in \` ${target}\` (\`factory slot run --name "<repo> ${target}" -- …\`), or take \`budgets.fast\` out.`,
+    ],
+  }
+}
+
 const share = (value: number): string => `${Math.round(value * 1000) / 10}%`
 
 /**
  * Each set budget against the last 24 hours of the project's steps: `fast` the median of the `fastTier` runs (at least
- * `MIN_FAST_RUNS` of them), `peak` the largest peak memory of one step, `fail` the share of steps that exited non-zero (at
- * least `MIN_FAIL_RUNS` steps). A budget the day has too few runs to judge is not over, and neither is a median or a share
+ * `MIN_FAST_RUNS` of them; `unmeasured` when `UNMEASURED_DAYS` hold none of them but `MIN_FAST_RUNS` other steps: a
+ * Makefile that slots only its inner steps), `peak` the largest peak memory of one step, `fail` the share of steps
+ * that exited non-zero (at least `MIN_FAIL_RUNS` steps). A budget the day has too few runs to judge is not over, and neither is a median or a share
  * over a window the counting epoch cut under a day: it is one lead's red-green loop, not the project's day (the ranking
  * waits the same way, `MIN_RANK_DAYS`). `peak` is a maximum: a step over it is over in any window.
  *
@@ -446,7 +483,10 @@ export async function readBudgetFacts(
   const before = countedFrom(new Date(dayAgo.getTime() - DAY_MS), options.epoch ?? null)
   const beforeWhole = dayAgo.getTime() - before.getTime() >= DAY_MS
   const wantsFail = wanted.some((b) => b.failShare !== null)
-  const { steps, prior, landed } = await boundedRead(sql, 20_000, async (tx) => ({
+  const wantsFast = wanted.some((b) => b.fastMs !== null)
+  const weekFrom = countedFrom(new Date(options.now.getTime() - UNMEASURED_DAYS * DAY_MS), options.epoch ?? null)
+  const { steps, week, prior, landed } = await boundedRead(sql, 20_000, async (tx) => ({
+    week: wantsFast && wholeDay ? await stepNames(tx, weekFrom, options.now) : [],
     steps: await stepRows(tx, from, options.now),
     prior: wantsFail && beforeWhole ? await stepRows(tx, before, dayAgo) : [],
     landed: wantsFail ? await landedHeads(tx) : new Set<string>(),
@@ -460,6 +500,10 @@ export async function readBudgetFacts(
         .map((s) => s.duration_ms)
         .toSorted((x, y) => x - y)
       const median = percentile(fast, 0.5)
+      const recorded = week.filter((s) => s.repo === b.project)
+      const unmeasured =
+        recorded.reduce((sum, s) => sum + s.runs, 0) >= MIN_FAST_RUNS &&
+        !recorded.some((s) => tierOf(s.name) === b.fastTier)
       facts.push({
         project: b.project,
         repo: b.repo,
@@ -467,6 +511,7 @@ export async function readBudgetFacts(
         limit: seconds(b.fastMs),
         value: `the median of ${fast.length} ${b.fastTier} runs is ${seconds(median)}`,
         over: wholeDay && fast.length >= MIN_FAST_RUNS && median > b.fastMs,
+        ...(unmeasured ? unmeasuredFast(b, recorded) : {}),
       })
     }
     if (b.peakMib !== null) {
