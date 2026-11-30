@@ -98,7 +98,9 @@ A row is in one of four states, derived on every read and never stored:
 | `done` | Its Issue is closed, whatever the outcome. A row whose Issue was dropped or cancelled still releases the rows that wait for it, unless such a row says `after_needs: shipped` |
 
 The planning loop runs on its own; `factory planning pass` runs one now. The Issue is filed with the row's `title`,
-`facts`, `kind` and `repo`, and the lead sees `Plan row <key>.` before the facts. A row is filed once: its Issue is
+`facts`, `kind` and `repo`, and the lead sees `Plan row <key>.` before the facts. The owner or a planning session may
+change a filed Issue's facts with `factory issue amend` (`--set <key>=<value>`, or `--facts @file`); a later edit of the
+row still reaches the Issue as a note of the row's changed facts, over what was amended. A row is filed once: its Issue is
 remembered by project and key.
 
 ## Pruning

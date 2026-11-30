@@ -1,9 +1,9 @@
 import { newlySatisfied } from '../domains/planning/chain.ts'
 import {
-  changedFactsNote,
+  changedFactsSheet,
   factsChangeHead,
   factsHead,
-  factsNote,
+  rowSheet,
   filable,
   type PlanOf,
   type PlanRow,
@@ -14,6 +14,7 @@ import { type HeldRow, OWNER_WAIT_MS, stalledReplanProjects } from '../domains/p
 import { projectOf, repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
+import { sheetText } from '../kernel/sheet.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, recordIn } from './issues.ts'
@@ -132,7 +133,7 @@ async function fileFor(
   const noted = await recordIn(stores.work, deps, {
     issueId: issue,
     key: key('plan', source, row.key, 'facts'),
-    event: { kind: 'noted', payload: { text: factsNote(row) }, actor: 'factory' },
+    event: { kind: 'noted', payload: { text: sheetText(rowSheet(row)), sheet: rowSheet(row) }, actor: 'factory' },
   })
   if (!noted.ok) return err(portError('refused', JSON.stringify(noted.error)))
   // The plan is the owner's file, so a row's `prio` is the owner's priority for its Issue; the key makes a replay record nothing twice.
@@ -174,14 +175,15 @@ async function resendFacts(stores: PlanningStores, deps: PlanningDeps): Promise<
           : []
       })
       if (!texts.some((text) => text.split('\n', 1)[0] === factsHead(row.key))) continue
-      const text = changedFactsNote(row, texts)
-      if (text === null) continue
+      const sheet = changedFactsSheet(row, texts)
+      if (sheet === null) continue
+      const text = sheetText(sheet)
       // the count of notes held is part of the content: a value that returns to an earlier one is a new change
       const digest = new Bun.CryptoHasher('sha256').update(`${texts.length}\n${text}`).digest('hex').slice(0, 12)
       const noted = await recordIn(stores.work, deps, {
         issueId: status.issue,
         key: key('plan', status.project, row.key, 'facts', digest),
-        event: { kind: 'noted', payload: { text }, actor: 'factory' },
+        event: { kind: 'noted', payload: { text, sheet }, actor: 'factory' },
       })
       if (!noted.ok) return err(portError('refused', JSON.stringify(noted.error)))
       if (noted.value.result === 'applied') sent++

@@ -178,6 +178,7 @@ describe('the policy table', () => {
       ['POST', '/v1/decisions/:id/answer'],
       ['POST', '/issues'],
       ['POST', '/issues/:id/cancel'],
+      ['POST', '/v1/issues/:id/amend'],
       ['POST', '/issues/:id/pause'],
       ['POST', '/issues/:id/answer'],
       ['POST', '/issues/:id/prio'],

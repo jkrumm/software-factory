@@ -46,7 +46,7 @@ export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
         WHEN EXISTS (SELECT 1 FROM factory.issue_events n
           WHERE n.issue_id = d.issue_id AND n.result = 'applied' AND n.actor IN ('owner', 'orchestrator')
             AND n.at > d.answered_at AND n.at <= d.answered_at + make_interval(secs => ${secs(HORIZON_MS.judge)}::float8)
-            AND (n.kind = 'noted' OR (n.kind = 'answered' AND n.payload->>'decision' = d.id))) THEN 'overruled'
+            AND (n.kind IN ('noted', 'amended') OR (n.kind = 'answered' AND n.payload->>'decision' = d.id))) THEN 'overruled'
         WHEN d.answered_at + make_interval(secs => ${secs(HORIZON_MS.judge)}::float8) <= ${now} THEN 'stood'
         ELSE 'unknown' END`
     case 'steward':

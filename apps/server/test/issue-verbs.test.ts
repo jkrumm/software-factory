@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { answerIssue } from '../src/app/issue-answer.ts'
-import { requestNote } from '../src/app/issue-new.ts'
+import { requestSheet } from '../src/app/issue-new.ts'
+import { sheetText } from '../src/kernel/sheet.ts'
 import { issueRef } from '../src/api/issue-ref.ts'
 import type { DecisionRecord } from '../src/domains/checkpoints/ports.ts'
 import { issueId } from '../src/kernel/ids.ts'
@@ -66,9 +67,9 @@ describe('issue answer', () => {
 
 describe('the note an Issue filed by hand starts with', () => {
   test('the text, then the facts as name: value lines; nothing when there is neither', () => {
-    expect(requestNote({ text: 'It loops', facts: { url: '/login', count: 3, deep: { a: 1 } } })).toBe(
+    expect(sheetText(requestSheet({ text: 'It loops', facts: { url: '/login', count: 3, deep: { a: 1 } } }))).toBe(
       'It loops\nurl: /login\ncount: 3\ndeep: {"a":1}',
     )
-    expect(requestNote({})).toBe('')
+    expect(sheetText(requestSheet({}))).toBe('')
   })
 })

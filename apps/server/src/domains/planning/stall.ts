@@ -255,7 +255,9 @@ const artifactOf = (record: IdleRecord): string | null => {
 export function readIdleHistory(records: readonly IdleRecord[], since: number): IdleHistory {
   const current = records.filter((record) => record.version > since)
   const news = current.findLast(
-    (record) => NEWS_KINDS.includes(record.kind) || (record.kind === 'noted' && record.actor !== 'steward'),
+    (record) =>
+      NEWS_KINDS.includes(record.kind) ||
+      ((record.kind === 'noted' || record.kind === 'amended') && record.actor !== 'steward'),
   )
   const verdicts = current.filter((record) => record.kind === 'verdict_given')
   const owed = verdicts.findLast(

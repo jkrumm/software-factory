@@ -53,7 +53,7 @@ Six nouns carry the design. Every chapter is about one of them.
 |-|-|-|
 | **Signal** | Anything that arrives and may become work | Nobody files around triage; text from outside is held until it is let through |
 | **Issue** | One unit of work: one repo, one branch, one ship | Its state is derived from its stored events, by one total table |
-| **Event** | A fact recorded on an Issue, one of 25 kinds | Only an event moves a state, and each kind has a list of who may send it |
+| **Event** | A fact recorded on an Issue, one of 26 kinds | Only an event moves a state, and each kind has a list of who may send it |
 | **Lead** | The Claude Code session that owns an Issue; an attempt is its *n*th try | One Issue, one lead, from root cause to verified production |
 | **Checkpoint** | Where the factory stops for a person: a Decision, a Concept or Spec, an Errand | Code decides first, then a workflow, then the owner. Never a merge |
 | **Loop** | A named recurring pass with one way to act | Claim, commit, call, record: a replayed pass acts once |
@@ -62,13 +62,13 @@ Six nouns carry the design. Every chapter is about one of them.
 
 ![An Issue's states and the events that move between them.](./diagrams/issue-lifecycle.svg)
 
-**The 25 events,** by where in an Issue's life they fall ([`events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts) holds the kinds and `SENDERS`, who may send each):
+**The 26 events,** by where in an Issue's life they fall ([`events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts) holds the kinds and `SENDERS`, who may send each):
 
 | Phase | Events | Sent by |
 |-|-|-|
 | Arrive | `filed`, `settled` | the factory; the owner or his delegate can file directly |
 | Start | `admitted`, `lead_started`, `seated`, `moved_up`, `lead_gone` | the factory; the owner or his delegate sets a seat |
-| Work | `noted`, `paused`, `deferred`, `stalled`, `woken` | the lead defers or reports a stall; the owner or his delegate pauses; the owner, the steward, the Judge and the factory note and wake |
+| Work | `noted`, `amended`, `paused`, `deferred`, `stalled`, `woken` | the lead defers or reports a stall; the owner or his delegate pauses and amends the facts (the factory's plan steward its own key); the owner, the steward, the Judge and the factory note and wake |
 | Ask a person | `asked`, `answered`, `submitted`, `verdict_given`, `errand_raised`, `errand_done`, `errand_turned_back` | the lead asks (the steward raises an Errand for a stall only a person's hands end); the Judge, a default or the owner answers |
 | Finish | `shipped`, `watch_passed`, `regressed`, `closed`, `reopened`, `cancelled` | the lead ships or closes, the factory watches, the owner or the factory reopens or cancels |
 

@@ -10,6 +10,7 @@ export * from './hygiene-catalogue.ts'
 export * from './work-words.ts'
 export * from './vocab.ts'
 export {
+  AmendBody,
   CancelBody,
   PauseBody,
   IssueAnswerBody,

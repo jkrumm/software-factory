@@ -94,6 +94,7 @@ export function postgresWorkStore(tx: SQL): WorkStore {
           actor: event.actor,
           at: event.at,
           version: event.version,
+          key: event.key,
           transition: event.transition,
         }
       })

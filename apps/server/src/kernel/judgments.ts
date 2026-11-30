@@ -27,7 +27,7 @@ export const HORIZON_MS = {
 const LEDGER: Readonly<Record<LedgerJudge, { label: string; rule: string }>> = {
   judge: {
     label: 'The Judge (Decisions)',
-    rule: 'the owner or his delegate answered the Decision himself or noted the Issue within 7 days',
+    rule: 'the owner or his delegate answered the Decision himself, or noted or amended the Issue, within 7 days',
   },
   steward: {
     label: 'The steward (stalled Issues)',

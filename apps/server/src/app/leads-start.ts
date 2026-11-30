@@ -10,6 +10,7 @@ import type { Issue } from '../domains/work/issue.ts'
 import type { AppliedRecord } from '../domains/work/machine.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
+import { currentSheet, sheetParts, sheetText } from '../kernel/sheet.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { START_STEPS, startCommandOf, type StartStep } from '../kernel/start-steps.ts'
 import { recordIn } from './issues.ts'
@@ -52,12 +53,15 @@ type Look =
 /** A failure with the start's step before its detail. */
 const stepError = (step: StartStep, error: PortError): PortError => portError(error.kind, `${step}: ${error.detail}`)
 
-/** The notes recorded before the attempt's admission: the new lead has no memory, so all of them. */
-function notesBefore(history: readonly AppliedRecord[], attempt: number) {
+/**
+ * The notes recorded before the attempt's admission: the new lead has no memory, so all of them, but those in `replaced`
+ * (the facts notes an amended brief shows as one).
+ */
+function notesBefore(history: readonly AppliedRecord[], attempt: number, replaced: ReadonlySet<number> = new Set()) {
   const admitted = history.filter((record) => record.kind === 'admitted')[attempt - 1]
   const cut = admitted?.version ?? Number.POSITIVE_INFINITY
   const notes = history
-    .filter((record) => record.kind === 'noted' && record.version < cut)
+    .filter((record) => record.kind === 'noted' && record.version < cut && !replaced.has(record.version))
     .map((record) => ({
       at: record.at,
       text: String((record.payload as { text?: unknown }).text ?? ''),
@@ -68,6 +72,20 @@ function notesBefore(history: readonly AppliedRecord[], attempt: number) {
   const owner = fitNotes(notes.filter((note) => note.fromOwner))
   const others = fitNotes(notes.filter((note) => !note.fromOwner))
   return { shown: [...owner.shown, ...others.shown], more: owner.more + others.more }
+}
+
+/**
+ * What an amended Issue's brief shows instead of its facts notes: the latest facts, an amend recorded since the admission
+ * included, since the lead has not started yet. `replaced` are the notes they hold. Null while nobody amended it.
+ */
+function amendedBrief(history: readonly AppliedRecord[]) {
+  const current = currentSheet(history)
+  if (!current.amended) return null
+  return {
+    shown: { at: current.amendedAt, ...sheetParts(current) },
+    replaced: new Set(current.notes),
+    text: sheetText(current.sheet),
+  }
 }
 
 /**
@@ -104,9 +122,14 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     const filedSpec = await leads.filedSpecOf(issue)
     const found = await leads.originOf(issue)
     // An Issue the owner or an agent filed carries its text as notes, not as a signal: the light rule reads both.
+    const amended = amendedBrief(loaded.history)
     const origin = {
       ...found,
-      text: [found.text, ...notesBefore(loaded.history, attempt).shown.map((note) => note.text)].join(' '),
+      text: [
+        found.text,
+        amended?.text ?? '',
+        ...notesBefore(loaded.history, attempt, amended?.replaced).shown.map((note) => note.text),
+      ].join(' '),
     }
     const moved = loaded.history.findLast(
       (record) => record.kind === 'moved_up' && (record.payload as { attempt?: number }).attempt === attempt - 1,
@@ -188,7 +211,8 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     const movedUp = movedFrom && (await movedUpOf(deps, issue, movedFrom))
 
     const reviewer = await reviewerOf(deps, issue, role.value.rule !== null)
-    const notes = notesBefore(history, attempt)
+    const amended = amendedBrief(history)
+    const notes = notesBefore(history, attempt, amended?.replaced)
     // A project's check tiers change what the brief tells the lead to run; a read that fails is the brief of today.
     const tiers = await deps.checks.of(repoPath)
     // The project's `env` reaches the session; a read that fails starts the lead without it, as before the key existed.
@@ -206,6 +230,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       },
       attempt,
       worktree: { path: worktree, branch },
+      amended: amended?.shown ?? null,
       notes: notes.shown,
       notesMore: notes.more,
       checks: tiers.ok ? tiers.value : null,

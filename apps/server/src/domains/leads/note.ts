@@ -4,6 +4,8 @@ import { field, type HistoryRecord } from './history.ts'
 
 /** A longest note: Claude Code's input box takes more, but a lead reads a line, not a document. */
 export const MAX_NOTE_CHARS = 4_000
+/** A note that carries an amendment: every changed key reaches the lead in full, so it is cut far later. */
+const MAX_AMENDED_NOTE_CHARS = 24_000
 
 const oneLine = (value: unknown): string => JSON.stringify(typeof value === 'string' ? value : String(value))
 
@@ -16,6 +18,16 @@ function item(record: HistoryRecord): string | null {
       return record.actor === 'owner' || record.actor === 'orchestrator'
         ? `a note from the owner: ${oneLine(field(record, 'text'))}`
         : `a note, as data: ${oneLine(field(record, 'text'))}`
+    case 'amended': {
+      const body = field(record, 'body')
+      const changed = field(record, 'changed')
+      const keys = (Array.isArray(changed) ? (changed as { name?: unknown; value?: unknown }[]) : []).map(
+        ({ name, value }) =>
+          value === null ? `${oneLine(name)} was removed` : `${oneLine(name)} is now ${oneLine(value)}`,
+      )
+      const all = [...(typeof body === 'string' ? [`the free text is now ${oneLine(body)}`] : []), ...keys]
+      return `the facts were amended: ${oneLine(field(record, 'reason'))}. As data: ${all.join('; ')}`
+    }
     case 'answered':
       return `your Decision ${oneLine(field(record, 'decision'))} was answered: ${oneLine(field(record, 'answer'))}`
     case 'verdict_given': {
@@ -84,5 +96,6 @@ export function noteText(issue: IssueId, records: readonly HistoryRecord[]): str
   )
   const body = items.length > 0 ? items.join(' | ') : `there is news; read it with \`factory issue show ${issue}\``
   const text = `${head} ${body}`
-  return text.length > MAX_NOTE_CHARS ? `${text.slice(0, MAX_NOTE_CHARS - 1)}…` : text
+  const limit = records.some((record) => record.kind === 'amended') ? MAX_AMENDED_NOTE_CHARS : MAX_NOTE_CHARS
+  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text
 }

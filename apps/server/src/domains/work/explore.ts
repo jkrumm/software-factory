@@ -41,6 +41,24 @@ export function candidates(issue: Issue, now: Date): AnyIssueEvent[] {
     e('seated', { tier: 'opus', effort: 'high' }, 'factory'),
     e('noted', { text: 'also look at the logs' }, 'owner'),
     e('noted', { text: 'an amend' }, 'factory'),
+    ...(['owner', 'steward'] as const).map((actor) =>
+      e(
+        'amended',
+        {
+          text: 'why: now',
+          sheet: { body: '', facts: [{ name: 'why', value: 'now' }] },
+          changed: [{ name: 'why', value: 'now' }],
+          replaces: [],
+          reason: 'the filer learned more',
+        },
+        actor,
+      ),
+    ),
+    e(
+      'amended',
+      { text: '', sheet: { body: '', facts: [] }, changed: [], replaces: [], reason: 'nothing new' },
+      'owner',
+    ),
     e('asked', { attempt, decision: checkpoint('decision') }, 'lead'),
     e('asked', { attempt: stale, decision: checkpoint('decision') }, 'lead'),
     e('answered', { decision: holds, answer: 'yes' }, 'owner'),

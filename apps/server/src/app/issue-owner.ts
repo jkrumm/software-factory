@@ -103,7 +103,7 @@ export function withdrawIssue(
         detail: `${input.from} did not file this Issue alone: only the owner cancels it`,
       })
     }
-    return recordIn(work, deps, { issueId: input.issueId, key: eventKey, event })
+    return recordIn(work, deps, { issueId: input.issueId, key: eventKey, event, decidedOn: history.at(-1)?.version })
   })
 }
 

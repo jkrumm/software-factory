@@ -164,7 +164,8 @@ export function repeatedStall(
     (record) =>
       record.version > answered.version &&
       (record.kind === 'reopened' ||
-        (record.kind === 'noted' && (record.actor === 'owner' || record.actor === 'orchestrator'))),
+        ((record.kind === 'noted' || record.kind === 'amended') &&
+          (record.actor === 'owner' || record.actor === 'orchestrator'))),
   )
   if (news) return null
   const before = replay(
@@ -266,8 +267,12 @@ function factsOf(issue: Issue, history: readonly AppliedRecord[]): StallFacts | 
     backoffs: backoffsIn(history),
     ladderSpent: ladderSpent(history, cause),
     notes: history
-      .filter((record) => record.kind === 'noted' && record.version > wait.told)
-      .map((record) => field(record.payload, 'text')),
+      .filter((record) => (record.kind === 'noted' || record.kind === 'amended') && record.version > wait.told)
+      .map((record) =>
+        record.kind === 'amended'
+          ? `the facts were amended: ${field(record.payload, 'reason')}`
+          : field(record.payload, 'text'),
+      ),
     history: history.slice(-HISTORY_LINES).map(lineOf),
     windowOpen: null,
   }

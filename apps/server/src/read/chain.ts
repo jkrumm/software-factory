@@ -61,29 +61,32 @@ const rowId = (project: string, key: string): string => `row:${project}:${key}`
 /** Keys the opaque id of a hidden row: a reader who guesses a project and a key cannot confirm it. Stable while the server runs. */
 const OPAQUE_KEY = randomBytes(32)
 
-const NoteRow = z.object({ issue_id: z.string(), text: z.string().nullable() })
+const NoteRow = z.object({ issue_id: z.string(), kind: z.string(), text: z.string().nullable() })
 
 /**
  * The facts notes of each open Issue, oldest first: what was recorded while it settled (what it was filed with), and the
- * planning pass's later notes of a row's changed facts.
+ * planning pass's later notes of a row's changed facts. An amend holds all before it, so it begins the list again and the
+ * Issue is in `amended`.
  */
-async function readFactsNotes(sql: SQL): Promise<Map<string, string[]>> {
+async function readFactsNotes(sql: SQL): Promise<{ notes: Map<string, string[]>; amended: Set<string> }> {
   const rows: unknown[] = await sql`
-    SELECT n.issue_id, n.payload->>'text' AS text
+    SELECT n.issue_id, n.kind, n.payload->>'text' AS text
     FROM factory.issue_events n JOIN factory.issues i ON i.id = n.issue_id AND i.state <> 'closed'
-    WHERE n.kind = 'noted' AND n.result = 'applied' AND (
+    WHERE n.result = 'applied' AND (n.kind = 'amended' OR (n.kind = 'noted' AND (
       (n.actor = 'factory' AND n.payload->>'text' LIKE 'Plan row % changed.%')
       OR NOT EXISTS (
         SELECT 1 FROM factory.issue_events s
         WHERE s.issue_id = n.issue_id AND s.kind = 'settled' AND s.result = 'applied' AND s.version < n.version
-      ))
+      ))))
     ORDER BY n.issue_id, n.version`
   const notes = new Map<string, string[]>()
+  const amended = new Set<string>()
   for (const raw of rows) {
-    const { issue_id, text } = NoteRow.parse(raw)
-    notes.set(issue_id, [...(notes.get(issue_id) ?? []), text ?? ''])
+    const { issue_id, kind, text } = NoteRow.parse(raw)
+    if (kind === 'amended') amended.add(issue_id)
+    notes.set(issue_id, [...(kind === 'amended' ? [] : (notes.get(issue_id) ?? [])), text ?? ''])
   }
-  return notes
+  return { notes, amended }
 }
 
 /**
@@ -266,11 +269,12 @@ export async function readChain(
   let nodes = [...issueNodes, ...rowNodes]
   let shared: Pick<ChainModel, 'overlaps' | 'hot'> = {}
   if (options.paths) {
-    // an Issue's latest facts are its row's while the stored plan holds it, else its facts notes
-    const facts = new Map<string, unknown>(await readFactsNotes(sql))
+    // an Issue's latest facts are its amended ones, else its row's while the stored plan holds it, else its facts notes
+    const read = await readFactsNotes(sql)
+    const facts = new Map<string, unknown>(read.notes)
     for (const { project, row } of plans) {
       const id = row.issue === undefined ? filedIssue.get(`${project}:${row.key}`) : `issue_${row.issue}`
-      if (id !== undefined && row.facts !== undefined) facts.set(id, row.facts)
+      if (id !== undefined && row.facts !== undefined && !read.amended.has(id)) facts.set(id, row.facts)
     }
     for (const { project, row } of unfiled) facts.set(rowId(project, row.key), row.facts)
     // the repo each node is in, for the open ones the reader may see: nothing else has paths

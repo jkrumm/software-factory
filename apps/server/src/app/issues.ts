@@ -38,6 +38,11 @@ export interface EventInput {
   key: Key
   event: AnyIssueEvent
   causation?: EventId | null
+  /**
+   * the version the caller decided on, set when it built the event from a read of its own: a write that came between that
+   * read and this one is a `version_conflict`. The transaction takes no row lock, so only this covers the first read.
+   */
+  decidedOn?: number | undefined
 }
 
 function stored(input: {
@@ -94,6 +99,9 @@ export async function recordIn(
   const history = await work.history(input.issueId)
   if (!history) return err({ kind: 'unknown_issue', issueId: input.issueId })
   const issue = replay(input.issueId, history)
+  if (input.decidedOn !== undefined && issue.version !== input.decidedOn) {
+    return err({ kind: 'version_conflict', issueId: issue.id, expected: input.decidedOn })
+  }
   const at = deps.clock.now()
   const decided = apply(issue, input.event, { now: at })
   const next = decided.result === 'applied' ? decided.issue : issue

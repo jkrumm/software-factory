@@ -70,6 +70,25 @@ export const NewIssueAnswer = z
   })
   .meta({ id: 'NewIssueAnswer' })
 
+/**
+ * `issue amend`: what an Issue was filed with changes, before its lead starts (the brief quotes the latest) or after (the
+ * lead hears a note). `facts` is the whole new object, `set` changes single keys, `text` the free text; edges, seat and
+ * title keep their verbs.
+ */
+export const AmendBody = z
+  .strictObject({
+    /** the whole new facts object; every key of the old one that it does not name is removed (the plan steward's key stays) */
+    facts: z.record(z.string(), z.unknown()).optional(),
+    /** `<key>=<value>`, once per key; an empty value removes the key. Not with facts */
+    set: z.array(z.string().min(2).max(NEW_ISSUE_TEXT_MAX)).max(50).optional(),
+    /** the new free text (what `issue new --text` filed) */
+    text: Text.optional(),
+    /** why it changed: the lead reads it with the change */
+    reason: z.string().trim().min(1).max(4_000),
+    call: Call.optional(),
+  })
+  .meta({ id: 'AmendBody' })
+
 /** `issue pause`: the owner puts a started Issue into a wait that only his word, or `until`, ends. */
 export const PauseBody = z
   .strictObject({

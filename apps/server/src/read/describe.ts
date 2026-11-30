@@ -55,6 +55,8 @@ export function describeEvent(kind: string, payload: unknown): string {
     }
     case 'noted':
       return after('A note reached the lead', field(payload, 'text'))
+    case 'amended':
+      return after('The facts were amended', field(payload, 'reason'))
     case 'asked':
       return 'Asked the owner for a decision.'
     case 'answered':

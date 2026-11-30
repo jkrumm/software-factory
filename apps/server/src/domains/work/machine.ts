@@ -25,6 +25,8 @@ export interface AppliedRecord {
   actor: Actor
   at: Date
   version: number
+  /** the event's key, as the store has it: it says which notes of an old log carry the facts (`sheet.ts`) */
+  key?: string
   transition: Transition
 }
 
