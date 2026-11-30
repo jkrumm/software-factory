@@ -21,7 +21,8 @@ const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/
 const SESSION = /(?:^|\s)FACTORY_SESSION=(lead-\d+-\d+)(?:\s|$)/
 const SLOT_ACTIVE = /(?:^|\s)FACTORY_SLOT_ACTIVE=1(?:\s|$)/
 // the program itself, run as `factory slot run ...` or `bun <path>/factory slot run ...`: never a shell or a prompt quoting it
-const SLOT_HOLDER = /^(?:\S*bun\s+)?(?:\S*\/)?factory slot run(?:\s+--name\s+(.+?))?\s+--\s/
+const SLOT_HOLDER =
+  /^(?:\S*bun\s+)?(?:\S*\/)?factory slot run(?:\s+--quick)?(?:\s+--name\s+(.+?))?(?:\s+--quick)?\s+--\s/
 // a bundle's executable keeps its spaces (`Google Chrome Helper (Renderer)`) up to the first option or, with no option,
 // the first word of the environment `-E` appends (`NAME=value`)
 const BUNDLE_EXE = /^(\/.*?\.app\/Contents\/MacOS\/[^/]+?)(?=\s+-|\s+[A-Za-z_][A-Za-z0-9_]*=|\s*$)/

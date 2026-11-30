@@ -30,6 +30,8 @@ const EX_RUN_LIMIT = 124
 const DEFAULT_KILL_GRACE_MS = 5_000
 /** The run limit of a quick run (`--quick`): what keeps the lane short. `FACTORY_SLOT_RUN_MS` only lowers it. */
 const QUICK_RUN_LIMIT_MS = 2 * 60_000
+export const quickLimitMs = (envLimit: number | undefined): number =>
+  Math.min(envLimit ?? QUICK_RUN_LIMIT_MS, QUICK_RUN_LIMIT_MS)
 /** The way past the line, said to a caller the moment it has to queue. */
 const QUICK_HINT = `a run of a few test files need not queue: \`factory slot run --quick -- <command>\` (stopped after ${QUICK_RUN_LIMIT_MS / 60_000} min)`
 /** What a quick run's step name ends with in the cost ledger, apart from the full step's. */
@@ -664,9 +666,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       : undefined
     // Past its run limit the whole process group gets SIGTERM, and SIGKILL if any of it is left after the grace.
     const proc = child
-    const limitMs = quickHeld
-      ? Math.min(envLimit ?? QUICK_RUN_LIMIT_MS, QUICK_RUN_LIMIT_MS)
-      : (grantedRunMs ?? envLimit ?? DEFAULT_SLOT_RUN_MS)
+    const limitMs = quickHeld ? quickLimitMs(envLimit) : (grantedRunMs ?? envLimit ?? DEFAULT_SLOT_RUN_MS)
     let limited = false
     let killing: Promise<void> = Promise.resolve()
     const limitTimer = setTimeout(() => {
