@@ -178,7 +178,7 @@ Five words and a sixth for what is not an Issue yet, defined once here and used 
 | **Fix-follow** | A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (`factory read fix-follow`). The share of shipped Issues followed within 72 hours is a KPI | |
 | **Fix commit** | A commit on a project's default branch whose subject is a conventional `fix`, stored by the fix-causes loop and blamed for what it repaired (`docs/product.md` "Fix commits") | Fix class |
 | **Cycle** | The time from an Issue filed to closed | |
-| **Queue wait** | The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it | |
+| **Queue wait** | The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it, the time up to a date it was filed to wait for is not | |
 | **Window point** | A point of the five-hour Max window that an Issue's sessions used, per Issue | |
 | **Cost** | Dollars the usage schema priced for an Issue's sessions, joined at read, never copied | |
 | **Long wait** | An Issue in a timed wait of an hour or more with other open Issues waiting behind it. It appears in Needs you, under intake, until the wait ends | |

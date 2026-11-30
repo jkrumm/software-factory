@@ -44,6 +44,8 @@ beforeAll(async () => {
   await interval('issue_1', 'chain', 30, 24)
   await interval('issue_2', 'cap', 20, 18)
   await interval('issue_3', 'line', 10, 9)
+  // held for its filed date: queued, but no wait, so no part of the KPI
+  await interval('issue_2', 'date', 150, 20)
 
   // friction: two refusals in the last week, five in the week before
   await refused('issue_1', 1, ago(24))

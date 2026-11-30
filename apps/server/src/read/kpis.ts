@@ -15,7 +15,7 @@ import { MIN_SAMPLES, percentile, per, shareOf, windowOf } from './stats.ts'
 import { catalogFields, type CatalogField } from './kpi-fields.ts'
 import { ERRAND_CLASSES, ERRAND_SOURCES, errandClass, errandSource } from './errand-class.ts'
 import { countedFrom } from '../kernel/epoch.ts'
-import { QUEUE_GROUPS, hoursByKind, queuedHours } from './queue-time.ts'
+import { QUEUE_GROUPS, admissionWaits, hoursByKind, isWait, queuedHours } from './queue-time.ts'
 import { firstWatches, flowFigures, passedWithCiRead, verificationParts } from './kpis-flow.ts'
 import { FOLLOW_MS, followFigures, followGroups, readFollowShips } from './fix-follow.ts'
 import { costBySeat, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
@@ -323,18 +323,6 @@ const cycleTimes = (sql: SQL, w: Window) =>
     JOIN factory.issue_events f ON f.issue_id = c.issue_id AND f.kind = 'filed' AND f.version = 1
     WHERE c.result = 'applied' AND c.to_state = 'closed' AND c.at >= ${w.from} AND c.at < ${w.to}`)
 
-/** Filed or reopened to admitted, for each admission in the window. */
-const queueWaits = (sql: SQL, w: Window) =>
-  durations(sql`
-    SELECT extract(epoch FROM (a.at - s.at)) * 1000 AS ms
-    FROM factory.issue_events a
-    JOIN LATERAL (
-      SELECT x.at FROM factory.issue_events x
-      WHERE x.issue_id = a.issue_id AND x.result = 'applied' AND x.kind IN ('filed', 'reopened') AND x.version < a.version
-      ORDER BY x.version DESC LIMIT 1
-    ) s ON true
-    WHERE a.kind = 'admitted' AND a.result = 'applied' AND a.at >= ${w.from} AND a.at < ${w.to}`)
-
 /** `session_window_share` aggregates every quota interval whatever the filter, so a computed figure is reused this long. */
 const POINTS_TTL_MS = 15 * 60_000
 
@@ -567,10 +555,10 @@ function withReason(k: Omit<Kpi, 'history'>): Omit<Kpi, 'history'> {
 /**
  * Queued time that fell in the window, in ms, by the group of its reason. The groups are the owner's four (capacity, an
  * after edge, a draining queue, production red); everything else (a Spec at the owner, another Issue finalizing, no reason
- * recorded) is `other`. Empty when nothing was queued.
+ * recorded) is `other`; a filed date is no wait. Empty when nothing waited.
  */
 async function queueWaitParts(sql: SQL, w: Window): Promise<Kpi['parts']> {
-  const byKind = hoursByKind(await queuedHours(sql, w))
+  const byKind = hoursByKind((await queuedHours(sql, w)).filter(isWait))
   const grouped = new Set(QUEUE_GROUPS.flatMap(([, , kinds]) => kinds))
   const other = [...byKind].filter(([kind]) => !grouped.has(kind)).reduce((sum, [, hours]) => sum + hours, 0)
   return [
@@ -629,7 +617,7 @@ async function kpisOf(
   const firstPassed = verified.filter(passedWithCiRead).length
   const followed = await fixFollowOf(sql, w, options.now, detail)
   const cycles = await cycleTimes(sql, w)
-  const waits = await queueWaits(sql, w)
+  const waits = (await admissionWaits(sql, w)).map((wait) => wait.ms)
   const quota = quotaAtReset(options.quotaAtReset, w)
   // every Issue filed, loops' included: the Errand and Spec rates and the cost figures divide by these
   const issues = await issuesFiled(sql, w)
@@ -704,7 +692,7 @@ async function kpisOf(
       count: null,
       measured: true,
       definition:
-        'The 90th percentile of the time from filed or reopened to admitted (a lead started), over the admissions in the window; settling and the chain are part of the wait. The parts are the queued time of the window by what held it: capacity (a seat, a cap, an account window, memory, load), an after edge, a draining queue, production red (a fix is queued and only fixes are admitted), and the rest. Beside it: the share of queued hours in which an account had room.',
+        'The 90th percentile of the time from filed or reopened to admitted (a lead started), over the admissions in the window; settling and the chain are part of the wait, the time up to a date an Issue was filed to wait for is not. The parts are the queued time of the window by what held it: capacity (a seat, a cap, an account window, memory, load), an after edge, a draining queue, production red (a fix is queued and only fixes are admitted), and the rest. Beside it: the share of queued hours in which an account had room.',
       parts: side?.queueParts ?? [],
       beside: side?.flow.queueBeside ?? [],
     }),

@@ -165,7 +165,7 @@ export const LANGUAGE = {
   'queue state':
     "run (admission decides), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. The switch keeps who set it (the owner or the orchestrator), when and, optionally, why; a drain stays until somebody turns it",
   'queue wait':
-    'The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it',
+    'The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it, the time up to a date it was filed to wait for is not',
   queued: 'State: no lead has started it; shown as Ready or Held by its queue reason',
   'quota used at reset':
     'The capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, per week, from the reset ledger. What the accounts left unused shows as the rest',

@@ -7,6 +7,7 @@ import { seedFinding } from '../seed-ledger.ts'
 import { readLoopYield } from '../../src/read/loop-yield.ts'
 import { readClosedSince, readRetroOutcomes } from '../../src/read/retro-outcomes.ts'
 import { WAITS } from '../../src/domains/work/issue.ts'
+import { admissionWaits } from '../../src/read/queue-time.ts'
 import { OWNER_REASONS, readWaste, STALL_REASONS, wasteOf } from '../../src/read/retro-waste.ts'
 
 /** What the loops yielded, the sources of waste and the retro's outcomes, over a real Postgres, restated in plain rows. */
@@ -180,7 +181,7 @@ test('the sources of waste in hours, largest first, each restated from its rows'
   const q = await issue(23, null)
   await db.sql`INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at, to_at) VALUES
     (${q}, 'app', 'slots', 'm', ${ago(10)}, ${ago(6)}), (${q}, 'app', 'memory', 'm', ${ago(6)}, ${ago(4)}),
-    (${q}, 'app', 'slots', 'm', ${ago(1)}, NULL)`
+    (${q}, 'app', 'slots', 'm', ${ago(1)}, NULL), (${q}, 'app', 'date', 'm', ${ago(23)}, ${ago(10)})`
   // slot wait: one wait of 30 min on load, one of 90 min on slots
   await db.sql`INSERT INTO factory.slot_waits (at, name, outcome, wait_ms, split) VALUES
     (${ago(3)}, 'check', 'granted', 1800000, '{"load":1800000}'), (${ago(2)}, 'check', 'granted', 5400000, '{"slots":5400000}')`
@@ -208,6 +209,39 @@ test('the sources of waste in hours, largest first, each restated from its rows'
   expect(of('stalls')).toEqual({ source: 'stalls', hours: 4, events: 2, largest: 'blocked (3 h)' })
   expect(of('owner_waits')).toEqual({ source: 'owner_waits', hours: 2, events: 1, largest: 'decision (2 h)' })
   expect(of('refused_ships')).toEqual({ source: 'refused_ships', hours: 2, events: 1, largest: null })
+})
+
+test('an admission waits from the last filing or reopening, and no earlier than the filed date', async () => {
+  const w = { from: ago(400), to: ago(300) }
+  const add = async (id: string, notBefore: Date | null, events: readonly (readonly [string, Date])[]) => {
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, ${id}, 'working', 9)`
+    for (const [version, [kind, at]] of events.entries())
+      await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+        VALUES (${`ev_${id}_${version}`}, ${id}, ${`k_${id}_${version}`}, ${kind},
+          ${JSON.stringify(kind === 'filed' && notBefore ? { notBefore: notBefore.toISOString() } : {})}::text::jsonb,
+          'factory', ${at}, 'applied', ${version + 1}, 'queued')`
+  }
+  await add('issue_901', null, [
+    ['filed', ago(390)],
+    ['admitted', ago(388)],
+  ])
+  // filed 7 days ahead of its date: only the 3 h after it are a wait
+  await add('issue_902', ago(353), [
+    ['filed', ago(390 + 7 * 24)],
+    ['admitted', ago(350)],
+  ])
+  // reopened after the date: the reopening is the start
+  await add('issue_903', ago(500), [
+    ['filed', ago(600)],
+    ['reopened', ago(340)],
+    ['admitted', ago(339)],
+  ])
+  const waits = await admissionWaits(db.sql, w)
+  expect(Object.fromEntries(waits.map((x) => [x.repo, x.ms / 3_600_000]))).toEqual({
+    issue_901: 2,
+    issue_902: 3,
+    issue_903: 1,
+  })
 })
 
 test('wasteOf names the part with most hours and rounds to a tenth', () => {
