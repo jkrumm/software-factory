@@ -367,7 +367,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
         response: { 200: QueueStatesView, ...errorResponses(400, 422, 503) },
         detail: {
           operationId: 'queue.get',
-          summary: 'the queue state per scope: run, pace or drain, with who set it, when and why',
+          summary: 'the queue state per scope: run or drain, with who set it, when and why',
         },
       },
     )
@@ -391,7 +391,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
         response: { 200: QueueStatesView, ...errorResponses(400, 422, 503) },
         detail: {
           operationId: 'queue.set',
-          summary: 'set the queue state of the whole queue or one project: run, pace or drain',
+          summary: 'set the queue state of the whole queue or one project: run or drain',
           'x-cli': { args: ['state'] },
         },
       },

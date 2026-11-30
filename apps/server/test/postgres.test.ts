@@ -59,6 +59,24 @@ describe('migrate', () => {
     expect(present.map((r) => r.table_name).sort()).toEqual(['loop_calls', 'loop_findings'])
   })
 
+  test('a queue state stored as pace runs after the migration, and the table takes run and drain only', async () => {
+    const migrations = await loadMigrations()
+    await migrate(
+      db.sql,
+      migrations.filter((x) => x.name < '1087_queue_pace_leaves.sql'),
+    )
+    await db.sql`INSERT INTO factory.capacity_queue_states (project, state, set_at) VALUES ('app', 'pace', now()), ('lab', 'drain', now())`
+    await migrate(db.sql, migrations)
+    const rows: unknown[] = await db.sql`SELECT project, state FROM factory.capacity_queue_states ORDER BY project`
+    expect([...rows]).toEqual([
+      { project: 'app', state: 'run' },
+      { project: 'lab', state: 'drain' },
+    ])
+    expect(
+      await rejection(db.sql`UPDATE factory.capacity_queue_states SET state = 'pace' WHERE project = 'lab'`.execute()),
+    ).toContain('capacity_queue_states_state_check')
+  })
+
   test('two copies at once: the advisory lock serializes them, each migration applies once', async () => {
     const migrations = [m('0001_a.sql', 'CREATE TABLE factory.a (id int)')]
     const [first, second] = await Promise.all([migrate(db.sql, migrations), migrate(db.sql, migrations)])

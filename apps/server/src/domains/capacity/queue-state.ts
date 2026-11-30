@@ -1,10 +1,10 @@
 import type { OwnerActor } from '../../kernel/events.ts'
 
-/** `run`: admission decides. `pace`: one lead at a time in a project. `drain`: no new lead (an incident passes a project's drain). */
-export const QUEUE_STATES = ['run', 'pace', 'drain'] as const
+/** `run`: admission decides. `drain`: no new lead (an incident passes a project's drain). */
+export const QUEUE_STATES = ['run', 'drain'] as const
 export type QueueState = (typeof QUEUE_STATES)[number]
 
-const RESTRICTIVENESS: Record<QueueState, number> = { run: 0, pace: 1, drain: 2 }
+const RESTRICTIVENESS: Record<QueueState, number> = { run: 0, drain: 1 }
 
 /** A project's priority and an Issue's share one range. */
 export const PROJECT_PRIO_MIN = -1000

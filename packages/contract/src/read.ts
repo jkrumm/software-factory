@@ -476,9 +476,9 @@ export const ReadOverview = z
     issues: z.array(ReadIssueCard),
     /** `effective` is the whole queue's state; `spawns` stays empty (a lead's start is not a queue row any more); `projects` are the per-project states */
     queue: z.object({
-      effective: z.enum(['run', 'pace', 'drain']),
+      effective: z.enum(['run', 'drain']),
       spawns: z.array(z.unknown()),
-      projects: z.record(z.string(), z.enum(['run', 'pace', 'drain'])),
+      projects: z.record(z.string(), z.enum(['run', 'drain'])),
     }),
   })
   .meta({ id: 'ReadOverview' })

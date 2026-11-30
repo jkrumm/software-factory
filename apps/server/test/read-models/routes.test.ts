@@ -47,7 +47,7 @@ beforeAll(async () => {
       ],
     })}::text::jsonb)`
   await db.sql`INSERT INTO factory.capacity_queue_states (project, state, set_at)
-    VALUES ('work-plan', 'drain', now()), ('open-app', 'pace', now())`
+    VALUES ('work-plan', 'drain', now()), ('open-app', 'drain', now())`
   app = createApp({ ...base, readModels: { sql: db.sql } })
 })
 afterAll(() => db.stop())
@@ -166,7 +166,7 @@ test('chain and flow: a work project’s plan rows, edges and queue scope leave 
   expect(rows.map((node) => node.id)).toContain(chain.edges[0]?.to ?? '')
 
   const flowOwner = FlowModel.parse(await (await get(app, '/v1/flow', TOKENS.owner)).json())
-  expect(flowOwner.queueStates.projects).toEqual({ 'work-plan': 'drain', 'open-app': 'pace' })
+  expect(flowOwner.queueStates.projects).toEqual({ 'work-plan': 'drain', 'open-app': 'drain' })
   const flowRead = FlowModel.parse(await (await get(app, '/v1/flow', TOKENS.read)).json())
-  expect(flowRead.queueStates.projects).toEqual({ 'open-app': 'pace' })
+  expect(flowRead.queueStates.projects).toEqual({ 'open-app': 'drain' })
 })

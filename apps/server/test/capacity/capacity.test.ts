@@ -413,19 +413,6 @@ describe('admission', () => {
     expect(checkAdmission(inputs({ state: 'drain', candidate: fix }))).toMatchObject({ refusal: { kind: 'drain' } })
   })
 
-  test("an incident in a project's drain keeps the queue's pace: one lead and the fix", () => {
-    const fix = claimant(1, true)
-    const drained = {
-      state: 'drain' as const,
-      stateProject: 'weatherorb',
-      candidate: fix,
-      leads: 3,
-      holders: [claimant(8), claimant(9)],
-    }
-    expect(checkAdmission(inputs({ ...drained, queuePace: true }))).toMatchObject({ refusal: { kind: 'claim' } })
-    expect(checkAdmission(inputs(drained))).toMatchObject({ admit: true })
-  })
-
   test("a drain's message says since when, who set it and why; none given reads as no reason given", () => {
     const setAt = new Date('2026-11-22T23:10:00Z')
     const message = (stateSwitch: AdmissionInputs['stateSwitch'], stateProject: string | null = 'weatherorb') => {
@@ -444,16 +431,16 @@ describe('admission', () => {
     )
   })
 
-  test("the more restrictive scope names the state: a project's drain under a paced queue is the project's, a drained queue is the queue's", () => {
-    const states = (global: 'run' | 'pace' | 'drain', project: 'run' | 'pace' | 'drain') => ({
+  test("the more restrictive scope names the state: a project's drain under a running queue is the project's, a drained queue is the queue's", () => {
+    const states = (global: 'run' | 'drain', project: 'run' | 'drain') => ({
       global,
       projects: new Map([['weatherorb', project]]),
       prios: new Map(),
       switches: new Map(),
     })
-    expect(effectiveScope(states('pace', 'drain'), 'weatherorb')).toEqual({ state: 'drain', project: 'weatherorb' })
+    expect(effectiveScope(states('run', 'drain'), 'weatherorb')).toEqual({ state: 'drain', project: 'weatherorb' })
     expect(effectiveScope(states('drain', 'drain'), 'weatherorb')).toEqual({ state: 'drain', project: null })
-    expect(effectiveScope(states('run', 'pace'), 'weatherorb')).toEqual({ state: 'pace', project: 'weatherorb' })
+    expect(effectiveScope(states('drain', 'run'), 'weatherorb')).toEqual({ state: 'drain', project: null })
     expect(effectiveScope(states('run', 'run'), 'weatherorb')).toEqual({ state: 'run', project: null })
   })
 
@@ -539,13 +526,6 @@ describe('admission', () => {
       'the host is short of memory: swapouts 3100 MiB/300s (ceiling 2048), swap 80% of RAM (ceiling 75%)',
     )
     expect(checkAdmission(inputs({ memory: null, load: null })).admit).toBe(true)
-  })
-
-  test('pace claims one lead whatever leads says', () => {
-    expect(checkAdmission(inputs({ state: 'pace', leads: 3, holders: [claimant(9)] }))).toMatchObject({
-      admit: false,
-      refusal: { kind: 'claim' },
-    })
   })
 
   test('a full lane says lane before the repo claims and the account, and names who holds it', () => {

@@ -34,8 +34,8 @@ test("a reason's own full stop goes, so the words can end a sentence", () => {
 
 test("the whole queue's switch is named as the queue's, and a running project says only its state", () => {
   expect(
-    render({ state: 'pace', prio: 0, whole: true, setAt: '2026-11-22T09:00:00.000Z', setBy: null, reason: null }),
-  ).toContain('The whole queue is set to pace since 2026-11-22, setter not recorded: no reason given')
+    render({ state: 'drain', prio: 0, whole: true, setAt: '2026-11-22T09:00:00.000Z', setBy: null, reason: null }),
+  ).toContain('The whole queue is set to drain since 2026-11-22, setter not recorded: no reason given')
   const running = render({ state: 'run', prio: 2, whole: false, setAt: null, setBy: null, reason: null })
   expect(running).toContain('title="queue run, project priority 2"')
   expect(running).not.toContain('sr-only')

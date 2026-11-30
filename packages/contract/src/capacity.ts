@@ -97,7 +97,7 @@ export const QUEUE_REASON_MAX = 500
 /** Who last set one scope's switch, when and why; `setBy` null: set before the factory recorded it. */
 export const QueueSwitch = z
   .object({
-    state: z.enum(['run', 'pace', 'drain']),
+    state: z.enum(['run', 'drain']),
     setAt: z.string(),
     setBy: z.enum(['owner', 'orchestrator']).nullable(),
     reason: z.string().nullable(),
@@ -116,8 +116,8 @@ export const queueSwitchWords = ({ setAt, setBy, reason }: Pick<QueueSwitch, 'se
 
 export const QueueStatesView = z
   .object({
-    global: z.enum(['run', 'pace', 'drain']),
-    projects: z.record(z.string(), z.enum(['run', 'pace', 'drain'])),
+    global: z.enum(['run', 'drain']),
+    projects: z.record(z.string(), z.enum(['run', 'drain'])),
     /** the owner's priority per project: the order of projects among Issues of one priority; higher starts first */
     prios: z.record(z.string(), z.number().int()).default({}),
     /** per scope somebody set: its state, when, by whom and why. `queue` is the whole queue's; absent or null: never set */
@@ -132,7 +132,7 @@ export const QueueSetBody = z
   .object({
     /** a project name; absent: the whole queue */
     project: z.string().min(1).nullable().default(null),
-    state: z.enum(['run', 'pace', 'drain']),
+    state: z.enum(['run', 'drain']),
     /** why, shown wherever the switch is; absent or blank: "no reason given" */
     reason: z.string().max(QUEUE_REASON_MAX).nullable().default(null),
   })

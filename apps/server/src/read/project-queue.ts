@@ -5,10 +5,10 @@ import * as z from 'zod'
 /** A project's queue state as the Projects table and the project page both show it. Read-only SQL. */
 
 /** from the least to the most restrictive: the one that applies to a project is the later of its own and the whole queue's */
-const QUEUE_STATE_ORDER = ['run', 'pace', 'drain'] as const
+const QUEUE_STATE_ORDER = ['run', 'drain'] as const
 const QueueScope = z.object({
   project: z.string(),
-  state: z.enum(['run', 'pace', 'drain']),
+  state: z.enum(['run', 'drain']),
   prio: z.number().int(),
   set_at: z.date(),
   set_by: z.enum(['owner', 'orchestrator']).nullable(),

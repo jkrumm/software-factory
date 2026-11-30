@@ -162,7 +162,7 @@ export const LANGUAGE = {
   'queue reason':
     "Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Its kind: chain, line, finalizing, spec, unknown_project, drain, doctor, boot, load, memory, disk (the repo's worktree, build output included, is learned to take more than the free disk less the headroom), tests (the test line is long: more steps wait for a slot than run, for longer than a step takes), lane, claim, window, cap, aim (as many leads run as the lead aim allows by the test line and the load)",
   'queue state':
-    "run (admission decides), pace (one lead per project), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. The switch keeps who set it (the owner or the orchestrator), when and, optionally, why; a drain stays until somebody turns it",
+    "run (admission decides), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. The switch keeps who set it (the owner or the orchestrator), when and, optionally, why; a drain stays until somebody turns it",
   'queue wait':
     'The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it',
   queued: 'State: no lead has started it; shown as Ready or Held by its queue reason',
