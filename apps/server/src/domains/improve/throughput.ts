@@ -14,6 +14,7 @@ import {
   SLOT_MEMORY_MIB,
   TENANT_DAY_HOURS,
   TENANT_GROWTH_MIB,
+  isFileEventsDaemon,
   isKernelTask,
   isSharedMemoryProgram,
   isTransientScanner,
@@ -286,6 +287,7 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
     if (
       p.grownMib < PROCESS_GROWTH_MIB ||
       isSharedMemoryProgram(p.name) ||
+      isFileEventsDaemon(p.name) ||
       isKernelTask(p.name) ||
       isTransientScanner(p.name) ||
       p.class === 'tenant' ||

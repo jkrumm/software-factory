@@ -915,7 +915,7 @@ project's `leads:`, a lane's cap, the switch, a priority; NL57). The candidates:
 - `slot_minutes_per_issue`: slot-minutes per Issue closed `done`, when 25 % above the median of the 14 days before.
 - `step_peak_mib`: a step tier whose p90 peak memory is over the project's `budgets.peak` (2 GiB when unset).
 - `process_growth_mib`: a process whose footprint grew 1 GiB or more between its first and last notable minute (not
-  `postgres`, `kernel_task` or transient scanners: `SHARED_MEMORY_PROGRAMS`, `isKernelTask`, `isTransientScanner`;
+  `postgres`, `kernel_task`, `fseventsd` or transient scanners: `SHARED_MEMORY_PROGRAMS`, `isKernelTask`, `isFileEventsDaemon`, `isTransientScanner`;
   tenants are read below; nor a process of the owner's own apps and terminals, class `owner`).
 - `queued_minutes`: the minutes queued Issues waited, one candidate per binding reason (`WAIT_SUBJECTS`, `waitFacts`):
   `memory` and `account`, both on this repo. A `claim` or `lane` wait is a cap the owner set: it is not ranked, and is
