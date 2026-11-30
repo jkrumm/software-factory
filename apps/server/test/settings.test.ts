@@ -119,6 +119,10 @@ test('the host tools default to the system ones, and a scenario points them else
     vmVolume: '/System/Volumes/VM',
   })
   expect(planningSettings({ FACTORY_PS_BIN: '/x/ps' }, { cores: 8 }).psBin).toBe('/x/ps')
+  expect(planningSettings({ HOME: '/home/me' }, { cores: 8 }).deployLockDir).toBe(
+    '/home/me/.local/state/factory/deploy-locks',
+  )
+  expect(planningSettings({ FACTORY_DEPLOY_LOCK_DIR: '/x/locks' }, { cores: 8 }).deployLockDir).toBe('/x/locks')
   expect(planningSettings({ HOME: '/home/me' }, { cores: 8 }).projectsDir).toBe(
     '/home/me/.config/software-factory/projects',
   )

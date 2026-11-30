@@ -184,7 +184,7 @@ A stall is a wait with a machine cause, the steward's to end. The steward is the
 - **Deterministic first.** The rules wake, deliver a note, requeue a lost lead, or move a lead to another account. Only a stall the rules cannot read reaches the `factory-steward` workflow.
 - **A young stall waits.** Under 2 minutes, the lead may end it itself.
 - **A repeat is the same stall.** The same cause with the same words and no news since a Decision answered it is not asked again. It is held on a growing backoff.
-- **A quiet lead is nudged** after 10 minutes of nothing reported, and after 90 when its last turn ended with background work in flight.
+- **A quiet lead is nudged** after 10 minutes of nothing reported, and after 90 when its last turn ended with background work in flight. One whose `factory land` waits in the merge line or holds the window is not quiet at all: the line can take hours.
 
 `issue_1818` shows the rule's edge. A lead woken by an answer blocked again, worded differently, and the word-overlap test read 0.10 to 0.42 against its 0.5 threshold. The steward asked again, 3 times in 8 minutes on one Issue. The fix: a block within 10 minutes of an answer, with no report between, is the same stall.
 

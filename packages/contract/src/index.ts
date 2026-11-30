@@ -43,6 +43,7 @@ export * from './light-gate.ts'
 export * from './landing.ts'
 export * from './reviewer.ts'
 export * from './lane.ts'
+export * from './merge-line.ts'
 export { Health, HealthLine, HealthLoop, Heartbeat } from './health.ts'
 export {
   EFFORTS,

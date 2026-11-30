@@ -22,6 +22,7 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_CONSOLE_PORT` | `7795` | the port the Console listens on | `apps/server/src/console-settings.ts` |
 | `FACTORY_CONSOLE_URL` | `loopbackUrl(loadConsoleSettings(env).port)` | the Console's base URL, where a checkpoint is answered; unset, it is the Console listener on loopback (FACTORY_CONSOLE_PORT) | `apps/server/src/adapters/ntfy/ntfy.ts` |
 | `FACTORY_DATA_DIR` | `join($HOME, '.software-factory', 'data')` | the factory's data directory; artifact revisions are blobs under `<dir>/blobs`, never in git | `apps/server/src/checkpoint-settings.ts` |
+| `FACTORY_DEPLOY_LOCK_DIR` | `join(env.HOME \|\| homedir(), DEPLOY_LOCK_HOME_DIR)` | the directory of the deploy and merge locks and of the merge line the idle clock reads; default `$HOME/.local/state/factory/deploy-locks` | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_DOOR_TOKEN` | unset | the token a door (a machine) calls the API with | `apps/server/src/settings.ts` |
 | `FACTORY_FORCE_NOTE_MS` | `5 * 60_000` | how long a lead's turn may read as ended before a note is typed into it anyway | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_GH_CONFIG_DIR_WORK` | `null` | the `gh` config directory the review poll uses in a work repo, whose account is not the owner's | `apps/server/src/app/loops/settings.ts` |

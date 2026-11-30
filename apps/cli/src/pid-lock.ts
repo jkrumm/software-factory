@@ -11,6 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { QUEUE_ENTRY } from '@software-factory/contract'
 import { join } from 'node:path'
 
 /** A lock path that reads EINVAL (not yet a readable symlink) is read again this often, for at most ~1 s. */
@@ -197,7 +198,6 @@ export function releaseLock(lock: string): void {
  * time (ms, 15 digits), pid and a random suffix, so the names sort in the order the waiters asked; its text is the
  * waiter's pid and start time. Written under a dot name and renamed in, so a reader never sees half of one.
  */
-const ENTRY = /^([0-9]{15})-([0-9]+)-[0-9a-f]+$/
 /** A dot file a crashed waiter left half-written. */
 const STALE_TMP_MS = 30_000
 
@@ -244,7 +244,7 @@ export function waitersAhead(dir: string, entry: string): { ahead: string[] } | 
       removeStaleTmp(join(dir, name))
       continue
     }
-    if (!ENTRY.test(name)) return { failed: `cannot read the line in ${dir}: ${name} is not an entry` }
+    if (!QUEUE_ENTRY.test(name)) return { failed: `cannot read the line in ${dir}: ${name} is not an entry` }
     if (name === entry) {
       found = true
       break

@@ -543,7 +543,9 @@ What each decides in code and what it files:
   (`factory-errand`) and Spec revisions that wait (by rule), and the owner's pages.
 - `steward` (`app/loops/steward.ts`, `domains/planning/stall.ts`): wake, re-check, requeue, deliver, nudge a quiet
   lead, note a watch whose checkout stays blocked, break a claim deadlock; `factory-steward` says what a stalled Issue
-  needs when the rules do not. While a project has a live lead it reads the main checkout once a pass from local refs
+  needs when the rules do not. A quiet lead is no idle one while a call from its worktree waits in a merge line or holds
+  the window (`adapters/selfwatch/merge-line.ts`: the entries of `<project>.merge.queue` whose pid lives under the
+  start time the entry names, each one's directory from `lsof`): no nudge and no `lead_idle`, however long. While a project has a live lead it reads the main checkout once a pass from local refs
   (`domains/leads/checkout.ts`): off the default branch or dirty is a `main-checkout` health line and, when the branch
   is a live lead's, one note to that lead.
 - `triage` (`app/loops/triage.ts`): fingerprint, routes, correlation window; `factory-triage` in settle mode names the

@@ -156,6 +156,7 @@ test('lead_idle: idle past the threshold only', () => {
     lead: 'lead-3-1',
     idleSince: minutes(idle),
     background: false,
+    inMergeLine: false,
   })
   const found = idleFindings([lead(25), lead(5)], NOW, { idleLeadMs: 20 * 60_000, idleBackgroundMs: 90 * 60_000 })
   expect(found).toHaveLength(1)
@@ -343,8 +344,22 @@ test('titles of different subjects have different fingerprints, and one subject 
     ),
     ...idleFindings(
       [
-        { issue: 'issue_1', title: 'Alpha work', lead: 'lead-1-1', idleSince: minutes(90), background: false },
-        { issue: 'issue_2', title: 'Beta work', lead: 'lead-2-1', idleSince: minutes(90), background: false },
+        {
+          issue: 'issue_1',
+          title: 'Alpha work',
+          lead: 'lead-1-1',
+          idleSince: minutes(90),
+          background: false,
+          inMergeLine: false,
+        },
+        {
+          issue: 'issue_2',
+          title: 'Beta work',
+          lead: 'lead-2-1',
+          idleSince: minutes(90),
+          background: false,
+          inMergeLine: false,
+        },
       ],
       NOW,
       { idleLeadMs: 60_000, idleBackgroundMs: 60_000 },

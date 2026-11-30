@@ -110,6 +110,7 @@ export interface SelfwatchDeps {
   /** the lead's live work, as the steward counts it (`countLiveWork`) */
   slots: LiveWorkDeps['slots']
   ciLive: LiveWorkDeps['ciLive']
+  mergeLine: LiveWorkDeps['mergeLine']
   migrations: MigrationFiles
   /** migration numbers two applied files share (`SHARED_NUMBERS`) */
   sharedNumbers: ReadonlySet<string>
@@ -228,6 +229,7 @@ async function idleLeads(deps: SelfwatchDeps): Out<IdleLead[]> {
       // the steward's own idle clock: a verdict's grace and a revision still owed are waits it honours
       idleSince: idleClockStart(idle.idle, DEFAULT_STEWARD_RULES),
       background: idle.idle.background,
+      inMergeLine: idle.idle.inMergeLine,
     })
   }
   return ok(found)
