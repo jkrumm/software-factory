@@ -562,8 +562,8 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
 
 - `failed_run_minutes`: slot-minutes of failed `factory slot run` steps. `slot_minutes_per_issue`: slot-minutes per `done` Issue, 25 % above the median of the 14 days before.
 - `step_peak_mib`: a step tier whose p90 peak is over the project's `budgets.peak` (2 GiB when unset).
-- `process_growth_mib`: a process whose footprint grew 1 GiB or more between its first and last notable minute (`isKernelTask`, `isTransientScanner` and
-  `SHARED_MEMORY_PROGRAMS` are left out; so are the owner's own apps, class `owner`).
+- `process_growth_mib`: a process whose footprint grew 1 GiB or more between its first and last notable minute (`isKernelTask`, `isFileEventsDaemon`, `isTransientScanner` and
+  `SHARED_MEMORY_PROGRAMS` are left out, so `fseventsd` is no finding; so are the owner's own apps, class `owner`).
 - `queued_minutes`: the minutes queued Issues waited, for the binding reasons `memory` and `account` (`WAIT_SUBJECTS`). A `claim` or `lane` wait is a cap the
   owner set and is not ranked; a wait behind an `after` edge, a stopped line, a Spec, a drain, the boot grace or the load is not ranked either.
 - `tenant_class_mib` and `tenant_growth_mib`: launchd jobs and VMs from `host_class_hours`, filed on `DEFAULT_TENANT_PROJECT` against
