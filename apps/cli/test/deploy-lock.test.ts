@@ -308,6 +308,7 @@ describe('factory merge-lock', () => {
     const bodies: unknown[] = []
     const auth: (string | null)[] = []
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: async (request) => {
         bodies.push(await request.json())
@@ -338,6 +339,7 @@ describe('factory merge-lock', () => {
   test('a call that never got the window is reported with no acquiredAt', async () => {
     const bodies: unknown[] = []
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: async (request) => {
         bodies.push(await request.json())

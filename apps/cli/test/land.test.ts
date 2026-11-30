@@ -780,6 +780,8 @@ describe('factory land', () => {
   function ledger() {
     const bodies: Record<string, unknown>[] = []
     const server = Bun.serve({
+      // loopback by name: a wildcard `port: 0` can be given a port another test holds on 127.0.0.1, which then takes the requests
+      hostname: '127.0.0.1',
       port: 0,
       fetch: async (request) => {
         bodies.push((await request.json()) as Record<string, unknown>)
