@@ -154,8 +154,11 @@ export async function firstWatches(sql: SQL, w: Window) {
         .filter((check) => !check.ok && !check.inherited)
         .map((check) => `${check.name}|${check.detail ?? ''}`),
       ciUnread: checks.some(isCiUnread),
-      // what the last run saw: a `make` check ran whatever it said (a passed run's red one is inherited)
-      verifyRan: checks.some((check) => check.name.startsWith('make ')),
+      // what the last run saw. A passed run's red `make` check is inherited: it ran when it has an exit, not when it timed
+      // out or could not be started
+      verifyRan: checks.some(
+        (check) => check.name.startsWith('make ') && (check.ok || check.detail?.startsWith('exit ') === true),
+      ),
       versionHeld: checks.some((check) => check.name === 'deployed version' && check.ok),
       ciGreen: checks.some((check) => check.name === 'ci' && check.ok && !isCiUnread(check)),
     }
@@ -173,7 +176,7 @@ const PASS_PROOFS: ReadonlyArray<readonly [string, string, (watch: FirstWatch) =
   ['version', 'the deployed version holds the landed commit', (watch) => watch.versionHeld],
   ['ci_green', 'CI was read green', (watch) => watch.ciGreen],
   ['ci_unread', 'CI was not read', (watch) => watch.ciUnread],
-  ['none', 'no verify, deployed version or CI was checked', () => true],
+  ['none', 'no verify, deployed version or green CI', () => true],
 ]
 
 /** All five proofs, as shares of the first watches that passed (CI read or not); none when no watch passed. */

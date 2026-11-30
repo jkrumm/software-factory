@@ -262,7 +262,19 @@ describe('what leads and the loops cost', () => {
       ['p2', [version, ci]],
       ['p3', [ci]],
       ['p4', [unread]],
-      ['p5', [{ name: 'probe', ...green }]],
+      // no proof of these: a verify that never finished and a CI red as on the commit before, both inherited
+      [
+        'p5',
+        [
+          { name: 'make verify', ok: false, inherited: true, detail: 'did not finish in 600 s' },
+          {
+            name: 'ci',
+            ok: false,
+            inherited: true,
+            detail: 'test failure for abc, already red on the commit before it',
+          },
+        ],
+      ],
     ] as const)
       await sql`INSERT INTO factory.quality_checks (watch_key, n, at, outcome, checks)
         VALUES (${key}, 1, ${at(1)}, 'green', ${json(checks)}::text::jsonb)`
