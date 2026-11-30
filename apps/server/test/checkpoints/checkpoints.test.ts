@@ -1915,6 +1915,23 @@ describe('errands', () => {
     expect(raised.errand.reachedOwnerAt).toBeNull()
   })
 
+  test('the steward’s Errand is not raised past an event that arrived after it read the stall', async () => {
+    const issueId = await workingIssue()
+    await record(issueId, 'stalled', {
+      kind: 'stalled',
+      payload: { attempt: 1, cause: 'blocked', detail: 'the certificate expired' },
+      actor: 'lead',
+    })
+    const [{ version: read }] = await db.sql`SELECT version FROM factory.issues WHERE id = ${issueId}`
+    await record(issueId, 'told', { kind: 'noted', payload: { text: 'renewed already' }, actor: 'owner' })
+    const stale = await raiseErrand(deps, { issueId, attempt: 1, raw: APPROVE, stall: { version: read } })
+    expect(errorOf(stale).kind).toBe('version_conflict')
+    expect(await rows('errands')).toBe(0)
+    const fresh = value(await raiseErrand(deps, { issueId, attempt: 1, raw: APPROVE, stall: { version: read + 1 } }))
+    expect(fresh).toMatchObject({ result: 'applied', issue: { state: 'waiting', waitReason: 'errand' } })
+    expect((await eventsOf(issueId)).at(-1)).toBe('errand_raised')
+  })
+
   test('a root step for the MacBook is raised and reaches the owner by rule, without the screen model', async () => {
     const issueId = await workingIssue()
     const raised = await raise(issueId, {
