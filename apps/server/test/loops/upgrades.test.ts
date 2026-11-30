@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test'
-import { cooldownEnd, groupOf, planLines, planUpgrades, type UpgradeRow } from '../../src/domains/hygiene/upgrades.ts'
+import {
+  applyHolds,
+  cooldownEnd,
+  groupOf,
+  planLines,
+  planUpgrades,
+  type UpgradeRow,
+} from '../../src/domains/hygiene/upgrades.ts'
 
 const now = new Date('2026-11-17T12:00:00Z')
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000)
@@ -72,4 +79,22 @@ test('past the cap no empty batch header is printed', () => {
   const lines = planLines(planUpgrades(majors, now), now)
   expect(lines.filter((l) => l.startsWith('Batch '))).toHaveLength(40)
   expect(lines.at(-1)).toContain('and 10 more')
+})
+
+test('pinners that pin each other move together; a pin down a chain holds while its head waits', () => {
+  const pin = (by: string) => [{ by, byVersion: '1.0.0', version: '1.0.0' }]
+  const mutual = [
+    { ...row('a', 'minor', 30), pins: pin('b') },
+    { ...row('b', 'minor', 30), pins: pin('a') },
+  ]
+  expect(applyHolds(mutual, [], now).map((r) => r.hold)).toEqual([undefined, undefined])
+  const chain = [
+    { ...row('a', 'minor', 30), pins: pin('b') },
+    { ...row('b', 'minor', 30), pins: pin('c') },
+    row('c', 'minor', 2),
+  ]
+  const held = applyHolds(chain, [], now)
+  expect(held.map((r) => r.hold !== undefined)).toEqual([true, true, false])
+  const lines = planLines(planUpgrades(held, now), now)
+  expect(lines).toContain('  a 1.0.0 -> 1.1.0 (minor): b 1.0.0 pins it exactly at 1.0.0')
 })

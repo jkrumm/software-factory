@@ -197,7 +197,13 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       }
     }
     // Every ecosystem's rows and every advisory with a fix are one refresh: filed only when it clears the bar.
-    const folded = foldDependencies({ findings, runs, thresholds: options.deps ?? HYGIENE_DEFAULTS.deps, now })
+    const folded = foldDependencies({
+      findings,
+      runs,
+      thresholds: options.deps ?? HYGIENE_DEFAULTS.deps,
+      holds: options.holds,
+      now,
+    })
     return {
       ref: checkout.ref,
       scope,

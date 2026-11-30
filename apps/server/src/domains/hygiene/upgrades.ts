@@ -1,7 +1,9 @@
 /**
  * The upgrade plan of a `deps` finding: which outdated packages wait out a cooldown, which move together, which major goes
- * alone, and the procedure a light lead follows. Pure: the release dates are looked up by the probe and handed in.
+ * alone, which an exact peer pin or a hold the project records keeps back, and the procedure a light lead follows. Pure: the
+ * release dates and the pins are looked up by the probe and handed in.
  */
+import type { DependencyHold } from '@software-factory/contract/project'
 
 export type Bump = 'major' | 'minor' | 'patch'
 
@@ -16,6 +18,17 @@ export interface UpgradeRow {
   heldBack?: boolean
   /** `latest` is the version `basalt-server` holds the package at: it waits the short cooldown, a major too */
   candidate?: boolean
+  /** the installed packages whose exact peer dependency on this one is below `latest` */
+  pins?: PeerPin[]
+  /** why the row is not taken whatever its age (`applyHolds`) */
+  hold?: string
+}
+
+/** An installed package `by` (at `byVersion`) that peer-depends on exactly `version` of another. */
+export interface PeerPin {
+  by: string
+  byVersion: string
+  version: string
 }
 
 const COOLDOWN_DAYS = 7
@@ -33,8 +46,8 @@ export interface Batch {
 
 export interface HeldRow {
   row: UpgradeRow
-  /** the first day the version is old enough */
-  until: Date
+  /** the first day the version is old enough; absent on a row with a `hold`, which no day opens */
+  until?: Date
 }
 
 export interface UpgradePlan {
@@ -51,6 +64,51 @@ export function cooldownEnd(row: UpgradeRow): Date | undefined {
   return row.releasedAt ? new Date(row.releasedAt.getTime() + cooldownDays(row) * DAY) : undefined
 }
 
+/** Still inside its cooldown, or held by the package manager's own. */
+export const isCooling = (row: UpgradeRow, now: Date): boolean =>
+  row.heldBack === true || (cooldownEnd(row)?.getTime() ?? 0) > now.getTime()
+
+/** Whether a version is of the line a hold names: `4` covers `4.2.1`, `4.0.0-rc.1` and `4-alpine`, never `40.0.0`. */
+function onLine(version: string, line: string): boolean {
+  const plain = version.replace(/^v/, '')
+  return plain === line || plain.startsWith(`${line}.`) || plain.startsWith(`${line}-`)
+}
+
+const pinText = (pin: PeerPin): string => `${pin.by} ${pin.byVersion} pins it exactly at ${pin.version}`
+
+/**
+ * The rows, in order, each with its `hold` where it has one. A recorded hold (`hygiene.holds`) holds the version line it
+ * names. An exact peer pin holds while its pinner has nothing to take: with a newer version of the pinner ready, the two
+ * stay in the plan to move together. Pinners that pin each other move together.
+ */
+export function applyHolds<T extends UpgradeRow & { ecosystem?: DependencyHold['ecosystem'] }>(
+  rows: readonly T[],
+  holds: readonly DependencyHold[],
+  now: Date,
+): T[] {
+  const ecosystemOf = (row: T): DependencyHold['ecosystem'] => row.ecosystem ?? 'npm'
+  const recorded = (row: T): DependencyHold | undefined =>
+    holds.find(
+      (hold) => hold.ecosystem === ecosystemOf(row) && hold.name === row.name && onLine(row.latest, hold.version),
+    )
+  const takeable = (row: T, seen: ReadonlySet<string>): boolean =>
+    !isCooling(row, now) && !recorded(row) && !blockingPin(row, seen)
+  const blockingPin = (row: T, seen: ReadonlySet<string>): PeerPin | undefined => {
+    const path = new Set([...seen, row.name])
+    return row.pins?.find(
+      (pin) =>
+        !path.has(pin.by) &&
+        !rows.some((other) => ecosystemOf(other) === 'npm' && other.name === pin.by && takeable(other, path)),
+    )
+  }
+  return rows.map((row) => {
+    const own = recorded(row)
+    if (own) return { ...row, hold: `recorded in project.yaml: ${own.reason}` }
+    const pin = blockingPin(row, new Set())
+    return pin ? { ...row, hold: pinText(pin) } : row
+  })
+}
+
 /** `@scope/pkg` -> `@scope`, `eslint-plugin-x` -> `eslint`, anything else (`@types/*` and `owner/repo` included) -> itself. */
 export function groupOf(name: string): string {
   if (name.startsWith('@types/') || (name.includes('/') && !name.startsWith('@'))) return name
@@ -61,16 +119,17 @@ export function groupOf(name: string): string {
 const byName = (a: UpgradeRow, b: UpgradeRow): number => a.name.localeCompare(b.name)
 
 /**
- * Held: younger than the cooldown. Then each major alone (the majors of one group of packages that move together are one
- * batch, still apart from every minor); a group of two or more non-majors is a batch; the patches and minors left over are
- * one batch.
+ * Held: a row with a `hold`, or one younger than the cooldown. Then each major alone (the majors of one group of packages
+ * that move together are one batch, still apart from every minor); a group of two or more non-majors is a batch; the patches
+ * and minors left over are one batch.
  */
 export function planUpgrades(rows: UpgradeRow[], now: Date): UpgradePlan {
   const held: HeldRow[] = []
   const ready: UpgradeRow[] = []
   for (const row of rows) {
     const until = cooldownEnd(row)
-    if (until && until.getTime() > now.getTime()) held.push({ row, until })
+    if (row.hold !== undefined) held.push({ row })
+    else if (until && until.getTime() > now.getTime()) held.push({ row, until })
     else ready.push(row)
   }
   const groupBy = (list: UpgradeRow[], key: (name: string) => string): Map<string, UpgradeRow[]> => {
@@ -106,25 +165,35 @@ const order = (kind: Batch['kind']): number => (kind === 'rest' ? 0 : kind === '
 
 const day = (date: Date): string => date.toISOString().slice(0, 10)
 
+const stepText = (row: UpgradeRow): string => `${row.name} ${row.current} -> ${row.latest} (${row.size})`
+
+const pinNote = (row: UpgradeRow): string =>
+  (row.pins ?? [])
+    .map((pin) => `; ${pinText(pin)}: take it only with a ${pin.by} whose peerDependencies name this version`)
+    .join('')
+
 const rowText = (row: UpgradeRow): string =>
-  `${row.name} ${row.current} -> ${row.latest} (${row.size})${row.candidate ? ', the version basalt-server holds: take exactly it' : ''}${row.releasedAt ? `, released ${day(row.releasedAt)}` : ', release date unknown: check it before editing'}`
+  `${stepText(row)}${row.candidate ? ', the version basalt-server holds: take exactly it' : ''}${row.releasedAt ? `, released ${day(row.releasedAt)}` : ', release date unknown: check it before editing'}${pinNote(row)}`
 
 /** The plan as text lines, longest lists cut at `MAX_PLAN_ROWS` packages. */
 export function planLines(plan: UpgradePlan, now: Date): string[] {
   const lines = [`Upgrade plan as of ${day(now)} (cooldown ${COOLDOWN_DAYS} days, ${MAJOR_COOLDOWN_DAYS} for a major):`]
   let shown = 0
   let cut = 0
-  const take = (row: UpgradeRow, prefix: string): void => {
+  const take = (row: UpgradeRow, prefix: string, text = rowText(row)): void => {
     if (shown >= MAX_PLAN_ROWS) cut++
-    else lines.push(`${prefix}${rowText(row)}`)
+    else lines.push(`${prefix}${text}`)
     shown++
   }
   // The held rows come first: they are the ones a lead must not miss, so a long plan cuts batch rows, never them.
   if (plan.held.length) {
     lines.push('Held back, do not upgrade yet:')
-    for (const { row, until } of plan.held) take(row, `  until ${day(until)} (${cooldownDays(row)}-day cooldown): `)
+    for (const { row, until } of plan.held) {
+      if (until) take(row, `  until ${day(until)} (${cooldownDays(row)}-day cooldown): `)
+      else take(row, '  ', `${stepText(row)}: ${row.hold}`)
+    }
   }
-  if (!plan.batches.length) lines.push('Batches: none, every outdated version is still inside its cooldown.')
+  if (!plan.batches.length) lines.push('Batches: none, every outdated version is held or still inside its cooldown.')
   plan.batches.forEach((batch, index) => {
     const how =
       batch.kind === 'major'
@@ -151,7 +220,7 @@ export function procedureLines(): string[] {
     '3. Read before you edit: for every major, and for every batch that fails, read the changelog and the migration guide through `/research` (never from memory), then write what changed into the commit body (breaking changes met, config touched, a one-line source link).',
     "4. Prove it: after each batch run the repo's fast check (`make check-fast`, else its `make check`), at the end the full check; for a deployed service, ship and wait for verify. A dependency commit is reviewed like any other: run `/review` on the range before the ship (order 6), a `chore(deps)` commit included.",
     '5. Never leave half done: a batch that cannot be made green is reverted and filed as its own signal with the error (`factory signal file --from agent:<repo> --repo <repo> --title "Upgrade <batch> fails: <error>" --text "<package versions, the failing command, the output>"`).',
-    "6. Stay inside the runtime pins: never upgrade past what the repo pins allow (engines, `.bun-version`, `rust-version`, `requires-python`, the Swift tools version, a base image's OS, a runner label); name such a version as held and why.",
+    "6. Stay inside the runtime pins: never upgrade past what the repo pins allow (engines, `.bun-version`, `rust-version`, `requires-python`, the Swift tools version, a base image's OS, a runner label); name such a version as held and why. A version the repo cannot take for a reason no pin states (a library it builds on does not support it yet) is recorded in this Issue under `hygiene.holds` of `project.yaml` (name, version line, reason), or the refresh files it again.",
     '7. Report: the ship note lists per batch the packages and versions, the held-back versions with their release date and the day they open, anything held by a pin or an unreadable changelog, and the check results. The next pass does not redo this research: it starts from that list.',
   ]
 }

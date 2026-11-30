@@ -4,9 +4,24 @@ import { passStop } from '../../../kernel/pass-stop.ts'
 import { EXIT_TIMEOUT } from '../../process.ts'
 import { exec, gitOut, type Tools } from '../git.ts'
 import type { DependencyEcosystem, DependencyRow, ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
-import { type UpgradePlan, type UpgradeRow, planUpgrades } from '../../../domains/hygiene/upgrades.ts'
+import {
+  type PeerPin,
+  type UpgradePlan,
+  type UpgradeRow,
+  applyHolds,
+  planUpgrades,
+} from '../../../domains/hygiene/upgrades.ts'
+import type { DependencyHold } from '@software-factory/contract/project'
 import { type Outcome, clean, failed, finding, found, skipped, unjudging } from './finding.ts'
-import { SECTIONS, type Workspace, asRecord, candidateVersions, installedVersion, workspaces } from './workspaces.ts'
+import {
+  SECTIONS,
+  type Workspace,
+  asRecord,
+  candidateVersions,
+  exactPeerPins,
+  installedVersion,
+  workspaces,
+} from './workspaces.ts'
 
 const INSTALL_TIMEOUT_MS = 10 * 60_000
 const OUTDATED_TIMEOUT_MS = 120_000
@@ -23,6 +38,8 @@ export interface OutdatedRow {
   workspace?: string
   /** `latest` is the version an installed `basalt-server` holds the package at, not the registry's newest */
   candidate?: boolean
+  /** the exact peer pins below `latest` (`exactPeerPins`) */
+  pins?: PeerPin[]
 }
 
 /** Rows of the `| Package | Current | Update | Latest | Workspace |` table of `bun outdated`; separators and the header are skipped. */
@@ -71,7 +88,25 @@ function holdRows(
       }),
     ),
   )
-  return [...candidates, ...rows.filter((row) => !held.has(row.name.replace(/\s*\((?:peer|optional)\)$/, '')))]
+  return [...candidates, ...rows.filter((row) => !held.has(bareName(row.name)))]
+}
+
+const bareName = (name: string): string => name.replace(/\s*\((?:peer|optional)\)$/, '')
+
+/**
+ * A row whose `latest` is past an exact peer pin carries the pins it is past (`applyHolds` says whether they hold it). One
+ * installed below its lowest pin is offered exactly that version, which the installed pinner asks for.
+ */
+function pinRow(row: OutdatedRow, pins: ReadonlyMap<string, PeerPin[]>): OutdatedRow {
+  if (row.candidate) return row
+  const past = (pins.get(bareName(row.name)) ?? [])
+    .filter((pin) => Bun.semver.order(row.latest, pin.version) > 0)
+    .sort((a, b) => Bun.semver.order(a.version, b.version))
+  const [lowest] = past
+  if (!lowest) return row
+  return Bun.semver.order(lowest.version, row.current) > 0
+    ? { ...row, latest: lowest.version, heldBack: false }
+    : { ...row, pins: past }
 }
 
 /** What is outdated in every workspace right now, a held package at its held version; a string is why it could not be read. */
@@ -82,7 +117,8 @@ async function outdatedRows(tools: Tools, path: string): Promise<OutdatedRow[] |
   const rows = parseOutdated(result.stdout).filter((row) => row.current !== row.latest)
   const all = await workspaces(tools, path)
   const held = candidateVersions(path, all)
-  return held.size ? holdRows(path, all, held, rows) : rows
+  const pins = exactPeerPins(path, all)
+  return (held.size ? holdRows(path, all, held, rows) : rows).map((row) => pinRow(row, pins))
 }
 
 type MergedRow = Omit<OutdatedRow, 'workspace'> & { workspaces: (string | undefined)[] }
@@ -694,6 +730,7 @@ async function bunRun(tools: Tools, path: string, released: Released): Promise<E
           ecosystem: 'npm' as const,
           dev: row.dev,
           ...(row.candidate ? { candidate: true } : {}),
+          ...(row.pins ? { pins: row.pins } : {}),
         })),
         'npm',
         released,
@@ -713,26 +750,28 @@ export async function bunPlan(
   path: string,
   released: Released,
   now: Date,
+  holds: readonly DependencyHold[] = [],
 ): Promise<{ rows: UpgradeRow[]; plan: UpgradePlan; where: Map<UpgradeRow, (string | undefined)[]> } | string> {
   // The held versions are read from the installed tree: without it a package would be offered past its hold.
   const installFailure = await installPackages(tools, path)
   if (installFailure !== undefined) return installFailure
   const read = await outdatedRows(tools, path)
   if (typeof read === 'string') return read
-  const where = new Map<UpgradeRow, (string | undefined)[]>()
   // Every row is looked up: a cap would hide the patches listed after it from the scripted fix, at every pass.
-  const rows = await pool(mergeWorkspaces(read), async (row): Promise<UpgradeRow> => {
+  const merged = mergeWorkspaces(read)
+  const looked = await pool(merged, async (row): Promise<UpgradeRow> => {
     const base = { name: row.name, current: row.current, latest: row.latest, size: severity(row.current, row.latest) }
     const releasedAt = await released({ ecosystem: 'npm', name: row.name, version: row.latest }).catch(() => undefined)
-    const upgrade: UpgradeRow = {
+    return {
       ...base,
       heldBack: row.heldBack,
       ...(row.candidate ? { candidate: true } : {}),
+      ...(row.pins ? { pins: row.pins } : {}),
       ...(releasedAt ? { releasedAt } : {}),
     }
-    where.set(upgrade, row.workspaces)
-    return upgrade
   })
+  const rows = applyHolds(looked, holds, now)
+  const where = new Map(rows.map((row, index) => [row, merged[index]?.workspaces ?? []]))
   return { rows, plan: planUpgrades(rows, now), where }
 }
 

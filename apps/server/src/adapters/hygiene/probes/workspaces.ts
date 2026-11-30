@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { PeerPin } from '../../../domains/hygiene/upgrades.ts'
 import { gitOut, type Tools } from '../git.ts'
 
 /** One package of a bun repo: the root (`dir` is '') or a workspace member, with its `package.json` as read. */
@@ -67,13 +68,18 @@ export function workspaceNamed(all: readonly Workspace[], name: string | undefin
   return named ?? (name?.startsWith('catalog') ? undefined : all[0])
 }
 
-/** The installed version of a package as a workspace resolves it: its own `node_modules`, else the root's. */
-export function installedVersion(path: string, dir: string, name: string): string | undefined {
+/** The installed `package.json` of a package as a workspace resolves it: its own `node_modules`, else the root's. */
+function installedPackage(path: string, dir: string, name: string): Record<string, unknown> | undefined {
   for (const from of dir ? [dir, ''] : ['']) {
-    const version = readJson(join(path, from, 'node_modules', name, 'package.json'))?.version
-    if (typeof version === 'string') return version
+    const pkg = readJson(join(path, from, 'node_modules', name, 'package.json'))
+    if (typeof pkg?.version === 'string') return pkg
   }
   return undefined
+}
+
+/** The installed version of a package as a workspace resolves it. */
+export function installedVersion(path: string, dir: string, name: string): string | undefined {
+  return installedPackage(path, dir, name)?.version as string | undefined
 }
 
 const VERSIONS_FILE = join('node_modules', 'basalt-server', 'versions.json')
@@ -81,6 +87,30 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
 
 /** The packages `basalt-server` may hold at its candidate; every other follows `bun outdated`. */
 const holdable = (name: string): boolean => name === 'elysia' || name.startsWith('@elysia/')
+
+/**
+ * The exact peer dependencies of the installed packages the root and the workspaces declare, by the package they pin. A
+ * range pins nothing, and a workspace's own package is the repo's to move.
+ */
+export function exactPeerPins(path: string, all: readonly Workspace[]): Map<string, PeerPin[]> {
+  const own = new Set(all.map((workspace) => workspace.name))
+  const pins = new Map<string, PeerPin[]>()
+  const seen = new Set<string>()
+  for (const { dir, pkg } of all) {
+    for (const by of SECTIONS.flatMap((section) => Object.keys(asRecord(pkg[section]) ?? {}))) {
+      const installed = own.has(by) ? undefined : installedPackage(path, dir, by)
+      if (!installed) continue
+      const byVersion = installed.version as string
+      for (const [name, version] of Object.entries(asRecord(installed.peerDependencies) ?? {})) {
+        const id = `${by}@${byVersion} ${name}`
+        if (typeof version !== 'string' || !EXACT_VERSION.test(version) || seen.has(id)) continue
+        seen.add(id)
+        pins.set(name, [...(pins.get(name) ?? []), { by, byVersion, version }])
+      }
+    }
+  }
+  return pins
+}
 
 /**
  * The versions an installed `basalt-server` names for `elysia` and `@elysia/*` (`versions.json`: an object of package name to

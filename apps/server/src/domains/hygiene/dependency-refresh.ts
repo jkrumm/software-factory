@@ -1,4 +1,5 @@
 import type { DepsThresholds } from '@software-factory/contract'
+import type { DependencyHold } from '@software-factory/contract/project'
 import {
   type AdvisoryRow,
   type DependencyEcosystem,
@@ -7,13 +8,14 @@ import {
   type ProbeFinding,
   type ProbeRun,
 } from './hygiene-model.ts'
-import { cooldownEnd, planLines, planUpgrades, procedureLines } from './upgrades.ts'
+import { applyHolds, isCooling, planLines, planUpgrades, procedureLines } from './upgrades.ts'
 
 /**
  * One dependency refresh per repo. The `deps` and `advisories` probes read every ecosystem; this folds what they read into at
  * most one finding, `deps`, and only when it clears the bar: a high advisory with a fixed version, a runtime major, a runtime
- * dependency a minor behind for long enough, or enough dependencies behind in all. Rows inside their cooldown never count. What
- * does not clear the bar is named in the run's detail (the Hygiene tab shows it) and nothing is filed. Pure.
+ * dependency a minor behind for long enough, or enough dependencies behind in all. Rows inside their cooldown or held (an
+ * exact peer pin, a hold the project records) never count. What does not clear the bar is named in the run's detail (the
+ * Hygiene tab shows it) and nothing is filed. Pure.
  */
 
 const DAY_MS = 86_400_000
@@ -44,12 +46,9 @@ export interface Refresh {
   reasons: string[]
   /** rows past their cooldown: the ones that count */
   ready: DependencyRow[]
-  /** rows still inside their cooldown (or held by the package manager's own) */
+  /** rows that do not count: inside their cooldown (or held by the package manager's own), or with a `hold` */
   held: DependencyRow[]
 }
-
-const isHeld = (row: DependencyRow, now: Date): boolean =>
-  row.heldBack === true || (cooldownEnd(row)?.getTime() ?? 0) > now.getTime()
 
 const named = (names: string[]): string =>
   names.length > MAX_NAMED
@@ -63,11 +62,14 @@ export function judgeRefresh(input: {
   rows: readonly DependencyRow[]
   advisories: readonly AdvisoryRow[]
   thresholds: DepsThresholds
+  holds?: readonly DependencyHold[]
   now: Date
 }): Refresh {
   const { now, thresholds } = input
-  const ready = input.rows.filter((row) => !isHeld(row, now))
-  const held = input.rows.filter((row) => isHeld(row, now))
+  const rows = applyHolds(input.rows, input.holds ?? [], now)
+  const isHeld = (row: DependencyRow): boolean => row.hold !== undefined || isCooling(row, now)
+  const ready = rows.filter((row) => !isHeld(row))
+  const held = rows.filter(isHeld)
   const reasons: string[] = []
   if (input.advisories.length) {
     reasons.push(
@@ -156,7 +158,11 @@ function findingOf(refresh: Refresh, advisories: readonly AdvisoryRow[], now: Da
 
 const belowBar = (refresh: Refresh, thresholds: DepsThresholds): string => {
   const runtime = refresh.ready.filter((row) => !row.dev).length
-  const held = refresh.held.length ? `, ${refresh.held.length} still in cooldown` : ''
+  const pinned = refresh.held.filter((row) => row.hold !== undefined)
+  const cooling = refresh.held.length - pinned.length
+  const held = `${cooling ? `, ${cooling} still in cooldown` : ''}${
+    pinned.length ? `, ${pinned.length} held by a pin or a recorded hold (${named(pinned.map((row) => row.name))})` : ''
+  }`
   return `below the bar, not filed: ${refresh.ready.length} of ${thresholds.behindRows} behind (${runtime} runtime)${held}${
     refresh.ready.length ? `: ${named(refresh.ready.map((row) => row.name))}` : ''
   }`
@@ -176,6 +182,7 @@ export function foldDependencies(input: {
   findings: readonly ProbeFinding[]
   runs: readonly ProbeRun[]
   thresholds: DepsThresholds
+  holds?: readonly DependencyHold[]
   now: Date
 }): { findings: ProbeFinding[]; runs: ProbeRun[] } {
   const own = input.findings.filter((finding) => finding.probe === 'deps' || finding.probe === 'advisories')
@@ -190,7 +197,7 @@ export function foldDependencies(input: {
       seen.add(id)
       return true
     })
-  const refresh = judgeRefresh({ rows, advisories, thresholds: input.thresholds, now: input.now })
+  const refresh = judgeRefresh({ rows, advisories, thresholds: input.thresholds, holds: input.holds, now: input.now })
   const filed = refresh.reasons.length > 0
   const advisoriesRun = input.runs.find((run) => run.probe === 'advisories')
   const unjudged = advisoriesRun !== undefined && advisoriesUnjudged(advisoriesRun)

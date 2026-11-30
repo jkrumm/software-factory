@@ -58,6 +58,7 @@ export async function runFixes(input: {
         ciWorkflow: options.ciWorkflow,
         released: input.released,
         now: input.now,
+        holds: options.sweep.holds,
       }),
     )
     fixes.push(...entries)

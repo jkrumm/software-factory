@@ -168,3 +168,65 @@ test('a steady pass has no deps run: advisories alone can file, and nothing else
   expect(out.findings.map((f) => f.key)).toEqual(['deps'])
   expect(out.runs).toHaveLength(1)
 })
+
+const pin = { by: 'basalt-ui', byVersion: '2.29.0', version: '9.2.0' }
+const table = (over: Partial<DependencyRow> = {}) =>
+  row({ name: '@tanstack/react-table', size: 'minor', current: '9.2.0', latest: '9.3.1', releasedAt: ago(45), ...over })
+
+test('an exact peer pin keeps a stale minor from filing, while its pinner has nothing to take', () => {
+  expect(judge([table()]).reasons).toHaveLength(1)
+  const out = judge([table({ pins: [pin] })])
+  expect(out.reasons).toEqual([])
+  expect(out.held.map((r) => r.hold)).toEqual(['basalt-ui 2.29.0 pins it exactly at 9.2.0'])
+  // a pinner inside its cooldown moves nothing either
+  expect(
+    judge([table({ pins: [pin] }), row({ name: 'basalt-ui', size: 'patch', releasedAt: ago(2) })]).reasons,
+  ).toEqual([])
+  // with a newer pinner ready, both count and stay in the plan
+  const moving = judge([table({ pins: [pin] }), row({ name: 'basalt-ui', size: 'patch' })])
+  expect(moving.ready.map((r) => r.name)).toEqual(['@tanstack/react-table', 'basalt-ui'])
+})
+
+test('a recorded hold keeps its version line from filing, and only it', () => {
+  const major = row({ name: 'postgres', size: 'major', current: '3.4.7', latest: '4.0.0' })
+  const hold = {
+    name: 'postgres',
+    version: '4',
+    reason: 'drizzle-orm 0.45 does not support it',
+    ecosystem: 'npm' as const,
+  }
+  const held = (rows: DependencyRow[]) => judgeRefresh({ rows, advisories: [], thresholds, holds: [hold], now })
+  expect(judge([major]).reasons).toHaveLength(1)
+  expect(held([major]).reasons).toEqual([])
+  expect(held([{ ...major, latest: '5.0.0' }]).reasons).toHaveLength(1)
+  expect(held([{ ...major, latest: '40.0.0' }]).reasons).toHaveLength(1)
+  // the Docker image of the same name is another dependency
+  expect(held([{ ...major, ecosystem: 'docker' }]).reasons).toHaveLength(1)
+  // an advisory is never held
+  expect(
+    judgeRefresh({ rows: [major], advisories: [advisory({ pkg: 'postgres' })], thresholds, holds: [hold], now })
+      .reasons,
+  ).toHaveLength(1)
+})
+
+test('below the bar, the run names what is held', () => {
+  const finding: ProbeFinding = {
+    probe: 'deps',
+    key: 'deps',
+    title: 'Hygiene: outdated dependencies',
+    lines: [],
+    count: 1,
+    rows: [table({ pins: [pin] })],
+  }
+  const out = foldDependencies({
+    findings: [finding],
+    runs: [{ probe: 'deps', outcome: 'found', detail: 'bun outdated, 1 packages', covers: 'deps' }],
+    thresholds,
+    now,
+  })
+  expect(out.findings).toEqual([])
+  expect(out.runs[0]).toMatchObject({
+    outcome: 'clean',
+    detail: expect.stringContaining('1 held by a pin or a recorded hold (@tanstack/react-table)'),
+  })
+})

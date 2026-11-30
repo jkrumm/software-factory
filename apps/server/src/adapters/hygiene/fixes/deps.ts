@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { EXIT_TIMEOUT, withStderr } from '../../process.ts'
 import type { Checkout, FixEntry, Landing } from '../../../domains/hygiene/hygiene-model.ts'
 import { MAX_EVIDENCE_LINES } from '../../../domains/hygiene/hygiene-model.ts'
+import type { DependencyHold } from '@software-factory/contract/project'
 import type { UpgradeRow } from '../../../domains/hygiene/upgrades.ts'
 import { originDefault } from '../checkout.ts'
 import { exec, gitOut, type Tools } from '../git.ts'
@@ -55,6 +56,16 @@ function declaredAs(workspace: Workspace, row: UpgradeRow): Bump | undefined {
 }
 
 /**
+ * A row past an exact peer pin moves only beside its pinner: one the script does not write (a major, no release date, a
+ * range style that is a lead's) would leave the pinned package to break the pin alone.
+ */
+function besidePinners(bumps: Bump[]): Bump[] {
+  const names = new Set(bumps.map((bump) => bump.row.name))
+  const kept = bumps.filter((bump) => (bump.row.pins ?? []).every((pin) => names.has(pin.by)))
+  return kept.length === bumps.length ? kept : besidePinners(kept)
+}
+
+/**
  * Puts the caret back on the ranges `bun add --exact` wrote. `bun add name@^version` would resolve to the newest version in
  * the range, past the cooldown and past a held version; a range rewritten afterwards keeps the locked one through the
  * `bun install` that follows. True when a `package.json` changed.
@@ -97,7 +108,15 @@ const fail = (detail: string, output?: string[]): FixEntry[] => [
 export async function fixDeps(
   tools: Tools,
   checkout: Checkout,
-  input: { landing: Landing; released: Released; now: Date; project?: string; ciWorkflow: string; wait?: CiWait },
+  input: {
+    landing: Landing
+    released: Released
+    now: Date
+    holds?: readonly DependencyHold[]
+    project?: string
+    ciWorkflow: string
+    wait?: CiWait
+  },
 ): Promise<FixEntry[]> {
   const { path } = checkout
   const locks = (await gitOut(tools, path, ['ls-files', '--', 'bun.lock', 'bun.lockb']).catch(() => '')).trim()
@@ -121,19 +140,21 @@ export async function fixDeps(
   if (input.landing === 'pr' && !input.project)
     return skip('no project name for the merge window: a lead lands the bump')
 
-  const read = await bunPlan(tools, path, input.released, input.now)
+  const read = await bunPlan(tools, path, input.released, input.now, input.holds)
   if (typeof read === 'string') return fail(read)
   const ready = read.plan.batches.flatMap((batch) =>
     batch.kind === 'major' ? batch.rows.filter((row) => row.candidate) : batch.rows,
   )
   const all = await workspaces(tools, path)
-  const bumps = ready.flatMap((row) =>
-    row.releasedAt
-      ? (read.where.get(row) ?? []).flatMap((name) => {
-          const workspace = workspaceNamed(all, name)
-          return workspace ? (declaredAs(workspace, row) ?? []) : []
-        })
-      : [],
+  const bumps = besidePinners(
+    ready.flatMap((row) =>
+      row.releasedAt
+        ? (read.where.get(row) ?? []).flatMap((name) => {
+            const workspace = workspaceNamed(all, name)
+            return workspace ? (declaredAs(workspace, row) ?? []) : []
+          })
+        : [],
+    ),
   )
   if (!bumps.length) return []
 
