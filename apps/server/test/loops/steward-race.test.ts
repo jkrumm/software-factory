@@ -107,11 +107,17 @@ test('a note that lands while the workflow answers stops the backoff and the dro
   for (const action of ['backoff', 'drop'] as const) {
     const id = await w.blocked(`note during the ask, ${action}`)
     const counted = pass()
+    let filed = 0
+    const file: StewardDeps['file'] = async () => {
+      filed++
+      return ok({ outcome: 'filed', detail: 'new', issue: null, signal: null, reason: null })
+    }
     await steward(
-      depsOf(w, action, () => w.note(id)),
+      depsOf(w, action, () => w.note(id), file),
       id,
       counted,
     )
+    expect(filed).toBe(0)
     expect(counted.problems).toEqual([])
     expect(counted).toMatchObject({ asked: 1, deferred: 0, dropped: 0 })
     expect((await w.kinds(id)).slice(-2)).toEqual(['stalled', 'noted'])
