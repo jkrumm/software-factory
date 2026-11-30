@@ -62,7 +62,8 @@ export type PersonReason = { [R in WaitReason]: (typeof WAITS)[R]['exit'] extend
 
 /** A wait as a cell asks for it. A person's wait always holds its checkpoint. */
 export type WaitSpec =
-  | { reason: 'timer'; until: string }
+  /** `detail`: why the lead waits, when it said (`issue defer --reason`) */
+  | { reason: 'timer'; until: string; detail?: string }
   /** `watching`: the steward deferred a shipped Issue, so the wake goes back to the watch, not to the lead's work */
   | { reason: 'dependency'; after: IssueId[]; watching?: true }
   | { reason: StallCause; detail: string }

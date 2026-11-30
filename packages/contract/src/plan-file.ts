@@ -2,6 +2,7 @@ import { parse, YAMLParseError } from 'yaml'
 import * as z from 'zod'
 import { filingAdvice } from './filing.ts'
 import { CheckpointName, LaneName } from './lane.ts'
+import { NotBefore, notBeforeMs } from './not-before.ts'
 import { PLAN_LIMITS } from './planning.ts'
 import { STRONG_ROLE } from './roles.ts'
 import { PlanSeat, type Seat } from './seat.ts'
@@ -11,6 +12,8 @@ import { ISSUE_KINDS } from './vocab.ts'
  * The plan file's schema and its hardened YAML read, shared by the server and the offline `factory plan check`.
  * A subpath export (`@software-factory/contract/plan`), not part of the index: the hook never loads `yaml`.
  */
+
+export { notBeforeMs }
 
 export const PLAN_VERSION = 1
 
@@ -28,21 +31,6 @@ const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._~-]{0,160}$/
 export const RowRef = z
   .string()
   .regex(/^(?:[A-Za-z0-9][A-Za-z0-9._~-]{0,160}:)?[a-z0-9][a-z0-9-]*$/, 'a row key, or `<project>:<row key>`')
-
-/** `2026-11-13` or `2026-11-13T09:00:00Z`; a date is midnight UTC. A datetime without an offset is UTC too. */
-const NotBefore = z
-  .string()
-  .refine(
-    (value) => /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/.test(value),
-    'an ISO date or datetime',
-  )
-  .refine((value) => !Number.isNaN(notBeforeMs(value)), 'a real date')
-
-/** The instant of a `not_before` value, in UTC where it names no offset. */
-export function notBeforeMs(value: string): number {
-  const hasOffset = /(Z|[+-]\d{2}:\d{2})$/.test(value)
-  return Date.parse(value.includes('T') && !hasOffset ? `${value}Z` : value)
-}
 
 export const PlanRow = z
   .strictObject({

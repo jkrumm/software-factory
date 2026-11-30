@@ -54,6 +54,13 @@ export const CloseBody = z
   .meta({ id: 'CloseBody' })
 export type CloseBody = z.infer<typeof CloseBody>
 
+/** The longest wait a lead's own `--until` is taken as; a later time is cut to this many hours from now, never refused. */
+export const DEFER_MAX_HOURS = 24
+
+/** What the answer of a cut `issue defer --until` says. */
+export const DATED_WORK_NOTICE =
+  'a wait over a day is dated work: commit a plan row with not_before to docs/plan.yaml with your change (factory plan schema), ship what is built, and say what is still to be counted.'
+
 export const DeferBody = z
   .object({
     attempt: z.number().int().min(1),
@@ -61,6 +68,8 @@ export const DeferBody = z
     after: z.array(IssueRefInput).min(1).max(MAX_AFTER_IDS).optional(),
     /** a pull request or merge request that waits on a required review by someone else: its URL or `#<number>`; the factory polls it and wakes the lead */
     review: z.string().trim().min(1).max(500).optional(),
+    /** why it waits, in a sentence: shown as the wait's words */
+    reason: Reason.optional(),
     call: Call,
   })
   .refine(
@@ -94,6 +103,8 @@ export const LeadVerbAnswer = z
       version: z.number().int(),
     }),
     event: z.object({ id: z.string(), key: z.string(), version: z.number().int().nullable() }),
+    /** `issue defer` only: set when `until` was cut to `DEFER_MAX_HOURS` (`DATED_WORK_NOTICE`) */
+    notice: z.string().optional(),
     /** `issue seat` only: the cost line of the seat (see `NewIssueAnswer`) */
     seatCost: z.string().optional(),
   })

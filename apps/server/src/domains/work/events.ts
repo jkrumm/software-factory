@@ -55,6 +55,8 @@ export const PAYLOADS = {
     edges: z.literal('stated').optional(),
     /** who filed it: the calling session, the plan row or the signal's source (old events and unnamed callers carry none) */
     filer: Filer.optional(),
+    /** dated work: no lead is admitted before this instant (`issue new --not-before`) */
+    notBefore: z.iso.datetime({ offset: true }).optional(),
   }),
   /** triage and the chain are done: it may be queued; triage may refine an owner or agent request's kind and flag it `checkpoint: spec` (old events carry none) */
   settled: z.object({
@@ -160,11 +162,17 @@ export const PAYLOADS = {
   errand_turned_back: z.object({ errand: text, note: text }),
   /** the lead waits until a time, until other Issues close, or on the review of its pull request (the steward defers a holder behind a queued Issue that needs its claim) */
   deferred: z.union([
-    z.object({ attempt, until: z.iso.datetime({ offset: true }) }),
+    // `reason` is the lead's own words for the wait (`issue defer --reason`)
+    z.object({ attempt, until: z.iso.datetime({ offset: true }), reason: text.optional() }),
     // `why` is the steward's: it defers a holder behind the Issue that waits for the claim the holder keeps
-    z.object({ attempt, after: z.array(issueRef).min(1).max(MAX_AFTER_IDS), why: text.optional() }),
+    z.object({
+      attempt,
+      after: z.array(issueRef).min(1).max(MAX_AFTER_IDS),
+      why: text.optional(),
+      reason: text.optional(),
+    }),
     // a pull request or merge request, named by its URL or `#<number>`; the review poll wakes the wait
-    z.object({ attempt, review: text }),
+    z.object({ attempt, review: text, reason: text.optional() }),
   ]),
   /** a machine cause stopped the work: the steward's to end */
   stalled: z.object({

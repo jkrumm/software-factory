@@ -15,7 +15,7 @@ import { err, portError, type PortError, type Result } from '../kernel/result.ts
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 
-type Written = Result<Recorded, IssueWriteError | PortError>
+type Written = Result<Recorded & { notice?: string }, IssueWriteError | PortError>
 
 /** The use cases the lead routes call, bound in `main.ts`. */
 export interface LeadRoutes {
@@ -29,9 +29,13 @@ const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ er
 
 const issueOf = issueRef
 
-const answerOf = ({ issue, event }: Recorded, result: Recorded['result']): LeadVerbAnswer =>
+const answerOf = (
+  { issue, event, notice }: Recorded & { notice?: string },
+  result: Recorded['result'],
+): LeadVerbAnswer =>
   LeadVerbAnswer.parse({
     result,
+    ...(notice ? { notice } : {}),
     detail: event.detail,
     issue: {
       id: issue.id,

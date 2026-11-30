@@ -189,7 +189,7 @@ test('the sidebar counts open Issues by the five words, never a closed one', () 
   // harbor has only a closed Issue: no entry, so its row shows no figure; argo's settling Issue is held, as is its chained one
   const argo = openSplits(data, 'repo').argo
   expect(argo).toMatchObject({ running: 0, paused: 0, ready: 0, held: 2, checking: 0 })
-  expect(argo?.split.held).toEqual({ issue: 1, line: 0, drain: 0, spec: 0, settling: 1 })
+  expect(argo?.split.held).toEqual({ issue: 1, line: 0, drain: 0, spec: 0, date: 0, settling: 1 })
   expect(openSplits(data, 'repo').chat).toMatchObject({ paused: 1, ready: 1, held: 0 })
   expect(openSplits(data, 'repo').harbor).toBeUndefined()
   expect(openSplits(data, 'origin').github).toMatchObject({ paused: 1 })

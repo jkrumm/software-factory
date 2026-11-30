@@ -1,0 +1,189 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { DATED_WORK_NOTICE, type DeferBody, LeadVerbAnswer, NewIssueBody } from '@software-factory/contract'
+import { createApp } from '../../src/api/app.ts'
+import type { LeadRoutes } from '../../src/api/leads.ts'
+import { admissionPass } from '../../src/app/capacity-admit.ts'
+import { fileNewIssue, type NewIssueDeps } from '../../src/app/issue-new.ts'
+import { deferIssue } from '../../src/app/leads-verbs.ts'
+import { syncProjects } from '../../src/app/planning-sync.ts'
+import { deriveSession } from '../../src/domains/leads/session.ts'
+import type { IssueId } from '../../src/kernel/ids.ts'
+import { ok } from '../../src/kernel/result.ts'
+import { planningLoopReads } from '../../src/read/planning-loop-reads.ts'
+import { createReader } from '../../src/read/reader.ts'
+import { account, startWorld, value, type World } from './support.ts'
+
+/** Dated work (`issue new --not-before`) and a lead's own timer (`issue defer --until`), through the real passes and Postgres. */
+let world: World
+beforeAll(async () => {
+  world = await startWorld()
+})
+afterAll(async () => {
+  await world.stop()
+})
+beforeEach(async () => {
+  await world.reset()
+  world.source.add('solo', {
+    project: { state: 'text', sha: 'sha-solo', value: { apiVersion: 'factory/v2', name: 'solo', leads: 3, lanes: {} } },
+  })
+  value(await syncProjects(world.deps, { fetch: false }))
+  world.accounts.rows = [account('a'), account('b')]
+})
+
+const HOUR = 3_600_000
+const ahead = (hours: number) => new Date(world.clock.now().getTime() + hours * HOUR)
+const passed = async (hours: number) => {
+  world.clock.set(ahead(hours))
+  await world.calm()
+}
+
+async function fileDated(notBefore: string, kind: 'request' | 'alert' = 'request'): Promise<IssueId> {
+  const deps = {
+    ...world.deps,
+    locate: async () => ok('/src/solo'),
+    blobs: undefined,
+    consoleUrl: 'http://console.test',
+  } as unknown as NewIssueDeps
+  const filed = value(
+    await fileNewIssue(deps, {
+      repo: 'solo',
+      title: 'count it next week',
+      notBefore,
+      source: kind,
+      after: [],
+      alone: true,
+      actor: 'owner',
+    }),
+  )
+  await world.send(filed.issue.id, 'settled', 'settled', {})
+  return filed.issue.id
+}
+
+const TOKENS = {
+  owner: 'owner-token-0123456789',
+  orchestrator: 'orchestrator-token-0123456789',
+  read: 'read-token-0123456789',
+}
+
+function api() {
+  const read = createReader({
+    sql: world.db.sql,
+    clock: world.clock,
+    deriveSession,
+    doorLines: async () => [],
+    loops: () => [],
+    blockedStreak: 3,
+    mainCheckouts: () => [],
+    macbookProbe: false,
+    maxRunTries: 2,
+    streamPollMs: 20,
+    uptime: () => null,
+  })
+  const leads = {
+    defer: (issue: IssueId, body: DeferBody) => deferIssue(world.deps, issue, body),
+  } as unknown as LeadRoutes
+  const app = createApp({
+    tokens: TOKENS,
+    health: { read: () => Promise.reject(new Error('unused')) },
+    leads,
+    read,
+    log: () => {},
+  })
+  return (path: string, body?: object) =>
+    app.handle(
+      new Request(`http://localhost${path}`, {
+        method: body ? 'POST' : 'GET',
+        headers: { authorization: `Bearer ${TOKENS.owner}`, 'content-type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+    )
+}
+
+describe('an Issue filed with a date', () => {
+  test('is not admitted while places are free, queued for the reason date, and is admitted once the time has come', async () => {
+    const issue = await fileDated(ahead(24).toISOString())
+
+    const early = value(await admissionPass(world.deps))
+    expect(early.admitted).toEqual([])
+    expect(early.queue).toHaveLength(1)
+    expect(early.queue[0]).toMatchObject({
+      issue,
+      reason: { kind: 'date', message: 'not before 2026-11-08 12:00 UTC', opensAt: ahead(24) },
+    })
+
+    await passed(25)
+    expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([issue])
+  })
+
+  test('takes a plan row date, read as midnight UTC, and refuses what is no date', async () => {
+    const issue = await fileDated('2026-11-09')
+    expect(value(await admissionPass(world.deps)).queue[0]).toMatchObject({
+      issue,
+      reason: { message: 'not before 2026-11-09 00:00 UTC' },
+    })
+    const body = { repo: 'solo', title: 'x' }
+    expect(NewIssueBody.safeParse({ ...body, notBefore: '2026-11-09T09:00' }).success).toBe(true)
+    expect(NewIssueBody.safeParse({ ...body, notBefore: 'next week' }).success).toBe(false)
+  })
+
+  test('a dated incident stops no line, and no inferred edge names a dated Issue', async () => {
+    const dated = await fileDated(ahead(48).toISOString(), 'alert')
+    const other = await world.queued({ repo: 'solo' })
+    expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([other])
+    const candidates = await world.db.sql.begin(async (tx) => {
+      const reads = planningLoopReads(tx)
+      return [
+        (await reads.openIssues('solo', other, 40, world.clock.now())).map((c) => c.id),
+        (await reads.queueIssues(world.clock.now())).map((c) => c.id),
+      ]
+    })
+    expect(candidates[0]).not.toContain(dated)
+    expect(candidates[1]).not.toContain(dated)
+  })
+})
+
+describe("a lead's own timer", () => {
+  async function working(): Promise<IssueId> {
+    const issue = await world.queued({ repo: 'solo' })
+    expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([issue])
+    return issue
+  }
+  const untilOf = async (issue: IssueId) =>
+    (
+      await world.db.sql`
+        SELECT wait->>'until' AS until FROM factory.issue_events
+        WHERE issue_id = ${issue} AND result = 'applied' ORDER BY version DESC LIMIT 1`
+    )[0]?.until as string
+
+  test('25 hours ahead is applied as 24 hours, and the answer holds the plan-row sentence', async () => {
+    const issue = await working()
+    const answer = await api()(`/v1/issues/${issue}/defer`, { attempt: 1, until: ahead(25).toISOString() })
+    expect(answer.status).toBe(200)
+    const body = LeadVerbAnswer.parse(await answer.json())
+    expect(body).toMatchObject({ result: 'applied', notice: DATED_WORK_NOTICE })
+    expect(body.notice).toContain('commit a plan row with not_before to docs/plan.yaml')
+    expect(await untilOf(issue)).toBe(ahead(24).toISOString())
+  })
+
+  test('23 hours ahead with a reason is applied as given, and issue show prints the reason', async () => {
+    const issue = await working()
+    const call = api()
+    const until = ahead(23).toISOString()
+    const answer = await call(`/v1/issues/${issue}/defer`, {
+      attempt: 1,
+      until,
+      reason: 'the nightly run has to finish first',
+    })
+    const body = LeadVerbAnswer.parse(await answer.json())
+    expect(body.result).toBe('applied')
+    expect(body.notice).toBeUndefined()
+    expect(await untilOf(issue)).toBe(until)
+
+    const shown = (await (await call(`/v1/issues/${issue}`)).json()) as {
+      summary: string
+      timeline: { text: string }[]
+    }
+    expect(shown.summary).toBe('Paused: the nightly run has to finish first.')
+    expect(shown.timeline.map((line) => line.text)).toContain('Deferred: The nightly run has to finish first')
+  })
+})

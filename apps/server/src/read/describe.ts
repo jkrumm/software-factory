@@ -81,7 +81,7 @@ export function describeEvent(kind: string, payload: unknown): string {
       return after('Paused by the owner', field(payload, 'reason'))
     case 'deferred': {
       const review = field(payload, 'review')
-      return review ? `Paused on the review of ${cut(plainText(review))}.` : 'Deferred.'
+      return review ? `Paused on the review of ${cut(plainText(review))}.` : after('Deferred', field(payload, 'reason'))
     }
     case 'stalled':
       return after('Stalled', field(payload, 'detail'))
@@ -126,6 +126,8 @@ export function stateSentence(input: {
   state: string
   reason: string | null
   outcome: string | null
+  /** what a timed wait's lead said it waits for (`issue defer --reason`) */
+  waitDetail?: string | null
   /** why a queued Issue stays queued, from the queue order; `repoName` and `heldBy` (set when another Issue holds the repo's claim; the number itself stays in its own field) sharpen a claim */
   queue?: { kind: string; message: string; repoName?: string; heldBy?: number | null } | null
 }): string {
@@ -139,6 +141,10 @@ export function stateSentence(input: {
     case 'watching':
       return 'Checking: shipped, its check is pending.'
     case 'waiting':
+      if (input.reason === 'timer' && input.waitDetail) {
+        const words = plain(input.waitDetail, 240)
+        return `Paused: ${words}${/[.!?…]$/.test(words) ? '' : '.'}`
+      }
       return (input.reason && WAIT_SENTENCE[input.reason]) || 'Paused: named wait unknown.'
     default:
       return input.outcome === 'dropped'

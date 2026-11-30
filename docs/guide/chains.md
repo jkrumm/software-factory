@@ -140,7 +140,7 @@ A defer is a lead's named wait: until a time, until other Issues close, or on th
 
 | Wait | Verb | Ends |
 |-|-|-|
-| `timer` | `factory issue defer` until a time | the clock reaches it |
+| `timer` | `factory issue defer` until a time, 24 hours at most | the clock reaches it |
 | `dependency` | `factory issue defer` after other Issues | the chain finds every one closed |
 | `external` | `factory issue defer --review` | the review poll sees an approval, a request for changes, a new comment, a merge or a close |
 

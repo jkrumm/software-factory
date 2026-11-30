@@ -41,7 +41,7 @@ const REFUSALS = [
 
 A queue reason is the one plain sentence that says why a Ready Issue has no lead yet, with the numbers of the reading that refused it.
 
-Two groups share the field. The chain answers first with `chain`, `line`, `finalizing`, `spec` and `unknown_project`: the Issue is Held, whatever the host has free. The twelve refusals above are the second group: the Issue is Ready and capacity alone keeps it out.
+Two groups share the field. The chain answers first with `chain`, `line`, `finalizing`, `spec`, `date` and `unknown_project`: the Issue is Held, whatever the host has free. The twelve refusals above are the second group: the Issue is Ready and capacity alone keeps it out.
 
 | Kind | The sentence says |
 |-|-|

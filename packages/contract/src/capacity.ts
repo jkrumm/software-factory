@@ -7,6 +7,7 @@ export const QUEUE_REASONS = [
   'line',
   'finalizing',
   'spec',
+  'date',
   'unknown_project',
   'drain',
   'doctor',

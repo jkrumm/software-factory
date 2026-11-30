@@ -251,11 +251,11 @@ const STATE_REASON: Record<string, string> = {
 }
 
 /**
- * The one factual line under a node's chips: a plan row's date, then a `dependency` wait as who it waits for, an Issue's other wait reason as Flow shows it, then who it waits for,
+ * The one factual line under a node's chips: a plan row's or a dated Issue's date, then a `dependency` wait as who it waits for, an Issue's other wait reason as Flow shows it, then who it waits for,
  * then what its state means. A row with none of these has no line.
  */
 export function reasonOf(node: ChainNode, waitsFor: string | null, now: number = Date.now()): NodeReason | null {
-  if (node.kind === 'row' && node.notBefore) {
+  if (node.notBefore) {
     const date = notBeforeReason(node.notBefore, now)
     return { text: date.text, title: date.title, icon: 'clock' }
   }

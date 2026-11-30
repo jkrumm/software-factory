@@ -689,6 +689,12 @@ What each decides in code and what it files:
   path rule). Unknown processes, pid 1, this server and its ancestors are never touched. SIGTERM first, SIGKILL on a
   later pass; each signal is a `reaped_processes` row.
 
+**Dated work** (`issue new --not-before`, the `filed` event's `notBefore`). The Issue settles and queues as any other;
+until the instant passes, the queue order gives it the reason `date` (`opensAt`: the instant), it is no candidate, a
+dated incident stops no line, and neither triage nor the queue loop names it in an edge. The admission pass that reads
+the clock past it admits it: no event, nobody acts. A lead's own `issue defer --until` is cut to 24 hours
+(`deferIssue`), with its `--reason` kept as the timed wait's words.
+
 **Inferred edges** (`checkSettle`, `domains/planning/settle.ts`). A settle answer's `after` edge stands only when a sentence of the
 filed title or text names the blocker (`Issue 1177`, `issue_1177`, `#1177`) and says the work builds on, follows or waits
 for it; a shared file or topic, or a mention of where a problem was found or seen, is no evidence. An

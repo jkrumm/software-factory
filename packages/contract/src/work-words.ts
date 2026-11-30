@@ -21,8 +21,8 @@ export type PausedSplit = (typeof PAUSED_SPLITS)[number]
 export const READY_LIMITS = ['seat', 'host', 'repo', 'account'] as const
 export type ReadyLimit = (typeof READY_LIMITS)[number]
 
-/** Held, by what keeps it from starting whatever the capacity: another Issue, a red line, a drain, a Spec, its own setup. */
-export const HELD_SPLITS = ['issue', 'line', 'drain', 'spec', 'settling'] as const
+/** Held, by what keeps it from starting whatever the capacity: another Issue, a red line, a drain, a Spec, a date, its own setup. */
+export const HELD_SPLITS = ['issue', 'line', 'drain', 'spec', 'date', 'settling'] as const
 export type HeldSplit = (typeof HELD_SPLITS)[number]
 
 const PAUSED_BY_WAIT: Readonly<Record<string, PausedSplit>> = {
@@ -52,6 +52,7 @@ const HELD_BY_QUEUE: Readonly<Record<string, HeldSplit>> = {
   line: 'line',
   drain: 'drain',
   spec: 'spec',
+  date: 'date',
   finalizing: 'settling',
   unknown_project: 'settling',
 }

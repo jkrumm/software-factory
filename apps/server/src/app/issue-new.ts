@@ -1,4 +1,4 @@
-import { cleanText, type Filer, parseSeat, type ResolvedSeat } from '@software-factory/contract'
+import { cleanText, type Filer, notBeforeMs, parseSeat, type ResolvedSeat } from '@software-factory/contract'
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
@@ -36,6 +36,8 @@ export interface NewIssueInput {
   after: readonly IssueId[]
   /** waits for nothing, and says so: like a non-empty `after`, it states the edges, so settling adds none */
   alone?: boolean | undefined
+  /** dated work, in a plan row's `not_before` format: stored as its instant, and no lead is admitted before it */
+  notBefore?: string | undefined
   /** who files it: the owner, or the orchestrator for him (a filing is not a touch either way) */
   actor: OwnerActor
   /** the calling session, as the request said it; absent when it said none */
@@ -144,6 +146,7 @@ export async function fileNewIssue(
           ...(input.checkpoint || spec ? { checkpoint: input.checkpoint ?? ('spec' as const) } : {}),
           ...(input.after.length > 0 || input.alone ? { edges: 'stated' as const } : {}),
           ...filer,
+          ...(input.notBefore ? { notBefore: new Date(notBeforeMs(input.notBefore)).toISOString() } : {}),
         },
         actor: input.actor,
       },

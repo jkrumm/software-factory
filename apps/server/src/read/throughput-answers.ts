@@ -21,6 +21,7 @@ const REASON_WORDS: Record<string, string> = {
   lane: "a lane's cap",
   claim: 'a free claim in the repo',
   drain: 'a drain',
+  date: 'a date it was filed to wait for',
   boot: 'the boot grace',
 }
 const reasonWords = (kind: string): string => REASON_WORDS[kind] ?? kind

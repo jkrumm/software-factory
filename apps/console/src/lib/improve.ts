@@ -519,6 +519,7 @@ const QUEUE_REASON_WORDS: Record<string, string> = {
   line: 'A stopped line',
   finalizing: 'Another Issue finalizing',
   spec: 'A Spec at the owner',
+  date: 'Not before a date',
   unknown_project: 'An unknown project',
   doctor: "The project's doctor check",
   unrecorded: 'No reason recorded',

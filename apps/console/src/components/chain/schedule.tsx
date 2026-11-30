@@ -74,7 +74,7 @@ function BreakMark() {
   )
 }
 
-/** The plan rows that wait for a date, on a time axis from now. A row past the horizon sits in the Later cell. */
+/** The plan rows and queued Issues that wait for a date, on a time axis from now. One past the horizon sits in the Later cell. */
 export function Schedule({ nodes }: { nodes: ChainNode[] }) {
   const now = useNow(60_000)
   const box = useRef<HTMLDivElement>(null)
@@ -110,7 +110,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
       <div className="flex items-baseline gap-3">
         <h2 className="text-[length:var(--vx-text-md)] font-semibold tracking-tight">Schedule</h2>
         <p className="text-sm text-[color:var(--vx-ink2)]">
-          {schedule.items.length} {schedule.items.length === 1 ? 'row waits' : 'rows wait'} for a date
+          {schedule.items.length} {schedule.items.length === 1 ? 'waits' : 'wait'} for a date
         </p>
       </div>
       <div className="chain-canvas overflow-x-auto rounded-xl">
@@ -215,10 +215,10 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
       </div>
       <div className="sr-only">
         <table>
-          <caption>Plan rows that wait for a date, soonest first</caption>
+          <caption>Plan rows and Issues that wait for a date, soonest first</caption>
           <thead>
             <tr>
-              <th>Row</th>
+              <th>Title</th>
               <th>Project</th>
               <th>Not before</th>
               <th>UTC</th>

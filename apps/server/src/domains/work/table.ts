@@ -269,7 +269,8 @@ const defer = byLead((ctx: Ctx<'deferred'>): Cell => {
         `deferred needs a time ahead of now: \`factory issue defer ${ctx.issue.id} --attempt ${ctx.issue.attempt} --until <a time in the future>\``,
       )
     }
-    return { to: 'waiting', wait: { reason: 'timer', until: payload.until }, effects: [] }
+    const why = payload.reason === undefined ? {} : { detail: payload.reason }
+    return { to: 'waiting', wait: { reason: 'timer', until: payload.until, ...why }, effects: [] }
   }
   if ('review' in payload) {
     return {

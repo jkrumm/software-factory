@@ -58,7 +58,7 @@ export const SLOT_MEMORY_MIB = DEFAULT_PEAK_MIB
  * Issues waited for host memory (the host's reading, or a repo's lead not fitting the free memory), for an account (its
  * window closed, or its lead cap), for a repo's claim, for a lane's cap (those two are read but never ranked: the caps are
  * the owner's settings). A wait behind an `after` edge, a stopped line, a
- * Spec at the owner, a drain, the boot grace, the load or the lead aim is no cost a lead can cut and is left out.
+ * Spec at the owner, a date, a drain, the boot grace, the load or the lead aim is no cost a lead can cut and is left out.
  */
 export const WAIT_SUBJECTS = {
   memory: ['memory', 'memory_fit'],
@@ -82,5 +82,5 @@ export const MERGE_WAIT_P90_MINUTES = 30
 /** The queue interval kind of the memory gate's lead-fit refusal (what a repo's lead is learned to take); the host's reading is `memory`. */
 export const MEMORY_FIT_KIND = 'memory_fit'
 
-/** The interval kinds that are no cost of the factory: an `after` edge, a line stopped by an incident, a Spec at the owner. */
-export const OWNED_ELSEWHERE_KINDS = ['chain', 'line', 'finalizing', 'spec', 'unknown_project'] as const
+/** The interval kinds that are no cost of the factory: an `after` edge, a line stopped by an incident, a Spec at the owner, a date. */
+export const OWNED_ELSEWHERE_KINDS = ['chain', 'line', 'finalizing', 'spec', 'date', 'unknown_project'] as const

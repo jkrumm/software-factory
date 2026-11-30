@@ -17,6 +17,8 @@ const IssueRow = z.object({
   wait_reason: z.string().nullable(),
   kind: z.string().nullable(),
   since: z.date().nullable(),
+  /** a filed date (`issue new --not-before`); only the open read selects it */
+  not_before: z.string().nullish(),
   /** how a closed Issue closed; only the closed-blocker read selects it */
   outcome: z.string().nullish(),
 })
@@ -110,7 +112,7 @@ export async function readChain(
   const titleOf = (repo: string, title: string): string => (hidden(repo) ? REDACTED_TITLE : plain(title, 120))
   const parse = <T extends z.ZodType>(schema: T, rows: unknown[]): z.output<T>[] => rows.map((raw) => schema.parse(raw))
   const openRows: unknown[] = await sql`
-    SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title,
+    SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title, f.payload->>'notBefore' AS not_before,
       COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
@@ -226,7 +228,9 @@ export async function readChain(
       issueKind: kindOf(row.kind),
       since: row.since?.toISOString() ?? null,
       waitReason: row.wait_reason,
-      notBefore: null,
+      // a queued Issue's date while it is ahead: past it, nothing about it is dated
+      notBefore:
+        row.state === 'queued' && row.not_before && Date.parse(row.not_before) > now.getTime() ? row.not_before : null,
       seat: seats.get(row.id) ?? null,
     }))
   const rowNodes = unfiled.map(({ project, row }): ChainNode => {
