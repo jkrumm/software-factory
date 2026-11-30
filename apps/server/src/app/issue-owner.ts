@@ -1,4 +1,4 @@
-import { parseSeat } from '@software-factory/contract'
+import { type Filer, parseSeat } from '@software-factory/contract'
 import { parseLeadKey } from '../domains/leads/names.ts'
 import type { LeadStore } from '../domains/leads/ports.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
@@ -28,12 +28,16 @@ type Deps = WriteDeps & { uow: IssueWrites }
  */
 export function cancelIssue(
   deps: Deps,
-  input: { issueId: IssueId; reason: string; actor: OwnerActor; call?: string | undefined },
+  input: { issueId: IssueId; reason: string; actor: OwnerActor; call?: string | undefined; filer?: Filer | undefined },
 ): Promise<Result<Recorded, IssueWriteError | PortError>> {
   return recordIssueEvent(deps, {
     issueId: input.issueId,
     key: key('cancelled', input.issueId, input.call ?? deps.ids.next('call')),
-    event: { kind: 'cancelled', payload: { reason: input.reason }, actor: input.actor },
+    event: {
+      kind: 'cancelled',
+      payload: { reason: input.reason, ...(input.filer ? { filer: input.filer } : {}) },
+      actor: input.actor,
+    },
   })
 }
 
@@ -71,13 +75,13 @@ const MAX_WITHDRAW_SIGNALS = 200
  */
 export function withdrawIssue(
   deps: WriteDeps & { uow: WithdrawWrites },
-  input: { issueId: IssueId; from: string; reason: string; call?: string | undefined },
+  input: { issueId: IssueId; from: string; reason: string; call?: string | undefined; filer?: Filer | undefined },
 ): Promise<Result<Recorded, IssueWriteError | PortError>> {
   const call = input.call ?? deps.ids.next('call')
   return deps.uow.run<Recorded, IssueWriteError>(async ({ work, leads }) => {
     const event = {
       kind: 'cancelled',
-      payload: { reason: input.reason, by: input.from },
+      payload: { reason: input.reason, by: input.from, ...(input.filer ? { filer: input.filer } : {}) },
       actor: 'factory',
     } as const
     const eventKey = key('cancelled', input.issueId, 'withdraw', call)
@@ -122,6 +126,8 @@ export interface NoteInput {
   call?: string | undefined
   /** the orchestrator steering a lead on the owner's token: not an owner touch */
   via?: 'orchestrator' | undefined
+  /** the calling session, as the request said it */
+  filer?: Filer | undefined
 }
 
 /**
@@ -140,6 +146,7 @@ export function noteIssue(deps: Deps, input: NoteInput): Promise<Result<NoteOutc
         payload: {
           text: input.actor !== 'factory' ? input.text : fence(input.text.slice(0, 4_000)),
           ...(input.via ? { via: input.via } : {}),
+          ...(input.filer ? { filer: input.filer } : {}),
         },
         actor: input.actor,
       },
@@ -173,6 +180,7 @@ export async function noteSession(
     actor: OwnerActor | 'factory'
     call?: string | undefined
     via?: 'orchestrator' | undefined
+    filer?: Filer | undefined
   },
 ): Promise<Result<NoteOutcome, SessionNoteError | PortError>> {
   const parsed = parseLeadKey(input.session)
@@ -189,6 +197,7 @@ export async function noteSession(
     actor: input.actor,
     call: input.call,
     via: input.via,
+    filer: input.filer,
   })
 }
 

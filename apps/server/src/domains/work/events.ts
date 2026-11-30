@@ -1,5 +1,6 @@
 import {
   EFFORTS,
+  Filer,
   ISSUE_KINDS,
   ISSUE_ORIGINS,
   ISSUE_OUTCOMES,
@@ -51,6 +52,8 @@ export const PAYLOADS = {
     checkpoint: z.enum(['spec', 'gate']).optional(),
     /** the filer stated the edges (`--after`, or `--alone` for none): they are final, settling adds none */
     edges: z.literal('stated').optional(),
+    /** who filed it: the calling session, the plan row or the signal's source (old events and unnamed callers carry none) */
+    filer: Filer.optional(),
   }),
   /** triage and the chain are done: it may be queued; triage may refine an owner or agent request's kind and flag it `checkpoint: spec` (old events carry none) */
   settled: z.object({
@@ -97,7 +100,13 @@ export const PAYLOADS = {
   }),
   /** an amend or a note reaches the lead */
   /** `back`: the Judge sent this Decision back to the lead, which hears it now though the Issue waits on it (old events carry none) */
-  noted: z.object({ text, via: z.enum(['orchestrator']).optional(), back: text.optional() }),
+  noted: z.object({
+    text,
+    via: z.enum(['orchestrator']).optional(),
+    back: text.optional(),
+    /** the session that wrote it, for a note a command-line call recorded */
+    filer: Filer.optional(),
+  }),
   /** the lead raised a Decision and waits for its answer (or the steward did, for a stall it cannot end by itself) */
   asked: z.object({ attempt, decision: checkpoint }),
   /** a Decision got its answer */
@@ -168,7 +177,7 @@ export const PAYLOADS = {
   /** a closed Issue opens again: its own verb, the only way out of `closed` */
   reopened: z.object({ reason: text }),
   /** the owner's stop, or the filer's withdrawal (`by`: the signal source that filed it, set only then) */
-  cancelled: z.object({ reason: text, by: text.optional() }),
+  cancelled: z.object({ reason: text, by: text.optional(), filer: Filer.optional() }),
   /** ended without a watch: done or dropped by its lead, or healed before one started */
   closed: z.object({
     attempt: attempt.nullable(),

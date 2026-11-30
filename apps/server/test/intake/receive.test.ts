@@ -230,7 +230,8 @@ describe('a red default branch', () => {
     }
     expect(done(await intake.receive(agent))).toMatchObject({ outcome: 'filed', issue: 'issue_1' })
     const [first] =
-      await db.sql`SELECT payload->>'kind' AS kind FROM factory.issue_events WHERE issue_id = 'issue_1' AND kind = 'filed'`
+      await db.sql`SELECT payload->>'kind' AS kind, payload->'filer' AS filer FROM factory.issue_events WHERE issue_id = 'issue_1' AND kind = 'filed'`
+    expect(first?.filer).toEqual({ source: 'agent:argo' })
     expect(first?.kind).toBe('bug')
   })
 

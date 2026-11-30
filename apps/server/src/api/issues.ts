@@ -1,6 +1,7 @@
 import {
   ArtifactReply,
   CancelBody,
+  type Filer,
   PauseBody,
   DecisionReply,
   IssueAnswerBody,
@@ -32,6 +33,7 @@ import { idOf, type IssueId } from '../kernel/ids.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
 import type { CollectionRecord, CollectionStats } from '../domains/checkpoints/ports.ts'
 import { callerOf, ownerActorOf } from './auth.ts'
+import { callerFilerOf } from './filer.ts'
 import { decisionView, failed as checkpointFailure, summaryOf } from './checkpoints.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
@@ -79,7 +81,13 @@ export interface IssueApi {
     id: CollectionId
     pinned: boolean
   }): Promise<Result<Collection, StandaloneArtifactError | PortError>>
-  cancel(input: { issueId: IssueId; reason: string; actor: OwnerActor; call?: string | undefined }): Promise<Written>
+  cancel(input: {
+    issueId: IssueId
+    reason: string
+    actor: OwnerActor
+    call?: string | undefined
+    filer?: Filer | undefined
+  }): Promise<Written>
   pause(input: {
     issueId: IssueId
     reason: string
@@ -87,7 +95,13 @@ export interface IssueApi {
     actor: OwnerActor
     call?: string | undefined
   }): Promise<Written>
-  withdraw(input: { issueId: IssueId; from: string; reason: string; call?: string | undefined }): Promise<Written>
+  withdraw(input: {
+    issueId: IssueId
+    from: string
+    reason: string
+    call?: string | undefined
+    filer?: Filer | undefined
+  }): Promise<Written>
   note(input: NoteInput): Promise<Result<NoteOutcome, NoteError>>
   seat(input: {
     issueId: IssueId
@@ -107,6 +121,7 @@ export interface IssueApi {
     actor: OwnerActor | 'factory'
     call?: string | undefined
     via?: 'orchestrator' | undefined
+    filer?: Filer | undefined
   }): Promise<Result<NoteOutcome, SessionNoteError | PortError>>
 }
 
@@ -267,6 +282,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           after,
           alone: body.alone,
           actor: ownerActorOf(request),
+          filer: callerFilerOf(request),
         })
         if (!filed.ok) return fileFailure(filed.error)
         // a seat filed by hand says what it costs; never a reason to refuse
@@ -372,7 +388,13 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const issueId = issueRef(params.id)
         if (!issueId) return unknownIssue(params.id)
         return verbResponse(
-          await api.cancel({ issueId, reason: body.reason, actor: ownerActorOf(request), call: body.call }),
+          await api.cancel({
+            issueId,
+            reason: body.reason,
+            actor: ownerActorOf(request),
+            call: body.call,
+            filer: callerFilerOf(request),
+          }),
         )
       },
       {
@@ -413,10 +435,13 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
     )
     .post(
       '/issues/:id/withdraw',
-      async ({ params, body }) => {
+      async ({ params, body, request }) => {
         const issueId = issueRef(params.id)
         if (!issueId) return unknownIssue(params.id)
-        return verbResponse(await api.withdraw({ issueId, from: body.from, reason: body.reason, call: body.call }))
+        const filer = callerFilerOf(request)
+        return verbResponse(
+          await api.withdraw({ issueId, from: body.from, reason: body.reason, call: body.call, filer }),
+        )
       },
       {
         params: Params,
@@ -441,7 +466,8 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
               status: 403,
             })
           }
-          return noteResponse(await api.note({ issueId, text: body.text, actor: 'factory', call: body.call }))
+          const filer = callerFilerOf(request)
+          return noteResponse(await api.note({ issueId, text: body.text, actor: 'factory', call: body.call, filer }))
         }
         return noteResponse(
           await api.note({
@@ -451,6 +477,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
             wake: body.wake,
             call: body.call,
             via: body.via,
+            filer: callerFilerOf(request),
           }),
         )
       },
@@ -536,6 +563,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           actor: callerOf(request) === 'agent' ? 'factory' : ownerActorOf(request),
           call: body.call ?? body.id,
           via: body.via,
+          filer: callerFilerOf(request),
         })
         if (!sent.ok && sent.error.kind === 'no_session') {
           return Response.json(failure(`no session ${params.session}`, 'not_found'), { status: 404 })

@@ -1,8 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { FILER_HEADER, filerHeader, filerOfHeader } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import type { IssueApi } from '../../src/api/issues.ts'
 import { ALERT_NOTICE, fileNewIssue, filedAs, type NewIssueDeps, type NewIssueInput } from '../../src/app/issue-new.ts'
+import { cancelIssue, noteIssue } from '../../src/app/issue-owner.ts'
+import { deriveSession } from '../../src/domains/leads/session.ts'
 import { ok } from '../../src/kernel/result.ts'
+import { createReader } from '../../src/read/reader.ts'
 import { startWorld, type World } from './support.ts'
 
 let world: World
@@ -16,7 +20,11 @@ beforeEach(async () => {
   await world.reset()
 })
 
-const TOKENS = { owner: 'owner-token-0123456789', orchestrator: 'orchestrator-token-0123456789' }
+const TOKENS = {
+  owner: 'owner-token-0123456789',
+  orchestrator: 'orchestrator-token-0123456789',
+  read: 'read-token-0123456789',
+}
 
 /** The real filing path behind the real route: only the Spec stores, which a filing here never uses, are absent. */
 function filing() {
@@ -29,21 +37,39 @@ function filing() {
   const issues = {
     file: (input: NewIssueInput) => fileNewIssue(deps, input),
     seatCost: async () => null,
+    note: (input: Parameters<typeof noteIssue>[1]) => noteIssue(world.deps, input),
+    cancel: (input: Parameters<typeof cancelIssue>[1]) => cancelIssue(world.deps, input),
   } as unknown as IssueApi
+  const read = createReader({
+    sql: world.db.sql,
+    clock: world.clock,
+    deriveSession,
+    doorLines: async () => [],
+    loops: () => [],
+    blockedStreak: 3,
+    mainCheckouts: () => [],
+    macbookProbe: false,
+    maxRunTries: 2,
+    streamPollMs: 20,
+    uptime: () => null,
+  })
   const app = createApp({
     tokens: TOKENS,
     health: { read: () => Promise.reject(new Error('unused')) },
     issues,
+    read,
     log: () => {},
   })
-  return (token: string, body: object) =>
+  const call = (path: string, token: string, body?: object, headers: Record<string, string> = {}) =>
     app.handle(
-      new Request('http://localhost/issues', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify(body),
+      new Request(`http://localhost${path}`, {
+        method: body ? 'POST' : 'GET',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...headers },
+        ...(body ? { body: JSON.stringify(body) } : {}),
       }),
     )
+  const file = (token: string, body: object, headers?: Record<string, string>) => call('/issues', token, body, headers)
+  return Object.assign(file, { call })
 }
 
 const kindOf = async (id: string) =>
@@ -102,6 +128,69 @@ describe('POST /issues with source alert', () => {
     await send()
     const again = (await (await send()).json()) as { filed: boolean; notice?: string }
     expect(again).toMatchObject({ filed: false, notice: ALERT_NOTICE })
+  })
+})
+
+describe('who filed it', () => {
+  const caller = (session: string) => ({ [FILER_HEADER]: filerHeader({ session, folder: 'my repo' }) as string })
+  const payloads = async (id: string) =>
+    (
+      await world.db
+        .sql`SELECT kind, payload->'filer' AS filer FROM factory.issue_events WHERE issue_id = ${id} ORDER BY version`
+    ).map((row: { kind: string; filer: unknown }) => [row.kind, row.filer])
+  const idOfAnswer = async (answer: Response) => ((await answer.json()) as { id: string }).id
+
+  test('the header is kept on filed, noted and cancelled, and issue show returns it', async () => {
+    const api = filing()
+    const id = await idOfAnswer(await api(TOKENS.owner, { repo: 'app', title: 'A', text: 'do it' }, caller('s-1')))
+    expect((await api.call(`/issues/${id}/note`, TOKENS.owner, { text: 'and this' }, caller('s-2'))).status).toBe(200)
+    expect((await api.call(`/issues/${id}/cancel`, TOKENS.owner, { reason: 'no' }, caller('s-3'))).status).toBe(200)
+    const from = (session: string) => ({ session, folder: 'my repo' })
+    expect(await payloads(id)).toEqual([
+      ['filed', from('s-1')],
+      ['noted', from('s-1')],
+      ['noted', from('s-2')],
+      ['cancelled', from('s-3')],
+    ])
+    const shown = (await (await api.call(`/v1/issues/${id}`, TOKENS.owner)).json()) as { filer: unknown }
+    expect(shown.filer).toEqual(from('s-1'))
+    // a folder may be a work repo's name: the read token gets no filer
+    const redacted = (await (await api.call(`/v1/issues/${id}`, TOKENS.read)).json()) as { filer: unknown }
+    expect(redacted.filer).toBeNull()
+  })
+
+  test('without the header the Issue files as before', async () => {
+    const api = filing()
+    const id = await idOfAnswer(await api(TOKENS.owner, { repo: 'app', title: 'B', text: 'do it' }))
+    expect(await payloads(id)).toEqual([
+      ['filed', null],
+      ['noted', null],
+    ])
+    const shown = (await (await api.call(`/v1/issues/${id}`, TOKENS.owner)).json()) as { filer: unknown }
+    expect(shown.filer).toBeNull()
+  })
+
+  test('filer-session lists only what that session filed, closed ones too', async () => {
+    const api = filing()
+    const open = await idOfAnswer(await api(TOKENS.owner, { repo: 'app', title: 'Mine' }, caller('mine')))
+    const closed = await idOfAnswer(await api(TOKENS.owner, { repo: 'app', title: 'Gone' }, caller('mine')))
+    await api.call(`/issues/${closed}/cancel`, TOKENS.owner, { reason: 'no' })
+    await api(TOKENS.owner, { repo: 'app', title: 'Theirs' }, caller('theirs'))
+    await api(TOKENS.owner, { repo: 'app', title: 'Nobody' })
+    const list = async (query: string) =>
+      ((await (await api.call(`/v1/issues?${query}`, TOKENS.owner)).json()) as { issues: { ref: string }[] }).issues
+        .map((card) => card.ref)
+        .toSorted()
+    expect(await list('filer-session=mine')).toEqual([open, closed].toSorted())
+    expect(await list('filer-session=mine&state=open')).toEqual([open])
+  })
+
+  test('a header that is not what it claims is no caller, never a refusal', () => {
+    expect(filerOfHeader(null)).toBeUndefined()
+    expect(filerOfHeader('session=a%20b&folder=%2Fsrc%2Fapp&plan=x&source=y')).toBeUndefined()
+    expect(filerOfHeader('session=abc-1&folder=a%2Fb')).toEqual({ session: 'abc-1' })
+    expect(filerOfHeader(filerHeader({ folder: 'Prüf ordner' }) as string)).toEqual({ folder: 'Prüf ordner' })
+    expect(filerHeader({})).toBeUndefined()
   })
 })
 

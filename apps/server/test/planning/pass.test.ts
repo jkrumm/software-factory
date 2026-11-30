@@ -159,7 +159,7 @@ describe('the plan files its rows', () => {
     expect(await issues()).toEqual(['issue_1:settling'])
     const [filed] = await world.db
       .sql`SELECT payload FROM factory.issue_events WHERE issue_id = 'issue_1' AND kind = 'filed'`
-    expect(filed?.payload).toMatchObject({ origin: 'factory', edges: 'stated' })
+    expect(filed?.payload).toMatchObject({ origin: 'factory', edges: 'stated', filer: { plan: 'app:first' } })
     const [facts] = await world.db.sql`
       SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = 'issue_1' AND kind = 'noted'`
     expect(facts?.text).toBe('Plan row first.\nwhy: because first')

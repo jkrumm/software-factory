@@ -168,7 +168,13 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       key: filedKey,
       event: {
         kind: 'filed',
-        payload: { repo: signal.repo as string, title: signal.title, kind: issueKindOf(r), origin: signal.origin },
+        payload: {
+          repo: signal.repo as string,
+          title: signal.title,
+          kind: issueKindOf(r),
+          origin: signal.origin,
+          filer: { source: signal.source },
+        },
         actor: actorOf(r),
       },
     })

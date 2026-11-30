@@ -16,6 +16,7 @@ import {
   ReplanApplyAnswer,
   ReplanApplyBody,
   ReplanBody,
+  type Filer,
   type ROW_STATES,
   SettleAnswer,
   SettleBody,
@@ -35,6 +36,7 @@ import { type IssueId, idOf, issueNumber } from '../kernel/ids.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { callerOf, ownerActorOf } from './auth.ts'
+import { callerFilerOf } from './filer.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 
@@ -63,6 +65,7 @@ export interface PlanningApi {
     project: string
     ask: string | undefined
     actor: OwnerActor
+    filer?: Filer | undefined
   }): Promise<Result<Replanned, PlanningError | PortError>>
   applyReplan(input: ReplanApplyInput): Promise<Result<ReplanOpResult[], PlanningError | PortError>>
   prio(input: {
@@ -421,7 +424,12 @@ export const planningRoutes = (api?: PlanningApi) => {
       '/planning/replan',
       async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
-        const filed = await api.replan({ project: body.project, ask: body.ask, actor: ownerActorOf(request) })
+        const filed = await api.replan({
+          project: body.project,
+          ask: body.ask,
+          actor: ownerActorOf(request),
+          filer: callerFilerOf(request),
+        })
         if (!filed.ok) {
           const out = failureOf(filed.error)
           return out.status === 404
@@ -446,7 +454,7 @@ export const planningRoutes = (api?: PlanningApi) => {
     )
     .post(
       '/v1/issues/:id/replan',
-      async ({ params, body, status }) => {
+      async ({ params, body, request, status }) => {
         if (!api) return status(503, unbound)
         const issue = issueRef(params.id)
         if (!issue) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
@@ -468,6 +476,7 @@ export const planningRoutes = (api?: PlanningApi) => {
             remove: remove as ReplanApplyInput['edges']['remove'],
           },
           cancel: cancel as ReplanApplyInput['cancel'],
+          filer: callerFilerOf(request),
         })
         if (!applied.ok) {
           const out = failureOf(applied.error)

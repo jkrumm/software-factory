@@ -27,6 +27,7 @@ export {
   SessionNoteBody,
   WithdrawBody,
 } from './issues.ts'
+export * from './filer.ts'
 export * from './filing.ts'
 export {
   ImageAnchor,

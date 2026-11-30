@@ -16,6 +16,8 @@ export interface Call {
   query?: Record<string, string>
   /** sent as JSON */
   body?: unknown
+  /** more request headers */
+  headers?: Record<string, string>
   /** sent as `Authorization: Bearer <token>`; none, nothing is sent and the server answers 401 */
   token?: string
   timeoutMs?: number
@@ -56,6 +58,7 @@ export async function send(call: Call): Promise<Answer> {
     response = await fetch(url, {
       method: call.method,
       headers: {
+        ...call.headers,
         ...(hasBody ? { 'content-type': 'application/json' } : {}),
         ...(call.token ? { authorization: `Bearer ${call.token}` } : {}),
       },

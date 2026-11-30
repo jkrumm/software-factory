@@ -53,7 +53,13 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
         key: keyOf('filed', 'signal', id),
         event: {
           kind: 'filed',
-          payload: { repo, title: r.signal.title, kind: issueKindOf(r), origin: r.signal.origin },
+          payload: {
+            repo,
+            title: r.signal.title,
+            kind: issueKindOf(r),
+            origin: r.signal.origin,
+            filer: { source: r.signal.source },
+          },
           actor: by === 'judge' ? 'factory' : by,
         },
       })
