@@ -425,22 +425,21 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   async function workflowsOf(repo: string, checks: Check[]): Promise<Map<Check, string>> {
     const before = workflowsRead.get(repo)
     const kept = new Map<string, string>()
-    const asked = new Map<string, string>()
     const found = new Map<Check, string>()
     for (const check of checks) {
       const ref = check.state === 'down' && check.kind === 'check_run' ? jobRef(check.url) : null
       if (!ref) continue
-      let workflow = asked.get(ref.run) ?? before?.get(ref.run)
+      let workflow = kept.get(ref.run) ?? before?.get(ref.run)
       if (!workflow) {
         try {
           workflow = String((await read(`${api}/repos/${repo}/actions/runs/${ref.run}`, WorkflowRun)).workflow_id)
-          kept.set(ref.run, workflow)
         } catch (error) {
           log(`github intake: ${repo} run ${ref.run} workflow ${statusOf(error)}`)
           workflow = `run-${ref.run}`
         }
-      } else if (before?.has(ref.run)) kept.set(ref.run, workflow)
-      asked.set(ref.run, workflow)
+      }
+      // the fallback is kept too: a run's late job joins its earlier ones
+      kept.set(ref.run, workflow)
       found.set(check, workflow)
     }
     workflowsRead.set(repo, kept)
