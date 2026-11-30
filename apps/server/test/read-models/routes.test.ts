@@ -84,6 +84,14 @@ test('days: 1 to 90, default 7; anything else is a 422 with an ErrorBody', async
   }
 })
 
+test('seats: the route hands the counting epoch to the read', async () => {
+  const epoch = new Date(Date.now() - 3_600_000)
+  const counting = createApp({ ...base, readModels: { sql: db.sql, epoch } })
+  const seats = SeatsModel.parse(await (await get(counting, '/v1/seats', TOKENS.owner)).json())
+  expect(seats.window.from).toBe(epoch.toISOString())
+  expect(seats.history).toEqual([])
+})
+
 test('machine: the host reading with its ceilings for the owner and the read token; a failed reading is a 503', async () => {
   const reading = {
     load: 4.2,

@@ -103,6 +103,15 @@ describe('the seat mix over time', () => {
     expect(uncut.history[3]?.light.issues).toBe(1)
   })
 
+  test('starts the current window at the epoch when it falls inside it', async () => {
+    // 30 days back is before the epoch: the mix, the seat rows and the window start at it, so issue_5 is left out
+    const cut = SeatsModel.parse(await readSeats(sql, { now: NOW, days: 30, epoch: EPOCH, usageTimeoutMs: 5_000 }))
+    expect(cut.window.from).toBe(EPOCH.toISOString())
+    expect(cut.history).toEqual([])
+    expect(cut.mix.lightBySize[0]?.issues).toBe(2)
+    expect(cut.seats.rows.reduce((sum, row) => sum + row.issues, 0)).toBe(4)
+  })
+
   test('gives each seat row the share of its shipped Issues that drew a fix', async () => {
     const { seats } = await read(EPOCH)
     expect(seats.rows.map((row) => [row.seat, row.fixFollow])).toEqual([

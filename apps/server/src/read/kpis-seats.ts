@@ -226,7 +226,7 @@ async function rowOf(
     movedUp: seat === 'light' ? facts.filter((fact) => fact.moved_up).length : 0,
     firstWatches: pass.watches,
     firstPassRate: pass.rate,
-    regressions: facts.reduce((sum, fact) => sum + fact.regressions, 0),
+    regressions: regressionsOf(facts),
     refusals: facts.reduce((sum, fact) => sum + fact.refusals, 0),
     cycleP50Ms: percentile(
       facts.flatMap((fact) => (fact.cycle_ms === null ? [] : [fact.cycle_ms])),
@@ -245,6 +245,8 @@ const shipsOf = (facts: readonly Fact[], ships: readonly FollowShip[]): FollowSh
   const issues = new Set(facts.map((fact) => fact.issue_id))
   return ships.filter((ship) => issues.has(ship.issue_id))
 }
+
+export const regressionsOf = (facts: readonly Fact[]): number => facts.reduce((sum, fact) => sum + fact.regressions, 0)
 
 /** The filed Issues split by the tier and effort their first lead ran on: one group per pair, in pair order. */
 function pairsOf(facts: readonly Fact[]): (Pair & { facts: Fact[] })[] {

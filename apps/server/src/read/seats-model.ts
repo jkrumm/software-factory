@@ -1,6 +1,6 @@
 import type { SQL } from 'bun'
 import type { Effort, SeatsModel, Tier } from '@software-factory/contract'
-import { costOfIssues, reviewerCostOfIssues } from './kpis.ts'
+import { costOfIssues, kpiWindows, reviewerCostOfIssues } from './kpis.ts'
 import { readReviewerKpis } from './kpis-reviewers.ts'
 import { readSeatKpis } from './kpis-seats.ts'
 import { readSeatMix } from './seat-mix.ts'
@@ -15,14 +15,15 @@ export async function readSeats(
   options: {
     now: Date
     days: number
-    /** the counting epoch: no window of `history` reaches back before it */
+    /** the counting epoch: neither the window nor any of `history` reaches back before it (the tripwires keep their own) */
     epoch?: Date | null
     usageTimeoutMs?: number
     /** the role table's reviewer rows, for the words beside the reviewer numbers; absent: the numbers stand alone */
     reviewerRows?: { cheap: { tier: Tier; effort: Effort }; reviewer: { tier: Tier; effort: Effort } } | null
   },
 ): Promise<SeatsModel> {
-  const w = windowOf(options.now, options.days)
+  const windows = kpiWindows(options.now, options.days, options.epoch ?? null)
+  const w = windows.at(-1) ?? windowOf(options.now, options.days)
   return {
     at: options.now.toISOString(),
     days: options.days,
@@ -32,7 +33,7 @@ export async function readSeats(
       cost: (issues) => costOfIssues(sql, issues, options.usageTimeoutMs),
       ...(options.usageTimeoutMs === undefined ? {} : { usageTimeoutMs: options.usageTimeoutMs }),
     }),
-    ...(await readSeatMix(sql, { now: options.now, days: options.days, epoch: options.epoch ?? null })),
+    ...(await readSeatMix(sql, { now: options.now, current: w, before: windows.slice(0, -1) })),
     reviewers: await readReviewerKpis(sql, w, {
       now: options.now,
       table: { cheap: options.reviewerRows?.cheap ?? null, reviewer: options.reviewerRows?.reviewer ?? null },

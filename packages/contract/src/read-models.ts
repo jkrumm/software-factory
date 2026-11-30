@@ -2,7 +2,14 @@ import * as z from 'zod'
 import { QueueReason, QueueStatesView } from './capacity.ts'
 import { IssueRef } from './planning.ts'
 import { EFFORTS, LeadSeat, TIERS } from './roles.ts'
-import { ISSUE_KINDS, ISSUE_ORIGINS, ISSUE_OUTCOMES, OPEN_ISSUE_STATES, type OpenIssueState } from './vocab.ts'
+import {
+  ISSUE_KINDS,
+  ISSUE_ORIGINS,
+  ISSUE_OUTCOMES,
+  ISSUE_SIZES,
+  OPEN_ISSUE_STATES,
+  type OpenIssueState,
+} from './vocab.ts'
 import { WORK_WORDS, WorkCounts } from './work-words.ts'
 
 /**
@@ -732,7 +739,7 @@ export const KpiModel = z
 export type KpiModel = z.infer<typeof KpiModel>
 
 /** The sizes triage answers, and `none` for an Issue it judged none. */
-export const MIX_SIZES = ['small', 'medium', 'large', 'none'] as const
+export const MIX_SIZES = [...ISSUE_SIZES, 'none'] as const
 
 /** The Issues whose first lead started on one tier (`unknown` when the event names none), and their share of the window's. */
 export const SeatTierShare = z
@@ -784,6 +791,7 @@ export const SeatsModel = z
   .strictObject({
     at,
     days: z.number().int(),
+    /** the last `days` days; it starts at the counting epoch when that falls inside them */
     window: z.strictObject({ from: at, to: at }),
     /** the current window's Issues by the seat their first lead ran on */
     seats: SeatKpis,
