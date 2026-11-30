@@ -268,8 +268,9 @@ Errand.
   default (`adapters/git/branches.ts`).
 
 **Backoffs** (`kernel/backoff.ts`). The steward's backoff makes a stall a timed wait: one hour, doubling per backoff of the
-attempt, at most twelve (five rungs). Past the last rung, with the same cause and no word from a person since, it is a
-drop. A block after the first backoff of an attempt is the awaited event not come: it does not count towards moving the
+attempt, at most twelve (five rungs). Past the last rung, with the same cause, nothing from a person since and nothing
+but stalls from the lead, it is a drop. No backoff, drop or Errand acts past an event that arrived while the workflow
+answered. A block after the first backoff of an attempt is the awaited event not come: it does not count towards moving the
 lead up. An awaited event with no Issue and no pull request is `issue defer --until`, never a block.
 
 ### Replan

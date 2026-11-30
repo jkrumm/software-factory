@@ -24,7 +24,7 @@ export const LANGUAGE = {
   'back at desk':
     'The Needs-you view (?mode=desk) of the open Errands by where the hands must be, each with its command to copy and Done and Not needed buttons',
   backoff:
-    'The steward\'s "wait for it" about a stall: a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (kernel/backoff.ts). Past the five rungs, with the cause unchanged and no word from a person, it is a drop',
+    'The steward\'s "wait for it" about a stall: a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (kernel/backoff.ts). Past the five rungs, with the cause unchanged, nothing from a person and nothing but stalls from the lead, it is a drop',
   bench:
     'A step kept on the mini after a run off it was red where the mini was green: an hour, doubling with each repeat within a week up to seven days, halved by a green run off the mini (kernel/remote-bench.ts)',
   'binding reason':

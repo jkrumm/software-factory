@@ -47,9 +47,9 @@ The wait was 24 hours. The default is not the recommendation: the lead recommend
 
 **Example files:**
 
-- [`decision.ts` L233-L350](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L233-L350): `readDecisionForm`, every required field and the reversible default.
-- [`decision.ts` L368-L388](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L368-L388): the labels that are no choice, and the refusal that points to an Errand.
-- [`decision.ts` L397-L402](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L380-L385): `defaultDue`, when the default is due.
+- [`decision.ts` L233-L332](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L233-L332): `readDecisionForm`, every required field and the reversible default.
+- [`decision.ts` L350-L371](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L350-L371): the labels that are no choice, and the refusal that points to an Errand.
+- [`decision.ts` L380-L385](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L380-L385): `defaultDue`, when the default is due.
 
 ## The Judge
 
@@ -94,8 +94,8 @@ Across the 300 newest closed Issues of this repo (2026-11-17), 24 Decisions were
 **Example files:**
 
 - [`decision.ts` L19-L28](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L19-L28): the steps (`policy` is history) and who may settle.
-- [`decision.ts` L426-L441](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L414-L429): `guardVerdict`, the factory's checks on an answer.
-- [`decision.ts` L452-L522](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L438-L508): `JudgeInput`, what the workflow is given.
+- [`decision.ts` L414-L429](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L414-L429): `guardVerdict`, the factory's checks on an answer.
+- [`decision.ts` L438-L508](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L438-L508): `JudgeInput`, what the workflow is given.
 
 ## Specs and artifacts
 
@@ -228,7 +228,7 @@ An avoidable touch is a touch the factory should have settled. A verdict on a Co
 
 - [`spec-path.ts` L5-L8](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L5-L8): where a Spec goes, by rule alone, and that no workflow reads it.
 - [`spec-path.ts` L89-L138](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L89-L138): `specPathOf`, where a Spec goes: the owner, a settle by rule, or the lead's plan.
-- [`checkpoints.ts` L748-L793](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts#L744-L789): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
+- [`checkpoints.ts` L744-L789](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts#L744-L789): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
 
 **Read more:**
 

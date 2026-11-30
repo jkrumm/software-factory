@@ -1474,8 +1474,8 @@ export interface ErrandRaising {
   attempt: number
   raw: unknown
   call?: string
-  /** the steward raises one for a stall only a person's hands can end: the wait it saw, checked again in the transaction */
-  stall?: { since: number }
+  /** the steward raises one for a stall only a person's hands can end: the version it saw, checked again in the transaction */
+  stall?: { version: number }
 }
 
 /**
@@ -1519,8 +1519,8 @@ async function raiseChecked(
     // a repeat of a raise that joined: the same Errand again
     const earlier = await errands.joinedErrand(errandKey)
     if (earlier) return ok<ErrandWritten>({ result: 'replayed', errand: earlier, issue: moveOf(issue) })
-    if (input.stall && issue.wait?.since !== input.stall.since) {
-      return err({ kind: 'invalid', detail: 'the stall the Errand was written for has ended' })
+    if (input.stall && issue.version !== input.stall.version) {
+      return err({ kind: 'version_conflict', issueId: input.issueId, expected: input.stall.version })
     }
     const actor = input.stall ? 'steward' : 'lead'
 

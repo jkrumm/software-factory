@@ -16,6 +16,8 @@ export interface StallFacts {
   detail: string
   /** the version that began the wait: a wake names it, and so does everything the steward keys */
   since: number
+  /** the Issue's version when these facts were read: an event since is news no backoff, drop or Errand may act past */
+  version: number
   stalledAt: Date
   attempt: number
   restarts: number

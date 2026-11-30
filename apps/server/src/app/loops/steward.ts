@@ -214,9 +214,10 @@ export function repeatedStall(
 
 /**
  * The backoff ladder is spent and nothing changed: the attempt had every rung, its latest backoff answered a stall of this
- * cause, and no person has said a word since. Another backoff would only repeat it.
+ * cause, and since then no person did anything on the Issue (a note, an answer, a verdict, a turned-back Errand) and the
+ * lead reported nothing but stalls. Another backoff would only repeat it.
  */
-function ladderSpent(history: readonly AppliedRecord[], cause: StallCause): boolean {
+export function ladderSpent(history: readonly AppliedRecord[], cause: StallCause): boolean {
   if (backoffsIn(history) < BACKOFF_RUNGS) return false
   const at = lastBackoffIn(history)
   const answered = history.slice(0, at).findLast((record) => {
@@ -226,7 +227,12 @@ function ladderSpent(history: readonly AppliedRecord[], cause: StallCause): bool
   if (answered?.transition.wait?.reason !== cause) return false
   return !history
     .slice(at + 1)
-    .some((record) => record.kind === 'noted' && (record.actor === 'owner' || record.actor === 'orchestrator'))
+    .some(
+      (record) =>
+        record.actor === 'owner' ||
+        record.actor === 'orchestrator' ||
+        (record.actor === 'lead' && record.kind !== 'stalled'),
+    )
 }
 
 /** What the steward knows of a stalled Issue, from its events alone; `windowOpen` comes from capacity afterwards. */
@@ -244,6 +250,7 @@ function factsOf(issue: Issue, history: readonly AppliedRecord[]): StallFacts | 
     cause,
     detail: wait.detail,
     since: wait.since,
+    version: issue.version,
     stalledAt: began?.at ?? new Date(0),
     attempt: issue.attempt,
     restarts: issue.restarts,
@@ -317,10 +324,13 @@ async function wake(deps: StewardDeps, facts: StallFacts, detail: string, note: 
 
 type Acted = 'woken' | 'requeued' | 'backed_off' | 'dropped' | 'errand' | 'nothing'
 
-/** The stored Issue still waits in the stall these facts were read from: an ask takes minutes, and the Issue moves on. */
-async function stillStalled(work: WorkStore, facts: StallFacts): Promise<boolean> {
+/**
+ * Nothing happened to the Issue since these facts were read. An ask takes minutes: a note that arrived meanwhile leaves the
+ * stall as it is, and the next pass delivers it (`decideStall`) instead of acting past it.
+ */
+async function unmoved(work: WorkStore, facts: StallFacts): Promise<boolean> {
   const history = await work.history(facts.issue)
-  return history !== null && replay(facts.issue, history).wait?.since === facts.since
+  return history !== null && replay(facts.issue, history).version === facts.version
 }
 
 /**
@@ -329,7 +339,7 @@ async function stillStalled(work: WorkStore, facts: StallFacts): Promise<boolean
  */
 async function backoff(deps: StewardDeps, facts: StallFacts, until: string, text: string): Out<boolean> {
   return deps.uow.run(async ({ work }) => {
-    if (!(await stillStalled(work, facts))) return ok(false)
+    if (!(await unmoved(work, facts))) return ok(false)
     const noted = await recordIn(work, deps, {
       issueId: facts.issue,
       key: key('noted', 'steward-hold', facts.issue, facts.since),
@@ -422,7 +432,7 @@ async function keepWork(deps: StewardDeps, facts: StallFacts, account: string): 
  * lose the work), then the note that names the cause and what was tried, and the close, in one transaction.
  */
 async function drop(deps: StewardDeps, facts: StallFacts, said: SaidWords): Out<Acted> {
-  const before = await deps.uow.run(async ({ work }) => ok(await stillStalled(work, facts)))
+  const before = await deps.uow.run(async ({ work }) => ok(await unmoved(work, facts)))
   if (!before.ok) return before
   if (!before.value) return ok('nothing')
   const account = dropAccount(facts, said)
@@ -432,7 +442,7 @@ async function drop(deps: StewardDeps, facts: StallFacts, said: SaidWords): Out<
     [`steward: this Issue is dropped. ${kept.value}`, account, said.note].filter(Boolean).join('\n'),
   ).slice(0, 4_000)
   return deps.uow.run<Acted, PortError>(async ({ work }) => {
-    if (!(await stillStalled(work, facts))) return ok('nothing')
+    if (!(await unmoved(work, facts))) return ok('nothing')
     const noted = await recordIn(work, deps, {
       issueId: facts.issue,
       key: key('noted', 'steward-drop', facts.issue, facts.since),
@@ -475,10 +485,12 @@ async function errand(deps: StewardDeps, facts: StallFacts, said: Extract<Checke
     attempt: facts.attempt,
     raw: errandForm(said.errand, said),
     call: `steward:wait:${facts.since}`,
-    stall: { since: facts.since },
+    stall: { version: facts.version },
   })
   if (!raised.ok) {
     const detail = 'detail' in raised.error ? raised.error.detail : raised.error.kind
+    // the Issue moved while the workflow answered: the next pass reads it again
+    if (raised.error.kind === 'version_conflict') return ok('nothing')
     // only a refusal says something about the stall; anything else is a failed write, tried again on the next pass
     if (raised.error.kind !== 'invalid') return err(portError('refused', `the Errand was not written: ${detail}`))
     return backoffOrDrop(deps, facts, { ...said, reason: `the Errand was not raised: ${detail}` })
@@ -774,6 +786,7 @@ export async function loadIdle(
         detail: `${IDLE_STALL} since ${idleSince.toISOString()} on a working Issue, with nothing reported and no tool running; the Issue's last event: ${lastEvent}`,
         // the idle episode: the version of the last wake, so a later episode is a new subject of the workflow
         since: lastWake?.version || issue.version,
+        version: issue.version,
         stalledAt: idleSince,
         attempt: issue.attempt,
         restarts: issue.restarts,

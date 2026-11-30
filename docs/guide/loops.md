@@ -202,8 +202,8 @@ export const QUICK_REBLOCK_MS = 10 * 60_000
 
 **Example files:**
 
-- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L86-L126): `decideStall`, the rules in order, ending in `ask`.
-- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L63-L70): the default thresholds in one table.
+- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L99-L141): `decideStall`, the rules in order, ending in `ask`.
+- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L70-L78): the default thresholds in one table.
 
 ## The retro
 

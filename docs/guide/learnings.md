@@ -25,7 +25,7 @@ export function decideStop(facts: StopFacts): StopDecision {
 
 - [`stop.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/stop.ts#L34-L43): the send-back decision; background work lets the stop through.
 - [`quiesce.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/quiesce.ts#L56): a session with background work in flight is never quiesced.
-- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L52-L56): the longer idle threshold for a lead waiting on background work.
+- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L57-L61): the longer idle threshold for a lead waiting on background work.
 
 ## Unreviewed ships
 

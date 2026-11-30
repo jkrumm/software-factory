@@ -31,6 +31,7 @@ const stall = (over: Partial<StallFacts> = {}): StallFacts => ({
   cause: 'blocked',
   detail: 'waiting for the staging database',
   since: 9,
+  version: 9,
   stalledAt: new Date(NOW.getTime() - 10 * 60_000),
   attempt: 1,
   restarts: 0,

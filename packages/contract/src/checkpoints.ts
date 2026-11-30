@@ -50,7 +50,7 @@ export const DECISION_LIMITS = {
   checkedLine: 160,
   optionsMin: 2,
   optionsMax: 4,
-  /** the form's own text cap, and the only one a steward's Decision is held to */
+  /** the form's own text cap */
   text: 4000,
   /** an exhibit's line, cell or caption */
   exhibitLines: 3,
