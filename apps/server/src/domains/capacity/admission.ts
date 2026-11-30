@@ -17,7 +17,7 @@ import {
 import { type DiskFit, diskRefusal } from './disk.ts'
 import { type LaneInput, laneRoom } from './lanes.ts'
 import type { LeadGrowth } from './leadcost.ts'
-import type { QueueState } from './queue-state.ts'
+import type { QueueState, QueueSwitch } from './queue-state.ts'
 
 /**
  * Why a queued Issue that the chain lets through still stays queued, in the order the rules are looked at (the first
@@ -80,6 +80,8 @@ export interface AdmissionInputs {
   state: QueueState
   /** the project whose own state is `state` (more restrictive than the queue's); null or absent: the queue's state */
   stateProject?: string | null
+  /** who set that state, when and why; null or absent: nothing is recorded */
+  stateSwitch?: QueueSwitch | null
   /** why the project's own doctor says this host cannot run it (`doctor:` of its `project.yaml`); null or absent: it says nothing, or says it can */
   doctor?: string | null
   /** `leads: N` of the project */
@@ -145,11 +147,22 @@ const no = (kind: RefusalKind, message: string, opensAt: Date | null = null, par
   refusal: { kind, message, opensAt, ...(part ? { part } : {}) },
 })
 
-/** Why a drain holds an Issue, and how it ends: a project's drain names the project, the queue's names the whole queue. */
-const drainMessage = (project: string | null): string =>
-  project
-    ? `${project} is draining: nothing new of it starts; factory queue set run --project ${project} sets it back`
-    : 'the whole queue is draining: nothing new starts; factory queue set run sets it back'
+/** "since <date>, set by <who>: <reason>"; a reason's own closing punctuation goes, as the sentence runs on. */
+const switchWords = ({ setAt, setBy, reason }: QueueSwitch): string => {
+  const who = setBy ? `set by the ${setBy}` : 'setter not recorded'
+  return `since ${setAt.toISOString().slice(0, 10)}, ${who}: ${reason?.replace(/[\s.;]+$/, '') || 'no reason given'}`
+}
+
+/**
+ * Why a drain holds an Issue, since when, who set it and why, and how it ends: a project's drain names the project, the
+ * queue's names the whole queue.
+ */
+const drainMessage = (project: string | null, set: QueueSwitch | null): string => {
+  const since = set ? ` ${switchWords(set)}` : ''
+  return project
+    ? `${project} is draining${since}; nothing new of it starts until factory queue set run --project ${project}`
+    : `the whole queue is draining${since}; nothing new starts until factory queue set run`
+}
 
 /**
  * Whether a new lead may start now, in the order of the rules: the queue state (`drain` starts nothing), the host's
@@ -162,7 +175,7 @@ const drainMessage = (project: string | null): string =>
  */
 export function checkAdmission(input: AdmissionInputs): Admission {
   const pace = input.state === 'pace'
-  if (input.state === 'drain') return no('drain', drainMessage(input.stateProject ?? null))
+  if (input.state === 'drain') return no('drain', drainMessage(input.stateProject ?? null, input.stateSwitch ?? null))
   if (input.doctor) return no('doctor', input.doctor)
   const booting = input.boot ? bootRefusal(input.boot, input.now) : null
   if (booting) return no('boot', booting.message, booting.opensAt)

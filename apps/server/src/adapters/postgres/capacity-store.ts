@@ -12,7 +12,7 @@ import type {
 } from '../../domains/capacity/ports.ts'
 import { ENDED_AFTER_MS, LEARN_WINDOW_MS, PEAKS_FETCHED, SETTLED_RUN_MS } from '../../domains/capacity/leadcost.ts'
 import type { AimState, LeadAim } from '../../domains/capacity/slot-aim.ts'
-import { QUEUE_STATES, type QueueStates } from '../../domains/capacity/queue-state.ts'
+import { QUEUE_STATES, type QueueStates, WHOLE_QUEUE } from '../../domains/capacity/queue-state.ts'
 import { type SlotRow, WAIT_KINDS } from '../../domains/capacity/slots.ts'
 import { type IssueId, issueId } from '../../kernel/ids.ts'
 import { LOCKS } from './locks.ts'
@@ -134,7 +134,14 @@ const assignmentOf = (raw: unknown): Assignment => {
   }
 }
 
-const GLOBAL = ''
+const QueueStateRow = z.object({
+  project: z.string(),
+  state: z.enum(QUEUE_STATES),
+  prio: z.number().int(),
+  set_at: z.date(),
+  set_by: z.enum(['owner', 'orchestrator']).nullable(),
+  reason: z.string().nullable(),
+})
 
 /** Capacity's tables on one transaction's connection. */
 export function postgresCapacityStore(tx: SQL): CapacityStore {
@@ -268,23 +275,30 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async queueStates() {
-      const rows: unknown[] = await tx`SELECT project, state, prio FROM factory.capacity_queue_states`
-      const parsed = rows.map((raw) =>
-        z.object({ project: z.string(), state: z.enum(QUEUE_STATES), prio: z.number().int() }).parse(raw),
-      )
-      const projectRows = parsed.filter((r) => r.project !== GLOBAL)
+      const rows: unknown[] = await tx`
+        SELECT project, state, prio, set_at, set_by, reason FROM factory.capacity_queue_states`
+      const parsed = rows.map((raw) => QueueStateRow.parse(raw))
+      const projectRows = parsed.filter((r) => r.project !== WHOLE_QUEUE)
       const states: QueueStates = {
-        global: parsed.find((r) => r.project === GLOBAL)?.state ?? 'run',
+        global: parsed.find((r) => r.project === WHOLE_QUEUE)?.state ?? 'run',
         projects: new Map(projectRows.map((r) => [r.project, r.state])),
         prios: new Map(projectRows.filter((r) => r.prio !== 0).map((r) => [r.project, r.prio])),
+        // a `run` row with no setter exists for a priority alone: nobody set its switch
+        switches: new Map(
+          parsed
+            .filter((r) => r.state !== 'run' || r.set_by !== null)
+            .map((r) => [r.project, { setAt: r.set_at, setBy: r.set_by, reason: r.reason }]),
+        ),
       }
       return states
     },
 
-    async setQueueState(project, state, at) {
+    async setQueueState(project, state, { setAt, setBy, reason }) {
       await tx`
-        INSERT INTO factory.capacity_queue_states (project, state, set_at) VALUES (${project ?? GLOBAL}, ${state}, ${at})
-        ON CONFLICT (project) DO UPDATE SET state = EXCLUDED.state, set_at = EXCLUDED.set_at`
+        INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason)
+        VALUES (${project ?? WHOLE_QUEUE}, ${state}, ${setAt}, ${setBy}, ${reason})
+        ON CONFLICT (project) DO UPDATE
+        SET state = EXCLUDED.state, set_at = EXCLUDED.set_at, set_by = EXCLUDED.set_by, reason = EXCLUDED.reason`
     },
 
     async setProjectPrio(project, prio, at) {
@@ -294,7 +308,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async removeQueueState(project) {
-      await tx`DELETE FROM factory.capacity_queue_states WHERE project = ${project} AND project <> ${GLOBAL}`
+      await tx`DELETE FROM factory.capacity_queue_states WHERE project = ${project} AND project <> ${WHOLE_QUEUE}`
     },
 
     async slots() {

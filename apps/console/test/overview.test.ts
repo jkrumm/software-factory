@@ -103,7 +103,7 @@ describe('queueBindingOf', () => {
         ],
         settling: [issue(5, 'a')],
       }),
-      queueStates: { global: 'run', projects: {}, prios: {} },
+      queueStates: { global: 'run', projects: {}, prios: {}, switches: { queue: null, projects: {} } },
     })
     // Not started is Ready plus Held: the settling Issue counts, though no queue reason holds it
     expect(result.notStarted).toBe(5)
@@ -129,7 +129,12 @@ describe('queueBindingOf', () => {
           issue(3, 'app', { queue: { kind: 'chain', message: 'after #2', opensAt: null } }),
         ],
       }),
-      queueStates: { global: 'run', projects: { weatherorb: 'drain' }, prios: {} },
+      queueStates: {
+        global: 'run',
+        projects: { weatherorb: 'drain' },
+        prios: {},
+        switches: { queue: null, projects: {} },
+      },
     })
     expect(projectDrain.binding).toEqual({
       kind: 'drain:weatherorb',
@@ -140,7 +145,15 @@ describe('queueBindingOf', () => {
     const wholeQueue = 'the whole queue is draining: nothing new starts; factory queue set run sets it back'
     const drained = queueBindingOf({
       states: states({ queued: [drain(1, 'weatherorb', wholeQueue), drain(2, 'app', wholeQueue)] }),
-      queueStates: { global: 'drain', projects: {}, prios: {} },
+      queueStates: {
+        global: 'drain',
+        projects: {},
+        prios: {},
+        switches: {
+          queue: { state: 'drain', setAt: '2026-11-22T09:00:00.000Z', setBy: 'owner', reason: 'the host moves' },
+          projects: {},
+        },
+      },
     })
     expect(drained.binding).toEqual({
       kind: 'drain',
@@ -148,10 +161,14 @@ describe('queueBindingOf', () => {
       count: 2,
       message: wholeQueue,
     })
+    expect(drained.set).toBe('since 2026-11-22, set by the owner: the host moves')
   })
 
   test('nothing held out is no binding; a paced queue says so', () => {
-    const result = queueBindingOf({ states: states({}), queueStates: { global: 'pace', projects: {}, prios: {} } })
+    const result = queueBindingOf({
+      states: states({}),
+      queueStates: { global: 'pace', projects: {}, prios: {}, switches: { queue: null, projects: {} } },
+    })
     expect(result.binding).toBeNull()
     expect(result.state).toBe('pace')
   })

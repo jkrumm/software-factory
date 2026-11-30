@@ -65,13 +65,10 @@ describe('plain words', () => {
         ...queued,
         queue: {
           kind: 'drain',
-          message:
-            'weatherorb is draining: nothing new of it starts; factory queue set run --project weatherorb sets it back',
+          message: 'weatherorb is draining since 2026-11-22, set by the owner: see issue_12',
         },
       }),
-    ).toBe(
-      'Held: weatherorb is draining: nothing new of it starts; factory queue set run --project weatherorb sets it back.',
-    )
+    ).toBe('Held: weatherorb is draining since 2026-11-22, set by the owner: see an Issue.')
     expect(
       stateSentence({
         ...queued,

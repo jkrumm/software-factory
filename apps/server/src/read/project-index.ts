@@ -4,6 +4,7 @@ import {
   type ProjectIndexModel,
   type ProjectIndexRow,
   type ProjectMedian,
+  type ProjectQueue,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
@@ -52,7 +53,14 @@ const Closed = z.object({ id: z.string() })
 const Seats = z.object({ seats: z.number().int() })
 /** from the least to the most restrictive: the one that applies to a project is the later of its own and the whole queue's */
 const QUEUE_STATE_ORDER = ['run', 'pace', 'drain'] as const
-const QueueScope = z.object({ project: z.string(), state: z.enum(['run', 'pace', 'drain']), prio: z.number().int() })
+const QueueScope = z.object({
+  project: z.string(),
+  state: z.enum(['run', 'pace', 'drain']),
+  prio: z.number().int(),
+  set_at: z.date(),
+  set_by: z.enum(['owner', 'orchestrator']).nullable(),
+  reason: z.string().nullable(),
+})
 const Latest = z.object({ project: z.string(), at: z.date(), digest: z.unknown() })
 const FindingPass = z.object({ repo: z.string(), at: z.date(), keys: z.unknown(), entries: z.unknown() })
 
@@ -165,6 +173,28 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
 
 const bullets = (list: readonly { text: string }[]): string[] => list.map((b) => b.text)
 
+/** Each project's queue state with the switch that applies to it (`ProjectQueue`); the whole queue's wins a tie. */
+export async function readProjectQueues(sql: SQL): Promise<(name: string) => ProjectQueue> {
+  const rows: unknown[] = await sql`
+    SELECT project, state, prio, set_at, set_by, reason FROM factory.capacity_queue_states`
+  const scopes = rows.map((raw) => QueueScope.parse(raw))
+  const whole = scopes.find((row) => row.project === '')
+  return (name) => {
+    const own = scopes.find((row) => row.project === name)
+    const byWhole = QUEUE_STATE_ORDER.indexOf(whole?.state ?? 'run') >= QUEUE_STATE_ORDER.indexOf(own?.state ?? 'run')
+    const applies = byWhole ? whole : own
+    const set = applies && applies.state !== 'run' ? applies : null
+    return {
+      state: applies?.state ?? 'run',
+      prio: own?.prio ?? 0,
+      whole: set !== null && byWhole,
+      setAt: set ? iso(set.set_at) : null,
+      setBy: set?.set_by ?? null,
+      reason: set?.reason ?? null,
+    }
+  }
+}
+
 /** Every project of the Projects table. Read-only SQL; `groups` files each under the owner's Herdr groups. */
 export async function readProjectIndex(
   sql: SQL,
@@ -267,17 +297,7 @@ export async function readProjectIndex(
   const seatRows: unknown[] = await sql`
     SELECT seats FROM factory.host_samples
     WHERE seats IS NOT NULL AND at >= ${new Date(now.getTime() - SEATS_MAX_AGE_MS)} ORDER BY at DESC LIMIT 1`
-  const queueRows: unknown[] = await sql`SELECT project, state, prio FROM factory.capacity_queue_states`
-  const queueScopes = queueRows.map((raw) => QueueScope.parse(raw))
-  const wholeQueue = queueScopes.find((row) => row.project === '')?.state ?? 'run'
-  const queueOf = (name: string): ProjectIndexRow['queue'] => {
-    const own = queueScopes.find((row) => row.project === name)
-    const ownState = own?.state ?? 'run'
-    return {
-      state: QUEUE_STATE_ORDER.indexOf(wholeQueue) >= QUEUE_STATE_ORDER.indexOf(ownState) ? wholeQueue : ownState,
-      prio: own?.prio ?? 0,
-    }
-  }
+  const queueOf = await readProjectQueues(sql)
   const digestRows: unknown[] = await sql`
     SELECT DISTINCT ON (project) project, at, digest FROM factory.project_digests ORDER BY project, at DESC, id DESC`
   const digests = new Map(digestRows.map((raw) => Latest.parse(raw)).map((row) => [row.project, row]))

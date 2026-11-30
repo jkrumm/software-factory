@@ -118,9 +118,9 @@ describe('syncing the projects', () => {
     world.source.add('app', { project: PROJECT('app') })
     value(await syncProjects(world.deps, { fetch: false }))
     for (const project of ['app', 'homelab-w7', 'worktrees']) {
-      value(await setQueueState(world.deps, { project, state: 'drain' }))
+      value(await setQueueState(world.deps, { project, state: 'drain', by: 'owner' }))
     }
-    value(await setQueueState(world.deps, { project: null, state: 'pace' }))
+    value(await setQueueState(world.deps, { project: null, state: 'pace', by: 'owner' }))
 
     value(await syncProjects(world.deps, { fetch: false }))
     const kept = value(await getQueueStates(world.deps))

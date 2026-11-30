@@ -1,5 +1,6 @@
 import { workOf } from '@software-factory/contract'
 import { cut, plainText } from './plain.ts'
+import { plain } from './words.ts'
 
 /** What an Issue's event says in plain words, and what each state and wait means as one sentence. All input is data and is only quoted. */
 
@@ -159,8 +160,11 @@ function queueSentence(
   const word = work?.word === 'held' ? 'Held' : 'Ready'
   if (!queue) return 'Ready: waits only for room in the allowance.'
   switch (queue.kind) {
-    case 'drain':
-      return `Held: ${cut(queue.message, 200)}.`
+    case 'drain': {
+      // since when, who and why: the reason is free text, so its ids go as everywhere
+      const words = plain(queue.message, 240)
+      return `Held: ${words}${words.endsWith('…') ? '' : '.'}`
+    }
     case 'claim': {
       const repo = queue.repoName ? ` ${queue.repoName}` : ' its repo'
       return queue.heldBy

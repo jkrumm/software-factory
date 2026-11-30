@@ -6,7 +6,7 @@ import type { Claim } from './claims.ts'
 import type { SnapshotProc } from './classes.ts'
 import type { MemoryReading } from './host.ts'
 import type { AttemptPeak, ProcInfo } from './leadcost.ts'
-import type { QueueState, QueueStates } from './queue-state.ts'
+import type { QueueState, QueueStates, QueueSwitch } from './queue-state.ts'
 import type { PressureBaseline } from '../../kernel/remote-pressure.ts'
 import type { RemoteReading } from './remote.ts'
 import type { BenchEvent } from '../../kernel/remote-bench.ts'
@@ -53,7 +53,7 @@ export interface CapacityStore {
   latestAssignments(issues: readonly IssueId[]): Promise<Assignment[]>
 
   queueStates(): Promise<QueueStates>
-  setQueueState(project: string | null, state: QueueState, at: Date): Promise<void>
+  setQueueState(project: string | null, state: QueueState, set: QueueSwitch): Promise<void>
   /** sets a project's priority, leaving its state as it is */
   setProjectPrio(project: string, prio: number, at: Date): Promise<void>
   /** drops a project's state and priority; the global one stays */

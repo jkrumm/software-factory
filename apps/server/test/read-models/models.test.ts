@@ -97,7 +97,12 @@ describe('the empty database', () => {
     expect(flow.trend.shippedHourly).toEqual(Array(168).fill(0))
     expect(flow.trend.shippedDaily30).toEqual(Array(30).fill(0))
     expect(flow.perProject).toEqual([])
-    expect(flow.queueStates).toEqual({ global: 'run', projects: {}, prios: {} })
+    expect(flow.queueStates).toEqual({
+      global: 'run',
+      projects: {},
+      prios: {},
+      switches: { queue: null, projects: {} },
+    })
 
     const chain = ChainModel.parse(await readChain(sql, NOW))
     expect(chain).toMatchObject({ nodes: [], edges: [], blocking: {} })
@@ -274,7 +279,8 @@ async function seed() {
     ('watch_2', 'issue_2', 1, 1, ${ago(11)}, 1000, 'regressed', ${ago(10)})`
 
   await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', 'filed-one', 'issue_1', ${ago(72)})`
-  await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at) VALUES ('', 'drain', ${ago(1)}), ('app', 'pace', ${ago(1)})`
+  await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason) VALUES
+    ('', 'drain', ${ago(1)}, 'owner', 'the host moves'), ('app', 'pace', ${ago(1)}, NULL, NULL)`
 }
 
 describe('the fixture', () => {
@@ -295,6 +301,11 @@ describe('the fixture', () => {
     expect(owner.setByYou.map((s) => [s.id, s.state])).toEqual([
       ['switch:', 'drain'],
       ['switch:app', 'pace'],
+    ])
+    const day = ago(1).toISOString().slice(0, 10)
+    expect(owner.setByYou.map((s) => s.summary)).toEqual([
+      `Since ${day}, set by the owner: the host moves. No new lead starts here until you set it to run.`,
+      `Since ${day}, setter not recorded: no reason given. New leads start here at the paced rate until you set it to run.`,
     ])
     expect(owner.items.map((i) => [i.kind, i.id])).toEqual([
       ['decision', 'decision_1'],
@@ -372,7 +383,16 @@ describe('the fixture', () => {
     ])
     expect(openOfWork(flow.work)).toBe(7)
     expect(flow.work).toMatchObject({ running: 1, paused: 4, held: 2 })
-    expect(flow.queueStates).toEqual({ global: 'drain', projects: { app: 'pace' }, prios: {} })
+    const setAt = ago(1).toISOString()
+    expect(flow.queueStates).toEqual({
+      global: 'drain',
+      projects: { app: 'pace' },
+      prios: {},
+      switches: {
+        queue: { state: 'drain', setAt, setBy: 'owner', reason: 'the host moves' },
+        projects: { app: { state: 'pace', setAt, setBy: null, reason: null } },
+      },
+    })
   })
 
   test('chain: open Issues and unfiled rows, edges with closed, what blocks each queued node', async () => {

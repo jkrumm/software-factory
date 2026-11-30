@@ -55,11 +55,35 @@ const DAY_MS = 24 * 3_600_000
 /** the settled kind, else the filed one, as `open-issues.ts` reads it; an absent or unknown kind reads as a chore */
 const kindOf = (kind: string | null): FlowIssue['kind'] => ISSUE_KINDS.find((known) => known === kind) ?? 'chore'
 
-const QueueRow = z.object({ project: z.string(), state: z.enum(['run', 'pace', 'drain']), prio: z.number().int() })
+const QueueRow = z.object({
+  project: z.string(),
+  state: z.enum(['run', 'pace', 'drain']),
+  prio: z.number().int(),
+  set_at: z.date(),
+  set_by: z.enum(['owner', 'orchestrator']).nullable(),
+  reason: z.string().nullable(),
+})
 
 const RECENT_MS = 24 * 3_600_000
 
 /** The Issues by state, what closed in the last day, the 7-day trend, the counts per project and the queue state per scope. Read-only SQL. */
+/** The switches somebody set, as `QueueStatesView` has them: a `run` row with no setter exists for a priority alone. */
+const switchesOf = (rows: readonly z.infer<typeof QueueRow>[]): FlowModel['queueStates']['switches'] => {
+  const set = rows
+    .filter((row) => row.state !== 'run' || row.set_by !== null)
+    .map(
+      (row) =>
+        [
+          row.project,
+          { state: row.state, setAt: row.set_at.toISOString(), setBy: row.set_by, reason: row.reason },
+        ] as const,
+    )
+  return {
+    queue: set.find(([project]) => project === '')?.[1] ?? null,
+    projects: Object.fromEntries(set.filter(([project]) => project !== '')),
+  }
+}
+
 export async function readFlow(
   sql: SQL,
   options: {
@@ -148,7 +172,8 @@ export async function readFlow(
     WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed')
       AND c.at > ${now}::timestamptz - interval '30 days' AND c.at <= ${now}
     GROUP BY bucket`
-  const scopes: unknown[] = await sql`SELECT project, state, prio FROM factory.capacity_queue_states`
+  const scopes: unknown[] = await sql`
+    SELECT project, state, prio, set_at, set_by, reason FROM factory.capacity_queue_states`
 
   const seats = await readLeadSeats(
     sql,
@@ -249,6 +274,7 @@ export async function readFlow(
     trend,
     queueStates: {
       global: states.find((row) => row.project === '')?.state ?? 'run',
+      switches: switchesOf(states.filter((row) => row.project === '' || !hidden(row.project))),
       // a work project's name is its words: under the read token its scope is not listed
       projects: Object.fromEntries(
         states.filter((row) => row.project !== '' && !hidden(row.project)).map((row) => [row.project, row.state]),

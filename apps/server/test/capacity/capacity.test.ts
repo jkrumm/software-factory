@@ -387,16 +387,33 @@ describe('admission', () => {
     expect(checkAdmission(inputs({ state: 'drain', stateProject: 'weatherorb' }))).toMatchObject({
       refusal: {
         kind: 'drain',
-        message:
-          'weatherorb is draining: nothing new of it starts; factory queue set run --project weatherorb sets it back',
+        message: 'weatherorb is draining; nothing new of it starts until factory queue set run --project weatherorb',
       },
     })
     expect(checkAdmission(inputs({ state: 'drain' }))).toMatchObject({
       refusal: {
         kind: 'drain',
-        message: 'the whole queue is draining: nothing new starts; factory queue set run sets it back',
+        message: 'the whole queue is draining; nothing new starts until factory queue set run',
       },
     })
+  })
+
+  test("a drain's message says since when, who set it and why; none given reads as no reason given", () => {
+    const setAt = new Date('2026-11-22T23:10:00Z')
+    const message = (stateSwitch: AdmissionInputs['stateSwitch'], stateProject: string | null = 'weatherorb') => {
+      const verdict = checkAdmission(inputs({ state: 'drain', stateProject, stateSwitch }))
+      return verdict.admit ? null : verdict.refusal.message
+    }
+    expect(message({ setAt, setBy: 'owner', reason: 'I rewrite it by hand.' })).toBe(
+      'weatherorb is draining since 2026-11-22, set by the owner: I rewrite it by hand; nothing new of it starts until factory queue set run --project weatherorb',
+    )
+    expect(message({ setAt, setBy: 'orchestrator', reason: null }, null)).toBe(
+      'the whole queue is draining since 2026-11-22, set by the orchestrator: no reason given; nothing new starts until factory queue set run',
+    )
+    // set before the factory recorded who
+    expect(message({ setAt, setBy: null, reason: null })).toContain(
+      'since 2026-11-22, setter not recorded: no reason given',
+    )
   })
 
   test("the more restrictive scope names the state: a project's drain under a paced queue is the project's, a drained queue is the queue's", () => {
@@ -404,6 +421,7 @@ describe('admission', () => {
       global,
       projects: new Map([['weatherorb', project]]),
       prios: new Map(),
+      switches: new Map(),
     })
     expect(effectiveScope(states('pace', 'drain'), 'weatherorb')).toEqual({ state: 'drain', project: 'weatherorb' })
     expect(effectiveScope(states('drain', 'drain'), 'weatherorb')).toEqual({ state: 'drain', project: null })

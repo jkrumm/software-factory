@@ -41,6 +41,21 @@ export const ProjectMedian = z
   .meta({ id: 'ProjectMedian' })
 export type ProjectMedian = z.infer<typeof ProjectMedian>
 
+/**
+ * The queue state that applies to a project now (its own and the whole queue's, the more restrictive) and its priority,
+ * the owner's: 0 when none. Under a state other than `run`, `setAt`, `setBy` and `reason` are those of the switch that
+ * applies, `whole` when it is the whole queue's; `run` carries nulls.
+ */
+export const ProjectQueue = z.strictObject({
+  state: z.enum(['run', 'pace', 'drain']),
+  prio: z.number().int(),
+  whole: z.boolean(),
+  setAt: at.nullable(),
+  setBy: z.enum(['owner', 'orchestrator']).nullable(),
+  reason: z.string().nullable(),
+})
+export type ProjectQueue = z.infer<typeof ProjectQueue>
+
 export const ProjectIndexRow = z
   .strictObject({
     name: z.string(),
@@ -84,8 +99,7 @@ export const ProjectIndexRow = z
     plan: z.strictObject({ done: z.number().int().min(0), total: z.number().int().min(0) }),
     /** leads running in the project now (Issues `working`), and its own `leads:` cap; null: it states none */
     leads: z.strictObject({ running: z.number().int().min(0), cap: z.number().int().nullable() }),
-    /** the queue state that applies to the project now (its own and the whole queue's, the more restrictive) and its priority, the owner's: 0 when none */
-    queue: z.strictObject({ state: z.enum(['run', 'pace', 'drain']), prio: z.number().int() }),
+    queue: ProjectQueue,
     /** the project's newest digest; null: none made, or its newest digest does not read */
     digest: z
       .strictObject({
@@ -176,6 +190,7 @@ export const ProjectPageModel = z
     /** `checks.ci` with no `via: pr` ship rule: CI runs after the push and gates nothing */
     ciAfterPush: z.boolean(),
     counts: ProjectCounts,
+    queue: ProjectQueue,
     /** the last 7 days of the merge window against what it allows; null: no window was held */
     merge: ProjectMerge.nullable(),
     shipped: z.strictObject({
