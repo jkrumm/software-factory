@@ -2,6 +2,7 @@ import { cleanText, type Filer, parseSeat, type ResolvedSeat } from '@software-f
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
+import { factsOf, type Sheet, sheetText } from '../kernel/sheet.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
@@ -80,13 +81,11 @@ export interface NewIssueDeps extends Omit<PlanningDeps, 'uow'>, Pick<FiledSpecD
   roles: SeatRoles
 }
 
-/** What the lead reads of the request: the text, then the facts as `name: value` lines. */
-export function requestNote(input: Pick<NewIssueInput, 'text' | 'facts'>): string {
-  const facts = Object.entries(input.facts ?? {}).map(
-    ([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
-  )
-  return [input.text ? cleanText(input.text) : '', ...facts].filter(Boolean).join('\n')
-}
+/** The request as the filing note keeps it: the text, then the facts. */
+export const requestSheet = (input: Pick<NewIssueInput, 'text' | 'facts'>): Sheet => ({
+  body: input.text ? cleanText(input.text) : '',
+  facts: factsOf(input.facts ?? {}),
+})
 
 /**
  * The owner files an Issue by hand, the way a plan row files one: `filed` under a key (idempotent), the edges it waits
@@ -163,12 +162,13 @@ export async function fileNewIssue(
       const attached = await attachSpec(deps, stores.checkpoints, issue, spec)
       if (!attached.ok) return attached
     }
-    const text = requestNote(input)
+    const sheet = requestSheet(input)
+    const text = sheetText(sheet)
     if (!text) return ok({ issue, filed: true, ...notice })
     const noted = await recordIn(stores.work, deps, {
       issueId: issue.id,
       key: key('request', request, 'note'),
-      event: { kind: 'noted', payload: { text, ...filer }, actor: input.actor },
+      event: { kind: 'noted', payload: { text, sheet, ...filer }, actor: input.actor },
     })
     return noted.ok ? ok({ issue: noted.value.issue, filed: true, ...notice }) : noted
   })

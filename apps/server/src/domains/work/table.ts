@@ -193,6 +193,22 @@ const noteWatching = (ctx: Ctx<'noted'>): Cell => ({
   effects: [noteLead(ctx.issue.id, ctx.issue.attempt, next(ctx.issue), next(ctx.issue))],
 })
 
+/** An amend that leaves every fact as it was is no event of the Issue's. */
+const changing =
+  (cell: (ctx: Ctx<'amended'>) => Cell) =>
+  (ctx: Ctx<'amended'>): Cell => {
+    const { changed, body } = ctx.event.payload
+    return changed.length === 0 && body === undefined ? ignore('nothing changed: the facts read so already') : cell(ctx)
+  }
+/** A working or watching lead hears an amend at its next turn, as it hears a note. */
+const amendHeard = (to: 'working' | 'watching') =>
+  changing((ctx) => ({ to, effects: [noteLead(ctx.issue.id, ctx.issue.attempt, next(ctx.issue), next(ctx.issue))] }))
+/** With no lead to tell, an amend is recorded: the next brief reads it, and the end of a wait carries it (resume). */
+const amendKept = (to: 'settling' | 'queued' | 'waiting') => changing(() => ({ to, effects: [] }))
+const amendClosed = refused(
+  ({ issue, event }) => `it is closed: its facts are history; ${closedWay(issue, event.actor)}, or file a new Issue`,
+)
+
 /**
  * A note to a waiting Issue is recorded: the note_lead of whatever ends the wait carries it (resume); a new attempt's brief
  * reads it otherwise. The one note typed now is the Judge's back on the Decision the Issue waits for: the lead asked it and
@@ -631,6 +647,7 @@ export const TABLE: Table = {
     lead_gone: factoryNews('settling'),
     seated: () => ({ to: 'settling', effects: [] }),
     noted: () => ({ to: 'settling', effects: [] }),
+    amended: amendKept('settling'),
     asked: noLeadYet,
     answered: said('nothing waits for an answer'),
     submitted: noLeadYet,
@@ -658,6 +675,7 @@ export const TABLE: Table = {
     lead_gone: factoryNews('queued'),
     seated: reseat,
     noted: () => ({ to: 'queued', effects: [] }),
+    amended: amendKept('queued'),
     asked: noLeadYet,
     answered: said('nothing waits for an answer'),
     submitted: noLeadYet,
@@ -685,6 +703,7 @@ export const TABLE: Table = {
     lead_gone: leadGone,
     seated: seatTaken,
     noted: noteWorking,
+    amended: amendHeard('working'),
     asked: ask,
     answered: said('nothing waits for an answer'),
     submitted: submit,
@@ -712,6 +731,7 @@ export const TABLE: Table = {
     lead_gone: said('waiting: the wait ends first, and its note finds the lead gone'),
     seated: seatTaken,
     noted: noteWaiting,
+    amended: amendKept('waiting'),
     asked: askedWhileWaiting,
     answered: answerWhileWaiting,
     submitted: fromTimer(submit),
@@ -740,6 +760,7 @@ export const TABLE: Table = {
     lead_gone: said('watching: a regression finds a gone lead when it needs one'),
     seated: seatTaken,
     noted: noteWatching,
+    amended: amendHeard('watching'),
     asked: watchIsOn,
     answered: said('nothing waits for an answer'),
     submitted: watchIsOn,
@@ -767,6 +788,7 @@ export const TABLE: Table = {
     lead_gone: said('it is closed'),
     seated: isClosed,
     noted: isClosed,
+    amended: amendClosed,
     asked: isClosed,
     answered: said('it is closed: nothing waits for an answer'),
     submitted: isClosed,

@@ -83,18 +83,26 @@ async function issuePart(tx: SQL, id: string, title: string) {
   const [settled]: { version: number | null }[] = await tx`
     SELECT min(version)::int AS version FROM factory.issue_events
     WHERE issue_id = ${id} AND kind = 'settled' AND result = 'applied'`
+  const [amended]: { text: string; replaces: number[] }[] = await tx`
+    SELECT payload->>'text' AS text, payload->'replaces' AS replaces FROM factory.issue_events
+    WHERE issue_id = ${id} AND kind = 'amended' AND result = 'applied' ORDER BY version DESC LIMIT 1`
   const notes = (
     (await tx`
       SELECT version, actor, at, payload->>'text' AS text FROM factory.issue_events
       WHERE issue_id = ${id} AND kind = 'noted' AND result = 'applied' ORDER BY version`) as unknown[]
   ).map((raw) => NoteRow.parse(raw))
   const settledAt = settled?.version ?? Number.POSITIVE_INFINITY
-  const filing = notes.filter((note) => note.version < settledAt)
+  // an amend holds the facts notes it replaces: the latest one stands for them
+  const replaced = new Set(amended?.replaces ?? [])
+  const filing = notes.filter((note) => note.version < settledAt && !replaced.has(note.version))
   const owner = notes.filter(
     (note) => note.version > settledAt && (note.actor === 'owner' || note.actor === 'orchestrator'),
   )
   const text = [cut(title, CUT.title), cut(signal?.text, CUT.issueText)].filter(Boolean).join('\n\n')
-  const facts = cut(filing.map((note) => note.text ?? '').join('\n\n'), CUT.facts)
+  const facts = cut(
+    [amended?.text ?? '', ...filing.map((note) => note.text ?? '')].filter(Boolean).join('\n\n'),
+    CUT.facts,
+  )
   let room = CUT.notes
   const ownerNotes: { at: string; text: string }[] = []
   // The newest notes are the ones that steer: kept first, shown oldest first.
@@ -115,7 +123,7 @@ async function openPart(tx: SQL, repo: string, excluding: string | null) {
       COALESCE(
         (SELECT s.text FROM factory.intake_signals s WHERE s.issue_id = i.id ORDER BY s.received_at LIMIT 1),
         (SELECT n.payload->>'text' FROM factory.issue_events n
-          WHERE n.issue_id = i.id AND n.kind = 'noted' AND n.result = 'applied' ORDER BY n.version LIMIT 1),
+          WHERE n.issue_id = i.id AND n.kind IN ('noted', 'amended') AND n.result = 'applied' ORDER BY n.kind = 'amended' DESC, CASE WHEN n.kind = 'amended' THEN -n.version ELSE n.version END LIMIT 1),
         '') AS summary,
       COALESCE((SELECT array_agg(e.after_issue ORDER BY e.after_issue) FROM factory.planning_edges e
         WHERE e.issue_id = i.id AND e.satisfied_at IS NULL), '{}') AS after,

@@ -166,7 +166,7 @@ flowchart LR
 
 One word per thing, in code, CLI, events, screens and docs. This is the ubiquitous language of domain-driven design taken literally: a retired word in the source fails the build. The words to learn first are its [core tier](docs/language.md#core-tier); the full table, with what each word retires, is the rest of [`docs/language.md`](docs/language.md). Two lists the build checks against the code are kept here:
 
-- An **Event** is a fact recorded on an Issue: **25 kinds**, among them `filed`, `admitted`, `shipped`, `watch_passed`.
+- An **Event** is a fact recorded on an Issue: **26 kinds**, among them `filed`, `admitted`, `shipped`, `watch_passed`.
 - An Issue's **State** is `settling`, `queued`, `working`, `waiting`, `watching` or `closed`, and only an event moves it. Screens say Running, Paused, Ready, Held, Checking and Planned instead.
 
 Each concept below has the same shape: what it is, its rules, why, example files in this repo, and where to read more.
@@ -298,7 +298,7 @@ export type Table = { [S in IssueState]: { [E in EventKind]: (ctx: Ctx<E>) => Ce
 
 **Example files:**
 
-- [`domains/work/table.ts`](apps/server/src/domains/work/table.ts): `TABLE`, 6 states by 25 events
+- [`domains/work/table.ts`](apps/server/src/domains/work/table.ts): `TABLE`, 6 states by 26 events
 - [`domains/work/diagram.ts`](apps/server/src/domains/work/diagram.ts): the diagram, generated
 
 **Read more:** [The Issue, as the code has it](docs/language.md#the-issue-as-the-code-has-it), [Where work stands](docs/language.md#where-work-stands), [Effective ML Revisited](https://blog.janestreet.com/effective-ml-revisited/) (Yaron Minsky: make illegal states unrepresentable), [Parse, don't validate](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/) (Alexis King)

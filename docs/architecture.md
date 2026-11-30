@@ -82,10 +82,17 @@ cell fails `tsc`. The diagram and the wait table in `docs/language.md` are gener
   with a doubling delay. Boot gives back every claim still held on an effect, a watch, a Decision step or a page: one
   process holds the process lock, so each is a dead process's. A late event that names an old attempt, watch, wait or
   checkpoint is ignored or refused by the table.
-- **The filer.** `filed`, `noted` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`), so what a
+- **Facts.** An Issue's facts are the notes it was filed with (`issue new`'s first note, a plan row's and its later
+  changed-facts notes), each carrying them as data (`sheet`, `kernel/sheet.ts`; an older note is read back from its
+  text, where a line starting `lowercase_name: ` begins a fact). `factory issue amend` (`POST /v1/issues/:id/amend`, the
+  owner's row of the policy; `app/issue-amend.ts`) records `amended` with the whole result, so every later reader (the
+  brief, triage's and the queue's words, the light rule, the Judge's case, `chain --paths`, `issue show`'s notes) takes
+  the latest. A caller inside the server writes the one key `steward` through `amendStewardKey`, which the brief shows
+  under its own heading. A note that carries an amend is cut at 24,000 characters, not 4,000.
+- **The filer.** `filed`, `noted`, `amended` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`), so what a
   session filed can be counted and read back. The CLI sends one header (`x-factory-filer`) on every generated command's write: the session
   (`CLAUDE_CODE_SESSION_ID`, else a lead's `FACTORY_SESSION`) and the working directory's base name, never the home
-  directory's. A hand-written verb (slot, deploy and merge lock, hook) sends none: none of them records these events. It is kept on what the caller said: the owner's Issue verbs (new, note, session note, cancel, withdraw), an owner's
+  directory's. A hand-written verb (slot, deploy and merge lock, hook) sends none: none of them records these events. It is kept on what the caller said: the owner's Issue verbs (new, amend, note, session note, cancel, withdraw), an owner's
   Replan filing and ask, and the cancels a Replan applies (the factory's own edge notes carry none). A
   plan row's Issue stores `{plan: "<project>:<key>"}`, a signal's `{source}`. Optional everywhere: a missing or
   unreadable header is no filer. `issue show` prints it, never to the read token (a folder may be a work repo's name),

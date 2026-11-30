@@ -79,6 +79,13 @@ const factsHint = `facts is one JSON object: ${factsShape} (markdown is not JSON
 const seatHint = `seat is one JSON object: {"role": "lead", "moveUp": true} or {"tier": "opus", "effort": "high", "why": "<one sentence>"} (a tier above the lead row's needs the why), or none at all; print the full contract with: ${POINTER}`
 const pointerHint = `the filing contract (facts keys, flags, example): ${POINTER}`
 
+const amendHelp = [
+  'Changes what an Issue was filed with: --facts @file (the whole new facts object; a key it does not name is removed) or --set <key>=<value> once per key (an empty value, --set <key>=, removes it), and --text for the free text. --reason is required: the lead reads it with the change.',
+  "Before a lead starts, its brief quotes the latest facts only (As filed, amended <time>); a lead at work hears a note with each changed key in full. The earlier text stays in the Issue's log. An amend that changes nothing is ignored.",
+  "Facts and text only: edges, the seat and the title keep their verbs. steward is the plan steward's key: a filer may only remove it (--set steward=). A closed Issue answers 409: reopen it or file a new one.",
+  "The owner's verb (a planning session uses it under the owner's token); a lead gets 403 and writes a note or a plan row. A plan row's own later edits still reach the Issue as a note of the changed facts.",
+].join(' ')
+
 const planLimitsHelp = `docs/plan.yaml limits: at most ${PLAN_LIMITS.maxBytes / 1024} KiB, at most ${PLAN_LIMITS.maxAliases} YAML aliases, at most ${PLAN_LIMITS.maxAfter} "after" keys per row (a plan over any is broken; format in docs/plan.md)`
 
 const decisionHelp = [
@@ -214,6 +221,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     ].join(' '),
   },
   'signal.file': { fieldHints: { kind: signalKindHint } },
+  'issue.amend': { help: amendHelp, jsonObjectFields: { facts: factsHint } },
   'issue.new': {
     help: filingGuide(),
     jsonObjectFields: { facts: factsHint, seat: seatHint },

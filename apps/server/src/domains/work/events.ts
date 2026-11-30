@@ -13,6 +13,7 @@ import {
 import * as z from 'zod'
 import type { Actor } from '../../kernel/events.ts'
 import { idOf, type IssueId } from '../../kernel/ids.ts'
+import { ChangedFact, Sheet } from '../../kernel/sheet.ts'
 
 const text = z.string().trim().min(1)
 const attempt = z.number().int().min(1)
@@ -105,6 +106,24 @@ export const PAYLOADS = {
     via: z.enum(['orchestrator']).optional(),
     back: text.optional(),
     /** the calling session: set on the request note of `issue new`, `issue note`, a session note and a Replan ask; every other note carries none */
+    filer: Filer.optional(),
+    /** set on a facts note (`issue new`'s first, a plan row's): the facts it carries, as data (old events carry none) */
+    sheet: Sheet.optional(),
+  }),
+  /**
+   * the Issue's facts were amended (`issue amend`, or the steward's own key): `sheet` is the whole of them afterwards and
+   * `text` the same as the lead reads it; `changed` names each key with its new text in full. The earlier text stays in
+   * the log.
+   */
+  amended: z.object({
+    text: z.string(),
+    sheet: Sheet,
+    changed: z.array(ChangedFact),
+    /** the new free text, set only when it changed */
+    body: z.string().optional(),
+    /** the versions of the facts notes the sheet holds: a brief shows the sheet instead of them */
+    replaces: z.array(z.number().int().min(1)),
+    reason: text,
     filer: Filer.optional(),
   }),
   /** the lead raised a Decision and waits for its answer (stored events may name the steward, which asked once) */
@@ -209,6 +228,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   lead_gone: ['factory'],
   seated: ['owner', 'orchestrator'],
   noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge'],
+  amended: ['owner', 'orchestrator', 'steward'],
   asked: ['lead'],
   answered: ['owner', 'orchestrator', 'judge', 'factory'],
   submitted: ['lead'],

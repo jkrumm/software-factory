@@ -8,6 +8,7 @@ import {
 } from './app/artifact-collections.ts'
 import { linkArtifactToIssue, newStandaloneArtifact, setArtifactRetired } from './app/artifact-new.ts'
 import { answerIssue } from './app/issue-answer.ts'
+import { amendIssue } from './app/issue-amend.ts'
 import { fileNewIssue, type NewIssueDeps } from './app/issue-new.ts'
 import {
   cancelIssue,
@@ -59,6 +60,7 @@ export function composeIssues(input: {
     editCollection: (request) => editCollection(filing, request),
     pinCollection: (request) => pinCollection(filing, request),
     cancel: (request) => cancelIssue(writes, request),
+    amend: (request) => amendIssue(writes, request),
     pause: (request) => pauseIssue(writes, request),
     withdraw: (request) => withdrawIssue(writes, request),
     note: (request) => noteIssue(writes, request),

@@ -47,6 +47,12 @@ export async function loadTriage(sql: SQL, issue: string): Promise<ReadTriageLin
   }))
 }
 
+/** A note's words; an amend reads as its reason and then the facts as they stand after it. */
+function noteWords({ kind, payload }: { kind: string; payload: unknown }): string {
+  if (!isRecord(payload) || typeof payload.text !== 'string') return ''
+  return kind === 'amended' ? `The facts were amended: ${String(payload.reason ?? '')}\n${payload.text}` : payload.text
+}
+
 /**
  * The owner's notes, full text (a signal's amendment is a `noted` of the factory's, and shows in `triage`). A note is typed
  * to a running lead as a delivery whose key is the `note_lead` effect's (`note_lead:<issue>:<version>`). A note taken while
@@ -55,9 +61,9 @@ export async function loadTriage(sql: SQL, issue: string): Promise<ReadTriageLin
  * delivery. An Issue never working after the note has none, and the next brief carries it.
  */
 export async function loadNotes(sql: SQL, issue: string): Promise<ReadNoteLine[]> {
-  const events: { at: Date; version: number; payload: unknown }[] = await sql`
-    SELECT at, version, payload FROM factory.issue_events
-    WHERE issue_id = ${issue} AND kind = 'noted' AND actor IN ('owner', 'orchestrator') AND key NOT LIKE 'noted:signal:%' AND result = 'applied' ORDER BY version`
+  const events: { at: Date; version: number; kind: string; payload: unknown }[] = await sql`
+    SELECT at, version, kind, payload FROM factory.issue_events
+    WHERE issue_id = ${issue} AND kind IN ('noted', 'amended') AND actor IN ('owner', 'orchestrator') AND key NOT LIKE 'noted:signal:%' AND result = 'applied' ORDER BY version`
   if (events.length === 0) return []
   const deliveries: { key: string; attempt: number; typed_at: Date | null }[] = await sql`
     SELECT key, attempt, typed_at FROM factory.lead_deliveries WHERE issue_id = ${issue} AND kind = 'note'`
@@ -71,7 +77,7 @@ export async function loadNotes(sql: SQL, issue: string): Promise<ReadNoteLine[]
       byKey.get(key('note_lead', issue, event.version)) ?? versioned.find((v) => v.version >= event.version)?.d
     return {
       at: event.at.toISOString(),
-      text: isRecord(event.payload) && typeof event.payload.text === 'string' ? event.payload.text : '',
+      text: noteWords(event),
       session: delivery ? leadKeyOf(issue, delivery.attempt) : null,
       delivered: delivery ? delivery.typed_at !== null : null,
     }

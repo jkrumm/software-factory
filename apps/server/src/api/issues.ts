@@ -1,4 +1,5 @@
 import {
+  AmendBody,
   ArtifactReply,
   CancelBody,
   type Filer,
@@ -25,10 +26,11 @@ import type { Collection } from '../app/artifact-collections.ts'
 import type { StandaloneArtifact, StandaloneArtifactError } from '../app/artifact-new.ts'
 import type { Answered } from '../app/checkpoints.ts'
 import type { IssueAnswerError } from '../app/issue-answer.ts'
+import type { AmendInput, AmendRefused } from '../app/issue-amend.ts'
 import type { NewIssueError, NewIssueInput, NewIssued } from '../app/issue-new.ts'
 import type { NoteInput, NoteOutcome, SeatIssueError, SessionNoteError } from '../app/issue-owner.ts'
 import { took } from '../app/issue-owner.ts'
-import type { Recorded } from '../app/issues.ts'
+import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { Written } from './written.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { OwnerActor } from '../kernel/events.ts'
@@ -91,6 +93,7 @@ export interface IssueApi {
     call?: string | undefined
     filer?: Filer | undefined
   }): Promise<Written>
+  amend(input: AmendInput): Promise<Result<Recorded, AmendRefused | IssueWriteError | PortError>>
   pause(input: {
     issueId: IssueId
     reason: string
@@ -143,6 +146,7 @@ const unwired: IssueApi = {
   editCollection: gone,
   pinCollection: gone,
   cancel: gone,
+  amend: gone,
   pause: gone,
   withdraw: gone,
   note: gone,
@@ -388,6 +392,33 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         params: Params,
         response: { 200: ArtifactReply, ...errorResponses(400, 404, 409, 422, 503) },
         detail: { operationId: 'artifact.restore', summary: 'a retired Report is listed again' },
+      },
+    )
+    .post(
+      '/v1/issues/:id/amend',
+      async ({ params, body, request }) => {
+        const issueId = issueRef(params.id)
+        if (!issueId) return unknownIssue(params.id)
+        const amended = await api.amend({
+          issueId,
+          ...body,
+          actor: ownerActorOf(request),
+          filer: callerFilerOf(request),
+        })
+        if (!amended.ok && amended.error.kind === 'amend_refused') {
+          return Response.json(failure(amended.error.detail, 'refused'), { status: 422 })
+        }
+        return verbResponse(amended as Written)
+      },
+      {
+        params: Params,
+        body: AmendBody,
+        response: { 200: LeadVerbAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: {
+          operationId: 'issue.amend',
+          summary:
+            'the owner changes what an Issue was filed with (the facts, single keys or the free text): a brief built afterwards quotes the latest, a working lead hears each changed key as a note; a closed Issue answers 409',
+        },
       },
     )
     .post(

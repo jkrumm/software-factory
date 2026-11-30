@@ -1,6 +1,7 @@
 import { PLAN_LIMITS } from '@software-factory/contract'
 import { findCycle, notBeforeMs, type PlanFile, type PlanRow } from '@software-factory/contract/plan'
 import { type IssueId, issueId } from '../../kernel/ids.ts'
+import { type Fact, factsOf, type Sheet, sheetText } from '../../kernel/sheet.ts'
 
 export { PlanFile, PlanRow, parsePlan } from '@software-factory/contract/plan'
 
@@ -173,31 +174,25 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
 /** The rows a pass files, in plan order. */
 export const filable = (statuses: readonly RowStatus[]): RowStatus[] => statuses.filter((s) => s.state === 'filable')
 
-const factLines = (row: PlanRow): { name: string; line: string }[] =>
-  Object.entries(row.facts ?? {}).map(([name, value]) => {
-    const text = typeof value === 'string' ? value : JSON.stringify(value)
-    return { name, line: `${name}: ${text}` }
-  })
+const rowFacts = (row: PlanRow): Fact[] => factsOf(row.facts ?? {})
 
 /** The first line of the note that carries a row's facts at filing; `factsChangeHead` is that of a later one. */
 export const factsHead = (row: string): string => `Plan row ${row}.`
 export const factsChangeHead = (row: string): string => `Plan row ${row} changed.`
 
-/** `why: …` lines, the Issue's facts rendered as the note its lead reads first. */
-export function factsNote(row: PlanRow): string {
-  return [factsHead(row.key), ...factLines(row).map((fact) => fact.line)].join('\n')
-}
+/** The Issue's facts as its first note keeps them: the row's head, then `why: …` lines (`sheetText`). */
+export const rowSheet = (row: PlanRow): Sheet => ({ body: factsHead(row.key), facts: rowFacts(row) })
+export const factsNote = (row: PlanRow): string => sheetText(rowSheet(row))
 
 /**
  * The note that tells a lead which facts of its row changed since the notes it already holds (`sent`: the texts of the
  * row's facts notes, oldest first), or null when none did. A fact counts as changed when the latest note that named it
  * does not carry its current line, so a value changed back is sent again; a fact the row dropped is not mentioned.
  */
-export function changedFactsNote(row: PlanRow, sent: readonly string[]): string | null {
-  const changed = factLines(row).filter(({ name, line }) => {
+export function changedFactsSheet(row: PlanRow, sent: readonly string[]): Sheet | null {
+  const changed = rowFacts(row).filter(({ name, value }) => {
     const last = sent.findLast((text) => text.includes(`\n${name}: `))
-    return last === undefined || !`${last}\n`.includes(`\n${line}\n`)
+    return last === undefined || !`${last}\n`.includes(`\n${name}: ${value}\n`)
   })
-  if (changed.length === 0) return null
-  return [factsChangeHead(row.key), ...changed.map((fact) => fact.line)].join('\n')
+  return changed.length === 0 ? null : { body: factsChangeHead(row.key), facts: changed }
 }
