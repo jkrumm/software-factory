@@ -9,6 +9,7 @@ import { decideIdle, DEFAULT_STEWARD_RULES, idleClockStart } from '../../src/dom
 import { ok } from '../../src/kernel/result.ts'
 
 const LSOF = Bun.which('lsof') ?? '/usr/sbin/lsof'
+const PS = Bun.which('ps') ?? '/bin/ps'
 const NOW = new Date('2026-11-29T19:00:00Z')
 
 let root: string
@@ -18,11 +19,24 @@ let land: ReturnType<typeof Bun.spawn>
 
 const worktree = (name: string) => join(root, name)
 
-const queued = (pid: number) => {
+/** When a process started, as the CLI writes it into its entry. */
+const startOf = (pid: number) => {
+  const { TZ: _zone, ...env } = process.env
+  const out = Bun.spawnSync([PS, '-o', 'lstart=', '-p', String(pid)], { env: { ...env, LC_ALL: 'C' } })
+  return out.stdout.toString().trim().replace(/\s+/g, ' ')
+}
+
+/** An entry as `factory land` leaves it; its path. */
+const queued = (pid: number, identity = `${pid}@${startOf(pid)}`) => {
   const line = join(locks, 'app.merge.queue')
   mkdirSync(line, { recursive: true })
-  writeFileSync(join(line, `${String(NOW.getTime()).padStart(15, '0')}-${pid}-0a1b2c3d`), String(pid))
+  const entry = join(line, `${String(NOW.getTime()).padStart(15, '0')}-${pid}-0a1b2c3d`)
+  writeFileSync(entry, identity)
+  return entry
 }
+
+const hostLine = (over: Partial<Parameters<typeof hostMergeLine>[0]> = {}) =>
+  hostMergeLine({ dir: locks, lsofBin: LSOF, psBin: PS, ...over })
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'merge-line-'))
@@ -63,7 +77,7 @@ async function judged(idle: Idle) {
     rules: DEFAULT_STEWARD_RULES,
     slots: async () => ok([]),
     ciLive: { running: async () => ok(false) },
-    mergeLine: hostMergeLine({ dir: locks, lsofBin: LSOF }),
+    mergeLine: hostLine(),
   }
   await countLiveWork(deps, idle)
   return {
@@ -104,17 +118,30 @@ describe('a lead in the merge line is waiting, not idle', () => {
   test('an entry whose call is gone counts for nobody, and no directory is an empty line', async () => {
     const gone = Bun.spawn(['true'], { cwd: worktree('factory-1-1') })
     await gone.exited
-    queued(gone.pid)
-    const line = hostMergeLine({ dir: locks, lsofBin: LSOF })
+    queued(gone.pid, `${gone.pid}@Sun Nov 29 18:00:00 2026`)
+    const line = hostLine()
     expect(await line.waiting(worktree('factory-1-1'))).toEqual(ok(false))
     expect(await line.waiting(worktree('factory-1-10'))).toEqual(ok(true))
-    expect(await hostMergeLine({ dir: join(root, 'none'), lsofBin: LSOF }).waiting(worktree('factory-1-10'))).toEqual(
-      ok(false),
-    )
+    expect(await hostLine({ dir: join(root, 'none') }).waiting(worktree('factory-1-10'))).toEqual(ok(false))
+  })
+
+  test('an entry left behind whose pid another process has now counts for nobody', async () => {
+    const reused = Bun.spawn(['sleep', '60'], { cwd: worktree('factory-1-1') })
+    try {
+      const entry = queued(reused.pid, `${reused.pid}@Sun Nov 29 18:00:00 2026`)
+      expect(await hostLine().waiting(worktree('factory-1-1'))).toEqual(ok(false))
+      // a bare pid, written before entries named a start time, is judged by the pid alone, as the lock judges it
+      writeFileSync(entry, String(reused.pid))
+      expect(await hostLine().waiting(worktree('factory-1-1'))).toEqual(ok(true))
+      rmSync(entry)
+    } finally {
+      reused.kill()
+    }
   })
 
   test('a line that cannot be asked about is an error, so the lead is judged by its clock', async () => {
-    const line = hostMergeLine({ dir: locks, lsofBin: join(root, 'no-lsof') })
-    expect((await line.waiting(worktree('factory-1-10'))).ok).toBe(false)
+    for (const broken of [{ lsofBin: join(root, 'no-lsof') }, { psBin: join(root, 'no-ps') }]) {
+      expect((await hostLine(broken).waiting(worktree('factory-1-10'))).ok).toBe(false)
+    }
   })
 })

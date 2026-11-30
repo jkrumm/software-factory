@@ -1,4 +1,4 @@
-import { availableParallelism } from 'node:os'
+import { availableParallelism, homedir } from 'node:os'
 import { join } from 'node:path'
 import { DEPLOY_LOCK_HOME_DIR } from '@software-factory/contract'
 import * as z from 'zod'
@@ -141,7 +141,7 @@ export function planningSettings(
     gitTimeoutMs: 20_000,
     sysctlBin: e.FACTORY_SYSCTL_BIN ?? '/usr/sbin/sysctl',
     lsofBin: e.FACTORY_LSOF_BIN ?? '/usr/sbin/lsof',
-    deployLockDir: e.FACTORY_DEPLOY_LOCK_DIR ?? join(env.HOME ?? '', DEPLOY_LOCK_HOME_DIR),
+    deployLockDir: e.FACTORY_DEPLOY_LOCK_DIR ?? join(env.HOME || homedir(), DEPLOY_LOCK_HOME_DIR),
     psBin: e.FACTORY_PS_BIN ?? '/bin/ps',
     topBin: e.FACTORY_TOP_BIN ?? '/usr/bin/top',
     vmStatBin: e.FACTORY_VM_STAT_BIN,

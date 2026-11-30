@@ -160,7 +160,11 @@ export function composeLoops(ctx: LoopContext) {
     return result.ok ? ok(`${what} ran`) : err(portError('refused', JSON.stringify(result.error)))
   }
   const ciLive = githubCiLive({ locate, ...github })
-  const mergeLine = hostMergeLine({ dir: planningEnv.deployLockDir, lsofBin: planningEnv.lsofBin })
+  const mergeLine = hostMergeLine({
+    dir: planningEnv.deployLockDir,
+    lsofBin: planningEnv.lsofBin,
+    psBin: planningEnv.psBin,
+  })
   const resumeRules = resumeRulesOf({
     delaysMs: leadSettings.resumeDelaysMs,
     staggerMs: leadSettings.resumeStaggerMs,
