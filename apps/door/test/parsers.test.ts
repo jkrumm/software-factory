@@ -150,6 +150,23 @@ describe('hyperdx', () => {
     expect(alert.facts).toMatchObject({ body: expect.stringContaining(':mini /System/Volumes/Data') })
   })
 
+  test('a grouped alert sends its group, of the firing and of the recovery; an ungrouped one sends none', async () => {
+    const base = (await fixture('hyperdx-infra-mini.json')) as { body: string }
+    const group = alertOf(parseHyperdx(base)).group as string
+    expect(group).toEndWith(':mini /System/Volumes/Data')
+    const resolved = `Group: "${group}" - The alert has been resolved.\nTime Range (UTC): [a - b)`
+    expect(alertOf(parseHyperdx({ ...base, state: 'OK', body: resolved })).group).toBe(group)
+    expect(alertOf(parseHyperdx(await fixture('hyperdx-alert.json'))).group).toBeUndefined()
+  })
+
+  test('two long groups that differ only at their end stay two', async () => {
+    const base = (await fixture('hyperdx-infra-mini.json')) as object
+    const groupOf = (end: string) =>
+      alertOf(parseHyperdx({ ...base, body: `Group: "${'k'.repeat(900)}${end}"\n1 meets 1` })).group as string
+    expect(groupOf('a').length).toBe(256)
+    expect(groupOf('a')).not.toBe(groupOf('b'))
+  })
+
   test('the recovery has the same monitor and another event, though the eventId is the same', async () => {
     const down = alertOf(parseHyperdx(await fixture('hyperdx-alert.json')))
     const up = alertOf(parseHyperdx(await fixture('hyperdx-ok.json')))

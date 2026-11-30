@@ -13,6 +13,7 @@ import type {
   UnroutedRow,
   WritebackRow,
 } from '../../domains/intake/ports.ts'
+import { alertSubjectOf } from '../../domains/intake/rules.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import { LOCKS } from '../postgres/locks.ts'
 
@@ -24,6 +25,7 @@ const UNROUTED_DOWN_KEEP_MS = 365 * 24 * 60 * 60_000
 
 const Alert = z.object({
   subject: z.string(),
+  monitor: z.string().optional(),
   event: z.string(),
   status: z.enum(['down', 'up', 'event']),
   facts: z.unknown(),
@@ -134,6 +136,7 @@ const unroutedOf = (row: Row): UnroutedRow => ({
   lastSeen: date(row.last_seen),
   lastTitle: text(row.last_title),
   lastEvent: text(row.last_event),
+  lastGroup: textOrNull(row.last_group),
   status: z.enum(['down', 'up']).nullable().parse(row.status),
   downSince: dateOrNull(row.down_since),
   group: z.boolean().parse(row.is_group),
@@ -433,12 +436,12 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       await tx`DELETE FROM factory.intake_door_unrouted WHERE last_seen < ${new Date(row.now.getTime() - UNROUTED_DOWN_KEEP_MS)}`
       const down = row.status === 'down'
       await tx`
-        INSERT INTO factory.intake_door_unrouted (source, monitor, count, last_seen, last_title, last_event, status, down_since, is_group)
+        INSERT INTO factory.intake_door_unrouted (source, monitor, count, last_seen, last_title, last_event, status, down_since, is_group, last_group)
         VALUES (${row.source}, ${row.monitor}, 1, ${row.now}, ${row.title}, ${row.event}, ${row.status},
-          ${down ? row.now : null}, ${row.group})
+          ${down ? row.now : null}, ${row.group}, ${row.subjectGroup})
         ON CONFLICT (source, monitor) DO UPDATE
           SET count = factory.intake_door_unrouted.count + 1, last_seen = EXCLUDED.last_seen, last_title = EXCLUDED.last_title,
-              last_event = EXCLUDED.last_event, status = EXCLUDED.status,
+              last_event = EXCLUDED.last_event, status = EXCLUDED.status, last_group = EXCLUDED.last_group,
               is_group = factory.intake_door_unrouted.is_group OR EXCLUDED.is_group,
               down_since = CASE WHEN EXCLUDED.status <> 'down' THEN NULL
                                 WHEN factory.intake_door_unrouted.status = 'down' THEN factory.intake_door_unrouted.down_since
@@ -448,7 +451,8 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
               filed_issue = CASE WHEN EXCLUDED.status = 'down' AND factory.intake_door_unrouted.status = 'down'
                                  THEN factory.intake_door_unrouted.filed_issue END
           WHERE factory.intake_door_unrouted.last_event <> EXCLUDED.last_event`
-      if (!down) await tx`DELETE FROM factory.intake_pending WHERE source = ${row.source} AND subject = ${row.monitor}`
+      const subject = alertSubjectOf(row.monitor, row.subjectGroup)
+      if (!down) await tx`DELETE FROM factory.intake_pending WHERE source = ${row.source} AND subject = ${subject}`
     },
 
     async unrouted(limit) {

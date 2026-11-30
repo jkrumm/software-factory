@@ -2,7 +2,7 @@ import { type DismissRequest, type PromoteRequest, type SignalDismissed } from '
 import { type Received, type RepoSignals, type Triaged } from '../domains/intake/model.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type SignalRow, type SignalState } from '../domains/intake/ports.ts'
-import { issueKindOf } from '../domains/intake/rules.ts'
+import { issueKindOf, monitorOf } from '../domains/intake/rules.ts'
 import { key as keyOf } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
 import { fileIn, recordIn } from './issues.ts'
@@ -109,11 +109,12 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
       const current = await s.intake.signal(id)
       if (!current) return refuse('not_found', `no signal ${id}`)
       if (current.state !== 'held') return refuse('not_held', `signal ${id} is ${current.state}`)
-      const { source, subject } = { source: current.received.signal.source, subject: current.received.alert?.subject }
-      if (!subject) return refuse('invalid', `signal ${id} names no monitor`)
+      const { signal, alert } = current.received
+      const source = signal.source
+      if (!alert) return refuse('invalid', `signal ${id} names no monitor`)
       const routed = await routeIn(
         s,
-        { source, monitor: subject, repo: info.repo },
+        { source, monitor: monitorOf(alert), repo: info.repo },
         by === 'judge' ? 'factory:screen' : by,
         info,
         topology.value,

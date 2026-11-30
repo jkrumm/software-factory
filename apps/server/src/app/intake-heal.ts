@@ -2,7 +2,7 @@ import { placeByName } from '../domains/intake/place.ts'
 import { type Alert } from '../domains/intake/model.ts'
 import { type PendingRow, type UnroutedRow } from '../domains/intake/ports.ts'
 import { QUIET_RULE } from '../domains/intake/quiet.ts'
-import { type Topology } from '../domains/intake/rules.ts'
+import { alertSubjectOf, type Topology } from '../domains/intake/rules.ts'
 import { ok, type Result } from '../kernel/result.ts'
 import { type IntakeError, type Out, type IntakeDeps } from './intake-kit.ts'
 import { type Alerts } from './intake-alerts.ts'
@@ -159,7 +159,7 @@ export function createHeal(d: { deps: IntakeDeps; alerts: Alerts; routes: Routes
       if (info && !info.work) {
         const received = unroutedSignal(row, info.repo, title, HOME_ASK)
         const out = await uow.run(async (s) => {
-          await s.intake.lock(`subject:${row.source}:${row.monitor}`)
+          await s.intake.lock(`subject:${row.source}:${alertSubjectOf(row.monitor, row.lastGroup)}`)
           const filed = await downIn(s, received, received.alert as Alert, { info, topology })
           if (filed.ok && filed.value.issue)
             await s.intake.markUnroutedFiled(row.source, row.monitor, row.lastEvent, filed.value.issue, clock.now())

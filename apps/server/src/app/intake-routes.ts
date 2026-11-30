@@ -1,7 +1,7 @@
 import { doorSourceLines, unroutedLines } from '../domains/intake/health.ts'
 import { type Alert, type Received, type RepoSignals } from '../domains/intake/model.ts'
 import { type IntakeStore, type UnroutedRow } from '../domains/intake/ports.ts'
-import { originOf, type Topology } from '../domains/intake/rules.ts'
+import { alertSubjectOf, originOf, type Topology } from '../domains/intake/rules.ts'
 import { issueRef } from '../kernel/ids.ts'
 import { key as keyOf } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
@@ -76,6 +76,9 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
     const stored = await s.intake.setRoute(route.source, route.monitor, route.repo, setBy, route.graceMs)
     if (waiting?.status !== 'down' || waiting.group) return ok(stored)
     const received = unroutedSignal(waiting, route.repo, waiting.lastTitle, '')
+    // the subject's own lock, which a new `down` of it takes, when it says more than the monitor
+    if (waiting.lastGroup)
+      await s.intake.lock(`subject:${route.source}:${alertSubjectOf(route.monitor, waiting.lastGroup)}`)
     const filed = await downIn(s, received, received.alert as Alert, { info, topology, waited: true })
     if (!filed.ok) return filed
     // The quarantined signal this monitor became while it had no route is answered by the Issue.
@@ -119,7 +122,7 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
       origin: originOf(row.source),
       trust: 'machine',
       repo,
-      fingerprint: `${row.source}:${row.monitor}`,
+      fingerprint: `${row.source}:${alertSubjectOf(row.monitor, row.lastGroup)}`,
       title,
       text,
       link: null,
@@ -127,7 +130,8 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
       probe: false,
     },
     alert: {
-      subject: row.monitor,
+      subject: alertSubjectOf(row.monitor, row.lastGroup),
+      monitor: row.monitor,
       event: row.lastEvent,
       status: 'down',
       facts: { unrouted: true, downSince: row.downSince?.toISOString() ?? null },

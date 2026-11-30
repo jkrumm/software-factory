@@ -165,6 +165,8 @@ export const AlertRequest = z
   .strictObject({
     source: DoorSource,
     monitor: z.string().min(1).max(256),
+    /** what a grouped alert fired for (one container of `container restarts`): it makes the subject, never the route */
+    group: z.string().min(1).max(256).optional(),
     event: z.string().min(1).max(256),
     status: z.enum(['down', 'up']),
     title: Title,

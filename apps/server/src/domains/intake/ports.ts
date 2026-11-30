@@ -101,6 +101,7 @@ export interface UnroutedRow {
   lastSeen: Date
   lastTitle: string
   lastEvent: string
+  lastGroup: string | null
   status: 'down' | 'up' | null
   downSince: Date | null
   group: boolean
@@ -196,6 +197,8 @@ export interface IntakeStore {
     event: string
     status: 'down' | 'up'
     group: boolean
+    /** the group a grouped alert fired for */
+    subjectGroup: string | null
     now: Date
   }): Promise<void>
   unrouted(limit: number): Promise<UnroutedRow[]>

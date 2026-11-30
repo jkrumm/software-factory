@@ -1,4 +1,5 @@
 import { type Received, type Triaged } from '../domains/intake/model.ts'
+import { monitorOf } from '../domains/intake/rules.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { key as keyOf } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
@@ -37,7 +38,7 @@ export function createQuarantine(d: { deps: IntakeDeps; ledger: Ledger }) {
     reason = 'outside text waits for the owner or the Judge',
   ): Out<Triaged> {
     const base = r.alert
-      ? ['held', r.signal.source, r.alert.subject]
+      ? ['held', r.signal.source, monitorOf(r.alert)]
       : again
         ? ['held', r.signal.source, r.signal.fingerprint, again]
         : ['held', r.signal.source, r.signal.fingerprint]

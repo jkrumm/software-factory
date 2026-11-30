@@ -164,6 +164,21 @@ export const hyperdxMonitor = (title: string): string => {
   return clip(stripTrailingNumbers(bare) || bare, MAX_NAME_CHARS)
 }
 
+/** The first line of the body of a grouped alert: `Group: "<column>:<value>"`, with the recovery's sentence behind it. */
+const GROUP_LINE = /^Group: "(.+)"(?: - The alert has been resolved\.)?\s*$/
+
+/**
+ * What a grouped alert fired for, as HyperDX writes it at the head of its body; undefined for an alert that is not
+ * grouped. A group too long to keep whole ends in a digest of all of it, since two groups often differ only at the end.
+ */
+const hyperdxGroup = (body: string): string | undefined => {
+  const raw = GROUP_LINE.exec(body.split('\n', 1)[0] ?? '')?.[1]
+  const group = raw ? redactUrls(cleanText(raw)) : ''
+  if (group.length <= MAX_NAME_CHARS) return group || undefined
+  const digest = new Bun.CryptoHasher('sha256').update(group).digest('hex').slice(0, 12)
+  return `${cut(group, MAX_NAME_CHARS - digest.length - 1)}…${digest}`
+}
+
 /**
  * HyperDX's generic webhook, whose body is the template in this package's README. `{{state}}` is `ALERT` while it fires and `OK`
  * when it recovers; the firing and the recovery share an `eventId`, so the event is that id with the window it was evaluated over (start and end) and the
@@ -180,6 +195,7 @@ export const parseHyperdx: Parser = (payload) => {
     kind: 'alert',
     alert: {
       monitor,
+      group: hyperdxGroup(hook.body ?? ''),
       event: `${part(eventId)}@${part(startTime)}/${part(endTime)}:${status}`,
       status,
       title: name(title.replace(TITLE_PREFIX, ''), MAX_TITLE_CHARS, monitor),

@@ -9,7 +9,7 @@ import {
 } from '../domains/intake/model.ts'
 import { type SubjectRow } from '../domains/intake/ports.ts'
 import { closedWithoutChange, QUIET_RULE, quietUntil } from '../domains/intake/quiet.ts'
-import { groupOf, issueKindOf, type Topology, workflowGroupOf } from '../domains/intake/rules.ts'
+import { groupOf, issueKindOf, monitorOf, type Topology, workflowGroupOf } from '../domains/intake/rules.ts'
 import { type Issue } from '../domains/work/issue.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key, key as keyOf } from '../kernel/keys.ts'
@@ -297,7 +297,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
 
     const rule =
       ctx.heal === undefined && !ctx.quietOver
-        ? await graceRuleOf(s, ctx.info, signal.source, alert.subject, !ctx.waited)
+        ? await graceRuleOf(s, ctx.info, signal.source, monitorOf(alert), !ctx.waited)
         : undefined
     if (rule) {
       if (!(await s.intake.pendingOf(signal.source, alert.subject))) {

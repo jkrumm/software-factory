@@ -9,6 +9,8 @@ import type { IssueId } from '../../kernel/ids.ts'
 export interface Alert {
   /** the monitor, `<owner>/<repo>#<n>`, `<owner>/<repo>:<check>`, the job's label, `<system>:<rule>` */
   subject: string
+  /** the name a door route knows the alert by, when the subject says more than it (the group of a grouped alert) */
+  monitor?: string
   /** the source's own id of this event: the same event sent twice is one effect */
   event: string
   status: 'down' | 'up' | 'event'

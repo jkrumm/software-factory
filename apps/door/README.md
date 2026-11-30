@@ -103,7 +103,7 @@ it; what the server does with an alert (file, amend, hold, drop) follows from th
 
 ## Sources
 
-Each parser is a pure function from the payload to an `AlertRequest` minus its `source` (`{ monitor, event, status, title, facts }`), in `src/parsers.ts`, tested
+Each parser is a pure function from the payload to an `AlertRequest` minus its `source` (`{ monitor, group?, event, status, title, facts }`), in `src/parsers.ts`, tested
 against `test/fixtures/` (shaped after Uptime Kuma's `webhook.js` and HyperDX's `generic.js`; synthetic, with a credentials-bearing
 monitor URL to prove it never reaches the facts). The payload is data: nothing in it picks a repo, a role, a path or a command.
 
@@ -142,6 +142,10 @@ Checked against the build deployed on the vps (its `generic.js` and `template.js
 - `{{title}}` carries a prefix (🚨 firing, ✅ resolved) and its shape is `Alert for "<name>" - <value> ...`. The value changes with
   every firing, so `monitor` is the quoted `<name>`; a title of another shape loses its prefix and its trailing numbers.
   Route by that name: the server's list of unrouted monitors shows what arrived.
+- A grouped alert's `{{body}}` opens with `Group: "<column>:<value>"` (a recovery's too, with `- The alert has been
+  resolved.` behind it). The door sends it as `group`, and the server's subject is `<monitor> [<group>]`: one alert name
+  over 23 containers is 23 subjects, while the route stays the monitor's name. A group past 256 characters is cut and
+  ends in a digest. HyperDX also has a `{{groupKey}}` variable; the template above does not need it.
 - `{{eventId}}` is the same for a firing and its recovery, so `event` = `eventId@startTime/endTime:status`: the window it was evaluated
   over and the status tell one notification from the next, and a retry of one is the same event.
 - Delivery is at least once, with an `Idempotency-Key` header the door ignores: a repeat is the same event key, so one effect.
