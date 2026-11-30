@@ -6,6 +6,7 @@
 
 /** The server records a repeat of this body field once; where the caller gave none, the CLI sets one per invocation. */
 export const NAMED_BY: Readonly<Record<string, 'call' | 'key'>> = {
+  'issue.amend': 'call',
   'issue.block': 'call',
   'issue.cancel': 'call',
   'issue.close': 'call',
