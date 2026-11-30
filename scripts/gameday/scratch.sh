@@ -41,8 +41,8 @@ never_admitted() { # $1 card
 held_by() { # $1 issue ref
   local order
   order=$(fx queue order --format json 2>/dev/null) || order=""
-  jq -r --arg issue "$1" '[.queue[] | select(.issue == $issue)] | if length == 0 then empty else .[0].reason.kind // "none" end | if . == "none" then "held by no rule at the last look" else "held by the \(.) rule" end' <<<"$order" 2>/dev/null |
-    grep . || echo "the rule that holds it could not be read"
+  jq -er --arg issue "$1" '.queue | map(select(.issue == $issue)) | if length == 0 then "not in the queue order (still settling)" elif .[0].reason == null then "held by no rule at the last look" else "held by the \(.[0].reason.kind) rule" end' <<<"$order" 2>/dev/null ||
+    echo "the rule that holds it could not be read"
 }
 
 # However the run ends (its wait is over, or the drill is terminated), an Issue that never started is withdrawn, so it
