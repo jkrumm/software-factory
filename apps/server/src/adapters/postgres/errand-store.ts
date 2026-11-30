@@ -250,7 +250,9 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
 
     async openMatching({ command, check, matchKey, anyRepoKey, joinerRepo }) {
       if (command === null && check === null && matchKey === null && anyRepoKey === null) return null
-      // `shown`: the repos whose words may be read, a known project that is not a work repo (`read/work.ts` `isWorkRepo`)
+      // `shown`: the repos whose words may be read, a known project that is not a work repo (`read/work.ts` `isWorkRepo`).
+      // An Errand's words (its summary and the note on each Issue that joins it) reach the joiner, so an open repo joins an
+      // open repo's Errand only, whatever the match; a work repo's joiner joins any.
       const [row] = await tx`
         WITH shown AS (
           SELECT name, repo FROM factory.planning_projects
@@ -260,14 +262,13 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
           AND (issue_id IS NULL OR EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = errands.issue_id AND i.state <> 'closed'))
           AND ((${command}::text IS NOT NULL AND command = ${command}) OR (${check}::text IS NOT NULL AND check_command = ${check})
             OR (${matchKey}::text IS NOT NULL AND match_key = ${matchKey})
-            -- another repo's need or ask, but never one whose words must not reach the joiner: its summary and closing note
-            -- are written on every Issue that joins, so an open repo joins an open repo's Errand only
-            OR (${anyRepoKey}::text IS NOT NULL AND regexp_replace(match_key, '^(need|ask):[^:]*:', '\\1:') = ${anyRepoKey}
-              AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
-                  OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
-                OR EXISTS (SELECT 1 FROM factory.issues i JOIN shown s
-                    ON s.name = i.repo OR s.repo = i.repo OR left(i.repo, length(s.repo) + 1) = s.repo || '/'
-                  WHERE i.id = errands.issue_id))))
+            -- another repo's need or ask
+            OR (${anyRepoKey}::text IS NOT NULL AND regexp_replace(match_key, '^(need|ask):[^:]*:', '\\1:') = ${anyRepoKey}))
+          AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
+                OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
+              OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
+                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id), errands.source) AS repo) r
+                WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))
         ORDER BY raised_at, id LIMIT 1`
       return row ? errandOf(row) : null
     },

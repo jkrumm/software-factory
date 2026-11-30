@@ -102,6 +102,34 @@ test("the Errand store's cross-repo join says what isWorkRepo says, for every re
   }
 })
 
+test("a command, check or match-key join gives an open repo only an open repo's Errand, as the need join does", async () => {
+  const store = postgresErrandStore(db.sql)
+  await db.sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, match_key, command, check_command)
+    VALUES ('errand_open', 'errand-key-open', 'issue_1', 1, 'x', ${NOW}, 'mk-open', 'cmd-open', 'chk-open')`
+  await db.sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, match_key, command, check_command)
+    VALUES ('errand_work', 'errand-key-work', 'issue_10', 1, 'x', ${NOW}, 'mk-work', 'cmd-work', 'chk-work')`
+  const found = async (
+    joinerRepo: string,
+    probe: { command?: string; check?: string; matchKey?: string },
+  ): Promise<string | null> =>
+    (
+      await store.openMatching({
+        command: probe.command ?? null,
+        check: probe.check ?? null,
+        matchKey: probe.matchKey ?? null,
+        anyRepoKey: null,
+        joinerRepo,
+      })
+    )?.id ?? null
+  // the work repo's Errand: an open joiner gets none by any match, a work joiner gets it
+  expect(await found('argo', { command: 'cmd-work' })).toBeNull()
+  expect(await found('argo', { check: 'chk-work' })).toBeNull()
+  expect(await found('argo', { matchKey: 'mk-work' })).toBeNull()
+  expect(await found('workrepo', { command: 'cmd-work' })).toBe('errand_work')
+  // an open repo's Errand joins for an open repo
+  expect(await found('argo', { command: 'cmd-open' })).toBe('errand_open')
+})
+
 test('the cards and the briefs say what isWorkRepo says, for every repo', async () => {
   const open = await loadOpenProjects(db.sql)
   const expected = new Map(REPOS.map((repo, index) => [`issue_${index + 1}`, isWorkRepo(repo, open)]))
