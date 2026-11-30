@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { hostMergeLine } from '../../src/adapters/selfwatch/merge-line.ts'
@@ -8,26 +8,70 @@ import { idleFindings } from '../../src/domains/improve/selfwatch.ts'
 import { decideIdle, DEFAULT_STEWARD_RULES, idleClockStart } from '../../src/domains/planning/stall.ts'
 import { ok } from '../../src/kernel/result.ts'
 
-const LSOF = Bun.which('lsof') ?? '/usr/sbin/lsof'
-const PS = Bun.which('ps') ?? '/bin/ps'
 const NOW = new Date('2026-11-29T19:00:00Z')
+const STARTED = 'Sun Nov 29 18:00:00 2026'
+/** the lead whose `factory land` is in the line: a live process in its worktree */
+const LAND = 4242
+/** an entry whose process has exited */
+const GONE = 4243
+
+/**
+ * `ps` and `lsof` are fakes answering from the tables the test writes, so the block does not depend on the host's tools
+ * (the step image has no lsof), its process table, or its speed. The adapter's own rules are what is under test.
+ */
+const FAKE_PS = `#!/bin/sh
+dir=$(dirname "$0")
+pids=
+while [ $# -gt 0 ]; do
+  [ "$1" = -p ] && pids=$2
+  shift
+done
+for pid in $(echo "$pids" | tr ',' ' '); do
+  grep "^$pid " "$dir/ps.txt" || true
+done
+`
+
+const FAKE_LSOF = `#!/bin/sh
+dir=$(dirname "$0")
+pids=
+while [ $# -gt 0 ]; do
+  [ "$1" = -p ] && pids=$2
+  shift
+done
+awk -v want="$pids" 'BEGIN { n = split(want, a, ","); for (i = 1; i <= n; i++) w[a[i]] = 1 }
+  /^p/ { keep = (substr($0, 2) in w) }
+  keep' "$dir/lsof.txt"
+`
+
+/** A live process: its start time as `ps -o lstart=` prints it, and the directory `lsof` reports for it. */
+interface Proc {
+  start: string
+  cwd: string | null
+}
 
 let root: string
 let locks: string
-/** stands for a lead's `factory land`: a process whose directory is the lead's worktree */
-let land: ReturnType<typeof Bun.spawn>
+let bin: string
+const alive = new Map<number, Proc>()
 
 const worktree = (name: string) => join(root, name)
+/** the path `lsof` prints: resolved, as the adapter compares it */
+const cwdOf = (name: string) => realpathSync(worktree(name))
 
-/** When a process started, as the CLI writes it into its entry. */
-const startOf = (pid: number) => {
-  const { TZ: _zone, ...env } = process.env
-  const out = Bun.spawnSync([PS, '-o', 'lstart=', '-p', String(pid)], { env: { ...env, LC_ALL: 'C' } })
-  return out.stdout.toString().trim().replace(/\s+/g, ' ')
+const syncProcesses = () => {
+  const ps = [...alive].map(([pid, p]) => `${pid} ${p.start}\n`).join('')
+  const lsof = [...alive].flatMap(([pid, p]) => (p.cwd === null ? [] : [`p${pid}`, `n${p.cwd}`])).join('\n')
+  writeFileSync(join(bin, 'ps.txt'), ps)
+  writeFileSync(join(bin, 'lsof.txt'), lsof === '' ? '' : `${lsof}\n`)
+}
+
+const live = (pid: number, cwd: string | null, start = STARTED) => {
+  alive.set(pid, { start, cwd })
+  syncProcesses()
 }
 
 /** An entry as `factory land` leaves it; its path. */
-const queued = (pid: number, identity = `${pid}@${startOf(pid)}`) => {
+const queued = (pid: number, identity = `${pid}@${STARTED}`) => {
   const line = join(locks, 'app.merge.queue')
   mkdirSync(line, { recursive: true })
   const entry = join(line, `${String(NOW.getTime()).padStart(15, '0')}-${pid}-0a1b2c3d`)
@@ -36,17 +80,25 @@ const queued = (pid: number, identity = `${pid}@${startOf(pid)}`) => {
 }
 
 const hostLine = (over: Partial<Parameters<typeof hostMergeLine>[0]> = {}) =>
-  hostMergeLine({ dir: locks, lsofBin: LSOF, psBin: PS, ...over })
+  hostMergeLine({ dir: locks, lsofBin: join(bin, 'lsof'), psBin: join(bin, 'ps'), ...over })
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'merge-line-'))
   locks = join(root, 'locks')
+  bin = join(root, 'bin')
+  mkdirSync(bin)
+  for (const [name, body] of [
+    ['ps', FAKE_PS],
+    ['lsof', FAKE_LSOF],
+  ] as const) {
+    writeFileSync(join(bin, name), body)
+    chmodSync(join(bin, name), 0o755)
+  }
   for (const name of ['factory-1-1', 'factory-1-10']) mkdirSync(worktree(name))
-  land = Bun.spawn(['sleep', '60'], { cwd: worktree('factory-1-10') })
-  queued(land.pid)
+  live(LAND, cwdOf('factory-1-10'))
+  queued(LAND)
 })
 afterAll(() => {
-  land.kill()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -116,9 +168,7 @@ describe('a lead in the merge line is waiting, not idle', () => {
   })
 
   test('an entry whose call is gone counts for nobody, and no directory is an empty line', async () => {
-    const gone = Bun.spawn(['true'], { cwd: worktree('factory-1-1') })
-    await gone.exited
-    queued(gone.pid, `${gone.pid}@Sun Nov 29 18:00:00 2026`)
+    queued(GONE, `${GONE}@${STARTED}`)
     const line = hostLine()
     expect(await line.waiting(worktree('factory-1-1'))).toEqual(ok(false))
     expect(await line.waiting(worktree('factory-1-10'))).toEqual(ok(true))
@@ -126,16 +176,18 @@ describe('a lead in the merge line is waiting, not idle', () => {
   })
 
   test('an entry left behind whose pid another process has now counts for nobody', async () => {
-    const reused = Bun.spawn(['sleep', '60'], { cwd: worktree('factory-1-1') })
+    const REUSED = 4300
+    live(REUSED, cwdOf('factory-1-1'), 'Mon Nov 30 09:00:00 2026')
     try {
-      const entry = queued(reused.pid, `${reused.pid}@Sun Nov 29 18:00:00 2026`)
+      const entry = queued(REUSED, `${REUSED}@${STARTED}`)
       expect(await hostLine().waiting(worktree('factory-1-1'))).toEqual(ok(false))
       // a bare pid, written before entries named a start time, is judged by the pid alone, as the lock judges it
-      writeFileSync(entry, String(reused.pid))
+      writeFileSync(entry, String(REUSED))
       expect(await hostLine().waiting(worktree('factory-1-1'))).toEqual(ok(true))
       rmSync(entry)
     } finally {
-      reused.kill()
+      alive.delete(REUSED)
+      syncProcesses()
     }
   })
 
