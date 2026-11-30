@@ -323,7 +323,7 @@ function deliveryOf(
 ): SeatDelivery {
   const pass = firstPass(facts, options.onSeat)
   const movedUp = options.movedUp ? facts.filter(options.movedUp).length : 0
-  const regressions = facts.reduce((sum, fact) => sum + fact.regressions, 0)
+  const regressions = regressionsOf(facts)
   const { cost, ms } = options.moved
   return {
     issues: facts.length,
