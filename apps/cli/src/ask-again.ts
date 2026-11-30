@@ -1,0 +1,112 @@
+/**
+ * Which writes the CLI asks again after a closed connection or a timeout, when the first one may have been applied. Every
+ * non-GET operation is in exactly one of the three tables (`apps/cli/test/ask-again.test.ts`): a new one gets its table
+ * only after reading what its route does with a repeat.
+ */
+
+/** The server records a repeat of this body field once; where the caller gave none, the CLI sets one per invocation. */
+export const NAMED_BY: Readonly<Record<string, 'call' | 'key'>> = {
+  'issue.block': 'call',
+  'issue.cancel': 'call',
+  'issue.close': 'call',
+  'issue.defer': 'call',
+  'issue.new': 'key',
+  'issue.note': 'call',
+  'issue.pause': 'call',
+  'issue.prio': 'key',
+  'issue.reopen': 'call',
+  'issue.seat': 'call',
+  'issue.ship': 'call',
+  'issue.withdraw': 'call',
+  'session.note': 'call',
+}
+
+/**
+ * The server knows a repeat by what it says, so these are asked again as they are. The CLI sets no name: a `call` or
+ * `key` replaces the content as the identity, and the same ask in a later run would be filed a second time.
+ */
+export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
+  'artifact.collection-new',
+  'artifact.new',
+  'errand.raise',
+  'errand.request',
+  'issue.ask',
+])
+
+const NO_NAME = 'the body names no call or key, so a repeat is not known as one'
+
+/** Asked again only after a refused connection, whatever the body carries; each with why (`docs/operations.md`). */
+export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
+  'accounts.mode': NO_NAME,
+  'accounts.mode-clear': NO_NAME,
+  'artifact.annotate': NO_NAME,
+  'artifact.annotation-delete': NO_NAME,
+  'artifact.annotation-edit': NO_NAME,
+  'artifact.annotation-reply': NO_NAME,
+  'artifact.collection-edit': NO_NAME,
+  'artifact.collection-pin': NO_NAME,
+  'artifact.collection-unpin': NO_NAME,
+  'artifact.link': NO_NAME,
+  'artifact.restore': NO_NAME,
+  'artifact.retire': NO_NAME,
+  'artifact.revise': NO_NAME,
+  'artifact.submit': NO_NAME,
+  'artifact.verdict': NO_NAME,
+  'capacity.admit': 'each call admits the next Issue',
+  'capacity.refresh': NO_NAME,
+  'capacity.relearn': NO_NAME,
+  'checkpoint.pass': NO_NAME,
+  'decision.answer': NO_NAME,
+  'decision.take-default': NO_NAME,
+  'decision.worth-asking': NO_NAME,
+  'desk.push': NO_NAME,
+  'door.report': NO_NAME,
+  'door.route-remove': NO_NAME,
+  'door.route-set': NO_NAME,
+  'errand.approve': NO_NAME,
+  'errand.check': 'it runs a shell command',
+  'errand.done': NO_NAME,
+  'errand.turn-back': NO_NAME,
+  'issue.answer': 'the server ignores its call: a repeat could answer another open Decision with the same words',
+  'issue.replan': 'a removed edge asked again answers unknown_edge, so an applied removal would read as failed',
+  'loop.run': 'it runs the loop again',
+  'planning.after': NO_NAME,
+  'planning.pass': NO_NAME,
+  'planning.replan': NO_NAME,
+  'planning.settle': NO_NAME,
+  'planning.unafter': NO_NAME,
+  'project.sync': NO_NAME,
+  'queue.prio': NO_NAME,
+  'queue.set': NO_NAME,
+  'signal.alert': NO_NAME,
+  'signal.dismiss': NO_NAME,
+  'signal.feedback': NO_NAME,
+  'signal.file': NO_NAME,
+  'signal.promote': NO_NAME,
+}
+
+type Fields = Record<string, unknown>
+
+/**
+ * The body as it is sent: with a name of this invocation's own where the operation takes one and the caller gave none.
+ * A name the contract requires stays the caller's to give. `session note --id` is the older spelling of its `call`.
+ */
+export function namedBody(
+  op: { operationId: string; bodyFields: readonly { name: string; required: boolean }[] },
+  body: unknown,
+): unknown {
+  const name = NAMED_BY[op.operationId]
+  const field = op.bodyFields.find((f) => f.name === name)
+  if (!name || !field || field.required || typeof body !== 'object' || body === null) return body
+  const fields = body as Fields
+  if (fields[name] !== undefined || (op.operationId === 'session.note' && fields.id !== undefined)) return body
+  return { ...fields, [name]: crypto.randomUUID() }
+}
+
+/** `Call.replayable` of an operation's request; absent, the transport reads it from the body. */
+export function replayableOf(operationId: string, body: unknown): boolean | undefined {
+  if (operationId in NEVER_ASKED_AGAIN) return false
+  if (REPLAYED_BY_CONTENT.has(operationId)) return true
+  if (operationId === 'session.note' && typeof (body as Fields | null | undefined)?.id === 'string') return true
+  return undefined
+}

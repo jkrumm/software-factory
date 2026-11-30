@@ -236,6 +236,7 @@ describe('runOperation', () => {
     expect(timeoutOf(named('loop.run'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('project.sync'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('planning.pass'))).toBe(LONG_OPERATION_TIMEOUT_MS)
+    expect(timeoutOf(named('read.retro'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('issue.note'))).toBeUndefined()
   })
 
@@ -365,14 +366,14 @@ describe('the command line of a generated command', () => {
     answer = { status: 200, body: { ok: true } }
     await cli(['issue', 'close', 'issue_7', '--attempt', '2', '--outcome', 'done', '--reason', 'it works'])
     expect(seen?.url).toBe(`${server.url.href}v1/issues/issue_7/close`)
-    expect(sent()).toEqual({ attempt: 2, outcome: 'done', reason: 'it works' })
+    expect(sent()).toEqual({ attempt: 2, outcome: 'done', reason: 'it works', call: expect.any(String) })
   })
 
   test("a lead's session fills --attempt; a flag wins; outside a session it stays required", async () => {
     answer = { status: 200, body: { ok: true } }
     const close = ['issue', 'close', 'issue_7', '--outcome', 'done', '--reason', 'it works']
     await cli(close, { FACTORY_SESSION: 'lead-7-3' })
-    expect(sent()).toEqual({ attempt: 3, outcome: 'done', reason: 'it works' })
+    expect(sent()).toEqual({ attempt: 3, outcome: 'done', reason: 'it works', call: expect.any(String) })
     await cli([...close, '--attempt', '5'], { FACTORY_SESSION: 'lead-7-3' })
     expect(sent().attempt).toBe(5)
     const bare = await cli(close)

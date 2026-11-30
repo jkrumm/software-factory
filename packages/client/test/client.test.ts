@@ -153,6 +153,42 @@ describe('sendPatient', () => {
     expect(connections - readConnections).toBe(1)
   })
 
+  test('a write that names its call or key is sent again after a closed connection; `replayable` overrules that', async () => {
+    let connections = 0
+    const closing = createServer((socket) => {
+      connections++
+      socket.on('data', () => socket.destroy())
+    })
+    await new Promise<void>((resolve) => closing.listen(0, '127.0.0.1', resolve))
+    const base = `http://127.0.0.1:${(closing.address() as { port: number }).port}`
+    const sentFor = async (call: { body: unknown; replayable?: boolean }) => {
+      const before = connections
+      await sendPatient({ base, method: 'POST', path: '/x', ...call }, { limitMs: () => 3_000, ...virtualClock() })
+      return connections - before
+    }
+    expect(await sentFor({ body: { call: 'c-1' } })).toBeGreaterThan(1)
+    expect(await sentFor({ body: { key: 'k-1' } })).toBeGreaterThan(1)
+    expect(await sentFor({ body: { text: 'x' } })).toBe(1)
+    expect(await sentFor({ body: { call: 'c-1' }, replayable: false })).toBe(1)
+    expect(await sentFor({ body: {}, replayable: true })).toBeGreaterThan(1)
+    closing.close()
+  })
+
+  test('a deadline that passes is told as a timeout, with the time waited', async () => {
+    const slow = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => Bun.sleep(1_000).then(() => new Response('late')),
+    })
+    const causes: unknown[] = []
+    await sendPatient(
+      { base: slow.url.href, method: 'GET', path: '/x', timeoutMs: 50 },
+      { limitMs: () => 2_000, onWait: (cause) => causes.push(cause), ...virtualClock() },
+    )
+    await slow.stop(true)
+    expect(causes).toEqual([{ kind: 'timeout', afterMs: 50 }])
+  })
+
   test('an answer is never retried, whatever its status', async () => {
     let calls = 0
     const failing = Bun.serve({

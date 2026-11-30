@@ -5,15 +5,12 @@ import { sendPatient } from '@software-factory/client'
 import { RetroModel } from '@software-factory/contract'
 import { authHint, credentialOf } from './credentials.ts'
 import { EXIT, FactoryError, kindForStatus, usage } from './exit.ts'
-import { DEFAULT_URL, type Io } from './operation.ts'
+import { DEFAULT_URL, type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
 import { type Format, plain, render } from './output.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type TranscriptReport, transcriptPass } from './retro-transcripts.ts'
 
 const USAGE = 'usage: retro [--days <1-90>] [--digests <dir>] [--no-transcripts] [--format json|plain]'
-
-/** The transcript pass reads every lead transcript of the window: tens of MB each. The server's answer is quick (its GitHub read of the CI times ends at 80 s). */
-const READ_TIMEOUT_MS = 120_000
 
 export interface RetroBundle extends RetroModel {
   transcripts:
@@ -82,7 +79,7 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
       path: '/v1/retro',
       query: { days: String(days) },
       token: credential.token,
-      timeoutMs: READ_TIMEOUT_MS,
+      timeoutMs: LONG_OPERATION_TIMEOUT_MS,
     },
     restartPatience(io.env, (text) => io.err(text)),
   )

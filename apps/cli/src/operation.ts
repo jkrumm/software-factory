@@ -1,6 +1,7 @@
 import { sendPatient } from '@software-factory/client'
 import { ErrorBody, Health } from '@software-factory/contract'
 import type * as z from 'zod'
+import { namedBody, replayableOf } from './ask-again.ts'
 import { authHint, type Credential, credentialOf, tokenFromEnv } from './credentials.ts'
 import { restartPatience } from './restart-wait.ts'
 import { FactoryError, kindForStatus, usage } from './exit.ts'
@@ -104,9 +105,16 @@ export const DEFAULT_URL = 'http://127.0.0.1:7793'
  * Operations whose server side waits on git, agw or a running pass for up to the server's idle timeout (255 s,
  * apps/server/src/main.ts). The transport's 10 s default would report "unreachable" while the server finishes and
  * records the call; these wait a little longer than the server does, so the server's answer is the one that comes back.
+ * `read retro` is a slow read (87 s measured): the server counts a week and asks GitHub for its CI times.
  */
 export const LONG_OPERATION_TIMEOUT_MS = 300_000
-const LONG_OPERATIONS: ReadonlySet<string> = new Set(['issue.ship', 'loop.run', 'project.sync', 'planning.pass'])
+const LONG_OPERATIONS: ReadonlySet<string> = new Set([
+  'issue.ship',
+  'loop.run',
+  'project.sync',
+  'planning.pass',
+  'read.retro',
+])
 
 export const timeoutOf = (op: Operation): number | undefined =>
   LONG_OPERATIONS.has(op.operationId) ? LONG_OPERATION_TIMEOUT_MS : undefined
@@ -334,6 +342,7 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   if (op.body) {
     body = normalizeBody(op, body)
     validateBody(op, body)
+    body = namedBody(op, body)
   }
   return { path, query, body }
 }
@@ -358,6 +367,7 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
       body,
       token: credential.token,
       timeoutMs: timeoutOf(op),
+      replayable: replayableOf(op.operationId, body),
     },
     // `health get` is what monitors and `make verify` read to learn the server is down: it never waits.
     op.operationId === 'health.get' ? { limitMs: () => 0 } : restartPatience(io.env, (text) => io.err(text)),
