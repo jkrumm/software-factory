@@ -1054,7 +1054,7 @@ describe('what a red Actions job says', () => {
     expect(known.checks()[0]?.signal.text).toBe(TITLE)
   })
 
-  test('a commit status has no job and stays as it is', async () => {
+  test("a commit status that links a job gets no job evidence, only the run's workflow", async () => {
     const { world, answer } = checksWorld()
     world.statuses = [{ context: 'ci/legacy', state: 'failure', target_url: PAGE }]
     const gh = setup({ projects: [WITH_CHECKS], answer })
@@ -1069,6 +1069,8 @@ describe('what a red Actions job says', () => {
       branch: 'main',
       url: PAGE,
     })
+    // the world answers no run, so the run stands for itself
+    expect(status?.alert?.workflow).toBe('o/r:main:run-46253476699')
     expect(gh.calls.some((c) => c.url.includes('/actions/jobs/'))).toBe(false)
   })
 })
