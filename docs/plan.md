@@ -220,7 +220,7 @@ prints the project's `project.yaml` in force and every plan row with its state, 
 `after a, b` lists every `after` row not yet done, in `after` order, and a name that is no row reads
 `ghost (no such row)` (`after a, ghost (no such row)`). A
 plan that does not parse shows `planError` with the file's message and its position in the plan (`rows.3.after.0: ...`), and keeps the last valid plan in force; fix the file
-and the next read replaces it. `warnings` lists what is read but retired, and the advice `factory plan check` gives.
+and the next read replaces it. `warnings` lists what is read but retired; the advice on thin facts is `factory plan check`'s alone.
 
 ```
 factory project plan <name> [--format plain]

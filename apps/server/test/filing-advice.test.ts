@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { FACTS_EXAMPLE, filingAdvice, textFacts } from '@software-factory/contract'
+import { parsePlan, planAdvice } from '@software-factory/contract/plan'
 import { createApp } from '../src/api/app.ts'
 import { type IntakeApi, unwiredIntake } from '../src/api/intake.ts'
 import { ok } from '../src/kernel/result.ts'
@@ -58,6 +59,23 @@ describe('POST /signals', () => {
     expect((await file({ probe: true })).advice).toBeUndefined()
     expect((await file({}, 'dropped')).advice).toBeUndefined()
   })
+})
+
+test("plan check's advice names the row, and the server's own warnings carry none", () => {
+  const raw = {
+    version: 1,
+    rows: [
+      { key: 'thin', title: 't', facts: { why: 'w' } },
+      { key: 'old', issue: 1 },
+    ],
+  }
+  const parsed = parsePlan(raw)
+  if (!parsed.ok) throw new Error(parsed.message)
+  expect(parsed.warnings).toEqual([])
+  expect(planAdvice(parsed.plan)).toEqual([
+    expect.stringContaining('row thin: what names no path'),
+    expect.stringContaining('row thin: acceptance is missing'),
+  ])
 })
 
 describe('textFacts', () => {

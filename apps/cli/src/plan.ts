@@ -1,7 +1,7 @@
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { PLAN_LIMITS } from '@software-factory/contract'
-import { PlanFile, parsePlan, YAML_OPTIONS } from '@software-factory/contract/plan'
+import { PlanFile, parsePlan, planAdvice, YAML_OPTIONS } from '@software-factory/contract/plan'
 import { LineCounter, parse, parseDocument } from 'yaml'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
 import { EXIT, usage } from './exit.ts'
@@ -59,7 +59,8 @@ async function check(
   const parsed = PlanFile.safeParse(raw)
   if (parsed.success) {
     const result = parsePlan(raw, await lanes())
-    return { rows: parsed.data.rows.length, problems: [], warnings: result.ok ? result.warnings : [] }
+    const warnings = result.ok ? [...result.warnings, ...planAdvice(result.plan)] : []
+    return { rows: parsed.data.rows.length, problems: [], warnings }
   }
   const problems = schemaProblems(doc, lineCounter, parsed.error)
   return { rows: 0, problems, warnings: [] }

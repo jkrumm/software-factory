@@ -216,12 +216,17 @@ export function parsePlan(raw: unknown, lanes: readonly string[] | null = []): P
       (row) =>
         `row ${row.key}: a seat above the lead row has no seat.why (one sentence on what the work needs); the row files as it is. Unsure? seat: {role: lead, moveUp: true} starts on the lead row and moves up if its lead struggles`,
     )
-  // an adopted row has no facts of its own
-  const thin = parsed.data.rows.flatMap((row) =>
+  return { ok: true, plan: parsed.data, warnings: [...retired, ...unknown, ...unsaid] }
+}
+
+/**
+ * What `factory plan check` says about rows whose facts leave their lead short. The filer's alone: the server's
+ * `warnings` (`parsePlan`) head every `project plan` a lead reads. An adopted row has no facts of its own.
+ */
+export const planAdvice = (plan: PlanFile): string[] =>
+  plan.rows.flatMap((row) =>
     row.facts === undefined ? [] : filingAdvice(row.facts).map((line) => `row ${row.key}: ${line}`),
   )
-  return { ok: true, plan: parsed.data, warnings: [...retired, ...unknown, ...unsaid, ...thin] }
-}
 
 /** The options of the hardened YAML read: YAML 1.2 core, no merge keys, duplicate keys refused, few aliases. */
 export const YAML_OPTIONS = {
