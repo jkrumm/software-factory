@@ -59,6 +59,7 @@ function watch() {
     idleBackgroundMs: 7_200_000,
     slots: async () => ok([]),
     ciLive: { running: async () => ok(false) },
+    mergeLine: { waiting: async () => ok(false) },
     migrations: { read: async () => ok({ base: [], refs: [], unchecked: [] }) },
     sharedNumbers: new Set(),
     processCap: 100_000,
