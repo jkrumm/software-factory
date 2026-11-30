@@ -853,7 +853,7 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['queue', 'get'],
     method: 'GET',
     path: '/queue',
-    summary: 'the queue state per scope: run, pace or drain',
+    summary: 'the queue state per scope: run, pace or drain, with who set it, when and why',
     pathParams: [],
     queryParams: ['project'],
     body: false,
@@ -885,6 +885,7 @@ export const OPERATIONS: readonly Operation[] = [
     bodyFields: [
       { name: 'project', flag: 'project', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'state', flag: 'state', kind: 'string', repeatable: false, required: true, untyped: false },
+      { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: ['state'],
     bodySchema: QueueSetBody,

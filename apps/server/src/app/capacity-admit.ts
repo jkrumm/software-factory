@@ -23,7 +23,7 @@ import {
 import { STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { type LaneInput, laneRoom } from '../domains/capacity/lanes.ts'
 import type { AccountDesk, AccountSource, Assignment, HostReader } from '../domains/capacity/ports.ts'
-import { effectiveScope, type QueueStates } from '../domains/capacity/queue-state.ts'
+import { effectiveScope, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
 import { type Claim, type Claimant, claimRoom, holdsClaim, keepsClaim } from '../domains/capacity/claims.ts'
 import { planWaits, type SeenWait, waitKindOf } from '../domains/capacity/waits.ts'
 import type { Edge } from '../domains/planning/chain.ts'
@@ -621,6 +621,7 @@ function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus:
       now: snap.now,
       state: scope.state,
       stateProject: scope.project,
+      stateSwitch: snap.states.switches.get(scope.project ?? WHOLE_QUEUE) ?? null,
       doctor: host.doctors.get(project.name) ?? null,
       leads: project.project.leads,
       holders: claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),

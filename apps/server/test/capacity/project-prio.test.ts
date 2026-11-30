@@ -137,7 +137,7 @@ describe('the order of projects', () => {
 describe('the stored priority', () => {
   test('setting it leaves the state, setting the state leaves it', async () => {
     await prio('high', 4)
-    value(await setQueueState(world.deps, { project: 'high', state: 'drain' }))
+    value(await setQueueState(world.deps, { project: 'high', state: 'drain', by: 'owner' }))
     const states = value(await getQueueStates(world.deps))
     expect(states.projects.get('high')).toBe('drain')
     expect(states.prios.get('high')).toBe(4)

@@ -91,12 +91,39 @@ export const AccountView = z.object({
 
 export type AccountView = z.infer<typeof AccountView>
 
+/** The longest reason a switch takes. */
+export const QUEUE_REASON_MAX = 500
+
+/** Who last set one scope's switch, when and why; `setBy` null: set before the factory recorded it. */
+export const QueueSwitch = z
+  .object({
+    state: z.enum(['run', 'pace', 'drain']),
+    setAt: z.string(),
+    setBy: z.enum(['owner', 'orchestrator']).nullable(),
+    reason: z.string().nullable(),
+  })
+  .meta({ id: 'QueueSwitch' })
+export type QueueSwitch = z.infer<typeof QueueSwitch>
+
+/**
+ * A switch in words, wherever one is shown: "since <date>, set by <who>: <reason>". The date is the UTC day. A reason's own
+ * closing punctuation goes, so a sentence can run on.
+ */
+export const queueSwitchWords = ({ setAt, setBy, reason }: Pick<QueueSwitch, 'setAt' | 'setBy' | 'reason'>): string => {
+  const who = setBy ? `set by the ${setBy}` : 'setter not recorded'
+  return `since ${setAt.slice(0, 10)}, ${who}: ${reason?.replace(/[\s.;]+$/, '') || 'no reason given'}`
+}
+
 export const QueueStatesView = z
   .object({
     global: z.enum(['run', 'pace', 'drain']),
     projects: z.record(z.string(), z.enum(['run', 'pace', 'drain'])),
     /** the owner's priority per project: the order of projects among Issues of one priority; higher starts first */
     prios: z.record(z.string(), z.number().int()).default({}),
+    /** per scope somebody set: its state, when, by whom and why. `queue` is the whole queue's; absent or null: never set */
+    switches: z
+      .object({ queue: QueueSwitch.nullable(), projects: z.record(z.string(), QueueSwitch) })
+      .default({ queue: null, projects: {} }),
   })
   .meta({ id: 'QueueStatesView' })
 export type QueueStatesView = z.infer<typeof QueueStatesView>
@@ -106,6 +133,8 @@ export const QueueSetBody = z
     /** a project name; absent: the whole queue */
     project: z.string().min(1).nullable().default(null),
     state: z.enum(['run', 'pace', 'drain']),
+    /** why, shown wherever the switch is; absent or blank: "no reason given" */
+    reason: z.string().max(QUEUE_REASON_MAX).nullable().default(null),
   })
   .meta({ id: 'QueueSetBody' })
 

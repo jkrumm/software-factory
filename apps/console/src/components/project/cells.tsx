@@ -14,6 +14,7 @@ import {
   medianEmpty,
   openOf,
   productionOf,
+  projectSwitchWords,
   shippedOf,
   trendOf,
 } from '@/lib/project-table'
@@ -213,15 +214,20 @@ export function PlanCell({ row }: { row: ProjectIndexRow }) {
   )
 }
 
-/** The queue state that applies to the project and its priority; a state other than run reads in the warn tone. */
+/**
+ * The queue state that applies to the project and its priority; a state other than run reads in the warn tone, and the
+ * cell says since when, who set it and why.
+ */
 export function QueueCell({ row }: { row: ProjectIndexRow }) {
   const { state, prio } = row.queue
+  const set = projectSwitchWords(row.queue)
   return (
     <span
-      title={`queue ${state}, project priority ${prio}`}
+      title={`${set ?? `queue ${state}`}, project priority ${prio}`}
       className="inline-flex items-center justify-end gap-2 whitespace-nowrap font-mono text-xs tabular-nums"
     >
       <span className={state === 'run' ? 'text-muted-foreground' : TONE_TEXT.warn}>{state}</span>
+      {set ? <span className="sr-only">{set}</span> : null}
       <span className={prio === 0 ? 'text-muted-foreground' : undefined}>{prio}</span>
     </span>
   )

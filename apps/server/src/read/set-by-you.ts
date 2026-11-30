@@ -1,13 +1,19 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { SetByYou } from '@software-factory/contract'
+import { queueSwitchWords, type SetByYou } from '@software-factory/contract'
 import { plain } from './words.ts'
 import { isWorkRepo, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
 
 /** A setting with the scope the redaction needs; the scope never leaves the server. */
 export type ScopedSetting = Omit<SetByYou, 'redacted'> & { work: boolean }
 
-const SwitchRow = z.object({ project: z.string(), state: z.enum(['pace', 'drain']), set_at: z.date() })
+const SwitchRow = z.object({
+  project: z.string(),
+  state: z.enum(['pace', 'drain']),
+  set_at: z.date(),
+  set_by: z.enum(['owner', 'orchestrator']).nullable(),
+  reason: z.string().nullable(),
+})
 const PauseRow = z.object({
   id: z.string(),
   repo: z.string(),
@@ -22,6 +28,13 @@ const SWITCH_WORDS = {
   pace: 'New leads start here at the paced rate until you set it to run.',
 } as const
 
+/** Since when, by whom and why, then what the switch does. */
+const switchSummary = (row: z.infer<typeof SwitchRow>): string => {
+  const words = queueSwitchWords({ setAt: row.set_at.toISOString(), setBy: row.set_by, reason: row.reason })
+  const who = plain(`${words.charAt(0).toUpperCase()}${words.slice(1)}`, 240)
+  return `${who}${who.endsWith('…') ? '' : '.'} ${SWITCH_WORDS[row.state]}`
+}
+
 /**
  * What the owner set himself and the factory keeps to: each project whose switch is not run (the whole queue's has no
  * project), then each Issue he paused, the oldest first in each. It is shown, never counted and never paged. A paused
@@ -29,7 +42,8 @@ const SWITCH_WORDS = {
  */
 export async function readSetByYou(sql: SQL, open: readonly OpenProject[]): Promise<ScopedSetting[]> {
   const switches: unknown[] = await sql`
-    SELECT project, state, set_at FROM factory.capacity_queue_states WHERE state <> 'run' ORDER BY set_at, project`
+    SELECT project, state, set_at, set_by, reason FROM factory.capacity_queue_states
+    WHERE state <> 'run' ORDER BY set_at, project`
   const pauses: unknown[] = await sql`
     SELECT i.id, i.repo, f.payload->>'title' AS title, e.wait->>'detail' AS detail, e.wait->>'until' AS until, s.at AS began
     FROM factory.issues i
@@ -52,7 +66,7 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[]): Prom
         issue: null,
         state: row.state,
         title: repo === null ? `The whole queue is set to ${row.state}` : plain(`${repo} is set to ${row.state}`, 120),
-        summary: SWITCH_WORDS[row.state],
+        summary: switchSummary(row),
         since: row.set_at.toISOString(),
         until: null,
         work: repo !== null && isWorkRepo(repo, open),

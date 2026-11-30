@@ -27,7 +27,8 @@ import * as z from 'zod'
 import type { CapacityLimits, HostInputs, PassResult, QueueEntry, QueueReasonKind } from '../app/capacity-admit.ts'
 import type { AccountMode } from '@software-factory/contract'
 import type { AccountState, CapacityState } from '../app/capacity-view.ts'
-import type { QueueState, QueueStates } from '../domains/capacity/queue-state.ts'
+import { type QueueState, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
+import type { OwnerActor } from '../kernel/events.ts'
 import type { Relearn } from '../domains/capacity/ports.ts'
 import type { SlotView } from '../domains/capacity/slots.ts'
 import type { PortError, Result } from '../kernel/result.ts'
@@ -65,7 +66,12 @@ export interface CapacityApi {
   /** `project` (a name or a path inside a source root) narrows the answer to that project; a path outside the roots is `refused` */
   queueStates(project?: string): Promise<Result<QueueStates, PortError>>
   /** `project` is a name or a path inside a source root; a path outside the roots is `refused` */
-  setQueueState(input: { project: string | null; state: QueueState }): Promise<Result<QueueStates, PortError>>
+  setQueueState(input: {
+    project: string | null
+    state: QueueState
+    by: OwnerActor
+    reason: string | null
+  }): Promise<Result<QueueStates, PortError>>
   /** `project` is a name or a path inside a source root; the priority is -1000 to 1000, else `refused` */
   setProjectPrio(input: { project: string; prio: number }): Promise<Result<QueueStates, PortError | UnknownProject>>
   /** `repo` is a name or a path inside a source root; `at` null: now. A point in the future is `refused`. */
@@ -141,12 +147,24 @@ const entryView = (entry: QueueEntry) => ({
   account: entry.account,
 })
 
-const statesView = (states: QueueStates): QueueStatesView =>
-  QueueStatesView.parse({
+const statesView = (states: QueueStates): QueueStatesView => {
+  const switchView = (project: string) => {
+    const set = states.switches.get(project)
+    const state = project === WHOLE_QUEUE ? states.global : (states.projects.get(project) ?? 'run')
+    return set ? { state, setAt: set.setAt.toISOString(), setBy: set.setBy, reason: set.reason } : null
+  }
+  return QueueStatesView.parse({
     global: states.global,
     projects: Object.fromEntries(states.projects),
     prios: Object.fromEntries(states.prios),
+    switches: {
+      queue: switchView(WHOLE_QUEUE),
+      projects: Object.fromEntries(
+        [...states.switches.keys()].filter((p) => p !== WHOLE_QUEUE).map((p) => [p, switchView(p)]),
+      ),
+    },
   })
+}
 
 const slotView = (slot: SlotView & { remote: RemoteGrant | null }): Slot => Slot.parse(slot)
 
@@ -347,14 +365,22 @@ export const capacityRoutes = (api?: CapacityApi) => {
       {
         query: z.object({ project: z.string().min(1).optional() }),
         response: { 200: QueueStatesView, ...errorResponses(400, 422, 503) },
-        detail: { operationId: 'queue.get', summary: 'the queue state per scope: run, pace or drain' },
+        detail: {
+          operationId: 'queue.get',
+          summary: 'the queue state per scope: run, pace or drain, with who set it, when and why',
+        },
       },
     )
     .put(
       '/queue',
-      async ({ body, status }) => {
+      async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
-        const states = await api.setQueueState({ project: body.project, state: body.state })
+        const states = await api.setQueueState({
+          project: body.project,
+          state: body.state,
+          by: ownerActorOf(request),
+          reason: body.reason,
+        })
         if (states.ok) return status(200, statesView(states.value))
         return states.error.kind === 'refused'
           ? status(422, outsideRoots(states.error))

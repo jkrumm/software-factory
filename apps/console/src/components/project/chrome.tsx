@@ -2,8 +2,10 @@ import { CaretUpDownIcon, CheckIcon } from '@phosphor-icons/react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { CI_AFTER_PUSH, type ProjectPageModel } from '@software-factory/contract'
 import { useState } from 'react'
+import { TONE_TEXT } from '@/components/kit/tone'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ageWords } from '@/lib/age'
+import { projectSwitchWords } from '@/lib/project-table'
 import { PROJECT_TABS, useProjectIndex } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { LINK } from './parts'
@@ -101,6 +103,7 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
   ]
     .filter(Boolean)
     .join(', ')
+  const switched = projectSwitchWords(page.queue)
   return (
     <>
       <header className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -122,6 +125,7 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
           </Link>
         </nav>
       </header>
+      {switched ? <p className={cn('mb-3 text-sm [overflow-wrap:anywhere]', TONE_TEXT.warn)}>{switched}.</p> : null}
       <ProjectTabs name={page.name} counts={page.counts} />
     </>
   )

@@ -22,6 +22,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
 import { loopReads } from './loops.ts'
 import { readMergeFigures } from './merge-capacity.ts'
+import { readProjectQueues } from './project-queue.ts'
 
 /**
  * The project screens' read models: the list of projects, one project's page and one project's hygiene, from the stored
@@ -555,6 +556,7 @@ export async function readProjectPage(
     projectError: project.error,
     ciAfterPush: ciAfterPush(project.stored),
     counts,
+    queue: (await readProjectQueues(sql))(project.name),
     merge: mergeCapacityOf(await readMergeFigures(sql, { project: project.name, to: now, days: MERGE_DAYS })),
     shipped: shippedOf(issues, now),
     production: {

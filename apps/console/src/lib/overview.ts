@@ -4,6 +4,7 @@ import {
   type NeedItem,
   type NeedsModel,
   type ProjectIndexRow,
+  queueSwitchWords,
 } from '@software-factory/contract'
 import { queueReasonWords } from './improve.ts'
 import { yoursOf } from './needs.ts'
@@ -79,6 +80,8 @@ export interface QueueBinding {
   binding: { kind: string; words: string; count: number; message: string } | null
   /** the queue's own state when it is not running freely */
   state: 'pace' | 'drain' | null
+  /** since when, who set it and why; null with no `state`, or nothing recorded */
+  set: string | null
 }
 
 const DRAIN_PREFIX = 'drain:'
@@ -113,5 +116,7 @@ export function queueBindingOf(data: Pick<FlowModel, 'states' | 'queueStates'>):
         }
       : null,
     state: global === 'run' ? null : global,
+    set:
+      global === 'run' || !data.queueStates.switches.queue ? null : queueSwitchWords(data.queueStates.switches.queue),
   }
 }

@@ -1,3 +1,5 @@
+import type { OwnerActor } from '../../kernel/events.ts'
+
 /** `run`: admission decides. `pace`: one lead at a time in a project. `drain`: no new lead. */
 export const QUEUE_STATES = ['run', 'pace', 'drain'] as const
 export type QueueState = (typeof QUEUE_STATES)[number]
@@ -8,11 +10,25 @@ const RESTRICTIVENESS: Record<QueueState, number> = { run: 0, pace: 1, drain: 2 
 export const PROJECT_PRIO_MIN = -1000
 export const PROJECT_PRIO_MAX = 1000
 
-/** The scopes with a state set: global, and per project. No row is `run`. `prios`: the project priorities set (absent: 0). */
+/** The key of the whole queue's switch among `switches`; no project is named so. */
+export const WHOLE_QUEUE = ''
+
+/** Who last set a scope's state, when and why. `setBy` null: set before the factory recorded it. */
+export interface QueueSwitch {
+  setAt: Date
+  setBy: OwnerActor | null
+  reason: string | null
+}
+
+/**
+ * The scopes with a state set: global, and per project. No row is `run`. `prios`: the project priorities set (absent: 0).
+ * `switches`: of each scope somebody set (`WHOLE_QUEUE` or the project), who, when and why.
+ */
 export interface QueueStates {
   global: QueueState
   projects: ReadonlyMap<string, QueueState>
   prios: ReadonlyMap<string, number>
+  switches: ReadonlyMap<string, QueueSwitch>
 }
 
 /**

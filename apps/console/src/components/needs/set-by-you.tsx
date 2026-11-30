@@ -2,6 +2,7 @@ import type { SetByYou } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { InfoHint } from '@/components/kit'
 import { issueNumber, setWords } from '@/lib/needs'
+import { cn } from '@/lib/utils'
 
 const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -24,7 +25,7 @@ function SettingTitle({ setting }: { setting: SetByYou }) {
   return <span className="min-w-0 truncate text-sm font-medium">{setting.title}</span>
 }
 
-/** What the owner set himself: one line each, with since when. Nothing here asks anything of him, so no card opens. */
+/** What the owner set himself: one row each, with since when. Nothing here asks anything of him, so no card opens. */
 export function SetByYouList({ settings, now }: { settings: readonly SetByYou[]; now: number }) {
   if (settings.length === 0) return null
   return (
@@ -48,7 +49,15 @@ export function SetByYouList({ settings, now }: { settings: readonly SetByYou[];
               </span>
             </div>
             {setting.summary ? (
-              <p className="line-clamp-1 text-[13px] text-muted-foreground">{setting.summary}</p>
+              // a switch says who, why and what it does: it wraps, as the whole queue's has no page to read it on
+              <p
+                className={cn(
+                  'text-[13px] [overflow-wrap:anywhere] text-muted-foreground',
+                  setting.kind === 'pause' && 'line-clamp-1',
+                )}
+              >
+                {setting.summary}
+              </p>
             ) : null}
           </li>
         ))}

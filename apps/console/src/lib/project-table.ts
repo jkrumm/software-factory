@@ -1,4 +1,4 @@
-import { openOfWork, type ProjectIndexRow, type ProjectMedian } from '@software-factory/contract'
+import { openOfWork, type ProjectIndexRow, type ProjectMedian, queueSwitchWords } from '@software-factory/contract'
 import type { Tone } from '@/components/kit/tone'
 
 /**
@@ -23,6 +23,14 @@ export function ageShort(ms: number): string {
   if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min`
   if (ms < DAY) return `${Math.floor(ms / HOUR)} h`
   return `${Math.floor(ms / DAY)} d`
+}
+
+/** The switch that holds a project back, in words; null under `run`. Whose it is, since when, who set it and why. */
+export function projectSwitchWords(queue: ProjectIndexRow['queue']): string | null {
+  const { state, whole, setAt, setBy, reason } = queue
+  if (state === 'run' || setAt === null) return null
+  const scope = whole ? 'The whole queue' : 'This project'
+  return `${scope} is set to ${state} ${queueSwitchWords({ setAt, setBy, reason })}`
 }
 
 // -- trend ---------------------------------------------------------------------------------------------------------------
