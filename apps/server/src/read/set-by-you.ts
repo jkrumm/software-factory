@@ -28,17 +28,20 @@ const SWITCH_WORDS = {
   pace: 'New leads start here at the paced rate until you set it to run.',
 } as const
 
-/** A project's drain lets an incident through; the whole queue's drain (no project: `WHOLE_QUEUE`, '') holds it too. */
-const switchWords = (row: z.infer<typeof SwitchRow>): string =>
-  row.state === 'drain' && row.project !== ''
+/**
+ * A project's drain lets an incident through, unless the whole queue is drained too (its row has no project: `WHOLE_QUEUE`,
+ * ''): then the queue's drain refuses it and so does the project's.
+ */
+const switchWords = (row: z.infer<typeof SwitchRow>, wholeDrained: boolean): string =>
+  row.state === 'drain' && row.project !== '' && !wholeDrained
     ? 'No new lead starts here, except an incident, until you set it to run.'
     : SWITCH_WORDS[row.state]
 
 /** Since when, by whom and why, then what the switch does. */
-const switchSummary = (row: z.infer<typeof SwitchRow>): string => {
+const switchSummary = (row: z.infer<typeof SwitchRow>, wholeDrained: boolean): string => {
   const words = queueSwitchWords({ setAt: row.set_at.toISOString(), setBy: row.set_by, reason: row.reason })
   const who = plain(`${words.charAt(0).toUpperCase()}${words.slice(1)}`, 240)
-  return `${who}${who.endsWith('…') ? '' : '.'} ${switchWords(row)}`
+  return `${who}${who.endsWith('…') ? '' : '.'} ${switchWords(row, wholeDrained)}`
 }
 
 /**
@@ -61,9 +64,10 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[]): Prom
     JOIN factory.issue_events s ON s.issue_id = i.id AND s.result = 'applied' AND s.version = (e.wait->>'since')::int
     WHERE i.state = 'waiting' AND i.wait_reason = 'paused'
     ORDER BY s.at, i.id`
+  const rows = switches.map((raw) => SwitchRow.parse(raw))
+  const wholeDrained = rows.some((row) => row.project === '' && row.state === 'drain')
   return [
-    ...switches.map((raw): ScopedSetting => {
-      const row = SwitchRow.parse(raw)
+    ...rows.map((row): ScopedSetting => {
       const repo = row.project === '' ? null : row.project
       return {
         kind: 'switch',
@@ -72,7 +76,7 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[]): Prom
         issue: null,
         state: row.state,
         title: repo === null ? `The whole queue is set to ${row.state}` : plain(`${repo} is set to ${row.state}`, 120),
-        summary: switchSummary(row),
+        summary: switchSummary(row, wholeDrained),
         since: row.set_at.toISOString(),
         until: null,
         work: repo !== null && isWorkRepo(repo, open),
