@@ -281,10 +281,11 @@ the same rules for the author):
   column and fills it leaves it: it is as wide as it is, up to the pane less the page padding, centred on the pane, never
   upscaled. A smaller one, a picture that a table cell, a row or a list holds, and one the artifact sized itself stay put;
   `data-measure` keeps one in the column.
-- **Wide blocks.** Any other block with `data-wide` (a two-column grid, a card grid, a chart's container, a figure around
-  one) takes the pane less the page padding, up to its own `max-width` in px; what it holds lays out inside it, and a table in
-  it fills its container. A figure whose own content is an `img`, `svg`, `video` or `canvas` with a width or a `viewBox` is wide media, not a block:
-  it keeps its picture's width. A picture inside a layout the figure holds does not count.
+- **Wide blocks.** Any other block with `data-wide` (a two-column grid, a card grid, a chart's container, a `figure`) takes
+  the pane less the page padding, up to its own `max-width` in px; what it holds lays out inside it as written, and a table in
+  it fills its container. A block has no width of its own, so on a `figure` the attribute asks for the whole track: a picture
+  with a width of its own stays that size, centred in it, and one with a `viewBox` alone scales to it. A figure without
+  `data-wide` is wide media and keeps its picture's width.
 - **Wrappers.** A wrapper that holds only one of these (`<div class="table-wrap">` with `overflow-x: auto`, or one with a
   smaller `max-width`) is released while it is on the track (`data-factory-released`), so a table wider than the pane scrolls
   in the Console's wrapper alone. A wrapper that also scrolls down, and one a row, a grid, a cell or a list holds, keep their

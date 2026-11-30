@@ -171,9 +171,10 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     expect(Math.abs((await centreOf(frame, '#chart-img')) - pane / 2)).toBeLessThan(2)
     expect(await width(frame, '#chart')).toBeGreaterThan(column)
     expect(await css(frame, '#figure-wrap', 'overflowX')).toBe('visible')
-    expect(await width(frame, '#chart')).toBeLessThan(pane - 100)
-    // a data-wide figure whose picture fits the column is not scaled up
-    expect(await width(frame, '#small-figure')).toBeLessThanOrEqual(column + 1)
+    expect(await width(frame, '#chart')).toBeGreaterThan(pane - 100)
+    // on a data-wide figure a picture with a width of its own keeps it, centred in the track
+    expect(await width(frame, '#sized-picture')).toBe(300)
+    expect(Math.abs((await centreOf(frame, '#sized-picture')) - pane / 2)).toBeLessThan(2)
     // a box that scrolls down and a card in a grid keep what they hold
     expect(await width(frame, '#boxed-img')).toBeLessThanOrEqual(column + 1)
     expect(await css(frame, '#scroll-box', 'overflowX')).toBe('auto')
@@ -190,7 +191,7 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     const pane = await frameWidth(frame)
     expect(await width(frame, '#two')).toBeGreaterThan(pane - 100)
     expect(await css(frame, '#two', 'display')).toBe('grid')
-    // an icon inside a figure's layout does not make the figure a picture
+    // a picture inside a data-wide figure's layout does not size the figure
     expect(await width(frame, '#grid-figure')).toBeGreaterThan(pane - 100)
     expect(await width(frame, '#two-a')).toBeGreaterThan(pane / 2 - 60)
     expect(await width(frame, '#capped')).toBe(900)

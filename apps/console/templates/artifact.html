@@ -29,8 +29,10 @@
     - A table is wrapped in a div by the Console: it has the text column's width, is centred, and scrolls sideways inside the
       wrap when it is wider; it never shifts left. A table that must be wider than the text (a matrix of many columns)
       takes the attribute data-wide and is then as wide as it needs, up to the pane's width, centred.
-    - Wide blocks: any other block with data-wide (a two-column grid, a card grid, a chart's div, a figure around one; a
-      figure whose own content is a picture stays as wide as the picture, by the next rule) takes the pane's width minus the page padding, up to its own max-width in px, centred; its content lays out as you wrote it.
+    - Wide blocks: any other block with data-wide (a two-column grid, a card grid, a chart's div, a figure) takes the pane's
+      width minus the page padding, up to its own max-width in px, centred; its content lays out as you wrote it. On a
+      figure that means the whole width: a picture with its own width stays that size, centred, one with a viewBox alone
+      scales to it. A figure without data-wide keeps its picture's width (the next rule).
       Without data-wide it stays in your column. A scroll or max-width wrapper that holds only one wide thing (a table, a
       picture, such a block) is released while that thing is on the wide track, unless it also scrolls down.
     - pre scrolls sideways inside itself; img and figure svg never exceed the column; a figure is centred.
