@@ -85,7 +85,8 @@ cell fails `tsc`. The diagram and the wait table in `docs/language.md` are gener
 - **The filer.** `filed`, `noted` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`), so what a
   session filed can be counted and read back. The CLI sends one header (`x-factory-filer`) on every generated command's write: the session
   (`CLAUDE_CODE_SESSION_ID`, else a lead's `FACTORY_SESSION`) and the working directory's base name, never the home
-  directory's. A hand-written verb (slot, deploy and merge lock, hook) sends none: none of them records these events. The owner's Issue verbs and both Replan routes keep it (new, note, session note, cancel, withdraw); a
+  directory's. A hand-written verb (slot, deploy and merge lock, hook) sends none: none of them records these events. It is kept on what the caller said: the owner's Issue verbs (new, note, session note, cancel, withdraw), an owner's
+  Replan filing and ask, and the cancels a Replan applies (the factory's own edge notes carry none). A
   plan row's Issue stores `{plan: "<project>:<key>"}`, a signal's `{source}`. Optional everywhere: a missing or
   unreadable header is no filer. `issue show` prints it, never to the read token (a folder may be a work repo's name),
   and `issue list --filer-session <id>` lists a session's Issues, closed ones included.
