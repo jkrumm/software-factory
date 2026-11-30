@@ -400,11 +400,16 @@ test('github CI: where the token may not read check runs, the commit’s Actions
           })
         : answer(input, init)) as typeof fetch
   }
+  const logged: string[] = []
   const read = (fetch: typeof globalThis.fetch) =>
-    githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch }).ofCommit({ repo: repo.path, sha })
+    githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch, log: (line) => logged.push(line) }).ofCommit({
+      repo: repo.path,
+      sha,
+    })
   const green = { ok: true, value: { status: 'green', url: null, reason: null } } as const
   expect(await read(refusing(['/check-runs']))).toEqual(green)
   expect(await read(refusing(['/check-runs', '/status']))).toEqual(green)
+  expect(logged).toEqual(['github ci: o/app status 403, its commit statuses are unseen until a restart'])
   // Actions refused too is the token not seeing the checks, never a missing or green CI
   expect(await read(refusing(['/check-runs', '/actions/runs']))).toMatchObject({
     ok: false,
@@ -413,6 +418,11 @@ test('github CI: where the token may not read check runs, the commit’s Actions
   expect(await read(refusing(['/check-runs'], true))).toMatchObject({
     ok: false,
     error: { kind: 'timeout', detail: 'github 403 (rate limited)' },
+  })
+  routes['/repos/o/app/actions/runs'] = { workflow_runs: [] }
+  expect(await read(refusing(['/check-runs']))).toMatchObject({
+    ok: true,
+    value: { status: 'missing', reason: 'no Actions job or commit status (check runs were refused)' },
   })
 })
 

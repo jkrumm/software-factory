@@ -39,6 +39,7 @@ const Pulls = z.array(
 export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'> & {
   /** how long `clearedBy` may take */
   clearanceMs?: number
+  log?: (line: string) => void
 }
 
 /**
@@ -50,13 +51,18 @@ export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'> & {
  */
 export function githubCi(options: GithubCiOptions): Ci {
   const { api, read, readOrThrow, asResult, slugOf } = githubReader(options)
-  const commitReads = commitChecks({ api, read: readOrThrow })
+  const log = options.log ?? ((line: string) => console.error(line))
+  const commitReads = commitChecks({ api, read: readOrThrow, log: (slug, line) => log(`github ci: ${slug} ${line}`) })
 
-  async function linesOf(slug: string, sha: string): Promise<Result<CiLine[], PortError>> {
+  /** The commit's checks; `fromActions` says its check runs were refused, so only Actions' own jobs are among them. */
+  async function checksOf(
+    slug: string,
+    sha: string,
+  ): Promise<Result<{ lines: CiLine[]; fromActions: boolean }, PortError>> {
     return asResult(async () => {
-      const { runs } = await commitReads.runsOf(slug, sha)
+      const { runs, fromActions } = await commitReads.runsOf(slug, sha)
       const { statuses } = await commitReads.statusesOf(slug, sha)
-      return [
+      const lines: CiLine[] = [
         ...runs.map((run) => ({
           name: run.name,
           status: run.status,
@@ -73,12 +79,18 @@ export function githubCi(options: GithubCiOptions): Ci {
           }
         }),
       ]
+      return { lines, fromActions }
     })
   }
 
   async function stateOf(slug: string, sha: string): Promise<Result<CiState, PortError>> {
-    const lines = await linesOf(slug, sha)
-    return lines.ok ? ok(ciStateOf(lines.value)) : lines
+    const checks = await checksOf(slug, sha)
+    if (!checks.ok) return checks
+    const { lines, fromActions } = checks.value
+    // "no check ran" would claim more than was read: another service's check runs are unseen here
+    if (fromActions && lines.length === 0)
+      return ok({ status: 'missing', url: null, reason: 'no Actions job or commit status (check runs were refused)' })
+    return ok(ciStateOf(lines))
   }
 
   /**
@@ -159,7 +171,7 @@ export function githubCi(options: GithubCiOptions): Ci {
       const until = Date.now() + (options.clearanceMs ?? CLEARANCE_MS)
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
-      const red = await linesOf(slug.value, sha)
+      const red = await checksOf(slug.value, sha)
       if (!red.ok) return red
       const later = await containing(slug.value, sha, base)
       if (!later.ok) return later
@@ -170,10 +182,10 @@ export function githubCi(options: GithubCiOptions): Ci {
       const read: { sha: string; lines: CiLine[] }[] = []
       for (const candidate of asked) {
         if (Date.now() >= until) return err(portError('timeout', 'the later commits were not all read in time'))
-        const lines = await linesOf(slug.value, candidate)
+        const lines = await checksOf(slug.value, candidate)
         if (!lines.ok) return lines
-        read.push({ sha: candidate, lines: lines.value })
-        const cleared = clearingCommit(red.value, read)
+        read.push({ sha: candidate, lines: lines.value.lines })
+        const cleared = clearingCommit(red.value.lines, read)
         if (cleared) return ok(cleared)
       }
       return ok(null)
