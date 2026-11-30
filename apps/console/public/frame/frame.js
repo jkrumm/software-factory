@@ -6,8 +6,8 @@
  *
  * After the artifact's own styles the loader appends the Console's reading stylesheet: the body size ('px', the reader's
  * choice, 16 / 18 / 20), one centred text column that holds the running text and every heading wherever they sit, and a
- * wide track where a picture, a figure, a data-wide table or a data-wide block may leave the column for the pane. Its rules are !important,
- * so they hold against any selector the artifact uses; templates/artifact.html lists them in its head. The page changes
+ * wide track where a picture, a figure, a data-wide table or a data-wide block may leave the column for the pane. Its rules
+ * are !important, so they hold against any selector the artifact uses; templates/artifact.html lists them in its head. The page changes
  * the size later with {type:'factory.reading', px}. A table is wrapped in a div that scrolls sideways, so a wide one never
  * leaves the column unless it asks for the track with data-wide.
  *
@@ -249,8 +249,8 @@ hr { border-color: var(--fd-border) !important; }
      the pane minus the body's padding and never past its own width; data-measure keeps one in the column. A smaller one
      (an icon, a figure that fits) is not touched. Any other data-wide block (a grid, a chart's container) has no width of
      its own: it takes that room, up to its own max-width, and what it holds stays inside it. A wrapper the artifact put
-     around one of these alone is released while it is on the track, so it neither clips nor scrolls it. Widths are read from the document, so they are measured again when a
-     picture loads, the reader's size changes or the frame is resized. */
+     around one of these alone is released while it is on the track, so it neither clips nor scrolls it. Widths are read from
+     the document, so they are measured again when a picture loads, the reader's size changes or the frame is resized. */
   const attributeWidth = (el) => {
     const value = el.getAttribute('width') || ''
     return /^\d+(\.\d+)?(px)?$/.test(value) ? parseFloat(value) : 0
