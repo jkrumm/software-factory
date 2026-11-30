@@ -277,10 +277,19 @@ the same rules for the author):
 - **One text column.** Paragraphs, lists, definition lists, quotes and every heading share one centred 76-character column with
   one left edge, wherever they sit (header, aside, nested wrappers, a wrapper with its own `max-width`, which is centred in the
   pane). The measure is registered as a length on `body`, so a heading's larger font does not widen it.
-- **Wide media.** An `img`, `video`, `canvas`, an `svg` outside a figure, a `figure` or a `data-wide` table that is wider than the
+- **Wide media.** An `img`, `video`, `canvas`, an `svg` outside a figure, a `figure` without `data-wide` or a `data-wide` table that is wider than the
   column and fills it leaves it: it is as wide as it is, up to the pane less the page padding, centred on the pane, never
   upscaled. A smaller one, a picture that a table cell, a row or a list holds, and one the artifact sized itself stay put;
   `data-measure` keeps one in the column.
+- **Wide blocks.** Any other block with `data-wide` (a two-column grid, a card grid, a chart's container, a `figure`) takes
+  the pane less the page padding, up to its own `max-width` in px; what it holds lays out inside it as written, and a table in
+  it fills its container. A block has no width of its own, so on a `figure` the attribute asks for the whole track: a picture
+  with a width of its own stays that size, centred in it, and one with a `viewBox` alone scales to it. A figure without
+  `data-wide` is wide media and keeps its picture's width.
+- **Wrappers.** A wrapper that holds only one of these (`<div class="table-wrap">` with `overflow-x: auto`, or one with a
+  smaller `max-width`) is released while it is on the track (`data-factory-released`), so a table wider than the pane scrolls
+  in the Console's wrapper alone. A wrapper whose content scrolls or spills past its height (now, or once on the track), and
+  one a row, a grid, a cell or a list holds, keep their contents.
 - **Lightbox.** A click (or Enter) on a picture (an image of 200 px or more, an svg of 160 px or more, a figure that holds one;
   not one in a link) opens it in a fullscreen `<dialog>` inside the frame: Esc, the close button or a click beside it closes,
   arrows and buttons step through every picture of the document with an "n / N" counter and the figcaption, a second click

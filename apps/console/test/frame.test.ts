@@ -184,6 +184,13 @@ describe('the text column and the wide track (public/frame/frame.js)', () => {
     expect(loader).toContain("el.closest('[data-measure]')")
     expect(loader).toContain('.factory-table.factory-wide')
   })
+
+  // how they lay out is measured in a browser: tests/e2e/artifact-frame.e2e.ts
+  test('a data-wide block is a candidate, and a wrapper around a wide candidate alone is released', () => {
+    expect(loader).toContain("document.querySelectorAll('[data-wide]')")
+    expect(loader).toContain('[data-factory-released] { overflow: visible !important; max-width: none !important; }')
+    expect(read('templates/artifact.html')).toContain('Wide blocks')
+  })
 })
 
 describe('the lightbox (public/frame/lightbox.js)', () => {

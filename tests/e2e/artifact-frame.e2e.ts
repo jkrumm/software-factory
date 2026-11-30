@@ -132,3 +132,89 @@ test.describe('an HTML artifact in a wide frame', () => {
     await expect(frame.locator('dialog.factory-lightbox')).toBeVisible()
   })
 })
+
+// A report whose wide things sit in wrappers of its own (a scroll box around every table is the usual shape).
+const frameWidth = (frame: Frame) => frame.evaluate<number>('document.documentElement.clientWidth')
+/** The elements around and including the selector that scroll sideways, by class or id. */
+const scrollers = (frame: Frame, selector: string) =>
+  frame.evaluate<string[]>(`(() => {
+    const found = []
+    for (let n = document.querySelector(${JSON.stringify(selector)}); n && n !== document.body; n = n.parentElement)
+      if (getComputedStyle(n).overflowX !== 'visible' && n.scrollWidth > n.clientWidth + 1) found.push(n.className || n.id)
+    return found
+  })()`)
+const centreOf = async (frame: Frame, selector: string) =>
+  (await left(frame, selector)) + (await width(frame, selector)) / 2
+
+test.describe('wide content in a report that wraps it, in a wide frame', () => {
+  test.use({ viewport: { width: 2800, height: 1200 }, colorScheme: 'light' })
+
+  test('a data-wide table, a chart and a figure leave their wrappers; plain and data-measure ones stay', async ({
+    page,
+  }) => {
+    await page.goto(`/artifacts/${seeded().frameWide}`)
+    const frame = await artifactFrame(page)
+    await expect.poll(() => width(frame, '#wide')).toBeGreaterThan(900)
+    const column = await width(frame, '#text')
+    const pane = await frameWidth(frame)
+    // the table is its natural width, centred on the pane, and nothing around it scrolls
+    expect(await width(frame, '#wide')).toBeLessThan(pane - 60)
+    expect(Math.abs((await centreOf(frame, '#wide')) - pane / 2)).toBeLessThan(2)
+    expect(await scrollers(frame, '#wide')).toEqual([])
+    expect(await css(frame, '#wide-wrap', 'overflowX')).toBe('visible')
+    for (const kept of ['#plain-wrap', '#measured-wrap']) {
+      expect(await css(frame, kept, 'overflowX')).toBe('auto')
+      expect(await width(frame, `${kept} .factory-table`)).toBeLessThanOrEqual(column + 1)
+    }
+    // a chart two wrappers deep, and a data-wide figure in a scroll box
+    expect(await width(frame, '#chart-img')).toBe(1100)
+    expect(Math.abs((await centreOf(frame, '#chart-img')) - pane / 2)).toBeLessThan(2)
+    expect(await width(frame, '#chart')).toBeGreaterThan(column)
+    expect(await css(frame, '#figure-wrap', 'overflowX')).toBe('visible')
+    expect(await width(frame, '#chart')).toBeGreaterThan(pane - 100)
+    // on a data-wide figure a picture with a width of its own keeps it, centred in the track
+    expect(await width(frame, '#sized-picture')).toBe(300)
+    expect(Math.abs((await centreOf(frame, '#sized-picture')) - pane / 2)).toBeLessThan(2)
+    // a box that scrolls down and a card in a grid keep what they hold
+    expect(await width(frame, '#boxed-img')).toBeLessThanOrEqual(column + 1)
+    expect(await css(frame, '#scroll-box', 'overflowX')).toBe('auto')
+    // a box the picture would only outgrow on the track keeps it too
+    expect(await css(frame, '#grows-box', 'overflowX')).toBe('auto')
+    expect(await width(frame, '#grows-img')).toBeLessThanOrEqual(column + 1)
+    const bottom = (selector: string, edge: string) =>
+      frame.evaluate<number>(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().${edge}`)
+    expect(await bottom('#after-grows', 'top')).toBeGreaterThanOrEqual(await bottom('#grows-img', 'bottom'))
+    expect(await width(frame, '#card-img')).toBeLessThanOrEqual(column / 2 + 1)
+  })
+
+  test('a data-wide block takes the pane, up to its own max-width; a grid without it stays in the column', async ({
+    page,
+  }) => {
+    await page.goto(`/artifacts/${seeded().frameWide}`)
+    const frame = await artifactFrame(page)
+    await expect.poll(() => width(frame, '#wide')).toBeGreaterThan(900)
+    const column = await width(frame, '#text')
+    const pane = await frameWidth(frame)
+    expect(await width(frame, '#two')).toBeGreaterThan(pane - 100)
+    expect(await css(frame, '#two', 'display')).toBe('grid')
+    // a picture inside a data-wide figure's layout does not size the figure
+    expect(await width(frame, '#grid-figure')).toBeGreaterThan(pane - 100)
+    expect(await width(frame, '#two-a')).toBeGreaterThan(pane / 2 - 60)
+    expect(await width(frame, '#capped')).toBe(900)
+    expect(Math.abs((await centreOf(frame, '#capped')) - pane / 2)).toBeLessThan(2)
+    expect(await width(frame, '#narrow-grid')).toBeLessThanOrEqual(column + 1)
+  })
+
+  test('a table wider than a narrower pane scrolls in one wrapper, and the wrappers get their styles back', async ({
+    page,
+  }) => {
+    await page.goto(`/artifacts/${seeded().frameWide}`)
+    const frame = await artifactFrame(page)
+    await expect.poll(() => width(frame, '#wide')).toBeGreaterThan(900)
+    expect(await scrollers(frame, '#huge')).toEqual(['factory-table factory-wide'])
+    // a pane no wider than the text column: nothing is on the track
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect.poll(() => css(frame, '#wide-wrap', 'overflowX')).toBe('auto')
+    expect(await scrollers(frame, '#huge')).toEqual(['factory-table factory-wide'])
+  })
+})

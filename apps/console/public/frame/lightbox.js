@@ -723,6 +723,7 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
     const clone = media.cloneNode(true)
     for (const name of [
       'data-factory-wide',
+      'data-factory-block',
       'data-factory-zoomable',
       'tabindex',
       'id',

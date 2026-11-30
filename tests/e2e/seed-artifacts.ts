@@ -229,6 +229,43 @@ article{max-width:1200px;background:#fafafa}
 </body></html>
 `
 
+/**
+ * A Report the way leads write one: a 76ch `main`, every table in a scroll wrapper of its own, charts and layouts in
+ * wrappers. `WIDE_CELLS` makes a table several columns wider than the text and narrower than a wide pane.
+ */
+const WIDE_CELLS = (tag: 'td' | 'th', columns: number) =>
+  Array.from(
+    { length: columns },
+    (_, i) => `<${tag} style="white-space:nowrap">Column ${i + 1} of the table</${tag}>`,
+  ).join('')
+const WIDE_TABLE = (id: string, columns: number, attributes = 'data-wide') =>
+  `<div class="table-wrap" id="${id}-wrap"><table id="${id}" ${attributes}><thead><tr>${WIDE_CELLS('th', columns)}</tr></thead><tbody><tr>${WIDE_CELLS('td', columns)}</tr></tbody></table></div>`
+export const FRAME_WIDE_HTML = `<!doctype html>
+<html><head><meta charset="utf-8"><title>Frame wide</title><style>
+main{max-width:76ch;margin:0 auto}
+.table-wrap{overflow-x:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+</style></head>
+<body><main>
+<p id="text">The text column of a report that wraps what is wide in its own scroll box.</p>
+${WIDE_TABLE('wide', 8)}
+${WIDE_TABLE('huge', 30)}
+${WIDE_TABLE('plain', 8, '')}
+${WIDE_TABLE('measured', 8, 'data-wide data-measure')}
+<div style="max-width:600px"><div style="overflow:hidden"><img id="chart-img" src="${PICTURE(1100, 200, 'Chart')}" width="1100" height="200" alt="A chart"></div></div>
+<div id="figure-wrap" style="overflow-x:auto"><figure id="chart" data-wide><svg viewBox="0 0 1000 200" role="img" aria-label="A chart"><rect width="1000" height="200" fill="#dbe7f5"/></svg></figure></div>
+<figure data-wide><svg id="sized-picture" width="300" height="60" viewBox="0 0 300 60" role="img" aria-label="A small chart"><rect width="300" height="60" fill="#dbe7f5"/></svg></figure>
+<figure id="grid-figure" data-wide><div class="two"><div>Left</div><div><svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24"/></svg></div></div></figure>
+<div id="two" class="two" data-wide><div id="two-a">Left</div><div id="two-b">Right</div></div>
+<div id="capped" class="two" data-wide style="max-width:900px"><div>Left</div><div>Right</div></div>
+<div id="narrow-grid" class="two"><div>Left</div><div>Right</div></div>
+<div id="scroll-box" style="max-height:80px;overflow:auto"><img id="boxed-img" src="${PICTURE(1100, 400, 'Boxed')}" width="1100" height="400" alt="Boxed"></div>
+<div id="grows-box" style="max-height:230px;overflow:auto"><figure><img id="grows-img" src="${PICTURE(1100, 300, 'Grows')}" width="1100" height="300" alt="Grows"></figure></div>
+<p id="after-grows">What follows the box.</p>
+<div class="two"><div class="card" style="overflow:hidden"><img id="card-img" src="${PICTURE(1100, 200, 'Card')}" width="1100" height="200" alt="Card"></div><div>Right</div></div>
+</main></body></html>
+`
+
 export interface SeededArtifacts {
   spec: string
   report: string
@@ -243,6 +280,8 @@ export interface SeededArtifacts {
   links: string
   /** an HTML Report with no colour scheme, wide pictures, an icon and a picture kept in the column */
   frameMedia: string
+  /** an HTML Report whose wide tables, charts and layouts sit in wrappers of its own */
+  frameWide: string
   collections: SeededCollections
 }
 
@@ -357,6 +396,12 @@ export async function seedArtifacts(lab: Lab): Promise<SeededArtifacts> {
     contentFormat: 'html',
     content: FRAME_MEDIA_HTML,
   })
+  const frameWide = await submit(reportIssue, {
+    kind: 'report',
+    title: 'The wide report',
+    contentFormat: 'html',
+    content: FRAME_WIDE_HTML,
+  })
   const standalone = async (title: string, content: string): Promise<string> =>
     (await api<{ artifact: { id: string } }>(url, '/v1/artifacts', { repo: 'ember', title, content })).artifact.id
   const overview = await standalone('Orb rewrite: overview', '# Orb rewrite\n\nWhere the rewrite stands.')
@@ -389,6 +434,7 @@ export async function seedArtifacts(lab: Lab): Promise<SeededArtifacts> {
     review,
     links,
     frameMedia,
+    frameWide,
     collections: {
       pinned: { id: pinnedId, title: PINNED_COLLECTION, lead: overview, pages: [overview, notes] },
       unpinned: { id: unpinnedId, title: UNPINNED_COLLECTION },
