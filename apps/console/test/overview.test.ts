@@ -164,13 +164,13 @@ describe('queueBindingOf', () => {
     expect(drained.set).toBe('since 2026-11-22, set by the owner: the host moves')
   })
 
-  test('nothing held out is no binding; a paced queue says so', () => {
+  test('nothing held out is no binding; a drained queue says so', () => {
     const result = queueBindingOf({
       states: states({}),
-      queueStates: { global: 'pace', projects: {}, prios: {}, switches: { queue: null, projects: {} } },
+      queueStates: { global: 'drain', projects: {}, prios: {}, switches: { queue: null, projects: {} } },
     })
     expect(result.binding).toBeNull()
-    expect(result.state).toBe('pace')
+    expect(result.state).toBe('drain')
   })
 })
 

@@ -114,7 +114,7 @@ export const SetByYou = z
     repo: z.string().nullable(),
     issue: IssueRef.nullable(),
     /** a switch's state; null for a pause */
-    state: z.enum(['pace', 'drain']).nullable(),
+    state: z.literal('drain').nullable(),
     title: z.string(),
     /** what the switch does, or the reason of the pause */
     summary: z.string(),

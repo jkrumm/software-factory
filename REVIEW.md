@@ -21,7 +21,7 @@ What failure looks like here:
   (`app/outbox.ts`) claim and retry. A replayed pass must not spawn, prompt or post twice.
 - **A port is called inside a transaction.** A pass claims and commits, calls the port with a process timeout, then
   records the result in a new transaction. `git` and `make verify` never run inside the leads' pass.
-- **Admission lets too much through.** `domains/capacity/` (`admission.ts`, `claims.ts`, `accounts.ts`, `slots.ts`) decide drain, pace and
+- **Admission lets too much through.** `domains/capacity/` (`admission.ts`, `claims.ts`, `accounts.ts`, `slots.ts`) decide drain and
   account choice, and are decided again at every claim; a second implementation elsewhere is a second copy.
 - **The trust boundary opens.** The token can start Claude Code with `--dangerously-skip-permissions`: `repo` and `space` must be
   inside `FACTORY_REPO_ROOTS` after `realpath`, or exactly one of the repos `FACTORY_REPO_ALLOW` lists (`adapters/git/repos.ts`); the API is loopback only, bearer-authenticated, JSON only, 64 KiB

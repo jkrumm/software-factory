@@ -47,7 +47,7 @@ export type ProjectMedian = z.infer<typeof ProjectMedian>
  * applies, `whole` when it is the whole queue's; `run` carries nulls.
  */
 export const ProjectQueue = z.strictObject({
-  state: z.enum(['run', 'pace', 'drain']),
+  state: z.enum(['run', 'drain']),
   prio: z.number().int(),
   whole: z.boolean(),
   setAt: at.nullable(),

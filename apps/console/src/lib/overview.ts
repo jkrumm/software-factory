@@ -79,7 +79,7 @@ export interface QueueBinding {
   /** the reason that keeps the most of them out, in words, with how many it keeps; null: nothing keeps any out */
   binding: { kind: string; words: string; count: number; message: string } | null
   /** the queue's own state when it is not running freely */
-  state: 'pace' | 'drain' | null
+  state: 'drain' | null
   /** since when, who set it and why; null with no `state`, or nothing recorded */
   set: string | null
 }

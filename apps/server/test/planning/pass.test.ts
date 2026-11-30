@@ -120,11 +120,11 @@ describe('syncing the projects', () => {
     for (const project of ['app', 'homelab-w7', 'worktrees']) {
       value(await setQueueState(world.deps, { project, state: 'drain', by: 'owner' }))
     }
-    value(await setQueueState(world.deps, { project: null, state: 'pace', by: 'owner' }))
+    value(await setQueueState(world.deps, { project: null, state: 'drain', by: 'owner' }))
 
     value(await syncProjects(world.deps, { fetch: false }))
     const kept = value(await getQueueStates(world.deps))
-    expect(kept.global).toBe('pace')
+    expect(kept.global).toBe('drain')
     expect([...kept.projects]).toEqual([['app', 'drain']])
   })
 

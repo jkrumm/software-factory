@@ -71,7 +71,7 @@ Each sentence names the figures it compared where there are any. The `tests` sen
 **Example files:**
 
 - [`admission.ts` L264-L270](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L264-L270): `lineRefusal`, the `tests` reason.
-- [`queue-state.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/queue-state.ts): the three queue states, `run`, `pace` and `drain`.
+- [`queue-state.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/queue-state.ts): the two queue states, `run` and `drain`.
 
 ## Host
 

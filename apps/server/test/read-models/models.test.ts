@@ -281,7 +281,7 @@ async function seed() {
 
   await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', 'filed-one', 'issue_1', ${ago(72)})`
   await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason) VALUES
-    ('', 'drain', ${ago(1)}, 'owner', 'the host moves'), ('app', 'pace', ${ago(1)}, NULL, NULL),
+    ('', 'drain', ${ago(1)}, 'owner', 'the host moves'), ('app', 'drain', ${ago(1)}, NULL, NULL),
     ('lab', 'drain', ${ago(1)}, 'orchestrator', NULL)`
 }
 
@@ -312,13 +312,13 @@ describe('the fixture', () => {
     })
     expect(owner.setByYou.map((s) => [s.id, s.state])).toEqual([
       ['switch:', 'drain'],
-      ['switch:app', 'pace'],
+      ['switch:app', 'drain'],
       ['switch:lab', 'drain'],
     ])
     const day = ago(1).toISOString().slice(0, 10)
     expect(owner.setByYou.map((s) => s.summary)).toEqual([
       `Since ${day}, set by the owner: the host moves. No new lead starts here until you set it to run.`,
-      `Since ${day}, setter not recorded: no reason given. New leads start here at the paced rate until you set it to run.`,
+      `Since ${day}, setter not recorded: no reason given. No new lead starts here until you set it to run.`,
       `Since ${day}, set by the orchestrator: no reason given. No new lead starts here until you set it to run.`,
     ])
     expect(owner.items.map((i) => [i.kind, i.id])).toEqual([
@@ -400,12 +400,12 @@ describe('the fixture', () => {
     const setAt = ago(1).toISOString()
     expect(flow.queueStates).toEqual({
       global: 'drain',
-      projects: { app: 'pace', lab: 'drain' },
+      projects: { app: 'drain', lab: 'drain' },
       prios: {},
       switches: {
         queue: { state: 'drain', setAt, setBy: 'owner', reason: 'the host moves' },
         projects: {
-          app: { state: 'pace', setAt, setBy: null, reason: null },
+          app: { state: 'drain', setAt, setBy: null, reason: null },
           lab: { state: 'drain', setAt, setBy: 'orchestrator', reason: null },
         },
       },

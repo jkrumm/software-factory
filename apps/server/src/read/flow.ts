@@ -57,7 +57,7 @@ const kindOf = (kind: string | null): FlowIssue['kind'] => ISSUE_KINDS.find((kno
 
 const QueueRow = z.object({
   project: z.string(),
-  state: z.enum(['run', 'pace', 'drain']),
+  state: z.enum(['run', 'drain']),
   prio: z.number().int(),
   set_at: z.date(),
   set_by: z.enum(['owner', 'orchestrator']).nullable(),

@@ -85,14 +85,23 @@ describe('PUT /queue', () => {
     })
   })
 
+  test('a state that is neither run nor drain is refused and nothing is stored', async () => {
+    expect((await call('PUT', OWNER, { state: 'pace' })).status).toBe(422)
+    expect((await states()).switches.queue).toBeNull()
+  })
+
   test('no reason, or a blank one, is stored as none; a priority alone is no switch; over 500 characters is refused', async () => {
     value(await setProjectPrio(world.deps, { project: 'app', prio: 5 }))
     expect((await states()).switches).toEqual({ queue: null, projects: {} })
 
-    await call('PUT', OWNER, { state: 'pace', reason: '   ' })
-    expect((await states()).switches.queue).toMatchObject({ state: 'pace', setBy: 'owner', reason: null })
+    await call('PUT', OWNER, { state: 'drain', reason: '   ' })
+    expect((await states()).switches.queue).toMatchObject({ state: 'drain', setBy: 'owner', reason: null })
     // the whole queue's switch applies to a project that has none of its own
-    expect((await readProjectQueues(world.db.sql))('app')).toMatchObject({ state: 'pace', whole: true, setBy: 'owner' })
+    expect((await readProjectQueues(world.db.sql))('app')).toMatchObject({
+      state: 'drain',
+      whole: true,
+      setBy: 'owner',
+    })
 
     expect((await call('PUT', OWNER, { state: 'drain', reason: 'x'.repeat(501) })).status).toBe(422)
     await call('PUT', OWNER, { state: 'run' })

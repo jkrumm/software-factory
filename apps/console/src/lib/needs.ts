@@ -167,10 +167,10 @@ export const needsNote = (shown: number, counts: NeedsModel['counts'], filtered:
 }
 
 /** What he set and since when, as one line: "Paused 2 days ago", "Drain set 5 hours ago". */
-export function setWords(setting: Pick<SetByYou, 'kind' | 'state' | 'since'>, now: number): string {
+export function setWords(setting: Pick<SetByYou, 'kind' | 'since'>, now: number): string {
   const when = agoWords(now - Date.parse(setting.since))
   if (setting.kind === 'pause') return `Paused ${when}`
-  return `${setting.state === 'pace' ? 'Pace' : 'Drain'} set ${when}`
+  return `Drain set ${when}`
 }
 
 /** The settings the project filter leaves; the whole queue's names no project, so a project filter hides it. */

@@ -9,7 +9,7 @@ export type ScopedSetting = Omit<SetByYou, 'redacted'> & { work: boolean }
 
 const SwitchRow = z.object({
   project: z.string(),
-  state: z.enum(['pace', 'drain']),
+  state: z.literal('drain'),
   set_at: z.date(),
   set_by: z.enum(['owner', 'orchestrator']).nullable(),
   reason: z.string().nullable(),
@@ -23,19 +23,14 @@ const PauseRow = z.object({
   began: z.date(),
 })
 
-const SWITCH_WORDS = {
-  drain: 'No new lead starts here until you set it to run.',
-  pace: 'New leads start here at the paced rate until you set it to run.',
-} as const
-
 /**
  * A project's drain lets an incident through, unless the whole queue is drained too (its row has no project: `WHOLE_QUEUE`,
  * ''): then the queue's drain refuses it and so does the project's.
  */
 const switchWords = (row: z.infer<typeof SwitchRow>, wholeDrained: boolean): string =>
-  row.state === 'drain' && row.project !== '' && !wholeDrained
+  row.project !== '' && !wholeDrained
     ? 'No new lead starts here, except an incident, until you set it to run.'
-    : SWITCH_WORDS[row.state]
+    : 'No new lead starts here until you set it to run.'
 
 /** Since when, by whom and why, then what the switch does. */
 const switchSummary = (row: z.infer<typeof SwitchRow>, wholeDrained: boolean): string => {
@@ -65,7 +60,7 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[]): Prom
     WHERE i.state = 'waiting' AND i.wait_reason = 'paused'
     ORDER BY s.at, i.id`
   const rows = switches.map((raw) => SwitchRow.parse(raw))
-  const wholeDrained = rows.some((row) => row.project === '' && row.state === 'drain')
+  const wholeDrained = rows.some((row) => row.project === '')
   return [
     ...rows.map((row): ScopedSetting => {
       const repo = row.project === '' ? null : row.project

@@ -94,7 +94,7 @@ export function createReader(deps: ReadDeps): ReadApi {
       readHealthLines(sql, { now, accounts, sources: deps }),
       listCards(deps, { scope: 'open', limit: MAX_LIMIT, quota, queue: queueOnce }),
       sql`SELECT project, state FROM factory.capacity_queue_states` as Promise<
-        { project: string; state: 'run' | 'pace' | 'drain' }[]
+        { project: string; state: 'run' | 'drain' }[]
       >,
     ])
     const body: ReadOverview = {
