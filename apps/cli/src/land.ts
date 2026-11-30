@@ -110,6 +110,8 @@ interface CoveredCommit {
   subject?: string
   required?: string
   reason?: string
+  /** a stale commit's newest review jobs that read its files */
+  related?: string[]
 }
 
 const number = (value: string | undefined, fallback: number): number => {
@@ -297,7 +299,8 @@ async function modeFromRules(sh: Shell, base: string): Promise<'pr' | 'push'> {
   const rules = ran.code === 0 ? json<{ type?: string }[]>(ran.out) : null
   if (Array.isArray(rules)) return rules.some((rule) => PR_RULES.has(rule.type ?? '')) ? 'pr' : 'push'
   if (NO_RULES_ON_PLAN.test(ran.err + ran.out)) return 'push'
-  throw new Refused(
+  throw await ghRefused(
+    sh,
     'setup',
     `no project file states how this repo ships, and GitHub's rules for ${base} cannot be read: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
     'check the gh account (gh auth status), then factory land again; with a pull request already open: factory land --pr <n>',
@@ -369,6 +372,41 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   }
 }
 
+/** The budgets gh spends: `core` is REST (`run list`, `api`), `graphql` is `pr view`, `pr merge` and `repo view`. */
+const GH_BUDGETS = ['core', 'graphql'] as const
+
+interface Budgets {
+  resources?: Partial<Record<(typeof GH_BUDGETS)[number], { limit?: number; remaining?: number; reset?: number }>>
+}
+
+/**
+ * A refusal of a step that asked GitHub. When the token's budget is why, it names the used-up limit and its reset time,
+ * read from `gh api rate_limit` (which spends no budget): gh's own words may not say it, and a merge guard's are not seen
+ * here at all. With no used-up budget listed, words that name a limit are a secondary one, which has no listed reset.
+ */
+async function ghRefused(sh: Shell, step: string, why: string, next: string, said = why): Promise<Refused> {
+  const ran = await sh.run(['gh', 'api', 'rate_limit'])
+  const resources = ran.code === 0 ? json<Budgets>(ran.out)?.resources : undefined
+  const spent = GH_BUDGETS.flatMap((name) => {
+    const budget = resources?.[name]
+    return budget?.remaining === 0 && budget.reset ? [{ name, limit: budget.limit, reset: budget.reset }] : []
+  })
+  const at = (seconds: number) => new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')
+  if (spent.length > 0)
+    return new Refused(
+      step,
+      `${why}; GitHub's rate limit is used up: ${spent.map((b) => `${b.name} (0 of ${b.limit ?? '?'} left, resets at ${at(b.reset)})`).join(', ')}`,
+      `factory land again after ${at(Math.max(...spent.map((b) => b.reset)))}; if it refuses the same way then: ${next}`,
+    )
+  if (RATE_LIMITED.test(said))
+    return new Refused(
+      step,
+      `${why}; GitHub refused on a rate limit, and gh api rate_limit lists no used-up budget (a secondary limit has no listed reset)`,
+      'wait a few minutes, then factory land again',
+    )
+  return new Refused(step, why, next)
+}
+
 /** What gh prints when the repo was read and holds no such pull request (by branch, or by number). */
 const NO_PULL_REQUEST = /no pull requests? found|could not resolve to a pullrequest/i
 const NO_CHECKS = /no checks reported/i
@@ -380,7 +418,8 @@ async function pullRequest(sh: Shell, ref: string): Promise<PullRequest | null> 
   const said = ran.err.trim() || ran.out.trim()
   if (NO_PULL_REQUEST.test(said)) return null
   const config = sh.io.env.GH_CONFIG_DIR
-  throw new Refused(
+  throw await ghRefused(
+    sh,
     'pr',
     `gh could not read the pull request for ${/^\d+$/.test(ref) ? `#${ref}` : ref}: ${lastLines(said) || `gh exited ${ran.code} with no output`}`,
     `check the gh account first (gh auth status; GH_CONFIG_DIR is ${config ? config : 'unset'}), then factory land again`,
@@ -435,6 +474,8 @@ class Lander {
   /** the default branch's sha the branch was last rebased onto, and when the wait last looked */
   private seen = ''
   private lookedAt = 0
+  /** the range as it stood before the first rebase of this run since a review check passed */
+  private moved: { from: string; head: string } | undefined
   /** the head the branch has now, and whether the window was held */
   private head = ''
   private entered = false
@@ -523,7 +564,8 @@ class Lander {
     const made = await pullRequest(this.sh, this.repo.branch)
     // gh answers with the branch's earlier, merged pull request until it reads a new one
     if (!made || made.state === 'MERGED')
-      throw new Refused(
+      throw await ghRefused(
+        this.sh,
         'pr',
         ran.code === 0
           ? 'gh pr create succeeded but the pull request cannot be read yet'
@@ -605,6 +647,8 @@ class Lander {
       this.out(`rebase: already on ${this.origin} (${short(base)})`)
     } else {
       const range = await this.rebaseRange()
+      const from = range.length === 1 ? await this.sh.read(['git', 'merge-base', this.origin, 'HEAD']) : range.at(-1)
+      const old = await this.sh.read(['git', 'rev-parse', 'HEAD'])
       const ran = await this.sh.run(['git', '-c', 'merge.plan.driver=factory plan merge %O %A %B', 'rebase', ...range])
       if (ran.code !== 0) {
         await this.sh.run(['git', 'rebase', '--abort'])
@@ -614,6 +658,7 @@ class Lander {
           `git rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again`,
         )
       }
+      if (from && old) this.moved ??= { from, head: old }
       // the report names the head the branch sits at, even when the plan check below refuses
       this.head = (await this.sh.read(['git', 'rev-parse', 'HEAD'])) ?? this.head
       const attributes = join(this.repo.root, '.gitattributes')
@@ -683,22 +728,54 @@ class Lander {
   async review(base: string, readStep = 'review'): Promise<void> {
     const uncovered = await this.uncovered(`${base}..HEAD`, readStep)
     if (uncovered.length === 0) {
+      this.moved = undefined
       this.out('review: every commit that needs a review has one')
       return
     }
-    const stale = uncovered.some((commit) => commit.reason === 'stale')
+    const stale = uncovered.filter((commit) => commit.reason === 'stale')
+    const cause = stale.length > 0 ? `. ${await this.staleCause(stale)}` : ''
     const blocked = uncovered.some((commit) => commit.reason === 'open-important')
     const list = uncovered.map((c) =>
       `${short(c.sha)} (${c.required}${c.reason ? `, ${c.reason}` : ''}) ${c.subject ?? ''}`.trim(),
     )
-    const next = `/review ${base}..HEAD --thread ${this.repo.thread}${stale ? '-rebase' : ''}, then factory land again`
+    const next = `/review ${base}..HEAD --thread ${this.repo.thread}${stale.length > 0 ? '-rebase' : ''}, then factory land again`
     throw new Refused(
       'review',
-      `${uncovered.length} commit(s) need a review: ${list.join('; ')}`,
+      `${uncovered.length} commit(s) need a review: ${list.join('; ')}${cause}`,
       blocked
         ? `${next}; if the thread answers needs-human, step back and review the whole range on /review ${base}..HEAD --thread ${this.repo.thread}-redesign`
         : next,
     )
+  }
+
+  /**
+   * What made `stale` commits stale. agw matches a rebased commit to its review by patch and by replaying the reviewed
+   * change, so a conflict-free rebase keeps it. When this run rebased, agw is asked about the range as it stood before:
+   * a commit (by subject) uncovered there too was stale already, any other lost its review to the rebase.
+   */
+  private async staleCause(stale: CoveredCommit[]): Promise<string> {
+    const jobs = [...new Set(stale.flatMap((commit) => commit.related ?? []))]
+    const read = jobs.length > 0 ? ` (agw review status <id> for ${jobs.join(', ')})` : ''
+    const meaning = `Stale: a review read these files, but the commit is not the change it read${read}`
+    const edited =
+      'the commit was made or changed after the review (a hand-resolved conflict, an amend, a squash or a later commit). A conflict-free rebase alone keeps a review'
+    if (!this.moved) return `${meaning}. This run has not rebased it: ${edited}`
+    let before: CoveredCommit[]
+    try {
+      before = await this.uncovered(`${this.moved.from}..${this.moved.head}`, 'review')
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error
+      return meaning
+    }
+    const already = before.map((commit) => commit.subject)
+    const lost = stale.filter((commit) => {
+      const at = already.indexOf(commit.subject)
+      if (at === -1) return true
+      already.splice(at, 1)
+      return false
+    })
+    if (lost.length === 0) return `${meaning}. It had no matching review before this run's rebase either: ${edited}`
+    return `${meaning}. This run's rebase onto ${this.origin} did it to ${lost.map((c) => short(c.sha)).join(', ')}: they were covered before it, and without a conflict they became another change (the base holds part of it, or renamed a file it edits)`
   }
 
   /** The commits of a range that `agw review covered` lists uncovered at standard or deep. */
@@ -861,12 +938,14 @@ class Lander {
           "find why no run started; only when every workflow's paths filter skips this change: factory land --no-ci",
         )
       if (waited >= this.ciMs)
-        throw new Refused(
+        throw await ghRefused(
+          this.sh,
           'ci',
           `CI on ${short(head)} still runs after ${Math.round(waited / 60_000)} min`,
           workflowRan
             ? 'factory land again once it finished'
             : "no CI workflow run registered: find why it did not start; only when every workflow's paths filter skips this change: factory land --no-ci",
+          said,
         )
       if (state !== previous) this.out(`ci: ${state}`)
       previous = state
@@ -910,7 +989,8 @@ class Lander {
         },
       })
       if (ran.code !== 0)
-        throw new Refused(
+        throw await ghRefused(
+          this.sh,
           'guard',
           'make merge-guard refused (its reasons are above)',
           'fix what it names, then factory land again',
@@ -935,7 +1015,8 @@ class Lander {
       ])
       const runs = ran.code === 0 ? json<{ status: string; conclusion: string; url: string }[]>(ran.out) : null
       if (runs === null)
-        throw new Refused(
+        throw await ghRefused(
+          this.sh,
           'guard',
           `${this.repo.base}'s CI runs cannot be read: ${lastLines(ran.err)}`,
           'factory land again',
@@ -955,12 +1036,15 @@ class Lander {
     if (this.options.method) return this.options.method
     const ran = await this.sh.run(['gh', 'repo', 'view', '--json', METHOD_FIELDS])
     const method = allowedMethod(ran.code === 0 ? json<Record<string, boolean>>(ran.out) : null)
-    if (!method)
-      throw new Refused(
+    if (!method) {
+      const said = ran.code === 0 ? '' : `: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`
+      throw await ghRefused(
+        this.sh,
         'merge',
-        'the merge methods the repo allows cannot be read',
+        `the merge methods the repo allows cannot be read${said}`,
         'factory land --method squash|rebase|merge',
       )
+    }
     return method
   }
 
@@ -978,7 +1062,8 @@ class Lander {
       const text = lastLines(ran.err || ran.out)
       // gh words a missing approval as "the base branch policy prohibits the merge", so the review decision is asked too
       const decision = await this.reviewDecision(pr)
-      throw new Refused(
+      throw await ghRefused(
+        this.sh,
         'merge',
         `gh pr merge ${pr.number} --${method} failed: ${text}${decision ? ` (review decision: ${decision})` : ''}`,
         decision === 'CHANGES_REQUESTED'

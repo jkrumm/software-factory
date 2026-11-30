@@ -80,8 +80,9 @@ case "$1 $2" in
     [ -f "$S/create-fails" ] && { echo "GraphQL: something went wrong" >&2; exit 1; }
     [ -f "$S/merged" ] && { rm "$S/merged"; echo 8 > "$S/number"; }
     rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
+  "api rate_limit") if [ -f "$S/rate-limit" ]; then cat "$S/rate-limit"; else echo '{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1}}}'; fi ;;
   "api "*) [ -f "$S/rules-error" ] && { cat "$S/rules-error" >&2; exit 1; }; cat "$S/rules" ;;
-  "repo view") echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
+  "repo view") [ -f "$S/repo-view-fails" ] && { cat "$S/repo-view-fails" >&2; exit 1; }; echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
   "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
 esac
@@ -89,6 +90,8 @@ esac
 
 const FAKE_AGW = `#!/bin/sh
 echo "agw $*" >> "$LAND_STATE/calls"
+# the range as it stood before this run's rebase ends at old-head: covered-before answers it
+case "$*" in *"..$(cat "$LAND_STATE/old-head" 2>/dev/null || echo none) "*) cat "$LAND_STATE/covered-before"; exit 0 ;; esac
 [ -f "$LAND_STATE/merged" ] && [ -f "$LAND_STATE/covered-landed" ] && { cat "$LAND_STATE/covered-landed"; exit 0; }
 cat "$LAND_STATE/covered"
 `
@@ -294,6 +297,64 @@ describe('factory land', () => {
     expect(await masterOf()).toBe(before)
     expect(await git(origin, 'rev-parse', `refs/heads/${BRANCH}`)).toBe(pushed)
     expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  const SPENT =
+    '{"resources":{"core":{"limit":5000,"remaining":0,"reset":1796076771},"graphql":{"limit":5000,"remaining":12,"reset":1796077022}}}'
+
+  test('a used-up GitHub budget is named with its reset when the merge methods cannot be read', async () => {
+    await writeFile(join(state, 'repo-view-fails'), 'GraphQL: something failed\n')
+    await writeFile(join(state, 'rate-limit'), SPENT)
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain(
+      "land: merge: refused: the merge methods the repo allows cannot be read: GraphQL: something failed; GitHub's rate limit is used up: core (0 of 5000 left, resets at 2026-11-30T22:12:51Z)",
+    )
+    expect(result.err).toContain(
+      'land: next: factory land again after 2026-11-30T22:12:51Z; if it refuses the same way then: factory land --method',
+    )
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a rate limit gh words with no used-up budget listed is named as one', async () => {
+    await writeFile(join(state, 'repo-view-fails'), 'HTTP 403: You have exceeded a secondary rate limit\n')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('GitHub refused on a rate limit')
+    expect(result.err).toContain('land: next: wait a few minutes, then factory land again')
+  })
+
+  test('a failed read with budget left keeps its own words and next command', async () => {
+    await writeFile(join(state, 'repo-view-fails'), 'dial tcp: i/o timeout\n')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('the merge methods the repo allows cannot be read: dial tcp: i/o timeout')
+    expect(result.err).toContain('land: next: factory land --method squash|rebase|merge')
+    expect(result.err).not.toContain('rate limit')
+  })
+
+  const STALE_FEATURE =
+    '{"covered":false,"commits":[{"sha":"abc1234def","subject":"feat: the feature","required":"standard","reason":"stale","related":["rv_one"]}],"uncovered":["abc1234def"],"state":"uncovered"}'
+
+  test('a stale commit that was covered before this run rebased it is laid on the rebase', async () => {
+    await writeFile(join(state, 'old-head'), await git(work, 'rev-parse', 'HEAD'))
+    await writeFile(join(state, 'covered-before'), COVERED)
+    await writeFile(join(state, 'covered'), STALE_FEATURE)
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('(agw review status <id> for rv_one)')
+    expect(result.err).toContain("This run's rebase onto origin/master did it to abc1234")
+  })
+
+  test('a stale commit with no matching review before the rebase either is not laid on the rebase', async () => {
+    await writeFile(join(state, 'old-head'), await git(work, 'rev-parse', 'HEAD'))
+    await writeFile(join(state, 'covered-before'), STALE_FEATURE)
+    await writeFile(join(state, 'covered'), STALE_FEATURE)
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain("It had no matching review before this run's rebase either")
+    expect(result.err).toContain('A conflict-free rebase alone keeps a review')
+    expect(result.err).not.toContain('did it to')
   })
 
   /** What agw answers for the squash of covered commits once the base has moved since their review. */
