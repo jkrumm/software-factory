@@ -29,6 +29,10 @@
     - A table is wrapped in a div by the Console: it has the text column's width, is centred, and scrolls sideways inside the
       wrap when it is wider; it never shifts left. A table that must be wider than the text (a matrix of many columns)
       takes the attribute data-wide and is then as wide as it needs, up to the pane's width, centred.
+    - Wide blocks: any other block with data-wide (a two-column grid, a card grid, a chart's div, a figure around one) takes
+      the pane's width minus the page padding, up to its own max-width in px, centred; its content lays out as you wrote it.
+      Without data-wide it stays in your column. A scroll or max-width wrapper that holds only one wide thing (a table, a
+      picture, such a block) is released while that thing is on the wide track, unless it also scrolls down.
     - pre scrolls sideways inside itself; img and figure svg never exceed the column; a figure is centred.
     - Wide media: an img, video, canvas, an svg outside a figure, or a figure whose picture is more than 76 characters wide
       (a screenshot, a diagram) leaves the text column for the pane, centred, up to the pane's width minus the page padding
