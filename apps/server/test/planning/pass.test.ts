@@ -264,7 +264,8 @@ describe('the plan files its rows', () => {
     expect(filed.map((e: { lane: unknown }) => e.lane)).toEqual(['apple', 'appel', null])
     const [stored] = await world.db.sql`SELECT plan_warnings FROM factory.planning_projects WHERE name = 'app'`
     // beside the lane: the advice its one-fact rows get
-    expect((stored?.plan_warnings as string[]).filter((warning) => warning.includes(' lane '))).toEqual([
+    const warnings: string[] = stored?.plan_warnings ?? []
+    expect(warnings.filter((warning) => warning.includes(' lane '))).toEqual([
       expect.stringContaining('row typo: lane appel is not declared'),
     ])
   })
