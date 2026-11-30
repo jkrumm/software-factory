@@ -8,7 +8,6 @@ import type { LeadSettings } from './adapters/leads/settings.ts'
 import { stallSwitch } from './adapters/loops/stall-switch.ts'
 import { SHARED_NUMBERS } from './adapters/postgres/migrate.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
-import { readCapComment } from './adapters/planning/cap-comments.ts'
 import { duSizer } from './adapters/planning/worktree-sizer.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { hostWatch } from './adapters/planning/host-watch.ts'
@@ -74,7 +73,6 @@ import type { Clock } from './kernel/clock.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { pause } from './kernel/pass-stop.ts'
 import { err, ok, portError } from './kernel/result.ts'
-import { readCapFacts } from './read/cap-facts.ts'
 import { readReachedErrands } from './read/errand-repeats.ts'
 import { readFriction } from './read/friction.ts'
 import { readJudgments } from './read/judgments.ts'
@@ -177,7 +175,6 @@ export function composeLoops(ctx: LoopContext) {
     runner: hostRunner,
   })
   const hostCwds = sharedCwds({ runner: hostRunner, lsofBin })
-  const diskHost = hostReader({ sysctlBin: planningEnv.sysctlBin, minSampleMs: 0 })
 
   const desk = deskLoop(wiring('desk'), {
     checkpoints: checkpointDeps,
@@ -350,21 +347,8 @@ export function composeLoops(ctx: LoopContext) {
           project: b.project,
           repo: b.repo,
           peakMib: b.peakMib,
-          shape: b.shape,
-          path: b.path,
         })),
       facts: (window, options) => readWindowFacts(sql, { ...window, ...options, epoch: ctx.epoch }),
-      caps: async (at, shapes) => {
-        const disk = await diskHost.disk?.()
-        const facts = await readCapFacts(sql, { to: at, shapes, disk: disk?.ok ? disk.value : null })
-        const paths = new Map((await projectBudgets()).map((b) => [b.project, b.path]))
-        return Promise.all(
-          facts.map(async (fact) => {
-            const path = paths.get(fact.project)
-            return { ...fact, comment: path ? await readCapComment(path, fact.lane) : null }
-          }),
-        )
-      },
       fates: (ids) => readIssueFates(sql, ids),
       file,
     }),

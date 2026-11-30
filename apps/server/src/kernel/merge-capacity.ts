@@ -1,7 +1,7 @@
 /**
  * What a repo can merge: its pull requests land one at a time through `factory merge-lock`, and a window is held from the
- * rebase through CI to the merge, so the longer of the median hold and one CI run bounds the merges a day, whatever the lead cap says. The throughput loop
- * reads it before it proposes more leads for a repo, and the project page shows it beside the merges that happened. No I/O here.
+ * rebase through CI to the merge, so the longer of the median hold and one CI run bounds the merges a day, whatever the lead cap says. The project page
+ * shows it beside the merges that happened. No I/O here.
  */
 import type { ProjectMerge } from '@software-factory/contract'
 import { MERGE_BUSY_SHARE, MERGE_WAIT_P90_MINUTES } from './throughput-limits.ts'
@@ -49,13 +49,4 @@ export function mergeCapacityOf(figures: MergeFigures): ProjectMerge | null {
     ciRunMedianMinutes: figures.ciRunMedianMinutes === null ? null : round(figures.ciRunMedianMinutes),
     saturated: busyShare >= MERGE_BUSY_SHARE || figures.waitP90Minutes >= MERGE_WAIT_P90_MINUTES,
   }
-}
-
-/** One line of what the repo merges against what its window allows, for a signal's text. */
-export function mergeCapacityText(c: ProjectMerge): string {
-  const ci =
-    c.ciRunMedianMinutes === null
-      ? ''
-      : `; CI waited for a runner a median ${c.ciQueueMedianMinutes ?? 0} min and ran ${c.ciRunMedianMinutes} min`
-  return `${c.merges} merge${c.merges === 1 ? '' : 's'} in ${c.days} day${c.days === 1 ? '' : 's'} (${c.mergesPerDay} a day) against the ${c.allowedPerDay} a day ${c.perMergeMinutes} min per merge allows (window held a median ${c.holdMedianMinutes} min); the window was held ${Math.round(c.busyShare * 100)} % of the time and a call waited a median ${c.waitMedianMinutes} min (slowest tenth ${c.waitP90Minutes} min)${ci}`
 }

@@ -147,7 +147,7 @@ describe('what the intervals are told by', () => {
 })
 
 describe('the throughput loop reads the waits by reason', () => {
-  test('one fact per binding reason: memory and account on the factory, claim and lane on the repo with its leads and lanes', async () => {
+  test('one fact per binding reason: memory and account on the factory, claim and lane on the repo, which never rank', async () => {
     world.accounts.rows = [account('a')]
     const a = await world.queued({ repo: 'solo' })
     const b = await world.queued({ repo: 'lab', lane: 'apple' })
@@ -168,16 +168,11 @@ describe('the throughput loop reads the waits by reason', () => {
       await world.db.sql`INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at, to_at)
         VALUES (${issue}, ${project}, ${kind}, 'because', ${at(from)}, ${to === null ? null : at(to)})`
 
-    const shapes = new Map([
-      ['solo', { leads: 1, lanes: new Map<string, number | null>() }],
-      ['lab', { leads: 2, lanes: new Map<string, number | null>([['apple', 1]]) }],
-    ])
     const facts = await readWindowFacts(world.db.sql, {
       from: t0,
       to: at(7 * 24 * 60),
       baseline: false,
       peakBudgetMib: new Map(),
-      shapes,
     })
     const key = (w: { reason: string; project: string }) => `${w.reason}@${w.project}`
     expect(facts.waits.map((w) => [key(w), w.minutes, w.issues]).toSorted()).toEqual([
@@ -194,26 +189,17 @@ describe('the throughput loop reads the waits by reason', () => {
         { project: 'lab', minutes: 100 },
       ],
     })
-    expect(facts.waits.find((w) => w.reason === 'lane')).toMatchObject({
-      leads: 2,
-      lanes: [{ name: 'apple', leads: 1, minutes: 60 }],
-    })
 
     const ranked = rankCandidates({ ...facts, days: 7 }).filter((r) => r.kpi === 'queued_minutes')
     // below 30 minutes nothing is filed; the largest first
     expect(ranked.map((r) => [r.project, r.subject, r.costMinutes])).toEqual([
       ['software-factory', 'memory', 500],
-      ['lab', 'claim', 60],
-      ['lab', 'lane', 60],
       ['software-factory', 'account', 40],
     ])
     expect(ranked[0]?.label).toContain('hit most: solo 400 min, lab 100 min')
     expect(ranked[0]?.label).toContain('100 min of it a lead that did not fit')
-    const lane = ranked.find((r) => r.subject === 'lane')
-    expect(lane?.label).toContain('leads: 2')
-    expect(lane?.label).toContain('apple (leads: 1) 60 min')
-    expect(improvementTitle({ project: 'lab', kpi: 'queued_minutes', subject: 'lane' })).toBe(
-      'Throughput: cut the time Issues wait queued for a lane in lab',
+    expect(improvementTitle({ project: 'software-factory', kpi: 'queued_minutes', subject: 'memory' })).toBe(
+      'Throughput: cut the time Issues wait queued for host memory in software-factory',
     )
   })
 })

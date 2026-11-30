@@ -783,8 +783,8 @@ three answers the Throughput page opens on: `host`, `queue`, `cost`. Each read h
 - `GET /v1/seats` (`read/seats.ts`, `read/seats-model.ts`): the light-seat and cheap-reviewer gates.
 - `GET /v1/capacity-loop` (`read/capacity-loop.ts`, `read/capacity-tuning.ts`): closed Issues, idle allowance-hours, slot
   waits, queue by reason, edges, the setting to change first.
-- `GET /v1/retro` (`read/retro.ts`, `read/retro-build.ts`, `read/retro-taste.ts`): capacity figures, build minutes per
-  repo, the owner's taste, the lead sessions with their transcript paths, the ledger of earlier retro signals; the
+- `GET /v1/retro` (`read/retro.ts`, `read/retro-build.ts`, `read/retro-taste.ts`, `read/retro-settings.ts`): capacity
+  figures, build minutes per repo, the owner's caps that bound, the owner's taste, the lead sessions with their transcript paths, the ledger of earlier retro signals; the
   read token gets no path and no words.
 - `GET /v1/throughput` (`read/throughput.ts`, `read/throughput-series.ts`, `read/throughput-account.ts`,
   `read/throughput-redact.ts`): host memory and CPU by class, repo and tenant; tests; series; each lead's wall time in
@@ -837,7 +837,8 @@ from samples: 24 hours by the hour, 7 days by the hour (default), 30 days by the
 
 The loop (`app/loops/throughput.ts`, `domains/improve/throughput.ts`, `read/throughput-loop.ts`; its ledger the
 throughput rows of `loop_findings`) ranks once a day, with no model, what cost the host's capacity most over the last
-7 days in minutes, and files the largest cost per project as a signal. The candidates:
+7 days in minutes, and files the largest cost per project as a signal. It files nothing against the owner's settings (a
+project's `leads:`, a lane's cap, the switch, a priority; NL57). The candidates:
 
 - `failed_run_minutes`: slot-minutes of failed `factory slot run` steps.
 - `slot_minutes_per_issue`: slot-minutes per Issue closed `done`, when 25 % above the median of the 14 days before.
@@ -846,8 +847,9 @@ throughput rows of `loop_findings`) ranks once a day, with no model, what cost t
   `postgres`, `kernel_task` or transient scanners: `SHARED_MEMORY_PROGRAMS`, `isKernelTask`, `isTransientScanner`;
   tenants are read below; nor a process of the owner's own apps and terminals, class `owner`).
 - `queued_minutes`: the minutes queued Issues waited, one candidate per binding reason (`WAIT_SUBJECTS`, `waitFacts`):
-  `memory` and `account` on this repo, `claim` and `lane` on the repo whose Issues waited. A wait behind an `after`
-  edge, a stopped line, a Spec, a drain, the boot grace or the load is not ranked.
+  `memory` and `account`, both on this repo. A `claim` or `lane` wait is a cap the owner set: it is not ranked, and is
+  read only as the after of an earlier finding. A wait behind an `after` edge, a stopped line, a Spec, a drain, the
+  boot grace or the load is not ranked.
 - `tenant_class_mib` and `tenant_growth_mib`: launchd jobs and VMs, from the hourly `host_class_hours` rollups, filed
   on the repo that owns the host's configuration (`DEFAULT_TENANT_PROJECT`): the class's 7-day mean over its budget
   (`DEFAULT_TENANT_BUDGET_MIB`), and a tenant whose newest 24 hours run 1 GiB above its own 14-day median. A VM (`vm:*`) with a median above 0 is
@@ -871,21 +873,21 @@ window has no run, Issue or step. A finding that moved is held out of the rankin
 days before its ship; one that did not is ranked again at once with the earlier attempt named (`reopens`). The weekly
 retro's ledger (`read/retro.ts`, `ledgerOf`) joins it by signal.
 
-**A binding cap and the disk fit** (NL48; `domains/improve/caps.ts`, `read/cap-facts.ts`, `domains/capacity/disk.ts`).
-When an Issue of a repo was queued for `claim` or `lane` in at least 60 minutes of the last 24 hours while an account
-seat was idle and the cap is below the default, one signal on the repo names the cap, the comment beside it in
-`project.yaml` (`capComment`) and the figures for the resource the comment names (`capReasonOf`). Disk is no cap:
-admission refuses a lead as `disk` when the repo's learned worktree footprint (`factory.worktree_sizes`, p80 of ten
-attempts) does not fit the free disk less headroom (`diskRefusal`; headroom is 10 GiB or 10 % of the volume, so admission stops at about 90 % used, under the disk alert's 93 %).
+**A binding cap and the disk fit** (NL57, NL48; `read/retro-settings.ts`, `domains/capacity/disk.ts`). A cap that keeps
+Issues queued is the owner's setting: no loop files a signal for it. The weekly retro's bundle (`settings` of
+`GET /v1/retro`) lists every cap still set below the default that held an Issue queued for `claim` or `lane` while an
+account seat was idle: the project, the lane, the cap, the minutes it bound, the Issues it held and the median seats free
+(`host_samples`, kept 14 days). Its lead writes them under "Owner's settings" in the Report and files no signal that
+changes `leads:`, a lane's cap, the switch or a priority. Disk is no cap: admission refuses a lead as `disk` when the
+repo's learned worktree footprint (`factory.worktree_sizes`, p80 of ten attempts) does not fit the free disk less
+headroom (`diskRefusal`; headroom is 10 GiB or 10 % of the volume, so admission stops at about 90 % used, under the disk
+alert's 93 %).
 
 **The merge window bounds the leads** (`kernel/merge-capacity.ts`, `read/merge-capacity.ts`). A repo lands one pull
 request at a time, and `factory merge-lock` holds the window from the rebase to the merge (`factory land` waits for CI before it asks for the window, and takes a full CI wait inside only when the default branch moved), so the longer of the
 median hold and one CI run (its queue plus its run) bounds the merges a day (`allowedPerDay`: 1440 minutes over that) whatever the lead cap says; a lead past that only waits
-at `factory land` while it holds a place on the host. The cap finder reads the repo's last day: when the window was held half
-of it (`MERGE_BUSY_SHARE`) or the slowest tenth of calls waited 30 minutes (`MERGE_WAIT_P90_MINUTES`), it files no lift, and
-the pass notes the cap as left in place (`capsHeld`). A signal it does file quotes the merges against the allowance, the wait
-and the CI queue time. The project page's `merge` (`ProjectPageModel`, the Shipped column of the overview) shows the same
-figure over 7 days.
+at `factory land` while it holds a place on the host. The project page's `merge` (`ProjectPageModel`, the Shipped column
+of the overview) shows the figure over 7 days.
 
 `budgets:` in `project.yaml` (`budgetsOf` in `packages/contract/src/project-file.ts`) make a breach a signal the day
 it happens through `selfwatch`, not this pass; `peak` is also the step target of the ranking.

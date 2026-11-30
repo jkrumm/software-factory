@@ -113,9 +113,7 @@ describe('the ranking', () => {
             minutes: 900,
           },
         ],
-        waits: [
-          { reason: 'claim', project: 'b', minutes: 20, issues: 2, repos: [], fitMinutes: 0, leads: 1, lanes: [] },
-        ],
+        waits: [{ reason: 'claim', project: 'b', minutes: 200, issues: 2, repos: [], fitMinutes: 0 }],
       }),
     )
     expect(ranked.map((c) => [c.project, c.kpi, c.costMinutes])).toEqual([

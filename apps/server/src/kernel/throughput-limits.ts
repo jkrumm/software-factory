@@ -56,7 +56,8 @@ export const SLOT_MEMORY_MIB = DEFAULT_PEAK_MIB
 /**
  * The queue waits the throughput loop ranks, by the interval kinds each counts (`domains/capacity/waits.ts`): the minutes
  * Issues waited for host memory (the host's reading, or a repo's lead not fitting the free memory), for an account (its
- * window closed, or its lead cap), for a repo's claim, for a lane's cap. A wait behind an `after` edge, a stopped line, a
+ * window closed, or its lead cap), for a repo's claim, for a lane's cap (those two are read but never ranked: the caps are
+ * the owner's settings). A wait behind an `after` edge, a stopped line, a
  * Spec at the owner, a drain, the boot grace, the load or the lead aim is no cost a lead can cut and is left out.
  */
 export const WAIT_SUBJECTS = {
@@ -71,15 +72,9 @@ export const waitSubjectOf = (kind: string): WaitSubject | null =>
   null
 
 /**
- * The hours a binding lead cap is read over (the day since the daily pass before), and the minutes of them in which it kept an
- * Issue queued with a seat idle that make a finding (NL48). A cap lifted since is no finding: the cap in force is checked.
- */
-export const CAP_WINDOW_HOURS = 24
-export const BINDING_MINUTES = 60
-/**
- * A repo whose merge window was held for this share of the cap window, or whose slowest tenth of calls waited this many minutes
+ * A repo whose merge window was held for this share of the window read, or whose slowest tenth of calls waited this many minutes
  * for it, cannot use another lead: the pull requests merge one at a time, so a lead more only waits at `factory land` while it
- * holds a place on the host. The finder proposes no lifted cap for it (Issue 2959).
+ * holds a place on the host.
  */
 export const MERGE_BUSY_SHARE = 0.5
 export const MERGE_WAIT_P90_MINUTES = 30

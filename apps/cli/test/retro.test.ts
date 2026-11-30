@@ -128,6 +128,7 @@ beforeAll(() => {
       },
       improvements: [],
     },
+    settings: [],
     waste: [],
   }
 })

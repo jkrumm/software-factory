@@ -401,7 +401,8 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   `memory_fit` idle seat-hours down and `minutesUnderPressure` near zero. Shutterflow: of its 4.4 GiB lead figure the largest
   process is a `rustc` the lead runs directly (peak 4991 MiB, 84 % of the repo's rustc CPU outside slots); filed to shutterflow
   as signal_01a1ee86, Issue 2272.
-- **NL48 A static cap is a claim about a resource, and it is re-checked against measurements (Issue 2269, 2026-11-18).** The owner's rule
+- **NL48 A static cap is a claim about a resource, and it is re-checked against measurements (Issue 2269, 2026-11-18).** Part (1),
+  the cap finding, is replaced by NL57. The owner's rule
   (NL32) is that only host resources and real chains hold work back, and a `leads:` was meant as the exception with its reason
   beside it. On 2026-11-18 11:46, 6 Issues ran, 29 were queued and 22 of 40 seats sat idle (host load 4.3 of 36, no test step
   waiting): 25 of the 29 queued waited on `claim`, the per-repo caps (shutterflow 2 with 18 queued, argo 1, free-planning-poker
@@ -560,3 +561,12 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   pressure. Not taken: a wait subject of its own for the throughput loop (like the line and the load, it is no cost a lead
   cuts). Revert: the one commit. Count after a day: the hours of `aim` and `memory` in
   `factory read throughput`, `answers.queue.byReason`, and the minutes at pressure level 2 beside them.
+- **NL57 A finder recommends on the owner's settings, it does not change them (Issue 3692, 2026-11-30).** It replaces part (1)
+  of NL48. From 17 to 22 November six Issues of the throughput loop removed or raised `leads:` in project files: the cap
+  signal ended in "remove the cap or raise it", and a `queued_minutes` claim or lane signal named `leads:` as the cost to
+  cut, which left its lead one way to move the figure. Now the throughput loop files neither (the cap finder is deleted),
+  the weekly retro reads the same facts (`settings`: per cap the minutes it bound, the Issues it held, the seats free
+  beside it) and its lead writes them under "Owner's settings" in the Report, and files no signal that changes `leads:`, a
+  lane's cap, the switch or a priority. Nothing inspects a diff for `leads:`: no refusal stands in front of a lead. The retro's
+  read counts a lane wait on the lane its Issue was filed in (`read/retro-settings.ts`); the loop reads waits per repo. Open Issues of the two finders run to their end. Revert: the one
+  commit. Count after a week: no new Issue from a loop that changes any of the four.
