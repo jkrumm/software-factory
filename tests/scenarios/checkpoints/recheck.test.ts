@@ -171,6 +171,7 @@ test('a stale Decision its Issue still waits for stays with the owner: a new eve
   expect(await ok((json) => DecisionView.parse(json), 'decision', 'show', id)).toMatchObject({ status: 'open' })
   expect(await rechecks(id)).toEqual([])
   expect(await rechecked(id)).toEqual([])
-  // no Decision asks agw, at its first look or later
-  expect((await world.calls()).filter((call) => call.tool === 'agw')).toEqual([])
+  // no Decision asks agw, at its first look or later: the only call of this file is the first test's Errand screen
+  const asked = (await world.calls()).filter((call) => call.tool === 'agw').map((call) => call.args[0])
+  expect(asked).toEqual(['factory-errand'])
 })
