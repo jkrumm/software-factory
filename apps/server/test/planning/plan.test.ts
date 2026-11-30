@@ -17,7 +17,12 @@ const plan = (rows: object[]): PlanFile => {
   if (!result.ok) throw new Error(result.message)
   return result.plan
 }
-const row = (key: string, extra: object = {}) => ({ key, title: key, facts: { why: key }, ...extra })
+const row = (key: string, extra: object = {}) => ({
+  key,
+  title: key,
+  facts: { why: key, what: 'src/a.ts', acceptance: 'make check passes' },
+  ...extra,
+})
 
 describe('docs/plan.yaml', () => {
   test("the factory's own plan parses without a warning", async () => {
@@ -30,8 +35,9 @@ describe('docs/plan.yaml', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.plan.rows.length).toBeGreaterThan(0)
-    // opus rows without a seat.why are warned about, never refused (the owner's plan carries them); nothing else warns
-    expect(result.warnings.filter((warning) => !warning.includes('seat.why'))).toEqual([])
+    // opus rows without a seat.why and thin facts are advice, never refused (the owner's plan carries them); nothing else warns
+    const advice = /seat\.why|what names no path|acceptance is missing|the facts name \d+ files/
+    expect(result.warnings.filter((warning) => !advice.test(warning))).toEqual([])
   })
 
   test('the example in docs/plan.md parses, and shows every key a new row can use', async () => {

@@ -23,6 +23,10 @@ rows:
         Write the export in pages of 500 rows in src/export/stream.ts instead of one query.
       acceptance: |-
         Exporting a 100k-row fixture in test/export.test.ts finishes in under 5 s and make check passes.
+      decided: |-
+        Pages of 500 rows, no background job: the filer's.
+      not: |-
+        The import path: row import-paging does it.
   - key: export-docs
     kind: docs
     title: Document the paged export
@@ -68,7 +72,7 @@ a broken plan.
 |-|-|
 | `key` | The row's name, unique in the file: lowercase letters, digits and dashes (`docs-sweep`). Other rows name it in `after` |
 | `title` | The filed Issue's title, up to 200 characters. Required unless the row adopts an Issue |
-| `facts` | What the filed Issue's lead reads, an object of the same shape as `factory issue schema` prints: `why`, `what`, `change`, `acceptance`, and any other key you add. Required unless the row adopts an Issue |
+| `facts` | What the filed Issue's lead reads, an object of the same shape as `factory issue schema` prints: `why`, `what` (exact paths), `change`, `acceptance`, `decided` (each settled choice, a line each, with whose it is: the owner's words and their date, or the filer's), `not` (what is out of scope, and which Issue or row does it), and any other key you add. No key is required; `factory plan check` warns when `what` names no path, `acceptance` is missing or the facts name more than about ten files (split the row). Required unless the row adopts an Issue |
 | `kind` | `feature` (the default), `bug`, `chore`, `docs` or `incident` |
 | `seat` | The tier and effort the Issue's lead starts on. Default: no seat (the light rule, else the role table's `lead` row); in doubt `{role: lead, moveUp: true}`; opus only with a `why`. See Choosing the seat |
 | `lane` | A resource inside the repo (`apple`): lowercase letters, digits, dashes. The target project's `project.yaml` `lanes:` caps how many leads of a lane run at once. See `docs/project.md` "Lanes" |
@@ -203,7 +207,7 @@ factory plan check docs/plan.yaml
 
 reads the file offline (no server, no token) and prints every problem with its line and column
 (`docs/plan.yaml:12:5: ...`), exit 2 when there is one; `-` reads stdin, `--format json` prints the problems as data. It
-applies the same schema the server does, plus a warning for a lane the repo's `project.yaml` does not declare.
+applies the same schema the server does, plus warnings (a lane the repo's `project.yaml` does not declare, a seat above the lead row with no why, facts that leave their lead short); a warning never fails the check.
 `factory plan schema` prints this page. After pushing, `factory project sync --fetch true` reads the remote now and
 `factory project show <name> --format plain` prints one line per row (`factory issue list --repo <name> --state open
 --format plain` lists the open Issues of the repo).
@@ -216,7 +220,7 @@ prints the project's `project.yaml` in force and every plan row with its state, 
 `after a, b` lists every `after` row not yet done, in `after` order, and a name that is no row reads
 `ghost (no such row)` (`after a, ghost (no such row)`). A
 plan that does not parse shows `planError` with the file's message and its position in the plan (`rows.3.after.0: ...`), and keeps the last valid plan in force; fix the file
-and the next read replaces it. `warnings` lists what is read but retired.
+and the next read replaces it. `warnings` lists what is read but retired, and the advice `factory plan check` gives.
 
 ```
 factory project plan <name> [--format plain]

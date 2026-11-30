@@ -1,5 +1,5 @@
 import { openapi } from '@elysiajs/openapi'
-import { ErrorBody } from '@software-factory/contract'
+import { ErrorBody, GOOD_ISSUE_LINE } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
@@ -125,8 +125,9 @@ export function createApp(deps: ApiDeps) {
           set.status = error.status
           const fields = fieldsOf(error.all)
           noteFields(request, fields)
+          const filing = request.method === 'POST' && new URL(request.url).pathname === '/issues'
           return failure(
-            `the ${error.type} does not match the contract: ${detail}`,
+            `the ${error.type} does not match the contract: ${detail}${filing ? `\n${GOOD_ISSUE_LINE}` : ''}`,
             'invalid_request',
             fields.length ? { fields } : undefined,
           )

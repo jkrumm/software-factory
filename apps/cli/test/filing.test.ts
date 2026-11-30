@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { FACTS_EXAMPLE, FACTS_KEYS, FILING, NewIssueBody } from '@software-factory/contract'
+import { FACTS_EXAMPLE, FACTS_KEYS, FILING, NewIssueBody, SIGNAL_TEXT_GUIDE } from '@software-factory/contract'
 import { run } from '../src/run.ts'
 
 let server: ReturnType<typeof Bun.serve>
@@ -109,7 +109,7 @@ describe('the filing contract', () => {
     expect(result.code).toBe(2)
     const error = errorLine(result.err)
     expect(error.message).toBe('issue new: --facts is not JSON')
-    for (const word of ['why', 'what', 'change', 'acceptance', 'factory issue schema'])
+    for (const word of ['why', 'what', 'change', 'acceptance', 'decided', 'not', 'factory issue schema'])
       expect(error.hint).toContain(word)
   })
 
@@ -262,6 +262,20 @@ describe('the filing contract', () => {
     expect(result.code).toBe(2)
     expect(errorLine(result.err).message).toBe('facts must be an object')
     expect(errorLine(result.err).hint).toContain('factory issue schema')
+  })
+
+  test('signal file --help names the six keys, and issue schema lists them', async () => {
+    const help = (await cli(['signal', 'file', '--help'])).out
+    expect(help).toContain(SIGNAL_TEXT_GUIDE)
+    const json = JSON.parse((await cli(['issue', 'schema', '--format', 'json'])).out)
+    expect(json.facts.keys.map((k: { key: string }) => k.key)).toEqual([
+      'why',
+      'what',
+      'change',
+      'acceptance',
+      'decided',
+      'not',
+    ])
   })
 
   test('--text @file is sent in the body', async () => {

@@ -57,7 +57,7 @@ A plan is a project's `docs/plan.yaml`: the work not yet filed, as rows. The ser
   - `filable`: no condition holds it.
   - `open`: an Issue exists.
   - `done`: the Issue closed, in any outcome.
-- **The row carries the brief.** `facts` holds the why, what, change and acceptance the lead reads. A lead cannot see the plan or the session that wrote it.
+- **The row carries the brief.** `facts` holds the why, what, change, acceptance, decided and not the lead reads. A lead cannot see the plan or the session that wrote it.
 - **Conditions are data.** `after`, `after_needs: shipped`, `after_days`, `not_before`, `lane`, `repo` and `checkpoint: spec` are keys of the row, not logic.
 - **The file is strict.** Unknown keys are refused, and a file over 1 MiB or with more than 100 YAML aliases is a broken plan. The server keeps the last valid plan in force.
 - **Checked offline.** `factory plan check docs/plan.yaml` prints every problem with its line and column and exits 2 when there is one. It needs no server and no token.

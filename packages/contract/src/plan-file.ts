@@ -1,5 +1,6 @@
 import { parse, YAMLParseError } from 'yaml'
 import * as z from 'zod'
+import { filingAdvice } from './filing.ts'
 import { CheckpointName, LaneName } from './lane.ts'
 import { PLAN_LIMITS } from './planning.ts'
 import { STRONG_ROLE } from './roles.ts'
@@ -215,7 +216,11 @@ export function parsePlan(raw: unknown, lanes: readonly string[] | null = []): P
       (row) =>
         `row ${row.key}: a seat above the lead row has no seat.why (one sentence on what the work needs); the row files as it is. Unsure? seat: {role: lead, moveUp: true} starts on the lead row and moves up if its lead struggles`,
     )
-  return { ok: true, plan: parsed.data, warnings: [...retired, ...unknown, ...unsaid] }
+  // an adopted row has no facts of its own
+  const thin = parsed.data.rows.flatMap((row) =>
+    row.facts === undefined ? [] : filingAdvice(row.facts).map((line) => `row ${row.key}: ${line}`),
+  )
+  return { ok: true, plan: parsed.data, warnings: [...retired, ...unknown, ...unsaid, ...thin] }
 }
 
 /** The options of the hardened YAML read: YAML 1.2 core, no merge keys, duplicate keys refused, few aliases. */

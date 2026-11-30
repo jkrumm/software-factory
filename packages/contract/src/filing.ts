@@ -16,6 +16,12 @@ export const FACTS_KEYS = [
     need: 'recommended',
     meaning: 'the checks that prove it, one verifiable statement; the lead ships stating each line met or not met',
   },
+  {
+    key: 'decided',
+    need: 'recommended',
+    meaning: "each settled choice, a line each, with whose it is (the owner's words and their date, or the filer's)",
+  },
+  { key: 'not', need: 'recommended', meaning: 'what is out of scope, and which Issue or row does it' },
 ] as const
 
 export const FACTS_EXAMPLE: Readonly<Record<(typeof FACTS_KEYS)[number]['key'], string>> = {
@@ -23,6 +29,73 @@ export const FACTS_EXAMPLE: Readonly<Record<(typeof FACTS_KEYS)[number]['key'], 
   what: 'src/export/stream.ts and its test; nothing in the UI.',
   change: 'Write the export in pages of 500 rows in src/export/stream.ts instead of one query.',
   acceptance: 'Exporting a 100k-row fixture in test/export.test.ts finishes in under 5 s and make check passes.',
+  decided: "Pages of 500 rows, no background job: the filer's.",
+  not: 'The import path: row import-paging does it.',
+}
+
+const KEY_NAMES: readonly string[] = FACTS_KEYS.map((k) => k.key)
+const KEY_LIST = `${KEY_NAMES.slice(0, -1).join(', ')} and ${KEY_NAMES.at(-1)}`
+
+/** The last line of a 422 `issue new` answers about what was filed. */
+export const GOOD_ISSUE_LINE = `A good Issue carries ${KEY_LIST}; print the contract with: factory issue schema`
+
+/** What `signal file --help` says about its text. */
+export const SIGNAL_TEXT_GUIDE = `The lead sees only this title and text: write ${KEY_LIST} as "key: value" lines in --text, with exact paths.`
+
+/** More files than this in one filing and the advice is to split it. */
+const SPLIT_ABOVE_FILES = 10
+
+const KEY_LINE = new RegExp(`^(${KEY_NAMES.join('|')}):(?=\\s|$)(.*)$`, 'i')
+
+/** The `key: value` lines of a signal's or an Issue's text; the lines after one belong to it until the next key. */
+export function textFacts(text: string): Record<string, string> {
+  const facts: Record<string, string> = {}
+  let open: string | undefined
+  for (const line of text.split('\n')) {
+    const [, name, rest] = KEY_LINE.exec(line) ?? []
+    if (name !== undefined) open = name.toLowerCase()
+    if (open !== undefined) facts[open] = [facts[open], (rest ?? line).trim()].filter(Boolean).join('\n')
+  }
+  return facts
+}
+
+const FILE_NAME =
+  /(?:[\w-]\.(?:astro|cjs|conf|css|go|html|java|js|json|jsonc|jsx|kt|lock|md|mjs|plist|py|rb|rs|sh|sql|svelte|swift|toml|tpl|ts|tsx|txt|vue|xml|yaml|yml|zsh)|(?:^|\/)(?:Brewfile|Dockerfile|Makefile))$/
+/** two segments of two characters or more (`src/export`, `docs/`), so `n/a` and `I/O` are no path */
+const DIRECTORY = /[\w.@~*-]{2,}\/(?:[\w.@~*{}-]{2,}|$)/
+
+const wordText = (value: unknown): string => (typeof value === 'string' ? value : (JSON.stringify(value) ?? ''))
+
+const tokensOf = (value: unknown): string[] =>
+  wordText(value)
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ')
+    .split(/[\s,;()[\]{}"'`<>|=]+/)
+    // no path is longer, and the patterns below backtrack on a very long word
+    .filter((token) => token.length <= 300)
+    .map((token) => token.replace(/(?::\d+)*[.:!?]*$/, ''))
+
+const isPath = (token: string): boolean =>
+  FILE_NAME.test(token) || (DIRECTORY.test(token) && /[a-z]/i.test(token) && token.toLowerCase() !== 'and/or')
+
+/** The files named; a bare name that is the end of a full path is that file. */
+function filesIn(values: readonly unknown[]): number {
+  const names = new Set(values.flatMap(tokensOf).filter((token) => FILE_NAME.test(token)))
+  const full = [...names].filter((name) => name.includes('/'))
+  const bare = [...names].filter((name) => !name.includes('/') && !full.some((path) => path.endsWith(`/${name}`)))
+  return full.length + bare.length
+}
+
+/** Advice on what a filing's lead will miss. Never a reason to refuse. `why` (evidence) and `not` (out of scope) count no file. */
+export function filingAdvice(facts: Readonly<Record<string, unknown>>): string[] {
+  const advice: string[] = []
+  if (!tokensOf(facts.what).some(isPath))
+    advice.push('what names no path: name the exact files or directories in scope')
+  if (!wordText(facts.acceptance).trim()) advice.push('acceptance is missing: state the checks that prove it')
+  const files = filesIn(
+    Object.entries(facts).flatMap(([name, value]) => (name === 'why' || name === 'not' ? [] : [value])),
+  )
+  if (files > SPLIT_ABOVE_FILES) advice.push(`the facts name ${files} files: split it into Issues that can ship alone`)
+  return advice
 }
 
 export const FILING = {
@@ -32,7 +105,7 @@ export const FILING = {
     keys: FACTS_KEYS,
     example: FACTS_EXAMPLE,
     notes: [
-      'Nothing enforces the four keys; they are the convention.',
+      `No key is required and nothing is refused for a missing one: \`issue new\`, \`signal file\` and \`plan check\` answer with advice when \`what\` names no path, \`acceptance\` is missing or the facts name more than about ${SPLIT_ABOVE_FILES} files.`,
       'Any other key is passed to the lead as `name: value`.',
     ],
   },

@@ -945,7 +945,8 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['signal', 'file'],
     method: 'POST',
     path: '/signals',
-    summary: 'Put work in: an owner, agent or feedback signal',
+    summary:
+      'Put work in: an owner, agent or feedback signal. The lead sees only this title and text: write why, what, change, acceptance, decided and not as "key: value" lines in --text, with exact paths.',
     pathParams: [],
     queryParams: [],
     body: true,

@@ -4,6 +4,9 @@ import {
   type Filer,
   PauseBody,
   DecisionReply,
+  filingAdvice,
+  GOOD_ISSUE_LINE,
+  textFacts,
   IssueAnswerBody,
   LeadVerbAnswer,
   LinkArtifactBody,
@@ -151,23 +154,25 @@ const unwired: IssueApi = {
 const unknownIssue = (text: string): Response =>
   Response.json(failure(`no Issue ${text}`, 'not_found'), { status: 404 })
 
+/** A 422 of `issue new`: the reason, then what a good Issue carries. */
+const refusedFiling = (error: string, code: string): Response =>
+  Response.json(failure(`${error}\n${GOOD_ISSUE_LINE}`, code), { status: 422 })
+
 /** The error of a filing as the HTTP answer: 422 for what the request names wrongly, 409 for what the state refuses. */
 function fileFailure(error: NewIssueError | PortError): Response {
   switch (error.kind) {
     case 'repo_outside_roots':
-      return Response.json(failure(error.detail, 'repo_outside_roots'), { status: 422 })
+      return refusedFiling(error.detail, 'repo_outside_roots')
     case 'seat_refused':
-      return Response.json(failure(`${error.field}: ${error.detail}`, 'seat_refused'), { status: 422 })
+      return refusedFiling(`${error.field}: ${error.detail}`, 'seat_refused')
     case 'spec_refused':
-      return Response.json(failure(`spec: ${error.detail}`, 'spec_refused'), { status: 422 })
+      return refusedFiling(`spec: ${error.detail}`, 'spec_refused')
     case 'unknown_issue': {
       const named = 'issue' in error ? error.issue : error.issueId
-      return Response.json(failure(`after: no Issue ${named}`, 'unknown_after'), { status: 422 })
+      return refusedFiling(`after: no Issue ${named}`, 'unknown_after')
     }
     case 'issue_closed':
-      return Response.json(failure(`after: ${error.issue} is closed: nothing can wait for it`, 'after_closed'), {
-        status: 422,
-      })
+      return refusedFiling(`after: ${error.issue} is closed: nothing can wait for it`, 'after_closed')
     case 'cycle':
     case 'unknown_edge':
     case 'wrong_state':
@@ -256,15 +261,15 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
       '/issues',
       async ({ body, request }) => {
         if (body.alone && (body.after?.length ?? 0) > 0) {
-          return Response.json(failure('alone and after contradict each other: give one', 'refused'), { status: 422 })
+          return refusedFiling('alone and after contradict each other: give one', 'refused')
         }
         if (body.specTitle !== undefined && body.spec === undefined) {
-          return Response.json(failure('specTitle titles a Spec: give spec too', 'refused'), { status: 422 })
+          return refusedFiling('specTitle titles a Spec: give spec too', 'refused')
         }
         const after: IssueId[] = []
         for (const text of body.after ?? []) {
           const id = issueRef(text)
-          if (!id) return Response.json(failure(`after: no Issue ${text}`, 'unknown_after'), { status: 422 })
+          if (!id) return refusedFiling(`after: no Issue ${text}`, 'unknown_after')
           after.push(id)
         }
         const filed = await api.file({
@@ -288,6 +293,8 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         // a seat filed by hand says what it costs; never a reason to refuse
         const seatCost =
           filed.value.filed && filed.value.issue.seat ? await api.seatCost(filed.value.issue.seat.tier) : null
+        // keys written into the text count too: the lead reads text and facts as one note
+        const advice = filingAdvice({ ...textFacts(body.text ?? ''), ...body.facts })
         return Response.json(
           NewIssueAnswer.parse({
             issue: filed.value.issue.id,
@@ -296,6 +303,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
             filed: filed.value.filed,
             ...(seatCost ? { seatCost } : {}),
             ...(filed.value.notice ? { notice: filed.value.notice } : {}),
+            ...(advice.length > 0 ? { advice } : {}),
           }),
         )
       },
