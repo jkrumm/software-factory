@@ -194,7 +194,7 @@ describe('admission', () => {
       expect(first.admitted.map((a) => a.issue)).toEqual([free])
       expect(first.queue.find((e) => e.issue === blocked)?.reason).toMatchObject({
         kind: 'doctor',
-        message: 'gated cannot run on this host: lab seed missing; fix: rsync it',
+        message: 'lab seed missing; fix: rsync it (gated cannot run on this host)',
       })
       // only the project that declares a doctor is asked
       expect([...new Set(asked)]).toEqual(['gated: make doctor'])

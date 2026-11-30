@@ -45,7 +45,7 @@ Two groups share the field. The chain answers first with `chain`, `line`, `final
 | Kind | The sentence says |
 |-|-|
 | `drain` | the queue or one project is draining: nothing new starts; the sentence names which, and the command that sets it back |
-| `doctor` | the project's own `doctor:` command reports a missing prerequisite |
+| `doctor` | the project's own `doctor:` command reports a missing prerequisite (the Issue self-watch filed to fix it is not refused) |
 | `boot` | the host booted recently and has not yet been calm for five minutes |
 | `load` | load over the ceiling in each of the last 5 minutes, or too many processes |
 | `memory` | swapouts or swap over their ceilings, or the repo's learned lead cannot fit the free memory at all |

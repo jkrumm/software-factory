@@ -415,7 +415,7 @@
     },
     "doctor": {
       "default": null,
-      "description": "`make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted and the hygiene `check` probe from running",
+      "description": "`make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running",
       "consumer": "admission (apps/server/src/app/capacity-admit.ts) and the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
       "anyOf": [
         {

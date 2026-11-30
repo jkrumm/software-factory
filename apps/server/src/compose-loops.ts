@@ -64,7 +64,7 @@ import type { composeIntake } from './compose-intake.ts'
 import type { composeLeads } from './compose-leads.ts'
 import type { composePlanning } from './compose-planning.ts'
 import type { ServerUow } from './compose-store.ts'
-import { THRESHOLDS } from '@software-factory/contract'
+import { type ReadHealthLine, THRESHOLDS } from '@software-factory/contract'
 import { ERRAND_REPEAT_DAYS } from './domains/improve/errand-repeats.ts'
 import { FRICTION_WINDOW_DAYS } from './domains/improve/friction.ts'
 import { confirmedHeartbeat, DEFAULT_PROCESS_CAP } from './domains/improve/selfwatch.ts'
@@ -73,6 +73,7 @@ import type { Clock } from './kernel/clock.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { pause } from './kernel/pass-stop.ts'
 import { err, ok, portError } from './kernel/result.ts'
+import { alreadyOwned } from './read/lines.ts'
 import { readReachedErrands } from './read/errand-repeats.ts'
 import { readFriction } from './read/friction.ts'
 import { readJudgments } from './read/judgments.ts'
@@ -119,6 +120,8 @@ export interface LoopContext {
   hungPass: HungPass | null
   startedAt: Date
   reaperProcesses: ReturnType<typeof reaperProcesses>
+  /** the lines of `factory read health`, account lines aside: self-watch files work from the ones that stand */
+  healthLines: () => Promise<ReadHealthLine[]>
   /** the heartbeat `GET /health` answers, read when the self-watch pass asks (the health read is built after the runner) */
   heartbeat: Parameters<typeof confirmedHeartbeat>[0]
 }
@@ -328,6 +331,11 @@ export function composeLoops(ctx: LoopContext) {
       budgets: async (now) => readBudgetFacts(sql, { now, budgets: await projectBudgets(), epoch: ctx.epoch }),
       hungPass: ctx.hungPass,
       heartbeat: () => confirmedHeartbeat(ctx.heartbeat, pause),
+      health: async () => ({
+        lines: (await ctx.healthLines()).filter((line) => !alreadyOwned(line)),
+        loops: runner.view(),
+      }),
+      doctor: ctx.doctor,
       file,
     }),
     ciLedgerLoop(wiring('ci-ledger'), {

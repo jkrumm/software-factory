@@ -187,8 +187,9 @@ list; the two that pin a step are named under Steps off the mini. Each rule name
 - **Queue**: `drain` starts nothing, and the message says since when, who set it and why (`set_by` and `reason` of
   `capacity_queue_states`; a row set before they were stored, or a priority's own row, has no setter).
 - **Doctor** (`domains/capacity/doctor.ts`, `adapters/doctor/`): the project's `doctor` target says whether this host
-  can run it. A red reading holds the project's Issues queued, with the reason in its first lines, and skips its
-  hygiene `check` probe. A doctor that cannot run admits.
+  can run it. A red reading holds the project's Issues queued, with the failing lines first in the reason, and skips its
+  hygiene `check` probe; the Issue self-watch filed to fix it (`doctor_red`) is not refused. A doctor that cannot run
+  admits.
 - **Boot grace** (`domains/capacity/boot.ts`): for 30 minutes after boot, no lead until the newest samples show low
   load and memory; then one lead every 2 minutes.
 - **Load and processes** (`domains/capacity/host.ts`, `hostRule` in `app/planning-settings.ts`): a load ceiling in
@@ -574,10 +575,14 @@ What each decides in code and what it files:
   `deps` and `advisories` fold into one finding per repo, filed past the bar of `docs/hygiene.md`
   (`domains/hygiene/dependency-refresh.ts`). A project's settings are `hygiene:` in `project.yaml`
   (`docs/project.md`).
-- `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `domains/improve/overload.ts`): thirteen
-  deterministic conditions, no model; all but `budget_breach` are the factory itself on this repo. The kinds are
+- `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `domains/improve/overload.ts`, `domains/improve/standing.ts`): fifteen
+  deterministic conditions, no model; all but `budget_breach`, `health_line` and `doctor_red` are the factory itself on this repo. The kinds are
   `migration_clash`, `wait_overdue`, `lead_idle`, `inert_regression`, `heartbeat_stale`, `process_growth`,
-  `swap_growth`, `process_storm`, `load_over_ceiling`, `slot_line`, `gates_passed`, `pass_hung` (the pass the runner's watchdog restarted the server over) and `budget_breach` (a project's
+  `swap_growth`, `process_storm`, `load_over_ceiling`, `slot_line`, `gates_passed`, `pass_hung` (the pass the runner's watchdog restarted the server over), `health_line` (a line of `factory read health` of kind
+  loop, door, checkout, main-checkout, lead-no-agent or macbook-probe that has stood 30 minutes (not an unrouted
+  monitor already filed or held for the owner), filed on the line's repo,
+  else on this one; its subject is the line's id), `doctor_red` (a project's doctor red for 30 minutes while an Issue of
+  the project is queued; admission does not refuse the Issue this one files, or the fix could never start) and `budget_breach` (a project's
   `budgets:` against its last 24 hours of `step_costs`, `readBudgetFacts` in `read/throughput-loop.ts`). The `fail`
   share counts the steps run outside a lead's worktree (a step records no branch: the main checkout stands for the default
   branch) and, inside one, only a clean tree at a commit CI ran on a push to the default branch, so a lead branch's
@@ -587,8 +592,10 @@ What each decides in code and what it files:
   kinds read the host loop's rows; the overload kinds (`load_over_ceiling`, `slot_line`, `gates_passed`) carry an
   evidence block (`overloadEvidence`), which with a run of over-ceiling load lists every test slot hold during it
   (`slotHoldLines`). A subject is its newest row in `loop_findings`: filed once and through the
-  finder gate; the same evidence files nothing; changed evidence is filed again, which intake turns into a note on the
-  open Issue; a subject that no longer holds is cleared. A red default branch is filed by the intake's check watch
+  finder gate; the same evidence files nothing (a health line and a red doctor are their id alone, so once per cause; a
+  work project's line or doctor files nothing, nor does an `account` line; since when each stands is held in memory, and a
+  restart starts that count again but keeps the filed rows); changed evidence is filed again, which intake turns into a
+  note on the open Issue; a subject that no longer holds is cleared. A red default branch is filed by the intake's check watch
   alone. `docs/guide/loops.md` lists the kinds.
 - `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs of this repo and of every
   stored project, queued, started and finished per run in `factory.ci_runs` (pruned after 30 days). Each stored run's

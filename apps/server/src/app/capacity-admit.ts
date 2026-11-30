@@ -174,6 +174,8 @@ interface Snapshot {
   assignments: Assignment[]
   /** the account each owed lead resumes on: its newest assignment, however old */
   owedAccounts: Map<IssueId, string>
+  /** the Issues filed to fix a project's red doctor: it does not refuse them (a fix that cannot start fixes nothing) */
+  doctorFixes: ReadonlySet<IssueId>
 }
 
 /** The minute samples a host reading looks back on. */
@@ -366,6 +368,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     states: await stores.capacity.queueStates(),
     assignments: await stores.capacity.recentAssignments(),
     owedAccounts: latestAccounts(await stores.capacity.latestAssignments(owedIds)),
+    doctorFixes: new Set(await stores.reads.doctorFixIssues()),
   }
 }
 
@@ -622,7 +625,7 @@ function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus:
       state: scope.state,
       stateProject: scope.project,
       stateSwitch: snap.states.switches.get(scope.project ?? WHOLE_QUEUE) ?? null,
-      doctor: host.doctors.get(project.name) ?? null,
+      doctor: snap.doctorFixes.has(issue.id) ? null : (host.doctors.get(project.name) ?? null),
       leads: project.project.leads,
       holders: claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
       owed: owed.filter((o) => o.project === project.name).map((o) => claimantOf(o.id, o.kind, o.since)),

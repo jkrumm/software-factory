@@ -105,7 +105,7 @@ The lead traced the 77. 47 were one Issue looping: it asked, the Judge answered,
 
 ## Selfwatch
 
-Selfwatch looks at the factory itself every 5 minutes and files a signal for a condition that stays true. It watches 13 kinds of condition, all deterministic. The table gives each in short form; the thresholds are in the code (`selfwatch-model.ts`, `overload.ts`).
+Selfwatch looks at the factory itself every 5 minutes and files a signal for a condition that stays true. It watches 15 kinds of condition, all deterministic. The table gives each in short form; the thresholds are in the code (`selfwatch-model.ts`, `overload.ts`).
 
 | Kind | Condition |
 |-|-|
@@ -116,6 +116,8 @@ Selfwatch looks at the factory itself every 5 minutes and files a signal for a c
 | `process_growth`, `swap_growth`, `process_storm`, `load_over_ceiling` | a runaway process, rising swap, too many processes, load over its ceiling (`load_over_ceiling`) |
 | `slot_line`, `gates_passed` | a test-slot line that does not move; a lead admitted past a load or memory gate |
 | `inert_regression`, `budget_breach` | a regression after a ship of documents or tests only; a project over its budget |
+| `health_line` | a line of `factory read health` that has stood 30 minutes (not an `account` line, not a work project's) |
+| `doctor_red` | a project's doctor red for 30 minutes while an Issue of the project is queued; the Issue it files is admitted despite it |
 
 - **A subject has a stable key** (`kind:subject`). The loop remembers each one in a table, so a condition that stays red is one signal, not one per pass.
 - **A run of samples, not one.** A slot line is a count over consecutive minute samples, so one busy minute files nothing.
@@ -141,7 +143,7 @@ A lead on sonnet at high effort shipped three commits at 03:04. Of three accepta
 
 **Example files:**
 
-- [`selfwatch-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/selfwatch-model.ts#L10-L26): the 13 kinds.
+- [`selfwatch-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/selfwatch-model.ts#L10-L28): the 15 kinds.
 - [`overload.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/overload.ts#L69-L118): `slot_line`, with its two thresholds and its title.
 
 ## Hygiene

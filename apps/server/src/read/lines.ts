@@ -25,6 +25,32 @@ export interface LineSources {
 
 const shortHash = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12)
 
+/** The door's own sentences (`domains/intake/health.ts`) by what each is about: their counts, times and ages move. */
+const DOOR_SUBJECTS: readonly [RegExp, (found: string) => string][] = [
+  [/^door source (.+?): \d+ POSTs refused since /, (source) => `door:refused:${source}`],
+  [/^door source (.+?): nothing accepted for /, (source) => `door:quiet:${source}`],
+  [/^monitor (.+?) down [\d.]+ (?:min|h) with no route, /, (monitor) => `door:unrouted:${monitor}`],
+]
+
+/** A door line's id: the same while the line says the same thing about the same source, so it can be seen to stand. */
+export function doorLineId(text: string): string {
+  if (text.startsWith(DOOR_UNREADABLE)) return 'door:unreadable'
+  for (const [pattern, id] of DOOR_SUBJECTS) {
+    const found = pattern.exec(text)?.[1]
+    if (found !== undefined) return id(found)
+  }
+  return `door:${shortHash(text)}`
+}
+
+/**
+ * Whether the line's cause already has its work or its question: an unrouted monitor the factory filed as an Issue or holds
+ * for the owner (`unroutedLines`). The line stands while the monitor is down, and no second Issue is filed from it.
+ */
+export const alreadyOwned = (line: Pick<ReadHealthLine, 'kind' | 'text'>): boolean =>
+  line.kind === 'door' && /^monitor .+ with no route, (?:filed as issue_\d+|held for the owner)$/.test(line.text)
+
+const DOOR_UNREADABLE = "The door's lines could not be read"
+
 const line = (input: {
   id: string
   kind: string
@@ -58,10 +84,8 @@ export async function readHealthLines(
   const lines: ReadHealthLine[] = []
   const door = await sources
     .doorLines()
-    .catch((error: unknown) => [
-      `The door's lines could not be read: ${error instanceof Error ? error.message : String(error)}`,
-    ])
-  for (const text of door) lines.push(line({ id: `door:${shortHash(text)}`, kind: 'door', text }))
+    .catch((error: unknown) => [`${DOOR_UNREADABLE}: ${error instanceof Error ? error.message : String(error)}`])
+  for (const text of door) lines.push(line({ id: doorLineId(text), kind: 'door', text }))
   for (const account of input.accounts) {
     const until = account.exhaustedUntil
     if (until && Date.parse(until) > now.getTime()) {
