@@ -583,6 +583,11 @@ export const ErrandRequestBody = z
     source: z.string().optional(),
     /** what it needs from the owner: `secret`, `hands` or `place`; required when no command is given and the words name no physical step or secret */
     need: z.enum(['secret', 'hands', 'place']).optional(),
+    /**
+     * the Issue a lead's request is for; the CLI fills it in from the lead's session, and only the agent token's names one. The
+     * request then joins that Issue, which may close it as not_needed (`errand done`), as it closes an Errand it raised.
+     */
+    issue: z.string().min(1).max(64).optional().meta(ISSUE_ID_META),
   })
   .meta({ id: 'ErrandRequestBody' })
 

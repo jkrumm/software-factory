@@ -833,8 +833,12 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
     )
     .post(
       '/errands/requests',
-      async ({ body }) => {
-        const result = await uses.requestErrand({ raw: body })
+      async ({ body, request }) => {
+        // a lead (the agent token) names its Issue: the request it raises joins that Issue, which may close it as not_needed
+        const lead = callerOf(request) === 'agent'
+        const leadIssue = lead && body.issue ? issueRef(body.issue) : undefined
+        if (lead && body.issue && !leadIssue) return unknownId('Issue', body.issue)
+        const result = await uses.requestErrand({ raw: body, ...(leadIssue ? { issue: leadIssue } : {}) })
         if (!result.ok) return failed(result.error)
         return Response.json(
           ErrandRequestReply.parse({

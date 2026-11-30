@@ -1970,17 +1970,21 @@ export interface ErrandRequested {
  * `factory errand request`: a request for the owner's hands that no Issue raised (`ask-human.sh`). It reaches the owner at
  * once, except from a screened source (`SCREENED_SOURCES`: `ask-human`), which waits for the Errand screen: there is no
  * lead to tell, and the asker has already decided it needs a person. A request with a key that an
- * open one holds replaces it; the same request again (same key and text) is a replay and changes nothing.
+ * open one holds replaces it; the same request again (same key and text) is a replay and changes nothing. A lead's request
+ * (`input.issue`) joins its Issue to the Errand it raises or matches, so that Issue may close it as not_needed; no wait is recorded.
  */
 export async function requestErrand(
   deps: CheckpointDeps,
-  input: { raw: unknown },
+  input: { raw: unknown; issue?: IssueId },
 ): Promise<CheckpointResult<ErrandRequested>> {
   const source = (input.raw as { source?: unknown } | null)?.source
   return countRefusal(deps, await requestedErrand(deps, input), typeof source === 'string' ? source : null)
 }
 
-function requestedErrand(deps: CheckpointDeps, input: { raw: unknown }): Promise<CheckpointResult<ErrandRequested>> {
+function requestedErrand(
+  deps: CheckpointDeps,
+  input: { raw: unknown; issue?: IssueId },
+): Promise<CheckpointResult<ErrandRequested>> {
   const at = deps.clock.now()
   const read = readRequest(input.raw, at)
   if (!read.ok) return Promise.resolve(read)
@@ -1995,14 +1999,29 @@ function requestedErrand(deps: CheckpointDeps, input: { raw: unknown }): Promise
     ruled('unroutable', refuseUnroutable(request, request.need))
   if (refused) return Promise.resolve(refusal(refused.rule, refused.detail))
   return deps.uow.run(async ({ work, checkpoints, errands }) => {
+    // a lead's request names its Issue, which must exist: that Issue joins the Errand it raises or matches, and may close it as not_needed
+    const raiser = input.issue ? await issueOf(work, input.issue) : null
+    if (input.issue && !raiser) return err({ kind: 'unknown_issue', issueId: input.issue })
+    const joinLead = async (errandId: ErrandId): Promise<void> => {
+      if (!raiser || !input.issue) return
+      await errands.joinErrand({
+        errandId,
+        issueId: input.issue,
+        attempt: raiser.attempt,
+        joinedAt: at,
+        key: key('errand_request_join', errandId, input.issue),
+      })
+    }
     // the expiry is relative to now, so it is not part of what makes a request the same one
     const same = digest(
       JSON.stringify([request.summary, request.detail, request.command, request.check, request.host, request.key]),
     )
     const sameKey = key('errand_request', request.source, request.key ?? 'unkeyed', same)
     const existing = await errands.errandByKey(sameKey)
-    if (existing && !existing.doneAt)
+    if (existing && !existing.doneAt) {
+      await joinLead(existing.id)
       return ok<ErrandRequested>({ result: 'replayed', errand: existing, superseded: [] })
+    }
     // the same command, check or ask as an open Errand, an Issue's or a request: it is that Errand. The one exception is a
     // newer request under the same key that is not the same request (another command, or with no command another detail or
     // check): that is the corrected one, and replaces the older below.
@@ -2025,7 +2044,10 @@ function requestedErrand(deps: CheckpointDeps, input: { raw: unknown }): Promise
       open.requestKey === request.key &&
       (open.command !== request.command ||
         (request.command === null && (open.detail !== request.detail || open.checkCommand !== request.check)))
-    if (open && !corrected) return ok<ErrandRequested>({ result: 'joined', errand: open, superseded: [] })
+    if (open && !corrected) {
+      await joinLead(open.id)
+      return ok<ErrandRequested>({ result: 'joined', errand: open, superseded: [] })
+    }
     const held = await declinedRefusal(errands, matchKey, at)
     if (held) return refusal('declined', held)
     const id = deps.ids.next('errand')
@@ -2092,6 +2114,7 @@ function requestedErrand(deps: CheckpointDeps, input: { raw: unknown }): Promise
       matchKey,
     })
     if (!stored) return err({ kind: 'invalid', detail: `the request ${errandKey} is stored already` })
+    await joinLead(id)
     const errand = await errands.errand(id)
     if (!errand) throw new Error(`errand ${id} vanished inside its own transaction`)
     return ok<ErrandRequested>({ result: 'applied', errand, superseded })
