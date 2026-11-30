@@ -1,4 +1,4 @@
-import { type FixCommit, parseFixSubject } from '../../domains/hygiene/fix-causes.ts'
+import { type FixCommit, parseFixSubject } from '../../domains/hygiene/fix-commits.ts'
 import { type FixBlame, isRevertSubject, oldCodeLines } from '../../domains/hygiene/fix-follow.ts'
 import type { FixCommitReader } from '../../domains/hygiene/ports.ts'
 import { PassStopped } from '../../kernel/pass-stop.ts'

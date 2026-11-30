@@ -7,7 +7,6 @@ import {
   FindersModel,
   JudgmentsModel,
   LoopYieldModel,
-  FixCommitsModel,
   FixFollowModel,
   FlowModel,
   FLOW_TREND_DEFAULT_WINDOW,
@@ -52,7 +51,6 @@ import { readProjectHygiene, readProjectPage } from '../read/project-page.ts'
 import { readProjectSetup } from '../read/project-setup.ts'
 import { type QueueReasons, readFlow } from '../read/flow.ts'
 import { readFlowTrend } from '../read/flow-trend.ts'
-import { readFixCommits } from '../read/fix-commits.ts'
 import { readFixFollow } from '../read/fix-follow.ts'
 import { readFriction } from '../read/friction.ts'
 import { readHostSamples } from '../read/host.ts'
@@ -655,21 +653,6 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.fix-follow',
           summary:
             "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart",
-        },
-      },
-    )
-    .get(
-      '/fix-commits',
-      async () => {
-        if (!deps) return unavailable
-        return Response.json(FixCommitsModel.parse(await readFixCommits(deps.sql, { now: now() })))
-      },
-      {
-        response: { 200: FixCommitsModel, ...errorResponses(503) },
-        detail: {
-          operationId: 'read.fix-commits',
-          summary:
-            'fix commits of the projects by class over the last four weeks, the newest week first (week i is the 7 days ending i weeks ago), with what each class means',
         },
       },
     )

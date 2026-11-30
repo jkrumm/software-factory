@@ -51,7 +51,6 @@ describe('affected', () => {
     friction: ['friction', 7],
     classes: ['finders'],
     yields: ['loop-yield'],
-    fixes: ['fix-commits'],
     accounts: ['accounts'],
     machine: ['machine'],
     issue12: ['issue', '12'],

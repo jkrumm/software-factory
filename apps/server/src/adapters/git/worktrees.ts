@@ -27,7 +27,7 @@ class Failed extends Error {
 const CAUSE_MAX = 300
 
 /** The command's last line on stderr, which names the cause (a host that does not resolve, a credential not given). */
-function causeOf(stderr: string): string {
+function stderrCause(stderr: string): string {
   // scrubbed as one text, so a key block that ends on the last line is still seen as one
   const line = scrub(stderr)
     .split(/[\r\n]+/)
@@ -123,7 +123,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     if (result.exitCode === EXIT_TIMEOUT) {
       throw new Failed(`${what} did not finish in ${Math.round(timeoutMs / 1000)} s`, 'timeout')
     }
-    if (result.exitCode !== 0) throw new Failed(`${what} failed (exit ${result.exitCode})${causeOf(result.stderr)}`)
+    if (result.exitCode !== 0) throw new Failed(`${what} failed (exit ${result.exitCode})${stderrCause(result.stderr)}`)
     return result.stdout.trim()
   }
 

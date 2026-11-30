@@ -1063,33 +1063,6 @@ export const JudgmentsModel = z
   .meta({ id: 'JudgmentsModel' })
 export type JudgmentsModel = z.infer<typeof JudgmentsModel>
 
-// -- fix commits ---------------------------------------------------------------------------------------------------------
-
-export const FixWeek = z
-  .strictObject({
-    from: at,
-    to: at,
-    total: z.number().int().min(0),
-    /** every cause key, 0 included */
-    byCause: z.record(z.string(), z.number().int().min(0)),
-  })
-  .meta({ id: 'FixWeek' })
-export type FixWeek = z.infer<typeof FixWeek>
-
-export const FixCommitsModel = z
-  .strictObject({
-    /** at least one fix commit is stored */
-    measured: z.boolean(),
-    /** the causes in the order they are shown, with what each means (`docs/product.md` "Fix causes") */
-    causes: z.array(z.strictObject({ key: z.string(), meaning: z.string() })),
-    /** four trailing 7-day windows, the newest first: week i is [now - 7(i+1) days, now - 7i days) */
-    weeks: z.array(FixWeek),
-    /** repos with a stored fix commit in those four weeks */
-    repos: z.number().int().min(0),
-  })
-  .meta({ id: 'FixCommitsModel' })
-export type FixCommitsModel = z.infer<typeof FixCommitsModel>
-
 // -- fix-follow ----------------------------------------------------------------------------------------------------------
 
 const figure = {

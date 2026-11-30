@@ -45,7 +45,7 @@ apps/server/src/
     quality/       the ship gate, evidence, the watch and verify
     checkpoints/   Decisions, artifacts and revisions, collections, the owner's pages, rechecks
     errands/       Errands and requests, need, triage by rule, match keys, the desk
-    hygiene/       probes and findings, the lifecycle, scripted fixes, dependency refresh, fix causes
+    hygiene/       probes and findings, the lifecycle, scripted fixes, dependency refresh, fix commits
     improve/       the loops that watch the factory: selfwatch, overload, throughput, friction, retro, digest, ledger
   app/           use cases: one transaction to claim, the port call outside it, one to record
     loops/         the runner (`passLoop`, `createSaid`) and each loop's pass with its `LoopSpec`
@@ -638,9 +638,9 @@ What each decides in code and what it files:
   back after 2 h, the MacBook answering after it was down or its screen coming back for a waiting command, the Console's button, 6 h since the last, a command never
   pushed), then runs checks, a second Errand screen (`rescreenErrand`) and pushes MacBook commands through the
   dotfiles' ask-human script, all of them on a return, one a pass while he is away.
-- `fix-causes` (`app/loops/fix-causes.ts`, `domains/hygiene/fix-causes.ts`): every 6 hours, per project, the
-  conventional `fix` commits of 35 days on origin's default branch (`adapters/hygiene/fix-commits.ts`) classed by rule
-  into `fix_commits` (`FIX_CAUSES`, `docs/product.md`). The same pass (`app/loops/fix-follow.ts`,
+- `fix-causes` (`app/loops/fix-causes.ts`, `domains/hygiene/fix-commits.ts`): every 6 hours, per project, the
+  conventional `fix` commits of 35 days on origin's default branch (`adapters/hygiene/fix-commits.ts`) stored in
+  `fix_commits`. The same pass (`app/loops/fix-follow.ts`,
   `domains/hygiene/fix-follow.ts`) stores the commits of each ship's `landedRange` (`landed_commits`) and blames the
   code lines each fix or revert commit since the repo's oldest such range removed or rewrote, at most 100 commits a
   repo a pass (`fix_scans`, `fix_links`: one link per fix and blamed commit). `GET /v1/fix-follow`
@@ -756,7 +756,7 @@ words are blanked for the read token.
   actor `orchestrator`; `ownerTouch` (`read/kpis.ts`) counts the owner alone, and its steering is the friction group
   `orchestrator_steer`.
 - **Reads** (`/v1/*`, `read/`): needs, flow, chain, Issues, sessions, signals, accounts, queue, loops, friction,
-  finders, fix commits, kpis, retro, host, since and the change stream (`read/stream.ts`: it resumes from an
+  finders, kpis, retro, host, since and the change stream (`read/stream.ts`: it resumes from an
   opaque cursor without losing or doubling a change). `GET /v1/since` (`read/since.ts`) is the Console's "since you
   were here" band; only the owner's read moves the `console_visit` marker (`app/visit.ts`). Health lines
   (`read/lines.ts`) are kinds `door`, `account`, `loop`, `checkout`, `lead-no-agent` and `main-checkout`.

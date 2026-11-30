@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { KPI_CATALOG, KPI_KEYS, type Finder, type FixCommitsModel, type Kpi } from '@software-factory/contract'
+import { KPI_CATALOG, KPI_KEYS, type Finder, type Kpi } from '@software-factory/contract'
 import {
   changeTone,
   changeWords,
@@ -15,9 +15,6 @@ import {
   comparisonWords,
   besideWords,
   distanceWords,
-  fixCard,
-  fixWeekLabel,
-  fixWeeksOldestFirst,
   formatKpi,
   historyLabels,
   historyXLabels,
@@ -144,31 +141,6 @@ test('finderWords: a muted finder says when it is asked again, a probation finde
   )
 })
 
-const week = (to: string, total: number, byCause: Record<string, number>): FixCommitsModel['weeks'][number] => ({
-  from: '2026-01-01T00:00:00.000Z',
-  to,
-  total,
-  byCause,
-})
-
-test('fix commit weeks read oldest first, empty causes are left out and the totals follow the weeks', () => {
-  const model: Pick<FixCommitsModel, 'causes' | 'weeks'> = {
-    causes: [
-      { key: 'tests', meaning: 'a' },
-      { key: 'logic', meaning: 'b' },
-      { key: 'docs', meaning: 'c' },
-    ],
-    // the API sends the newest week first
-    weeks: [
-      week('2026-11-08T00:00:00.000Z', 3, { tests: 1, logic: 2, docs: 0 }),
-      week('2026-11-01T00:00:00.000Z', 0, { tests: 0, logic: 0, docs: 0 }),
-      week('2026-10-25T00:00:00.000Z', 1, { tests: 0, logic: 1, docs: 0 }),
-      week('2026-10-18T00:00:00.000Z', 0, {}),
-    ],
-  }
-  expect(fixWeeksOldestFirst(model).map(fixWeekLabel)).toEqual(['2026-10-18', '2026-10-25', '2026-11-01', '2026-11-08'])
-})
-
 const AT_LEAST: Kpi['target'] = { kind: 'at_least', min: 0.9, max: null }
 const AT_MOST: Kpi['target'] = { kind: 'at_most', min: null, max: 0.25 }
 
@@ -273,50 +245,6 @@ test('history labels, x labels, subtitle and footer', () => {
     label: 'Counted',
     value: '5 samples',
   })
-})
-
-test('fixCard: the newest week against the one before, fewer is better, causes keep their slot', () => {
-  const model: Pick<FixCommitsModel, 'causes' | 'weeks'> = {
-    causes: [
-      { key: 'tests', meaning: 'a' },
-      { key: 'logic', meaning: 'b' },
-      { key: 'docs', meaning: 'c' },
-    ],
-    weeks: [
-      week('2026-11-08T00:00:00.000Z', 3, { tests: 1, logic: 2 }),
-      week('2026-11-01T00:00:00.000Z', 1, { logic: 1 }),
-      week('2026-10-25T00:00:00.000Z', 0, {}),
-      week('2026-10-18T00:00:00.000Z', 2, { tests: 1, logic: 1 }),
-    ],
-  }
-  const card = fixCard(model)
-  expect(card.latest).toBe(3)
-  expect(card.change).toEqual({ text: '+2', direction: 1, difference: 2 })
-  expect(card.tone).toBe('bad')
-  expect(card.total).toBe(6)
-  expect(card.busiest).toEqual({ key: 'logic', total: 4 })
-  expect(card.causes.map((c) => [c.key, c.slot, c.total])).toEqual([
-    ['tests', 0, 2],
-    ['logic', 1, 4],
-    ['docs', 2, 0],
-  ])
-  expect(card.weeks.map((w) => [w.label, w.counts])).toEqual([
-    ['2026-10-18', [1, 1, 0]],
-    ['2026-10-25', [0, 0, 0]],
-    ['2026-11-01', [0, 1, 0]],
-    ['2026-11-08', [1, 2, 0]],
-  ])
-  const [newest, before, ...older] = model.weeks
-  const falling = fixCard({ ...model, weeks: [before ?? week('', 0, {}), newest ?? week('', 0, {}), ...older] })
-  expect(falling.change.text).toBe('-2')
-  expect(falling.tone).toBe('good')
-  const none = fixCard({ causes: model.causes, weeks: model.weeks.map((w) => week(w.to, 0, {})) })
-  expect(none.busiest).toBeNull()
-  expect(none.change).toMatchObject({ text: 'No change', direction: 0 })
-  expect(none.tone).toBe('neutral')
-  expect(fixCard({ causes: model.causes, weeks: [week('2026-11-08T00:00:00.000Z', 2, {})] }).change.text).toBe(
-    'no earlier data',
-  )
 })
 
 test('every KPI carries a defined InfoHint word', () => {

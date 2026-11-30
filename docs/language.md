@@ -29,7 +29,7 @@ The words to learn first; every other word in this file builds on them. Each lin
 Four words are easy to stretch, and each keeps one sense: **seat** is what a lead runs on, **hold** is to keep a
 resource (a claim, a slot, a lock), **settle** is an Issue leaving `settling`, **class** is the group a host process
 works for (a Decision's `class` field is that word's only other use, the name agw's `factory-ask` gives it; no screen says it). Their other senses have words of their own (allowance, backoff, bench, quarantined signal, muted finder,
-answer, the checkpoints loop, the heal pass, finder, fix cause, exclusive step, kind, resource), and the old phrases
+answer, the checkpoints loop, the heal pass, finder, exclusive step, kind, resource), and the old phrases
 fail the build.
 
 ## Work
@@ -78,7 +78,7 @@ fail the build.
 | **Test slot** | A lease on the host's test capacity that `factory slot run` takes for a `make check`, test or e2e step; it waits while the host is busy and records what the step cost | |
 | **Bench** | A step kept on the mini after a run off it was red where the mini was green: an hour, doubling with each repeat within a week up to seven days, halved by a green run off the mini (`kernel/remote-bench.ts`) | Hold, for this place (remote hold) |
 | **Reaper** | The loop that ends, by session key and worktree path, the processes a closed lead attempt left behind | |
-| **Class** | The group a host process works for: `lead`, `step`, `tenant`, `factory`, `system`, `owner`, `other` (Memory by class on Throughput). The word's one sense in prose; a Decision's `class` is a field name only | Class, for a kind of finding (finder), why a fix was needed (fix cause), a step one at a time host-wide (exclusive step), a refusal, error or heartbeat (kind), a lane (resource) |
+| **Class** | The group a host process works for: `lead`, `step`, `tenant`, `factory`, `system`, `owner`, `other` (Memory by class on Throughput). The word's one sense in prose; a Decision's `class` is a field name only | Class, for a kind of finding (finder), a step one at a time host-wide (exclusive step), a refusal, error or heartbeat (kind), a lane (resource) |
 
 ## Where work stands
 
@@ -176,7 +176,7 @@ Five words and a sixth for what is not an Issue yet, defined once here and used 
 | **First verification pass** | A first watch (the window after an Issue's first ship) that ended passed, not regressed, with CI read. The share of those is a KPI; a pass with CI unread is counted apart | |
 | **CI not read** | What a watch's `ci` check says when it saw no CI: the read failed, or the commit had no run ten minutes after the merge. It is a mark, not an answer: the watch still passes | |
 | **Fix-follow** | A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (`factory read fix-follow`). The share of shipped Issues followed within 72 hours is a KPI | |
-| **Fix commit** | A commit that fixes something that went wrong, sorted by its **fix cause** (`docs/product.md` "Fix causes") by rule by the fix-causes loop and counted per week | Fix class |
+| **Fix commit** | A commit on a project's default branch whose subject is a conventional `fix`, stored by the fix-causes loop and blamed for what it repaired (`docs/product.md` "Fix commits") | Fix class |
 | **Cycle** | The time from an Issue filed to closed | |
 | **Queue wait** | The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it | |
 | **Window point** | A point of the five-hour Max window that an Issue's sessions used, per Issue | |

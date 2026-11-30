@@ -37,8 +37,8 @@ beforeAll(async () => {
   const fixes = [1, 2, 5].map((d) => d * DAY - 10).concat([8 * DAY, 10 * DAY])
   let n = 0
   for (const hours of fixes)
-    await sql`INSERT INTO factory.fix_commits (repo, sha, committed_at, subject, scope, class, by, reason)
-      VALUES ('app', ${`sha${++n}`}, ${ago(hours)}, 'fix: x', NULL, 'tooling', 'rule', 'r')`
+    await sql`INSERT INTO factory.fix_commits (repo, sha, committed_at, subject, scope)
+      VALUES ('app', ${`sha${++n}`}, ${ago(hours)}, 'fix: x', NULL)`
 
   // the queue: 6 h behind an after edge, 2 h on capacity, 1 h behind a stopped line, all inside the window
   await interval('issue_1', 'chain', 30, 24)

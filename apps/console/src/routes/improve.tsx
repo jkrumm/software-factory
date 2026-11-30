@@ -1,6 +1,5 @@
 import type {
   FindersModel,
-  FixCommitsModel,
   FrictionModel,
   Kpi,
   KpiKey,
@@ -21,7 +20,7 @@ import {
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useWindowKeys } from '@/components/shortcuts'
-import { Fold, InfoHint, MenuPopover, Section, Skeleton, Sparkline, StackedBars, StatCard } from '@/components/kit'
+import { Fold, InfoHint, MenuPopover, Section, Sparkline, StatCard } from '@/components/kit'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { SidebarEntry, SidebarSection, useSidebarCollapsed } from '@/components/sidebar'
 import { TONE_MARK, TONE_TEXT } from '@/components/kit/tone'
@@ -40,9 +39,6 @@ import {
   DEFAULT_WINDOW,
   besideWords,
   drawsHistory,
-  FIX_HINT,
-  FIX_MEANING,
-  fixCard,
   formatKpi,
   formatValue,
   frictionRanking,
@@ -58,7 +54,6 @@ import {
   lineTone,
   seatCells,
   seatLabelOf,
-  shortDate,
   type FrictionRow,
   MEANING,
   PARTS_ON_CARD,
@@ -75,7 +70,7 @@ import {
 } from '@/lib/improve'
 import { ImproveSkeleton } from '@/components/skeletons'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { useFinders, useFixCommits, useFriction, useJudgments, useKpis, useLoopYield, useSeats } from '@/lib/queries'
+import { useFinders, useFriction, useJudgments, useKpis, useLoopYield, useSeats } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/improve')({
@@ -249,62 +244,6 @@ function NoHistory() {
       <div className="border-t border-dashed border-border" />
       <p className="text-xs text-muted-foreground">Not enough windows yet to draw a line</p>
     </div>
-  )
-}
-
-function FixCard({ model, pending }: { model: FixCommitsModel | undefined; pending: boolean }) {
-  const common = {
-    icon: WrenchIcon,
-    title: 'Fix commits per week',
-    subtitle: 'This week against the one before',
-    meaning: FIX_MEANING,
-  }
-  if (!model || !model.measured) {
-    return (
-      <StatCard
-        {...common}
-        hint={FIX_HINT}
-        value={model || !pending ? 'Not measured' : 'Loading'}
-        sub={model ? 'No fix commit is stored yet: the fix-causes loop has not sorted any' : undefined}
-        chart={model ? null : <Skeleton height={CHART_HEIGHT} />}
-        footer={[
-          { label: 'Target', value: 'falling' },
-          { label: 'Counted', value: model || !pending ? 'No fix commits' : 'Loading' },
-        ]}
-      />
-    )
-  }
-  const card = fixCard(model)
-  const first = card.weeks[0]
-  const last = card.weeks.at(-1)
-  return (
-    <StatCard
-      {...common}
-      hint={FIX_HINT}
-      value={card.latest}
-      delta={{ value: card.change.text, direction: card.change.direction, tone: card.tone }}
-      sub="Falling is the target"
-      chart={
-        <StackedBars
-          name="Fix commits per week by cause"
-          unit="fix commits"
-          height={CHART_HEIGHT}
-          series={card.causes.map((c) => ({ key: c.key, label: c.key, slot: c.slot + 1 }))}
-          bars={card.weeks.map((w) => ({ label: `Week to ${w.label}`, values: w.counts }))}
-        />
-      }
-      xLabels={first && last ? [shortDate(first.label), 'Weeks ending', shortDate(last.label)] : undefined}
-      footer={[
-        { label: 'Total in the shown weeks', value: String(card.total) },
-        { label: 'Busiest cause', value: card.busiest ? `${card.busiest.key} (${card.busiest.total})` : 'None' },
-      ]}
-      menu={
-        <MenuPopover label="Fix commits: what is counted" title="What is counted">
-          Commits on a project's default branch whose subject is a conventional fix, sorted into a cause by the
-          fix-causes loop; each week is seven days ending on the date shown, the newest on the right.
-        </MenuPopover>
-      }
-    />
   )
 }
 
@@ -521,18 +460,6 @@ function FindersSection({ model }: { model: FindersModel | undefined }) {
   )
 }
 
-function FixBand({ model, pending }: { model: FixCommitsModel | undefined; pending: boolean }) {
-  return (
-    <div data-shot="improve-fix">
-      <Section title="Fix commits">
-        <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-2">
-          <FixCard model={model} pending={pending} />
-        </div>
-      </Section>
-    </div>
-  )
-}
-
 const SEAT_COLUMNS = [
   { key: 'issues', label: 'Issues' },
   { key: 'firstPass', label: 'First verification pass' },
@@ -698,7 +625,6 @@ function Improve() {
   const finders = useFinders()
   const judgments = useJudgments(days)
   const yields = useLoopYield()
-  const fixes = useFixCommits()
   const seats = useSeats(days)
 
   if (!kpis.data) {
@@ -726,7 +652,6 @@ function Improve() {
               <ReviewerSection model={seats.data} />
             </>
           ) : null}
-          <FixBand model={fixes.data} pending={fixes.isPending} />
           <FrictionSection model={friction.data} pending={friction.isPending} />
           <LoopYieldSection model={yields.data} />
           <JudgmentsSection model={judgments.data} />

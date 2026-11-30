@@ -1,7 +1,7 @@
 // The fix-follow half of the fix-causes pass: each ship's landed range stored as commits, and each fix or revert commit
 // not blamed yet blamed. Git runs outside any transaction.
 
-import type { FixCommit } from '../../domains/hygiene/fix-causes.ts'
+import type { FixCommit } from '../../domains/hygiene/fix-commits.ts'
 import type { FixCommitReader, HygieneReads, HygieneStore } from '../../domains/hygiene/ports.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'

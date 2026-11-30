@@ -90,19 +90,8 @@ is the transcript pass of `factory retro`. The friction loop's weekly pass files
 writes a Report (the numbers against last week, the patterns in a sample of transcripts, the ledger of earlier retro
 signals with what each number did) and files one marked signal per change (`docs/architecture.md`, the `friction` loop).
 
-### Fix causes
+### Fix commits
 
-A fix commit is a commit on a project's default branch whose subject is a conventional `fix`. The `fix-causes` loop sorts
-each into one cause by rule: by its scope or its words where they settle it, `other` otherwise.
-
-| Cause | A fix for |
-|-|-|
-| `tests` | tests, scenarios or e2e only |
-| `docs` | documentation only |
-| `tooling` | CI, dependencies, build, lint or scripts |
-| `review` | a follow-up to a finding of a review |
-| `logic` | wrong behaviour in the code's own logic |
-| `contract` | a mismatch across a boundary: an API, a schema, types, a migration or the shape of a config |
-| `concurrency` | races, locks, ordering, timers, replay or idempotence |
-| `environment` | deploy, host, process, paths, runtime or secrets |
-| `other` | none of the above |
+A fix commit is a commit on a project's default branch whose subject is a conventional `fix`. The `fix-causes` loop
+stores them and finds by blame what each one repaired; `factory read fix-follow` counts the shipped Issues another fix
+followed.

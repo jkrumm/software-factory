@@ -88,8 +88,8 @@ export function postgresHygieneStore(tx: SQL): HygieneStore {
     async recordFixCommits(rows) {
       for (const row of rows) {
         await tx`
-          INSERT INTO factory.fix_commits (repo, sha, committed_at, subject, scope, class, by, reason)
-          VALUES (${row.repo}, ${row.sha}, ${row.committedAt}, ${row.subject}, ${row.scope}, ${row.class}, ${row.by}, ${row.reason})
+          INSERT INTO factory.fix_commits (repo, sha, committed_at, subject, scope)
+          VALUES (${row.repo}, ${row.sha}, ${row.committedAt}, ${row.subject}, ${row.scope})
           ON CONFLICT (repo, sha) DO NOTHING`
       }
     },
