@@ -720,7 +720,8 @@ export async function bunPlan(
   const read = await outdatedRows(tools, path)
   if (typeof read === 'string') return read
   const where = new Map<UpgradeRow, (string | undefined)[]>()
-  const rows = await pool(mergeWorkspaces(read).slice(0, MAX_LOOKUPS), async (row): Promise<UpgradeRow> => {
+  // Every row is looked up: a cap would hide the patches listed after it from the scripted fix, at every pass.
+  const rows = await pool(mergeWorkspaces(read), async (row): Promise<UpgradeRow> => {
     const base = { name: row.name, current: row.current, latest: row.latest, size: severity(row.current, row.latest) }
     const releasedAt = await released({ ecosystem: 'npm', name: row.name, version: row.latest }).catch(() => undefined)
     const upgrade: UpgradeRow = {
