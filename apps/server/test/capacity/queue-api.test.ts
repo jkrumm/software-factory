@@ -50,7 +50,7 @@ const call = async (method: 'GET' | 'PUT', token: string, body?: unknown) => {
       ...(body ? { body: JSON.stringify(body) } : {}),
     }),
   )
-  return { status: response.status, body: (await response.json()) as unknown }
+  return { status: response.status, body: await response.json() }
 }
 const states = async () => QueueStatesView.parse((await call('GET', OWNER)).body)
 
