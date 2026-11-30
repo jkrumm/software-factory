@@ -34,7 +34,7 @@ const REFUSALS = [
 **Example files:**
 
 - [`admission.ts` L26-L39](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L26-L39): the refusals in the order they are looked at.
-- [`admission.ts` L163-L219](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L163-L219): `checkAdmission`, one `if` per refusal, then the account pick.
+- [`admission.ts` L176-L232](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L176-L232): `checkAdmission`, one `if` per refusal, then the account pick.
 
 ## Queue reasons
 
@@ -69,7 +69,7 @@ Each sentence names the figures it compared where there are any. The `tests` sen
 
 **Example files:**
 
-- [`admission.ts` L246-L252](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L246-L252): `lineRefusal`, the `tests` reason.
+- [`admission.ts` L259-L265](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L259-L265): `lineRefusal`, the `tests` reason.
 - [`queue-state.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/queue-state.ts): the three queue states, `run`, `pace` and `drain`.
 
 ## Host
@@ -277,7 +277,7 @@ export function learnedLeadMib(attemptPeaks: readonly number[]): number | null {
 
 - [`leadcost.ts` L142-L177](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/leadcost.ts#L142-L177): the share, the median and the falling rule.
 - [`leadcost.ts` L194-L210](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/leadcost.ts#L194-L210): `leadGrowth`.
-- [`admission.ts` L268-L287](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L268-L287): `fitRefusal`, the learned cost against the free memory.
+- [`admission.ts` L281-L300](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L281-L300): `fitRefusal`, the learned cost against the free memory.
 
 **Read more:**
 
