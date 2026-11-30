@@ -192,7 +192,7 @@ export function remoteScript(input: {
   return [
     'cd "$HOME" || exit 125',
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit || exit 125`,
-    `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && git -C ${dir} clean -q -fd`,
+    `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && git -C ${dir} clean -q -fdx -e node_modules`,
     `else git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
     // the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe inside the trap's quotes
     `trap 'docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null' EXIT HUP INT TERM`,
@@ -327,9 +327,13 @@ export interface RemoteRun {
 
 /** The lines of a run's output kept to read a failure from: more than the tail stored, for the timeout a test names. */
 const OUTPUT_KEPT_LINES = 400
-/** The lines of a red run's output stored when no failing test name parses. */
+/** The lines of a red run's output stored when no failing test name parses: the last ones, and those around the first failure line. */
 const DISAGREEMENT_TAIL_LINES = 40
 const DISAGREEMENT_TAIL_CHARS = 8000
+/** A line that marks a failure in a runner's output: bun's unhandled error between tests, or a failed test. */
+const FAILURE_LINE = /Unhandled error|\(fail\)/
+const FAILURE_LINES_BEFORE = 10
+const FAILURE_LINES_AFTER = 30
 const MAX_DISAGREEMENT_TESTS = 200
 
 /** A test as the ledger names it: its suite and name. */
@@ -343,14 +347,34 @@ const TIMEOUT = /timed out after (\d+(?:\.\d+)?)\s*(ms|s)\b/i
 const TIMEOUT_NEAR_LINES = 3
 
 /**
+ * The lines to read a failure from when no failing test parses: the last `DISAGREEMENT_TAIL_LINES` lines, and the lines
+ * around the first failure line (an unhandled error names nothing in JUnit), with a `…` where lines between them are left out.
+ */
+function failureTail(output: readonly string[]): string {
+  const from = Math.max(0, output.length - DISAGREEMENT_TAIL_LINES)
+  const at = output.findIndex((line) => FAILURE_LINE.test(line))
+  const kept = new Set<number>()
+  for (let i = from; i < output.length; i++) kept.add(i)
+  if (at !== -1)
+    for (let i = Math.max(0, at - FAILURE_LINES_BEFORE); i < Math.min(output.length, at + FAILURE_LINES_AFTER); i++)
+      kept.add(i)
+  const lines: string[] = []
+  let previous = -1
+  for (const i of [...kept].sort((a, b) => a - b)) {
+    if (previous !== -1 && i !== previous + 1) lines.push('…')
+    lines.push(output[i] ?? '')
+    previous = i
+  }
+  return lines.join('\n').slice(-DISAGREEMENT_TAIL_CHARS)
+}
+
+/**
  * What a red run off the mini failed on: the failing tests from its JUnit results, each with its duration there and the
- * timeout an output line naming it gives; the last `DISAGREEMENT_TAIL_LINES` lines of the output when no failing test
- * parses.
+ * timeout an output line naming it gives; `failureTail` of the output when no failing test parses.
  */
 export function disagreementOf(input: { tests: readonly TestResult[]; output: readonly string[] }): StepDisagreement {
   const failing = input.tests.filter((test) => test.status === 'fail').slice(0, MAX_DISAGREEMENT_TESTS)
-  if (failing.length === 0)
-    return { tests: [], tail: input.output.slice(-DISAGREEMENT_TAIL_LINES).join('\n').slice(-DISAGREEMENT_TAIL_CHARS) }
+  if (failing.length === 0) return { tests: [], tail: failureTail(input.output) }
   return {
     tests: failing.map((test) => {
       // a runner may print the timeout on the line above or below the one that names the test
