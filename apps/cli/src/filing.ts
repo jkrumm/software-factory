@@ -168,7 +168,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   },
   'issue.list': { plain: issueListPlain },
   'read.chain': {
-    help: "--paths true adds the file paths each open node's facts name, `overlaps` (per repo, each path two or more open Issues or unfiled plan rows name, the most shared first) and `hot` (a path more than 5 % of a repo's open nodes name, three or more of them, kept apart); --format plain then prints one line per overlap (repo, path, nodes). What it is worth: from 20 to 27 November 2026 a shared named path was a shared changed file in 70 of 102 pairs, and named paths found 70 of the 673 pairs that changed a common file. A planner's hint, never a reason for an edge.",
+    help: "--paths true adds the file paths each open node's facts name, `overlaps` (per repo, each path two or more open Issues or unfiled plan rows name, the most shared first) and `hot` (a path more than 5 % of a repo's open nodes name, three or more of them, kept apart); docs/plan.yaml and lockfiles are in neither; --format plain then prints one line per overlap (repo, path, nodes). What it is worth: from 20 to 27 November 2026 a shared named path was a shared changed file in 70 of 102 pairs, and named paths found 70 of the 673 pairs that changed a common file. A planner's hint, never a reason for an edge.",
     plain: (data) => chainOverlapsPlain(data) ?? plain(data),
   },
   'read.throughput': {

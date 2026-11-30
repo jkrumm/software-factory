@@ -50,7 +50,8 @@ test('overlapsOf: per repo, the most shared first; a path in more than 5 % of th
   ])
   expect(hot.map((o) => o.path)).toEqual(['docs/architecture.md'])
   // two of two open nodes are a pair, not a flood
-  const pair = ['issue_1', 'issue_2'].map((id) => ({ id, repo: 'small', paths: ['src/a.ts'] }))
+  // the plan file, which every Issue touches, pairs nobody
+  const pair = ['issue_1', 'issue_2'].map((id) => ({ id, repo: 'small', paths: ['docs/plan.yaml', 'src/a.ts'] }))
   expect(overlapsOf(pair)).toEqual({
     overlaps: [{ repo: 'small', path: 'src/a.ts', nodes: ['issue_1', 'issue_2'] }],
     hot: [],
