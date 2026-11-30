@@ -591,7 +591,7 @@ const selfwatchSummary = (pass: SelfwatchPass): string =>
 /**
  * Fifteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, and three of the
  * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
- * the factory's own repo.
+ * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a process another repo's lead owns).
  */
 export const selfwatchLoop = (wiring: LoopWiring, deps: SelfwatchDeps): LoopSpec => {
   const standing = new Standing()
