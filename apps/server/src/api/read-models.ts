@@ -70,6 +70,12 @@ import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import type { Caller } from './policy.ts'
 
+/**
+ * A project param, which may be a repo path (`projectOf`). Since 1.4.31 Elysia decodes every escape of a path param but
+ * `%2F` (GHSA-pxh4-839p-c8c8, encoded path routing), so the slashes are put back here, after the route is matched.
+ */
+const projectParam = (value: string): string => value.replace(/%2F/gi, '/')
+
 /** What the read models read from: the database, and the reasons the capacity use case gives queued Issues. */
 export interface ReadModelDeps {
   sql: SQL
@@ -276,11 +282,11 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         const queue = await deps.queueReasons?.().catch(() => null)
         const page = await readProjectPage(deps.sql, {
           now: now(),
-          name: params.name,
+          name: projectParam(params.name),
           redact,
           queue: queue ?? undefined,
         })
-        return page ? Response.json(ProjectPageModel.parse(page)) : noProject(params.name)
+        return page ? Response.json(ProjectPageModel.parse(page)) : noProject(projectParam(params.name))
       },
       {
         params: z.object({ name: z.string() }),
@@ -299,11 +305,11 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         const redact = caller(request) === 'read'
         const model = await readProjectSetup(deps.sql, {
           now: now(),
-          name: params.name,
+          name: projectParam(params.name),
           schema: PROJECT_SCHEMA,
           redact,
         })
-        return model ? Response.json(ProjectSetupModel.parse(model)) : noProject(params.name)
+        return model ? Response.json(ProjectSetupModel.parse(model)) : noProject(projectParam(params.name))
       },
       {
         params: z.object({ name: z.string() }),
@@ -320,8 +326,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       async ({ params, request }) => {
         if (!deps) return unavailable
         const redact = caller(request) === 'read'
-        const model = await readProjectHygiene(deps.sql, { now: now(), name: params.name, redact })
-        return model ? Response.json(ProjectHygieneModel.parse(model)) : noProject(params.name)
+        const model = await readProjectHygiene(deps.sql, { now: now(), name: projectParam(params.name), redact })
+        return model ? Response.json(ProjectHygieneModel.parse(model)) : noProject(projectParam(params.name))
       },
       {
         params: z.object({ name: z.string() }),
