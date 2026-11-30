@@ -171,7 +171,14 @@ export const QualityView = z
             at: z.iso.datetime({ offset: true }),
             outcome: z.enum(['green', 'red', 'blocked']),
             checks: z.array(
-              z.object({ name: z.string(), ok: z.boolean(), detail: z.string(), inherited: z.boolean().optional() }),
+              z.object({
+                name: z.string(),
+                ok: z.boolean(),
+                detail: z.string(),
+                inherited: z.boolean().optional(),
+                /** a `ci` check that saw no CI: shown as CI not read, never as green */
+                unread: z.boolean().optional(),
+              }),
             ),
           }),
         ),

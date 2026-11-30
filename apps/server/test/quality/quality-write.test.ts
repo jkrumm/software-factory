@@ -1157,6 +1157,15 @@ describe('the watch', () => {
     expect(view.watches[0]?.checks.map((c) => c.outcome)).toEqual(['blocked', 'green'])
   })
 
+  test('an unread CI passes the watch and its mark is stored with the check', async () => {
+    const issueId = await watching()
+    proofAnswer = () => ok([{ name: 'ci', ok: true, unread: true, detail: 'CI was not read: no token' }])
+    clock.advance(30 * 60_000)
+    expect(value(await checkWatches(watchDeps())).passed).toBe(1)
+    const view = value(await showQuality({ uow }, issueId))
+    expect(view.watches[0]?.checks.at(-1)?.checks).toMatchObject([{ name: 'ci', ok: true, unread: true }])
+  })
+
   test('an Issue cancelled while verify runs: the watch ends, nothing is recorded on the Issue', async () => {
     const issueId = await watching()
     clock.advance(30 * 60_000)

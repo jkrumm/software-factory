@@ -429,7 +429,7 @@ export const MEANING: Record<KpiKey, string> = {
     'How often you answered, judged, closed an Errand, noted, woke, cancelled or reopened, per 100 Issues that shipped. Lower is better.',
   errands_reached:
     'How many Errands took you per day: a device, a portal, a secret or a command only you can run. Lower is better.',
-  first_verification_passes: 'Of the first checks after a ship, how many passed. Higher is better.',
+  first_verification_passes: 'Of the first checks after a ship, how many passed with CI read. Higher is better.',
   fix_follow_72h:
     'Of the Issues shipped, how many had their lines fixed by another Issue within three days. Lower is better.',
   cycle_p50: 'How long a typical Issue takes from filed to closed. Shorter is better.',

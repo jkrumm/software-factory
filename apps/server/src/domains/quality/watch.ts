@@ -18,6 +18,12 @@ export interface Check {
    */
   inherited?: boolean
   /**
+   * CI was not seen: it could not be read, or the commit had no run when it was old enough to have one. A mark, not an
+   * answer: the check stays `ok`, so the watch ends as a pass, and the first-verification figure counts that pass apart.
+   * Set on the `ci` check alone.
+   */
+  unread?: boolean
+  /**
    * the deployed version is readable and does not hold the landed commit: `make deploy` has not run on it. Set by the
    * deployed-version check alone; the ship gate refuses on it, and on no other red of that check (a version that cannot
    * be read is no proof of a missing deploy).
@@ -84,7 +90,7 @@ function redBefore(state: CiState, parent: CiState | null): boolean {
 /**
  * What the default branch's CI says of the landed commit, as a check named `ci`. Green is a pass and red names the
  * failing check; a run still going, or none visible in the first ten minutes, is `blocked` (looked at again, no
- * regression); one still going after an hour is red, and none after ten minutes passes (the repo may have no CI). With
+ * regression); one still going after an hour is red, and none after ten minutes passes `unread` (the repo may have no CI). With
  * no merge time the commit is taken as old enough for both. A red whose first failing check was red the same way in
  * `parent` (CI of the default branch before the commit landed) is `inherited`: it was there before the change, so the
  * watch passes on it. A parent that is not red, or not read (null), leaves the red the change's. Only the first failing
@@ -115,7 +121,8 @@ export function ciCheck(
         return { name, ok: false, detail: `CI did not finish: ${state.reason ?? 'still running'} for ${short}${link}` }
       return { name, ok: false, blocked: true, detail: `CI is still running for ${short}${link}` }
     case 'missing':
-      if (age >= CI_VISIBLE_MS) return { name, ok: true, detail: `no CI run found for ${short}` }
+      if (age >= CI_VISIBLE_MS)
+        return { name, ok: true, unread: true, detail: `CI not read: no CI run found for ${short}` }
       return {
         name,
         ok: false,

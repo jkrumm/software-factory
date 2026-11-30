@@ -384,7 +384,9 @@ Ubuntu 24.04. The step host is the owner's setting ([settings](settings.md)). On
 - **CI of a pull-request repo** (`ship:` `via: pr`). Verify reads the default branch's CI for the exact merged commit
   (`mergedSha`: the first-parent commit that holds the ship's commits, never the branch tip): green passes, red is
   red, a run still running or not yet visible within 10 min is neither and is looked at again after
-  `FACTORY_VERIFY_RECHECK_MS`; one running past an hour is red; none after 10 min passes with that said. A pending CI
+  `FACTORY_VERIFY_RECHECK_MS`; one running past an hour is red; none after 10 min passes with that said. That pass, and one whose CI could not be read,
+  mark the `ci` check `unread`: the watch ends as passed, the check reads CI not read, and `first_verification_passes`
+  counts the watch apart (rows stored before the mark are read by their words, `read/ci-unread.ts`). A pending CI
   wins over a red `make verify` until it settles (`outcomeOf`).
 - **Reopen** (`app/quality-reopen.ts`) is the owner's, within 30 days of closing.
 

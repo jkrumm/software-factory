@@ -44,6 +44,8 @@ export const LANGUAGE = {
     'Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other word',
   checkpoint:
     'Where the factory stops for a person: a Decision, a review of a Concept or of a Spec that waits, an Errand. Never a merge',
+  'ci not read':
+    "What a watch's ci check says when it saw no CI: the read failed, or the commit had no run ten minutes after the merge. It is a mark, not an answer: the watch still passes",
   claim:
     "A lead's place in its repo: leads: N (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over",
   class:
@@ -81,7 +83,7 @@ export const LANGUAGE = {
   finder:
     "A kind of finding a loop files Issues for: the loop plus the finding's first key segment (a probe, a kind of judgment, a friction pattern group; stored as loop_findings.class). Mostly dropped or cancelled Issues mute it for 14 days, then it is on probation, one Issue at a time (GET /v1/finders, Improve)",
   'first verification pass':
-    "A first watch (the window after an Issue's first ship) that ended passed, not regressed. The share of those is a KPI",
+    "A first watch (the window after an Issue's first ship) that ended passed, not regressed, with CI read. The share of those is a KPI; a pass with CI unread is counted apart",
   'fix commit':
     'A commit that fixes something that went wrong, sorted by its fix cause (docs/product.md "Fix causes") by rule by the fix-causes loop and counted per week',
   'fix-follow':

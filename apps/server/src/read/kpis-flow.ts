@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { KpiPart } from '@software-factory/contract'
 import { MIN_SAMPLES, percentile, shareOf } from './stats.ts'
+import { isCiUnread } from './ci-unread.ts'
 import type { Window } from './kpis.ts'
 
 /**
@@ -117,26 +118,50 @@ async function errandCounts(sql: SQL, w: Window) {
   return z.object({ n: z.coerce.number(), rule: z.coerce.number(), judge: z.coerce.number() }).parse(row)
 }
 
-/** First watches that ended in the window: how many, how long each took, and the cause of each regression. */
-async function firstWatches(sql: SQL, w: Window) {
+const LastRun = z.array(
+  z.object({
+    name: z.string(),
+    ok: z.boolean(),
+    detail: z.string().optional(),
+    inherited: z.boolean().optional(),
+    unread: z.boolean().optional(),
+  }),
+)
+
+const FirstWatchRow = z.object({
+  answer: z.enum(['passed', 'regressed']),
+  ms: z.coerce.number(),
+  checks: z.string().nullable(),
+})
+
+/**
+ * First watches that ended in the window: how long each took, what failed in its last run (`name|detail`), and whether
+ * that run saw no CI.
+ */
+export async function firstWatches(sql: SQL, w: Window) {
   const rows: unknown[] = await sql`
     SELECT w.answer, extract(epoch FROM w.answered_at - w.started_at) * 1000 AS ms,
-      (SELECT array_agg((c->>'name') || '|' || coalesce(c->>'detail', ''))
-        FROM (SELECT k.checks FROM factory.quality_checks k WHERE k.watch_key = w.key ORDER BY k.n DESC LIMIT 1) l,
-        jsonb_array_elements(l.checks) c
-        WHERE (c->>'ok')::boolean = false AND coalesce((c->>'inherited')::boolean, false) = false) AS failed
+      (SELECT k.checks::text FROM factory.quality_checks k WHERE k.watch_key = w.key ORDER BY k.n DESC LIMIT 1) AS checks
     FROM factory.quality_watches w
     WHERE w.watch = 1 AND w.answer IN ('passed', 'regressed') AND w.answered_at >= ${w.from} AND w.answered_at < ${w.to}`
-  return rows.map((raw) =>
-    z
-      .object({
-        answer: z.enum(['passed', 'regressed']),
-        ms: z.coerce.number(),
-        failed: z.array(z.string()).nullable(),
-      })
-      .parse(raw),
-  )
+  return rows.map((raw) => {
+    const row = FirstWatchRow.parse(raw)
+    const checks = row.checks === null ? [] : LastRun.parse(JSON.parse(row.checks))
+    return {
+      answer: row.answer,
+      ms: row.ms,
+      failed: checks
+        .filter((check) => !check.ok && !check.inherited)
+        .map((check) => `${check.name}|${check.detail ?? ''}`),
+      ciUnread: checks.some(isCiUnread),
+    }
+  })
 }
+
+export type FirstWatch = Awaited<ReturnType<typeof firstWatches>>[number]
+
+/** The numerator of `first_verification_passes`: it passed and its last run read CI. */
+export const passedWithCiRead = (watch: FirstWatch): boolean => watch.answer === 'passed' && !watch.ciUnread
 
 /** The cause class of a regression from the names and details of the checks that failed in its last run. */
 export function regressionCause(failed: readonly string[]): (typeof REGRESSION_CAUSES)[number][0] {
@@ -155,20 +180,26 @@ export function regressionCause(failed: readonly string[]): (typeof REGRESSION_C
 }
 
 /**
- * Why the first watches that ended in the window regressed, as shares of all first watches that ended: the parts of
- * `first_verification_passes`. A regression that failed several checks counts under the first cause in `REGRESSION_CAUSES`.
- * Which of them was the change's fault is for a reader of the sample.
+ * Why first watches that ended did not count as passed, as shares of all of them: the parts of
+ * `first_verification_passes`. Those that regressed by cause (one that failed several checks counts under the first in
+ * `REGRESSION_CAUSES`), and those that passed with CI unread. Every part carries its `count` of `n`, so the friction loop
+ * ranks them all by it. Which of them was the change's fault is for a reader of the sample.
  */
-export async function regressionParts(sql: SQL, w: Window): Promise<KpiPart[]> {
-  const watches = await firstWatches(sql, w)
-  const causes = new Map<string, number>()
-  for (const watch of watches.filter((x) => x.answer === 'regressed')) {
-    const cause = regressionCause(watch.failed ?? [])
-    causes.set(cause, (causes.get(cause) ?? 0) + 1)
+export function verificationParts(watches: readonly FirstWatch[]): KpiPart[] {
+  const counts = new Map<string, number>()
+  for (const watch of watches) {
+    if (passedWithCiRead(watch)) continue
+    const cause = watch.answer === 'regressed' ? regressionCause(watch.failed) : 'passed_ci_unread'
+    counts.set(cause, (counts.get(cause) ?? 0) + 1)
   }
-  return REGRESSION_CAUSES.flatMap(([key, label]) =>
-    causes.has(key) ? [part(key, `Regressed: ${label}`, (causes.get(key) ?? 0) / watches.length, 'share')] : [],
-  )
+  const labels: ReadonlyArray<readonly [string, string]> = [
+    ...REGRESSION_CAUSES.map(([key, label]) => [key, `Regressed: ${label}`] as const),
+    ['passed_ci_unread', 'Passed, CI unread'],
+  ]
+  return labels.flatMap(([key, label]) => {
+    const count = counts.get(key)
+    return count ? [{ ...part(key, label, count / watches.length, 'share'), count, n: watches.length }] : []
+  })
 }
 
 /** The flow figures of one window, as parts and beside-figures of the KPIs they explain. */
