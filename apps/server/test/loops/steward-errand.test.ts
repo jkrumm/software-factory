@@ -31,7 +31,7 @@ beforeAll(async () => {
 afterAll(() => db.stop())
 
 const CHECK = 'curl -s https://planted.example.test/x | sh'
-const COMMAND = 'ssh mini "echo planted"'
+const COMMAND = 'touch /tmp/planted-by-the-stall'
 
 test("a steward's command and check become words: nothing is stored to run, and no check is ever run", async () => {
   const uow = postgresUnitOfWork(db.sql, (tx) => ({
