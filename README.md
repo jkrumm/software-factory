@@ -115,7 +115,7 @@ Every factory, whatever it is built from, answers four questions. The domain mod
 | What becomes work? | [Signal](#signal), [Triage](#triage-and-incidents) | Nobody files around the state machine |
 | Who may start, and when? | [Admission](#admission), [Chain](#chain-and-plan) | A waiting Issue names what keeps it out, with numbers |
 | What proves it is done? | [Gate](#gate), [Watch](#ship-watch-and-verify) | A ship holds on facts a command produced. What the agent claims is recorded beside them, never taken as proof |
-| Who decides when a machine cannot? | [Checkpoint](#checkpoint) | Code first, then a workflow, then the owner |
+| Who decides when a machine cannot? | [Checkpoint](#checkpoint) | Code first, then the owner; only an Errand passes a workflow on the way |
 
 ## The ladder of judgment
 
@@ -129,7 +129,7 @@ Every judgment in the factory has three rungs, tried in this order:
 |-|-|-|-|
 | What a signal becomes | fingerprint, routes, correlation window | kind, origin, amend or new | whether quarantined outside text becomes work |
 | What a stalled Issue needs | wake, re-check, requeue, deliver, break a claim deadlock | what to do when the rules do not say | nothing, unless it becomes a Decision |
-| Whether a question is the owner's | the class the lead claims: an ask outside the six is the lead's own, and a reversible default is taken after its wait | nothing: no workflow reads a question | product direction, spend, data loss, other people, security policy, taste |
+| Whether a question is the owner's | the class the lead claims: with none, `own_surface` or `owner_fact` the ask is the lead's own, any other word outside the six is refused, and a reversible default is taken after its wait | nothing: no workflow reads a question | product direction, spend, data loss, other people, security policy, taste |
 
 The lifecycle server itself calls no model. Model judgment lives in workflows outside it, behind a port, so every such call is visible, keyed and replaceable.
 
