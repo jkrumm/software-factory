@@ -41,7 +41,7 @@
       and a picture inside a link are not part of it.
     - Diagrams are figures, never ASCII art in a <pre> or a fenced block. Write Mermaid (flowchart, sequence, state, class,
       ER, gantt ...) and let Pele draw it, themed by the tokens through the .pele rule below:
-        bun <factory repo>/apps/console/scripts/diagram.ts flow.mmd --caption "What it shows" --width 960 > figure.html
+        bun ~/.software-factory/current/apps/console/scripts/diagram.ts flow.mmd --caption "What it shows" --width 960 > figure.html
       and paste figure.html where the figure goes (--width scales a narrow drawing up to the pane; leave it off for a wide
       one). Or draw an SVG by hand with .svg-box, .svg-line and .svg-text (see the example under "How it works"). A figure
       leaves the text column only when its width attribute (or viewBox) is more than the column: at least 800. Put at most
