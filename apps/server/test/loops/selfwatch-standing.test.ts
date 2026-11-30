@@ -7,7 +7,9 @@ import { syncProjects } from '../../src/app/planning-sync.ts'
 import { composeUow } from '../../src/compose-store.ts'
 import { doorSourceLines, unroutedLines } from '../../src/domains/intake/health.ts'
 import type { LineFact, LoopFact } from '../../src/domains/improve/selfwatch-model.ts'
-import { ok } from '../../src/kernel/result.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
+import { MainCheckoutLines } from '../../src/app/loops/checkout-lines.ts'
+import { noteMainCheckouts } from '../../src/app/loops/steward.ts'
 import { alreadyOwned, doorLineId } from '../../src/read/lines.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
@@ -46,6 +48,7 @@ function watch() {
   const state = {
     lines: [] as LineFact[],
     loops: [] as LoopFact[],
+    clean: [] as string[],
     red: new Set<string>(),
     mute: new Set<string>(),
     asked: new Set<string>(),
@@ -66,7 +69,7 @@ function watch() {
     memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 },
     serverPid: 1,
     heartbeat: async () => ({ ok: true, reason: null, tickAt: null, queueMovedAt: null }),
-    health: async () => ({ lines: state.lines, loops: state.loops }),
+    health: async () => ({ lines: state.lines, loops: state.loops, cleanCheckouts: state.clean }),
     doctor: {
       async read({ project }) {
         state.asked.add(project)
@@ -180,6 +183,24 @@ describe('health_line', () => {
     expect(w.filed.map((f) => [f.finding.subject, f.body.repo])).toEqual([['main-checkout:gated', 'gated']])
   })
 
+  test("a main checkout's line that goes with the repo's last lead keeps its row until the checkout is read clean", async () => {
+    const w = watch()
+    const since = new Date(world.clock.now().getTime() - 31 * 60_000).toISOString()
+    const dirty = line('main-checkout:gated', 'main-checkout', { since, repo: 'gated' })
+    w.state.lines = [dirty]
+    await w.pass()
+    // no live lead: the steward reads no checkout of the repo, then one is back and it is as dirty as it was
+    w.state.lines = []
+    await w.passAfter(5)
+    w.state.lines = [dirty]
+    await w.passAfter(40)
+    expect(w.filed).toHaveLength(1)
+    w.state.lines = []
+    w.state.clean = ['gated']
+    await w.passAfter(5)
+    expect(await openRows()).toEqual([])
+  })
+
   test('after a restart a filed line keeps its row while nothing has looked yet, and files nothing again', async () => {
     const w = watch()
     w.state.lines = [line('loop:digest', 'loop'), line('main-checkout:gated', 'main-checkout')]
@@ -201,6 +222,7 @@ describe('health_line', () => {
       { name: 'steward', lastOkAt: world.clock.now().toISOString(), lastError: null },
     ]
     w.state.lines = []
+    w.state.clean = ['gated']
     await w.passAfter(1)
     expect(await openRows()).toEqual([])
     expect(w.filed).toHaveLength(2)
@@ -243,6 +265,32 @@ describe('health_line', () => {
     expect(owned({ filedAt: at })).toEqual([true])
     expect(owned({ filedAt: at, filedIssue: 'issue_5' })).toEqual([true])
   })
+})
+
+test('a steward pass tells the health lines which checkouts it read clean, not the ones it could not read', async () => {
+  const held = new MainCheckoutLines()
+  const state = { branch: 'stray' }
+  const deps = {
+    clock: world.clock,
+    findings: held,
+    uow: {
+      run: async () => ok(['gated', 'unreadable'].map((repo) => ({ repo, issues: [] }))),
+    },
+    checkouts: {
+      look: async (repo: string) =>
+        repo === 'unreadable'
+          ? err(portError('unreadable', 'git failed'))
+          : ok({ branch: state.branch, defaultBranch: 'main', dirty: [] }),
+    },
+  } as unknown as Parameters<typeof noteMainCheckouts>[0]
+  const pass = { problems: [] as string[] } as Parameters<typeof noteMainCheckouts>[1]
+  await noteMainCheckouts(deps, pass)
+  expect(held.current().map((found) => found.repo)).toEqual(['gated'])
+  expect(held.clean()).toEqual([])
+  state.branch = 'main'
+  await noteMainCheckouts(deps, pass)
+  expect(held.current()).toEqual([])
+  expect(held.clean()).toEqual(['gated'])
 })
 
 describe('doctor_red', () => {

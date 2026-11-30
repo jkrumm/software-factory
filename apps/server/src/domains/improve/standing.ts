@@ -84,29 +84,28 @@ export function healthLineFindings(input: {
 }
 
 /**
- * The open subjects whose line may be missing only because nothing has looked since this boot, so their rows are left as
- * they are: a loop that has not ended a pass, the main checkouts before the steward's first pass, and the door's lines
- * while they cannot be read.
+ * The open subjects whose line may be missing only because nothing has looked, so their rows are left as they are: a loop
+ * that has not ended a pass since this boot, a main checkout not since read clean (only a repo with a live lead is read),
+ * and the door's lines while they cannot be read.
  */
 export function blindLines(input: {
   lines: readonly LineFact[]
   loops: readonly LoopFact[]
+  /** the repos whose main checkout the newest read of each found clean */
+  cleanCheckouts: readonly string[]
   rows: readonly SelfwatchRow[]
 }): string[] {
   const silent = new Set(
     input.loops.filter((loop) => loop.lastOkAt === null && loop.lastError === null).map((loop) => loop.name),
   )
-  const prefixes = [
-    ...(silent.has('steward') ? ['health_line:main-checkout:'] : []),
-    ...(input.lines.some((line) => line.id === 'door:unreadable') ? ['health_line:door:'] : []),
-  ]
+  const doorUnread = input.lines.some((line) => line.id === 'door:unreadable')
+  const clean = new Set(input.cleanCheckouts.map((repo) => `health_line:main-checkout:${repo}`))
+  const unlooked = (key: string): boolean =>
+    (key.startsWith('health_line:main-checkout:') && !clean.has(key)) ||
+    (doorUnread && key.startsWith('health_line:door:')) ||
+    [...silent].some((name) => key === `health_line:loop:${name}`)
   const present = new Set(input.lines.map((line) => `health_line:${line.id}`))
-  return [...openSubjects(input.rows)].filter(
-    (key) =>
-      !present.has(key) &&
-      (prefixes.some((prefix) => key.startsWith(prefix)) ||
-        [...silent].some((name) => key === `health_line:loop:${name}`)),
-  )
+  return [...openSubjects(input.rows)].filter((key) => !present.has(key) && unlooked(key))
 }
 
 /**

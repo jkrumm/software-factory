@@ -596,7 +596,8 @@ What each decides in code and what it files:
   (`slotHoldLines`). A subject is its newest row in `loop_findings`: filed once and through the
   finder gate; the same evidence files nothing (a health line and a red doctor are their id alone, so once per cause; a
   work project's line or doctor files nothing, nor does an `account` line; since when each stands is held in memory, and a
-  restart starts that count again but keeps the filed rows); changed evidence is filed again, which intake turns into a
+  restart starts that count again but keeps the filed rows; a main checkout's row is cleared only once the steward, which
+  reads only repos with a live lead, has read it clean); changed evidence is filed again, which intake turns into a
   note on the open Issue; a subject that no longer holds is cleared. A red default branch is filed by the intake's check watch
   alone. `docs/guide/loops.md` lists the kinds.
 - `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs of this repo and of every

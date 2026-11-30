@@ -129,7 +129,7 @@ export interface SelfwatchDeps {
   /** the pass the watchdog ended the last process over, when it did */
   hungPass?: HungPass | null
   /** the lines of `factory read health`, and the loops they are derived from */
-  health(): Promise<{ lines: LineFact[]; loops: LoopFact[] }>
+  health(): Promise<{ lines: LineFact[]; loops: LoopFact[]; cleanCheckouts: string[] }>
   /** the projects' own doctors, the reader admission asks; absent: no doctor is judged */
   doctor?: DoctorReader
   /** `GET /health`'s heartbeat, as `healthOf` computes it */
@@ -301,7 +301,8 @@ async function standingLines(
   })
   const { rows, standing } = memory
   gathered.findings.push(...healthLineFindings({ lines, rows, standing, now }))
-  for (const key of blindLines({ lines, loops: health.loops, rows })) gathered.unread.add(key)
+  const { loops, cleanCheckouts } = health
+  for (const key of blindLines({ lines, loops, cleanCheckouts, rows })) gathered.unread.add(key)
 }
 
 /** The red doctors of the projects that declare one, with the queued Issues each holds. A work project's is never asked. */

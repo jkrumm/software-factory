@@ -342,6 +342,7 @@ export function composeLoops(ctx: LoopContext) {
       health: async () => ({
         lines: (await ctx.healthLines()).filter((line) => !alreadyOwned(line)),
         loops: runner.view(),
+        cleanCheckouts: ctx.mainCheckoutLines.clean(),
       }),
       doctor: ctx.doctor,
       file,
