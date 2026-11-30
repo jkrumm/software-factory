@@ -98,13 +98,14 @@ export class MakeAndProbes implements Proof {
 
   /**
    * The default branch's CI for the exact landed commit. A CI that cannot be read is no hold on the watch: it passes with
-   * the reason as its detail (the ship recorded it the same way), so a missing token never stops a project's Issues.
+   * the reason as its detail (the ship recorded it the same way) and marked `unread`, so a missing token never stops a
+   * project's Issues.
    */
   private async ci(repo: string, input: ProofInput['ci']): Promise<Check[]> {
     if (!input || !this.options.ci) return []
     const sha = input.mergedSha ?? input.landedAt
     const read = await this.options.ci.ofCommit({ repo, sha })
-    if (!read.ok) return [{ name: 'ci', ok: true, detail: `CI was not read: ${read.error.detail}` }]
+    if (!read.ok) return [{ name: 'ci', ok: true, unread: true, detail: `CI was not read: ${read.error.detail}` }]
     // A red is compared with the commit before it: the same check red there was not this change's. Only a red asks.
     const parent = read.value.status === 'red' ? await this.options.ci.ofParent({ repo, sha }) : null
     return [

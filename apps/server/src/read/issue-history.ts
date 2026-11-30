@@ -8,6 +8,7 @@ import type {
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { key } from '../kernel/keys.ts'
+import { isCiUnread } from './ci-unread.ts'
 import { leadKeyOf } from './sessions.ts'
 
 /** The parts of an Issue's page that come from tables beside its events: the signals, the owner's notes, artifacts, ships. */
@@ -128,15 +129,34 @@ interface WatchRow {
 
 function summaryOf(checks: unknown): string {
   const list = Array.isArray(checks) ? checks.filter(isRecord) : []
+  const unread = list.some(isCiUnread)
   const inherited = list.filter((c) => c.ok !== true && c.inherited === true)
   const failed = list.filter((c) => c.ok !== true && c.inherited !== true)
   if (failed.length === 0) {
     if (list.length === 0) return 'No checks ran.'
-    if (inherited.length === 0) return `All ${list.length} checks passed.`
-    const names = inherited.map((c) => String(c.name)).join(', ')
-    return `${list.length - inherited.length} checks passed; ${names} failed the same way before the ship and is not counted.`
+    if (inherited.length === 0 && !unread) return `All ${list.length} checks passed.`
+    const passed = list.filter((c) => c.ok === true && !isCiUnread(c)).length
+    const rest = [
+      ...(unread ? ['CI not read'] : []),
+      ...(inherited.length > 0
+        ? [`${inherited.map((c) => String(c.name)).join(', ')} failed the same way before the ship and is not counted`]
+        : []),
+    ]
+    return `${passed > 0 ? `${passed} checks passed; ` : ''}${rest.join('; ')}.`
   }
-  return failed.map((c) => `${String(c.name)}: ${String(c.detail ?? 'failed')}`).join('; ')
+  const lines = failed.map((c) => `${String(c.name)}: ${String(c.detail ?? 'failed')}`)
+  return [...lines, ...(unread ? ['CI not read'] : [])].join('; ')
+}
+
+/** One run of verify as the ship's line: what it said, and that its CI was not read where it was not. */
+export function checkLine(run: { at: Date; outcome: string; checks: unknown }): ReadCheckLine {
+  const unread = Array.isArray(run.checks) && run.checks.filter(isRecord).some(isCiUnread)
+  return {
+    at: run.at.toISOString(),
+    result: run.outcome,
+    summary: summaryOf(run.checks),
+    ...(unread ? { ciUnread: true } : {}),
+  }
 }
 
 function reviewOf(payload: unknown): ReadShipLine['review'] {
@@ -184,11 +204,7 @@ export async function loadShipping(sql: SQL, issue: string): Promise<ReadShipLin
       ship.result === 'accepted'
         ? watches.find((w) => w.started_at >= ship.at && (!nextAt || w.started_at < nextAt))
         : undefined
-    const checks: ReadCheckLine[] = watch
-      ? runs
-          .filter((run) => run.watch_key === watch.key)
-          .map((run) => ({ at: run.at.toISOString(), result: run.outcome, summary: summaryOf(run.checks) }))
-      : []
+    const checks: ReadCheckLine[] = watch ? runs.filter((run) => run.watch_key === watch.key).map(checkLine) : []
     return {
       at: ship.at.toISOString(),
       attempt: ship.attempt,

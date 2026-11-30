@@ -425,7 +425,7 @@ test('the ci check reads the landed commit; a CI that cannot be read does not ho
   expect(asked).toEqual(['1234567890'])
   const unread: Ci = { ...ci, ofCommit: async () => err(portError('refused', 'no token')) }
   expect(checks(await new MakeAndProbes({ ci: unread }).run(input, signal()))).toEqual([
-    { name: 'ci', ok: true, detail: 'CI was not read: no token' },
+    { name: 'ci', ok: true, unread: true, detail: 'CI was not read: no token' },
   ])
   expect(checks(await new MakeAndProbes({ ci }).run({ ...input, ci: undefined }, signal()))).toEqual([])
 })

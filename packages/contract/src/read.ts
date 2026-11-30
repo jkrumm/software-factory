@@ -284,8 +284,10 @@ export const ReadCheckLine = z
     at: iso,
     /** green, red or blocked */
     result: z.string(),
-    /** one line: the failed checks, or that all passed */
+    /** one line: the failed checks, or that all passed, and that CI was not read where it was not */
     summary: z.string(),
+    /** set when the run's CI was not read: the run is not shown as green */
+    ciUnread: z.boolean().optional(),
   })
   .meta({ id: 'ReadCheckLine' })
 export type ReadCheckLine = z.infer<typeof ReadCheckLine>

@@ -254,11 +254,12 @@ async function releaseThen(
 }
 
 const record = (checks: readonly Check[]) =>
-  checks.map(({ name, ok: passed, detail, inherited }) => ({
+  checks.map(({ name, ok: passed, detail, inherited, unread }) => ({
     name,
     ok: passed,
     detail,
     ...(inherited ? { inherited } : {}),
+    ...(unread ? { unread } : {}),
   }))
 
 /** What the deployed version must hold: the `origin/<default>` the ship found. Closed on every gap. */

@@ -20,7 +20,8 @@ const checkSteps = (ship: Ship): Step[] =>
     label: check.summary,
     at: clock(check.at),
     failed: checkPassed(check.result) ? undefined : true,
-    icon: checkPassed(check.result) ? CheckCircleIcon : undefined,
+    // a run whose CI was not read is not shown as green: the plain circle, and its words say so
+    icon: checkPassed(check.result) && !check.ciUnread ? CheckCircleIcon : undefined,
   }))
 
 function Facts({ ship, now }: { ship: Ship; now: number }) {

@@ -17,7 +17,13 @@ const OPEN_REGRESSION_MS = 24 * 60 * 60_000
 
 const OUTCOME = z.enum(['green', 'red', 'blocked'])
 const CheckList = z.array(
-  z.object({ name: z.string(), ok: z.boolean(), detail: z.string(), inherited: z.boolean().optional() }),
+  z.object({
+    name: z.string(),
+    ok: z.boolean(),
+    detail: z.string(),
+    inherited: z.boolean().optional(),
+    unread: z.boolean().optional(),
+  }),
 )
 
 const WatchRow = z.object({

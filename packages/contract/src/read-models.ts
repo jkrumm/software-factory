@@ -404,8 +404,9 @@ export const KpiPart = z
     unit: z.enum(KPI_UNITS),
     /**
      * Set on a part that is a share of its own group's answers (the asks): `count` of `n`. A share of a group of two and one of
-     * sixty-five do not compare, so the largest part of such a KPI is the one with the most `count`. Absent on a part that is
-     * the sum of others (the asks by kind: its Specs are the Specs by source) and on every other KPI's parts.
+     * sixty-five do not compare, so the largest part of such a KPI is the one with the most `count`. Also on every part of
+     * the first-verification passes, as its `count` of the first watches `n`. Absent on a part that is the sum of others
+     * (the asks by kind: its Specs are the Specs by source) and on every other KPI's parts.
      */
     count: z.number().int().optional(),
     n: z.number().int().optional(),

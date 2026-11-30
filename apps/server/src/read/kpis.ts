@@ -16,7 +16,7 @@ import { catalogFields, type CatalogField } from './kpi-fields.ts'
 import { ERRAND_CLASSES, ERRAND_SOURCES, errandClass, errandSource } from './errand-class.ts'
 import { countedFrom } from '../kernel/epoch.ts'
 import { QUEUE_GROUPS, hoursByKind, queuedHours } from './queue-time.ts'
-import { flowFigures, regressionParts } from './kpis-flow.ts'
+import { firstWatches, flowFigures, passedWithCiRead, verificationParts } from './kpis-flow.ts'
 import { FOLLOW_MS, followFigures, followGroups, readFollowShips } from './fix-follow.ts'
 import { costBySeat, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
 
@@ -625,10 +625,8 @@ async function kpisOf(
 ): Promise<Array<Omit<Kpi, 'history'>>> {
   const acts = await ownerActs(sql, w)
   const taken = await errandsTaken(sql, w)
-  const firstWatches = await one(sql`
-    SELECT count(*) AS n FROM factory.quality_watches WHERE watch = 1 AND answer IN ('passed', 'regressed') AND answered_at >= ${w.from} AND answered_at < ${w.to}`)
-  const firstPassed = await one(sql`
-    SELECT count(*) AS n FROM factory.quality_watches WHERE watch = 1 AND answer = 'passed' AND answered_at >= ${w.from} AND answered_at < ${w.to}`)
+  const verified = await firstWatches(sql, w)
+  const firstPassed = verified.filter(passedWithCiRead).length
   const followed = await fixFollowOf(sql, w, options.now, detail)
   const cycles = await cycleTimes(sql, w)
   const waits = await queueWaits(sql, w)
@@ -665,14 +663,14 @@ async function kpisOf(
     }),
     kpi({
       key: 'first_verification_passes',
-      value: per(firstPassed, firstWatches),
+      value: per(firstPassed, verified.length),
       unit: 'share',
-      n: firstWatches,
+      n: verified.length,
       count: firstPassed,
       measured: true,
       definition:
-        "Of the first watches (the window after an Issue's first ship) that ended in the window as passed or regressed, the share that passed. A watch that ended because its Issue moved on is not counted. A pass is as strong as its watch: the first watch's median dwell is beside it. The parts are the shares of first watches that regressed, by what failed in the last run: the CI, the project's verify, a deployed version that lacks the landed commit, a missing version probe, the checkout, another check (the first of these in that order names a regression that failed several).",
-      parts: side?.regressions ?? [],
+        "Of the first watches (the window after an Issue's first ship) that ended in the window as passed or regressed, the share that passed with CI read. CI is unread where the last run could not read it, or found no run for the commit ten minutes after the merge: such a watch passes, holds no Issue, and is counted apart as the part Passed, CI unread. A watch that ended because its Issue moved on is not counted. A pass is as strong as its watch: the first watch's median dwell is beside it. The other parts are the shares of first watches that regressed, by what failed in the last run: the CI, the project's verify, a deployed version that lacks the landed commit, a missing version probe, the checkout, another check (the first of these in that order names a regression that failed several).",
+      parts: side ? verificationParts(verified) : [],
       beside: side?.flow.passBeside ?? [],
     }),
     kpi({
@@ -839,7 +837,6 @@ async function detailOf(
 
   return {
     flow,
-    regressions: await regressionParts(sql, w),
     queueParts: await queueWaitParts(sql, w),
     actParts: actPartsOf(head.acts),
     // the keys of the figures beside a KPI are the keys they had as KPIs of their own: a retro marker naming one still reads it

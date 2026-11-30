@@ -166,11 +166,11 @@ test('CI still running is blocked (neither a pass nor a regression) until an hou
 test('no CI run is blocked for ten minutes after the merge, then passes: the repo may have none', () => {
   const missing = { status: 'missing' as const, url: null, reason: 'no check ran' }
   expect(ciCheck(missing, when(minutesAfter(9)))).toMatchObject({ ok: false, blocked: true })
-  expect(ciCheck(missing, when(minutesAfter(10)))).toEqual({
-    name: 'ci',
-    ok: true,
-    detail: 'no CI run found for abcdef0',
-  })
+  const none = ciCheck(missing, when(minutesAfter(10)))
+  expect(none).toEqual({ name: 'ci', ok: true, unread: true, detail: 'CI not read: no CI run found for abcdef0' })
+  // a mark, not an answer: the watch ends as a pass
+  expect(outcomeOf([none])).toBe('green')
+  expect(stepOf([], [none])).toEqual({ kind: 'pass' })
   // with no merge time the commit is old enough
   expect(ciCheck(missing, { sha: SHA, mergedAt: null, now: MERGED }).ok).toBe(true)
 })

@@ -222,10 +222,51 @@ describe('what leads and the loops cost', () => {
       { key: 'first_watch_dwell_p50', label: 'First watch dwell, median', value: 600_000, unit: 'ms' },
     ])
     expect(passes).toMatchObject({ n: 3, count: 1 })
-    expect(passes.parts.map((p) => [p.key, Math.round(p.value * 100)])).toEqual([
-      ['verify', 33],
-      ['not_deployed', 33],
+    expect(passes.parts.map((p) => [p.key, Math.round(p.value * 100), p.count, p.n])).toEqual([
+      ['verify', 33, 1, 3],
+      ['not_deployed', 33, 1, 3],
     ])
+  })
+
+  test('a pass whose last run saw no CI counts apart, marked or stored before the mark', async () => {
+    // a window of its own, long before the shared fixture: green, CI unread, regressed
+    const then = ago(2000)
+    const at = (hours: number) => new Date(then.getTime() - hours * H)
+    const ci = (detail: string, extra: object = {}) => json([{ name: 'ci', ok: true, detail, ...extra }])
+    for (const id of ['issue_81', 'issue_82', 'issue_83']) await issue(id, 'watching', 1)
+    await sql`INSERT INTO factory.quality_watches (key, issue_id, attempt, watch, started_at, window_ms, answer, answered_at) VALUES
+      ('u1', 'issue_81', 1, 1, ${at(3)}, 0, 'passed', ${at(3)}),
+      ('u2', 'issue_82', 1, 1, ${at(2)}, 0, 'passed', ${at(2)}),
+      ('u3', 'issue_83', 1, 1, ${at(1)}, 0, 'regressed', ${at(1)})`
+    // u1's first look saw no CI and its last one did: the last run counts
+    await sql`INSERT INTO factory.quality_checks (watch_key, n, at, outcome, checks) VALUES
+      ('u1', 1, ${at(3)}, 'blocked', ${ci('CI was not read: no token', { unread: true })}::text::jsonb),
+      ('u1', 2, ${at(3)}, 'green', ${ci('CI green for abc')}::text::jsonb),
+      ('u2', 1, ${at(2)}, 'green', ${ci('CI was not read: no token', { unread: true })}::text::jsonb),
+      ('u3', 1, ${at(1)}, 'red', ${json([{ name: 'make verify', ok: false, detail: 'exit 2' }])}::text::jsonb)`
+    const read = async () => {
+      const model = KpiModel.parse(await readKpis(sql, { now: then, days: 7 }))
+      return model.kpis.find((k) => k.key === 'first_verification_passes')
+    }
+    const expected = { n: 3, count: 1, value: 1 / 3 }
+    const unreadPart = {
+      key: 'passed_ci_unread',
+      label: 'Passed, CI unread',
+      value: 1 / 3,
+      unit: 'share' as const,
+      count: 1,
+      n: 3,
+    }
+    expect(await read()).toMatchObject(expected)
+    expect((await read())?.parts).toContainEqual(unreadPart)
+    for (const stored of ['CI was not read: no token', 'no CI run found for abc']) {
+      await sql`UPDATE factory.quality_checks SET checks = ${ci(stored)}::text::jsonb WHERE watch_key = 'u2'`
+      expect(await read()).toMatchObject(expected)
+      expect((await read())?.parts).toContainEqual(unreadPart)
+    }
+    await sql`DELETE FROM factory.quality_checks WHERE watch_key IN ('u1', 'u2', 'u3')`
+    await sql`DELETE FROM factory.quality_watches WHERE key IN ('u1', 'u2', 'u3')`
+    await sql`DELETE FROM factory.issues WHERE id IN ('issue_81', 'issue_82', 'issue_83')`
   })
 
   test('the cause of a regression names the first failing check in the documented order', () => {

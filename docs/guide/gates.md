@@ -184,8 +184,8 @@ The first check came 1 minute 32 seconds after the ship. It found CI still runni
 
 **Example files:**
 
-- [`watch.ts`, `ciCheck`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L83-L126): CI of the landed commit as a check
-- [`watch.ts`, `stepOf`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L296-L303): pass, again or regress
+- [`watch.ts`, `ciCheck`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L90-L133): CI of the landed commit as a check
+- [`watch.ts`, `stepOf`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L304-L311): pass, again or regress
 
 **Read more:**
 
