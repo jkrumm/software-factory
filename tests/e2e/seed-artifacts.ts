@@ -254,6 +254,7 @@ ${WIDE_TABLE('plain', 8, '')}
 ${WIDE_TABLE('measured', 8, 'data-wide data-measure')}
 <div style="max-width:600px"><div style="overflow:hidden"><img id="chart-img" src="${PICTURE(1100, 200, 'Chart')}" width="1100" height="200" alt="A chart"></div></div>
 <div id="figure-wrap" style="overflow-x:auto"><figure id="chart" data-wide><svg viewBox="0 0 1000 200" role="img" aria-label="A chart"><rect width="1000" height="200" fill="#dbe7f5"/></svg></figure></div>
+<figure id="small-figure" data-wide><svg viewBox="0 0 300 60" role="img" aria-label="A small chart"><rect width="300" height="60" fill="#dbe7f5"/></svg></figure>
 <div id="two" class="two" data-wide><div id="two-a">Left</div><div id="two-b">Right</div></div>
 <div id="capped" class="two" data-wide style="max-width:900px"><div>Left</div><div>Right</div></div>
 <div id="narrow-grid" class="two"><div>Left</div><div>Right</div></div>

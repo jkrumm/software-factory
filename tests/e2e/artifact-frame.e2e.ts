@@ -171,6 +171,9 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     expect(Math.abs((await centreOf(frame, '#chart-img')) - pane / 2)).toBeLessThan(2)
     expect(await width(frame, '#chart')).toBeGreaterThan(column)
     expect(await css(frame, '#figure-wrap', 'overflowX')).toBe('visible')
+    expect(await width(frame, '#chart')).toBeLessThan(pane - 100)
+    // a data-wide figure whose picture fits the column is not scaled up
+    expect(await width(frame, '#small-figure')).toBeLessThanOrEqual(column + 1)
     // a box that scrolls down and a card in a grid keep what they hold
     expect(await width(frame, '#boxed-img')).toBeLessThanOrEqual(column + 1)
     expect(await css(frame, '#scroll-box', 'overflowX')).toBe('auto')

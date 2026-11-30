@@ -48,7 +48,7 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.3 !important; text-wrap: balance; }
 pre { max-width: 100% !important; overflow-x: auto !important; }
 :not(pre) > code { overflow-wrap: anywhere; }
 figure { margin-inline: auto !important; }
-figure:not([data-wide]) { max-width: 100% !important; }
+figure:not([data-wide]), figure:has(img, svg, video, canvas) { max-width: 100% !important; }
 img, figure svg { max-width: 100% !important; height: auto; }
 [data-factory-centre] { margin-inline: auto !important; }
 [data-factory-wide]:not([data-measure]) {
@@ -286,9 +286,13 @@ hr { border-color: var(--fd-border) !important; }
   const MEDIA = /^(img|video|canvas|embed|object|svg|table)$/
   const UNBOXED = /^(inline|contents|none)$/
 
-  /** A data-wide element that lays out content of its own: not a picture, and not a table (its wrapper is the unit). */
+  /** A data-wide element that lays out content of its own: not a picture, not a table (its wrapper is the unit) and not a
+      figure that has a picture's width. */
   const isWideBlock = (el) =>
-    el.hasAttribute('data-wide') && !MEDIA.test(el.localName) && !UNBOXED.test(getComputedStyle(el).display)
+    el.hasAttribute('data-wide') &&
+    !MEDIA.test(el.localName) &&
+    !UNBOXED.test(getComputedStyle(el).display) &&
+    !(el.localName === 'figure' && naturalWidth(el) > 0)
 
   /** The block's own max-width in px, as a border box; 0 when it sets none (a share of its container is none). */
   function ownMaxWidth(el) {
