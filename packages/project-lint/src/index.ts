@@ -174,7 +174,7 @@ const landsByPr = (value: unknown): boolean => {
   return Array.isArray(rules) && rules.some((rule) => isJson(rule) && rule.via === 'pr')
 }
 
-/** The warnings for a `leads` below the default whose comment records no reason, or names a resource the factory already models (`capReasonOf`). */
+/** The warnings for a `leads` below the default whose comment records no reason, or names a resource the factory already models (`capReasonOf`). Advisory: the hygiene probe files nothing for them (NL57: a finder recommends, it does not change `leads`). */
 function leadsReasons(
   text: string,
   value: unknown,
@@ -189,7 +189,7 @@ function leadsReasons(
     reason === 'unrecorded'
       ? `leads is ${String(set)} and its comment records no reason: ${hint}`
       : `leads is ${String(set)} for a resource the factory already models: ${hint}; a cap is for a resource the factory does not model`
-  return [{ ...at, path: ['leads'], message }]
+  return [{ ...at, path: ['leads'], message, advisory: true }]
 }
 
 /** The warnings for constants set without a stated reason (docs/project.md: "Add a key when the repo differs, with the reason in a comment beside it"). */
