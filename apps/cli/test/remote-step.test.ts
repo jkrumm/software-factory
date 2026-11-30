@@ -42,6 +42,10 @@ const script = (over: Partial<RemoteGrant> = {}) =>
   })
 
 describe('the step on the step host', () => {
+  test('a reused worktree drops its ignored files except node_modules', () => {
+    expect(script()).toContain("git -C 'factory-steps/p/1' clean -q -fdx -e node_modules")
+  })
+
   test('runs capped, at the lowest priority, in the steps slice, with no network and no capabilities', () => {
     const line = script()
     for (const flag of [
@@ -205,5 +209,37 @@ describe('what a red run off the mini failed on', () => {
     const found = disagreementOf({ tests: [test_('s', 't', 'pass')], output })
     expect(found.tests).toEqual([])
     expect(found.tail?.split('\n')).toEqual(output.slice(-40))
+  })
+
+  test('with no failing test parsed, the lines around the first unhandled error stay with the last 40', () => {
+    const output = Array.from({ length: 200 }, (_, i) => `line ${i}`)
+    output[20] = 'error: boom'
+    output[21] = 'Unhandled error between tests'
+    output[150] = '(fail) later one'
+    const found = disagreementOf({ tests: [test_('s', 't', 'pass')], output })
+    const kept = found.tail?.split('\n') ?? []
+    expect(kept.slice(0, 3)).toEqual(['line 11', 'line 12', 'line 13'])
+    expect(kept).toContain('error: boom')
+    expect(kept).toContain('Unhandled error between tests')
+    expect(kept).toContain('line 199')
+    expect(kept).not.toContain('line 100')
+    expect(kept.filter((l) => l === '…')).toHaveLength(1)
+  })
+
+  test('a failure window longer than the cap keeps the failure line and what follows it', () => {
+    const output = Array.from({ length: 300 }, (_, i) => `line ${i} ${'x'.repeat(290)}`)
+    output[200] = 'error: Unhandled error between tests'
+    const kept = disagreementOf({ tests: [], output }).tail?.split('\n') ?? []
+    expect(kept[0]).toBe(output[200])
+    expect(kept.join('\n').length).toBeLessThanOrEqual(8000)
+  })
+
+  test('over the character cap, the failure window stays whole and the earliest lines go first', () => {
+    const output = Array.from({ length: 300 }, (_, i) => `line ${i} ${'x'.repeat(140)}`)
+    output[200] = 'error: Unhandled error between tests'
+    const kept = disagreementOf({ tests: [], output }).tail?.split('\n') ?? []
+    expect(kept.some((l) => l.startsWith('error: Unhandled error between tests'))).toBe(true)
+    expect(kept.at(-1)).toBe(output.at(-1))
+    expect(kept.join('\n').length).toBeLessThanOrEqual(8000)
   })
 })
