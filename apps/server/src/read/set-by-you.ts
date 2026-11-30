@@ -28,11 +28,17 @@ const SWITCH_WORDS = {
   pace: 'New leads start here at the paced rate until you set it to run.',
 } as const
 
+/** A project's drain lets an incident through; the whole queue's drain (no project: `WHOLE_QUEUE`, '') holds it too. */
+const switchWords = (row: z.infer<typeof SwitchRow>): string =>
+  row.state === 'drain' && row.project !== ''
+    ? 'No new lead starts here, except an incident, until you set it to run.'
+    : SWITCH_WORDS[row.state]
+
 /** Since when, by whom and why, then what the switch does. */
 const switchSummary = (row: z.infer<typeof SwitchRow>): string => {
   const words = queueSwitchWords({ setAt: row.set_at.toISOString(), setBy: row.set_by, reason: row.reason })
   const who = plain(`${words.charAt(0).toUpperCase()}${words.slice(1)}`, 240)
-  return `${who}${who.endsWith('…') ? '' : '.'} ${SWITCH_WORDS[row.state]}`
+  return `${who}${who.endsWith('…') ? '' : '.'} ${switchWords(row)}`
 }
 
 /**
