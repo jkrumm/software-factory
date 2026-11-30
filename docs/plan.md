@@ -184,6 +184,17 @@ The Issue's edges are not in `factory issue show`; `factory read chain --format 
 
 ## Checking a plan
 
+Which open Issues and unfiled rows name the same files:
+
+```
+factory read chain --paths true --format plain
+```
+
+prints one line per overlap (repo, path, the nodes that name it); a path more than 5 % of a repo's open nodes name (three or
+more of them) is under `hot` in `--format json` and has no line. It is a planner's hint, never a reason for an `after`
+edge: from 20 to 27 November 2026 a shared named path was a shared changed file in 70 of 102 pairs, and named paths found
+70 of the 673 pairs that changed a common file.
+
 Before pushing:
 
 ```

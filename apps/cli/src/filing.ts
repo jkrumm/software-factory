@@ -1,7 +1,9 @@
 import { FILING, PLAN_LIMITS, SPEC_BUILD_LINES, SPEC_VISIBLE_MAX } from '@software-factory/contract'
 import type { OperationExtension } from './operation.ts'
+import { plain } from './output.ts'
 import {
   artifactListPlain,
+  chainOverlapsPlain,
   issueListPlain,
   projectPlanPlain,
   projectShowPlain,
@@ -165,6 +167,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     help: "Runs the Errand's own check now (the shell command given to `errand raise --check`) instead of waiting for the desk pass. Exit 1..125 closes the Errand and ends the Issue's wait (you hear it as a note); exit 0 keeps it (`outcome: needed`); a check that could not run says why (`unrunnable`), and one whose command was not found is `broken` (its exit says nothing; the owner's done still closes the Errand). An Errand with no check answers `no_check`; one closed already answers `already_closed`.",
   },
   'issue.list': { plain: issueListPlain },
+  'read.chain': {
+    help: "--paths true adds the file paths each open node's facts name, `overlaps` (per repo, each path two or more open Issues or unfiled plan rows name, the most shared first) and `hot` (a path more than 5 % of a repo's open nodes name, three or more of them, kept apart); --format plain then prints one line per overlap (repo, path, nodes). What it is worth: from 20 to 27 November 2026 a shared named path was a shared changed file in 70 of 102 pairs, and named paths found 70 of the 673 pairs that changed a common file. A planner's hint, never a reason for an edge.",
+    plain: (data) => chainOverlapsPlain(data) ?? plain(data),
+  },
   'read.throughput': {
     help: '--format plain prints one line per project: closed Issues, one lead check (p50, p90) and the CI of one head commit (p50, p90), each with the window before. The rest of the model (--format json) has up to three windows back in project[].history.',
     plain: throughputPlain,

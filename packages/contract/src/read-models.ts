@@ -329,6 +329,8 @@ export const ChainNode = z
     notBefore: z.string().nullable(),
     /** the seat of an Issue's lead (`LeadSeat`); null for a row and for an Issue with none known */
     seat: LeadSeat.nullable(),
+    /** with `paths=true`: the repo-relative file paths its facts name, at most 40; empty for a closed Issue and for work the reader may not see */
+    paths: z.array(z.string()).optional(),
   })
   .meta({ id: 'ChainNode' })
 export type ChainNode = z.infer<typeof ChainNode>
@@ -345,6 +347,16 @@ export const ChainEdge = z
   .meta({ id: 'ChainEdge' })
 export type ChainEdge = z.infer<typeof ChainEdge>
 
+export const ChainOverlap = z
+  .strictObject({
+    repo: z.string(),
+    path: z.string(),
+    /** the open nodes of the repo that name it */
+    nodes: z.array(z.string()),
+  })
+  .meta({ id: 'ChainOverlap' })
+export type ChainOverlap = z.infer<typeof ChainOverlap>
+
 export const ChainModel = z
   .strictObject({
     at,
@@ -352,6 +364,10 @@ export const ChainModel = z
     edges: z.array(ChainEdge),
     /** per queued node, the nodes that block it right now */
     blocking: z.record(z.string(), z.array(z.string())),
+    /** with `paths=true`: per repo, each path two or more open nodes name, the most shared first */
+    overlaps: z.array(ChainOverlap).optional(),
+    /** with `paths=true`: the shared paths more than 5 % of a repo's open nodes name (three or more of them), kept out of `overlaps` */
+    hot: z.array(ChainOverlap).optional(),
   })
   .meta({ id: 'ChainModel' })
 export type ChainModel = z.infer<typeof ChainModel>

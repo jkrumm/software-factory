@@ -3,6 +3,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { ISSUE_KINDS, workOf } from '@software-factory/contract'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
+import { namedPaths, overlapsOf } from './chain-paths.ts'
 import type { QueueReasons } from './flow.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { plain } from './words.ts'
@@ -49,6 +50,7 @@ const Plan = z.object({
       not_before: z.string().optional(),
       after_days: z.number().int().optional(),
       issue: z.number().int().optional(),
+      facts: z.record(z.string(), z.unknown()).optional(),
     }),
   ),
 })
@@ -58,6 +60,31 @@ const rowId = (project: string, key: string): string => `row:${project}:${key}`
 
 /** Keys the opaque id of a hidden row: a reader who guesses a project and a key cannot confirm it. Stable while the server runs. */
 const OPAQUE_KEY = randomBytes(32)
+
+const NoteRow = z.object({ issue_id: z.string(), text: z.string().nullable() })
+
+/**
+ * The facts notes of each open Issue, oldest first: what was recorded while it settled (what it was filed with), and the
+ * planning pass's later notes of a row's changed facts.
+ */
+async function readFactsNotes(sql: SQL): Promise<Map<string, string[]>> {
+  const rows: unknown[] = await sql`
+    SELECT n.issue_id, n.payload->>'text' AS text
+    FROM factory.issue_events n JOIN factory.issues i ON i.id = n.issue_id AND i.state <> 'closed'
+    WHERE n.kind = 'noted' AND n.result = 'applied' AND (
+      (n.actor = 'factory' AND n.payload->>'text' LIKE 'Plan row % changed.%')
+      OR NOT EXISTS (
+        SELECT 1 FROM factory.issue_events s
+        WHERE s.issue_id = n.issue_id AND s.kind = 'settled' AND s.result = 'applied' AND s.version < n.version
+      ))
+    ORDER BY n.issue_id, n.version`
+  const notes = new Map<string, string[]>()
+  for (const raw of rows) {
+    const { issue_id, text } = NoteRow.parse(raw)
+    notes.set(issue_id, [...(notes.get(issue_id) ?? []), text ?? ''])
+  }
+  return notes
+}
 
 /**
  * The chain across projects: the open Issues and the plan rows not yet filed as nodes (a closed blocker appears when an
@@ -71,6 +98,7 @@ export async function readChain(
     /** the read token: a work repo's words go */ redact?: boolean
     /** why each queued Issue stays queued */ queue?: QueueReasons
     /** the role table's lead row, for the seat of an Issue with no lead yet */ seatTable?: SeatTable
+    /** the paths each node's facts name, and the overlaps between open nodes */ paths?: boolean
   } = {},
 ): Promise<ChainModel> {
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
@@ -234,7 +262,33 @@ export async function readChain(
     if (node.state !== 'queued') continue
     blocking[node.id] = unique.filter((edge) => edge.from === node.id && !edge.closed).map((edge) => edge.to)
   }
-  if (!options.redact) return { at: now.toISOString(), nodes: [...issueNodes, ...rowNodes], edges: unique, blocking }
+  // A hint for a planner: nothing here adds an edge or holds a node.
+  let nodes = [...issueNodes, ...rowNodes]
+  let shared: Pick<ChainModel, 'overlaps' | 'hot'> = {}
+  if (options.paths) {
+    // an Issue's latest facts are its row's while the stored plan holds it, else its facts notes
+    const facts = new Map<string, unknown>(await readFactsNotes(sql))
+    for (const { project, row } of plans) {
+      const id = row.issue === undefined ? filedIssue.get(`${project}:${row.key}`) : `issue_${row.issue}`
+      if (id !== undefined && row.facts !== undefined) facts.set(id, row.facts)
+    }
+    for (const { project, row } of unfiled) facts.set(rowId(project, row.key), row.facts)
+    // the repo each node is in, for the open ones the reader may see: nothing else has paths
+    const readable = new Map<string, string>([
+      ...open.filter((row) => !hidden(row.repo)).map((row) => [row.id, row.repo] as const),
+      ...unfiled
+        .filter(({ project, row }) => !hidden(project) && !hidden(row.repo ?? project))
+        .map(({ project, row }) => [rowId(project, row.key), row.repo ?? project] as const),
+    ])
+    nodes = nodes.map((node) => ({ ...node, paths: readable.has(node.id) ? namedPaths(facts.get(node.id)) : [] }))
+    shared = overlapsOf(
+      nodes.flatMap((node) => {
+        const repo = readable.get(node.id)
+        return repo === undefined ? [] : [{ id: node.id, repo, paths: node.paths ?? [] }]
+      }),
+    )
+  }
+  if (!options.redact) return { at: now.toISOString(), nodes, edges: unique, blocking, ...shared }
 
   // A row's id carries its project's name and its key: for a work repo it becomes an opaque one, everywhere it appears.
   const hiddenRows = new Set(
@@ -246,7 +300,7 @@ export async function readChain(
     hiddenRows.has(id) ? `row:${createHmac('sha256', OPAQUE_KEY).update(id).digest('hex').slice(0, 12)}` : id
   return {
     at: now.toISOString(),
-    nodes: [...issueNodes, ...rowNodes].map((node) => ({
+    nodes: nodes.map((node) => ({
       ...node,
       id: idOut(node.id),
       ...(hiddenRows.has(node.id) ? { repo: REDACTED_REPO, title: REDACTED_TITLE } : {}),
@@ -255,5 +309,7 @@ export async function readChain(
     blocking: Object.fromEntries(
       Object.entries(blocking).map(([id, blockers]) => [idOut(id), blockers.map((blocker) => idOut(blocker))]),
     ),
+    // a hidden node is in neither, so no id here needs hiding
+    ...shared,
   }
 }
