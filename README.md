@@ -691,12 +691,12 @@ The guide follows this Issue through five chapters, starting at [Issues](docs/gu
 
 ## Where it falls short
 
-An audit of 2026-11-20 ([`docs/research/2026-11-maturation`](docs/research/2026-11-maturation/README.md)) found the core sound and four weaknesses around it. The `mat-*` rows of [`docs/plan.yaml`](docs/plan.yaml) are the ones still open; the figures below are the audit's, counted on 2026-11-20.
+An audit of 2026-11-20 ([`docs/archive/2026-11-maturation`](docs/archive/2026-11-maturation/README.md)) found the core sound and four weaknesses around it. The work was the `mat-*` rows of [`docs/plan.yaml`](docs/plan.yaml). The figures below are the audit's, counted on 2026-11-20; the [review](docs/archive/2026-11-maturation/review.md) of 2026-11-30 measures them again.
 
 - **It measured more than it acted on.** 28 KPIs, 5 with a target, and no code acted on one; the friction loop had thresholds of its own. Since then seven KPIs carry their targets in one table with the friction rules, and a KPI off its target over a whole window is a friction finding.
 - **Most loops do not check their own effect.** They filed 18 % of all Issues in the audit's week, and only throughput looks again after the ship to see whether its number moved.
 - **A lead pays for what the server knows.** The gate refused 101 ships in the audit's week, about 70 for a commit sha typed by hand.
-- **The reference documents were too long.** `docs/architecture.md` was 201 KB and is now about 60 KB; this page and the guide are the way in.
+- **The reference documents were too long.** `docs/architecture.md` was 201 KB, was cut to 62 KB and had grown to 91 KB nine days later; this page and the guide are the way in.
 
 
 ## The Console

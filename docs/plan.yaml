@@ -669,7 +669,7 @@ rows:
     title: "A global skill for an improvement cycle of a codebase, from the software-factory cycle"
     facts:
       why: |-
-        The owner asked on 2026-11-20 that what the software-factory maturation cycle learned become a global skill for the same cycle in other projects. The cycle ran as: measure before reading; run the deterministic analyser (fallow) and treat findings as leads; research published procedures once; audit by area in parallel and read-only with one contract (evidence with file and line, deletions and merges only, one pull request each, the owner's doubts verbatim, live numbers as files); verify the claims that carry the plan; synthesise into a target (KPI set, domain map, agent surface, document set), not a list; file the work as plan rows with friction removals first, moves after the files settled and documents last; measure again after a week. Its review (software-factory docs/research/2026-11-maturation/review.md, or docs/archive after the move) says what worked and what the procedure should change.
+        The owner asked on 2026-11-20 that what the software-factory maturation cycle learned become a global skill for the same cycle in other projects. The cycle ran as: measure before reading; run the deterministic analyser (fallow) and treat findings as leads; research published procedures once; audit by area in parallel and read-only with one contract (evidence with file and line, deletions and merges only, one pull request each, the owner's doubts verbatim, live numbers as files); verify the claims that carry the plan; synthesise into a target (KPI set, domain map, agent surface, document set), not a list; file the work as plan rows with friction removals first, moves after the files settled and documents last; measure again after a week. Its review (software-factory docs/archive/2026-11-maturation/review.md) says what worked and what the procedure should change.
       what: |-
         A new skill directory beside the existing skills of this repo (analyze, factory, review are the models), the skill index or CLAUDE.md route table if skills are listed there, rules/writing-for-agents.md as the standard for the text.
       change: |-
@@ -677,9 +677,9 @@ rows:
       acceptance: |-
         The skill loads in a session of another repo and its first phase runs there to a baseline table (shown in the pull request for one repo). make check passes.
       evidence: |-
-        software-factory docs/research/2026-11-maturation/README.md "How the cycle ran", docs/research/2026-11-maturation/research-cleanup-procedures.md section 2, and the review.
+        software-factory docs/archive/2026-11-maturation/README.md "How the cycle ran", docs/archive/2026-11-maturation/research-cleanup-procedures.md section 2, and the review.
       cycle: |-
-        Maturation cycle 2026-11-20 (docs/research/2026-11-maturation/README.md): remove mechanisms, add none. The finding named under evidence was taken at commit 8fa0a18c: read it first and re-check each file and line before acting. Behaviour outside the stated change stays as it is.
+        Maturation cycle 2026-11-20 (docs/archive/2026-11-maturation/README.md): remove mechanisms, add none. The finding named under evidence was taken at commit 8fa0a18c: read it first and re-check each file and line before acting. Behaviour outside the stated change stays as it is.
   # Asks program (2026-11-21): a lead's Spec is its plan and never waits; what is the owner's is a Decision the Judge reads
   # first. Baseline: 113 Specs in eight days, 88 reached the owner, 7 came back with Changes.
   - key: ask-spec-is-a-plan
@@ -4673,3 +4673,62 @@ rows:
         A green run shows at most 17 jobs, and every step of today's `gate`, `node-cli` and `site` jobs is in its log.
         The ship states the job-minutes of one green and one red run before and after.
         `make check-fast` passes.
+
+  # Second round of the maturation cycle of 2026-11-20, from its review (docs/archive/2026-11-maturation/review.md).
+  - key: mat2-arch-budget
+    kind: chore
+    title: "docs/architecture.md goes back under 60 KB, and a declared byte budget holds it there"
+    facts:
+      why: |-
+        The cycle cut docs/architecture.md from 201,418 to 62,307 bytes (commit f6d6c84fe, 2026-11-21) and it was 91,439 nine days later (commit 3f12e3c28): 47 % back, in 91 commits that touched it. What had a held budget did not regrow: the root AGENTS.md (12,000 bytes, the hygiene context probe) was 8,665 bytes and a typical lead brief (12,000 bytes, apps/server/test/leads/domain.test.ts) holds.
+      what: |-
+        docs/architecture.md, apps/server/src/adapters/hygiene/probes/context.ts, packages/contract/src/project-file.ts (Budgets), packages/contract/src/hygiene-catalogue.ts (the context entry), project.yaml, the generated schema/project.schema.json, docs/project.md and docs/hygiene.md, tests of the probe.
+      change: |-
+        1. A project may declare byte budgets for named documents, as one more key of budgets in project.yaml (a map from a tracked path to a size). The context probe reads it and raises a finding for a document over its budget, as it does for AGENTS.md. A repo that declares none behaves as today.
+        2. software-factory declares docs/architecture.md at 60 KiB.
+        3. docs/architecture.md is cut back under it: move what a docblock, docs/operations.md or docs/settings.md already holds out of it, and delete the change-log sentences ("since Issue N").
+      decided: |-
+        The holder is the existing context probe, which files an Issue and refuses nobody, not a make check gate (this plan's).
+      not: |-
+        The other documents' budgets. The guide and the README: rows ren-guide-per-picture and ren-readme-six-pictures.
+      acceptance: |-
+        wc -c docs/architecture.md is at most 61440. A probe test shows a document over its declared budget raises a finding and one under it none. make docs-check and make check-fast pass.
+      evidence: |-
+        docs/archive/2026-11-maturation/review.md, "Where it stands", row docs.
+  - key: mat2-plan-done-rows
+    kind: chore
+    title: "docs/plan.yaml holds open rows only again, and the weekly project probe says when it does not"
+    facts:
+      why: |-
+        docs/plan.md "Pruning" says a done row is deleted, and nothing holds it. The row mat-plan-prune cut the file once. On 2026-11-30 (commit 3f12e3c28) it was 521,867 bytes with 214 rows: 135 done, of which 117 still carried their facts (about 298 KB), against the cycle's target of open rows only. At the cycle's last documents commit (f6d6c84fe) it was 130,868 bytes.
+      what: |-
+        docs/plan.yaml, apps/server/src/adapters/hygiene/probes/project.ts or the part of the hygiene loop (apps/server/src/app/loops/hygiene.ts) that can see a row's state (factory.planning_filed_rows and the Issue's state), packages/contract/src/hygiene-catalogue.ts, docs/hygiene.md, docs/plan.md "Pruning", tests.
+      change: |-
+        1. Delete every done row of docs/plan.yaml, keeping as a stub (key and issue) only a row that an open or waiting row names in after. Read the states with factory project show software-factory --format plain.
+        2. One finding per project whose plan holds more than 20 done rows that no open or waiting row names: it names the count and the keys. It belongs to the project probe, or to the pass that has the row states if the checkout alone cannot tell.
+      decided: |-
+        A finding, not a refusal in make check, and no verb that edits a plan (this plan's).
+      not: |-
+        The planning pass never writes to a repo.
+      acceptance: |-
+        factory plan check docs/plan.yaml passes and the file holds no done row but stubs that after names. After a planning sync no new Issue is filed by the prune (factory project show software-factory shows the same Issues as before). A test shows a plan with 21 unneeded done rows raises the finding and one with 20 does not. make check-fast passes.
+      evidence: |-
+        docs/archive/2026-11-maturation/review.md, "Where it stands", row plan.yaml.
+  - key: mat2-ports-result
+    kind: chore
+    title: "Every port that reaches outside returns a Result, or the rule says which need not"
+    facts:
+      why: |-
+        AGENTS.md and docs/architecture.md say every port returns a Result and only a programming error throws. The cycle of 2026-11-20 left the ports that throw for a second round. On commit 3f12e3c28, 17 methods on 15 external-effect interfaces (not Store or Reads ports) return no Result. Whether an adapter's throw reaches a pass through one of them was not checked.
+      what: |-
+        apps/server/src/domains: leads/ports.ts (Terminals.nameTab, MergeGuard.has, QuiescePorts.processes and slotCwds, Transcripts.resolve, ReaperProcesses.read, ProcessKiller.signal), planning/ports.ts (ProjectSource.present), errands/ports.ts (CheckRunner.run, PushPort.probe and inUse), capacity/ports.ts (RemoteHostProbe.latest, WorktreeSizer.sizeMib, ProcessReader.read, HostSnapshotReader.read), improve/ports.ts (HostSampler.sample, OverloadHost.deployLines); their adapters and callers; AGENTS.md and docs/architecture.md.
+      change: |-
+        For each method, read its adapter and say in the pull request whether a failure can throw into a caller. One that can returns a Result. One that cannot (a cached value, a read whose failure is already a value) stays, and the rule in AGENTS.md says that class in one clause.
+      decided: |-
+        The store ports are out: they run inside a transaction, which is where a throw belongs (this plan's).
+      not: |-
+        Splitting the large store ports: the review says why it is not filed.
+      acceptance: |-
+        The pull request holds the table of the 17 methods with each one's answer. A test shows a failing adapter of each changed method gives an error value, not a throw. make check-fast passes.
+      evidence: |-
+        docs/archive/2026-11-maturation/review.md, "Left for a second round".
