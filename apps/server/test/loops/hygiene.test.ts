@@ -24,6 +24,7 @@ import {
 import type {
   FixEntry,
   HygieneChecker,
+  PlanRowsRead,
   Probe,
   ProbeFinding,
   ProbeRun,
@@ -301,6 +302,7 @@ function world(
   const sweeps: string[] = []
   const skips: (string | undefined)[] = []
   const probes: (readonly { name: string; target: string }[] | undefined)[] = []
+  const planReads: (PlanRowsRead | undefined)[] = []
   const loops = {
     hygienePasses: async () => {
       const newest = new Map<string, HygienePassRecord>()
@@ -337,6 +339,7 @@ function world(
       skips.push(options?.skipCheck)
       probes.push(options?.probes)
       onlys.push(options?.only)
+      planReads.push(options?.plan)
       const second = options?.only && extra.again
       return {
         ref: co.ref,
@@ -351,7 +354,15 @@ function world(
   const deps: HygieneDeps = {
     uow: {
       run: async (work) =>
-        work({ loops, loopReads, planning: { projects: async () => projects } as never, work: {} as never }),
+        work({
+          loops,
+          loopReads,
+          planning: { projects: async () => projects, filedRows: async () => new Map() } as never,
+          work: {} as never,
+          reads: {
+            statesOf: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'closed'])),
+          } as never,
+        }),
       inTransaction: () => false,
     },
     clock: { now: () => at },
@@ -387,6 +398,7 @@ function world(
     sweeps,
     skips,
     probes,
+    planReads,
     onlys,
     recorded,
     verdicts,
@@ -456,6 +468,30 @@ test('the probes a project declares are handed to its sweep; one that declares n
   await hygienePass(w.deps)
   await hygienePass(w.deps)
   expect(w.probes).toEqual([declared, undefined])
+})
+
+test("the sweep is handed the stored plan's done rows that nothing waits for; a project with no plan hands none", async () => {
+  const planned = {
+    ...project('a-planned'),
+    plan: {
+      version: 1,
+      rows: [
+        { key: 'old', issue: 1 },
+        { key: 'stub', issue: 2 },
+        { key: 'next', title: 'Next', facts: { why: 'x' }, after: ['stub'] },
+      ],
+    },
+  } as unknown as StoredProject
+  const w = world([], new Set(), [planned, project('b-plain')])
+  await hygienePass(w.deps)
+  await hygienePass(w.deps)
+  expect(w.planReads).toEqual([{ project: 'a-planned', unneededDone: ['old'] }, undefined])
+
+  // another project's plan that does not parse may name any of them in `after`: nothing is judged
+  const broken = { ...project('b-broken'), plan: null, planError: { message: 'bad', sha: null } } as StoredProject
+  const held = world([], new Set(), [planned, broken])
+  await hygienePass(held.deps)
+  expect(held.planReads).toEqual([undefined])
 })
 
 test('a declared probe is ranked after every built-in probe', () => {

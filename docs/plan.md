@@ -112,6 +112,10 @@ that an open or waiting row still names in `after`: a ref to a key that is not i
 for good, so keep that row as a stub (`key` and `issue: <its Issue>`, which adopts the Issue it was filed as) until
 the row that waits for it is done too.
 
+The planning pass never writes to a repo, so the pruning is a commit of yours. The hygiene `project` probe files one finding
+for a project whose plan holds more than 20 done rows that no open or waiting row names in `after`; it names the count and the
+keys (`docs/hygiene.md`). It refuses nothing.
+
 ## Choosing the seat
 
 A row with no `seat` starts on the seat the light rule (`apps/server/src/domains/leads/light.ts`) names, else on the `lead` row

@@ -171,6 +171,24 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
   return out
 }
 
+/**
+ * The done rows of one project's plan that "Pruning" (docs/plan.md) says to delete: every `done` row but those an open or
+ * waiting row of any plan names in `after` (that one stays as a stub). `statuses` are `rowStatuses` of the same `plans`.
+ */
+export function unneededDoneRows(project: string, plans: readonly PlanOf[], statuses: readonly RowStatus[]): string[] {
+  const stateOf = new Map(statuses.map((status) => [refOf(status.project, status.key), status.state]))
+  const needed = new Set(
+    plans.flatMap(({ project: of, plan }) =>
+      plan.rows.flatMap((row) =>
+        stateOf.get(refOf(of, row.key)) === 'done' ? [] : (row.after ?? []).map((on) => resolveRef(of, on)),
+      ),
+    ),
+  )
+  return statuses
+    .filter((s) => s.project === project && s.state === 'done' && !needed.has(refOf(project, s.key)))
+    .map((s) => s.key)
+}
+
 /** The rows a pass files, in plan order. */
 export const filable = (statuses: readonly RowStatus[]): RowStatus[] => statuses.filter((s) => s.state === 'filable')
 

@@ -32,7 +32,7 @@ export interface PlanView {
 }
 
 /** Every stored plan with each row's state, derived from the Issues and the clock. Reads only. */
-export async function planViews(stores: PlanningStores, now: Date): Promise<PlanView[]> {
+export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads'>, now: Date): Promise<PlanView[]> {
   const projects = await stores.planning.projects()
   const withPlan = projects.filter((p) => p.plan !== null || p.planError !== null)
   const plans: PlanOf[] = withPlan.flatMap((p) => (p.plan ? [{ project: p.name, plan: p.plan }] : []))

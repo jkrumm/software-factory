@@ -33,6 +33,7 @@ import type {
   DeclaredProbe,
   HygieneChecker,
   Landing,
+  PlanRowsRead,
   Scope,
   SkippedProbe,
   SweepOptions,
@@ -42,7 +43,8 @@ import type { HygieneJudgment, HygienePassRecord } from '../../domains/hygiene/p
 import type { LoopReads, LoopStore } from './stores.ts'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import { type DoctorReader, doctorMessage } from '../../domains/capacity/doctor.ts'
-import type { PlanningStore } from '../../domains/planning/ports.ts'
+import { unneededDoneRows } from '../../domains/planning/plan.ts'
+import type { IssueReads, PlanningStore } from '../../domains/planning/ports.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
 import { watchOwnsRed } from '../../domains/planning/signals.ts'
 import { repoTextOf, type StoredProject } from '../../domains/planning/sync.ts'
@@ -54,6 +56,7 @@ import type { AgwPort } from '../../kernel/agw.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { recordIn } from '../issues.ts'
+import { planViews } from '../planning-pass.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { readGate, type FinderGate } from './gate.ts'
@@ -61,7 +64,13 @@ import { settleClosed } from './ledger.ts'
 import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface HygieneDeps {
-  uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads; planning: PlanningStore; work: WorkStore }>
+  uow: UnitOfWork<{
+    loops: LoopStore
+    loopReads: LoopReads
+    planning: PlanningStore
+    work: WorkStore
+    reads: IssueReads
+  }>
   clock: Clock
   ids: IdSource
   checker: HygieneChecker
@@ -236,6 +245,8 @@ interface Target {
   deps?: DepsThresholds
   /** the project's own `hygiene.idleAfterDays`; absent is the catalogue's */
   idleAfterDays?: number
+  /** the row states of the project's stored plan, for the `project` probe (`SweepOptions.plan`) */
+  plan?: PlanRowsRead
   /** how the project's changes land (`ship`): a scripted fix pushes where the repo ships by push and merges a pull request where it ships by pull request */
   landing?: Landing
   /** the project's CI workflow file (`ciWorkflow`), the one the merge guard of a pull request judges */
@@ -384,6 +395,7 @@ async function sweepPass(
       scope,
       deps: target.deps,
       idleAfterDays: target.idleAfterDays,
+      plan: target.plan,
     }
     let report = await deps.checker.sweep(checkout, sweepOptions)
     // A sweep or a fix the stop ended says nothing of the branch: nothing is healed, filed or recorded from it.
@@ -558,6 +570,26 @@ async function retryPass(
   return ok({ due: true, mode: 'retry', record, filedNow: added.filed.length, overNow: added.overBudget.length })
 }
 
+/**
+ * The done rows of the project's stored plan nothing waits for, over every project's plan (an `after` may name another's).
+ * Undefined, and the plan is not judged: none is stored, or some project's plan does not parse, so its rows' `after` as they
+ * stand are unknown and a row they wait for could read as unneeded.
+ */
+async function planRows(
+  deps: HygieneDeps,
+  project: StoredProject,
+): Promise<Result<PlanRowsRead | undefined, PortError>> {
+  if (!project.plan) return ok(undefined)
+  return deps.uow.run(async (stores) => {
+    const projects = await stores.planning.projects()
+    if (projects.some((p) => p.planError)) return ok(undefined)
+    const views = await planViews(stores, deps.clock.now())
+    const plans = projects.flatMap((p) => (p.plan ? [{ project: p.name, plan: p.plan }] : []))
+    const statuses = views.flatMap((view) => view.rows)
+    return ok({ project: project.name, unneededDone: unneededDoneRows(project.name, plans, statuses) })
+  })
+}
+
 /** Why the project's doctor says this host cannot run it, so its `check` probe is skipped instead of switched off; undefined: green, no doctor, or no reading. */
 async function redDoctor(deps: HygieneDeps, project: StoredProject): Promise<string | undefined> {
   const command = project.project.doctor
@@ -612,6 +644,8 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
     : watchOwnsRed(project)
       ? CHECKS_OWN_RED
       : await redDoctor(deps, project)
+  const rows = await planRows(deps, project)
+  if (!rows.ok) return rows
   return sweepPass(
     deps,
     {
@@ -626,6 +660,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
         behindRows: hygiene.deps?.behindRows ?? HYGIENE_DEFAULTS.deps.behindRows,
       },
       idleAfterDays: hygiene.idleAfterDays,
+      plan: rows.value,
       landing: project.project.ship.some((rule) => rule.via === 'pr') ? 'pr' : 'push',
       ciWorkflow: project.project.ciWorkflow,
     },
