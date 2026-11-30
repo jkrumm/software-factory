@@ -306,6 +306,8 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   ships by push. A failed fix files the finding with the script's name and output first in its plan, so the light lead starts
   from the failure; no test slot in time is `deferred` (nothing is filed this pass, the next asks again); a version with no
   release date, a major, a held version, a workspace package, a tilde or tagged range and every other ecosystem are a lead's.
+  (Since Issue 3771, 2026-11-30, workspace packages are the script's too, and an `elysia` or `@elysia/*` version an installed
+  `basalt-server` names in `versions.json` is taken exactly, a major included, after the same 7 days.)
   Every attempt is on the pass (`hygiene_passes.fixes`) and the Hygiene tab. The field standard, Renovate with grouped
   patch and minor updates and `automergeType: branch`, was not taken: it runs its check as CI on GitHub's side, never in a
   test slot, needs an app and a config per repo and does nothing for branches or worktrees. Not done: repos that ship by pull

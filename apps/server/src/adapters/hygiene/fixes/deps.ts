@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { EXIT_TIMEOUT, withStderr } from '../../process.ts'
 import type { Checkout, FixEntry, Landing } from '../../../domains/hygiene/hygiene-model.ts'
@@ -8,6 +8,7 @@ import { originDefault } from '../checkout.ts'
 import { exec, gitOut, type Tools } from '../git.ts'
 import { type Released, bunPlan } from '../probes/deps.ts'
 import { installed } from '../probes/toolrun.ts'
+import { SECTIONS, type Section, type Workspace, workspaceNamed, workspaces } from '../probes/workspaces.ts'
 import { type CiWait, landByPullRequest, mergeMethod } from './landing.ts'
 
 const KEY = 'deps'
@@ -19,8 +20,6 @@ const CHECK_TIMEOUT_MS = 100 * 60_000
 const EX_TEMPFAIL = 75
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g')
 
-const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies'] as const
-type Section = (typeof SECTIONS)[number]
 const FLAG: Record<Section, string[]> = {
   dependencies: [],
   devDependencies: ['--dev'],
@@ -37,21 +36,43 @@ const tailOf = (text: string, lines = MAX_EVIDENCE_LINES): string[] =>
 
 interface Bump {
   row: UpgradeRow
+  workspace: Workspace
   section: Section
   /** the repo writes this dependency as an exact version (no range): the bump keeps it so */
   exact: boolean
 }
 
-/** Where the root `package.json` declares a package and how: an exact version or a caret range. A tilde, a tag or a URL is not ours to rewrite. */
-function declaredAs(pkg: Record<string, unknown>, row: UpgradeRow): Bump | undefined {
+/** Where a workspace's `package.json` declares a package and how: an exact version or a caret range. A tilde, a tag, a catalog or a URL is not ours to rewrite. */
+function declaredAs(workspace: Workspace, row: UpgradeRow): Bump | undefined {
   for (const section of SECTIONS) {
-    const spec = (pkg[section] as Record<string, unknown> | undefined)?.[row.name]
+    const spec = (workspace.pkg[section] as Record<string, unknown> | undefined)?.[row.name]
     if (typeof spec !== 'string') continue
-    if (/^\d/.test(spec)) return { row, section, exact: true }
-    if (spec.startsWith('^')) return { row, section, exact: false }
+    if (/^\d/.test(spec)) return { row, workspace, section, exact: true }
+    if (spec.startsWith('^')) return { row, workspace, section, exact: false }
     return undefined
   }
   return undefined
+}
+
+/**
+ * Puts the caret back on the ranges `bun add --exact` wrote. `bun add name@^version` would resolve to the newest version in
+ * the range, past the cooldown and past a held version; a range rewritten afterwards keeps the locked one through the
+ * `bun install` that follows. True when a `package.json` changed.
+ */
+function restoreCarets(path: string, bumps: readonly Bump[]): boolean {
+  let changed = false
+  for (const bump of bumps.filter((item) => !item.exact)) {
+    const file = join(path, bump.workspace.dir, 'package.json')
+    const text = readFileSync(file, 'utf8')
+    const pkg = JSON.parse(text) as Partial<Record<Section, Record<string, string>>>
+    const section = pkg[bump.section]
+    if (section?.[bump.row.name] !== bump.row.latest) continue
+    section[bump.row.name] = `^${bump.row.latest}`
+    const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? 2
+    writeFileSync(file, `${JSON.stringify(pkg, null, indent)}${text.endsWith('\n') ? '\n' : ''}`)
+    changed = true
+  }
+  return changed
 }
 
 const checkTarget = (makefile: string): 'check-fast' | 'check' | undefined =>
@@ -63,10 +84,12 @@ const fail = (detail: string, output?: string[]): FixEntry[] => [
 ]
 
 /**
- * The scripted fix of the `deps` probe, for `bun`: every patch or minor of the root `package.json` that is past its cooldown
- * (the probe's own plan: 7 days, release date known, not held back by bun's own age gate) is set with `bun add [--exact]
- * name@version`, the repo's check runs in a test slot, and on green the commit is pushed to the default branch. Nothing is
- * pushed on red. A major, a held version, a workspace package and any range style but exact and caret stay with a lead. A repo
+ * The scripted fix of the `deps` probe, for `bun`: every patch or minor, in the root's or a workspace's `package.json`, that
+ * is past its cooldown (the probe's own plan: 7 days, release date known, not held back by bun's own age gate) is set with
+ * `bun add --exact name@version` in that package's directory (a caret range gets its caret back), the repo's check runs in a
+ * test slot, and on green one commit is pushed to the default branch. Nothing is pushed on red. `elysia` and `@elysia/*` that
+ * an installed `basalt-server` holds go to its version, a major included. Any other major, a version still in its cooldown and
+ * any range style but exact and caret stay with a lead. A repo
  * that ships by push gets the commit on its default branch; one that ships by pull request gets it through `landByPullRequest`
  * (the merge window, the pull request, its CI, the guard, the merge). The probe, run again, says whether the finding is still
  * past its bar.
@@ -83,10 +106,9 @@ export async function fixDeps(
   const slot = tools.slot[0]
   if (!slot || !installed(slot))
     return skip(`no \`${slot ?? 'slot command'}\` on the PATH: the check needs a test slot`)
-  let pkg: Record<string, unknown>
   let target: ReturnType<typeof checkTarget>
   try {
-    pkg = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8')) as Record<string, unknown>
+    JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))
     target = checkTarget(readFileSync(join(path, 'Makefile'), 'utf8'))
   } catch {
     return skip('no readable package.json or Makefile in the checkout')
@@ -101,13 +123,24 @@ export async function fixDeps(
 
   const read = await bunPlan(tools, path, input.released, input.now)
   if (typeof read === 'string') return fail(read)
-  const ready = read.plan.batches.flatMap((batch) => (batch.kind === 'major' ? [] : batch.rows))
-  const bumps = ready.flatMap((row) => (row.releasedAt ? (declaredAs(pkg, row) ?? []) : []))
+  const ready = read.plan.batches.flatMap((batch) =>
+    batch.kind === 'major' ? batch.rows.filter((row) => row.candidate) : batch.rows,
+  )
+  const all = await workspaces(tools, path)
+  const bumps = ready.flatMap((row) =>
+    row.releasedAt
+      ? (read.where.get(row) ?? []).flatMap((name) => {
+          const workspace = workspaceNamed(all, name)
+          return workspace ? (declaredAs(workspace, row) ?? []) : []
+        })
+      : [],
+  )
   if (!bumps.length) return []
 
+  // one `bun add` per workspace and section
   const groups = new Map<string, Bump[]>()
   for (const bump of bumps) {
-    const id = `${bump.section}:${bump.exact}`
+    const id = `${bump.workspace.dir}:${bump.section}`
     groups.set(id, [...(groups.get(id) ?? []), bump])
   }
   for (const group of groups.values()) {
@@ -118,16 +151,25 @@ export async function fixDeps(
         tools.bun,
         'add',
         ...FLAG[first.section],
-        ...(first.exact ? ['--exact'] : []),
+        '--exact',
         ...group.map((bump) => `${bump.row.name}@${bump.row.latest}`),
       ]),
       ADD_TIMEOUT_MS,
-      path,
+      join(path, first.workspace.dir),
     )
     if (add.exitCode !== 0) {
       return fail(
         add.exitCode === EXIT_TIMEOUT ? 'bun add did not finish' : `bun add failed (exit ${add.exitCode})`,
         tailOf(add.stdout),
+      )
+    }
+  }
+  if (restoreCarets(path, bumps)) {
+    const sync = await exec(withStderr([tools.bun, 'install']), ADD_TIMEOUT_MS, path)
+    if (sync.exitCode !== 0) {
+      return fail(
+        sync.exitCode === EXIT_TIMEOUT ? 'bun install did not finish' : `bun install failed (exit ${sync.exitCode})`,
+        tailOf(sync.stdout),
       )
     }
   }
@@ -137,6 +179,12 @@ export async function fixDeps(
   if (staged.exitCode !== 0 || !staged.stdout.trim()) {
     return fail('bun add changed no file: the versions were refused (the release-age gate) or are in already')
   }
+
+  // a package in several workspaces is named once
+  const names = [...new Set(bumps.map((bump) => bump.row.name))]
+  const steps = [...new Set(bumps.map(({ row }) => `- ${row.name} ${row.current} -> ${row.latest} (${row.size})`))]
+  // only a held candidate brings a major this far
+  const kind = bumps.some((bump) => bump.row.size === 'major') ? '' : 'patch and minor '
 
   const started = Date.now()
   const check = await exec(withStderr([...tools.slot, tools.make, target]), CHECK_TIMEOUT_MS, path)
@@ -148,16 +196,15 @@ export async function fixDeps(
     return fail(
       check.exitCode === EXIT_TIMEOUT
         ? `make ${target} with the bumps did not finish in ${CHECK_TIMEOUT_MS / 60_000} min`
-        : `make ${target} is red with the bumps (exit ${check.exitCode}, ${seconds}s): ${bumps.map((b) => b.row.name).join(', ')}`,
+        : `make ${target} is red with the bumps (exit ${check.exitCode}, ${seconds}s): ${names.join(', ')}`,
       tailOf(check.stdout),
     )
   }
 
-  const names = bumps.map((bump) => bump.row.name)
   const message = [
-    `chore(deps): bump ${bumps.length} patch and minor package${bumps.length === 1 ? '' : 's'}`,
+    `chore(deps): bump ${names.length} ${kind}package${names.length === 1 ? '' : 's'}`,
     '',
-    ...bumps.map((bump) => `- ${bump.row.name} ${bump.row.current} -> ${bump.row.latest} (${bump.row.size})`),
+    ...steps,
     '',
     `Checked with make ${target} in a test slot; released at least 7 days ago.`,
   ].join('\n')
