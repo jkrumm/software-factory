@@ -7,7 +7,8 @@ import { fingerprintOf, workflowSubject } from '../../domains/intake/rules.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { conclusionVerdict, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
-import { CheckRuns, CommitStatus, githubGet, githubHeaders } from '../github/checks.ts'
+import { githubGet, GithubHttpError, githubHeaders } from '../github/checks.ts'
+import { commitChecks } from '../github/commit-checks.ts'
 import { type JobEvidence, jobRef, readJobEvidence, runRef } from './github-job.ts'
 import { GITHUB_API, parseRemote, plainName } from '../github/reader.ts'
 import { helperEnv, runHelper, type RunProcess } from './process.ts'
@@ -24,8 +25,6 @@ const COMMENTS_PAGE_SIZE = 100
 const MAX_COMMENT_PAGES = 10
 /** GitHub says "you cannot write here" (or the issue is gone): recorded, not retried every pass. */
 const CANNOT_WRITE = new Set([403, 404, 410, 422])
-/** The most one request reads; a head with more checks than this logs one line and the rest is unseen. */
-const CHECKS_PAGE_SIZE = 100
 const MAX_CHECK_NAME_CHARS = 200
 const LOOP_MARKER = /<!-- factory-loop:([A-Za-z0-9._-]+) -->/
 
@@ -65,46 +64,12 @@ const WorkflowRun = z.looseObject({ workflow_id: z.number().int() })
 
 const GithubRepo = z.looseObject({ default_branch: z.string().min(1) })
 
-const GithubCommit = z.looseObject({ sha: z.string().min(1) })
-
-const WorkflowRuns = z.looseObject({
-  workflow_runs: z.array(
-    z.looseObject({
-      id: z.number().int(),
-      workflow_id: z.number().int(),
-      event: z.string(),
-      status: z.string(),
-      run_attempt: z.number().int().default(1),
-    }),
-  ),
-})
-
-/** A job of a workflow run says what its check run says, under the same name. */
-const WorkflowJobs = z.looseObject({
-  jobs: z.array(CheckRuns.shape.check_runs.element.extend({ workflow_name: z.string().nullish() })),
-})
-/** A check run, or an Actions job standing in for one: only the job names its workflow. */
-type CheckRunItem = z.output<typeof WorkflowJobs>['jobs'][number]
-
 const PULLS_PAGE_SIZE = 100
 const Pulls = z.array(z.looseObject({ head: z.looseObject({ ref: z.string() }) }))
 
 const Comments = z.array(z.looseObject({ body: z.string().nullish() }))
 
-/** A request that did not give a usable answer: the status or the kind of failure, never a body. */
-class HttpError extends Error {
-  constructor(
-    readonly status: number | string,
-    readonly limited = false,
-  ) {
-    super(`github ${status}`)
-  }
-}
-
-/** A 403 that is about what the token may read, not GitHub's rate limit. */
-const forbidden = (error: unknown): boolean => error instanceof HttpError && error.status === 403 && !error.limited
-
-const statusOf = (error: unknown): number | string => (error instanceof HttpError ? error.status : 'error')
+const statusOf = (error: unknown): number | string => (error instanceof GithubHttpError ? error.status : 'error')
 
 interface Check {
   name: string
@@ -258,12 +223,14 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
     })
 
-  /** One 200 JSON answer in the shape asked for; anything else throws an HttpError. */
+  /** One 200 JSON answer in the shape asked for; anything else throws a GithubHttpError. */
   async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
     const done = await githubGet(doFetch, deps.token, url, schema, HTTP_TIMEOUT_MS)
     if (done.ok) return done.value
-    throw new HttpError(done.failure === 'timeout' ? 'error' : done.failure, done.limited)
+    throw new GithubHttpError(done.failure === 'timeout' ? 'error' : done.failure, done.limited)
   }
+
+  const commitReads = commitChecks({ api, read, log: (repo, line) => log(`github intake: ${repo} ${line}`) })
 
   async function file(received: Received): Promise<Triaged | undefined> {
     const answer = await deps.sink.receive(received)
@@ -461,106 +428,9 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     return found
   }
 
-  /** One page of a workflow run's jobs, of its latest attempt. */
-  async function jobsOf(repo: string, runId: number): Promise<CheckRunItem[]> {
-    const { jobs } = await read(
-      `${api}/repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=${CHECKS_PAGE_SIZE}`,
-      WorkflowJobs,
-    )
-    if (jobs.length >= CHECKS_PAGE_SIZE) log(`github intake: ${repo} a full page of jobs, more may be unseen`)
-    return jobs
-  }
-
-  /** per repo, the jobs of each completed run of the head, by run and attempt: they change no more */
-  const runJobs = new Map<string, Map<string, CheckRunItem[]>>()
-
-  /**
-   * The head's check runs as its Actions jobs, for a repo whose check runs the token may not read (a fine-grained token on
-   * a private repo). The newest run of each workflow and event speaks; the jobs come oldest run first, so of two with one
-   * name, pollChecks keeps the red one: another workflow's green does not heal it. A check that is not Actions' own is
-   * unseen here.
-   */
-  async function actionsCheckRuns(repo: string, branch: string): Promise<CheckRunItem[]> {
-    const { sha } = await read(`${api}/repos/${repo}/commits/${encodeURIComponent(branch)}`, GithubCommit)
-    const listed = await read(
-      `${api}/repos/${repo}/actions/runs?head_sha=${sha}&per_page=${CHECKS_PAGE_SIZE}`,
-      WorkflowRuns,
-    )
-    if (listed.workflow_runs.length >= CHECKS_PAGE_SIZE) {
-      log(`github intake: ${repo} a full page of workflow runs, more may be unseen`)
-    }
-    // GitHub lists the newest run first
-    const newest = new Map<string, (typeof listed.workflow_runs)[number]>()
-    for (const run of listed.workflow_runs) {
-      const of = `${run.workflow_id}:${run.event}`
-      if (!newest.has(of)) newest.set(of, run)
-    }
-    const before = runJobs.get(repo)
-    const kept = new Map<string, CheckRunItem[]>()
-    const found: CheckRunItem[] = []
-    for (const run of [...newest.values()].reverse()) {
-      const attempt = `${run.id}:${run.run_attempt}`
-      const jobs = before?.get(attempt) ?? (await jobsOf(repo, run.id))
-      if (run.status === 'completed') kept.set(attempt, jobs)
-      found.push(...jobs)
-    }
-    runJobs.set(repo, kept)
-    return found
-  }
-
-  /**
-   * Per process: the repos whose check runs (a fine-grained token on a private repo) or commit statuses the token may not
-   * read. A refusal is not asked again; a restart asks.
-   */
-  const noCheckRuns = new Set<string>()
-  const noStatuses = new Set<string>()
-
-  /** The head's check runs, or its Actions jobs where the token may not read them. */
-  async function checkRunsOf(repo: string, branch: string, at: (step: string) => void): Promise<CheckRunItem[]> {
-    if (!noCheckRuns.has(repo)) {
-      at('check-runs')
-      const url = `${api}/repos/${repo}/commits/${encodeURIComponent(branch)}/check-runs`
-      try {
-        return (await read(`${url}?filter=latest&per_page=${CHECKS_PAGE_SIZE}`, CheckRuns)).check_runs
-      } catch (error) {
-        if (!forbidden(error)) throw error
-      }
-    }
-    at('actions')
-    const jobs = await actionsCheckRuns(repo, branch)
-    // kept only once the Actions jobs answered: a token that reads neither is asked again, and logged, every pass
-    noCheckRuns.add(repo)
-    return jobs
-  }
-
-  /** The head's commit statuses; none where the token may not read them, said once. */
-  async function statusesOf(repo: string, branch: string, at: (step: string) => void) {
-    const none: { statuses: z.output<typeof CommitStatus>['statuses']; statusSha: string } = {
-      statuses: [],
-      statusSha: '',
-    }
-    if (noStatuses.has(repo)) return none
-    at('status')
-    const url = `${api}/repos/${repo}/commits/${encodeURIComponent(branch)}/status`
-    try {
-      const combined = await read(`${url}?per_page=${CHECKS_PAGE_SIZE}`, CommitStatus)
-      return { statuses: combined.statuses, statusSha: combined.sha }
-    } catch (error) {
-      if (!forbidden(error)) throw error
-      noStatuses.add(repo)
-      log(`github intake: ${repo} status 403, its commit statuses are unseen until a restart`)
-      return none
-    }
-  }
-
   async function headChecks(repo: string, branch: string, at: (step: string) => void) {
-    const runs = await checkRunsOf(repo, branch, at)
-    const { statuses, statusSha } = await statusesOf(repo, branch, at)
-    // the Actions jobs are many runs' pages, and each full one is said where it is read
-    const fullRuns = !noCheckRuns.has(repo) && runs.length >= CHECKS_PAGE_SIZE
-    if (fullRuns || statuses.length >= CHECKS_PAGE_SIZE) {
-      log(`github intake: ${repo} a full page of checks, more may be unseen`)
-    }
+    const { runs } = await commitReads.runsOf(repo, branch, at)
+    const { statuses, statusSha } = await commitReads.statusesOf(repo, branch, at)
     return { runs, statuses, statusSha }
   }
 
@@ -744,7 +614,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     /** `false` when GitHub refuses; a status to retry throws. */
     const accepted = (response: Response): boolean => {
       if (CANNOT_WRITE.has(response.status)) return false
-      if (response.status < 200 || response.status >= 300) throw new HttpError(response.status)
+      if (response.status < 200 || response.status >= 300) throw new GithubHttpError(response.status)
       return true
     }
     const marker = markerOf(back.issueId)
@@ -753,7 +623,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       const listed = await request(`${url}/comments?per_page=${COMMENTS_PAGE_SIZE}&page=${page}`)
       if (!accepted(listed)) return `refused-${listed.status}`
       const parsed = Comments.safeParse(await listed.json())
-      if (!parsed.success) throw new HttpError('unparsable')
+      if (!parsed.success) throw new GithubHttpError('unparsable')
       marked = parsed.data.some((comment) => comment.body?.includes(marker))
       if (parsed.data.length < COMMENTS_PAGE_SIZE) break
     }

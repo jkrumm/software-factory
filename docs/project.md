@@ -149,7 +149,8 @@ the repo's labelled GitHub issues). A repo with no CI files nothing. A work proj
   workflow runs, the newest run of each workflow and event (a scheduled run on the head counts like a push); a job has
   its check's name and states its workflow's. Commit statuses are read beside them where the token may read those (else
   one log line, and they are unseen). A check run no workflow made is unseen there. A refusal is remembered until the
-  server restarts; a rate limit's 403 is not one.
+  server restarts; a rate limit's 403 is not one. The CI read of a ship and of the Watch reads a commit the same way,
+  but gives no verdict where the commit statuses are refused.
 - **The weekly `check` probe** is skipped where the watch stands for it: the file says `checks.ci: true`, or asks for
   the watch (`signals.github.checks: true`). A repo with neither keeps the probe, since the watch sees only what CI runs.
 

@@ -29,6 +29,20 @@ export const githubHeaders = (token: string | null): Record<string, string> => (
 /** Why a read gave no usable answer: the status, or the kind of failure, never a body. */
 export type GithubReadFailure = number | 'timeout' | 'error' | 'unparsable'
 
+/** A request that did not give a usable answer: the status or the kind of failure, never a body. */
+export class GithubHttpError extends Error {
+  constructor(
+    readonly status: GithubReadFailure,
+    readonly limited = false,
+  ) {
+    super(`github ${status}`)
+  }
+}
+
+/** A 403 that is about what the token may read, not GitHub's rate limit. */
+export const forbidden = (error: unknown): boolean =>
+  error instanceof GithubHttpError && error.status === 403 && !error.limited
+
 /** One 200 JSON answer in the shape asked for. */
 export async function githubGet<T>(
   doFetch: typeof fetch,

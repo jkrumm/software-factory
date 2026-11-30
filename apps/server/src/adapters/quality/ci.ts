@@ -3,7 +3,7 @@ import { type CiLine, type CiRead, type CiState, ciStateOf, clearingCommit } fro
 import type { Ci } from '../../domains/quality/ports.ts'
 import { statusVerdict } from '../../kernel/checks.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
-import { CheckRuns, CommitStatus } from '../github/checks.ts'
+import { commitChecks } from '../github/commit-checks.ts'
 import { githubReader, type GithubReaderOptions } from '../github/reader.ts'
 
 const PAGE_SIZE = 100
@@ -39,31 +39,42 @@ const Pulls = z.array(
 export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'> & {
   /** how long `clearedBy` may take */
   clearanceMs?: number
+  log?: (line: string) => void
 }
 
 /**
  * CI as GitHub's REST API has it, for the repo's `origin` (named by the raw `remote.origin.url`, so a rewrite of the
  * address for fetching does not hide it). Reads only; a missing token, an origin that is not github.com, a status other
- * than 200 or an unexpected body is an error result naming it. A check run or commit status in a failure state is red,
- * one not finished is running, and at least one success with none of the others is green.
+ * than 200 or an unexpected body is an error result naming it, but where the token is refused the check runs the
+ * commit's Actions jobs stand in (`commitChecks`); refused commit statuses stay an error. A check run or commit status
+ * in a failure state is red, one not finished is running, and at least one success with none of the others is green.
  */
 export function githubCi(options: GithubCiOptions): Ci {
-  const { api, read, slugOf } = githubReader(options)
+  const { api, read, readOrThrow, asResult, slugOf } = githubReader(options)
+  const log = options.log ?? ((line: string) => console.error(line))
+  const commitReads = commitChecks({ api, read: readOrThrow, log: (slug, line) => log(`github ci: ${slug} ${line}`) })
 
-  async function linesOf(slug: string, sha: string): Promise<Result<CiLine[], PortError>> {
-    const ref = `${api}/repos/${slug}/commits/${encodeURIComponent(sha)}`
-    const runs = await read(`${ref}/check-runs?filter=latest&per_page=${PAGE_SIZE}`, CheckRuns)
-    if (!runs.ok) return runs
-    const combined = await read(`${ref}/status?per_page=${PAGE_SIZE}`, CommitStatus)
-    if (!combined.ok) return combined
+  /** The commit's checks; `fromActions` says its check runs were refused, so only Actions' own jobs are among them. */
+  async function checksOf(
+    slug: string,
+    sha: string,
+  ): Promise<Result<{ lines: CiLine[]; fromActions: boolean }, PortError>> {
+    const answered = await asResult(async () => ({
+      checks: await commitReads.runsOf(slug, sha),
+      combined: await commitReads.statusesOf(slug, sha),
+    }))
+    if (!answered.ok) return answered
+    const { checks, combined } = answered.value
+    // intake goes on without them; here a red status unseen would read as green
+    if (combined.refused) return err(portError('refused', 'github 403 (commit statuses)'))
     const lines: CiLine[] = [
-      ...runs.value.check_runs.map((run) => ({
+      ...checks.runs.map((run) => ({
         name: run.name,
         status: run.status,
         conclusion: run.conclusion ?? null,
         url: run.html_url ?? null,
       })),
-      ...combined.value.statuses.map((status) => {
+      ...combined.statuses.map((status) => {
         const verdict = statusVerdict(status.state)
         return {
           name: status.context,
@@ -73,12 +84,19 @@ export function githubCi(options: GithubCiOptions): Ci {
         }
       }),
     ]
-    return ok(lines)
+    return ok({ lines, fromActions: checks.fromActions })
   }
 
   async function stateOf(slug: string, sha: string): Promise<Result<CiState, PortError>> {
-    const lines = await linesOf(slug, sha)
-    return lines.ok ? ok(ciStateOf(lines.value)) : lines
+    const checks = await checksOf(slug, sha)
+    if (!checks.ok) return checks
+    const { lines, fromActions } = checks.value
+    // "no check ran" would claim more than was read: another service's check runs are unseen here
+    if (fromActions && lines.length === 0) {
+      const reason = 'no Actions job or commit status (check runs were refused)'
+      return ok({ status: 'missing', url: null, reason })
+    }
+    return ok(ciStateOf(lines))
   }
 
   /**
@@ -159,7 +177,7 @@ export function githubCi(options: GithubCiOptions): Ci {
       const until = Date.now() + (options.clearanceMs ?? CLEARANCE_MS)
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
-      const red = await linesOf(slug.value, sha)
+      const red = await checksOf(slug.value, sha)
       if (!red.ok) return red
       const later = await containing(slug.value, sha, base)
       if (!later.ok) return later
@@ -170,10 +188,10 @@ export function githubCi(options: GithubCiOptions): Ci {
       const read: { sha: string; lines: CiLine[] }[] = []
       for (const candidate of asked) {
         if (Date.now() >= until) return err(portError('timeout', 'the later commits were not all read in time'))
-        const lines = await linesOf(slug.value, candidate)
+        const lines = await checksOf(slug.value, candidate)
         if (!lines.ok) return lines
-        read.push({ sha: candidate, lines: lines.value })
-        const cleared = clearingCommit(red.value, read)
+        read.push({ sha: candidate, lines: lines.value.lines })
+        const cleared = clearingCommit(red.value.lines, read)
         if (cleared) return ok(cleared)
       }
       return ok(null)
