@@ -930,7 +930,7 @@ async function mapBounded<T, R>(
  * The windows behind a KPI read: `HISTORY_WINDOWS` of `days` days, oldest first, the last ending now. None ends before the
  * counting epoch, and the one it falls into starts at it: a figure from before the factory counted is not history.
  */
-function kpiWindows(now: Date, days: number, epoch: Date | null): Window[] {
+export function kpiWindows(now: Date, days: number, epoch: Date | null): Window[] {
   const step = days * 24 * 3_600_000
   const all = Array.from({ length: HISTORY_WINDOWS }, (_, i) =>
     windowOf(new Date(now.getTime() - (HISTORY_WINDOWS - 1 - i) * step), days),

@@ -2796,7 +2796,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/seats',
     summary:
-      'the light-seat and cheap-reviewer gates over the last days (1 to 90, default 7): Issues by the seat their first lead ran on, the reviewer seats side by side, and the two tripwires that decide on them',
+      "the light-seat and cheap-reviewer gates over the last days (1 to 90, default 7): Issues by the seat their first lead ran on, each row with its fix-follow share, the seat mix (share by tier, the light row's move-ups by size) and the five windows before it, the reviewer seats side by side, and the two tripwires that decide on them",
     pathParams: [],
     queryParams: ['days'],
     body: false,
