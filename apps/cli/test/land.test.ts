@@ -61,6 +61,7 @@ case "$1 $2" in
     sha=""; prev=""
     for a in "$@"; do [ "$prev" = "--match-head-commit" ] && sha="$a"; prev="$a"; done
     base="refs/heads/\${LAND_BASE:-master}"
+    [ -f "$S/on-merge" ] && sh "$S/on-merge" >/dev/null
     echo "$sha" > "$S/merged-head"
     if [ -f "$S/squash" ]; then
       # GitHub's squash merge: one new commit on the base, and the branch is deleted
@@ -88,6 +89,7 @@ esac
 
 const FAKE_AGW = `#!/bin/sh
 echo "agw $*" >> "$LAND_STATE/calls"
+[ -f "$LAND_STATE/merged" ] && [ -f "$LAND_STATE/covered-landed" ] && { cat "$LAND_STATE/covered-landed"; exit 0; }
 cat "$LAND_STATE/covered"
 `
 
@@ -292,6 +294,36 @@ describe('factory land', () => {
     expect(await masterOf()).toBe(before)
     expect(await git(origin, 'rev-parse', `refs/heads/${BRANCH}`)).toBe(pushed)
     expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  /** What agw answers for the squash of covered commits once the base has moved since their review. */
+  const STALE_SQUASH =
+    '{"covered":false,"commits":[{"sha":"abc1234def","required":"deep","reason":"stale"}],"uncovered":["abc1234def"]}'
+
+  test('a squash of the checked head on the checked base is not asked of agw again', async () => {
+    await writeFile(join(state, 'squash'), '')
+    await writeFile(join(state, 'covered-landed'), STALE_SQUASH)
+    await writeFile(join(work, 'NOTES.md'), 'notes\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'docs: the notes')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await masterOf()).not.toBe(await git(work, 'rev-parse', 'HEAD'))
+    expect(result.err).not.toContain('landed without a review')
+  })
+
+  test('a squash onto a base the review check did not see is still asked of agw, and reported', async () => {
+    await writeFile(join(state, 'squash'), '')
+    await writeFile(join(state, 'covered-landed'), STALE_SQUASH)
+    // a push to master that went past the window, between the checks and the merge
+    await writeFile(
+      join(state, 'on-merge'),
+      'g() { git --git-dir="$LAND_ORIGIN" "$@"; }\ng update-ref refs/heads/master "$(g commit-tree "master^{tree}" -p master -m past-the-window)"\n',
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: report: abc1234 landed without a review that matches it (stale)')
+    expect(result.err).toContain('--thread factory-7-landed')
   })
 
   test('a light commit needs no review', async () => {

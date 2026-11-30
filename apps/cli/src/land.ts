@@ -1055,8 +1055,23 @@ class Lander {
     this.out(`report: main checkout ${main} is at or past ${short(landed)}`)
   }
 
-  /** The landed commits, and a squash or merge commit whose review no longer matches (agw matches by patch). */
-  private async report(before: string): Promise<void> {
+  /**
+   * Whether the base gained one commit, on the base the review check passed on and with the checked head's tree: the
+   * checked range as a squash or a merge commit. False when a read fails, so agw is asked.
+   */
+  private async landedAsChecked(before: string, after: string, head: string): Promise<boolean> {
+    const read = (rev: string) => this.sh.read(['git', 'rev-parse', '-q', '--verify', rev])
+    if ((await read(`${after}^`)) !== before) return false
+    const landed = await read(`${after}^{tree}`)
+    return landed !== null && landed === (await read(`${head}^{tree}`))
+  }
+
+  /**
+   * The landed commits, and a landed commit whose review no longer matches. `before..head` is the range the window's
+   * review check passed. agw is not asked about it again as one commit: it cannot match a squash that also carries a
+   * commit it needed no review for, once the base has moved since the review.
+   */
+  private async report(before: string, head: string): Promise<void> {
     const after = await this.fetchAfterMerge()
     if (after === null) return
     await this.syncMain(after)
@@ -1068,6 +1083,7 @@ class Lander {
         `report: this is not the default branch (${this.repo.defaultBase}): ship with factory issue ship <id> --base ${this.repo.base}`,
       )
     if (this.repo.mode === 'push' || before === after) return
+    if (await this.landedAsChecked(before, after, head)) return
     try {
       for (const commit of await this.uncovered(`${before}..${after}`, 'report'))
         this.out(
@@ -1123,7 +1139,7 @@ class Lander {
     await this.push(head)
     if (this.repo.mode === 'push' || !pr) {
       this.landed(head)
-      await this.report(base)
+      await this.report(base, head)
       return 0
     }
     if (!this.options.noCi) {
@@ -1133,7 +1149,7 @@ class Lander {
     }
     await this.merge(pr, head)
     this.landed(head)
-    await this.report(base)
+    await this.report(base, head)
     return 0
   }
 
