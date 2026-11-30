@@ -109,7 +109,7 @@ describe('the filing contract', () => {
     expect(result.code).toBe(2)
     const error = errorLine(result.err)
     expect(error.message).toBe('issue new: --facts is not JSON')
-    for (const word of ['why', 'what', 'change', 'acceptance', 'decided', 'not', 'factory issue schema'])
+    for (const word of ['"why"', '"what"', '"change"', '"acceptance"', '"decided"', '"not"', 'factory issue schema'])
       expect(error.hint).toContain(word)
   })
 

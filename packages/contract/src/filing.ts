@@ -64,7 +64,12 @@ const FILE_NAME =
 /** two segments of two characters or more (`src/export`, `docs/`), so `n/a` and `I/O` are no path */
 const DIRECTORY = /[\w.@~*-]{2,}\/(?:[\w.@~*{}-]{2,}|$)/
 
-const wordText = (value: unknown): string => (typeof value === 'string' ? value : (JSON.stringify(value) ?? ''))
+/** An empty YAML key (`acceptance:`) is null: it says nothing, like `[]` and `{}`. */
+const wordText = (value: unknown): string => {
+  if (typeof value === 'string') return value
+  const json = JSON.stringify(value ?? '')
+  return json === '[]' || json === '{}' || json === '""' ? '' : json
+}
 
 const tokensOf = (value: unknown): string[] =>
   wordText(value)

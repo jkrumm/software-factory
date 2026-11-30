@@ -18,6 +18,8 @@ describe('filingAdvice', () => {
     for (const what of ['the export button and/or the n/a case', 'see https://example.com/a/b.ts', '', undefined])
       expect(filingAdvice({ ...good, what })).toEqual([expect.stringContaining('what names no path')])
     expect(filingAdvice({})).toHaveLength(2)
+    for (const acceptance of [null, '  ', [], {}])
+      expect(filingAdvice({ ...good, acceptance })).toEqual([expect.stringContaining('acceptance is missing')])
   })
 
   test('advises a split above ten files, counting a file once and nothing under not', () => {
