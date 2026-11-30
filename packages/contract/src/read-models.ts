@@ -395,6 +395,12 @@ export const KpiPoint = z
 
 const KPI_UNITS = ['per_issue', 'per_100_issues', 'per_day', 'share', 'ms', 'usd', 'points', 'count'] as const
 
+/**
+ * The key prefix of the parts of `first_verification_passes` that say what each pass proved. They add up to the first
+ * watches that passed, not to what the KPI missed: nothing that looks for a cause of a miss ranks them.
+ */
+export const PROOF_PART_PREFIX = 'proof:'
+
 /** One slice of a KPI's breakdown (queued time by reason, touches by kind), or one figure read beside it; never a target. */
 export const KpiPart = z
   .strictObject({
@@ -405,7 +411,7 @@ export const KpiPart = z
     /**
      * Set on a part that is a share of its own group's answers (the asks): `count` of `n`. A share of a group of two and one of
      * sixty-five do not compare, so the largest part of such a KPI is the one with the most `count`. Also on every part of
-     * the first-verification passes, as its `count` of the first watches `n`. Absent on a part that is the sum of others
+     * the first-verification passes, as its `count` of the first watches `n` (a `proof:` part: of the passed ones). Absent on a part that is the sum of others
      * (the asks by kind: its Specs are the Specs by source) and on every other KPI's parts.
      */
     count: z.number().int().optional(),

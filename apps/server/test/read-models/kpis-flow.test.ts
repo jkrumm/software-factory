@@ -218,14 +218,87 @@ describe('what leads and the loops cost', () => {
     const k = await flow()
     // the first-pass KPI is 1 of 3, its dwell is beside it, and its parts name why the other two regressed
     const passes = k('first_verification_passes')
-    expect(passes.beside).toEqual([
-      { key: 'first_watch_dwell_p50', label: 'First watch dwell, median', value: 600_000, unit: 'ms' },
+    expect(passes.beside.map((p) => [p.key, p.value])).toEqual([
+      ['first_watch_dwell_p50', 600_000],
+      ['later_regressions', 0],
+      ['regressed_after_first_pass', 0],
     ])
     expect(passes).toMatchObject({ n: 3, count: 1 })
     expect(passes.parts.map((p) => [p.key, Math.round(p.value * 100), p.count, p.n])).toEqual([
       ['verify', 33, 1, 3],
       ['not_deployed', 33, 1, 3],
+      // the one pass has no checks stored
+      ['proof:verify', 0, 0, 1],
+      ['proof:version', 0, 0, 1],
+      ['proof:ci_green', 0, 0, 1],
+      ['proof:ci_unread', 0, 0, 1],
+      ['proof:none', 100, 1, 1],
     ])
+  })
+
+  test('each pass counts once under its strongest proof, and later regressions stand beside', async () => {
+    // a window of its own: one pass of each proof, a full one among them, and two later watches that regressed
+    const then = ago(3000)
+    const at = (hours: number) => new Date(then.getTime() - hours * H)
+    const ids = [91, 92, 93, 94, 95, 96].map((n) => `issue_${n}`)
+    for (const id of ids) await issue(id, 'watching', 1)
+    await sql`INSERT INTO factory.quality_watches (key, issue_id, attempt, watch, started_at, window_ms, answer, answered_at) VALUES
+      ('p1', 'issue_91', 1, 1, ${at(9)}, 0, 'passed', ${at(9)}),
+      ('p2', 'issue_92', 1, 1, ${at(8)}, 0, 'passed', ${at(8)}),
+      ('p3', 'issue_93', 1, 1, ${at(7)}, 0, 'passed', ${at(7)}),
+      ('p4', 'issue_94', 1, 1, ${at(6)}, 0, 'passed', ${at(6)}),
+      ('p5', 'issue_95', 1, 1, ${at(5)}, 0, 'passed', ${at(5)}),
+      ('p6', 'issue_96', 1, 1, ${at(4)}, 0, 'regressed', ${at(4)}),
+      ('l1', 'issue_91', 1, 2, ${at(3)}, 0, 'regressed', ${at(3)}),
+      ('l2', 'issue_96', 1, 2, ${at(2)}, 0, 'regressed', ${at(2)})`
+    const green = { ok: true, detail: '' }
+    const verify = { name: 'make verify', ...green }
+    const version = { name: 'deployed version', ...green }
+    const ci = { name: 'ci', ok: true, detail: 'CI green for abc' }
+    const unread = { name: 'ci', ok: true, unread: true, detail: 'CI was not read: no token' }
+    for (const [key, checks] of [
+      // verify and unread CI: counted under verify, and no full proof
+      ['p1', [verify, version, unread]],
+      ['p2', [version, ci]],
+      ['p3', [ci]],
+      ['p4', [unread]],
+      // no proof of these: a verify that never finished and a CI red as on the commit before, both inherited
+      [
+        'p5',
+        [
+          { name: 'make verify', ok: false, inherited: true, detail: 'did not finish in 600 s' },
+          {
+            name: 'ci',
+            ok: false,
+            inherited: true,
+            detail: 'test failure for abc, already red on the commit before it',
+          },
+        ],
+      ],
+    ] as const)
+      await sql`INSERT INTO factory.quality_checks (watch_key, n, at, outcome, checks)
+        VALUES (${key}, 1, ${at(1)}, 'green', ${json(checks)}::text::jsonb)`
+    const model = KpiModel.parse(await readKpis(sql, { now: then, days: 7 }))
+    const passes = model.kpis.find((k) => k.key === 'first_verification_passes')
+    const proofs = passes?.parts.filter((p) => p.key.startsWith('proof:')) ?? []
+    expect(proofs.map((p) => [p.key, p.count, p.n])).toEqual([
+      ['proof:verify', 1, 5],
+      ['proof:version', 1, 5],
+      ['proof:ci_green', 1, 5],
+      ['proof:ci_unread', 1, 5],
+      ['proof:none', 1, 5],
+    ])
+    // the headline is as it was: passed with CI read, over ended
+    expect(passes).toMatchObject({ n: 6, count: 3 })
+    expect(passes?.beside.map((p) => [p.key, p.value])).toEqual([
+      ['first_watch_dwell_p50', 0],
+      ['full_proof', 1 / 5],
+      ['later_regressions', 2],
+      ['regressed_after_first_pass', 1],
+    ])
+    await sql`DELETE FROM factory.quality_checks WHERE watch_key IN ('p1', 'p2', 'p3', 'p4', 'p5')`
+    await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ('issue_91', 'issue_92', 'issue_93', 'issue_94', 'issue_95', 'issue_96')`
+    await sql`DELETE FROM factory.issues WHERE id IN ('issue_91', 'issue_92', 'issue_93', 'issue_94', 'issue_95', 'issue_96')`
   })
 
   test('a pass whose last run saw no CI counts apart, marked or stored before the mark', async () => {
