@@ -30,7 +30,7 @@ export const OPEN_ISSUE_STATES = ['settling', 'queued', 'working', 'waiting', 'w
 
 An event is a fact recorded on an Issue, stored with who sent it and what it did. State is derived from events, never the other way.
 
-- **25 kinds.** Each has a zod payload in `PAYLOADS`; a payload that does not parse is refused.
+- **26 kinds.** Each has a zod payload in `PAYLOADS`; a payload that does not parse is refused.
 - **A sender per kind.** `SENDERS` names who may send each one. The owner is never the only way out of a machine wait.
 - **An attempt, a watch, a wait or a checkpoint.** An event that names one is for that one only. A late event from the factory is ignored; a late one from a lead is refused.
 - **Stored in `issue_events`** with the key, the actor, the result, the version and the transition it caused.
@@ -62,8 +62,8 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
 
 **Example files:**
 
-- [`domains/work/events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts#L29-L164): `PAYLOADS`, every event with its payload
-- [`domains/work/events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts#L181-L207): `SENDERS`, who may send each
+- [`domains/work/events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts#L32-L206): `PAYLOADS`, every event with its payload
+- [`domains/work/events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts#L223-L250): `SENDERS`, who may send each
 
 ## The transition table
 
@@ -91,7 +91,7 @@ export type Cell =
 export type Table = { [S in IssueState]: { [E in EventKind]: (ctx: Ctx<E>) => Cell } }
 ```
 
-Six states times 25 events is 150 cells. A queued Issue shows what most of them look like: it takes `admitted` and says why it takes almost nothing else. The excerpt below is the start of its row:
+Six states times 26 events is 156 cells. A queued Issue shows what most of them look like: it takes `admitted` and says why it takes almost nothing else. The excerpt below is the start of its row:
 
 <!-- snippet: apps/server/src/domains/work/table.ts queued -->
 ```ts
@@ -106,8 +106,8 @@ Six states times 25 events is 150 cells. A queued Issue shows what most of them 
 **Example files:**
 
 - [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L30-L38): `Cell` and `Table`, the type that makes it total
-- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L595-L648): `settling` and `queued`, every event of two states
-- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts#L137-L152): `apply`, the one decision
+- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L611-L665): `settling` and `queued`, every event of two states
+- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts#L139-L154): `apply`, the one decision
 
 ## States and where work stands
 
@@ -185,7 +185,7 @@ export const startLead = (issue: IssueId, attempt: number): Effect => ({
 - [`kernel/keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts#L1-L23): `Key` and `key`
 - [`domains/work/effects.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/effects.ts#L35-L71): the four effects and their keys
 - [`domains/leads/names.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/names.ts#L1-L7): `leadKey`, the name that labels a terminal
-- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts#L116-L129): the `appendEvent` method, one row per key
+- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts#L117-L130): the `appendEvent` method, one row per key
 
 ## Facts are stored, state is derived
 
@@ -212,8 +212,8 @@ The version-guarded update:
 
 **Example files:**
 
-- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts#L107-L114): the version-guarded update
-- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts#L148-L160): `replay`, the Issue from its applied events
+- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts#L108-L115): the version-guarded update
+- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts#L150-L162): `replay`, the Issue from its applied events
 
 ## issue_1809, end to end
 
@@ -252,7 +252,7 @@ The Issue's insights, from the same read: 2 h 8 min from filed to closed, 12.7 m
 
 **Example files:**
 
-- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L594-L758): `TABLE`, the cells this timeline walked through
+- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L610-L780): `TABLE`, the cells this timeline walked through
 
 **Read more:**
 
