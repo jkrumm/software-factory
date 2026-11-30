@@ -87,7 +87,10 @@ function toFindings(over: ContextFile[], documents: DocumentFile[], rootText: st
       `${root.file}: ${bytesOf(root.bytes)}, over the root budget of ${ROOT_BUDGET_BYTES} by ${root.bytes - ROOT_BUDGET_BYTES}`,
     )
     // The sections give way to the other files' lines: a declared document over budget is always named.
-    const sectionRoom = Math.min(SECTIONS_SHOWN, MAX_LINES - lines.length - Math.min(nested.length + documents.length, 2))
+    const sectionRoom = Math.min(
+      SECTIONS_SHOWN,
+      MAX_LINES - lines.length - Math.min(nested.length + documents.length, 2),
+    )
     for (const section of sections(rootText ?? '').slice(0, Math.max(sectionRoom, 0)))
       lines.push(`  ${root.file} ## ${cut(section.heading)}: ${bytesOf(section.bytes)}`)
   }
