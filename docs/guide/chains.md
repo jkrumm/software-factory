@@ -84,8 +84,8 @@ burn-in-day-7	done	issue_1384	-	Burn-in report, day 7
 **Example files:**
 
 - [`plan.yaml` L201-L217](https://github.com/jkrumm/software-factory/blob/master/docs/plan.yaml#L201-L217): the two burn-in rows, one after the other.
-- [`plan.ts` L10-L43](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/plan.ts#L10-L43): the four row states and what a status carries.
-- [`plan.md` L8-L103](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L8-L103): the file, a row's keys, and when a row is filed.
+- [`plan.ts` L11-L44](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/plan.ts#L11-L44): the four row states and what a status carries.
+- [`plan.md` L8-L105](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L8-L105): the file, a row's keys, and when a row is filed.
 
 ## The plan merge driver
 
@@ -153,12 +153,12 @@ This guide's Spec shows a wait behind another repo's Issue. On 2026-11-17 the ow
 
 **Example files:**
 
-- [`language.md` L261-L277](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L261-L277): every wait, who it needs and what ends it.
+- [`language.md` L262-L278](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L262-L278): every wait, who it needs and what ends it.
 - [`claims.ts` L76-L96](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/claims.ts#L76-L96): the waits that free a claim.
 
 **Read more:**
 
-- [The plan file](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L1-L103) and [Changing an edge](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L155-L166) in `docs/plan.md`, and [Replan](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#L218-L243) in `docs/architecture.md`.
+- [The plan file](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L1-L105) and [Changing an edge](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L157-L168) in `docs/plan.md`, and [Replan](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#L227-L252) in `docs/architecture.md`.
 - [Inferred edges and edge readiness](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#loops-and-agw) in `docs/architecture.md`.
 - [Defer](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L71) in `docs/language.md`.
 

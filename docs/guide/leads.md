@@ -198,7 +198,7 @@ const escapePart = (part: string): string => part.replaceAll('%', '%25').replace
 **Example files:**
 
 - [`leads-note.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/leads-note.ts#L50-L99): the delivery key is claimed before the typing
-- [`note.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/note.ts#L10-L20): which notes a lead treats as the owner's word
+- [`note.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/note.ts#L12-L32): which notes a lead treats as the owner's word
 - [`keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts#L3-L23): the one way to build a deterministic key
 
 ## The steward
@@ -240,7 +240,7 @@ The same ship stated one acceptance line as not met: `stall:unreported` (37) and
 
 **Example files:**
 
-- [`steward.ts`, `repeatedStall`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/loops/steward.ts#L149-L213): the same stall as a Decision already answered
+- [`steward.ts`, `repeatedStall`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/loops/steward.ts#L149-L214): the same stall as a Decision already answered
 - [`stall.ts`, `decideStall`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L99-L141): wake, hold, wait or ask, in that order
 - [`stop.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/stop.ts#L34-L47): the send-back, once per turn
 
