@@ -73,12 +73,12 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
   ): Out<Awaited<ReturnType<IntakeStore['setRoute']>>> {
     await s.intake.lock(`subject:${route.source}:${route.monitor}`)
     const waiting = await s.intake.unroutedOne(route.source, route.monitor)
+    // The subject's own lock, which a new `down` of it and the heal pass take: before the unrouted row is touched.
+    if (waiting?.lastGroup)
+      await s.intake.lock(`subject:${route.source}:${alertSubjectOf(route.monitor, waiting.lastGroup)}`)
     const stored = await s.intake.setRoute(route.source, route.monitor, route.repo, setBy, route.graceMs)
     if (waiting?.status !== 'down' || waiting.group) return ok(stored)
     const received = unroutedSignal(waiting, route.repo, waiting.lastTitle, '')
-    // the subject's own lock, which a new `down` of it takes, when it says more than the monitor
-    if (waiting.lastGroup)
-      await s.intake.lock(`subject:${route.source}:${alertSubjectOf(route.monitor, waiting.lastGroup)}`)
     const filed = await downIn(s, received, received.alert as Alert, { info, topology, waited: true })
     if (!filed.ok) return filed
     // The quarantined signal this monitor became while it had no route is answered by the Issue.
