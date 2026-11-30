@@ -611,7 +611,7 @@ async function ask(deps: StewardDeps, facts: StallFacts): Out<Asking> {
 }
 
 /** One stalled Issue: the rules first, the workflow only when they do not say. */
-async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promise<void> {
+export async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promise<void> {
   const loaded = await load(deps, id)
   if (!loaded.ok) {
     pass.problems.push(`${id}: ${loaded.error.detail}`)
