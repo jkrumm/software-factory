@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { projectJsonSchema } from '@software-factory/contract/project'
 import { createApp, OPENAPI_PATH } from '../src/api/app.ts'
-import { resolveCaller } from '../src/api/auth.ts'
+import { auth, resolveCaller } from '../src/api/auth.ts'
 import { type Caller, POLICY, ruleFor } from '../src/api/policy.ts'
 
 const TOKENS = {
@@ -256,6 +256,28 @@ describe('the auth plugin over HTTP', () => {
       expect(await stranger.json()).toMatchObject({ code: 'unauthorized' })
       expect((await call('GET', path, TOKENS.owner)).status).toBe(404)
     }
+  })
+
+  test('a caller without a token is 401 before the body is validated', async () => {
+    const post = (token?: string) =>
+      app.handle(
+        new Request('http://localhost/issues', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({ nothing: 'the schema accepts' }),
+        }),
+      )
+    expect(await (await post(TOKENS.owner)).json()).toMatchObject({ code: 'invalid_request' })
+    const stranger = await post()
+    expect(stranger.status).toBe(401)
+    expect(await stranger.json()).toMatchObject({ code: 'unauthorized' })
+  })
+
+  // On Elysia 1.4 `derive` also runs before validation, so no request tells the two apart; Elysia 2 runs it after.
+  test('auth hooks in as a transform, never as a derive or a hook that runs after validation', () => {
+    const { event } = auth(TOKENS)
+    expect(event.transform?.map((hook) => hook.subType)).toEqual([undefined])
+    expect(event.beforeHandle ?? []).toEqual([])
   })
 
   test('a token that is not a bearer is 401', async () => {

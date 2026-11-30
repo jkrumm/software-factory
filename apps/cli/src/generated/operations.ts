@@ -990,6 +990,7 @@ export const OPERATIONS: readonly Operation[] = [
     bodyFields: [
       { name: 'source', flag: 'source', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'monitor', flag: 'monitor', kind: 'string', repeatable: false, required: true, untyped: false },
+      { name: 'group', flag: 'group', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'event', flag: 'event', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'status', flag: 'status', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'title', flag: 'title', kind: 'string', repeatable: false, required: true, untyped: false },

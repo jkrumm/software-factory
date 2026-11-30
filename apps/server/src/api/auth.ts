@@ -53,15 +53,16 @@ export const ownerActorOf = (request: Request): OwnerActor =>
   callerOf(request) === 'orchestrator' ? 'orchestrator' : 'owner'
 
 /**
- * Authenticates every route registered after it, before the body is read: resolves the caller from the bearer token and
- * checks it against the policy table (`policy.ts`). A route without a row is a 403 for everyone. Routes registered
- * before it (the OpenAPI document, when it is served) stay public.
+ * Authenticates every route registered after it, before the request is validated: resolves the caller from the bearer
+ * token and checks it against the policy table (`policy.ts`). A route without a row is a 403 for everyone. Routes
+ * registered before it (the OpenAPI document, when it is served) stay public. A transform hook, never `derive`: Elysia 2
+ * runs `derive` after validation, so a caller without a token would read what the schema refuses.
  */
 export const auth = (tokens: Tokens | undefined) =>
-  new Elysia({ name: 'auth' }).derive({ as: 'global' }, ({ request, route }) => {
+  new Elysia({ name: 'auth' }).onTransform({ as: 'global' }, ({ request, route }) => {
     const rule = ruleFor(request.method, route)
     if (!rule) throw refusal(403, `no caller may use ${request.method} ${route}`, 'forbidden')
-    if (rule.callers === 'public') return {}
+    if (rule.callers === 'public') return
     const caller = resolveCaller(tokens, request.headers.get('authorization'))
     if (!caller) throw refusal(401, 'a bearer token is required: set FACTORY_TOKEN', 'unauthorized')
     if (!rule.callers.includes(caller)) {
@@ -73,5 +74,4 @@ export const auth = (tokens: Tokens | undefined) =>
       throw refusal(403, `the ${caller} token may not use ${request.method} ${route}${hint}`, 'forbidden')
     }
     resolved.set(request, caller)
-    return {}
   })

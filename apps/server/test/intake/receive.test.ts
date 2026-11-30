@@ -182,6 +182,55 @@ const events = (id: string) =>
 const send = (id: IssueId, name: string, event: AnyIssueEvent) =>
   recordIssueEvent({ uow, clock, ids }, { issueId: id, key: key(id, name), event })
 
+describe('a grouped alert through the door', () => {
+  const firing = (group: string, status: 'down' | 'up', event: string) => ({
+    source: 'hyperdx' as const,
+    monitor: 'container restarts',
+    group,
+    event: `${event}:${status}`,
+    status,
+    title: 'Alert for "container restarts" - 3',
+    facts: {},
+  })
+  const subjects = () => db.sql`SELECT subject, up_at IS NOT NULL AS up FROM factory.intake_subjects ORDER BY id`
+
+  test('two groups of one alert name are two subjects, each with its own recovery', async () => {
+    expect(
+      (await intake.setRoute({ source: 'hyperdx', monitor: 'container restarts', repo: 'argo', graceMs: 0 }, 'owner'))
+        .ok,
+    ).toBe(true)
+    done(await intake.alert(firing('container:a', 'down', 'e1')))
+    done(await intake.alert(firing('container:b', 'down', 'e2')))
+    done(await intake.alert(firing('container:b', 'up', 'e3')))
+    expect(await subjects()).toEqual([
+      { subject: 'container restarts [container:a]', up: false },
+      { subject: 'container restarts [container:b]', up: true },
+    ])
+  })
+
+  test('a group that waits out the route grace is held under its own subject', async () => {
+    expect(
+      (await intake.setRoute({ source: 'hyperdx', monitor: 'container restarts', repo: 'argo' }, 'owner')).ok,
+    ).toBe(true)
+    done(await intake.alert(firing('container:a', 'down', 'e1')))
+    done(await intake.alert(firing('container:b', 'down', 'e2')))
+    expect(await db.sql`SELECT subject FROM factory.intake_pending ORDER BY subject`).toEqual([
+      { subject: 'container restarts [container:a]' },
+      { subject: 'container restarts [container:b]' },
+    ])
+  })
+
+  test('a monitor routed after it went down files the subject its recovery names', async () => {
+    done(await intake.alert(firing('container:a', 'down', 'e1')))
+    expect(
+      (await intake.setRoute({ source: 'hyperdx', monitor: 'container restarts', repo: 'argo', graceMs: 0 }, 'owner'))
+        .ok,
+    ).toBe(true)
+    done(await intake.alert(firing('container:a', 'up', 'e2')))
+    expect(await subjects()).toEqual([{ subject: 'container restarts [container:a]', up: true }])
+  })
+})
+
 describe('a red default branch', () => {
   const working = async (subject: string, repo: string) => {
     const filed = done(await intake.receive(down('kuma', subject, `${subject}@1`, repo)))
@@ -828,13 +877,44 @@ describe("what an alert's Issue starts with", () => {
     return { ...received, alert: { ...(received.alert as NonNullable<Received['alert']>), facts } }
   }
 
-  test("a log alert's facts hold the commands for its alert id and window", async () => {
-    const window = { start: '1793567100000', end: '2026-11-26T11:00:00.000Z' }
-    done(await intake.receive(logAlert({ alertId: '6af05726', window })))
-    expect((await factsOf('issue_1')).look).toEqual([
+  const window = { start: '1793567100000', end: '2026-11-26T11:00:00.000Z' }
+  const times = '"startTime":"2026-11-01T21:05:00.000Z","endTime":"2026-11-26T11:00:00.000Z"'
+
+  test("a tile alert's facts hold the commands for its alert, its tile over the window and the error spans", async () => {
+    const link = 'https://hyperdx.example.com/dashboards/d0d0d0d0?granularity=5+minute&highlightedTileId=e1e1e1e1'
+    done(await intake.receive(logAlert({ alertId: '6af05726', window, link })))
+    const look = (await factsOf('issue_1')).look as string[]
+    expect(look.slice(0, 3)).toEqual([
       `agw hdx query clickstack_get_alert '{"id":"6af05726"}'`,
-      expect.stringContaining('"startTime":"2026-11-01T'),
+      `agw hdx query clickstack_get_dashboard_tile '{"dashboardId":"d0d0d0d0","tileId":"e1e1e1e1"}'`,
+      `agw hdx query clickstack_query_tile '{"dashboardId":"d0d0d0d0","tileId":"e1e1e1e1",${times}}'`,
     ])
+    expect(look).toHaveLength(4)
+    expect(look[3]).toStartWith('agw hdx query clickstack_table "$(agw hdx query clickstack_list_sources --format json')
+    expect(look[3]).toContain(`"groupBy":"ServiceName, SpanName, SpanAttributes['\\''error.type'\\'']"`)
+    expect(look[3]).toContain(times)
+  })
+
+  test("a saved search's rows are asked with the source and filter the search itself names", async () => {
+    const link = 'https://hyperdx.example.com/search/65f1c0ff?isLive=false'
+    done(await intake.receive(logAlert({ alertId: '6af05726', window, link })))
+    const look = (await factsOf('issue_1')).look as string[]
+    expect(look[1]).toBe(`agw hdx query clickstack_get_saved_search '{"id":"65f1c0ff"}'`)
+    expect(look[2]).toStartWith('agw hdx query clickstack_search "$(')
+    expect(look[2]).toContain('{sourceId,where,whereLanguage:(.whereLanguage//"lucene")}')
+  })
+
+  test('the commands run in a shell as written: jq builds the arguments the server is asked with', async () => {
+    done(await intake.receive(logAlert({ alertId: '6af05726', window })))
+    const breakdown = ((await factsOf('issue_1')).look as string[]).at(-1) as string
+    // an `agw` that lists one trace source, and echoes what any other tool is asked
+    const fake = `agw() { if [ "$3" = clickstack_list_sources ]; then echo '{"text":"{\\"sources\\":[{\\"kind\\":\\"log\\",\\"id\\":\\"l\\"},{\\"kind\\":\\"trace\\",\\"id\\":\\"t\\"}]}"}'; else printf %s "$4"; fi; }`
+    const run = Bun.spawnSync(['bash', '-c', `${fake}\n${breakdown}`])
+    expect(JSON.parse(run.stdout.toString())).toMatchObject({
+      sourceId: 't',
+      where: 'StatusCode:"Error"',
+      groupBy: "ServiceName, SpanName, SpanAttributes['error.type']",
+    })
   })
 
   test('an alert id that could leave the quotes of a command builds none', async () => {

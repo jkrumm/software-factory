@@ -280,7 +280,7 @@ export async function readNeeds(
   const { decisions, reviews, errands } = await readYoursRows(sql)
   const signals: unknown[] = await sql`
     SELECT id, repo, title, text, received_at, issue_id, screen_note, origin, source, link,
-      CASE WHEN alert->'facts'->>'unrouted' = 'true' THEN alert->>'subject' END AS unrouted_monitor
+      CASE WHEN alert->'facts'->>'unrouted' = 'true' THEN coalesce(alert->>'monitor', alert->>'subject') END AS unrouted_monitor
     FROM factory.intake_signals WHERE state = 'held'
     ORDER BY received_at DESC, id DESC`
 

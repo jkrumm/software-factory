@@ -151,6 +151,8 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
   for a work repo (agent trust, its source the filer Issue's own repo) is filed or joined like an agent's in an open
   project; outside text, machine sources and an agent signal with no filer Issue are dropped (`work_repo`). The `screen`
   loop releases a lead's finding still held for a work repo, oldest first, and files it as promoted.
+- **An alert's subject** is the monitor a door route names, and for a grouped HyperDX alert its group too
+  (`<monitor> [<group>]`, `alertSubjectOf`): 23 containers under one alert name are 23 subjects with one route.
 - **Incidents.** Monitoring alerts on one host or dependency inside `FACTORY_INCIDENT_WINDOW_MIN` join one incident
   and one Issue, while one of its alerts is still down. Once all have reported up the incident is over: a later alert is
   not joined by host, though the triage workflow may still amend an open Issue with it.
@@ -164,7 +166,8 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
 - **What an alert's Issue starts with** (`domains/intake/evidence.ts`). A `down` that files adds to its facts
   `history` (the subject's last ten `down` and `up` events and its firings in 24 h and 7 d), `before` (the last three
   Issues the subject opened: outcome, whether it shipped, 300 characters of the closing reason) and, for a log alert,
-  `look` (the `agw hdx query` commands for its alert id and window). All from the factory's own record, read before
+  `look` (the `agw hdx query` commands: the alert, the dashboard tile or saved search its link names, run over the
+  window, and the window's error spans by span name and `error.type`). All from the factory's own record, read before
   the filing transaction; a read that fails is said in `history` and the alert files. No outside service is asked.
   The facts stay within what the brief prints: the source's long strings give way, never the evidence.
 - **Amend or new.** A loop's finding (`intake.api.file` with a `LoopFinding`) is matched by its key alone

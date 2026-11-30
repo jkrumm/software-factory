@@ -11,7 +11,7 @@ import {
   storable,
 } from '@software-factory/contract'
 import { type LoopFinding, type Received, type Triaged } from '../domains/intake/model.ts'
-import { findingKeyOf, fingerprintOf, originOf } from '../domains/intake/rules.ts'
+import { alertSubjectOf, findingKeyOf, fingerprintOf, originOf } from '../domains/intake/rules.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { idOf, type IssueId } from '../kernel/ids.ts'
 import { ok } from '../kernel/result.ts'
@@ -96,6 +96,7 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
     const input: AlertRequest = {
       ...raw,
       monitor: cleanText(raw.monitor) || raw.source,
+      group: cleanText(raw.group ?? '') || undefined,
       event: cleanText(raw.event) || 'event',
       title: cleanText(raw.title).slice(0, MAX_TITLE_CHARS) || raw.source,
       facts: storable(raw.facts),
@@ -110,6 +111,7 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
           event: input.event,
           status: input.status,
           group: isGroupAlert(input),
+          subjectGroup: input.group ?? null,
           now: clock.now(),
         })
       }
@@ -117,6 +119,7 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
     })
     if (!routed.ok) return routed
     if (!routed.value) return ok(dropped('unrouted', `no route for ${input.source} ${input.monitor}: counted`))
+    const subject = alertSubjectOf(input.monitor, input.group)
     const link = (input.facts as { link?: unknown } | null)?.link
     const received: Received = {
       signal: {
@@ -125,14 +128,14 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
         origin: originOf(input.source),
         trust: 'machine',
         repo: routed.value.repo,
-        fingerprint: `${input.source}:${input.monitor}`,
+        fingerprint: `${input.source}:${subject}`,
         title: input.title,
         text: factsText(input.facts),
         link: typeof link === 'string' ? link : null,
         madeBy: null,
         probe: false,
       },
-      alert: { subject: input.monitor, event: input.event, status: input.status, facts: input.facts },
+      alert: { subject, monitor: input.monitor, event: input.event, status: input.status, facts: input.facts },
     }
     const out = await receive(received)
     if (!out.ok) return out

@@ -1,7 +1,7 @@
 import { doorSourceLines, unroutedLines } from '../domains/intake/health.ts'
 import { type Alert, type Received, type RepoSignals } from '../domains/intake/model.ts'
 import { type IntakeStore, type UnroutedRow } from '../domains/intake/ports.ts'
-import { originOf, type Topology } from '../domains/intake/rules.ts'
+import { alertSubjectOf, originOf, type Topology } from '../domains/intake/rules.ts'
 import { issueRef } from '../kernel/ids.ts'
 import { key as keyOf } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
@@ -73,6 +73,9 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
   ): Out<Awaited<ReturnType<IntakeStore['setRoute']>>> {
     await s.intake.lock(`subject:${route.source}:${route.monitor}`)
     const waiting = await s.intake.unroutedOne(route.source, route.monitor)
+    // The subject's own lock, which a new `down` of it and the heal pass take: before the unrouted row is touched.
+    if (waiting?.lastGroup)
+      await s.intake.lock(`subject:${route.source}:${alertSubjectOf(route.monitor, waiting.lastGroup)}`)
     const stored = await s.intake.setRoute(route.source, route.monitor, route.repo, setBy, route.graceMs)
     if (waiting?.status !== 'down' || waiting.group) return ok(stored)
     const received = unroutedSignal(waiting, route.repo, waiting.lastTitle, '')
@@ -119,7 +122,7 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
       origin: originOf(row.source),
       trust: 'machine',
       repo,
-      fingerprint: `${row.source}:${row.monitor}`,
+      fingerprint: `${row.source}:${alertSubjectOf(row.monitor, row.lastGroup)}`,
       title,
       text,
       link: null,
@@ -127,7 +130,8 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
       probe: false,
     },
     alert: {
-      subject: row.monitor,
+      subject: alertSubjectOf(row.monitor, row.lastGroup),
+      monitor: row.monitor,
       event: row.lastEvent,
       status: 'down',
       facts: { unrouted: true, downSince: row.downSince?.toISOString() ?? null },

@@ -7,6 +7,13 @@ const DOOR_SOURCES: readonly string[] = ['kuma', 'hyperdx']
 /** The sources that correlate into an incident when they sit on one host. */
 const CORRELATED_SOURCES: readonly string[] = ['kuma', 'hyperdx']
 
+/** A door alert's subject: its monitor, and the group it fired for, so each container of one alert name is its own. */
+export const alertSubjectOf = (monitor: string, group?: string | null): string =>
+  group ? `${monitor} [${group}]` : monitor
+
+/** The name a door route knows an alert by. */
+export const monitorOf = (alert: Alert): string => alert.monitor ?? alert.subject
+
 /** Where a source comes from, in the words a person uses (`docs/language.md`, Origin). */
 export function originOf(source: string): IssueOrigin {
   if (source === 'kuma' || source === 'launchd') return 'infrastructure'
