@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { Frame, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { readState, statePathOf } from '../scenarios/fakes/hc-state.ts'
 import { sessionOf } from '../scenarios/flow.ts'
@@ -44,19 +44,6 @@ const SELECT = (text: string) => `(() => {
 
 /** The first selection's rect in the viewport of a page or a frame. */
 const RECT = `(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left } })()`
-
-/**
- * Waits until the HTML frame hears a selection: its annotator is a script that loads after the artifact's text is there, and
- * a selection made before that is never posted. The script adds its stylesheet and its listeners in one task.
- */
-const annotating = (frame: Frame) =>
-  expect
-    .poll(() =>
-      frame.evaluate(
-        "[...document.querySelectorAll('style')].some((s) => s.textContent.includes('::highlight(factory-pending)'))",
-      ),
-    )
-    .toBe(true)
 
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 
@@ -336,10 +323,14 @@ test.describe('an HTML artifact', () => {
     await page.reload()
     await expect.poll(() => page.evaluate('navigator.serviceWorker.controller !== null')).toBe(true)
     await page.goto(`/artifacts/${report}`)
+    // The annotator is a script the frame loads after the artifact's text, and a selection made before it listens is never
+    // posted. It posts the headings last, so once the Console lists them it listens; nothing is run in the frame before that,
+    // where a navigation still under way would destroy it.
+    const contents = page.getByRole('navigation', { name: 'Contents' })
+    await expect(contents.getByRole('button', { name: 'Launch report' })).toBeVisible()
     const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
     if (!frame) throw new Error('no frame')
     const claim = 'The probe ships on Friday and nobody pays for it.'
-    await annotating(frame)
     expect(await frame.evaluate(SELECT(claim))).toBe(true)
     const inFrame = await frame.evaluate<{ top: number; bottom: number }>(RECT)
     const composer = page.getByRole('form', { name: 'Comment on the selection' })
