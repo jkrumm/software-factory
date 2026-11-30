@@ -41,7 +41,7 @@ never_admitted() { # $1 card
 held_by() { # $1 issue ref
   local order
   order=$(fx queue order --format json 2>/dev/null) || order=""
-  jq -er --arg issue "$1" '.queue | map(select(.issue == $issue)) | if length == 0 then "not in the queue order (still settling)" elif .[0].reason == null then "held by no rule at the last look" else "held by the \(.[0].reason.kind) rule" end' <<<"$order" 2>/dev/null ||
+  jq -er --arg issue "$1" '.queue | map(select(.issue == $issue)) | if length == 0 then "not in the queue order at the last look" elif .[0].reason == null then "held by no rule at the last look" else "held by the \(.[0].reason.kind) rule" end' <<<"$order" 2>/dev/null ||
     echo "the rule that holds it could not be read"
 }
 

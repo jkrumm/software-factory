@@ -233,7 +233,7 @@ in software-factory (`--from agent:software-factory`) with its scrubbed timeline
 
 - **Skipped, exit 0:** every case while a deploy holds its lock, over the deploy's load gate (`LOAD_MAX`, 8 per core) or with the
   factory unhealthy; a scratch case (killed server, lost program) whose Issue was never admitted (no admitted event; still queued or settling at the end of its wait) is SKIPPED with the
-  rule of the queue order that holds it (or that it is not in the order yet) and the summary the factory gives, never NOT GREEN (no lead ever ran; however a scratch run ends, a terminated one too, it cancels
+  rule of the queue order that holds it (or that the order does not list it) and the summary the factory gives, never NOT GREEN (no lead ever ran; however a scratch run ends, a terminated one too, it cancels
   an Issue that was never admitted, so none starts a lead later; one it cannot read then is named in the timeline); the rollback case alone when the live and previous release differ in migration files (it names them): the
   live swap is drilled only where it cannot meet a drop.
 - **Admission:** the scratch Issue runs no test step, so it passes the test line, and the lead aim's count while one of the aim's
