@@ -13,6 +13,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { readProjectQueues } from './project-queue.ts'
+import { admissionWaits } from './queue-time.ts'
 import {
   DOCUMENT_PREFIX,
   documentKeys,
@@ -217,7 +218,7 @@ export async function readProjectIndex(
       GROUP BY i.repo`) as unknown[]
     ).map((raw) => RepoAt.parse(raw)),
   )
-  // the KPIs' own definitions (`read/kpis.ts` cycleTimes, queueWaits), per project, over two weeks
+  // the KPIs' own definitions (`read/kpis.ts` cycleTimes, `read/queue-time.ts` admissionWaits), per project, over two weeks
   const cycles = byProject(
     projects,
     (
@@ -229,21 +230,7 @@ export async function readProjectIndex(
       WHERE c.result = 'applied' AND c.to_state = 'closed' AND c.at >= ${twoWeeks} AND c.at < ${now}`) as unknown[]
     ).map((raw) => RepoMs.parse(raw)),
   )
-  const waits = byProject(
-    projects,
-    (
-      (await sql`
-      SELECT i.repo, a.at, extract(epoch FROM (a.at - s.at)) * 1000 AS ms
-      FROM factory.issue_events a
-      JOIN factory.issues i ON i.id = a.issue_id
-      JOIN LATERAL (
-        SELECT x.at FROM factory.issue_events x
-        WHERE x.issue_id = a.issue_id AND x.result = 'applied' AND x.kind IN ('filed', 'reopened') AND x.version < a.version
-        ORDER BY x.version DESC LIMIT 1
-      ) s ON true
-      WHERE a.kind = 'admitted' AND a.result = 'applied' AND a.at >= ${twoWeeks} AND a.at < ${now}`) as unknown[]
-    ).map((raw) => RepoMs.parse(raw)),
-  )
+  const waits = byProject(projects, await admissionWaits(sql, { from: twoWeeks, to: now }))
   const incidents = byProject(
     projects,
     (

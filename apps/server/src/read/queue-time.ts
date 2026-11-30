@@ -44,6 +44,34 @@ export async function queuedHours(sql: SQL, w: QueueSpan): Promise<QueuedHours[]
   })
 }
 
+/**
+ * Whether queued time is a wait: an Issue held for its filed date (`issue new --not-before`, kind `date`) is queued for as
+ * long as its filer asked, so the KPI's parts and the retro's waste leave it out.
+ */
+export const isWait = (span: QueuedHours): boolean => span.kind !== 'date'
+
+const Admission = z.object({ repo: z.string(), at: z.date(), ms: z.coerce.number() })
+
+/**
+ * Each admission in the span and how long it waited: from the Issue's last filing or reopening, and no earlier than the date
+ * it was filed to wait for (`notBefore` on its `filed` event), to the lead's start.
+ */
+export async function admissionWaits(sql: SQL, w: QueueSpan): Promise<z.infer<typeof Admission>[]> {
+  const rows: unknown[] = await sql`
+    SELECT i.repo, a.at,
+      extract(epoch FROM greatest(a.at - greatest(s.at, (f.payload->>'notBefore')::timestamptz), interval '0')) * 1000 AS ms
+    FROM factory.issue_events a
+    JOIN factory.issues i ON i.id = a.issue_id
+    JOIN factory.issue_events f ON f.issue_id = a.issue_id AND f.kind = 'filed' AND f.version = 1
+    JOIN LATERAL (
+      SELECT x.at FROM factory.issue_events x
+      WHERE x.issue_id = a.issue_id AND x.result = 'applied' AND x.kind IN ('filed', 'reopened') AND x.version < a.version
+      ORDER BY x.version DESC LIMIT 1
+    ) s ON true
+    WHERE a.kind = 'admitted' AND a.result = 'applied' AND a.at >= ${w.from} AND a.at < ${w.to}`
+  return rows.map((raw) => Admission.parse(raw))
+}
+
 /** Queue reasons (`queue_intervals.kind`) in the four groups the owner reads, and the rest (`other`). */
 export const QUEUE_GROUPS: ReadonlyArray<readonly [key: string, label: string, kinds: readonly string[]]> = [
   ['capacity', 'Capacity', ['memory', 'memory_fit', 'disk', 'claim', 'lane', 'window', 'cap', 'load', 'boot', 'aim']],

@@ -86,7 +86,7 @@ export const ProjectIndexRow = z
     }),
     /** filed to closed, over the Issues closed in the window */
     cycle: ProjectMedian,
-    /** filed or reopened to admitted, over the admissions in the window */
+    /** filed or reopened (no earlier than a filed date) to admitted, over the admissions in the window */
     queueWait: ProjectMedian,
     production: z.strictObject({
       /** incidents whose Issue is open, and when the oldest of them opened */
