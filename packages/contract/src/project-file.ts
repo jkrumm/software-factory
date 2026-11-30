@@ -808,7 +808,7 @@ const projectObject = <L extends LaneSchema>(lane: L) =>
         .optional()
         .meta(
           retired(
-            'Retired: a Decision goes to the Judge, then its default, then the owner. Accepted and dropped. Remove it.',
+            'Retired: a Decision takes its default or reaches the owner, with no policy. Accepted and dropped. Remove it.',
           ),
         ),
       jobs: z.unknown().optional().meta(retired('Retired with the old core; accepted and dropped. Remove it.')),

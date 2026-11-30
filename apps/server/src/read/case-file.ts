@@ -57,14 +57,9 @@ const PrecedentRow = z.object({
 
 const IssueIdText = /^issue_[1-9][0-9]*$/
 
-/** The Issue a subject names, directly or through its Decision or Errand. */
+/** The Issue a subject names, directly or through its Errand. */
 async function issueOfSubject(tx: SQL, subject: CaseSubject): Promise<string | null> {
   if (subject.issue) return subject.issue
-  if (subject.decision) {
-    const [row]: { issue_id: string }[] =
-      await tx`SELECT issue_id FROM factory.decisions WHERE id = ${subject.decision}`
-    return row?.issue_id ?? null
-  }
   if (subject.errand) {
     const [row]: { issue_id: string | null }[] =
       await tx`SELECT issue_id FROM factory.errands WHERE id = ${subject.errand}`
@@ -237,21 +232,6 @@ async function precedentsPart(tx: SQL, subject: CaseSubject, repo: string, issue
   const limit = CUT.precedents
   let rows: unknown[] = []
   switch (subject.judge) {
-    case 'judge':
-      rows = await tx`
-        SELECT j.at, d.question AS subject,
-          CASE WHEN j.outcome = 'answered' THEN 'answered ' || COALESCE(d.answer, '') || ' (' || COALESCE(j.detail, '') || ')'
-               WHEN j.outcome = 'back' THEN 'sent back to its lead: ' || COALESCE(j.detail, '')
-               ELSE j.outcome || ' to the owner: ' || COALESCE(j.detail, '')
-                 || CASE WHEN d.settled_by = 'owner' THEN '; the owner answered ' || d.answer ELSE '' END
-          END AS answer, ${outcomeOf(tx, 'judge', now)} AS outcome
-        FROM factory.decisions d
-        JOIN factory.issues i ON i.id = d.issue_id
-        JOIN factory.decision_steps j ON j.decision_id = d.id AND j.step = 'judge'
-          AND j.outcome IN ('answered', 'passed', 'rejected', 'back')
-        WHERE i.repo = ${repo} AND d.id <> ${subject.decision ?? ''}
-        ORDER BY j.at DESC LIMIT ${limit}`
-      break
     case 'steward':
     case 'triage':
     case 'queue': {

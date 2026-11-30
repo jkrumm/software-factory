@@ -14,13 +14,11 @@ import { callsOf, eventsOf, runLoop, script, state, working } from './support.ts
 let lab: Lab
 let dir: string
 let stewardScript: string
-let askScript: string
 
 beforeAll(async () => {
   dir = await mkdtemp('/tmp/factory-idle-')
   stewardScript = join(dir, 'steward.json')
-  askScript = join(dir, 'ask.json')
-  await Promise.all([script(stewardScript, []), script(askScript, [])])
+  await Promise.all([script(stewardScript, [])])
   lab = await startLab({
     leads: true,
     repos: { app: { project: 'apiVersion: factory/v2\nname: app\nleads: 8\n' } },
@@ -30,7 +28,6 @@ beforeAll(async () => {
       FACTORY_STEWARD_IDLE_MS: '0',
       FACTORY_STEWARD_IDLE_BACKGROUND_MS: '0',
       FACTORY_FAKE_STEWARD_SCRIPT: stewardScript,
-      FACTORY_FAKE_ASK_SCRIPT: askScript,
     },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)

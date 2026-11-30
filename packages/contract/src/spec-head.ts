@@ -1,10 +1,9 @@
 import { decodeEntities } from './html-text.ts'
 
 /**
- * The head of a Spec: its Build and Decided sections, the part a reader (the owner on a card, the Judge in its request) needs
- * to see what the question belongs to. A Spec with neither section gives its first `FALLBACK_CHARS` characters.
+ * The head of a Spec: its Build and Decided sections, the part a reader (the owner on a card) needs
+ * to see what the question belongs to.
  */
-const FALLBACK_CHARS = 4000
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/
 
 export interface SpecHead {
@@ -60,14 +59,4 @@ export function specHead(source: string): SpecHead {
   const content = isHtml(source) ? htmlAsText(source) : source
   const lines = content.split(/\r?\n/)
   return { build: section(lines, 'build'), decided: section(lines, 'decided') }
-}
-
-/** The head as one text, headings kept: for the Judge's request. */
-export function specHeadText(source: string): string {
-  const content = isHtml(source) ? htmlAsText(source) : source
-  const { build, decided } = specHead(content)
-  if (build === null && decided === null) return content.trim().slice(0, FALLBACK_CHARS)
-  return [build === null ? '' : `## Build\n\n${build}`, decided === null ? '' : `## Decided\n\n${decided}`]
-    .filter(Boolean)
-    .join('\n\n')
 }

@@ -16,7 +16,7 @@ A factory host is one machine that stays on, where the server, its loops and the
 - **Bun** runs the server, the CLI and the tests. The repo pins exact versions, with a 3-day release-age cooldown on new ones.
 - **Postgres** holds everything in the schema `factory`. Migrations apply at start, under an advisory lock, and are never edited once applied.
 - **herdr-core** owns the terminals. A lead is an interactive Claude Code session in one, and it outlives a server restart.
-- **agw** is where every judgment goes: triage, the steward, the Judge, the queue and the screens. The factory never calls a model, and no model SDK is in the repo.
+- **agw** is where every judgment goes: triage, the steward, the queue and the screens. The factory never calls a model, and no model SDK is in the repo.
 - **Claude Code subscriptions** run the leads. Sessions are interactive, never headless `claude -p`.
 - **One process.** A session-level Postgres advisory lock is taken first. A second copy waits 45 s for it, then exits 1.
 

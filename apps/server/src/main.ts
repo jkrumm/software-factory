@@ -172,9 +172,9 @@ async function main(env: Environment): Promise<void> {
     }),
   )
   if (released.ok && Object.values(released.value).some((count) => count > 0)) {
-    const { effects, watches, steps, pages } = released.value
+    const { effects, watches, pages } = released.value
     console.log(
-      `boot: released the claims of an earlier process: effects ${effects}, watches ${watches}, steps ${steps}, pages ${pages}`,
+      `boot: released the claims of an earlier process: effects ${effects}, watches ${watches}, pages ${pages}`,
     )
   }
   const startedAt = new Date()
@@ -269,7 +269,7 @@ async function main(env: Environment): Promise<void> {
     commands: shellCheckRunner(undefined, APPROVED_RUN_HANG_GUARD_MS),
     queuedAsks: queuedAsksIn(askQueueDir(env, { home: leadSettings.home })),
     notifier: makeNotifier(checkpointSettings.line),
-    // The Judge and the Errand screen are workflows of the one agw port.
+    // The Errand screen is a workflow of the one agw port.
     agw,
     // an Errand that is exactly a report or a pull of the MacBook's fixed verbs runs through them, with no dialog
     macbook: macbookVerbs,

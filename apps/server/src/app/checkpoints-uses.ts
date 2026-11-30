@@ -58,7 +58,7 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
     errands: (filter: Parameters<typeof listErrands>[1]) => listErrands(deps, filter),
     pages: (limit: number) => listPages(deps, limit),
     pass: () => runCheckpointPass(deps),
-    /** the two halves of a pass, for timers of their own: a slow Judge call never holds the owner's line */
+    /** the two halves of a pass, for timers of their own: a slow screen call never holds the owner's line */
     look: async () => {
       // The second look first: it owns the reason for anything older than the threshold.
       const rechecks = await recheckOpen(deps)

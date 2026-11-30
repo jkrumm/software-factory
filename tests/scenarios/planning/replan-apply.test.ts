@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import {
   ArtifactReply,
-  AskReply,
+  AskRaised,
   ChainModel,
   NeedsModel,
   PlanningPassAnswer,
@@ -72,7 +72,7 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
   expect(early.err).toContain('not_approved')
 
   // A Decision, answered, then the Spec: both reach Needs you.
-  const asked = AskReply.parse(
+  const asked = AskRaised.parse(
     (
       await must(lab, [
         'issue',

@@ -42,7 +42,7 @@ Speak these. One word per thing; the retired word is the one to avoid.
 | **Window** | an account's 5-hour or weekly reset; a lead whose account hit one is `walled` | |
 | **Wait / stall** | a wait is a pause with a named exit; a stall is a wait with a machine cause (`wall`, `unreported`, `blocked`, `lead_gone`, `regressed`) that the steward ends | park |
 | **Defer** | the lead's verb for a wait it can name: until a time, or until other Issues close | wait (as a verb) |
-| **Decision** | one question to the owner as a form: recommendation, what was checked, cost per option, what happens with no answer. The Judge tries to settle it first; open → answered | ask (noun), question |
+| **Decision** | one question to the owner as a form: recommendation, what was checked, cost per option, what happens with no answer. A reversible default is taken after its wait; open → answered | ask (noun), question |
 | **Concept / Spec / Report** | artifacts a lead hands over: a direction for a whole product, a larger plan to review, a Report for information (never waits) | document |
 | **Errand** | something only the owner's hands can do: a portal step, a device run, a 1Password prompt | human queue |
 | **Verdict** | the owner's answer on a Concept or Spec: Looks good (with an optional note), Changes, No longer applies | |

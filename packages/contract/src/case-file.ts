@@ -30,7 +30,7 @@ const textsOf = (value: unknown): string[] => {
 export const caseChars = (value: unknown): number => textsOf(value).reduce((sum, text) => sum + text.length, 0)
 
 /**
- * The case file every factory judge takes as `case` (the Judge, the steward, triage, the queue, the screen and both Errand
+ * The case file every factory judge takes as `case` (the steward, triage, the queue, the screen and both Errand
  * screens): the Issue as filed, the owner's notes on it, the repo's brief, its open Issues with their summaries and edges,
  * the plan rows around the Issue, and this judge's earlier answers in the repo. Every part is optional and every text is
  * untrusted data, scrubbed by the factory; `pane` (the lead's last words) is the steward's only.

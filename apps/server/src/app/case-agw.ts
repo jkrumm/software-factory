@@ -18,18 +18,12 @@ export interface CaseFiles {
 /** How much of a stalled lead's last words the steward reads. */
 const PANE_CHARS = 4_000
 
-/** The Judge's `facts`, the Issue as filed: agw refuses more. */
-const JUDGE_FACTS_MAX = 8_000
 /** A path agw takes (`CheckoutPath`): null for one it would refuse. */
 const plainPath = (path: string | null): string | null => (path && CheckoutPath.safeParse(path).success ? path : null)
 
 /** What a judgment request is about, as the case file reads it; null for a workflow that takes no case (hygiene). */
 function subjectOf<N extends WorkflowName>(name: N, request: WorkflowRequest<N>): CaseSubject | null {
   switch (name) {
-    case 'judge': {
-      const judged = request as WorkflowRequest<'judge'>
-      return { judge: 'judge', decision: judged.decision, repo: judged.repo }
-    }
     case 'steward': {
       const stall = request as WorkflowRequest<'steward'>
       return { judge: 'steward', issue: stall.issue, attempt: stall.attempt }
@@ -126,8 +120,8 @@ async function buildCase(files: CaseFiles, subject: CaseSubject, own: JudgeCase 
 }
 
 /**
- * The request with its case. The Judge, the steward and the Errand screen also get the repo's main checkout, where their
- * tools look; the steward the stalled attempt's worktree too, and the Judge the Issue as filed (`facts`).
+ * The request with its case. The steward and the Errand screen also get the repo's main checkout, where their tools
+ * look; the steward the stalled attempt's worktree too.
  */
 function withCase<N extends WorkflowName>(name: N, request: WorkflowRequest<N>, built: BuiltCase): WorkflowRequest<N> {
   const checkout = built.checkout ? { checkout: built.checkout } : {}
@@ -136,19 +130,7 @@ function withCase<N extends WorkflowName>(name: N, request: WorkflowRequest<N>, 
     return { ...request, case: built.case, ...checkout, ...worktree }
   }
   if (name === 'errandScreen') return { ...request, case: built.case, ...checkout }
-  if (name !== 'judge') return { ...request, case: built.case }
-  const judged = request as WorkflowRequest<'judge'>
-  const filed = built.case.issue
-  const facts =
-    judged.facts ??
-    (filed ? scrub([filed.text, filed.facts].filter(Boolean).join('\n\n')).slice(0, JUDGE_FACTS_MAX) : undefined)
-  const named = judged.checkout ?? built.checkout ?? undefined
-  return {
-    ...judged,
-    case: built.case,
-    ...(facts ? { facts } : {}),
-    ...(named ? { checkout: named } : {}),
-  } as WorkflowRequest<N>
+  return { ...request, case: built.case }
 }
 
 /**

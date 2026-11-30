@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { specHead, specHeadText } from '../src/index.ts'
+import { specHead } from '../src/index.ts'
 
 const SPEC = [
   '# Panel',
@@ -30,14 +30,10 @@ test('the head is the Build and Decided sections, up to the next heading of thei
   expect(head.build).toContain('A closed panel.')
   expect(head.build).toContain('Still Build.')
   expect(head.decided).toBe('- It stays closed.\n\n```\n## Decided inside a fence\n```')
-  expect(specHeadText(SPEC)).not.toContain('The long tail.')
-  expect(specHeadText(SPEC).startsWith('## Build')).toBe(true)
 })
 
-test('a Spec with neither section gives its first part', () => {
+test('a Spec with neither section has no head', () => {
   expect(specHead('# T\n\nJust prose.')).toEqual({ build: null, decided: null })
-  expect(specHeadText('# T\n\nJust prose.')).toBe('# T\n\nJust prose.')
-  expect(specHeadText('x'.repeat(9000))).toHaveLength(4000)
 })
 
 test('an HTML Spec gives its Build and Decided as text, not its template', () => {
@@ -50,8 +46,7 @@ test('an HTML Spec gives its Build and Decided as text, not its template', () =>
   const head = specHead(html)
   expect(head.build).toBe('A closed & quiet panel.\n\n- One\n- Two')
   expect(head.decided).toBe('It stays closed.')
-  expect(specHeadText(html)).not.toContain('vx-ink')
-  expect(specHeadText(html)).not.toContain('The long tail.')
+  expect(JSON.stringify(head)).not.toMatch(/vx-ink|The long tail/)
 })
 
 test('an HTML fragment and a named entity read as the page shows them', () => {

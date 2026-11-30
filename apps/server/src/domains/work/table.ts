@@ -210,24 +210,10 @@ const amendClosed = refused(
 )
 
 /**
- * A note to a waiting Issue is recorded: the note_lead of whatever ends the wait carries it (resume); a new attempt's brief
- * reads it otherwise. The one note typed now is the Judge's back on the Decision the Issue waits for: the lead asked it and
- * is at its prompt, the Decision still holds the Issue, and only the lead's settle or second ask moves it.
+ * A note to a waiting Issue is recorded and typed to no one: the note_lead of whatever ends the wait carries it (resume);
+ * a new attempt's brief reads it otherwise.
  */
-const noteWaiting = (ctx: Ctx<'noted'>): Cell => {
-  const { issue, event } = ctx
-  const { wait } = issue
-  const back = event.payload.back
-  if (back === undefined || event.actor !== 'judge' || wait?.reason !== 'decision' || wait.holds.id !== back) {
-    return { to: 'waiting', effects: [] }
-  }
-  return {
-    to: 'waiting',
-    update: wait,
-    heard: true,
-    effects: [noteLead(issue.id, issue.attempt, wait.told + 1, next(issue))],
-  }
-}
+const noteWaiting = (): Cell => ({ to: 'waiting', effects: [] })
 
 const ask = byLead((ctx: Ctx<'asked'>): Cell => ({
   to: 'waiting',

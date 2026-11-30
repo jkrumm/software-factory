@@ -1702,7 +1702,7 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['checkpoint', 'pass'],
     method: 'POST',
     path: '/v1/checkpoints/pass',
-    summary: 'one pass now: answer the open Decisions (Judge, default, owner), then send the pages that planned',
+    summary: 'one pass now: answer the open Decisions (default, owner), then send the pages that planned',
     pathParams: [],
     queryParams: [],
     body: false,
@@ -2289,7 +2289,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/issues/{id}/ask',
     summary:
-      "the lead raises a Decision: one question with its case (a class that says why it is the owner's, one exhibit, two to four options with what each leads to and costs, what was checked, and what happens with no answer)",
+      "the lead raises a Decision: one question with its case (a class that says why it is the owner's, one exhibit, two to four options with what each leads to and costs, what was checked, and what happens with no answer). With no class, or one that does not reach him, nothing is raised: the reply says the choice is the lead's",
     pathParams: ['id'],
     queryParams: [],
     body: true,

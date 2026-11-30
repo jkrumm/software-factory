@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import {
   ArtifactReply,
-  AskReply,
+  AskRaised,
   DecisionReply,
   NeedsModel,
   PlanningPassAnswer,
@@ -73,7 +73,7 @@ test("the Replan's lead raises a Decision and submits a Spec: both reach Needs y
   const id = open?.issue_id ?? ''
   await admitted(lab, id)
   await tick(lab)
-  const asked = AskReply.parse(
+  const asked = AskRaised.parse(
     (
       await must(lab, [
         'issue',

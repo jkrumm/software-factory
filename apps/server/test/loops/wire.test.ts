@@ -3,11 +3,8 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { JudgeInputWire } from '@software-factory/contract'
 import { agwAmend } from '../../src/adapters/agw/amend.ts'
 import { loadLoopSettings } from '../../src/app/loops/settings.ts'
-import type { Precedent } from '../../src/domains/checkpoints/decision.ts'
-import { judgeInputOf } from '../../src/domains/checkpoints/decision.ts'
 import type { OpenIssue } from '../../src/domains/intake/model.ts'
 import type { AgwPort } from '../../src/kernel/agw.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
@@ -39,7 +36,6 @@ const AGW_FIXTURE = join(
 
 /** The example request and answer of every entry of `WORKFLOWS`, from the fixture. */
 const EXAMPLES = {
-  judge: { request: fixture.judge.input, answer: fixture.judge.output },
   errandScreen: { request: fixture.errand.input, answer: fixture.errand.output },
   errandNeeded: { request: fixture.errandNeeded.input, answer: fixture.errandNeeded.output },
   steward: { request: fixture.steward.input, answer: fixture.steward.output },
@@ -69,7 +65,6 @@ test.skipIf(!existsSync(AGW_FIXTURE))(
   async () => {
     const theirs = JSON.parse(await readFile(AGW_FIXTURE, 'utf8'))
     const sections: [WorkflowName, { input: unknown; output: unknown }][] = [
-      ['judge', theirs.judge],
       ['errandScreen', theirs.errand],
       ['steward', theirs.steward],
       ['queue', theirs.queue],
@@ -85,45 +80,8 @@ test.skipIf(!existsSync(AGW_FIXTURE))(
   },
 )
 
-test('the Judge’s input as the checkpoints build it is the shape the workflow takes', () => {
-  const precedent: Precedent = {
-    question: 'q',
-    answer: 'a',
-    settledBy: 'owner',
-    repo: '/home/x/src/app',
-  }
-  const input = judgeInputOf({
-    decision: 'decision_7' as never,
-    repo: '/home/x/src/example-app',
-    issue: 'Add request logging',
-    form: {
-      class: 'direction',
-      whyYours: 'What the server logs is what support reads.',
-      question: 'Which logging library?',
-      recommendation: 'pino',
-      checked: 'looked',
-      options: [
-        { label: 'pino', leadsTo: 'JSON lines', reversible: true, cost: 'one dependency' },
-        { label: 'winston', leadsTo: 'files', reversible: true, cost: 'one dependency' },
-      ],
-      exhibit: null,
-      artifact: null,
-      noAnswer: { consequence: 'waits', default: 'pino', waitMinutes: 30 },
-    },
-    spec: '## Build\n\nRequest logging.',
-    precedents: [precedent],
-  })
-  expect(JudgeInputWire.parse(input)).toEqual(input)
-  expect(input).toMatchObject({
-    class: 'direction',
-    spec: expect.stringContaining('Build'),
-  })
-  expect(input.repo).toBe('example-app')
-})
-
 test('the table sends agw the names it always has, and every key starts with its entry’s prefix', () => {
   expect(Object.fromEntries(names.map((name) => [name, WORKFLOWS[name].agw]))).toEqual({
-    judge: 'factory-ask',
     errandScreen: 'factory-errand',
     errandNeeded: 'factory-errand-needed',
     steward: 'factory-steward',
@@ -133,7 +91,7 @@ test('the table sends agw the names it always has, and every key starts with its
     hygiene: 'factory-hygiene',
     screen: 'factory-screen',
   })
-  expect(WORKFLOWS.judge.key('decision_7', 1, 'abc')).toBe('factory-ask:decision_7:1:abc' as Key)
+  expect(WORKFLOWS.errandScreen.key('errand_7', 1)).toBe('factory-errand:errand_7:1' as Key)
   expect(WORKFLOWS.settle.key('issue_3', 2)).toBe('triage:settle:issue_3:2' as Key)
   expect(WORKFLOWS.queue.key('app', 'shape', 1)).toBe('queue:app:shape:1' as Key)
 })

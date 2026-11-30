@@ -248,12 +248,13 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         const { attempt, call, ...form } = body
         const result = await uses.ask({ issueId, attempt, form, ...(call ? { call } : {}) })
         if (!result.ok) return failed(result.error)
+        const asked = result.value
         return Response.json(
-          AskReply.parse({
-            result: result.value.result,
-            decision: decisionView(result.value.decision),
-            issue: result.value.issue,
-          }),
+          AskReply.parse(
+            asked.decision === null
+              ? asked
+              : { result: asked.result, decision: decisionView(asked.decision), issue: asked.issue },
+          ),
         )
       },
       {
@@ -263,7 +264,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'issue.ask',
           summary:
-            "the lead raises a Decision: one question with its case (a class that says why it is the owner's, one exhibit, two to four options with what each leads to and costs, what was checked, and what happens with no answer)",
+            "the lead raises a Decision: one question with its case (a class that says why it is the owner's, one exhibit, two to four options with what each leads to and costs, what was checked, and what happens with no answer). With no class, or one that does not reach him, nothing is raised: the reply says the choice is the lead's",
         },
       },
     )
@@ -886,7 +887,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         response: RESPONSES(PassReply, 503),
         detail: {
           operationId: 'checkpoint.pass',
-          summary: 'one pass now: answer the open Decisions (Judge, default, owner), then send the pages that planned',
+          summary: 'one pass now: answer the open Decisions (default, owner), then send the pages that planned',
         },
       },
     )

@@ -28,10 +28,16 @@ export const DECISION_CLASSES = [
 ] as const
 export type DecisionClass = (typeof DECISION_CLASSES)[number]
 
+/**
+ * The classes an ask reaches the owner with. `own_surface` and `owner_fact` reached him once and stored Decisions still
+ * hold them: an ask in one of those, or in none, is the lead's to decide.
+ */
+export const OWNER_CLASSES = ['spend', 'direction', 'irreversible', 'people', 'security', 'look'] as const
+
 /** What each class covers, in the words the help, the refusal and the card use. */
 export const DECISION_CLASS_WORDS: Record<DecisionClass, string> = {
   direction: 'what a product does for its users where no direction is stated',
-  look: 'a look he has not seen where real variants exist',
+  look: 'a choice of taste on what he will see, with two built variants or a described pair',
   own_surface: 'a new step or surface for the owner himself',
   spend: 'money, or a platform that locks in',
   security: 'who is trusted or let in',
@@ -176,7 +182,7 @@ export const DecisionView = z
     worthAsking: z.boolean().nullable(),
     /** the path to the answer: every step tried, in order */
     path: z.array(Step),
-    /** the Judge's step (its outcome and reason); null while it has none */
+    /** the stored step of the Judge, from when a model answered first (its outcome and reason); null on a later Decision */
     judge: z.object({ outcome: Step.shape.outcome, detail: z.string().nullable(), at: iso.nullable() }).nullable(),
   })
   .meta({ id: 'DecisionView' })
@@ -187,7 +193,7 @@ export type DecisionView = z.infer<typeof DecisionView>
 export const AskBody = z
   .object({
     attempt: z.number().int().min(1),
-    /** why the choice is the owner's: one of `DECISION_CLASSES` */
+    /** why the choice is the owner's: one of `OWNER_CLASSES`; any other ask is the lead's to decide */
     class: z.string().optional(),
     /** one line: why this is his and not yours */
     whyYours: z.string().optional(),
@@ -208,9 +214,16 @@ export const AskBody = z
   })
   .meta({ id: 'AskBody' })
 
-export const AskReply = z
+export const AskRaised = z
   .object({ result: z.enum(['applied', 'replayed', 'amended']), decision: DecisionView, issue: IssueMove })
-  .meta({ id: 'AskReply' })
+  .meta({ id: 'AskRaised' })
+
+/** An ask that is not the owner's: nothing was stored and nothing waits. `say` is what the lead does instead. */
+export const AskYours = z
+  .object({ decision: z.null(), yours: z.literal(true), say: z.string() })
+  .meta({ id: 'AskYours' })
+
+export const AskReply = z.union([AskRaised, AskYours]).meta({ id: 'AskReply' })
 
 export const AnswerBody = z
   .object({

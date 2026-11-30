@@ -56,7 +56,7 @@ describe('a failing port call', () => {
     const bin = await fakeAgw(`echo "${TITLE}: ${NOTE}" >&2; exit 3`)
     const port = agwPort({ bin })
     const result = await tracePass('triage', async () => {
-      const answer = await port.run('judge', { question: TITLE, note: NOTE } as never, key('judge', 'issue_42', 1))
+      const answer = await port.run('steward', { question: TITLE, note: NOTE } as never, key('steward', 'issue_42', 1))
       expect(answer.ok).toBe(false)
       return ok('looked')
     })
@@ -94,7 +94,7 @@ describe('a failing port call', () => {
     const bin = await fakeAgw(`echo "${TITLE} ${NOTE}" >&2; exit 3`)
     const port = agwPort({ bin })
     await tracePass('checkpoints', async () => {
-      await port.run('judge', { question: TITLE, note: NOTE, facts: [TITLE] } as never, key('judge', 'issue_7'))
+      await port.run('steward', { question: TITLE, note: NOTE, facts: [TITLE] } as never, key('steward', 'issue_7'))
       logEvent('error', 'test.event', { title: TITLE, note: NOTE, 'error.type': 'Error', ref: 'artifact_1' })
       reportLine('error', `local words: ${TITLE}`, 'test.reported', { ref: TITLE, issue: NOTE })
       return err(portError('gone', `${TITLE} ${NOTE}`))

@@ -69,7 +69,7 @@ Six nouns carry the design. Every chapter is about one of them.
 | Arrive | `filed`, `settled` | the factory; the owner or his delegate can file directly |
 | Start | `admitted`, `lead_started`, `seated`, `moved_up`, `lead_gone` | the factory; the owner or his delegate sets a seat |
 | Work | `noted`, `amended`, `paused`, `deferred`, `stalled`, `woken` | the lead defers or reports a stall; the owner or his delegate pauses and amends the facts (the factory's plan steward its own key); the owner, the steward, the Judge and the factory note and wake |
-| Ask a person | `asked`, `answered`, `submitted`, `verdict_given`, `errand_raised`, `errand_done`, `errand_turned_back` | the lead asks (the steward raises an Errand for a stall only a person's hands end); the Judge, a default or the owner answers |
+| Ask a person | `asked`, `answered`, `submitted`, `verdict_given`, `errand_raised`, `errand_done`, `errand_turned_back` | the lead asks (the steward raises an Errand for a stall only a person's hands end); a default or the owner answers |
 | Finish | `shipped`, `watch_passed`, `regressed`, `closed`, `reopened`, `cancelled` | the lead ships or closes, the factory watches, the owner or the factory reopens or cancels |
 
 **A wait names its exit.** A waiting Issue says why it waits and what ends the wait ([`WAITS`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/issue.ts)). Eight of the twelve waits end by a machine: a timer, a dependency, an outside review, and the five stalls the steward ends. Four need a person: a Decision, a review, an Errand, and the owner's own pause.

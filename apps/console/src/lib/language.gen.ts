@@ -10,7 +10,7 @@ export const LANGUAGE = {
   annotation:
     'A comment anchored by a quote and a path on one revision. If the quote is gone from a later revision it sits in "Unanchored"',
   answerer:
-    'Who answered a Decision, in the order tried: judge, default, owner; or orchestrator, answering for the owner. Stored as settled_by, a column name kept',
+    'Who answered a Decision: default or owner; or orchestrator, answering for the owner. Stored rows may say judge, from when a model answered first. Stored as settled_by, a column name kept',
   artifact:
     'What a lead hands to a person. One model, four kinds: Concept, Spec, Decision, Report. An Issue owns it, or none does (a standalone Report, artifact new); links name the other Issues it concerns; it may belong to one collection (a named set with one lead page, pinned or not)',
   ask: "The lead's verb that raises a Decision (factory issue ask)",
@@ -60,7 +60,7 @@ export const LANGUAGE = {
     "The share of all the host's cores that were working (user plus system time), percent, from top. 100 % is every core fully used, the rest is idle. It says how much of the machine is in use, where Load says how many threads wanted it. What to do: near 100 % for many minutes while Issues are Ready means the host is the limit; read Load next, and wait rather than start more",
   cycle: 'The time from an Issue filed to closed',
   decision:
-    "One question with its case: a class (eight reasons the choice is his: direction, look, own_surface, spend, security, people, irreversible, owner_fact), one line on why it is his, the question (one sentence ending in a question mark), two to four options each with what it leads to, what changing it costs and whether it is reversible, the recommendation, what was checked (three lines), what happens with no answer, one optional exhibit (before and after, pictures, a diagram, a table or numbers: the change shown, never prose) and the Spec it belongs to. A choice in none of the eight classes is the lead's and is refused. Refused when it breaks a limit, every violation named at once; it reaches the owner only after the Judge saw it (with the Issue as filed and the Spec's Build and Decided); a second ask on the open one amends it. The Judge may send back a lead's own Decision once, on its first look: it stays open and out of Needs you, and the lead hears why (yours to decide, or not ready for the owner) and settles it or asks again. On the card: the question, why it is his, the exhibit, the options as buttons, then what was checked, the Spec and what waits behind the answer, closed. Raised while its Concept or Spec waits for review, it is about that artifact and waits together with the review. The class field is agw's own word (factory-ask takes it), so the screens say \"why it is yours\"",
+    'One question with its case: a class (six reasons it reaches the owner: spend, direction, irreversible, people, security, look; a look is a choice of taste on what he will see, with two built variants or a described pair), one line on why it is his, the question (one sentence ending in a question mark), two to four options each with what it leads to, what changing it costs and whether it is reversible, the recommendation, what was checked (three lines), what happens with no answer, one optional exhibit (before and after, pictures, a diagram, a table or numbers: the change shown, never prose) and the Spec it belongs to. No model stands between it and him: with a default a revert undoes it is listed, pages no one and takes the default after its wait (at most a day); with none it pages him and waits. An ask with no class, or with own_surface or owner_fact, is the lead\'s: nothing is stored, nothing waits, and the answer is "decide it yourself" (stored Decisions of those two classes still read). Refused when it breaks a limit, every violation named at once; a second ask on the open one amends it. On the card: the question, why it is his, the exhibit, the options as buttons, then what was checked, the Spec and what waits behind the answer, closed. Raised while its Concept or Spec waits for review, it is about that artifact and waits together with the review. The screens say "why it is yours" for the class',
   'decision status': 'open, answered, or withdrawn (the Issue no longer waits for it: it closed or was cancelled)',
   defer:
     "The lead's verb for a wait it can name: until a time, until other Issues close, or on the review of its pull request (--review, which is the external wait) (factory issue defer). An --until more than 24 hours ahead is taken as 24 hours (longer is dated work, a plan row's not_before), and --reason says why, shown as the wait's words. The event is deferred",
@@ -108,7 +108,8 @@ export const LANGUAGE = {
     'How many Issues closed in the window, whatever the outcome, as the cycle KPI counts them, with the mean per UTC day. What to do: a fall while Issues are Ready means something holds them; read Idle allowance-hours and Binding reason next.',
   'issues per hour':
     'How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Ready or Held may mean something holds them; open Work and read the reason on each',
-  judge: 'The agw workflow that tries to answer a Decision before the owner sees it',
+  judge:
+    'The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of judge are from when one did',
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",
   lane: 'A resource inside a repo (apple) that an Issue or plan row names; lanes: {apple: 1} in the repo\'s project.yaml caps how many leads of the lane run at once, within leads. An undeclared lane is unlimited (docs/project.md "Lanes")',
   lead: 'The Claude Code session that owns one attempt of one Issue: understand, build, review, ship, verify',
@@ -223,7 +224,7 @@ export const LANGUAGE = {
   'swap used':
     "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on Throughput to find what writes memory out; a full but steady swap needs nothing",
   'take the default':
-    "The lead's verb that answers its own open Decision with the default it named, once it went on with that option (factory decision take-default <id> --attempt <n>); a Decision the Judge sent back, with no default, with its reversible recommendation. Recorded as answered by default, the source saying the lead took it; the Decision no longer holds the Issue, so a ship is not refused for the rest of its wait (a review wait or another open Decision still holds it). A default, taken by the lead or by the wait running out, is no ruling by the owner: where the work files its own next round (a row that files its successor is spend), the lead asks again with no default and says what a round costs (NL54)",
+    "The lead's verb that answers its own open Decision with the default it named, once it went on with that option (factory decision take-default <id> --attempt <n>). Recorded as answered by default, the source saying the lead took it; the Decision no longer holds the Issue, so a ship is not refused for the rest of its wait (a review wait or another open Decision still holds it). A default, taken by the lead or by the wait running out, is no ruling by the owner: where the work files its own next round (a row that files its successor is spend), the lead asks again with no default and says what a round costs (NL54)",
   'taste pass':
     "The weekly retro's reading of the owner's verdict notes, comments and Decision answers in his own words: a preference seen twice becomes a rule in the repo's AGENTS.md or DESIGN.md",
   'test slot':
@@ -261,5 +262,5 @@ export const LANGUAGE = {
   'work repo':
     'A repo no project.yaml describes, or whose project.yaml says work: true. The read token never sees its words',
   working: 'State: a lead is running now; shown as Running',
-  'worth asking': "The owner's flag on an answered Decision. Feeds the ledger; the Judge's precedent does not read it",
+  'worth asking': "The owner's flag on an answered Decision. Feeds the ledger",
 } as const satisfies Record<string, string>

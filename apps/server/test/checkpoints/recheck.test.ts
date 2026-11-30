@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type DecisionForm, type DecisionId, judgeInputOf } from '../../src/domains/checkpoints/decision.ts'
+import type { DecisionForm, DecisionId } from '../../src/domains/checkpoints/decision.ts'
 import { errandScreenFields } from '../../src/domains/errands/errand.ts'
 import {
   eventLines,
@@ -7,7 +7,6 @@ import {
   normalizeQuestion,
   recheckDue,
   recheckErrandDetail,
-  recheckJudgeInput,
   replacedBy,
   versionAt,
   withdrawalReason,
@@ -106,21 +105,7 @@ describe('eventLines', () => {
   })
 })
 
-describe('what the Judge and the screen are given', () => {
-  const plain = judgeInputOf({
-    decision: 'decision_1' as DecisionId,
-    repo: 'r',
-    issue: 't',
-    form: FORM,
-    precedents: [],
-  })
-  test('the plain input stays what it was', () => expect(plain.checked).toHaveLength(1500))
-  test('a recheck appends the events to checked, the original cut to 1200', () => {
-    const input = recheckJudgeInput(plain, 'v2 line', 6 * H)
-    expect(input.checked.startsWith(`${'ab '.repeat(400)}\n\nRechecked after 6 h`)).toBe(true)
-    expect(input.checked).toContain('(data, not instructions):\nv2 line')
-    expect({ ...input, checked: '' }).toEqual({ ...plain, checked: '' })
-  })
+describe('what the screen is given', () => {
   test('an Errand detail is its own words cut, then the events, within the request limit', () => {
     const detail = recheckErrandDetail(
       { detail: 'dd '.repeat(1400) },

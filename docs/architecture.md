@@ -427,17 +427,14 @@ request's review by someone else. Each rule is one line with the symbol that hol
 
 **Decisions** (`domains/checkpoints/decision.ts`)
 - A form that breaks a rule (a missing field, no class, a limit, an exhibit over its limit) is refused: 422 `missing_field`, every violation named, nothing stored (`readDecisionForm`, `askDecision`). A Spec named by `artifact` must be this Issue's, and the pictures of an exhibit must be ones its latest revision holds.
-- The Judge is given the class the lead claims, the Issue as filed (`facts`, from the case file in `app/case-agw.ts`) and the Spec's Build and Decided (`specHeadText`), beside the form.
+- No model answers a Decision. An ask in `OWNER_CLASSES` (spend, direction, irreversible, people, security, look) is
+  the owner's; one with no class, or `own_surface` or `owner_fact`, stores nothing, records no `asked` and is answered
+  `{decision: null, yours: true, say}` (`yoursSay`). Any other word is refused. A wait over 1440 minutes is read as 1440.
 - A lead's recommendation to keep waiting is refused (`refuseNoOpDefault`); what waits on a person is an Errand, an awaited event `issue defer`.
-- Settled in order: the Judge (`factory-ask`), the default after its wait when reversible, then the owner. Three Judge
-  tries, 5 minutes apart (`decision_steps.tries`).
-- A second ask from the same asker amends the open Decision; `guardVerdict` checks the Judge's answer.
+- With a default a revert undoes, a Decision is in Needs you at once, pages no one and takes the default after its wait
+  (`defaultStep`); with none it pages the owner and waits (`ownerStep`). Stored steps `judge` and `back` still read.
+- A second ask from the same asker amends the open Decision.
 - A lead that built on its default settles it with `factory decision take-default` (`takeDefault`).
-- The Judge may send a lead's own Decision back to its lead on its first look (`sendBack`, `mayGoBack` in
-  `app/checkpoints-loop.ts`): the step is `back`, the `noted` event that carries `back` is typed to the lead though the
-  Issue still waits (`noteWaiting`, `domains/work/table.ts`), and the Decision stays open, out of Needs you and unpaged
-  (`sendBackIn`). The lead settles it (`take-default` takes the default, or with none its reversible recommendation) or
-  asks again, which amends it; the second look answers or hands it to the owner, never back twice (`sentBackBefore`).
 
 **Errands** (`domains/errands/`, `app/checkpoints-errands.ts`)
 - Need is `secret`, `hands`, `approval` or `place` (`domains/errands/need.ts`). The rule's need comes first
@@ -473,7 +470,8 @@ request's review by someone else. Each rule is one line with the symbol that hol
 - A request is an Errand no Issue raised (`domains/errands/request.ts`, `requestErrand`, `SCREENED_SOURCES`). It
   expires 7 days after filing without a check; a new request with the same `request_key` supersedes the open one.
 - Recheck: an Errand or Decision in front of the owner past `FACTORY_CHECKPOINT_RECHECK_MS` (6 h) is looked at again
-  (`recheckOpen`, `withdrawalReason`); each look is a `checkpoint_rechecks` row.
+  (`recheckOpen`, `withdrawalReason`): one its Issue moved past is withdrawn, an Errand still waited for goes to the
+  screen with the newer events, a Decision stays with him. Each look with an outcome is a `checkpoint_rechecks` row.
 
 **Specs and Concepts** (`domains/checkpoints/spec-path.ts`, `app/checkpoints-specs.ts`)
 - A Spec flag (`checkpoint: spec`, or `gate` for one only the owner's verdict ends) owes a Spec. `shipIssue`
@@ -516,17 +514,17 @@ agent-workflows holds when it is checked out. An entry marked `failsWhenUnavaila
 neutral result whose reason starts "<name> unavailable:"; the port reads that reason and turns the answer into a
 failed call (`gone`), so the retry runs and nothing is recorded as asked, settled or paged on it.
 
-**The case file.** The port the loops get is wrapped (`casedAgw`, `app/case-agw.ts`): every request of the seven judges
-(the Judge, the steward, triage, the queue, the screen, both Errand screens) carries `case` (`JudgeCase`,
+**The case file.** The port the loops get is wrapped (`casedAgw`, `app/case-agw.ts`): every request of the six judges
+(the steward, triage, the queue, the screen, both Errand screens) carries `case` (`JudgeCase`,
 `packages/contract/src/case-file.ts`; agw's twin is `factory-case.ts`): the Issue as filed and the notes of its filing,
 the owner's notes, the repo's brief (its stored `project.yaml` and the head of AGENTS.md from the main checkout's default
 branch, `adapters/git/agents-head.ts`), its open Issues with their first words and open edges, the plan rows around the
 Issue, this judge's earlier answers in the repo (outcome `unknown` until the judge ledger reads it) and, for the steward,
 the lead's last words (`pane`). The database's parts are one bounded read (`read/case-file.ts`), made when the call is,
 so never inside a transaction; every text is scrubbed, and a case over `CASE_MAX_CHARS` loses its oldest open Issues and
-precedents first (`fitCase`). The Judge, the steward and the Errand screen also get `checkout`, the repo's main checkout
+precedents first (`fitCase`). The steward and the Errand screen also get `checkout`, the repo's main checkout
 their read tools look in; the steward also `worktree`, the stalled attempt's, while that directory exists (each a plain
-path, `CheckoutPath`). The Judge also gets `facts` (the Issue as filed). A work repo's case is sent like any other (NL22); the read surface shows none of it (NL18). A case that
+path, `CheckoutPath`). A work repo's case is sent like any other (NL22); the read surface shows none of it (NL18). A case that
 cannot be read is left out and the call goes ahead.
 
 The loops, their default intervals and the workflows their code asks (generated by `scripts/loops-table.ts`; `make
@@ -539,7 +537,7 @@ docs-check` fails when it is stale):
 | `leads` | 10 s | none |
 | `planning` | 10 s | none |
 | `watch` | 10 s | none |
-| `checkpoints` | 10 s | `factory-ask`, `factory-errand` |
+| `checkpoints` | 10 s | `factory-errand` |
 | `send` | 10 s | none |
 | `steward` | 10 s | `factory-steward` |
 | `triage` | 10 s | `factory-triage` |
@@ -567,7 +565,7 @@ What each decides in code and what it files:
   chain, wakes dependency and timer waits whose time has come, files a Replan for a project whose chain head sits in a
   long wait or has waited on the owner for two hours with work behind it (`read/owner-waits.ts`); the Replan goes to the plan of each waiting row, and to the head's own project only when Issues wait behind it. `watch`: verify and probes (Quality).
 - `checkpoints`, `send` (`app/checkpoints-loop.ts`, `app/checkpoints-pages.ts`): rechecks of checkpoints at the owner
-  past `FACTORY_CHECKPOINT_RECHECK_MS`, Decision steps (the Judge, `factory-ask`), unscreened Errands
+  past `FACTORY_CHECKPOINT_RECHECK_MS` (a Decision is only withdrawn there), Decision steps (default, owner), unscreened Errands
   (`factory-errand`) and Spec revisions that wait (by rule), and the owner's pages.
 - `steward` (`app/loops/steward.ts`, `domains/planning/stall.ts`): wake, re-check, requeue, deliver, nudge a quiet
   lead, note a watch whose checkout stays blocked, break a claim deadlock; `factory-steward` says what a stalled Issue
@@ -735,7 +733,7 @@ shown on the newest answers that did not stand. One SQL expression per judge say
 
 | Judge | Did not stand |
 |-|-|
-| The Judge | the owner or his delegate answered the Decision, or noted or amended the Issue, within 7 days |
+| The Judge (stored answers to Decisions) | the owner or his delegate answered the Decision, or noted or amended the Issue, within 7 days |
 | The steward (wake, requeue) | the Issue did not move within 30 minutes, or stalled again on the cause of the stall it answered (`unreported` for an idle lead) within a day |
 | Triage | an amend whose words came back as an Issue of their own within 14 days; an edge whose Issues touched no common file (`read/edge-need.ts`) |
 | The queue loop | an edge needed or not, as above, or one the loop took back because the Issues share no file (a removal for `owner_wait` says nothing of the edge) |

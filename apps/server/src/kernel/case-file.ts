@@ -2,20 +2,19 @@ import type { JudgeCase } from '@software-factory/contract'
 import type { PortError, Result } from './result.ts'
 
 /**
- * The judges of the factory that take the case file (agw's `factory-case.ts`): the Judge, the steward, triage, the queue,
+ * The judges of the factory that take the case file (agw's `factory-case.ts`): the steward, triage, the queue,
  * the screen of quarantined signals and the two Errand screens. The hygiene judge takes none.
  */
-export type CaseJudge = 'judge' | 'steward' | 'triage' | 'queue' | 'screen' | 'errand' | 'errandNeeded'
+export type CaseJudge = 'steward' | 'triage' | 'queue' | 'screen' | 'errand' | 'errandNeeded'
 
 /**
- * What a judgment is about, as its request names it: an Issue, a Decision or an Errand (whose Issue and repo the read
+ * What a judgment is about, as its request names it: an Issue or an Errand (whose Issue and repo the read
  * finds), or only a repo (a signal not yet an Issue, a repo's queue).
  */
 export interface CaseSubject {
   judge: CaseJudge
   repo?: string | null
   issue?: string | null
-  decision?: string | null
   errand?: string | null
   /** the steward's stall names its attempt: its lead's transcript is where the pane is read */
   attempt?: number | null

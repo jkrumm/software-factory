@@ -102,7 +102,7 @@ export const PAYLOADS = {
     why: text.max(SEAT_WHY_MAX).optional(),
   }),
   /** an amend or a note reaches the lead */
-  /** `back`: the Judge sent this Decision back to the lead, which hears it now though the Issue waits on it (old events carry none) */
+  /** `back`: on stored events only, a note of the Judge that sent a Decision back to its lead */
   noted: z.object({
     text,
     via: z.enum(['orchestrator']).optional(),

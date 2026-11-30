@@ -97,8 +97,8 @@ export function holdsClaim(state: string, waitReason: string | null): boolean {
 
 /**
  * Whether a claim that exists stands. A lead that works holds it (`holdsClaim`). One exception inside a claim-freeing wait: the
- * Judge's back on a Decision wakes a lead whose Issue still waits on it, and that lead takes its place before it is
- * told (`noteLead`). Its claim is taken after the wait began, which no other path does, so it stands until the lead
+ * note planned before a lead asked its Decision, delivered during that wait, wakes a lead whose Issue still waits, and that
+ * lead takes its place before it is told (`noteLead`). Its claim is taken after the wait began, which no other path does, so it stands until the lead
  * answers the Decision itself, goes dormant again (`quiesceLeads`) or ends (finalize).
  */
 export function keepsClaim(

@@ -1,21 +1,22 @@
 # Checkpoints
 
-A checkpoint is where the factory stops for a person. Each kind has a contract the code enforces. A Decision goes to the Judge first. A lead's Spec is its plan and stops no one; only an owner gate, a filed Spec, a revision after Changes and a Replan that changes the plan wait for the owner, and all but the gate go ahead on their defaults after 24 hours. An Errand is only for a person's hands. Screens (last section) decide what reaches the owner, and whatever reaches the owner and did not need to is counted as an avoidable touch.
+A checkpoint is where the factory stops for a person. Each kind has a contract the code enforces. No model answers a Decision: it is the owner's, or it is the lead's to decide. A lead's Spec is its plan and stops no one; only an owner gate, a filed Spec, a revision after Changes and a Replan that changes the plan wait for the owner, and all but the gate go ahead on their defaults after 24 hours. An Errand is only for a person's hands. Screens (last section) decide what reaches the owner, and whatever reaches the owner and did not need to is counted as an avoidable touch.
 
-![Checkpoint routes: a Decision passes the Judge, then the owner, and takes its default when no answer comes; a lead's Spec is its plan and builds at once, and only four kinds reach the owner, going ahead on their defaults after 24 hours; an Errand is turned back unless it needs hands, and a check can close it.](./diagrams/checkpoint-routes.svg)
+![Checkpoint routes: a Decision goes to the owner and takes its default when no answer comes; a lead's Spec is its plan and builds at once, and only four kinds reach the owner, going ahead on their defaults after 24 hours; an Errand is turned back unless it needs hands, and a check can close it.](./diagrams/checkpoint-routes.svg)
 
 ## Decisions
 
 A Decision is one question with its case, and the only way a lead asks the owner. The lead raises it with `factory issue ask`, and the form is refused unless every field is filled and every limit holds.
 
-- **Why it is his.** A `class` (one of `direction`, `look`, `own_surface`, `spend`, `security`, `people`, `irreversible`, `owner_fact`) and `whyYours`, one line of at most 140 characters. A choice in none of the eight classes is the lead's: the form is refused with that sentence, and the lead takes the default a revert undoes and writes it under Decided in its Spec.
+- **Why it is his.** A `class` (one of `spend`, `direction`, `irreversible`, `people`, `security`, `look`) and `whyYours`, one line of at most 140 characters. A `look` is a choice of taste on what he will see, with two built variants or a described pair. Any other word is refused.
+- **Anything else is the lead's.** An ask with no class, or with `own_surface` or `owner_fact`, stores nothing and waits for nothing: it exits 0 with `{"decision": null, "yours": true, "say": "..."}`. The lead takes the option a revert undoes and writes `Decided: <choice>. Revert: <how>` into the pull request description. A fact that takes an act of his hands is an Errand. Stored Decisions of those two classes still read.
 - **One question.** `question` is one sentence of at most 200 characters that ends in a question mark. Two to four `options`, each with a `label` (80), `leadsTo` (what gets built if it is chosen, 160), a `cost` (what changing it later costs, 160) and a `reversible` flag. `checked` is at most three lines of 160 characters, and `noAnswer.consequence` says what happens with no answer. An optional `artifact` names the Spec the question belongs to.
 - **The exhibit.** One optional, typed figure shows the change where prose would narrate it: `before_after` (today and after, up to three lines each), `pictures` (one per option, from the linked Spec), `diagram` (one Mermaid figure of up to twelve nodes), `table` (the options against up to four criteria) or `numbers` (up to three figures with their units). Prose is not an exhibit.
 - **Every violation at once.** A form that breaks a rule is refused with every violation named, and nothing is stored.
 - **A recommendation is an option.** It must be the label of one of the options.
-- **A default is reversible.** `noAnswer.default` names a reversible option and comes with `waitMinutes` (1 to 10080). Both are given or neither is. When the wait runs out, the default is taken; a lead that already went on with it takes it sooner with `factory decision take-default <id> --attempt <n>`.
+- **A default is reversible.** `noAnswer.default` names a reversible option and comes with `waitMinutes` (1 or more; over 1440, a day, is read as 1440). Both are given or neither is. When the wait runs out, the default is taken; a lead that already went on with it takes it sooner with `factory decision take-default <id> --attempt <n>`.
 - **Waiting is not a choice.** A recommendation or default of "Keep waiting", "Wait for review", "Do nothing", "Hold", "Park until the release", "Drop it" or "Close and refile" is refused. A person's chore is an Errand, and an awaited event is `issue defer`.
-- **Three steps, in order.** The Judge (next section), the default after its wait (or taken by the lead), the owner. The Decision records who settled it: `judge`, `default`, `owner`, or `orchestrator` when it answers for the owner. (Rows from before 2026-11-20 may also say `policy`: that step is gone, and `project.yaml`'s `policy:` key is accepted and dropped.)
+- **Straight to him.** With a default, a Decision is listed in Needs you at once, pages no one and takes the default when its wait runs out. With none it pages him and waits. The Decision records who settled it: `default`, `owner`, or `orchestrator` when it answers for the owner. (Stored rows may also say `judge`, from when a model answered first, or `policy`, a step gone before 2026-11-20; `project.yaml`'s `policy:` key is accepted and dropped.)
 
 <!-- snippet: apps/server/src/domains/checkpoints/decision.ts NO_OP_LABELS -->
 ```ts
@@ -47,55 +48,11 @@ The wait was 24 hours. The default is not the recommendation: the lead recommend
 
 **Example files:**
 
-- [`decision.ts` L233-L332](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L233-L332): `readDecisionForm`, every required field and the reversible default.
-- [`decision.ts` L350-L371](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L350-L371): the labels that are no choice, and the refusal that points to an Errand.
-- [`decision.ts` L380-L385](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L380-L385): `defaultDue`, when the default is due.
-
-## The Judge
-
-The Judge is the agw workflow `factory-ask` that tries to answer a Decision before the owner sees it.
-
-- **Every Decision, first.** The Judge sees a Decision before the owner does. A failed call is retried after 5 minutes, three tries in all. After the third the Decision goes to the owner unjudged.
-- **It reads what a lead would.** The plan, the docs and the precedents: Decisions the owner answered before. An answer the Judge, a default or the orchestrator gave is never one.
-- **It sees scrubbed text and the case file.** Every field is scrubbed and cut at 2000 characters; the repo is passed as its name. Beside the form (its class too) and the head of the Spec the question belongs to (its Build and Decided, up to 20000 characters) it gets the case file (the Issue as filed, the owner's notes, the repo's project and AGENTS.md, its open Issues, the plan rows, its own earlier answers in the repo) and the path of the repo's main checkout, which it reads with read, glob and grep.
-- **It answers, hands on, or sends back.** The verdict is `answer`, `owner` or, on a lead's own Decision's first look, `back`: the question returns to the lead with a note (yours to decide, or the owner's but not ready), stays open and out of Needs you. The lead settles it (`take-default` takes its default, or with none its reversible recommendation) or asks again, which amends it; the second look answers or hands it on, never back. The factory checks an answer before acting on it.
-- **Never irreversible.** The answer must be exactly one of the options, must name a source, and must not be an option that cannot be taken back. An irreversible option is the owner's.
-
-<!-- snippet: apps/server/src/domains/checkpoints/decision.ts guardVerdict -->
-```ts
-export function guardVerdict(form: DecisionForm, verdict: JudgeVerdict): Guarded {
-  const source = verdict.source.trim()
-  if (source === '') return { ok: false, why: 'the answer names no source' }
-  const label = optionOf(form, verdict.answer)
-  if (label === null) return { ok: false, why: 'the answer is not one of the options' }
-  const option = form.options.find((candidate) => candidate.label === label)
-  if (option && !option.reversible) {
-    return { ok: false, why: `${label} cannot be taken back: an irreversible option is the owner's` }
-  }
-  return { ok: true, answer: label, source }
-}
-```
-
-`factory issue show issue_653`, 2026-11-17, trimmed: a Decision about a stalled lead, settled by the Judge in six seconds.
-
-```json
-{
-  "question": "Lead on issue_653 has been idle 20 minutes after two steward wakes, with nothing reported and no tool running. How should the Issue proceed?",
-  "options": [ "Stop the attempt and re-file the Issue", "Keep the lead and take no further action", "Drop the Issue" ],
-  "recommendation": "Stop the attempt and re-file the Issue",
-  "askedAt": "2026-11-10T17:14:48.470Z",
-  "answeredAt": "2026-11-10T17:14:54.626Z",
-  "settledBy": "judge"
-}
-```
-
-Across the 300 newest closed Issues of this repo (2026-11-17), 24 Decisions were answered: 21 by the Judge, 3 by a default, none by the owner.
-
-**Example files:**
-
-- [`decision.ts` L19-L28](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L19-L28): the steps (`policy` is history) and who may settle.
-- [`decision.ts` L414-L429](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L414-L429): `guardVerdict`, the factory's checks on an answer.
-- [`decision.ts` L438-L508](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L438-L508): `JudgeInput`, what the workflow is given.
+- [`decision.ts` L236-L341`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L236-L341): `readDecisionForm`, every required field and the reversible default.
+- [`decision.ts` L359-L380`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L359-L380): the labels that are no choice, and the refusal that points to an Errand.
+- [`decision.ts` L382-L387`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L382-L387): `defaultDue`, when the default is due.
+- [`decision.ts` L224-L234`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L224-L234): `yoursSay`, the ask that is the lead's.
+- [`decision.ts` L17-L26`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L17-L26): `STEPS` and who may settle.
 
 ## Specs and artifacts
 
@@ -228,7 +185,7 @@ An avoidable touch is a touch the factory should have settled. A verdict on a Co
 
 - [`spec-path.ts` L5-L8](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L5-L8): where a Spec goes, by rule alone, and that no workflow reads it.
 - [`spec-path.ts` L89-L138](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L89-L138): `specPathOf`, where a Spec goes: the owner, a settle by rule, or the lead's plan.
-- [`checkpoints.ts` L744-L789](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts#L744-L789): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
+- [`checkpoints.ts` L652-L701`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts#L652-L701): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
 
 **Read more:**
 
