@@ -286,6 +286,35 @@ export interface Yours {
 
 export type Asked = Raised | Yours
 
+/** The answer to an ask that is the lead's. It writes nothing, so a Decision the attempt still waits on is named: it stays. */
+function answerYours(
+  deps: CheckpointDeps,
+  input: { issueId: IssueId; attempt: number },
+  say: string,
+): Promise<CheckpointResult<Asked>> {
+  return deps.uow.run(async ({ work, checkpoints }) => {
+    const issue = await issueOf(work, input.issueId)
+    const open = issue ? await openAskOf(checkpoints, issue, input.attempt) : undefined
+    const stays = open
+      ? ` Your Decision ${open.id} is still open and still holds the Issue: this ask neither amended nor closed it (ask again with its class to amend it).`
+      : ''
+    return ok({ decision: null, yours: true, say: `${say}${stays}` })
+  })
+}
+
+/** The lead's open Decision of this attempt that its Issue waits on: the one a second ask amends. */
+async function openAskOf(
+  checkpoints: CheckpointStores['checkpoints'],
+  issue: Issue,
+  attempt: number,
+): Promise<DecisionRecord | undefined> {
+  const open = await checkpoints.decisions({ issueId: issue.id, status: 'open', limit: 50 })
+  return open.find(
+    (candidate) =>
+      candidate.askedBy === 'lead' && candidate.attempt === attempt && waitingOn(issue, 'decision', candidate.id),
+  )
+}
+
 /**
  * `factory issue ask`: the lead raises a Decision. A form with a missing field is refused with the field named and
  * nothing is stored. The form is rendered as the Decision artifact's revision 1 (blob first, outside the transaction),
@@ -300,7 +329,7 @@ export async function askDecision(
   input: { issueId: IssueId; attempt: number; form: unknown; call?: string },
 ): Promise<CheckpointResult<Asked>> {
   const say = yoursSay(input.form)
-  if (say !== null) return ok({ decision: null, yours: true, say })
+  if (say !== null) return answerYours(deps, input, say)
   const read = readDecisionForm(input.form)
   if (!read.ok) return read
   const form = read.value
@@ -319,12 +348,7 @@ export async function askDecision(
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue', issueId: input.issueId })
 
-    const open = (await checkpoints.decisions({ issueId: input.issueId, status: 'open', limit: 50 })).find(
-      (candidate) =>
-        candidate.askedBy === 'lead' &&
-        candidate.attempt === input.attempt &&
-        waitingOn(issue, 'decision', candidate.id),
-    )
+    const open = await openAskOf(checkpoints, issue, input.attempt)
     if (open) {
       if (formDigest(open.form) === formDigest(form))
         return ok<Raised>({ result: 'replayed', decision: open, issue: moveOf(issue) })

@@ -48,11 +48,11 @@ The wait was 24 hours. The default is not the recommendation: the lead recommend
 
 **Example files:**
 
-- [`decision.ts` L236-L341`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L236-L341): `readDecisionForm`, every required field and the reversible default.
-- [`decision.ts` L359-L380`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L359-L380): the labels that are no choice, and the refusal that points to an Errand.
-- [`decision.ts` L382-L387`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L382-L387): `defaultDue`, when the default is due.
-- [`decision.ts` L224-L234`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L224-L234): `yoursSay`, the ask that is the lead's.
-- [`decision.ts` L17-L26`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L17-L26): `STEPS` and who may settle.
+- [`decision.ts` L236-L341](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L236-L341): `readDecisionForm`, every required field and the reversible default.
+- [`decision.ts` L359-L380](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L359-L380): the labels that are no choice, and the refusal that points to an Errand.
+- [`decision.ts` L382-L387](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L382-L387): `defaultDue`, when the default is due.
+- [`decision.ts` L224-L234](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L224-L234): `yoursSay`, the ask that is the lead's.
+- [`decision.ts` L17-L26](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L17-L26): `STEPS` and who may settle.
 
 ## Specs and artifacts
 
@@ -185,7 +185,7 @@ An avoidable touch is a touch the factory should have settled. A verdict on a Co
 
 - [`spec-path.ts` L5-L8](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L5-L8): where a Spec goes, by rule alone, and that no workflow reads it.
 - [`spec-path.ts` L89-L138](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L89-L138): `specPathOf`, where a Spec goes: the owner, a settle by rule, or the lead's plan.
-- [`checkpoints.ts` L652-L701`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts#L652-L701): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
+- [`checkpoints.ts` L676-L725](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts#L676-L725): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
 
 **Read more:**
 

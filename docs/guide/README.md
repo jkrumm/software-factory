@@ -55,7 +55,7 @@ Six nouns carry the design. Every chapter is about one of them.
 | **Issue** | One unit of work: one repo, one branch, one ship | Its state is derived from its stored events, by one total table |
 | **Event** | A fact recorded on an Issue, one of 26 kinds | Only an event moves a state, and each kind has a list of who may send it |
 | **Lead** | The Claude Code session that owns an Issue; an attempt is its *n*th try | One Issue, one lead, from root cause to verified production |
-| **Checkpoint** | Where the factory stops for a person: a Decision, a Concept or Spec, an Errand | Code decides first, then a workflow, then the owner. Never a merge |
+| **Checkpoint** | Where the factory stops for a person: a Decision, a Concept or Spec, an Errand | Code decides first, then the owner; only an Errand passes a workflow on the way. Never a merge |
 | **Loop** | A named recurring pass with one way to act | Claim, commit, call, record: a replayed pass acts once |
 
 **The six states.** An Issue is settling (triage is not done), queued, working, waiting, watching (shipped, the watch is on) or closed. A screen never shows these words: it says Running, Paused, Ready, Held or Checking, and Planned for a plan row that is not an Issue yet.

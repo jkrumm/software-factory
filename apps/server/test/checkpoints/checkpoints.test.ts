@@ -356,6 +356,15 @@ describe('whose question it is', () => {
     },
   )
 
+  test('an ask with no class while a Decision is open leaves it as it was and says it still holds the Issue', async () => {
+    const issueId = await workingIssue()
+    const { decision } = await ask(issueId)
+    const asked = value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, class: undefined } }))
+    expect(asked).toMatchObject({ yours: true, say: expect.stringContaining(`${decision.id} is still open`) })
+    expect(value(await showDecision(deps, decision.id))).toMatchObject({ answer: null, form: decision.form })
+    expect((await eventsOf(issueId)).filter((kind) => kind === 'asked')).toHaveLength(1)
+  })
+
   test("a bare question with no form at all is the lead's too: no field is asked of it", async () => {
     const issueId = await workingIssue()
     expect(value(await askDecision(deps, { issueId, attempt: 1, form: { question: 'Which one?' } }))).toMatchObject({

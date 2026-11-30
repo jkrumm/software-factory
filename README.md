@@ -129,7 +129,7 @@ Every judgment in the factory has three rungs, tried in this order:
 |-|-|-|-|
 | What a signal becomes | fingerprint, routes, correlation window | kind, origin, amend or new | whether quarantined outside text becomes work |
 | What a stalled Issue needs | wake, re-check, requeue, deliver, break a claim deadlock | what to do when the rules do not say | nothing, unless it becomes a Decision |
-| Whether a question is the owner's | the agent's declared default | whether a person is needed at all, given precedent | product direction, spend, data loss, other people, security policy, taste |
+| Whether a question is the owner's | the class the lead claims: an ask outside the six is the lead's own, and a reversible default is taken after its wait | nothing: no workflow reads a question | product direction, spend, data loss, other people, security policy, taste |
 
 The lifecycle server itself calls no model. Model judgment lives in workflows outside it, behind a port, so every such call is visible, keyed and replaceable.
 
@@ -156,7 +156,7 @@ flowchart LR
   watch -->|passed: closes| issue
   watch -->|regressed| lead
   lead -->|raises| checkpoint[Checkpoint]
-  checkpoint -->|code, then a workflow| answered((answered))
+  checkpoint -->|code first| answered((answered))
   checkpoint -->|only then| owner((Owner))
   loops[Loops] -->|file what they find| signal
   loops -->|end stalls| issue
