@@ -260,6 +260,8 @@ ${WIDE_TABLE('measured', 8, 'data-wide data-measure')}
 <div id="capped" class="two" data-wide style="max-width:900px"><div>Left</div><div>Right</div></div>
 <div id="narrow-grid" class="two"><div>Left</div><div>Right</div></div>
 <div id="scroll-box" style="max-height:80px;overflow:auto"><img id="boxed-img" src="${PICTURE(1100, 400, 'Boxed')}" width="1100" height="400" alt="Boxed"></div>
+<div id="grows-box" style="max-height:230px;overflow:auto"><figure><img id="grows-img" src="${PICTURE(1100, 300, 'Grows')}" width="1100" height="300" alt="Grows"></figure></div>
+<p id="after-grows">What follows the box.</p>
 <div class="two"><div class="card" style="overflow:hidden"><img id="card-img" src="${PICTURE(1100, 200, 'Card')}" width="1100" height="200" alt="Card"></div><div>Right</div></div>
 </main></body></html>
 `

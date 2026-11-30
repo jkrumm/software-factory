@@ -277,7 +277,7 @@ the same rules for the author):
 - **One text column.** Paragraphs, lists, definition lists, quotes and every heading share one centred 76-character column with
   one left edge, wherever they sit (header, aside, nested wrappers, a wrapper with its own `max-width`, which is centred in the
   pane). The measure is registered as a length on `body`, so a heading's larger font does not widen it.
-- **Wide media.** An `img`, `video`, `canvas`, an `svg` outside a figure, a `figure` or a `data-wide` table that is wider than the
+- **Wide media.** An `img`, `video`, `canvas`, an `svg` outside a figure, a `figure` without `data-wide` or a `data-wide` table that is wider than the
   column and fills it leaves it: it is as wide as it is, up to the pane less the page padding, centred on the pane, never
   upscaled. A smaller one, a picture that a table cell, a row or a list holds, and one the artifact sized itself stay put;
   `data-measure` keeps one in the column.

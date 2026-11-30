@@ -178,6 +178,9 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     // a box that scrolls down and a card in a grid keep what they hold
     expect(await width(frame, '#boxed-img')).toBeLessThanOrEqual(column + 1)
     expect(await css(frame, '#scroll-box', 'overflowX')).toBe('auto')
+    // a box the picture would only outgrow on the track keeps it too
+    expect(await css(frame, '#grows-box', 'overflowX')).toBe('auto')
+    expect(await width(frame, '#grows-img')).toBeLessThanOrEqual(column + 1)
     expect(await width(frame, '#card-img')).toBeLessThanOrEqual(column / 2 + 1)
   })
 

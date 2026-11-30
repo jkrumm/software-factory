@@ -284,13 +284,13 @@ hr { border-color: var(--fd-border) !important; }
     return 0
   }
 
-  const MEDIA = /^(img|video|canvas|embed|object|svg|table)$/
+  const PICTURES = 'img, video, canvas, embed, object, svg'
   const UNBOXED = /^(inline|contents|none)$/
 
   /** A data-wide element that lays out content of its own, a figure included: not a picture, and not a table (its wrapper
       is the unit). */
   const isWideBlock = (el) =>
-    el.hasAttribute('data-wide') && !MEDIA.test(el.localName) && !UNBOXED.test(getComputedStyle(el).display)
+    el.hasAttribute('data-wide') && !el.matches(`${PICTURES}, table`) && !UNBOXED.test(getComputedStyle(el).display)
 
   /** The block's own max-width in px, as a border box; 0 when it sets none (a share of its container is none). */
   function ownMaxWidth(el) {
@@ -324,9 +324,9 @@ hr { border-color: var(--fd-border) !important; }
     return wrappers
   }
 
-  /** A wrapper that scrolls down is a box the artifact sized: releasing it would spill its content over what follows. */
-  const scrollsDown = (node) =>
-    getComputedStyle(node).overflowY !== 'visible' && node.scrollHeight > node.clientHeight + 1
+  /** A wrapper its content is taller than is a box the artifact sized: releasing it would spill over what follows. */
+  const overflowsDown = (node) => node.scrollHeight > node.clientHeight + 1
+  const scrollsDown = (node) => getComputedStyle(node).overflowY !== 'visible' && overflowsDown(node)
 
   /** True when the wrapper would clip or bound a candidate this wide. */
   function bounds(node, width) {
@@ -354,9 +354,7 @@ hr { border-color: var(--fd-border) !important; }
     for (const name of ['data-factory-wide', 'data-factory-block', 'data-factory-released'])
       for (const el of document.querySelectorAll(`[${name}]`)) el.removeAttribute(name)
     const blocks = new Set(Array.from(document.querySelectorAll('[data-wide]')).filter(isWideBlock))
-    const media = document.querySelectorAll(
-      'img, video, canvas, embed, object, svg, figure, .factory-table.factory-wide',
-    )
+    const media = document.querySelectorAll(`${PICTURES}, figure, .factory-table.factory-wide`)
     const candidates = Array.from(new Set([...media, ...blocks])).filter((el) => {
       // inside a figure the figure is the unit; an svg's own parts are not pictures; a wide block lays out its own content
       const inside =
@@ -386,6 +384,11 @@ hr { border-color: var(--fd-border) !important; }
       // the track is centred on the pane, whatever the wrapper that holds the column does
       el.style.setProperty('--factory-shift', `${Math.round(root.clientWidth / 2 - containerBox(el).centre)}px`)
       el.setAttribute('data-factory-wide', '')
+      // a picture grows on the track: a wrapper of bounded height it now spills out of keeps it, as one that scrolls does
+      if (wrappers.some(overflowsDown))
+        for (const node of [el, ...wrappers])
+          for (const name of ['data-factory-wide', 'data-factory-block', 'data-factory-released'])
+            node.removeAttribute(name)
     }
   }
 

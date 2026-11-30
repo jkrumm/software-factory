@@ -34,7 +34,8 @@
       figure that means the whole width: a picture with its own width stays that size, centred, one with a viewBox alone
       scales to it. A figure without data-wide keeps its picture's width (the next rule).
       Without data-wide it stays in your column. A scroll or max-width wrapper that holds only one wide thing (a table, a
-      picture, such a block) is released while that thing is on the wide track, unless it also scrolls down.
+      picture, such a block) is released while that thing is on the wide track, unless it would then scroll down, or a row, a
+      grid, a table cell or a list item holds it.
     - pre scrolls sideways inside itself; img and figure svg never exceed the column; a figure is centred.
     - Wide media: an img, video, canvas, an svg outside a figure, or a figure whose picture is more than 76 characters wide
       (a screenshot, a diagram) leaves the text column for the pane, centred, up to the pane's width minus the page padding
