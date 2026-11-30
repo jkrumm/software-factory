@@ -152,6 +152,8 @@ export interface OwnerWaitRow {
  * transaction.
  */
 export interface IssueReads {
+  /** the Issues self-watch filed to fix a project's red doctor (`doctor_red`): that doctor does not refuse their start */
+  doctorFixIssues(): Promise<IssueId[]>
   /** every Issue that is not closed, with the repo text it was filed for */
   open(): Promise<OpenIssueRow[]>
   /** of these Issues, which exist and which are closed */

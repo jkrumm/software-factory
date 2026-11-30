@@ -783,7 +783,7 @@ const projectObject = <L extends LaneSchema>(lane: L) =>
         .default(null)
         .meta(
           about(
-            '`make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted and the hygiene `check` probe from running',
+            '`make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running',
             `${ADMISSION} and ${HYGIENE}`,
           ),
         ),

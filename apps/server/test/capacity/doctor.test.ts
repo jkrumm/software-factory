@@ -9,6 +9,7 @@ import {
   describeDoctor,
   doctorDue,
   doctorMessage,
+  failingLines,
 } from '../../src/domains/capacity/doctor.ts'
 import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 
@@ -39,11 +40,44 @@ describe('doctor model', () => {
 
   test('the message names the project and the first lines, counting the rest', () => {
     const lines = ['lab seed missing; fix: rsync it', 'no imagemagick; fix: brew install imagemagick']
-    expect(doctorMessage('lab', { ok: false, lines, at: START })).toBe(
-      `lab cannot run on this host: ${lines.join('; ')}`,
-    )
+    const message = doctorMessage('lab', { ok: false, lines, at: START })
+    expect(message.startsWith(lines[0] as string)).toBe(true)
+    expect(message).toBe(`${lines.join('; ')} (lab cannot run on this host)`)
     expect(describeDoctor(['a', 'b', 'c', 'd', 'e', 'f'])).toBe('a; b; c; d; and 2 more')
     expect(doctorMessage('lab', { ok: false, lines: [], at: START })).toContain('exited non-zero')
+  })
+})
+
+describe('the failing lines', () => {
+  test('a doctor that grades its lines keeps the failed ones with their fix, in order', () => {
+    expect(
+      failingLines([
+        'gate (make check)',
+        'ok       cargo',
+        'MISSING  lab seed',
+        'fix: rsync it',
+        'warn     sccache',
+        'fix: brew install sccache',
+        '✗ core does not answer',
+        'ok       bun',
+      ]),
+    ).toEqual(['MISSING  lab seed', 'fix: rsync it', '✗ core does not answer'])
+  })
+
+  test('one that marks no failure keeps what it does not mark passed, else everything', () => {
+    expect(failingLines(['ok cargo', '✓ bun', 'seed missing; fix: rsync'])).toEqual(['seed missing; fix: rsync'])
+    expect(failingLines(['ok cargo', '✓ bun'])).toEqual(['ok cargo', '✓ bun'])
+  })
+
+  test('the reader sorts before it cuts: a failure past the line limit still opens the reading', async () => {
+    const passed = Array.from({ length: 30 }, (_, i) => `\t@echo "ok tool ${i}"\n`).join('')
+    const dir = repo(`doctor:\n${passed}\t@echo "MISSING seed"\n\t@exit 1\n`)
+    const reading = await createDoctorReader({ now: () => START }).read({
+      project: dir,
+      repo: dir,
+      command: 'make doctor',
+    })
+    expect(reading?.lines).toEqual(['MISSING seed'])
   })
 })
 

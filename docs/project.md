@@ -129,7 +129,9 @@ factory never edits another repo's file. The server also serves the schema it pa
   refresh's bar and the days after which a repo is idle have defaults (`docs/hygiene.md`); `deps` and `idleAfterDays`
   change them for one repo, with a `reason`.
 - **`doctor`**: `make doctor` when the repo needs something on the host (a toolchain, a simulator, a mounted volume)
-  that can go missing. While it is red no lead of the repo is admitted, so it must be read-only and take seconds.
+  that can go missing. While it is red no lead of the repo is admitted, so it must be read-only and take seconds. Mark a
+  failing line `MISSING`, `FAIL` or `✗` (its `fix:` line under it) so the queue's words open with what failed. Red for
+  30 minutes with an Issue queued, it files one Issue to fix it (self-watch `doctor_red`), which alone starts despite it.
 - **`signals`**: `github` brings the repo's GitHub issues in (the label, and every issue `author` opens after `since`),
   `launchd` a crashed LaunchAgent. A red check on the default branch needs no entry ("The default branch's checks"). Uptime Kuma and HyperDX alerts
   are routed by the door's registry (`factory door route-set`), not by this file.
@@ -294,7 +296,7 @@ list's entry, `<name>` a map's key.
 | `checks.full` | string | `"make check"` | the complete gate |
 | `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head, so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green) |
 | `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
-| `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted and the hygiene `check` probe from running |
+| `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
 | `hygiene` | object | `{"check":true,"skip":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
 | `hygiene.check` | boolean | `true` | `false`: the repo's `make check` needs a lab the factory host does not have, so the weekly pass skips its `check` probe (with `reason`) |
 | `hygiene.reason` | string | — | why `check` is false, or why `idleAfterDays` or `deps` depart from the defaults; required then |

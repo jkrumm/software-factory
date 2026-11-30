@@ -11,6 +11,19 @@ import {
 } from '../../domains/capacity/host.ts'
 import { slotHoldLines, slotLines } from '../../domains/capacity/slots.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
+import { type DoctorReader, describeDoctor } from '../../domains/capacity/doctor.ts'
+import type { IssueReads, OpenIssueRow, PlanningStore } from '../../domains/planning/ports.ts'
+import { signalsView } from '../../domains/planning/signals.ts'
+import type { StoredProject } from '../../domains/planning/sync.ts'
+import {
+  blindLines,
+  doctorRedFindings,
+  healthLineFindings,
+  Standing,
+  STANDING_KINDS,
+} from '../../domains/improve/standing.ts'
+import type { IssueId } from '../../kernel/ids.ts'
+import { projectOf } from '../../kernel/project-of.ts'
 import type { MigrationFiles, OverloadHost } from '../../domains/improve/ports.ts'
 import {
   type AdmissionRules,
@@ -45,6 +58,9 @@ import {
   type HeartbeatFact,
   type HungPass,
   type IdleLead,
+  type LineFact,
+  type LoopFact,
+  type RedDoctorFact,
   type RegressionFact,
   type SelfwatchChange,
   type SelfwatchRow,
@@ -68,6 +84,8 @@ import { countLiveWork, type LiveWorkDeps, loadIdle } from './steward.ts'
 import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export type SelfwatchStores = {
+  planning: PlanningStore
+  reads: IssueReads
   work: WorkStore
   leads: LeadStore
   quality: QualityStore
@@ -109,6 +127,10 @@ export interface SelfwatchDeps {
   overload?: OverloadHost
   /** the pass the watchdog ended the last process over, when it did */
   hungPass?: HungPass | null
+  /** the lines of `factory read health`, and the loops they are derived from */
+  health(): Promise<{ lines: LineFact[]; loops: LoopFact[] }>
+  /** the projects' own doctors, the reader admission asks; absent: no doctor is judged */
+  doctor?: DoctorReader
   /** `GET /health`'s heartbeat, as `healthOf` computes it */
   heartbeat(): Promise<HeartbeatFact>
   /** intake's entry for a loop (`intake.api.file` with the finding): the finding's key decides a repeat, never its words */
@@ -235,13 +257,99 @@ async function regressions(deps: SelfwatchDeps): Out<RegressionFact[]> {
 
 interface Gathered {
   findings: Finding[]
-  /** kinds that were not read: their open rows are neither touched nor cleared */
+  /** kinds, or single subject keys, that were not read: their open rows are neither touched nor cleared */
   unread: Set<string>
   notes: string[]
 }
 
+/** The queued Issues and the projects: what a health line's repo and a red doctor's holds are judged from. */
+async function queueFacts(deps: SelfwatchDeps) {
+  return deps.uow.run(async ({ planning, reads }) =>
+    ok({ projects: await planning.projects(), open: await reads.open(), fixes: await reads.doctorFixIssues() }),
+  )
+}
+
+type QueueFacts = { projects: StoredProject[]; open: OpenIssueRow[]; fixes: IssueId[] }
+
+/**
+ * The health lines that stand. A line of a work repo files nothing: such a repo hears the owner only, and one the factory
+ * knows no project of is taken as one (NL18). The watched repo's own lines always count.
+ */
+async function standingLines(
+  deps: SelfwatchDeps,
+  facts: QueueFacts,
+  memory: PassMemory,
+  now: Date,
+  gathered: Gathered,
+): Promise<void> {
+  let health: Awaited<ReturnType<SelfwatchDeps['health']>>
+  try {
+    health = await deps.health()
+  } catch (error) {
+    gathered.unread.add('health_line')
+    gathered.notes.push(`health lines not read: ${error instanceof Error ? error.message : String(error)}`)
+    return
+  }
+  const lines = health.lines.flatMap((line): LineFact[] => {
+    if (line.repo === null) return [line]
+    const project = projectOf(facts.projects, line.repo)
+    const view = project && signalsView(project)
+    const repo = view ? view.repo : line.repo
+    return repo === deps.repo || (view && !view.work) ? [{ ...line, repo }] : []
+  })
+  const { rows, standing } = memory
+  gathered.findings.push(...healthLineFindings({ lines, rows, standing, now }))
+  for (const key of blindLines({ lines, loops: health.loops, rows })) gathered.unread.add(key)
+}
+
+/** The red doctors of the projects that declare one, with the queued Issues each holds. A work project's is never asked. */
+async function redDoctors(
+  deps: SelfwatchDeps,
+  facts: QueueFacts,
+  memory: PassMemory,
+  now: Date,
+  gathered: Gathered,
+): Promise<void> {
+  const { doctor } = deps
+  if (!doctor) return
+  const asked = facts.projects.flatMap((stored) => {
+    const command = stored.project.doctor
+    const view = signalsView(stored)
+    return command === null || view.work ? [] : [{ stored, command, repo: view.repo }]
+  })
+  const readings = await Promise.all(
+    asked.map(({ stored, command }) => doctor.read({ project: stored.name, repo: stored.repo, command })),
+  )
+  const fixes = new Set(facts.fixes)
+  const red: RedDoctorFact[] = []
+  const unread: string[] = []
+  asked.forEach(({ stored, command, repo }, i) => {
+    const reading = readings[i]
+    if (!reading) {
+      unread.push(stored.name)
+      gathered.unread.add(`doctor_red:${stored.name}`)
+      return
+    }
+    if (reading.ok) return
+    const holds = facts.open
+      .filter((row) => row.state === 'queued' && !fixes.has(row.id))
+      .filter((row) => projectOf(facts.projects, row.repo)?.name === stored.name)
+      .map((row) => row.id)
+    const failing = reading.lines.length > 0 ? describeDoctor(reading.lines) : 'the doctor exited non-zero with no line'
+    red.push({ project: stored.name, repo, command, failing, holds })
+  })
+  const { rows, standing } = memory
+  gathered.findings.push(...doctorRedFindings({ red, unread, rows, standing, now }))
+}
+
+/** What the standing conditions are judged from: the loop's rows, and since when this process has seen each. */
+interface PassMemory {
+  rows: readonly SelfwatchRow[]
+  standing: Standing
+}
+
 /** Every source read, each its own way (a port outside any transaction, SQL inside one); a source that fails is named, never the whole pass. */
-async function gather(deps: SelfwatchDeps, now: Date): Out<Gathered> {
+async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<Gathered> {
   const gathered: Gathered = { findings: [], unread: new Set(), notes: [] }
 
   const open = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.openIssueIds(deps.repo)))
@@ -327,21 +435,28 @@ async function gather(deps: SelfwatchDeps, now: Date): Out<Gathered> {
       gathered.notes.push(`budgets not read: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+  // last: a pass files only a few signals, and a row of standing lines must not keep a failing host's findings waiting
+  throwIfStopping()
+  const queue = await queueFacts(deps)
+  if (!queue.ok) return queue
+  await standingLines(deps, queue.value, memory, now, gathered)
+  throwIfStopping()
+  await redDoctors(deps, queue.value, memory, now, gathered)
   return ok(gathered)
 }
 
 /**
- * One tick of the self-watch loop: thirteen deterministic conditions (migrations, waits, leads, regressions, the heartbeat, the host process growth, swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
+ * One tick of the self-watch loop: fifteen deterministic conditions (standing health lines, red doctors, migrations, waits, leads, regressions, the heartbeat, the host process growth, swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
  * the watched repo. A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
  * evidence is filed again under the same key (intake amends the open Issue), and a subject that no longer holds is
  * cleared. At most `MAX_SIGNALS_PER_PASS` a pass, the rest on the next. A row is written only after intake took the signal, so a
  * failed filing is tried again; a crash between the two replays safely, since intake's finding key turns a repeat into a note.
  */
-async function selfwatchPass(deps: SelfwatchDeps): Promise<Result<SelfwatchPass, PortError>> {
+async function selfwatchPass(deps: SelfwatchDeps, standing: Standing): Promise<Result<SelfwatchPass, PortError>> {
   const now = deps.clock.now()
   const read = await deps.uow.run(async ({ loops }) => ok(await loops.selfwatchRows()))
   if (!read.ok) return read
-  const gathered = await gather(deps, now)
+  const gathered = await gather(deps, now, { rows: read.value, standing })
   if (!gathered.ok) return gathered
 
   const plan = planSelfwatch(gathered.value.findings, read.value, now, gathered.value.unread)
@@ -353,7 +468,8 @@ async function selfwatchPass(deps: SelfwatchDeps): Promise<Result<SelfwatchPass,
     read: (row) => {
       const finding = seen.get(row.key)
       if (finding) return finding.figure ?? null
-      return gathered.value.unread.has(row.key.split(':')[0] ?? '') ? undefined : 0
+      const { unread } = gathered.value
+      return unread.has(row.key) || unread.has(row.key.split(':')[0] ?? '') ? undefined : 0
     },
   })
   if (!settled.ok) return settled
@@ -415,7 +531,13 @@ async function selfwatchPass(deps: SelfwatchDeps): Promise<Result<SelfwatchPass,
         repo: finding.repo ?? deps.repo,
         probe: false,
       },
-      { loop: 'selfwatch', class: finding.kind, subject: finding.subject },
+      {
+        loop: 'selfwatch',
+        class: finding.kind,
+        subject: finding.subject,
+        // a standing condition that cleared and is back is a new cause: dropped as a repeat it would stand with no Issue
+        ...(STANDING_KINDS.has(finding.kind) ? { repeatWindowMs: 0 } : {}),
+      },
     )
     if (!filed.ok) {
       pass.failed.push({ key: id, reason: reasonOf(filed.error).slice(0, 300) })
@@ -467,14 +589,16 @@ const selfwatchSummary = (pass: SelfwatchPass): string =>
     .join('; ')
 
 /**
- * Thirteen deterministic conditions (a project `budgets:` breach among them, filed on that project repo, and three of the
+ * Fifteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, and three of the
  * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
  * the factory's own repo.
  */
-export const selfwatchLoop = (wiring: LoopWiring, deps: SelfwatchDeps): LoopSpec =>
-  passLoop(wiring, {
+export const selfwatchLoop = (wiring: LoopWiring, deps: SelfwatchDeps): LoopSpec => {
+  const standing = new Standing()
+  return passLoop(wiring, {
     name: 'selfwatch',
-    pass: () => selfwatchPass(deps),
+    pass: () => selfwatchPass(deps, standing),
     problems: (pass) => [...pass.notes, ...pass.failed.map((f) => `${f.key}: ${f.reason}`)],
     summary: selfwatchSummary,
   })
+}

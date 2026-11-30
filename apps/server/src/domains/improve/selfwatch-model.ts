@@ -9,7 +9,7 @@ export interface HungPass {
   drill?: true
 }
 
-/** The thirteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
+/** The fifteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
 export const FINDING_KINDS = [
   'migration_clash',
   'wait_overdue',
@@ -24,8 +24,39 @@ export const FINDING_KINDS = [
   'slot_line',
   'gates_passed',
   'pass_hung',
+  'health_line',
+  'doctor_red',
 ] as const
 export type FindingKind = (typeof FINDING_KINDS)[number]
+
+/** A line of `factory read health` as the health-line rule reads it. */
+export interface LineFact {
+  id: string
+  kind: string
+  text: string
+  /** when what the line says began, where it knows; a loop's line says when its last pass began */
+  since: string | null
+  repo: string | null
+}
+
+/** A loop as the health-line rule needs it: whether it has said anything since this boot. */
+export interface LoopFact {
+  name: string
+  lastOkAt: string | null
+  lastError: string | null
+}
+
+/** A project whose doctor is red, as the doctor rule reads it. */
+export interface RedDoctorFact {
+  project: string
+  /** the repo the signal is filed on */
+  repo: string
+  command: string
+  /** the doctor's failing lines in one sentence */
+  failing: string
+  /** the queued Issues of the project the red doctor holds (the Issue filed to fix it is not held) */
+  holds: string[]
+}
 
 /** One condition seen in a pass. */
 export interface Finding {

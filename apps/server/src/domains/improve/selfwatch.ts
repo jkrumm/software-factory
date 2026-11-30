@@ -466,8 +466,8 @@ export interface SelfwatchPlan {
 /**
  * Once per subject, amended while it stays open. A new or cleared subject is filed; an open one with the same evidence
  * only moves `last_seen_at`; one whose evidence changed is filed again under the same key (intake's finding path
- * amends the open Issue); an open row whose subject is absent is cleared. A kind in `unread` was not looked at in this
- * pass: its rows are left as they are.
+ * amends the open Issue); an open row whose subject is absent is cleared. A kind or a subject key in `unread` was not
+ * looked at in this pass: its rows are left as they are.
  */
 export function planSelfwatch(
   findings: readonly Finding[],
@@ -490,7 +490,8 @@ export function planSelfwatch(
     else plan.touch.push(subjectKey)
   }
   for (const row of rows) {
-    if (row.clearedAt === null && !seen.has(row.subjectKey) && !unread.has(row.kind)) plan.clear.push(row.subjectKey)
+    const looked = !unread.has(row.kind) && !unread.has(row.subjectKey)
+    if (row.clearedAt === null && !seen.has(row.subjectKey) && looked) plan.clear.push(row.subjectKey)
   }
   return plan
 }

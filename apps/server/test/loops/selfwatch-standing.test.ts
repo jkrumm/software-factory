@@ -1,0 +1,308 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { LoopFinding } from '../../src/domains/intake/model.ts'
+import type { SignalRequest } from '@software-factory/contract'
+import { admissionPass } from '../../src/app/capacity-admit.ts'
+import { selfwatchLoop, type SelfwatchDeps } from '../../src/app/loops/selfwatch.ts'
+import { syncProjects } from '../../src/app/planning-sync.ts'
+import { composeUow } from '../../src/compose-store.ts'
+import { doorSourceLines, unroutedLines } from '../../src/domains/intake/health.ts'
+import type { LineFact, LoopFact } from '../../src/domains/improve/selfwatch-model.ts'
+import { ok } from '../../src/kernel/result.ts'
+import { alreadyOwned, doorLineId } from '../../src/read/lines.ts'
+import { account, startWorld, value, type World } from '../planning/support.ts'
+
+let world: World
+
+beforeAll(async () => {
+  world = await startWorld()
+})
+afterAll(async () => {
+  await world.stop()
+})
+
+const PROJECT = (name: string, extra: object = {}) => ({
+  state: 'text' as const,
+  sha: `sha-${name}`,
+  value: { apiVersion: 'factory/v2', name, ...extra },
+})
+
+beforeEach(async () => {
+  await world.reset()
+  world.source.add('software-factory', { project: PROJECT('software-factory') })
+  world.source.add('gated', { project: PROJECT('gated', { doctor: 'make doctor' }) })
+  world.source.add('secret', { project: PROJECT('secret', { doctor: 'make doctor', work: true }) })
+  value(await syncProjects(world.deps, { fetch: false }))
+})
+
+interface Filed {
+  body: SignalRequest
+  finding: LoopFinding
+  issue: string
+}
+
+/** A self-watch loop over the world: what it reads of lines and doctors is the test's, what it files opens a queued Issue. */
+function watch() {
+  const filed: Filed[] = []
+  const state = {
+    lines: [] as LineFact[],
+    loops: [] as LoopFact[],
+    red: new Set<string>(),
+    mute: new Set<string>(),
+    asked: new Set<string>(),
+  }
+  const deps = (): SelfwatchDeps => ({
+    uow: composeUow(world.db.sql),
+    clock: world.clock,
+    repo: 'software-factory',
+    graceMs: 600_000,
+    idleLeadMs: 3_600_000,
+    idleBackgroundMs: 7_200_000,
+    slots: async () => ok([]),
+    ciLive: { running: async () => ok(false) },
+    migrations: { read: async () => ok({ base: [], refs: [], unchecked: [] }) },
+    sharedNumbers: new Set(),
+    processCap: 100_000,
+    memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 },
+    serverPid: 1,
+    heartbeat: async () => ({ ok: true, reason: null, tickAt: null, queueMovedAt: null }),
+    health: async () => ({ lines: state.lines, loops: state.loops }),
+    doctor: {
+      async read({ project }) {
+        state.asked.add(project)
+        if (state.mute.has(project)) return null
+        const ok = !state.red.has(project)
+        return { ok, lines: ok ? [] : ['MISSING lab seed', 'fix: rsync it'], at: world.clock.now() }
+      },
+    },
+    async file(body, finding) {
+      const issue = await world.queued({ repo: body.repo ?? 'software-factory', title: body.title })
+      filed.push({ body, finding, issue })
+      return ok({
+        outcome: 'filed' as const,
+        issue,
+        signal: `sig_${filed.length}`,
+        detail: 'new' as const,
+        reason: null,
+      })
+    },
+  })
+  let loop = selfwatchLoop({ intervalMs: 0, said: () => {} }, deps())
+  return {
+    state,
+    filed,
+    of: (kind: string) => filed.filter((f) => f.finding.class === kind),
+    async pass() {
+      const result = await loop.run()
+      if (!result.ok) throw new Error(JSON.stringify(result.error))
+    },
+    /** a new process: what it has seen is gone, the rows stay */
+    restart() {
+      loop = selfwatchLoop({ intervalMs: 0, said: () => {} }, deps())
+    },
+    async passAfter(minutes: number) {
+      world.clock.advance(minutes * 60_000)
+      await this.pass()
+    },
+  }
+}
+
+const openRows = async () => {
+  const rows: { key: string }[] = await world.db
+    .sql`SELECT key FROM factory.loop_findings WHERE loop = 'selfwatch' AND cleared_at IS NULL ORDER BY key`
+  return rows.map((row) => row.key)
+}
+
+const line = (id: string, kind: string, extra: Partial<LineFact> = {}): LineFact => ({
+  id,
+  kind,
+  text: `the words of ${id}`,
+  since: null,
+  repo: null,
+  ...extra,
+})
+
+describe('health_line', () => {
+  test('a loop line that stands 30 minutes files one signal, a second pass none, the line gone clears it', async () => {
+    const w = watch()
+    w.state.lines = [line('loop:triage', 'loop')]
+    await w.pass()
+    await w.passAfter(29)
+    expect(w.filed).toEqual([])
+    // its words move (an error's text, the failing pass's start): the line is the same
+    w.state.lines = [line('loop:triage', 'loop', { text: 'another error', since: world.clock.now().toISOString() })]
+    await w.passAfter(1)
+    expect(w.of('health_line')).toHaveLength(1)
+    expect(w.filed[0]?.finding).toMatchObject({ class: 'health_line', subject: 'loop:triage' })
+    expect(w.filed[0]?.body).toMatchObject({ kind: 'request', repo: 'software-factory' })
+    w.state.lines = [line('loop:triage', 'loop', { text: 'a third error' })]
+    await w.passAfter(5)
+    expect(w.filed).toHaveLength(1)
+    w.state.lines = []
+    await w.passAfter(5)
+    expect(await openRows()).toEqual([])
+    // back again, it has to stand again
+    w.state.lines = [line('loop:triage', 'loop')]
+    await w.passAfter(5)
+    expect(w.filed).toHaveLength(1)
+  })
+
+  test('a pass that ran long and has just failed has not stood: a loop line counts from its first sight', async () => {
+    const w = watch()
+    const since = new Date(world.clock.now().getTime() - 90 * 60_000).toISOString()
+    w.state.lines = [line('loop:watch', 'loop', { since })]
+    await w.pass()
+    expect(w.filed).toEqual([])
+  })
+
+  test('a cause that is gone and back within a day is filed again as a new one: no repeat window drops it', async () => {
+    const w = watch()
+    for (let episode = 0; episode < 2; episode++) {
+      w.state.lines = [line('loop:triage', 'loop')]
+      await w.passAfter(1)
+      await w.passAfter(30)
+      w.state.lines = []
+      await w.passAfter(1)
+    }
+    expect(w.filed.map((f) => f.finding.repeatWindowMs)).toEqual([0, 0])
+  })
+
+  test("a line's own start counts, it files on the line's repo, and account and work-repo lines file nothing", async () => {
+    const w = watch()
+    const since = new Date(world.clock.now().getTime() - 31 * 60_000).toISOString()
+    w.state.lines = [
+      line('account:me', 'account', { since }),
+      line('main-checkout:secret', 'main-checkout', { since, repo: 'secret' }),
+      line('main-checkout:unknown', 'main-checkout', { since, repo: 'unknown' }),
+      line('main-checkout:gated', 'main-checkout', { since, repo: 'gated' }),
+    ]
+    await w.pass()
+    expect(w.filed.map((f) => [f.finding.subject, f.body.repo])).toEqual([['main-checkout:gated', 'gated']])
+  })
+
+  test('after a restart a filed line keeps its row while nothing has looked yet, and files nothing again', async () => {
+    const w = watch()
+    w.state.lines = [line('loop:digest', 'loop'), line('main-checkout:gated', 'main-checkout')]
+    await w.pass()
+    await w.passAfter(31)
+    expect(w.filed).toHaveLength(2)
+    w.restart()
+    w.state.lines = []
+    w.state.loops = [
+      { name: 'digest', lastOkAt: null, lastError: null },
+      { name: 'steward', lastOkAt: null, lastError: null },
+    ]
+    await w.passAfter(1)
+    expect(await openRows()).toEqual(['health_line:loop:digest', 'health_line:main-checkout:gated'])
+    w.state.lines = [line('loop:digest', 'loop')]
+    await w.passAfter(1)
+    w.state.loops = [
+      { name: 'digest', lastOkAt: world.clock.now().toISOString(), lastError: null },
+      { name: 'steward', lastOkAt: world.clock.now().toISOString(), lastError: null },
+    ]
+    w.state.lines = []
+    await w.passAfter(1)
+    expect(await openRows()).toEqual([])
+    expect(w.filed).toHaveLength(2)
+  })
+
+  test("a door line's id holds while its counts and ages move", () => {
+    const at = new Date('2026-11-07T12:00:00Z')
+    const later = new Date('2026-11-09T12:00:00Z')
+    const source = (refused: number, now: Date) => ({
+      source: 'kuma',
+      firstSeen: new Date('2026-10-01T00:00:00Z'),
+      lastAccepted: new Date('2026-10-01T00:00:00Z'),
+      refused,
+      refusedSince: at,
+      lastRefused: now,
+    })
+    const ids = (refused: number, now: Date) => doorSourceLines([source(refused, now)], now, 3_600_000).map(doorLineId)
+    expect(ids(3, at)).toEqual(['door:refused:kuma', 'door:quiet:kuma'])
+    expect(ids(9, later)).toEqual(ids(3, at))
+    const monitor = {
+      source: 'kuma',
+      count: 1,
+      lastSeen: at,
+      monitor: 'web down 2 h',
+      status: 'down' as const,
+      group: false,
+      downSince: at,
+      filedAt: null,
+      filedIssue: null,
+      lastEvent: 'e',
+      lastTitle: 't',
+    }
+    for (const now of [new Date(at.getTime() + 40 * 60_000), later])
+      expect(unroutedLines([monitor], now, 60_000).map(doorLineId)).toEqual(['door:unrouted:kuma/web down 2 h'])
+    expect(doorLineId("The door's lines could not be read: gone")).toBe('door:unreadable')
+    // a monitor the factory already filed, or holds for the owner, has its work: only the one to be filed files here
+    const owned = (extra: object) =>
+      unroutedLines([{ ...monitor, ...extra }], later, 60_000).map((text) => alreadyOwned({ kind: 'door', text }))
+    expect(owned({})).toEqual([false])
+    expect(owned({ filedAt: at })).toEqual([true])
+    expect(owned({ filedAt: at, filedIssue: 'issue_5' })).toEqual([true])
+  })
+})
+
+describe('doctor_red', () => {
+  test('a doctor red for 30 minutes with a queued Issue files one signal on its project, a work project none', async () => {
+    const w = watch()
+    w.state.red = new Set(['gated', 'secret'])
+    const held = await world.queued({ repo: 'gated' })
+    await world.queued({ repo: 'secret' })
+    await w.pass()
+    await w.passAfter(29)
+    expect(w.filed).toEqual([])
+    await w.passAfter(1)
+    expect(w.of('doctor_red')).toHaveLength(1)
+    expect(w.filed[0]?.finding).toMatchObject({ class: 'doctor_red', subject: 'gated' })
+    expect(w.filed[0]?.body).toMatchObject({ kind: 'request', repo: 'gated' })
+    for (const part of ['Failing: MISSING lab seed', 'make doctor', `Holds: ${held}`])
+      expect(w.filed[0]?.body.text).toContain(part)
+    expect([...w.state.asked]).toEqual(['gated'])
+    await w.passAfter(5)
+    expect(w.filed).toHaveLength(1)
+  })
+
+  test('a red doctor with nothing queued files nothing; once filed it stays while red, through a restart and an unread doctor', async () => {
+    const w = watch()
+    w.state.red = new Set(['gated'])
+    await w.pass()
+    await w.passAfter(45)
+    expect(w.filed).toEqual([])
+    const held = await world.queued({ repo: 'gated' })
+    await w.passAfter(1)
+    expect(w.filed).toHaveLength(1)
+    await world.send(held, 'closed', 'closed', { attempt: 0, outcome: 'cancelled', reason: 'gone' }, 'owner')
+    await w.passAfter(5)
+    w.restart()
+    await w.passAfter(5)
+    w.state.mute = new Set(['gated'])
+    await w.passAfter(5)
+    expect(await openRows()).toEqual(['doctor_red:gated'])
+    w.state.mute.clear()
+    w.state.red.clear()
+    await w.passAfter(5)
+    expect(await openRows()).toEqual([])
+    expect(w.filed).toHaveLength(1)
+  })
+
+  test('the Issue it files starts despite the red doctor; every other Issue of the project stays refused', async () => {
+    const w = watch()
+    w.state.red = new Set(['gated'])
+    const held = await world.queued({ repo: 'gated' })
+    await w.pass()
+    await w.passAfter(30)
+    const fix = w.filed[0]?.issue
+    world.accounts.rows = [account('a'), account('b')]
+    await world.calm()
+    world.deps.doctor = { read: async () => ({ ok: false, lines: ['MISSING lab seed'], at: world.clock.now() }) }
+    try {
+      const result = value(await admissionPass(world.deps))
+      expect(result.admitted.map((a) => a.issue)).toEqual([fix as never])
+      expect(result.queue.find((e) => e.issue === held)?.reason).toMatchObject({ kind: 'doctor' })
+    } finally {
+      delete world.deps.doctor
+    }
+  })
+})

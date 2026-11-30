@@ -443,7 +443,7 @@ test("a red doctor skips the project's check with its lines, so hygiene.check ne
   w.deps.doctor = { read: async ({ project: name }) => readings[name] ?? null }
   for (let i = 0; i < 4; i++) await hygienePass(w.deps)
   expect(w.skips).toEqual([
-    'a-red cannot run on this host: lab seed missing; fix: rsync it',
+    'lab seed missing; fix: rsync it (a-red cannot run on this host)',
     undefined,
     undefined,
     undefined,

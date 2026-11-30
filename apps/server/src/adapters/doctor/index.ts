@@ -1,5 +1,11 @@
 import { unlessStopped } from '../../kernel/pass-stop.ts'
-import { type DoctorReader, type DoctorReading, DOCTOR_TIMEOUT_MS, doctorDue } from '../../domains/capacity/doctor.ts'
+import {
+  type DoctorReader,
+  type DoctorReading,
+  DOCTOR_TIMEOUT_MS,
+  doctorDue,
+  failingLines,
+} from '../../domains/capacity/doctor.ts'
 import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
 
 /** The most lines of one doctor's output a reading keeps: the rest is a doctor that says too much. */
@@ -12,12 +18,13 @@ const MAKE_NOISE = /^(?:g?make(?:\[\d+\])?:\s|\*\*\*)/
 
 /** The doctor's output as its lines: ANSI stripped, blanks and make's own error lines dropped. */
 function linesOf(output: string): string[] {
-  return output
+  const lines = output
     .replace(ANSI, '')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '' && !MAKE_NOISE.test(line))
-    .slice(0, MAX_LINES)
+  // sorted before the cut: a doctor prints what passed first, and the failure may be past the limit
+  return failingLines(lines).slice(0, MAX_LINES)
 }
 
 export interface DoctorOptions {

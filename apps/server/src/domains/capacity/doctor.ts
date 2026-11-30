@@ -5,7 +5,7 @@
 export interface DoctorReading {
   /** false: the doctor exited non-zero, so the host cannot run the project */
   ok: boolean
-  /** one line per missing prerequisite (the doctor's output tail); empty when `ok` */
+  /** one line per missing prerequisite, the failing ones of the doctor's output (`failingLines`); empty when `ok` */
   lines: readonly string[]
   /** when the command ran */
   at: Date
@@ -37,9 +37,38 @@ export function describeDoctor(lines: readonly string[]): string {
   return more > 0 ? `${shown}; and ${more} more` : shown
 }
 
-/** The refusal a red doctor gives a lead of `project`. */
+/**
+ * The refusal a red doctor gives a lead of `project`. It opens with the failing lines: a queue row and a wait are cut at
+ * their start, so what failed must be what is left.
+ */
 export const doctorMessage = (project: string, reading: DoctorReading): string =>
-  `${project} cannot run on this host${reading.lines.length > 0 ? `: ${describeDoctor(reading.lines)}` : ' (its doctor exited non-zero)'}`
+  reading.lines.length > 0
+    ? `${describeDoctor(reading.lines)} (${project} cannot run on this host)`
+    : `${project} cannot run on this host (its doctor exited non-zero)`
+
+/** A line a doctor grades as a failure: its own word for it, or a cross. */
+const FAILED_LINE = /(?:^|\s|\[)(?:MISSING|FAIL|FAILED|ERROR)(?=$|\s|:|\])|^(?:✗|✘|❌|×)/
+/** A line a doctor grades as no failure. */
+const PASSED_LINE = /^(?:\[?(?:ok|OK|pass|PASS|info|INFO|warn|WARN)\]?(?=$|\s|:)|✓|✔|✅)/
+/** The remedy a doctor prints under a failing line; it stays with that line. */
+const FIX_LINE = /^fix\b/i
+
+/**
+ * A red doctor's lines with what failed first: the lines it marks as failed, each with the `fix:` lines under it. A doctor
+ * that marks none keeps what it does not mark as passed, and one whose every line reads as passed keeps them all.
+ */
+export function failingLines(lines: readonly string[]): string[] {
+  const failed: string[] = []
+  let inFailure = false
+  for (const line of lines) {
+    const marked = FAILED_LINE.test(line)
+    inFailure = marked || (inFailure && FIX_LINE.test(line))
+    if (inFailure) failed.push(line)
+  }
+  if (failed.length > 0) return failed
+  const unpassed = lines.filter((line) => !PASSED_LINE.test(line))
+  return unpassed.length > 0 ? unpassed : [...lines]
+}
 
 /**
  * A project's doctor, asked outside any transaction. `read` answers the last reading while it stands and runs the command

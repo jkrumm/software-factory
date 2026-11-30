@@ -81,6 +81,7 @@ import { healthLoops, healthOf, judgeTick } from './read/health.ts'
 import { startHealthProbe } from './read/health-probe.ts'
 import { hostRule, planningSettings } from './app/planning-settings.ts'
 import { queueMovedAt } from './read/queue.ts'
+import { type LineSources, readHealthLines } from './read/lines.ts'
 import { queueReasonMap } from './api/read-models.ts'
 import { loadEpoch } from './adapters/throughput-epoch.ts'
 import { loadSettings } from './settings.ts'
@@ -343,6 +344,15 @@ async function main(env: Environment): Promise<void> {
     console.log(
       `boot: the watchdog ended the last process over a ${hungPass.loop} pass in flight since ${hungPass.since}`,
     )
+  // What the health lines are read from, for `factory read health` and for the self-watch pass that files work from them.
+  const lineSources: LineSources = {
+    doorLines: () => intake.doorLines(DOOR_LINES_RECENT_MS),
+    loops: () => runner.view(),
+    blockedStreak: loopSettings.blockedChecks,
+    mainCheckouts: () => mainCheckoutLines.current(),
+    macbookProbe: loopSettings.askHumanHost !== null,
+    maxRunTries: MAX_RUN_TRIES,
+  }
   const { runner, pushDesk, deskOnReturn, hostTop } = composeLoops({
     sql,
     uow,
@@ -373,6 +383,7 @@ async function main(env: Environment): Promise<void> {
     dataDir,
     startedAt,
     reaperProcesses: reaperProcessTable,
+    healthLines: () => readHealthLines(sql, { now: clock.now(), accounts: [], sources: lineSources }),
     heartbeat: async () => (await readHealth()).heartbeat,
   })
   const leadsTick = loopSettings.intervalMs.leads
@@ -472,12 +483,7 @@ async function main(env: Environment): Promise<void> {
       sql,
       clock,
       env,
-      doorLines: () => intake.doorLines(DOOR_LINES_RECENT_MS),
-      loops: () => runner.view(),
-      blockedStreak: loopSettings.blockedChecks,
-      mainCheckouts: () => mainCheckoutLines.current(),
-      macbookProbe: loopSettings.askHumanHost !== null,
-      maxRunTries: MAX_RUN_TRIES,
+      ...lineSources,
       queueReasons,
       seatTable,
       uptime: () => uptime.snapshot(),
