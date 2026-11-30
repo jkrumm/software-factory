@@ -224,9 +224,9 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'context',
     summary:
-      'The byte budgets of the files an agent loads every turn: 12,000 bytes for the root `AGENTS.md`, 8,000 for a nested one.',
+      'The byte budgets of the files an agent loads every turn (12,000 bytes for the root `AGENTS.md`, 8,000 for a nested one) and of the documents `budgets.documents` in `project.yaml` names.',
     enabled: 'auto',
-    detect: 'the repo has an `AGENTS.md`',
+    detect: 'the repo has an `AGENTS.md` or declares `budgets.documents`',
     cost: 'file',
     cadence: 'daily',
     skippable: true,

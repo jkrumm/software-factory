@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { documentBudgetsOf, readProject } from '@software-factory/contract/project'
+import { parse } from 'yaml'
 import { gitOut, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped } from './finding.ts'
 import type { ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
@@ -20,6 +22,10 @@ const RULE =
   `Budgets: ${ROOT_BUDGET_BYTES} bytes for the root AGENTS.md, ${NESTED_BUDGET_BYTES} for a nested one ` +
   "(dotfiles rules/writing-for-agents.md, table 'Where a fact goes'). The work is a split with a ledger and a marker proof, not a shortening by deletion."
 
+const DOCUMENT_RULE =
+  'Over a byte budget this repo declares (project.yaml budgets.documents). The work is to move detail to where it belongs and keep every fact, ' +
+  'not to delete it or raise the budget.'
+
 /** One `## ` section of a file and what it weighs. */
 export interface Section {
   heading: string
@@ -31,6 +37,13 @@ interface ContextFile {
   file: string
   bytes: number
   nested: boolean
+}
+
+/** One declared document and its budget; `bytes` is absent when git does not track the path. */
+interface DocumentFile {
+  file: string
+  budget: number
+  bytes?: number
 }
 
 const FENCE = /^\s*(?:```|~~~)/
@@ -58,29 +71,64 @@ const bytesOf = (value: number): string => `${value} bytes`
 const cut = (heading: string): string =>
   heading.length > HEADING_CHARS ? `${heading.slice(0, HEADING_CHARS - 1)}…` : heading
 
-/** The one finding of a repo: the files over budget, the root's largest sections, the rule. Empty when none is over. */
-function toFindings(over: ContextFile[], rootText: string | undefined): ProbeFinding[] {
-  if (!over.length) return []
+const documentLine = ({ file, bytes, budget }: DocumentFile): string =>
+  bytes === undefined
+    ? `${file}: declared in budgets.documents but not tracked: fix the path or drop the key`
+    : `${file}: ${bytesOf(bytes)}, over its declared budget of ${budget} by ${bytes - budget}`
+
+/** The one finding of a repo: the files over budget, the root's largest sections, the rules. Empty when none is over. */
+function toFindings(over: ContextFile[], documents: DocumentFile[], rootText: string | undefined): ProbeFinding[] {
+  if (!over.length && !documents.length) return []
   const root = over.find((file) => !file.nested)
   const nested = over.filter((file) => file.nested).sort((a, b) => b.bytes - a.bytes || a.file.localeCompare(b.file))
-  const lines: string[] = [RULE]
+  const lines: string[] = [...(over.length ? [RULE] : []), ...(documents.length ? [DOCUMENT_RULE] : [])]
+  const rest = [
+    ...documents.map(documentLine),
+    ...nested.map((file) => `${file.file}: ${bytesOf(file.bytes)}, over the nested budget of ${NESTED_BUDGET_BYTES}`),
+  ]
   if (root) {
     lines.push(
       `${root.file}: ${bytesOf(root.bytes)}, over the root budget of ${ROOT_BUDGET_BYTES} by ${root.bytes - ROOT_BUDGET_BYTES}`,
     )
-    for (const section of sections(rootText ?? '').slice(0, SECTIONS_SHOWN))
+    // Beside declared documents the sections take what the files' lines leave, so each of those is named while the lines last.
+    const shownSections = documents.length
+      ? Math.max(Math.min(SECTIONS_SHOWN, MAX_LINES - lines.length - rest.length), 0)
+      : SECTIONS_SHOWN
+    for (const section of sections(rootText ?? '').slice(0, shownSections))
       lines.push(`  ${root.file} ## ${cut(section.heading)}: ${bytesOf(section.bytes)}`)
   }
   const room = MAX_LINES - lines.length
-  const shown = nested.length > room ? nested.slice(0, Math.max(room - 1, 0)) : nested
-  for (const file of shown)
-    lines.push(`${file.file}: ${bytesOf(file.bytes)}, over the nested budget of ${NESTED_BUDGET_BYTES}`)
-  if (shown.length < nested.length)
-    lines.push(`and ${nested.length - shown.length} more nested AGENTS.md over ${NESTED_BUDGET_BYTES} bytes`)
+  const shown = rest.length > room ? rest.slice(0, Math.max(room - 1, 0)) : rest
+  lines.push(...shown)
+  if (shown.length < rest.length) {
+    const hidden = rest.length - shown.length
+    lines.push(
+      documents.length
+        ? `and ${hidden} more files over their budget`
+        : `and ${hidden} more nested AGENTS.md over ${NESTED_BUDGET_BYTES} bytes`,
+    )
+  }
   const title = root
     ? 'Hygiene: the root AGENTS.md is over its byte budget'
-    : 'Hygiene: a nested AGENTS.md is over its byte budget'
-  return [finding('context', 'context', title, lines, over.length)]
+    : nested.length
+      ? 'Hygiene: a nested AGENTS.md is over its byte budget'
+      : 'Hygiene: a document is over its byte budget'
+  return [finding('context', 'context', title, lines, over.length + documents.length)]
+}
+
+/**
+ * The checkout's own `budgets.documents`, so a budget and the document it judges are of one commit. A project file that
+ * does not parse declares none: the `project` probe reports it.
+ */
+function declaredBudgets(path: string): { path: string; bytes: number }[] {
+  const text = readText(path, 'project.yaml')
+  if (text === undefined) return []
+  try {
+    const { parsed } = readProject(parse(text))
+    return parsed.success ? documentBudgetsOf(parsed.data) : []
+  } catch {
+    return []
+  }
 }
 
 const isContextFile = (file: string): boolean => file === 'AGENTS.md' || file.endsWith('/AGENTS.md')
@@ -94,23 +142,32 @@ const readText = (path: string, file: string): string | undefined => {
 }
 
 /**
- * The size rule for the files agents load on every turn, read from the checkout: the root `AGENTS.md` over 12,000 bytes or a
- * nested one git tracks over 8,000 is one finding for the repo, key `context`, so next week's pass dedups. `skipped` when the
- * repo tracks no AGENTS.md.
+ * The size rule for the files agents load on every turn and for the documents the repo's `budgets.documents` names, read
+ * from the checkout: the root `AGENTS.md` over 12,000 bytes, a nested one git tracks over 8,000, or a declared document
+ * over its size (or not tracked, so a renamed file does not lose its budget unseen) is one finding for the repo, key
+ * `context`, so next week's pass dedups. `skipped` when the repo tracks no AGENTS.md and declares no document.
  */
 export async function contextProbe(tools: Tools, path: string): Promise<Outcome> {
-  const tracked = (await gitOut(tools, path, ['ls-files', '-z'])).split('\0').filter(isContextFile)
+  const all = (await gitOut(tools, path, ['ls-files', '-z'])).split('\0')
   const files: ContextFile[] = []
   let rootText: string | undefined
-  for (const file of tracked) {
+  for (const file of all.filter(isContextFile)) {
     const text = readText(path, file)
     if (text === undefined) continue
     const nested = file !== 'AGENTS.md'
     if (!nested) rootText = text
     files.push({ file, bytes: Buffer.byteLength(text), nested })
   }
-  if (!files.length) return skipped('no AGENTS.md in the repo')
+  const budgets = declaredBudgets(path)
+  if (!files.length && !budgets.length) return skipped('no AGENTS.md in the repo')
+  const tracked = new Set(all)
+  const documents = budgets.map(({ path: file, bytes: budget }): DocumentFile => {
+    const text = tracked.has(file) ? readText(path, file) : undefined
+    return text === undefined ? { file, budget } : { file, budget, bytes: Buffer.byteLength(text) }
+  })
   const over = files.filter((file) => file.bytes > (file.nested ? NESTED_BUDGET_BYTES : ROOT_BUDGET_BYTES))
-  const detail = `${files.length} AGENTS.md files, ${over.length} over budget`
-  return over.length ? found(detail, toFindings(over, rootText)) : clean(detail)
+  const overDocuments = documents.filter((doc) => doc.bytes === undefined || doc.bytes > doc.budget)
+  const declared = budgets.length ? `, ${documents.length} declared documents, ${overDocuments.length} over budget` : ''
+  const detail = `${files.length} AGENTS.md files, ${over.length} over budget${declared}`
+  return over.length || overDocuments.length ? found(detail, toFindings(over, overDocuments, rootText)) : clean(detail)
 }

@@ -155,6 +155,7 @@ const REASONED: { path: Path; isDefault: (value: unknown) => boolean }[] = [
   { path: ['budgets', 'fast'], isDefault: () => false },
   { path: ['budgets', 'peak'], isDefault: () => false },
   { path: ['budgets', 'fail'], isDefault: () => false },
+  { path: ['budgets', 'documents'], isDefault: () => false },
 ]
 
 const valueAt = (root: unknown, path: Path): unknown =>

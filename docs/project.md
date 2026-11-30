@@ -232,7 +232,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
   the `junit` reporter with `outputFile` built from `process.env.FACTORY_JUNIT_DIR`, pytest `--junitxml=$FACTORY_JUNIT_DIR/<name>.xml`.
   Make expands the variable before the slot starts, so put the flags on a target that runs inside the `check` slot, or run it as
   `factory slot run -- make <target>`. Another project's Makefile is its own repo's to adopt.
-- **Budgets.** `budgets: { fast: 90s, peak: 2GiB, fail: 10% }` (each key optional) bounds what a project's checks may cost: `fast` the median of a day's fast-tier runs (without `checks:`, of its `make check` runs, the check its leads run before each push), `peak` the largest peak memory of one step, `fail` the share of a day's steps that exited non-zero (steps of a lead branch before its merge left out; over on two days in a row). A breach is a signal on the project's repo the day it happens and again only after the figure was back inside (`docs/architecture.md`, `selfwatch`); `peak` is also the target of the throughput loop's memory finding.
+- **Budgets.** `budgets: { fast: 90s, peak: 2GiB, fail: 10% }` (each key optional) bounds what a project's checks may cost: `fast` the median of a day's fast-tier runs (without `checks:`, of its `make check` runs, the check its leads run before each push), `peak` the largest peak memory of one step, `fail` the share of a day's steps that exited non-zero (steps of a lead branch before its merge left out; over on two days in a row). A breach is a signal on the project's repo the day it happens and again only after the figure was back inside (`docs/architecture.md`, `selfwatch`); `peak` is also the target of the throughput loop's memory finding. `documents: { docs/architecture.md: 60KiB }` (`KiB` or `MiB`) names documents with a byte budget: the weekly and daily hygiene passes' `context` probe files a file over its size, or a path git does not track, with the AGENTS.md budgets' finding. It refuses no change.
 - `factory project show` prints `checks` (`null` for none). Another project's `checks:` is its own repo's to adopt: the
   Makefile target and the CI workflow it names are that repo's.
 
@@ -294,6 +294,7 @@ list's entry, `<name>` a map's key.
 | `budgets.fast` | duration | — | the most the median of a day's fast-tier check runs may take (`5m`); without `checks:`, of its `make check` runs |
 | `budgets.peak` | size | — | the most peak memory one check step may take (`4GiB`) |
 | `budgets.fail` | share | — | the most of a day's check steps that may exit non-zero (`30%`); a lead branch's steps before its merge are not counted, and a breach needs the share on two days in a row |
+| `budgets.documents` | map of string | — | byte budgets of named documents, a tracked path to a size (`docs/architecture.md: 60KiB`); a file over its size, or a path git does not track, is a hygiene finding of the `context` probe |
 | `checks` | object or null | `null` | check tiers: a fast local check and the full gate (CI's when `ci` is true). Unset: the lead runs `make check` |
 | `checks.fast` | string | required | what a lead runs locally before each push (`make check-fast`) |
 | `checks.full` | string | `"make check"` | the complete gate |

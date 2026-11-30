@@ -364,6 +364,19 @@
           "consumer": "the throughput loop (apps/server/src/app/loops/throughput.ts)",
           "type": "string",
           "pattern": "^(\\d+(?:\\.\\d+)?)%$"
+        },
+        "documents": {
+          "description": "byte budgets of named documents, a tracked path to a size (`docs/architecture.md: 60KiB`); a file over its size, or a path git does not track, is a hygiene finding of the `context` probe",
+          "consumer": "the hygiene context probe (apps/server/src/adapters/hygiene/probes/context.ts)",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?!\\/)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))[^\\\\]+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(\\d+(?:\\.\\d+)?)(KiB|MiB)$"
+          }
         }
       },
       "additionalProperties": false

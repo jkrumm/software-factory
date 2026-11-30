@@ -207,9 +207,9 @@ The owner's browser rule for suites and agent tooling: Playwright's bundled head
 
 ### context
 
-The byte budgets of the files an agent loads every turn: 12,000 bytes for the root `AGENTS.md`, 8,000 for a nested one.
+The byte budgets of the files an agent loads every turn (12,000 bytes for the root `AGENTS.md`, 8,000 for a nested one) and of the documents `budgets.documents` in `project.yaml` names.
 
-- **Default:** on when detection finds what it reads: the repo has an `AGENTS.md`.
+- **Default:** on when detection finds what it reads: the repo has an `AGENTS.md` or declares `budgets.documents`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
 
