@@ -28,7 +28,7 @@ export interface Received {
 
 /** What `receive` answered, `docs/language.md` Triage. `detail` says why. */
 /**
- * What a loop (friction, hygiene, selfwatch, throughput) says its finding is about. With the signal's repo it is the
+ * What a loop (friction, hygiene, selfwatch, throughput, the steward's drop) says its finding is about. With the signal's repo it is the
  * finding's key: intake matches a loop's signal by that key alone, never by its words or the triage workflow.
  */
 export interface LoopFinding {

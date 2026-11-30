@@ -14,7 +14,7 @@ The steward ends stalls. Yield reports what each loop's signals became. Triggers
 A loop is a named recurring job with a trigger, a budget and one way to act. A pass is one run of it.
 
 - **Trigger:** an interval, or a kick when something changed. The clock runs from the last recorded pass, so a server that restarts on every deploy still passes on time.
-- **Budget:** one pass at a time (single-flight) unless the loop's `maxPasses` says otherwise, and at most 5 signals per pass for every loop that files work.
+- **Budget:** one pass at a time (single-flight) unless the loop's `maxPasses` says otherwise, and at most 5 signals per pass for every loop that files work (the steward's drop signal, one per dropped Issue, has no budget).
 - **A pass claims, commits, calls, records.** It claims a row and commits, calls a port outside any transaction, and records the outcome in a new one. A replayed pass acts on the row and outcome the first pass stored.
 - **The factory never calls a model.** A loop's judgment, where it has one, is an agw workflow called through a port. The counting comes first and is deterministic.
 - **Loop guard:** a change a loop made never kicks that loop again.
@@ -40,7 +40,7 @@ The rules of each loop live in the domain that owns what it decides, as pure fun
 **Example files:**
 
 - [`runner.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/loops/runner.ts#L12-L23): the loop contract, one `run` per pass.
-- [`signal-budget.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/signal-budget.ts#L1-L5): the 5-signal budget every filing loop shares; what is left out is named in the pass record.
+- [`signal-budget.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/signal-budget.ts#L1-L5): the 5-signal budget the filing loops share; what is left out is named in the pass record.
 - [`hygiene/`](https://github.com/jkrumm/software-factory/tree/master/apps/server/src/domains/hygiene) and [`improve/`](https://github.com/jkrumm/software-factory/tree/master/apps/server/src/domains/improve): the rules of the filing loops, one file per loop.
 
 ## Friction
