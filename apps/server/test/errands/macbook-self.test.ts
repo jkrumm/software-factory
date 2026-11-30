@@ -51,7 +51,7 @@ describe('what the mini does itself is answered with the way', () => {
       for (const answer of [
         'macbook-file: refused: file-ls reason: outside: not below a read root',
         'auto-run refused: notgranted',
-        'ssh iumac says it is not a class',
+        'the gate says it is not a class',
       ]) {
         expect(refuseMacbookSelf({ ...asked(command), tried: answer }, false)).toBeNull()
         expect(refuseMacbookSelf(asked(command, { detail: answer }), true)).toBeNull()
@@ -69,8 +69,8 @@ describe('what the mini does itself is answered with the way', () => {
   })
 
   test('a get names the folder, since macbook-file copies into one', () => {
-    expect(refuseMacbookSelf(asked("scp '/Users/a/Pictures/shot.JPG' mini:Pictures/src.jpg"), true)).toContain(
-      '`macbook-file get /Users/a/Pictures/shot.JPG ~/Pictures`',
+    expect(refuseMacbookSelf(asked("scp '/Users/me/Pictures/shot.JPG' mini:Pictures/src.jpg"), true)).toContain(
+      '`macbook-file get /Users/me/Pictures/shot.JPG ~/Pictures`',
     )
   })
 
