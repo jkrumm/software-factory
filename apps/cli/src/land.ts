@@ -35,7 +35,7 @@ const DEFAULT_POLL_MS = 15_000
 const POLL_CAP = 4
 /** A read gh refused for the token's budget (primary or secondary limit): the next look waits the longest gap. */
 const RATE_LIMITED = /rate limit|abuse detection|secondary rate/i
-/** A head with no check this long after its push has no CI coming (`FACTORY_LAND_NO_RUN_MS`). */
+/** A head with no check this long after its push has no CI coming, and neither has a CI workflow run still missing this long after every check passed (`FACTORY_LAND_NO_RUN_MS`). */
 const DEFAULT_NO_RUN_MS = 3 * 60_000
 /** How often the wait for the merge window looks for a moved default branch (`FACTORY_LAND_REBASE_POLL_MS`). */
 const DEFAULT_REBASE_POLL_MS = 60_000
@@ -855,6 +855,8 @@ class Lander {
     let unread = ''
     let greens = confirm ? GREEN_READS - 1 : 0
     let polls = 0
+    /** since when every check has passed with no run of the CI workflow on the head */
+    let unrunSince: number | null = null
     for (;;) {
       const stopped = this.stopped()
       if (stopped !== null) return stopped
@@ -895,6 +897,11 @@ class Lander {
         const runRead = await headCiRun(this.sh, this.repo.ciWorkflow, head)
         if ('blip' in runRead) blipped(runRead.blip)
         const run = 'run' in runRead ? runRead.run : undefined
+        // a failed read says nothing about the run, so it keeps the clock as it is
+        if (!blip) {
+          if (reading.state === 'green' && !run) unrunSince ??= Date.now()
+          else unrunSince = null
+        }
         if (run?.status === 'completed' && run.conclusion !== 'success')
           throw new Refused(
             'ci',
@@ -932,6 +939,9 @@ class Lander {
       }
       if (!blip) unread = ''
       const waited = Date.now() - started
+      // the other workflows of the head have finished and the named one never registered: it is not this base's CI
+      if (!blip && unrunSince !== null && Date.now() - unrunSince >= this.noRunMs)
+        throw await this.noCiRun(head, Date.now() - unrunSince)
       // a poll that could not read says nothing about whether a check ever started
       if (!anyCheck && !blip && waited >= this.noRunMs)
         throw new Refused(
@@ -954,6 +964,25 @@ class Lander {
       polls += 1
       await sleep(pollGap(this.pollMs, polls, said))
     }
+  }
+
+  /** The refusal of a head whose checks all passed while the CI workflow has no run on it, naming the workflows the head holds. */
+  private async noCiRun(head: string, ms: number): Promise<Refused> {
+    const { ciWorkflow, base } = this.repo
+    const listed = await this.sh.read(['git', 'ls-tree', '--name-only', head, '.github/workflows/'])
+    const files = (listed ?? '')
+      .split('\n')
+      .map((path) => basename(path))
+      .filter((name) => CI_WORKFLOW.test(name))
+    const held =
+      files.length === 0
+        ? ''
+        : `; .github/workflows on this head ${files.includes(ciWorkflow) ? 'has' : `has no ${ciWorkflow}, only`}: ${files.join(', ')}`
+    return new Refused(
+      'ci',
+      `no run of ${ciWorkflow} on ${short(head)} ${Math.round(ms / 1000)}s after every check passed${held}`,
+      `where another workflow is the CI of ${base}: set ciWorkflow to its file name in the repo's project.yaml (a committed one: commit it on this branch), then factory land again; where ${ciWorkflow} only starts late: factory land again`,
+    )
   }
 
   /**
