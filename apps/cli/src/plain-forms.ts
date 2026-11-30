@@ -1,6 +1,7 @@
 import { CI_AFTER_PUSH } from '@software-factory/contract'
 import type {
   ArtifactList,
+  ChainModel,
   ProjectPlanModel,
   ProjectSyncAnswer,
   ProjectView,
@@ -76,6 +77,15 @@ export function seatsPlain(data: unknown): string {
     ...mix.lightBySize.map((row) => [row.size, row.issues, row.movedUp, percent(row.movedUpShare)].join('\t')),
   ]
   return [...lines, '', plain(rest)].join('\n')
+}
+
+/**
+ * `read chain --paths true --format plain`: one line per overlap, `<repo>\t<path>\t<nodes, comma separated>`; a hot path
+ * has no line. Null without the flag: the answer then reads as any other.
+ */
+export function chainOverlapsPlain(data: unknown): string | null {
+  const { overlaps } = data as ChainModel
+  return overlaps?.map((o) => [o.repo, o.path, o.nodes.join(',')].join('\t')).join('\n') ?? null
 }
 
 /** `artifact list --format plain`: one line per artifact, `<id>\t<issue>\t<kind>\t<date>\t<title>`; no artifact, no output. */

@@ -405,7 +405,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     )
     .get(
       '/chain',
-      async ({ request }) => {
+      async ({ request, query }) => {
         if (!deps) return unavailable
         const queue = await deps.queueReasons?.().catch(() => null)
         return Response.json(
@@ -414,12 +414,14 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
               redact: caller(request) === 'read',
               queue: queue ?? undefined,
               seatTable: deps.seatTable,
+              paths: query.paths === 'true',
             }),
           ),
         )
       },
       {
-        response: { 200: ChainModel, ...errorResponses(503) },
+        query: z.object({ paths: z.enum(['true', 'false']).optional() }),
+        response: { 200: ChainModel, ...errorResponses(400, 422, 503) },
         detail: {
           operationId: 'read.chain',
           summary:

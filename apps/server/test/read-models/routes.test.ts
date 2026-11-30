@@ -178,3 +178,40 @@ test('chain and flow: a work project’s plan rows, edges and queue scope leave 
   const flowRead = FlowModel.parse(await (await get(app, '/v1/flow', TOKENS.read)).json())
   expect(flowRead.queueStates.projects).toEqual({ 'open-app': 'drain' })
 })
+
+// last: it adds an Issue and replaces the work project's plan
+test('chain with paths: two Issues and a row that name a file overlap; the read token gets no path of a work project', async () => {
+  // issue_2 (open) and issue_3 (open) name src/a.ts in their facts notes, issue_1 and a work row name a work file
+  await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_3', 'open-app', 'queued', 3)`
+  await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+    VALUES ('event_p0', 'issue_3', 'key_p0', 'filed', '{"repo":"open-app","title":"Third","kind":"feature","origin":"you"}'::jsonb, 'factory', now(), 'applied', 1, 'settling')`
+  for (const [id, issue, version, kind, text] of [
+    ['event_p1', 'issue_3', 2, 'noted', 'what: src/a.ts'],
+    ['event_p2', 'issue_3', 3, 'settled', ''],
+    ['event_p3', 'issue_2', 2, 'noted', 'Change src/a.ts.'],
+    ['event_p4', 'issue_1', 3, 'noted', 'what: src/payroll-secret.ts'],
+  ] as const) {
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES (${id}, ${issue}, ${`key_${id}`}, ${kind}, ${JSON.stringify({ text })}::text::jsonb, 'factory', now(), 'applied', ${version}, 'queued')`
+  }
+  await db.sql`UPDATE factory.planning_projects SET plan = ${JSON.stringify({
+    version: 1,
+    rows: [{ key: 'tidy', title: 'Tidy', facts: { what: 'src/payroll-secret.ts and src/a.ts' } }],
+  })}::text::jsonb WHERE name = 'work-plan'`
+
+  expect(await (await get(app, '/v1/chain', TOKENS.owner)).text()).not.toMatch(/"paths"|"overlaps"|"hot"/)
+  expect((await get(app, '/v1/chain?paths=yes', TOKENS.owner)).status).toBe(422)
+
+  const owner = ChainModel.parse(await (await get(app, '/v1/chain?paths=true', TOKENS.owner)).json())
+  expect(owner.overlaps).toEqual([{ repo: 'open-app', path: 'src/a.ts', nodes: ['issue_2', 'issue_3'] }])
+  expect(owner.hot).toEqual([])
+  expect(owner.nodes.find((node) => node.id === 'row:work-plan:tidy')?.paths).toEqual([
+    'src/payroll-secret.ts',
+    'src/a.ts',
+  ])
+  expect(owner.nodes.find((node) => node.id === 'issue_1')?.paths).toEqual(['src/payroll-secret.ts'])
+
+  const read = await (await get(app, '/v1/chain?paths=true', TOKENS.read)).text()
+  expect(read).not.toMatch(/payroll|work-plan|work-app/)
+  expect(ChainModel.parse(JSON.parse(read)).overlaps).toEqual(owner.overlaps)
+})
