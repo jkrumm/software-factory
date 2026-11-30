@@ -81,7 +81,7 @@ export const RETIRED: Retired[] = [
   },
   // class is the group a host process works for
   { term: 'finding class', pattern: 'finding\\s+class(es)?', use: 'finder' },
-  { term: 'fix class', pattern: 'fix\\s+class(es)?', use: 'fix cause' },
+  { term: 'fix class', pattern: 'fix\\s+class(es)?', use: 'fix commit' },
   { term: 'step class', pattern: '(step|host\\s+wide)\\s+class(es)?', use: 'exclusive step' },
   { term: 'refusal class', pattern: '(refusal|error)\\s+class(es)?', use: 'kind' },
   { term: 'resource class', pattern: 'resource\\s+class(es)?', use: 'resource (a lane)' },

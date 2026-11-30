@@ -28,7 +28,6 @@ const LABELS: Record<string, string> = {
   kpis: 'KPIs',
   friction: 'Friction',
   finders: 'Finders',
-  'fix-commits': 'Fix commits',
   'capacity-loop': 'Capacity loop',
   throughput: 'Throughput',
   accounts: 'Accounts',

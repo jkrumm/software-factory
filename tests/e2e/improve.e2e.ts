@@ -1,8 +1,6 @@
 import {
   comparisonWords,
   drawsHistory,
-  FIX_HINT,
-  fixCard,
   formatKpi,
   frictionRanking,
   groupKpis,
@@ -21,7 +19,7 @@ import {
   deliveryRows,
   windowWords,
 } from '../../apps/console/src/lib/improve.ts'
-import type { FixCommitsModel, Kpi, KpiModel, SeatsModel } from '@software-factory/contract'
+import type { Kpi, KpiModel, SeatsModel } from '@software-factory/contract'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { expectHint } from './hints.ts'
@@ -32,7 +30,7 @@ interface FrictionModel {
   counts: { key: string; label: string; count: number; perIssue: number | null; previous: number | null }[]
 }
 
-/** The seven KPIs; the fix-commit card follows them. */
+/** The seven KPIs. */
 const CARD_ORDER = [
   'owner_acts',
   'errands_reached',
@@ -42,7 +40,6 @@ const CARD_ORDER = [
   'queue_wait_p90',
   'quota_at_reset',
 ]
-const FIX_TITLE = 'Fix commits per week'
 
 const cardOf = (page: Page, title: string): Locator =>
   page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
@@ -123,7 +120,7 @@ const read = (apiUrl: string, days: number) =>
 
 const readSeats = (apiUrl: string) => api<SeatsModel>(apiUrl, '/v1/seats?days=7')
 
-test('one card per KPI in the order the Console shows, each the figures the API says, then the fix-commit card', async ({
+test('one card per KPI in the order the Console shows, each the figures the API says', async ({
   page,
   apiUrl,
 }) => {
@@ -134,13 +131,12 @@ test('one card per KPI in the order the Console shows, each the figures the API 
 
   const grid = page.getByRole('group', { name: 'Key figures' })
   await openFolds(page)
-  await expect(grid.locator('article h3')).toHaveText([...cardKpis(kpis).map((k) => k.label), FIX_TITLE])
+  await expect(grid.locator('article h3')).toHaveText(cardKpis(kpis).map((k) => k.label))
   await expect(grid.getByRole('heading', { level: 2 })).toHaveText([
     'KPIs',
     'By seat',
     'What the light seat delivers',
     'Reviewers',
-    'Fix commits',
     'Friction',
     'What the loops yielded',
     'Judges checked against what happened',
@@ -209,7 +205,6 @@ test('every KPI card title and the watches carry an InfoHint with the generated 
   await page.goto('/improve')
   await openFolds(page)
   for (const kpi of cardKpis(kpis)) await expectHint(cardOf(page, kpi.label), KPI_HINT[kpi.key])
-  await expectHint(cardOf(page, FIX_TITLE), FIX_HINT)
   const first = kpis.kpis.find((k) => k.key === 'first_verification_passes')
   if (!first) throw new Error('the first verification passes are not in the API answer')
   await expectHint(cardOf(page, first.label), 'watch')
@@ -324,36 +319,6 @@ test('muted finders read what the API says: a line when none is muted, else each
     const row = list.getByRole('listitem').filter({ hasText: `${c.loop} · ${c.finder}` })
     await expect(row).toContainText(`${c.noise} of ${c.decided} dropped or cancelled`)
   }
-})
-
-test('the fix-commit card reads the API: the newest week, the change, the legend and the busiest cause', async ({
-  page,
-  apiUrl,
-}) => {
-  const model = await api<FixCommitsModel>(apiUrl, '/v1/fix-commits')
-  expect(model.measured).toBe(true)
-  const card = fixCard(model)
-  await page.goto('/improve')
-  const article = cardOf(page, FIX_TITLE)
-  await expect(article.getByText(String(card.latest), { exact: true }).first()).toBeVisible()
-  await expect(article.locator('[data-tone]')).toHaveText(card.change.text)
-  await expect(article.locator('[data-tone]')).toHaveAttribute('data-tone', card.tone)
-  await expect(article.locator('dd').nth(0)).toHaveText(String(card.total))
-  await expect(article.locator('dd').nth(1)).toHaveText(
-    card.busiest ? `${card.busiest.key} (${card.busiest.total})` : 'None',
-  )
-
-  const legend = article.getByRole('list', { name: /legend/ })
-  const present = card.causes.filter((c) => c.total > 0)
-  await expect(legend.getByRole('listitem')).toHaveCount(present.length)
-  for (const c of present)
-    await expect(legend.getByRole('listitem').filter({ hasText: c.key })).toContainText(String(c.total))
-
-  const chart = article.getByRole('group', { name: /^Fix commits per week by cause/ })
-  await expect(chart.locator('tbody tr')).toHaveCount(card.weeks.length)
-  await chart.focus()
-  const newest = card.weeks.at(-1)
-  await expect(chart.getByRole('status')).toContainText(`Week to ${newest?.label}`)
 })
 
 test('the queue wait card names what the wait is made of, largest first, from the same figures the API gives', async ({

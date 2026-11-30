@@ -253,9 +253,6 @@ export {
   UnafterBody,
 } from './planning.ts'
 export {
-  FIX_CAUSE_KEYS,
-  FIX_CAUSES,
-  type FixCauseKey,
   JudgeInputWire,
   JudgeVerdictWire,
   LOOP_NAMES,

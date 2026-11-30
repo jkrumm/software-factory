@@ -114,7 +114,7 @@ function named(body: unknown): boolean {
   return [fields?.call, fields?.key].some((value) => typeof value === 'string' && value !== '')
 }
 
-function causeOf(answer: Answer & { reached: false }): WaitCause {
+function waitCauseOf(answer: Answer & { reached: false }): WaitCause {
   if (answer.nothingSent) return { kind: 'refused' }
   return answer.timedOutMs === undefined ? { kind: 'closed' } : { kind: 'timeout', afterMs: answer.timedOutMs }
 }
@@ -145,7 +145,7 @@ export async function sendPatient(call: Call, patience: Patience): Promise<Answe
     if (answer.reached) return answer
     const retriable = answer.nothingSent || replayable
     if (!retriable || now() - started + pause > patience.limitMs()) return answer
-    const cause = causeOf(answer)
+    const cause = waitCauseOf(answer)
     if (cause.kind !== waited) patience.onWait?.(cause)
     waited = cause.kind
     await sleep(pause)

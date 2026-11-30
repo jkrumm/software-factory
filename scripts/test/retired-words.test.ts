@@ -76,7 +76,7 @@ const FIXTURES: Record<string, { failing: string; passing: string }> = {
     passing: '// the heal pass; the Issue is settling',
   },
   'finding class': { failing: 'FindingClassesModel', passing: 'FindersModel // a finding' },
-  'fix class': { failing: 'FIX_CLASSES', passing: 'FIX_CAUSES // fix the class name' },
+  'fix class': { failing: 'FIX_CLASSES', passing: 'FIX_WORDS // fix the class name' },
   'step class': { failing: 'stepClassOf(name)', passing: 'exclusiveStepOf(name) // the step: class lead' },
   'refusal class': { failing: 'refusalClass(detail)', passing: 'refusalKind(detail)' },
   'resource class': {

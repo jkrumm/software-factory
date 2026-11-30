@@ -27,6 +27,7 @@ const RETIRED: Readonly<Record<string, string>> = {
   'notify test': 'not rebuilt',
   'quota get': 'factory capacity get',
   'quota refresh': 'factory capacity refresh',
+  'read fix-commits': 'factory read fix-follow',
   'door unrouted': 'factory door routes',
   'door route set': 'factory door route-set',
   'door route rm': 'factory door route-remove',

@@ -17,7 +17,6 @@ import {
   fetchFinders,
   fetchJudgments,
   fetchLoopYield,
-  fetchFixCommits,
   fetchFriction,
   fetchHost,
   fetchIssue,
@@ -317,16 +316,6 @@ export function useLoopYield() {
   return useQuery({
     queryKey: ['loop-yield'],
     queryFn: ({ signal }) => fetchLoopYield(signal),
-    refetchInterval: pollEvery(live),
-  })
-}
-
-/** Fix commits by cause over the last four weeks. */
-export function useFixCommits() {
-  const live = useLive()
-  return useQuery({
-    queryKey: ['fix-commits'],
-    queryFn: ({ signal }) => fetchFixCommits(signal),
     refetchInterval: pollEvery(live),
   })
 }

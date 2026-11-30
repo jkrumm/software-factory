@@ -65,7 +65,6 @@ const AGGREGATES = new Set([
   'finders',
   'loop-yield',
   'judgments',
-  'fix-commits',
   'flow-trend',
   'project-hygiene',
 ])

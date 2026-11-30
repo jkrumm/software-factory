@@ -1,6 +1,5 @@
 import {
   type Finder,
-  type FixCommitsModel,
   type JudgmentLedger,
   type JudgmentsModel,
   type FrictionCount,
@@ -136,9 +135,6 @@ export const KPI_HINT = {
   quota_at_reset: 'quota used at reset',
 } as const satisfies Record<KpiKey, InfoWord>
 
-/** The fix-commit card's word: fix commits have a band of their own, not a KPI card. */
-export const FIX_HINT: InfoWord = 'fix commit'
-
 /** The breakdown of a KPI as the "what is counted" popover lists it: one line per part, in the KPI's unit. */
 export const partWords = (kpi: Pick<Kpi, 'parts'>): string[] =>
   kpi.parts.map((part) => `${part.label}: ${formatValue(part.unit, part.value)}`)
@@ -260,13 +256,6 @@ export const judgmentsLineWords = (model: Pick<JudgmentsModel, 'findingShare' | 
 /** An answer that did not stand, in one line: what it was about, what was answered and how it came out. */
 export const missWords = (answer: Pick<JudgmentLedger['newest'][number], 'subject' | 'answer' | 'outcome'>): string =>
   `${answer.subject}: ${answer.answer || 'answered'} (${answer.outcome === 'raised_again' ? 'came back' : 'overruled'})`
-
-/** The model's weeks as the table reads them, the oldest first (the API sends the newest first). */
-export const fixWeeksOldestFirst = (model: Pick<FixCommitsModel, 'weeks'>): FixCommitsModel['weeks'] =>
-  [...model.weeks].reverse()
-
-/** A week's column heading: the day its window ends. */
-export const fixWeekLabel = (week: Pick<FixCommitsModel['weeks'][number], 'to'>): string => week.to.slice(0, 10)
 
 // ---- the KPI cards: distance to the target, change against the window before, the history as a chart ---------------------
 
@@ -438,10 +427,7 @@ export const MEANING: Record<KpiKey, string> = {
     'How much of its weekly quota each account had used when its week reset, weighted by plan size. Higher means less went unused.',
 }
 
-/** The fix-commit card's sentence: fix commits have a band of their own, not a KPI card. */
-export const FIX_MEANING = 'How many fix commits landed per week, each one a mistake that shipped. Fewer is better.'
-
-/** The KPIs the page lists as cards, in the order each group keeps (fix commits have their own band). */
+/** The KPIs the page lists as cards, in the order each group keeps. */
 export const KPI_ORDER: readonly KpiKey[] = [
   'owner_acts',
   'errands_reached',
@@ -510,66 +496,6 @@ export function partRows(kpi: Pick<Kpi, 'parts' | 'unit'>): PartRow[] {
 
 /** The KPIs whose card shows what the figure is made of (the others keep that in the popover). */
 export const PARTS_ON_CARD: ReadonlySet<KpiKey> = new Set(['owner_acts', 'errands_reached', 'queue_wait_p90'])
-
-// ---- the fix-commit card -----------------------------------------------------------------------------------------------
-
-export interface FixCard {
-  /** the newest week's fix commits */
-  latest: number
-  change: Change
-  /** fewer is better: a rise is bad, a fall good */
-  tone: Tone
-  /** every cause in the API's order with its slot (the colour follows the cause, not its rank), its total and weekly counts */
-  causes: { key: string; meaning: string; slot: number; total: number; counts: number[] }[]
-  /** the weeks, oldest first, each with a count per cause (same order as `causes`) */
-  weeks: { label: string; total: number; counts: number[] }[]
-  /** fix commits in the shown weeks */
-  total: number
-  /** the cause with the most fix commits, null when there are none */
-  busiest: { key: string; total: number } | null
-}
-
-/** The change of a whole count against the week before; fewer fix commits is better, so a rise is bad. */
-function countChange(latest: number, previous: number | null): Change {
-  if (previous === null) return { text: 'no earlier data', direction: 0, difference: null }
-  const difference = latest - previous
-  if (difference === 0) return { text: 'No change', direction: 0, difference }
-  return {
-    text: `${difference > 0 ? '+' : '-'}${Math.abs(difference)}`,
-    direction: difference > 0 ? 1 : -1,
-    difference,
-  }
-}
-
-/** The fix-commit card's figures, all from the API's weeks; the page adds only the difference to the week before. */
-export function fixCard(model: Pick<FixCommitsModel, 'causes' | 'weeks'>): FixCard {
-  const weeks = fixWeeksOldestFirst(model)
-  const causes = model.causes.map((c, slot) => {
-    const counts = weeks.map((w) => w.byCause[c.key] ?? 0)
-    return { key: c.key, meaning: c.meaning, slot, total: counts.reduce((a, b) => a + b, 0), counts }
-  })
-  const totals = weeks.map((w) => w.total)
-  const latest = totals.at(-1) ?? 0
-  const previous = totals.length > 1 ? (totals.at(-2) ?? null) : null
-  const change = countChange(latest, previous)
-  const busiest = causes.reduce<FixCard['busiest']>(
-    (best, c) => (c.total > (best?.total ?? 0) ? { key: c.key, total: c.total } : best),
-    null,
-  )
-  return {
-    latest,
-    change,
-    tone: change.difference === null || change.difference === 0 ? 'neutral' : change.difference > 0 ? 'bad' : 'good',
-    causes,
-    weeks: weeks.map((w, i) => ({
-      label: fixWeekLabel(w),
-      total: w.total,
-      counts: causes.map((c) => c.counts[i] ?? 0),
-    })),
-    total: totals.reduce((a, b) => a + b, 0),
-    busiest,
-  }
-}
 
 // ---- words the seat tables and the Overview share ------------------------------------------------------------
 

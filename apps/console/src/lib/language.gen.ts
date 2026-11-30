@@ -85,7 +85,7 @@ export const LANGUAGE = {
   'first verification pass':
     "A first watch (the window after an Issue's first ship) that ended passed, not regressed, with CI read. The share of those is a KPI; a pass with CI unread is counted apart",
   'fix commit':
-    'A commit that fixes something that went wrong, sorted by its fix cause (docs/product.md "Fix causes") by rule by the fix-causes loop and counted per week',
+    'A commit on a project\'s default branch whose subject is a conventional fix, stored by the fix-causes loop and blamed for what it repaired (docs/product.md "Fix commits")',
   'fix-follow':
     "A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (factory read fix-follow). The share of shipped Issues followed within 72 hours is a KPI",
   flow: 'The read model of Issues by state over time (GET /v1/flow), shown on the Overview; Chain is its graph',

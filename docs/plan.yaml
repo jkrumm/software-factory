@@ -3405,6 +3405,26 @@ rows:
         - The e2e test of the Improve page and `make docs-check` pass.
         - The follow-up row is in `docs/plan.yaml` and `factory plan check docs/plan.yaml` passes.
         - `make check-fast` passes.
+  - key: ren-fix-commits-columns-drop
+    kind: chore
+    prio: -10
+    after: [ren-loops-removed-fix-classes]
+    after_needs: shipped
+    after_days: 7
+    title: "The three unwritten columns of factory.fix_commits are dropped"
+    facts:
+      why: |-
+        Row `ren-loops-removed-fix-classes` stopped writing `class`, `by` and `reason` of `factory.fix_commits`; nothing reads them. Migration `1087_fix_commit_class_unwritten.sql` gave `class` and `by` defaults so the code before it still ran. This is the contract step.
+      what: |-
+        One migration in `apps/server/migrations` and the comment in `domains/hygiene/fix-commits.ts` that names the table's first migration, if it needs a word.
+      change: |-
+        1. A new migration drops the columns `class`, `by` and `reason` of `factory.fix_commits`. Its number is the next free one `make merge-guard` names at the last rebase.
+      decided: |-
+        The table and its other columns stay: fix-follow reads the stored commits (this plan's).
+      acceptance: |-
+        - The three columns are gone from `factory.fix_commits` in production.
+        - A pass of the fix-causes loop after the deploy ends without an error.
+        - `make check-fast` passes.
   - key: ren-loops-removed-finders
     not_before: 2026-12-02T07:00:00Z
     kind: chore

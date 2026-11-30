@@ -1,4 +1,4 @@
-import { causeOf, FIX_WINDOW_DAYS, type FixCommit, type FixCommitRow } from '../../domains/hygiene/fix-causes.ts'
+import { FIX_WINDOW_DAYS, type FixCommit, type FixCommitRow } from '../../domains/hygiene/fix-commits.ts'
 import type { FixCommitReader } from '../../domains/hygiene/ports.ts'
 import { followFixes } from './fix-follow.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
@@ -31,7 +31,7 @@ const DAY_MS = 86_400_000
 
 /**
  * One pass of the fix-causes loop: the fix commits of every project's default branch of the last 35 days, those not stored
- * yet sorted by the rules (`causeOf`; no rule means `other`) and stored; then what the fix and revert commits changed
+ * yet stored; then what the fix and revert commits changed
  * (`followFixes`). A repo that cannot be read is named and read again next pass.
  */
 async function fixCausesPass(deps: FixCausesDeps): Promise<Result<FixCausesPass, PortError>> {
@@ -74,24 +74,18 @@ async function fixCausesPass(deps: FixCausesDeps): Promise<Result<FixCausesPass,
   return ok(pass)
 }
 
-const rowOf = (repo: string, commit: FixCommit): FixCommitRow => {
-  const { cause, reason } = causeOf(commit)
-  return {
-    repo,
-    sha: commit.sha,
-    committedAt: commit.committedAt,
-    subject: commit.subject,
-    scope: commit.scope,
-    class: cause,
-    by: 'rule',
-    reason: reason.slice(0, 300),
-  }
-}
+const rowOf = (repo: string, { sha, committedAt, subject, scope }: FixCommit): FixCommitRow => ({
+  repo,
+  sha,
+  committedAt,
+  subject,
+  scope,
+})
 
 const fixCausesSummary = (pass: FixCausesPass): string =>
-  `${pass.repos} repo(s): ${pass.stored} fix commit(s) sorted by rule, ${pass.blamed} blamed`
+  `${pass.repos} repo(s): ${pass.stored} fix commit(s) stored, ${pass.blamed} blamed`
 
-/** Fix commits of every project's default branch, sorted by cause by rule and blamed for what they repaired. */
+/** Fix commits of every project's default branch, stored and blamed for what they repaired. */
 export const fixCausesLoop = (wiring: LoopWiring, deps: FixCausesDeps): LoopSpec =>
   passLoop(wiring, {
     name: 'fix-causes',

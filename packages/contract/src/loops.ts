@@ -265,26 +265,6 @@ export const HygieneAnswer = z.object({
 })
 export type HygieneAnswer = z.infer<typeof HygieneAnswer>
 
-// ---- fix causes ---------------------------------------------------------------------------------------------------
-
-/** The causes a fix commit is sorted into (`docs/product.md` "Fix causes"); the rules of `domains/hygiene/fix-causes.ts` give one of the keys. */
-export const FIX_CAUSES = [
-  { key: 'tests', meaning: 'the fix is in tests, scenarios or e2e only' },
-  { key: 'docs', meaning: 'the fix is in documentation only' },
-  { key: 'tooling', meaning: 'CI, dependencies, build, lint or scripts' },
-  { key: 'review', meaning: 'a follow-up to a finding of a review' },
-  { key: 'logic', meaning: "wrong behaviour in the code's own logic" },
-  {
-    key: 'contract',
-    meaning: 'a mismatch across a boundary: an API, a schema, types, a migration or the shape of a config',
-  },
-  { key: 'concurrency', meaning: 'races, locks, ordering, timers, replay or idempotence' },
-  { key: 'environment', meaning: 'deploy, host, process, paths, runtime or secrets' },
-  { key: 'other', meaning: 'none of the above' },
-] as const
-export type FixCauseKey = (typeof FIX_CAUSES)[number]['key']
-export const FIX_CAUSE_KEYS: readonly FixCauseKey[] = FIX_CAUSES.map((c) => c.key)
-
 // ---- the loops, as the routes show them ----------------------------------------------------------------------------------
 
 export const LOOP_NAMES = [
