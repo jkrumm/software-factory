@@ -62,7 +62,7 @@ export interface Ci {
   ofParent(input: { repo: string; sha: string }): Promise<Result<CiState>>
   /**
    * For a commit whose CI is red: the sha of a later commit of the branch (`base`; unset: the default branch) that
-   * contains it and whose CI clears that red (`clearsRed`), or null when none of those looked at does.
+   * contains it and whose CI clears that red (`clearingCommit`), or null when none of those looked at does.
    */
   clearedBy(input: { repo: string; sha: string; base?: string }): Promise<Result<string | null>>
 }

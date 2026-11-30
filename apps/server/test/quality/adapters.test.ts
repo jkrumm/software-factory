@@ -482,7 +482,7 @@ test('the ci check: a red already on the first parent with the same failing chec
     {
       name: 'ci',
       ok: true,
-      detail: 'build failure for 1234567 (https://x/run/2), green on fedcba9, a later commit that contains it',
+      detail: 'build failure for 1234567 (https://x/run/2), cleared by fedcba9, a later commit that contains it',
     },
   ])
   expect(asked).toEqual([])
@@ -522,11 +522,16 @@ test('github CI: a red commit is cleared by a later commit of the branch that co
   const repo = await withOrigin('https://github.com/o/app.git')
   const run = (name: string, conclusion: string) => ({ name, head_sha: 'x', status: 'completed', conclusion })
   const commit = (sha: string, ...parents: string[]) => ({ sha, parents: parents.map((parent) => ({ sha: parent })) })
-  const ciOfCommits = (log: unknown[], runs: Record<string, ReturnType<typeof run>[]>, seen: string[] = []) => {
+  const ciOfCommits = (
+    log: unknown[],
+    runs: Record<string, ReturnType<typeof run>[]>,
+    seen: string[] = [],
+    statuses: Record<string, { context: string; state: string }[]> = {},
+  ) => {
     const routes: Record<string, unknown> = { '/repos/o/app/commits': log }
     for (const [sha, check_runs] of Object.entries(runs)) {
       routes[`/repos/o/app/commits/${sha}/check-runs`] = { check_runs }
-      routes[`/repos/o/app/commits/${sha}/status`] = { sha, statuses: [] }
+      routes[`/repos/o/app/commits/${sha}/status`] = { sha, statuses: statuses[sha] ?? [] }
     }
     return githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: github(routes, seen) })
   }
@@ -554,6 +559,28 @@ test('github CI: a red commit is cleared by a later commit of the branch that co
     ok: true,
     value: 'm',
   })
+  // a verdict posted as a status on a newer head, whose own run is still going, counts for the commit that ran green
+  const relayed = {
+    red: [run('ci', 'failure')],
+    c2: [run('ci', 'success')],
+    c3: [run('ci', 'success'), { name: 'unit', head_sha: 'c3', status: 'in_progress', conclusion: '' }],
+    c4: [],
+  }
+  const verdicts = {
+    red: [{ context: 'full-suite', state: 'failure' }],
+    c3: [{ context: 'full-suite', state: 'success' }],
+  }
+  expect(await ciOfCommits(log, relayed, [], verdicts).clearedBy(asked)).toEqual({ ok: true, value: 'c2' })
+  // no later commit passed it: still red
+  expect(await ciOfCommits(log, relayed, [], { red: verdicts.red }).clearedBy(asked)).toEqual({ ok: true, value: null })
+  // a green commit that passed none of the red checks borrows nothing
+  const unrelated = {
+    red: [run('ci', 'failure')],
+    c2: [run('lint', 'success')],
+    c3: [run('ci', 'success'), run('lint', 'failure')],
+    c4: [],
+  }
+  expect(await ciOfCommits(log, unrelated).clearedBy(asked)).toEqual({ ok: true, value: null })
   // a search past its time is unread, never "none cleared it"
   const late = githubCi({
     token: 't',
