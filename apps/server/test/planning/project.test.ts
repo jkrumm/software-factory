@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { parseYamlText } from '../../src/adapters/planning/git-projects.ts'
 import { defaultProject, parseProject, ProjectFile, StoredProjectFile } from '@software-factory/contract/project'
-import { signalsView } from '../../src/domains/planning/signals.ts'
+import { signalsView, watchOwnsRed } from '../../src/domains/planning/signals.ts'
 import { projectName, projectOf, type StoredProject, synced } from '../../src/domains/planning/sync.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..', '..')
@@ -387,6 +387,28 @@ describe('what intake hears', () => {
     expect(signalsView(stored({ apiVersion: 'factory/v2', name: 'x' })).work).toBe(false)
   })
 
+  test('the default branch is watched without a signals.github block; a work project and checks: false are not', () => {
+    const sources = (extra: Record<string, unknown>, source: 'file' | 'local' | 'defaults' = 'file') =>
+      signalsView(stored({ apiVersion: 'factory/v2', name: 'x', ...extra }, source)).sources
+    expect(sources({})).toEqual(['checks'])
+    expect(sources({ signals: { github: {} } })).toEqual(['github', 'checks'])
+    expect(sources({ signals: { github: { checks: false } } })).toEqual(['github'])
+    expect(sources({ work: true })).toEqual([])
+    expect(sources({}, 'local')).toEqual([])
+    expect(sources({}, 'defaults')).toEqual([])
+  })
+
+  test('the watch stands for the weekly check probe only where CI runs the full gate or the file asks for it', () => {
+    const owns = (extra: Record<string, unknown>) =>
+      watchOwnsRed(stored({ apiVersion: 'factory/v2', name: 'x', ...extra }))
+    const ci = { checks: { fast: 'make check-fast', ci: true } }
+    expect(owns({})).toBe(false)
+    expect(owns(ci)).toBe(true)
+    expect(owns({ signals: { github: { checks: true } } })).toBe(true)
+    expect(owns({ ...ci, signals: { github: { checks: false } } })).toBe(false)
+    expect(owns({ ...ci, work: true })).toBe(false)
+  })
+
   test('the automatic sources a project lists, its heal rules in milliseconds, and a repo without a file is a work repo', () => {
     const view = signalsView(
       stored({
@@ -402,7 +424,7 @@ describe('what intake hears', () => {
       work: false,
       host: 'macmini',
       sources: ['github', 'checks', 'launchd'],
-      github: { label: 'factory', author: 'me', since: '2026-11-07', checks: true },
+      github: { label: 'factory', author: 'me', since: '2026-11-07' },
       launchd: ['com.x'],
       heal: [{ when: 'kuma.down', graceMs: 300_000, runbook: 'make restart', max: 2 }],
     })

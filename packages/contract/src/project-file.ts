@@ -595,8 +595,14 @@ const Signals = z.strictObject({
         .meta(about('a GitHub issue with this label is filed as a signal, whoever opened it', INTAKE)),
       checks: z
         .boolean()
-        .default(false)
-        .meta(about('`true`: a red check run on the default branch is filed as a signal', INTAKE)),
+        .optional()
+        .meta(
+          about(
+            "a red check on the default branch's head is filed as an incident, healed when green; watched for every project but a work one, with or without this block, until `false`",
+            INTAKE,
+            { shownDefault: true },
+          ),
+        ),
       author: z
         .string()
         .regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/, 'a GitHub login')
@@ -613,7 +619,7 @@ const Signals = z.strictObject({
       message: '`author` and `since` are set together: both or neither',
     })
     .optional()
-    .meta(about("the repo's GitHub issues and check runs come in as signals", INTAKE)),
+    .meta(about("which of the repo's GitHub issues come in as signals, and `checks: false`", INTAKE)),
   launchd: z
     .array(z.string().min(1).max(200))
     .max(64)

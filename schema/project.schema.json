@@ -562,7 +562,7 @@
       "type": "object",
       "properties": {
         "github": {
-          "description": "the repo's GitHub issues and check runs come in as signals",
+          "description": "which of the repo's GitHub issues come in as signals, and `checks: false`",
           "consumer": "intake (apps/server/src/domains/planning/signals.ts)",
           "type": "object",
           "properties": {
@@ -576,10 +576,10 @@
               "pattern": "^[A-Za-z0-9 ._-]+$"
             },
             "checks": {
-              "default": false,
-              "description": "`true`: a red check run on the default branch is filed as a signal",
+              "description": "a red check on the default branch's head is filed as an incident, healed when green; watched for every project but a work one, with or without this block, until `false`",
               "consumer": "intake (apps/server/src/domains/planning/signals.ts)",
-              "type": "boolean"
+              "type": "boolean",
+              "default": true
             },
             "author": {
               "description": "every new issue this login opens is filed without the label; set together with `since`",

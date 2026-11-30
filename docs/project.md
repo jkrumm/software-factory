@@ -131,10 +131,23 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`doctor`**: `make doctor` when the repo needs something on the host (a toolchain, a simulator, a mounted volume)
   that can go missing. While it is red no lead of the repo is admitted, so it must be read-only and take seconds.
 - **`signals`**: `github` brings the repo's GitHub issues in (the label, and every issue `author` opens after `since`),
-  `github.checks` a red check run on the default branch, `launchd` a crashed LaunchAgent. Uptime Kuma and HyperDX alerts
+  `launchd` a crashed LaunchAgent. A red check on the default branch needs no entry ("The default branch's checks"). Uptime Kuma and HyperDX alerts
   are routed by the door's registry (`factory door route-set`), not by this file.
 - **`work: true`**: a repo of another organisation the factory builds in. The read token never sees its words, and it
   hears the owner and the lead of an Issue only.
+
+## The default branch's checks
+
+The GitHub poll reads the checks of the default branch's head for **every project but a work one, by default**, with or
+without a `signals.github` block. A red check is filed as an incident, and that Issue is the one that fixes the red
+line; it heals when the check turns green. `signals: { github: { checks: false } }` turns it off (the block also reads
+the repo's labelled GitHub issues). A repo with no CI files nothing. A work project is never read.
+
+- **A private repo.** A fine-grained token may not read its check runs (403), so the poll reads the jobs of the head's
+  workflow runs, the newest run of each workflow and event; a job has its check's name. A check no workflow made, and
+  a commit status, is unseen there.
+- **The weekly `check` probe** is skipped where the watch stands for it: the file says `checks.ci: true`, or asks for
+  the watch (`signals.github.checks: true`). A repo with neither keeps the probe, since the watch sees only what CI runs.
 
 ## Lanes
 
@@ -202,6 +215,9 @@ checks: { fast: make check-fast, full: make check, ci: true }
   where the standing orders say `make check`; with `ci: true` leave the full gate to CI (`merge-guard` still demands
   its green run on the exact head); rerun one heavy suite locally only to reproduce a CI failure, inside a slot. A
   project without `checks:` gets no section and keeps one `make check`.
+- **A gate needs a pull request.** With `ci: true` and no `via: pr` ship rule, CI runs after the push and gates
+  nothing: `factory project check` warns (never refuses, and the hygiene pass files nothing for it), and the project's
+  page and `factory project show` say "CI after the push, no gate". A red result is filed by the watch above.
 - **Slots.** The slot name is the step (`software-factory check-fast` beside `software-factory check`), so the ledger
   learns the fast tier's peak apart from the whole gate's.
 - **Test results.** `factory slot run` sets `FACTORY_JUNIT_DIR` (a fresh directory) for the command and posts the `*.xml` JUnit
@@ -293,9 +309,9 @@ list's entry, `<name>` a map's key.
 | `hygiene.probes[].name` | string | required | the probe's name; a finding is keyed `probe:<name>` |
 | `hygiene.probes[].target` | string | required | the Makefile target the loop runs as `make <target>` in a throwaway checkout; any exit but 0 is a finding |
 | `signals` | object | `{}` | which automatic sources the repo listens to; a work repo lists none and hears the owner only |
-| `signals.github` | object | — | the repo's GitHub issues and check runs come in as signals |
+| `signals.github` | object | — | which of the repo's GitHub issues come in as signals, and `checks: false` |
 | `signals.github.label` | string | `"factory"` | a GitHub issue with this label is filed as a signal, whoever opened it |
-| `signals.github.checks` | boolean | `false` | `true`: a red check run on the default branch is filed as a signal |
+| `signals.github.checks` | boolean | `true` | a red check on the default branch's head is filed as an incident, healed when green; watched for every project but a work one, with or without this block, until `false` |
 | `signals.github.author` | string | — | every new issue this login opens is filed without the label; set together with `since` |
 | `signals.github.since` | string | — | issues of `author` opened before this are never filed; set together with `author` |
 | `signals.launchd` | list of string | — | LaunchAgent labels on the mini whose crash or failed exit is filed as a signal on this repo |

@@ -86,6 +86,12 @@ describe('projectProbe', () => {
     expect(outcome.findings[0]?.count).toBeGreaterThan(0)
   })
 
+  test('CI behind a push is said by the lint and is no finding', async () => {
+    const text = GOOD.replace('full: make check }', 'full: make check, ci: true }')
+    const outcome = await projectProbe(TOOLS, repo({ 'project.yaml': text, Makefile: MAKEFILE }))
+    expect(outcome.outcome).toBe('clean')
+  })
+
   test('a retired key is a warning finding', async () => {
     const text = GOOD.replace('deploy:\n', 'deploy:\n  migrations: [db]\n')
     const { evidence } = await lines({ 'project.yaml': text, Makefile: MAKEFILE })

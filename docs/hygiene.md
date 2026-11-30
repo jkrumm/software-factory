@@ -100,7 +100,7 @@ few documents, and absence proves nothing. Every action is recorded on the pass 
 
 ### check
 
-`make check` on the default branch in a throwaway checkout, inside a test slot; red is one finding with the tail of the output, confirmed in the project's own checkout when that is clean at the same commit. A project whose `signals.github.checks` is on has its red default branch filed by the intake and skips this probe, so the one fact has one detector.
+`make check` on the default branch in a throwaway checkout, inside a test slot; red is one finding with the tail of the output, confirmed in the project's own checkout when that is clean at the same commit. A project whose red default branch the intake's check watch files (`checks.ci: true` or `signals.github.checks: true`, the watch not off) skips this probe, so the one fact has one detector.
 
 - **Default:** on for every project.
 - **Runs:** in the weekly pass; runs the project's own make target.

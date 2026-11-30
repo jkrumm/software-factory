@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { basename, dirname, join } from 'node:path'
+import { ciAfterPush } from '@software-factory/contract'
 import { YAML_OPTIONS } from '@software-factory/contract/plan'
 import {
   MAX_PROJECT_BYTES,
@@ -230,6 +231,14 @@ function unreasoned(text: string, value: unknown, locate: (path: Path) => { line
   return problems
 }
 
+/** CI that starts after the push gates nothing. Said, never refused: the intake's check watch files a red default branch. */
+function ungatedCi(project: ProjectFile, at: (path: Path, message: string) => Problem): Problem[] {
+  if (!ciAfterPush(project)) return []
+  const message =
+    'checks.ci is true and no ship rule is `via: pr`: CI runs after the push and gates nothing. A red default branch is filed as an incident (unless signals.github.checks is false); `ship: [{ via: pr }]` makes CI a gate'
+  return [{ ...at(['checks', 'ci'], message), advisory: true }]
+}
+
 /** What the file leaves unsaid that the Makefile beside it defines or the deploy settings contradict. */
 function undeclared(
   project: ProjectFile,
@@ -295,6 +304,7 @@ export async function checkProject(text: string, repo: string | null, io: LintIo
       at(path, `${pathText(path)} is retired: the factory accepts it and reads nothing from it; remove it`),
     ),
   ]
+  warnings.push(...ungatedCi(parsed.data, at))
   warnings.push(...unreasoned(text, value, (path) => positionOf(doc, lineCounter, path)))
   warnings.push(...leadsReasons(text, value, (path) => positionOf(doc, lineCounter, path)))
   if (repo !== null) {

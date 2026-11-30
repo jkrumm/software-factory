@@ -40,13 +40,17 @@ const Project = z.strictObject({
   heal: z.array(Heal).default([]),
 })
 
-/** A project hears the automatic sources its `signals:` configure: configuring `github` or `launchd` is listing it. */
-function withSources(project: z.output<typeof Project>): RepoSignals {
+/** A project of this file hears what it lists: configuring `github`, `github.checks` or `launchd` is listing it. */
+function withSources({ github, ...project }: z.output<typeof Project>): RepoSignals {
   const sources = new Set(project.sources)
-  if (project.github) sources.add('github')
-  if (project.github?.checks) sources.add('checks')
+  if (github) sources.add('github')
+  if (github?.checks) sources.add('checks')
   if (project.launchd.length > 0) sources.add('launchd')
-  return { ...project, sources: [...sources] }
+  return {
+    ...project,
+    github: github && { label: github.label, author: github.author, since: github.since },
+    sources: [...sources],
+  }
 }
 
 const File = z.strictObject({ projects: z.array(Project) })

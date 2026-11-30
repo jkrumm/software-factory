@@ -69,9 +69,9 @@ export interface RepoSignals {
   work: boolean
   /** the host named in its project.yaml */
   host: string | null
-  /** the automatic sources its `signals:` lists (`github`, `checks`, `launchd`); the door's sources come with a route */
+  /** the automatic sources it hears (`github`, `checks`, `launchd`); the door's sources come with a route */
   sources: readonly string[]
-  github: { label: string; author: string | null; since: string | null; checks: boolean } | null
+  github: { label: string; author: string | null; since: string | null } | null
   launchd: readonly string[]
   heal: readonly HealRule[]
 }

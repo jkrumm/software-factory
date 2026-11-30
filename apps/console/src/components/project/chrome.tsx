@@ -1,6 +1,6 @@
 import { CaretUpDownIcon, CheckIcon } from '@phosphor-icons/react'
 import { Link, useLocation } from '@tanstack/react-router'
-import type { ProjectPageModel } from '@software-factory/contract'
+import { CI_AFTER_PUSH, type ProjectPageModel } from '@software-factory/contract'
 import { useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ageWords } from '@/lib/age'
@@ -93,7 +93,12 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
   const synced = page.syncedAt
     ? `read ${ageWords(Math.max(0, now - Date.parse(page.syncedAt)))}`
     : 'no project.yaml read yet'
-  const note = [page.branch ? `Branch ${page.branch}` : null, synced, page.work ? 'a work project' : null]
+  const note = [
+    page.branch ? `Branch ${page.branch}` : null,
+    synced,
+    page.work ? 'a work project' : null,
+    page.ciAfterPush ? CI_AFTER_PUSH : null,
+  ]
     .filter(Boolean)
     .join(', ')
   return (

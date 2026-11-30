@@ -1,6 +1,7 @@
 import {
   BUILT_IN_PROBE_NAMES,
   catalogueEntry,
+  ciAfterPush,
   HYGIENE_ACTIONS,
   HYGIENE_FIX_OUTCOMES,
   HYGIENE_OUTCOMES,
@@ -59,6 +60,7 @@ const StoredProject = z.object({
     .prefault({}),
   slots: z.object({ run: z.string().optional() }).prefault({}),
   checks: z.object({ fast: z.string(), full: z.string(), ci: z.boolean() }).nullable().prefault(null),
+  ship: z.array(z.object({ via: z.enum(['push', 'pr']) })).prefault([]),
   doctor: z.string().nullable().prefault(null),
   signals: z.record(z.string(), z.unknown()).prefault({}),
   deploy: z
@@ -551,6 +553,7 @@ export async function readProjectPage(
     branch: project.branch,
     syncedAt: project.syncedAt ? iso(project.syncedAt) : null,
     projectError: project.error,
+    ciAfterPush: ciAfterPush(project.stored),
     counts,
     merge: mergeCapacityOf(await readMergeFigures(sql, { project: project.name, to: now, days: MERGE_DAYS })),
     shipped: shippedOf(issues, now),

@@ -258,6 +258,9 @@ describe('plain forms', () => {
     expect(projectShowPlain({ ...base, plan: null })).toBe(
       'app branch=main leads=2 synced=2026-11-10T09:00:00Z\nno plan',
     )
+    expect(projectShowPlain({ ...base, ciAfterPush: true, plan: null })).toBe(
+      'app branch=main leads=2 synced=2026-11-10T09:00:00Z\nCI after the push, no gate\nno plan',
+    )
   })
 })
 

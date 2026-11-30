@@ -21,12 +21,28 @@ export interface RepoSignalsView {
   work: boolean
   /** the host named in its project.yaml */
   host: string | null
-  /** the automatic sources its `signals:` lists: `github`, `checks`, `launchd` */
+  /** the automatic sources it hears: `github` and `launchd` as its `signals:` lists them, `checks` unless the file turns it off */
   sources: string[]
-  github: { label: string; author: string | null; since: string | null; checks: boolean } | null
+  github: { label: string; author: string | null; since: string | null } | null
   launchd: string[]
   heal: HealRuleView[]
 }
+
+const isWork = (project: StoredProject): boolean => project.source !== 'file' || project.project.work
+
+/**
+ * Whether the intake watches the default branch's checks: every project but a work one (NL18), with or without a
+ * `signals.github` block, until the file says `signals.github.checks: false`.
+ */
+const watchesChecks = (project: StoredProject): boolean =>
+  !isWork(project) && project.project.signals.github?.checks !== false
+
+/**
+ * Whether the watch stands for the weekly `check` probe. It files only what CI reports, so only where the file says CI
+ * runs the full gate, or asks for the watch itself.
+ */
+export const watchOwnsRed = (project: StoredProject): boolean =>
+  watchesChecks(project) && (project.project.checks?.ci === true || project.project.signals.github?.checks === true)
 
 export function signalsView(project: StoredProject): RepoSignalsView {
   const file: ProjectFile = project.project
@@ -34,17 +50,15 @@ export function signalsView(project: StoredProject): RepoSignalsView {
   const launchd = file.signals.launchd ?? []
   const sources = [
     ...(github ? ['github'] : []),
-    ...(github?.checks ? ['checks'] : []),
+    ...(watchesChecks(project) ? ['checks'] : []),
     ...(launchd.length > 0 ? ['launchd'] : []),
   ]
   return {
     repo: repoTextOf(project),
-    work: project.source !== 'file' || file.work,
+    work: isWork(project),
     host: file.host ?? null,
     sources,
-    github: github
-      ? { label: github.label, author: github.author ?? null, since: github.since ?? null, checks: github.checks }
-      : null,
+    github: github ? { label: github.label, author: github.author ?? null, since: github.since ?? null } : null,
     launchd,
     heal: file.heal.map((rule) => ({
       when: rule.when,
