@@ -27,6 +27,13 @@ export const isKernelTask = (name: string): boolean => name === 'kernel_task'
  * of the OS, nothing a lead can shrink. Neither growth rule reads it.
  */
 export const isTransientScanner = (name: string): boolean => name.startsWith('XProtectRemediator')
+/**
+ * macOS's file-events daemon. It grows without bound on the dev host (61 GiB on 2026-11-06; 3430 MB on 2026-11-30), and no
+ * repo's lead can shrink it: dotfiles' hourly job `com.jkrumm.fseventsd-watch` (scripts/fseventsd-watch.sh) restarts it above
+ * 1.5 GiB, which is the remedy. Neither growth rule reads it, unconditionally: the job is the guard (its jobrun record is graded),
+ * and the host's heartbeat warns on the leak if the job stops.
+ */
+export const isFileEventsDaemon = (name: string): boolean => name === 'fseventsd'
 /** The runs of a day a budget is judged on: fewer than this many is too few to say. */
 export const MIN_FAST_RUNS = 3
 export const MIN_FAIL_RUNS = 5

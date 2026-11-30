@@ -387,7 +387,7 @@ test('settings: the loop is every five minutes at least, off when the tick is of
   expect(loadLoopSettings({}).selfwatchGraceMs).toBe(10 * 60_000)
 })
 
-const proc = (minutesAgo: number, footprintMib: number, pid = 410, name = 'fseventsd'): ProcessMinute => ({
+const proc = (minutesAgo: number, footprintMib: number, pid = 410, name = 'corespotlightd'): ProcessMinute => ({
   at: minutes(minutesAgo),
   pid,
   name,
@@ -421,8 +421,8 @@ test('process_growth: a lead process files on the repo whose Issue runs it, a pr
 test('process_growth: more than 1 GiB in the last hour of a process still there, once per process', () => {
   const growing = [proc(60, 800), proc(30, 1300), proc(1, 1900)]
   const found = processGrowthFindings(growing, NOW)
-  expect(found.map((f) => f.subject)).toEqual(['fseventsd:410'])
-  expect(found[0]?.title).toContain('fseventsd')
+  expect(found.map((f) => f.subject)).toEqual(['corespotlightd:410'])
+  expect(found[0]?.title).toContain('corespotlightd')
   // the figures move every minute: the evidence of the same episode does not
   const later = processGrowthFindings([proc(60, 800), proc(30, 1300), proc(1, 2400)], NOW)
   expect(evidenceHash(later[0] as Finding)).toBe(evidenceHash(found[0] as Finding))
@@ -436,6 +436,8 @@ test('process_growth: more than 1 GiB in the last hour of a process still there,
   expect(processGrowthFindings([proc(60, 300, 25267, 'postgres'), proc(1, 2059, 25267, 'postgres')], NOW)).toEqual([])
   // the kernel's footprint follows memory pressure (2026-11-16: 2772 to 8795 MiB in 46 minutes): never a finding
   expect(processGrowthFindings([proc(60, 2772, 0, 'kernel_task'), proc(1, 8795, 0, 'kernel_task')], NOW)).toEqual([])
+  // the file-events daemon is restarted by dotfiles' hourly job (2026-11-30: 3430 MB): never a finding here
+  expect(processGrowthFindings([proc(60, 800, 410, 'fseventsd'), proc(1, 1900, 410, 'fseventsd')], NOW)).toEqual([])
   // Apple's malware scanner peaks during a scan and ends by itself (2026-11-18: 491 to 6319 MiB): never a finding
   const scan = 'XProtectRemediatorPirrit A74C5727-559F-455C-882C-74EDF0AB1D5F'
   expect(processGrowthFindings([proc(40, 491, 55841, scan), proc(1, 6319, 55841, scan)], NOW)).toEqual([])
@@ -450,7 +452,7 @@ test('process_growth: more than 1 GiB in the last hour of a process still there,
     [...growing, ...growing.map((m) => ({ ...m, pid: 411 })), ...growing.map((m) => ({ ...m, name: 'mds' }))],
     NOW,
   )
-  expect(two.map((f) => f.subject)).toEqual(['fseventsd:410', 'fseventsd:411', 'mds:410'])
+  expect(two.map((f) => f.subject)).toEqual(['corespotlightd:410', 'corespotlightd:411', 'mds:410'])
 })
 
 const swap = (rises: (number | null)[], processes: number | null = null): HostMinute[] =>
