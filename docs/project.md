@@ -146,8 +146,10 @@ line; it heals when the check turns green. `signals: { github: { checks: false }
 the repo's labelled GitHub issues). A repo with no CI files nothing. A work project is never read.
 
 - **A private repo.** A fine-grained token may not read its check runs (403), so the poll reads the jobs of the head's
-  workflow runs, the newest run of each workflow and event; a job has its check's name. A check no workflow made, and
-  a commit status, is unseen there.
+  workflow runs, the newest run of each workflow and event (a scheduled run on the head counts like a push); a job has
+  its check's name and states its workflow's. Commit statuses are read beside them where the token may read those (else
+  one log line, and they are unseen). A check run no workflow made is unseen there. A refusal is remembered until the
+  server restarts; a rate limit's 403 is not one.
 - **The weekly `check` probe** is skipped where the watch stands for it: the file says `checks.ci: true`, or asks for
   the watch (`signals.github.checks: true`). A repo with neither keeps the probe, since the watch sees only what CI runs.
 

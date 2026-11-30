@@ -80,8 +80,11 @@ const WorkflowRuns = z.looseObject({
 })
 
 /** A job of a workflow run says what its check run says, under the same name. */
-const WorkflowJobs = z.looseObject({ jobs: CheckRuns.shape.check_runs })
-type CheckRunItem = z.output<typeof CheckRuns>['check_runs'][number]
+const WorkflowJobs = z.looseObject({
+  jobs: z.array(CheckRuns.shape.check_runs.element.extend({ workflow_name: z.string().nullish() })),
+})
+/** A check run, or an Actions job standing in for one: only the job names its workflow. */
+type CheckRunItem = z.output<typeof WorkflowJobs>['jobs'][number]
 
 const PULLS_PAGE_SIZE = 100
 const Pulls = z.array(z.looseObject({ head: z.looseObject({ ref: z.string() }) }))
@@ -90,10 +93,16 @@ const Comments = z.array(z.looseObject({ body: z.string().nullish() }))
 
 /** A request that did not give a usable answer: the status or the kind of failure, never a body. */
 class HttpError extends Error {
-  constructor(readonly status: number | string) {
+  constructor(
+    readonly status: number | string,
+    readonly limited = false,
+  ) {
     super(`github ${status}`)
   }
 }
+
+/** A 403 that is about what the token may read, not GitHub's rate limit. */
+const forbidden = (error: unknown): boolean => error instanceof HttpError && error.status === 403 && !error.limited
 
 const statusOf = (error: unknown): number | string => (error instanceof HttpError ? error.status : 'error')
 
@@ -105,6 +114,8 @@ interface Check {
   /** the run's conclusion or the status's state */
   result: string
   url: string | null
+  /** the workflow's name, where the check was read as an Actions job */
+  workflowName?: string
 }
 
 const markerOf = (issueId: string): string => `<!-- factory-issue:${issueId} -->`
@@ -122,6 +133,7 @@ function checkReceived(
 ): Received {
   const name = checkName(check.name)
   const subject = `${repo}:${name}`
+  const workflowName = check.workflowName ? checkName(check.workflowName) : undefined
   const title = cleanText(
     `${check.state === 'down' ? 'Failing' : 'Passing'} check "${name}" on ${repo} (${branch})`.slice(
       0,
@@ -137,7 +149,11 @@ function checkReceived(
       repo: project.repo,
       fingerprint: `checks:${subject}`,
       title,
-      text: evidence?.steps?.length ? `${title}\nFailed steps: ${evidence.steps.join('; ')}` : title,
+      text: [
+        title,
+        ...(workflowName ? [`Workflow: ${workflowName}`] : []),
+        ...(evidence?.steps?.length ? [`Failed steps: ${evidence.steps.join('; ')}`] : []),
+      ].join('\n'),
       link: check.url,
       madeBy: null,
       probe: false,
@@ -153,6 +169,7 @@ function checkReceived(
         result: check.result,
         sha: check.sha,
         branch,
+        ...(workflowName ? { workflowName } : {}),
         ...(check.url ? { url: check.url } : {}),
         ...evidence,
       }),
@@ -245,7 +262,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
     const done = await githubGet(doFetch, deps.token, url, schema, HTTP_TIMEOUT_MS)
     if (done.ok) return done.value
-    throw new HttpError(done.failure === 'timeout' ? 'error' : done.failure)
+    throw new HttpError(done.failure === 'timeout' ? 'error' : done.failure, done.limited)
   }
 
   async function file(received: Received): Promise<Triaged | undefined> {
@@ -491,24 +508,60 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     return found
   }
 
-  /** The head's check runs and commit statuses. A 403 on the check runs reads the Actions jobs instead, with no statuses. */
-  async function headChecks(repo: string, branch: string, at: (step: string) => void) {
-    const ref = `${api}/repos/${repo}/commits/${encodeURIComponent(branch)}`
-    at('check-runs')
-    let runs: z.output<typeof CheckRuns>
-    try {
-      runs = await read(`${ref}/check-runs?filter=latest&per_page=${CHECKS_PAGE_SIZE}`, CheckRuns)
-    } catch (error) {
-      if (statusOf(error) !== 403) throw error
-      at('actions')
-      return { runs: await actionsCheckRuns(repo, branch), statuses: [], statusSha: '' }
+  /**
+   * Per process: the repos whose check runs (a fine-grained token on a private repo) or commit statuses the token may not
+   * read. A refusal is not asked again; a restart asks.
+   */
+  const noCheckRuns = new Set<string>()
+  const noStatuses = new Set<string>()
+
+  /** The head's check runs, or its Actions jobs where the token may not read them. */
+  async function checkRunsOf(repo: string, branch: string, at: (step: string) => void): Promise<CheckRunItem[]> {
+    if (!noCheckRuns.has(repo)) {
+      at('check-runs')
+      const url = `${api}/repos/${repo}/commits/${encodeURIComponent(branch)}/check-runs`
+      try {
+        return (await read(`${url}?filter=latest&per_page=${CHECKS_PAGE_SIZE}`, CheckRuns)).check_runs
+      } catch (error) {
+        if (!forbidden(error)) throw error
+      }
     }
+    at('actions')
+    const jobs = await actionsCheckRuns(repo, branch)
+    // kept only once the Actions jobs answered: a token that reads neither is asked again, and logged, every pass
+    noCheckRuns.add(repo)
+    return jobs
+  }
+
+  /** The head's commit statuses; none where the token may not read them, said once. */
+  async function statusesOf(repo: string, branch: string, at: (step: string) => void) {
+    const none: { statuses: z.output<typeof CommitStatus>['statuses']; statusSha: string } = {
+      statuses: [],
+      statusSha: '',
+    }
+    if (noStatuses.has(repo)) return none
     at('status')
-    const combined = await read(`${ref}/status?per_page=${CHECKS_PAGE_SIZE}`, CommitStatus)
-    if (runs.check_runs.length >= CHECKS_PAGE_SIZE || combined.statuses.length >= CHECKS_PAGE_SIZE) {
+    const url = `${api}/repos/${repo}/commits/${encodeURIComponent(branch)}/status`
+    try {
+      const combined = await read(`${url}?per_page=${CHECKS_PAGE_SIZE}`, CommitStatus)
+      return { statuses: combined.statuses, statusSha: combined.sha }
+    } catch (error) {
+      if (!forbidden(error)) throw error
+      noStatuses.add(repo)
+      log(`github intake: ${repo} status 403, its commit statuses are unseen until a restart`)
+      return none
+    }
+  }
+
+  async function headChecks(repo: string, branch: string, at: (step: string) => void) {
+    const runs = await checkRunsOf(repo, branch, at)
+    const { statuses, statusSha } = await statusesOf(repo, branch, at)
+    // the Actions jobs are many runs' pages, and each full one is said where it is read
+    const fullRuns = !noCheckRuns.has(repo) && runs.length >= CHECKS_PAGE_SIZE
+    if (fullRuns || statuses.length >= CHECKS_PAGE_SIZE) {
       log(`github intake: ${repo} a full page of checks, more may be unseen`)
     }
-    return { runs: runs.check_runs, statuses: combined.statuses, statusSha: combined.sha }
+    return { runs, statuses, statusSha }
   }
 
   /**
@@ -542,6 +595,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
           kind: 'check_run',
           result: item.conclusion ?? '',
           url: item.html_url ?? null,
+          ...(item.workflow_name ? { workflowName: item.workflow_name } : {}),
         })
       }
       for (const status of head.statuses) {

@@ -868,7 +868,13 @@ describe('the GitHub red checks source', () => {
       run_attempt: 1,
     })
 
-    function refused(world: { runs: unknown[]; jobs: Record<number, unknown[]> }) {
+    function refused(world: {
+      runs: unknown[]
+      jobs: Record<number, unknown[]>
+      statuses?: unknown[]
+      /** the token may not read commit statuses either */
+      statusRefused?: boolean
+    }) {
       return setup({
         projects: [project({ sources: ['checks'], github: null })],
         subjects: [open('o/r:lint')],
@@ -876,6 +882,13 @@ describe('the GitHub red checks source', () => {
           if (url === `${API}/repos/o/r`) return Response.json({ default_branch: 'main' })
           if (url.includes('/check-runs')) return new Response('Resource not accessible', { status: 403 })
           if (url === `${API}/repos/o/r/commits/main`) return Response.json({ sha: SHA1 })
+          if (url === `${API}/repos/o/r/commits/main/status?per_page=100`) {
+            if (world.statusRefused) return new Response('Resource not accessible', { status: 403 })
+            return Response.json({ sha: SHA1, statuses: world.statuses ?? [] })
+          }
+          const single = /\/actions\/runs\/(\d+)$/.exec(url)?.[1]
+          const asked = (world.runs as { id: number; workflow_id: number }[]).find((r) => r.id === Number(single))
+          if (asked) return Response.json({ workflow_id: asked.workflow_id })
           if (url === `${API}/repos/o/r/actions/runs?head_sha=${SHA1}&per_page=100`) {
             return Response.json({ workflow_runs: world.runs })
           }
@@ -905,7 +918,58 @@ describe('the GitHub red checks source', () => {
         ['o/r:nightly', 'down'],
       ])
       expect(gh.calls.some((c) => c.url.includes('/actions/runs/1/jobs'))).toBe(false)
-      expect(gh.calls.some((c) => c.url.includes('/status'))).toBe(false)
+    })
+
+    const times = (gh: ReturnType<typeof refused>, part: string) => gh.calls.filter((c) => c.url.includes(part)).length
+
+    test('one failed run is filed naming its workflow and job, beside a red commit status; the refusal is not asked again or logged', async () => {
+      const gh = refused({
+        runs: [workflowRun(7, 5, 'schedule')],
+        jobs: { 7: [{ ...job(7, 'suite', 'failure'), workflow_name: 'Nightly' }] },
+        statuses: [{ context: 'deploy', state: 'failure', target_url: null }],
+      })
+      await gh.poller.pass()
+      expect(gh.received.map((r) => r.alert?.subject)).toEqual(['o/r:suite', 'o/r:deploy'])
+      const [suite] = gh.received
+      expect(suite?.signal.title).toContain('"suite"')
+      expect(suite?.signal.text).toContain('Workflow: Nightly')
+      expect(suite?.alert?.workflow).toBe('o/r:main:5')
+      await gh.poller.pass()
+      expect([times(gh, '/check-runs'), times(gh, '/commits/main/status')]).toEqual([1, 2])
+      expect(gh.logged.filter((line) => /check-runs|status 403/.test(line))).toEqual([])
+    })
+
+    test('commit statuses the token may not read are said once, and the Actions jobs still speak', async () => {
+      const gh = refused({
+        runs: [workflowRun(7, 5)],
+        jobs: { 7: [job(7, 'ci', 'failure')] },
+        statusRefused: true,
+      })
+      await gh.poller.pass()
+      await gh.poller.pass()
+      expect(gh.received.map((r) => r.alert?.subject)).toEqual(['o/r:ci', 'o/r:ci'])
+      expect(times(gh, '/commits/main/status')).toBe(1)
+      expect(gh.logged.filter((line) => line.includes('403'))).toEqual([
+        'github intake: o/r status 403, its commit statuses are unseen until a restart',
+      ])
+    })
+
+    test("a rate limit's 403 is logged and not remembered as a refusal", async () => {
+      const gh = setup({
+        projects: [project({ sources: ['checks'], github: null })],
+        answer: (url) => {
+          if (url === `${API}/repos/o/r`) return Response.json({ default_branch: 'main' })
+          if (url.includes('/check-runs')) {
+            return new Response('slow down', { status: 403, headers: { 'x-ratelimit-remaining': '0' } })
+          }
+          return undefined
+        },
+      })
+      await gh.poller.pass()
+      await gh.poller.pass()
+      expect(gh.logged).toEqual(['github intake: o/r check-runs 403', 'github intake: o/r check-runs 403'])
+      expect(gh.calls.filter((c) => c.url.includes('/check-runs'))).toHaveLength(2)
+      expect(gh.calls.some((c) => c.url.includes('/actions/runs'))).toBe(false)
     })
 
     test("a completed run's jobs are read once, a running one's on every pass", async () => {
