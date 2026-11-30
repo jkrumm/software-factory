@@ -265,6 +265,9 @@ export type Step = z.output<typeof Step>
 
 const SIZE = /^(\d+(?:\.\d+)?)(MiB|GiB)$/
 const PERCENT = /^(\d+(?:\.\d+)?)%$/
+const DOCUMENT_SIZE = /^(\d+(?:\.\d+)?)(KiB|MiB)$/
+/** A path inside the repo as git lists it: relative, no `.` or `..` segment, no backslash. */
+const TRACKED_PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))[^\\]+$/
 const THROUGHPUT = 'the throughput loop (apps/server/src/app/loops/throughput.ts)'
 
 const Budgets = z.strictObject({
@@ -295,7 +298,27 @@ const Budgets = z.strictObject({
         THROUGHPUT,
       ),
     ),
+  documents: z
+    .record(
+      z.string().regex(TRACKED_PATH, 'a path inside the repo, such as docs/architecture.md'),
+      z.string().regex(DOCUMENT_SIZE, 'a size like 60KiB or 1MiB'),
+    )
+    .optional()
+    .meta(
+      about(
+        'byte budgets of named documents, a tracked path to a size (`docs/architecture.md: 60KiB`); a file over its size, or a path git does not track, is a hygiene finding of the `context` probe',
+        'the hygiene context probe (apps/server/src/adapters/hygiene/probes/context.ts)',
+      ),
+    ),
 })
+
+/** The `budgets.documents` of a project as bytes, in the file's order; empty when it declares none. */
+export function documentBudgetsOf(project: Pick<ProjectFile, 'budgets'>): { path: string; bytes: number }[] {
+  return Object.entries(project.budgets.documents ?? {}).map(([path, text]) => {
+    const size = DOCUMENT_SIZE.exec(text)
+    return { path, bytes: Math.floor(Number(size?.[1]) * (size?.[2] === 'MiB' ? 1024 * 1024 : 1024)) }
+  })
+}
 
 /**
  * A project's budgets as numbers: milliseconds, MiB, a share of 1; each `null` when the project sets none. `fastTier` is
