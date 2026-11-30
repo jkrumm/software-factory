@@ -1158,7 +1158,7 @@ rows:
 
   - key: ren-macbook-requests-answered
     prio: 40
-    after: [ren-macbook-read-roots, ren-macbook-classes]
+    after: [ren-macbook-classes]
     after_needs: shipped
     title: "A request for a file or a collect command the mini can do itself is answered with the command, not sent to the owner"
     facts:
