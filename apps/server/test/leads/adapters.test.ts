@@ -591,6 +591,20 @@ describe('git worktrees', () => {
     }
   })
 
+  test("a failed command's detail ends in its last stderr line, scrubbed and at most 300 characters", async () => {
+    const fake = join(base, 'git-that-fails')
+    writeFileSync(
+      fake,
+      `#!/bin/sh\necho "hint: first" >&2\necho "fatal: token=abcd1234efgh ${'no such host. '.repeat(40)}" >&2\necho >&2\nexit 128\n`,
+      { mode: 0o755 },
+    )
+    const result = await gitWorktrees({ git: fake }).create({ repo: base, branch: 'factory/6-1' })
+    if (result.ok) throw new Error('the fake git did not fail')
+    const prefix = 'git fetch origin failed (exit 128): '
+    expect(result.error.detail).toStartWith(`${prefix}fatal: token=[redacted] no such host.`)
+    expect(result.error.detail).toHaveLength(prefix.length + 300)
+  })
+
   test('a branch somebody else made, with commits and no finished setup, is left as it is', async () => {
     const work = await repo()
     await git(work, 'checkout', '-q', '-b', 'factory/5-1')
@@ -630,7 +644,6 @@ describe('names and settings', () => {
       repoAllow: [],
       socket: '/home/x/.local/share/factory/hook.sock',
       spoolDir: '/home/x/.local/share/factory/spool',
-      startBudgetMs: 1_800_000,
     })
     expect(() => loadLeadSettings({ HOME: '/home/x', FACTORY_REPO_ROOTS: 'relative' })).toThrow(/absolute/)
     // the token and the port are the server's settings, handed in: the environment's own PORT and FACTORY_AGENT_TOKEN are not read

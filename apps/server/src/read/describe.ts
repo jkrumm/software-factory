@@ -108,6 +108,16 @@ export function describeEvent(kind: string, payload: unknown): string {
   }
 }
 
+/**
+ * The summary of an Issue whose lead's start keeps failing: how often it was tried, when it is next, and the last
+ * failure. The one sentence here with a time in it: without it a reader cannot tell a wait from a stuck Issue.
+ */
+export function startFaultSentence(input: { tries: number; nextAt: Date; detail: string }): string {
+  const tries = input.tries === 1 ? '1 try' : `${input.tries} tries`
+  const next = `${input.nextAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+  return `Running: the start fails on the host after ${tries}, next try at ${next}. Last failure: ${cut(plainText(input.detail), 400)}`
+}
+
 /** The sentence for an Issue in a state, from its state and wait alone: no ids and no times. */
 export function stateSentence(input: {
   state: string

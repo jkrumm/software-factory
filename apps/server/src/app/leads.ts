@@ -46,8 +46,6 @@ export interface LeadDeps {
   claims: Claims
   windows: Windows
   transcripts: Transcripts
-  /** a start that has not worked after this long is a lead gone */
-  startBudgetMs: number
   /** a note that waited this long for the lead's turn to end is typed into its working turn */
   forceNoteAfterMs: number
   /** a terminal lost this soon after the lead started or last spoke is not yet called gone */

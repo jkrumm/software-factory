@@ -1,10 +1,17 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gitWorktrees } from '../../src/adapters/git/worktrees.ts'
+import type { LeadDeps } from '../../src/app/leads.ts'
+import { runOutbox } from '../../src/app/outbox.ts'
+import type { EffectPorts } from '../../src/domains/work/ports.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { issueDetail } from '../../src/read/issues.ts'
 import { startLead } from '../../src/app/leads-start.ts'
 import { startLead as startLeadEffect } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
-import { portError } from '../../src/kernel/result.ts'
+import { ok, portError } from '../../src/kernel/result.ts'
 import { startWorld, type World } from './world.ts'
 
 let w: World
@@ -23,6 +30,43 @@ const effect = (issue: IssueId, attempt = 1) => {
   const e = startLeadEffect(issue, attempt)
   if (e.kind !== 'start_lead') throw new Error('not a start_lead')
   return { ...e, issueId: issue }
+}
+
+/** how often the outbox looks, on the test clock */
+const PASS_MS = 15_000
+
+const unused: EffectPorts = {
+  start_lead: async () => ok(undefined),
+  note_lead: async () => ok(undefined),
+  start_watch: async () => ok(undefined),
+  finalize: async () => ok(undefined),
+}
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const proc = Bun.spawn(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+    cwd,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [out, stderr, code] = await Promise.all([proc.stdout.text(), proc.stderr.text(), proc.exited])
+  if (code !== 0) throw new Error(`git ${args.join(' ')}: ${stderr}`)
+  return out.trim()
+}
+
+/** A checkout with one commit, pushed to a bare origin beside it. */
+async function repoWithOrigin(root: string): Promise<string> {
+  const origin = join(root, 'origin.git')
+  const work = join(root, 'work')
+  mkdirSync(origin)
+  mkdirSync(work)
+  await git(origin, 'init', '-q', '--bare', '-b', 'master')
+  await git(work, 'init', '-q', '-b', 'master')
+  writeFileSync(join(work, 'a.txt'), 'a\n')
+  await git(work, 'add', '.')
+  await git(work, 'commit', '-q', '-m', 'init')
+  await git(work, 'remote', 'add', 'origin', origin)
+  await git(work, 'push', '-q', 'origin', 'master')
+  return work
 }
 
 const events = async (issue: IssueId, kind: string) =>
@@ -132,15 +176,53 @@ describe('start_lead', () => {
     expect(row?.state).toBe('queued')
   })
 
-  test('a start that has outlived its budget is the lead gone', async () => {
-    const issue = await w.admitted()
-    w.terminals.startError = portError('timeout', 'hc timed out')
-    expect((await startLead(w.deps, effect(issue))).ok).toBe(false)
-    w.clock.advance(31 * 60_000)
-    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
-    const [gone] = await events(issue, 'lead_gone')
-    expect(JSON.stringify(gone?.payload)).toContain('did not work in time')
-  })
+  test('a fetch that fails for two hours ends nothing: tried at most five minutes apart, then the lead starts as attempt 1', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'factory-start-'))
+    try {
+      const repo = await repoWithOrigin(root)
+      const origin = await git(repo, 'remote', 'get-url', 'origin')
+      // nothing listens on port 1: the fetch fails at once and git names why, with no network
+      await git(repo, 'remote', 'set-url', 'origin', 'http://127.0.0.1:1/example.git')
+      const deps: LeadDeps = { ...w.deps, worktrees: gitWorktrees(), repos: { locate: async () => ok(repo) } }
+      const issue = await w.admitted()
+      const ports: EffectPorts = { ...unused, start_lead: (claimed) => startLead(deps, claimed) }
+      const outbox = () => runOutbox({ uow: deps.uow, clock: deps.clock, ports })
+      const step = async (ms: number) => {
+        for (let passed = 0; passed < ms; passed += PASS_MS) {
+          expect((await outbox()).ok).toBe(true)
+          w.clock.advance(PASS_MS)
+        }
+      }
+
+      await step(2 * 60 * 60_000)
+      const runs: { at: Date; ok: boolean; detail: string }[] = await w.db
+        .sql`SELECT at, ok, detail FROM factory.issue_effect_runs ORDER BY id`
+      expect(runs.length).toBeGreaterThan(20)
+      expect(runs.every((run) => !run.ok)).toBe(true)
+      expect(runs.at(-1)?.detail).toStartWith('git fetch origin failed (exit 128): fatal: unable to access')
+      const gaps = runs.slice(1).map((run, i) => run.at.getTime() - (runs[i]?.at.getTime() ?? 0))
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(5 * 60_000 + PASS_MS)
+      expect(await events(issue, 'lead_gone')).toHaveLength(0)
+      const failing = await detail(issue)
+      expect(failing?.state).toBe('working')
+      expect(failing?.summary).toContain(
+        `the start fails on the host after ${runs.length} tries, next try at 2026-11-07 `,
+      )
+      expect(failing?.summary).toContain('Git fetch origin failed (exit 128): fatal: unable to access')
+
+      await git(repo, 'remote', 'set-url', 'origin', origin)
+      await step(5 * 60_000 + PASS_MS)
+      const after: { ok: boolean }[] = await w.db.sql`SELECT ok FROM factory.issue_effect_runs ORDER BY id`
+      expect(after.map((run) => run.ok)).toEqual([...runs.map(() => false), true])
+      const startedEvents = await events(issue, 'lead_started')
+      expect(startedEvents).toHaveLength(1)
+      expect(startedEvents[0]?.payload.attempt).toBe(1)
+      expect(w.terminals.started.map((t) => t.key)).toEqual(['lead-1-1'])
+      expect((await detail(issue))?.summary).toBe('Running: a lead is on it.')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 60_000)
 
   test('an Issue that closed meanwhile gets no lead', async () => {
     const issue = await w.admitted()

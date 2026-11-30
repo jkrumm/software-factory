@@ -228,6 +228,9 @@ Errand.
 
 - **Start** (`app/leads-start.ts`): claim, worktree `factory/<issue>-<attempt>`, terminal, then the brief
   (`domains/leads/brief.ts`).. The standing orders are byte-identical in every brief, so the prompt cache serves them.
+  A start the host fails (a fetch, the terminal) has no budget: the outbox tries it again at most 5 minutes apart, the
+  attempt keeps its number and its claim, and the Issue's summary names the last failure (a git or `wtp` command's with
+  its last stderr line), the tries and the next one. Only a refusal, which a retry cannot change, is a lost lead.
 - **Hooks**: `factory hook` appends to the spool and posts to the socket; the server replays the spool with idempotent
   keys. Session state is derived when read, never stored.
 - **Notes** (`app/leads-note.ts`): typed once; the delivery key is claimed before the typing. A note from the owner

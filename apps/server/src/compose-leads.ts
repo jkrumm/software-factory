@@ -111,7 +111,6 @@ export function composeLeads(input: {
       retentionDays: s.archiveRetentionDays,
       projectsDirs: () => claudeProjectsDirs({ accountsFile: s.accountsFile, home: s.home }),
     }),
-    startBudgetMs: s.startBudgetMs,
     forceNoteAfterMs: s.forceNoteAfterMs,
     graceMs: s.graceMs,
     typePace: typePacer({ clock: input.clock, gapMs: s.typeGapMs }),
