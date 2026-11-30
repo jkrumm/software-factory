@@ -56,7 +56,7 @@ export class MakeAndProbes implements Proof {
     const { repo, makeVerify, makeTargets = [], version, probes, ci, base } = input
     const sync = makeVerify || makeTargets.length > 0 || version ? await this.sync(repo, signal, base) : undefined
     const [ciChecks, checks] = await Promise.all([
-      this.ci(repo, ci),
+      this.ci(repo, ci, base),
       Promise.all(probes.map((probe) => this.probe(probe, signal))),
     ])
     if (signal.aborted) return err(portError('gone', 'the server is stopping'))
@@ -101,19 +101,24 @@ export class MakeAndProbes implements Proof {
    * the reason as its detail (the ship recorded it the same way) and marked `unread`, so a missing token never stops a
    * project's Issues.
    */
-  private async ci(repo: string, input: ProofInput['ci']): Promise<Check[]> {
+  private async ci(repo: string, input: ProofInput['ci'], base?: string): Promise<Check[]> {
     if (!input || !this.options.ci) return []
     const sha = input.mergedSha ?? input.landedAt
     const read = await this.options.ci.ofCommit({ repo, sha })
     if (!read.ok) return [{ name: 'ci', ok: true, unread: true, detail: `CI was not read: ${read.error.detail}` }]
-    // A red is compared with the commit before it: the same check red there was not this change's. Only a red asks.
-    const parent = read.value.status === 'red' ? await this.options.ci.ofParent({ repo, sha }) : null
+    // Only a red asks further. One a later commit has cleared is gone; else it is compared with the commit before it: the
+    // same check red there was not this change's. A later commit that cannot be read leaves the red as it is.
+    const red = read.value.status === 'red'
+    const cleared = red ? await this.options.ci.clearedBy({ repo, sha, ...(base ? { base } : {}) }) : null
+    const clearedBy = cleared?.ok ? cleared.value : null
+    const parent = red && !clearedBy ? await this.options.ci.ofParent({ repo, sha }) : null
     return [
       ciCheck(read.value, {
         sha,
         mergedAt: input.mergedAt ? new Date(input.mergedAt) : null,
         now: new Date(input.now),
         parent: parent?.ok ? parent.value : null,
+        clearedBy,
       }),
     ]
   }

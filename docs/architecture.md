@@ -356,8 +356,8 @@ Ubuntu 24.04. The step host is the owner's setting ([settings](settings.md)). On
   holds every file the branch changed, or the first-parent commit that brought a merged branch in). Git must find them
   on the default branch and newer than the Issue's cut (its first attempt's); the lead's word is never taken.
   Refusals: no such commits; an Issue flagged `checkpoint: spec` with no Spec (see Checkpoints); after a Watch
-  regressed on the default branch's CI, a ship while that CI is still red for the commit it lands at (`ciStillRed`,
-  NL42); a repeat ship after an alert regression that names nothing new while the alert is still down
+  regressed on the default branch's CI, a ship while that CI is still red for the commit it lands at and no later
+  commit has cleared it (`ciStillRed`, NL42); a repeat ship after an alert regression that names nothing new while the alert is still down
   (`afterAlertRegression`, `alertStillDown`); under deploy mode `make`, a deploying change while `make version` names
   a commit that does not hold the landed one (`notDeployed`, NL49).
   The commits evidence also records `landedRange`, `base..head` of what the change added to its base branch (one
@@ -386,9 +386,14 @@ Ubuntu 24.04. The step host is the owner's setting ([settings](settings.md)). On
   day and is unanswered, is stored `inherited`: it counts green, is never retried and stays on the Issue's page (one
   red, one owner). A CI red whose merged commit's first parent was red on the same first failing check is inherited
   the same way.
+- **A cleared CI red.** A commit's red is permanent, so the Watch and the ship gate pass one that a later commit
+  containing it has cleared (`Ci.clearedBy`, on the default branch or the ship's `--base`): its CI is green and each
+  failed check ran there and passed, shard suffix aside (`clearsRed`), so a CI that runs a selection clears nothing with
+  a run that skipped the check. Only the oldest 20 and the newest 10 later commits are read; the `ci` check's detail
+  names the one that cleared it.
 - **CI of a pull-request repo** (`ship:` `via: pr`). Verify reads the default branch's CI for the exact merged commit
   (`mergedSha`: the first-parent commit that holds the ship's commits, never the branch tip): green passes, red is
-  red, a run still running or not yet visible within 10 min is neither and is looked at again after
+  red unless inherited or cleared (above), a run still running or not yet visible within 10 min is neither and is looked at again after
   `FACTORY_VERIFY_RECHECK_MS`; one running past an hour is red; none after 10 min passes with that said. That pass, and one whose CI could not be read,
   mark the `ci` check `unread`: the watch ends as passed, the check reads CI not read, and `first_verification_passes`
   counts the watch apart (rows stored before the mark are read by their words, `read/ci-unread.ts`). A pending CI

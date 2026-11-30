@@ -25,3 +25,9 @@ export function statusVerdict(state: string): CheckVerdict | undefined {
   if (state === 'success') return 'green'
   return RED_STATES.has(state) ? 'red' : undefined
 }
+
+/** A matrix shard `<job> (i/n)`: which shard fails moves when the work is split anew, so its family recovers as one. */
+const SHARD = /^(.*) \(\d+\/\d+\)$/
+
+/** The family of a shard's name, or null for a name that is no shard. */
+export const shardFamilyOf = (name: string): string | null => SHARD.exec(name)?.[1] ?? null

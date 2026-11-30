@@ -117,6 +117,7 @@ const proof: Proof = {
 }
 
 let commitCi: Result<CiState> = err(portError('refused', 'no token'))
+let clearance: Result<string | null> = ok(null)
 const ci: Ci = {
   ofShip: async () => {
     if (uow.inTransaction()) inside.push('ci')
@@ -124,6 +125,7 @@ const ci: Ci = {
   },
   ofCommit: async () => commitCi,
   ofParent: async () => err(portError('refused', 'unused')),
+  clearedBy: async () => clearance,
 }
 let reviewerRows: ShipDeps['reviewerRows']
 let alertsDownNow: string[] = []
@@ -1058,7 +1060,7 @@ describe('the watch', () => {
       const refused = value(await ship(issueId, 'call-2'))
       expect(refused.result).toBe('refused')
       expect(refused.detail).toContain('Infra load5 per core')
-      expect(refused.detail).toContain('factory issue ask')
+      expect(refused.detail).not.toContain('factory issue ask')
       expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
     })
 
@@ -1109,11 +1111,25 @@ describe('the watch', () => {
       const refused = value(await ship(issueId, 'call-2'))
       expect(refused.result).toBe('refused')
       expect(refused.detail).toContain(`CI is still red for ${'e'.repeat(7)}: Sonar failure (https://ci.example/run/1)`)
-      expect(refused.detail).toContain('factory issue ask')
+      expect(refused.detail).not.toContain('factory issue ask')
       expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
       commitCi = ok({ status: 'running', url: null, reason: 'Sonar is still running' })
       expect(value(await ship(issueId, 'call-3')).result).toBe('applied')
       expect(await stateOf(issueId)).toMatchObject({ state: 'watching' })
+    })
+
+    test('goes through once a later commit that contains the landed one is green', async () => {
+      const issueId = await regressedOn('ci')
+      commitCi = ok(red)
+      clearance = ok('f'.repeat(40))
+      expect(value(await ship(issueId, 'call-2')).result).toBe('applied')
+    })
+
+    test('later commits that cannot be read never refuse', async () => {
+      const issueId = await regressedOn('ci')
+      commitCi = ok(red)
+      clearance = err(portError('unreadable', 'github 502'))
+      expect(value(await ship(issueId, 'call-2')).result).toBe('applied')
     })
 
     test('a CI that cannot be read never refuses', async () => {

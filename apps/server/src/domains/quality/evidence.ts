@@ -1,5 +1,5 @@
 import type { ReviewThread } from '@software-factory/contract'
-import { conclusionVerdict } from '../../kernel/checks.ts'
+import { conclusionVerdict, shardFamilyOf } from '../../kernel/checks.ts'
 import { EVIDENCE_SAMPLE_CAP } from '../../kernel/edge-need.ts'
 import { globMatches } from '../../kernel/glob.ts'
 
@@ -295,6 +295,23 @@ export function ciStateOf(lines: readonly CiLine[]): CiState {
     url: null,
     reason: lines.length === 0 ? 'no check ran' : 'no check concluded in success or failure',
   }
+}
+
+/** A check's name without a shard suffix: a reshuffle or another shard count keeps the family. */
+const familyOf = (name: string): string => shardFamilyOf(name) ?? name
+
+/**
+ * Whether the later commit's checks clear what was red in `red`: its CI is green, and for each red check the checks of
+ * its family all ran there and passed. A later run that skipped or left out the check (a CI that runs a selection) says
+ * nothing of it.
+ */
+export function clearsRed(red: readonly CiLine[], later: readonly CiLine[]): boolean {
+  if (ciStateOf(later).status !== 'green') return false
+  const failed = red.filter((line) => line.status === 'completed' && conclusionVerdict(line.conclusion) === 'red')
+  return failed.every((line) => {
+    const family = later.filter((one) => familyOf(one.name) === familyOf(line.name))
+    return family.length > 0 && family.every((one) => conclusionVerdict(one.conclusion) === 'green')
+  })
 }
 
 /** The ship's CI as evidence, from what the port answered (null: it could not be asked). */

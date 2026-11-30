@@ -6,7 +6,7 @@ import type { IntakeSink, ProjectSignals, Writeback } from '../../domains/intake
 import { fingerprintOf, workflowSubject } from '../../domains/intake/rules.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
-import { conclusionVerdict, statusVerdict } from '../../kernel/checks.ts'
+import { conclusionVerdict, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
 import { CheckRuns, CommitStatus, githubGet, githubHeaders } from '../github/checks.ts'
 import { type JobEvidence, jobRef, readJobEvidence } from './github-job.ts'
 import { GITHUB_API, parseRemote, plainName } from '../github/reader.ts'
@@ -106,10 +106,6 @@ interface Check {
   result: string
   url: string | null
 }
-
-/** A matrix shard `<job> (i/n)`: which shard fails moves when the work is split anew, so its family recovers as one. */
-const SHARD = /^(.*) \(\d+\/\d+\)$/
-const familyOf = (name: string): string | null => SHARD.exec(name)?.[1] ?? null
 
 const markerOf = (issueId: string): string => `<!-- factory-issue:${issueId} -->`
 
@@ -568,10 +564,10 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       const unsettled = new Set(
         head.runs
           .filter((item) => item.status !== 'completed' || conclusionVerdict(item.conclusion) === 'red')
-          .map((item) => familyOf(item.name)),
+          .map((item) => shardFamilyOf(item.name)),
       )
       const recovered = (check: Check): boolean => {
-        const family = familyOf(check.name)
+        const family = shardFamilyOf(check.name)
         return open.has(`${repo}:${checkName(check.name)}`) && (family === null || !unsettled.has(family))
       }
       const sent = [...checks.values()]
