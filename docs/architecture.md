@@ -184,7 +184,7 @@ list; the two that pin a step are named under Steps off the mini. Each rule name
 
 **Admission** (`domains/capacity/admission.ts`) is pure and decided again at every claim, in this order:
 
-- **Queue**: `drain` starts nothing, and the message says since when, who set it and why (`set_by` and `reason` of
+- **Queue**: `drain` starts nothing, except an incident in a project's drain (the whole queue's drain holds it too), and the message says since when, who set it and why (`set_by` and `reason` of
   `capacity_queue_states`; a row set before they were stored, or a priority's own row, has no setter).
 - **Doctor** (`domains/capacity/doctor.ts`, `adapters/doctor/`): the project's `doctor` target says whether this host
   can run it. A red reading holds the project's Issues queued, with the failing lines first in the reason, and skips its
