@@ -111,7 +111,7 @@ if [[ "$code" != "401" ]]; then
 fi
 ok "the door answers an unauthenticated POST /alert/kuma with 401"
 
-# 6. the Console's listener: GET /health 200, GET / serves the app, POST /health 405; and, when a serve row publishes it on :8797, the tailnet name answers too
+# 6. the Console's listener: GET /health 200, GET / serves the app, POST /health 405 (the tailnet door is the mini's dev door, dotfiles' Caddyfile, not checked here)
 console_port=7795
 if [[ -f "$ROOT/current/scripts/env-file.sh" ]]; then
   settings=$( # shellcheck source=scripts/env-file.sh
@@ -128,24 +128,5 @@ page=$(curl -s -w '\n%{http_code}' --max-time 5 "$console_url/")
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -X POST "$console_url/health")
 [[ "$code" == "405" ]] || fail "the Console on $console_url answered $code to POST /health, expected 405"
 ok "the Console on $console_url answers 200 to GET /health, serves the app, and answers 405 to POST /health"
-
-# The tailnet side is dotfiles-private's serve row (:8797 -> loopback): checked only when that row is there.
-ts=(tailscale)
-[[ -S /var/run/tailscaled.socket ]] && ts=(tailscale --socket=/var/run/tailscaled.socket)
-if ! command -v tailscale >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
-  echo "verify: skipped: the Console's tailnet row is not checked (tailscale or jq is not on PATH)"
-elif ! serve_status=$("${ts[@]}" serve status --json 2>/dev/null) || [[ "$serve_status" != *"\"$console_url\""* ]]; then
-  echo "verify: skipped: no tailscale serve row publishes $console_url on :8797"
-else
-  dns=$("${ts[@]}" status --json 2>/dev/null | jq -r '.Self.DNSName // empty')
-  dns="${dns%.}"
-  if [[ -z "$dns" ]]; then
-    echo "verify: skipped: this node's tailnet name is unknown"
-  else
-    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$dns:8797/health")
-    [[ "$code" == "200" ]] || fail "the Console on https://$dns:8797 answered $code to GET /health, expected 200 (the serve row for $console_url)"
-    ok "the Console answers 200 to GET /health on https://$dns:8797"
-  fi
-fi
 
 echo "verify: all checks passed"
