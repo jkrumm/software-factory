@@ -68,6 +68,7 @@ function watch() {
     processCap: 100_000,
     memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 },
     serverPid: 1,
+    hostProject: 'software-factory',
     heartbeat: async () => ({ ok: true, reason: null, tickAt: null, queueMovedAt: null }),
     health: async () => ({ lines: state.lines, loops: state.loops, cleanCheckouts: state.clean }),
     doctor: {

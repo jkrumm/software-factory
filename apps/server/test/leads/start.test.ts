@@ -156,7 +156,8 @@ describe('start_lead', () => {
     const issue = await w.admitted()
     w.terminals.startError = portError('timeout', 'hc timed out')
     const failed = await startLead(w.deps, effect(issue))
-    expect(failed).toEqual({ ok: false, error: portError('timeout', 'hc timed out') })
+    // the failure names its step, which self-watch groups failing starts by
+    expect(failed).toEqual({ ok: false, error: portError('timeout', 'the terminal host: hc timed out') })
     expect(await events(issue, 'lead_started')).toHaveLength(0)
 
     w.terminals.startError = null

@@ -9,7 +9,7 @@ export interface HungPass {
   drill?: true
 }
 
-/** The fifteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
+/** The sixteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
 export const FINDING_KINDS = [
   'migration_clash',
   'wait_overdue',
@@ -26,6 +26,7 @@ export const FINDING_KINDS = [
   'pass_hung',
   'health_line',
   'doctor_red',
+  'start_fault',
 ] as const
 export type FindingKind = (typeof FINDING_KINDS)[number]
 
@@ -56,6 +57,22 @@ export interface RedDoctorFact {
   failing: string
   /** the queued Issues of the project the red doctor holds (the Issue filed to fix it is not held) */
   holds: string[]
+}
+
+/** An admitted attempt with no lead yet whose start is open and failed on its newest run. */
+export interface FailingStart {
+  issue: string
+  repo: string
+  /** the attempt's first try */
+  since: Date
+  /** the newest failed run, and what it said */
+  at: Date
+  detail: string
+}
+
+/** A failing start as the rule reads it: `open` is a repo that may be named (a project that is no work repo). */
+export interface StartAttempt extends FailingStart {
+  open: boolean
 }
 
 /** One condition seen in a pass. */

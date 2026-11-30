@@ -5,7 +5,7 @@ import { subjectKeyOf } from './selfwatch-model.ts'
 const STANDING_MS = 30 * 60_000
 
 /** The findings judged by how long they have stood. Their evidence never changes, so each return is a new Issue. */
-export const STANDING_KINDS: ReadonlySet<string> = new Set(['health_line', 'doctor_red'])
+export const STANDING_KINDS: ReadonlySet<string> = new Set(['health_line', 'doctor_red', 'start_fault'])
 
 /** The kinds of health line work is filed from. An `account` line never is: a usage limit ends by itself. */
 const FILED_LINES: ReadonlySet<string> = new Set([

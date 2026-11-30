@@ -24,6 +24,7 @@ import {
 } from '../../domains/improve/standing.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import { projectOf } from '../../kernel/project-of.ts'
+import { startFaultFindings } from '../../domains/improve/start-faults.ts'
 import type { MigrationFiles, OverloadHost } from '../../domains/improve/ports.ts'
 import {
   type AdmissionRules,
@@ -64,6 +65,7 @@ import {
   type RegressionFact,
   type SelfwatchChange,
   type SelfwatchRow,
+  type StartAttempt,
   subjectKeyOf,
 } from '../../domains/improve/selfwatch-model.ts'
 import { type BudgetFact, budgetFindings, failBreachHeld } from '../../domains/improve/throughput.ts'
@@ -132,6 +134,8 @@ export interface SelfwatchDeps {
   health(): Promise<{ lines: LineFact[]; loops: LoopFact[]; cleanCheckouts: string[] }>
   /** the projects' own doctors, the reader admission asks; absent: no doctor is judged */
   doctor?: DoctorReader
+  /** the repo that owns the host: a start fault of more than one repo is filed on it */
+  hostProject: string
   /** `GET /health`'s heartbeat, as `healthOf` computes it */
   heartbeat(): Promise<HeartbeatFact>
   /** intake's entry for a loop (`intake.api.file` with the finding): the finding's key decides a repeat, never its words */
@@ -264,6 +268,23 @@ interface Gathered {
   notes: string[]
 }
 
+/**
+ * The failing starts, each with whether its repo may be named in a signal: a work repo hears the owner only, and one the
+ * factory knows no project of is taken as one (NL18).
+ */
+async function startAttempts(deps: SelfwatchDeps): Out<StartAttempt[]> {
+  return deps.uow.run(async ({ loopReads, planning }) => {
+    const failing = await loopReads.failingStarts()
+    const projects = await planning.projects()
+    return ok(
+      failing.map((start) => {
+        const project = projectOf(projects, start.repo)
+        return { ...start, open: Boolean(project && !signalsView(project).work) }
+      }),
+    )
+  })
+}
+
 /** The queued Issues and the projects: what a health line's repo and a red doctor's holds are judged from. */
 async function queueFacts(deps: SelfwatchDeps) {
   return deps.uow.run(async ({ planning, reads }) =>
@@ -383,6 +404,14 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
   throwIfStopping()
   gathered.findings.push(...passHungFindings(deps.hungPass ?? null))
 
+  const starts = await startAttempts(deps)
+  throwIfStopping()
+  if (starts.ok) gathered.findings.push(...startFaultFindings(starts.value, now, deps.hostProject))
+  else {
+    gathered.unread.add('start_fault')
+    gathered.notes.push(`failing starts not read: ${starts.error.detail}`)
+  }
+
   // the host's own samples: the hour of notable processes, and the minutes the swap and process-count rules read
   const host = await deps.uow.run(async ({ loopReads }) =>
     ok({
@@ -449,7 +478,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
 }
 
 /**
- * One tick of the self-watch loop: fifteen deterministic conditions (standing health lines, red doctors, migrations, waits, leads, regressions, the heartbeat, the host process growth, swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
+ * One tick of the self-watch loop: sixteen deterministic conditions (standing health lines, red doctors, migrations, waits, leads, regressions, the heartbeat, lead starts failing for an hour, the host process growth, swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
  * the watched repo. A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
  * evidence is filed again under the same key (intake amends the open Issue), and a subject that no longer holds is
  * cleared. At most `MAX_SIGNALS_PER_PASS` a pass, the rest on the next. A row is written only after intake took the signal, so a
@@ -592,7 +621,7 @@ const selfwatchSummary = (pass: SelfwatchPass): string =>
     .join('; ')
 
 /**
- * Fifteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, and three of the
+ * Sixteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
  * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
  * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a process another repo's lead owns).
  */

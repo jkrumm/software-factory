@@ -577,10 +577,10 @@ What each decides in code and what it files:
   `deps` and `advisories` fold into one finding per repo, filed past the bar of `docs/hygiene.md`
   (`domains/hygiene/dependency-refresh.ts`). A project's settings are `hygiene:` in `project.yaml`
   (`docs/project.md`).
-- `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `domains/improve/overload.ts`, `domains/improve/standing.ts`): fifteen
-  deterministic conditions, no model; all but `budget_breach`, `health_line` and `doctor_red` are the factory itself on this repo. The kinds are
+- `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `domains/improve/overload.ts`, `domains/improve/standing.ts`): sixteen
+  deterministic conditions, no model; all but `budget_breach`, `health_line`, `doctor_red` and `start_fault` are the factory itself on this repo. The kinds are
   `migration_clash`, `wait_overdue`, `lead_idle`, `inert_regression`, `heartbeat_stale`, `process_growth`,
-  `swap_growth`, `process_storm`, `load_over_ceiling`, `slot_line`, `gates_passed`, `pass_hung` (the pass the runner's watchdog restarted the server over), `health_line` (a line of `factory read health` of kind
+  `swap_growth`, `process_storm`, `load_over_ceiling`, `slot_line`, `gates_passed`, `pass_hung` (the pass the runner's watchdog restarted the server over), `start_fault` (below), `health_line` (a line of `factory read health` of kind
   loop, door, checkout, main-checkout, lead-no-agent or macbook-probe that has stood 30 minutes (not an unrouted
   monitor already filed or held for the owner), filed on the line's repo,
   else on this one; its subject is the line's id), `doctor_red` (a project's doctor red for 30 minutes while an Issue of
@@ -590,7 +590,12 @@ What each decides in code and what it files:
   branch) and, inside one, only a clean tree at a commit CI ran on a push to the default branch, so a lead branch's
   red-green loop is left out; its breach is
   not filed while the throughput loop's `failed_run_minutes` improvement of the project is open, nor again after a
-  `dropped` Issue unless the share is worse than the one that Issue named (`failBreachHeld`). The host
+  `dropped` Issue unless the share is worse than the one that Issue named (`failBreachHeld`).
+  `start_fault` (`domains/improve/start-faults.ts`) is an attempt in any repo tried for 60 minutes without starting. Its
+  subject is the failing step, a git or `wtp` command or the step `start_lead` names before the detail
+  (`kernel/start-steps.ts`), so Issues that fail on one cause are one finding. It is filed on the host's project, or on
+  the one repo whose attempts alone fail; a repo that is a work repo or no project is neither named nor quoted, and
+  alone files nothing. The host
   kinds read the host loop's rows; the overload kinds (`load_over_ceiling`, `slot_line`, `gates_passed`) carry an
   evidence block (`overloadEvidence`), which with a run of over-ceiling load lists every test slot hold during it
   (`slotHoldLines`). A subject is its newest row in `loop_findings`: filed once and through the

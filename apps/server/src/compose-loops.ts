@@ -338,6 +338,7 @@ export function composeLoops(ctx: LoopContext) {
       overload: hostOverload({ dataDir: ctx.dataDir }),
       budgets: async (now) => readBudgetFacts(sql, { now, budgets: await projectBudgets(), epoch: ctx.epoch }),
       hungPass: ctx.hungPass,
+      hostProject: planningEnv.tenantProject,
       heartbeat: () => confirmedHeartbeat(ctx.heartbeat, pause),
       health: async () => ({
         lines: (await ctx.healthLines()).filter((line) => !alreadyOwned(line)),
