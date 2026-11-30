@@ -55,11 +55,37 @@ const CLUSTER_PREFIX = 'factory-pg-'
 /** A test file's cluster lives for minutes; one this old belongs to a run that was killed before its teardown. */
 const STALE_CLUSTER_MS = 2 * 60 * 60 * 1000
 
-/** Stops the cluster under `root` if one runs (`pg_ctl` checks the pid file) and removes the directory. */
+/** Stops the postmaster whose pid file is in `data`, if there is one: a `start` that failed can leave it behind. */
+async function stopPostmaster(bin: string, data: string): Promise<void> {
+  if (await Bun.file(join(data, 'postmaster.pid')).exists())
+    await run([join(bin, 'pg_ctl'), '-D', data, '-m', 'immediate', '-w', 'stop']).catch(() => {})
+}
+
+/** Stops the cluster under `root` if one runs and removes the directory. */
 async function stopClusterAt(bin: string, root: string): Promise<void> {
-  if (await Bun.file(join(root, 'data', 'postmaster.pid')).exists())
-    await run([join(bin, 'pg_ctl'), '-D', join(root, 'data'), '-m', 'immediate', '-w', 'stop']).catch(() => {})
+  await stopPostmaster(bin, join(root, 'data'))
   await rm(root, { recursive: true, force: true })
+}
+
+/** Attempts to start the server: a port the probe found free can be taken before the server binds it. */
+const START_ATTEMPTS = 3
+
+/**
+ * Starts the server over the cluster's data dir on a free port. A failed start is tried again on a fresh port; the
+ * data dir is kept, so only the start repeats.
+ */
+async function startOnFreePort(bin: string, root: string, data: string): Promise<number> {
+  for (let attempt = 1; ; attempt++) {
+    const port = await freePort()
+    const serverOptions = `-c listen_addresses=127.0.0.1 -c unix_socket_directories=${root} -c fsync=off -c port=${port}`
+    try {
+      await run([join(bin, 'pg_ctl'), '-D', data, '-w', '-l', join(root, 'pg.log'), '-o', serverOptions, 'start'])
+      return port
+    } catch (error) {
+      await stopPostmaster(bin, data)
+      if (attempt >= START_ATTEMPTS) throw error
+    }
+  }
 }
 
 let swept = false
@@ -94,8 +120,6 @@ export async function startTestCluster(): Promise<TestCluster> {
   const password = randomBytes(18).toString('hex')
   await writeFile(pwfile, password, { mode: 0o600 })
   const bin = await pgBinDir()
-  const port = await freePort()
-  const serverOptions = `-c listen_addresses=127.0.0.1 -c unix_socket_directories=${root} -c fsync=off -c port=${port}`
 
   // `pg_ctl stop` is attempted whenever a postmaster.pid exists, not only after a `start` that returned: a `start -w`
   // that timed out on a loaded host leaves a running postmaster behind.
@@ -103,6 +127,7 @@ export async function startTestCluster(): Promise<TestCluster> {
     await stopClusterAt(bin, root)
   }
 
+  let port: number
   try {
     await sweepStaleClusters(bin)
     await run([
@@ -117,7 +142,7 @@ export async function startTestCluster(): Promise<TestCluster> {
       '-D',
       data,
     ])
-    await run([join(bin, 'pg_ctl'), '-D', data, '-w', '-l', join(root, 'pg.log'), '-o', serverOptions, 'start'])
+    port = await startOnFreePort(bin, root, data)
   } catch (error) {
     await stopCluster()
     throw error
