@@ -341,6 +341,7 @@ describe('the project scorecard', () => {
           { tier: 'full', runs: 1, p50Ms: 600_000, p90Ms: 600_000 },
           { tier: 'fast', runs: 1, p50Ms: 300_000, p90Ms: 300_000 },
         ],
+        run: { runs: 0, p50Ms: null, p90Ms: null }, // the seeded steps have no revision
       },
       ci: {
         runs: 2,
@@ -348,6 +349,9 @@ describe('the project scorecard', () => {
         queueMinutes: 3,
         p50Minutes: 10,
         p90Minutes: 10,
+        heads: 0, // every seeded run of app is on one head, and one of them was cancelled
+        headP50Minutes: null,
+        headP90Minutes: null,
         failedRuns: 1,
         failedMinutes: 10,
         stoodIn: 0,
@@ -371,6 +375,7 @@ describe('the project scorecard', () => {
           idleSeconds: 5700,
         },
       },
+      history: expect.any(Array),
     })
   })
 
@@ -382,6 +387,9 @@ describe('the project scorecard', () => {
       queueMinutes: 0,
       p50Minutes: null,
       p90Minutes: null,
+      heads: 0,
+      headP50Minutes: null,
+      headP90Minutes: null,
       failedRuns: 0,
       failedMinutes: 0,
       stoodIn: 0,
@@ -417,6 +425,10 @@ describe('the runner wait', () => {
       queueMinutes: 0,
       p50Minutes: 10,
       p90Minutes: 16, // 10, 10, 10, 10 and 20
+      // five heads: 304 only stood in, so its head says nothing
+      heads: 5,
+      headP50Minutes: 10,
+      headP90Minutes: 16,
       failedRuns: 1,
       failedMinutes: 10,
       stoodIn: 1,

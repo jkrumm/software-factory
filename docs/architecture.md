@@ -618,8 +618,9 @@ What each decides in code and what it files:
   jobs are read once (`githubCiJobs`, up to 40 runs a repo a pass, newest first) and kept on its row: the jobs that ran,
   their minutes, when each started and completed, the longest wait of one for a runner (job created to started), a self-hosted flag, and whether the only
   job that ran is the stand-in `proven`. `read throughput` shows the wait per project (`ci.runnerWait*`, `ci.jobMinutes`)
-  and the hosted jobs at once across all repos (`runners`), since the repos share one limit. An unreadable repo
-  is a note in the pass.
+  and the hosted jobs at once across all repos (`runners`), since the repos share one limit. It also shows per project
+  the CI of one head commit and one whole lead check with the three windows before (`ci.head*`, `check.run`, `history`;
+  what each counts and leaves out: `read/throughput-heads.ts`). An unreadable repo is a note in the pass.
 - `screen` (`app/loops/screen.ts`, `domains/intake/screen.ts`): up to 10 quarantined signals (after it released a lead's finding held for a work repo), one
   `factory-screen` call each outside any transaction. The answer is checked before anything is done (a promote needs a
   known non-work repo, a duplicate must be an open Issue it was shown, else it is looked into like a `leave`), then
