@@ -9,6 +9,7 @@ import { alertStillDown, ciStillRed, notDeployed } from '../../src/domains/quali
 import { refusalKind } from '../../src/read/refusal-kind.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readFrictionEvidence } from '../../src/read/friction-evidence.ts'
+import { WAITS } from '../../src/domains/work/issue.ts'
 
 const HEX_RUN = /[0-9a-f]{7,}/i
 
@@ -43,11 +44,11 @@ const WEEK: { detail: string; class: string }[] = [
   { detail: 'ship refused: ship names no merged commit', class: 'no_commit_named' },
   { detail: 'ship refused, review missing: review v4 at the tier agw review route', class: 'review_gate_retired' },
   {
-    detail: "it waits for an Errand (errand_01j9abcdef: errand done by the owner's hands), so `ship` is not taken now",
+    detail: `it waits for an Errand (errand_01j9abcdef: ${WAITS.errand.ends}), so \`ship\` is not taken now`,
     class: 'waits_for_errand',
   },
   {
-    detail: "it waits for an Errand (errand_02k8abcdef: errand done by the owner's hands), so `defer` is not taken now",
+    detail: `it waits for an Errand (errand_02k8abcdef: ${WAITS.errand.ends}), so \`defer\` is not taken now`,
     class: 'waits_for_errand',
   },
   {
