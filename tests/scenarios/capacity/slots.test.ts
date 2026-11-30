@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { mkdir, symlink, utimes } from 'node:fs/promises'
+import { lstat, mkdir, symlink, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CapacityView, Slot } from '@software-factory/contract'
 import { bearer } from '../harness.ts'
@@ -107,6 +107,52 @@ test("a command past its run limit is killed and the exit is 124; the limit is t
   expect((await put(join(lab.root, 'app'))).runMs).toBe(60_000)
   expect((await put(join(lab.root, 'app', '.claude', 'worktrees', 'x'))).runMs).toBe(60_000)
   expect((await put(undefined)).runMs).toBe(30 * 60_000)
+})
+
+test('a quick run does not stand in the line of the full runs; quick runs take turns and are held to the quick limit', async () => {
+  const quickEnv = { ...env, FACTORY_LOCAL_SLOT_DIR: join(lab.root, 'quick-lane') }
+  const holder = lab.cli(['slot', 'run', '--name', 'full', '--', 'sleep', '3'], env)
+  for (let i = 0; i < 40 && (await slotRows()).length === 0; i++) await Bun.sleep(50)
+
+  const marker = join(lab.root, 'quick-ran')
+  const quick = await lab.cli(
+    ['slot', 'run', '--quick', '--', 'sh', '-c', `echo "$FACTORY_SLOT_ACTIVE" > ${marker}`],
+    quickEnv,
+  )
+  expect(quick.code).toBe(0)
+  expect((await Bun.file(marker).text()).trim()).toBe('1')
+  // it ran while the one test slot was still held, and never joined its line
+  expect((await slotRows()).map((r: { name: string }) => r.name)).toEqual(['full'])
+
+  // a caller that does queue is told the way past the line
+  const queued = await lab.cli(['slot', 'run', '--name', 'queued', '--', 'true'], {
+    ...env,
+    FACTORY_SLOT_WAIT_MS: '300',
+  })
+  expect(queued.code).toBe(75)
+  expect(queued.err).toContain('factory slot run --quick')
+
+  // one place: a second quick run waits for the first, and gives up like a waiter of the line
+  const lane = join(lab.root, 'quick-lane', 'quick-1.lock')
+  const first = lab.cli(['slot', 'run', '--quick', '--', 'sleep', '1'], quickEnv)
+  for (let i = 0; i < 40 && !(await lstat(lane).catch(() => null)); i++) await Bun.sleep(25)
+  const second = await lab.cli(['slot', 'run', '--quick', '--', 'true'], { ...quickEnv, FACTORY_SLOT_WAIT_MS: '100' })
+  expect(second.code).toBe(75)
+  expect(second.err).toContain('queued for the quick lane')
+  expect((await first).code).toBe(0)
+
+  const long = await lab.cli(['slot', 'run', '--quick', '--name', 'slow', '--', 'sleep', '30'], {
+    ...quickEnv,
+    FACTORY_SLOT_RUN_MS: '300',
+    FACTORY_SLOT_KILL_GRACE_MS: '200',
+  })
+  expect(long.code).toBe(124)
+  expect(long.err).toContain('run it without --quick')
+  // the cost is recorded under a name of its own, so it never sizes the full step
+  const costs = await lab.world.db.sql`SELECT name FROM factory.step_costs WHERE name LIKE 'slow%'`
+  expect(costs.map((r: { name: string }) => r.name)).toEqual(['slow quick'])
+  expect(await lstat(lane).catch(() => null)).toBeNull()
+  expect((await holder).code).toBe(0)
 })
 
 /**

@@ -55,8 +55,8 @@ const HAND_WRITTEN: readonly [string, string][] = [
   ['role list', 'the role table: role, tier, effort (the tracked file, no server)'],
   ['role get <role>', 'one role: {"role", "tier", "effort"}; unknown is exit 4'],
   [
-    'slot run [--name <label>] -- <cmd>',
-    "run <cmd> in one of the host's test slots (exit 75: no slot in time; a server that is down is waited for, then a host-local slot)",
+    'slot run [--quick] [--name <label>] -- <cmd>',
+    "run <cmd> in one of the host's test slots (exit 75: no slot in time; a server that is down is waited for, then a host-local slot); --quick: a run of a few test files skips that line in a one-place lane and is stopped after 2 min (exit 124)",
   ],
   [
     'deploy-lock --project <name> -- <cmd>',
