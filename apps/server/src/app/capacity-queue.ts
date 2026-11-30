@@ -4,6 +4,7 @@ import {
   PROJECT_PRIO_MIN,
   type QueueState,
   type QueueStates,
+  WHOLE_QUEUE,
 } from '../domains/capacity/queue-state.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -41,6 +42,10 @@ export async function setProjectPrio(
     return ok(await capacity.queueStates())
   })
 }
+
+/** The switches that can hold one project: the whole queue's and its own. */
+export const switchesFor = (states: QueueStates, project: string): QueueStates['switches'] =>
+  new Map([...states.switches].filter(([name]) => name === WHOLE_QUEUE || name === project))
 
 export async function getQueueStates(deps: PlanningDeps): Promise<Result<QueueStates, PortError>> {
   return deps.uow.run(async ({ capacity }) => ok(await capacity.queueStates()))
