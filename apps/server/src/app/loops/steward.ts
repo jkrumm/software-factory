@@ -23,10 +23,6 @@ import {
   LEFT_UNDONE,
   MAX_ROUNDS,
   readIdleHistory,
-  QUICK_REBLOCK_MS,
-  type RepeatedStall,
-  SAME_STALL,
-  sameWords,
   STEWARD_DETAIL,
   type StallCause,
   type StallFacts,
@@ -142,78 +138,6 @@ function lineOf(record: AppliedRecord): string {
 }
 
 /**
- * The stall the steward's last Decision on this attempt answered, when this one is the same: same cause, a detail that
- * reads alike, and no word from a person (the owner or the orchestrator) and no reopening since the answer. A re-ship of the
- * same change against the same failing check, or the lead blocking again on the same reason, is one question, not a new one.
- */
-export function repeatedStall(
-  id: IssueId,
-  history: readonly AppliedRecord[],
-  cause: StallCause,
-  detail: string,
-  since: number,
-): RepeatedStall | null {
-  const lastAdmitted = history.findLast((record) => record.kind === 'admitted')?.version ?? 0
-  const asked = history.findLast(
-    (record) => record.kind === 'asked' && record.actor === 'steward' && record.version > lastAdmitted,
-  )
-  if (!asked) return null
-  const answered = history.find((record) => record.kind === 'answered' && record.version > asked.version)
-  if (!answered) return null
-  const news = history.some(
-    (record) =>
-      record.version > answered.version &&
-      (record.kind === 'reopened' ||
-        ((record.kind === 'noted' || record.kind === 'amended') &&
-          (record.actor === 'owner' || record.actor === 'orchestrator'))),
-  )
-  if (news) return null
-  const before = replay(
-    id,
-    history.filter((record) => record.version < asked.version),
-  ).wait
-  if (before?.reason !== cause || !('detail' in before)) return null
-  // A lead that wakes from a backoff rewords its block ("Unchanged at <sha>: ..."), so the words drift away from the stall the
-  // Decision answered while each block still reads like the one before it. Every block of this cause the lead made since
-  // the answer is a link in the chain: alike to any of them is the same stall, not a new question.
-  const chain = history
-    .filter(
-      (record) =>
-        record.kind === 'stalled' &&
-        field(record.payload, 'cause') === cause &&
-        record.version > answered.version &&
-        record.version < since,
-    )
-    .map((record) => field(record.payload, 'detail'))
-  // The first block after an answer is a new wording of the same reason more often than not (the lead cites the answer it
-  // was just given), so alike words are not the only proof: a block straight after the answer, with nothing reported by the
-  // lead in between, is the same stall.
-  const began = history.find((record) => record.version === since)
-  // After a backoff the lead heard the answer when its wait ended, so "straight after" counts from the last wake.
-  const backedOff = field(answered.payload, 'hold') !== ''
-  const woken = backedOff
-    ? history.findLast(
-        (record) => record.kind === 'woken' && record.version > answered.version && record.version < since,
-      )
-    : undefined
-  const heardAt = (woken ?? answered).at
-  const straightAfter =
-    cause === 'blocked' &&
-    began !== undefined &&
-    began.at.getTime() - heardAt.getTime() <= QUICK_REBLOCK_MS &&
-    !history.some(
-      (record) =>
-        record.version > answered.version &&
-        record.version < since &&
-        record.actor === 'lead' &&
-        record.kind !== 'stalled',
-    )
-  const alike = [before.detail, ...chain].some((earlier) => sameWords(earlier, detail) >= SAME_STALL)
-  if (!straightAfter && !alike) return null
-  return { answeredAt: answered.version, backedOff }
-}
-
-/**
  * The backoff ladder is spent and nothing changed: the attempt had every rung, its latest backoff answered a stall of this
  * cause, and since then no person did anything on the Issue (a note, an answer, a verdict, a turned-back Errand) and the
  * lead reported nothing but stalls. Another backoff would only repeat it.
@@ -263,7 +187,6 @@ function factsOf(issue: Issue, history: readonly AppliedRecord[]): StallFacts | 
         field(record.payload, 'detail').startsWith(STEWARD_DETAIL),
     ).length,
     episode: 0,
-    repeatOf: repeatedStall(issue.id, history, cause, wait.detail, wait.since),
     backoffs: backoffsIn(history),
     ladderSpent: ladderSpent(history, cause),
     notes: history
@@ -686,20 +609,6 @@ export async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass)
         checked: null,
       })
       break
-    case 'backoff': {
-      // the rules' own backoff (a repeat of a block answered as one) climbs the same ladder
-      if (facts.ladderSpent) {
-        acted = await drop(deps, facts, {
-          note: null,
-          reason: 'the backoff ladder is spent and the cause is unchanged',
-          checked: null,
-        })
-        break
-      }
-      const backedOff = await backoff(deps, facts, action.until, action.detail.slice(STEWARD_DETAIL.length))
-      acted = backedOff.ok ? ok(backedOff.value ? 'backed_off' : 'nothing') : backedOff
-      break
-    }
     case 'ask': {
       const asking = await ask(deps, facts)
       if (!asking.ok) {
@@ -820,7 +729,6 @@ export async function loadIdle(
         regressions: issue.regressions,
         stewardWakes: wakes.length,
         episode: view.turns,
-        repeatOf: null,
         backoffs: 0,
         ladderSpent: false,
         notes: [],

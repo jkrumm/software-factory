@@ -134,7 +134,7 @@ export const PAYLOADS = {
   answered: z.object({
     decision: text,
     answer: text,
-    /** the answer to a stall was a hold: the Issue waits until this time instead of going back to its lead (`kernel/backoff.ts`) */
+    /** stored events only, from when the steward asked: the answer was a timed wait, which `kernel/backoff.ts` still counts */
     hold: z.iso.datetime({ offset: true }).optional(),
   }),
   /** the lead handed a Concept or Spec over for review and waits for the verdict */

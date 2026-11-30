@@ -505,13 +505,7 @@ const answerWhileWaiting = (ctx: Ctx<'answered'>): Cell => {
   const { wait } = ctx.issue
   const id = ctx.event.payload.decision
   if (wait?.reason !== 'review' || !wait.decisions?.some((open) => open.id === id)) {
-    const ended = endsCheckpoint(ctx, 'decision', id)
-    const { hold } = ctx.event.payload
-    // A hold answers a stall with "wait for it": the Issue waits until the time, and the lead hears the answer when it ends.
-    if (hold && 'to' in ended && ended.to === 'working' && Date.parse(hold) > ctx.now.getTime()) {
-      return { to: 'waiting', wait: { reason: 'timer', until: hold }, effects: [] }
-    }
-    return ended
+    return endsCheckpoint(ctx, 'decision', id)
   }
   const decisions = wait.decisions.filter((open) => open.id !== id)
   if (wait.verdictGiven && decisions.length === 0) return resume(ctx.issue)
