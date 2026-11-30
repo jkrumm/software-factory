@@ -1,6 +1,48 @@
 import { describe, expect, test } from 'bun:test'
-import { outsideProject, REPLAN_TRIGGERS, replanNote, replanTitle } from '../../src/domains/planning/replan.ts'
+import {
+  outsideProject,
+  REPLAN_TRIGGERS,
+  replanNote,
+  replanTitle,
+  stalledReplanProjects,
+} from '../../src/domains/planning/replan.ts'
 import { issueId } from '../../src/kernel/ids.ts'
+
+describe('stalledReplanProjects', () => {
+  const projects = [
+    { name: 'dotfiles', repo: '/src/dotfiles' },
+    { name: 'software-factory', repo: '/src/software-factory' },
+  ]
+  const names = (head: Parameters<typeof stalledReplanProjects>[0]) =>
+    stalledReplanProjects(head, projects).map((project) => project.name)
+
+  test('rows waiting in another plan, nothing in its own repo: the Replan goes to that plan only', () => {
+    const head = {
+      repo: 'dotfiles',
+      heldIssues: [],
+      heldRows: [{ row: 'software-factory:ren-read-owner-load', after: ['issue_3674'] }],
+    }
+    expect(names(head)).toEqual(['software-factory'])
+  })
+
+  test('Issues waiting in its own repo keep the head project in, with the plans of its rows', () => {
+    const head = {
+      repo: 'dotfiles',
+      heldIssues: [{ issue: 'issue_9', after: ['issue_3674'] }],
+      heldRows: [{ row: 'software-factory:ren-read-owner-load', after: ['issue_3674'] }],
+    }
+    expect(names(head)).toEqual(['dotfiles', 'software-factory'])
+  })
+
+  test('rows in its own plan go to its own project, as before', () => {
+    const head = { repo: 'dotfiles', heldIssues: [], heldRows: [{ row: 'dotfiles:next', after: ['issue_1'] }] }
+    expect(names(head)).toEqual(['dotfiles'])
+  })
+
+  test('a head with nothing behind it files nowhere', () => {
+    expect(names({ repo: 'dotfiles', heldIssues: [], heldRows: [] })).toEqual([])
+  })
+})
 
 describe('replanTitle', () => {
   test('names the project', () => expect(replanTitle('app')).toBe('Replan: app'))
@@ -14,6 +56,30 @@ describe('replanNote', () => {
     expect(note).toContain('factory issue ask')
     expect(note).toContain('factory issue replan')
     expect(note).not.toContain('stalled head')
+  })
+
+  test("a waiting row of another project is labelled as that plan's", () => {
+    const note = replanNote({
+      project: 'dotfiles',
+      trigger: 'stalled',
+      stalled: {
+        issue: 'issue_3674',
+        title: 'head',
+        since: '2026-11-29T00:00:00.000Z',
+        until: null,
+        owner: { kind: 'errand', id: 'errand_1', title: 'Sign in' },
+        held: 1,
+        heldIssues: [],
+        heldRows: [
+          { row: 'dotfiles:mine', after: ['issue_3674'] },
+          { row: 'software-factory:ren-read-owner-load', after: ['issue_3674'] },
+        ],
+      },
+    })
+    expect(note).toContain('waiting row: dotfiles:mine, after issue_3674\n')
+    expect(note).toContain(
+      "waiting row: software-factory:ren-read-owner-load, after issue_3674 (another project's plan: not this Replan's to edit)",
+    )
   })
 
   test('without an ask there is no ask line', () => {

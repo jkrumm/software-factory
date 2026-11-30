@@ -10,7 +10,7 @@ import {
   rowStatuses,
   type RowStatus,
 } from '../domains/planning/plan.ts'
-import { type HeldRow, OWNER_WAIT_MS } from '../domains/planning/replan.ts'
+import { type HeldRow, OWNER_WAIT_MS, stalledReplanProjects } from '../domains/planning/replan.ts'
 import { projectOf, repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
@@ -310,24 +310,24 @@ async function replanOwnerWaits(deps: PlanningDeps): Promise<string[]> {
   if (!read.ok) return [`replan: ${read.error.detail}`]
   const errors: string[] = []
   for (const wait of read.value.waits) {
-    const project = projectOf(read.value.projects, wait.repo)
-    if (!project) continue
-    const filed = await fileReplan(deps, {
-      project: project.name,
-      trigger: 'stalled',
-      stalled: {
-        issue: wait.issue,
-        title: wait.title,
-        since: wait.since.toISOString(),
-        until: null,
-        owner: wait.owner,
-        held: wait.heldIssues.length,
-        heldIssues: wait.heldIssues,
-        heldRows: wait.heldRows,
-      },
-      actor: 'owner',
-    })
-    if (!filed.ok) errors.push(`replan ${project.name}: ${JSON.stringify(filed.error)}`)
+    for (const project of stalledReplanProjects(wait, read.value.projects)) {
+      const filed = await fileReplan(deps, {
+        project: project.name,
+        trigger: 'stalled',
+        stalled: {
+          issue: wait.issue,
+          title: wait.title,
+          since: wait.since.toISOString(),
+          until: null,
+          owner: wait.owner,
+          held: wait.heldIssues.length,
+          heldIssues: wait.heldIssues,
+          heldRows: wait.heldRows,
+        },
+        actor: 'owner',
+      })
+      if (!filed.ok) errors.push(`replan ${project.name}: ${JSON.stringify(filed.error)}`)
+    }
   }
   return errors
 }
@@ -359,7 +359,7 @@ async function replanHeld(deps: PlanningDeps): Promise<string[]> {
 /**
  * The planning part of a tick: read the projects, file the plan rows whose `after` rows have closed, mark the chain's
  * satisfied edges, tell a lead of a row whose facts changed and wake the leads that waited on them or on a time. Every step is replay-safe, so a pass run twice does nothing
- * twice; a long wait with Issues behind it, and a head held on the owner with work behind it, gets a Replan filed for its project. A failing step is an entry in `errors`; the others still go.
+ * twice; a long wait with Issues behind it, and a head held on the owner with work behind it, gets a Replan filed for each project whose plan holds the work behind it (`stalledReplanProjects`). A failing step is an entry in `errors`; the others still go.
  */
 export async function planningPass(
   deps: SyncDeps,
