@@ -163,6 +163,7 @@ test('a server that comes back inside the wait gives the callers their slots: no
   let up = false
   const refused = new Set<string>()
   const front = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: (request) => {
       if (!up) refused.add(new URL(request.url).pathname)
