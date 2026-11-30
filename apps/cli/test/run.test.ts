@@ -420,11 +420,11 @@ describe('the command line of a generated command', () => {
 
   test('a boolean flag alone is true, and takes true or false', async () => {
     answer = { status: 200, body: { ok: true } }
-    await cli(['decision', 'worth-asking', 'decision_1', '--worth'])
-    expect(sent()).toEqual({ worth: true })
-    await cli(['decision', 'worth-asking', 'decision_1', '--worth', 'false'])
-    expect(sent()).toEqual({ worth: false })
-    expect(seen?.url).toBe(`${server.url.href}v1/decisions/decision_1/worth-asking`)
+    await cli(['issue', 'note', 'issue_1', 'go', '--wake'])
+    expect(sent()).toMatchObject({ text: 'go', wake: true })
+    await cli(['issue', 'note', 'issue_1', 'go', '--wake', 'false'])
+    expect(sent()).toMatchObject({ text: 'go', wake: false })
+    expect(seen?.url).toBe(`${server.url.href}issues/issue_1/note`)
   })
 
   test('--format may come before the command', async () => {

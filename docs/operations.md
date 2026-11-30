@@ -65,7 +65,7 @@ fails on any raw colour.
   the factory started (`FACTORY_SESSION` set) the agent's, never the owner's. A set token always wins, so an
   interactive `claude` session on the mini (which starts with the orchestrator token set) is the orchestrator, not the owner:
   it may close an Errand its operator confirmed (`factory errand done <id> --confirmed-by "…"`, recorded as the orchestrator's),
-  but approve, verdicts and a Decision's worth-asking stay the owner's. In that session `FACTORY_TOKEN= factory …` resolves
+  but approve and verdicts stay the owner's. In that session `FACTORY_TOKEN= factory …` resolves
   the owner token and is recorded as the owner: do not use it to close an Errand. In a lead's session it resolves the agent
   token. The owner's own shell has no `FACTORY_TOKEN` and resolves his. Offline verbs and `health get` never resolve one.
 - The CLI is the one vocabulary on the host: `rd` keeps only the owner's terminal verbs. An unknown role is exit 4.
@@ -92,7 +92,7 @@ fails on any raw colour.
     `artifact collection-edit`, `artifact collection-pin`, `artifact collection-unpin`, `artifact link`,
     `artifact restore`, `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
     `capacity refresh`, `capacity relearn`, `checkpoint pass`, `decision answer`, `decision take-default`,
-    `decision worth-asking`, `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
+    `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
     `errand done`, `errand turn-back`, `planning after`, `planning pass`, `planning replan`, `planning settle`,
     `planning unafter`, `project sync`, `queue prio`, `queue set`, `signal alert`, `signal dismiss`,
     `signal feedback`, `signal file`, `signal promote`.

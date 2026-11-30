@@ -601,23 +601,6 @@ export function takeDefault(
   })
 }
 
-/** The owner's flag on an answered Decision: it feeds the ledger. */
-export function markWorthAsking(
-  deps: CheckpointDeps,
-  input: { decisionId: DecisionId; worth: boolean },
-): Promise<CheckpointResult<DecisionRecord>> {
-  return deps.uow.run(async ({ checkpoints }) => {
-    const set = await checkpoints.setWorthAsking(input.decisionId, input.worth)
-    if (set === 'unknown') return err(notFound('Decision', input.decisionId))
-    if (set === 'unanswered') {
-      return err({ kind: 'invalid', detail: 'only an answered Decision can be marked: it is not answered yet' })
-    }
-    const decision = await checkpoints.decision(input.decisionId)
-    if (!decision) throw new Error(`decision ${input.decisionId} vanished inside its own transaction`)
-    return ok(decision)
-  })
-}
-
 export function showDecision(deps: CheckpointDeps, id: DecisionId): Promise<CheckpointResult<DecisionRecord>> {
   return deps.uow.run(async ({ checkpoints }) => {
     const decision = await checkpoints.decision(id)
@@ -625,7 +608,7 @@ export function showDecision(deps: CheckpointDeps, id: DecisionId): Promise<Chec
   })
 }
 
-/** The ledger: every Decision with its path to the answer and the worth-asking flag, newest first. */
+/** The ledger: every Decision with its path to the answer, newest first. */
 export function ledger(deps: CheckpointDeps, filter: DecisionFilter): Promise<CheckpointResult<DecisionRecord[]>> {
   return deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.decisions(filter)))
 }

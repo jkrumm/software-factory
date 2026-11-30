@@ -169,10 +169,10 @@ export function specPathOf(input: RuleInput): SpecPath {
   }
 ```
 
-The first rule is the one that sent issue_1797's revision 2 to the owner in the table above. The cost of getting a screen wrong is counted. `factory read friction --format json`, 2026-11-17, the group `avoidable_touch` over 7 days, trimmed:
+The first rule is the one that sent issue_1797's revision 2 to the owner in the table above. The cost of getting a screen wrong is counted. `factory read friction --format json`, 2026-11-17, the group `avoidable_touch` over 7 days, trimmed. The first line carries today's label; its count was taken under the earlier rule (answers not marked worth asking):
 
 ```json
-{ "key": "touch:decision_answered", "label": "Decisions the owner answered that were not worth asking", "count": 5 }
+{ "key": "touch:decision_answered", "label": "Decisions the owner answered with the recommendation and no note", "count": 5 }
 { "key": "touch:noted", "label": "Notes the owner sent to a lead", "count": 58 }
 { "key": "touch:woken", "label": "Waits the owner woke by hand", "count": 2 }
 { "key": "touch:cancelled", "label": "Issues the owner cancelled", "count": 11 }
@@ -185,7 +185,7 @@ An avoidable touch is a touch the factory should have settled. A verdict on a Co
 
 - [`spec-path.ts` L5-L8](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L5-L8): where a Spec goes, by rule alone, and that no workflow reads it.
 - [`spec-path.ts` L89-L138](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L89-L138): `specPathOf`, where a Spec goes: the owner, a settle by rule, or the lead's plan.
-- [`checkpoints.ts` L676-L725](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts#L676-L725): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
+- [`checkpoints.ts` L660-L709](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts#L660-L709): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
 
 **Read more:**
 

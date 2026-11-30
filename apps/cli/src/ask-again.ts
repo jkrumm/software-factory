@@ -59,7 +59,6 @@ export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
   'checkpoint.pass': NO_NAME,
   'decision.answer': NO_NAME,
   'decision.take-default': NO_NAME,
-  'decision.worth-asking': NO_NAME,
   'desk.push': NO_NAME,
   'door.report': NO_NAME,
   'door.route-remove': NO_NAME,

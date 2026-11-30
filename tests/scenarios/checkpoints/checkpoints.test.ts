@@ -228,16 +228,8 @@ test('a Decision no one settles reaches the owner: paged once, with a deep link,
   expect(again.code).toBe(5)
   expect(again.err).toContain('already_answered')
 
-  const flagged = await ok(
-    (json) => DecisionReply.parse(json),
-    'decision',
-    'worth-asking',
-    id,
-    ...body({ worth: true }),
-  )
-  expect(flagged.decision.worthAsking).toBe(true)
-  const ledger = await ok((json) => DecisionList.parse(json).decisions, 'decision', 'list', '--worth', 'yes')
-  expect(ledger).toHaveLength(1)
+  const ledger = await ok((json) => DecisionList.parse(json).decisions, 'decision', 'list', '--status', 'answered')
+  expect(ledger.map((d) => d.id)).toEqual([id])
   expect(ledger[0]?.path.map((s) => [s.step, s.outcome])).toEqual([['owner', 'open']])
 })
 

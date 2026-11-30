@@ -292,7 +292,6 @@ const decision = (
   source: null,
   answeredAt: null,
   withdrawnReason: null,
-  worthAsking: null,
   path: [],
   judge: null,
   ...form,

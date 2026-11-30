@@ -50,8 +50,8 @@ async function eventRows(sql: SQL, since: Date, kind: string, outcome: string | 
 }
 
 /**
- * What happened since `since`: shipped with verification, regressed, dropped, settled by the Judge, screened off, filed
- * (by origin) and incidents opened, each with its count and the newest 8. The read token gets work-repo titles replaced
+ * What happened since `since`: shipped with verification, regressed, dropped, screened off, filed (by origin) and
+ * incidents opened, each with its count and the newest 8. The read token gets work-repo titles replaced
  * as in the needs. Read-only SQL; the visit marker is `app/visit.ts`.
  */
 export async function readSince(sql: SQL, options: { now: Date; since: Date; redact?: boolean }): Promise<SinceModel> {
@@ -67,16 +67,6 @@ export async function readSince(sql: SQL, options: { now: Date; since: Date; red
     count: rows[0]?.total ?? 0,
     items: rows.map((row) => item(row, row.title ?? '')),
   })
-
-  const decisions = parse(
-    await sql`
-    SELECT x.issue_id, x.repo, x.title, x.at, count(*) OVER () AS total FROM (
-      SELECT DISTINCT ON (d.issue_id) d.issue_id, d.repo, d.question AS title, d.answered_at AS at
-      FROM factory.decisions d
-      WHERE d.settled_by = 'judge' AND d.answered_at > ${since}
-      ORDER BY d.issue_id, d.answered_at DESC
-    ) x ORDER BY x.at DESC, x.issue_id DESC LIMIT ${SINCE_ITEMS}`,
-  )
 
   const screened = parse(
     await sql`
@@ -140,7 +130,6 @@ export async function readSince(sql: SQL, options: { now: Date; since: Date; red
       shipped: category(await eventRows(sql, since, 'watch_passed', null)),
       failed: category(await eventRows(sql, since, 'regressed', null)),
       dropped: category(await eventRows(sql, since, 'closed', 'dropped')),
-      judge: category(decisions),
       screen: category(screened),
       errands: category(closedErrands),
       filed,

@@ -3,6 +3,7 @@ import * as z from 'zod'
 import {
   askVerdict,
   decisionChangedNothing,
+  tookRecommendation,
   orchestratorSteer,
   ownerDecision,
   ownerTouch,
@@ -132,15 +133,16 @@ async function refsOf(sql: SQL, w: Window, key: string): Promise<string[] | null
   }
   if (key === 'touch:decision_answered') {
     return issueIds(sql`
-      SELECT issue_id FROM factory.decisions
-      WHERE settled_by = 'owner' AND worth_asking IS NOT TRUE AND answered_at >= ${w.from} AND answered_at < ${w.to}
-      ORDER BY answered_at DESC`)
+      SELECT d.issue_id FROM factory.decisions d
+      WHERE ${ownerDecision(sql, w)} AND ${tookRecommendation(sql)}
+      ORDER BY d.answered_at DESC`)
   }
   if (key === 'steer:decision_answered') {
     return issueIds(sql`
-      SELECT issue_id FROM factory.decisions
-      WHERE settled_by = 'orchestrator' AND worth_asking IS NOT TRUE AND answered_at >= ${w.from} AND answered_at < ${w.to}
-      ORDER BY answered_at DESC`)
+      SELECT d.issue_id FROM factory.decisions d
+      WHERE d.settled_by = 'orchestrator' AND d.answered_at >= ${w.from} AND d.answered_at < ${w.to}
+        AND ${tookRecommendation(sql)}
+      ORDER BY d.answered_at DESC`)
   }
   if (head === 'steer' && (TOUCH_EVENTS as readonly string[]).includes(tail)) {
     return issueIds(sql`

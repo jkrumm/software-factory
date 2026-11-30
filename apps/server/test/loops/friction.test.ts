@@ -237,8 +237,8 @@ const NO_JUDGMENTS: JudgmentsModel = {
 }
 const ledgerOf = (judge: JudgmentLedger['judge'], stood: number, didNotStand: number): JudgmentLedger => ({
   judge,
-  label: 'The Judge (Decisions)',
-  rule: 'the owner noted the Issue within 7 days',
+  label: 'The screen (quarantined signals)',
+  rule: 'a dismissed signal came back within 14 days',
   answers: stood + didNotStand,
   stood,
   didNotStand,
@@ -528,7 +528,7 @@ const touchesOver = (value = 0.12): KpiReading => ({
     { key: 'touch:noted', label: 'Notes the owner sent to a lead', value: 0.08, unit: 'per_issue' },
     {
       key: 'touch:decision_answered',
-      label: 'Decisions the owner answered that were not worth asking',
+      label: 'Decisions the owner answered with the recommendation and no note',
       value: 0.01,
       unit: 'per_issue',
     },
@@ -639,18 +639,18 @@ test('a judge whose answers did not stand over 0.2 of ten decided ones is filed 
     counts: [],
     judgments: async () => ({
       ...NO_JUDGMENTS,
-      judges: [ledgerOf('judge', 7, 3), ledgerOf('steward', 8, 2), ledgerOf('screen', 4, 3)],
+      judges: [ledgerOf('screen', 7, 3), ledgerOf('steward', 8, 2), ledgerOf('triage', 4, 3)],
     }),
   })
   expect((await frictionPass(w.deps)).ok).toBe(true)
   // 0.3 over ten files; 0.2 exactly and seven decided answers do not
-  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['judge:judge'])
+  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['judge:screen'])
   const body = w.bodies.find((b) => b.title !== RETRO_TITLE)
-  expect(body?.title).toContain('The Judge (Decisions)')
+  expect(body?.title).toContain('The screen (quarantined signals)')
   expect(body?.text).toContain('10 decided: 7 stood, 3 did not (30%)')
   expect(body?.text).toContain('Newest that did not (overruled, 2026-11-15, issue_7): Which logger? -> Use pino')
   expect(body?.text).toContain('factory read judgments --days 30')
-  expect(w.finds.find((f) => f.subject === 'judge:judge')?.class).toBeDefined()
+  expect(w.finds.find((f) => f.subject === 'judge:screen')?.class).toBeDefined()
 })
 
 test('a failed ledger read is named while the counts still file', async () => {

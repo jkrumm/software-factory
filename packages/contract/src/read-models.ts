@@ -1092,7 +1092,7 @@ export type LoopYieldModel = z.infer<typeof LoopYieldModel>
 // -- the judge ledger ----------------------------------------------------------------------------------------------------
 
 /** The judges of the factory whose answers are checked afterwards against what happened (`read/judgments.ts`). */
-export const LEDGER_JUDGES = ['judge', 'steward', 'triage', 'queue', 'screen', 'errand', 'errandNeeded'] as const
+export const LEDGER_JUDGES = ['steward', 'triage', 'queue', 'screen', 'errand', 'errandNeeded'] as const
 export type LedgerJudge = (typeof LEDGER_JUDGES)[number]
 
 /** How an answer fared: it stood, the owner or the Issue's own course replaced it, the same thing came back, or it is too early to say. */
@@ -1347,8 +1347,6 @@ export const SinceModel = z
       failed: SinceCategory,
       /** closed as dropped */
       dropped: SinceCategory,
-      /** Decisions the Judge settled */
-      judge: SinceCategory,
       /** signals the Judge turned away and Errands screened off */
       screen: SinceCategory,
       /** requests for the owner's hands that closed without him: their check said no, a lead whose Issue raised or joined them closed them as not needed, they expired, a newer request replaced them, or the still-needed look found them needless */

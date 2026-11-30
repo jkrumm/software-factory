@@ -142,14 +142,14 @@ describe('the flags of a body', () => {
 
   test('a property with a default is not required, and a name becomes kebab-case', () => {
     const fields = bodyFieldsOf(
-      withBody({ noAnswer: { type: 'string' }, worth_asking: { type: 'string', default: 'x' } }, [
+      withBody({ noAnswer: { type: 'string' }, max_tries: { type: 'string', default: 'x' } }, [
         'noAnswer',
-        'worth_asking',
+        'max_tries',
       ]),
     )
     expect(fields.map((f) => [f.name, f.flag, f.required])).toEqual([
       ['noAnswer', 'no-answer', true],
-      ['worth_asking', 'worth-asking', false],
+      ['max_tries', 'max-tries', false],
     ])
     expect(kebab('fooBarBaz')).toBe('foo-bar-baz')
   })

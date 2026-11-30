@@ -20,7 +20,7 @@ export const LANGUAGE = {
   'avoidable cost':
     "The open improvement that costs the factory most, in minutes of queue wait or MiB over the memory budget; without one, the standing tenants' memory against its budget. What to do: it is the next thing worth fixing; open the improvement's Issue",
   'avoidable touch':
-    'A touch the factory should have handled: a Decision answered and not marked worth asking, an owner note, wake, cancel or reopen. Not the first note of a filing, a verdict on a Concept or Spec, or a done Errand',
+    "A touch the factory should have handled: a Decision answered with the lead's recommendation and no note, an owner note, wake, cancel or reopen. Not the first note of a filing, a verdict on a Concept or Spec, or a done Errand",
   'back at desk':
     'The Needs-you view (?mode=desk) of the open Errands by where the hands must be, each with its command to copy and Done and Not needed buttons',
   backoff:
@@ -262,5 +262,4 @@ export const LANGUAGE = {
   'work repo':
     'A repo no project.yaml describes, or whose project.yaml says work: true. The read token never sees its words',
   working: 'State: a lead is running now; shown as Running',
-  'worth asking': "The owner's flag on an answered Decision. Feeds the ledger",
 } as const satisfies Record<string, string>

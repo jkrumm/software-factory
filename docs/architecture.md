@@ -734,7 +734,6 @@ shown on the newest answers that did not stand. One SQL expression per judge say
 
 | Judge | Did not stand |
 |-|-|
-| The Judge (stored answers to Decisions) | the owner or his delegate answered the Decision, or noted or amended the Issue, within 7 days |
 | The steward (wake, requeue) | the Issue did not move within 30 minutes, or stalled again on the cause of the stall it answered (`unreported` for an idle lead) within a day |
 | Triage | an amend whose words came back as an Issue of their own within 14 days; an edge whose Issues touched no common file (`read/edge-need.ts`) |
 | The queue loop | an edge needed or not, as above, or one the loop took back because the Issues share no file (a removal for `owner_wait` says nothing of the edge) |
@@ -778,8 +777,8 @@ words are blanked for the read token.
 - **Callers and tokens.** The bearer token alone decides the caller: `owner` (`FACTORY_TOKEN`, required),
   `orchestrator`, `agent` (a lead), `machine` (the door), `signal` (Hermes) and `read`; every other token is optional
   and a caller whose token is unset does not exist. The orchestrator, the owner's delegate, has every owner row except
-  six that are the owner's own judgment or hands (a Decision's worth-asking flag, an artifact's annotations with
-  edit and delete, its needed mark, an Errand's approve). Its promote and dismiss of a quarantined signal are its own
+  four rows that are the owner's own judgment or hands (an artifact's annotations with
+  edit and delete, an Errand's approve). Its promote and dismiss of a quarantined signal are its own
   (`dismissed_by` and the Issue's `filed` actor are `orchestrator`). A 403 for a known caller names who may use the
   route. Its events carry the
   actor `orchestrator`; `ownerTouch` (`read/kpis.ts`) counts the owner alone, and its steering is the friction group

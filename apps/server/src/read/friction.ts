@@ -32,7 +32,7 @@ const STALLS: Record<string, string> = {
 }
 
 const STEERS: Record<string, string> = {
-  decision_answered: 'Decisions the orchestrator answered that were not worth asking',
+  decision_answered: 'Decisions the orchestrator answered with the recommendation and no note',
   noted: 'Notes the orchestrator sent to a lead',
   woken: 'Waits the orchestrator woke by hand',
   cancelled: 'Issues the orchestrator cancelled',

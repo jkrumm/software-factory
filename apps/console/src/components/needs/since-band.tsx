@@ -7,7 +7,6 @@ import {
   PlusCircleIcon,
   ProhibitIcon,
   RocketLaunchIcon,
-  ScalesIcon,
   SirenIcon,
 } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
@@ -36,7 +35,6 @@ const SINCE_ICON: Record<SinceKey, Icon> = {
   shipped: RocketLaunchIcon,
   failed: ArrowCounterClockwiseIcon,
   dropped: ProhibitIcon,
-  judge: ScalesIcon,
   screen: FunnelIcon,
   errands: BroomIcon,
   filed: PlusCircleIcon,

@@ -9,14 +9,13 @@ export { agoWords }
 type InfoWord = keyof typeof LANGUAGE
 
 /** The band's categories, in the order they read: what he may want to act on first, what settled without him last. */
-export const SINCE_KEYS = ['failed', 'incidents', 'dropped', 'shipped', 'filed', 'judge', 'screen', 'errands'] as const
+export const SINCE_KEYS = ['failed', 'incidents', 'dropped', 'shipped', 'filed', 'screen', 'errands'] as const
 export type SinceKey = (typeof SINCE_KEYS)[number]
 
 export const SINCE_LABEL: Record<SinceKey, string> = {
   shipped: 'Shipped and verified',
   failed: 'Regressed',
   dropped: 'Dropped',
-  judge: 'Answered by the Judge',
   screen: 'Turned away',
   errands: 'Errands closed without you',
   filed: 'New Issues',
@@ -28,7 +27,6 @@ export const SINCE_TONE: Record<SinceKey, Tone> = {
   shipped: 'good',
   failed: 'bad',
   dropped: 'neutral',
-  judge: 'accent',
   screen: 'neutral',
   errands: 'neutral',
   filed: 'accent',
@@ -40,7 +38,6 @@ export const SINCE_HAPPENED: Record<SinceKey, string> = {
   shipped: 'It was deployed and the watch after the deploy passed.',
   failed: 'Production regressed while it was watched after the deploy.',
   dropped: 'Its lead gave it up, with a reason; nothing shipped.',
-  judge: 'The Judge answered a Decision on it before it reached you.',
   screen: 'The screen turned it away before it reached you.',
   errands:
     'Its check said it was no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, the factory ran its MacBook command through a fixed verb, or your MacBook ran it by itself from a class you granted.',
@@ -55,7 +52,6 @@ export const SINCE_SUBTITLE: Record<SinceKey, string> = {
   dropped: 'Ended without shipping: the lead gave up and said why. Open one to read the reason.',
   shipped: 'Live, and its check passed. Nothing to do.',
   filed: 'New work, from you or from what the factory noticed. Nothing to do; it starts when there is room.',
-  judge: 'Questions the Judge answered, so they never reached you. Nothing to do.',
   screen: 'Alerts and requests turned away before they reached you. Nothing to do.',
   errands: 'Requests for your hands that ended without you. Nothing to do.',
 }
@@ -67,7 +63,6 @@ const SINCE_HINT = {
   dropped: 'dropped',
   shipped: 'verified',
   filed: 'filed',
-  judge: 'judge',
   screen: 'screen',
   errands: 'closed without you',
 } as const satisfies Record<SinceKey, InfoWord>

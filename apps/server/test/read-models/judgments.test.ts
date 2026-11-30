@@ -83,21 +83,10 @@ beforeAll(async () => {
   db = await startTestCluster()
   sql = db.sql
   await migrate(sql, await loadMigrations())
-  for (const n of [11, 12, 13, 21, 22, 23, 24, 31, 32, 33, 34, 35, 36, 70]) await issue(`issue_${n}`)
+  for (const n of [11, 21, 22, 23, 24, 31, 32, 33, 34, 35, 36, 70]) await issue(`issue_${n}`)
 
-  // the Judge: stood (nothing followed 10 days on), overruled (he noted the Issue a day later), too young (2 days)
+  // a stored answer of the Judge, from when a model answered Decisions first
   await decision('decision_1', 'issue_11', days(10))
-  await decision('decision_2', 'issue_12', days(10))
-  await event('issue_12', 2, 'noted', new Date(days(10).getTime() + 24 * HOUR), 'working', 'working', {
-    actor: 'owner',
-  })
-  await decision('decision_3', 'issue_13', days(2))
-  for (const [id, at] of [
-    ['decision_1', days(10)],
-    ['decision_2', days(10)],
-    ['decision_3', days(2)],
-  ] as const)
-    await sql`INSERT INTO factory.decision_steps (decision_id, step, outcome, detail, at) VALUES (${id}, 'judge', 'answered', 'the plan names it', ${at})`
 
   // the steward: moved within 30 minutes, stalled again on the same cause, did not move, too young
   for (const [n, id] of [
@@ -177,10 +166,15 @@ const ledger = async (judge: string) => {
   return found
 }
 
-test('the Judge: an answer the owner noted within 7 days did not stand; one nothing followed did', async () => {
-  const judge = await ledger('judge')
-  expect(judge).toMatchObject({ answers: 3, stood: 1, didNotStand: 1, unknown: 1, share: 0.5 })
-  expect(judge.newest.map((a) => [a.issue, a.outcome])).toEqual([['issue_12', 'overruled']])
+test("the ledger lists six judges: the Judge's stored answers to Decisions are history it does not check", async () => {
+  expect((await model()).judges.map((j) => j.judge)).toEqual([
+    'steward',
+    'triage',
+    'queue',
+    'screen',
+    'errand',
+    'errandNeeded',
+  ])
 })
 
 test('the steward: moved within 30 minutes stood; stalled again on the same cause or did not move did not', async () => {
@@ -245,7 +239,7 @@ test('the Errand screen and the not-needed check: a need raised again did not st
 test('a judge with no answers has no share, and the window cuts at the counting epoch', async () => {
   const cut = JudgmentsModel.parse(await readJudgments(sql, { now: NOW, days: 60, epoch: days(5) }))
   expect(cut.since).toBe(days(5).toISOString())
-  expect(cut.judges.find((j) => j.judge === 'judge')).toMatchObject({ answers: 1, share: null })
+  expect(cut.judges.find((j) => j.judge === 'screen')).toMatchObject({ answers: 1, share: null })
   const none = JudgmentsModel.parse(await readJudgments(sql, { now: NOW, days: 1 }))
   expect(none.judges.every((j) => j.share === null || j.answers > 0)).toBe(true)
 })
@@ -259,7 +253,7 @@ test('a judge is a finding from ten decided answers with a share over 0.2', () =
     outcome,
   })
   const many = (stood: number, failed: number) =>
-    foldAnswers('judge', [...Array(stood).fill(answer('stood')), ...Array(failed).fill(answer('overruled'))])
+    foldAnswers('screen', [...Array(stood).fill(answer('stood')), ...Array(failed).fill(answer('overruled'))])
   expect(isFinding(many(7, 3))).toBe(true)
   expect(isFinding(many(8, 2))).toBe(false) // 0.2 is not over 0.2
   expect(isFinding(many(4, 3))).toBe(false) // seven decided answers are too few

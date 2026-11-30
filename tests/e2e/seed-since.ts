@@ -10,7 +10,6 @@ export interface SeededSince {
     shipped: string[]
     failed: string
     dropped: string
-    judge: string
     screen: string
     incident: string
     filed: Record<'you' | 'github' | 'application' | 'infrastructure', string[]>
@@ -115,7 +114,6 @@ export async function seedSince(sql: SQL, now = new Date()): Promise<SeededSince
       shipped: [you, github],
       failed: application,
       dropped,
-      judge: you,
       screen: github,
       incident,
       filed: { you: [you, dropped], github: [github], application: [application], infrastructure: [incident] },

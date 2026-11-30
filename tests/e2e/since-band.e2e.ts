@@ -33,7 +33,7 @@ test.afterAll(async () => {
   await sql.close()
 })
 
-const keys = ['shipped', 'failed', 'dropped', 'judge', 'screen', 'filed', 'incidents'] as const
+const keys = ['shipped', 'failed', 'dropped', 'screen', 'filed', 'incidents'] as const
 type Key = (typeof keys)[number]
 
 /** What the event log and the tables hold after `since`, counted the way the band names each figure. */
@@ -51,9 +51,6 @@ async function expectedCounts(since: Date): Promise<Record<Key, number>> {
     shipped: await events(sql`kind = 'watch_passed'`),
     failed: await events(sql`kind = 'regressed'`),
     dropped: await events(sql`kind = 'closed' AND outcome = 'dropped'`),
-    judge: await one(
-      sql`SELECT count(DISTINCT issue_id)::int AS n FROM factory.decisions WHERE settled_by = 'judge' AND answered_at > ${since}`,
-    ),
     screen: signals + errands,
     filed: await events(sql`kind = 'filed'`),
     incidents: await one(sql`SELECT count(*)::int AS n FROM factory.intake_incidents WHERE opened_at > ${since}`),
@@ -120,14 +117,14 @@ test('every figure on the band equals the count in the event log since the visit
   await openBand(page, apiUrl)
   const expected = await expectedCounts(visit)
   // the band shows the seeded history alone
-  expect(expected).toMatchObject({ shipped: 2, failed: 1, dropped: 1, judge: 1, screen: 2, filed: 5, incidents: 1 })
+  expect(expected).toMatchObject({ shipped: 2, failed: 1, dropped: 1, screen: 2, filed: 5, incidents: 1 })
 
   for (const key of keys) {
     await expect(category(page, key).locator('span').first(), key).toHaveText(String(expected[key]))
   }
   // the same events counted over the whole log are more: the ones before the visit are left out
   const overall = await expectedCounts(new Date(0))
-  for (const key of ['shipped', 'failed', 'dropped', 'judge', 'screen', 'filed', 'incidents'] as const) {
+  for (const key of keys) {
     expect(overall[key], key).toBeGreaterThan(expected[key])
   }
 
@@ -146,11 +143,11 @@ test('every figure on the band equals the count in the event log since the visit
   for (const issue of seed.after.shipped) await expect(rowOf('shipped', issue)).toHaveCount(1)
   await expect(rowOf('failed', seed.after.failed)).toHaveCount(1)
   await expect(rowOf('dropped', seed.after.dropped)).toHaveCount(1)
-  await expect(rowOf('judge', seed.after.judge)).toHaveCount(1)
   await expect(rowOf('screen', seed.after.screen)).toHaveCount(1)
   await expect(rowOf('incidents', seed.after.incident)).toHaveCount(1)
   await expect(category(page, 'screen').getByText('The status page flickers')).toBeVisible()
-  await expect(category(page, 'judge').getByText('Keep the banner for one week?')).toBeVisible()
+  // a stored answer of the Judge is history: no category lists it
+  await expect(band(page).getByText('Keep the banner for one week?')).toHaveCount(0)
   await expect(category(page, 'shipped').getByText('Show the retention banner')).toBeVisible()
   for (const issue of seed.before)
     await expect(band(page).getByRole('button', { name: numberOf(issue) }), issue).toHaveCount(0)
@@ -259,7 +256,6 @@ test('every shown category carries a subtitle and an InfoHint with the generated
   await expectHint(category(page, 'failed'), 'regressed')
   await expectHint(category(page, 'dropped'), 'dropped')
   await expectHint(category(page, 'incidents'), 'incident')
-  await expectHint(category(page, 'judge'), 'judge')
   await expectHint(category(page, 'screen'), 'screen')
   await expectHint(category(page, 'shipped'), 'verified')
   await expectHint(category(page, 'filed'), 'filed')
