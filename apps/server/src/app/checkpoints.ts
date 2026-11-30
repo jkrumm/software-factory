@@ -46,6 +46,7 @@ import {
   refuseOffMacbook,
   refuseUnroutable,
 } from '../domains/errands/triage.ts'
+import { refuseMacbookSelf } from '../domains/errands/macbook-self.ts'
 import {
   brokenLine,
   CHECK_BROKEN_NOTE,
@@ -1514,6 +1515,7 @@ function raisedErrand(
     ruled('undialogable', refuseUndialogable(read.value)) ??
     ruled('keyless', refuseKeyless(read.value)) ??
     ruled('off_macbook', refuseOffMacbook(read.value)) ??
+    ruled('macbook_self', refuseMacbookSelf(read.value, false)) ??
     ruled('empty_place', refuseEmptyPlace(read.value, read.value.need))
   if (refused) return Promise.resolve(refusal(refused.rule, refused.detail))
   return raiseChecked(deps, input, read.value)
@@ -1995,6 +1997,7 @@ function requestedErrand(
     ruled('host_class', refuseVaultSecret(request)) ??
     ruled('keyless', refuseKeyless(request)) ??
     ruled('off_macbook', refuseOffMacbook(request)) ??
+    ruled('macbook_self', refuseMacbookSelf(request, true)) ??
     ruled('empty_place', refuseEmptyPlace(request, request.need)) ??
     ruled('unroutable', refuseUnroutable(request, request.need))
   if (refused) return Promise.resolve(refusal(refused.rule, refused.detail))
