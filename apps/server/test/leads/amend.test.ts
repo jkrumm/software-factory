@@ -140,6 +140,7 @@ describe('two writes at once', () => {
     const issue = await filedWithFacts()
     let raced = false
     const uow: typeof w.deps.uow = {
+      ...w.deps.uow,
       run: (work) =>
         w.deps.uow.run((stores) =>
           work({
