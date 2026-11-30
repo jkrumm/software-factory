@@ -463,9 +463,10 @@ const share = (value: number): string => `${Math.round(value * 1000) / 10}%`
  * Each set budget against the last 24 hours of the project's steps: `fast` the median of the `fastTier` runs (at least
  * `MIN_FAST_RUNS` of them; `unmeasured` when `UNMEASURED_DAYS` hold none of them but `MIN_FAST_RUNS` other steps: a
  * Makefile that slots only its inner steps), `peak` the largest peak memory of one step, `fail` the share of steps
- * that exited non-zero (at least `MIN_FAIL_RUNS` steps). A budget the day has too few runs to judge is not over, and neither is a median or a share
- * over a window the counting epoch cut under a day: it is one lead's red-green loop, not the project's day (the ranking
- * waits the same way, `MIN_RANK_DAYS`). `peak` is a maximum: a step over it is over in any window.
+ * that exited non-zero (at least `MIN_FAIL_RUNS` steps). A budget the day has too few runs to judge is not over, and
+ * neither is a median or a share over a window the counting epoch cut under a day: it is one lead's red-green loop, not
+ * the project's day (the ranking waits the same way, `MIN_RANK_DAYS`; `unmeasured` needs the whole of its
+ * `UNMEASURED_DAYS`). `peak` is a maximum: a step over it is over in any window.
  *
  * `fail` leaves out a lead branch's steps before its merge (`ofDefaultBranch`), and is over only when the share
  * held on the day before as well, judged over a whole day too: a one-day burst or a window that reaches back past the epoch
