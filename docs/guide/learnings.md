@@ -185,7 +185,7 @@ The server never exited on SIGTERM, twice, in the first live window on 2026-11-0
 **Example files:**
 
 - [`shutdown.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/shutdown.ts#L66-L110): the steps and the deadline.
-- [`main.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/main.ts#L603-L645): the wiring: the drain first, then the listeners (`drainServer` ends with `stop(true)`, and says why), the passes, the socket and the lock.
+- [`main.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/main.ts): the wiring: the drain first, then the listeners (`drainServer` ends with `stop(true)`, and says why), the passes, the socket and the lock.
 
 **Read more:**
 
