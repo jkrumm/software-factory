@@ -1,10 +1,9 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { SCORECARD_HISTORY_WINDOWS } from '@software-factory/contract'
 import { countedFrom } from '../kernel/epoch.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
 
-/** The windows before the asked one that `project[].history` reads, each as long as the asked one. */
-const HISTORY_WINDOWS = 3
 /** A step asked for this long after the one before it ended starts a new check run. */
 const CHECK_GAP = '2 minutes'
 /** The steps are read from this far before a window, so a check run that began before it is whole. */
@@ -22,7 +21,7 @@ export interface Window {
 export function windowsOf(current: Window, hours: number, epoch: Date | null): [Window, ...Window[]] {
   const length = hours * 3_600_000
   const before: Window[] = []
-  for (let k = 1; k <= HISTORY_WINDOWS; k++) {
+  for (let k = 1; k <= SCORECARD_HISTORY_WINDOWS; k++) {
     const to = new Date(current.to.getTime() - k * length)
     if (epoch !== null && to <= epoch) break
     before.push({ from: countedFrom(new Date(to.getTime() - length), epoch), to })

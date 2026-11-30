@@ -1611,6 +1611,9 @@ export const ThroughputSeries = z
   })
   .meta({ id: 'ThroughputSeries' })
 
+/** The windows before the asked one that `ThroughputModel.project[].history` carries at most. */
+export const SCORECARD_HISTORY_WINDOWS = 3
+
 /**
  * Where the host's memory and CPU went over the last `hours` hours (`GET /v1/throughput`), computed in SQL from the
  * host samples, the per-minute class rows and the notable-process rows, over `[now - hours, now)`. A key's per-minute
@@ -2041,19 +2044,21 @@ export const ThroughputModel = z
          * the asked one, newest first. Read from the stored rows at every read; a window the counting epoch cuts starts at
          * it, one before it is left out, and CI runs older than the ledger's 30 days are gone
          */
-        history: z.array(
-          z.strictObject({
-            from: z.string(),
-            to: z.string(),
-            closedIssues: z.number().int(),
-            checkRuns: z.number().int(),
-            checkP50Ms: nullableNumber,
-            checkP90Ms: nullableNumber,
-            heads: z.number().int(),
-            headP50Minutes: nullableNumber,
-            headP90Minutes: nullableNumber,
-          }),
-        ),
+        history: z
+          .array(
+            z.strictObject({
+              from: z.string(),
+              to: z.string(),
+              closedIssues: z.number().int(),
+              checkRuns: z.number().int(),
+              checkP50Ms: nullableNumber,
+              checkP90Ms: nullableNumber,
+              heads: z.number().int(),
+              headP50Minutes: nullableNumber,
+              headP90Minutes: nullableNumber,
+            }),
+          )
+          .max(SCORECARD_HISTORY_WINDOWS),
       }),
     ),
     /**
