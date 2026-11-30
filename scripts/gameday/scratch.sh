@@ -37,6 +37,14 @@ log "run $key: filed $issue"
 never_admitted() { # $1 card
   jq -e '(.state == "queued" or .state == "settling") and ([.timeline[]? | select(.kind == "admitted")] | length == 0)' <<<"$1" >/dev/null 2>&1
 }
+# The rule of the queue order that keeps the Issue out now (the card's summary does not name it).
+held_by() { # $1 issue ref
+  local order
+  order=$(fx queue order --format json 2>/dev/null) || order=""
+  jq -er --arg issue "$1" '.queue | map(select(.issue == $issue)) | if length == 0 then "not in the queue order at the last look" elif .[0].reason == null then "held by no rule at the last look" else "held by the \(.[0].reason.kind) rule" end' <<<"$order" 2>/dev/null ||
+    echo "the rule that holds it could not be read"
+}
+
 # However the run ends (its wait is over, or the drill is terminated), an Issue that never started is withdrawn, so it
 # starts no lead later. An admitted Issue is left alone: its lead owns it.
 # shellcheck disable=SC2329 # called by the EXIT trap
@@ -97,7 +105,7 @@ fx read issue "$number" --format json | jq 'del(.about, .summary)' | scrub >"$ou
 # (killed by the drill or by the server) is a failure, not a wait, and falls through to the verdict.
 if never_admitted "${c:-}"; then
   reason=$(jq -r '.summary // empty' <<<"${c:-}" 2>/dev/null || true)
-  log "run $key: SKIPPED: $issue was never admitted in the wait ($state), its summary: ${reason:-none}"
+  log "run $key: SKIPPED: $issue was never admitted in the wait ($state), $(held_by "$issue"), its summary: ${reason:-none}"
   exit 3
 fi
 landed=$(commit_on_remote "$remote" "gameday $key")

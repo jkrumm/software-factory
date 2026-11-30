@@ -21,6 +21,13 @@ import type { LeadGrowth } from './leadcost.ts'
 import type { QueueState, QueueSwitch } from './queue-state.ts'
 
 /**
+ * The weekly drill's scratch project (`scripts/gameday/lib.sh` `REPO_NAME`). Its Issues commit one file and run no test
+ * step, so the test line and the lead aim, both sized by the host's testing, do not keep them out: the drill needs its
+ * lead while the host is busy. They are no fix: no place beyond `leads`, no way past a lane.
+ */
+export const DRILL_PROJECT = 'factory-gameday'
+
+/**
  * Why a queued Issue that the chain lets through still stays queued, in the order the rules are looked at (the first
  * that says no wins). "Hold" is retired: an Issue is not waiting, it stays queued, and this names why.
  */
@@ -92,6 +99,8 @@ export interface AdmissionInputs {
   holders: readonly Claimant[]
   owed: readonly Claimant[]
   candidate: Claimant
+  /** the candidate's lead runs no test step (`DRILL_PROJECT`): it passes the test line, and the lead aim as a fix does */
+  runsNoTests?: boolean
   /** the candidate's lane with the repo's cap on it and who runs in it; null: no lane, or one the repo does not cap */
   lane: LaneInput | null
   /** the host's boot grace; null: the uptime could not be read, or the grace does not apply */
@@ -197,7 +206,7 @@ export function checkAdmission(input: AdmissionInputs): Admission {
   if (fit) return no('memory', fit, null, 'fit')
   const diskFull = input.diskFit ? diskRefusal(input.diskFit) : null
   if (diskFull) return no('disk', diskFull)
-  const line = input.tests && !input.candidate.urgent ? lineRefusal(input.tests) : null
+  const line = input.tests && !input.candidate.urgent && !input.runsNoTests ? lineRefusal(input.tests) : null
   if (line) return no('tests', line)
   const laneFree = laneRoom({ lane: input.lane, urgent: input.candidate.urgent })
   if (!laneFree.granted) return no('lane', laneFree.message)
@@ -221,9 +230,10 @@ export function checkAdmission(input: AdmissionInputs): Admission {
   // what the aim's count binds (`leadWaiters`).
   if (pick.picked) {
     const signalRead = (input.tests ?? null) !== null || (input.loadTrip ?? null) !== null
-    // A fix passes the count as it passes the line the count steps down on (a tripped load holds it by its own rule above);
-    // with neither signal read it waits like any other.
-    const aim = input.candidate.urgent && signalRead ? null : (input.leadAim ?? null)
+    // Who passes the line passes the count that steps down on it, a fix or a lead that runs no test (a tripped load holds
+    // both by its own rule above); with neither signal read they wait like any other.
+    const passes = input.candidate.urgent || input.runsNoTests === true
+    const aim = passes && signalRead ? null : (input.leadAim ?? null)
     const aimed = aim ? aimRefusal(aim, signalRead) : null
     return aimed ? no('aim', aimed) : { admit: true, account: pick.picked }
   }
@@ -254,7 +264,7 @@ const minutes = (ms: number): string => `${Math.round(ms / 6000) / 10} min`
  * No new lead while the test line is long: more steps wait than run, and half of them have already waited longer than a
  * step takes. Then the slots, not the allowance, are the bottleneck, and another lead only adds to the line. It opens again
  * as soon as the line drains (fewer waiting than running, or the waits shorter than a step). Not a constant: both sides
- * are measured, the line now and the steps of the last day. A fix (`urgent`) is never kept out by it.
+ * are measured, the line now and the steps of the last day. A fix (`urgent`) and a lead that runs no test pass it.
  */
 export function lineRefusal(line: TestLine): string | null {
   if (line.stepMs === null || line.waiters <= line.holders || line.medianWaitMs <= line.stepMs) return null
