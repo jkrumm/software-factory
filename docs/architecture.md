@@ -438,7 +438,9 @@ request's review by someone else. Each rule is one line with the symbol that hol
 - Before the owner sees it: rules, then `factory-errand`, then the owner. Rules: `screenByReview`, `screenByRule`,
   `screenByNeed` (`domains/errands/errand.ts`); `refuseKeyless`, `refuseBotCheck`, `refuseOffMacbook`, `verbFor`
   (`domains/errands/triage.ts`); `declinedMatch` (`app/checkpoints.ts`, `DECLINE_HOLD_MS`); `refuseHostClass`,
-  `refuseUndialogable` (`domains/errands/errand.ts`). A refusal stores one `errand_refusals` row.
+  `refuseUndialogable` (`domains/errands/errand.ts`); `refuseMacbookSelf` (`domains/errands/macbook-self.ts`: a file or
+  collect command the mini does itself is answered with the `macbook-file` or auto-run form, unless the gate's refusal is
+  quoted). A refusal stores one `errand_refusals` row.
 - The same need joins the open Errand (`matchKey`, `app/checkpoints.ts`); `eachJoined` tells every joined Issue how it
   ended.
 - `--check` closes the Errand itself (`runCheck`, `resolveErrand`): exit 1..125 closes `not_needed`; 127 is `broken`

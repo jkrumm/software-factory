@@ -129,6 +129,69 @@ export const MACBOOK_REPORTS: Readonly<Record<string, string>> = {
   'ntfy-mac-update-check': 'ntfy-mac update --check',
 }
 
+/**
+ * The command lines the MacBook's gate runs with no dialog once the owner granted their class, byte for byte outside their
+ * slots: a mirror of `dotfiles/config/macbook-auto-classes.tsv`, which `dotfiles/scripts/ask-human.sh help` lists to a
+ * session, and of the slot patterns of `auto_template_regex` in the gate script of `dotfiles/scripts`. Its `secrets-seed` and
+ * `claude-relogin` rows are left out: a secret and a login stay an Errand (`macbook-self.ts`). The read roots and the grants
+ * are not mirrored: only the gate knows them.
+ */
+export const MACBOOK_FORMS = [
+  { class: 'collect', form: 'ls -la <PATH>' },
+  { class: 'collect', form: 'find <PATH> -maxdepth <N> -type f -mtime -<N>' },
+  { class: 'collect', form: '<TOOL> --version' },
+  { class: 'collect', form: 'tail -n <N> ~/Library/Logs/<LOG>' },
+  { class: 'repo-sync', form: 'git -C ~/SourceRoot/<REPO> pull --ff-only && make -C ~/SourceRoot/<REPO> macbook-sync' },
+  { class: 'repo-proof', form: 'make -C ~/SourceRoot/<REPO> macbook-proof' },
+  { class: 'open-login', form: "open '<URL>'" },
+] as const
+
+export type MacbookClass = (typeof MACBOOK_FORMS)[number]['class']
+
+const FORM_SLOTS: Readonly<Record<string, string>> = {
+  '<N>': '[0-9]{1,4}',
+  '<REPO>': '[A-Za-z0-9][A-Za-z0-9._-]{0,63}',
+  '<TOOL>':
+    '(?!(?:sudo|su|doas|reboot|shutdown|halt|rm|srm|yes|login|logout|pbpaste|pbcopy) )[A-Za-z][A-Za-z0-9._+-]{0,40}',
+  '<PATH>': '~(?:/[A-Za-z0-9._@+=,-]+)*/?',
+  '<LOG>': '[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*',
+  '<URL>': 'https://[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]{1,5})?(?:[/?#][A-Za-z0-9._~/?#&=%:@,+-]*)?',
+}
+
+/** A form as an anchored pattern; every `<REPO>` of one form names the same repo. */
+function formPattern(form: string): RegExp {
+  let repos = 0
+  const source = form
+    .split(/(<[A-Z]+>)/)
+    .map((part) => {
+      const slot = FORM_SLOTS[part]
+      if (slot === undefined) return part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+      if (part !== '<REPO>') return slot
+      return repos++ === 0 ? `(?<repo>${slot})` : '\\k<repo>'
+    })
+    .join('')
+  return new RegExp(`^${source}$`)
+}
+
+const FORM_PATTERNS = MACBOOK_FORMS.map((row) => ({ class: row.class, pattern: formPattern(row.form) }))
+
+/** The gate runs at most this many `collect` forms joined by `;` as one line. */
+const MAX_JOINED = 8
+
+/** The class of the auto-run form this command is exactly, or null. */
+export function macbookFormOf(command: string): MacbookClass | null {
+  const line = command.trim()
+  if (line.includes('..')) return null
+  const whole = FORM_PATTERNS.find((row) => row.pattern.test(line))
+  if (whole) return whole.class
+  if (!line.includes(';')) return null
+  const parts = line.replace(/;$/, '').split(';')
+  const collected = parts.every((part) =>
+    FORM_PATTERNS.some((row) => row.class === 'collect' && row.pattern.test(part.replace(/^ | $/g, ''))),
+  )
+  return collected && parts.length <= MAX_JOINED ? 'collect' : null
+}
+
 /** `git -C ~/SourceRoot/<name> pull --ff-only` for one checkout under the owner's `~/SourceRoot`. */
 const REPO_PULL = /^git -C (?:~|\$HOME)\/SourceRoot\/([a-z0-9][a-z0-9._-]*) pull --ff-only$/
 

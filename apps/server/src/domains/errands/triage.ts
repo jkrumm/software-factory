@@ -1,4 +1,5 @@
 import type { Host } from '../../kernel/hands.ts'
+import { refuseMacbookSelf } from './macbook-self.ts'
 import { type MacbookVerb, macbookVerbOf, namesPhysical, namesSecret, type Need, needByRule, needOf } from './need.ts'
 
 /**
@@ -186,7 +187,7 @@ export function verbRoute(command: string | null, host: Host | null): string {
 export type Triage =
   | {
       action: 'refuse'
-      rule: 'declined' | 'bot_check' | 'keyless' | 'off_macbook' | 'unroutable' | 'empty_place'
+      rule: 'declined' | 'bot_check' | 'keyless' | 'off_macbook' | 'macbook_self' | 'unroutable' | 'empty_place'
       reason: string
     }
   | { action: 'run'; verb: MacbookVerb }
@@ -209,6 +210,8 @@ export function triage(
   if (keyless) return { action: 'refuse', rule: 'keyless', reason: keyless }
   const offMacbook = refuseOffMacbook(input)
   if (offMacbook) return { action: 'refuse', rule: 'off_macbook', reason: offMacbook }
+  const self = refuseMacbookSelf(input, context.standalone)
+  if (self) return { action: 'refuse', rule: 'macbook_self', reason: self }
   const empty = refuseEmptyPlace(input, context.stated)
   if (empty) return { action: 'refuse', rule: 'empty_place', reason: empty }
   const unroutable = refuseUnroutable(input, context.stated)

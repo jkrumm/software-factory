@@ -2959,6 +2959,17 @@ describe('decided by rule before the owner (issue 1714)', () => {
       expect(JSON.stringify(refused)).toContain('keyless')
     })
 
+    test('(g) a file the mini carries is refused on both paths, until the gate refused it', async () => {
+      const command = 'rsync -a ~/reports/ mini:inbox/'
+      expect(JSON.stringify(errorOf(await ask({ text: 'Copy the reports', command })))).toContain('macbook-file get')
+      const issueId = await workingIssue()
+      const body = { summary: 'Copy the reports', cmd: command, need: 'place' }
+      expect(JSON.stringify(errorOf(await raise(issueId, body)))).toContain('macbook-file get')
+      expect(await rows('errands')).toBe(0)
+      const quoted = await raise(issueId, { ...body, tried: 'macbook-file get: reason: outside' })
+      expect(value(quoted)).toMatchObject({ result: 'applied' })
+    })
+
     test('(d) the same ask the owner turned back is refused with his note', async () => {
       const made = value(await ask({ text: 'Restart the mini now', need: 'hands' }))
       value(await turnBackErrand(deps, { errandId: made.errand.id, note: 'No, not before the release', by: 'owner' }))
