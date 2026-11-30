@@ -32,8 +32,9 @@ page's Hygiene tab and `factory read project-hygiene <name>` render that one lis
 - **Settings.** `FACTORY_HYGIENE_EVERY_MS` (the week) and `FACTORY_HYGIENE_RETRY_MS` (`apps/server/src/app/loops/settings.ts`, set in the env file); the daily pass is once a day.
 - **The seat.** Every signal carries a `Seat:` line. A finding's Issue starts on the light seat whatever its size: the probe that
   found it turning green proves the fix, and a light lead that struggles is moved up once.
-- **One detector per fact.** A red default branch is filed by the intake's `signals.github.checks` where a project turns it on; the
-  `check` probe runs (in a test slot) only for a project without it. A slow route answer is filed by the Kuma monitor alone.
+- **One detector per fact.** A red default branch is filed by the intake's check watch where it stands for the probe
+  (`checks.ci: true` or `signals.github.checks: true`, and the watch not off: `docs/project.md` "The default branch's
+  checks"); the `check` probe runs (in a test slot) for every other project. A slow route answer is filed by the Kuma monitor alone.
 
 ## The dependency refresh
 

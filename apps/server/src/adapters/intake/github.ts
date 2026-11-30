@@ -217,7 +217,8 @@ function issueReceived(
 
 /**
  * The GitHub source: per project with `signals.github` the label query, the author query and the open issues of
- * strangers (held), per project that hears `checks` the red checks of the default branch head; then the write-back of closed Issues. The issue text is someone else's and is data:
+ * strangers (held), per project that hears `checks` the red checks of the default branch head; then the write-back of
+ * closed Issues. The issue text is someone else's and is data:
  * the repo of a signal is the project's, never read from it, and nothing of it reaches a URL or a command.
  */
 export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass(): Promise<void> } {
@@ -405,6 +406,16 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     return found
   }
 
+  /** One page of a workflow run's jobs, of its latest attempt. */
+  async function jobsOf(repo: string, runId: number): Promise<CheckRunItem[]> {
+    const { jobs } = await read(
+      `${api}/repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=${CHECKS_PAGE_SIZE}`,
+      WorkflowJobs,
+    )
+    if (jobs.length >= CHECKS_PAGE_SIZE) log(`github intake: ${repo} a full page of jobs, more may be unseen`)
+    return jobs
+  }
+
   /** per repo, the jobs of each completed run of the head, by run and attempt: they change no more */
   const runJobs = new Map<string, Map<string, CheckRunItem[]>>()
 
@@ -433,14 +444,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     const found: CheckRunItem[] = []
     for (const run of [...newest.values()].reverse()) {
       const attempt = `${run.id}:${run.run_attempt}`
-      const jobs =
-        before?.get(attempt) ??
-        (
-          await read(
-            `${api}/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=${CHECKS_PAGE_SIZE}`,
-            WorkflowJobs,
-          )
-        ).jobs
+      const jobs = before?.get(attempt) ?? (await jobsOf(repo, run.id))
       if (run.status === 'completed') kept.set(attempt, jobs)
       found.push(...jobs)
     }
