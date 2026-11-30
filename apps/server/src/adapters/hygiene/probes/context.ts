@@ -82,22 +82,21 @@ function toFindings(over: ContextFile[], documents: DocumentFile[], rootText: st
   const root = over.find((file) => !file.nested)
   const nested = over.filter((file) => file.nested).sort((a, b) => b.bytes - a.bytes || a.file.localeCompare(b.file))
   const lines: string[] = [...(over.length ? [RULE] : []), ...(documents.length ? [DOCUMENT_RULE] : [])]
-  if (root) {
-    lines.push(
-      `${root.file}: ${bytesOf(root.bytes)}, over the root budget of ${ROOT_BUDGET_BYTES} by ${root.bytes - ROOT_BUDGET_BYTES}`,
-    )
-    // The sections give way to the other files' lines: a declared document over budget is always named.
-    const sectionRoom = Math.min(
-      SECTIONS_SHOWN,
-      MAX_LINES - lines.length - Math.min(nested.length + documents.length, 2),
-    )
-    for (const section of sections(rootText ?? '').slice(0, Math.max(sectionRoom, 0)))
-      lines.push(`  ${root.file} ## ${cut(section.heading)}: ${bytesOf(section.bytes)}`)
-  }
   const rest = [
     ...documents.map(documentLine),
     ...nested.map((file) => `${file.file}: ${bytesOf(file.bytes)}, over the nested budget of ${NESTED_BUDGET_BYTES}`),
   ]
+  if (root) {
+    lines.push(
+      `${root.file}: ${bytesOf(root.bytes)}, over the root budget of ${ROOT_BUDGET_BYTES} by ${root.bytes - ROOT_BUDGET_BYTES}`,
+    )
+    // Beside declared documents the sections take what the files' lines leave, so each of those is named while the lines last.
+    const shownSections = documents.length
+      ? Math.max(Math.min(SECTIONS_SHOWN, MAX_LINES - lines.length - rest.length), 0)
+      : SECTIONS_SHOWN
+    for (const section of sections(rootText ?? '').slice(0, shownSections))
+      lines.push(`  ${root.file} ## ${cut(section.heading)}: ${bytesOf(section.bytes)}`)
+  }
   const room = MAX_LINES - lines.length
   const shown = rest.length > room ? rest.slice(0, Math.max(room - 1, 0)) : rest
   lines.push(...shown)

@@ -701,6 +701,21 @@ describe('context probe', () => {
     expect(one?.lines.join('\n')).toContain('docs/big.md: 2000 bytes')
   })
 
+  test('three declared documents beside a root over budget are each named: the sections give way', async () => {
+    const paths = ['docs/a.md', 'docs/b.md', 'docs/c.md']
+    const budgets = paths.map((path) => `${path}: 1KiB`).join(', ')
+    const report = await sweep(
+      makeRepo({
+        'AGENTS.md': sized(13_000, ['A', 'B', 'C', 'D', 'E'].map((heading): [string, number] => [heading, 100])),
+        'project.yaml': `apiVersion: factory/v2\nname: demo\nbudgets: { documents: { ${budgets} } }\n`,
+        ...Object.fromEntries(paths.map((path) => [path, sized(2000)])),
+      }).name,
+    )
+    const [one] = findings(report, 'context')
+    expect(one?.lines.length).toBeLessThanOrEqual(8)
+    for (const path of paths) expect(one?.lines.join('\n')).toContain(`${path}: 2000 bytes`)
+  })
+
   test('a project opts out with a reason: skipped, nothing reported', async () => {
     const report = await sweep(makeRepo({ 'AGENTS.md': sized(20_000) }).name, {
       skip: [{ probe: 'context', reason: 'a generated file, split later' }],

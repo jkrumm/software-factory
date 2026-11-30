@@ -91,7 +91,7 @@ cell fails `tsc`. The diagram and the wait table in `docs/language.md` are gener
   signal's text first. A caller inside the server writes the one key `steward` through `amendStewardKey`, which the brief
   shows under its own heading. A note that carries an amend is cut at 24,000 characters, not 4,000. An amend by the owner
   or his delegate counts as their word wherever a note does (the steward's spent-ladder check `ladderSpent`, the Judge's `overruled`).
-- **The filer.** `filed`, `noted`, `amended` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`): the session and the working directory's base name, sent by the CLI in one header (`x-factory-filer`). A hand-written verb sends none. `issue show` prints it, never to the read token; `issue list --filer-session <id>` lists a session's Issues, closed ones included.
+- **The filer.** `filed`, `noted`, `amended` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`): the session and the working directory's base name, sent by the CLI in one header (`x-factory-filer`). It is kept for the owner's Issue verbs, his Replan filing and ask, and a Replan's cancels (not the factory's own edge notes); a missing header is no filer. A hand-written verb sends none. `issue show` prints it, never to the read token; `issue list --filer-session <id>` lists a session's Issues, closed ones included.
 - **The owner's pause.** `factory issue pause <id> --reason "..." [--until <iso>]` records `paused`: a working Issue
   waits as `paused` and its lead hears it once; a stall or `timer` wait is replaced by it silently; a second pause
   updates in place; other waits, an unstarted Issue, a watch and a closed Issue refuse. It is no stall (the steward
@@ -186,7 +186,7 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
 - **Start** (`app/leads-start.ts`): claim, worktree `factory/<issue>-<attempt>`, terminal, then the brief (`domains/leads/brief.ts`). A start the host
   fails is retried by the outbox at most 5 minutes apart, the attempt keeping its number and claim. Only a refusal is a lost lead.
 - **Hooks** (`factory hook`): the spool and the socket; the server replays the spool with idempotent keys. Session state is derived, never stored.
-- **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. The factory's, the steward's and the Judge's notes are data.
+- **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. A note from the owner binds the lead; the factory's, the steward's and the Judge's are data.
 - **Quiescing** (`domains/leads/quiesce.ts`): a lead quiet in a wait is ended and marked dormant; worktree, branch and session id stay. Never quiesced:
   a stall, a turn in progress or with background work, a process under it, a slot in its worktree. The wake is `claude --resume` (`HcTerminals.revive`).
   A live terminal that runs no agent after a restart is a lost lead (`lead_losses`).
@@ -213,7 +213,8 @@ once through the ship path; any other change goes to the owner. One Replan is op
 On a verdict of Looks good the lead edits `docs/plan.yaml` through the ship path and applies edge changes and cancellations with
 `factory issue replan <id> --attempt <n> --body '<json>'`. The server gates that verb (`app/planning-replan.ts`, `applyReplan`): the Issue must be a
 Replan its lead works on, its latest Spec revision must say Looks good, and every Issue it re-edges or cancels must be of the Replan's project
-(a blocker may be any open Issue). The whole call is refused otherwise. The owner-only edge and cancel routes stay shut to a lead; the only
+(a blocker may be any open Issue; a removed edge's dependent may be another
+project's open Issue when every Issue it waits after is of this project). The whole call is refused otherwise. The owner-only edge and cancel routes stay shut to a lead; the only
 cancel is `factory issue withdraw` (`withdrawIssue`).
 
 ### Test slots
@@ -388,7 +389,7 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
 - `checkpoints`, `send` (`app/checkpoints-loop.ts`): rechecks, Decision steps, unscreened Errands, Spec revisions that wait, the owner's pages.
 - `steward` (`app/loops/steward.ts`, `domains/planning/stall.ts`): wakes, requeues, nudges, claim deadlocks. `factory-steward` answers a stall the rules
   leave open: wake, requeue, backoff, drop, errand or none, never a Decision. A drop files the undone work as one signal, then closes the Issue
-  `dropped`. A quiet lead is not idle while a merge-line call from its worktree waits (`adapters/selfwatch/merge-line.ts`). The main checkout of a
+  `dropped` only when an Issue keeps that work; else it stays open on the ladder's top rung with intake's reason. A quiet lead is not idle while a merge-line call from its worktree waits (`adapters/selfwatch/merge-line.ts`). The main checkout of a
   project with a live lead is read from local refs (`domains/leads/checkout.ts`).
 - `triage` (`app/loops/triage.ts`): fingerprint, routes, correlation; `factory-triage` names the Issues a new one must wait for, or the Issue a signal belongs to.
 - `queue` (`app/loops/queue.ts`, `domains/planning/queue-edges.ts`): cycles, queued Issues that wait for nothing, the edges the factory added. `factory-queue`
