@@ -706,7 +706,10 @@ describe('context probe', () => {
     const budgets = paths.map((path) => `${path}: 1KiB`).join(', ')
     const report = await sweep(
       makeRepo({
-        'AGENTS.md': sized(13_000, ['A', 'B', 'C', 'D', 'E'].map((heading): [string, number] => [heading, 100])),
+        'AGENTS.md': sized(
+          13_000,
+          ['A', 'B', 'C', 'D', 'E'].map((heading): [string, number] => [heading, 100]),
+        ),
         'project.yaml': `apiVersion: factory/v2\nname: demo\nbudgets: { documents: { ${budgets} } }\n`,
         ...Object.fromEntries(paths.map((path) => [path, sized(2000)])),
       }).name,
