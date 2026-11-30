@@ -1,4 +1,5 @@
 import type { CheckRecord, CiState } from './evidence.ts'
+import type { QualityView } from './store.ts'
 import { condense, failingLines, firstFailing, hasCut } from './output.ts'
 
 /** One check of verify: pass or fail, never averaged. `detail` is data, whatever the check printed. */
@@ -12,7 +13,8 @@ export interface Check {
    */
   blocked?: boolean
   /**
-   * red, but not this change's, so it neither fails the watch nor is retried: a `make` target that failed the same way in
+   * red, but not this change's, so it neither fails the watch nor is retried: a `make` target or probe read after ships
+   * that reach nothing that runs (`markUnreached`), a `make` target that failed the same way in
    * the repo's last run before this ship (`markInherited`), or the `ci` check that was red on the same first failing
    * check at the commit before the merge (`ciCheck`)
    */
@@ -259,6 +261,35 @@ export function markInherited(checks: readonly Check[], baseline: readonly Check
   })
 }
 
+/** The checks that read what was committed and where it landed; every other one reads what runs. */
+const COMMIT_CHECKS: ReadonlySet<string> = new Set(['ci', 'checkout', 'deployed version'])
+
+/**
+ * Whether anything the Issue shipped can reach what runs: false only when every accepted ship of it lists its paths and
+ * none of them deploys (`deploys`). Every ship, not the newest: an inert fix forward leaves an earlier ship's code live.
+ */
+export function reachesRuntime(ships: readonly Pick<QualityView['ships'][number], 'result' | 'evidence'>[]): boolean {
+  const accepted = ships.filter((ship) => ship.result === 'accepted')
+  const inert = accepted.every((ship) =>
+    ship.evidence.some(
+      (one) => one.kind === 'commits' && one.payload.deploys === false && (one.payload.paths?.length ?? 0) > 0,
+    ),
+  )
+  return accepted.length === 0 || !inert
+}
+
+/**
+ * Marks each red `make` target and probe `inherited` when nothing the Issue shipped reaches what runs: they read the
+ * live system, which such a change cannot have turned red, whenever the red began (a monitor on another host that went
+ * down after the repo's last run, so `markInherited` has no red to compare with). The commit's own checks stay.
+ */
+export function markUnreached(checks: readonly Check[], reaches: boolean): Check[] {
+  if (reaches) return [...checks]
+  return checks.map((check) =>
+    check.ok || check.blocked || COMMIT_CHECKS.has(check.name) ? check : { ...check, inherited: true },
+  )
+}
+
 /**
  * The lines a `make` check prints when a host it reads is out of reach: an ssh that times out or is refused, a name that
  * does not resolve (gaierror, URLError), a MacBook that is asleep or offline. They say what stopped the check, not that
@@ -282,7 +313,8 @@ export const REACHABILITY_MAX_MS = 6 * 60 * 60_000
 export function markReachability(checks: readonly Check[], window: { now: Date; until: Date }): Check[] {
   if (window.now >= window.until) return [...checks]
   return checks.map((check) => {
-    if (check.ok || check.blocked || !check.name.startsWith('make ') || hasCut(check.detail)) return check
+    if (check.ok || check.blocked || check.inherited || !check.name.startsWith('make ') || hasCut(check.detail))
+      return check
     const lines = failingLines(check.detail).filter((line) => !RECIPE_WRAPPER.test(line))
     return lines.length > 0 && lines.every((line) => REACHABILITY.test(line)) ? { ...check, blocked: true } : check
   })

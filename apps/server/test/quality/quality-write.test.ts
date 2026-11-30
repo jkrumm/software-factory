@@ -1254,6 +1254,45 @@ describe('the watch', () => {
     ])
   })
 
+  test('a docs-only ship under deploy mode make passes over a monitor that is DOWN; an inert fix after a deploying ship does not', async () => {
+    const down = { name: 'make verify', ok: false, detail: 'exit 2: UNHEALTHY: active monitor(s) DOWN:\n  172 Agent' }
+    proofAnswer = () => ok([down])
+    project = { ...project, deployMode: 'make' }
+    commitAnswer = ok(landed({ paths: ['.claude/skills/upgrade-stack/SKILL.md'] }))
+    const docs = await watching()
+    clock.advance(30 * 60_000)
+    expect(value(await checkWatches(watchDeps())).passed).toBe(1)
+    expect(await stateOf(docs)).toMatchObject({ state: 'closed', outcome: 'done' })
+    const [stored] = await db.sql`SELECT outcome, checks FROM factory.quality_checks`
+    expect(stored).toMatchObject({ outcome: 'green', checks: [{ ...down, inherited: true }] })
+
+    commitAnswer = ok(landed())
+    await db.sql`DELETE FROM factory.quality_checks`
+    const code = await watching()
+    clock.advance(30 * 60_000)
+    for (let run = 0; run < 4; run++) {
+      value(await checkWatches(watchDeps()))
+      clock.advance(10 * 60_000)
+    }
+    expect((await stateOf(code)).state).toBe('working')
+    commitAnswer = ok(landed({ paths: ['docs/a.md'] }))
+    value(await ship(code, 'call-2'))
+    await runEffects()
+    clock.advance(30 * 60_000)
+    value(await checkWatches(watchDeps()))
+    expect((await stateOf(code)).state).toBe('watching')
+  })
+
+  test('a push that deploys by itself keeps a docs-only ship’s red: the document may be live', async () => {
+    proofAnswer = () => ok([{ name: 'probe', ok: false, detail: 'HTTP 503, expected 200' }])
+    project = { ...project, deployMode: 'auto' }
+    commitAnswer = ok(landed({ paths: ['docs/a.md'] }))
+    const issueId = await watching()
+    clock.advance(30 * 60_000)
+    value(await checkWatches(watchDeps()))
+    expect((await stateOf(issueId)).state).toBe('watching')
+  })
+
   test('a stopping server records nothing: the next one checks again', async () => {
     const issueId = await watching()
     clock.advance(30 * 60_000)

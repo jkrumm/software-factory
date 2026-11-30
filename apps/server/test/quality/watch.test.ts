@@ -6,6 +6,8 @@ import {
   ciCheck,
   markInherited,
   markReachability,
+  markUnreached,
+  reachesRuntime,
   MAX_RETRIES,
   nextCheckAt,
   outcomeOf,
@@ -341,4 +343,38 @@ test('a reachability block lapses at its ceiling, and a cut detail is never bloc
 make: *** [verify] Error 1`,
   }
   expect(markReachability([cut], open)).toEqual([cut])
+})
+
+test('what reaches nothing that runs takes no blame for a red make target or probe; the commit’s own checks stay', () => {
+  const red = (name: string): Check => ({
+    name,
+    ok: false,
+    detail: 'ssh: connect to host x port 22: Connection refused',
+  })
+  const checks = ['make verify', 'site', 'ci', 'checkout', 'deployed version'].map(red)
+  const marked = markUnreached(checks, false)
+  expect(marked.map((check) => check.inherited === true)).toEqual([true, true, false, false, false])
+  expect(markUnreached(checks, true)).toEqual(checks)
+  // an unreached red is not waited on, however it reads
+  const waited = markReachability(marked, { now: MERGED, until: minutesAfter(60) })
+  expect(waited[0]?.blocked).toBeUndefined()
+})
+
+test('the ships reach nothing only when every accepted one lists paths and deploys none', () => {
+  const shipped = (deploys: boolean, paths: string[], result: 'accepted' | 'refused' = 'accepted') => ({
+    result,
+    evidence: [
+      {
+        id: 'e',
+        kind: 'commits' as const,
+        payload: { commits: [], landedAt: null, mergedSha: null, mergedAt: null, deploys, paths },
+      },
+    ],
+  })
+  expect(reachesRuntime([shipped(false, ['a.md'])])).toBe(false)
+  expect(reachesRuntime([shipped(false, ['a.md']), shipped(true, ['a.ts'], 'refused')])).toBe(false)
+  expect(reachesRuntime([shipped(true, ['a.ts']), shipped(false, ['a.md'])])).toBe(true)
+  expect(reachesRuntime([shipped(false, [])])).toBe(true)
+  expect(reachesRuntime([{ result: 'accepted', evidence: [] }])).toBe(true)
+  expect(reachesRuntime([])).toBe(true)
 })

@@ -5,9 +5,11 @@ import {
   DEFAULT_RETRY_MS,
   markInherited,
   markReachability,
+  markUnreached,
   nextCheckAt,
   REACHABILITY_MAX_MS,
   outcomeOf,
+  reachesRuntime,
   stepOf,
   type Timing,
 } from '../domains/quality/watch.ts'
@@ -137,11 +139,13 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
     // And what another lead already owns: a red that Issue's watch regressed on is that lead's, not this change's.
     const owned = ship ? await quality.openRegressionChecks({ repo: issue.repo, exceptIssue: watch.issueId, now }) : []
     const baseline = before || owned.length > 0 ? [...(before ?? []), ...owned] : null
-    return ok({ issue, ship, baseline })
+    // Under deploy mode `make` alone is this read: a push that deploys by itself (`auto`) may carry a document live.
+    const reaches = reachesRuntime((await quality.view(watch.issueId)).ships)
+    return ok({ issue, ship, baseline, reaches })
   })
   if (!claimed.ok) return claimed
   if (!claimed.value) return ok(undefined)
-  const { issue: watched, ship, baseline } = claimed.value
+  const { issue: watched, ship, baseline, reaches } = claimed.value
   const where = await checkoutOf(deps.checkout, watched, watch.attempt)
   if (!where.ok) return releaseThen(release, where)
   const { repo } = where.value
@@ -174,7 +178,8 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
   // The proof answers an error only when the server is stopping: the checks say nothing, the next server asks again.
   if (!ran.ok || deps.signal.aborted) return releaseThen(release, ok(undefined))
   const reachableUntil = new Date(watch.startedAt.getTime() + watch.windowMs + REACHABILITY_MAX_MS)
-  const checks = markInherited(markReachability(ran.value, { now, until: reachableUntil }), baseline)
+  const own = markUnreached(ran.value, project.value.deployMode !== 'make' || reaches)
+  const checks = markInherited(markReachability(own, { now, until: reachableUntil }), baseline)
 
   const recorded = await deps.uow.run(async ({ work, quality }) => {
     const at = deps.clock.now()
