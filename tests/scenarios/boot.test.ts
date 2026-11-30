@@ -121,9 +121,7 @@ test('an effect claimed by a server that is killed is run by the next boot, whic
       .sql`SELECT done_at FROM factory.issue_effects WHERE key = ${`start_lead:${issue}:1`}`
     expect(effect?.done_at).not.toBeNull()
     expect(await next.stop()).toBe(0)
-    expect(next.output()).toContain(
-      'boot: released the claims of an earlier process: effects 1, watches 0, steps 0, pages 0',
-    )
+    expect(next.output()).toContain('boot: released the claims of an earlier process: effects 1, watches 0, pages 0')
   } finally {
     await hang(false)
     await next?.stop()
