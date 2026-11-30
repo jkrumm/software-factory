@@ -7,6 +7,7 @@ import {
   projectShowPlain,
   shipNotice,
   syncNotice,
+  throughputPlain,
 } from './plain-forms.ts'
 
 const POINTER = 'factory issue schema'
@@ -163,6 +164,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     help: "Runs the Errand's own check now (the shell command given to `errand raise --check`) instead of waiting for the desk pass. Exit 1..125 closes the Errand and ends the Issue's wait (you hear it as a note); exit 0 keeps it (`outcome: needed`); a check that could not run says why (`unrunnable`), and one whose command was not found is `broken` (its exit says nothing; the owner's done still closes the Errand). An Errand with no check answers `no_check`; one closed already answers `already_closed`.",
   },
   'issue.list': { plain: issueListPlain },
+  'read.throughput': {
+    help: '--format plain prints one line per project: closed Issues, one lead check (p50, p90) and the CI of one head commit (p50, p90), each with the window before. The rest of the model (--format json) has up to three windows back in project[].history.',
+    plain: throughputPlain,
+  },
   'artifact.list': {
     help: 'Narrow it with --kind concept|spec|decision|report and --issue <id>; --format plain prints one line per artifact (id, issue, kind, date, title).',
     plain: artifactListPlain,

@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { LeadSplit, ThroughputModel } from '@software-factory/contract'
 import { REPO_OF_STEP } from './retro-build.ts'
+import { NO_HEADS_OR_CHECKS, readHeadsAndChecks, type Window, windowsOf } from './throughput-heads.ts'
 
 /** The Issues of the lead part's list. */
 const TOP_ISSUES = 50
@@ -262,6 +263,7 @@ export async function readAccount(
   tx: SQL,
   from: Date,
   to: Date,
+  options: { hours: number; epoch: Date | null },
 ): Promise<{ lead: Lead; project: Project; runners: Runners }> {
   const issues = await readLeadSplits(tx, from, to)
   const perIssue = issues.map((row) => ({
@@ -303,10 +305,23 @@ export async function readAccount(
       .map((i) => ({ ...i, wallSeconds: round(i.wallSeconds, 1), split: roundSplit(i.split) })),
   }
 
-  const closedRows: unknown[] = await tx`
-    SELECT i.repo, count(DISTINCT e.issue_id) AS closed
-    FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
-    WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.at >= ${from} AND e.at < ${to} GROUP BY i.repo`
+  // closed Issues, one check and one head's CI, for the asked window and the ones before it
+  const readWindow = async (window: Window) => {
+    const closedRows: unknown[] = await tx`
+      SELECT i.repo, count(DISTINCT e.issue_id) AS closed
+      FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
+      WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.at >= ${window.from} AND e.at < ${window.to}
+      GROUP BY i.repo`
+    return {
+      window,
+      closed: new Map(closedRows.map((raw) => ClosedRow.parse(raw)).map((r) => [r.repo, r.closed])),
+      spans: await readHeadsAndChecks(tx, window, { until: to, counted: COUNTED_RUN, floor: options.epoch }),
+    }
+  }
+  const [asked, ...earlier] = windowsOf({ from, to }, options.hours, options.epoch)
+  const current = await readWindow(asked)
+  const before: Awaited<ReturnType<typeof readWindow>>[] = []
+  for (const window of earlier) before.push(await readWindow(window))
   const stepRows: unknown[] = await tx`
     SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS steps, sum(duration_ms)::float8 / 60000 AS minutes,
       sum(wait_ms)::float8 / 60000 AS wait_minutes,
@@ -361,7 +376,7 @@ export async function readAccount(
       coalesce(sum(extract(epoch FROM released_at - acquired_at)), 0)::float8 / 60 AS hold_minutes
     FROM factory.merge_windows WHERE released_at >= ${from} AND released_at < ${to} GROUP BY project`
 
-  const closed = new Map(closedRows.map((raw) => ClosedRow.parse(raw)).map((r) => [r.repo, r.closed]))
+  const { closed } = current
   const steps = new Map(stepRows.map((raw) => ProjectStepRow.parse(raw)).map((r) => [r.repo, r]))
   const ci = new Map(ciRows.map((raw) => CiRow.parse(raw)).map((r) => [r.repo, r]))
   const runnerOf = new Map(runnerRows.map((raw) => RunnerRow.parse(raw)).map((r) => [r.repo, r]))
@@ -390,6 +405,7 @@ export async function readAccount(
       const m = locks.get(repo)
       const own = byRepo.get(repo)
       const closedIssues = closed.get(repo) ?? 0
+      const spans = current.spans.get(repo) ?? NO_HEADS_OR_CHECKS
       const localMinutes = s?.minutes ?? 0
       const ciMinutes = c?.minutes ?? 0
       return {
@@ -411,6 +427,7 @@ export async function readAccount(
           tiers: [...(tiers.get(repo) ?? [])]
             .sort((a, b) => b.total - a.total || a.tier.localeCompare(b.tier))
             .map((t) => ({ tier: t.tier, runs: t.runs, p50Ms: t.p50, p90Ms: t.p90 })),
+          run: { runs: spans.checkRuns, p50Ms: spans.checkP50Ms, p90Ms: spans.checkP90Ms },
         },
         ci: {
           runs: c?.runs ?? 0,
@@ -418,6 +435,9 @@ export async function readAccount(
           queueMinutes: round(c?.queue_minutes ?? 0, 2),
           p50Minutes: c?.p50 ?? null,
           p90Minutes: c?.p90 ?? null,
+          heads: spans.heads,
+          headP50Minutes: spans.headP50Minutes,
+          headP90Minutes: spans.headP90Minutes,
           failedRuns: c?.failed_runs ?? 0,
           failedMinutes: round(c?.failed_minutes ?? 0, 2),
           stoodIn: jobs?.stood_in ?? 0,
@@ -444,6 +464,12 @@ export async function readAccount(
           wallSeconds: round(own?.wall ?? 0, 1),
           split: roundSplit(own?.split ?? zeroSplit()),
         },
+        history: before.map((was) => ({
+          from: was.window.from.toISOString(),
+          to: was.window.to.toISOString(),
+          closedIssues: was.closed.get(repo) ?? 0,
+          ...(was.spans.get(repo) ?? NO_HEADS_OR_CHECKS),
+        })),
       }
     })
     .sort((a, b) => b.slot.minutes - a.slot.minutes || a.repo.localeCompare(b.repo))

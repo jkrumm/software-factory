@@ -545,7 +545,7 @@ export async function readThroughput(
         afterAt: r.after_at?.toISOString() ?? null,
       }
     })
-    const account = await readAccount(tx, from, to)
+    const account = await readAccount(tx, from, to, { hours: options.hours, epoch })
     const series = await readSeries(tx, { from, to, bucketMinutes })
     const tenantBudget = { budgetMib, footprintMib: tenantMib, over: tenantMib > budgetMib }
     const answers = answersOf({

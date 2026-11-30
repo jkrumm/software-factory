@@ -1967,6 +1967,11 @@ export const ThroughputModel = z
         }),
         /** the steps by tier: `fast` is `check-fast`, `full` is `check`, any other step is its own last word; most total minutes first */
         check: z.strictObject({
+          /**
+           * one whole lead check that ended in the window: the steps of one worktree on one head revision, each asked for
+           * less than 2 minutes after the ones before it ended, from the first step's wait to the last step's end
+           */
+          run: z.strictObject({ runs: z.number().int(), p50Ms: nullableNumber, p90Ms: nullableNumber }),
           tiers: z.array(
             z.strictObject({
               tier: z.string(),
@@ -1988,6 +1993,14 @@ export const ThroughputModel = z
           queueMinutes: z.number(),
           p50Minutes: nullableNumber,
           p90Minutes: nullableNumber,
+          /**
+           * one head commit's CI, from its first run's start to its last run's finish, over the heads whose last run
+           * finished in the window. Left out: scheduled and hand-started runs, a head with a cancelled run, a head whose
+           * workflow only stood in; a run still going is not in the ledger, so its head reads short until it ends
+           */
+          heads: z.number().int(),
+          headP50Minutes: nullableNumber,
+          headP90Minutes: nullableNumber,
           /** runs that ended red or timed out, and their minutes */
           failedRuns: z.number().int(),
           failedMinutes: z.number(),
@@ -2023,6 +2036,24 @@ export const ThroughputModel = z
           wallSeconds: z.number(),
           split: LeadSplit,
         }),
+        /**
+         * `closedIssues`, `check.run` and the `ci` head figures for up to three windows before this one, each as long as
+         * the asked one, newest first. Read from the stored rows at every read; a window the counting epoch cuts starts at
+         * it, one before it is left out, and CI runs older than the ledger's 30 days are gone
+         */
+        history: z.array(
+          z.strictObject({
+            from: z.string(),
+            to: z.string(),
+            closedIssues: z.number().int(),
+            checkRuns: z.number().int(),
+            checkP50Ms: nullableNumber,
+            checkP90Ms: nullableNumber,
+            heads: z.number().int(),
+            headP50Minutes: nullableNumber,
+            headP90Minutes: nullableNumber,
+          }),
+        ),
       }),
     ),
     /**
