@@ -5,7 +5,7 @@ import { readDecisionForm } from '../../domains/checkpoints/decision.ts'
 import type { CallPolicy } from '../../domains/planning/calls.ts'
 import { checkoutOwner, judgeMainCheckout, type MainCheckoutLine } from '../../domains/leads/checkout.ts'
 import { type SlotRow, slotLiveIn } from '../../domains/capacity/slots.ts'
-import type { CiLive } from '../../domains/improve/ports.ts'
+import type { CiLive, MergeLine } from '../../domains/improve/ports.ts'
 import type { ClaimHolder } from '../../domains/planning/ports.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
 import type { MainCheckouts } from '../../domains/leads/ports.ts'
@@ -76,6 +76,8 @@ export interface StewardDeps extends WriteDeps {
   slots(): Promise<Result<SlotRow[], PortError>>
   /** whether a lead's branch has a CI run queued or in progress (called outside any transaction) */
   ciLive: CiLive
+  /** whether a lead's `factory land` waits for the merge window or holds it */
+  mergeLine: MergeLine
   /** the API-error path's resume rules (the settings'): a session whose resumes are spent is a quiet lead again */
   resume?: ResumeRules
   /** a note refused for a claim this long while a claim is free for it is a stall */
@@ -582,6 +584,7 @@ export async function loadIdle(
         wakes: wakes.length,
         lastEvent,
         background: view.backgroundTasks,
+        inMergeLine: false,
       },
       facts: {
         issue: id,
@@ -661,18 +664,27 @@ export interface LiveWorkDeps {
   rules: Pick<StewardRules, 'idleLeadMs'>
   slots: StewardDeps['slots']
   ciLive: CiLive
+  mergeLine: MergeLine
 }
 
 /**
  * Work the lead started and waits on that its last turn did not list as background work: a test slot its command holds
  * or queues for (the command started in its worktree), or a CI run of its branch that is queued or in progress. It makes
- * the quiet lead a waiting one (`background`), for the steward's nudge and self-watch's `lead_idle` alike. A source that
- * cannot be read is not live; nothing is read before the plain threshold has passed, where the answer decides nothing.
+ * the quiet lead a waiting one (`background`), for the steward's nudge and self-watch's `lead_idle` alike. A place in the
+ * merge line (`inMergeLine`) is read first, whatever its turn listed: it is a wait with no threshold. A source that cannot
+ * be read is not live; nothing is read before the plain threshold has passed, where the answer decides nothing.
  */
 export async function countLiveWork(deps: LiveWorkDeps, idle: Idle): Promise<void> {
-  if (idle.idle.background) return
   if (deps.clock.now().getTime() - idle.idle.idleSince.getTime() < deps.rules.idleLeadMs) return
   const { work } = idle
+  if (work.worktree) {
+    const line = await deps.mergeLine.waiting(work.worktree)
+    if (line.ok && line.value) {
+      idle.idle.inMergeLine = true
+      return
+    }
+  }
+  if (idle.idle.background) return
   if (work.worktree) {
     const rows = await deps.slots()
     if (rows.ok && slotLiveIn(rows.value, work.worktree, deps.clock.now())) {

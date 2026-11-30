@@ -1,4 +1,6 @@
 import { availableParallelism } from 'node:os'
+import { join } from 'node:path'
+import { DEPLOY_LOCK_HOME_DIR } from '@software-factory/contract'
 import * as z from 'zod'
 import { parseEnv, type Environment } from '../kernel/env.ts'
 import {
@@ -43,6 +45,8 @@ const Env = z.object({
   FACTORY_SYSCTL_BIN: z.string().min(1).optional(),
   /** the lsof binary the host probe calls */
   FACTORY_LSOF_BIN: z.string().min(1).optional(),
+  /** the directory of the deploy and merge locks and of the merge line the idle clock reads; default `$HOME/.local/state/factory/deploy-locks` */
+  FACTORY_DEPLOY_LOCK_DIR: z.string().min(1).optional(),
   /** the ps binary the host probe calls */
   FACTORY_PS_BIN: z.string().min(1).optional(),
   /** the top binary the host probe calls */
@@ -65,6 +69,8 @@ export interface PlanningSettings {
   gitTimeoutMs: number
   sysctlBin: string
   lsofBin: string
+  /** the directory of the deploy and merge locks and of the merge line */
+  deployLockDir: string
   psBin: string
   topBin: string
   vmStatBin: string | undefined
@@ -135,6 +141,7 @@ export function planningSettings(
     gitTimeoutMs: 20_000,
     sysctlBin: e.FACTORY_SYSCTL_BIN ?? '/usr/sbin/sysctl',
     lsofBin: e.FACTORY_LSOF_BIN ?? '/usr/sbin/lsof',
+    deployLockDir: e.FACTORY_DEPLOY_LOCK_DIR ?? join(env.HOME ?? '', DEPLOY_LOCK_HOME_DIR),
     psBin: e.FACTORY_PS_BIN ?? '/bin/ps',
     topBin: e.FACTORY_TOP_BIN ?? '/usr/bin/top',
     vmStatBin: e.FACTORY_VM_STAT_BIN,

@@ -304,6 +304,8 @@ export interface IdleFacts {
   lastEvent: string
   /** its last turn ended with background work in flight: it waits for that, and is nudged only after `idleBackgroundMs` */
   background: boolean
+  /** a call from its worktree waits in the merge line or holds the window: the line may take hours, so it is not idle at all */
+  inMergeLine: boolean
 }
 
 /**
@@ -313,9 +315,10 @@ export interface IdleFacts {
  * workflow is asked, and it may only note the lead: an idle lead is never turned into a Decision. The quiet starts at the last
  * news the lead heard, and no idle wake comes within `verdictGraceMs` of a verdict. While a `changes` verdict waits for its
  * revision the generic wake is held back: after `reviseAfterMs` of quiet the lead gets one specific note, once, naming
- * `factory artifact revise`.
+ * `factory artifact revise`. A lead in the merge line gets neither, however long the line takes.
  */
 export function decideIdle(facts: IdleFacts, now: Date, rules: StewardRules): StallAction {
+  if (facts.inMergeLine) return { kind: 'wait', why: 'the lead waits for the merge window or holds it' }
   const pending = facts.pendingRevision
   if (pending && !pending.noted) {
     const quiet = now.getTime() - facts.quietSince.getTime()

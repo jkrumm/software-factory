@@ -137,6 +137,8 @@ export interface IdleLead {
   idleSince: Date
   /** its last turn ended with background work in flight: it waits for that, and is judged by the longer threshold */
   background: boolean
+  /** it waits for the merge window or holds it: not idle, whatever the clock says */
+  inMergeLine: boolean
 }
 
 /** An Issue waiting on a regression, with what its ship deployed (null: no ship evidence is stored). */

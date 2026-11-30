@@ -143,7 +143,7 @@ export function waitFindings(waits: readonly WaitFact[], now: Date, graceMs: num
 
 // ---- 4. lead_idle ---------------------------------------------------------------------------------------------------------
 
-/** A lead whose session has been quiet longer than the steward's threshold (`idleLeadMs`; `idleBackgroundMs` when it waits on background work). */
+/** A lead whose session has been quiet longer than the steward's threshold (`idleLeadMs`; `idleBackgroundMs` when it waits on background work). One in the merge line is not quiet. */
 export function idleFindings(
   leads: readonly IdleLead[],
   now: Date,
@@ -151,7 +151,7 @@ export function idleFindings(
 ): Finding[] {
   const limit = (lead: IdleLead) => (lead.background ? thresholds.idleBackgroundMs : thresholds.idleLeadMs)
   return leads
-    .filter((lead) => now.getTime() - lead.idleSince.getTime() > limit(lead))
+    .filter((lead) => !lead.inMergeLine && now.getTime() - lead.idleSince.getTime() > limit(lead))
     .map((lead) => ({
       kind: 'lead_idle' as const,
       subject: lead.lead,

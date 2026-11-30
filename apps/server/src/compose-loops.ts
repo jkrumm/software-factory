@@ -17,6 +17,7 @@ import { processKiller, type reaperProcesses } from './adapters/planning/reaper-
 import { hostSnapshot } from './adapters/planning/snapshot.ts'
 import { prReview } from './adapters/reviews/pr.ts'
 import { githubCiJobs, githubCiLedger, githubCiLive } from './adapters/selfwatch/github.ts'
+import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
 import { gitMigrationFiles } from './adapters/selfwatch/git.ts'
 import { hostOverload } from './adapters/selfwatch/overload.ts'
 import { askHumanPush, askHumanSync } from './adapters/shell/ask-human.ts'
@@ -159,6 +160,7 @@ export function composeLoops(ctx: LoopContext) {
     return result.ok ? ok(`${what} ran`) : err(portError('refused', JSON.stringify(result.error)))
   }
   const ciLive = githubCiLive({ locate, ...github })
+  const mergeLine = hostMergeLine({ dir: planningEnv.deployLockDir, lsofBin: planningEnv.lsofBin })
   const resumeRules = resumeRulesOf({
     delaysMs: leadSettings.resumeDelaysMs,
     staggerMs: leadSettings.resumeStaggerMs,
@@ -257,6 +259,7 @@ export function composeLoops(ctx: LoopContext) {
       claimStallMs: loopSettings.claimStallMs,
       slots,
       ciLive,
+      mergeLine,
       rules: {
         ...DEFAULT_STEWARD_RULES,
         minStallMs: loopSettings.minStallMs,
@@ -321,6 +324,7 @@ export function composeLoops(ctx: LoopContext) {
       slots,
       resume: resumeRules,
       ciLive,
+      mergeLine,
       migrations: gitMigrationFiles(repos),
       sharedNumbers: SHARED_NUMBERS,
       processCap: DEFAULT_PROCESS_CAP,

@@ -384,6 +384,7 @@ const idle = (over: Partial<IdleFacts> = {}): IdleFacts => ({
   wakes: 0,
   lastEvent: 'v7 regressed: the probe failed',
   background: false,
+  inMergeLine: false,
   verdictAt: null,
   attempt: 1,
   pendingRevision: null,

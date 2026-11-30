@@ -202,6 +202,11 @@ export interface CiLive {
   running(repo: string, branch: string): Promise<Result<boolean, PortError>>
 }
 
+/** Whether a call started in a worktree waits in a project's merge line or holds its window (called outside any transaction). */
+export interface MergeLine {
+  waiting(worktree: string): Promise<Result<boolean, PortError>>
+}
+
 /**
  * The migration files of a repo at its default branch and on the refs that can still merge: every branch that is not a
  * lead's and the lead branches of the `scope` Issues (called outside any transaction).

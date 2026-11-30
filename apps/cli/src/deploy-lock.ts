@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { constants, homedir } from 'node:os'
 import { join } from 'node:path'
 import { send } from '@software-factory/client'
+import { DEPLOY_LOCK_HOME_DIR, MERGE_QUEUE_SUFFIX } from '@software-factory/contract'
 import { credentialOf } from './credentials.ts'
 import { usage } from './exit.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
@@ -177,7 +178,7 @@ async function holdAndRun(
 ): Promise<number> {
   const kind = input.kind
 
-  const dir = io.env.FACTORY_DEPLOY_LOCK_DIR || join(io.env.HOME || homedir(), '.local/state/factory/deploy-locks')
+  const dir = io.env.FACTORY_DEPLOY_LOCK_DIR || join(io.env.HOME || homedir(), DEPLOY_LOCK_HOME_DIR)
   const waitMs =
     kind === 'merge'
       ? number(io.env.FACTORY_MERGE_LOCK_WAIT_MS, DEFAULT_MERGE_WAIT_MS)
@@ -199,7 +200,7 @@ async function holdAndRun(
     return EX_TEMPFAIL
   }
   // The merge window is a line: a waiter's entry names when it asked, and only the oldest live entry may take the lock.
-  const line = kind === 'merge' ? join(dir, `${input.project}.merge.queue`) : undefined
+  const line = kind === 'merge' ? join(dir, `${input.project}${MERGE_QUEUE_SUFFIX}`) : undefined
   let entry: string | undefined
   let held = false
   try {
