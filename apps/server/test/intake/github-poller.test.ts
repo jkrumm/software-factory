@@ -688,7 +688,7 @@ describe('the GitHub red checks source', () => {
     })
   })
 
-  test("two workflows' jobs of one name: a red one is not healed by the other's green, in either order", async () => {
+  test("two workflows' jobs of one name: a red one is not healed by a later green of that name", async () => {
     const { world, answer, run } = checksWorld()
     world.runs = [run('test', 'failure'), run('test', 'success')]
     const first = setup({ projects: [WITH_CHECKS], answer, subjects: [open('o/r:test')] })
@@ -697,6 +697,7 @@ describe('the GitHub red checks source', () => {
     expect(firstChecks).toHaveLength(1)
     expect(firstChecks[0]?.alert).toMatchObject({ subject: 'o/r:test', status: 'down', facts: { result: 'failure' } })
 
+    // the other order is a plain check: the later red still reads red
     world.runs = [run('test', 'success'), run('test', 'failure')]
     const second = setup({ projects: [WITH_CHECKS], answer, subjects: [open('o/r:test')] })
     await second.poller.pass()
