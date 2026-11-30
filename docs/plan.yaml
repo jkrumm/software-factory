@@ -2868,6 +2868,26 @@ rows:
         Each declared step ran green once on the step host from a clean worktree: `FACTORY_SLOT_HOST=vps make <target>` exits 0. The ship names each step with its run time there, or the comment that keeps it home.
         `make check-fast` passes on the mini with `FACTORY_SLOT_REMOTE=0`.
 
+  - key: ren-basalt-checks-faster
+    repo: basalt-ui
+    prio: 50
+    after: [ren-long-steps-leave-mini]
+    after_needs: shipped
+    title: "basalt-ui's four lead check steps take half the time they take today"
+    facts:
+      why: |-
+        The mini's test line holds new starts on every repo while it is long, and basalt-ui takes most of it: from 20 to 27 November 2,975 slot steps, 12,390 slot-minutes, 64 hours of waiting (row ren-long-steps-leave-mini). That row moves the steps to the step host; this one makes them shorter wherever they run. `quality-matrix` alone runs 499 times a week at a p90 of 38 minutes. The owner, 30 November: "Maybe we can also speed up the test steps from basalt ui and yeah utilize the VPS as a runtime as well".
+      what: |-
+        The four steps a lead runs through `make check-fast`: `quality-matrix`, `unit-fast`, `layout-fast`, `astro-matrix` (Makefile targets `quality-matrix`, `test-fast`, `layout-fast`, `astro-matrix-run`), their test runner configuration and the test files that dominate their time. `docs/validation.md`.
+      change: |-
+        1. Measure first: per step, the time by file or shard and the peak memory, from three runs on a clean worktree; write the table into the pull request.
+        2. Cut what the table shows: shards balanced by measured time instead of by count; a browser started once per process, not per file; builds a step rebuilds although an earlier step built them, carried instead; a test that checks the same behaviour as another matrix cell, run in one cell only; a wait on a fixed timer, replaced by a wait on the condition.
+        3. A step's selection of tests for the change stays, so a lead still runs only what its diff touches.
+      acceptance: |-
+        The pull request holds the before and after table. Over the first day after the merge, `factory read throughput --hours 24` shows each of the four steps at half its p50 or better, and `quality-matrix` at a p90 under 15 minutes. `make check-fast` and the CI gate pass, and no test is deleted without naming the test that covers the same behaviour.
+      not: |-
+        No change to which host a step runs on (row ren-long-steps-leave-mini), to `project.yaml` `steps:`, or to what the CI workflows run.
+
   - key: ren-strong-seat-by-reason
     not_before: 2026-12-01T07:00:00Z
     prio: -5
