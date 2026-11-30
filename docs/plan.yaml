@@ -2873,20 +2873,24 @@ rows:
     prio: 50
     after: [ren-long-steps-leave-mini]
     after_needs: shipped
-    title: "basalt-ui's four lead check steps take half the time they take today"
+    title: "basalt-ui's browser matrices shrink to the cells that catch something, and its lead check steps take half the time"
     facts:
       why: |-
-        The mini's test line holds new starts on every repo while it is long, and basalt-ui takes most of it: from 20 to 27 November 2,975 slot steps, 12,390 slot-minutes, 64 hours of waiting (row ren-long-steps-leave-mini). That row moves the steps to the step host; this one makes them shorter wherever they run. `quality-matrix` alone runs 499 times a week at a p90 of 38 minutes. The owner, 30 November: "Maybe we can also speed up the test steps from basalt ui and yeah utilize the VPS as a runtime as well".
+        The mini's test line holds new starts on every repo while it is long, and basalt-ui takes most of it: from 20 to 27 November 2,975 slot steps, 12,390 slot-minutes, 64 hours of waiting (row ren-long-steps-leave-mini). `quality-matrix` alone ran 499 times that week at a p90 of 38 minutes: its sampled set is 426 cells (55 routes at two cells, 158 pages at two hover cells) at about 4.8 s a cell, over 30 minutes whole, and a pull request's CI runs it in four jobs. The Astro matrix measures and builds the playground twice per run. The owner, 30 November: "Maybe we can also speed up the test steps from basalt ui", and on the matrices: "those matrix cells seem kinda overkill anyways and not soo essential or ateleast I think can heavily be optimized".
       what: |-
-        The four steps a lead runs through `make check-fast`: `quality-matrix`, `unit-fast`, `layout-fast`, `astro-matrix` (Makefile targets `quality-matrix`, `test-fast`, `layout-fast`, `astro-matrix-run`), their test runner configuration and the test files that dominate their time. `docs/validation.md`.
+        `packages/basalt-ui/tests/quality/matrix/` (the cell selection, `shard.ts`), `apps/playground-astro/scripts/` (`measure.ts`, `matrix.ts`, `site-pages.ts`), the Makefile targets `quality-matrix`, `astro-matrix-run`, `test-fast`, `layout-fast`, `.github/workflows/ci.yml` (the `quality-matrix` jobs and their shard check `scripts/check-matrix-shards.ts`), `docs/validation.md`.
       change: |-
-        1. Measure first: per step, the time by file or shard and the peak memory, from three runs on a clean worktree; write the table into the pull request.
-        2. Cut what the table shows: shards balanced by measured time instead of by count; a browser started once per process, not per file; builds a step rebuilds although an earlier step built them, carried instead; a test that checks the same behaviour as another matrix cell, run in one cell only; a wait on a fixed timer, replaced by a wait on the condition.
-        3. A step's selection of tests for the change stays, so a lead still runs only what its diff touches.
+        1. Measure first: which cells failed on any run in the last 30 days (CI logs and the factory's step ledger), and the time per cell, route and page; write the table into the pull request.
+        2. The quality matrix keeps one cell per thing it guards (a route, a component family, a hover state) instead of every route and page at two cells; cells that never failed and test what another cell tests leave the sampled set. Target: at most 60 cells, one CI job, under 5 minutes, and a lead runs only the cells its change reaches.
+        3. The whole matrix runs once a night on master instead of on every pull request and master head; a red night files an Issue through the factory's checks intake, as any red master run does.
+        4. The Astro matrix builds the playground once per run and measures only the parts the change reaches; its whole run joins the nightly.
+        5. `unit-fast` and `layout-fast`: shards balanced by measured time, a browser started once per process, builds carried instead of rebuilt.
+      decided: |-
+        The matrices are cut, not only sped up: the owner judges them overkill (quote above). Coverage that leaves the per-change run stays in the nightly, so nothing is deleted without a home (this plan's).
       acceptance: |-
-        The pull request holds the before and after table. Over the first day after the merge, `factory read throughput --hours 24` shows each of the four steps at half its p50 or better, and `quality-matrix` at a p90 under 15 minutes. `make check-fast` and the CI gate pass, and no test is deleted without naming the test that covers the same behaviour.
+        The pull request holds the before and after table and names each cell kept and why. A pull request's CI runs one quality-matrix job under 5 minutes. A nightly workflow on master runs the whole matrix and the whole Astro matrix. Over the first day after the merge, `factory read throughput --hours 24` shows `quality-matrix` at a p90 under 5 minutes and `unit-fast`, `layout-fast` and `astro-matrix` at half their p50 or better. `make check-fast` and the CI gate pass.
       not: |-
-        No change to which host a step runs on (row ren-long-steps-leave-mini), to `project.yaml` `steps:`, or to what the CI workflows run.
+        No change to which host a step runs on (row ren-long-steps-leave-mini) or to `project.yaml` `steps:`.
 
   - key: ren-strong-seat-by-reason
     not_before: 2026-12-01T07:00:00Z
