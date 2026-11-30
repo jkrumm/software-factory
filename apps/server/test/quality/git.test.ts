@@ -502,6 +502,7 @@ test('landed: a branch squashed, reset and squashed again is both squashes, from
 test.each([
   ['the common git dir', () => '*--git-common-dir*'],
   ['a recorded head', (head: string) => `*"merge-base --is-ancestor ${head} "*`],
+  ['where a recorded head forked', (head: string) => `*"merge-base origin/master ${head}"`],
 ])('landed: a git that does not answer for %s is unreadable, never a head dropped in silence', async (_, failing) => {
   const repo = await fresh()
   const { cut, sha } = await branchWith(repo, 'factory/1-1', 'a1.ts')

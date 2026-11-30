@@ -187,13 +187,15 @@ async function patchesOf(
  */
 async function landedByPatch(repo: string, ref: string, base: string, options: GitOptions): Promise<string | null> {
   const fork = await gitIn(repo, ['merge-base', base, ref], options)
+  // exit 1 is "no common commit"; anything above is a git that did not answer
+  if (fork.exitCode > 1) throw new Error(`git merge-base failed (exit ${fork.exitCode})`)
   if (fork.exitCode !== 0) return null
   const paths = await gitIn(
     repo,
     ['-c', 'core.quotePath=false', 'diff', '--no-renames', '--name-only', '-z', fork.stdout.trim(), ref],
     options,
   )
-  if (paths.exitCode !== 0) return null
+  if (paths.exitCode !== 0) throw new Error(`git diff failed (exit ${paths.exitCode})`)
   const changed = paths.stdout.split('\0').filter(Boolean)
   if (changed.length === 0) return null
   const own = await patchesOf(repo, [ref, '--not', base], changed, options)
@@ -358,6 +360,7 @@ export class GitCommits implements Commits {
   /** The files `ref` changed since it forked from `base`: its own change, whatever it took in from the base. */
   private async changedSinceFork(repo: string, ref: string, base: string): Promise<string[]> {
     const fork = await gitIn(repo, ['merge-base', base, ref], this.options)
+    if (fork.exitCode > 1) throw new Error(`git merge-base failed (exit ${fork.exitCode})`)
     if (fork.exitCode !== 0) return []
     const changed = await gitIn(
       repo,
@@ -378,7 +381,9 @@ export class GitCommits implements Commits {
     const line = await git(['rev-list', '--first-parent', '--reverse', `${fork}..${base}`, '--', ...paths])
     if (line.exitCode !== 0) throw new Error(`git rev-list failed (exit ${line.exitCode})`)
     for (const sha of lines(line.stdout)) {
-      if ((await git(['diff', '--quiet', sha, ref, '--', ...paths])).exitCode === 0) return sha
+      const same = await git(['diff', '--quiet', sha, ref, '--', ...paths])
+      if (same.exitCode > 1) throw new Error(`git diff failed (exit ${same.exitCode})`)
+      if (same.exitCode === 0) return sha
     }
     return null
   }
