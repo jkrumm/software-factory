@@ -61,7 +61,7 @@ factory (it reads the default branch). For such a repo the owner keeps the same 
   valid content and files the same broken-file Issue, naming the host-local file.
 - **A local project is always a work project:** the read token never sees its words and it hears the owner and the lead of an Issue only, whatever
   `work` says. It is the one class of repo the owner does not alone own, so the safe reading is fixed. The weekly hygiene
-  sweep, the digests and the fix-cause reading, which read committed documents, skip it.
+  sweep, the digests and the fix-causes loop, which read committed documents, skip it.
 - **A lead never writes or commits it.** It is the owner's host file, outside every repo.
 
 ## The editor
