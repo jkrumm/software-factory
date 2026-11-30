@@ -246,18 +246,18 @@ async function seed() {
     id: string,
     issueId: string,
     asked: Date,
-    settled?: { by: string; at: Date; worth?: boolean },
+    settled?: { by: string; at: Date; answer?: string },
   ) => {
     await sql`INSERT INTO factory.decisions
-      (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at, answer, settled_by, answered_at, worth_asking)
+      (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at, answer, settled_by, answered_at)
       VALUES (${id}, ${`key_${id}`}, ${issueId}, 'app', 1, ${`Which logger for ${issueId}?`}, 'Use pino', 'checked', '[]'::jsonb,
         ${json({ consequence: 'x', default: settled ? null : 'pino', waitMinutes: settled ? null : 2880 })}::text::jsonb, ${asked},
-        ${settled ? 'pino' : null}, ${settled?.by ?? null}, ${settled?.at ?? null}, ${settled?.worth ?? null})`
+        ${settled ? (settled.answer ?? 'pino') : null}, ${settled?.by ?? null}, ${settled?.at ?? null})`
   }
   await decision('decision_1', 'issue_2', ago(30))
   await sql`INSERT INTO factory.decision_steps (decision_id, step, outcome, at) VALUES ('decision_1', 'owner', 'open', ${ago(30)})`
-  await decision('decision_2', 'issue_1', ago(40), { by: 'owner', at: ago(24), worth: false })
-  await decision('decision_3', 'issue_1', ago(41), { by: 'owner', at: ago(20), worth: true })
+  await decision('decision_2', 'issue_1', ago(40), { by: 'owner', at: ago(24), answer: 'Use pino' })
+  await decision('decision_3', 'issue_1', ago(41), { by: 'owner', at: ago(20) })
   await decision('decision_4', 'issue_1', ago(31), { by: 'judge', at: ago(30) })
   await sql`INSERT INTO factory.artifacts (id, key, issue_id, kind, title, format, author, created_at)
     VALUES ('artifact_1', 'key_artifact_1', 'issue_3', 'concept', 'Concept for issue_3 caching', 'markdown', 'lead', ${ago(3)})`
@@ -634,9 +634,9 @@ describe('the fixture', () => {
     await issue('issue_94', 'app', 'working', 1)
     await filed('issue_94', 'app', 'Long ago', ago(720))
     await sql`INSERT INTO factory.decisions
-      (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at, answer, settled_by, answered_at, worth_asking)
+      (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at, answer, settled_by, answered_at)
       VALUES ('decision_p', 'key_decision_p', 'issue_91', 'app', 1, 'Which?', 'Use pino', 'checked', '[]'::jsonb,
-        '{"consequence":"x","default":null,"waitMinutes":null}'::jsonb, ${ago(220)}, 'pino', 'owner', ${ago(215)}, true)`
+        '{"consequence":"x","default":null,"waitMinutes":null}'::jsonb, ${ago(220)}, 'pino', 'owner', ${ago(215)})`
     await sql`INSERT INTO factory.quality_watches (key, issue_id, attempt, watch, started_at, window_ms, answer, answered_at) VALUES
       ('watch_p1', 'issue_91', 1, 1, ${ago(201)}, 1000, 'passed', ${ago(200)}),
       ('watch_p2', 'issue_92', 1, 1, ${ago(191)}, 1000, 'regressed', ${ago(190)}),
@@ -661,7 +661,7 @@ describe('the fixture', () => {
       // only the window before holds a shipped Issue of its own
       expect(by.owner_acts?.history.slice(0, 4).map((p) => p.n)).toEqual([0, 0, 0, 0])
 
-      // the window before: two Issues filed, one owner note, one Decision raised and answered by the owner (worth asking),
+      // the window before: two Issues filed, one owner note, one Decision raised and answered by the owner in their own words,
       // three first watches with two passes, admissions after waits of 2 h and 3 h
       const before = (key: string) => by[key]?.history.at(-2)
       expect(before('owner_acts')).toEqual({ value: 200, n: 1 })

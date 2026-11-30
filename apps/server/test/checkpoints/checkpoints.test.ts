@@ -23,7 +23,6 @@ import {
   turnBackErrand,
   giveVerdict,
   listPages,
-  markWorthAsking,
   raiseErrand,
   reviseArtifact,
   showArtifact,
@@ -639,24 +638,6 @@ describe('settling, in turn', () => {
     const settled = value(await tryAnswerOpen(deps))
     expect(settled.map((s) => s.settledBy)).toEqual(['default', 'default'])
     expect(value(await tryAnswerOpen(deps))).toEqual([])
-  })
-})
-
-describe('the ledger', () => {
-  test("worth asking is the owner's flag on an answered Decision only, and feeds the ledger", async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    expect(errorOf(await markWorthAsking(deps, { decisionId: decision.id, worth: true }))).toMatchObject({
-      kind: 'invalid',
-    })
-    value(await answerDecision(deps, { decisionId: decision.id, answer: 'pino' }))
-    expect(value(await markWorthAsking(deps, { decisionId: decision.id, worth: true })).worthAsking).toBe(true)
-    expect(value(await markWorthAsking(deps, { decisionId: decision.id, worth: true })).worthAsking).toBe(true)
-    expect(
-      errorOf(await markWorthAsking(deps, { decisionId: 'decision_nope' as DecisionId, worth: true })),
-    ).toMatchObject({
-      kind: 'not_found',
-    })
   })
 })
 

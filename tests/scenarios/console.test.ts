@@ -117,7 +117,7 @@ test('everything else that writes stays 405, OPTIONS too', async () => {
     ['POST', '/v1/issues/issue_1/reopen'],
     ['POST', '/v1/issues/issue_1/ask'],
     ['POST', '/signals'],
-    ['POST', '/v1/decisions/decision_none/worth-asking'],
+    ['POST', '/v1/decisions/decision_none/take-default'],
     ['POST', '/v1/decisions/decision_none/answer/extra'],
     ['PUT', '/v1/decisions/decision_none/answer'],
     ['DELETE', '/v1/errands/errand_none/done'],

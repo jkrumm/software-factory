@@ -32,7 +32,6 @@ const model = (over: Partial<SinceModel['categories']> = {}): SinceModel => ({
     shipped: category(0),
     failed: category(0),
     dropped: category(0),
-    judge: category(0),
     screen: category(0),
     errands: category(0),
     filed: { count: 0, byOrigin: [], items: [] },
@@ -46,7 +45,6 @@ describe('sinceRows', () => {
     shipped: category(1, [item(1)]),
     failed: category(1, [item(2)]),
     dropped: category(1, [item(3)]),
-    judge: category(1, [item(4)]),
     screen: category(1, [item(5)]),
     errands: category(1, [item(6)]),
     filed: { count: 1, byOrigin: [{ origin: 'you', count: 1 }], items: [item(7)] },
@@ -55,16 +53,7 @@ describe('sinceRows', () => {
 
   test('what he may act on reads first: Regressed and Incidents, then Dropped, then what settled without him', () => {
     const rows = sinceRows(everything)
-    expect(rows.map((r) => r.key)).toEqual([
-      'failed',
-      'incidents',
-      'dropped',
-      'shipped',
-      'filed',
-      'judge',
-      'screen',
-      'errands',
-    ])
+    expect(rows.map((r) => r.key)).toEqual(['failed', 'incidents', 'dropped', 'shipped', 'filed', 'screen', 'errands'])
     expect(rows.map((r) => r.key)).toEqual([...SINCE_KEYS])
     expect(rows.map((r) => r.label)).toEqual([
       'Regressed',
@@ -72,7 +61,6 @@ describe('sinceRows', () => {
       'Dropped',
       'Shipped and verified',
       'New Issues',
-      'Answered by the Judge',
       'Turned away',
       'Errands closed without you',
     ])
@@ -103,7 +91,6 @@ describe('sinceRows', () => {
       ['dropped', 'dropped'],
       ['shipped', 'verified'],
       ['filed', 'filed'],
-      ['judge', 'judge'],
       ['screen', 'screen'],
       ['errands', 'closed without you'],
     ])

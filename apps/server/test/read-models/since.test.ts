@@ -89,7 +89,7 @@ beforeAll(async () => {
     await event(`issue_${n}`, 2, 'watch_passed', ago(20 - (n - 9) / 2), { payload: { watch: 1 } })
   }
   await db.sql`INSERT INTO factory.intake_incidents (issue_id, group_key, opened_at, last_alert_at) VALUES ('issue_2', 'host', ${ago(2)}, ${ago(1)})`
-  // Decisions: two by the judge on one Issue (once), one by the owner
+  // stored Decisions, two of them the Judge's of old: history the band no longer lists
   const decision = (id: string, issueId: string, by: string, answeredAt: Date) =>
     db.sql`INSERT INTO factory.decisions (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at, answer, settled_by, answered_at)
       VALUES (${id}, ${id}, ${issueId}, 'open-app', 1, ${`Question of ${id.slice(-1)}`}, 'r', 'c', '[]'::jsonb, '{}'::jsonb, ${ago(30)}, 'yes', ${by}, ${answeredAt})`
@@ -123,8 +123,6 @@ test('counts equal the stored facts, items are newest first and capped at 8', as
     await db.sql`SELECT count(DISTINCT issue_id)::int AS n FROM factory.issue_events WHERE kind = 'regressed' AND result = 'applied' AND at > ${ago(24)}`
   const [{ n: dropped }] =
     await db.sql`SELECT count(DISTINCT issue_id)::int AS n FROM factory.issue_events WHERE kind = 'closed' AND outcome = 'dropped' AND result = 'applied' AND at > ${ago(24)}`
-  const [{ n: judge }] =
-    await db.sql`SELECT count(DISTINCT issue_id)::int AS n FROM factory.decisions WHERE settled_by = 'judge' AND answered_at > ${ago(24)}`
   const [{ n: signals }] =
     await db.sql`SELECT count(*)::int AS n FROM factory.intake_signals WHERE dismissed_by = 'judge' AND dismissed_at > ${ago(24)}`
   const [{ n: errands }] =
@@ -146,8 +144,7 @@ test('counts equal the stored facts, items are newest first and capped at 8', as
   expect(c.failed.count).toBe(1)
   expect(c.dropped).toMatchObject({ count: dropped, items: [{ issue: 'issue_4' }] })
   expect(c.dropped.count).toBe(1)
-  expect(c.judge.count).toBe(judge)
-  expect(c.judge).toMatchObject({ count: 1, items: [{ issue: 'issue_2', title: 'Question of b' }] })
+  expect(c).not.toHaveProperty('judge')
   expect(c.screen.count).toBe(signals + errands)
   expect(c.screen.count).toBe(2)
   expect(c.screen.items.find((i) => i.issue === null)?.title).toBe('Judged signal')

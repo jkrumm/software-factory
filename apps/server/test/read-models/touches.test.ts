@@ -115,11 +115,24 @@ describe('the orchestrator steers on its own line', () => {
       group: at('steer:noted')?.group,
     }
   }
-  const decide = async (id: string, issueId: IssueId, by: string) => {
+  const decide = async (id: string, issueId: IssueId, by: string, answer = 'use pino ') => {
     await db.sql`INSERT INTO factory.decisions
-      (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at, answer, settled_by, answered_at, worth_asking)
+      (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at, answer, settled_by, answered_at)
       VALUES (${id}, ${`key_${id}`}, ${issueId}, 'app', 1, 'Which logger?', 'Use pino', 'checked', '[]'::jsonb,
-        '{"consequence":"x","default":null,"waitMinutes":null}'::jsonb, ${new Date('2026-03-01T10:00:00Z')}, 'pino', ${by}, ${new Date('2026-03-01T11:00:00Z')}, false)`
+        '{"consequence":"x","default":null,"waitMinutes":null}'::jsonb, ${new Date('2026-03-01T10:00:00Z')}, ${answer}, ${by}, ${new Date('2026-03-01T11:00:00Z')})`
+  }
+  /** the note beside an answer, as answering applies it */
+  const noteOfAnswer = async (decisionId: string, issueId: IssueId, by: 'owner' | 'orchestrator') => {
+    value(
+      await recordIssueEvent(
+        { uow, clock, ids },
+        {
+          issueId,
+          key: key('noted', 'answer', decisionId),
+          event: { kind: 'noted', payload: { text: 'and why' }, actor: by },
+        },
+      ),
+    )
   }
 
   test('an orchestrator note, cancel, reopen and answered Decision are steering and not owner touches', async () => {
@@ -159,6 +172,22 @@ describe('the orchestrator steers on its own line', () => {
     expect(evidence['steer:noted']).toContain(noted)
     expect(evidence['steer:decision_answered']).toContain(answered)
     expect((await readFrictionEvidence(db.sql, w, ['touch:noted']))['touch:noted'] ?? []).not.toContain(noted)
+  })
+
+  test('an answered Decision counts only when it took the recommendation with no note beside it', async () => {
+    const before = await countsOf()
+    const ownWords = await working('own words')
+    await decide('decision_words', ownWords, 'owner', 'Use winston')
+    for (const by of ['owner', 'orchestrator'] as const) {
+      const withNote = await working(`${by} with a note`)
+      await decide(`decision_noted_${by}`, withNote, by)
+      await noteOfAnswer(`decision_noted_${by}`, withNote, by)
+    }
+    const after = await countsOf()
+    expect(after.touch('decision_answered') - before.touch('decision_answered')).toBe(0)
+    expect(after.steer('decision_answered') - before.steer('decision_answered')).toBe(0)
+    const evidence = await readFrictionEvidence(db.sql, w, ['touch:decision_answered', 'steer:decision_answered'])
+    expect(evidence['touch:decision_answered'] ?? []).not.toContain(ownWords)
   })
 
   test('a legacy note (the owner actor, via orchestrator) reads as steering, not as a touch', async () => {

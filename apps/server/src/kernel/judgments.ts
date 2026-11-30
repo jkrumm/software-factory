@@ -13,8 +13,6 @@ const DAY = 24 * 60 * MINUTE
 
 /** How long after its answer each judge's answer is watched, in ms: an answer nothing contradicted by then stood. */
 export const HORIZON_MS = {
-  /** the owner replaced a Judge answer with his own answer or a note */
-  judge: 7 * DAY,
   /** the Issue moved this soon after a wake or a requeue */
   stewardMoved: 30 * MINUTE,
   /** the Issue stalled again on the same cause within this long */
@@ -25,10 +23,6 @@ export const HORIZON_MS = {
 
 /** Every ledger judge in the order the screen shows them, with what it is called and the rule that says an answer did not stand. */
 const LEDGER: Readonly<Record<LedgerJudge, { label: string; rule: string }>> = {
-  judge: {
-    label: 'The Judge (Decisions)',
-    rule: 'the owner or his delegate answered the Decision himself, or noted or amended the Issue, within 7 days',
-  },
   steward: {
     label: 'The steward (stalled Issues)',
     rule: 'after a wake or requeue the Issue did not move within 30 minutes, or stalled again on the same cause within a day; other actions are not judged',

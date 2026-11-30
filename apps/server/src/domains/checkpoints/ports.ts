@@ -45,7 +45,6 @@ export interface DecisionRecord {
   /** set when the Issue no longer waits for it (closed, cancelled): it leaves every list of open work */
   withdrawnAt: Date | null
   withdrawnReason: string | null
-  worthAsking: boolean | null
   steps: Step[]
 }
 
@@ -57,7 +56,6 @@ export const statusOf = (decision: Pick<DecisionRecord, 'answeredAt' | 'withdraw
 export interface DecisionFilter {
   issueId?: IssueId
   status?: DecisionStatus
-  worthAsking?: boolean
   limit: number
 }
 
@@ -198,7 +196,7 @@ export interface CheckpointStore {
   insertDecision(
     decision: Omit<
       DecisionRecord,
-      'steps' | 'answer' | 'settledBy' | 'source' | 'answeredAt' | 'withdrawnAt' | 'withdrawnReason' | 'worthAsking'
+      'steps' | 'answer' | 'settledBy' | 'source' | 'answeredAt' | 'withdrawnAt' | 'withdrawnReason'
     >,
   ): Promise<boolean>
   /** a new form for an open Decision (id, key and askedAt stay): its step rows are cleared so it is answered afresh, and its artifact's title follows. False when it is answered or withdrawn. */
@@ -210,8 +208,6 @@ export interface CheckpointStore {
   /** false when it is answered or withdrawn already */
   answerDecision(id: DecisionId, answer: { text: string; by: Answerer; source: string; at: Date }): Promise<boolean>
   withdrawDecision(id: DecisionId, reason: string, at: Date): Promise<boolean>
-  /** the flag on an answered Decision: `unchanged` when it already had that value, `unanswered` when it is not answered yet */
-  setWorthAsking(id: DecisionId, worth: boolean): Promise<'set' | 'unchanged' | 'unanswered' | 'unknown'>
   decisions(filter: DecisionFilter): Promise<DecisionRecord[]>
   /** the open Decisions, oldest first */
   openDecisions(limit: number): Promise<DecisionRecord[]>

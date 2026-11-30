@@ -28,7 +28,6 @@ import {
   SubmitBody,
   VerdictBody,
   TakeDefaultBody,
-  WorthBody,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
@@ -80,7 +79,6 @@ export const decisionView = (d: DecisionRecord): DecisionView => ({
   source: d.source,
   answeredAt: d.answeredAt ? iso(d.answeredAt) : null,
   withdrawnReason: d.withdrawnReason,
-  worthAsking: d.worthAsking,
   path: d.steps.map(({ step, outcome, at, detail }) => ({ step, outcome, at: at ? iso(at) : null, detail })),
   judge: judgeOf(d),
 })
@@ -276,7 +274,6 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         const result = await uses.decisions({
           ...(issueId ? { issueId } : {}),
           ...(query.status ? { status: query.status } : {}),
-          ...(query.worth ? { worthAsking: query.worth === 'yes' } : {}),
           limit: query.limit ?? 50,
         })
         if (!result.ok) return failed(result.error)
@@ -286,13 +283,12 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         query: z.object({
           issue: z.string().meta(ISSUE_ID_META).optional(),
           status: z.enum(['open', 'answered', 'withdrawn']).optional(),
-          worth: z.enum(['yes', 'no']).optional(),
           limit: z.coerce.number().int().min(1).max(500).optional(),
         }),
         response: RESPONSES(DecisionList, 400, 404, 422, 503),
         detail: {
           operationId: 'decision.list',
-          summary: 'the ledger: every Decision with its path to the answer and the worth-asking flag',
+          summary: 'the ledger: every Decision with its path to the answer',
         },
       },
     )
@@ -358,25 +354,6 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
           operationId: 'decision.take-default',
           summary:
             'the lead answers its own open Decision with the default it named, once it built on it: that Decision no longer holds the Issue (it works again unless a review or another Decision still holds it), so ship is taken',
-        },
-      },
-    )
-    .post(
-      '/decisions/:id/worth-asking',
-      async ({ params, body }) => {
-        const id = idOf('decision', params.id)
-        if (!id) return unknownId('Decision', params.id)
-        const result = await uses.worthAsking({ decisionId: id, worth: body.worth })
-        if (!result.ok) return failed(result.error)
-        return Response.json(DecisionReply.parse({ decision: decisionView(result.value), issue: null }))
-      },
-      {
-        params: Id,
-        body: WorthBody,
-        response: RESPONSES(DecisionReply, 400, 404, 409, 422, 503),
-        detail: {
-          operationId: 'decision.worth-asking',
-          summary: "the owner's flag on an answered Decision: was it worth asking him",
         },
       },
     )

@@ -25,7 +25,7 @@ export const TOUCH_EVENTS = ['noted', 'woken', 'cancelled', 'reopened'] as const
 
 /** The kinds of avoidable touch in words: the friction loop's `touch:<kind>` counts. */
 export const TOUCH_LABELS: Readonly<Record<string, string>> = {
-  decision_answered: 'Decisions the owner answered that were not worth asking',
+  decision_answered: 'Decisions the owner answered with the recommendation and no note',
   noted: 'Notes the owner sent to a lead',
   woken: 'Waits the owner woke by hand',
   cancelled: 'Issues the owner cancelled',
@@ -100,6 +100,14 @@ export const ownerDecision = (sql: SQL, w: Window) =>
 
 /** A Decision answered with the lead's recommendation and nothing else: an answer is an option or his own words, and his words differ. */
 export const decisionChangedNothing = (sql: SQL) => sql`lower(btrim(d.answer)) = lower(btrim(d.recommendation))`
+
+/**
+ * The lead's recommendation taken with no note beside it. An answer's note is the `noted` event the answer applies under
+ * `noted:answer:<decision>`; a note sent later on its own is a touch of its own.
+ */
+export const tookRecommendation = (sql: SQL) => sql`${decisionChangedNothing(sql)} AND NOT EXISTS (
+  SELECT 1 FROM factory.issue_events n
+  WHERE n.issue_id = d.issue_id AND n.key = 'noted:answer:' || d.id AND n.result = 'applied')`
 
 /**
  * Every Errand that took the owner in the window: one that reached him, or one he closed whatever `reached_owner_at` says (a
@@ -276,29 +284,29 @@ async function touchEvents(sql: SQL, w: Window): Promise<Record<string, number>>
 }
 
 /**
- * Avoidable touches by kind: an owner action on an Issue the factory should have settled. A Decision the owner answered and
- * did not mark worth asking, an owner note sent to a lead, an owner wake, a cancel, a reopen. Not the first note of a
+ * Avoidable touches by kind: an owner action on an Issue the factory should have settled. A Decision the owner answered with
+ * the recommendation and no note, an owner note sent to a lead, an owner wake, a cancel, a reopen. Not the first note of a
  * filing, not the orchestrator steering a lead, not a verdict on a Concept or Spec and not an Errand done: the owner
  * wanted those. The friction loop counts these by kind.
  */
 export async function avoidableTouches(sql: SQL, w: Window): Promise<Record<string, number>> {
   return {
     decision_answered: await one(sql`
-      SELECT count(*) AS n FROM factory.decisions
-      WHERE settled_by = 'owner' AND worth_asking IS NOT TRUE AND answered_at >= ${w.from} AND answered_at < ${w.to}`),
+      SELECT count(*) AS n FROM factory.decisions d WHERE ${ownerDecision(sql, w)} AND ${tookRecommendation(sql)}`),
     ...(await touchEvents(sql, w)),
   }
 }
 
 /**
- * The orchestrator's steering by kind (the touch kinds plus `decision_answered` for a Decision it answered and the owner
- * did not mark worth asking). Not part of `avoidableTouches`: the owner-touch figures read the owner alone.
+ * The orchestrator's steering by kind (the touch kinds plus `decision_answered` for a Decision it answered with the
+ * recommendation and no note). Not part of `avoidableTouches`: the owner-touch figures read the owner alone.
  */
 export async function orchestratorSteering(sql: SQL, w: Window): Promise<Record<string, number>> {
   const counts: Record<string, number> = {
     decision_answered: await one(sql`
-      SELECT count(*) AS n FROM factory.decisions
-      WHERE settled_by = 'orchestrator' AND worth_asking IS NOT TRUE AND answered_at >= ${w.from} AND answered_at < ${w.to}`),
+      SELECT count(*) AS n FROM factory.decisions d
+      WHERE d.settled_by = 'orchestrator' AND d.answered_at >= ${w.from} AND d.answered_at < ${w.to}
+        AND ${tookRecommendation(sql)}`),
   }
   for (const kind of TOUCH_EVENTS) counts[kind] = 0
   const events: unknown[] = await sql`

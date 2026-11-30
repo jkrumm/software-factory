@@ -68,7 +68,6 @@ const DecisionRow = z.object({
   answered_at: z.date().nullable(),
   withdrawn_at: z.date().nullable(),
   withdrawn_reason: z.string().nullable(),
-  worth_asking: z.boolean().nullable(),
 })
 
 const StepRow = z.object({
@@ -180,7 +179,6 @@ const decisionOf = (raw: unknown, steps: Step[]): DecisionRecord => {
     answeredAt: row.answered_at,
     withdrawnAt: row.withdrawn_at,
     withdrawnReason: row.withdrawn_reason,
-    worthAsking: row.worth_asking,
     steps,
   }
 }
@@ -385,16 +383,6 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       return rows.length === 1
     },
 
-    async setWorthAsking(id, worth) {
-      const [row]: { answered_at: Date | null; worth_asking: boolean | null }[] = await tx`
-        SELECT answered_at, worth_asking FROM factory.decisions WHERE id = ${id} FOR UPDATE`
-      if (!row) return 'unknown'
-      if (!row.answered_at) return 'unanswered'
-      if (row.worth_asking === worth) return 'unchanged'
-      await tx`UPDATE factory.decisions SET worth_asking = ${worth} WHERE id = ${id}`
-      return 'set'
-    },
-
     async decisions(filter) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.decisions
@@ -403,7 +391,6 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
                OR (${filter.status ?? null} = 'answered' AND answered_at IS NOT NULL)
                OR (${filter.status ?? null} = 'withdrawn' AND withdrawn_at IS NOT NULL)
                OR (${filter.status ?? null} = 'open' AND answered_at IS NULL AND withdrawn_at IS NULL))
-          AND (${filter.worthAsking ?? null}::boolean IS NULL OR worth_asking = ${filter.worthAsking ?? null})
         ORDER BY asked_at DESC, id DESC LIMIT ${filter.limit}`
       return decisionsOf(rows)
     },

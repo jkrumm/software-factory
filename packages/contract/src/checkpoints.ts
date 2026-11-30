@@ -179,7 +179,6 @@ export const DecisionView = z
     source: z.string().nullable(),
     answeredAt: iso.nullable(),
     withdrawnReason: z.string().nullable(),
-    worthAsking: z.boolean().nullable(),
     /** the path to the answer: every step tried, in order */
     path: z.array(Step),
     /** the stored step of the Judge, from when a model answered first (its outcome and reason); null on a later Decision */
@@ -242,8 +241,6 @@ export const DecisionReply = z
 
 /** `decision take-default`: the lead answers its own open Decision with the default it named, once it built on it. */
 export const TakeDefaultBody = z.object({ attempt: z.number().int().min(1) }).meta({ id: 'TakeDefaultBody' })
-
-export const WorthBody = z.object({ worth: z.boolean() }).meta({ id: 'WorthBody' })
 
 export const DecisionList = z.object({ decisions: z.array(DecisionView) }).meta({ id: 'DecisionList' })
 

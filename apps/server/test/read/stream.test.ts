@@ -247,7 +247,7 @@ describe('triggers', () => {
     await sql`UPDATE factory.annotations SET comment = 'd', edited_at = now() WHERE id = 'annotation_1'`
     await sql`DELETE FROM factory.annotations WHERE id = 'annotation_1'`
     // an update that changes neither state nor a done column writes nothing
-    await sql`UPDATE factory.decisions SET worth_asking = true WHERE id = 'decision_1'`
+    await sql`UPDATE factory.decisions SET checked = 'looked again' WHERE id = 'decision_1'`
 
     const { changes } = await changesAfter(sql, { cursor: START, limit: 50 })
     expect(changes.map((c) => `${c.kind}:${c.subject}`)).toEqual([

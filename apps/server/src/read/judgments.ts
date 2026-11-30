@@ -35,20 +35,11 @@ const CHECKED = 4_000
 const secs = (ms: number): number => ms / 1000
 
 /**
- * The outcome of one answer as a SQL expression over the aliases of its table (`d` decisions, `c` loop_calls, `s`
- * intake_signals, `e` errands); `now` is when the read runs.
+ * The outcome of one answer as a SQL expression over the aliases of its table (`c` loop_calls, `s` intake_signals, `e`
+ * errands); `now` is when the read runs.
  */
 export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
   switch (judge) {
-    case 'judge':
-      return sql`CASE
-        WHEN d.settled_by IS DISTINCT FROM 'judge' THEN 'unknown'
-        WHEN EXISTS (SELECT 1 FROM factory.issue_events n
-          WHERE n.issue_id = d.issue_id AND n.result = 'applied' AND n.actor IN ('owner', 'orchestrator')
-            AND n.at > d.answered_at AND n.at <= d.answered_at + make_interval(secs => ${secs(HORIZON_MS.judge)}::float8)
-            AND (n.kind IN ('noted', 'amended') OR (n.kind = 'answered' AND n.payload->>'decision' = d.id))) THEN 'overruled'
-        WHEN d.answered_at + make_interval(secs => ${secs(HORIZON_MS.judge)}::float8) <= ${now} THEN 'stood'
-        ELSE 'unknown' END`
     case 'steward':
       // the cause is that of the stall at the subject's version (`wait:<version>[:turn<n>]`); a call about an idle lead, whose
       // Issue is still working, names no stall event there and answers `unreported` (`app/loops/steward.ts`)
@@ -157,13 +148,6 @@ async function answersOf(
   const outcome = outcomeOf(tx, judge, now)
   let rows: unknown[] = []
   switch (judge) {
-    case 'judge':
-      rows = await tx`
-        SELECT d.answered_at AS at, d.issue_id AS issue, d.repo, d.question AS subject, d.answer, ${outcome} AS outcome
-        FROM factory.decisions d
-        WHERE d.settled_by = 'judge' AND d.answered_at >= ${from} AND d.answered_at < ${to}
-        ORDER BY d.answered_at DESC LIMIT ${CAP}`
-      break
     case 'steward':
       rows = await tx`
         SELECT c.finished_at AS at, c.issue_id AS issue, i.repo,
