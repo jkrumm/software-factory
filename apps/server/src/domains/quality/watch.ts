@@ -164,7 +164,7 @@ export function regressedOnCi(watches: readonly WatchHistory[]): boolean {
 export function ciStillRed(state: CiState | null, sha: string, clearedBy: string | null = null): string | null {
   if (state?.status !== 'red' || clearedBy) return null
   const link = state.url ? ` (${state.url})` : ''
-  return `ship refused: the default branch's CI is still red for ${sha.slice(0, 7)}: ${state.reason ?? 'a check failed'}${link}, the red your last Watch regressed on, and none of the later commits read that contain it (the first 20 after it and the newest 10) has a green CI in which the failed check ran. Ship again once a new one has: land a fix or a revert where the red stands, or wait for the fix another lead lands (\`factory issue defer\`). Where the failure is a flake, re-run the failed check, then ship again`
+  return `ship refused: the default branch's CI is still red for ${sha.slice(0, 7)}: ${state.reason ?? 'a check failed'}${link}, the red your last Watch regressed on, and none of the later commits read that contain it (the first 20 after it and the newest 10) has a green CI in which the failed checks passed (one it does not carry at all may have passed on another of them). Ship again once one has: land a fix or a revert where the red stands, or wait for the fix another lead lands (\`factory issue defer\`). Where the failure is a flake, re-run the failed check, then ship again`
 }
 
 /**

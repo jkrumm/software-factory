@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { type CiLine, type CiRead, type CiState, ciStateOf, clearsRed } from '../../domains/quality/evidence.ts'
+import { type CiLine, type CiRead, type CiState, ciStateOf, clearingCommit } from '../../domains/quality/evidence.ts'
 import type { Ci } from '../../domains/quality/ports.ts'
 import { statusVerdict } from '../../kernel/checks.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
@@ -167,11 +167,14 @@ export function githubCi(options: GithubCiOptions): Ci {
         later.value.length > OLDEST_ASKED + NEWEST_ASKED
           ? [...later.value.slice(0, OLDEST_ASKED), ...later.value.slice(-NEWEST_ASKED)]
           : later.value
+      const read: { sha: string; lines: CiLine[] }[] = []
       for (const candidate of asked) {
         if (Date.now() >= until) return err(portError('timeout', 'the later commits were not all read in time'))
         const lines = await linesOf(slug.value, candidate)
         if (!lines.ok) return lines
-        if (clearsRed(red.value, lines.value)) return ok(candidate)
+        read.push({ sha: candidate, lines: lines.value })
+        const cleared = clearingCommit(red.value, read)
+        if (cleared) return ok(cleared)
       }
       return ok(null)
     },

@@ -300,18 +300,30 @@ export function ciStateOf(lines: readonly CiLine[]): CiState {
 /** A check's name without a shard suffix: a reshuffle or another shard count keeps the family. */
 const familyOf = (name: string): string => shardFamilyOf(name) ?? name
 
+/** Whether the checks of the red line's family all ran in `lines` and passed; null when none of the family is there. */
+function familyPassed(red: CiLine, lines: readonly CiLine[]): boolean | null {
+  const family = lines.filter((one) => familyOf(one.name) === familyOf(red.name))
+  return family.length > 0 ? family.every((one) => conclusionVerdict(one.conclusion) === 'green') : null
+}
+
 /**
- * Whether the later commit's checks clear what was red in `red`: its CI is green, and for each red check the checks of
- * its family all ran there and passed. A later run that skipped or left out the check (a CI that runs a selection) says
- * nothing of it.
+ * The first of the later commits that clears what was red in `red`, or null: its CI is green, it passed a red check,
+ * and for each other red check the checks of its family all ran there and passed. A family it does not carry at all may
+ * have passed on another of the later commits, whatever the rest of that one's CI says: a CI may post a commit's verdict
+ * as a status on a newer head (basalt-ui's full run). A run that skipped the check says nothing of it.
  */
-export function clearsRed(red: readonly CiLine[], later: readonly CiLine[]): boolean {
-  if (ciStateOf(later).status !== 'green') return false
+export function clearingCommit(
+  red: readonly CiLine[],
+  later: readonly { sha: string; lines: readonly CiLine[] }[],
+): string | null {
   const failed = red.filter((line) => line.status === 'completed' && conclusionVerdict(line.conclusion) === 'red')
-  return failed.every((line) => {
-    const family = later.filter((one) => familyOf(one.name) === familyOf(line.name))
-    return family.length > 0 && family.every((one) => conclusionVerdict(one.conclusion) === 'green')
-  })
+  const clears = ({ lines }: { lines: readonly CiLine[] }): boolean => {
+    if (ciStateOf(lines).status !== 'green') return false
+    const here = failed.map((line) => ({ line, passed: familyPassed(line, lines) }))
+    if (failed.length > 0 && !here.some(({ passed }) => passed)) return false
+    return here.every(({ line, passed }) => passed ?? later.some((other) => familyPassed(line, other.lines) === true))
+  }
+  return later.find(clears)?.sha ?? null
 }
 
 /** The ship's CI as evidence, from what the port answered (null: it could not be asked). */
