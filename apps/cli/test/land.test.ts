@@ -1016,6 +1016,21 @@ describe('factory land', () => {
     expect(await calls()).not.toContain('gh pr')
   })
 
+  test('a commit an open important finding blocks names the redesign thread for a thread at its cap', async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
+    await git(work, 'commit', '--quiet', '-am', 'chore: ship by push')
+    await writeFile(
+      join(state, 'covered'),
+      '{"covered":false,"commits":[{"sha":"c","required":"standard","coveredBy":null,"reason":"open-important"}],"uncovered":["c"]}',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(
+      /land: next: \/review [0-9a-f]{40}\.\.HEAD --thread \S+, then factory land again; if the thread answers needs-human/,
+    )
+    expect(result.err).toMatch(/--thread \S+-redesign/)
+  })
+
   test('a range after a landed one is reviewed on a thread of its own', async () => {
     await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
     await git(work, 'commit', '--quiet', '-am', 'chore: ship by push')
