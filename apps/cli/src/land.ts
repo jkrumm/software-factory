@@ -207,11 +207,16 @@ function parseOptions(words: readonly string[]): Options {
   return options
 }
 
+/** The main checkout of the worktree's repo: the parent of its common git dir, so a worktree and its main checkout name one repo. */
+async function mainCheckoutOf(sh: Shell): Promise<string | null> {
+  const common = await sh.read(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'])
+  return common === null ? null : dirname(common)
+}
+
 /** The repo's name: the directory of its main checkout, so a worktree is named by its repo wherever it sits (wtp's layout too). */
 async function repoNameOf(sh: Shell): Promise<string> {
-  const common = await sh.read(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'])
-  if (common === null) return basename(sh.cwd)
-  return basename(dirname(common))
+  const main = await mainCheckoutOf(sh)
+  return main === null ? basename(sh.cwd) : basename(main)
 }
 
 /** The host-local project file of a repo, read where the server reads it: `FACTORY_PROJECTS_DIR` (absolute, as the server requires), else `$HOME/.config/software-factory/projects`. */
@@ -997,10 +1002,64 @@ class Lander {
     }
   }
 
+  /**
+   * Fast-forwards the main checkout to the landed default branch: the deploy line runs `make -B -C` on it, and a checkout left
+   * behind deploys the old head with exit 0. A checkout the owner moved (another branch, a tracked change, commits of its own)
+   * is not touched; the report says why and what to run first.
+   */
+  private async syncMain(landed: string): Promise<void> {
+    if (this.repo.defaultBase !== undefined && this.repo.base !== this.repo.defaultBase) return
+    const main = await mainCheckoutOf(this.sh)
+    if (main === null) {
+      this.out(
+        `report: the main checkout could not be located: not fast-forwarded to ${short(landed)}; fast-forward it before a deploy`,
+      )
+      return
+    }
+    const pull = `git -C ${main} pull --ff-only`
+    if (this.repo.defaultBase === undefined) {
+      this.out(
+        `report: the default branch is unknown: main checkout ${main} is not fast-forwarded; ${pull} before a deploy`,
+      )
+      return
+    }
+    const checkout = new Shell(main, this.sh.io)
+    checkout.held = this.sh.held
+    const on = await checkout.read(['git', 'symbolic-ref', '-q', '--short', 'HEAD'])
+    if (on !== this.repo.base) {
+      this.out(
+        `report: main checkout ${main} is on ${on ?? 'no branch'}, not ${this.repo.base}: not fast-forwarded; ${pull} before a deploy`,
+      )
+      return
+    }
+    const dirty = await checkout.run(['git', 'status', '--porcelain', '--untracked-files=no'])
+    if (dirty.code !== 0) {
+      this.out(
+        `report: main checkout ${main} could not be read: ${lastLines(dirty.err || dirty.out)}; not fast-forwarded`,
+      )
+      return
+    }
+    if (dirty.out.trim() !== '') {
+      this.out(
+        `report: main checkout ${main} has tracked changes: not fast-forwarded to ${short(landed)}; ${pull} before a deploy`,
+      )
+      return
+    }
+    const merged = await checkout.run(['git', 'merge', '--ff-only', landed])
+    if (merged.code !== 0) {
+      this.out(
+        `report: main checkout ${main} could not fast-forward to ${short(landed)}: ${lastLines(merged.err || merged.out)}`,
+      )
+      return
+    }
+    this.out(`report: main checkout ${main} is at or past ${short(landed)}`)
+  }
+
   /** The landed commits, and a squash or merge commit whose review no longer matches (agw matches by patch). */
   private async report(before: string): Promise<void> {
     const after = await this.fetchAfterMerge()
     if (after === null) return
+    await this.syncMain(after)
     const log = (await this.sh.read(['git', 'log', '--oneline', `${before}..${after}`])) ?? ''
     this.out(`landed on ${this.repo.base}:`)
     for (const line of log.split('\n').filter(Boolean)) this.sh.io.out(`  ${line}\n`)
@@ -1082,8 +1141,10 @@ class Lander {
     this.out(`pr: #${pr.number} is already merged`)
     // a run that died after the merge did not count it
     this.landed(pr.headRefOid)
+    const after = await this.fetchAfterMerge()
+    if (after !== null) await this.syncMain(after)
     const oid = pr.mergeCommit?.oid
-    if (oid && (await this.fetchAfterMerge()) !== null) {
+    if (oid && after !== null) {
       const line = await this.sh.read(['git', 'log', '--oneline', '-1', oid])
       if (line) this.sh.io.out(`  ${line}\n`)
     }

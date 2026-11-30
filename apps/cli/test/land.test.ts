@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pollGap } from '../src/land.ts'
 
@@ -675,6 +675,77 @@ describe('factory land', () => {
     const again = await land().done
     expect(again.code).toBe(0)
     expect(again.err).toContain('land: pr: #7 is already merged')
+  })
+
+  /** A main checkout of origin beside the lead's worktree, which holds the factory branch: the layout a real land runs in. */
+  async function mainAndWorktree(onBranch: string | null): Promise<{ main: string; wt: string }> {
+    const main = join(dir, 'main')
+    await git(dir, 'clone', '--quiet', origin, main)
+    if (onBranch) await git(main, 'checkout', '--quiet', '-b', onBranch)
+    await git(main, 'branch', BRANCH, `origin/${BRANCH}`)
+    const wt = join(dir, 'wt')
+    await git(main, 'worktree', 'add', '--quiet', wt, BRANCH)
+    // git reports the resolved path (/private/tmp on macOS), so the report lines are compared with it
+    return { main: await realpath(main), wt }
+  }
+
+  test('the main checkout is fast-forwarded to the landed head, so the deploy line ships it', async () => {
+    const { main, wt } = await mainAndWorktree(null)
+    const result = await land([], {}, wt).done
+    expect(result.code).toBe(0)
+    expect(await masterOf()).toBe(await git(wt, 'rev-parse', 'HEAD'))
+    expect(await git(main, 'rev-parse', 'HEAD')).toBe(await masterOf())
+    expect(result.err).toContain(`land: report: main checkout ${main} is at or past `)
+  })
+
+  test('a land run from the main checkout itself names its branch in the report, and does not move the default branch', async () => {
+    const localMaster = await git(work, 'rev-parse', 'refs/heads/master')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain(`is on ${BRANCH}, not master: not fast-forwarded`)
+    expect(await git(work, 'rev-parse', 'refs/heads/master')).toBe(localMaster)
+  })
+
+  test('a main checkout with a tracked change is left as it is, and the report says what to run', async () => {
+    const { main, wt } = await mainAndWorktree(null)
+    await writeFile(join(main, 'README.md'), 'edited\n')
+    const before = await git(main, 'rev-parse', 'HEAD')
+    const result = await land([], {}, wt).done
+    expect(result.code).toBe(0)
+    expect(await git(main, 'rev-parse', 'HEAD')).toBe(before)
+    expect(result.err).toContain(`land: report: main checkout ${main} has tracked changes: not fast-forwarded to `)
+  })
+
+  test('a main checkout with commits of its own is not fast-forwarded, and the report names the refusal', async () => {
+    const { main, wt } = await mainAndWorktree(null)
+    await git(main, 'commit', '--quiet', '--allow-empty', '-m', 'chore: local')
+    const before = await git(main, 'rev-parse', 'HEAD')
+    const result = await land([], {}, wt).done
+    expect(result.code).toBe(0)
+    expect(await git(main, 'rev-parse', 'HEAD')).toBe(before)
+    expect(result.err).toContain(`land: report: main checkout ${main} could not fast-forward to `)
+  })
+
+  test('a main checkout the owner moved off the default branch is left as it is, and the report says what to run', async () => {
+    const { main, wt } = await mainAndWorktree('scratch')
+    const before = await git(main, 'rev-parse', 'HEAD')
+    const result = await land([], {}, wt).done
+    expect(result.code).toBe(0)
+    expect(await git(main, 'rev-parse', 'HEAD')).toBe(before)
+    expect(result.err).toContain(
+      `land: report: main checkout ${main} is on scratch, not master: not fast-forwarded; git -C ${main} pull --ff-only before a deploy`,
+    )
+  })
+
+  test('a rerun that finds the pull request merged brings a main checkout that is behind up to the landed head', async () => {
+    const { main, wt } = await mainAndWorktree(null)
+    const before = await git(main, 'rev-parse', 'HEAD')
+    expect((await land([], {}, wt).done).code).toBe(0)
+    await git(main, 'reset', '--quiet', '--hard', before)
+    const again = await land([], {}, wt).done
+    expect(again.code).toBe(0)
+    expect(again.err).toContain('land: pr: #7 is already merged')
+    expect(await git(main, 'rev-parse', 'HEAD')).toBe(await masterOf())
   })
 
   test('a red master is refused by the guard unless --allow-red', async () => {
