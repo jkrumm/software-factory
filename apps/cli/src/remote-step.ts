@@ -375,11 +375,24 @@ function failureTail(output: readonly string[]): string {
     size -= line.text.length + 1
     dropped.add(i)
   }
+  if (size > DISAGREEMENT_TAIL_CHARS && at !== -1) return fromFailure(output, at)
   const text = shown
     .filter((_, i) => !dropped.has(i))
     .map((line) => line.text)
     .join('\n')
   return text.length > DISAGREEMENT_TAIL_CHARS ? text.slice(-DISAGREEMENT_TAIL_CHARS) : text
+}
+
+/** The lines from the failure line on, up to the cap: what a failure window longer than the cap leaves to read. */
+function fromFailure(output: readonly string[], at: number): string {
+  const lines: string[] = []
+  let used = 0
+  for (const line of output.slice(at)) {
+    if (used + line.length + 1 > DISAGREEMENT_TAIL_CHARS) break
+    lines.push(line)
+    used += line.length + 1
+  }
+  return lines.length > 0 ? lines.join('\n') : (output[at] ?? '').slice(0, DISAGREEMENT_TAIL_CHARS)
 }
 
 /**

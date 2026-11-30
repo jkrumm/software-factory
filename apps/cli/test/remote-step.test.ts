@@ -226,6 +226,14 @@ describe('what a red run off the mini failed on', () => {
     expect(kept.filter((l) => l === '…')).toHaveLength(1)
   })
 
+  test('a failure window longer than the cap keeps the failure line and what follows it', () => {
+    const output = Array.from({ length: 300 }, (_, i) => `line ${i} ${'x'.repeat(290)}`)
+    output[200] = 'error: Unhandled error between tests'
+    const kept = disagreementOf({ tests: [], output }).tail?.split('\n') ?? []
+    expect(kept[0]).toBe(output[200])
+    expect(kept.join('\n').length).toBeLessThanOrEqual(8000)
+  })
+
   test('over the character cap, the failure window stays whole and the earliest lines go first', () => {
     const output = Array.from({ length: 300 }, (_, i) => `line ${i} ${'x'.repeat(140)}`)
     output[200] = 'error: Unhandled error between tests'
