@@ -45,6 +45,8 @@ interface IssueRow {
   repo: string
   state: ReadIssueCard['state']
   wait_reason: string | null
+  /** a timed wait's words from its lead; selected while the Issue waits on a timer */
+  wait_detail: string | null
   seated: unknown
   outcome: string | null
   filed: {
@@ -80,6 +82,8 @@ function seatOf(value: unknown): ReadIssueCard['seat'] {
 
 const ISSUE_COLUMNS = (sql: SQL) => sql`
   i.id, i.repo, i.state, i.wait_reason, i.outcome, f.payload AS filed,
+  CASE WHEN i.state = 'waiting' AND i.wait_reason = 'timer' THEN
+    (SELECT w.wait->>'detail' FROM factory.issue_events w WHERE w.issue_id = i.id AND w.result = 'applied' ORDER BY w.version DESC LIMIT 1) END AS wait_detail,
   (SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1) AS settled_kind,
   (SELECT s.payload->>'size' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1) AS settled_size,
   (SELECT s.payload FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'seated' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1) AS seated,
@@ -206,6 +210,7 @@ function cardOf(input: {
     stateSentence({
       state: row.state,
       reason: row.wait_reason,
+      waitDetail: row.wait_detail,
       outcome: row.outcome,
       queue: queued && { ...queued, repoName: basename(row.repo), heldBy: extras.heldBy.get(row.id) ?? null },
     })

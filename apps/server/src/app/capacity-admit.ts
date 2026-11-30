@@ -571,6 +571,7 @@ function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus:
     waitReason: i.waitReason,
     finalizing: i.finalizing,
     specPending: i.specPending,
+    notBefore: i.notBefore,
     size: i.size,
     since: i.since,
   }))
@@ -683,7 +684,7 @@ function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus:
       byProjectPrio: row.byProjectPrio,
     }
     if (row.reason) {
-      const reason = { ...row.reason, opensAt: null }
+      const reason = { opensAt: null, ...row.reason }
       if (row.reason.kind !== 'chain') return { ...base, reason, account: null }
       // Held by its edges: would it run without them? Nothing of the chain's keeps it out and the rules let it in.
       const held = issue.project === null ? undefined : projectByName.get(issue.project)
@@ -912,7 +913,8 @@ export async function capacityFacts(deps: CapacityDeps): Promise<Result<Capacity
     const snap = await snapshotOf(stores, deps.clock.now())
     return ok({
       leads: snap.claims.length,
-      queued: evaluateQueue(snap, NO_HOST, deps.limits).length,
+      // one held by its filed date waits for the clock: no allowance stood idle behind it
+      queued: evaluateQueue(snap, NO_HOST, deps.limits).filter((entry) => entry.reason?.kind !== 'date').length,
       seats: snap.readings
         .filter((r) => r.enabled)
         .reduce((sum, r) => sum + (deps.limits.accountLeads?.get(r.account) ?? deps.limits.leadsPerAccount), 0),

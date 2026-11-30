@@ -62,6 +62,7 @@ const HELD_LABEL: Record<HeldSplit, string> = {
   line: 'the line is red',
   drain: 'drained',
   spec: 'an open Spec',
+  date: 'not before a date',
   settling: 'being settled',
 }
 

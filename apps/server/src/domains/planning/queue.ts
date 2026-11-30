@@ -18,6 +18,8 @@ export interface OpenIssue {
   finalizing: boolean
   /** the Spec its filer attached has no verdict yet: the owner has not seen it, and the 24 hours have not run out */
   specPending: boolean
+  /** dated work (`issue new --not-before`): no candidate before this instant; absent or null: undated */
+  notBefore?: Date | null | undefined
   /** triage's size; absent or null when it judged none (read as medium) */
   size?: IssueSize | null | undefined
   /** since when it has been in this state: a queued Issue's age in the queue; absent or null counts no ageing */
@@ -30,6 +32,8 @@ export type ChainReason =
   | { kind: 'line'; message: string }
   | { kind: 'finalizing'; message: string }
   | { kind: 'spec'; message: string }
+  /** `opensAt`: the clock ends this one, nobody acts */
+  | { kind: 'date'; message: string; opensAt: Date }
   | { kind: 'unknown_project'; message: string }
 
 export interface Ordered {
@@ -47,17 +51,22 @@ export interface Ordered {
 
 const isFix = (issue: OpenIssue): boolean => issue.kind === FIX_KIND
 
+/** The date that still keeps the Issue out, or null. With no clock to read, a date keeps it out. */
+const heldUntil = (issue: OpenIssue, now: Date | undefined): Date | null =>
+  issue.notBefore && (!now || issue.notBefore.getTime() > now.getTime()) ? issue.notBefore : null
+
 /**
  * The projects whose line is stopped: while a project has an incident Issue queued or working that nothing blocks,
  * production there is red, and only fixes are admitted. A waiting or watching incident stops nothing (an owner
  * decision never freezes a repo), and a lead already running is never touched.
  */
-export function stoppedProjects(open: readonly OpenIssue[], edges: readonly Edge[]): Map<string, IssueId> {
+export function stoppedProjects(open: readonly OpenIssue[], edges: readonly Edge[], now?: Date): Map<string, IssueId> {
   const stopped = new Map<string, IssueId>()
   for (const issue of open) {
     if (!isFix(issue) || issue.project === null) continue
     if (issue.state !== 'queued' && issue.state !== 'working') continue
     if (issue.finalizing || issue.specPending || openBlockers(edges, issue.id).length > 0) continue
+    if (issue.state === 'queued' && heldUntil(issue, now)) continue
     if (!stopped.has(issue.project)) stopped.set(issue.project, issue.id)
   }
   return stopped
@@ -77,13 +86,15 @@ const AGEING_STEP_MS = 6 * 3_600_000
 function throughputKey(issue: OpenIssue, now: Date | undefined): number {
   const rank = issue.size ? SIZE_RANK[issue.size] : UNSIZED_RANK
   if (!now || !issue.since) return rank
-  const steps = Math.floor(Math.max(0, now.getTime() - issue.since.getTime()) / AGEING_STEP_MS)
+  // a dated Issue waits for capacity only from its date on
+  const waiting = Math.max(issue.since.getTime(), issue.notBefore?.getTime() ?? 0)
+  const steps = Math.floor(Math.max(0, now.getTime() - waiting) / AGEING_STEP_MS)
   return Math.max(0, rank - steps)
 }
 
 /**
  * The queued Issues in the order they are looked at, first rule first: the fix of a stopped line (an incident), then
- * dependencies (an Issue with an open blocker, or a filed Spec without a verdict, is no candidate: it follows the others, carrying its reason), then the
+ * dependencies (an Issue with an open blocker, a date still ahead, or a filed Spec without a verdict, is no candidate: it follows the others, carrying its reason), then the
  * owner's `prio` (higher first, never overridden), then the owner's priority of its project (higher first), then age (the lower Issue number). Each Issue carries the chain's
  * reason when it is not a candidate.
  *
@@ -102,7 +113,7 @@ export function orderQueue(input: {
   /** the position of each Issue in the newest order the queue model gave its repo */
   modelOrder?: ReadonlyMap<IssueId, number> | undefined
 }): Ordered[] {
-  const stopped = stoppedProjects(input.open, input.edges)
+  const stopped = stoppedProjects(input.open, input.edges, input.now)
   const rows = input.open
     .filter((issue) => issue.state === 'queued')
     .map((issue): Ordered => ({
@@ -110,8 +121,8 @@ export function orderQueue(input: {
       prio: input.prio.get(issue.id) ?? 0,
       projectPrio: issue.project === null ? 0 : (input.projectPrio?.get(issue.project) ?? 0),
       byProjectPrio: false,
-      reason: reasonOf(issue, input.edges, stopped),
-      withoutEdges: reasonOf(issue, [], stopped),
+      reason: reasonOf(issue, input.edges, stopped, input.now),
+      withoutEdges: reasonOf(issue, [], stopped, input.now),
     }))
   const rank = (row: Ordered): number => (row.reason !== null ? 2 : isFix(row.issue) ? 0 : 1)
   const model = (row: Ordered): number => input.modelOrder?.get(row.issue.id) ?? Number.POSITIVE_INFINITY
@@ -154,7 +165,12 @@ export function orderQueue(input: {
   return placed
 }
 
-function reasonOf(issue: OpenIssue, edges: readonly Edge[], stopped: ReadonlyMap<string, IssueId>): ChainReason | null {
+function reasonOf(
+  issue: OpenIssue,
+  edges: readonly Edge[],
+  stopped: ReadonlyMap<string, IssueId>,
+  now: Date | undefined,
+): ChainReason | null {
   const blockers = openBlockers(edges, issue.id)
   if (blockers.length > 0) {
     // An edge nobody stated says who inferred it and why, so the wait can be judged at a glance.
@@ -165,6 +181,11 @@ function reasonOf(issue: OpenIssue, edges: readonly Edge[], stopped: ReadonlyMap
       .map((b) => `Issue ${issueNumber(b)}${inferredBy.has(b) ? ` (inferred by ${inferredBy.get(b)})` : ''}`)
       .join(', ')
     return { kind: 'chain', message: `waits for ${list} to close`, waitsFor: blockers }
+  }
+  const until = heldUntil(issue, now)
+  if (until) {
+    const time = until.toISOString().slice(0, 16).replace('T', ' ')
+    return { kind: 'date', message: `not before ${time} UTC`, opensAt: until }
   }
   if (issue.specPending) {
     return { kind: 'spec', message: "the Spec it was filed with waits for the owner's verdict (24 hours at most)" }

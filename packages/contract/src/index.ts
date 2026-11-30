@@ -28,6 +28,7 @@ export {
   SessionNoteBody,
   WithdrawBody,
 } from './issues.ts'
+export { NotBefore, notBeforeMs } from './not-before.ts'
 export * from './filer.ts'
 export * from './filing.ts'
 export { namedPaths } from './paths.ts'
@@ -150,6 +151,8 @@ export {
 export {
   BlockBody,
   CloseBody,
+  DATED_WORK_NOTICE,
+  DEFER_MAX_HOURS,
   DeferBody,
   HookEventAnswer,
   HookEventBody,

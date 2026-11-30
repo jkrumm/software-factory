@@ -239,7 +239,8 @@ test("issue defer, block and close end a lead's work", async () => {
     'agent',
     waits.env,
   )
-  expect(deferred.err).toBe('')
+  // a time over a day ahead is taken as 24 hours, and the lead is told what longer work is
+  expect(deferred.err).toContain('a wait over a day is dated work')
   expect(deferred.json).toMatchObject({ issue: { state: 'waiting' } })
 
   const stuck = await started('a thing that must block')

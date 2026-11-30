@@ -38,6 +38,13 @@ const QueueRowSchema = z.object({
 
 const Holder = z.object({ id: z.string(), state: z.enum(LEAD_ACTIVE_ISSUE_STATES), blockers: z.array(z.string()) })
 
+/**
+ * The Issue is not waiting for a date still ahead (`issue new --not-before`, on its `filed` event `alias`): no edge the
+ * factory infers names a dated one, so nothing waits behind it for days.
+ */
+const undated = (tx: SQL, alias: 'e' | 'f', now: Date) =>
+  tx`COALESCE((${tx(alias)}.payload->>'notBefore')::timestamptz <= ${now}, true)`
+
 const Refusal = z.object({ id: z.string(), repo: z.string(), since: z.date(), refusals: z.number().int() })
 
 /** What the steward, triage and queue loops read across the work and planning tables: which Issues stall, which still settle, what is open beside an Issue. Read-only SQL on the caller's transaction. */
@@ -93,18 +100,18 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
       return rows.map((row) => row.id as IssueId)
     },
 
-    async openIssues(repo, excluding, limit) {
+    async openIssues(repo, excluding, limit, now) {
       const rows: unknown[] = await tx`
         SELECT i.id, i.state, e.payload->>'title' AS title, COALESCE((SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1), e.payload->>'kind') AS kind
         FROM factory.issues i
         JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.version = 1
-        WHERE i.repo = ${repo} AND i.state <> 'closed' AND i.id <> ${excluding}
+        WHERE i.repo = ${repo} AND i.state <> 'closed' AND i.id <> ${excluding} AND ${undated(tx, 'e', now)}
         ORDER BY i.id DESC LIMIT ${limit}`
       return rows.map((raw) => Candidate.parse(raw)).map((row) => ({ ...row, id: row.id as IssueId }))
     },
 
     // The summary is the words it was filed with, as `settling` reads them: the first signal's text, else its first note.
-    async queueIssues() {
+    async queueIssues(now) {
       const rows: unknown[] = await tx`
         SELECT i.id, i.repo, i.state, f.payload->>'title' AS title, COALESCE((SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1), f.payload->>'kind') AS kind, f.at AS filed_at,
           COALESCE((SELECT s.text FROM factory.intake_signals s WHERE s.issue_id = i.id ORDER BY s.received_at LIMIT 1), (SELECT n.payload->>'text' FROM factory.issue_events n WHERE n.issue_id = i.id AND n.kind IN ('noted', 'amended') AND n.result = 'applied' ORDER BY n.kind = 'amended' DESC, CASE WHEN n.kind = 'amended' THEN -n.version ELSE n.version END LIMIT 1), '') AS summary,
@@ -116,7 +123,7 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
         WHERE i.state = ANY(${tx.array(
           OPEN_ISSUE_STATES.filter((state) => state !== 'settling'),
           'TEXT',
-        )})
+        )}) AND ${undated(tx, 'f', now)}
         ORDER BY i.repo, i.id`
       return rows.map((raw) => {
         const row = QueueRowSchema.parse(raw)

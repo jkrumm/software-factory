@@ -240,7 +240,7 @@ export function ladderSpent(history: readonly AppliedRecord[], cause: StallCause
 function factsOf(issue: Issue, history: readonly AppliedRecord[]): StallFacts | null {
   const cause = stallCause(issue)
   const wait = issue.wait
-  if (!cause || !wait || !('detail' in wait)) return null
+  if (!cause || !wait || !('detail' in wait) || wait.detail === undefined) return null
   const began = history.find((record) => record.version === wait.since)
   const lastAdmitted = history.findLast((record) => record.kind === 'admitted')?.version ?? 0
   return {

@@ -184,7 +184,12 @@ export const FILING = {
       meaning:
         'the Issue waits for nothing, and says so: settling adds no edge (not with --after). Without --after or --alone the edges are unstated and settling may chain the Issue after open ones; file with --alone when later edges (an Issue after this one) are yours to add',
     },
-    { flag: '--key', meaning: 'a stable key: a replay returns the stored Issue and ignores --after' },
+    {
+      flag: '--not-before',
+      meaning:
+        "optional date of dated work, in a plan row's `not_before` format (`2026-11-13`, midnight UTC, or `2026-11-13T09:00:00Z`; no offset reads as UTC): the Issue stays queued (reason `date`) and no lead starts before it; the clock ends it. A lead's own dated follow-up is a plan row, not a signal",
+    },
+    { flag: '--key', meaning: 'a stable key: a replay returns the stored Issue and ignores --after and --not-before' },
     {
       flag: '--source',
       meaning:

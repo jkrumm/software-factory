@@ -269,7 +269,9 @@ const defer = byLead((ctx: Ctx<'deferred'>): Cell => {
         `deferred needs a time ahead of now: \`factory issue defer ${ctx.issue.id} --attempt ${ctx.issue.attempt} --until <a time in the future>\``,
       )
     }
-    return { to: 'waiting', wait: { reason: 'timer', until: payload.until }, effects: [] }
+    const why = payload.reason === undefined ? {} : { detail: payload.reason }
+    const asked = payload.asked === undefined ? {} : { asked: payload.asked }
+    return { to: 'waiting', wait: { reason: 'timer', until: payload.until, ...asked, ...why }, effects: [] }
   }
   if ('review' in payload) {
     return {
@@ -311,6 +313,14 @@ const heldOrFromTimer = (ctx: Ctx<'deferred'>): Cell => {
   return repeatedWait(ctx) ?? fromTimer(deferredBy(defer))(ctx)
 }
 
+/** A cut `until` is recomputed on every call, so two cut ones are the same when the times asked for are. */
+function sameTimer(wait: { until: string; asked?: string }, payload: { until: string; asked?: string }): boolean {
+  if (wait.asked !== undefined && payload.asked !== undefined) {
+    return Date.parse(wait.asked) === Date.parse(payload.asked)
+  }
+  return Date.parse(wait.until) === Date.parse(payload.until)
+}
+
 /**
  * A lead's defer that says what the Issue already waits for (the same Issues, the same review, the same time) is a retry
  * that changes nothing: answered as such, never refused, since the lead cannot know its first call went through.
@@ -329,7 +339,7 @@ function repeatedWait(ctx: Ctx<'deferred'>): Cell | null {
   if (wait.reason === 'external' && 'review' in payload && payload.review === wait.holds.id) {
     return ignore(`it is already waiting on the review of ${wait.holds.id}: nothing changed, end the turn`)
   }
-  if (wait.reason === 'timer' && 'until' in payload && Date.parse(payload.until) === Date.parse(wait.until)) {
+  if (wait.reason === 'timer' && 'until' in payload && sameTimer(wait, payload)) {
     return ignore(`it is already waiting until ${wait.until}: nothing changed, end the turn`)
   }
   return null

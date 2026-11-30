@@ -66,6 +66,11 @@ describe('the queue order within a priority and a project, for throughput', () =
     )
   })
 
+  test('a dated Issue ages from its date, not from when it was queued', () => {
+    const dated = issue(1, { size: 'large', since: aged(48), notBefore: aged(1) })
+    expect(sorted([dated, issue(2, { size: 'small', since: NOW })])).toEqual([2, 1])
+  })
+
   test("the owner's prio stays absolute: a larger Issue of a higher prio still goes first", () => {
     expect(sorted([issue(1, { size: 'large' }), issue(2, { size: 'small' })], { prio: new Map([[id(1), 3]]) })).toEqual(
       [1, 2],

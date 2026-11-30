@@ -290,6 +290,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           source: body.source ?? 'request',
           after,
           alone: body.alone,
+          notBefore: body.notBefore,
           actor: ownerActorOf(request),
           filer: callerFilerOf(request),
         })

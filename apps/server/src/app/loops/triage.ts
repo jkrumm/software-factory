@@ -130,7 +130,7 @@ async function settleAfter(
 
 async function askTriage(deps: TriageDeps, row: SettlingRow, pass: TriagePass): Promise<void> {
   const candidates = await deps.uow.run(async ({ loopReads }) =>
-    ok(await loopReads.openIssues(row.repo, row.issue, MAX_CANDIDATES)),
+    ok(await loopReads.openIssues(row.repo, row.issue, MAX_CANDIDATES, deps.clock.now())),
   )
   if (!candidates.ok) {
     pass.problems.push(`${row.issue}: ${candidates.error.detail}`)

@@ -138,7 +138,7 @@ export async function readCapacityLoop(
     const idleRows: unknown[] = await tx`
       WITH ivs AS (
         SELECT kind, from_at, to_at FROM factory.queue_intervals
-        WHERE from_at < ${w.to} AND coalesce(to_at, ${w.to}) > ${w.from}),
+        WHERE kind <> 'date' AND from_at < ${w.to} AND coalesce(to_at, ${w.to}) > ${w.from}),
       covered AS (
         SELECT h.at,
           array_agg(DISTINCT q.kind) FILTER (WHERE q.kind NOT IN ${tx([...OWNED_ELSEWHERE_KINDS])}) AS capacity_kinds,

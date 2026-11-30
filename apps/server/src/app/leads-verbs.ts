@@ -1,8 +1,14 @@
-import type { BlockBody, CloseBody, DeferBody } from '@software-factory/contract'
+import {
+  type BlockBody,
+  type CloseBody,
+  DATED_WORK_NOTICE,
+  DEFER_MAX_HOURS,
+  type DeferBody,
+} from '@software-factory/contract'
 import type { AnyIssueEvent } from '../domains/work/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
-import { err, type PortError, type Result } from '../kernel/result.ts'
+import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import type { QualityStore } from '../domains/quality/store.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { IssueWriteError, IssueWrites, Recorded, WriteDeps } from './issues.ts'
@@ -56,17 +62,34 @@ export function closeIssue(deps: CloseDeps, issueId: IssueId, body: CloseBody): 
   })
 }
 
-/** The lead waits until a time, or until other Issues close. */
-export const deferIssue = (deps: Deps, issueId: IssueId, body: DeferBody): Promise<Written> =>
-  verb(deps, issueId, 'defer', body.attempt, body.call, {
+/**
+ * The lead waits until a time, or until other Issues close. A time more than `DEFER_MAX_HOURS` ahead is taken as that many
+ * hours (longer waits are dated work, a plan row's), and the answer says so; nothing is refused.
+ */
+export async function deferIssue(
+  deps: Deps,
+  issueId: IssueId,
+  body: DeferBody,
+): Promise<Result<Recorded & { notice?: string }, IssueWriteError | PortError>> {
+  const latest = deps.clock.now().getTime() + DEFER_MAX_HOURS * 3_600_000
+  const cut = body.until !== undefined && Date.parse(body.until) > latest
+  const why = body.reason === undefined ? {} : { reason: body.reason }
+  const written = await verb(deps, issueId, 'defer', body.attempt, body.call, {
     kind: 'deferred',
     payload: body.until
-      ? { attempt: body.attempt, until: body.until }
+      ? {
+          attempt: body.attempt,
+          ...(cut ? { until: new Date(latest).toISOString(), asked: body.until } : { until: body.until }),
+          ...why,
+        }
       : body.review
-        ? { attempt: body.attempt, review: body.review }
-        : { attempt: body.attempt, after: (body.after ?? []) as IssueId[] },
+        ? { attempt: body.attempt, review: body.review, ...why }
+        : { attempt: body.attempt, after: (body.after ?? []) as IssueId[], ...why },
     actor: 'lead',
   })
+  if (!cut || !written.ok || written.value.result === 'refused') return written
+  return ok({ ...written.value, notice: DATED_WORK_NOTICE })
+}
 
 /**
  * The lead cannot go on and nobody can answer: a stall the steward re-checks. A light lead's second stall, or one that

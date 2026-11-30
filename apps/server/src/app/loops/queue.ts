@@ -113,7 +113,7 @@ async function applyAnswer(
       refused.push({ issue: edge.issue, after: edge.after, why: `planning: ${why}` })
     }
   }
-  const reread = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.queueIssues()))
+  const reread = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.queueIssues(deps.clock.now())))
   if (!reread.ok) {
     pass.problems.push(`${repo}: ${reread.error.detail}`)
     return
@@ -277,7 +277,7 @@ async function queuePass(deps: QueueDeps): Out<QueuePass> {
   const pass: QueuePass = { looked: 0, asked: 0, applied: 0, refused: 0, removed: 0, budget: 0, problems: [] }
   await sweep(deps, pass)
   const facts = await edgeFacts(deps, pass)
-  const read = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.queueIssues()))
+  const read = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.queueIssues(deps.clock.now())))
   if (!read.ok) return read
   for (const [repo, rows] of byRepo(read.value)) {
     pass.looked++

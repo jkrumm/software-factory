@@ -325,7 +325,7 @@ export const ChainNode = z
     since: z.string().nullable(),
     /** the wait of a `waiting` Issue; null for a row */
     waitReason: z.string().nullable(),
-    /** a row's `not_before` as a full ISO instant, past or future; null for an Issue and for a row without one */
+    /** a row's `not_before` as a full ISO instant, past or future, or a queued Issue's date still ahead; else null */
     notBefore: z.string().nullable(),
     /** the seat of an Issue's lead (`LeadSeat`); null for a row and for an Issue with none known */
     seat: LeadSeat.nullable(),

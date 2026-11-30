@@ -241,9 +241,10 @@ export interface PlanningLoopReads {
   /** the ids of the repo's Issues that are not closed, oldest first */
   openIssueIds(repo: string): Promise<IssueId[]>
   /** the Issues of the repo that are not closed, other than `excluding` */
-  openIssues(repo: string, excluding: IssueId, limit: number): Promise<TriageCandidate[]>
+  /** the open Issues of the repo an edge may name: not one still waiting at `now` for its filed date */
+  openIssues(repo: string, excluding: IssueId, limit: number, now: Date): Promise<TriageCandidate[]>
   /** every open Issue that is not settling, with its priority and open blockers, for the queue loop */
-  queueIssues(): Promise<QueueIssue[]>
+  queueIssues(now: Date): Promise<QueueIssue[]>
   /** the edges the factory added that still hold a queued Issue behind an open blocker (never a stated edge), for the sweep */
   heldEdges(): Promise<HeldEdge[]>
   /** the edges the queue loop took back: pairs it must not add again */

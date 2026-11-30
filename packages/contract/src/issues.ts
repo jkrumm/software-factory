@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { CheckpointName, LaneName } from './lane.ts'
+import { NotBefore } from './not-before.ts'
 import { QualityIssue } from './quality.ts'
 import { EFFORTS, RoleName, TIERS } from './roles.ts'
 import { SeatInput } from './seat.ts'
@@ -51,6 +52,8 @@ export const NewIssueBody = z
     after: z.array(IssueRefInput).max(MAX_AFTER_IDS).optional(),
     /** the Issue waits for nothing; like `after`, this states its edges and settling adds none */
     alone: z.boolean().optional(),
+    /** dated work, as a plan row's `not_before` (an ISO date or datetime, UTC without an offset): queued and no lead until then */
+    notBefore: NotBefore.optional(),
   })
   .meta({ id: 'NewIssueBody' })
 
