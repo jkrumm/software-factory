@@ -777,8 +777,8 @@ words are blanked for the read token.
 - **Callers and tokens.** The bearer token alone decides the caller: `owner` (`FACTORY_TOKEN`, required),
   `orchestrator`, `agent` (a lead), `machine` (the door), `signal` (Hermes) and `read`; every other token is optional
   and a caller whose token is unset does not exist. The orchestrator, the owner's delegate, has every owner row except
-  five that are the owner's own judgment or hands (an artifact's annotations with
-  edit and delete, its needed mark, an Errand's approve). Its promote and dismiss of a quarantined signal are its own
+  four rows that are the owner's own judgment or hands (an artifact's annotations with
+  edit and delete, an Errand's approve). Its promote and dismiss of a quarantined signal are its own
   (`dismissed_by` and the Issue's `filed` actor are `orchestrator`). A 403 for a known caller names who may use the
   route. Its events carry the
   actor `orchestrator`; `ownerTouch` (`read/kpis.ts`) counts the owner alone, and its steering is the friction group

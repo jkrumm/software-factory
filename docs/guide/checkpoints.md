@@ -169,7 +169,7 @@ export function specPathOf(input: RuleInput): SpecPath {
   }
 ```
 
-The first rule is the one that sent issue_1797's revision 2 to the owner in the table above. The cost of getting a screen wrong is counted. `factory read friction --format json`, 2026-11-17, the group `avoidable_touch` over 7 days, trimmed:
+The first rule is the one that sent issue_1797's revision 2 to the owner in the table above. The cost of getting a screen wrong is counted. `factory read friction --format json`, 2026-11-17, the group `avoidable_touch` over 7 days, trimmed. The first line carries today's label; its count was taken under the earlier rule (answers not marked worth asking):
 
 ```json
 { "key": "touch:decision_answered", "label": "Decisions the owner answered with the recommendation and no note", "count": 5 }
