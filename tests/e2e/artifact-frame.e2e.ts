@@ -190,6 +190,8 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     const pane = await frameWidth(frame)
     expect(await width(frame, '#two')).toBeGreaterThan(pane - 100)
     expect(await css(frame, '#two', 'display')).toBe('grid')
+    // an icon inside a figure's layout does not make the figure a picture
+    expect(await width(frame, '#grid-figure')).toBeGreaterThan(pane - 100)
     expect(await width(frame, '#two-a')).toBeGreaterThan(pane / 2 - 60)
     expect(await width(frame, '#capped')).toBe(900)
     expect(Math.abs((await centreOf(frame, '#capped')) - pane / 2)).toBeLessThan(2)

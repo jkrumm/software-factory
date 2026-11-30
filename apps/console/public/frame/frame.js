@@ -48,7 +48,7 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.3 !important; text-wrap: balance; }
 pre { max-width: 100% !important; overflow-x: auto !important; }
 :not(pre) > code { overflow-wrap: anywhere; }
 figure { margin-inline: auto !important; }
-figure:not([data-wide]), figure:has(img, svg, video, canvas) { max-width: 100% !important; }
+figure:not([data-wide]), figure:has(> :is(img, svg, video, canvas, picture)) { max-width: 100% !important; }
 img, figure svg { max-width: 100% !important; height: auto; }
 [data-factory-centre] { margin-inline: auto !important; }
 [data-factory-wide]:not([data-measure]) {
@@ -283,16 +283,35 @@ hr { border-color: var(--fd-border) !important; }
     return 0
   }
 
+  const NO_CONTENT = /^(script|style|template|source|br)$/
+  const holdsOnly = (node, child) =>
+    Array.from(node.childNodes).every(
+      (n) =>
+        n === child ||
+        n.nodeType === 8 ||
+        (n.nodeType === 3 && !n.textContent.trim()) ||
+        (n.nodeType === 1 && NO_CONTENT.test(n.localName)),
+    )
+
   const MEDIA = /^(img|video|canvas|embed|object|svg|table)$/
   const UNBOXED = /^(inline|contents|none)$/
 
+  /** True when the figure's own content is a picture with a width: its child, also through wrappers that hold it alone.
+      A picture inside a layout the figure holds (an icon in a grid) is not the figure's own. */
+  const hasOwnPicture = (figure) =>
+    Array.from(figure.querySelectorAll('img, svg, video, canvas')).some((media) => {
+      let node = media
+      while (node.parentElement !== figure && holdsOnly(node.parentElement, node)) node = node.parentElement
+      return node.parentElement === figure && naturalWidth(media) > 0
+    })
+
   /** A data-wide element that lays out content of its own: not a picture, not a table (its wrapper is the unit) and not a
-      figure that has a picture's width. */
+      figure around a picture. */
   const isWideBlock = (el) =>
     el.hasAttribute('data-wide') &&
     !MEDIA.test(el.localName) &&
     !UNBOXED.test(getComputedStyle(el).display) &&
-    !(el.localName === 'figure' && naturalWidth(el) > 0)
+    !(el.localName === 'figure' && hasOwnPicture(el))
 
   /** The block's own max-width in px, as a border box; 0 when it sets none (a share of its container is none). */
   function ownMaxWidth(el) {
@@ -303,16 +322,6 @@ hr { border-color: var(--fd-border) !important; }
       style.boxSizing === 'border-box' ? 0 : edges.reduce((sum, key) => sum + (parseFloat(style[key]) || 0), 0)
     return parseFloat(style.maxWidth) + outside
   }
-
-  const NO_CONTENT = /^(script|style|template|source|br)$/
-  const holdsOnly = (node, child) =>
-    Array.from(node.childNodes).every(
-      (n) =>
-        n === child ||
-        n.nodeType === 8 ||
-        (n.nodeType === 3 && !n.textContent.trim()) ||
-        (n.nodeType === 1 && NO_CONTENT.test(n.localName)),
-    )
 
   /** The ancestors below the body whose only content is el, innermost first. */
   function wrappersOf(el) {

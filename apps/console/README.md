@@ -283,8 +283,8 @@ the same rules for the author):
   `data-measure` keeps one in the column.
 - **Wide blocks.** Any other block with `data-wide` (a two-column grid, a card grid, a chart's container, a figure around
   one) takes the pane less the page padding, up to its own `max-width` in px; what it holds lays out inside it, and a table in
-  it fills its container. A figure that holds an `img`, `svg`, `video` or `canvas` with a width is wide media, not a block:
-  it keeps its picture's width.
+  it fills its container. A figure whose own content is an `img`, `svg`, `video` or `canvas` with a width or a `viewBox` is wide media, not a block:
+  it keeps its picture's width. A picture inside a layout the figure holds does not count.
 - **Wrappers.** A wrapper that holds only one of these (`<div class="table-wrap">` with `overflow-x: auto`, or one with a
   smaller `max-width`) is released while it is on the track (`data-factory-released`), so a table wider than the pane scrolls
   in the Console's wrapper alone. A wrapper that also scrolls down, and one a row, a grid, a cell or a list holds, keep their
