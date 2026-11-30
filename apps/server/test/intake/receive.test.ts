@@ -12,6 +12,7 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { postgresOpenIssues } from '../../src/read/open-issues.ts'
+import { githubPoller } from '../../src/adapters/intake/github.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, envelopeOfRequest, type Intake } from '../../src/app/intake.ts'
 import { recordIssueEvent } from '../../src/app/issues.ts'
 import type { ClosedIssue, Received, RepoSignals, Triaged } from '../../src/domains/intake/model.ts'
@@ -276,6 +277,42 @@ describe('a red default branch', () => {
     )
 
     expect(done(await intake.receive(job('nightly', '6')))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+  })
+
+  test('a red check run and a red commit status of one Actions run, as the poller reads them, are one Issue naming both', async () => {
+    projects = [project('argo', { sources: ['checks'] })]
+    const page = 'https://github.com/o/r/actions/runs/11'
+    const answers: Record<string, unknown> = {
+      '/repos/o/r': { default_branch: 'main' },
+      '/repos/o/r/commits/main/check-runs': {
+        check_runs: [
+          { name: 'unit', head_sha: 'a', status: 'completed', conclusion: 'failure', html_url: `${page}/job/1` },
+        ],
+      },
+      '/repos/o/r/commits/main/status': {
+        sha: 'a',
+        statuses: [{ context: 'full-suite', state: 'failure', target_url: page }],
+      },
+      '/repos/o/r/actions/runs/11': { workflow_id: 5 },
+    }
+    const poller = githubPoller({
+      sink: intake.sink,
+      projects: projectPort,
+      sourceRoot: '/src',
+      token: 'token',
+      apiUrl: 'http://github.test',
+      run: () => Promise.resolve({ exit: 0, stdout: 'https://github.com/o/r.git\n' }),
+      fetch: ((url: string) => {
+        const answer = answers[new URL(url).pathname]
+        return Promise.resolve(answer ? Response.json(answer) : new Response('none', { status: 404 }))
+      }) as typeof fetch,
+      log: () => {},
+    })
+    await poller.pass()
+    expect(await issues()).toHaveLength(1)
+    expect((await notes('issue_1')).map((note) => note.text)).toEqual([
+      expect.stringContaining('Failing check "full-suite"'),
+    ])
   })
 
   test('the Issue of a workflow heals only when all its checks are green, and an up names what is still red', async () => {

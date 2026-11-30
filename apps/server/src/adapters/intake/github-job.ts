@@ -49,6 +49,16 @@ export function jobRef(url: string | null): JobRef | null {
   return run && job ? { run, job } : null
 }
 
+/**
+ * The run id of a GitHub Actions run of `repo` (`owner/name`), from the address of its page or of one of its jobs, as a
+ * commit status a workflow posts links it; null for any other address.
+ */
+export function runRef(url: string | null, repo: string): string | null {
+  const [, slug, run] =
+    /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)(?:\/job\/\d+)?(?:[?#]|$)/.exec(url ?? '') ?? []
+  return run && slug?.toLowerCase() === repo.toLowerCase() ? run : null
+}
+
 const STAMP = /^\uFEFF?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?Z ?/
 // oxlint-disable-next-line no-control-regex -- terminal colours and other control characters are what is removed
 const TERMINAL = /\u001b\[[0-9;?]*[A-Za-z]|[\u0000-\u0008\u000b-\u001f\u007f]/g

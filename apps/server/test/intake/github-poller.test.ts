@@ -647,6 +647,43 @@ describe('the GitHub red checks source', () => {
     expect(gh.logged).toContain('github intake: o/r run 12 workflow 404')
   })
 
+  test('a red commit status that links an Actions run of the repo carries that workflow; any other address none', async () => {
+    const { world, answer, run } = checksWorld()
+    const runs = 'https://github.com/o/r/actions/runs'
+    const status = (context: string, url: string | null) => ({ context, state: 'failure', target_url: url })
+    world.runs = [{ ...run('unit', 'failure'), html_url: `${runs}/11/job/1` }]
+    world.statuses = [
+      status('full-suite', `${runs}/11`),
+      status('of-a-job', 'https://github.com/O/R/actions/runs/11/job/2?pr=1'),
+      status('unreadable', `${runs}/12`),
+      status('other-repo', 'https://github.com/o/other/actions/runs/11'),
+      status('other-host', 'https://ci.example.com/o/r/actions/runs/11'),
+      status('other-page', `${runs}/11/artifacts/3`),
+      status('no-url', null),
+    ]
+    const gh = setup({
+      projects: [WITH_CHECKS],
+      answer: (url) => {
+        if (url === `${API}/repos/o/r/actions/runs/11`) return Response.json({ workflow_id: 5 })
+        if (url.includes('/actions/')) return new Response('no', { status: 404 })
+        return answer(url)
+      },
+    })
+    await gh.poller.pass()
+    const checks = gh.received.filter((r) => r.signal.source === 'checks')
+    expect(checks.map((r) => [r.alert?.subject, r.alert?.workflow])).toEqual([
+      ['o/r:unit', 'o/r:main:5'],
+      ['o/r:full-suite', 'o/r:main:5'],
+      ['o/r:of-a-job', 'o/r:main:5'],
+      ['o/r:unreadable', 'o/r:main:run-12'],
+      ['o/r:other-repo', undefined],
+      ['o/r:other-host', undefined],
+      ['o/r:other-page', undefined],
+      ['o/r:no-url', undefined],
+    ])
+    expect(gh.calls.filter((c) => c.url === `${API}/repos/o/r/actions/runs/11`)).toHaveLength(1)
+  })
+
   test("a matrix shard's green waits while its family is red or running, and the reds come first", async () => {
     const { world, answer, run } = checksWorld()
     const gh = setup({
@@ -1032,7 +1069,7 @@ describe('what a red Actions job says', () => {
       branch: 'main',
       url: PAGE,
     })
-    expect(gh.calls.some((c) => c.url.includes('/actions/'))).toBe(false)
+    expect(gh.calls.some((c) => c.url.includes('/actions/jobs/'))).toBe(false)
   })
 })
 
