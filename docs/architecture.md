@@ -90,7 +90,7 @@ cell fails `tsc`. The diagram and the wait table in `docs/language.md` are gener
   the latest; in triage's and the queue's words and the Judge's list of open Issues, an Issue made from a signal keeps the
   signal's text first. A caller inside the server writes the one key `steward` through `amendStewardKey`, which the brief
   shows under its own heading. A note that carries an amend is cut at 24,000 characters, not 4,000. An amend by the owner
-  or his delegate counts as their word wherever a note does (the steward's repeat rule, the Judge's `overruled`).
+  or his delegate counts as their word wherever a note does (the steward's spent-ladder check `ladderSpent`, the Judge's `overruled`).
 - **The filer.** `filed`, `noted`, `amended` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`), so what a
   session filed can be counted and read back. The CLI sends one header (`x-factory-filer`) on every generated command's write: the session
   (`CLAUDE_CODE_SESSION_ID`, else a lead's `FACTORY_SESSION`) and the working directory's base name, never the home
