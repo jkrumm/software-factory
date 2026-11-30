@@ -98,7 +98,7 @@ export const LANGUAGE = {
   held: "No lead has begun it and it cannot start whatever the capacity: it waits for another Issue to close, its project's line is red, the queue or its project is draining (an incident passes a project's drain), a Spec it was filed with waits for the owner's verdict, the date it was filed to wait for is still ahead, or it is still being settled (triage, a finalizing attempt, a repo no project covers). It is not a quarantined signal",
   idle: 'Session state: its last turn ended',
   'idle allowance-hours':
-    'The hours the allowance stood unused while Issues were queued: per minute the allowance less the leads running, counted only where an Issue waited, over 60. The hours behind a drained queue are left out, because the owner stopped admission. What to do: many hours with the load low mean a limit is too tight; Binding reason names which, and the settings in force show its value.',
+    'The hours the allowance stood unused while Issues were queued: per minute the allowance less the leads running, counted only where an Issue waited (one held only by its filed date does not count), over 60. The hours behind a drained queue are left out, because the owner stopped admission. What to do: many hours with the load low mean a limit is too tight; Binding reason names which, and the settings in force show its value.',
   incident:
     "One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue. Only a monitor or the owner makes an Issue an incident: issue new --source alert is an incident under the owner's token and a bug from the orchestrator, and a signal of agent trust is never one",
   intake:

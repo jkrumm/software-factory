@@ -86,7 +86,9 @@ const AGEING_STEP_MS = 6 * 3_600_000
 function throughputKey(issue: OpenIssue, now: Date | undefined): number {
   const rank = issue.size ? SIZE_RANK[issue.size] : UNSIZED_RANK
   if (!now || !issue.since) return rank
-  const steps = Math.floor(Math.max(0, now.getTime() - issue.since.getTime()) / AGEING_STEP_MS)
+  // a dated Issue waits for capacity only from its date on
+  const waiting = Math.max(issue.since.getTime(), issue.notBefore?.getTime() ?? 0)
+  const steps = Math.floor(Math.max(0, now.getTime() - waiting) / AGEING_STEP_MS)
   return Math.max(0, rank - steps)
 }
 

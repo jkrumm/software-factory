@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DATED_WORK_NOTICE, type DeferBody, LeadVerbAnswer, NewIssueBody } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import type { LeadRoutes } from '../../src/api/leads.ts'
-import { admissionPass } from '../../src/app/capacity-admit.ts'
+import { admissionPass, capacityFacts } from '../../src/app/capacity-admit.ts'
 import { fileNewIssue, type NewIssueDeps } from '../../src/app/issue-new.ts'
 import { deferIssue } from '../../src/app/leads-verbs.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
@@ -113,6 +113,13 @@ describe('an Issue filed with a date', () => {
 
     await passed(25)
     expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([issue])
+  })
+
+  test('is no Issue the idle allowance counts', async () => {
+    await fileDated(ahead(48).toISOString())
+    expect(value(await capacityFacts(world.deps)).queued).toBe(0)
+    await world.queued({ repo: 'solo' })
+    expect(value(await capacityFacts(world.deps)).queued).toBe(1)
   })
 
   test('takes a plan row date, read as midnight UTC, and refuses what is no date', async () => {

@@ -48,7 +48,13 @@ async function idleHours(sql: SQL, w: Window): Promise<{ hours: number; idle: nu
     ev AS (
       SELECT issue_id, to_state, at, lead(at) OVER (PARTITION BY issue_id ORDER BY version) AS nxt
       FROM factory.issue_events WHERE result = 'applied'),
-    q AS (SELECT issue_id, at AS s, coalesce(nxt, ${NEVER}) AS e FROM ev WHERE to_state = 'queued'),
+    -- an Issue filed with a date (notBefore) is not queued for the allowance before it
+    nb AS (
+      SELECT issue_id, (payload->>'notBefore')::timestamptz AS at FROM factory.issue_events
+      WHERE kind = 'filed' AND version = 1 AND payload->>'notBefore' IS NOT NULL),
+    q AS (
+      SELECT ev.issue_id, greatest(ev.at, coalesce(nb.at, ev.at)) AS s, coalesce(ev.nxt, ${NEVER}) AS e
+      FROM ev LEFT JOIN nb ON nb.issue_id = ev.issue_id WHERE ev.to_state = 'queued'),
     b AS (
       SELECT issue_id, min(created_at) AS b0, max(coalesce(satisfied_at, ${NEVER})) AS b1
       FROM factory.planning_edges GROUP BY issue_id),

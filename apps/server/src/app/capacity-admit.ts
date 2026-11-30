@@ -913,7 +913,8 @@ export async function capacityFacts(deps: CapacityDeps): Promise<Result<Capacity
     const snap = await snapshotOf(stores, deps.clock.now())
     return ok({
       leads: snap.claims.length,
-      queued: evaluateQueue(snap, NO_HOST, deps.limits).length,
+      // one held by its filed date waits for the clock: no allowance stood idle behind it
+      queued: evaluateQueue(snap, NO_HOST, deps.limits).filter((entry) => entry.reason?.kind !== 'date').length,
       seats: snap.readings
         .filter((r) => r.enabled)
         .reduce((sum, r) => sum + (deps.limits.accountLeads?.get(r.account) ?? deps.limits.leadsPerAccount), 0),

@@ -135,7 +135,7 @@ export const WORK_WORDS = ['running', 'paused', 'ready', 'held', 'checking'] as 
 
 **Example files:**
 
-- [`contract/src/work-words.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/work-words.ts#L79-L100): `workOf`, a stored state to one of the five words
+- [`contract/src/work-words.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/work-words.ts#L82-L102): `workOf`, a stored state to one of the five words
 - [`domains/work/issue.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/issue.ts#L19-L56): `WAITS`, each wait with its exit and how it ends
 
 ## Outcomes
