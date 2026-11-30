@@ -1056,8 +1056,8 @@ class Lander {
   }
 
   /**
-   * Whether the base gained one commit, on the base the review check passed on and with the checked head's tree: the
-   * checked range as a squash or a merge commit. False when a read fails, so agw is asked.
+   * Whether the base's first-parent line gained one commit, on the base the review check passed on and with the checked
+   * head's tree: the checked range as a squash or a merge commit. False when a read fails, so agw is asked.
    */
   private async landedAsChecked(before: string, after: string, head: string): Promise<boolean> {
     const read = (rev: string) => this.sh.read(['git', 'rev-parse', '-q', '--verify', rev])
