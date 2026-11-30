@@ -348,24 +348,38 @@ const TIMEOUT_NEAR_LINES = 3
 
 /**
  * The lines to read a failure from when no failing test parses: the last `DISAGREEMENT_TAIL_LINES` lines, and the lines
- * around the first failure line (an unhandled error names nothing in JUnit), with a `…` where lines between them are left out.
+ * around the first failure line (an unhandled error names nothing in JUnit), with a `…` where lines between them are left
+ * out. Over the character cap, the lines before the failure's window go first and the window stays whole.
  */
 function failureTail(output: readonly string[]): string {
   const from = Math.max(0, output.length - DISAGREEMENT_TAIL_LINES)
   const at = output.findIndex((line) => FAILURE_LINE.test(line))
-  const kept = new Set<number>()
-  for (let i = from; i < output.length; i++) kept.add(i)
+  const around = new Set<number>()
   if (at !== -1)
     for (let i = Math.max(0, at - FAILURE_LINES_BEFORE); i < Math.min(output.length, at + FAILURE_LINES_AFTER); i++)
-      kept.add(i)
-  const lines: string[] = []
+      around.add(i)
+  const kept = new Set<number>([...around])
+  for (let i = from; i < output.length; i++) kept.add(i)
+  const shown: { text: string; around: boolean }[] = []
   let previous = -1
-  for (const i of [...kept].sort((a, b) => a - b)) {
-    if (previous !== -1 && i !== previous + 1) lines.push('…')
-    lines.push(output[i] ?? '')
+  for (const i of [...kept].sort((x, y) => x - y)) {
+    if (previous !== -1 && i !== previous + 1) shown.push({ text: '…', around: false })
+    shown.push({ text: output[i] ?? '', around: around.has(i) })
     previous = i
   }
-  return lines.join('\n').slice(-DISAGREEMENT_TAIL_CHARS)
+  let size = shown.reduce((sum, line) => sum + line.text.length + 1, 0)
+  const dropped = new Set<number>()
+  for (let i = 0; i < shown.length && size > DISAGREEMENT_TAIL_CHARS; i++) {
+    const line = shown[i]
+    if (line === undefined || line.around) continue
+    size -= line.text.length + 1
+    dropped.add(i)
+  }
+  const text = shown
+    .filter((_, i) => !dropped.has(i))
+    .map((line) => line.text)
+    .join('\n')
+  return text.length > DISAGREEMENT_TAIL_CHARS ? text.slice(-DISAGREEMENT_TAIL_CHARS) : text
 }
 
 /**
