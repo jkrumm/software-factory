@@ -312,6 +312,8 @@ approved Spec buys. It acts as the orchestrator, so the owner-touch counts stay 
 **Test slots** (`domains/capacity/slots.ts`). `factory slot run` takes a host-wide slot around each heavy command; a
 wait past 45 minutes exits 75. A server that is down grants host-local slots (`~/.local/state/factory/local-slots`),
 so repair still runs.
+A run of a few test files (`--quick`) takes the host's one-place quick lane instead, with no grant and a 2 min limit
+(`docs/operations.md` "Check tiers").
 
 - **Grant**: a base count of slots and a cap above it. A step beyond the base waits while the load tripwire holds
   (`loadTrip`, `SUSTAINED_LOAD_SAMPLES` in `domains/capacity/host.ts`: over the lead ceiling in each of the newest

@@ -77,6 +77,10 @@ test('ps -E: user, executable (a bundle keeps its spaces), session, slot holder 
   // a prompt that quotes the command is not a holder
   expect(facts.get(33013)).toMatchObject({ name: 'claude', slot: null, session: 'lead-1044-1' })
   expect(facts.get(69768)?.slot).toBe('')
+  const quick = parseCommandPs(
+    '  1     0 me               factory slot run --quick --name app layout -- bun test a.test.ts',
+  )
+  expect(quick.get(1)?.slot).toBe('app layout')
   expect(exeOf('/Applications/X.app/Contents/MacOS/X')).toBe('/Applications/X.app/Contents/MacOS/X')
   // no option, the environment follows at once (a path in it must not end the name early)
   expect(

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { unnamedStep } from '../src/slot.ts'
+import { quickLimitMs, unnamedStep } from '../src/slot.ts'
 
 test('an unnamed make step is named after its targets, any other program after itself', () => {
   expect(unnamedStep('make', ['check-fast'])).toBe('make check-fast')
@@ -8,4 +8,10 @@ test('an unnamed make step is named after its targets, any other program after i
   expect(unnamedStep('make', ['-j8'])).toBe('make')
   expect(unnamedStep('make', ['-sC', 'dir', '--jobs', '4', 'e2e'])).toBe('make e2e')
   expect(unnamedStep('bun', ['test'])).toBe('bun')
+})
+
+test("a quick run is held to 2 min; the caller's limit only lowers it", () => {
+  expect(quickLimitMs(undefined)).toBe(120_000)
+  expect(quickLimitMs(30 * 60_000)).toBe(120_000)
+  expect(quickLimitMs(300)).toBe(300)
 })

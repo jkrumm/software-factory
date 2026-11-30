@@ -16,7 +16,7 @@ import { credentialOf } from './credentials.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
 import { collectJunit } from './junit.ts'
 import { cpuOfRun, readProcesses, treeMeter } from './process-tree.ts'
-import { type LocalTry, localSlots } from './local-slots.ts'
+import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
 import { disagreementOf, runRemoteStep } from './remote-step.ts'
 import { restartPatience } from './restart-wait.ts'
 
@@ -28,6 +28,17 @@ export const EX_TEMPFAIL = 75
 const EX_RUN_LIMIT = 124
 /** After SIGTERM a command's process group has this long to end before it gets SIGKILL (`FACTORY_SLOT_KILL_GRACE_MS`). */
 const DEFAULT_KILL_GRACE_MS = 5_000
+/** The run limit of a quick run (`--quick`): what keeps the lane short. `FACTORY_SLOT_RUN_MS` only lowers it. */
+const QUICK_RUN_LIMIT_MS = 2 * 60_000
+export const quickLimitMs = (envLimit: number | undefined): number =>
+  Math.min(envLimit ?? QUICK_RUN_LIMIT_MS, QUICK_RUN_LIMIT_MS)
+/** The way past the line, said to a caller the moment it has to queue. */
+const QUICK_HINT = `a run of a few test files need not queue: \`factory slot run --quick -- <command>\` (stopped after ${QUICK_RUN_LIMIT_MS / 60_000} min)`
+/** What a quick run's step name ends with in the cost ledger, apart from the full step's. */
+const QUICK_SUFFIX = ' quick'
+/** The name of an Apple step (`<repo>-apple`, `<project> apple`): the server's `exclusiveStepOf`. */
+const APPLE_STEP = /(^|[\s-])apple$/
+const SLOT_USAGE = 'usage: slot run [--quick] [--name <label>] -- <cmd> [args…]'
 /** The longest run limit the server takes. */
 const MAX_RUN_LIMIT_MS = 24 * 3_600_000
 /** How often the grace wait looks whether the group has ended. */
@@ -185,6 +196,7 @@ async function acquire(input: {
       io.err(
         `factory: queued for a test slot (${reason}, ${answer.slot.ahead} waiting ahead); waiting up to ${Math.round(waitMs / 60_000)} min\n`,
       )
+      io.err(`factory: ${QUICK_HINT}\n`)
     } else if (reason !== told) {
       told = reason
       io.err(`factory: still queued for a test slot (${reason}, ${answer.slot.ahead} waiting ahead)\n`)
@@ -198,6 +210,48 @@ async function acquire(input: {
     return 'open'
   }
   io.err(`factory: no test slot within ${seconds}s; not running (set FACTORY_SLOT_OPEN=1 to run anyway)\n`)
+  return EX_TEMPFAIL
+}
+
+/**
+ * Waits for the quick lane's one place (a lock file on this host: no server is asked, so it works while the server is
+ * down). The same wait and the same exits as the line: `EX_TEMPFAIL` past `waitMs` without running the command, unless
+ * `open`. A host that cannot make the lock file runs the command without it, one line on stderr.
+ */
+async function acquireQuick(input: {
+  take: () => LocalTry
+  io: Io
+  waitMs: number
+  pollMs: number
+  open: boolean
+  stopped: () => boolean
+}): Promise<'taken' | 'open' | 'stopped' | number> {
+  const { io, waitMs } = input
+  const deadline = Date.now() + waitMs
+  let queued = false
+  for (;;) {
+    const tried = input.take()
+    if (tried === 'taken') return 'taken'
+    if (typeof tried === 'object') {
+      io.err(`factory: no quick lane (${tried.unavailable}); running without one\n`)
+      return 'open'
+    }
+    if (!queued) {
+      queued = true
+      io.err(
+        `factory: queued for the quick lane (another quick run holds it); waiting up to ${Math.round(waitMs / 60_000)} min\n`,
+      )
+    }
+    if (input.stopped()) return 'stopped'
+    if (Date.now() >= deadline) break
+    await sleep(input.pollMs)
+  }
+  const seconds = Math.round(waitMs / 1000)
+  if (input.open) {
+    io.err(`factory: no quick lane within ${seconds}s; running without it (FACTORY_SLOT_OPEN=1)\n`)
+    return 'open'
+  }
+  io.err(`factory: no quick lane within ${seconds}s; not running (set FACTORY_SLOT_OPEN=1 to run anyway)\n`)
   return EX_TEMPFAIL
 }
 
@@ -286,16 +340,22 @@ export function unnamedStep(program: string, args: readonly string[]): string {
  * running the command, unless `FACTORY_SLOT_OPEN=1` says to run it anyway. A command that runs past its run limit
  * (`FACTORY_SLOT_RUN_MS`, else the project's `slots.run`, else 30 min; the server resolves it) has its whole process
  * group sent SIGTERM, then SIGKILL after `FACTORY_SLOT_KILL_GRACE_MS` (5 s), and the exit code is 124.
+ * `quick` (`--quick`) takes the quick lane's one place instead of a test slot: no line, no server grant, a run limit of
+ * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
  */
-async function slotRun(input: { name?: string; command: string[] }, io: Io): Promise<number> {
+async function slotRun(input: { name?: string; quick: boolean; command: string[] }, io: Io): Promise<number> {
   const [program, ...args] = input.command
-  if (!program) throw usage('usage: slot run [--name <label>] -- <cmd> [args…]')
+  if (!program) throw usage(SLOT_USAGE)
   // Inside a slot already (the whole `make check` runs in one): the steps below it are that slot's, they do not queue again.
   if (io.env.FACTORY_SLOT_ACTIVE === '1') return runHeld(program, args, io)
 
   const base = io.env.FACTORY_URL || DEFAULT_URL
   const { token, failure } = await credentialOf(io.env)
   const name = (input.name ?? unnamedStep(program, args)).slice(0, MAX_SLOT_NAME)
+  // an Apple step is one at a time on the host (its simulators and signing keychain): only the server's line holds that
+  const quick = input.quick && !APPLE_STEP.test(name)
+  if (input.quick && !quick)
+    io.err('factory: an Apple step takes no quick lane (one at a time on this host); it queues\n')
   const id = `${process.pid}-${crypto.randomUUID()}`
   const waitMs = number(io.env.FACTORY_SLOT_WAIT_MS, DEFAULT_SLOT_WAIT_MS)
   const open = io.env.FACTORY_SLOT_OPEN === '1'
@@ -383,6 +443,7 @@ async function slotRun(input: { name?: string; command: string[] }, io: Io): Pro
 
   // The host-local slots of an outage: held (a lock file naming this pid) until this process is done, whatever ends it.
   const local = localSlots(io.env)
+  const lane = quickSlot(io.env)
   const askedAt = Date.now()
   // when the caller last joined the mini's line (again after a run on the VPS), and whether this run confirms a red there
   let lineSince = askedAt
@@ -482,8 +543,19 @@ async function slotRun(input: { name?: string; command: string[] }, io: Io): Pro
   // Where the command leaves its JUnit files (the repos' check targets write them there: docs/project.md "Check tiers").
   let junitDir: string | undefined
   try {
-    const take = () =>
-      acquire({
+    const take = async () => {
+      if (quick) {
+        const got = await acquireQuick({
+          take: lane.take,
+          io,
+          waitMs,
+          pollMs,
+          open,
+          stopped: () => stopped !== undefined,
+        })
+        return got === 'taken' ? 'quick' : got
+      }
+      return acquire({
         ask,
         io,
         // a whole wait from when the caller (re)joined the mini's line: a run on the VPS is not a wait
@@ -497,6 +569,7 @@ async function slotRun(input: { name?: string; command: string[] }, io: Io): Pro
         },
         stopped: () => stopped !== undefined,
       })
+    }
     let outcome = await take()
     if (outcome === 'granted' && remoteGrant !== null && cwd !== undefined) {
       const ran = await runOnVps({ grant: remoteGrant, cwd, waitedMs: Date.now() - askedAt })
@@ -518,13 +591,16 @@ async function slotRun(input: { name?: string; command: string[] }, io: Io): Pro
       )
     }
     const holding = outcome === 'granted'
+    const quickHeld = outcome === 'quick'
+    // a run whose cost is measured and recorded; only a server's slot is also renewed
+    const measured = holding || quickHeld
     const localHeld = typeof outcome === 'object' && outcome.onHost
     const waitedMs = Date.now() - lineSince
     if (!holding) await release()
     if (stopped) return 128 + (constants.signals[stopped] ?? 1)
 
     let code: Awaited<ReturnType<typeof codeOf>> = {}
-    if (holding) {
+    if (measured) {
       code = await codeOf(cwd)
       junitDir = await mkdtemp(join(tmpdir(), 'factory-junit-')).catch(() => undefined)
     }
@@ -535,7 +611,7 @@ async function slotRun(input: { name?: string; command: string[] }, io: Io): Pro
         stderr: 'inherit',
         // A host-local slot is a slot too: the steps below the command (a `make check` runs several) do not queue again.
         env:
-          holding || localHeld
+          measured || localHeld
             ? {
                 ...io.env,
                 FACTORY_SLOT_ACTIVE: '1',
@@ -552,7 +628,7 @@ async function slotRun(input: { name?: string; command: string[] }, io: Io): Pro
     // Measured at once and then every few seconds, so even a short command has a size; a failed `ps` is skipped.
     let measuring: Promise<void> = Promise.resolve()
     let measureTimer: ReturnType<typeof setInterval> | undefined
-    if (holding) {
+    if (measured) {
       const tree = treeMeter(child.pid)
       meter = tree
       const measure = () => {
@@ -590,13 +666,15 @@ async function slotRun(input: { name?: string; command: string[] }, io: Io): Pro
       : undefined
     // Past its run limit the whole process group gets SIGTERM, and SIGKILL if any of it is left after the grace.
     const proc = child
-    const limitMs = grantedRunMs ?? envLimit ?? DEFAULT_SLOT_RUN_MS
+    const limitMs = quickHeld ? quickLimitMs(envLimit) : (grantedRunMs ?? envLimit ?? DEFAULT_SLOT_RUN_MS)
     let limited = false
     let killing: Promise<void> = Promise.resolve()
     const limitTimer = setTimeout(() => {
       limited = true
       io.err(
-        `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)} (FACTORY_SLOT_RUN_MS, or slots.run in project.yaml); killed its process group\n`,
+        quickHeld
+          ? `factory: the command ran past the quick lane's limit of ${describeLimit(limitMs)}; killed its process group\n`
+          : `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)} (FACTORY_SLOT_RUN_MS, or slots.run in project.yaml); killed its process group\n`,
       )
       killing = (async () => {
         signalGroup(proc, 'SIGTERM')
@@ -621,17 +699,19 @@ async function slotRun(input: { name?: string; command: string[] }, io: Io): Pro
     // The kill's own errors ("Browser closed" on the test that was running) end the log; the cause is repeated last.
     if (limited) {
       io.err(
-        `factory: slot timeout, not a test failure: "${name}" was stopped after ${describeLimit(limitMs)} and exits 124; a repo whose gate runs longer sets slots.run in project.yaml (at most 6h)\n`,
+        quickHeld
+          ? `factory: slot timeout, not a test failure: "${name}" is not a quick run (stopped after ${describeLimit(limitMs)}, exit 124); run it without --quick\n`
+          : `factory: slot timeout, not a test failure: "${name}" was stopped after ${describeLimit(limitMs)} and exits 124; a repo whose gate runs longer sets slots.run in project.yaml (at most 6h)\n`,
       )
     }
-    if (holding && meter) {
+    if (measured && meter) {
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
       await reportCost({
         base,
         path,
         token,
         cost: {
-          name,
+          name: quickHeld ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}` : name,
           ...(cwd === undefined ? {} : { cwd }),
           peakRssMib: meter.peakRssMib,
           cpuSeconds: cpuOfRun(meter.cpuSeconds, child?.resourceUsage()),
@@ -650,23 +730,26 @@ async function slotRun(input: { name?: string; command: string[] }, io: Io): Pro
     for (const signal of signals) process.off(signal, onSignal)
     if (junitDir !== undefined) await rm(junitDir, { recursive: true, force: true }).catch(() => undefined)
     local.release()
+    lane.release()
     await release()
   }
 }
 
-/** `slot run [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
+/** `slot run [--quick] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
 export async function slotVerb(words: readonly string[], io: Io): Promise<number> {
   const [verb, ...rest] = words
-  if (verb !== 'run') throw usage('usage: slot run [--name <label>] -- <cmd> [args…]')
+  if (verb !== 'run') throw usage(SLOT_USAGE)
   const split = rest.indexOf('--')
   const options = split === -1 ? rest : rest.slice(0, split)
   const command = split === -1 ? [] : rest.slice(split + 1)
   let name: string | undefined
+  let quick = false
   for (let i = 0; i < options.length; i++) {
     const word = options[i]
-    if (word === '--name' && options[i + 1] !== undefined) name = options[++i]
+    if (word === '--quick') quick = true
+    else if (word === '--name' && options[i + 1] !== undefined) name = options[++i]
     else if (word?.startsWith('--name=')) name = word.slice('--name='.length)
-    else throw usage(`slot run: unknown argument ${word}`, 'usage: slot run [--name <label>] -- <cmd> [args…]')
+    else throw usage(`slot run: unknown argument ${word}`, SLOT_USAGE)
   }
-  return slotRun({ ...(name === undefined ? {} : { name }), command }, io)
+  return slotRun({ ...(name === undefined ? {} : { name }), quick, command }, io)
 }

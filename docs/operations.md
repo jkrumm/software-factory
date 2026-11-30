@@ -108,7 +108,10 @@ start a private Postgres cluster with `initdb` (on `PATH`, or `PG_BIN_DIR`); not
 
 `make check` (and `make test`, `make e2e` alone) goes through `factory slot run` when `factory` is installed: one lease on
 the host's test slots for the whole check, "queued for a test slot" on stderr while it waits, a wait past 45 min exits 75
-without running. A server that does not answer is waited for like a restart (90 s), then the step takes one of
+without running. A run of a few test files does not stand in that line: `factory slot run --quick -- <command>` takes the
+quick lane's one place instead (a lock file beside the host-local slots, so no server is asked), is stopped after 2 min
+(exit 124, `FACTORY_SLOT_RUN_MS` only lowers it; an Apple step takes no quick lane and queues), and records its cost as the step `<name> quick`; a caller that queues is
+told the flag. A server that does not answer is waited for like a restart (90 s), then the step takes one of
 `FACTORY_SLOTS` (2) host-local slots (lock files in `~/.local/state/factory/local-slots`, `FACTORY_LOCAL_SLOT_DIR`): an
 outage never starts every waiting step at once.
 

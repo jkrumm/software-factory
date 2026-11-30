@@ -18,9 +18,22 @@ export type LocalTry = 'taken' | 'held' | { unavailable: string }
  * the deploy lock is (a holder that is dead is reclaimed, so a crashed caller never blocks the next). They keep a dead
  * factory from being flooded by every waiting step at once, and never block the work that repairs it.
  */
-export function localSlots(env: Env): { take: () => LocalTry; release: () => void; count: number } {
+export function localSlots(env: Env): LockSlots {
   const n = Math.floor(Number(env.FACTORY_SLOTS))
   const count = Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_LOCAL_SLOTS) : DEFAULT_LOCAL_SLOTS
+  return lockSlots(env, 'slot', count)
+}
+
+/**
+ * The quick lane (`factory slot run --quick`): one lock file beside the host-local slots, never counted against them or
+ * against the server's slots, so a run of a few test files does not stand in the full suites' line. What keeps it a quick
+ * lane is the run limit its caller sets.
+ */
+export const quickSlot = (env: Env): LockSlots => lockSlots(env, 'quick', 1)
+
+export type LockSlots = { take: () => LocalTry; release: () => void; count: number }
+
+function lockSlots(env: Env, prefix: string, count: number): LockSlots {
   const dir = env.FACTORY_LOCAL_SLOT_DIR || join(env.HOME || homedir(), '.local/state/factory/local-slots')
   let held: string | undefined
   return {
@@ -32,7 +45,7 @@ export function localSlots(env: Env): { take: () => LocalTry; release: () => voi
         return { unavailable: `cannot create ${dir}: ${reason(error)}` }
       }
       for (let slot = 1; slot <= count; slot++) {
-        const lock = join(dir, `slot-${slot}.lock`)
+        const lock = join(dir, `${prefix}-${slot}.lock`)
         // `retry` is a lock released or retaken while looked at: asked again at once, a few times.
         for (let again = 0; again < 5; again++) {
           const outcome = tryTake(lock)
