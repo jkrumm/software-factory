@@ -620,6 +620,56 @@ describe('the GitHub red checks source', () => {
     expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
   })
 
+  test('a red Actions check carries its workflow, read once per run; an unreadable run stands for itself', async () => {
+    const { world, answer, run } = checksWorld()
+    const page = (id: number, jobId: number) => `https://github.com/o/r/actions/runs/${id}/job/${jobId}`
+    world.runs = [
+      { ...run('build', 'failure'), html_url: page(11, 1) },
+      { ...run('ci', 'failure'), html_url: page(11, 2) },
+      { ...run('nightly', 'failure'), html_url: page(12, 3) },
+    ]
+    const gh = setup({
+      projects: [WITH_CHECKS],
+      answer: (url) => {
+        if (url === `${API}/repos/o/r/actions/runs/11`) return Response.json({ workflow_id: 5 })
+        if (url.includes('/actions/')) return new Response('no', { status: 404 })
+        return answer(url)
+      },
+    })
+    await gh.poller.pass()
+    await gh.poller.pass()
+    expect(gh.received.slice(0, 3).map((r) => r.alert?.workflow)).toEqual([
+      'o/r:main:5',
+      'o/r:main:5',
+      'o/r:main:run-12',
+    ])
+    expect(gh.calls.filter((c) => c.url === `${API}/repos/o/r/actions/runs/11`)).toHaveLength(1)
+    expect(gh.logged).toContain('github intake: o/r run 12 workflow 404')
+  })
+
+  test("a matrix shard's green waits while its family is red or running, and the reds come first", async () => {
+    const { world, answer, run } = checksWorld()
+    const gh = setup({
+      projects: [WITH_CHECKS],
+      subjects: [open('o/r:e2e (7/8)'), open('o/r:lint')],
+      answer,
+    })
+    const sent = async () => {
+      gh.received.length = 0
+      await gh.poller.pass()
+      return gh.received.map((r) => [r.alert?.subject, r.alert?.status])
+    }
+    world.runs = [run('lint', 'success'), run('e2e (7/8)', 'success'), run('e2e (1/8)', 'failure')]
+    expect(await sent()).toEqual([
+      ['o/r:e2e (1/8)', 'down'],
+      ['o/r:lint', 'up'],
+    ])
+    world.runs = [run('e2e (7/8)', 'success'), run('e2e (1/8)', null, 'in_progress')]
+    expect(await sent()).toEqual([])
+    world.runs = [run('e2e (7/8)', 'success'), run('e2e (1/8)', 'success')]
+    expect(await sent()).toEqual([['o/r:e2e (7/8)', 'up']])
+  })
+
   test('a failing commit status is a down under its context', async () => {
     const { world, answer } = checksWorld()
     world.statuses = [
@@ -861,6 +911,7 @@ describe('what a red Actions job says', () => {
       ...(options.subjects ? { subjects: options.subjects } : {}),
       answer: (url) => {
         if (url === JOB) return new Response(job)
+        if (url === `${API}/repos/o/r/actions/runs/46253476699`) return Response.json({ workflow_id: 5 })
         if (url === `${JOB}/logs`) {
           return options.logStatus
             ? new Response('boom', { status: options.logStatus })
@@ -872,7 +923,7 @@ describe('what a red Actions job says', () => {
     })
     const checks = () => gh.received.filter((r) => r.signal.source === 'checks')
     const facts = () => checks()[0]?.alert?.facts as { log: string }
-    const jobCalls = () => gh.calls.filter((c) => c.url.includes('/actions/') || c.url === BLOB)
+    const jobCalls = () => gh.calls.filter((c) => c.url.includes('/actions/jobs/') || c.url === BLOB)
     return { gh, world, checks, facts, jobCalls }
   }
 

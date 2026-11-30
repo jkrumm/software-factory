@@ -138,6 +138,23 @@ export async function joinableIncident(
   return isOpen(issue) ? issue : null
 }
 
+/** How many of a workflow's newest subjects are looked at for an open Issue: an older one is long closed. */
+const WORKFLOW_ROWS = 50
+
+/** The open Issue that already carries a check of this workflow: the first one filed, when there are several. */
+export async function openOfWorkflow(
+  s: Pick<Stores, 'intake' | 'work'>,
+  source: string,
+  workflowKey: string,
+): Promise<Issue | null> {
+  const rows = await s.intake.latestOfGroup(source, workflowKey, WORKFLOW_ROWS)
+  for (const issueId of [...new Set(rows.toReversed().map((row) => row.issueId))]) {
+    const issue = await loadIssue(s.work, issueId)
+    if (isOpen(issue)) return issue
+  }
+  return null
+}
+
 /** What the lead or the owner wrote when the Issue closed: the reason of its last closing event. */
 export function closingReason(history: readonly { kind: string; payload: unknown }[]): string | null {
   const closing = history.findLast((record) => record.kind === 'closed' || record.kind === 'cancelled')

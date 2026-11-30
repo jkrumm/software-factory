@@ -27,6 +27,7 @@ const Alert = z.object({
   event: z.string(),
   status: z.enum(['down', 'up', 'event']),
   facts: z.unknown(),
+  workflow: z.string().optional(),
 })
 const Rule = z.object({
   when: z.string(),
@@ -240,6 +241,13 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
 
     async subjectsOfIssue(issueId) {
       const rows: Row[] = await tx`SELECT * FROM factory.intake_subjects WHERE issue_id = ${issueId} ORDER BY id`
+      return rows.map(subjectOf)
+    },
+
+    async latestOfGroup(source, groupKey, limit) {
+      const rows: Row[] = await tx`
+        SELECT * FROM factory.intake_subjects WHERE source = ${source} AND group_key = ${groupKey}
+        ORDER BY id DESC LIMIT ${limit}`
       return rows.map(subjectOf)
     },
 
