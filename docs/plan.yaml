@@ -3414,7 +3414,7 @@ rows:
     title: "The three unwritten columns of factory.fix_commits are dropped"
     facts:
       why: |-
-        Row `ren-loops-removed-fix-classes` stopped writing `class`, `by` and `reason` of `factory.fix_commits`; nothing reads them. Migration `1087_fix_commit_class_unwritten.sql` gave `class` and `by` defaults so the code before it still ran. This is the contract step.
+        Row `ren-loops-removed-fix-classes` stopped writing `class`, `by` and `reason` of `factory.fix_commits`; nothing reads them. Migration `1088_fix_commit_class_unwritten.sql` gave `class` and `by` defaults so the code before it still ran. This is the contract step.
       what: |-
         One migration in `apps/server/migrations` and the comment in `domains/hygiene/fix-commits.ts` that names the table's first migration, if it needs a word.
       change: |-
