@@ -225,6 +225,16 @@ describe('the plan steward', () => {
     expect(ownPart()).not.toContain('## From the plan steward')
   })
 
+  test("a later facts note that names the key makes its value the filer's again", async () => {
+    const issue = await filedWithFacts()
+    await amendStewardKey(w.deps, { issueId: issue, value: 'a hint', reason: 'seen' })
+    await recordNote(issue, key('plan', 'p', 'r', 'facts', 'abc123'), 'Plan row r changed.\nsteward: the row says so')
+    await admit(issue)
+    await start(issue)
+    expect(ownPart()).toContain('steward: the row says so')
+    expect(ownPart()).not.toContain('## From the plan steward')
+  })
+
   test('writes its own key only: every other key stays as filed and it shows under its own heading', async () => {
     const issue = await filedWithFacts()
     const added = await amendStewardKey(w.deps, { issueId: issue, value: 'also touches apps/b.ts', reason: 'seen' })

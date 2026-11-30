@@ -100,6 +100,8 @@ export function currentSheet(records: readonly SheetRecord[]): CurrentSheet {
       current.notes.length === 0 && !current.amended
         ? next
         : { body: current.sheet.body, facts: overlaid(current.sheet.facts, next.facts) }
+    // a note that names the steward's key makes its value the filer's again
+    if (next.facts.some((fact) => fact.name === STEWARD_KEY)) current.bySteward = false
     current.notes.push(record.version)
   }
   return current
