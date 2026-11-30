@@ -1,4 +1,5 @@
-import type { CheckRecord, CiState } from './evidence.ts'
+import { type CheckRecord, type CiState, isBuiltinInert, MAX_RECORDED } from './evidence.ts'
+import type { QualityView } from './store.ts'
 import { condense, failingLines, firstFailing, hasCut } from './output.ts'
 
 /** One check of verify: pass or fail, never averaged. `detail` is data, whatever the check printed. */
@@ -12,7 +13,8 @@ export interface Check {
    */
   blocked?: boolean
   /**
-   * red, but not this change's, so it neither fails the watch nor is retried: a `make` target that failed the same way in
+   * red, but not this change's, so it neither fails the watch nor is retried: a `make` target or probe still red after the
+   * retries when the ships reach nothing that runs (`markUnreached`), a `make` target that failed the same way in
    * the repo's last run before this ship (`markInherited`), or the `ci` check that was red on the same first failing
    * check at the commit before the merge (`ciCheck`)
    */
@@ -257,6 +259,46 @@ export function markInherited(checks: readonly Check[], baseline: readonly Check
       ? { ...check, inherited: true }
       : check
   })
+}
+
+/** The checks that read what was committed and where it landed; every other one reads what runs. */
+const COMMIT_CHECKS: ReadonlySet<string> = new Set(['ci', 'checkout', 'deployed version'])
+
+/**
+ * Whether anything the Issue shipped can reach what runs or what reads it: false only when every accepted ship of it
+ * deploys nothing (`deploys`) and lists, in full, paths that are each built-in inert. A project's `deploy.paths` is not
+ * enough: a Makefile or verify script it leaves out still turns a check red, and so does `project.yaml`, which names the
+ * checks. Every ship, not the newest: an inert fix forward leaves an earlier ship's code live.
+ */
+export function reachesRuntime(ships: readonly Pick<QualityView['ships'][number], 'result' | 'evidence'>[]): boolean {
+  const accepted = ships.filter((ship) => ship.result === 'accepted')
+  const inert = accepted.every((ship) =>
+    ship.evidence.some((one) => {
+      if (one.kind !== 'commits' || one.payload.deploys !== false) return false
+      const paths = one.payload.paths ?? []
+      // A full sample may have been cut: what it left out is not known.
+      return (
+        paths.length > 0 &&
+        paths.length < MAX_RECORDED &&
+        paths.every((path) => isBuiltinInert(path) && path !== 'project.yaml')
+      )
+    }),
+  )
+  return accepted.length === 0 || !inert
+}
+
+/**
+ * On the run that would regress (`stepOf`) and only where nothing the Issue shipped reaches what runs, marks each red
+ * `make` target and probe `inherited`: they read the live system, which such a change cannot have turned red, whenever
+ * the red began (a monitor on another host that went down after the repo's last run, so `markInherited` has no red to
+ * compare with). Only after the retries: a mark is part of the next ship's baseline, so a flap must have had its time to
+ * clear. The commit's own checks stay.
+ */
+export function markUnreached(before: readonly Ran[], checks: readonly Check[], reaches: boolean): Check[] {
+  if (reaches || stepOf(before, checks).kind !== 'regress') return [...checks]
+  return checks.map((check) =>
+    check.ok || check.inherited || COMMIT_CHECKS.has(check.name) ? check : { ...check, inherited: true },
+  )
 }
 
 /**

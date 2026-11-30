@@ -145,7 +145,7 @@ function summaryOf(checks: unknown): string {
     const rest = [
       ...(unread ? ['CI not read'] : []),
       ...(inherited.length > 0
-        ? [`${inherited.map((c) => String(c.name)).join(', ')} failed the same way before the ship and is not counted`]
+        ? [`${inherited.map((c) => String(c.name)).join(', ')} failed, not by this change, and is not counted`]
         : []),
     ]
     return `${passed > 0 ? `${passed} checks passed; ` : ''}${rest.join('; ')}.`

@@ -6,6 +6,8 @@ import {
   ciCheck,
   markInherited,
   markReachability,
+  markUnreached,
+  reachesRuntime,
   MAX_RETRIES,
   nextCheckAt,
   outcomeOf,
@@ -341,4 +343,51 @@ test('a reachability block lapses at its ceiling, and a cut detail is never bloc
 make: *** [verify] Error 1`,
   }
   expect(markReachability([cut], open)).toEqual([cut])
+})
+
+test('what reaches nothing that runs takes no blame for a red make target or probe; the commit’s own checks stay', () => {
+  const red = (name: string): Check => ({
+    name,
+    ok: false,
+    detail: 'ssh: connect to host x port 22: Connection refused',
+  })
+  const checks = ['make verify', 'site', 'ci', 'checkout', 'deployed version'].map(red)
+  const retried = Array.from({ length: MAX_RETRIES }, () => ({ at: MERGED, outcome: 'red' as const }))
+  const marked = markUnreached(retried, checks, false)
+  expect(marked.map((check) => check.inherited === true)).toEqual([true, true, false, false, false])
+  expect(markUnreached(retried, checks, true)).toEqual(checks)
+  // before the retries are spent it is a red like any other, so a flap never enters a later ship's baseline
+  expect(markUnreached(retried.slice(1), checks, false)).toEqual(checks)
+})
+
+test('the ships reach nothing only when every accepted one lists paths and deploys none', () => {
+  const shipped = (deploys: boolean, paths: string[], result: 'accepted' | 'refused' = 'accepted') => ({
+    result,
+    evidence: [
+      {
+        id: 'e',
+        kind: 'commits' as const,
+        payload: { commits: [], landedAt: null, mergedSha: null, mergedAt: null, deploys, paths },
+      },
+    ],
+  })
+  expect(reachesRuntime([shipped(false, ['a.md'])])).toBe(false)
+  expect(reachesRuntime([shipped(false, ['a.md']), shipped(true, ['a.ts'], 'refused')])).toBe(false)
+  expect(reachesRuntime([shipped(true, ['a.ts']), shipped(false, ['a.md'])])).toBe(true)
+  expect(reachesRuntime([shipped(false, [])])).toBe(true)
+  expect(reachesRuntime([shipped(false, ['a.md', 'project.yaml'])])).toBe(true)
+  // inert by `deploy.paths` alone: a script `make verify` runs, and the Makefile
+  expect(reachesRuntime([shipped(false, ['scripts/verify.sh'])])).toBe(true)
+  expect(reachesRuntime([shipped(false, ['Makefile'])])).toBe(true)
+  // a full sample may have been cut
+  expect(
+    reachesRuntime([
+      shipped(
+        false,
+        Array.from({ length: 100 }, (_, n) => `docs/${n}.md`),
+      ),
+    ]),
+  ).toBe(true)
+  expect(reachesRuntime([{ result: 'accepted', evidence: [] }])).toBe(true)
+  expect(reachesRuntime([])).toBe(true)
 })

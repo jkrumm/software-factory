@@ -403,6 +403,12 @@ Ubuntu 24.04. The step host is the owner's setting ([settings](settings.md)). On
   twice, then it stalls. A checkout that cannot be read is rechecked, never passed. A `verify` that also reads state the repo does not own (a host-wide
   deploy gate) is the repo's to narrow: `deploy.targets` naming `make <own target>` runs that one instead; the factory keeps no list of
   other owners' lines.
+- **Unreached reds** (deploy mode `make`). Where every accepted ship of the Issue, in any attempt, deploys nothing and
+  holds only built-in inert paths ("Which paths deploy" above; `deploy.paths` alone is not enough, since a verify script
+  it leaves out still turns a check red) other than `project.yaml`, a `make` target or probe still red after the
+  retries (a host-reachability red is first waited on, as for every ship) is stored `inherited`, not a regression: it reads the live system, which the change did not reach (a monitor
+  on another host that went down). It is retried first because a later ship reads it as its baseline. `ci` and
+  `checkout` stay the change's. Every ship counts, so an inert fix forward after a deploying ship is read as before.
 - **Inherited reds.** A `make` target that failed the same way (every failing line, numbers aside, among theirs) in
   the repo's last finished run before the ship, or in the last run of another Issue's watch that regressed in the last
   day and is unanswered, is stored `inherited`: it counts green, is never retried and stays on the Issue's page (one

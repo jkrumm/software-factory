@@ -14,7 +14,7 @@ test('a run whose CI was not read says so and is flagged, marked or stored befor
     expect(line([verify, ci])).toMatchObject({ summary: '1 checks passed; CI not read.', ciUnread: true })
     expect(line([ci])).toMatchObject({ summary: 'CI not read.', ciUnread: true })
     expect(line([verify, old, ci]).summary).toBe(
-      '1 checks passed; CI not read; make drift failed the same way before the ship and is not counted.',
+      '1 checks passed; CI not read; make drift failed, not by this change, and is not counted.',
     )
     expect(line([{ ...verify, ok: false, detail: 'exit 2' }, ci]).summary).toBe('make verify: exit 2; CI not read')
   }
@@ -25,6 +25,6 @@ test('a run that read CI, or has none, is as before', () => {
   expect(green.summary).toBe('All 2 checks passed.')
   expect(green.ciUnread).toBeUndefined()
   expect(line([verify, old]).summary).toBe(
-    '1 checks passed; make drift failed the same way before the ship and is not counted.',
+    '1 checks passed; make drift failed, not by this change, and is not counted.',
   )
 })

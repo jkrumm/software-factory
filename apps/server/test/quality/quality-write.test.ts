@@ -1254,6 +1254,65 @@ describe('the watch', () => {
     ])
   })
 
+  test('a docs-only ship under deploy mode make passes over a monitor that is DOWN; an inert fix after a deploying ship does not', async () => {
+    const down = { name: 'make verify', ok: false, detail: 'exit 2: UNHEALTHY: active monitor(s) DOWN:\n  172 Agent' }
+    proofAnswer = () => ok([down])
+    project = { ...project, deployMode: 'make' }
+    commitAnswer = ok(landed({ paths: ['.claude/skills/upgrade-stack/SKILL.md'] }))
+    const docs = await watching()
+    const checkOut = async () => {
+      clock.advance(30 * 60_000)
+      for (let run = 0; run < 4; run++) {
+        value(await checkWatches(watchDeps()))
+        clock.advance(10 * 60_000)
+      }
+    }
+    await checkOut()
+    expect(await stateOf(docs)).toMatchObject({ state: 'closed', outcome: 'done' })
+    const stored = await db.sql`SELECT outcome, checks FROM factory.quality_checks ORDER BY n`
+    expect(stored.map((row: { outcome: string }) => row.outcome)).toEqual(['red', 'red', 'red', 'green'])
+    expect(stored.at(-1)).toMatchObject({ checks: [{ ...down, inherited: true }] })
+
+    commitAnswer = ok(landed())
+    await db.sql`DELETE FROM factory.quality_checks`
+    const code = await watching()
+    await checkOut()
+    expect((await stateOf(code)).state).toBe('working')
+    commitAnswer = ok(landed({ paths: ['docs/a.md'] }))
+    value(await ship(code, 'call-2'))
+    await runEffects()
+    await checkOut()
+    expect((await stateOf(code)).state).toBe('working')
+  })
+
+  test('a push that deploys by itself keeps a docs-only ship’s red: the document may be live', async () => {
+    proofAnswer = () => ok([{ name: 'probe', ok: false, detail: 'HTTP 503, expected 200' }])
+    project = { ...project, deployMode: 'auto' }
+    commitAnswer = ok(landed({ paths: ['docs/a.md'] }))
+    const issueId = await watching()
+    for (let run = 0; run < 4; run++) {
+      clock.advance(30 * 60_000)
+      value(await checkWatches(watchDeps()))
+    }
+    expect((await stateOf(issueId)).state).toBe('working')
+  })
+
+  test('a docs-only ship’s flap clears before it is marked, so the next ship has a green baseline', async () => {
+    project = { ...project, deployMode: 'make' }
+    commitAnswer = ok(landed({ paths: ['docs/a.md'] }))
+    const docs = await watching()
+    proofAnswer = () => ok([{ name: 'make verify', ok: false, detail: 'exit 2: monitor DOWN' }])
+    clock.advance(30 * 60_000)
+    value(await checkWatches(watchDeps()))
+    expect((await stateOf(docs)).state).toBe('watching')
+    proofAnswer = () => ok([{ name: 'make verify', ok: true, detail: 'exit 0' }])
+    clock.advance(60_000)
+    value(await checkWatches(watchDeps()))
+    expect(await stateOf(docs)).toMatchObject({ state: 'closed', outcome: 'done' })
+    const [last] = await db.sql`SELECT checks FROM factory.quality_checks ORDER BY n DESC LIMIT 1`
+    expect(last).toMatchObject({ checks: [{ ok: true }] })
+  })
+
   test('a stopping server records nothing: the next one checks again', async () => {
     const issueId = await watching()
     clock.advance(30 * 60_000)

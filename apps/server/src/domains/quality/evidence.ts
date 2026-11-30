@@ -163,7 +163,7 @@ export interface CheckRecord {
   name: string
   ok: boolean
   detail: string
-  /** failed the same way before the ship: red, and not counted against it */
+  /** red but not this change's (failed the same way before the ship, or the ship reaches nothing it reads): not counted */
   inherited?: boolean
   /** a `ci` check that saw no CI: `ok`, and not a pass the first-verification figure counts */
   unread?: boolean
