@@ -6,6 +6,7 @@ import { exec, gitOut, type Tools } from '../git.ts'
 import type { DependencyEcosystem, DependencyRow, ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
 import { type UpgradePlan, type UpgradeRow, planUpgrades } from '../../../domains/hygiene/upgrades.ts'
 import { type Outcome, clean, failed, finding, found, skipped, unjudging } from './finding.ts'
+import { SECTIONS, type Workspace, asRecord, candidateVersions, installedVersion, workspaces } from './workspaces.ts'
 
 const INSTALL_TIMEOUT_MS = 10 * 60_000
 const OUTDATED_TIMEOUT_MS = 120_000
@@ -18,9 +19,13 @@ export interface OutdatedRow {
   heldBack: boolean
   /** the package manager lists it as a dev dependency */
   dev: boolean
+  /** the `Workspace` cell of `bun outdated --recursive`: a package name, '' for an unnamed root; absent without the column */
+  workspace?: string
+  /** `latest` is the version an installed `basalt-server` holds the package at, not the registry's newest */
+  candidate?: boolean
 }
 
-/** Rows of the `| Package | Current | Update | Latest |` table of `bun outdated`; separators and the header are skipped. */
+/** Rows of the `| Package | Current | Update | Latest | Workspace |` table of `bun outdated`; separators and the header are skipped. */
 export function parseOutdated(output: string): OutdatedRow[] {
   const rows: OutdatedRow[] = []
   for (const line of output.split('\n')) {
@@ -29,7 +34,7 @@ export function parseOutdated(output: string): OutdatedRow[] {
       .split('|')
       .slice(1, -1)
       .map((cell) => cell.trim())
-    const [name, current, , latest] = cells
+    const [name, current, , latest, workspace] = cells
     if (cells.length < 4 || !name || !current || !latest || name === 'Package') continue
     rows.push({
       name: name.replace(/\s*\(dev\)$/, ''),
@@ -37,9 +42,65 @@ export function parseOutdated(output: string): OutdatedRow[] {
       current: current.replace(/\s*\*$/, ''),
       latest: latest.replace(/\s*\*$/, ''),
       heldBack: latest.endsWith('*'),
+      ...(workspace === undefined ? {} : { workspace }),
     })
   }
   return rows
+}
+
+/**
+ * Every package of `held` leaves `bun outdated`'s rows and gets one row per workspace that declares it below the held version.
+ * They are read from each `package.json`: `bun outdated` lists no row for a package at the registry's `latest`, and a candidate is
+ * usually a pre-release past it. A workspace at or past the held version has no row: the refresh never goes past it.
+ */
+function holdRows(
+  path: string,
+  all: readonly Workspace[],
+  held: ReadonlyMap<string, string>,
+  rows: OutdatedRow[],
+): OutdatedRow[] {
+  const candidates = all.flatMap(({ dir, name: workspace, pkg }) =>
+    SECTIONS.flatMap((section) =>
+      Object.entries(asRecord(pkg[section]) ?? {}).flatMap(([name, spec]): OutdatedRow[] => {
+        const target = held.get(name)
+        if (target === undefined || typeof spec !== 'string') return []
+        const current = installedVersion(path, dir, name) ?? /^\^?(\d+\.\d+\.\d+\S*)$/.exec(spec)?.[1]
+        if (current === undefined || Bun.semver.order(target, current) <= 0) return []
+        const dev = section === 'devDependencies'
+        return [{ name, current, latest: target, heldBack: false, dev, workspace, candidate: true }]
+      }),
+    ),
+  )
+  return [...candidates, ...rows.filter((row) => !held.has(row.name.replace(/\s*\((?:peer|optional)\)$/, '')))]
+}
+
+/** What is outdated in every workspace right now, a held package at its held version; a string is why it could not be read. */
+async function outdatedRows(tools: Tools, path: string): Promise<OutdatedRow[] | string> {
+  const result = await exec([tools.bun, 'outdated', '--recursive'], OUTDATED_TIMEOUT_MS, path)
+  if (result.exitCode === EXIT_TIMEOUT) return `bun outdated did not finish in ${OUTDATED_TIMEOUT_MS / 1000} s`
+  if (result.exitCode !== 0) return `bun outdated failed (exit ${result.exitCode})`
+  const rows = parseOutdated(result.stdout).filter((row) => row.current !== row.latest)
+  const all = await workspaces(tools, path)
+  const held = candidateVersions(path, all)
+  return held.size ? holdRows(path, all, held, rows) : rows
+}
+
+type MergedRow = Omit<OutdatedRow, 'workspace'> & { workspaces: (string | undefined)[] }
+
+/** One row per package and version step, naming every workspace it is in; dev only when it is dev in all of them. */
+function mergeWorkspaces(rows: OutdatedRow[]): MergedRow[] {
+  const merged = new Map<string, MergedRow>()
+  for (const { workspace, ...row } of rows) {
+    const id = `${row.name} ${row.current} ${row.latest}`
+    const seen = merged.get(id)
+    if (!seen) merged.set(id, { ...row, workspaces: [workspace] })
+    else {
+      seen.dev &&= row.dev
+      seen.heldBack ||= row.heldBack
+      seen.workspaces.push(workspace)
+    }
+  }
+  return [...merged.values()]
 }
 
 type Severity = 'major' | 'minor' | 'patch'
@@ -90,9 +151,6 @@ export function lowerBound(requirement: string): string | undefined {
   }
   return undefined
 }
-
-const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
 
 function parseToml(text: string): Record<string, unknown> | undefined {
   try {
@@ -615,25 +673,9 @@ async function bunRun(tools: Tools, path: string, released: Released): Promise<E
   if (installFailure !== undefined) {
     return { outcome: 'failed', detail: installFailure, findings: [], unjudged: ['deps'] }
   }
-  const result = await exec([tools.bun, 'outdated'], OUTDATED_TIMEOUT_MS, path)
-  if (result.exitCode === EXIT_TIMEOUT) {
-    return {
-      outcome: 'failed',
-      detail: `bun outdated did not finish in ${OUTDATED_TIMEOUT_MS / 1000} s`,
-      findings: [],
-      unjudged: ['deps'],
-    }
-  }
-  if (result.exitCode !== 0) {
-    return {
-      outcome: 'failed',
-      detail: `bun outdated failed (exit ${result.exitCode})`,
-      findings: [],
-      unjudged: ['deps'],
-    }
-  }
-  const outdated = parseOutdated(result.stdout)
-    .filter((row) => row.current !== row.latest)
+  const read = await outdatedRows(tools, path)
+  if (typeof read === 'string') return { outcome: 'failed', detail: read, findings: [], unjudged: ['deps'] }
+  const outdated = mergeWorkspaces(read)
     .map((row) => ({ ...row, severity: severity(row.current, row.latest) }))
     .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || a.name.localeCompare(b.name))
   if (!outdated.length) return { outcome: 'clean', detail: 'bun outdated: everything is at its latest', findings: [] }
@@ -651,6 +693,7 @@ async function bunRun(tools: Tools, path: string, released: Released): Promise<E
           heldBack: row.heldBack,
           ecosystem: 'npm' as const,
           dev: row.dev,
+          ...(row.candidate ? { candidate: true } : {}),
         })),
         'npm',
         released,
@@ -661,24 +704,35 @@ async function bunRun(tools: Tools, path: string, released: Released): Promise<E
 
 /**
  * The upgrade plan of the checkout's `bun outdated` right now: every outdated package with the day its latest version was
- * published (a row whose date could not be looked up has none) and the plan's batches and held rows. A string is why it could
- * not be read. The scripted fix of the `deps` probe reads it, the probe's own finding is made from the same rows.
+ * published (a row whose date could not be looked up has none) and the plan's batches and held rows; `where` names the
+ * workspaces each row is in. A string is why it could not be read. The scripted fix of the `deps` probe reads it, the probe's
+ * own finding is made from the same rows.
  */
 export async function bunPlan(
   tools: Tools,
   path: string,
   released: Released,
   now: Date,
-): Promise<{ rows: UpgradeRow[]; plan: UpgradePlan } | string> {
-  const result = await exec([tools.bun, 'outdated'], OUTDATED_TIMEOUT_MS, path)
-  if (result.exitCode !== 0) return `bun outdated failed (exit ${result.exitCode})`
-  const outdated = parseOutdated(result.stdout).filter((row) => row.current !== row.latest)
-  const rows = await pool(outdated.slice(0, MAX_LOOKUPS), async (row): Promise<UpgradeRow> => {
+): Promise<{ rows: UpgradeRow[]; plan: UpgradePlan; where: Map<UpgradeRow, (string | undefined)[]> } | string> {
+  // The held versions are read from the installed tree: without it a package would be offered past its hold.
+  const installFailure = await installPackages(tools, path)
+  if (installFailure !== undefined) return installFailure
+  const read = await outdatedRows(tools, path)
+  if (typeof read === 'string') return read
+  const where = new Map<UpgradeRow, (string | undefined)[]>()
+  const rows = await pool(mergeWorkspaces(read).slice(0, MAX_LOOKUPS), async (row): Promise<UpgradeRow> => {
     const base = { name: row.name, current: row.current, latest: row.latest, size: severity(row.current, row.latest) }
     const releasedAt = await released({ ecosystem: 'npm', name: row.name, version: row.latest }).catch(() => undefined)
-    return { ...base, heldBack: row.heldBack, ...(releasedAt ? { releasedAt } : {}) }
+    const upgrade: UpgradeRow = {
+      ...base,
+      heldBack: row.heldBack,
+      ...(row.candidate ? { candidate: true } : {}),
+      ...(releasedAt ? { releasedAt } : {}),
+    }
+    where.set(upgrade, row.workspaces)
+    return upgrade
   })
-  return { rows, plan: planUpgrades(rows, now) }
+  return { rows, plan: planUpgrades(rows, now), where }
 }
 
 /**

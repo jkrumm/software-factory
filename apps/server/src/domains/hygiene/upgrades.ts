@@ -14,6 +14,8 @@ export interface UpgradeRow {
   releasedAt?: Date
   /** the package manager already holds it back (bun's release-age cooldown) */
   heldBack?: boolean
+  /** `latest` is the version `basalt-server` holds the package at: it waits the short cooldown, a major too */
+  candidate?: boolean
 }
 
 const COOLDOWN_DAYS = 7
@@ -40,12 +42,13 @@ export interface UpgradePlan {
   held: HeldRow[]
 }
 
-/** The cooldown of a bump, in days: a major waits twice as long. */
-const cooldownDays = (size: Bump): number => (size === 'major' ? MAJOR_COOLDOWN_DAYS : COOLDOWN_DAYS)
+/** The cooldown of a bump, in days: a major waits twice as long, a candidate of any size does not. */
+const cooldownDays = (row: UpgradeRow): number =>
+  row.size === 'major' && !row.candidate ? MAJOR_COOLDOWN_DAYS : COOLDOWN_DAYS
 
 /** The first day a row's version is past its cooldown; undefined when its release date is not known. */
 export function cooldownEnd(row: UpgradeRow): Date | undefined {
-  return row.releasedAt ? new Date(row.releasedAt.getTime() + cooldownDays(row.size) * DAY) : undefined
+  return row.releasedAt ? new Date(row.releasedAt.getTime() + cooldownDays(row) * DAY) : undefined
 }
 
 /** `@scope/pkg` -> `@scope`, `eslint-plugin-x` -> `eslint`, anything else (`@types/*` and `owner/repo` included) -> itself. */
@@ -104,7 +107,7 @@ const order = (kind: Batch['kind']): number => (kind === 'rest' ? 0 : kind === '
 const day = (date: Date): string => date.toISOString().slice(0, 10)
 
 const rowText = (row: UpgradeRow): string =>
-  `${row.name} ${row.current} -> ${row.latest} (${row.size})${row.releasedAt ? `, released ${day(row.releasedAt)}` : ', release date unknown: check it before editing'}`
+  `${row.name} ${row.current} -> ${row.latest} (${row.size})${row.candidate ? ', the version basalt-server holds: take exactly it' : ''}${row.releasedAt ? `, released ${day(row.releasedAt)}` : ', release date unknown: check it before editing'}`
 
 /** The plan as text lines, longest lists cut at `MAX_PLAN_ROWS` packages. */
 export function planLines(plan: UpgradePlan, now: Date): string[] {
@@ -119,8 +122,7 @@ export function planLines(plan: UpgradePlan, now: Date): string[] {
   // The held rows come first: they are the ones a lead must not miss, so a long plan cuts batch rows, never them.
   if (plan.held.length) {
     lines.push('Held back, do not upgrade yet:')
-    for (const { row, until } of plan.held)
-      take(row, `  until ${day(until)} (${cooldownDays(row.size)}-day cooldown): `)
+    for (const { row, until } of plan.held) take(row, `  until ${day(until)} (${cooldownDays(row)}-day cooldown): `)
   }
   if (!plan.batches.length) lines.push('Batches: none, every outdated version is still inside its cooldown.')
   plan.batches.forEach((batch, index) => {

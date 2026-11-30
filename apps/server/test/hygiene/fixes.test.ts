@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fixDeps } from '../../src/adapters/hygiene/fixes/deps.ts'
+import type { Released } from '../../src/adapters/hygiene/probes/deps.ts'
 import { fixStale } from '../../src/adapters/hygiene/fixes/stale.ts'
 import { defaultTools, type Tools } from '../../src/adapters/hygiene/git.ts'
 import type { CiWait } from '../../src/adapters/hygiene/fixes/landing.ts'
@@ -366,6 +367,175 @@ describe('fixDeps', () => {
     })
     expect(entries).toEqual([])
   })
+})
+
+// ---- deps, workspaces and the basalt-server hold ---------------------------------------------------------------------------
+
+const pkgText = (value: Record<string, unknown>): string => `${JSON.stringify(value, null, 2)}\n`
+const WS_ROOT = {
+  name: 'mono',
+  private: true,
+  workspaces: ['apps/*', 'packages/*'],
+  dependencies: { hono: '4.2.3' },
+  devDependencies: { typescript: '^5.8.0' },
+}
+const WS_API = { name: '@x/api', dependencies: { elysia: '1.4.32', zod: '^3.22.0' } }
+const WS_LIB = { name: '@x/lib', dependencies: { kleur: '4.1.0', hono: '4.2.3' }, devDependencies: { ms: '^2.1.0' } }
+
+/** `bun outdated --recursive` rows: package cell, current, latest, workspace. */
+const recursiveTable = (...rows: [string, string, string, string][]): string =>
+  [
+    '| Package | Current | Update | Latest | Workspace |',
+    '|--|',
+    ...rows.map(
+      ([name, current, latest, workspace]) => `| ${name} | ${current} | ${current} | ${latest} | ${workspace} |`,
+    ),
+    '',
+  ].join('\n')
+
+const WS_TABLE = recursiveTable(
+  ['hono', '4.2.3', '4.2.9', 'mono'],
+  ['hono', '4.2.3', '4.2.9', '@x/lib'],
+  ['zod', '3.22.0', '3.23.8', '@x/api'],
+  ['kleur', '4.1.0', '4.1.5', '@x/lib'],
+  ['typescript (dev)', '5.8.0', '5.9.1', 'mono'],
+  ['ms (dev)', '2.1.0', '2.1.3', '@x/lib'],
+)
+
+/** A workspace repo; `installed` puts files under the checkout's (untracked) `node_modules`. */
+function monorepo(installed: Record<string, string> = {}) {
+  const f = fixture({ 'bun.lock': '{}\n', Makefile: MAKE_GREEN, '.gitignore': 'node_modules\n' })
+  const put = (files: Record<string, string>) => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(f.throwaway, file)), { recursive: true })
+      writeFileSync(join(f.throwaway, file), text)
+    }
+  }
+  put({
+    'package.json': pkgText(WS_ROOT),
+    'apps/api/package.json': pkgText(WS_API),
+    'packages/lib/package.json': pkgText(WS_LIB),
+  })
+  git(f.throwaway, ['add', '-A'])
+  git(f.throwaway, ['commit', '-q', '-m', 'workspaces'])
+  git(f.throwaway, ['push', '-q', 'origin', 'HEAD:refs/heads/master'])
+  put({ 'node_modules/.keep': '', ...installed })
+  return f
+}
+
+const holds = (versions: unknown): Record<string, string> => ({
+  'node_modules/basalt-server/versions.json': typeof versions === 'string' ? versions : JSON.stringify(versions),
+})
+
+const runWs = (f: ReturnType<typeof fixture>, table: string, dates: Released) =>
+  fixDeps(withBun(table), f.checkout, { landing: 'push', ciWorkflow: 'ci.yml', released: dates, now: NOW })
+
+const pushed = (origin: string, dir = ''): Record<string, Record<string, string>> =>
+  JSON.parse(git(origin, ['show', `master:${dir}package.json`]))
+
+const releasedByName =
+  (ages: Record<string, number>, otherwise = 30): Released =>
+  async ({ name, version }) =>
+    released(ages[`${name}@${version}`] ?? otherwise)()
+
+describe('fixDeps across workspaces', () => {
+  test('bumps every workspace in one commit: exact stays exact, a caret keeps its caret', async () => {
+    const f = monorepo()
+    const before = git(f.origin, ['rev-parse', 'master']).trim()
+    const [entry] = await runWs(f, WS_TABLE, released(30))
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 5 packages') })
+    expect(git(f.origin, ['rev-list', '--count', `${before}..master`]).trim()).toBe('1')
+    expect(pushed(f.origin).dependencies).toEqual({ hono: '4.2.9' })
+    expect(pushed(f.origin).devDependencies).toEqual({ typescript: '^5.9.1' })
+    expect(pushed(f.origin, 'apps/api/').dependencies).toEqual({ elysia: '1.4.32', zod: '^3.23.8' })
+    expect(pushed(f.origin, 'packages/lib/').dependencies).toEqual({ hono: '4.2.9', kleur: '4.1.5' })
+    expect(pushed(f.origin, 'packages/lib/').devDependencies).toEqual({ ms: '^2.1.3' })
+    // a package of two workspaces is one line of the message
+    expect(git(f.origin, ['log', '-1', '--format=%b', 'master']).match(/- hono /g)).toHaveLength(1)
+  })
+
+  test("a root bun still calls by its lockfile's old name is bumped, a catalog row is a lead's", async () => {
+    const f = monorepo()
+    const table = recursiveTable(
+      ['hono', '4.2.3', '4.2.9', 'old-name'],
+      ['zod', '3.22.0', '3.23.8', 'catalog (@x/api)'],
+    )
+    const [entry] = await runWs(f, table, released(30))
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 1 package') })
+    expect(pushed(f.origin).dependencies).toEqual({ hono: '4.2.9' })
+    expect(pushed(f.origin, 'apps/api/').dependencies?.zod).toBe('^3.22.0')
+  })
+
+  test('a version younger than seven days in a workspace is held', async () => {
+    const f = monorepo()
+    const [entry] = await runWs(f, WS_TABLE, releasedByName({ 'kleur@4.1.5': 6 }))
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 4 packages') })
+    expect(pushed(f.origin, 'packages/lib/').dependencies).toEqual({ hono: '4.2.9', kleur: '4.1.0' })
+  })
+
+  test('an elysia candidate is taken exactly after seven days, a major of anything else is not', async () => {
+    const f = monorepo(holds({ elysia: '2.0.0-rc.3', zod: '4.0.0' }))
+    // bun names the registry's latest, which is not the candidate; a major of kleur stays with a lead
+    const table = recursiveTable(
+      ['elysia', '1.4.32', '2.1.0', '@x/api'],
+      ['kleur', '4.1.0', '5.0.0', '@x/lib'],
+      ['zod', '3.22.0', '3.23.8', '@x/api'],
+    )
+    const asked: string[] = []
+    const [entry] = await runWs(f, table, async (query) => {
+      asked.push(`${query.name}@${query.version}`)
+      return released(query.name === 'elysia' ? 8 : 30)()
+    })
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 2 packages') })
+    expect(asked).not.toContain('elysia@2.1.0')
+    expect(pushed(f.origin, 'apps/api/').dependencies).toEqual({ elysia: '2.0.0-rc.3', zod: '^3.23.8' })
+    expect(pushed(f.origin, 'packages/lib/').dependencies?.kleur).toBe('4.1.0')
+    expect(git(f.origin, ['log', '-1', '--format=%s', 'master']).trim()).toBe('chore(deps): bump 2 packages')
+  })
+
+  test('a candidate bun lists no row for is still found, and waits its seven days', async () => {
+    const f = monorepo(holds({ elysia: '2.0.0-rc.3' }))
+    const before = git(f.origin, ['rev-parse', 'master']).trim()
+    expect(await runWs(f, recursiveTable(), released(6))).toEqual([])
+    expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(before)
+    const [entry] = await runWs(f, recursiveTable(), released(7))
+    expect(entry).toMatchObject({ outcome: 'fixed' })
+    expect(pushed(f.origin, 'apps/api/').dependencies?.elysia).toBe('2.0.0-rc.3')
+  })
+
+  test('a package past its held version is left alone, never moved to latest or back', async () => {
+    const f = monorepo({
+      ...holds({ elysia: '2.0.0-rc.3' }),
+      'node_modules/elysia/package.json': '{"version":"2.0.0-rc.5"}',
+    })
+    expect(await runWs(f, recursiveTable(['elysia', '2.0.0-rc.5', '2.1.0', '@x/api']), released(30))).toEqual([])
+  })
+
+  test("the lowest of two installs holds, and a workspace's own install is read", async () => {
+    const f = monorepo({
+      ...holds({ elysia: '2.0.0-rc.5' }),
+      'apps/api/node_modules/basalt-server/versions.json': '{"elysia":"2.0.0-rc.3"}',
+    })
+    await runWs(f, recursiveTable(), released(30))
+    expect(pushed(f.origin, 'apps/api/').dependencies?.elysia).toBe('2.0.0-rc.3')
+  })
+
+  test('without a usable versions.json the run is byte for byte the same', async () => {
+    const table = recursiveTable(['elysia', '1.4.32', '1.4.40', '@x/api'], ['zod', '3.22.0', '3.23.8', '@x/api'])
+    const run = async (installed: Record<string, string>) => {
+      const f = monorepo(installed)
+      const entries = await runWs(f, table, released(30))
+      return JSON.stringify({
+        entries: entries.map((e) => e.detail.replace(/in \d+s, pushed \w+/, '')),
+        message: git(f.origin, ['log', '-1', '--format=%B', 'master']),
+        diff: git(f.origin, ['diff', 'master~1', 'master']).replace(/^index .*$/gm, ''),
+      })
+    }
+    const without = await run({})
+    expect(without).toContain('bump 2 patch and minor packages')
+    for (const versions of ['not json', '[]', '{}', { react: '19.0.0' }, { elysia: 'latest' }, { elysia: 2 }])
+      expect(await run(holds(versions))).toBe(without)
+  }, 60_000) // seven whole runs against real git
 })
 
 // ---- deps, by pull request -------------------------------------------------------------------------------------------------
