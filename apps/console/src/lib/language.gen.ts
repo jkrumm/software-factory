@@ -162,7 +162,7 @@ export const LANGUAGE = {
   'queue reason':
     "Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Its kind: chain, line, finalizing, spec, unknown_project, drain, doctor, boot, load, memory, disk (the repo's worktree, build output included, is learned to take more than the free disk less the headroom), tests (the test line is long: more steps wait for a slot than run, for longer than a step takes), lane, claim, window, cap, aim (as many leads run as the lead aim allows by the test line and the load)",
   'queue state':
-    'run (admission decides), pace (one lead per project), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies',
+    'run (admission decides), pace (one lead per project), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies. The switch keeps who set it (the owner or the orchestrator), when and, optionally, why; a drain stays until somebody turns it',
   'queue wait':
     'The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it',
   queued: 'State: no lead has started it; shown as Ready or Held by its queue reason',
@@ -195,7 +195,7 @@ export const LANGUAGE = {
   'session state':
     "What a lead's session is, derived from its hook events: starting (no hook yet), working (a turn is running), idle (its last turn ended), compacted (its context was just compacted, no turn since), walled (its account hit a limit), gone (its session ended or its terminal is gone)",
   'set by you':
-    'The third group of Needs you: each project whose queue switch is not run and each Issue you paused, with since when. Shown, never counted and never paged',
+    'The third group of Needs you: each project whose queue switch is not run (with who set it and why) and each Issue you paused, with since when. Shown, never counted and never paged',
   settle:
     "Triage and the chain finishing for an Issue: it leaves settling (the event settled, factory planning settle). The word's one sense",
   settling: 'State: triage is not done; shown as Held',
