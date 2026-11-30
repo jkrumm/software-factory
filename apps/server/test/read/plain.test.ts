@@ -199,6 +199,7 @@ describe('the read token', () => {
   test('a detail loses timeline words, evidence notes and the text of its asks, and its sessions are redacted', () => {
     const detail: ReadIssueDetail = {
       ...card(true),
+      filer: { session: 's-1', folder: 'work-repo-1' },
       ranOn: null,
       edges: { after: [], before: [] },
       errands: [

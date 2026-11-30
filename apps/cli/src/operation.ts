@@ -1,5 +1,6 @@
 import { sendPatient } from '@software-factory/client'
-import { ErrorBody, Health } from '@software-factory/contract'
+import { ErrorBody, FILER_HEADER, filerHeader, Health } from '@software-factory/contract'
+import { basename } from 'node:path'
 import type * as z from 'zod'
 import { namedBody, replayableOf } from './ask-again.ts'
 import { authHint, type Credential, credentialOf, tokenFromEnv } from './credentials.ts'
@@ -127,6 +128,8 @@ export interface Io {
   stdin(): Promise<string>
   /** a file as UTF-8 text: the value `@path` of a string or json flag; rejects when it cannot be read */
   readFile(path: string): Promise<string>
+  /** the caller's working directory, with symlinks resolved; absent or undefined: not known */
+  cwd?(): string | undefined
 }
 
 export type FlagValue = string | boolean | string[] | undefined
@@ -349,6 +352,19 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
 }
 
 /**
+ * Who calls, as every write says it: the Claude Code session whose shell runs the command, else the lead's key, and the
+ * working directory's base name. The home directory is left out: its base name is the user's.
+ */
+function callerHeaders(io: Io): Record<string, string> {
+  const cwd = io.cwd?.()
+  const value = filerHeader({
+    session: io.env.CLAUDE_CODE_SESSION_ID || io.env.FACTORY_SESSION,
+    folder: cwd && cwd !== io.env.HOME ? basename(cwd) : undefined,
+  })
+  return value ? { [FILER_HEADER]: value } : {}
+}
+
+/**
  * Runs one generated command. Data goes to stdout for a 2xx only and must parse with the contract's schema for its
  * status, else exit 9. Every other answer is a failure: one JSON error line on stderr (the body's `code` and `error`,
  * `details` = `{status, ...body.details}`) and the exit code of its status.
@@ -366,6 +382,7 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
       path,
       query,
       body,
+      ...(op.method === 'GET' ? {} : { headers: callerHeaders(io) }),
       token: credential.token,
       timeoutMs: timeoutOf(op),
       replayable: replayableOf(op.operationId, body),

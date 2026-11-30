@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { Filer } from './filer.ts'
 import { LeadSeat } from './roles.ts'
 import { ISSUE_STATES } from './vocab.ts'
 import { WORK_WORDS, WorkCounts } from './work-words.ts'
@@ -363,6 +364,8 @@ export const ReadErrandLine = z
 export type ReadErrandLine = z.infer<typeof ReadErrandLine>
 
 export const ReadIssueDetail = ReadIssueCard.extend({
+  /** who filed it: the calling session and its folder, the plan row or the signal's source; null when the filing said none, and always for the read token */
+  filer: Filer.nullable().default(null),
   /** the tier and effort the latest lead actually started on, and the table row it came from (`lead`, `light`, or the filed seat's role; null when unknown); null before one started (or for an older lead) */
   ranOn: z.object({ tier: z.string(), effort: z.string(), role: z.string().nullable() }).nullable(),
   /** how the Issue came to be: the signals routed to it, oldest first; empty for an Issue filed another way */

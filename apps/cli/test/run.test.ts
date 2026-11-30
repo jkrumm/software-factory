@@ -20,6 +20,7 @@ let dir: string
 let answer: { status: number; body: unknown } = { status: 200, body: healthy }
 const stdinText = ''
 let seen: { url: string; method: string; body: string; authorization: string | null } | undefined
+let seenFiler: string | null = null
 
 beforeAll(async () => {
   dir = await mkdtemp('/tmp/factory-cli-')
@@ -27,6 +28,7 @@ beforeAll(async () => {
     hostname: '127.0.0.1',
     port: 0,
     fetch: async (request) => {
+      seenFiler = request.headers.get('x-factory-filer')
       seen = {
         url: request.url,
         method: request.method,
@@ -228,6 +230,27 @@ describe('runOperation', () => {
       body: '{"text":"hi"}',
       authorization: null,
     })
+  })
+
+  test('a write says its session and folder in one header; a read, or a caller with neither, sends none', async () => {
+    answer = { status: 200, body: { ok: true } }
+    const send = async (method: 'GET' | 'POST', env: Record<string, string>, cwd?: string) => {
+      const called: Operation = method === 'GET' ? { ...op, method, body: false } : op
+      await runOperation(
+        called,
+        { args: ['t1'], flags: {}, format: 'json' },
+        { ...io([]), env: { FACTORY_URL: server.url.href, ...env }, cwd: () => cwd },
+      )
+      return seenFiler === null ? null : Object.fromEntries(new URLSearchParams(seenFiler))
+    }
+    const lead = { FACTORY_SESSION: 'lead-3-1' }
+    const claude = { ...lead, CLAUDE_CODE_SESSION_ID: 'abc-123' }
+    expect(await send('POST', claude, '/src/my-repo')).toEqual({ session: 'abc-123', folder: 'my-repo' })
+    expect(await send('POST', lead)).toEqual({ session: 'lead-3-1' })
+    // the home directory's base name is the user's
+    expect(await send('POST', { HOME: '/home/someone' }, '/home/someone')).toBeNull()
+    expect(await send('POST', {})).toBeNull()
+    expect(await send('GET', claude, '/src/my-repo')).toBeNull()
   })
 
   test('the ship, a loop pass and a project sync wait past the transport default; the rest keep it', () => {

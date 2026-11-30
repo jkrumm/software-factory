@@ -52,7 +52,9 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
         if (!read) return unavailable()
         const issues = await read.issues({
           ...surfaceOf(request),
-          scope: query.state ?? 'open',
+          // a session asks what became of what it filed, so its list holds the closed ones too
+          scope: query.state ?? (query['filer-session'] === undefined ? 'open' : 'all'),
+          filerSession: query['filer-session'],
           limit: query.limit,
           repo: query.repo,
         })
@@ -63,9 +65,14 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
           state: z.enum(['open', 'closed', 'all']).optional(),
           limit: z.coerce.number().int().min(1).max(500).optional(),
           repo: z.string().min(1).max(200).optional(),
+          'filer-session': z.string().min(1).max(128).optional(),
         }),
         response: { 200: ReadIssueCards, ...errorResponses(400, 503) },
-        detail: { operationId: 'issue.list', summary: 'Issue cards, newest activity first' },
+        detail: {
+          operationId: 'issue.list',
+          summary:
+            'Issue cards, newest activity first; --filer-session <id> lists what that session filed, closed ones too unless --state says otherwise',
+        },
       },
     )
     .get(

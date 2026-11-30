@@ -1,4 +1,4 @@
-import { cleanText, LEAD_ACTIVE_ISSUE_STATES } from '@software-factory/contract'
+import { cleanText, type Filer, LEAD_ACTIVE_ISSUE_STATES } from '@software-factory/contract'
 import {
   type HeldRow,
   outsideProject,
@@ -27,6 +27,8 @@ export interface ReplanInput {
   held?: readonly HeldRow[] | undefined
   /** who files an owner Replan; the stalled trigger files as the factory */
   actor: OwnerActor
+  /** the calling session of an owner Replan, as the request said it */
+  filer?: Filer | undefined
 }
 
 export interface Replanned {
@@ -61,7 +63,11 @@ export async function fileReplan(
         const noted = await recordIn(stores.work, deps, {
           issueId: open,
           key: key('replan', project.name, 'ask', deps.ids.next('replan')),
-          event: { kind: 'noted', payload: { text: `ask: ${ask}` }, actor: input.actor },
+          event: {
+            kind: 'noted',
+            payload: { text: `ask: ${ask}`, ...(input.filer ? { filer: input.filer } : {}) },
+            actor: input.actor,
+          },
         })
         if (!noted.ok) return err(refused(noted.error))
         return ok({ issue: noted.value.issue, filed: false, existing: true })
@@ -89,6 +95,7 @@ export async function fileReplan(
           title: replanTitle(project.name),
           kind: 'chore',
           origin: owner ? 'you' : 'factory',
+          ...(input.filer ? { filer: input.filer } : {}),
         },
         actor: owner ? input.actor : 'factory',
       },
@@ -143,6 +150,8 @@ export interface ReplanApplyInput {
     remove: readonly { issue: IssueId; after: readonly IssueId[] }[]
   }
   cancel: readonly { issue: IssueId; reason: string }[]
+  /** the Replan lead's session, as the request said it */
+  filer?: Filer | undefined
 }
 
 export interface ReplanOpResult {
@@ -273,6 +282,7 @@ export async function applyReplan(
       reason: `Replan ${input.issue}: ${op.reason}`,
       actor: APPLY_ACTOR,
       call: `${input.issue}:${call}`,
+      filer: input.filer,
     })
     if (!cancelled.ok) {
       const detail =

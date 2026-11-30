@@ -1,4 +1,4 @@
-import { cleanText, parseSeat, type ResolvedSeat } from '@software-factory/contract'
+import { cleanText, type Filer, parseSeat, type ResolvedSeat } from '@software-factory/contract'
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
@@ -37,6 +37,8 @@ export interface NewIssueInput {
   alone?: boolean | undefined
   /** who files it: the owner, or the orchestrator for him (a filing is not a touch either way) */
   actor: OwnerActor
+  /** the calling session, as the request said it; absent when it said none */
+  filer?: Filer | undefined
 }
 
 export type NewIssueError =
@@ -124,6 +126,7 @@ export async function fileNewIssue(
     spec = stored.value
   }
   const filedKind = filedAs(input)
+  const filer = input.filer ? { filer: input.filer } : {}
   return deps.uow.run<NewIssued, NewIssueError>(async (stores) => {
     // The edges are checked against the open chain and then written: two filings at once must not both pass.
     await stores.capacity.lock()
@@ -141,6 +144,7 @@ export async function fileNewIssue(
           ...(input.lane ? { lane: input.lane } : {}),
           ...(input.checkpoint || spec ? { checkpoint: input.checkpoint ?? ('spec' as const) } : {}),
           ...(input.after.length > 0 || input.alone ? { edges: 'stated' as const } : {}),
+          ...filer,
         },
         actor: input.actor,
       },
@@ -164,7 +168,7 @@ export async function fileNewIssue(
     const noted = await recordIn(stores.work, deps, {
       issueId: issue.id,
       key: key('request', request, 'note'),
-      event: { kind: 'noted', payload: { text }, actor: input.actor },
+      event: { kind: 'noted', payload: { text, ...filer }, actor: input.actor },
     })
     return noted.ok ? ok({ issue: noted.value.issue, filed: true, ...notice }) : noted
   })

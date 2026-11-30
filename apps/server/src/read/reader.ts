@@ -49,7 +49,9 @@ const clampLimit = (limit: number | undefined): number => Math.min(Math.max(limi
 /** The read API as the routes use it: every answer is built here, whole, from the stored facts. */
 export interface ReadApi {
   overview(input: Surface): Promise<ReadOverview>
-  issues(input: Surface & { scope: IssueScope; limit?: number; repo?: string }): Promise<ReadIssueCard[]>
+  issues(
+    input: Surface & { scope: IssueScope; limit?: number; repo?: string; filerSession?: string },
+  ): Promise<ReadIssueCard[]>
   /** `issue_12` or `12`; null when there is no such Issue or the text is no Issue */
   issue(input: Surface & { id: string }): Promise<ReadIssueDetail | null>
   sessions(
@@ -152,11 +154,12 @@ export function createReader(deps: ReadDeps): ReadApi {
     overview,
     sessions,
 
-    async issues({ redact, scope, limit, repo }) {
+    async issues({ redact, scope, limit, repo, filerSession }) {
       const cards = await listCards(deps, {
         scope,
         limit: clampLimit(limit),
         ...(repo === undefined ? {} : { repo }),
+        ...(filerSession === undefined ? {} : { filerSession }),
         quota: await quotaOf(),
         queue: queueOf,
       })

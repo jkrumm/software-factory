@@ -7,11 +7,13 @@ if (process.argv[2] === 'hook') {
   process.exitCode = await hookMain(process.argv.slice(3), process.env)
 } else {
   const { run } = await import('../src/run.ts')
+  const { callerCwd } = await import('../src/slot.ts')
   process.exitCode = await run(process.argv.slice(2), {
     env: process.env,
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),
     stdin: () => Bun.stdin.text(),
     readFile: (path) => Bun.file(path).text(),
+    cwd: callerCwd,
   })
 }

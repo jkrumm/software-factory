@@ -82,6 +82,13 @@ cell fails `tsc`. The diagram and the wait table in `docs/language.md` are gener
   with a doubling delay. Boot gives back every claim still held on an effect, a watch, a Decision step or a page: one
   process holds the process lock, so each is a dead process's. A late event that names an old attempt, watch, wait or
   checkpoint is ignored or refused by the table.
+- **The filer.** `filed`, `noted` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`), so what a
+  session filed can be counted and read back. The CLI sends one header (`x-factory-filer`) on every generated command's write: the session
+  (`CLAUDE_CODE_SESSION_ID`, else a lead's `FACTORY_SESSION`) and the working directory's base name, never the home
+  directory's. A hand-written verb (slot, deploy and merge lock, hook) sends none: none of them records these events. The owner's Issue verbs and both Replan routes keep it (new, note, session note, cancel, withdraw); a
+  plan row's Issue stores `{plan: "<project>:<key>"}`, a signal's `{source}`. Optional everywhere: a missing or
+  unreadable header is no filer. `issue show` prints it, never to the read token (a folder may be a work repo's name),
+  and `issue list --filer-session <id>` lists a session's Issues, closed ones included.
 - **The owner's pause.** `factory issue pause <id> --reason "..." [--until <iso>]` records `paused`: a working Issue
   waits as `paused` and its lead hears it once; a stall or `timer` wait is replaced by it silently; a second pause
   updates in place; other waits, an unstarted Issue, a watch and a closed Issue refuse. It is no stall (the steward

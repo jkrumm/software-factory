@@ -10,7 +10,7 @@ import type {
   ReadSessionCard,
   ReadTimelineLine,
 } from '@software-factory/contract'
-import { workOf } from '@software-factory/contract'
+import { Filer, workOf } from '@software-factory/contract'
 import { basename } from 'node:path'
 import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import type { SQL } from 'bun'
@@ -47,7 +47,14 @@ interface IssueRow {
   wait_reason: string | null
   seated: unknown
   outcome: string | null
-  filed: { title?: unknown; kind?: unknown; seat?: unknown; lane?: unknown; checkpoint?: unknown } | null
+  filed: {
+    title?: unknown
+    kind?: unknown
+    seat?: unknown
+    lane?: unknown
+    checkpoint?: unknown
+    filer?: unknown
+  } | null
   created_at: Date
   updated_at: Date
   closed_at: Date | null
@@ -87,7 +94,15 @@ const ISSUE_JOINS = (sql: SQL) => sql`
     SELECT max(e.at) AS updated_at, max(e.at) FILTER (WHERE e.to_state = 'closed') AS closed_at
     FROM factory.issue_events e WHERE e.issue_id = i.id AND e.result = 'applied') u ON true`
 
-async function listRows(sql: SQL, input: { scope: IssueScope; limit: number; repo?: string }): Promise<IssueRow[]> {
+interface ListFilter {
+  scope: IssueScope
+  limit: number
+  repo?: string
+  /** only the Issues this session filed */
+  filerSession?: string
+}
+
+async function listRows(sql: SQL, input: ListFilter): Promise<IssueRow[]> {
   const scope =
     input.scope === 'open' ? sql`i.state <> 'closed'` : input.scope === 'closed' ? sql`i.state = 'closed'` : sql`true`
   // The card's `repoName` is the last path segment of the stored repo; filter before the limit.
@@ -95,8 +110,10 @@ async function listRows(sql: SQL, input: { scope: IssueScope; limit: number; rep
     input.repo === undefined
       ? sql`true`
       : sql`(i.repo = ${input.repo}::text OR right(i.repo, length(${input.repo}::text) + 1) = '/' || ${input.repo}::text)`
+  const filer =
+    input.filerSession === undefined ? sql`true` : sql`f.payload->'filer'->>'session' = ${input.filerSession}::text`
   const rows: IssueRow[] = await sql`
-    SELECT ${ISSUE_COLUMNS(sql)} ${ISSUE_JOINS(sql)} WHERE ${scope} AND ${repo}
+    SELECT ${ISSUE_COLUMNS(sql)} ${ISSUE_JOINS(sql)} WHERE ${scope} AND ${repo} AND ${filer}
     ORDER BY u.updated_at DESC, i.id DESC LIMIT ${input.limit}`
   return rows
 }
@@ -292,13 +309,7 @@ async function build(
 /** `GET /v1/issues`: the newest activity first. */
 export async function listCards(
   deps: SessionDeps,
-  input: {
-    scope: IssueScope
-    limit: number
-    repo?: string
-    quota: ReadonlyMap<string, ReadAccountQuota>
-    queue?: QueueOf
-  },
+  input: ListFilter & { quota: ReadonlyMap<string, ReadAccountQuota>; queue?: QueueOf },
 ): Promise<ReadIssueCard[]> {
   const rows = await listRows(deps.sql, input)
   return (await build(deps, rows, input.quota, input.queue)).cards
@@ -462,8 +473,10 @@ export async function issueDetail(
   ])
   const started = events.findLast((event) => event.kind === 'lead_started')
   const ranOn = isRecord(started?.payload) ? seatOf(started.payload.seat) : null
+  const filer = Filer.safeParse(row.filed?.filer)
   return {
     ...card,
+    filer: filer.success ? filer.data : null,
     ranOn: ranOn && { tier: ranOn.tier, effort: ranOn.effort, role: ranOn.role },
     triage,
     notes,
