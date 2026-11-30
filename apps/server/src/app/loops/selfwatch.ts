@@ -479,7 +479,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
 
 /**
  * One tick of the self-watch loop: sixteen deterministic conditions (standing health lines, red doctors, migrations, waits, leads, regressions, the heartbeat, lead starts failing for an hour, the host process growth, swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
- * the watched repo. A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
+ * the watched repo (a budget breach on its project, a start fault on the host's project or the one failing repo). A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
  * evidence is filed again under the same key (intake amends the open Issue), and a subject that no longer holds is
  * cleared. At most `MAX_SIGNALS_PER_PASS` a pass, the rest on the next. A row is written only after intake took the signal, so a
  * failed filing is tried again; a crash between the two replays safely, since intake's finding key turns a repeat into a note.
@@ -623,7 +623,7 @@ const selfwatchSummary = (pass: SelfwatchPass): string =>
 /**
  * Sixteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
  * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
- * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a process another repo's lead owns).
+ * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a start fault, a process another repo's lead owns).
  */
 export const selfwatchLoop = (wiring: LoopWiring, deps: SelfwatchDeps): LoopSpec => {
   const standing = new Standing()

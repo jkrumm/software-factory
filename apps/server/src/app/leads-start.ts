@@ -11,7 +11,7 @@ import type { AppliedRecord } from '../domains/work/machine.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
-import { START_STEPS, type StartStep } from '../kernel/start-steps.ts'
+import { START_STEPS, startCommandOf, type StartStep } from '../kernel/start-steps.ts'
 import { recordIn } from './issues.ts'
 import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
 
@@ -48,6 +48,9 @@ type Look =
         asked: { answered: boolean } | null
       } | null
     }
+
+/** A failure with the start's step before its detail. */
+const stepError = (step: StartStep, error: PortError): PortError => portError(error.kind, `${step}: ${error.detail}`)
 
 /** The notes recorded before the attempt's admission: the new lead has no memory, so all of them. */
 function notesBefore(history: readonly AppliedRecord[], attempt: number) {
@@ -153,9 +156,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
   // host's fault is not the lead's, so the attempt keeps its number and its place and starts when the host works again.
   // `step` names it for self-watch where the failure's detail does not name its command.
   const fail = (error: PortError, step?: StartStep): Promise<Result<void, PortError>> | Result<void, PortError> =>
-    error.kind === 'refused'
-      ? leadGone(deps, issue, attempt, error.detail)
-      : err(step ? portError(error.kind, `${step}: ${error.detail}`) : error)
+    error.kind === 'refused' ? leadGone(deps, issue, attempt, error.detail) : err(step ? stepError(step, error) : error)
 
   if (row.startedAt === null || row.terminal === null) {
     let worktree = row.worktreePath
@@ -167,7 +168,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       const seat = await deps.seats.seat({ issue, attempt })
       if (!seat.ok) return fail(seat.error, START_STEPS.account)
       const made = await deps.worktrees.create({ repo: located.value, branch })
-      if (!made.ok) return fail(made.error)
+      if (!made.ok) return fail(made.error, startCommandOf(made.error.detail) ? undefined : START_STEPS.worktree)
       worktree = made.value.path
       repoPath = located.value
       account = seat.value.account
@@ -180,7 +181,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
         })
         return ok(undefined)
       })
-      if (!saved.ok) return saved
+      if (!saved.ok) return err(stepError(START_STEPS.record, saved.error))
     }
     const role = await seatOf(deps, current, origin)
     if (!role.ok) return fail(role.error, START_STEPS.roles)
@@ -250,7 +251,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       }
       return recordStarted(work, deps, issue, attempt, started.value.address, role.value, reviewer?.role ?? null)
     })
-    return recorded.ok ? ok(undefined) : err(toPortError(recorded.error))
+    return recorded.ok ? ok(undefined) : err(stepError(START_STEPS.record, toPortError(recorded.error)))
   }
 
   // Attached: the terminal runs already. The fact is recorded again if a crash came between the two transactions, with
@@ -263,7 +264,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
   const recorded = await deps.uow.run(({ work }) =>
     recordStarted(work, deps, issue, attempt, row.terminal ?? name, seat, null),
   )
-  return recorded.ok ? ok(undefined) : err(toPortError(recorded.error))
+  return recorded.ok ? ok(undefined) : err(stepError(START_STEPS.record, toPortError(recorded.error)))
 }
 
 /** An Issue no loop or monitor filed, or one whose origin is not at hand: the light rule reads its kind and size alone. */

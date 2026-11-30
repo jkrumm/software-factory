@@ -1,4 +1,4 @@
-import { START_STEPS } from '../../kernel/start-steps.ts'
+import { START_STEPS, startCommandOf } from '../../kernel/start-steps.ts'
 import type { Finding, StartAttempt } from './selfwatch-model.ts'
 
 /** An attempt tried for this long without starting is a start fault. */
@@ -8,12 +8,10 @@ const OTHER_STEP = 'another step'
 const MAX_DETAIL = 400
 const MAX_REPOS = 6
 
-const COMMAND = /^(git fetch origin|git rev-parse|git worktree list|git worktree add|wtp add) (?:failed|did not finish)/
-
 /** The step a failed start's detail names: never an Issue, so Issues that fail on one cause are one finding. */
 export function startStepOf(detail: string): string {
   return (
-    COMMAND.exec(detail)?.[1] ?? Object.values(START_STEPS).find((step) => detail.startsWith(`${step}: `)) ?? OTHER_STEP
+    startCommandOf(detail) ?? Object.values(START_STEPS).find((step) => detail.startsWith(`${step}: `)) ?? OTHER_STEP
   )
 }
 

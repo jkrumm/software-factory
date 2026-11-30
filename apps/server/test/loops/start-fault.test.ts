@@ -41,6 +41,7 @@ test('the failing step is the command the detail names, or the step start_lead p
   expect(startStepOf('wtp add failed (exit 1): no space left on device')).toBe('wtp add')
   expect(startStepOf('the terminal host: hc terminal.run: timed out without a reply')).toBe('the terminal host')
   expect(startStepOf('the account seat: no account for issue_7')).toBe('the account seat')
+  expect(startStepOf("the worktree setup: worktree path '' is missing after the create")).toBe('the worktree setup')
   expect(startStepOf('Issue issue_7 moved under the write; trying again')).toBe('another step')
 })
 
