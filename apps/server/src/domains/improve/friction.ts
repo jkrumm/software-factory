@@ -209,14 +209,14 @@ export function judgesOverruled(model: Pick<JudgmentsModel, 'judges'>): Pattern[
 
 /**
  * The Errands that reached the owner more than once for one need (`errandGroups`), as patterns keyed `errand:<group>`. The
- * label is the Issue's title; the count is the Errands in the group. The pass gives a closed errand finding no verdict.
+ * label is the Issue's title; the count is the group's episodes. The pass gives a closed errand finding no verdict.
  */
 export function errandsRepeated(groups: readonly ErrandGroup[]): Pattern[] {
   return groups.map((group) => ({
     key: keyOf('errand', group.key),
     group: 'errand_repeat' as const,
     label: `End the need for hands: ${newestSummary(group)}`,
-    count: group.errands.length,
+    count: group.episodes,
     perIssue: null,
     threshold: 2,
     rate: null,

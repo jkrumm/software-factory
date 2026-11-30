@@ -759,11 +759,46 @@ const errand = (daysAgo: number, over: Partial<ReachedErrand> = {}): ReachedErra
   matchKey: 'need:vps:unlock-service',
   repo: 'vps',
   open: true,
+  raisedAt: new Date(passNow.getTime() - daysAgo * DAY),
   reachedAt: new Date(passNow.getTime() - daysAgo * DAY),
   closedKind: 'done',
   closedBy: 'owner',
   doneNote: 'unlocked',
   ...over,
+})
+
+const HOUR_AGO = 1 / 24
+const MINUTE_AGO = HOUR_AGO / 60
+
+test('Errands raised within an hour of the one before are one time: one episode files nothing', async () => {
+  for (const errands of [
+    [errand(1), errand(1 - 2 * MINUTE_AGO)],
+    [errand(1), errand(1 - HOUR_AGO)],
+    // each is measured from the one before it, not from the first
+    [errand(1), errand(1 - 0.8 * HOUR_AGO), errand(1 - 1.6 * HOUR_AGO)],
+  ]) {
+    const w = frictionWorld({}, false, { counts: [], errands: async () => errands })
+    await frictionPass(w.deps)
+    expect(w.finds.filter((f) => f.class === 'errand')).toEqual([])
+  }
+})
+
+test('two Errands 9 hours apart file one finding', async () => {
+  const w = frictionWorld({}, false, { counts: [], errands: async () => [errand(1), errand(1 - 9 * HOUR_AGO)] })
+  await frictionPass(w.deps)
+  expect(w.finds.filter((f) => f.class === 'errand')).toHaveLength(1)
+})
+
+test('two Errands a minute apart and one a day later file one finding that counts two times and names all three', async () => {
+  const errands = [errand(2), errand(2 - MINUTE_AGO), errand(1)]
+  const w = frictionWorld({}, false, { counts: [], errands: async () => errands })
+  await frictionPass(w.deps)
+  expect(w.finds.filter((f) => f.class === 'errand')).toHaveLength(1)
+  expect(w.records[0]?.filed.map((f) => f.count)).toEqual([2])
+  const text = w.bodies.find((b) => b.title.startsWith('End the need'))?.text ?? ''
+  expect(text).toContain('reached the owner 2 times')
+  expect(text).toContain('within an hour')
+  for (const e of errands) expect(text).toContain(e.id)
 })
 
 test('two Errands of one match key in 14 days are one group; one Errand, an old one and another key are not', () => {

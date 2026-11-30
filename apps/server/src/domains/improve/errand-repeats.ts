@@ -1,14 +1,20 @@
 /**
- * The friction loop's finder for a need that keeps reaching the owner. Two Errands of one shape that reached him in
- * `ERRAND_REPEAT_DAYS` days are one finding: the cause of the need, not the next answer, is the work.
+ * The friction loop's finder for a need that keeps reaching the owner. Errands of one shape that reached him in two
+ * episodes of `ERRAND_REPEAT_DAYS` days are one finding: the cause of the need, not the next answer, is the work.
  */
 
 /** Errands are counted over this window; a closed finding is filed again only after the same time, so only Errands newer than its close count. */
 export const ERRAND_REPEAT_DAYS = 14
 export const ERRAND_REPEAT_MS = ERRAND_REPEAT_DAYS * 86_400_000
 
-/** A group files from this many Errands that reached him. */
+/** A group files from this many episodes. */
 const ERRAND_REPEAT_MIN = 2
+
+/**
+ * An Errand raised at most this long after the group's one before it is the same episode: a replacement for one turned
+ * back, or raises answered together, are one need once.
+ */
+const EPISODE_GAP_MS = 3_600_000
 
 /** Where an Errand with no raising Issue belongs: the MacBook gate, the secret path and ask-human live here. */
 const NO_REPO_HOME = 'dotfiles'
@@ -21,6 +27,7 @@ export interface ReachedErrand {
   matchKey: string | null
   /** the repo of the Issue that raised it; null for a request nobody's Issue raised */
   repo: string | null
+  raisedAt: Date
   /**
    * Whether its words may be copied onto another Issue: its repo is a known project that is not a work repo. A work or
    * unknown repo's words stay there, and a request may be about one (`read/needs.ts` hides it from the read token too).
@@ -39,6 +46,14 @@ export interface ErrandGroup {
   repo: string
   /** oldest first */
   errands: ReachedErrand[]
+  /** how many times the need came (`episodesOf`): what a finding counts */
+  episodes: number
+}
+
+/** The Errands counted by episode: one, and one more for each gap over `EPISODE_GAP_MS` between raises. */
+function episodesOf(errands: readonly ReachedErrand[]): number {
+  const raised = errands.map((e) => e.raisedAt.getTime()).toSorted((a, b) => a - b)
+  return raised.filter((at, i) => i === 0 || at - (raised[i - 1] ?? at) > EPISODE_GAP_MS).length
 }
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
@@ -55,8 +70,9 @@ function owningRepo(key: string, errands: readonly ReachedErrand[]): string {
 }
 
 /**
- * The groups of two or more Errands that reached the owner in the `ERRAND_REPEAT_DAYS` days to `now`: the largest
- * first, ties by key. A group's Errands are the whole of them, so a third Errand is the same group with one more.
+ * The groups whose Errands that reached the owner in the `ERRAND_REPEAT_DAYS` days to `now` make two or more episodes:
+ * the most episodes first, ties by key. A group's Errands are the whole of them, so a further Errand is the same group
+ * with one more.
  */
 export function errandGroups(
   errands: readonly ReachedErrand[],
@@ -73,14 +89,15 @@ export function errandGroups(
     groups.set(key, [...(groups.get(key) ?? []), errand])
   }
   return [...groups]
-    .filter(([, found]) => found.length >= ERRAND_REPEAT_MIN)
-    .map(([key, found]) => {
+    .map(([key, found]) => ({ key, found, episodes: episodesOf(found) }))
+    .filter(({ episodes }) => episodes >= ERRAND_REPEAT_MIN)
+    .map(({ key, found, episodes }) => {
       const sorted = found.toSorted(
         (a, b) => a.reachedAt.getTime() - b.reachedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
       )
-      return { key, repo: owningRepo(key, sorted), errands: sorted }
+      return { key, repo: owningRepo(key, sorted), errands: sorted, episodes }
     })
-    .sort((a, b) => b.errands.length - a.errands.length || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .sort((a, b) => b.episodes - a.episodes || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
 
 /** The newest summary the Issue may carry: what it is named after. */
@@ -102,7 +119,10 @@ const line = (e: ReachedErrand): string =>
  */
 export function errandGroupText(group: ErrandGroup): string {
   return [
-    `Pattern: the same need reached the owner ${group.errands.length} times in ${ERRAND_REPEAT_DAYS} days`,
+    `Pattern: the same need reached the owner ${group.episodes} times in ${ERRAND_REPEAT_DAYS} days`,
+    ...(group.episodes === group.errands.length
+      ? []
+      : ['An Errand raised within an hour of the one before it counts with it as one time.']),
     'Ask: make the change after which no person is needed for this: a check that settles it itself, a command the factory runs, a path with no secret or file to hand over. Another answer to the same Errand is not the work.',
     ...(group.errands.every((e) => e.open)
       ? []
