@@ -730,7 +730,8 @@ words are blanked for the read token.
 - **A restart is waited out** (`packages/client` `sendPatient`, `apps/cli/src/restart-wait.ts`): a call that finds the
   port closed retries with a backoff for up to 90 s (`FACTORY_RESTART_WAIT_MS`), 10 minutes while `data/deploy.lock`
   names a live pid (`FACTORY_DEPLOY_WAIT_MS`); a refused connection is retried for every verb, a reset or timeout only
-  for a read, `version_conflict` (409) up to three times. `health get` and the hook never wait. The Console shows
+  for a read and a write the server knows as a repeat (`apps/cli/src/ask-again.ts`; `docs/operations.md`),
+  `version_conflict` (409) up to three times. `health get` and the hook never wait. The Console shows
   "Server restarting, reconnecting" and refetches when the stream greets again (`apps/console/src/lib/restart.ts`).
   `scripts/deploy.sh` restarts nothing when the commit is live and healthy (`FACTORY_DEPLOY_FORCE=1` forces), builds
   the newer commit when master moved meanwhile (`DEPLOY_ROUNDS`, 3) and dry-runs the pending migrations in a
