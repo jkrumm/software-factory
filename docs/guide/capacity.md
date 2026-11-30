@@ -33,7 +33,7 @@ const REFUSALS = [
 
 **Example files:**
 
-- [`admission.ts` L26-L39](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L26-L39): the refusals in the order they are looked at.
+- [`admission.ts` L27-L40](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L27-L40): the refusals in the order they are looked at.
 - [`admission.ts` L171-L227](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L171-L227): `checkAdmission`, one `if` per refusal, then the account pick.
 
 ## Queue reasons
