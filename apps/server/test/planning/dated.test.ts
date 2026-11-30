@@ -9,6 +9,8 @@ import { syncProjects } from '../../src/app/planning-sync.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { ok } from '../../src/kernel/result.ts'
+import { readCapacityLoop } from '../../src/read/capacity-loop.ts'
+import { flowFigures } from '../../src/read/kpis-flow.ts'
 import { planningLoopReads } from '../../src/read/planning-loop-reads.ts'
 import { createReader } from '../../src/read/reader.ts'
 import { account, startWorld, value, type World } from './support.ts'
@@ -31,6 +33,21 @@ beforeEach(async () => {
 })
 
 const HOUR = 3_600_000
+const CONSTANTS = {
+  leadsPerAccount: 2,
+  accountLeads: {},
+  loadCeiling: 60,
+  slots: 2,
+  slotsMax: 6,
+  slotExtraLoad: 12,
+  allowanceMaxBonus: 2,
+  reaperGraceMs: 300_000,
+  swapoutCeilingMb: 2048,
+  swapCeilingPct: 75,
+  loadPerCore: 3,
+  processCap: 1800,
+  cores: 12,
+}
 const ahead = (hours: number) => new Date(world.clock.now().getTime() + hours * HOUR)
 const passed = async (hours: number) => {
   world.clock.set(ahead(hours))
@@ -120,6 +137,28 @@ describe('an Issue filed with a date', () => {
     expect(value(await capacityFacts(world.deps)).queued).toBe(0)
     await world.queued({ repo: 'solo' })
     expect(value(await capacityFacts(world.deps)).queued).toBe(1)
+  })
+
+  test('its hours before the date are no idle allowance in the capacity loop or the flow figures', async () => {
+    const start = world.clock.now()
+    await fileDated(ahead(48).toISOString())
+    value(await admissionPass(world.deps)) // records the wait of the reason `date`
+    for (let hour = 1; hour < 72; hour++) {
+      const at = new Date(start.getTime() + hour * HOUR + 60_000)
+      await world.db.sql`
+        INSERT INTO factory.capacity_readings (account, read_at, enabled, auth_ok, five_hour_used, weekly_used)
+        VALUES ('a', ${at}, true, true, ${hour < 48 ? 10 : 80}, 20)`
+      await world.db.sql`
+        INSERT INTO factory.host_samples (at, leads, queued, seats) VALUES (${at}, 0, 1, 4)
+        ON CONFLICT (at) DO NOTHING`
+    }
+    const to = ahead(72)
+    // the account had room only before the date: no counted hour had room
+    expect((await flowFigures(world.db.sql, { from: start, to })).queueBeside).toMatchObject([
+      { key: 'idle_capacity', value: 0 },
+    ])
+    const loop = await readCapacityLoop(world.db.sql, { now: to, days: 3, constants: CONSTANTS })
+    expect(loop.queueByReason.find((r) => r.kind === 'date')?.idleAllowanceHours ?? 0).toBe(0)
   })
 
   test('takes a plan row date, read as midnight UTC, and refuses what is no date', async () => {
