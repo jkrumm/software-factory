@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Frame, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { readState, statePathOf } from '../scenarios/fakes/hc-state.ts'
 import { sessionOf } from '../scenarios/flow.ts'
@@ -44,6 +44,19 @@ const SELECT = (text: string) => `(() => {
 
 /** The first selection's rect in the viewport of a page or a frame. */
 const RECT = `(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left } })()`
+
+/**
+ * Waits until the HTML frame hears a selection: its annotator is a script that loads after the artifact's text is there, and
+ * a selection made before that is never posted. The script adds its stylesheet and its listeners in one task.
+ */
+const annotating = (frame: Frame) =>
+  expect
+    .poll(() =>
+      frame.evaluate(
+        "[...document.querySelectorAll('style')].some((s) => s.textContent.includes('::highlight(factory-pending)'))",
+      ),
+    )
+    .toBe(true)
 
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 
@@ -169,6 +182,8 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   await page.getByRole('textbox', { name: 'General comment' }).fill('Overall: good direction.')
   await page.getByRole('button', { name: 'Add general comment' }).click()
   await expect(region(page, 'General')).toContainText('Overall: good direction.')
+  // sent in the background like the others, and the verdict below must not overtake it: a stored comment can be deleted
+  await expect(region(page, 'General').getByRole('button', { name: 'Delete comment' })).toHaveCount(1)
 
   // The verdict is given from the header, in a popover.
   await page.getByRole('button', { name: 'Give your verdict' }).click()
@@ -289,10 +304,15 @@ test.describe('an HTML artifact', () => {
           const content = refresh + body.content.replaceAll(TARGET, target.url)
           await route.fulfill({ response, json: { ...body, content } })
         })
+        // The probe's document leaves 400 ms after its report, and this one's meta refresh takes it too: a loaded host looks
+        // later than that, so the page keeps the report the probe posts to it.
+        await page.addInitScript(
+          "addEventListener('message', (event) => { if (event.data?.type === 'probe.report') window.probeReport = event.data.report })",
+        )
         await page.goto(`/artifacts/${report}`)
-        const probe = page.frameLocator('iframe[title="Artifact"]').locator('#probe')
-        await expect(probe).toContainText('"parent"')
-        const result = JSON.parse((await probe.textContent()) ?? '{}') as Record<string, string>
+        const reported = () => page.evaluate<string>("window.probeReport ?? ''")
+        await expect.poll(reported).toContain('"parent"')
+        const result = JSON.parse(await reported()) as Record<string, string>
         expect(result.parent).toBe('SecurityError')
         expect(result.open).toBe('null')
         expect(result.fetch).not.toBe('sent')
@@ -319,7 +339,8 @@ test.describe('an HTML artifact', () => {
     const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
     if (!frame) throw new Error('no frame')
     const claim = 'The probe ships on Friday and nobody pays for it.'
-    await expect.poll(() => frame.evaluate(SELECT(claim))).toBe(true)
+    await annotating(frame)
+    expect(await frame.evaluate(SELECT(claim))).toBe(true)
     const inFrame = await frame.evaluate<{ top: number; bottom: number }>(RECT)
     const composer = page.getByRole('form', { name: 'Comment on the selection' })
     await expect(composer).toContainText(claim)

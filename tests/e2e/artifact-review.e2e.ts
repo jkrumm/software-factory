@@ -91,6 +91,8 @@ test('a comment shows at once while the write takes 3 s, and is kept when the wr
   expect(ms).toBeLessThan(100)
   const mine = card(page, 'Ten minutes is long for a storm.')
   await expect(mine).toContainText('Sending')
+  // its id is the server's only once it is read back: a click now would open a card that closes by itself then
+  await expect(mine.getByRole('button')).toHaveCount(0)
   // painted in the document too, and the box is gone
   await expect
     .poll(() => page.evaluate("[...(CSS.highlights.get('annotation') ?? [])].map((range) => range.toString())"))
@@ -98,6 +100,8 @@ test('a comment shows at once while the write takes 3 s, and is kept when the wr
   await expect(composer).toBeHidden()
   await expect(mine).not.toContainText('Sending', { timeout: 8000 })
   expect(sent).toBe(1)
+  await mine.getByRole('button').first().click()
+  await expect(mine).toHaveAttribute('aria-current', 'true')
   await expect
     .poll(async () =>
       (await api<{ annotations: { comment: string }[] }>(apiUrl, `/v1/artifacts/${review}`)).annotations.map(
