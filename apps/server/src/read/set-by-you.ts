@@ -31,7 +31,7 @@ const SWITCH_WORDS = {
 /** Since when, by whom and why, then what the switch does. */
 const switchSummary = (row: z.infer<typeof SwitchRow>): string => {
   const words = queueSwitchWords({ setAt: row.set_at.toISOString(), setBy: row.set_by, reason: row.reason })
-  const who = plain(`${words.charAt(0).toUpperCase()}${words.slice(1)}`, 240).replace(/[.;]+$/, '')
+  const who = plain(`${words.charAt(0).toUpperCase()}${words.slice(1)}`, 240)
   return `${who}${who.endsWith('…') ? '' : '.'} ${SWITCH_WORDS[row.state]}`
 }
 

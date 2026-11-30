@@ -20,6 +20,18 @@ test('the queue cell of a drained project names who set it, since when and why',
   expect(html).toContain(`<span class="sr-only">${words}</span>`)
 })
 
+test("a reason's own full stop goes, so the words can end a sentence", () => {
+  const html = render({
+    state: 'drain',
+    prio: 0,
+    whole: true,
+    setAt: '2026-11-22T09:00:00.000Z',
+    setBy: 'owner',
+    reason: 'I rewrite it by hand.',
+  })
+  expect(html).toContain('set by the owner: I rewrite it by hand</span>')
+})
+
 test("the whole queue's switch is named as the queue's, and a running project says only its state", () => {
   expect(
     render({ state: 'pace', prio: 0, whole: true, setAt: '2026-11-22T09:00:00.000Z', setBy: null, reason: null }),

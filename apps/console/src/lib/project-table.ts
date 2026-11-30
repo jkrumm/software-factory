@@ -30,7 +30,7 @@ export function projectSwitchWords(queue: ProjectIndexRow['queue']): string | nu
   const { state, whole, setAt, setBy, reason } = queue
   if (state === 'run' || setAt === null) return null
   const scope = whole ? 'The whole queue' : 'This project'
-  return `${scope} is set to ${state} ${queueSwitchWords({ setAt, setBy, reason })}`.replace(/\.+$/, '')
+  return `${scope} is set to ${state} ${queueSwitchWords({ setAt, setBy, reason })}`
 }
 
 // -- trend ---------------------------------------------------------------------------------------------------------------

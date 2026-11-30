@@ -66,7 +66,6 @@ const QueueRow = z.object({
 
 const RECENT_MS = 24 * 3_600_000
 
-/** The Issues by state, what closed in the last day, the 7-day trend, the counts per project and the queue state per scope. Read-only SQL. */
 /** The switches somebody set, as `QueueStatesView` has them: a `run` row with no setter exists for a priority alone. */
 const switchesOf = (rows: readonly z.infer<typeof QueueRow>[]): FlowModel['queueStates']['switches'] => {
   const set = rows
@@ -84,6 +83,7 @@ const switchesOf = (rows: readonly z.infer<typeof QueueRow>[]): FlowModel['queue
   }
 }
 
+/** The Issues by state, what closed in the last day, the 7-day trend, the counts per project and the queue state per scope. Read-only SQL. */
 export async function readFlow(
   sql: SQL,
   options: {

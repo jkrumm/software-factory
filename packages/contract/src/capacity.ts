@@ -105,9 +105,14 @@ export const QueueSwitch = z
   .meta({ id: 'QueueSwitch' })
 export type QueueSwitch = z.infer<typeof QueueSwitch>
 
-/** A switch in words, wherever one is shown: "since <date>, set by <who>: <reason>". The date is the UTC day. */
-export const queueSwitchWords = (set: Pick<QueueSwitch, 'setAt' | 'setBy' | 'reason'>): string =>
-  `since ${set.setAt.slice(0, 10)}, ${set.setBy ? `set by the ${set.setBy}` : 'setter not recorded'}: ${set.reason ?? 'no reason given'}`
+/**
+ * A switch in words, wherever one is shown: "since <date>, set by <who>: <reason>". The date is the UTC day. A reason's own
+ * closing punctuation goes, so a sentence can run on.
+ */
+export const queueSwitchWords = ({ setAt, setBy, reason }: Pick<QueueSwitch, 'setAt' | 'setBy' | 'reason'>): string => {
+  const who = setBy ? `set by the ${setBy}` : 'setter not recorded'
+  return `since ${setAt.slice(0, 10)}, ${who}: ${reason?.replace(/[\s.;]+$/, '') || 'no reason given'}`
+}
 
 export const QueueStatesView = z
   .object({
