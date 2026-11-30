@@ -43,7 +43,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
 - A new write goes through the Issue, not this list.
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
-the perimeter, so any tagged node granted the door and any process on the mini reads what the owner reads (including what
+the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
 the read token is denied). The node can make those fourteen writes, promote among them (and so pause or drain an account
 until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. The `origin` check compares with the
 request's own `Host`, so a page rebound to loopback in a browser on the mini passes it.

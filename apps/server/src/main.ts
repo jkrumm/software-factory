@@ -541,9 +541,9 @@ async function main(env: Environment): Promise<void> {
       else stopRequested = signal
     })
 
-  // The Console's listener: loopback too, published on the tailnet by the dotfiles-private serve row; the perimeter is the
+  // The Console's listener: loopback too, published on the tailnet by the mini's dev door (dotfiles' Caddy); the perimeter is the
   // tailnet ACL, there is no per-request identity. Only reads and the owner's fourteen verbs (ten answers, pin and unpin, an account's mode set and clear) (`WRITES` in console.ts) pass,
-  // and the owner token is held by this closure alone. It starts whenever the Console is built. It binds before
+  // and the owner token is held by this closure alone (`apiForward`: a write gets it only through that door). It starts whenever the Console is built. It binds before
   // the loops start, so a bad port or a taken one refuses the boot before any pass has run.
   const consoleSettings = loadConsoleSettings(env)
   const consoleBuilt = await Bun.file(join(consoleSettings.dir, 'index.html')).exists()

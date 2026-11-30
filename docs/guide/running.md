@@ -115,7 +115,7 @@ export const EXIT = {
 **Example files:**
 
 - [`exit.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/exit.ts#L5-L17): the exit codes every caller branches on.
-- [`operations.md`](https://github.com/jkrumm/software-factory/blob/master/docs/operations.md#L47-L69): "The CLI", the hand-written verbs and the credential rules.
+- [`operations.md`](https://github.com/jkrumm/software-factory/blob/master/docs/operations.md#L54-L77): "The CLI", the hand-written verbs and the credential rules.
 
 ## Callers and tokens
 
@@ -150,7 +150,7 @@ The owner's and the orchestrator's tokens can start Claude Code with `--dangerou
 
 - **A spawn's repo must be inside `FACTORY_REPO_ROOTS`** after `realpath` on both sides, so neither `..` nor a link leads out. The root itself is never a repo.
 - **`FACTORY_REPO_ALLOW` admits single repos outside the roots.** A repo of another organisation is admitted by name there, never by adding the directory that holds it as a root.
-- **The API is loopback only.** The Console listener is a second loopback port. It answers `GET` and `HEAD`, and 405 to every other method except its 15 write verbs. It holds the owner token in its closure and adds it to reads and to writes the tailnet's proxy brought in from another device; a local write keeps its own token.
+- **The API is loopback only.** The Console listener is a second loopback port. It answers `GET` and `HEAD`, and 405 to every other method except its 14 write verbs. It holds the owner token in its closure and adds it to reads and to writes the tailnet's proxy brought in from another device; a local write keeps its own token.
 - **Work repos hear the owner, and the lead of his Issue speaks for him.** The read token sees none of their text.
 
 <!-- snippet: apps/server/src/adapters/git/repos.ts rootedRepos -->

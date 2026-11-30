@@ -5,8 +5,9 @@ contract it keeps with the factory. The factory side of each verb is generated f
 (`role` is hand-written).
 
 **`rd` is not a second factory CLI.** On the host `factory` authenticates itself (no `FACTORY_TOKEN` and no
-`FACTORY_READ_TOKEN`: it resolves the owner token from the deployed release's `.env.tpl` through `secrets-run`; a set
-token, a lead's or the orchestrator's, always wins), so `factory issue new`, `factory issue list` and
+`FACTORY_READ_TOKEN`: it resolves the owner token from the deployed release's `.env.tpl` through `secrets-run`, and in a
+session the factory started (`FACTORY_SESSION`) the agent token, never the owner's; a set token, a lead's or the
+orchestrator's, always wins), so `factory issue new`, `factory issue list` and
 `factory signal file --from agent:<repo>` are the way to file and list. `rd` keeps only the owner's terminal verbs
 (`work`, `agents`, `read`, `say`, `reap`); its `issue`, `issues` and `signal` verbs are retired (dotfiles `a267a16`):
 each exits 2 with a pointer to the factory CLI. The wrapper below is what `rd` still does for `health`, `role get` and

@@ -182,7 +182,7 @@ function verbList(entries: readonly Entry[]): string[] {
 
 /** What a whole group needs beyond its verbs: a group's every verb is refused the same way, so the help says it once. */
 const GROUP_NOTES: Readonly<Record<string, string>> = {
-  read: 'every read verb is a GET and needs a bearer token: FACTORY_READ_TOKEN (reads only) or FACTORY_TOKEN; with neither the server answers 401 (exit 3), except on a host with a deployed release and secrets-run, where the owner token is resolved from it',
+  read: 'every read verb is a GET and needs a bearer token: FACTORY_READ_TOKEN (reads only) or FACTORY_TOKEN; with neither the server answers 401 (exit 3), except on a host with a deployed release and secrets-run, where a token is resolved from it (the owner token; in a session the factory started, the agent token)',
 }
 
 /** `factory issue --help`: the verbs of one noun with their usage and summary; null when no verb has that noun. */
@@ -222,8 +222,9 @@ const help = (operations: readonly Operation[], agentOnly: boolean): string =>
     '  FACTORY_URL         the server (default http://127.0.0.1:7793)',
     "  FACTORY_TOKEN       the bearer token (a lead's agent token, the orchestrator's); always wins",
     '  FACTORY_READ_TOKEN  used when FACTORY_TOKEN is not set; reads only',
-    "                      with neither set, on the host the owner token is resolved from the deployed release's",
-    '                      .env.tpl through secrets-run (offline commands never resolve one)',
+    "                      with neither set, on the host a token is resolved from the deployed release's .env.tpl",
+    "                      through secrets-run: the owner's, in a session the factory started (FACTORY_SESSION) the",
+    "                      agent's, never the owner's (offline commands never resolve one)",
     '  FACTORY_ROOT        the deployed releases (default ~/.software-factory)',
     '  FACTORY_ROLES_FILE  the role table (default: config/roles.json of this checkout or release)',
     '',

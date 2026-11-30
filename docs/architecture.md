@@ -756,7 +756,7 @@ words are blanked for the read token.
 The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
 by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
 `tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
-the door reads what the owner reads, plus the owner's fourteen write verbs and never a session start. A write that did
+the Console reads what the owner reads, plus the owner's fourteen write verbs and never a session start. A write that did
 not come through that proxy from another device gets no owner token, so the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only
 its own token; the Console proxy never uses the orchestrator's. The Console listener forwards exactly ten answers
