@@ -83,9 +83,9 @@ cell fails `tsc`. The diagram and the wait table in `docs/language.md` are gener
   process holds the process lock, so each is a dead process's. A late event that names an old attempt, watch, wait or
   checkpoint is ignored or refused by the table.
 - **The filer.** `filed`, `noted` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`), so what a
-  session filed can be counted and read back. The CLI sends one header (`x-factory-filer`) on every write: the session
+  session filed can be counted and read back. The CLI sends one header (`x-factory-filer`) on every generated command's write: the session
   (`CLAUDE_CODE_SESSION_ID`, else a lead's `FACTORY_SESSION`) and the working directory's base name, never the home
-  directory's. The owner's Issue verbs and both Replan routes keep it (new, note, session note, cancel, withdraw); a
+  directory's. A hand-written verb (slot, deploy and merge lock, hook) sends none: none of them records these events. The owner's Issue verbs and both Replan routes keep it (new, note, session note, cancel, withdraw); a
   plan row's Issue stores `{plan: "<project>:<key>"}`, a signal's `{source}`. Optional everywhere: a missing or
   unreadable header is no filer. `issue show` prints it, never to the read token (a folder may be a work repo's name),
   and `issue list --filer-session <id>` lists a session's Issues, closed ones included.
