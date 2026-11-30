@@ -2157,6 +2157,86 @@ describe('errands', () => {
     expect(await closed.json()).toMatchObject({ errand: { closedBy: 'lead', closedKind: 'not_needed' } })
     const [row] = await db.sql`SELECT closed_by FROM factory.errands WHERE id = ${raised.errand.id}`
     expect(row.closed_by).toBe('lead')
+
+    // a request the lead's session raised names its Issue: that Issue (and no other) closes it, over the agent token
+    const made = await call('POST', '/v1/errands/requests', TOKENS.agent, {
+      source: 'ask-human',
+      need: 'hands',
+      text: 'Plug the sensor in',
+      issue: issueId,
+    })
+    expect(made.status).toBe(200)
+    const madeId = ((await made.json()) as { errand: { id: string } }).errand.id
+    const madePath = `/v1/errands/${madeId}/done`
+    expect((await call('POST', madePath, TOKENS.agent, { ...notes, issue: other })).status).toBe(403)
+    expect((await call('POST', madePath, TOKENS.agent, { ...notes, issue: issueId })).status).toBe(200)
+  })
+
+  test("a request a lead's session raised joins its Issue: that Issue closes it as not_needed, another Issue or none cannot", async () => {
+    const issueId = await workingIssue()
+    const other = await workingIssue()
+    const made = value(
+      await requestErrand(deps, {
+        raw: { source: 'ask-human', need: 'hands', text: 'Plug the sensor in' },
+        issue: issueId,
+      }),
+    )
+    const close = (issue: IssueId) =>
+      finishErrand(deps, {
+        errandId: made.errand.id,
+        note: 'the owner has the sensor',
+        outcome: 'not_needed',
+        by: 'lead',
+        issue,
+      })
+    expect(await close(other)).toMatchObject({ ok: false, error: { kind: 'not_yours' } })
+    expect(await close(issueId)).toMatchObject({
+      ok: true,
+      value: { errand: { closedBy: 'lead', closedKind: 'not_needed' } },
+    })
+
+    const bare = value(
+      await requestErrand(deps, { raw: { source: 'ask-human', need: 'hands', text: 'Check the router' } }),
+    )
+    expect(
+      await finishErrand(deps, {
+        errandId: bare.errand.id,
+        note: 'not needed',
+        outcome: 'not_needed',
+        by: 'lead',
+        issue: issueId,
+      }),
+    ).toMatchObject({ ok: false, error: { kind: 'not_yours' } })
+    expect(
+      await requestErrand(deps, {
+        raw: { source: 'ask-human', need: 'hands', text: 'Reboot the switch' },
+        issue: 'issue_999999' as IssueId,
+      }),
+    ).toMatchObject({ ok: false, error: { kind: 'unknown_issue' } })
+  })
+
+  test("a lead's request that matches an open Errand joins it, and its Issue may close it", async () => {
+    const issueId = await workingIssue()
+    const first = value(
+      await requestErrand(deps, { raw: { source: 'ask-human', need: 'hands', text: 'Plug the sensor in' } }),
+    )
+    // the same first line with a different detail is not a replay: it matches the open Errand, which it joins
+    const matched = value(
+      await requestErrand(deps, {
+        raw: { source: 'ask-human', need: 'hands', text: 'Plug the sensor in\nthe back panel' },
+        issue: issueId,
+      }),
+    )
+    expect(matched).toMatchObject({ result: 'joined', errand: { id: first.errand.id } })
+    expect(
+      await finishErrand(deps, {
+        errandId: first.errand.id,
+        note: 'the owner has the sensor',
+        outcome: 'not_needed',
+        by: 'lead',
+        issue: issueId,
+      }),
+    ).toMatchObject({ ok: true, value: { errand: { closedBy: 'lead', closedKind: 'not_needed' } } })
   })
 
   test('a lead closes an Errand its Issue joined', async () => {

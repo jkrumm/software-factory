@@ -1892,6 +1892,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'where', flag: 'where', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'source', flag: 'source', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'need', flag: 'need', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'issue', flag: 'issue', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
     agent: true,
