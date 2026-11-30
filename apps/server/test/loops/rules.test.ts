@@ -13,8 +13,6 @@ import {
   REVISE_NOTE,
   IDLE_NOTE,
   type IdleFacts,
-  SAME_STALL,
-  sameWords,
   type StallFacts,
   stallRequest,
 } from '../../src/domains/planning/stall.ts'
@@ -38,7 +36,6 @@ const stall = (over: Partial<StallFacts> = {}): StallFacts => ({
   regressions: 0,
   stewardWakes: 0,
   episode: 0,
-  repeatOf: null,
   backoffs: 0,
   ladderSpent: false,
   notes: [],
@@ -425,49 +422,6 @@ test('a lead waiting on background work is nudged only past the longer threshold
   ).toMatchObject({
     kind: 'wait',
   })
-})
-
-test('a repeated stall that a Decision answered is not asked again; a note from a person still ends it', () => {
-  const repeat = stall({ repeatOf: { answeredAt: 14, backedOff: false } })
-  expect(decideStall(repeat, NOW, rules)).toMatchObject({ kind: 'wait' })
-  expect(decideStall(stall(), NOW, rules)).toEqual({ kind: 'ask' })
-  expect(decideStall({ ...repeat, notes: ['use the v2 endpoint'] }, NOW, rules)).toMatchObject({ kind: 'wake' })
-})
-
-test('a repeated block after a backoff answer waits until a later time, each backoff twice as long, and raises no Decision', () => {
-  const first = decideStall(stall({ repeatOf: { answeredAt: 14, backedOff: true }, backoffs: 1 }), NOW, rules)
-  const second = decideStall(stall({ repeatOf: { answeredAt: 14, backedOff: true }, backoffs: 2 }), NOW, rules)
-  expect(first).toMatchObject({ kind: 'backoff' })
-  expect(second).toMatchObject({ kind: 'backoff' })
-  const gap = (action: unknown) => Date.parse((action as { until: string }).until) - NOW.getTime()
-  expect(gap(second)).toBe(gap(first) * 2)
-  // only a lead's block is held; a note from a person still ends it
-  expect(
-    decideStall(stall({ cause: 'regressed', repeatOf: { answeredAt: 14, backedOff: true } }), NOW, rules),
-  ).toMatchObject({
-    kind: 'wait',
-  })
-  expect(
-    decideStall(stall({ repeatOf: { answeredAt: 14, backedOff: true }, notes: ['use the v2 endpoint'] }), NOW, rules),
-  ).toMatchObject({ kind: 'wake' })
-})
-
-test('two stall details read alike by their words, whatever the digits', () => {
-  expect(
-    sameWords(
-      'regressed 3 times: make verify failed on macOS 26.7.2',
-      'regressed 14 times: make verify failed on macOS 26.7.3',
-    ),
-  ).toBe(1)
-  expect(
-    sameWords(
-      'Holding until the macOS update lands, as answered. No change: make verify red only on that pending update.',
-      'make verify is red only because of the pending macOS update; holding until it lands',
-    ),
-  ).toBeGreaterThanOrEqual(SAME_STALL)
-  expect(
-    sameWords('waiting for the staging database', 'the migration number clashes with another branch'),
-  ).toBeLessThan(SAME_STALL)
 })
 
 test('the next wake waits another threshold from the last one', () => {

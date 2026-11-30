@@ -208,7 +208,7 @@ The steward is the supervisor loop over stalled Issues. It acts deterministicall
 - **A stop with nothing reported is sent back once per turn.** The stop after the send-back is let through. A finished background task can restart the lead milliseconds later, so a stall there was false.
 - **A quiet lead gets a note,** which starts with `steward: your session has been idle`. If it still reports nothing, the Issue stalls as `unreported`.
 - **An `unreported` stall is woken** up to `maxWakes` times per attempt before the steward asks.
-- **A stall that stays is backed off, then dropped.** Each backoff waits twice as long, up to twelve hours. Past that, with the cause unchanged, the Issue closes `dropped` and its work is filed as a signal. A repeat of a stall that a stored Decision of the steward answered (from when it asked) is not asked again.
+- **A stall that stays is backed off, then dropped.** Each backoff waits twice as long, up to twelve hours. Past that, with the cause unchanged, the Issue closes `dropped` and its work is filed as a signal.
 
 <!-- snippet: apps/server/src/domains/leads/stop.ts decideStop -->
 ```ts
@@ -218,30 +218,9 @@ export function decideStop(facts: StopFacts): StopDecision {
 }
 ```
 
-issue_1818 is the case for the repeated-stall rule. Its filed pattern was "Stalled because something blocked the lead": 77 blocked stalls in 7 days. The ship record traces 47 of them to one Issue looping ask, Judge answer, re-block, and finds a residual cause. A lead's first re-block after an answer scored 0.10 to 0.42 on word overlap against a 0.5 threshold, so it counted as a new question: one Issue was asked 3 times in 8 minutes. The fix treats a blocked stall within 10 minutes of the answer, with no lead report between, as the same stall.
-
-`factory issue show issue_1818`, 2026-11-17 (acceptance line, trimmed):
-
-```text
-met: the residual cause is fixed: the lead's first re-block after an answer scored 0.10 to 0.42 sameWords against the 0.5 threshold and was asked again …; repeatedStall now treats a blocked stall within 10 minutes of the answer, with no lead report between, as the same stall; 5 new tests, make check-fast green, /review clean, live at 2ea1b114
-```
-
-The excerpt of the rule itself:
-
-<!-- snippet: apps/server/src/app/loops/steward.ts straightAfter -->
-```ts
-const straightAfter =
-  cause === 'blocked' &&
-  began !== undefined &&
-  began.at.getTime() - heardAt.getTime() <= QUICK_REBLOCK_MS &&
-```
-
-The same ship stated one acceptance line as not met: `stall:unreported` (37) and `stall:regressed` (15) were not changed, and the Issue named what to count over the next week.
-
 **Example files:**
 
-- [`steward.ts`, `repeatedStall`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/loops/steward.ts#L149-L214): the same stall as a Decision already answered
-- [`stall.ts`, `decideStall`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L99-L141): wake, hold, wait or ask, in that order
+- [`stall.ts`, `decideStall`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L87-L113): the rules in order: wait, wake, requeue or move, else ask
 - [`stop.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/stop.ts#L34-L47): the send-back, once per turn
 
 **Read more:**

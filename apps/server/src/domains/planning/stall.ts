@@ -1,6 +1,5 @@
 import type { StewardAnswer, StewardErrand, StewardStall } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
-import { backoffUntil } from '../../kernel/backoff.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 
 /** Why an Issue stalled (`docs/language.md`, Stall): a wait with a machine cause, the steward's to end. */
@@ -26,8 +25,6 @@ export interface StallFacts {
   stewardWakes: number
   /** a quiet lead's turn count when it went quiet, so a lead that resumed and went quiet again is a new episode; 0 for a stall */
   episode: number
-  /** the same stall as one a Decision of the steward already answered, nothing new since: asking again changes nothing */
-  repeatOf: RepeatedStall | null
   /** the backoffs this attempt had (timed waits that answered a stall): the next one waits longer */
   backoffs: number
   /** the ladder is spent and the cause is unchanged: the next backoff is read as a drop */
@@ -38,13 +35,6 @@ export interface StallFacts {
   history: string[]
   /** a `wall` stall: the account's window is open again; null when capacity cannot tell */
   windowOpen: boolean | null
-}
-
-/** The earlier stall of an Issue that the steward's Decision answered, and the version of that Decision's answer. */
-export interface RepeatedStall {
-  answeredAt: number
-  /** the answer was a backoff ("wait for it"): the repeat waits until a time, not left stalled */
-  backedOff: boolean
 }
 
 export interface StewardRules {
@@ -85,8 +75,6 @@ export type StallAction =
   | { kind: 'requeue'; detail: string }
   /** a `wall` stall whose window is closed: another open account may take the lead (`seats.move`); no room is a wait */
   | { kind: 'move' }
-  /** a lead's repeated block after a Decision answered as a backoff: a timed wait, longer each time, no new Decision */
-  | { kind: 'backoff'; until: string; detail: string }
   | { kind: 'ask' }
 
 /** The wake detail the steward's own wakes begin with: how a later pass counts them from the events alone. */
@@ -121,53 +109,8 @@ export function decideStall(facts: StallFacts, now: Date, rules: StewardRules): 
   if (facts.cause === 'unreported' && facts.stewardWakes < rules.maxWakes) {
     return { kind: 'wake', detail: `${STEWARD_DETAIL}it stopped without reporting: it is asked to report` }
   }
-  // The same cause, the same words, no news from a person since a Decision answered it: a second Decision would be the same
-  // question with the same answer. The Issue stays stalled, which the Console shows; a changed cause or a note ends it.
-  if (facts.repeatOf) {
-    if (facts.repeatOf.backedOff && facts.cause === 'blocked') {
-      const until = backoffUntil(now, facts.backoffs)
-      return {
-        kind: 'backoff',
-        until,
-        detail: `${STEWARD_DETAIL}the same block as the Decision answered at v${facts.repeatOf.answeredAt} (backoff ${facts.backoffs + 1}): waits until ${until}`,
-      }
-    }
-    return {
-      kind: 'wait',
-      why: `the same stall as the Decision answered at v${facts.repeatOf.answeredAt}: nothing changed`,
-    }
-  }
   return { kind: 'ask' }
 }
-
-const words = (text: string): Set<string> =>
-  new Set(
-    text
-      .toLowerCase()
-      .replace(/\d+/g, ' ')
-      .split(/[^a-z]+/)
-      .filter((word) => word.length > 3),
-  )
-
-/** How alike two stall details read: the share of their words (digits dropped) that both use. Two empty details are alike. */
-export function sameWords(a: string, b: string): number {
-  const left = words(a)
-  const right = words(b)
-  if (left.size === 0 && right.size === 0) return 1
-  let both = 0
-  for (const word of left) if (right.has(word)) both++
-  return both / (left.size + right.size - both)
-}
-
-/** Two stall details that read alike: the lead's repeated block, or a watch's failing checks with a new count. */
-export const SAME_STALL = 0.5
-
-/**
- * A lead woken by a Decision's answer that blocks again this soon, having reported nothing else, did no new work: its block
- * is the stall the answer settled, however it words it ("Still paused: the Judge answered ..." reads 0.1 to 0.4 alike to
- * the block before it, which is how one stand-down was asked 47 times).
- */
-export const QUICK_REBLOCK_MS = 10 * 60_000
 
 /**
  * The text every idle wake begins with, and so how a later pass counts them from the events alone (a `noted` event of the
@@ -379,13 +322,8 @@ export function idleClockStart(
 export function stallRequest(facts: StallFacts, now: Date, clean: (text: string) => string): StewardStall {
   const cut = (text: string, max: number) => clean(text).slice(0, max)
   // What the factory itself holds of the stall goes after the lead's words, on lines of its own, and is never cut off.
-  const known = [
-    facts.repeatOf
-      ? `[factory] the same stall as the one the steward's Decision answered at v${facts.repeatOf.answeredAt}${facts.repeatOf.backedOff ? ', with a backoff' : ''}: nothing new came since`
-      : '',
-    facts.backoffs > 0 ? `[factory] backoffs this attempt: ${facts.backoffs}; the next one waits longer` : '',
-  ].filter(Boolean)
-  const tail = known.length ? `\n${known.join('\n')}` : ''
+  const tail =
+    facts.backoffs > 0 ? `\n[factory] backoffs this attempt: ${facts.backoffs}; the next one waits longer` : ''
   return {
     issue: facts.issue,
     repo: facts.repo,

@@ -27,7 +27,7 @@ interface Recorded {
 const has = (payload: unknown, name: string): boolean =>
   typeof payload === 'object' && payload !== null && Boolean((payload as Record<string, unknown>)[name])
 
-/** A backoff on an Issue's log: a Decision answered as one, or a repeated stall the steward deferred. Both are timed waits. */
+/** A backoff on an Issue's log: a Decision answered as one, or a stall the steward deferred. Both are timed waits. */
 const isBackoffRecord = (record: Recorded): boolean =>
   (record.kind === 'answered' && has(record.payload, 'hold')) ||
   (record.kind === 'deferred' && record.actor === 'steward' && has(record.payload, 'until'))
