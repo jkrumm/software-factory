@@ -233,7 +233,7 @@ const errandAnswer = (summary: string, command: string) =>
     errand: { summary, need: 'hands', command, check: 'make cert-expired' },
   })
 
-test('the answer errand raises an Errand that carries its command; one the host-class rule refuses is not raised', async () => {
+test('the answer errand raises an Errand with its command and check as words; one the host-class rule refuses is not raised', async () => {
   const issue = await blocked(lab, 'app', 'the certificate expired', 'the signing certificate asdfgh expired')
   await script(stewardScript, [
     {
@@ -245,10 +245,11 @@ test('the answer errand raises an Errand that carries its command; one the host-
   expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'errand' })
   expect((await eventsOf(lab, issue)).slice(-1)).toEqual([{ kind: 'errand_raised', actor: 'steward' }])
   const errands = await lab.world.db
-    .sql`SELECT command, check_command, host FROM factory.errands WHERE issue_id = ${issue}`
+    .sql`SELECT command, check_command, host, detail FROM factory.errands WHERE issue_id = ${issue}`
   expect([...errands]).toEqual([
-    { command: "open 'https://example.com/certs'", check_command: 'make cert-expired', host: 'macbook' },
+    { command: null, check_command: null, host: null, detail: expect.stringContaining('make cert-expired') },
   ])
+  expect(errands[0]?.detail).toContain("open 'https://example.com/certs'")
   expect(await askedEvents(issue)).toEqual([])
 
   const refused = await blocked(lab, 'app', 'a tool is missing', 'the tool poiuyt is missing')

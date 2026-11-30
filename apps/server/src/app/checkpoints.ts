@@ -30,6 +30,7 @@ import {
   type QueuedAsk,
   readErrand,
   raiseRefusal,
+  asWordsOnly,
   refuseVaultSecret,
   refuseQueuedAsk,
 } from '../domains/errands/errand.ts'
@@ -1502,13 +1503,15 @@ function raisedErrand(deps: CheckpointDeps, input: ErrandRaising): Promise<Check
 async function raiseChecked(
   deps: CheckpointDeps,
   input: ErrandRaising,
-  read: ErrandRaised,
+  asked: ErrandRaised,
 ): Promise<CheckpointResult<ErrandWritten>> {
-  const { summary, detail } = read
-  if (read.command === null && deps.queuedAsks) {
+  if (asked.command === null && deps.queuedAsks) {
     const queued = await deps.queuedAsks(issueNumber(input.issueId))
     if (queued.length > 0) return refusal('queued_ask', refuseQueuedAsk(queued))
   }
+  // here, where every steward raise passes, and not at its caller: from this line on there is nothing to run
+  const read = input.stall ? asWordsOnly(asked) : asked
+  const { summary, detail } = read
   return deps.uow.run(async ({ work, errands }) => {
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue', issueId: input.issueId })

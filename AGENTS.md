@@ -56,7 +56,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **Migrations** (`apps/server/migrations/NNNN_words.sql`) are expand then contract, and never edited once applied (a checksum
   refuses it). A number is used once.
 - **Settings:** secrets in `.env*.tpl`; non-secret settings in `~/.config/factory/env`, allow-listed by `scripts/env-file.sh`.
-- **A request's `check`** is a shell command the server runs: never settable by `machine`, `signal` or `read`.
+- **A request's `check`** is a shell command the server runs: never settable by `machine`, `signal` or `read`. A steward's
+  Errand stores no check and no command, only their words (`asWordsOnly`).
 - **The throughput epoch** (`config/throughput.json`): no read counts a sample before it; a bad file stops the start.
 - **Hygiene probes** are one catalogue: `packages/contract/src/hygiene-catalogue.ts`.
 - **Heartbeat names** on `GET /health` (`ok`, `reason`, `tickAt`, `queueMovedAt`) are read by a pusher outside this repo:

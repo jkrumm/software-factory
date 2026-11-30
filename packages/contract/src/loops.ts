@@ -84,7 +84,10 @@ export const StewardStall = z.object({
 })
 export type StewardStall = z.infer<typeof StewardStall>
 
-/** What only a person's hands can end, as the steward writes it: an Errand with the command he runs and a check. */
+/**
+ * What only a person's hands can end, as the steward writes it: an Errand with the command he runs and a check. The factory
+ * runs neither: both are stored as words in the Errand's detail.
+ */
 export const StewardErrand = z.object({
   summary: z.string().trim().min(1).max(200),
   detail: z.string().max(4_000).nullable().optional(),
