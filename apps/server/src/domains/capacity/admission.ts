@@ -1,3 +1,4 @@
+import { queueSwitchWords } from '@software-factory/contract'
 import { type AccountReading, pickAccount } from './accounts.ts'
 import { type BootInputs, bootRefusal } from './boot.ts'
 import { type Claimant, claimRoom } from './claims.ts'
@@ -147,18 +148,12 @@ const no = (kind: RefusalKind, message: string, opensAt: Date | null = null, par
   refusal: { kind, message, opensAt, ...(part ? { part } : {}) },
 })
 
-/** "since <date>, set by <who>: <reason>"; a reason's own closing punctuation goes, as the sentence runs on. */
-const switchWords = ({ setAt, setBy, reason }: QueueSwitch): string => {
-  const who = setBy ? `set by the ${setBy}` : 'setter not recorded'
-  return `since ${setAt.toISOString().slice(0, 10)}, ${who}: ${reason?.replace(/[\s.;]+$/, '') || 'no reason given'}`
-}
-
 /**
  * Why a drain holds an Issue, since when, who set it and why, and how it ends: a project's drain names the project, the
  * queue's names the whole queue.
  */
 const drainMessage = (project: string | null, set: QueueSwitch | null): string => {
-  const since = set ? ` ${switchWords(set)}` : ''
+  const since = set ? ` ${queueSwitchWords({ ...set, setAt: set.setAt.toISOString() })}` : ''
   return project
     ? `${project} is draining${since}; nothing new of it starts until factory queue set run --project ${project}`
     : `the whole queue is draining${since}; nothing new starts until factory queue set run`
