@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import {
   accountOf,
   admissionPass,
+  type CapacityDeps,
   claimStalled,
   moveWalled,
   queueView,
@@ -18,6 +19,7 @@ import { syncProjects } from '../../src/app/planning-sync.ts'
 import { issueId, issueNumber } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
+import type { SlotRow } from '../../src/domains/capacity/slots.ts'
 import { account, closedAccount, startWorld, value, type World } from '../planning/support.ts'
 
 let world: World
@@ -91,6 +93,74 @@ describe('the lead aim', () => {
     const [stored] = await world.db.sql`
       SELECT kind FROM factory.queue_intervals WHERE issue_id = ${two} AND to_at IS NULL`
     expect(stored?.kind).toBe('aim')
+  })
+})
+
+describe("the drill's scratch project", () => {
+  /** A host whose test line is long (3 steps waiting 5 min beside 1 running, a step takes 30 s) and whose reading else is calm. */
+  const longLine = (extra: Partial<CapacityDeps> = {}): CapacityDeps => {
+    const row = (slot: number | null, requestedAt: Date) =>
+      ({ slot, requestedAt, seenAt: world.clock.now(), whyKind: null, host: 'mini' }) as unknown as SlotRow
+    const { uow } = world.deps
+    const asked = new Date(world.clock.now().getTime() - 5 * 60_000)
+    return {
+      ...world.deps,
+      uow: {
+        ...uow,
+        run: (work) =>
+          uow.run((stores) =>
+            work({
+              ...stores,
+              capacity: {
+                ...stores.capacity,
+                slots: async () => [row(1, asked), row(null, asked), row(null, asked), row(null, asked)],
+                stepMedianMs: async () => 30_000,
+              },
+            }),
+          ),
+      },
+      ...extra,
+    }
+  }
+  const aim = async (count: number) => {
+    await world.db.sql`DELETE FROM factory.slot_aim`
+    await world.db.sql`
+      INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target)
+      VALUES (1, 2, NULL, ${world.clock.now()}, ${count})`
+  }
+  const setUp = async () => {
+    world.source.add('factory-gameday', { project: PROJECT('factory-gameday', 2) })
+    value(await syncProjects(world.deps, { fetch: false }))
+    world.accounts.rows = [account('a'), account('b')]
+    // one lead already runs, and the count is one: the aim binds
+    await world.queued({ repo: 'solo' })
+    await aim(5)
+    expect((await pass()).admitted).toHaveLength(1)
+    nextSample()
+    await aim(1)
+    const normal = await world.queued({ repo: 'app' })
+    const scratch = await world.queued({ repo: 'factory-gameday' })
+    return { normal, scratch }
+  }
+
+  test('its Issue starts past a long test line and a binding lead aim; a normal Issue stays for the line', async () => {
+    const { normal, scratch } = await setUp()
+    const result = value(await admissionPass(longLine()))
+    expect(result.admitted.map((a) => a.issue)).toEqual([scratch])
+    expect(result.queue.find((e) => e.issue === normal)?.reason?.kind).toBe('tests')
+    // with the line clear the same normal Issue meets the aim: it did bind for the scratch Issue
+    expect(value(await admissionPass(world.deps)).queue.find((e) => e.issue === normal)?.reason?.kind).toBe('aim')
+  })
+
+  test('the load tripwire and the memory reading still keep it out', async () => {
+    const { scratch } = await setUp()
+    const loaded = value(await admissionPass(longLine({ limits: { ...world.deps.limits, loadCeiling: 0.5 } })))
+    expect(loaded.admitted).toEqual([])
+    expect(loaded.queue.find((e) => e.issue === scratch)?.reason?.kind).toBe('load')
+    const ceilings = { swapoutMbPer300s: -1, swapUsedPct: -1 }
+    const short = value(await admissionPass(longLine({ limits: { ...world.deps.limits, memoryCeilings: ceilings } })))
+    expect(short.admitted).toEqual([])
+    expect(short.queue.find((e) => e.issue === scratch)?.reason?.kind).toBe('memory')
   })
 })
 

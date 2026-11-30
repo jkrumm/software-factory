@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DRILL_PROJECT } from '../../apps/server/src/domains/capacity/admission.ts'
 
 const DRILL = join(import.meta.dir, '..', 'gameday', 'drill.sh')
 const SETUP = join(import.meta.dir, '..', 'gameday', 'drill-setup.sh')
@@ -42,6 +43,11 @@ test('DRY_RUN=1 drill prints the five cases and touches nothing', async () => {
   } finally {
     await rm(home, { recursive: true, force: true })
   }
+})
+
+test('the scratch project admission lets past the test line is the one the drill files into', async () => {
+  const lib = await Bun.file(join(import.meta.dir, '..', 'gameday', 'lib.sh')).text()
+  expect(lib).toContain(`REPO_NAME=\${GAMEDAY_REPO:-${DRILL_PROJECT}}`)
 })
 
 test('DRY_RUN=1 drill-setup renders the schedule and installs nothing', async () => {
@@ -95,6 +101,7 @@ const drillHome = async (
       '  "issue new") echo \'{"issue":"issue_9001"}\' ;;',
       '  "issue cancel") echo "$3" >>"$HOME/cancelled" ;;',
       '  "read issue") cat "$HOME/card.json" ;;',
+      '  "queue order") echo \'{"queue":[{"issue":"issue_9001","reason":{"kind":"memory"}}]}\' ;;',
       '  "health get") echo \'{"version":"abc123def456"}\' ;;',
       "  *) echo '{}' ;;",
       'esac',
@@ -155,6 +162,7 @@ test('a scratch case never admitted (queued, no admitted event) is SKIPPED with 
     const lines = out.trim().split('\n')
     expect(lines.some((l) => l.startsWith('SKIPPED killed server: ') && l.includes('never admitted'))).toBe(true)
     expect(lines.some((l) => l.startsWith('SKIPPED lost program: ') && l.includes('never admitted'))).toBe(true)
+    expect(lines.find((l) => l.startsWith('SKIPPED killed server: '))).toContain('held by the memory rule')
     expect(lines.some((l) => l.startsWith('NOT GREEN killed server') || l.startsWith('NOT GREEN lost program'))).toBe(
       false,
     )

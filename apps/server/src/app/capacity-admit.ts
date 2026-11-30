@@ -1,6 +1,12 @@
 import { type AccountReading, pickAccount, POLL_EVERY_MS } from '../domains/capacity/accounts.ts'
 import type { BootSample } from '../domains/capacity/boot.ts'
-import { checkAdmission, type LeadFit, type RefusalKind, type TestLine } from '../domains/capacity/admission.ts'
+import {
+  checkAdmission,
+  DRILL_PROJECT,
+  type LeadFit,
+  type RefusalKind,
+  type TestLine,
+} from '../domains/capacity/admission.ts'
 import { freeMibOf, headroomMib } from '../domains/capacity/costs.ts'
 import { type DoctorReader, doctorMessage } from '../domains/capacity/doctor.ts'
 import {
@@ -631,6 +637,7 @@ function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus:
       holders: claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
       owed: owed.filter((o) => o.project === project.name).map((o) => claimantOf(o.id, o.kind, o.since)),
       candidate: claimantOf(issue.id, issue.kind),
+      runsNoTests: project.name === DRILL_PROJECT,
       boot:
         host.uptimeMs === null
           ? null
