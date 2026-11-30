@@ -29,7 +29,7 @@ export interface Screening {
 /** A stored signal: the envelope and its alert detail, and what became of it. */
 export interface SignalRow {
   id: string
-  /** deterministic for a source's own events; absent for a person's, whose replay is the fingerprint match */
+  /** deterministic for a source's own events; absent for a person's, whose replay is the fingerprint match (a drill's is its open same-case Issue) */
   key: string | null
   received: Received
   receivedAt: Date
