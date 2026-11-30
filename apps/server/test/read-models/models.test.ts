@@ -19,6 +19,7 @@ import { readChain } from '../../src/read/chain.ts'
 import { DIGEST_WINDOW_MS, countsOf } from '../../src/kernel/digest-scope.ts'
 import { readFlow } from '../../src/read/flow.ts'
 import { readFlowTrend } from '../../src/read/flow-trend.ts'
+import { readSetByYou } from '../../src/read/set-by-you.ts'
 import { loopReads } from '../../src/read/loops.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readFrictionEvidence } from '../../src/read/friction-evidence.ts'
@@ -280,11 +281,22 @@ async function seed() {
 
   await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', 'filed-one', 'issue_1', ${ago(72)})`
   await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason) VALUES
-    ('', 'drain', ${ago(1)}, 'owner', 'the host moves'), ('app', 'pace', ${ago(1)}, NULL, NULL)`
+    ('', 'drain', ${ago(1)}, 'owner', 'the host moves'), ('app', 'pace', ${ago(1)}, NULL, NULL),
+    ('lab', 'drain', ${ago(1)}, 'orchestrator', NULL)`
 }
 
 describe('the fixture', () => {
   beforeAll(seed)
+
+  test("a project's drain names the incident exception, unless the whole queue is drained too", async () => {
+    await sql`DELETE FROM factory.capacity_queue_states WHERE project = ''`
+    try {
+      const lab = (await readSetByYou(sql, [])).find((s) => s.id === 'switch:lab')
+      expect(lab?.summary).toContain('No new lead starts here, except an incident, until you set it to run.')
+    } finally {
+      await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason) VALUES ('', 'drain', ${ago(1)}, 'owner', 'the host moves')`
+    }
+  })
 
   test('needs: what reached the owner, newest first within a kind, the default time, stale, plain words', async () => {
     const scoped = await readNeeds(sql, NOW)
@@ -301,11 +313,13 @@ describe('the fixture', () => {
     expect(owner.setByYou.map((s) => [s.id, s.state])).toEqual([
       ['switch:', 'drain'],
       ['switch:app', 'pace'],
+      ['switch:lab', 'drain'],
     ])
     const day = ago(1).toISOString().slice(0, 10)
     expect(owner.setByYou.map((s) => s.summary)).toEqual([
       `Since ${day}, set by the owner: the host moves. No new lead starts here until you set it to run.`,
       `Since ${day}, setter not recorded: no reason given. New leads start here at the paced rate until you set it to run.`,
+      `Since ${day}, set by the orchestrator: no reason given. No new lead starts here until you set it to run.`,
     ])
     expect(owner.items.map((i) => [i.kind, i.id])).toEqual([
       ['decision', 'decision_1'],
@@ -386,11 +400,14 @@ describe('the fixture', () => {
     const setAt = ago(1).toISOString()
     expect(flow.queueStates).toEqual({
       global: 'drain',
-      projects: { app: 'pace' },
+      projects: { app: 'pace', lab: 'drain' },
       prios: {},
       switches: {
         queue: { state: 'drain', setAt, setBy: 'owner', reason: 'the host moves' },
-        projects: { app: { state: 'pace', setAt, setBy: null, reason: null } },
+        projects: {
+          app: { state: 'pace', setAt, setBy: null, reason: null },
+          lab: { state: 'drain', setAt, setBy: 'orchestrator', reason: null },
+        },
       },
     })
   })

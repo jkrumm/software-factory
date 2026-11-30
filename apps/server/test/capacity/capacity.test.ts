@@ -398,6 +398,34 @@ describe('admission', () => {
     })
   })
 
+  test("an incident passes its project's drain with room, every other rule still applies; the queue's drain holds it", () => {
+    const fix = claimant(1, true)
+    expect(checkAdmission(inputs({ state: 'drain', stateProject: 'weatherorb', candidate: fix }))).toMatchObject({
+      admit: true,
+      account: { account: 'a' },
+    })
+    expect(
+      checkAdmission(inputs({ state: 'drain', stateProject: 'weatherorb', candidate: fix, load: 99 })),
+    ).toMatchObject({ refusal: { kind: 'load' } })
+    expect(checkAdmission(inputs({ state: 'drain', stateProject: 'weatherorb' }))).toMatchObject({
+      refusal: { kind: 'drain' },
+    })
+    expect(checkAdmission(inputs({ state: 'drain', candidate: fix }))).toMatchObject({ refusal: { kind: 'drain' } })
+  })
+
+  test("an incident in a project's drain keeps the queue's pace: one lead and the fix", () => {
+    const fix = claimant(1, true)
+    const drained = {
+      state: 'drain' as const,
+      stateProject: 'weatherorb',
+      candidate: fix,
+      leads: 3,
+      holders: [claimant(8), claimant(9)],
+    }
+    expect(checkAdmission(inputs({ ...drained, queuePace: true }))).toMatchObject({ refusal: { kind: 'claim' } })
+    expect(checkAdmission(inputs(drained))).toMatchObject({ admit: true })
+  })
+
   test("a drain's message says since when, who set it and why; none given reads as no reason given", () => {
     const setAt = new Date('2026-11-22T23:10:00Z')
     const message = (stateSwitch: AdmissionInputs['stateSwitch'], stateProject: string | null = 'weatherorb') => {

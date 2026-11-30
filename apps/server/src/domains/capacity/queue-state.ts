@@ -1,6 +1,6 @@
 import type { OwnerActor } from '../../kernel/events.ts'
 
-/** `run`: admission decides. `pace`: one lead at a time in a project. `drain`: no new lead. */
+/** `run`: admission decides. `pace`: one lead at a time in a project. `drain`: no new lead (an incident passes a project's drain). */
 export const QUEUE_STATES = ['run', 'pace', 'drain'] as const
 export type QueueState = (typeof QUEUE_STATES)[number]
 

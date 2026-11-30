@@ -83,6 +83,8 @@ export interface AdmissionInputs {
   stateProject?: string | null
   /** who set that state, when and why; null or absent: nothing is recorded */
   stateSwitch?: QueueSwitch | null
+  /** the whole queue is paced: a project's drain lets an incident through, and the queue's pace still holds it to one lead */
+  queuePace?: boolean
   /** why the project's own doctor says this host cannot run it (`doctor:` of its `project.yaml`); null or absent: it says nothing, or says it can */
   doctor?: string | null
   /** `leads: N` of the project */
@@ -160,7 +162,7 @@ const drainMessage = (project: string | null, set: QueueSwitch | null): string =
 }
 
 /**
- * Whether a new lead may start now, in the order of the rules: the queue state (`drain` starts nothing), the host's
+ * Whether a new lead may start now, in the order of the rules: the queue state (`drain` starts nothing, but an incident passes its project's drain), the host's
  * boot grace, its load (the tripwire: sustained minutes over the ceiling), its memory (the reading, then the learned fit
  * of the candidate's lead), its disk (the learned worktree footprint of the candidate's repo against the free disk), the host's test line (`lineRefusal`), the candidate's lane (the repo's
  * cap on a resource), the repo's claims (`leads: N` plus one for a fix; `pace` allows one), an account with room, and last
@@ -169,8 +171,11 @@ const drainMessage = (project: string | null, set: QueueSwitch | null): string =
  * in, and the caller decides again at every claim, inside one transaction.
  */
 export function checkAdmission(input: AdmissionInputs): Admission {
-  const pace = input.state === 'pace'
-  if (input.state === 'drain') return no('drain', drainMessage(input.stateProject ?? null, input.stateSwitch ?? null))
+  const pace = input.state === 'pace' || input.queuePace === true
+  // An incident passes its project's drain: the fix of a red line must not wait behind the drain it is in. The queue's drain
+  // still starts nothing, and the other rules below still apply to the incident.
+  const drained = input.state === 'drain' && !(input.candidate.urgent && input.stateProject)
+  if (drained) return no('drain', drainMessage(input.stateProject ?? null, input.stateSwitch ?? null))
   if (input.doctor) return no('doctor', input.doctor)
   const booting = input.boot ? bootRefusal(input.boot, input.now) : null
   if (booting) return no('boot', booting.message, booting.opensAt)
