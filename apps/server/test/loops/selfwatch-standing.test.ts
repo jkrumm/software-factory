@@ -46,6 +46,7 @@ function watch() {
   const state = {
     lines: [] as LineFact[],
     loops: [] as LoopFact[],
+    clean: [] as string[],
     red: new Set<string>(),
     mute: new Set<string>(),
     asked: new Set<string>(),
@@ -66,7 +67,7 @@ function watch() {
     memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 },
     serverPid: 1,
     heartbeat: async () => ({ ok: true, reason: null, tickAt: null, queueMovedAt: null }),
-    health: async () => ({ lines: state.lines, loops: state.loops }),
+    health: async () => ({ lines: state.lines, loops: state.loops, cleanCheckouts: state.clean }),
     doctor: {
       async read({ project }) {
         state.asked.add(project)
@@ -180,6 +181,24 @@ describe('health_line', () => {
     expect(w.filed.map((f) => [f.finding.subject, f.body.repo])).toEqual([['main-checkout:gated', 'gated']])
   })
 
+  test("a main checkout's line that goes with the repo's last lead keeps its row until the checkout is read clean", async () => {
+    const w = watch()
+    const since = new Date(world.clock.now().getTime() - 31 * 60_000).toISOString()
+    const dirty = line('main-checkout:gated', 'main-checkout', { since, repo: 'gated' })
+    w.state.lines = [dirty]
+    await w.pass()
+    // no live lead: the steward reads no checkout of the repo, then one is back and it is as dirty as it was
+    w.state.lines = []
+    await w.passAfter(5)
+    w.state.lines = [dirty]
+    await w.passAfter(40)
+    expect(w.filed).toHaveLength(1)
+    w.state.lines = []
+    w.state.clean = ['gated']
+    await w.passAfter(5)
+    expect(await openRows()).toEqual([])
+  })
+
   test('after a restart a filed line keeps its row while nothing has looked yet, and files nothing again', async () => {
     const w = watch()
     w.state.lines = [line('loop:digest', 'loop'), line('main-checkout:gated', 'main-checkout')]
@@ -201,6 +220,7 @@ describe('health_line', () => {
       { name: 'steward', lastOkAt: world.clock.now().toISOString(), lastError: null },
     ]
     w.state.lines = []
+    w.state.clean = ['gated']
     await w.passAfter(1)
     expect(await openRows()).toEqual([])
     expect(w.filed).toHaveLength(2)

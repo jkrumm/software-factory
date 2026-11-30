@@ -91,7 +91,7 @@ export interface StewardDeps extends WriteDeps {
   /** the main checkout of a repo with a live lead, read once per pass (called outside any transaction) */
   checkouts: MainCheckouts
   /** where the pass leaves the main-checkout findings, for the health lines */
-  findings: { report(found: MainCheckoutLine[]): void }
+  findings: { report(found: MainCheckoutLine[], clean: string[]): void }
   /** lets the runner know the steward changed an Issue (the loop guard keeps it from firing the steward again) */
   changed(): void
 }
@@ -773,8 +773,10 @@ async function noteMainCheckouts(deps: StewardDeps, pass: StewardPass): Promise<
     return
   }
   const lines: MainCheckoutLine[] = []
+  const clean: string[] = []
   for (const { repo, issues } of live.value) {
     const finding = await findMainCheckout(deps, pass, repo)
+    if (finding === null) clean.push(repo)
     if (!finding) continue
     // One note per checkout state, to the lead whose branch it is; no other lead can act on it. Every other state (the
     // default branch with dirty files, a branch of the owner's or of the plan-owning session) is the health line alone.
@@ -790,17 +792,17 @@ async function noteMainCheckouts(deps: StewardDeps, pass: StewardPass): Promise<
       )
     }
   }
-  deps.findings.report(lines)
+  deps.findings.report(lines, clean)
 }
 
-/** What is wrong with a repo's main checkout, if anything; a checkout that cannot be read is a problem of the pass. */
+/** What is wrong with a repo's main checkout (null: nothing); `undefined`: it could not be read, a problem of the pass. */
 async function findMainCheckout(deps: StewardDeps, pass: StewardPass, repo: string) {
   const looked = await deps.checkouts.look(repo)
   if (!looked.ok) {
     pass.problems.push(`main checkout ${repo}: ${looked.error.detail}`)
-    return null
+    return undefined
   }
-  return looked.value && judgeMainCheckout(looked.value)
+  return looked.value ? judgeMainCheckout(looked.value) : undefined
 }
 
 /**
