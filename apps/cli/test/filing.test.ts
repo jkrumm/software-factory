@@ -259,6 +259,6 @@ describe('the filing contract', () => {
     answer = filed
     const result = await cli(['issue', 'new', '--repo', 'r', '--title', 't', '--text', `@${file}`])
     expect(result.code).toBe(0)
-    expect(JSON.parse(sentBody)).toEqual({ repo: 'r', title: 't', text: 'some prose' })
+    expect(JSON.parse(sentBody)).toEqual({ repo: 'r', title: 't', text: 'some prose', key: expect.any(String) })
   })
 })

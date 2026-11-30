@@ -74,7 +74,28 @@ fails on any raw colour.
   row (NL33, NL38). A lead's in-session subagents take model and effort from the global agent files
   in dotfiles (`agents/*.md`), and the reviewer's seat comes from `agw review prepare`.
 - The CLI waits a restart out (90 s, `FACTORY_RESTART_WAIT_MS`; 10 minutes while a deploy holds its lock). A script that
-  must see the outage at once uses `health get`.
+  must see the outage at once uses `health get`. A refused connection is asked again for every verb: nothing was sent.
+  After a closed connection or a timeout the first call may have been applied, so only a read and a write the server
+  knows as a repeat are asked again (`apps/cli/src/ask-again.ts`): a write with a `call` (`key` for `issue new` and
+  `issue prio`; the CLI sets one per invocation where the caller gave none), and `issue ask`, `errand raise`,
+  `errand request`, `artifact new` and `artifact collection-new`, which the server knows by their content and the CLI
+  leaves unnamed. A repeated `issue new` answers `filed: false` with the id the first one filed. The wait line says
+  "server restarting" only after a refused connection or while a deploy holds its lock. `read retro` has the long
+  transport timeout (300 s).
+- Never asked again after a closed connection or a timeout (read the Issue or the row, then run it again by hand):
+  - `capacity admit`: each call admits the next Issue.
+  - `errand check`: it runs a shell command. `loop run`: it runs the loop again.
+  - `issue answer`: the server ignores its `call`, so a repeat could answer another open Decision with the same words.
+  - `issue replan`: a removed edge asked again answers `unknown_edge`, so an applied removal would read as failed.
+  - The rest name no `call` or `key`, so the server cannot know a repeat: `accounts mode`, `accounts mode-clear`,
+    `artifact annotate`, `artifact annotation-delete`, `artifact annotation-edit`, `artifact annotation-reply`,
+    `artifact collection-edit`, `artifact collection-pin`, `artifact collection-unpin`, `artifact link`,
+    `artifact restore`, `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
+    `capacity refresh`, `capacity relearn`, `checkpoint pass`, `decision answer`, `decision take-default`,
+    `decision worth-asking`, `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
+    `errand done`, `errand turn-back`, `planning after`, `planning pass`, `planning replan`, `planning settle`,
+    `planning unafter`, `project sync`, `queue prio`, `queue set`, `signal alert`, `signal dismiss`,
+    `signal feedback`, `signal file`, `signal promote`.
 
 ## Check tiers
 

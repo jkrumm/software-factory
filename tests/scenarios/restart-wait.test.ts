@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { factory, startServer, type ServerProcess } from './harness.ts'
+import { connect, createServer } from 'node:net'
+import { factory, freePort, startServer, type ServerProcess } from './harness.ts'
 import { type LeadsWorld, startLeadsWorld } from './leads/support.ts'
 
 /** A deploy stops the one server process and starts the next: the CLI waits that out instead of reporting an outage. */
@@ -32,7 +33,8 @@ async function restart(): Promise<ServerProcess> {
   const next = await startServer(w.world, { env: { PORT: String(server.port) }, ready: false })
   const until = Date.now() + 60_000
   while (Date.now() < until && !(await answers(server.url))) await Bun.sleep(100)
-  return next
+  // `startServer` names the port it picked itself, which the `PORT` above overrides
+  return { ...next, url: server.url, port: server.port }
 }
 
 test('a server away for a few seconds: a read and a write both succeed, with one waiting line on stderr', async () => {
@@ -65,6 +67,59 @@ test('a server away past the wait limit ends in the unreachable error, after the
   expect(JSON.parse(error ?? '')).toMatchObject({ error: { kind: 'network' } })
   server = await restart()
 }, 60_000)
+
+/**
+ * A pass-through to the server that, once, lets a request be applied and then takes the server down before the answer
+ * leaves: the CLI's connection closes with its write in flight.
+ */
+async function cutsOneAnswer(path: string): Promise<{ url: string; cut: Promise<void>; close(): void }> {
+  const port = await freePort()
+  const { promise: cut, resolve } = Promise.withResolvers<void>()
+  let armed = true
+  const target = server.port
+  const proxy = createServer((client) => {
+    const upstream = connect(target, '127.0.0.1')
+    let cutting = false
+    client.once('data', (data) => {
+      cutting = armed && data.toString().includes(path)
+      if (cutting) armed = false
+    })
+    client.pipe(upstream)
+    upstream.on('data', (data) => {
+      if (!cutting) return void client.write(data)
+      cutting = false
+      upstream.destroy()
+      void server.stop().then(() => {
+        client.destroy()
+        resolve()
+      })
+    })
+    upstream.on('end', () => {
+      if (armed || !client.destroyed) client.end()
+    })
+    upstream.on('error', () => client.destroy())
+    client.on('error', () => upstream.destroy())
+  })
+  await new Promise<void>((listening) => proxy.listen(port, '127.0.0.1', listening))
+  return { url: `http://127.0.0.1:${port}`, cut, close: () => void proxy.close() }
+}
+
+test('a write cut off in flight by a stop is asked again, and the Issue holds it once', async () => {
+  const text = 'cut off in flight'
+  const proxy = await cutsOneAnswer(`/issues/${issue}/note`)
+  const note = factory(w.world, ['issue', 'note', issue, text], { FACTORY_URL: proxy.url })
+  await proxy.cut
+  server = await restart()
+  const result = await note
+  proxy.close()
+  expect(result.code).toBe(0)
+  expect(result.err).toStartWith('the connection closed before an answer, asking again\n')
+  expect(JSON.parse(result.out)).toMatchObject({ noted: true })
+  const stored = await w.world.db.sql`
+    SELECT count(*)::int AS n FROM factory.issue_events
+    WHERE issue_id = ${issue} AND kind = 'noted' AND payload->>'text' = ${text}`
+  expect(stored[0]?.n).toBe(1)
+}, 120_000)
 
 test('health get never waits: a monitor learns the server is down at once', async () => {
   expect(await server.stop()).toBe(0)
