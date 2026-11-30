@@ -378,7 +378,7 @@ test('github CI: no pull request is missing; no token, no github origin and a fa
   })
 })
 
-test('github CI: where the token may not read check runs, the commit’s Actions jobs stand in, and refused statuses are none', async () => {
+test('github CI: where the token may not read check runs, the commit’s Actions jobs stand in, and refused statuses stay an error', async () => {
   const repo = await withOrigin('https://github.com/o/app.git')
   const sha = 'a'.repeat(40)
   const routes: Record<string, unknown> = {
@@ -408,7 +408,11 @@ test('github CI: where the token may not read check runs, the commit’s Actions
     })
   const green = { ok: true, value: { status: 'green', url: null, reason: null } } as const
   expect(await read(refusing(['/check-runs']))).toEqual(green)
-  expect(await read(refusing(['/check-runs', '/status']))).toEqual(green)
+  // a red status unseen would read as green, so no verdict without them
+  expect(await read(refusing(['/check-runs', '/status']))).toMatchObject({
+    ok: false,
+    error: { kind: 'refused', detail: 'github 403 (commit statuses)' },
+  })
   expect(logged).toEqual(['github ci: o/app status 403, its commit statuses are unseen until a restart'])
   // Actions refused too is the token not seeing the checks, never a missing or green CI
   expect(await read(refusing(['/check-runs', '/actions/runs']))).toMatchObject({
@@ -423,10 +427,6 @@ test('github CI: where the token may not read check runs, the commit’s Actions
   expect(await read(refusing(['/check-runs']))).toMatchObject({
     ok: true,
     value: { status: 'missing', reason: 'no Actions job or commit status (check runs were refused)' },
-  })
-  expect(await read(refusing(['/check-runs', '/status']))).toMatchObject({
-    ok: true,
-    value: { status: 'missing', reason: 'no Actions job (check runs and commit statuses were refused)' },
   })
   logged.length = 0
   routes[`/repos/o/app/commits/${sha}/check-runs`] = {

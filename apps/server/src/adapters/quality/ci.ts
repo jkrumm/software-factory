@@ -45,9 +45,9 @@ export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'> & {
 /**
  * CI as GitHub's REST API has it, for the repo's `origin` (named by the raw `remote.origin.url`, so a rewrite of the
  * address for fetching does not hide it). Reads only; a missing token, an origin that is not github.com, a status other
- * than 200 or an unexpected body is an error result naming it, but a check-run or status read the token is refused
- * (`commitChecks`: Actions jobs stand in, statuses are none). A check run or commit status in a failure state is red,
- * one not finished is running, and at least one success with none of the others is green.
+ * than 200 or an unexpected body is an error result naming it, but where the token is refused the check runs the
+ * commit's Actions jobs stand in (`commitChecks`); refused commit statuses stay an error. A check run or commit status
+ * in a failure state is red, one not finished is running, and at least one success with none of the others is green.
  */
 export function githubCi(options: GithubCiOptions): Ci {
   const { api, read, readOrThrow, asResult, slugOf } = githubReader(options)
@@ -58,40 +58,42 @@ export function githubCi(options: GithubCiOptions): Ci {
   async function checksOf(
     slug: string,
     sha: string,
-  ): Promise<Result<{ lines: CiLine[]; fromActions: boolean; statusesRefused: boolean }, PortError>> {
-    return asResult(async () => {
-      const { runs, fromActions } = await commitReads.runsOf(slug, sha)
-      const { statuses, refused } = await commitReads.statusesOf(slug, sha)
-      const lines: CiLine[] = [
-        ...runs.map((run) => ({
-          name: run.name,
-          status: run.status,
-          conclusion: run.conclusion ?? null,
-          url: run.html_url ?? null,
-        })),
-        ...statuses.map((status) => {
-          const verdict = statusVerdict(status.state)
-          return {
-            name: status.context,
-            status: verdict ? 'completed' : 'pending',
-            conclusion: verdict === 'green' ? 'success' : verdict === 'red' ? 'failure' : null,
-            url: status.target_url ?? null,
-          }
-        }),
-      ]
-      return { lines, fromActions, statusesRefused: refused }
-    })
+  ): Promise<Result<{ lines: CiLine[]; fromActions: boolean }, PortError>> {
+    const answered = await asResult(async () => ({
+      checks: await commitReads.runsOf(slug, sha),
+      combined: await commitReads.statusesOf(slug, sha),
+    }))
+    if (!answered.ok) return answered
+    const { checks, combined } = answered.value
+    // intake goes on without them; here a red status unseen would read as green
+    if (combined.refused) return err(portError('refused', 'github 403 (commit statuses)'))
+    const lines: CiLine[] = [
+      ...checks.runs.map((run) => ({
+        name: run.name,
+        status: run.status,
+        conclusion: run.conclusion ?? null,
+        url: run.html_url ?? null,
+      })),
+      ...combined.statuses.map((status) => {
+        const verdict = statusVerdict(status.state)
+        return {
+          name: status.context,
+          status: verdict ? 'completed' : 'pending',
+          conclusion: verdict === 'green' ? 'success' : verdict === 'red' ? 'failure' : null,
+          url: status.target_url ?? null,
+        }
+      }),
+    ]
+    return ok({ lines, fromActions: checks.fromActions })
   }
 
   async function stateOf(slug: string, sha: string): Promise<Result<CiState, PortError>> {
     const checks = await checksOf(slug, sha)
     if (!checks.ok) return checks
-    const { lines, fromActions, statusesRefused } = checks.value
+    const { lines, fromActions } = checks.value
     // "no check ran" would claim more than was read: another service's check runs are unseen here
     if (fromActions && lines.length === 0) {
-      const reason = statusesRefused
-        ? 'no Actions job (check runs and commit statuses were refused)'
-        : 'no Actions job or commit status (check runs were refused)'
+      const reason = 'no Actions job or commit status (check runs were refused)'
       return ok({ status: 'missing', url: null, reason })
     }
     return ok(ciStateOf(lines))
