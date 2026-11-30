@@ -10,7 +10,7 @@ import {
   rowStatuses,
   type RowStatus,
 } from '../domains/planning/plan.ts'
-import { type HeldRow, OWNER_WAIT_MS } from '../domains/planning/replan.ts'
+import { type HeldRow, OWNER_WAIT_MS, stalledReplanProjects } from '../domains/planning/replan.ts'
 import { projectOf, repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
@@ -310,24 +310,24 @@ async function replanOwnerWaits(deps: PlanningDeps): Promise<string[]> {
   if (!read.ok) return [`replan: ${read.error.detail}`]
   const errors: string[] = []
   for (const wait of read.value.waits) {
-    const project = projectOf(read.value.projects, wait.repo)
-    if (!project) continue
-    const filed = await fileReplan(deps, {
-      project: project.name,
-      trigger: 'stalled',
-      stalled: {
-        issue: wait.issue,
-        title: wait.title,
-        since: wait.since.toISOString(),
-        until: null,
-        owner: wait.owner,
-        held: wait.heldIssues.length,
-        heldIssues: wait.heldIssues,
-        heldRows: wait.heldRows,
-      },
-      actor: 'owner',
-    })
-    if (!filed.ok) errors.push(`replan ${project.name}: ${JSON.stringify(filed.error)}`)
+    for (const project of stalledReplanProjects(wait, read.value.projects)) {
+      const filed = await fileReplan(deps, {
+        project: project.name,
+        trigger: 'stalled',
+        stalled: {
+          issue: wait.issue,
+          title: wait.title,
+          since: wait.since.toISOString(),
+          until: null,
+          owner: wait.owner,
+          held: wait.heldIssues.length,
+          heldIssues: wait.heldIssues,
+          heldRows: wait.heldRows,
+        },
+        actor: 'owner',
+      })
+      if (!filed.ok) errors.push(`replan ${project.name}: ${JSON.stringify(filed.error)}`)
+    }
   }
   return errors
 }

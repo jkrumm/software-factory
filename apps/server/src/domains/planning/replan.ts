@@ -1,5 +1,6 @@
 import { cleanText } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
+import { projectOf } from '../../kernel/project-of.ts'
 
 export const REPLAN_TRIGGERS = ['owner', 'stalled', 'held'] as const
 export type ReplanTrigger = (typeof REPLAN_TRIGGERS)[number]
@@ -36,6 +37,21 @@ export interface StalledHead {
   heldIssues: readonly { issue: string; after: readonly string[] }[]
   /** the plan rows not yet filed that wait behind it (`project:key`), each with what it waits on directly */
   heldRows?: readonly { row: string; after: readonly string[] }[] | undefined
+}
+
+/**
+ * The projects an owner-wait Replan is filed for. A plan row waiting behind the head is freed only by the Replan of its own
+ * project, so each project whose plan holds one gets it; the head's own project gets it when Issues wait behind the head
+ * (its repo's to free). A head with neither files nothing there.
+ */
+export function stalledReplanProjects<P extends { name: string; repo: string }>(
+  head: { repo: string; heldIssues: readonly unknown[]; heldRows?: readonly { row: string }[] | undefined },
+  projects: readonly P[],
+): P[] {
+  const names = new Set((head.heldRows ?? []).map((held) => held.row.slice(0, held.row.indexOf(':'))))
+  const own = projectOf(projects, head.repo)
+  if (own && head.heldIssues.length > 0) names.add(own.name)
+  return projects.filter((project) => names.has(project.name))
 }
 
 export interface ReplanInput {
