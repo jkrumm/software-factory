@@ -376,7 +376,18 @@ test('the ships reach nothing only when every accepted one lists paths and deplo
   expect(reachesRuntime([shipped(true, ['a.ts']), shipped(false, ['a.md'])])).toBe(true)
   expect(reachesRuntime([shipped(false, [])])).toBe(true)
   expect(reachesRuntime([shipped(false, ['a.md', 'project.yaml'])])).toBe(true)
+  // inert by `deploy.paths` alone: a script `make verify` runs, and the Makefile
+  expect(reachesRuntime([shipped(false, ['scripts/verify.sh'])])).toBe(true)
   expect(reachesRuntime([shipped(false, ['Makefile'])])).toBe(true)
+  // a full sample may have been cut
+  expect(
+    reachesRuntime([
+      shipped(
+        false,
+        Array.from({ length: 100 }, (_, n) => `docs/${n}.md`),
+      ),
+    ]),
+  ).toBe(true)
   expect(reachesRuntime([{ result: 'accepted', evidence: [] }])).toBe(true)
   expect(reachesRuntime([])).toBe(true)
 })

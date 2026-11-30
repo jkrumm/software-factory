@@ -170,7 +170,7 @@ The watch is the window after a ship, and Verify is the check that ends it: `mak
 
 - **It runs on its own loop,** so a slow verify never holds the leads' pass.
 - **CI of the landed commit counts.** In a pull-request project, Verify reads the default branch's CI for the exact merged commit. A run still running is neither green nor red, so the watch looks again and does not pass; one running past an hour is red. A red that the commit before it already had on the same failing check is inherited, not this change's regression, and a red that a later commit containing the landed one has cleared passes: that commit's CI is green and it passed a failed check itself, and a failed check it does not carry may have passed on another later commit.
-- **A change that reaches nothing that runs** (documents, text, tests, or no path in `deploy.paths`), in a project that deploys with `make`, is not blamed for a `make verify` or probe still red after the retries: the red is kept on the Issue and not counted. All of the Issue's ships must be such changes, and none may touch `project.yaml` or the `Makefile`.
+- **A change that reaches nothing that runs** (only documents, text and tests), in a project that deploys with `make`, is not blamed for a `make verify` or probe still red after the retries: the red is kept on the Issue and not counted. All of the Issue's ships must be such changes, and none may touch `project.yaml`, which names the checks.
 - **A red check is retried** up to three times, with a doubling delay, before it counts as a regression. A red whose failing lines are all host reachability (an ssh that times out or is refused, a name that does not resolve, a MacBook offline) is rechecked at the recheck delay instead, and counts as an ordinary red only six hours after the window ends.
 - **A failure returns as a note.** `Regressed` goes back to the lead, who fixes forward. A revert is the lead's call, never a reflex. The lead goes back to work twice; the third regression stalls the Issue.
 
@@ -186,7 +186,7 @@ The first check came 1 minute 32 seconds after the ship. It found CI still runni
 **Example files:**
 
 - [`watch.ts`, `ciCheck`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L102-L142): CI of the landed commit as a check
-- [`watch.ts`, `stepOf`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L352-L358): pass, again or regress
+- [`watch.ts`, `stepOf`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L354-L360): pass, again or regress
 
 **Read more:**
 

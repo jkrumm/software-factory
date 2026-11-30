@@ -1,4 +1,4 @@
-import type { CheckRecord, CiState } from './evidence.ts'
+import { type CheckRecord, type CiState, isBuiltinInert, MAX_RECORDED } from './evidence.ts'
 import type { QualityView } from './store.ts'
 import { condense, failingLines, firstFailing, hasCut } from './output.ts'
 
@@ -261,26 +261,28 @@ export function markInherited(checks: readonly Check[], baseline: readonly Check
   })
 }
 
-/** The files that say what the checks are: a ship of one reaches them, though no deploy carries it. */
-const DEFINES_CHECKS: ReadonlySet<string> = new Set(['project.yaml', 'Makefile'])
-
 /** The checks that read what was committed and where it landed; every other one reads what runs. */
 const COMMIT_CHECKS: ReadonlySet<string> = new Set(['ci', 'checkout', 'deployed version'])
 
 /**
- * Whether anything the Issue shipped can reach what runs: false only when every accepted ship of it lists its paths and
- * none of them deploys (`deploys`) or defines the checks. Every ship, not the newest: an inert fix forward leaves an earlier ship's code live.
+ * Whether anything the Issue shipped can reach what runs or what reads it: false only when every accepted ship of it
+ * deploys nothing (`deploys`) and lists, in full, paths that are each built-in inert. A project's `deploy.paths` is not
+ * enough: a Makefile or verify script it leaves out still turns a check red, and so does `project.yaml`, which names the
+ * checks. Every ship, not the newest: an inert fix forward leaves an earlier ship's code live.
  */
 export function reachesRuntime(ships: readonly Pick<QualityView['ships'][number], 'result' | 'evidence'>[]): boolean {
   const accepted = ships.filter((ship) => ship.result === 'accepted')
   const inert = accepted.every((ship) =>
-    ship.evidence.some(
-      (one) =>
-        one.kind === 'commits' &&
-        one.payload.deploys === false &&
-        (one.payload.paths?.length ?? 0) > 0 &&
-        !one.payload.paths.some((path) => DEFINES_CHECKS.has(path)),
-    ),
+    ship.evidence.some((one) => {
+      if (one.kind !== 'commits' || one.payload.deploys !== false) return false
+      const paths = one.payload.paths ?? []
+      // A full sample may have been cut: what it left out is not known.
+      return (
+        paths.length > 0 &&
+        paths.length < MAX_RECORDED &&
+        paths.every((path) => isBuiltinInert(path) && path !== 'project.yaml')
+      )
+    }),
   )
   return accepted.length === 0 || !inert
 }
