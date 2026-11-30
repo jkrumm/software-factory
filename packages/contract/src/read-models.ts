@@ -486,6 +486,11 @@ export const SeatKpiRow = z
     workingP50Ms: z.number().nullable(),
     /** dollars per Issue from the usage schema; null while it is not there */
     costPerIssue: z.number().nullable(),
+    /**
+     * of the row's shipped Issues, the share another Issue's fix followed within 72 hours (`read fix-follow`'s strict link),
+     * over the ships whose 72 hours have passed; null with none. Work repos are not counted
+     */
+    fixFollow: z.number().nullable(),
   })
   .meta({ id: 'SeatKpiRow' })
 export type SeatKpiRow = z.infer<typeof SeatKpiRow>
@@ -726,6 +731,54 @@ export const KpiModel = z
   .meta({ id: 'KpiModel' })
 export type KpiModel = z.infer<typeof KpiModel>
 
+/** The sizes triage answers, and `none` for an Issue it judged none. */
+export const MIX_SIZES = ['small', 'medium', 'large', 'none'] as const
+
+/** The Issues whose first lead started on one tier (`unknown` when the event names none), and their share of the window's. */
+export const SeatTierShare = z
+  .strictObject({ tier: z.string(), issues: z.number().int(), share: z.number() })
+  .meta({ id: 'SeatTierShare' })
+export type SeatTierShare = z.infer<typeof SeatTierShare>
+
+/** The light row's Issues and the ones moved up; the share is null with no light Issue. */
+const lightMoves = { issues: z.number().int(), movedUp: z.number().int(), movedUpShare: z.number().nullable() }
+
+/**
+ * Which tier the window's Issues started on, and where the light row ends: its move-up share by triage's size of the work
+ * (the size of the Issue's latest settle that named one). Every size has a row.
+ */
+export const SeatMix = z
+  .strictObject({
+    tiers: z.array(SeatTierShare),
+    lightBySize: z.array(z.strictObject({ size: z.enum(MIX_SIZES), ...lightMoves })),
+  })
+  .meta({ id: 'SeatMix' })
+export type SeatMix = z.infer<typeof SeatMix>
+
+/**
+ * One of the windows before the current one, rebuilt from the events like a KPI's history. What became of its Issues is
+ * counted up to now, so an older window has had longer to be moved up or to regress.
+ */
+export const SeatHistoryWindow = z
+  .strictObject({
+    window: z.strictObject({ from: at, to: at }),
+    tiers: z.array(SeatTierShare),
+    light: z.strictObject(lightMoves),
+    /** the seat table's rows of the window, a filed seat one per tier and effort; `regressions` are watches that ended regressed */
+    seats: z.array(
+      z.strictObject({
+        seat: z.enum(KPI_SEATS),
+        tier: z.string().nullable(),
+        effort: z.string().nullable(),
+        issues: z.number().int(),
+        regressions: z.number().int(),
+        regressionsPerIssue: z.number().nullable(),
+      }),
+    ),
+  })
+  .meta({ id: 'SeatHistoryWindow' })
+export type SeatHistoryWindow = z.infer<typeof SeatHistoryWindow>
+
 /** The light-seat and cheap-reviewer gates' figures over the window: what their tripwires decide on. */
 export const SeatsModel = z
   .strictObject({
@@ -734,6 +787,10 @@ export const SeatsModel = z
     window: z.strictObject({ from: at, to: at }),
     /** the current window's Issues by the seat their first lead ran on */
     seats: SeatKpis,
+    /** the current window's seat mix: the tier shares, and the light row's move-ups by size */
+    mix: SeatMix,
+    /** the windows of `days` days before the current one, oldest first, none ending before the counting epoch (the one it falls into starts at it) */
+    history: z.array(SeatHistoryWindow).max(HISTORY_WINDOWS - 1),
     /** the reviewer seats side by side, and the tripwire that hands the cheap one every review */
     reviewers: ReviewerKpis,
   })

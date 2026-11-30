@@ -21,6 +21,7 @@ import {
   tripwireFrom,
 } from '@software-factory/contract'
 import { boundedRead } from './bounded.ts'
+import { followFigures, type FollowShip, readFollowShips } from './fix-follow.ts'
 import { percentile, per, windowOf } from './stats.ts'
 import { USAGE_TIMEOUT_MS } from './usage.ts'
 
@@ -39,6 +40,8 @@ const Fact = z.object({
   /** the tier and effort the first lead ran on: what a filed row is split by */
   tier: z.string().nullable(),
   effort: z.string().nullable(),
+  /** triage's size of the work, of the latest settle that named one; null when it judged none */
+  size: z.string().nullable(),
   moved_up: z.boolean(),
   /** the first lead ran on the lead row under a filed seat that asked for the move-up (`moveUp`) */
   lead_move_up: z.boolean(),
@@ -108,6 +111,9 @@ export async function factsOf(sql: SQL, w: Window, now: Date): Promise<Fact[]> {
       FROM first f JOIN factory.issue_events fl ON fl.issue_id = f.issue_id AND fl.version = 1
       WHERE f.at >= ${w.from} AND f.at < ${w.to})
     SELECT c.issue_id, c.seat, c.tier, c.effort, c.lead_move_up, c.started_at,
+      (SELECT s.payload->>'size' FROM factory.issue_events s
+        WHERE s.issue_id = c.issue_id AND s.kind = 'settled' AND s.result = 'applied' AND s.payload->>'size' IS NOT NULL
+        ORDER BY s.version DESC LIMIT 1) AS size,
       EXISTS (
         SELECT 1 FROM factory.issue_events m
         WHERE m.issue_id = c.issue_id AND m.kind = 'moved_up' AND m.result = 'applied') AS moved_up,
@@ -202,13 +208,19 @@ function firstPass(facts: readonly Fact[], onSeat: (fact: Fact) => boolean): { r
   }
 }
 
-async function rowOf(seat: Seat, facts: readonly Fact[], total: number, cost: CostOf, pair: Pair): Promise<SeatKpiRow> {
+async function rowOf(
+  { seat, tier, effort, facts }: SeatGroup,
+  total: number,
+  cost: CostOf,
+  ships: readonly FollowShip[],
+  now: Date,
+): Promise<SeatKpiRow> {
   const pass = firstPass(facts, seat === 'light' ? onLightSeat : anySeat)
   const priced = cost ? await cost(facts.map((fact) => fact.issue_id)) : null
   return {
     seat,
-    tier: pair.tier,
-    effort: pair.effort,
+    tier,
+    effort,
     issues: facts.length,
     share: per(facts.length, total),
     movedUp: seat === 'light' ? facts.filter((fact) => fact.moved_up).length : 0,
@@ -225,7 +237,13 @@ async function rowOf(seat: Seat, facts: readonly Fact[], total: number, cost: Co
       0.5,
     ),
     costPerIssue: priced === null ? null : per(priced, facts.length),
+    fixFollow: followFigures(shipsOf(facts, ships), now).share72h,
   }
+}
+
+const shipsOf = (facts: readonly Fact[], ships: readonly FollowShip[]): FollowShip[] => {
+  const issues = new Set(facts.map((fact) => fact.issue_id))
+  return ships.filter((ship) => issues.has(ship.issue_id))
 }
 
 /** The filed Issues split by the tier and effort their first lead ran on: one group per pair, in pair order. */
@@ -238,6 +256,17 @@ function pairsOf(facts: readonly Fact[]): (Pair & { facts: Fact[] })[] {
     groups.set(groupKey, group)
   }
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, group]) => group)
+}
+
+type SeatGroup = Pair & { seat: Seat; facts: readonly Fact[] }
+
+/** The seat table's rows over the facts: the light and lead rows always, the filed seats one per tier and effort. */
+export function seatGroups(facts: readonly Fact[]): SeatGroup[] {
+  return KPI_SEATS.flatMap((seat): SeatGroup[] => {
+    const inSeat = facts.filter((fact) => fact.seat === seat)
+    if (seat !== 'filed') return [{ seat, ...NO_PAIR, facts: inSeat }]
+    return pairsOf(inSeat).map((group) => ({ seat, ...group }))
+  })
 }
 
 const AttemptFact = z.object({
@@ -476,16 +505,11 @@ export async function readSeatKpis(
 ): Promise<SeatKpis> {
   const usageTimeoutMs = options.usageTimeoutMs ?? USAGE_TIMEOUT_MS
   const facts = await factsOf(sql, w, options.now)
+  // an Issue of the window ships after the window starts, and may ship after it ends
+  const ships = await readFollowShips(sql, { from: w.from, to: options.now })
   const rows: SeatKpiRow[] = []
-  for (const seat of KPI_SEATS) {
-    const inSeat = facts.filter((fact) => fact.seat === seat)
-    if (seat !== 'filed') {
-      rows.push(await rowOf(seat, inSeat, facts.length, options.cost, NO_PAIR))
-      continue
-    }
-    for (const group of pairsOf(inSeat)) {
-      rows.push(await rowOf('filed', group.facts, facts.length, options.cost, group))
-    }
+  for (const group of seatGroups(facts)) {
+    rows.push(await rowOf(group, facts.length, options.cost, ships, options.now))
   }
   const light = rows.find((row) => row.seat === 'light')
   const { bound: _bound, ...delivery } = await readDelivery(sql, facts, { cost: options.cost, usageTimeoutMs })

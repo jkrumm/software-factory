@@ -5,9 +5,12 @@ import type {
   ProjectSyncAnswer,
   ProjectView,
   ReadIssueCards,
+  SeatsModel,
+  SeatTierShare,
   ShipAnswer,
   ThroughputModel,
 } from '@software-factory/contract'
+import { plain } from './output.ts'
 
 // `data` is the answer runOperation already parsed with the operation's response schema.
 
@@ -41,6 +44,38 @@ export function throughputPlain(data: unknown): string {
       ].join('\t')
     })
     .join('\n')
+}
+
+const percent = (share: number | null): string => (share === null ? '-' : `${Math.round(share * 100)}%`)
+
+/**
+ * `read seats --format plain`: the seat mix as two tables (the share of Issues by the tier of their first lead and the light
+ * row's move-up share per window, oldest first, the current one last; the current window's move-ups by size), then the rest
+ * of the read as `key<TAB>value` lines.
+ */
+export function seatsPlain(data: unknown): string {
+  const { mix, ...rest } = data as SeatsModel
+  const lightIssues = mix.lightBySize.reduce((sum, row) => sum + row.issues, 0)
+  const movedUp = mix.lightBySize.reduce((sum, row) => sum + row.movedUp, 0)
+  const windows: { from: string; to: string; tiers: SeatTierShare[]; movedUpShare: number | null }[] = [
+    ...rest.history.map((h) => ({ ...h.window, tiers: h.tiers, movedUpShare: h.light.movedUpShare })),
+    { ...rest.window, tiers: mix.tiers, movedUpShare: lightIssues === 0 ? null : movedUp / lightIssues },
+  ]
+  const tiers = [...new Set(windows.flatMap((w) => w.tiers.map((t) => t.tier)))].toSorted()
+  const lines = [
+    ['from', 'to', 'issues', ...tiers, 'light-moved-up'].join('\t'),
+    ...windows.map((w) => {
+      const issues = w.tiers.reduce((sum, t) => sum + t.issues, 0)
+      const shares = tiers.map((tier) =>
+        percent(issues === 0 ? null : (w.tiers.find((t) => t.tier === tier)?.share ?? 0)),
+      )
+      return [w.from.slice(0, 10), w.to.slice(0, 10), issues, ...shares, percent(w.movedUpShare)].join('\t')
+    }),
+    '',
+    ['size', 'light', 'moved-up', 'share'].join('\t'),
+    ...mix.lightBySize.map((row) => [row.size, row.issues, row.movedUp, percent(row.movedUpShare)].join('\t')),
+  ]
+  return [...lines, '', plain(rest)].join('\n')
 }
 
 /** `artifact list --format plain`: one line per artifact, `<id>\t<issue>\t<kind>\t<date>\t<title>`; no artifact, no output. */

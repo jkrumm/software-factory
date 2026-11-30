@@ -809,7 +809,8 @@ three answers the Throughput page opens on: `host`, `queue`, `cost`. Each read h
 `apps/server/test/read-models/` that restates its figures in plain SQL over seeded rows.
 
 - `GET /v1/kpis` (`read/kpis.ts`): seven KPIs with parts, the figures beside them, six history windows.
-- `GET /v1/seats` (`read/seats.ts`, `read/seats-model.ts`): the light-seat and cheap-reviewer gates.
+- `GET /v1/seats` (`read/seats.ts`, `read/seats-model.ts`): the light-seat and cheap-reviewer gates, and the seat mix over
+  time (`read/seat-mix.ts`: tier shares, the light row's move-ups by size, five windows before, rebuilt, none stored).
 - `GET /v1/capacity-loop` (`read/capacity-loop.ts`, `read/capacity-tuning.ts`): closed Issues, idle allowance-hours, slot
   waits, queue by reason, edges, the setting to change first.
 - `GET /v1/retro` (`read/retro.ts`, `read/retro-build.ts`, `read/retro-taste.ts`, `read/retro-settings.ts`): capacity
