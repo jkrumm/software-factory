@@ -9,7 +9,7 @@ import {
 } from '../domains/intake/model.ts'
 import { type SubjectRow } from '../domains/intake/ports.ts'
 import { closedWithoutChange, QUIET_RULE, quietUntil } from '../domains/intake/quiet.ts'
-import { groupOf, issueKindOf, type Topology } from '../domains/intake/rules.ts'
+import { groupOf, issueKindOf, type Topology, workflowGroupOf } from '../domains/intake/rules.ts'
 import { type Issue } from '../domains/work/issue.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key, key as keyOf } from '../kernel/keys.ts'
@@ -26,6 +26,7 @@ import {
   loadIssue,
   MAX_DISMISS_REASON,
   noteText,
+  openOfWorkflow,
   type Out,
   replayedOf,
   type Stores,
@@ -42,33 +43,33 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
   const { note, store } = d.ledger
   const { stayQuiet, afterQuiet, retuned, causeOwner } = createQuiet(d)
 
+  /** A `down` while the watch runs is the change breaking something: the Issue goes back to a lead. True when recorded. */
+  async function regressIfWatching(s: Stores, r: Received, alert: Alert, issue: Issue, detail: string): Out<boolean> {
+    if (issue.state !== 'watching') return ok(false)
+    // A light lead's first watch that breaks moves the Issue up instead of going back to that lead.
+    const moved = await moveUpIfDue({ work: s.work }, deps, {
+      issueId: issue.id,
+      regressedWatch: issue.watch,
+      detail,
+    })
+    if (!moved.ok) return moved
+    if (moved.value?.result === 'applied') return ok(true)
+    const regressed = await recordIn(s.work, deps, {
+      issueId: issue.id,
+      key: keyOf('regressed', 'signal', r.signal.source, alert.subject, alert.event),
+      event: { kind: 'regressed', payload: { watch: issue.watch, detail }, actor: 'factory' },
+    })
+    if (!regressed.ok) return regressed
+    return ok(regressed.value.result === 'applied')
+  }
+
   async function amendOpen(s: Stores, r: Received, alert: Alert, issue: Issue, subject: SubjectRow): Out<Triaged> {
     const now = clock.now()
     const evKey = eventKeyOf(r) as Key
-    let detail: Triaged['detail'] = 'repeat'
-    let recorded = false
-    if (issue.state === 'watching') {
-      // A light lead's first watch that breaks moves the Issue up instead of going back to that lead.
-      const moved = await moveUpIfDue({ work: s.work }, deps, {
-        issueId: issue.id,
-        regressedWatch: issue.watch,
-        detail: noteText(r),
-      })
-      if (!moved.ok) return moved
-      recorded = moved.value?.result === 'applied'
-      if (recorded) detail = 'regression'
-    }
-    if (issue.state === 'watching' && !recorded) {
-      // A `down` while the watch runs is the change breaking something: the machine takes it back to its lead.
-      const regressed = await recordIn(s.work, deps, {
-        issueId: issue.id,
-        key: keyOf('regressed', 'signal', r.signal.source, alert.subject, alert.event),
-        event: { kind: 'regressed', payload: { watch: issue.watch, detail: noteText(r) }, actor: 'factory' },
-      })
-      if (!regressed.ok) return regressed
-      recorded = regressed.value.result === 'applied'
-      if (recorded) detail = 'regression'
-    }
+    const regression = await regressIfWatching(s, r, alert, issue, noteText(r))
+    if (!regression.ok) return regression
+    const recorded = regression.value
+    const detail: Triaged['detail'] = recorded ? 'regression' : 'repeat'
     // A repeat raises the subject's count; the lead hears of the first one, then at most once an hour, with the count.
     const count = subject.repeats + 1
     const noteDue = !recorded && (!subject.notedAt || now.getTime() - subject.notedAt.getTime() >= REPEAT_NOTE_MS)
@@ -88,22 +89,42 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     return ok(triaged('amended', detail, issue.id, signal))
   }
 
-  async function join(s: Stores, r: Received, alert: Alert, issue: Issue, groupKey: string | null): Out<Triaged> {
+  /** Another alert on an open Issue: of its host's incident, of its workflow, or one triage found related. */
+  async function join(
+    s: Stores,
+    r: Received,
+    alert: Alert,
+    issue: Issue,
+    how: { host: string | null; workflow: string | null; sibling?: boolean; stateKey?: Key | null },
+  ): Out<Triaged> {
     const now = clock.now()
-    const noted = await note(
-      s,
-      issue.id,
-      keyOf('noted', 'signal', r.signal.source, alert.subject, alert.event),
-      r,
-      groupKey ? 'joins this incident' : 'a related alert',
-    )
-    if (!noted.ok) return noted
+    const groupKey = how.host
+    const stateKey = how.stateKey === undefined ? eventKeyOf(r) : how.stateKey
+    // The lead needs the other check's own page: its name is in the title, the link is not.
+    const lead = how.sibling
+      ? `another check of the same workflow failed${r.signal.link ? ` (${r.signal.link})` : ''}`
+      : groupKey
+        ? 'joins this incident'
+        : 'a related alert'
+    // A newer run red while the change is watched is the same regression a repeat of the first check would be.
+    const regression = how.sibling ? await regressIfWatching(s, r, alert, issue, noteText(r, lead)) : ok(false)
+    if (!regression.ok) return regression
+    if (!regression.value) {
+      const noted = await note(
+        s,
+        issue.id,
+        keyOf('noted', 'signal', r.signal.source, alert.subject, alert.event),
+        r,
+        lead,
+      )
+      if (!noted.ok) return noted
+    }
     await s.intake.insertSubject({
       source: r.signal.source,
       subject: alert.subject,
       fingerprint: null,
       issueId: issue.id,
-      groupKey,
+      groupKey: groupKey ?? how.workflow,
       filedAt: now,
       lastSeen: now,
       repeats: 0,
@@ -112,11 +133,11 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       admitted: null,
     })
     if (!groupKey) {
-      const matched = await store(s, r, eventKeyOf(r), 'amended', issue.id)
-      return ok(triaged('amended', 'matched', issue.id, matched))
+      const matched = await store(s, r, stateKey, 'amended', issue.id)
+      return ok(triaged('amended', regression.value ? 'regression' : 'matched', issue.id, matched))
     }
     await s.intake.touchIncident(issue.id, now)
-    const signal = await store(s, r, eventKeyOf(r), 'incident', issue.id)
+    const signal = await store(s, r, stateKey, 'incident', issue.id)
     return ok(triaged('incident', 'joined', issue.id, signal))
   }
 
@@ -133,7 +154,13 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     s: Stores,
     r: Received,
     filedKey: Key,
-    options: { groupKey: string | null; writeback?: boolean; admitted?: string | null; stateKey?: Key | null },
+    options: {
+      groupKey: string | null
+      workflowKey?: string | null
+      writeback?: boolean
+      admitted?: string | null
+      stateKey?: Key | null
+    },
   ): Out<Triaged> {
     const now = clock.now()
     const { signal } = r
@@ -161,7 +188,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
         subject: r.alert.subject,
         fingerprint: r.alert.status === 'event' ? signal.fingerprint : null,
         issueId: issue.id,
-        groupKey: options.groupKey,
+        groupKey: options.groupKey ?? options.workflowKey ?? null,
         filedAt: now,
         lastSeen: now,
         repeats: 0,
@@ -241,17 +268,25 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     }
 
     const groupKey = groupOf(ctx.topology, r, signal.repo as string, ctx.info.host)
+    const workflowKey = workflowGroupOf(alert)
+    const stateKey = ctx.quietOver ? null : evKey
     if (groupKey) {
       // Alerts on one host are serialized: two at once must see each other's incident, never open two.
       await s.intake.lock(`group:${groupKey}`)
       const issue = await joinableIncident(s, groupKey, now, settings.incidentWindowMs)
-      if (issue) return join(s, r, alert, issue, groupKey)
+      if (issue) return join(s, r, alert, issue, { host: groupKey, workflow: workflowKey })
+    }
+    if (workflowKey) {
+      // One red run is one fault, however many of its checks say so: no grace and no window, only the Issue being open.
+      await s.intake.lock(`group:${workflowKey}`)
+      const issue = await openOfWorkflow(s, signal.source, workflowKey)
+      if (issue) return join(s, r, alert, issue, { host: null, workflow: workflowKey, sibling: true, stateKey })
     }
 
     if (ctx.decision?.settled && !stillFiring) return coveredBy(s, r, ctx.decision, evKey)
     if (ctx.decision?.amend) {
       const issue = await loadIssue(s.work, ctx.decision.amend)
-      if (isOpen(issue)) return join(s, r, alert, issue, groupKey)
+      if (isOpen(issue)) return join(s, r, alert, issue, { host: groupKey, workflow: workflowKey })
     }
 
     const rule =
@@ -295,6 +330,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     return fileNew(s, filing, keyOf('filed', 'signal', signal.source, alert.subject, alert.event), {
       // an Issue moved to the cause's repo is no incident of this host
       groupKey: filing.signal.repo === signal.repo ? groupKey : null,
+      workflowKey,
       ...(ctx.quietOver ? { stateKey: null } : {}),
     })
   }
@@ -332,12 +368,15 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
           return ok(triaged('amended', 'healed', issue.id, stored))
         }
       }
+      const stillDown = all.filter((subject) => subject.id !== latest.id && subject.upAt === null)
       const noted = await note(
         s,
         issue.id,
         keyOf('noted', 'signal', signal.source, alert.subject, alert.event),
         r,
-        'up again',
+        stillDown.length === 0
+          ? 'up again'
+          : `up again, still down on this Issue: ${stillDown.map((subject) => subject.subject).join(', ')}`,
       )
       if (!noted.ok) return noted
       const stored = await store(s, r, evKey, 'amended', issue.id)

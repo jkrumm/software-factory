@@ -46,7 +46,7 @@ export interface SubjectRow {
   subject: string
   fingerprint: string | null
   issueId: IssueId
-  /** the host or dependency the alert sat on, when it did */
+  /** the host or dependency the alert sat on, or the workflow of a failing check (`workflowGroupOf`) */
   groupKey: string | null
   filedAt: Date
   lastSeen: Date
@@ -154,6 +154,8 @@ export interface IntakeStore {
   /** the newest subject of the source with this fingerprint */
   latestByFingerprint(source: string, fingerprint: string): Promise<SubjectRow | null>
   subjectsOfIssue(issueId: IssueId): Promise<SubjectRow[]>
+  /** the newest `limit` rows of the source with this group key, newest first */
+  latestOfGroup(source: string, groupKey: string, limit: number): Promise<SubjectRow[]>
   /**
    * The subject's `down` and `up` events: the newest `limit`, newest first, and the `down`s of the day and the week
    * before `now`. A stored signal is an event, and so is the `up` of an episode that stored none.

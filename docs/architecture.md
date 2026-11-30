@@ -115,6 +115,9 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
   `gh run view` command. Two reads per job, when the `down` is first seen; a log that cannot be read is named in its
   place, and a commit status has no job. Beside a long history the log gives way first, from its front. All of
   it is the repo's text, so data.
+- **One workflow's checks** are one open Issue: each red Actions check carries its workflow (one more read per red run;
+  a run that cannot be read stands for itself), and its `down` joins the open Issue that holds that workflow
+  (`openOfWorkflow`; `docs/guide/signals.md` "Incidents and amendments").
 - **App feedback** is a door source: `POST /feedback/<app>` with the app's token becomes `POST /signals/feedback`
   (`FeedbackRequest`), from `feedback:<app>`, trust `outside`; the fingerprint is the repo (or app) and the title,
   never version or route.

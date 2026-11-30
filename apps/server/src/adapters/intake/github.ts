@@ -61,6 +61,8 @@ const Issues = z.array(
 )
 type GithubIssue = z.output<typeof Issues>[number]
 
+const WorkflowRun = z.looseObject({ workflow_id: z.number().int() })
+
 const GithubRepo = z.looseObject({ default_branch: z.string().min(1) })
 
 const GithubCommit = z.looseObject({ sha: z.string().min(1) })
@@ -105,6 +107,10 @@ interface Check {
   url: string | null
 }
 
+/** A matrix shard `<job> (i/n)`: which shard fails moves when the work is split anew, so its family recovers as one. */
+const SHARD = /^(.*) \(\d+\/\d+\)$/
+const familyOf = (name: string): string | null => SHARD.exec(name)?.[1] ?? null
+
 const markerOf = (issueId: string): string => `<!-- factory-issue:${issueId} -->`
 
 /** A check's name is a third party's text: cleaned and clipped, and the same everywhere it is used as a key. */
@@ -116,6 +122,7 @@ function checkReceived(
   branch: string,
   check: Check,
   evidence: JobEvidence | undefined,
+  workflow: string | undefined,
 ): Received {
   const name = checkName(check.name)
   const subject = `${repo}:${name}`
@@ -143,6 +150,7 @@ function checkReceived(
       subject,
       event: `${check.state}@${check.sha}:${name}`,
       status: check.state,
+      ...(workflow ? { workflow: `${repo}:${branch}:${workflow}` } : {}),
       facts: storable({
         check: name,
         kind: check.kind,
@@ -407,6 +415,37 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     return found
   }
 
+  /** per repo, the workflow of each run with a red job on the head, by run id */
+  const workflowsRead = new Map<string, Map<string, string>>()
+
+  /**
+   * The workflow each red Actions check ran in, one read per run and the same answer for all of a run's checks. A run
+   * that cannot be read stands for itself, so its checks still join each other. No other check has one.
+   */
+  async function workflowsOf(repo: string, checks: Check[]): Promise<Map<Check, string>> {
+    const before = workflowsRead.get(repo)
+    const kept = new Map<string, string>()
+    const found = new Map<Check, string>()
+    for (const check of checks) {
+      const ref = check.state === 'down' && check.kind === 'check_run' ? jobRef(check.url) : null
+      if (!ref) continue
+      let workflow = kept.get(ref.run) ?? before?.get(ref.run)
+      if (!workflow) {
+        try {
+          workflow = String((await read(`${api}/repos/${repo}/actions/runs/${ref.run}`, WorkflowRun)).workflow_id)
+        } catch (error) {
+          log(`github intake: ${repo} run ${ref.run} workflow ${statusOf(error)}`)
+          workflow = `run-${ref.run}`
+        }
+      }
+      // the fallback is kept too: a run's late job joins its earlier ones
+      kept.set(ref.run, workflow)
+      found.set(check, workflow)
+    }
+    workflowsRead.set(repo, kept)
+    return found
+  }
+
   /** One page of a workflow run's jobs, of its latest attempt. */
   async function jobsOf(repo: string, runId: number): Promise<CheckRunItem[]> {
     const { jobs } = await read(
@@ -476,7 +515,9 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   /**
    * The default branch head's checks. A check run or commit status is a stateful subject `<owner>/<repo>:<name>`: red is
    * `down`, green is `up`, running, neutral, skipped and cancelled say nothing. A green check is sent only while its
-   * subject is open, so a healthy repo costs nothing. A failure is one line and no signals.
+   * subject is open, so a healthy repo costs nothing; a matrix shard's green waits while a shard of its family is red or
+   * still running. The reds come first: an Issue hears of a new one before a green that could heal it. A failure is one
+   * line and no signals.
    */
   async function pollChecks(project: RepoSignals, owner: string, name: string): Promise<Received[]> {
     const repo = `${owner}/${name}`
@@ -518,12 +559,23 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
 
       step = 'episodes'
       const open = await openChecks(repo)
-      const sent = [...checks.values()].filter(
-        (check) => check.state === 'down' || open.has(`${repo}:${checkName(check.name)}`),
+      const unsettled = new Set(
+        head.runs
+          .filter((item) => item.status !== 'completed' || conclusionVerdict(item.conclusion) === 'red')
+          .map((item) => familyOf(item.name)),
       )
+      const recovered = (check: Check): boolean => {
+        const family = familyOf(check.name)
+        return open.has(`${repo}:${checkName(check.name)}`) && (family === null || !unsettled.has(family))
+      }
+      const sent = [...checks.values()]
+        .filter((check) => check.state === 'down' || recovered(check))
+        .toSorted((a, b) => Number(a.state === 'up') - Number(b.state === 'up'))
       step = 'jobs'
       const evidence = await evidenceOf(repo, sent, open)
-      return sent.map((check) => checkReceived(project, repo, branch, check, evidence.get(check)))
+      step = 'workflows'
+      const workflows = await workflowsOf(repo, sent)
+      return sent.map((check) => checkReceived(project, repo, branch, check, evidence.get(check), workflows.get(check)))
     } catch (error) {
       log(`github intake: ${repo} ${step} ${statusOf(error)}`)
       return []

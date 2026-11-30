@@ -233,6 +233,96 @@ describe('a red default branch', () => {
     expect(first?.kind).toBe('bug')
   })
 
+  /** A failing job of one workflow, as the poller hands it over. */
+  const job = (name: string, workflow: string, sha = 'a', run = '1'): Received => {
+    const link = `https://github.com/o/r/actions/runs/${run}/job/${name}`
+    const title = `Failing check "${name}" on o/r (main)`
+    return {
+      signal: alertSignal({ source: 'checks', repo: 'argo', title, fingerprint: `checks:o/r:${name}`, link }),
+      alert: {
+        subject: `o/r:${name}`,
+        event: `down@${sha}:${name}`,
+        status: 'down',
+        facts: {},
+        workflow: `o/r:main:${workflow}`,
+      },
+    }
+  }
+  const passing = (name: string, sha = 'b'): Received => ({
+    ...up('checks', `o/r:${name}`, `up@${sha}:${name}`, 'argo'),
+    signal: alertSignal({ source: 'checks', repo: 'argo', title: `Passing check "${name}" on o/r (main)` }),
+  })
+
+  test('the failing checks of one workflow are one Issue that names each, and another workflow files its own', async () => {
+    projects[1] = project('argo', { sources: ['checks'] })
+    expect(done(await intake.receive(job('e2e (7/8)', '5')))).toMatchObject({ outcome: 'filed', issue: 'issue_1' })
+    // the verdict job of the same run
+    expect(done(await intake.receive(job('ci', '5')))).toMatchObject({
+      outcome: 'amended',
+      detail: 'matched',
+      issue: 'issue_1',
+    })
+    // a newer run of the same workflow, another job red
+    expect(done(await intake.receive(job('e2e (1/8)', '5', 'c', '2')))).toMatchObject({ issue: 'issue_1' })
+    // joined by the rule, never by the triage workflow
+    expect(triageCalls).toBe(0)
+    const [filed] =
+      await db.sql`SELECT payload->>'title' AS title FROM factory.issue_events WHERE issue_id = 'issue_1' AND kind = 'filed'`
+    expect(filed?.title).toBe('Failing check "e2e (7/8)" on o/r (main)')
+    const said = (await notes('issue_1')).map((note) => note.text)
+    expect(said).toHaveLength(2)
+    expect(said[0]).toContain(
+      'another check of the same workflow failed (https://github.com/o/r/actions/runs/1/job/ci): Failing check "ci"',
+    )
+
+    expect(done(await intake.receive(job('nightly', '6')))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+  })
+
+  test('the Issue of a workflow heals only when all its checks are green, and an up names what is still red', async () => {
+    projects[1] = project('argo', { sources: ['checks'] })
+    done(await intake.receive(job('build', '5')))
+    done(await intake.receive(job('ci', '5')))
+    expect(done(await intake.receive(passing('build')))).toMatchObject({ detail: 'matched' })
+    expect((await notes('issue_1')).at(-1)?.text).toStartWith('up again, still down on this Issue: o/r:ci: ')
+    expect(done(await intake.receive(passing('ci')))).toMatchObject({ detail: 'healed' })
+    // closed, so the next red run is a new Issue
+    expect(done(await intake.receive(job('test', '5', 'd', '3')))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_2',
+    })
+  })
+
+  test('another check of the workflow red during the watch is a regression', async () => {
+    projects[1] = project('argo', { sources: ['checks'] })
+    done(await intake.receive(job('build', '5')))
+    for (const [name, event] of [
+      ['settled', { kind: 'settled', payload: {}, actor: 'factory' }],
+      ['admitted', { kind: 'admitted', payload: {}, actor: 'factory' }],
+      ['shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }],
+    ] as const) {
+      await send('issue_1' as IssueId, name, event)
+    }
+    expect(done(await intake.receive(job('ci', '5', 'b', '2')))).toMatchObject({
+      outcome: 'amended',
+      detail: 'regression',
+      issue: 'issue_1',
+    })
+    expect((await issues())[0]).toMatchObject({ state: 'working' })
+  })
+
+  test('checks of one workflow that waited out a grace still file one Issue', async () => {
+    projects[1] = project('argo', {
+      sources: ['checks'],
+      heal: [{ when: 'checks.down', graceMs: 300_000, runbook: null, max: 1 }],
+    })
+    done(await intake.receive(job('build', '5')))
+    done(await intake.receive(job('ci', '5')))
+    expect(await issues()).toEqual([])
+    clock.advance(301_000)
+    await intake.heal()
+    expect(await issues()).toHaveLength(1)
+  })
+
   test('a check that turns green before a lead starts closes the incident as healed', async () => {
     projects[1] = project('argo', { sources: ['checks'] })
     done(await intake.receive(red()))

@@ -16,6 +16,7 @@ import {
   matchOpen,
   overlap,
   type Topology,
+  workflowGroupOf,
 } from '../domains/intake/rules.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key } from '../kernel/keys.ts'
@@ -28,6 +29,7 @@ import {
   isOpen,
   joinableIncident,
   loadIssue,
+  openOfWorkflow,
   type Out,
   type IntakeDeps,
 } from './intake-kit.ts'
@@ -76,8 +78,8 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
 
   /**
    * A `down` that no fingerprint-free road already handles (a replayed event, a subject with an open Issue or one
-   * quiet after a close without a change, an open incident of its host) goes to the workflow, which may amend an open
-   * Issue or call it already covered.
+   * quiet after a close without a change, an open incident of its host, an open Issue of its check's workflow) goes to
+   * the triage workflow, which may amend an open Issue or call it already covered.
    */
   async function decideDown(
     r: Received,
@@ -93,6 +95,8 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
       const issue = latest ? await loadIssue(s.work, latest.issueId) : null
       // quiet, or fired again after an `up` inside the quiet: a rule decides both
       if (issue && (isOpen(issue) || quietUntil(issue, clock.now()))) return ok(true)
+      const workflowKey = workflowGroupOf(alert)
+      if (workflowKey && (await openOfWorkflow(s, signal.source, workflowKey))) return ok(true)
       const groupKey = groupOf(topology, r, signal.repo as string, info.host)
       if (!groupKey) return ok(false)
       return ok((await joinableIncident(s, groupKey, clock.now(), settings.incidentWindowMs)) !== null)

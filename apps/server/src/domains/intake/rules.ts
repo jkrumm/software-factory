@@ -1,6 +1,6 @@
 import { type IssueKind, type IssueOrigin, RETRO_MARKER, type Signal } from '@software-factory/contract'
 import { key, type Key } from '../../kernel/keys.ts'
-import type { LoopFinding, OpenIssue, Received, RepoSignals } from './model.ts'
+import type { Alert, LoopFinding, OpenIssue, Received, RepoSignals } from './model.ts'
 
 /** The sources whose alerts come through the door; a route in the registry is the owner's act of listening. */
 const DOOR_SOURCES: readonly string[] = ['kuma', 'hyperdx']
@@ -197,6 +197,9 @@ export function groupOf(topology: Topology, received: Received, repo: string, ow
   const host = topology.hostOfRepo.get(repo) ?? (named && topology.hosts.has(named) ? named : null)
   return host ? `host:${host}` : null
 }
+
+/** The group key of a failing check's workflow: its subjects join one open Issue. No incident row stands for it. */
+export const workflowGroupOf = (alert: Alert): string | null => (alert.workflow ? `workflow:${alert.workflow}` : null)
 
 /** One word for an Issue's number in a sentence a lead reads. */
 export const noteOf = (received: Received, extra?: string): string => {

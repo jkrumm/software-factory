@@ -13,6 +13,11 @@ export interface Alert {
   event: string
   status: 'down' | 'up' | 'event'
   facts: unknown
+  /**
+   * The workflow a failing Actions check ran in, `<owner>/<repo>:<branch>:<workflow id>` (`run-<id>` when the id was not
+   * read): checks of one workflow are one Issue while it is open, whatever their names.
+   */
+  workflow?: string
 }
 
 /** One input: the envelope, and the alert detail when the source has one. */
