@@ -184,21 +184,27 @@ describe('selfPaced', () => {
   test('the server drain ends a self-paced pass in flight, and no pass starts after it', async () => {
     const drain = new AbortController()
     let started = 0
+    let ended = false
     const stop = selfPaced(
       'drained',
       10,
-      () => {
+      async () => {
         started++
-        return pause(10_000)
+        try {
+          await pause(10_000)
+        } finally {
+          ended = true
+        }
       },
       { firstMs: 1, draining: drain.signal },
     )
     await Bun.sleep(30)
-    const began = performance.now()
     drain.abort()
-    await stop(5_000)
-    expect(performance.now() - began).toBeLessThan(1_000)
+    await Bun.sleep(30)
+    expect(ended).toBe(true)
+    await Bun.sleep(40)
     expect(started).toBe(1)
+    await stop(5_000)
   })
 
   test('with no grace the stop waits for the pass to finish', async () => {
