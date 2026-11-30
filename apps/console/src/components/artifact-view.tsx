@@ -192,10 +192,12 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
   // a click on a highlighted passage opens its comment: for the owner's own, in edit mode; the passage is already in view
   const onOpen = useCallback(
     (quote: string, id?: string) => {
+      // as on the cards, only a stored comment takes the focus: a `pending:` id is gone once the server's is read back
+      const stored = items.filter((i) => !i.id.startsWith('pending:'))
       // a badge or a pin on a picture names its comment
-      const picture = id ? items.find((i) => i.id === id && i.image && i.anchored) : undefined
+      const picture = id ? stored.find((i) => i.id === id && i.image && i.anchored) : undefined
       if (picture?.image) {
-        const edit = picture.author === 'owner' && !picture.id.startsWith('pending:')
+        const edit = picture.author === 'owner'
         setFocus((was) => ({
           ...paintAnchorOf(picture),
           id: picture.id,
@@ -206,14 +208,11 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
         }))
         return
       }
-      const found = items.filter((i) => i.anchored && i.path !== GLOBAL_PATH && i.quote === quote)
+      const found = stored.filter((i) => i.anchored && i.path !== GLOBAL_PATH && i.quote === quote)
       // the passage clicked names its comment; with equal quotes the owner's own comes first
-      const item =
-        found.find((i) => i.id === id) ??
-        found.find((i) => i.author === 'owner' && !i.id.startsWith('pending:')) ??
-        found[0]
+      const item = found.find((i) => i.id === id) ?? found.find((i) => i.author === 'owner') ?? found[0]
       if (!item) return
-      const edit = item.author === 'owner' && !item.id.startsWith('pending:')
+      const edit = item.author === 'owner'
       setFocus((was) => ({ ...paintAnchorOf(item), id: item.id, tick: (was?.tick ?? 0) + 1, scroll: false, edit }))
     },
     [items],

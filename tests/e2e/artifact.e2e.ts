@@ -169,6 +169,8 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   await page.getByRole('textbox', { name: 'General comment' }).fill('Overall: good direction.')
   await page.getByRole('button', { name: 'Add general comment' }).click()
   await expect(region(page, 'General')).toContainText('Overall: good direction.')
+  // sent in the background like the others, and the verdict below must not overtake it: a stored comment can be deleted
+  await expect(region(page, 'General').getByRole('button', { name: 'Delete comment' })).toHaveCount(1)
 
   // The verdict is given from the header, in a popover.
   await page.getByRole('button', { name: 'Give your verdict' }).click()
@@ -289,10 +291,15 @@ test.describe('an HTML artifact', () => {
           const content = refresh + body.content.replaceAll(TARGET, target.url)
           await route.fulfill({ response, json: { ...body, content } })
         })
+        // The probe's document leaves 400 ms after its report, and this one's meta refresh takes it too: a loaded host looks
+        // later than that, so the page keeps the report the probe posts to it.
+        await page.addInitScript(
+          "addEventListener('message', (event) => { if (event.data?.type === 'probe.report') window.probeReport = event.data.report })",
+        )
         await page.goto(`/artifacts/${report}`)
-        const probe = page.frameLocator('iframe[title="Artifact"]').locator('#probe')
-        await expect(probe).toContainText('"parent"')
-        const result = JSON.parse((await probe.textContent()) ?? '{}') as Record<string, string>
+        const reported = () => page.evaluate<string>("window.probeReport ?? ''")
+        await expect.poll(reported).toContain('"parent"')
+        const result = JSON.parse(await reported()) as Record<string, string>
         expect(result.parent).toBe('SecurityError')
         expect(result.open).toBe('null')
         expect(result.fetch).not.toBe('sent')
@@ -316,10 +323,15 @@ test.describe('an HTML artifact', () => {
     await page.reload()
     await expect.poll(() => page.evaluate('navigator.serviceWorker.controller !== null')).toBe(true)
     await page.goto(`/artifacts/${report}`)
+    // The annotator is a script the frame loads after the artifact's text, and a selection made before it listens is never
+    // posted. It posts the headings last, so once the Console lists them it listens; nothing is run in the frame before that,
+    // where a navigation still under way would destroy it.
+    const contents = page.getByRole('navigation', { name: 'Contents' })
+    await expect(contents.getByRole('button', { name: 'Launch report' })).toBeVisible()
     const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
     if (!frame) throw new Error('no frame')
     const claim = 'The probe ships on Friday and nobody pays for it.'
-    await expect.poll(() => frame.evaluate(SELECT(claim))).toBe(true)
+    expect(await frame.evaluate(SELECT(claim))).toBe(true)
     const inFrame = await frame.evaluate<{ top: number; bottom: number }>(RECT)
     const composer = page.getByRole('form', { name: 'Comment on the selection' })
     await expect(composer).toContainText(claim)

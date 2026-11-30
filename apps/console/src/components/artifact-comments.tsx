@@ -255,7 +255,8 @@ function AnnotationItem({
     </>
   )
   const text = 'flex w-full min-w-0 flex-col gap-2 text-left'
-  const clickable = onFocus && item.anchored && !isGeneral
+  // only a stored comment takes the focus: it holds the id, and the server's own replaces a `pending:` one when read back
+  const clickable = onFocus && stored && item.anchored && !isGeneral
 
   return (
     <li ref={card} className={surface} aria-current={active ? 'true' : undefined} data-annotation={item.id}>

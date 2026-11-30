@@ -195,6 +195,8 @@ export const REPORT_HTML = `<!doctype html>
   out.open = String(window.open(T + '/open'))
   try { parent.document; out.parent = 'READ' } catch (e) { out.parent = e.name }
   document.getElementById('probe').textContent = JSON.stringify(out)
+  // the report leaves the frame before the document that holds it does
+  parent.postMessage({ type: 'probe.report', report: JSON.stringify(out) }, '*')
   setTimeout(() => { location = T + '/location' }, 400)
 })()
 </script>
