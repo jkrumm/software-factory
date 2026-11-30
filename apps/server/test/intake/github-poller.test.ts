@@ -688,6 +688,38 @@ describe('the GitHub red checks source', () => {
     })
   })
 
+  test("two workflows' jobs of one name: a red one is not healed by the other's green, in either order", async () => {
+    const { world, answer, run } = checksWorld()
+    world.runs = [run('test', 'failure'), run('test', 'success')]
+    const first = setup({ projects: [WITH_CHECKS], answer, subjects: [open('o/r:test')] })
+    await first.poller.pass()
+    const firstChecks = first.received.filter((r) => r.signal.source === 'checks')
+    expect(firstChecks).toHaveLength(1)
+    expect(firstChecks[0]?.alert).toMatchObject({ subject: 'o/r:test', status: 'down', facts: { result: 'failure' } })
+
+    world.runs = [run('test', 'success'), run('test', 'failure')]
+    const second = setup({ projects: [WITH_CHECKS], answer, subjects: [open('o/r:test')] })
+    await second.poller.pass()
+    const secondChecks = second.received.filter((r) => r.signal.source === 'checks')
+    expect(secondChecks).toHaveLength(1)
+    expect(secondChecks[0]?.alert).toMatchObject({ subject: 'o/r:test', status: 'down', facts: { result: 'failure' } })
+  })
+
+  test('a red commit status is not skipped under a green check run of its name', async () => {
+    const { world, answer, run } = checksWorld()
+    world.runs = [run('ci', 'success')]
+    world.statuses = [{ context: 'ci', state: 'error', target_url: null }]
+    const gh = setup({ projects: [WITH_CHECKS], answer })
+    await gh.poller.pass()
+    const checks = gh.received.filter((r) => r.signal.source === 'checks')
+    expect(checks).toHaveLength(1)
+    expect(checks[0]?.alert).toMatchObject({
+      subject: 'o/r:ci',
+      status: 'down',
+      facts: { kind: 'status', result: 'error' },
+    })
+  })
+
   describe('the leads with an open pull request', () => {
     const FILED = { issue: issueId(9), detail: 'new' as const }
     const pulls = (...refs: string[]) => Response.json(refs.map((ref) => ({ head: { ref }, number: 1 })))
@@ -816,7 +848,7 @@ describe('the GitHub red checks source', () => {
       })
     }
 
-    test("the head's workflow jobs speak for it: the newest run of a workflow and event, the newer verdict of a name", async () => {
+    test("the head's workflow jobs speak for it: the newest run of a workflow and event; another workflow's green does not heal a red name", async () => {
       // newest first, as GitHub lists them
       const gh = refused({
         runs: [workflowRun(4, 2, 'schedule'), workflowRun(3, 1), workflowRun(2, 3), workflowRun(1, 1)],
@@ -831,7 +863,7 @@ describe('the GitHub red checks source', () => {
       const sent = gh.received.map((r) => [r.alert?.subject, r.alert?.status])
       expect(sent.toSorted()).toEqual([
         ['o/r:build', 'down'],
-        ['o/r:lint', 'up'],
+        ['o/r:lint', 'down'],
         ['o/r:nightly', 'down'],
       ])
       expect(gh.calls.some((c) => c.url.includes('/actions/runs/1/jobs'))).toBe(false)

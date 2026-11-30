@@ -462,7 +462,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   /**
    * The head's check runs as its Actions jobs, for a repo whose check runs the token may not read (a fine-grained token on
    * a private repo). The newest run of each workflow and event speaks; the jobs come oldest run first, so of two with one
-   * name the newer verdict stands. A check that is not Actions' own is unseen here.
+   * name, pollChecks keeps the red one: another workflow's green does not heal it. A check that is not Actions' own is
+   * unseen here.
    */
   async function actionsCheckRuns(repo: string, branch: string): Promise<CheckRunItem[]> {
     const { sha } = await read(`${api}/repos/${repo}/commits/${encodeURIComponent(branch)}`, GithubCommit)
@@ -534,6 +535,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
         const verdict = item.status === 'completed' ? conclusionVerdict(item.conclusion) : undefined
         if (!verdict) continue
         const state = verdict === 'red' ? 'down' : 'up'
+        // two workflows may run a job of one name: another workflow's green never replaces a red of that name
+        if (checks.get(item.name)?.state === 'down' && state === 'up') continue
         checks.set(item.name, {
           name: item.name,
           sha: item.head_sha,
@@ -545,8 +548,11 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       }
       for (const status of head.statuses) {
         const verdict = statusVerdict(status.state)
-        if (!verdict || checks.has(status.context)) continue
+        if (!verdict) continue
         const state = verdict === 'red' ? 'down' : 'up'
+        // a status under a check run's name is skipped, except a red status over a green check run
+        const prior = checks.get(status.context)
+        if (prior && !(prior.state === 'up' && state === 'down')) continue
         checks.set(status.context, {
           name: status.context,
           sha: head.statusSha,
