@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { ErrorBody } from '@software-factory/contract'
 import { compressResponse } from './compress.ts'
+import { fromTailnetPeer, hostAddresses } from './tailnet-peer.ts'
 
 export interface ConsoleHandlerOptions {
   /** the Console build */
@@ -74,27 +75,34 @@ const errorResponse = (status: number, error: string, code: string, headers?: Re
 const isFile = async (path: string): Promise<boolean> => (await stat(path).catch(() => null))?.isFile() ?? false
 
 /**
- * The `forward` of the Console listener: a fresh request to the same path and query on the API, carrying the owner's token
- * and none of the client's credentials (`authorization`, `cookie`, every `tailscale-*` header), and the body of a write
- * verbatim. The client's signal rides along, so a stream is cancelled when the client leaves.
+ * The `forward` of the Console listener: a fresh request to the same path and query on the API, never with the client's
+ * `cookie` or a `tailscale-*` header, and the body of a write verbatim. A read, and a write the tailnet's proxy brought in
+ * (`fromTailnetPeer`), carry the owner's token in place of the client's `authorization`. Any other write is a local
+ * process's: it keeps its own `authorization` and gets no owner token. The client's signal rides along, so a stream is
+ * cancelled when the client leaves.
  */
 export function apiForward(options: {
   handle: (request: Request) => Promise<Response>
   origin: string
   ownerToken: string
+  /** this host's own addresses; the interfaces' by default */
+  ownAddresses?: () => readonly string[]
 }): (request: Request) => Promise<Response> {
   return async (request) => {
     const headers = new Headers(request.headers)
     for (const name of [...headers.keys()]) {
-      if (name === 'authorization' || name === 'cookie' || name.startsWith('tailscale-')) headers.delete(name)
+      if (name === 'cookie' || name.startsWith('tailscale-')) headers.delete(name)
     }
-    headers.set('authorization', `Bearer ${options.ownerToken}`)
+    const read = request.method === 'GET' || request.method === 'HEAD'
+    if (read || fromTailnetPeer(request.headers, options.ownAddresses ?? hostAddresses)) {
+      headers.set('authorization', `Bearer ${options.ownerToken}`)
+    }
     const url = new URL(request.url)
     return options.handle(
       new Request(`${options.origin}${url.pathname}${url.search}`, {
         method: request.method,
         headers,
-        body: request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer(),
+        body: read ? undefined : await request.arrayBuffer(),
         signal: request.signal,
       }),
     )

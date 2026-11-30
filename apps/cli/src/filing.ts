@@ -12,7 +12,7 @@ import {
 const POINTER = 'factory issue schema'
 
 const WHERE = [
-  'On the mini (the owner path): `factory issue new --repo <repo> --title <title> --facts @file [--after <id>] [--key <key>]`; with no token set the CLI resolves the owner token from the deployed release itself.',
+  'On the mini (the owner path): `factory issue new --repo <repo> --title <title> --facts @file [--after <id>] [--key <key>]`; with no token set the CLI resolves the owner token from the deployed release itself (not in a session the factory started, where it resolves the agent token).',
   'List what is filed with `factory issue list [--repo <name>] [--state open|closed|all] --format plain` (one line per Issue); file a finding for another repo with `factory signal file --from agent:<your repo> --repo <that repo> --title <title> --text <text>` (without --repo the finding goes to the repo named in --from).',
   'A signal filed with a wrong title or text: `factory issue withdraw <issue> --from agent:<repo> --reason <why>` takes back the Issue it made, while no lead has it (an Issue the owner or another source also reported, or one a lead started, is refused: 409). File the corrected signal afterwards.',
   'When the factory itself surprises you (a refusal --help did not predict, a hidden limit, an id format, a wrong state, a help text that misleads): report it once as a signal, `factory signal file --from agent:<your repo> --repo software-factory --title <what happened> --text <the command, the answer, what you expected>`. Triage merges duplicates into one Issue. Never file that Issue yourself with `factory issue new`, and never work around it silently.',
@@ -206,7 +206,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     jsonObjectFields: { facts: factsHint, seat: seatHint },
     statusHints: {
       400: pointerHint,
-      401: 'filing needs the owner token. On the mini the CLI resolves it from the deployed release through secrets-run when FACTORY_TOKEN and FACTORY_READ_TOKEN are unset (a read token files nothing); elsewhere set FACTORY_TOKEN',
+      401: 'filing needs the owner token. On the mini the CLI resolves it from the deployed release through secrets-run when FACTORY_TOKEN and FACTORY_READ_TOKEN are unset (a read token files nothing; in a session the factory started, FACTORY_SESSION, it resolves the agent token, never the owner token); elsewhere set FACTORY_TOKEN',
       422: pointerHint,
     },
   },

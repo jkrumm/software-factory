@@ -6,6 +6,12 @@ import { run } from '../src/run.ts'
 // A plain shell on the host: no FACTORY_* variables, a deployed release with a template, and a fake `secrets-run` that
 // answers like the real one (`read <ref>` prints the secret; `run` would mask it).
 const OWNER = 'owner-token-resolved-0001'
+const AGENT = 'agent-token-resolved-0001'
+const TEMPLATE = [
+  'FACTORY_TOKEN=op://mini/software-factory/FACTORY_TOKEN',
+  'FACTORY_AGENT_TOKEN=op://mini/software-factory/FACTORY_AGENT_TOKEN',
+  '',
+].join('\n')
 
 let server: ReturnType<typeof Bun.serve>
 let dir: string
@@ -20,10 +26,7 @@ beforeAll(async () => {
   shim = join(dir, 'shim')
   calls = join(dir, 'calls.log')
   await mkdir(join(home, '.software-factory', 'current'), { recursive: true })
-  await writeFile(
-    join(home, '.software-factory', 'current', '.env.tpl'),
-    'FACTORY_TOKEN=op://mini/software-factory/FACTORY_TOKEN\n',
-  )
+  await writeFile(join(home, '.software-factory', 'current', '.env.tpl'), TEMPLATE)
   await mkdir(shim)
   server = Bun.serve({
     hostname: '127.0.0.1',
@@ -58,7 +61,11 @@ async function fakeSecretsRun(script: string) {
 
 const resolving = `
 [ "$1" = read ] || exit 2
-case "$2" in op://mini/software-factory/FACTORY_TOKEN) printf '%s\\n' ${OWNER} ;; *) exit 3 ;; esac
+case "$2" in
+  op://mini/software-factory/FACTORY_TOKEN) printf '%s\\n' ${OWNER} ;;
+  op://mini/software-factory/FACTORY_AGENT_TOKEN) printf '%s\\n' ${AGENT} ;;
+  *) exit 3 ;;
+esac
 `
 
 const called = async () => (await readFile(calls, 'utf8').catch(() => '')).trim()
@@ -116,6 +123,26 @@ describe('the owner token on the host', () => {
     await plainShell(['issue', 'list'], { FACTORY_READ_TOKEN: 'read-token' })
     expect(bearers).toEqual(['Bearer read-token'])
     expect(await called()).toBe('')
+  })
+
+  test('in a session the factory started, an empty FACTORY_TOKEN resolves the agent ref and never the owner ref', async () => {
+    await fakeSecretsRun(resolving)
+    const result = await plainShell(['issue', 'list'], { FACTORY_SESSION: 'lead-7-1', FACTORY_TOKEN: '' })
+    expect(result.code).toBe(3)
+    expect(bearers).toEqual([`Bearer ${AGENT}`])
+    expect(await called()).toBe('read op://mini/software-factory/FACTORY_AGENT_TOKEN')
+  })
+
+  test('in a session, a template with no agent ref leaves the call tokenless', async () => {
+    await fakeSecretsRun(resolving)
+    const root = join(dir, 'owner-only')
+    await mkdir(join(root, 'current'), { recursive: true })
+    await writeFile(join(root, 'current', '.env.tpl'), 'FACTORY_TOKEN=op://mini/software-factory/FACTORY_TOKEN\n')
+    const result = await plainShell(['issue', 'list'], { FACTORY_SESSION: 'lead-7-1', FACTORY_ROOT: root })
+    expect(result.code).toBe(3)
+    expect(bearers).toEqual([null])
+    expect(await called()).toBe('')
+    expect(JSON.parse(result.err).error.hint).toContain("never the owner's")
   })
 
   test('offline commands and health resolve nothing, and run with no secrets-run on PATH', async () => {

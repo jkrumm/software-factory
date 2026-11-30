@@ -42,8 +42,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   A work repo of another organisation is admitted by name through the allowlist, never by adding its parent as a root.
   The API is loopback only; `FACTORY_REF=<branch>` deploys that branch, the same boundary.
 - **The Console listener** (`api/console.ts`) answers 405 to anything but `GET`/`HEAD` bar its `WRITES` verbs, and can never
-  start a session or cancel, reopen or file an Issue by its own words. **A new write goes through the Issue, never onto that
-  list.** `docs/operations.md` "The Console listener".
+  start a session or cancel, reopen or file an Issue by its own words. A write gets the owner's token only through the
+  tailnet's proxy. **A new write goes through the Issue, never onto that list.** `docs/operations.md` "The Console listener".
 - **Work repos hear the owner, and the lead of his Issue speaks for him** (NL18: no `project.yaml`, or `work: true`): a lead's
   signal for one is filed or joined like any agent's; outside text and machine sources are refused. The read token never sees
   their words (`read/surface.ts`). Their text may go to agw (NL22).

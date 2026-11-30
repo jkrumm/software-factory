@@ -262,8 +262,60 @@ describe('compression', () => {
   })
 })
 
+const PEER = '100.101.102.103'
+const PEER_V6 = 'fd7a:115c:a1e0::beef'
+const OWN = '100.99.98.97'
+
 describe('the API forward', () => {
-  test('drops the client credentials, sets the owner token, keeps path, query and signal', async () => {
+  /** What the API is handed for one request through the listener's forward. */
+  const forwardedTo = async (method: string, headers: Record<string, string>) => {
+    let seen: Request | undefined
+    const forward = apiForward({
+      handle: async (request) => {
+        seen = request
+        return new Response('ok')
+      },
+      origin: 'http://127.0.0.1:1',
+      ownerToken: 'owner-token',
+      ownAddresses: () => ['127.0.0.1', OWN],
+    })
+    await forward(
+      new Request('http://console.test/v1/decisions/decision_1/answer', {
+        method,
+        headers,
+        body: method === 'GET' ? undefined : '{}',
+      }),
+    )
+    return seen?.headers.get('authorization') ?? null
+  }
+
+  test("a write the tailnet's proxy brought in gets the owner token in place of the client's", async () => {
+    for (const peer of [PEER, PEER_V6, `127.0.0.1, ${PEER}`]) {
+      const headers = { authorization: 'Bearer client-token', 'x-forwarded-for': peer }
+      expect(await forwardedTo('POST', headers), peer).toBe('Bearer owner-token')
+      expect(await forwardedTo('DELETE', headers), peer).toBe('Bearer owner-token')
+    }
+  })
+
+  test('any other write keeps its own bearer and gets no owner token', async () => {
+    const local: Record<string, string>[] = [
+      {},
+      { 'x-forwarded-for': '127.0.0.1' },
+      { 'x-forwarded-for': '::1' },
+      { 'x-forwarded-for': '192.0.2.7' },
+      { 'x-forwarded-for': OWN },
+      { 'x-forwarded-for': `${PEER}, 127.0.0.1` },
+      { 'tailscale-user-login': 'someone@example.com' },
+    ]
+    for (const headers of local) {
+      const said = JSON.stringify(headers)
+      const own = { ...headers, authorization: 'Bearer client-token' }
+      expect(await forwardedTo('POST', own), said).toBe('Bearer client-token')
+      expect(await forwardedTo('DELETE', headers), said).toBeNull()
+    }
+  })
+
+  test('drops the client credentials of a read, sets the owner token, keeps path, query and signal', async () => {
     let seen: Request | undefined
     const forward = apiForward({
       handle: async (request) => {

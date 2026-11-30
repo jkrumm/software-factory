@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { patient } from '../scenarios/patience.ts'
+import { PROXIED } from '../tailnet-proxy.ts'
 import { defineConfig, devices } from '@playwright/test'
 
 /**
@@ -27,6 +28,8 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     viewport: { width: 1800, height: 1200 },
+    // the tests are the owner's browser behind the tailnet's proxy: without its header a write carries no owner token
+    extraHTTPHeaders: PROXIED,
   },
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
 })
