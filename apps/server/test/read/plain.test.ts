@@ -292,6 +292,9 @@ describe('the read token', () => {
       sessions: [session(true)],
     }
     const red = redactIssueDetail(detail)
+    expect(red.filer).toBeNull()
+    // an open repo's Issue keeps its words, never its filer: the folder may be a work repo's name
+    expect(redactIssueDetail({ ...detail, visible: false }).filer).toBeNull()
     expect(JSON.stringify(red)).not.toContain('secret')
     expect(red.timeline[0]).toMatchObject({ kind: 'asked', text: 'asked', session: 'lead-12-1' })
     expect(red.asks[0]).toMatchObject({

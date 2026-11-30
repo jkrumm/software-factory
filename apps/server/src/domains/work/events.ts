@@ -104,7 +104,7 @@ export const PAYLOADS = {
     text,
     via: z.enum(['orchestrator']).optional(),
     back: text.optional(),
-    /** the session that wrote it, for a note a command-line call recorded */
+    /** the session that wrote it, for a note whose words a command-line call gave (the factory's own notes carry none) */
     filer: Filer.optional(),
   }),
   /** the lead raised a Decision and waits for its answer (or the steward did, for a stall it cannot end by itself) */
