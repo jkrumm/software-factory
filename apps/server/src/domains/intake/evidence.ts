@@ -40,7 +40,8 @@ export type Evidence = { firings: Firings; before: readonly EarlierIssue[] } | '
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-// Both reach a shell command the lead runs and come from the payload: nothing that could leave the quotes passes.
+// All reach a shell command the lead runs and come from the payload: ids that fit this, times that parse, and every argument
+// is quoted whole.
 const ALERT_ID = /^[A-Za-z0-9_-]{1,64}$/
 function instant(value: unknown): string | null {
   if (typeof value !== 'string' || value === '') return null
@@ -49,15 +50,58 @@ function instant(value: unknown): string | null {
   return Number.isNaN(at.getTime()) ? null : at.toISOString()
 }
 
-/** The commands that show a log alert's logs, built from the alert id and window in its facts; null for any other alert. */
+/** One argument of a shell command, whatever it holds. */
+const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
+
+const call = (tool: string, args: Record<string, string>): string =>
+  `agw hdx query ${tool} ${quoted(JSON.stringify(args))}`
+
+/** A query whose arguments jq builds from another answer of the server, so no one fills them in by hand. */
+const chained = (tool: string, from: string, program: string): string =>
+  `agw hdx query ${tool} "$(${from} --format json | jq -c ${quoted(program)})"`
+
+/** A HyperDX link ends in the page that shows the alert's query: a dashboard (with the tile), or a saved search. */
+const LINKED_PAGE = /\/(dashboards|search)\/([A-Za-z0-9_-]{1,64})\/?$/
+
+/**
+ * The queries that show what a log or trace alert saw, built from the alert id, window and link in its facts; null for
+ * any other alert. The webhook carries no source id, so each query takes it from the server: the alert's own from the
+ * definition the link names, the trace source by its kind.
+ */
 function lookCommands(facts: unknown): string[] | null {
   if (!isRecord(facts) || typeof facts.alertId !== 'string' || !ALERT_ID.test(facts.alertId)) return null
-  const commands = [`agw hdx query clickstack_get_alert '{"id":"${facts.alertId}"}'`]
+  const commands = [call('clickstack_get_alert', { id: facts.alertId })]
   const window = isRecord(facts.window) ? facts.window : {}
   const [startTime, endTime] = [instant(window.start), instant(window.end)]
-  if (startTime && endTime) {
-    const args = { sourceId: '<source id from the alert>', where: '<its filter>', startTime, endTime }
-    commands.push(`agw hdx query clickstack_search '${JSON.stringify(args)}'`)
+  const times = startTime && endTime ? { startTime, endTime } : null
+  const url = typeof facts.link === 'string' && URL.canParse(facts.link) ? new URL(facts.link) : null
+  const [, page, id] = (url && LINKED_PAGE.exec(url.pathname)) || []
+  const tileId = url?.searchParams.get('highlightedTileId') ?? ''
+  if (page === 'dashboards' && id && ALERT_ID.test(tileId)) {
+    const tile = { dashboardId: id, tileId }
+    // the tile's definition names its source and filter; the second runs them over the window, whatever the source's kind
+    commands.push(call('clickstack_get_dashboard_tile', tile))
+    if (times) commands.push(call('clickstack_query_tile', { ...tile, ...times }))
+  }
+  if (page === 'search' && id) {
+    const saved = call('clickstack_get_saved_search', { id })
+    commands.push(saved)
+    if (times) {
+      const program = `.text|fromjson|{sourceId,where,whereLanguage:(.whereLanguage//"lucene")}+${JSON.stringify(times)}`
+      commands.push(chained('clickstack_search', saved, program))
+    }
+  }
+  if (times) {
+    const breakdown = {
+      select: [{ aggFn: 'count', alias: 'errors' }],
+      where: 'StatusCode:"Error"',
+      groupBy: "ServiceName, SpanName, SpanAttributes['error.type']",
+      limit: 30,
+      ...times,
+    }
+    const program = `{sourceId:(.text|fromjson|first(.sources[]|select(.kind=="trace")).id)}+${JSON.stringify(breakdown)}`
+    // the window's error spans by span name and `error.type`
+    commands.push(chained('clickstack_table', 'agw hdx query clickstack_list_sources', program))
   }
   return commands
 }
