@@ -396,9 +396,8 @@ describe('a seeded budget breach', () => {
     if (!tiered.ok) throw new Error(tiered.message)
     const budgets = [{ project: 'inner', repo: 'inner', ...budgetsOf(tiered.project) }]
     const read = () => readBudgetFacts(db.sql, { now: T0, budgets })
-    for (const hours of [2, 30]) {
-      await step({ repo: 'inner', name: 'inner test', at: ago(hours * HOUR), ms: 1000, peak: 100 })
-    }
+    await step({ repo: 'inner', name: 'inner test', at: ago(2 * HOUR), ms: 1000, peak: 100 })
+    await step({ repo: 'inner', name: 'factory-7-1 inner test', at: ago(30 * HOUR), ms: 1000, peak: 100 })
     expect(budgetFindings(await read())).toEqual([])
     await step({ repo: 'inner', name: 'inner unit', at: ago(50 * HOUR), ms: 1000, peak: 100 })
     const found = budgetFindings(await read())
@@ -409,8 +408,8 @@ describe('a seeded budget breach', () => {
       'Nothing is measured: the last 7 days hold 3 recorded steps and none whose name ends in ` check`.',
       'Recorded instead: inner test, inner unit.',
     ])
-    // a window the counting epoch cut under a day proves no absence
-    expect(budgetFindings(await readBudgetFacts(db.sql, { now: T0, budgets, epoch: ago(HOUR) }))).toEqual([])
+    // a week the counting epoch cut proves no absence: the gate may have run before it
+    expect(budgetFindings(await readBudgetFacts(db.sql, { now: T0, budgets, epoch: ago(72 * HOUR) }))).toEqual([])
     // one gate run in the week, however old, and the budget is measured
     await step({ repo: 'inner', name: 'inner check', at: ago(100 * HOUR), ms: 600_000, peak: 100 })
     expect(budgetFindings(await read())).toEqual([])

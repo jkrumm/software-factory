@@ -432,7 +432,7 @@ const STEPS_NAMED = 8
 const stepNames = async (tx: SQL, from: Date, to: Date) =>
   (
     (await tx`
-      SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, name, count(*) AS runs
+      SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, regexp_replace(name, '^factory-[0-9]+-[0-9]+ ', '') AS name, count(*) AS runs
       FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1, 2`) as unknown[]
   ).map((raw) => StepName.parse(raw))
 
@@ -484,9 +484,11 @@ export async function readBudgetFacts(
   const beforeWhole = dayAgo.getTime() - before.getTime() >= DAY_MS
   const wantsFail = wanted.some((b) => b.failShare !== null)
   const wantsFast = wanted.some((b) => b.fastMs !== null)
-  const weekFrom = countedFrom(new Date(options.now.getTime() - UNMEASURED_DAYS * DAY_MS), options.epoch ?? null)
+  const weekAgo = new Date(options.now.getTime() - UNMEASURED_DAYS * DAY_MS)
+  const weekFrom = countedFrom(weekAgo, options.epoch ?? null)
+  const weekWhole = weekFrom.getTime() === weekAgo.getTime()
   const { steps, week, prior, landed } = await boundedRead(sql, 20_000, async (tx) => ({
-    week: wantsFast && wholeDay ? await stepNames(tx, weekFrom, options.now) : [],
+    week: wantsFast && weekWhole ? await stepNames(tx, weekFrom, options.now) : [],
     steps: await stepRows(tx, from, options.now),
     prior: wantsFail && beforeWhole ? await stepRows(tx, before, dayAgo) : [],
     landed: wantsFail ? await landedHeads(tx) : new Set<string>(),
