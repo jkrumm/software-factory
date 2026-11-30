@@ -65,8 +65,9 @@ function filerChange(input: Pick<AmendInput, 'facts' | 'set' | 'text'>): Result<
 
 /**
  * Reads the facts as the log leaves them, applies the change and records `amended` with the whole of them, in one
- * transaction: the Issue's version guards the write, so two amends never lose one another. The machine decides whether
- * the Issue takes it (a closed one refuses) and whether a lead hears it.
+ * transaction. The write names the version that read saw (`decidedOn`), so a write that came between is a
+ * `version_conflict` and two amends never lose one another. The machine decides whether the Issue takes it (a closed one
+ * refuses) and whether a lead hears it.
  */
 function record(
   deps: Deps,
@@ -88,6 +89,7 @@ function record(
     return recordIn(work, deps, {
       issueId: input.issueId,
       key: key('amended', input.issueId, input.actor, call),
+      decidedOn: history.at(-1)?.version,
       event: {
         kind: 'amended',
         payload: {

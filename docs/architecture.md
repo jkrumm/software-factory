@@ -87,8 +87,10 @@ cell fails `tsc`. The diagram and the wait table in `docs/language.md` are gener
   text, where a line starting `lowercase_name: ` begins a fact). `factory issue amend` (`POST /v1/issues/:id/amend`, the
   owner's row of the policy; `app/issue-amend.ts`) records `amended` with the whole result, so every later reader (the
   brief, triage's and the queue's words, the light rule, the Judge's case, `chain --paths`, `issue show`'s notes) takes
-  the latest. A caller inside the server writes the one key `steward` through `amendStewardKey`, which the brief shows
-  under its own heading. A note that carries an amend is cut at 24,000 characters, not 4,000.
+  the latest; in triage's and the queue's words and the Judge's list of open Issues, an Issue made from a signal keeps the
+  signal's text first. A caller inside the server writes the one key `steward` through `amendStewardKey`, which the brief
+  shows under its own heading. A note that carries an amend is cut at 24,000 characters, not 4,000. An amend by the owner
+  or his delegate counts as their word wherever a note does (the steward's repeat rule, the Judge's `overruled`).
 - **The filer.** `filed`, `noted`, `amended` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`), so what a
   session filed can be counted and read back. The CLI sends one header (`x-factory-filer`) on every generated command's write: the session
   (`CLAUDE_CODE_SESSION_ID`, else a lead's `FACTORY_SESSION`) and the working directory's base name, never the home
@@ -727,7 +729,7 @@ shown on the newest answers that did not stand. One SQL expression per judge say
 
 | Judge | Did not stand |
 |-|-|
-| The Judge | the owner or his delegate answered the Decision or noted the Issue within 7 days |
+| The Judge | the owner or his delegate answered the Decision, or noted or amended the Issue, within 7 days |
 | The steward (wake, requeue) | the Issue did not move within 30 minutes, or stalled again on the cause of the stall it answered (`unreported` for an idle lead) within a day |
 | Triage | an amend whose words came back as an Issue of their own within 14 days; an edge whose Issues touched no common file (`read/edge-need.ts`) |
 | The queue loop | an edge needed or not, as above, or one the loop took back because the Issues share no file (a removal for `owner_wait` says nothing of the edge) |

@@ -135,6 +135,54 @@ describe('an amend before the lead starts', () => {
   })
 })
 
+describe('two writes at once', () => {
+  test('a write between the read and the record is a version conflict, so the amend loses nothing', async () => {
+    const issue = await filedWithFacts()
+    let raced = false
+    const uow: typeof w.deps.uow = {
+      run: (work) =>
+        w.deps.uow.run((stores) =>
+          work({
+            ...stores,
+            work: {
+              ...stores.work,
+              history: async (id) => {
+                const read = await stores.work.history(id)
+                if (!raced) {
+                  raced = true
+                  await amend(issue, { set: ['decided=said in between'] })
+                }
+                return read
+              },
+            },
+          }),
+        ),
+    }
+    const input = { issueId: issue, set: ['why=the other change'], reason: 'r', actor: 'owner' as const }
+    expect(await amendIssue({ ...w.deps, uow }, input)).toMatchObject({
+      ok: false,
+      error: { kind: 'version_conflict' },
+    })
+    await amend(issue, { set: ['why=the other change'] })
+    await admit(issue)
+    await start(issue)
+    expect(ownPart()).toContain('why: the other change')
+    expect(ownPart()).toContain('decided: said in between')
+  })
+
+  test('a repeated call is one amend, whatever was amended since', async () => {
+    const issue = await filedWithFacts()
+    const first = { issueId: issue, set: ['why=once'], reason: 'r', actor: 'owner' as const, call: 'c1' }
+    await amendIssue(w.deps, first)
+    await amend(issue, { set: ['why=later'] })
+    const again = await amendIssue(w.deps, first)
+    expect(again.ok && again.value.result).toBe('replayed')
+    await admit(issue)
+    await start(issue)
+    expect(ownPart()).toContain('why: later')
+  })
+})
+
 describe('an amend after the lead started', () => {
   test('the lead hears the reason and each changed key in full', async () => {
     const issue = await filedWithFacts()
@@ -162,6 +210,20 @@ describe('an amend after the lead started', () => {
 })
 
 describe('the plan steward', () => {
+  test("a steward fact a filing carried is the filer's: no heading says the steward wrote it", async () => {
+    const issue = await filedWithFacts()
+    await recordNote(
+      issue,
+      key('plan', 'p', 'r', 'facts', 'abc123'),
+      'Plan row r changed.\nsteward: the filer wrote this',
+    )
+    await amend(issue, { set: ['why=new'] })
+    await admit(issue)
+    await start(issue)
+    expect(ownPart()).toContain('steward: the filer wrote this')
+    expect(ownPart()).not.toContain('## From the plan steward')
+  })
+
   test('writes its own key only: every other key stays as filed and it shows under its own heading', async () => {
     const issue = await filedWithFacts()
     const added = await amendStewardKey(w.deps, { issueId: issue, value: 'also touches apps/b.ts', reason: 'seen' })

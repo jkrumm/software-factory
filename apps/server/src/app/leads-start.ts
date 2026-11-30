@@ -82,7 +82,7 @@ function amendedBrief(history: readonly AppliedRecord[]) {
   const current = currentSheet(history)
   if (!current.amended) return null
   return {
-    shown: { at: current.amendedAt, ...sheetParts(current.sheet) },
+    shown: { at: current.amendedAt, ...sheetParts(current) },
     replaced: new Set(current.notes),
     text: sheetText(current.sheet),
   }

@@ -71,6 +71,8 @@ export interface CurrentSheet {
   notes: number[]
   /** whether an `amended` event was applied */
   amended: boolean
+  /** whether the steward wrote its key: a `steward` fact a filing carries is the filer's and is shown with the rest */
+  bySteward: boolean
   /** when a filer last amended it; null when none did (the steward's key alone is no amendment of what was filed) */
   amendedAt: Date | null
 }
@@ -79,7 +81,7 @@ const Stored = z.object({ text: z.string().optional(), sheet: Sheet.optional() }
 
 /** The facts as the Issue's applied events leave them: each facts note over the last, an amend replacing the whole. */
 export function currentSheet(records: readonly SheetRecord[]): CurrentSheet {
-  const current: CurrentSheet = { sheet: EMPTY_SHEET, notes: [], amended: false, amendedAt: null }
+  const current: CurrentSheet = { sheet: EMPTY_SHEET, notes: [], amended: false, bySteward: false, amendedAt: null }
   for (const record of records) {
     if (record.kind !== 'noted' && record.kind !== 'amended') continue
     const stored = Stored.safeParse(record.payload).data
@@ -87,7 +89,8 @@ export function currentSheet(records: readonly SheetRecord[]): CurrentSheet {
       if (!stored?.sheet) continue
       current.sheet = stored.sheet
       current.amended = true
-      if (record.actor !== 'steward') current.amendedAt = record.at
+      if (record.actor === 'steward') current.bySteward = true
+      else current.amendedAt = record.at
       continue
     }
     if (!stored?.sheet && !FACTS_NOTE_KEY.test(record.key ?? '')) continue
@@ -132,10 +135,14 @@ export function amendedSheet(before: Sheet, change: SheetChange): Sheet {
   return { body: change.body ?? before.body, facts }
 }
 
-/** The sheet as the brief shows it: the filer's facts, and apart from them the steward's key. */
-export function sheetParts(sheet: Sheet): { filed: string; steward: string | null } {
+/** The sheet as the brief shows it: the filer's facts, and apart from them the key the steward wrote. */
+export function sheetParts({ sheet, bySteward }: Pick<CurrentSheet, 'sheet' | 'bySteward'>): {
+  filed: string
+  steward: string | null
+} {
+  const apart = (fact: Fact) => bySteward && fact.name === STEWARD_KEY
   return {
-    filed: sheetText({ body: sheet.body, facts: sheet.facts.filter((fact) => fact.name !== STEWARD_KEY) }),
-    steward: sheet.facts.find((fact) => fact.name === STEWARD_KEY)?.value ?? null,
+    filed: sheetText({ body: sheet.body, facts: sheet.facts.filter((fact) => !apart(fact)) }),
+    steward: sheet.facts.find(apart)?.value ?? null,
   }
 }
