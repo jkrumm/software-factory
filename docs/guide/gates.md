@@ -109,8 +109,8 @@ A ship is the lead's report that its change landed and deployed. The ship gate c
 - **A fix on another branch names it.** `--base <branch>` makes git look for the commits, the review ranges and the landed commit on `origin/<branch>`; the evidence records it and the Watch follows it. Unset, the default branch.
 - **Acceptance lines are stated, not judged.** One `--acceptance` per line of the Issue, each starting `met: ` or `not met: `. A `not met` is honest and never refuses; a ship stating nothing is counted as friction like an unreviewed one.
 - **CI is recorded** as `green`, `red`, `running`, `missing` or `unknown`, and a red or missing one is counted as friction.
-- **A red CI that a Watch regressed on refuses.** After a Watch regressed on the default branch's CI, a ship is refused while that CI is still red for the commit it lands at: the same commit reads the same red. A fix or a revert, or a re-run that turns it green, goes through; a CI that cannot be read never refuses.
-- **An alert that regressed the last ship refuses a repeat.** After a monitor's `down` took a ship back to its lead (not a check of the Watch's own), a ship that names no commit the last one did not is refused while one of the Issue's alerts is still down: the same commits read the same alert, and each repeat spends one of the two regressions the Issue has before it stalls. A new commit goes through, as does a ship once the alert is up; the lead's other way out is a Decision (`factory issue ask`) where the alert is not the change's. An alert that cannot be read never refuses.
+- **A red CI that a Watch regressed on refuses.** After a Watch regressed on the default branch's CI, a ship is refused while that CI is still red for the commit it lands at: the same commit reads the same red. It goes through once a later commit that contains that one has a green CI in which the failed check ran, or a re-run turns the commit green; a CI that cannot be read never refuses.
+- **An alert that regressed the last ship refuses a repeat.** After a monitor's `down` took a ship back to its lead (not a check of the Watch's own), a ship that names no commit the last one did not is refused while one of the Issue's alerts is still down: the same commits read the same alert, and each repeat spends one of the two regressions the Issue has before it stalls. A new commit goes through, as does a ship once the alert is up; where the alert is not the change's, the lead waits for it to clear. An alert that cannot be read never refuses.
 - **A deploy that has not run refuses.** For a project that deploys with `make` (deploy mode `make`), a ship of a change that deploys reads `make version` as the Watch does, and is refused while the deployed commit does not hold the commit the work landed at (`ship refused: deployed <sha> does not hold <sha>…: run \`make deploy\``): deploy, then ship the same commits again. A version that cannot be read (no `make version`, a timeout, a git that cannot compare), a change that deploys nothing and a project with another deploy mode never refuse; the Watch reports those.
 - **An owed Spec refuses.** An Issue with checkpoint `spec` and no Spec submitted is refused until one is.
 - **A ship is idempotent.** `--call <id>` makes a repeated call one ship.
@@ -184,8 +184,8 @@ The first check came 1 minute 32 seconds after the ship. It found CI still runni
 
 **Example files:**
 
-- [`watch.ts`, `ciCheck`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L90-L133): CI of the landed commit as a check
-- [`watch.ts`, `stepOf`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L304-L311): pass, again or regress
+- [`watch.ts`, `ciCheck`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L90-L140): CI of the landed commit as a check
+- [`watch.ts`, `stepOf`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/watch.ts#L311-L318): pass, again or regress
 
 **Read more:**
 

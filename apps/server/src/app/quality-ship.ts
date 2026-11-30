@@ -257,12 +257,15 @@ async function judge(
   })
   if (!verdict.accepted) return answer(verdict)
   // The last Watch regressed on the default branch's CI: a ship is held while that CI is still red for the commit it
-  // landed at. A CI that cannot be read never refuses (NL23).
+  // landed at and no later commit that contains it is green. A CI that cannot be read never refuses (NL23).
   const landedAt = verdict.commits.mergedSha ?? verdict.commits.landedAt
   if (context.afterCiRegression && landedAt && project.ok && project.value.ci) {
     const state = await deps.ci.ofCommit({ repo, sha: landedAt })
-    const refusal = ciStillRed(state.ok ? state.value : null, landedAt)
-    if (refusal) return answer({ accepted: false, error: refusal })
+    if (state.ok && state.value.status === 'red') {
+      const cleared = await deps.ci.clearedBy({ repo, sha: landedAt, ...(input.base ? { base: input.base } : {}) })
+      const refusal = cleared.ok ? ciStillRed(state.value, landedAt, cleared.value) : null
+      if (refusal) return answer({ accepted: false, error: refusal })
+    }
   }
   // The Watch would fail on a landed commit the deployed version lacks: say so now, with the missing step. Only a version
   // that is readable and lacks the commit refuses; one that cannot be read is the Watch's to report, never the ship's.

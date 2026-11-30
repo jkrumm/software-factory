@@ -60,6 +60,11 @@ export interface Ci {
   ofCommit(input: { repo: string; sha: string }): Promise<Result<CiState>>
   /** the CI of the first parent of one commit: the default branch as it stood before that commit landed */
   ofParent(input: { repo: string; sha: string }): Promise<Result<CiState>>
+  /**
+   * For a commit whose CI is red: the sha of a later commit of the branch (`base`; unset: the default branch) that
+   * contains it and whose CI clears that red (`clearsRed`), or null when none of those looked at does.
+   */
+  clearedBy(input: { repo: string; sha: string; base?: string }): Promise<Result<string | null>>
 }
 
 /** What the watch's verify runs; `signal` is the server stopping, and nothing of a check may outlive it. */

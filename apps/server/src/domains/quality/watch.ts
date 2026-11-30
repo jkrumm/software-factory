@@ -94,11 +94,12 @@ function redBefore(state: CiState, parent: CiState | null): boolean {
  * no merge time the commit is taken as old enough for both. A red whose first failing check was red the same way in
  * `parent` (CI of the default branch before the commit landed) is `inherited`: it was there before the change, so the
  * watch passes on it. A parent that is not red, or not read (null), leaves the red the change's. Only the first failing
- * check of each is compared, so a second, new red behind an inherited first one is not told apart.
+ * check of each is compared, so a second, new red behind an inherited first one is not told apart. A red that a later
+ * commit containing this one has cleared (`clearedBy`, its sha) is a pass: the default branch no longer has it.
  */
 export function ciCheck(
   state: CiState,
-  input: { sha: string; mergedAt: Date | null; now: Date; parent?: CiState | null },
+  input: { sha: string; mergedAt: Date | null; now: Date; parent?: CiState | null; clearedBy?: string | null },
 ): Check {
   const name = 'ci'
   const short = input.sha.slice(0, 7)
@@ -108,6 +109,12 @@ export function ciCheck(
     case 'green':
       return { name, ok: true, detail: `CI green for ${short}` }
     case 'red':
+      if (input.clearedBy)
+        return {
+          name,
+          ok: true,
+          detail: `${state.reason ?? 'a check failed'} for ${short}${link}, green on ${input.clearedBy.slice(0, 7)}, a later commit that contains it`,
+        }
       if (redBefore(state, input.parent ?? null))
         return {
           name,
@@ -150,13 +157,14 @@ export function regressedOnCi(watches: readonly WatchHistory[]): boolean {
 
 /**
  * The refusal of a ship that follows a CI regression while the default branch's CI is still red for the commit it
- * landed at: a red CI is a function of the commit, so shipping again reads the same red and spends a regression on it.
- * Null when CI is green, running, missing or could not be read: only a red that stands refuses.
+ * landed at and no later commit has cleared it: shipping again reads the same red and spends a regression on it. Null
+ * when CI is green, running, missing or could not be read, or when `clearedBy` names a commit: only a red that stands
+ * refuses. It names only steps the gate reads.
  */
-export function ciStillRed(state: CiState | null, sha: string): string | null {
-  if (state?.status !== 'red') return null
+export function ciStillRed(state: CiState | null, sha: string, clearedBy: string | null = null): string | null {
+  if (state?.status !== 'red' || clearedBy) return null
   const link = state.url ? ` (${state.url})` : ''
-  return `ship refused: the default branch's CI is still red for ${sha.slice(0, 7)}: ${state.reason ?? 'a check failed'}${link}, the red your last Watch regressed on, and shipping again reads the same red. Land a commit that fixes or reverts it, or re-run the failed check where it is a flake; where the red is not this change's (it was red before it), say so in a Decision (\`factory issue ask\`) instead of shipping`
+  return `ship refused: the default branch's CI is still red for ${sha.slice(0, 7)}: ${state.reason ?? 'a check failed'}${link}, the red your last Watch regressed on, and no later commit that contains it has a green CI in which the failed check ran. Ship again once one has: land a fix or a revert where the red stands, or wait for the fix another lead lands (\`factory issue defer\`). Where the failure is a flake, re-run the failed check, then ship again`
 }
 
 /**
@@ -186,7 +194,7 @@ export function addsNoCommit(named: readonly string[], previous: readonly string
  * is still down: the same commits read the same alert, so the ship only spends a regression. `down` names the subjects.
  */
 export function alertStillDown(down: readonly string[]): string {
-  return `ship refused: an alert regressed your last ship and is still down (${down.join(', ')}), and this ship names no commit that one did not: shipping again cannot change what the alert reads and spends a regression on it. Land a commit that fixes or reverts the change; where the alert is not this change's (a load that was there before, a window that lags the fix), say so in a Decision (\`factory issue ask\`) instead of shipping`
+  return `ship refused: an alert regressed your last ship and is still down (${down.join(', ')}), and this ship names no commit that one did not: shipping again cannot change what the alert reads and spends a regression on it. Land a commit that fixes or reverts the change and ship it. Where the alert is not this change's (a load that was there before, a window that lags the fix), wait for it to clear (\`factory issue defer\`), then ship again`
 }
 
 /**

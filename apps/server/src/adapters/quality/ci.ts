@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { type CiLine, type CiRead, type CiState, ciStateOf } from '../../domains/quality/evidence.ts'
+import { type CiLine, type CiRead, type CiState, ciStateOf, clearsRed } from '../../domains/quality/evidence.ts'
 import type { Ci } from '../../domains/quality/ports.ts'
 import { statusVerdict } from '../../kernel/checks.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
@@ -9,6 +9,18 @@ import { githubReader, type GithubReaderOptions } from '../github/reader.ts'
 const PAGE_SIZE = 100
 /** A ship names its commits, and a pull request is looked for through the first few only. */
 const MAX_COMMITS_ASKED = 3
+/** How far back from the branch's tip a red commit is looked for. */
+const MAX_COMMIT_PAGES = 3
+/**
+ * How many later commits' CI is read: the oldest ones (the first runs after a red, where a CI that skips what it has
+ * proven runs in full) and the newest (a red that stood for long).
+ */
+const OLDEST_ASKED = 20
+const NEWEST_ASKED = 10
+
+const Branch = z.array(
+  z.looseObject({ sha: z.string().min(1), parents: z.array(z.looseObject({ sha: z.string().min(1) })) }),
+)
 
 const Commit = z.looseObject({ parents: z.array(z.looseObject({ sha: z.string().min(1) })) })
 
@@ -33,7 +45,7 @@ export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'>
 export function githubCi(options: GithubCiOptions): Ci {
   const { api, read, slugOf } = githubReader(options)
 
-  async function stateOf(slug: string, sha: string): Promise<Result<CiState, PortError>> {
+  async function linesOf(slug: string, sha: string): Promise<Result<CiLine[], PortError>> {
     const ref = `${api}/repos/${slug}/commits/${encodeURIComponent(sha)}`
     const runs = await read(`${ref}/check-runs?filter=latest&per_page=${PAGE_SIZE}`, CheckRuns)
     if (!runs.ok) return runs
@@ -56,7 +68,43 @@ export function githubCi(options: GithubCiOptions): Ci {
         }
       }),
     ]
-    return ok(ciStateOf(lines))
+    return ok(lines)
+  }
+
+  async function stateOf(slug: string, sha: string): Promise<Result<CiState, PortError>> {
+    const lines = await linesOf(slug, sha)
+    return lines.ok ? ok(ciStateOf(lines.value)) : lines
+  }
+
+  /**
+   * The branch's commits that contain `sha`, oldest first: its first-parent chain from the tip down to `sha`, or to the
+   * merge commit that brought it in. Empty when `sha` is not met in the pages read.
+   */
+  async function containing(slug: string, sha: string, base?: string): Promise<Result<string[], PortError>> {
+    const parentsOf = new Map<string, string[]>()
+    const chain: string[] = []
+    let next: string | undefined
+    const from = base ? `&sha=${encodeURIComponent(base)}` : ''
+    for (let page = 1; page <= MAX_COMMIT_PAGES; page++) {
+      const listed = await read(`${api}/repos/${slug}/commits?per_page=${PAGE_SIZE}&page=${page}${from}`, Branch)
+      if (!listed.ok) return listed
+      for (const commit of listed.value)
+        parentsOf.set(
+          commit.sha,
+          commit.parents.map((parent) => parent.sha),
+        )
+      next ??= listed.value[0]?.sha
+      while (next !== undefined) {
+        if (next === sha) return ok(chain.reverse())
+        const parents = parentsOf.get(next)
+        if (!parents) break
+        chain.push(next)
+        if (parents.includes(sha)) return ok(chain.reverse())
+        next = parents[0]
+      }
+      if (listed.value.length < PAGE_SIZE) break
+    }
+    return ok([])
   }
 
   return {
@@ -100,6 +148,25 @@ export function githubCi(options: GithubCiOptions): Ci {
       const parent = commit.value.parents[0]
       if (!parent) return err(portError('refused', `${sha.slice(0, 7)} has no parent`))
       return stateOf(slug.value, parent.sha)
+    },
+
+    async clearedBy({ repo, sha, base }): Promise<Result<string | null>> {
+      const slug = await slugOf(repo)
+      if (!slug.ok) return slug
+      const red = await linesOf(slug.value, sha)
+      if (!red.ok) return red
+      const later = await containing(slug.value, sha, base)
+      if (!later.ok) return later
+      const asked =
+        later.value.length > OLDEST_ASKED + NEWEST_ASKED
+          ? [...later.value.slice(0, OLDEST_ASKED), ...later.value.slice(-NEWEST_ASKED)]
+          : later.value
+      for (const candidate of asked) {
+        const lines = await linesOf(slug.value, candidate)
+        if (!lines.ok) return lines
+        if (clearsRed(red.value, lines.value)) return ok(candidate)
+      }
+      return ok(null)
     },
   }
 }

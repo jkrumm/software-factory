@@ -266,7 +266,8 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   case is mechanical: the default branch's CI is a function of the commit, so a ship that lands at the same red re-reads it
   and spends one of the three regressions. A ship is now refused while the default branch's CI of the commit it lands at is
   red, when the Issue's newest Watch regressed on its `ci` check (`watch.ts` `regressedOnCi`, `ciStillRed`); the refusal names
-  the red and the exits (a fix or revert, a re-run of a flake, a Decision where the red is not this change's). Green,
+  the red and the exits (a later green commit that contains it, from a fix or a revert; a re-run of a flake. A Decision was
+  named here until Issue 3729: the gate reads none and a commit's red is permanent, so `Ci.clearedBy` lifts it). Green,
   running, missing or unreadable CI never refuses (NL23's rule for evidence stays), and a regression of another check does
   not hold the ship: a missed `make deploy` is cured by an identical re-ship (7 of 10 regressed Issues of 1700 to 2189
   re-shipped the same commits, mostly that). Not changed: the alert case (2055: an incident open before and after the ship

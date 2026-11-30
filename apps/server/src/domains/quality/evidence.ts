@@ -297,6 +297,23 @@ export function ciStateOf(lines: readonly CiLine[]): CiState {
   }
 }
 
+/** A check's name without a matrix shard suffix, "e2e (1/3)": a reshuffle or another shard count keeps the family. */
+const familyOf = (name: string): string => name.replace(/\s*\(\d+\/\d+\)$/, '')
+
+/**
+ * Whether the later commit's checks clear what was red in `red`: its CI is green, and for each red check the checks of
+ * its family all ran there and passed. A later run that skipped or left out the check (a CI that runs a selection) says
+ * nothing of it.
+ */
+export function clearsRed(red: readonly CiLine[], later: readonly CiLine[]): boolean {
+  if (ciStateOf(later).status !== 'green') return false
+  const failed = red.filter((line) => line.status === 'completed' && conclusionVerdict(line.conclusion) === 'red')
+  return failed.every((line) => {
+    const family = later.filter((one) => familyOf(one.name) === familyOf(line.name))
+    return family.length > 0 && family.every((one) => conclusionVerdict(one.conclusion) === 'green')
+  })
+}
+
 /** The ship's CI as evidence, from what the port answered (null: it could not be asked). */
 export function ciOf(input: { read: CiRead | null; problem: string | null }): CiEvidence {
   const { read } = input

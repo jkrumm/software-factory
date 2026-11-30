@@ -407,6 +407,7 @@ test('the ci check reads the landed commit; a CI that cannot be read does not ho
       return ok({ status: 'red', url: null, reason: 'build failure' })
     },
     ofParent: async () => err(portError('unreadable', 'github 502')),
+    clearedBy: async () => err(portError('unreadable', 'github 502')),
   }
   const now = '2026-01-01T12:05:00.000Z'
   const input = {
@@ -434,6 +435,7 @@ test('the ci check: a red already on the first parent with the same failing chec
   const repo = await fresh()
   const asked: string[] = []
   let parent: Awaited<ReturnType<Ci['ofParent']>> = ok({ status: 'red', url: null, reason: 'build failure' })
+  let cleared: Awaited<ReturnType<Ci['clearedBy']>> = ok(null)
   const ci: Ci = {
     ofShip: async () => err(portError('refused', 'unused')),
     ofCommit: async () => ok({ status: 'red', url: 'https://x/run/2', reason: 'build failure' }),
@@ -441,6 +443,7 @@ test('the ci check: a red already on the first parent with the same failing chec
       asked.push(sha)
       return parent
     },
+    clearedBy: async () => cleared,
   }
   const input = {
     repo: repo.path,
@@ -472,6 +475,18 @@ test('the ci check: a red already on the first parent with the same failing chec
   expect(await run()).toEqual([mine])
   parent = err(portError('unreadable', 'github 502'))
   expect(await run()).toEqual([mine])
+  // a red a later commit has cleared is a pass that names it, and the parent is not asked
+  asked.length = 0
+  cleared = ok('fedcba9876')
+  expect(await run()).toEqual([
+    {
+      name: 'ci',
+      ok: true,
+      detail: 'build failure for 1234567 (https://x/run/2), green on fedcba9, a later commit that contains it',
+    },
+  ])
+  expect(asked).toEqual([])
+  cleared = ok(null)
   // a green commit asks nothing of its parent
   asked.length = 0
   const green: Ci = { ...ci, ofCommit: async () => ok({ status: 'green', url: null, reason: null }) }
@@ -501,6 +516,46 @@ test('github CI: the parent is the first parent of the commit; a commit with non
     ok: false,
     error: { detail: 'github 404' },
   })
+})
+
+test('github CI: a red commit is cleared by a later commit of the branch that contains it and ran the failed check green', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const run = (name: string, conclusion: string) => ({ name, head_sha: 'x', status: 'completed', conclusion })
+  const commit = (sha: string, ...parents: string[]) => ({ sha, parents: parents.map((parent) => ({ sha: parent })) })
+  const ciOfCommits = (log: unknown[], runs: Record<string, ReturnType<typeof run>[]>, seen: string[] = []) => {
+    const routes: Record<string, unknown> = { '/repos/o/app/commits': log }
+    for (const [sha, check_runs] of Object.entries(runs)) {
+      routes[`/repos/o/app/commits/${sha}/check-runs`] = { check_runs }
+      routes[`/repos/o/app/commits/${sha}/status`] = { sha, statuses: [] }
+    }
+    return githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: github(routes, seen) })
+  }
+  const red = [run('matrix (7/8)', 'failure'), run('lint', 'success')]
+  const log = [commit('c4', 'c3'), commit('c3', 'c2'), commit('c2', 'red'), commit('red', 'old'), commit('old')]
+  // c2 skipped the failed check (a CI that runs a selection); c3 ran it under another shard count and passed
+  const runs = {
+    red,
+    c2: [run('lint', 'success'), run('matrix (1/8)', 'skipped')],
+    c3: [run('matrix (1/2)', 'success'), run('matrix (2/2)', 'success')],
+    c4: [run('matrix (1/2)', 'success')],
+  }
+  const asked = { repo: repo.path, sha: 'red' }
+  expect(await ciOfCommits(log, runs).clearedBy(asked)).toEqual({ ok: true, value: 'c3' })
+  const stillRed = { ...runs, c3: [run('matrix (1/2)', 'failure')], c4: [run('lint', 'success')] }
+  expect(await ciOfCommits(log, stillRed).clearedBy(asked)).toEqual({ ok: true, value: null })
+  // a red commit the branch does not hold is cleared by nothing, and no later commit's CI is read
+  const seen: string[] = []
+  const elsewhere = [commit('c4', 'old'), commit('old')]
+  expect(await ciOfCommits(elsewhere, runs, seen).clearedBy(asked)).toEqual({ ok: true, value: null })
+  expect(seen.some((path) => path.includes('c4'))).toBe(false)
+  // a commit a merge brought in is contained by the merge commit
+  const merged = [commit('m', 'old', 'red'), commit('old')]
+  expect(await ciOfCommits(merged, { red, m: [run('matrix (7/8)', 'success')] }).clearedBy(asked)).toEqual({
+    ok: true,
+    value: 'm',
+  })
+  // a later commit whose CI cannot be read is an error, never a clearance
+  expect(await ciOfCommits(log, { red }).clearedBy(asked)).toMatchObject({ ok: false })
 })
 
 test('agw review: the covering jobs of a range are named, each once, and each thread’s record is read from the ledger', async () => {
