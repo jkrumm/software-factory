@@ -166,6 +166,17 @@ describe('start_lead', () => {
     expect(w.terminals.started).toHaveLength(1)
   })
 
+  test('a worktree failure that names no command is given the worktree step; one that names its command is left', async () => {
+    const issue = await w.admitted()
+    w.worktrees.createError = portError('gone', "worktree path '' is missing after the create")
+    expect(await startLead(w.deps, effect(issue))).toEqual({
+      ok: false,
+      error: portError('gone', "the worktree setup: worktree path '' is missing after the create"),
+    })
+    w.worktrees.createError = portError('gone', 'wtp add failed (exit 1): no space left on device')
+    expect(await startLead(w.deps, effect(issue))).toEqual({ ok: false, error: w.worktrees.createError })
+  })
+
   test('a refusal that retrying cannot fix is the lead gone, with the reason', async () => {
     const issue = await w.admitted()
     w.repoError = portError('refused', 'repo example is not inside the allowed roots')
