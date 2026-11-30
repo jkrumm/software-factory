@@ -2849,9 +2849,8 @@ rows:
         The Console's tests and `make check-fast` pass.
 
   - key: ren-long-steps-leave-mini
-    not_before: 2026-12-01T07:00:00Z
     repo: basalt-ui
-    prio: -5
+    prio: 60
     title: "basalt-ui's four fast check steps are declared for the step host, so they leave the mini's test line when it is long"
     facts:
       why: |-
