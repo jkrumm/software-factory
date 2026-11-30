@@ -37,7 +37,7 @@ const workBody = (over: object = {}) => ({
   split: {
     paused: { you: 1, timer: 0, issue: 0, stalled: 0 },
     ready: { seat: 1, host: 2, repo: 0, account: 0 },
-    held: { issue: 1, line: 0, drain: 0, spec: 0, settling: 1 },
+    held: { issue: 1, line: 0, drain: 0, spec: 0, date: 0, settling: 1 },
   },
   ...over,
 })
@@ -50,7 +50,7 @@ const zeroWork = {
   split: {
     paused: { you: 0, timer: 0, issue: 0, stalled: 0 },
     ready: { seat: 0, host: 0, repo: 0, account: 0 },
-    held: { issue: 0, line: 0, drain: 0, spec: 0, settling: 0 },
+    held: { issue: 0, line: 0, drain: 0, spec: 0, date: 0, settling: 0 },
   },
 }
 const noProjects = { running: [], paused: [], ready: [], held: [], checking: [] }
@@ -200,6 +200,12 @@ test('kpiCells: the Console strip words and figures', () => {
   expect(lib.kpiCells(null, null).map((c: any) => c.value)).toEqual([null, null, null, null, null, null])
 })
 
+test('a dated incident stops no line, and a dated Issue is Held', () => {
+  const states = { queued: { issues: [{ id: 'issue_5', kind: 'incident', repo: 'app', queue: { kind: 'date' } }] } }
+  expect(lib.queueReasons(states)).toEqual({ red: [] })
+  expect(lib.workFromColumns(states)).toMatchObject({ held: 1, ready: 0, split: { held: { date: 1 } } })
+})
+
 test('one set of figures: the overview and the flow count the same Issues to the same words', () => {
   const board = {
     states: {
@@ -236,7 +242,7 @@ test('one set of figures: the overview and the flow count the same Issues to the
     split: {
       paused: { you: 1, timer: 1, issue: 1, stalled: 1 },
       ready: { seat: 2, host: 1, repo: 0, account: 1 },
-      held: { issue: 1, line: 0, drain: 0, spec: 0, settling: 2 },
+      held: { issue: 1, line: 0, drain: 0, spec: 0, date: 0, settling: 2 },
     },
   })
   // a server that sends `work` is believed over the columns; both parts hold the same figures for the same fixture
@@ -589,7 +595,7 @@ test('parseFlow: the work counts of the columns and which projects are red', () 
     split: {
       ...zeroWork.split,
       ready: { seat: 2, host: 0, repo: 0, account: 0 },
-      held: { issue: 2, line: 2, drain: 1, spec: 0, settling: 0 },
+      held: { issue: 2, line: 2, drain: 1, spec: 0, date: 0, settling: 0 },
     },
   })
   // The server's rule (stoppedProjects): an incident that is queued or working and that nothing blocks stops its line.
@@ -639,7 +645,7 @@ const essentials = () => ({
           split: {
             paused: { you: 1, timer: 0, issue: 0, stalled: 0 },
             ready: { seat: 2, host: 0, repo: 0, account: 0 },
-            held: { issue: 2, line: 2, drain: 1, spec: 0, settling: 0 },
+            held: { issue: 2, line: 2, drain: 1, spec: 0, date: 0, settling: 0 },
           },
         }),
         yours: 1,
@@ -1048,12 +1054,13 @@ test('splitRows: one row per non-empty split, the largest first; every queue kin
         'spec',
         'line',
         'finalizing',
+        'date',
         'aim',
       ].map((kind) => ({ queue: { kind } })),
     },
   })
   expect(work.split.ready).toEqual({ seat: 0, host: 5, repo: 3, account: 1 })
-  expect(work.split.held).toEqual({ issue: 1, line: 1, drain: 1, spec: 1, settling: 1 })
+  expect(work.split.held).toEqual({ issue: 1, line: 1, drain: 1, spec: 1, date: 1, settling: 1 })
   expect(lib.splitRows(work, 'ready', base)).toEqual([
     { text: 'the host', right: '5', link: `${base}/flow?state=ready` },
     { text: "the repo's claims", right: '3', link: `${base}/flow?state=ready` },
@@ -1064,6 +1071,7 @@ test('splitRows: one row per non-empty split, the largest first; every queue kin
     'the line is red',
     'drained',
     'an open Spec',
+    'not before a date',
     'being settled',
   ])
   expect(lib.splitRows(work, 'held', base)[0].link).toBe(`${base}/chain`)
@@ -1161,7 +1169,7 @@ const worstCase = () => {
             split: {
               paused: { you: 25, timer: 25, issue: 25, stalled: 24 },
               ready: { seat: 25, host: 25, repo: 25, account: 24 },
-              held: { issue: 20, line: 20, drain: 20, spec: 20, settling: 19 },
+              held: { issue: 20, line: 20, drain: 20, spec: 20, date: 0, settling: 19 },
             },
           },
           yours: 99,

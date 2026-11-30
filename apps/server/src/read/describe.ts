@@ -81,7 +81,8 @@ export function describeEvent(kind: string, payload: unknown): string {
       return after('Paused by the owner', field(payload, 'reason'))
     case 'deferred': {
       const review = field(payload, 'review')
-      return review ? `Paused on the review of ${cut(plainText(review))}.` : after('Deferred', field(payload, 'reason'))
+      const why = field(payload, 'reason')
+      return review ? after(`Paused on the review of ${cut(plainText(review))}`, why) : after('Deferred', why)
     }
     case 'stalled':
       return after('Stalled', field(payload, 'detail'))

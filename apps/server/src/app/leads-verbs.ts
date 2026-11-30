@@ -77,7 +77,11 @@ export async function deferIssue(
   const written = await verb(deps, issueId, 'defer', body.attempt, body.call, {
     kind: 'deferred',
     payload: body.until
-      ? { attempt: body.attempt, until: cut ? new Date(latest).toISOString() : body.until, ...why }
+      ? {
+          attempt: body.attempt,
+          ...(cut ? { until: new Date(latest).toISOString(), asked: body.until } : { until: body.until }),
+          ...why,
+        }
       : body.review
         ? { attempt: body.attempt, review: body.review, ...why }
         : { attempt: body.attempt, after: (body.after ?? []) as IssueId[], ...why },

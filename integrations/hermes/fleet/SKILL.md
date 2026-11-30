@@ -27,7 +27,7 @@ Speak these. One word per thing; the retired word is the one to avoid.
 | **Signal** | anything that arrives and may become work: your voice request, a GitHub issue, an alert | request, ticket |
 | **Triage** | the factory deciding what a signal becomes: filed as an Issue, amended into an open one, joined to an incident, held, dropped | classify, dedup |
 | **Issue** | one unit of work: one repo, one branch, one ship | task, item, ticket |
-| **State** | where an Issue is, as the words the owner reads: **Running** (a lead works on it), **Paused** (started, on a named wait: on the owner, a timer, another Issue, or stalled), **Ready** (not started, held only by capacity), **Held** (not started, cannot start whatever the capacity: behind another Issue, a red line, a drain, an open Spec, being settled), **Checking** (shipped, the watch is on), closed; they add up to the open Issues; plan rows not yet filed are **Planned**. Stored names (`settling`, `queued`, `working`, `waiting`, `watching`) are not said | phase, status (the `phase` field exists: ignore it), queued, waiting, working |
+| **State** | where an Issue is, as the words the owner reads: **Running** (a lead works on it), **Paused** (started, on a named wait: on the owner, a timer, another Issue, or stalled), **Ready** (not started, held only by capacity), **Held** (not started, cannot start whatever the capacity: behind another Issue, a red line, a drain, an open Spec, a date still ahead, being settled), **Checking** (shipped, the watch is on), closed; they add up to the open Issues; plan rows not yet filed are **Planned**. Stored names (`settling`, `queued`, `working`, `waiting`, `watching`) are not said | phase, status (the `phase` field exists: ignore it), queued, waiting, working |
 | **Outcome** | how a closed Issue ended: `done`, `dropped` (the lead gave it up, with a reason), `healed` (an incident that went away before a lead started), `cancelled` (the owner's stop) | |
 | **Lead** | the Claude Code session that owns one attempt of one Issue from root cause to verified production | worker, agent (as a role), mother |
 | **Attempt** | lead number *n* of an Issue | |
@@ -36,7 +36,7 @@ Speak these. One word per thing; the retired word is the one to avoid.
 | **Quarantined signal** | a signal quarantined, or a `down` waiting out its heal grace; becomes work only when promoted (the owner's, his orchestrator's or the Judge's call) | |
 | **Plan row** | a planned change in a project's plan, not yet filed; part of the chain | wave, track |
 | **Chain** | the dependency graph of Issues and plan rows, across projects: it decides what can run at once | linked Issues |
-| **Queue reason** | why a queued Issue still waits, as one plain sentence: `chain`, `line`, `finalizing`, `spec`, `unknown_project`, `drain`, `doctor`, `boot`, `load`, `memory`, `lane`, `claim`, `window`, `cap`, `aim` | hold |
+| **Queue reason** | why a queued Issue still waits, as one plain sentence: `chain`, `line`, `finalizing`, `spec`, `date`, `unknown_project`, `drain`, `doctor`, `boot`, `load`, `memory`, `lane`, `claim`, `window`, `cap`, `aim` | hold |
 | **Claim** | a lead's place in its repo (leads per repo are limited); a full repo keeps the rest queued | |
 | **Line** | "stop the line": while a repo's incident is unsolved, only its fix is admitted; only a monitor or the owner opens one | |
 | **Window** | an account's 5-hour or weekly reset; a lead whose account hit one is `walled` | |

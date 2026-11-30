@@ -162,8 +162,13 @@ export const PAYLOADS = {
   errand_turned_back: z.object({ errand: text, note: text }),
   /** the lead waits until a time, until other Issues close, or on the review of its pull request (the steward defers a holder behind a queued Issue that needs its claim) */
   deferred: z.union([
-    // `reason` is the lead's own words for the wait (`issue defer --reason`)
-    z.object({ attempt, until: z.iso.datetime({ offset: true }), reason: text.optional() }),
+    // `reason` is the lead's own words for the wait (`issue defer --reason`); `asked` the later time an `until` was cut from
+    z.object({
+      attempt,
+      until: z.iso.datetime({ offset: true }),
+      asked: z.iso.datetime({ offset: true }).optional(),
+      reason: text.optional(),
+    }),
     // `why` is the steward's: it defers a holder behind the Issue that waits for the claim the holder keeps
     z.object({
       attempt,

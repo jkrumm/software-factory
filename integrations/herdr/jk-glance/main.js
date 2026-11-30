@@ -166,7 +166,7 @@ const WORK_WORDS = ['running', 'paused', 'ready', 'held', 'checking']
 const SPLITS = {
   paused: ['you', 'timer', 'issue', 'stalled'],
   ready: ['seat', 'host', 'repo', 'account'],
-  held: ['issue', 'line', 'drain', 'spec', 'settling'],
+  held: ['issue', 'line', 'drain', 'spec', 'date', 'settling'],
 }
 const PAUSED_BY_WAIT = {
   decision: 'you',
@@ -192,6 +192,7 @@ const HELD_BY_QUEUE = {
   line: 'line',
   drain: 'drain',
   spec: 'spec',
+  date: 'date',
   finalizing: 'settling',
   unknown_project: 'settling',
 }
@@ -345,7 +346,7 @@ function shippedProjectsOf(closed) {
     .map(([project, count]) => ({ project, count }))
 }
 
-const NOT_A_FIX_LINE = new Set(['chain', 'spec', 'finalizing', 'unknown_project'])
+const NOT_A_FIX_LINE = new Set(['chain', 'spec', 'date', 'finalizing', 'unknown_project'])
 const LINE_MESSAGE = /^production of (\S+) is red \(Issue (\d+)\)/
 
 // From the board's columns: the projects whose production is red (`red`: the incident that stops the line). Words of an
@@ -628,6 +629,7 @@ const SPLIT_WORD = {
     line: 'the line is red',
     drain: 'drained',
     spec: 'an open Spec',
+    date: 'not before a date',
     settling: 'being settled',
   },
 }

@@ -270,7 +270,8 @@ const defer = byLead((ctx: Ctx<'deferred'>): Cell => {
       )
     }
     const why = payload.reason === undefined ? {} : { detail: payload.reason }
-    return { to: 'waiting', wait: { reason: 'timer', until: payload.until, ...why }, effects: [] }
+    const asked = payload.asked === undefined ? {} : { asked: payload.asked }
+    return { to: 'waiting', wait: { reason: 'timer', until: payload.until, ...asked, ...why }, effects: [] }
   }
   if ('review' in payload) {
     return {
@@ -330,7 +331,12 @@ function repeatedWait(ctx: Ctx<'deferred'>): Cell | null {
   if (wait.reason === 'external' && 'review' in payload && payload.review === wait.holds.id) {
     return ignore(`it is already waiting on the review of ${wait.holds.id}: nothing changed, end the turn`)
   }
-  if (wait.reason === 'timer' && 'until' in payload && Date.parse(payload.until) === Date.parse(wait.until)) {
+  // compared by the time the lead asked for: a cut one is recomputed on every call
+  if (
+    wait.reason === 'timer' &&
+    'until' in payload &&
+    Date.parse(payload.asked ?? payload.until) === Date.parse(wait.asked ?? wait.until)
+  ) {
     return ignore(`it is already waiting until ${wait.until}: nothing changed, end the turn`)
   }
   return null
