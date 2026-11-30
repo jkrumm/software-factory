@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises'
+import { chmod, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { type GitRepo, startGitRepo } from '@software-factory/tests/git-repo'
@@ -497,6 +497,22 @@ test('landed: a branch squashed, reset and squashed again is both squashes, from
   expect(value(await landed(repo, branches)).commits).toEqual([s2, s1])
   const got = value(await read(repo, [s2, s1], { branch: 'factory/1-1', cut }))
   expect(got.paths).toEqual(['a1.ts', 'a2.ts'])
+})
+
+test.each([
+  ['the common git dir', () => '*--git-common-dir*'],
+  ['a recorded head', (head: string) => `*"merge-base --is-ancestor ${head} "*`],
+  ['where a recorded head forked', (head: string) => `*"merge-base origin/master ${head}"`],
+])('landed: a git that does not answer for %s is unreadable, never a head dropped in silence', async (_, failing) => {
+  const repo = await fresh()
+  const { cut, sha } = await branchWith(repo, 'factory/1-1', 'a1.ts')
+  await squash(repo, 'factory/1-1')
+  await Bun.write(`${repo.path}/.git/factory-landed/1`, `${sha}\n`)
+  const git = `${repo.path}/.git/failing-git`
+  await Bun.write(git, `#!/bin/sh\ncase "$*" in ${failing(sha)}) exit 128 ;; esac\nexec git "$@"\n`)
+  await chmod(git, 0o755)
+  const got = await new GitCommits({ git }).landed({ repo: repo.path, branches: [{ branch: 'factory/1-1', cut }] })
+  expect(got).toMatchObject({ ok: false, error: { kind: 'unreadable' } })
 })
 
 test('the lead’s branch counts too: work on it that is not on the base is refused', async () => {

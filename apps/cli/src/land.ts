@@ -657,15 +657,18 @@ class Lander {
       if (await this.isAncestor('HEAD', pr.headRefOid)) return false
     }
     await this.fetch('pr')
-    const landed = (await known()) === null ? [this.origin] : [this.origin, pr.headRefOid]
+    const unread = (await known()) === null
+    const landed = unread ? [this.origin] : [this.origin, pr.headRefOid]
     const count = await this.sh.read(['git', 'rev-list', '--count', 'HEAD', '--not', ...landed])
-    if (count === null)
+    if (count === '0') return false
+    // without the merged head, the commits it landed would be replayed onto their own squash
+    if (unread || count === null)
       throw new Refused(
         'pr',
-        `#${pr.number} is merged, and the commits HEAD has beyond it cannot be read`,
-        'git status, then factory land again',
+        `#${pr.number} is merged, and what HEAD has beyond its head ${short(pr.headRefOid)} cannot be read`,
+        `git fetch origin refs/pull/${pr.number}/head, then factory land again`,
       )
-    return count !== '0'
+    return true
   }
 
   /**

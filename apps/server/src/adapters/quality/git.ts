@@ -187,13 +187,15 @@ async function patchesOf(
  */
 async function landedByPatch(repo: string, ref: string, base: string, options: GitOptions): Promise<string | null> {
   const fork = await gitIn(repo, ['merge-base', base, ref], options)
+  // exit 1 is "no common commit"; anything above is a git that did not answer
+  if (fork.exitCode > 1) throw new Error(`git merge-base failed (exit ${fork.exitCode})`)
   if (fork.exitCode !== 0) return null
   const paths = await gitIn(
     repo,
     ['-c', 'core.quotePath=false', 'diff', '--no-renames', '--name-only', '-z', fork.stdout.trim(), ref],
     options,
   )
-  if (paths.exitCode !== 0) return null
+  if (paths.exitCode !== 0) throw new Error(`git diff failed (exit ${paths.exitCode})`)
   const changed = paths.stdout.split('\0').filter(Boolean)
   if (changed.length === 0) return null
   const own = await patchesOf(repo, [ref, '--not', base], changed, options)
@@ -322,8 +324,14 @@ export class GitCommits implements Commits {
     const first = branches.at(-1)
     const issue = first && issueOfBranch(first.branch)
     if (!first || !issue) return []
+    // a git that does not answer fails the read: a head dropped in silence would ship without its evidence
+    const asked = async (args: string[]) => {
+      const done = await git(args)
+      if (done.exitCode > 1) throw new Error(`git ${args[0]} failed (exit ${done.exitCode})`)
+      return done
+    }
     const common = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'])
-    if (common.exitCode !== 0) return []
+    if (common.exitCode !== 0) throw new Error(`git rev-parse failed (exit ${common.exitCode})`)
     const file = Bun.file(join(common.stdout.trim(), LANDED_HEADS_DIR, issue))
     if (!(await file.exists())) return []
     const found: string[] = []
@@ -331,9 +339,9 @@ export class GitCommits implements Commits {
     for (const head of lines(await file.text())
       .filter((line) => /^[0-9a-f]{40,64}$/.test(line))
       .reverse()) {
-      if ((await git(['rev-parse', '-q', '--verify', `${head}^{commit}`])).exitCode !== 0) continue
+      if ((await asked(['rev-parse', '-q', '--verify', `${head}^{commit}`])).exitCode !== 0) continue
       const holder = await this.holderOfHead(repo, head, base, first.cut)
-      if (!holder || (await git(['merge-base', '--is-ancestor', holder, first.cut])).exitCode === 0) continue
+      if (!holder || (await asked(['merge-base', '--is-ancestor', holder, first.cut])).exitCode === 0) continue
       found.push(holder)
     }
     return found
@@ -341,8 +349,9 @@ export class GitCommits implements Commits {
 
   /** The commit of `base` that holds what a landed head changed: itself or its merge, else its squash or its copy. */
   private async holderOfHead(repo: string, head: string, base: string, cut: string): Promise<string | null> {
-    if ((await gitIn(repo, ['merge-base', '--is-ancestor', head, base], this.options)).exitCode === 0)
-      return this.holderOnLine(repo, head, base, cut)
+    const onBase = await gitIn(repo, ['merge-base', '--is-ancestor', head, base], this.options)
+    if (onBase.exitCode > 1) throw new Error(`git merge-base failed (exit ${onBase.exitCode})`)
+    if (onBase.exitCode === 0) return this.holderOnLine(repo, head, base, cut)
     const paths = await this.changedSinceFork(repo, head, base)
     if (paths.length === 0) return null
     return (await landedByPatch(repo, head, base, this.options)) ?? (await this.holderOf(repo, head, base, paths))
@@ -351,6 +360,7 @@ export class GitCommits implements Commits {
   /** The files `ref` changed since it forked from `base`: its own change, whatever it took in from the base. */
   private async changedSinceFork(repo: string, ref: string, base: string): Promise<string[]> {
     const fork = await gitIn(repo, ['merge-base', base, ref], this.options)
+    if (fork.exitCode > 1) throw new Error(`git merge-base failed (exit ${fork.exitCode})`)
     if (fork.exitCode !== 0) return []
     const changed = await gitIn(
       repo,
@@ -371,7 +381,9 @@ export class GitCommits implements Commits {
     const line = await git(['rev-list', '--first-parent', '--reverse', `${fork}..${base}`, '--', ...paths])
     if (line.exitCode !== 0) throw new Error(`git rev-list failed (exit ${line.exitCode})`)
     for (const sha of lines(line.stdout)) {
-      if ((await git(['diff', '--quiet', sha, ref, '--', ...paths])).exitCode === 0) return sha
+      const same = await git(['diff', '--quiet', sha, ref, '--', ...paths])
+      if (same.exitCode > 1) throw new Error(`git diff failed (exit ${same.exitCode})`)
+      if (same.exitCode === 0) return sha
     }
     return null
   }

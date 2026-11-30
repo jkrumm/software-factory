@@ -1144,6 +1144,18 @@ describe('factory land on a branch whose pull request is merged', () => {
     expect(result.err).not.toContain('gh pr reopen')
   })
 
+  test('a merged head that cannot be read is refused, never guessed around', async () => {
+    await squashLanded()
+    const landed = await masterOf()
+    await fixForward()
+    await writeFile(join(state, 'merged-head'), 'f'.repeat(40))
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: pr: refused: #7 is merged, and what HEAD has beyond its head fffffff')
+    expect(result.err).toContain('land: next: git fetch origin refs/pull/7/head')
+    expect(await masterOf()).toBe(landed)
+  })
+
   test('a copy of the landed change under another sha is dropped by the rebase: already merged', async () => {
     await writeFile(join(state, 'squash'), '')
     expect((await land().done).code).toBe(0)
