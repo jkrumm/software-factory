@@ -182,8 +182,8 @@ export interface SweepOptions {
   idleAfterDays?: number
   /**
    * What the server knows of the project's stored plan and a checkout cannot tell: the keys of its done rows that no open or
-   * waiting row names in `after`. Absent where the factory holds no plan of the project: the `project` probe then does not
-   * judge a plan the checkout has.
+   * waiting row names in `after`. Absent where the factory holds no plan of the project, or some project's plan does not
+   * parse: the `project` probe then does not judge a plan the checkout has.
    */
   plan?: PlanRowsRead
   /** only these probes run, no judgment candidates: a scripted fix asks the probe it fixed again (`applyFixes`) */

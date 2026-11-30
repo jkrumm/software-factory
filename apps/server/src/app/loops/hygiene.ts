@@ -570,15 +570,21 @@ async function retryPass(
   return ok({ due: true, mode: 'retry', record, filedNow: added.filed.length, overNow: added.overBudget.length })
 }
 
-/** The done rows of the project's stored plan nothing waits for, over every project's plan (an `after` may name another's); undefined: no plan stored. */
+/**
+ * The done rows of the project's stored plan nothing waits for, over every project's plan (an `after` may name another's).
+ * Undefined, and the plan is not judged: none is stored, or some project's plan does not parse, so its rows' `after` as they
+ * stand are unknown and a row they wait for could read as unneeded.
+ */
 async function planRows(
   deps: HygieneDeps,
   project: StoredProject,
 ): Promise<Result<PlanRowsRead | undefined, PortError>> {
   if (!project.plan) return ok(undefined)
   return deps.uow.run(async (stores) => {
+    const projects = await stores.planning.projects()
+    if (projects.some((p) => p.planError)) return ok(undefined)
     const views = await planViews(stores, deps.clock.now())
-    const plans = (await stores.planning.projects()).flatMap((p) => (p.plan ? [{ project: p.name, plan: p.plan }] : []))
+    const plans = projects.flatMap((p) => (p.plan ? [{ project: p.name, plan: p.plan }] : []))
     const statuses = views.flatMap((view) => view.rows)
     return ok({ project: project.name, unneededDone: unneededDoneRows(project.name, plans, statuses) })
   })

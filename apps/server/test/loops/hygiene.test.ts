@@ -486,6 +486,12 @@ test("the sweep is handed the stored plan's done rows that nothing waits for; a 
   await hygienePass(w.deps)
   await hygienePass(w.deps)
   expect(w.planReads).toEqual([{ project: 'a-planned', unneededDone: ['old'] }, undefined])
+
+  // another project's plan that does not parse may name any of them in `after`: nothing is judged
+  const broken = { ...project('b-broken'), plan: null, planError: { message: 'bad', sha: null } } as StoredProject
+  const held = world([], new Set(), [planned, broken])
+  await hygienePass(held.deps)
+  expect(held.planReads).toEqual([undefined])
 })
 
 test('a declared probe is ranked after every built-in probe', () => {
