@@ -3,7 +3,7 @@ import { type CiLine, type CiRead, type CiState, ciStateOf, clearingCommit } fro
 import type { Ci } from '../../domains/quality/ports.ts'
 import { statusVerdict } from '../../kernel/checks.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
-import { CheckRuns, CommitStatus } from '../github/checks.ts'
+import { commitChecks } from '../github/commit-checks.ts'
 import { githubReader, type GithubReaderOptions } from '../github/reader.ts'
 
 const PAGE_SIZE = 100
@@ -44,36 +44,36 @@ export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'> & {
 /**
  * CI as GitHub's REST API has it, for the repo's `origin` (named by the raw `remote.origin.url`, so a rewrite of the
  * address for fetching does not hide it). Reads only; a missing token, an origin that is not github.com, a status other
- * than 200 or an unexpected body is an error result naming it. A check run or commit status in a failure state is red,
+ * than 200 or an unexpected body is an error result naming it, but a check-run or status read the token is refused
+ * (`commitChecks`: Actions jobs stand in, statuses are none). A check run or commit status in a failure state is red,
  * one not finished is running, and at least one success with none of the others is green.
  */
 export function githubCi(options: GithubCiOptions): Ci {
-  const { api, read, slugOf } = githubReader(options)
+  const { api, read, readOrThrow, asResult, slugOf } = githubReader(options)
+  const commitReads = commitChecks({ api, read: readOrThrow })
 
   async function linesOf(slug: string, sha: string): Promise<Result<CiLine[], PortError>> {
-    const ref = `${api}/repos/${slug}/commits/${encodeURIComponent(sha)}`
-    const runs = await read(`${ref}/check-runs?filter=latest&per_page=${PAGE_SIZE}`, CheckRuns)
-    if (!runs.ok) return runs
-    const combined = await read(`${ref}/status?per_page=${PAGE_SIZE}`, CommitStatus)
-    if (!combined.ok) return combined
-    const lines: CiLine[] = [
-      ...runs.value.check_runs.map((run) => ({
-        name: run.name,
-        status: run.status,
-        conclusion: run.conclusion ?? null,
-        url: run.html_url ?? null,
-      })),
-      ...combined.value.statuses.map((status) => {
-        const verdict = statusVerdict(status.state)
-        return {
-          name: status.context,
-          status: verdict ? 'completed' : 'pending',
-          conclusion: verdict === 'green' ? 'success' : verdict === 'red' ? 'failure' : null,
-          url: status.target_url ?? null,
-        }
-      }),
-    ]
-    return ok(lines)
+    return asResult(async () => {
+      const { runs } = await commitReads.runsOf(slug, sha)
+      const { statuses } = await commitReads.statusesOf(slug, sha)
+      return [
+        ...runs.map((run) => ({
+          name: run.name,
+          status: run.status,
+          conclusion: run.conclusion ?? null,
+          url: run.html_url ?? null,
+        })),
+        ...statuses.map((status) => {
+          const verdict = statusVerdict(status.state)
+          return {
+            name: status.context,
+            status: verdict ? 'completed' : 'pending',
+            conclusion: verdict === 'green' ? 'success' : verdict === 'red' ? 'failure' : null,
+            url: status.target_url ?? null,
+          }
+        }),
+      ]
+    })
   }
 
   async function stateOf(slug: string, sha: string): Promise<Result<CiState, PortError>> {

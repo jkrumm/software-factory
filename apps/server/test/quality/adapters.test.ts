@@ -378,6 +378,44 @@ test('github CI: no pull request is missing; no token, no github origin and a fa
   })
 })
 
+test('github CI: where the token may not read check runs, the commit’s Actions jobs stand in, and refused statuses are none', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const sha = 'a'.repeat(40)
+  const routes: Record<string, unknown> = {
+    '/repos/o/app/actions/runs': {
+      workflow_runs: [{ id: 7, workflow_id: 5, event: 'pull_request', status: 'completed' }],
+    },
+    '/repos/o/app/actions/runs/7/jobs': {
+      jobs: [{ name: 'build', head_sha: sha, status: 'completed', conclusion: 'success' }],
+    },
+    [`/repos/o/app/commits/${sha}/status`]: { sha, statuses: [] },
+  }
+  const refusing = (refused: string[], limited = false): typeof fetch => {
+    const answer = github(routes)
+    return (async (input: string | URL | Request, init?: RequestInit) =>
+      refused.some((end) => new URL(String(input)).pathname.endsWith(end))
+        ? new Response('Resource not accessible', {
+            status: 403,
+            ...(limited ? { headers: { 'x-ratelimit-remaining': '0' } } : {}),
+          })
+        : answer(input, init)) as typeof fetch
+  }
+  const read = (fetch: typeof globalThis.fetch) =>
+    githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch }).ofCommit({ repo: repo.path, sha })
+  const green = { ok: true, value: { status: 'green', url: null, reason: null } } as const
+  expect(await read(refusing(['/check-runs']))).toEqual(green)
+  expect(await read(refusing(['/check-runs', '/status']))).toEqual(green)
+  // Actions refused too is the token not seeing the checks, never a missing or green CI
+  expect(await read(refusing(['/check-runs', '/actions/runs']))).toMatchObject({
+    ok: false,
+    error: { kind: 'refused', detail: 'github 403' },
+  })
+  expect(await read(refusing(['/check-runs'], true))).toMatchObject({
+    ok: false,
+    error: { kind: 'timeout', detail: 'github 403 (rate limited)' },
+  })
+})
+
 test('github CI: a commit status counts beside the check runs; a head with a pending status is running', async () => {
   const repo = await withOrigin('https://github.com/o/app.git')
   const fetch = github({

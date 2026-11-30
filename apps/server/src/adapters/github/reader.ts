@@ -1,7 +1,7 @@
 import type { ZodType } from 'zod'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { gitIn, type Run } from '../process.ts'
-import { githubGet, type GithubReadFailure } from './checks.ts'
+import { githubGet, GithubHttpError, type GithubReadFailure } from './checks.ts'
 
 /** GitHub's REST API; the one place its address is written. */
 export const GITHUB_API = 'https://api.github.com'
@@ -59,6 +59,22 @@ export function githubReader(options: GithubReaderOptions) {
     return done.ok ? ok(done.value) : err(readError(done.failure, done.limited === true))
   }
 
+  /** The same read, throwing a `GithubHttpError`; `asResult` turns what was thrown back into a result. */
+  async function readOrThrow<T>(url: string, schema: ZodType<T>): Promise<T> {
+    const done = await githubGet(doFetch, options.token, url, schema, HTTP_TIMEOUT_MS)
+    if (done.ok) return done.value
+    throw new GithubHttpError(done.failure, done.limited === true)
+  }
+
+  async function asResult<T>(work: () => Promise<T>): Promise<Result<T, PortError>> {
+    try {
+      return ok(await work())
+    } catch (error) {
+      if (!(error instanceof GithubHttpError)) throw error
+      return err(readError(error.status, error.limited))
+    }
+  }
+
   /** `owner/name` of the repo's `origin`, read from the raw `remote.origin.url` so a rewrite for fetching does not hide it. */
   async function slugOf(repo: string): Promise<Result<string, PortError>> {
     if (!options.token) return err(portError('refused', 'no token'))
@@ -73,5 +89,5 @@ export function githubReader(options: GithubReaderOptions) {
     return ok(`${remote.owner}/${remote.name}`)
   }
 
-  return { api, read, slugOf }
+  return { api, read, readOrThrow, asResult, slugOf }
 }
