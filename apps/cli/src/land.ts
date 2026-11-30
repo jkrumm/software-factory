@@ -767,7 +767,7 @@ class Lander {
       before = await this.uncovered(`${this.moved.from}..${this.moved.head}`, 'review')
     } catch (error) {
       if (!(error instanceof Refused)) throw error
-      return meaning
+      return `${meaning}. Whether this run's rebase did it could not be read: ${error.why}`
     }
     const already = before.map((commit) => commit.subject)
     const lost = stale.filter((commit) => {
