@@ -313,7 +313,7 @@ stateDiagram-v2
 | `regressed` | no person | yes | woken by the steward, or turned into a Decision |
 | `decision` | a person | no | answered by the Judge, a default, or the owner |
 | `review` | a person | no | verdict given on the Concept or Spec by the owner, and every Decision the lead raised about it answered |
-| `errand` | a person | no | errand done by the owner's hands (or the orchestrator's, with evidence), or turned back with a note |
+| `errand` | a person | no | errand done by the owner's hands (or the orchestrator's, with evidence), closed not_needed with a note by its Issue's lead, or turned back with a note |
 | `external` | no person | no | woken by the review poll when the pull request is approved, gets changes requested or a new review comment, merges or closes |
 | `paused` | a person | no | the owner's word (a note with wake), or the time it was paused until; the steward never ends it |
 

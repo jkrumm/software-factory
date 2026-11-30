@@ -1429,6 +1429,28 @@ describe('the door', () => {
     expect(await db.sql`SELECT repo FROM factory.intake_door_routes`).toEqual([])
   })
 
+  test('a lead that names a closed Issue routes and removes nothing: the stored route stays', async () => {
+    projects[1] = project('argo', { sources: ['github'] })
+    expect(done(await intake.alert(alert()))).toMatchObject({ outcome: 'dropped', detail: 'unrouted' })
+    expect((await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'argo' }, 'owner')).ok).toBe(true)
+    expect(await issues()).toEqual([{ id: 'issue_1', repo: 'argo', state: 'settling', outcome: null }])
+    const issue = 'issue_1' as IssueId
+    await send(issue, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send(issue, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    await send(issue, 'closed', {
+      kind: 'closed',
+      payload: { attempt: 1, outcome: 'dropped', reason: 'a documented baseline' },
+      actor: 'lead',
+    })
+    expect(
+      await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'vps', issue: 'issue_1' }, 'agent'),
+    ).toMatchObject({ ok: false, error: { kind: 'trust_refused' } })
+    expect(
+      await intake.removeRoute({ source: 'kuma', monitor: 'web - Push', issue: 'issue_1' }, 'agent'),
+    ).toMatchObject({ ok: false, error: { kind: 'trust_refused' } })
+    expect(await db.sql`SELECT repo FROM factory.intake_door_routes`).toEqual([{ repo: 'argo' }])
+  })
+
   test('a route for a monitor that is up files nothing', async () => {
     done(await intake.alert(alert({ status: 'up', event: 'u1' })))
     expect((await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'vps' }, 'owner')).ok).toBe(true)

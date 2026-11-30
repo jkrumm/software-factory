@@ -41,7 +41,7 @@ export const WAITS = {
   errand: {
     exit: 'person',
     stall: false,
-    ends: "errand done by the owner's hands (or the orchestrator's, with evidence), or turned back with a note",
+    ends: "errand done by the owner's hands (or the orchestrator's, with evidence), closed not_needed with a note by its Issue's lead, or turned back with a note",
   },
   external: {
     exit: 'machine',
