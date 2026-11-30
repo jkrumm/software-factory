@@ -69,7 +69,7 @@ function notesBefore(history: readonly AppliedRecord[], attempt: number) {
 /**
  * `start_lead`: claim and look (one transaction), the worktree, then the terminal, then record the lead started (one
  * transaction), never a port inside one. The terminal is found by its key before it is made, so a replay after a crash
- * attaches to the lead that runs; a failure the retry cannot fix, or a start that outlives its budget, is the lead gone.
+ * attaches to the lead that runs; a failure the retry cannot fix is the lead gone, any other is tried again, uncapped.
  */
 export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Result<void, PortError>> {
   const { issueId: issue } = effect
@@ -148,14 +148,10 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
   if (looked.value.stop) return ok(undefined)
   const { issue: current, history, row, previous, signals, filedSpec, origin, movedFrom } = looked.value
 
-  const spent = deps.clock.now().getTime() - row.firstTryAt.getTime() > deps.startBudgetMs
-  // A refusal retrying cannot fix is the lead gone; so is a start that has outlived its budget.
+  // A refusal retrying cannot fix is the lead gone. Any other failure goes back to the outbox for as long as it lasts: the
+  // host's fault is not the lead's, so the attempt keeps its number and its place and starts when the host works again.
   const fail = (error: PortError): Promise<Result<void, PortError>> | Result<void, PortError> =>
-    error.kind === 'refused'
-      ? leadGone(deps, issue, attempt, error.detail)
-      : spent
-        ? leadGone(deps, issue, attempt, `the start did not work in time: ${error.detail}`)
-        : err(error)
+    error.kind === 'refused' ? leadGone(deps, issue, attempt, error.detail) : err(error)
 
   if (row.startedAt === null || row.terminal === null) {
     let worktree = row.worktreePath

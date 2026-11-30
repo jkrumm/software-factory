@@ -51,9 +51,6 @@ const Env = z.object({
   FACTORY_QUIESCE_AFTER_MS: z.coerce.number().int().min(0).optional(),
 })
 
-/** A lead's start is given up on after this long. */
-const START_BUDGET_MS = 30 * 60_000
-
 /** The tracked table of this checkout or release: `config/roles.json`. */
 const DEFAULT_ROLES_FILE = fileURLToPath(new URL('../../../../../config/roles.json', import.meta.url))
 
@@ -76,7 +73,6 @@ export interface LeadSettings {
   /** days an archived attempt is kept; 0 forever */
   archiveRetentionDays: number
   home: string
-  startBudgetMs: number
   graceMs: number
   forceNoteAfterMs: number
   /** the waits before each `continue` after a transient API error: 1 min, 3, 10, 10, 10 */
@@ -131,7 +127,6 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
     archiveDir: e.FACTORY_ARCHIVE_DIR ?? `${e.HOME}/.local/share/factory/archive`,
     archiveRetentionDays: e.FACTORY_ARCHIVE_RETENTION_DAYS ?? 90,
     home: e.HOME,
-    startBudgetMs: START_BUDGET_MS,
     graceMs: e.FACTORY_GRACE_MS ?? 120_000,
     forceNoteAfterMs: e.FACTORY_FORCE_NOTE_MS ?? 5 * 60_000,
     resumeDelaysMs: e.FACTORY_API_RESUME_MS ? e.FACTORY_API_RESUME_MS.split(',').map(Number) : [...RESUME_DELAYS_MS],

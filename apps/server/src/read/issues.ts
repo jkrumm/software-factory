@@ -16,7 +16,7 @@ import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import type { SQL } from 'bun'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
 import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-history.ts'
-import { describeEvent, phaseOf, stateSentence } from './describe.ts'
+import { describeEvent, phaseOf, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
 import { aboutOf, cut, firstSentence, plainText } from './plain.ts'
 import {
@@ -115,6 +115,7 @@ interface Extras {
   closings: Map<string, string>
   asking: Set<string>
   heldBy: Map<string, number>
+  startFaults: Map<string, { tries: number; nextAt: Date; detail: string }>
 }
 
 async function loadExtras(sql: SQL, ids: readonly string[]): Promise<Extras> {
@@ -122,7 +123,8 @@ async function loadExtras(sql: SQL, ids: readonly string[]): Promise<Extras> {
   const closings = new Map<string, string>()
   const asking = new Set<string>()
   const heldBy = new Map<string, number>()
-  if (ids.length === 0) return { goals, closings, asking, heldBy }
+  const startFaults: Extras['startFaults'] = new Map()
+  if (ids.length === 0) return { goals, closings, asking, heldBy, startFaults }
   const signals: { issue_id: string; text: string }[] = await sql`
     SELECT DISTINCT ON (issue_id) issue_id, text FROM factory.intake_signals
     WHERE issue_id IN ${sql(ids)} ORDER BY issue_id, received_at`
@@ -144,7 +146,20 @@ async function loadExtras(sql: SQL, ids: readonly string[]): Promise<Extras> {
     JOIN factory.capacity_claims c ON c.repo = i.repo AND c.issue_id <> i.id
     WHERE i.id IN ${sql(ids)} AND i.state = 'queued' GROUP BY i.id`
   for (const row of holders) heldBy.set(row.id, issueNumberOf(row.holder))
-  return { goals, closings, asking, heldBy }
+  // An attempt with no lead yet whose start is still open and whose newest run failed.
+  const faults: { issue_id: string; tries: number; not_before: Date; detail: string }[] = await sql`
+    SELECT a.issue_id, a.tries, e.not_before, r.detail
+    FROM factory.lead_attempts a
+    JOIN factory.issue_effects e ON e.issue_id = a.issue_id AND e.kind = 'start_lead'
+      AND (e.payload->>'attempt')::int = a.attempt AND e.done_at IS NULL AND e.cancelled_at IS NULL
+    JOIN LATERAL (
+      SELECT x.ok, x.detail FROM factory.issue_effect_runs x WHERE x.effect_key = e.key ORDER BY x.id DESC LIMIT 1
+    ) r ON NOT r.ok
+    WHERE a.issue_id IN ${sql(ids)} AND a.started_at IS NULL AND a.gone_at IS NULL`
+  for (const row of faults) {
+    startFaults.set(row.issue_id, { tries: row.tries, nextAt: row.not_before, detail: row.detail })
+  }
+  return { goals, closings, asking, heldBy, startFaults }
 }
 
 function cardOf(input: {
@@ -167,8 +182,10 @@ function cardOf(input: {
   const closing = extras.closings.get(row.id)
   const closingSentence = !open && closing ? firstSentence(plainText(closing)) : ''
   const queued = row.state === 'queued' ? input.queue?.get(row.id) : undefined
+  const startFault = row.state === 'working' ? extras.startFaults.get(row.id) : undefined
   const summary =
     closingSentence ||
+    (startFault && startFaultSentence(startFault)) ||
     stateSentence({
       state: row.state,
       reason: row.wait_reason,

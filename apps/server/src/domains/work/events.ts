@@ -85,7 +85,7 @@ export const PAYLOADS = {
     /** the reviewer row the lead's reviews were assigned (`reviewer` or `reviewer-cheap`, `domains/leads/reviewer.ts`); old events carry none */
     reviewer: text.optional(),
   }),
-  /** the attempt's lead failed to start or ended */
+  /** the attempt's lead was refused at its start, or ended */
   lead_gone: z.object({ attempt, detail: text }),
   /** the owner set the seat the next lead starts on, resolved (a role is kept beside what it said); only before a lead works */
   seated: z.object({

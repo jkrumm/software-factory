@@ -3,6 +3,7 @@ import { cp, lstat, mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Worktree, WorktreeRemoval, WorktreeRemovalInput, Worktrees } from '../../domains/leads/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
+import { scrub } from '../../kernel/scrub.ts'
 import { CannotExecute, EXIT_TIMEOUT, GitTimeout, gitIn as runGit, runProcess } from '../process.ts'
 
 const FETCH_TIMEOUT_MS = 90_000
@@ -21,6 +22,18 @@ class Failed extends Error {
   ) {
     super(message)
   }
+}
+
+const CAUSE_MAX = 300
+
+/** The command's last line on stderr, which names the cause (a host that does not resolve, a credential not given). */
+function causeOf(stderr: string): string {
+  // scrubbed as one text, so a key block that ends on the last line is still seen as one
+  const line = scrub(stderr)
+    .split(/[\r\n]+/)
+    .map((part) => part.trim())
+    .findLast(Boolean)
+  return line ? `: ${line.slice(0, CAUSE_MAX)}` : ''
 }
 
 /** git in a repo, giving its trimmed output, or nothing when it fails. */
@@ -106,11 +119,11 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   }
 
   async function run(cmd: string[], timeoutMs: number, what: string, cwd?: string): Promise<string> {
-    const result = await runProcess(cmd, timeoutMs, { cwd })
+    const result = await runProcess(cmd, timeoutMs, { cwd, stderr: 'capture' })
     if (result.exitCode === EXIT_TIMEOUT) {
       throw new Failed(`${what} did not finish in ${Math.round(timeoutMs / 1000)} s`, 'timeout')
     }
-    if (result.exitCode !== 0) throw new Failed(`${what} failed (exit ${result.exitCode})`)
+    if (result.exitCode !== 0) throw new Failed(`${what} failed (exit ${result.exitCode})${causeOf(result.stderr)}`)
     return result.stdout.trim()
   }
 

@@ -345,7 +345,6 @@ export async function startWorld(): Promise<World> {
     claims: world.claims,
     windows,
     transcripts: world.transcripts,
-    startBudgetMs: 30 * 60_000,
     forceNoteAfterMs: 5 * 60_000,
     graceMs: 0,
   }
