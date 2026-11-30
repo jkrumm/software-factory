@@ -62,6 +62,21 @@ test('aggregate keys and the decision_answered group are never findings', () => 
   ).toEqual([])
 })
 
+test("the owner's answers that took the recommendation with no note give one finding, not two", () => {
+  const rules = THRESHOLDS.friction.groups
+  // over both rules: the touch's count and rate, and the ask's count
+  const n = Math.max(rules.avoidable_touch.min, Math.ceil((rules.avoidable_touch.rate ?? 0) * CLOSED))
+  expect(n).toBeGreaterThanOrEqual(rules.ask_unneeded.min)
+  const counts = [
+    count('touch:decision_answered', 'avoidable_touch', n),
+    count('ask_unneeded:decision', 'ask_unneeded', n),
+  ]
+  expect(over(counts).map((p) => p.key)).toEqual(['ask_unneeded:decision'])
+  // the ask's count holds every such answer, so its rule must never be the higher bar of the two
+  expect(rules.ask_unneeded.rate).toBeNull()
+  expect(rules.ask_unneeded.min).toBeLessThanOrEqual(rules.avoidable_touch.min)
+})
+
 test('a serious pattern is a finding by its count alone, at any sample', () => {
   const cases: [string, FrictionCount['group']][] = [
     ['stall:unreported', 'stall'],
