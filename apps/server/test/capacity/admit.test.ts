@@ -476,6 +476,19 @@ describe('admission', () => {
     expect(result.notes).toEqual(['load reading failed (no loadavg): new leads are admitted without it'])
   })
 
+  test("an incident in a drained project keeps the queue's pace: paced, it waits behind the leads running", async () => {
+    const first = await world.queued({ repo: 'app' })
+    const second = await world.queued({ repo: 'app' })
+    expect((await pass()).admitted.map((a) => a.issue)).toEqual([first, second])
+    value(await setQueueState(world.deps, { project: null, state: 'pace', by: 'owner' }))
+    value(await setQueueState(world.deps, { project: 'app', state: 'drain', by: 'owner' }))
+    const fix = await world.queued({ repo: 'app', kind: 'incident' })
+    expect(reasons(await pass())[fix]).toBe('claim')
+    // The queue runs again: the drain stays on the project, and what now holds the incident is the account's cap, not the claim.
+    value(await setQueueState(world.deps, { project: null, state: 'run', by: 'owner' }))
+    expect(reasons(await pass())[fix]).toBe('cap')
+  })
+
   test('the load is read again before every admission: a host that got busy since the pass began admits no further lead (Issue 1742)', async () => {
     world.accounts.rows = [account('a'), account('b')]
     const [one, two] = [await world.queued({ repo: 'app' }), await world.queued({ repo: 'app' })]
