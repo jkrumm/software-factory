@@ -357,6 +357,24 @@ describe('fixDeps', () => {
     expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(before)
   })
 
+  test('a patch listed after more than 40 majors is still bumped', async () => {
+    const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
+    const majors = Array.from({ length: 45 }, (_, i): [string, string, string, string] => [
+      `major-${i}`,
+      '1.0.0',
+      '2.0.0',
+      '',
+    ])
+    const [entry] = await fixDeps(withBun(recursiveTable(...majors, ['hono', '4.2.3', '4.2.9', ''])), f.checkout, {
+      landing: 'push',
+      ciWorkflow: 'ci.yml',
+      released: released(30),
+      now: NOW,
+    })
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 1 package (hono)') })
+    expect(pushed(f.origin).dependencies?.hono).toBe('4.2.9')
+  })
+
   test('a version with no release date is never bumped by script', async () => {
     const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
     const entries = await fixDeps(withBun(), f.checkout, {
