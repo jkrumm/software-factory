@@ -7,7 +7,9 @@ import { syncProjects } from '../../src/app/planning-sync.ts'
 import { composeUow } from '../../src/compose-store.ts'
 import { doorSourceLines, unroutedLines } from '../../src/domains/intake/health.ts'
 import type { LineFact, LoopFact } from '../../src/domains/improve/selfwatch-model.ts'
-import { ok } from '../../src/kernel/result.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
+import { MainCheckoutLines } from '../../src/app/loops/checkout-lines.ts'
+import { noteMainCheckouts } from '../../src/app/loops/steward.ts'
 import { alreadyOwned, doorLineId } from '../../src/read/lines.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
@@ -263,6 +265,32 @@ describe('health_line', () => {
     expect(owned({ filedAt: at })).toEqual([true])
     expect(owned({ filedAt: at, filedIssue: 'issue_5' })).toEqual([true])
   })
+})
+
+test('a steward pass tells the health lines which checkouts it read clean, not the ones it could not read', async () => {
+  const held = new MainCheckoutLines()
+  const state = { branch: 'stray' }
+  const deps = {
+    clock: world.clock,
+    findings: held,
+    uow: {
+      run: async () => ok(['gated', 'unreadable'].map((repo) => ({ repo, issues: [] }))),
+    },
+    checkouts: {
+      look: async (repo: string) =>
+        repo === 'unreadable'
+          ? err(portError('unreadable', 'git failed'))
+          : ok({ branch: state.branch, defaultBranch: 'main', dirty: [] }),
+    },
+  } as unknown as Parameters<typeof noteMainCheckouts>[0]
+  const pass = { problems: [] as string[] } as Parameters<typeof noteMainCheckouts>[1]
+  await noteMainCheckouts(deps, pass)
+  expect(held.current().map((found) => found.repo)).toEqual(['gated'])
+  expect(held.clean()).toEqual([])
+  state.branch = 'main'
+  await noteMainCheckouts(deps, pass)
+  expect(held.current()).toEqual([])
+  expect(held.clean()).toEqual(['gated'])
 })
 
 describe('doctor_red', () => {

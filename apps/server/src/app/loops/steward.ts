@@ -766,7 +766,7 @@ async function noteOnce(
  * clean/dirty, not per changed path) to the lead whose branch it is, when its branch is a live lead's. No other lead can act
  * on it, so no other lead hears it. A repo that cannot be read is a problem and leaves no line.
  */
-async function noteMainCheckouts(deps: StewardDeps, pass: StewardPass): Promise<void> {
+export async function noteMainCheckouts(deps: StewardDeps, pass: StewardPass): Promise<void> {
   const live = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.liveRepos(PASS_LIMIT)))
   if (!live.ok) {
     pass.problems.push(`main checkouts: ${live.error.detail}`)
