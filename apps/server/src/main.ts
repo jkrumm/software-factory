@@ -89,7 +89,7 @@ import { composeLoops } from './compose-loops.ts'
 import { composeUow } from './compose-store.ts'
 import { createShutdown, drainServer, REQUEST_GRACE_MS, SHUTDOWN_DEADLINE_MS } from './shutdown.ts'
 
-/** The API and the Console's listener both bind loopback only; dotfiles-private's serve row publishes the Console's. */
+/** The API and the Console's listener both bind loopback only; the mini's dev door publishes the Console (dotfiles' Caddyfile, NL26). */
 const HOSTNAME = '127.0.0.1'
 
 /** A ship call waits for git and agw (up to REVIEW_TIMEOUT_MS, then THREADS_TIMEOUT_MS for the ledger's threads) inside one request; Bun's own idle limit is 10 s, and 255 s is its maximum. */

@@ -37,7 +37,7 @@ LABEL="com.jkrumm.software-factory"
 PORT=7793
 DOOR_LABEL="com.jkrumm.factory-door"
 DOOR_PORT=8796
-# The Console is the server's second loopback listener (FACTORY_CONSOLE_PORT, default 7795); dotfiles-private's serve row publishes it on the tailnet, not this script.
+# The Console is the server's second loopback listener (FACTORY_CONSOLE_PORT, default 7795); the mini's dev door publishes it on the tailnet (dotfiles' Caddyfile, NL26), not this script.
 DOOR_PLIST="$HOME/Library/LaunchAgents/$DOOR_LABEL.plist"
 # The door answers within a second or two when it can start at all.
 DOOR_WAIT_SECS="${DOOR_WAIT_SECS:-20}"
