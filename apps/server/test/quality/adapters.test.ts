@@ -424,6 +424,21 @@ test('github CI: where the token may not read check runs, the commit’s Actions
     ok: true,
     value: { status: 'missing', reason: 'no Actions job or commit status (check runs were refused)' },
   })
+  expect(await read(refusing(['/check-runs', '/status']))).toMatchObject({
+    ok: true,
+    value: { status: 'missing', reason: 'no Actions job (check runs and commit statuses were refused)' },
+  })
+  logged.length = 0
+  routes[`/repos/o/app/commits/${sha}/check-runs`] = {
+    check_runs: Array.from({ length: 100 }, (_, i) => ({
+      name: `job ${i}`,
+      head_sha: sha,
+      status: 'completed',
+      conclusion: 'success',
+    })),
+  }
+  expect(await read(refusing([]))).toEqual(green)
+  expect(logged).toEqual(['github ci: o/app a full page of checks, more may be unseen'])
 })
 
 test('github CI: a commit status counts beside the check runs; a head with a pending status is running', async () => {

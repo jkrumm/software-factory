@@ -58,10 +58,10 @@ export function githubCi(options: GithubCiOptions): Ci {
   async function checksOf(
     slug: string,
     sha: string,
-  ): Promise<Result<{ lines: CiLine[]; fromActions: boolean }, PortError>> {
+  ): Promise<Result<{ lines: CiLine[]; fromActions: boolean; statusesRefused: boolean }, PortError>> {
     return asResult(async () => {
       const { runs, fromActions } = await commitReads.runsOf(slug, sha)
-      const { statuses } = await commitReads.statusesOf(slug, sha)
+      const { statuses, refused } = await commitReads.statusesOf(slug, sha)
       const lines: CiLine[] = [
         ...runs.map((run) => ({
           name: run.name,
@@ -79,17 +79,21 @@ export function githubCi(options: GithubCiOptions): Ci {
           }
         }),
       ]
-      return { lines, fromActions }
+      return { lines, fromActions, statusesRefused: refused }
     })
   }
 
   async function stateOf(slug: string, sha: string): Promise<Result<CiState, PortError>> {
     const checks = await checksOf(slug, sha)
     if (!checks.ok) return checks
-    const { lines, fromActions } = checks.value
+    const { lines, fromActions, statusesRefused } = checks.value
     // "no check ran" would claim more than was read: another service's check runs are unseen here
-    if (fromActions && lines.length === 0)
-      return ok({ status: 'missing', url: null, reason: 'no Actions job or commit status (check runs were refused)' })
+    if (fromActions && lines.length === 0) {
+      const reason = statusesRefused
+        ? 'no Actions job (check runs and commit statuses were refused)'
+        : 'no Actions job or commit status (check runs were refused)'
+      return ok({ status: 'missing', url: null, reason })
+    }
     return ok(ciStateOf(lines))
   }
 

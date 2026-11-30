@@ -8,7 +8,7 @@ import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { conclusionVerdict, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
 import { githubGet, GithubHttpError, githubHeaders } from '../github/checks.ts'
-import { CHECKS_PAGE_SIZE, commitChecks } from '../github/commit-checks.ts'
+import { commitChecks } from '../github/commit-checks.ts'
 import { type JobEvidence, jobRef, readJobEvidence, runRef } from './github-job.ts'
 import { GITHUB_API, parseRemote, plainName } from '../github/reader.ts'
 import { helperEnv, runHelper, type RunProcess } from './process.ts'
@@ -429,13 +429,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   }
 
   async function headChecks(repo: string, branch: string, at: (step: string) => void) {
-    const { runs, fromActions } = await commitReads.runsOf(repo, branch, at)
+    const { runs } = await commitReads.runsOf(repo, branch, at)
     const { statuses, statusSha } = await commitReads.statusesOf(repo, branch, at)
-    // the Actions jobs are many runs' pages, and each full one is said where it is read
-    const fullRuns = !fromActions && runs.length >= CHECKS_PAGE_SIZE
-    if (fullRuns || statuses.length >= CHECKS_PAGE_SIZE) {
-      log(`github intake: ${repo} a full page of checks, more may be unseen`)
-    }
     return { runs, statuses, statusSha }
   }
 

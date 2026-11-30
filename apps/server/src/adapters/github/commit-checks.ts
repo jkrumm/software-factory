@@ -1,9 +1,10 @@
 import * as z from 'zod'
 import { CheckRuns, CommitStatus, forbidden } from './checks.ts'
 
-/** The most one request reads. */
-export const CHECKS_PAGE_SIZE = 100
+/** The most one request reads; a commit with more checks than this logs a line and the rest is unseen. */
+const CHECKS_PAGE_SIZE = 100
 const FULL_SHA = /^[0-9a-f]{40}$/
+const FULL_CHECKS_PAGE = 'a full page of checks, more may be unseen'
 
 const GithubCommit = z.looseObject({ sha: z.string().min(1) })
 
@@ -33,7 +34,7 @@ export interface CommitChecksDeps {
   api: string
   /** one 200 JSON answer in the shape asked for; anything else throws a `GithubHttpError` */
   read: <T>(url: string, schema: z.ZodType<T>) => Promise<T>
-  /** hears of a full page of the Actions answers and of refused commit statuses */
+  /** hears of a full page of any of the answers and of refused commit statuses */
   log?: (repo: string, line: string) => void
 }
 
@@ -104,6 +105,7 @@ export function commitChecks(deps: CommitChecksDeps) {
         const url = `${api}/repos/${repo}/commits/${encodeURIComponent(ref)}/check-runs`
         try {
           const listed = await read(`${url}?filter=latest&per_page=${CHECKS_PAGE_SIZE}`, CheckRuns)
+          if (listed.check_runs.length >= CHECKS_PAGE_SIZE) log(repo, FULL_CHECKS_PAGE)
           return { runs: listed.check_runs, fromActions: false }
         } catch (error) {
           if (!forbidden(error)) throw error
@@ -116,19 +118,20 @@ export function commitChecks(deps: CommitChecksDeps) {
       return { runs: jobs, fromActions: true }
     },
 
-    /** The commit's statuses; none where the token may not read them, said once. */
+    /** The commit's statuses; none, and `refused`, where the token may not read them (said once). */
     async statusesOf(
       repo: string,
       ref: string,
       at: (step: string) => void = () => {},
-    ): Promise<{ statuses: CommitStatusItem[]; statusSha: string }> {
-      const none = { statuses: [], statusSha: '' }
+    ): Promise<{ statuses: CommitStatusItem[]; statusSha: string; refused: boolean }> {
+      const none = { statuses: [], statusSha: '', refused: true }
       if (noStatuses.has(repo)) return none
       at('status')
       const url = `${api}/repos/${repo}/commits/${encodeURIComponent(ref)}/status`
       try {
         const combined = await read(`${url}?per_page=${CHECKS_PAGE_SIZE}`, CommitStatus)
-        return { statuses: combined.statuses, statusSha: combined.sha }
+        if (combined.statuses.length >= CHECKS_PAGE_SIZE) log(repo, FULL_CHECKS_PAGE)
+        return { statuses: combined.statuses, statusSha: combined.sha, refused: false }
       } catch (error) {
         if (!forbidden(error)) throw error
         noStatuses.add(repo)
