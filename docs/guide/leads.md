@@ -203,12 +203,12 @@ const escapePart = (part: string): string => part.replaceAll('%', '%25').replace
 
 ## The steward
 
-The steward is the supervisor loop over stalled Issues. It acts deterministically first (wake, re-check, requeue, deliver). It asks an agw workflow only when a call needs judgment.
+The steward is the supervisor loop over stalled Issues. It acts deterministically first (wake, re-check, requeue, deliver). It asks an agw workflow only when a call needs judgment, and no answer is a question for the owner: it wakes, requeues, backs off, drops or raises an Errand.
 
 - **A stop with nothing reported is sent back once per turn.** The stop after the send-back is let through. A finished background task can restart the lead milliseconds later, so a stall there was false.
 - **A quiet lead gets a note,** which starts with `steward: your session has been idle`. If it still reports nothing, the Issue stalls as `unreported`.
 - **An `unreported` stall is woken** up to `maxWakes` times per attempt before the steward asks.
-- **A repeated stall is not asked twice.** If a Decision of the steward already answered the same stall, nothing has changed, and no person has written since, the Issue stays stalled or is held until a time.
+- **A stall that stays is backed off, then dropped.** Each backoff waits twice as long, up to twelve hours. Past that, with the cause unchanged, the Issue closes `dropped` and its work is filed as a signal. A repeat of a stall that a stored Decision of the steward answered (from when it asked) is not asked again.
 
 <!-- snippet: apps/server/src/domains/leads/stop.ts decideStop -->
 ```ts

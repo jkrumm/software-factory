@@ -31,7 +31,7 @@ const LEDGER: Readonly<Record<LedgerJudge, { label: string; rule: string }>> = {
   },
   steward: {
     label: 'The steward (stalled Issues)',
-    rule: 'after a wake or requeue the Issue did not move within 30 minutes, or stalled again on the same cause within a day',
+    rule: 'after a wake or requeue the Issue did not move within 30 minutes, or stalled again on the same cause within a day; other actions are not judged',
   },
   triage: {
     label: 'Triage (amends and edges)',

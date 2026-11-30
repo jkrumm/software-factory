@@ -1,16 +1,14 @@
 /**
- * A backoff: an answer to a stall that says "wait for it". The factory turns it into a timed wait instead of waking
- * the lead, who would only find the same cause and block again. The first backoff waits `BACKOFF_BASE_MS`; each later one of
- * the same attempt waits twice as long, up to `BACKOFF_MAX_MS`. The answer is stored under the payload key `hold`.
+ * A backoff: the steward's "wait for it" about a stall. The factory turns it into a timed wait instead of waking the lead,
+ * who would only find the same cause and stall again. The first backoff waits `BACKOFF_BASE_MS`; each later one of the same
+ * attempt waits twice as long, up to `BACKOFF_MAX_MS`, the last rung (`BACKOFF_RUNGS`): past it, with the cause
+ * unchanged, a backoff is a drop. Events from before the steward stopped asking carry one under the payload key `hold`.
  */
 const BACKOFF_BASE_MS = 60 * 60_000
 const BACKOFF_MAX_MS = 12 * 60 * 60_000
 
-/** An option label that reads as a backoff: it begins with one of these words (`Hold until the update lands`). */
-const BACKOFF_LABEL =
-  /^\s*(hold|wait|pause|defer|keep\s+(holding|waiting)|stay\s+(on\s+hold|blocked)|park(ed)?(?=(\s+(it|this|the\s+issue))?(\s*$|\s+(until|till)\b)))\b/i
-
-export const isBackoff = (answer: string): boolean => BACKOFF_LABEL.test(answer)
+/** The rungs of the ladder: one, two, four, eight and twelve hours. */
+export const BACKOFF_RUNGS = Math.ceil(Math.log2(BACKOFF_MAX_MS / BACKOFF_BASE_MS)) + 1
 
 /** How long the next backoff waits, given the backoffs this attempt already had. */
 const backoffFor = (prior: number): number =>
@@ -36,6 +34,12 @@ const isBackoffRecord = (record: Recorded): boolean =>
 
 const thisAttempt = <T extends Recorded>(records: readonly T[]): readonly T[] =>
   records.slice(records.findLastIndex((record) => record.kind === 'admitted') + 1)
+
+/** Where the attempt's latest backoff stands in `records` (oldest first); -1 when the attempt had none. */
+export const lastBackoffIn = (records: readonly Recorded[]): number => {
+  const last = thisAttempt(records).findLast(isBackoffRecord)
+  return last ? records.lastIndexOf(last) : -1
+}
 
 /** The backoffs an attempt had. `records` is the attempt's events, oldest first. */
 export const backoffsIn = (records: readonly Recorded[]): number => thisAttempt(records).filter(isBackoffRecord).length

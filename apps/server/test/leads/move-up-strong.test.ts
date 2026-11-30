@@ -118,20 +118,14 @@ describe('a filed lead-row seat with moveUp', () => {
         actor: 'lead',
       }) as Promise<Recorded>
     await block('stall:1')
-    await w.event(issue, 'ask:1', {
-      kind: 'asked',
-      payload: { attempt: 1, decision: { id: 'decision_1', summary: 'wait?' } },
+    const deferred = (await w.event(issue, 'backoff:1', {
+      kind: 'deferred',
+      payload: { attempt: 1, until: new Date(w.clock.now().getTime() + 3_600_000).toISOString() },
       actor: 'steward',
-    })
-    const hold = new Date(w.clock.now().getTime() + 3_600_000).toISOString()
-    const answered = (await w.event(issue, 'answer:1', {
-      kind: 'answered',
-      payload: { decision: 'decision_1', answer: 'Wait', hold },
-      actor: 'judge',
     })) as Recorded
     await w.event(issue, 'wake:1', {
       kind: 'woken',
-      payload: { since: answered.issue.version, detail: 'the time came' },
+      payload: { since: deferred.issue.version, detail: 'the time came' },
       actor: 'factory',
     })
     await block('stall:2')

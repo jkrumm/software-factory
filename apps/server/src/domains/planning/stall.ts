@@ -1,4 +1,4 @@
-import type { StewardAnswer, StewardStall } from '@software-factory/contract'
+import type { StewardAnswer, StewardErrand, StewardStall } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 import { backoffUntil } from '../../kernel/backoff.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
@@ -28,6 +28,8 @@ export interface StallFacts {
   repeatOf: RepeatedStall | null
   /** the backoffs this attempt had (timed waits that answered a stall): the next one waits longer */
   backoffs: number
+  /** the ladder is spent and the cause is unchanged: the next backoff is read as a drop */
+  ladderSpent: boolean
   /** notes recorded while it waited that the lead has not heard */
   notes: string[]
   /** the Issue's latest events, one line each */
@@ -312,7 +314,7 @@ export interface IdleFacts {
  * A lead whose turn ended with nothing reported and no tool running (a running tool is a `working` session, which is
  * never read here) is woken with a note naming its last event, `maxWakes` times per attempt, each after another
  * `idleLeadMs` of quiet (`idleBackgroundMs` when background work was in flight as the turn ended); after that the
- * workflow is asked, and it may only note the lead: an idle lead is never turned into a Decision. The quiet starts at the last
+ * workflow is asked, and it may only note the lead. The quiet starts at the last
  * news the lead heard, and no idle wake comes within `verdictGraceMs` of a verdict. While a `changes` verdict waits for its
  * revision the generic wake is held back: after `reviseAfterMs` of quiet the lead gets one specific note, once, naming
  * `factory artifact revise`. A lead in the merge line gets neither, however long the line takes.
@@ -399,74 +401,52 @@ export function stallRequest(facts: StallFacts, now: Date, clean: (text: string)
 
 /** What an answer comes to once the factory has checked it against the stall it was given. */
 export type Checked =
-  | { kind: 'wake' | 'requeue'; note: string | null; reason: string }
-  | { kind: 'decision'; form: unknown; reason: string }
+  | { kind: 'wake' | 'requeue' | 'backoff' | 'drop'; note: string | null; reason: string; checked: string | null }
+  | { kind: 'errand'; errand: StewardErrand; note: string | null; reason: string; checked: string | null }
   | { kind: 'none'; why: string }
 
 /**
- * The factory checks the answer again, as the workflow's guard did: `requeue` ends only `lead_gone` and `wake` every other
- * stall. A Decision's form is read by the checkpoints' own reader before anything is recorded.
+ * The factory checks the answer again, as the workflow's guard did: `requeue` ends only `lead_gone`, and every other
+ * action ends every other stall (all of them put the Issue back to its lead or end it, and a lead that is gone needs a new
+ * attempt). `raise_decision`, an older workflow's word, is a `backoff`: no stall asks the owner a question.
  */
 export function checkAnswer(facts: Pick<StallFacts, 'cause'>, answer: StewardAnswer): Checked {
-  const note = answer.note.trim() === '' ? null : answer.note.trim()
-  switch (answer.action) {
-    case 'none':
-      return { kind: 'none', why: answer.reason }
-    case 'requeue':
-      return facts.cause === 'lead_gone'
-        ? { kind: 'requeue', note, reason: answer.reason }
-        : { kind: 'none', why: 'requeue ends only a lead_gone stall' }
-    case 'wake':
-      return facts.cause === 'lead_gone'
-        ? { kind: 'none', why: 'a lead_gone stall is ended by requeue' }
-        : { kind: 'wake', note, reason: answer.reason }
-    case 'raise_decision':
-      // A Decision's answer puts the Issue back with its lead; a lead that is gone needs a new attempt, which only a requeue starts.
-      if (facts.cause === 'lead_gone')
-        return { kind: 'none', why: 'a lead_gone stall is ended by requeue, not by a Decision' }
-      return answer.decision
-        ? { kind: 'decision', form: answer.decision, reason: answer.reason }
-        : { kind: 'none', why: 'raise_decision without a form' }
+  const action = answer.action === 'raise_decision' ? 'backoff' : answer.action
+  if (action === 'none') return { kind: 'none', why: answer.reason }
+  if (action === 'requeue' && facts.cause !== 'lead_gone') {
+    return { kind: 'none', why: 'requeue ends only a lead_gone stall' }
   }
+  if (action !== 'requeue' && facts.cause === 'lead_gone') {
+    return { kind: 'none', why: 'a lead_gone stall is ended by requeue' }
+  }
+  const said = {
+    note: answer.note.trim() === '' ? null : answer.note.trim(),
+    reason: answer.reason,
+    checked: answer.checked?.trim() || null,
+  }
+  if (action !== 'errand') return { kind: action, ...said }
+  return answer.errand
+    ? { kind: 'errand', errand: answer.errand, ...said }
+    : { kind: 'none', why: 'errand without an errand' }
 }
 
-/** The calls the steward makes for one stall before it gives up asking and raises the Decision below. */
+/** The calls the steward makes for one stall before it gives up asking and backs off. */
 export const MAX_ROUNDS = WORKFLOWS.steward.retry.tries
 
-const PLAIN: Record<StallCause, string> = {
-  wall: "the account's window is closed",
-  unreported: 'the lead stopped without reporting',
-  blocked: 'the lead reported it is blocked',
-  lead_gone: 'the lead is gone',
-  regressed: 'the change regressed after it shipped',
-}
+/** The title of the signal a drop files begins with this: an Issue filed from one files no further signal when dropped. */
+export const LEFT_UNDONE = 'Left undone: '
 
-/**
- * (Not for `lead_gone`: its exit is a new attempt, not an answer.) The Decision the factory raises itself when the workflow could not say after `MAX_ROUNDS` calls: the stall is real, no
- * rule reads it and no answer came. Both options can be taken back, and with no answer the Issue stays stalled and the
- * owner sees it in the Console.
- */
-export function fallbackDecision(facts: StallFacts): unknown {
-  const number = facts.issue.slice('issue_'.length)
-  return {
-    question: `Issue ${number} (${facts.title.slice(0, 120)}) is stalled: ${PLAIN[facts.cause]}. Try again or drop it?`,
-    recommendation: 'try again',
-    checked: `The steward's rules do not read this ${facts.cause} stall and ${MAX_ROUNDS} asks of the workflow gave no usable answer. Detail: ${facts.detail.slice(0, 300) || 'none'}`,
-    options: [
-      {
-        label: 'try again',
-        reversible: true,
-        cost:
-          facts.cause === 'lead_gone'
-            ? 'a new attempt starts and may fail the same way'
-            : 'the lead is woken and may stall again',
-      },
-      {
-        label: 'drop',
-        reversible: true,
-        cost: 'the lead is told to close the Issue as dropped; the work can be filed again',
-      },
-    ],
-    noAnswer: { consequence: 'the Issue stays stalled', default: null, waitMinutes: null },
-  }
+/** What a drop says, from the Issue's own facts: the cause and what was tried. */
+export function dropAccount(
+  facts: Pick<StallFacts, 'cause' | 'detail' | 'attempt' | 'restarts' | 'stewardWakes' | 'backoffs'>,
+  said: { reason: string; checked: string | null },
+): string {
+  return [
+    `Cause: a ${facts.cause} stall. ${facts.detail.slice(0, 1_200)}`,
+    `Tried: ${facts.backoffs} backoff(s) and ${facts.stewardWakes} wake(s) by the steward on attempt ${facts.attempt} (restarts: ${facts.restarts}).`,
+    `The steward: ${said.reason}`,
+    said.checked ? `Checked:\n${said.checked.slice(0, 1_200)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
 }

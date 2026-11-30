@@ -29,9 +29,8 @@ import {
   type ErrandRaised,
   type QueuedAsk,
   readErrand,
-  refuseHostClass,
+  raiseRefusal,
   refuseVaultSecret,
-  refuseUndialogable,
   refuseQueuedAsk,
 } from '../domains/errands/errand.ts'
 import { autoRunClassOf } from '../kernel/auto-run.ts'
@@ -79,7 +78,6 @@ import type {
 import { statusOf } from '../domains/checkpoints/ports.ts'
 import type { CheckRunner, ErrandJoin, ErrandRecord, ErrandStore } from '../domains/errands/ports.ts'
 import type { IssueEvent } from '../domains/work/events.ts'
-import { backoffsIn, backoffUntil, isBackoff } from '../kernel/backoff.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
@@ -298,23 +296,19 @@ export interface Asked {
  */
 export async function askDecision(
   deps: CheckpointDeps,
-  input: { issueId: IssueId; attempt: number; form: unknown; by?: 'lead' | 'steward'; salt?: string; call?: string },
+  input: { issueId: IssueId; attempt: number; form: unknown; call?: string },
 ): Promise<CheckpointResult<Asked>> {
-  const read = readDecisionForm(input.form, { by: input.by ?? 'lead' })
+  const read = readDecisionForm(input.form)
   if (!read.ok) return read
   const form = read.value
   const linked = await checkSpec(deps, input.issueId, form)
   if (!linked.ok) return linked
-  // The steward's ask is about a stall, where a backoff ("wait for it") is a real answer; a lead's is a choice for the owner.
-  const noChoice = (input.by ?? 'lead') === 'lead' ? refuseNoOpDefault(form) : null
+  const noChoice = refuseNoOpDefault(form)
   if (noChoice) return err({ kind: 'invalid', detail: noChoice })
   const blob = await deps.blobs.put(renderDecisionForm(form))
   if (!blob.ok) return blob
-  // The same ask again is the same Decision; a caller that asks about a new situation (the steward, a later stall) salts it.
-  // A `call` names the call: the same one again is the same Decision, whatever its words.
-  const hash = digest(
-    input.call ? `call:${input.call}` : input.salt ? `${form.question}\n${input.salt}` : form.question,
-  )
+  // The same ask again is the same Decision. A `call` names the call: the same one again is, whatever its words.
+  const hash = digest(input.call ? `call:${input.call}` : form.question)
 
   return deps.uow.run(async ({ work, checkpoints }) => {
     const askKey = key('ask', input.issueId, input.attempt, hash)
@@ -322,10 +316,11 @@ export async function askDecision(
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue', issueId: input.issueId })
 
-    const by = input.by ?? 'lead'
     const open = (await checkpoints.decisions({ issueId: input.issueId, status: 'open', limit: 50 })).find(
       (candidate) =>
-        candidate.askedBy === by && candidate.attempt === input.attempt && waitingOn(issue, 'decision', candidate.id),
+        candidate.askedBy === 'lead' &&
+        candidate.attempt === input.attempt &&
+        waitingOn(issue, 'decision', candidate.id),
     )
     if (open) {
       if (formDigest(open.form) === formDigest(form))
@@ -361,7 +356,7 @@ export async function askDecision(
     const event: IssueEvent<'asked'> = {
       kind: 'asked',
       payload: { attempt: input.attempt, decision: { id, summary: form.question.slice(0, 200) } },
-      actor: by,
+      actor: 'lead',
     }
     const recorded = applied(
       await recordIn(work, deps, {
@@ -381,7 +376,7 @@ export async function askDecision(
       attempt: input.attempt,
       form,
       askedAt: at,
-      askedBy: by,
+      askedBy: 'lead',
       artifactId: underReview,
     })
     if (!stored) return err({ kind: 'version_conflict', issueId: input.issueId, expected: issue.version })
@@ -462,32 +457,12 @@ export async function answerIn(
       : answering.by === 'judge'
         ? 'judge'
         : 'factory'
-  // A backoff answer to a stall the steward asked about (stored as the payload key `hold`): the Issue waits until a time
-  // instead of waking its lead to block again. The Judge's words may be free and a default's note is the factory's; anyone
-  // else's answer must be an option with no note of their own, which the lead would have to hear now.
-  let backoff: string | undefined
-  let note = answering.note
-  let noteActor: typeof actor = actor
-  const waitsOut =
-    fresh.askedBy === 'steward' &&
-    isBackoff(answering.text) &&
-    (answering.by === 'judge' ||
-      ((answering.by === 'default' || !answering.note) &&
-        fresh.form.options.some((option) => option.label.toLowerCase() === answering.text.trim().toLowerCase())))
-  if (waitsOut) {
-    const history = await work.history(fresh.issueId)
-    backoff = backoffUntil(at, history ? backoffsIn(history) : 0)
-    // The factory's own words are never recorded as the owner's: his note binds a lead.
-    if (answering.by !== 'judge') noteActor = 'factory'
-    note =
-      `${note ?? ''} The Issue waits until ${backoff} and you hear this then: the answer was "${answering.text}". If what is awaited has not come by then, block again with what you checked, and the next wait is longer; if no Issue or Errand covers it, file one (\`factory signal file\`, or \`factory errand raise\` for a person's hands).`.trim()
-  }
-  if (note) {
+  if (answering.note) {
     const noted = applied(
       await recordIn(work, deps, {
         issueId: fresh.issueId,
         key: key('noted', 'answer', fresh.id),
-        event: { kind: 'noted', payload: { text: note }, actor: noteActor },
+        event: { kind: 'noted', payload: { text: answering.note }, actor },
       }),
       'noted',
     )
@@ -499,7 +474,7 @@ export async function answerIn(
       key: key('answered', fresh.id),
       event: {
         kind: 'answered',
-        payload: { decision: fresh.id, answer: answering.text, ...(backoff ? { hold: backoff } : {}) },
+        payload: { decision: fresh.id, answer: answering.text },
         actor,
       },
     }),
@@ -1494,36 +1469,39 @@ export interface ErrandWritten {
   issue: IssueMove | null
 }
 
-/** `factory errand raise`: the lead needs the owner's hands. The Issue waits; the screen (`checkpoints-errands.ts`) decides whether it reaches the owner. */
+export interface ErrandRaising {
+  issueId: IssueId
+  attempt: number
+  raw: unknown
+  call?: string
+  /** the steward raises one for a stall only a person's hands can end: the wait it saw, checked again in the transaction */
+  stall?: { since: number }
+}
+
+/**
+ * `factory errand raise`: the lead needs the owner's hands, or the steward does for a stall. The Issue waits; the screen
+ * (`checkpoints-errands.ts`) decides whether it reaches the owner.
+ */
 export async function raiseErrand(
   deps: CheckpointDeps,
-  input: { issueId: IssueId; attempt: number; raw: unknown; call?: string },
+  input: ErrandRaising,
 ): Promise<CheckpointResult<ErrandWritten>> {
   return countRefusal(deps, await raisedErrand(deps, input), null)
 }
 
-function raisedErrand(
-  deps: CheckpointDeps,
-  input: { issueId: IssueId; attempt: number; raw: unknown; call?: string },
-): Promise<CheckpointResult<ErrandWritten>> {
+function raisedErrand(deps: CheckpointDeps, input: ErrandRaising): Promise<CheckpointResult<ErrandWritten>> {
   const read = readErrand(input.raw)
   if (!read.ok) return Promise.resolve(read)
   // `tried` is the gate's, never stored: the rule screen reads the stored detail as the ask, and what was run first is not.
-  // the host's own work and an empty place are refused before an Issue waits (`domains/errands/triage.ts`)
-  const refused =
-    ruled('host_class', refuseHostClass(read.value)) ??
-    ruled('undialogable', refuseUndialogable(read.value)) ??
-    ruled('keyless', refuseKeyless(read.value)) ??
-    ruled('off_macbook', refuseOffMacbook(read.value)) ??
-    ruled('macbook_self', refuseMacbookSelf(read.value, false)) ??
-    ruled('empty_place', refuseEmptyPlace(read.value, read.value.need))
+  // the host's own work and an empty place are refused before an Issue waits (`domains/errands/errand.ts`)
+  const refused = raiseRefusal(read.value)
   if (refused) return Promise.resolve(refusal(refused.rule, refused.detail))
   return raiseChecked(deps, input, read.value)
 }
 
 async function raiseChecked(
   deps: CheckpointDeps,
-  input: { issueId: IssueId; attempt: number; raw: unknown; call?: string },
+  input: ErrandRaising,
   read: ErrandRaised,
 ): Promise<CheckpointResult<ErrandWritten>> {
   const { summary, detail } = read
@@ -1541,6 +1519,10 @@ async function raiseChecked(
     // a repeat of a raise that joined: the same Errand again
     const earlier = await errands.joinedErrand(errandKey)
     if (earlier) return ok<ErrandWritten>({ result: 'replayed', errand: earlier, issue: moveOf(issue) })
+    if (input.stall && issue.wait?.since !== input.stall.since) {
+      return err({ kind: 'invalid', detail: 'the stall the Errand was written for has ended' })
+    }
+    const actor = input.stall ? 'steward' : 'lead'
 
     // the same command, check, need key or ask as an open Errand: the Issue waits on that one, and the owner is paged once
     const matchKey = matchKeyOf({ repo: issue.repo, needKey: read.needKey, command: read.command, summary })
@@ -1562,7 +1544,7 @@ async function raiseChecked(
           event: {
             kind: 'errand_raised',
             payload: { attempt: input.attempt, errand: { id: same.id, summary: same.summary } },
-            actor: 'lead',
+            actor,
           },
         }),
         'errand_raised',
@@ -1594,7 +1576,7 @@ async function raiseChecked(
         event: {
           kind: 'errand_raised',
           payload: { attempt: input.attempt, errand: { id, summary } },
-          actor: 'lead',
+          actor,
         },
       }),
       'errand_raised',

@@ -60,7 +60,8 @@ export const JudgeVerdictWire = z.object({
 
 export const STALL_CAUSES = ['wall', 'unreported', 'blocked', 'lead_gone', 'regressed'] as const
 
-export const STEWARD_ACTIONS = ['wake', 'requeue', 'raise_decision', 'none'] as const
+/** What the steward may do about a stall. None of them asks the owner a question. */
+export const STEWARD_ACTIONS = ['wake', 'requeue', 'backoff', 'drop', 'errand', 'none'] as const
 
 export const StewardStall = z.object({
   issue: IssueId,
@@ -83,27 +84,24 @@ export const StewardStall = z.object({
 })
 export type StewardStall = z.infer<typeof StewardStall>
 
-/** The Decision form as the steward writes it: the fields of a lead's `factory issue ask`, checked again by the factory. */
-export const StewardDecision = z.object({
-  question: Text,
-  recommendation: Text,
-  checked: Text,
-  options: z
-    .array(z.object({ label: Text, reversible: z.boolean(), cost: Text }))
-    .min(2)
-    .max(10),
-  noAnswer: z.object({
-    consequence: Text,
-    default: Text.nullable(),
-    waitMinutes: z.number().int().min(1).max(10_080).nullable(),
-  }),
+/** What only a person's hands can end, as the steward writes it: an Errand with the command he runs and a check. */
+export const StewardErrand = z.object({
+  summary: z.string().trim().min(1).max(200),
+  detail: z.string().max(4_000).nullable().optional(),
+  need: z.enum(['secret', 'hands', 'place']),
+  command: z.string().trim().min(1).max(2_000),
+  /** a shell command that exits 0 while the Errand is still needed */
+  check: z.string().trim().min(1).max(2_000),
 })
+export type StewardErrand = z.infer<typeof StewardErrand>
 
 export const StewardAnswer = z.object({
-  action: z.enum(STEWARD_ACTIONS),
+  /** `raise_decision` is an older workflow's word, read as `backoff`; its form is dropped unread */
+  action: z.enum([...STEWARD_ACTIONS, 'raise_decision']),
   note: z.string().max(4_000),
   reason: Line,
-  decision: StewardDecision.nullable(),
+  /** with `errand` only */
+  errand: StewardErrand.nullable().optional(),
   /** what the steward looked at for this answer, a line each */
   checked: z.string().max(4_000).optional(),
 })

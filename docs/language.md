@@ -104,9 +104,9 @@ Five words and a sixth for what is not an Issue yet, defined once here and used 
 | **Session state** | What a lead's session is, derived from its hook events: `starting` (no hook yet), `working` (a turn is running), `idle` (its last turn ended), `compacted` (its context was just compacted, no turn since), `walled` (its account hit a limit), `gone` (its session ended or its terminal is gone) | |
 | **Delivery** | What was typed into a lead: its brief, or a note. Keyed, so a replay types nothing twice | |
 | **Defer** | The lead's verb for a wait it can name: until a time, until other Issues close, or on the review of its pull request (`--review`, which is the `external` wait) (`factory issue defer`). The event is `deferred` | The old verb `wait` |
-| **Steward** | The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment | "Never a model" |
+| **Steward** | The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision | "Never a model" |
 | **Judge** | The agw workflow that tries to answer a Decision before the owner sees it | Ask judge |
-| **Backoff** | An answer to a stall the steward asked about that says "wait for it" (the Judge's, a default's, or the owner's option with no note): a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (`kernel/backoff.ts`) | Hold, for this answer (judge hold) |
+| **Backoff** | The steward's "wait for it" about a stall: a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (`kernel/backoff.ts`). Past the five rungs, with the cause unchanged and no word from a person, it is a drop | Hold, for this answer (judge hold) |
 | **Loop** | A named recurring job with a trigger, a budget and one way to act. Its judgment is an agw workflow with its own prompt, tools and skills | Scorer, babysitter |
 | **Finder** | A kind of finding a loop files Issues for: the loop plus the finding's first key segment (a probe, a kind of judgment, a friction pattern group; stored as `loop_findings.class`). Mostly dropped or cancelled Issues **mute** it for 14 days, then it is on probation, one Issue at a time (`GET /v1/finders`, Improve) | Finding class, held class |
 | **Pass** | One run of a loop. A pass claims, commits, calls, records: a replayed pass acts on what the first stored | |
@@ -234,14 +234,14 @@ checkpoint is for that one only: a late one the factory sent is ignored, and a l
 | `lead_gone` | The attempt's lead was refused at its start (any other failed start is tried again, uncapped) or ended; twice a new attempt, the third time a stall, which the steward requeues at once with a note, else an hour after it stalled | factory |
 | `seated` | The owner set the seat (tier and effort, or a role of the table, resolved now) the next lead starts on; taken while the Issue is `settling` or `queued`, refused once a lead has started, and a seat that asks to move up is refused once the Issue was moved up; it ends the strong row a move-up named | owner, orchestrator |
 | `noted` | An amend or a note reaches the lead; while it waits, when the wait ends. The Judge's send-back (`back`: the Decision it waits on) is typed now | owner, factory, steward, judge |
-| `asked` | A Decision is raised and the Issue waits for its answer; during a review wait the lead's ask is added to that wait (same `since`, same `told`) | lead, steward (from a stall only) |
-| `answered` | A Decision got its answer; one raised during a review wait leaves the wait's list, and the wait ends with the last item. An answer to a steward's Decision that reads as a backoff carries the time it ends (stored under the key `hold`): the Issue then waits for it (a `timer` wait) instead of going back to its lead | owner, judge, factory |
+| `asked` | A Decision is raised and the Issue waits for its answer; during a review wait the lead's ask is added to that wait (same `since`, same `told`) | lead |
+| `answered` | A Decision got its answer; one raised during a review wait leaves the wait's list, and the wait ends with the last item. Stored answers from before the steward stopped asking may carry a time under the key `hold` | owner, judge, factory |
 | `submitted` | A Concept or Spec is handed over for review | lead |
 | `verdict_given` | The owner's Verdict on it; with Decisions still open the wait goes on until the last answer, and the lead hears verdict and answers in one note. The factory sends it for a Concept or Spec nobody answered in 24 hours, flagged Issue or not (the lead goes on with its defaults) and to withdraw a review its Issue moved past; his delegate sends it for a Spec that is no owner gate | owner, orchestrator, factory |
-| `errand_raised` | The lead needs the owner's hands | lead |
+| `errand_raised` | The lead needs the owner's hands, or a stall only a person's hands end | lead, steward (from a stall only) |
 | `errand_done` | The owner did the Errand (or his delegate, the orchestrator, closed it on its operator's confirmation: `confirmedBy`, never an approval Errand), or something ended its wait without his hands: the screen turned it away (`turnedAway`: the reason; with `awaits` the Issue then waits on that pull request's review), or the desk pass found its check no longer needed (`resolved`). A lead may close an Errand its own Issue raised or joined as not needed, with a note: the Errand stores `closed_by: lead` and the event is sent as `factory` | owner, orchestrator, judge, factory |
 | `errand_turned_back` | The owner or the orchestrator turned the Errand back: not done, and `note` says what to do instead; the lead hears it as its next turn | owner, orchestrator |
-| `deferred` | The lead waits until a time, or until other Issues close; the steward defers a working or watching Issue behind a queued Issue of its repo that waits for the claim it holds, and says why | lead, steward (behind Issues only; until a time only for a repeated `blocked` stall after a backoff) |
+| `deferred` | The lead waits until a time, or until other Issues close; the steward defers a working or watching Issue behind a queued Issue of its repo that waits for the claim it holds, and says why | lead, steward (behind Issues; until a time as the backoff of a stall, never a lost lead's) |
 | `stalled` | A machine cause stopped the work: `wall`, `unreported`, `blocked`; a lead's block may say it is out of its depth (`depth`) | factory, lead (`blocked`) |
 | `moved_up` | A light lead, or a lead on a lead-row seat filed with `moveUp`, struggled (a second stall, a block out of its depth, a second refused ship, a regression of its first watch): its attempt ends and the Issue queues again for a lead on the `lead` row, or, from the lead row, on the `strong` row (`to`) with the lead's handover (`handover`, or `ask` when the factory asks the leaving lead for it); one step each, never twice | factory |
 | `woken` | A wait that needs no person ended; it names the wait | factory, steward, owner |
@@ -250,7 +250,7 @@ checkpoint is for that one only: a late one the factory sent is ignored, and a l
 | `regressed` | The change broke something; the lead goes back to work twice, the third time it is a stall | factory |
 | `reopened` | A closed Issue opens again within 30 days | owner, factory |
 | `cancelled` | The owner's stop; or the filer's withdrawal (`issue withdraw`), sent by the factory with `by` naming the source | owner, orchestrator, factory |
-| `closed` | Ended without a watch: done or dropped by its lead, healed before a lead started | lead, factory |
+| `closed` | Ended without a watch: done or dropped by its lead, dropped by the steward from a stall, healed before a lead started | lead, factory, steward |
 
 ## Also separated
 
@@ -295,7 +295,7 @@ stateDiagram-v2
   waiting --> queued: woken (lead_gone)
   waiting --> working: answered (decision, review), verdict_given (review), errand_done (errand), errand_turned_back (errand), woken (timer, dependency, wall, unreported, blocked, regressed, external, paused)
   waiting --> watching: woken (dependency), shipped (timer)
-  waiting --> closed: cancelled, closed (timer)
+  waiting --> closed: cancelled, closed (timer, wall, unreported, blocked, regressed)
   watching --> working: regressed
   watching --> waiting: deferred (dependency), regressed (regressed)
   watching --> closed: watch_passed, cancelled
@@ -311,7 +311,7 @@ stateDiagram-v2
 | `unreported` | no person | yes | woken by the lead's next turn or the steward |
 | `blocked` | no person | yes | woken by the steward after it re-checks the cause |
 | `lead_gone` | no person | yes | woken by the steward: a new attempt |
-| `regressed` | no person | yes | woken by the steward, or turned into a Decision |
+| `regressed` | no person | yes | woken, backed off or dropped by the steward |
 | `decision` | a person | no | answered by the Judge, a default, or the owner |
 | `review` | a person | no | verdict given on the Concept or Spec by the owner, and every Decision the lead raised about it answered |
 | `errand` | a person | no | errand done by the owner's hands (or the orchestrator's, with evidence), closed not_needed with a note by its Issue's lead, or turned back with a note |

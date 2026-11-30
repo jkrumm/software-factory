@@ -54,6 +54,7 @@ export function candidates(issue: Issue, now: Date): AnyIssueEvent[] {
     e('verdict_given', { artifact: holds, verdict: 'with_notes' }, 'owner'),
     e('verdict_given', { artifact: 'artifact_other', verdict: 'changes' }, 'owner'),
     e('errand_raised', { attempt, errand: checkpoint('errand') }, 'lead'),
+    e('errand_raised', { attempt, errand: checkpoint('errand') }, 'steward'),
     e('errand_done', { errand: holds }, 'owner'),
     e('errand_done', { errand: 'errand_other' }, 'owner'),
     e('errand_turned_back', { errand: holds, note: 'an agent can do it' }, 'owner'),
@@ -95,6 +96,7 @@ export function candidates(issue: Issue, now: Date): AnyIssueEvent[] {
     e('paused', { reason: 'not the lead to say' }, 'lead'),
     e('closed', { attempt, outcome: 'done', reason: 'nothing to deploy' }, 'lead'),
     e('closed', { attempt, outcome: 'dropped', reason: 'not worth it' }, 'lead'),
+    e('closed', { attempt, outcome: 'dropped', reason: 'the ladder is spent' }, 'steward'),
     e('closed', { attempt: null, outcome: 'healed', reason: 'the alert cleared' }, 'factory'),
   ]
 }

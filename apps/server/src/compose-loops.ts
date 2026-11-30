@@ -258,6 +258,7 @@ export function composeLoops(ctx: LoopContext) {
         checks: checkpointDeps.checks,
       },
       planning: writes,
+      file,
       claimQueued: planning.claimQueued,
       claimStalled: planning.claimStalled,
       claimStallMs: loopSettings.claimStallMs,

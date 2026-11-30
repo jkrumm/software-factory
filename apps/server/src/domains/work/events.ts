@@ -107,7 +107,7 @@ export const PAYLOADS = {
     /** the calling session: set on the request note of `issue new`, `issue note`, a session note and a Replan ask; every other note carries none */
     filer: Filer.optional(),
   }),
-  /** the lead raised a Decision and waits for its answer (or the steward did, for a stall it cannot end by itself) */
+  /** the lead raised a Decision and waits for its answer (stored events may name the steward, which asked once) */
   asked: z.object({ attempt, decision: checkpoint }),
   /** a Decision got its answer */
   answered: z.object({
@@ -120,7 +120,7 @@ export const PAYLOADS = {
   submitted: z.object({ attempt, artifact: checkpoint }),
   /** the owner's verdict on that artifact */
   verdict_given: z.object({ artifact: text, verdict: z.enum(VERDICTS) }),
-  /** the lead needs the owner's hands */
+  /** the lead needs the owner's hands, or the steward does for a stall only they can end */
   errand_raised: z.object({ attempt, errand: checkpoint }),
   /**
    * the owner did the errand, or something ended its wait without his hands: the screen turned it away (`turnedAway`: why;
@@ -209,11 +209,11 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   lead_gone: ['factory'],
   seated: ['owner', 'orchestrator'],
   noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge'],
-  asked: ['lead', 'steward'],
+  asked: ['lead'],
   answered: ['owner', 'orchestrator', 'judge', 'factory'],
   submitted: ['lead'],
   verdict_given: ['owner', 'orchestrator', 'factory'],
-  errand_raised: ['lead'],
+  errand_raised: ['lead', 'steward'],
   errand_done: ['owner', 'orchestrator', 'judge', 'factory'],
   errand_turned_back: ['owner', 'orchestrator'],
   paused: ['owner', 'orchestrator'],
@@ -226,7 +226,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   regressed: ['factory'],
   reopened: ['owner', 'orchestrator', 'factory'],
   cancelled: ['owner', 'orchestrator', 'factory'],
-  closed: ['lead', 'factory'],
+  closed: ['lead', 'factory', 'steward'],
 }
 
 const isKind = (kind: string): kind is EventKind => Object.hasOwn(PAYLOADS, kind)

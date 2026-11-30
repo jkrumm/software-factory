@@ -58,7 +58,10 @@ test('every entry’s example request and answer parse with its schemas, and par
     expect({ name, request: WORKFLOWS[name].request.parse(request) }).toEqual({ name, request })
     expect({ name, answer: WORKFLOWS[name].answer.parse(answer) }).toEqual({ name, answer })
   }
-  expect(WORKFLOWS.steward.answer.parse(fixture.steward.decisionOutput)).toEqual(fixture.steward.decisionOutput)
+  expect(WORKFLOWS.steward.answer.parse(fixture.steward.errandOutput)).toEqual(fixture.steward.errandOutput)
+  // an older workflow's Decision form is dropped unread, and its action still parses
+  const older = { ...fixture.steward.output, action: 'raise_decision' }
+  expect(WORKFLOWS.steward.answer.parse({ ...older, decision: { question: 'Drop it?' } })).toEqual(older)
 })
 
 test.skipIf(!existsSync(AGW_FIXTURE))(

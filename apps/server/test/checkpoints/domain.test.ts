@@ -334,40 +334,6 @@ describe('the exhibit of a Decision', () => {
   })
 })
 
-describe('a steward asks about a stall', () => {
-  test('its form is held to the text cap only, and class, line and leadsTo are filled', () => {
-    const read = readDecisionForm(
-      {
-        question: 'Issue 7 is stalled: try again or drop it',
-        recommendation: 'try again',
-        checked: 'one\ntwo\nthree\nfour',
-        options: [1, 2, 3, 4, 5].map((n) => ({ label: `option ${n}`.repeat(10), reversible: true, cost: `cost ${n}` })),
-        noAnswer: { consequence: 'stays stalled' },
-      },
-      { by: 'steward' },
-    )
-    expect(read).toMatchObject({ ok: false })
-    const fixed = readDecisionForm(
-      {
-        question: 'Issue 7 is stalled: try again or drop it',
-        recommendation: 'try again',
-        checked: 'one\ntwo\nthree\nfour',
-        options: [
-          { label: 'try again', reversible: true, cost: 'the lead is woken' },
-          { label: 'drop', reversible: true, cost: 'closed as dropped' },
-        ],
-        noAnswer: { consequence: 'stays stalled' },
-      },
-      { by: 'steward' },
-    )
-    expect(fixed).toMatchObject({
-      ok: true,
-      value: { class: 'owner_fact', options: [{ leadsTo: 'the lead is woken' }, { leadsTo: 'closed as dropped' }] },
-    })
-    expect(fixed.ok && fixed.value.whyYours).toContain('steward')
-  })
-})
-
 describe('the default', () => {
   test('the default is due once the wait has run out, and not before', () => {
     const asked = new Date('2026-03-01T12:00:00Z')
