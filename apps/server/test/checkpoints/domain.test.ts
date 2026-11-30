@@ -15,11 +15,7 @@ import {
   defaultAt,
   defaultDue,
   type DecisionForm,
-  guardVerdict,
-  judgeInputOf,
-  precedentTerms,
   mermaidNodes,
-  withSpec,
   readDecisionForm,
   refuseNoOpDefault,
   scrub,
@@ -46,7 +42,6 @@ import {
   redact,
   reviewPageKey,
 } from '../../src/domains/checkpoints/page.ts'
-import type { DecisionId } from '../../src/domains/checkpoints/decision.ts'
 
 const RAW = {
   class: 'direction',
@@ -154,24 +149,15 @@ describe('the form of a Decision', () => {
   const long = (n: number) => 'x'.repeat(n)
   const opts = RAW.options.slice(0, 2)
 
-  test("a class is required and one of the eight; its absence says the choice is the lead's", () => {
+  test("a class that reaches him is one of six; any other word is refused, and says the choice is the lead's", () => {
     const { class: _gone, ...without } = RAW
     const missing = readDecisionForm(without)
     expect(!missing.ok && missing.error.fields[0]).toContain(
-      'class (one of direction | look | own_surface | spend | security | people | irreversible | owner_fact',
+      'class (one of spend | direction | irreversible | people | security | look',
     )
     expect(!missing.ok && missing.error.fields[0]).toContain('is yours')
     expect(fields({ class: 'taste' })[0]).toContain('"taste" is none')
-    for (const known of [
-      'direction',
-      'look',
-      'own_surface',
-      'spend',
-      'security',
-      'people',
-      'irreversible',
-      'owner_fact',
-    ])
+    for (const known of ['spend', 'direction', 'irreversible', 'people', 'security', 'look'])
       expect(fields({ class: known })).toEqual([])
   })
 
@@ -345,94 +331,11 @@ describe('the default', () => {
   })
 })
 
-describe('guardVerdict', () => {
-  const verdict = (patch: Partial<{ answer: string; source: string }> = {}) => ({
-    verdict: 'answer' as const,
-    answer: 'pino',
-    reason: 'the plan says so',
-    source: 'plan: docs/decisions.md',
-    ...patch,
-  })
-
-  test('an answer that is an option with a source stands', () => {
-    expect(guardVerdict(form(), verdict({ answer: ' PINO ' }))).toEqual({
-      ok: true,
-      answer: 'pino',
-      source: 'plan: docs/decisions.md',
-    })
-  })
-
-  test("no source, an answer that is no option, or an irreversible option is the owner's", () => {
-    expect(guardVerdict(form(), verdict({ source: ' ' }))).toMatchObject({
-      ok: false,
-      why: 'the answer names no source',
-    })
-    expect(guardVerdict(form(), verdict({ answer: 'bunyan' }))).toMatchObject({ ok: false })
-    expect(guardVerdict(form(), verdict({ answer: 'drop the table' }))).toMatchObject({
-      ok: false,
-      why: expect.stringContaining('cannot be taken back'),
-    })
-  })
-})
-
-describe('what goes to the Judge', () => {
-  test("precedent terms are the question's words as an OR query, safe for to_tsquery", () => {
-    expect(precedentTerms("Which retention for the audit log's rows?")).toBe('retention | audit | log | rows')
-    expect(precedentTerms("'; DROP TABLE x; --")).toBe('drop | table')
-    expect(precedentTerms('a of to')).toBeNull()
-  })
-
+describe('what leaves for a model', () => {
   test('secrets are scrubbed from what leaves for the model', () => {
     expect(scrub('use token=abcd1234efgh and Bearer abcdefghijkl1234 at https://u:p@host/x')).not.toMatch(
       /abcd1234efgh|abcdefghijkl1234|u:p@/,
     )
-    const input = judgeInputOf({
-      decision: 'decision_1' as DecisionId,
-      repo: 'example',
-      issue: 'password: hunter2hunter2',
-      form: { ...form(), checked: 'sk-abcdefghijklmnop was checked' },
-      precedents: [],
-    })
-    expect(JSON.stringify(input)).not.toMatch(/hunter2hunter2|sk-abcdefghijklmnop/)
-  })
-
-  test("a Spec's head joins the request scrubbed, from a Markdown or an HTML Spec", () => {
-    const base = judgeInputOf({
-      decision: 'decision_1' as DecisionId,
-      repo: 'example',
-      issue: 't',
-      form: form(),
-      precedents: [],
-    })
-    expect(base.spec).toBeUndefined()
-    const md = withSpec(base, '# T\n\n## Build\n\nA panel. token=abcd1234efgh\n\n## Detail\n\nTail.')
-    expect(md.spec).toContain('## Build\n\nA panel.')
-    expect(md.spec).not.toMatch(/abcd1234efgh|Tail/)
-    const html = withSpec(
-      base,
-      '<!doctype html><html><head><style>a{}</style></head><body><h2>Decided</h2><p>Closed.</p></body></html>',
-    )
-    expect(html.spec).toBe('## Decided\n\nClosed.')
-  })
-
-  test("the Judge is told the repo's name, never the path it lives at", () => {
-    const input = judgeInputOf({
-      decision: 'decision_1' as DecisionId,
-      repo: '/Users/someone/SourceRoot/software-factory',
-      issue: 'the probe fails',
-      form: form(),
-      precedents: [
-        {
-          question: 'q',
-          answer: 'a',
-          settledBy: 'owner',
-          repo: '/Users/someone/SourceRoot/dotfiles',
-        },
-      ],
-    })
-    expect(input.repo).toBe('software-factory')
-    expect(input.precedents[0]?.repo).toBe('dotfiles')
-    expect(JSON.stringify(input)).not.toContain('/Users')
   })
 })
 

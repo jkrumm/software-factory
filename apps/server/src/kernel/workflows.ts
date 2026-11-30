@@ -5,8 +5,6 @@ import {
   ErrandScreenRequest,
   HygieneAnswer,
   HygieneRequest,
-  JudgeInputWire,
-  JudgeVerdictWire,
   QueueAnswer,
   QueueRequest,
   ScreenAnswer,
@@ -22,7 +20,7 @@ import { type Key, key } from './keys.ts'
 
 /**
  * How often and how soon a failed call of a workflow is asked again: `tries` calls in all (infinite: no cap), `backoffMs`
- * between them, doubling up to `capMs` when there is one. The callers that retry (a loop's rounds, the Judge's steps, a
+ * between them, doubling up to `capMs` when there is one. The callers that retry (a loop's rounds, the Errand screen, a
  * signal's screening) read their numbers here; the loops' own settings may move `backoffMs`.
  */
 export interface RetryRule {
@@ -60,8 +58,8 @@ function workflow<Request, Answer>(
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-/** The Judge's tries, shared by every first-look screen that reuses its Decision step. */
-const JUDGE_RETRY: RetryRule = { tries: 3, backoffMs: 5 * MINUTE }
+/** The two Errand screens' tries. */
+const SCREEN_RETRY: RetryRule = { tries: 3, backoffMs: 5 * MINUTE }
 /** A loop's rounds on one subject: asked again after the gap, given up after three. */
 const LOOP_RETRY: RetryRule = { tries: 3, backoffMs: 10 * MINUTE }
 /** Asked once: a failed call is not retried by any loop (the caller's own fallback takes it). */
@@ -72,15 +70,6 @@ const ONCE: RetryRule = { tries: 1, backoffMs: 0 }
  * knows `agw`. The wire shapes come from the contract, the examples both repos parse are `packages/contract/fixtures/loops.json`.
  */
 export const WORKFLOWS = {
-  /** the Judge: a Decision, answered or handed to the owner */
-  judge: workflow({
-    agw: 'factory-ask',
-    request: JudgeInputWire,
-    answer: JudgeVerdictWire,
-    keyed: ['factory-ask'],
-    failsWhenUnavailable: true,
-    retry: JUDGE_RETRY,
-  }),
   /** the Errand screen */
   errandScreen: workflow({
     agw: 'factory-errand',
@@ -88,7 +77,7 @@ export const WORKFLOWS = {
     answer: ErrandScreenAnswer,
     keyed: ['factory-errand'],
     failsWhenUnavailable: false,
-    retry: JUDGE_RETRY,
+    retry: SCREEN_RETRY,
   }),
   /** whether an open Errand is still needed: asked daily, a failure again after six hours */
   errandNeeded: workflow({

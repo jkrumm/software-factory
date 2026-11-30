@@ -229,23 +229,15 @@ describe('note_lead', () => {
     expect(w.terminals.typed).toHaveLength(1)
   })
 
-  /** A dormant lead whose Issue waits on a Decision the Judge sent back: the back is the note typed to it. */
-  async function withBackToDormantLead(dormant = true) {
+  /** A dormant lead whose Issue waits on a Decision, with a note planned before it asked and delivered only now. */
+  async function withNoteToWaitingLead(dormant = true) {
     w.seatAccount = 'me'
-    const issue = await w.admitted()
-    await startLead(w.deps, asEffect(startEffect(issue, 1), 'start_lead', issue))
+    const { issue, effect } = await withNote()
     await w.event(issue, 'ask', {
       kind: 'asked',
       payload: { attempt: 1, decision: { id: 'd1', summary: 'which?' } },
       actor: 'lead',
     })
-    const back = (await w.event(issue, 'back', {
-      kind: 'noted',
-      payload: { text: 'look at the migration again', back: 'd1' },
-      actor: 'judge',
-    })) as { effects: Effect[] }
-    const effect = back.effects[0]
-    if (!effect) throw new Error('no effect planned')
     await w.db.sql`
       INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
       VALUES ('lead-1-1:session_started:0', 'lead-1-1', ${issue}, 1, 'session_started', ${w.clock.now()}, ${w.clock.now()},
@@ -254,11 +246,11 @@ describe('note_lead', () => {
       await w.db.sql`UPDATE factory.lead_attempts SET dormant_at = ${w.clock.now()} WHERE issue_id = ${issue}`
       w.terminals.lose('lead-1-1')
     }
-    return { issue, effect: asEffect(effect, 'note_lead', issue) }
+    return { issue, effect }
   }
 
-  test("the Judge's back to a dormant lead takes the repo claim before the session starts; a full repo starts nothing and is asked again", async () => {
-    const { issue, effect } = await withBackToDormantLead()
+  test('a note to a dormant lead of a waiting Issue takes the repo claim before the session starts; a full repo starts nothing and is asked again', async () => {
+    const { issue, effect } = await withNoteToWaitingLead()
     w.claims.resumeError = portError('refused', 'Issue 1 waits for a claim in example: the repo is full')
     expect(await noteLead(w.deps, effect)).toEqual({ ok: false, error: w.claims.resumeError })
     expect(w.terminals.revived).toEqual([])
@@ -267,11 +259,11 @@ describe('note_lead', () => {
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(w.claims.resumed).toEqual([{ issue, attempt: 1 }])
     expect(w.terminals.revived).toHaveLength(1)
-    expect(w.terminals.revived[0]?.prompt).toContain('look at the migration again')
+    expect(w.terminals.revived[0]?.prompt).toContain('mind the migration')
   })
 
-  test("the Judge's back to a live lead is typed as before, with no claim taken", async () => {
-    const { effect } = await withBackToDormantLead(false)
+  test('a note to a live lead of a waiting Issue is typed as before, with no claim taken', async () => {
+    const { effect } = await withNoteToWaitingLead(false)
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(w.claims.resumed).toHaveLength(0)
     expect(w.terminals.typed).toHaveLength(1)

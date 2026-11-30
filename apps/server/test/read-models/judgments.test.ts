@@ -266,11 +266,10 @@ test('a judge is a finding from ten decided answers with a share over 0.2', () =
 })
 
 test("the case file's precedents carry what became of each earlier answer", async () => {
-  const outcomes = async (judge: 'judge' | 'steward' | 'triage' | 'queue' | 'screen' | 'errand' | 'errandNeeded') =>
+  const outcomes = async (judge: 'steward' | 'triage' | 'queue' | 'screen' | 'errand' | 'errandNeeded') =>
     ((await readCaseFile(sql, { judge, repo: 'app' }, 10_000, NOW)).case.precedents ?? []).map((p) => p.outcome)
   expect((await outcomes('triage')).toSorted()).toEqual(['overruled', 'stood'])
   expect(await outcomes('queue')).toEqual(['overruled'])
-  expect((await outcomes('judge')).toSorted()).toEqual(['overruled', 'stood', 'unknown'])
   expect((await outcomes('steward')).toSorted()).toEqual([
     'overruled',
     'raised_again',

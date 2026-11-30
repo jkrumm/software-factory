@@ -41,7 +41,6 @@
   ],
   "mainPath": [
     "ask",
-    "judge",
     "owner-d",
     "default-d"
   ],
@@ -52,15 +51,7 @@
       "col": 0,
       "type": "frontend",
       "label": "issue ask",
-      "sublabel": "a form, all fields"
-    },
-    {
-      "id": "judge",
-      "lane": "decision",
-      "col": 1,
-      "type": "backend",
-      "label": "The Judge",
-      "sublabel": "answers or hands on"
+      "sublabel": "one of six classes"
     },
     {
       "id": "owner-d",
@@ -145,16 +136,10 @@
   ],
   "edges": [
     {
-      "id": "ask-judge",
+      "id": "ask-owner",
       "from": "ask",
-      "to": "judge",
-      "variant": "emphasis"
-    },
-    {
-      "id": "judge-owner",
-      "from": "judge",
       "to": "owner-d",
-      "label": "hands on",
+      "label": "no model between",
       "variant": "emphasis"
     },
     {

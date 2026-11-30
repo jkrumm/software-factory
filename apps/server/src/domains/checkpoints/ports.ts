@@ -4,31 +4,24 @@ import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { ArtifactId, ArtifactKind, CollectionId, Disposition, Format, Verdict } from './artifact.ts'
-import type { DecisionForm, DecisionId, Precedent, Answerer, StepName } from './decision.ts'
+import type { DecisionForm, DecisionId, Answerer, StepName } from './decision.ts'
 import type { Page } from './page.ts'
 import type { Recheck, RecheckCandidate, ReviewWait } from './recheck.ts'
 
 /**
- * A step on a Decision's way to an answer. `open`: it reached the owner. `back`: the Judge sent a lead's Decision back to its
- * lead (once, on its first look): it stays open, out of Needs you, until the lead settles it or asks again.
+ * A step on a Decision's way to an answer. `open`: it reached the owner. `passed`, `rejected`, `failed` and `back` are the
+ * stored outcomes of the Judge's step, which no longer runs.
  */
 export const STEP_OUTCOMES = ['answered', 'passed', 'rejected', 'failed', 'open', 'back'] as const
 export type StepOutcome = (typeof STEP_OUTCOMES)[number]
 
-/**
- * `claimed`: the caller makes the call. `in_flight`: another caller's call is running, so the Decision is left alone.
- * `done`: the step has an outcome already. `retry_later`: the Judge's call failed, tries are left and the backoff has not
- * run out, so the Decision waits for it.
- */
-export type StepClaim = 'claimed' | 'in_flight' | 'done' | 'retry_later'
-
 export interface Step {
   step: StepName
-  /** null while a call is in flight */
+  /** null on a stored step whose call never ended */
   outcome: StepOutcome | null
   at: Date | null
   detail: string | null
-  /** the calls made for this step (the Judge's are tried again after a failure) */
+  /** the calls a stored step of the Judge made; 1 for a step with no call */
   tries: number
 }
 
@@ -46,7 +39,7 @@ export interface DecisionRecord {
   artifactId: ArtifactId | null
   answer: string | null
   settledBy: Answerer | null
-  /** what backs the answer: the Judge's source, the default, "the owner" */
+  /** what backs the answer: the default, "the owner" (a stored answer of the Judge: its source) */
   source: string | null
   answeredAt: Date | null
   /** set when the Issue no longer waits for it (closed, cancelled): it leaves every list of open work */
@@ -222,15 +215,6 @@ export interface CheckpointStore {
   decisions(filter: DecisionFilter): Promise<DecisionRecord[]>
   /** the open Decisions, oldest first */
   openDecisions(limit: number): Promise<DecisionRecord[]>
-  /** answered Decisions that look like this question (the `to_tsquery` OR expression), the owner's own answers first */
-  precedents(terms: string, input: { excluding: DecisionId; limit: number }): Promise<Precedent[]>
-  /** takes the step for a call: `claimed` when this caller may make it (not done, not leased to another; a failed Judge call whose backoff ran out and has tries left is claimed again) */
-  claimStep(id: DecisionId, step: StepName, now: Date, until: Date): Promise<StepClaim>
-  finishStep(
-    id: DecisionId,
-    step: StepName,
-    done: { outcome: Exclude<Step['outcome'], null>; detail: string | null; at: Date },
-  ): Promise<void>
   /** a step with no call: true when this is the first time it is recorded */
   recordStep(
     id: DecisionId,
@@ -308,10 +292,10 @@ export interface CheckpointStore {
   }): Promise<(Page & { attempts: number })[]>
   recordPage(key: Key, run: PageRun): Promise<void>
   /**
-   * Boot only: gives back every claim on a step with no outcome and on a page neither sent nor cancelled, and answers how
-   * many of each; the process lock makes each a dead process's.
+   * Boot only: gives back every claim on a page neither sent nor cancelled, and answers how many; the process lock makes
+   * each a dead process's.
    */
-  releaseDeadClaims(): Promise<{ steps: number; pages: number }>
+  releaseDeadClaims(): Promise<{ pages: number }>
   pages(limit: number): Promise<PageRecord[]>
 }
 

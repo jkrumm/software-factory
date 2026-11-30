@@ -1,8 +1,7 @@
 import {
-  specHeadText,
-  DECISION_CLASSES,
   DECISION_LIMITS,
   EXHIBIT_KINDS,
+  OWNER_CLASSES,
   type DecisionClass,
   type Exhibit,
 } from '@software-factory/contract'
@@ -10,15 +9,14 @@ import type { Id } from '../../kernel/ids.ts'
 import type { MissingFields } from '../../kernel/missing-fields.ts'
 import { err, ok, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
-import { WORKFLOWS } from '../../kernel/workflows.ts'
 
 export { scrub }
 
 export type DecisionId = Id<'decision'>
 
 /**
- * The steps of answering a Decision, in the order they are tried (`docs/architecture.md` §Loops and agw). `policy` is
- * history: no step of that name runs any more, but stored rows (and the database constraints) still hold it.
+ * The steps of answering a Decision, in the order they are tried (`docs/architecture.md` §Loops and agw). `policy` and
+ * `judge` are history: no step of those names runs any more, but stored rows (and the database constraints) still hold them.
  */
 export const STEPS = ['policy', 'judge', 'default', 'owner'] as const
 export type StepName = (typeof STEPS)[number]
@@ -61,19 +59,16 @@ export interface DecisionForm {
   noAnswer: NoAnswer
 }
 
-export { JUDGE_MAX_TRIES } from '../../kernel/judge-tries.ts'
-/** The wait after a failed Judge call before the next try. */
-export const JUDGE_BACKOFF_MS = WORKFLOWS.judge.retry.backoffMs
-
 const L = DECISION_LIMITS
-const MAX_WAIT_MINUTES = 7 * 24 * 60
+/** A default waits a day at most: a longer wait is read as this one. */
+const MAX_WAIT_MINUTES = 24 * 60
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 
-const classList = DECISION_CLASSES.join(' | ')
+const classList = OWNER_CLASSES.join(' | ')
 
 /** The distinct node ids of a Mermaid figure: what `diagramNodes` limits. Header, style and comment lines name none. */
 export function mermaidNodes(source: string): number {
@@ -227,6 +222,18 @@ function readExhibit(
 }
 
 /**
+ * What a lead is told when its ask is not the owner's: no class, or one that does not reach him (`own_surface`,
+ * `owner_fact`). Null for any other class, which `readDecisionForm` reads or refuses.
+ */
+export function yoursSay(raw: unknown): string | null {
+  const claimed = isRecord(raw) ? text(raw.class) : null
+  if (claimed !== null && claimed !== 'own_surface' && claimed !== 'owner_fact') return null
+  const say =
+    'Decide it yourself: take the option a revert undoes, and write "Decided: <choice>. Revert: <how>" into the pull request description.'
+  return claimed === 'owner_fact' ? `${say} An act of his hands is \`factory errand raise\`.` : say
+}
+
+/**
  * Reads a Decision form. A form that breaks a rule is refused with every violation named, so the lead fixes it in one go:
  * `class`, `options[1].leadsTo`, `exhibit.today[0]`, `noAnswer.consequence`.
  */
@@ -237,11 +244,11 @@ export function readDecisionForm(raw: unknown): Result<DecisionForm, MissingFiel
 
   let decisionClass: DecisionClass | null = null
   const rawClass = text(body.class)
-  if (rawClass !== null && (DECISION_CLASSES as readonly string[]).includes(rawClass)) {
+  if (rawClass !== null && (OWNER_CLASSES as readonly string[]).includes(rawClass)) {
     decisionClass = rawClass as DecisionClass
   } else {
     problem(
-      `class (one of ${classList}${rawClass !== null ? `; "${rawClass}" is none` : ''}). A choice in none of these classes is yours: take the default a revert undoes and write it under Decided in your Spec (the operating contract's order 2)`,
+      `class (one of ${classList}${rawClass !== null ? `; "${rawClass}" is none` : ''}). A choice in none of these classes is yours: ask with no --class, or just decide it (the operating contract's order 2)`,
     )
   }
   const whyYours = bounded(problem, 'whyYours', body.whyYours, L.whyYours, { oneLine: true })
@@ -291,9 +298,11 @@ export function readDecisionForm(raw: unknown): Result<DecisionForm, MissingFiel
   let waitMinutes: number | null = null
   if (rawNo.waitMinutes !== undefined && rawNo.waitMinutes !== null) {
     const wait = rawNo.waitMinutes
-    if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 1 || wait > MAX_WAIT_MINUTES) {
-      problem(`noAnswer.waitMinutes (a whole number from 1 to ${MAX_WAIT_MINUTES})`)
-    } else waitMinutes = wait
+    if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 1) {
+      problem(
+        `noAnswer.waitMinutes (a whole number from 1; more than ${MAX_WAIT_MINUTES} is read as ${MAX_WAIT_MINUTES})`,
+      )
+    } else waitMinutes = Math.min(wait, MAX_WAIT_MINUTES)
   }
   let chosen: string | null = null
   if (fallback !== null) {
@@ -370,12 +379,6 @@ export function refuseNoOpDefault(form: DecisionForm): string | null {
   return `a Decision is a choice, and "${offender}" is none: waiting never resolves it, and a drop is closed by the lead (\`factory issue close <id> --outcome dropped\`), not asked. If the only real answer is a person's chore (approve a PR, rotate a key, click in a UI), raise an Errand with \`factory errand raise <id> --attempt <n> --summary "..." --detail "..." --tried "..."\`; an awaited event that is nobody's chore here (another repo's change, a release) is \`factory issue defer <id> --until <when to look again>\`; otherwise recommend an option that moves the work. Nothing was raised.`
 }
 
-/** The label of the option a free-text answer names, ignoring case; null when it names none. */
-function optionOf(form: Pick<DecisionForm, 'options'>, answer: string): string | null {
-  const wanted = answer.trim().toLowerCase()
-  return form.options.find((option) => option.label.toLowerCase() === wanted)?.label ?? null
-}
-
 /** The option taken when the wait has run out with no answer; null while it runs, and for a Decision with no default. */
 export function defaultDue(form: Pick<DecisionForm, 'noAnswer'>, askedAt: Date, now: Date): string | null {
   const { default: label, waitMinutes } = form.noAnswer
@@ -387,165 +390,4 @@ export function defaultDue(form: Pick<DecisionForm, 'noAnswer'>, askedAt: Date, 
 export function defaultAt(form: Pick<DecisionForm, 'noAnswer'>, askedAt: Date): Date | null {
   const { default: label, waitMinutes } = form.noAnswer
   return label === null || waitMinutes === null ? null : new Date(askedAt.getTime() + waitMinutes * 60_000)
-}
-
-/**
- * The Judge's verdict, already parsed: it answers (`answer`), hands the Decision on (`owner`), or sends it back to its lead
- * (`back`, only when the request allowed it) with a note and why: the lead's to decide (`yours`) or not ready for the owner.
- */
-export interface JudgeVerdict {
-  verdict: 'answer' | 'owner' | 'back'
-  answer: string
-  reason: string
-  source: string
-  note?: string | undefined
-  back?: 'yours' | 'not_ready' | undefined
-}
-
-/** The most of the Judge's note the lead is typed: agw clips it to the same. */
-export const BACK_NOTE_MAX = 600
-
-export type Guarded = { ok: true; answer: string; source: string } | { ok: false; why: string }
-
-/**
- * The factory's checks on a Judge `answer`, after the workflow: the answer is exactly one of the options, it names a
- * source, and it is not an option that cannot be taken back (an irreversible option is the owner's, never the Judge's).
- */
-export function guardVerdict(form: DecisionForm, verdict: JudgeVerdict): Guarded {
-  const source = verdict.source.trim()
-  if (source === '') return { ok: false, why: 'the answer names no source' }
-  const label = optionOf(form, verdict.answer)
-  if (label === null) return { ok: false, why: 'the answer is not one of the options' }
-  const option = form.options.find((candidate) => candidate.label === label)
-  if (option && !option.reversible) {
-    return { ok: false, why: `${label} cannot be taken back: an irreversible option is the owner's` }
-  }
-  return { ok: true, answer: label, source }
-}
-
-/** A Decision the owner answered before, shown to the Judge as precedent: never one the Judge, a default or the orchestrator settled. */
-export interface Precedent {
-  question: string
-  answer: string
-  settledBy: 'owner'
-  repo: string
-}
-
-/**
- * What `factory-ask` is given: scrubbed and cut, never a secret. The case file, the Issue as filed (`facts`) and the
- * checkout the Judge reads with its tools are added when the call is made (`app/case-agw.ts`).
- */
-export interface JudgeInput {
-  decision: string
-  repo: string
-  issue: string
-  question: string
-  recommendation: string
-  checked: string
-  /** the label, the cost (what it leads to and what changing it later costs) and whether it can be taken back */
-  options: { label: string; reversible: boolean; cost: string }[]
-  noAnswer: NoAnswer
-  precedents: Precedent[]
-  /** the Judge may send it back to its lead: a lead's Decision on its first look only */
-  sendBack?: boolean
-  /** the class the lead claims; absent on a Decision asked before the class existed */
-  class?: DecisionClass
-  /** the head of the Spec the question belongs to (its Build and Decided); untrusted data */
-  spec?: string
-}
-
-const MAX_JUDGE_TEXT = 2000
-/** What agw takes of the Spec's head (`factory-ask`: 20,000); the Issue as filed is the case file's (`app/case-agw.ts`). */
-const MAX_JUDGE_SPEC = 20_000
-
-const cut = (value: string): string => scrub(value).slice(0, MAX_JUDGE_TEXT)
-
-/** The request with the head of the Spec the question belongs to (its Build and Decided), scrubbed and cut: the Spec is a blob, read with no transaction open. */
-export const withSpec = (input: JudgeInput, content: string): JudgeInput => ({
-  ...input,
-  spec: scrub(specHeadText(content)).slice(0, MAX_JUDGE_SPEC),
-})
-
-/** A repo as the Judge is told of it: its name, never the path it lives at. */
-const repoName = (repo: string): string => repo.split('/').filter(Boolean).pop() ?? 'repo'
-
-export function judgeInputOf(input: {
-  decision: DecisionId
-  repo: string
-  issue: string
-  form: DecisionForm
-  precedents: readonly Precedent[]
-  sendBack?: boolean
-  spec?: string
-}): JudgeInput {
-  const { form } = input
-  return {
-    decision: input.decision,
-    repo: repoName(input.repo),
-    issue: cut(input.issue),
-    question: cut(form.question),
-    recommendation: cut(form.recommendation),
-    checked: cut(form.checked),
-    options: form.options.map((option) => ({
-      label: cut(option.label),
-      reversible: option.reversible,
-      cost: cut(option.leadsTo ? `leads to: ${option.leadsTo}. Changing it later: ${option.cost}` : option.cost),
-    })),
-    noAnswer: { ...form.noAnswer, consequence: cut(form.noAnswer.consequence) },
-    precedents: input.precedents.map((p) => ({
-      ...p,
-      repo: repoName(p.repo),
-      question: cut(p.question),
-      answer: cut(p.answer),
-    })),
-    ...(input.sendBack ? { sendBack: true } : {}),
-    ...(form.class ? { class: form.class } : {}),
-    ...(input.spec ? { spec: scrub(input.spec).slice(0, MAX_JUDGE_SPEC) } : {}),
-  }
-}
-
-const STOPWORDS = new Set([
-  'the',
-  'and',
-  'for',
-  'with',
-  'that',
-  'this',
-  'from',
-  'are',
-  'was',
-  'not',
-  'but',
-  'should',
-  'would',
-  'could',
-  'use',
-  'does',
-  'did',
-  'has',
-  'have',
-  'been',
-  'into',
-  'than',
-  'then',
-  'there',
-  'which',
-  'what',
-  'when',
-  'will',
-  'how',
-  'any',
-])
-
-/**
- * The words of a question as a Postgres `to_tsquery` OR expression, for the precedent lookup; null when it has none. Only
- * letters and digits survive, so the text can never break the query.
- */
-export function precedentTerms(question: string, max = 12): string | null {
-  const words = question
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((word) => word.length >= 3 && !STOPWORDS.has(word))
-  const unique = [...new Set(words)].slice(0, max)
-  return unique.length > 0 ? unique.join(' | ') : null
 }

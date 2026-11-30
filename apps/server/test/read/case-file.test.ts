@@ -91,7 +91,6 @@ async function issue(repo: string, title: string, words: string): Promise<IssueI
 interface World {
   subject: IssueId
   other: IssueId
-  decision: string
   errand: string
 }
 
@@ -127,27 +126,6 @@ async function world(repo: string, work = false): Promise<World> {
   })
   await db.sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at) VALUES (${subject}, ${other}, ${at})`
   await db.sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES (${repo}, 'logging', ${subject}, ${at})`
-  const decisionRow = (id: string, issueId: IssueId, question: string) => ({
-    id,
-    key: `ask:${id}`,
-    issue_id: issueId,
-    repo,
-    attempt: 1,
-    question,
-    recommendation: 'pino',
-    checked: 'read the stack',
-    options: JSON.stringify([
-      { label: 'pino', reversible: true, cost: 'one dependency' },
-      { label: 'winston', reversible: true, cost: 'heavier' },
-    ]),
-    no_answer: JSON.stringify({ consequence: 'waits', default: null, waitMinutes: null }),
-    asked_at: at,
-  })
-  // An earlier Decision of the repo the Judge answered: this judge's precedent.
-  await db.sql`INSERT INTO factory.decisions ${db.sql(decisionRow('decision_1', other, 'Which JSON layout for log lines?'))}`
-  await db.sql`UPDATE factory.decisions SET answer = 'pino', settled_by = 'judge', source = 'file: AGENTS.md:3', answered_at = ${at} WHERE id = 'decision_1'`
-  await db.sql`INSERT INTO factory.decision_steps (decision_id, step, outcome, detail, at) VALUES ('decision_1', 'judge', 'answered', 'the plan names it', ${at})`
-  await db.sql`INSERT INTO factory.decisions ${db.sql(decisionRow('decision_2', subject, 'Which logging library?'))}`
   // An earlier answer of the steward in the repo.
   await db.sql`
     INSERT INTO factory.loop_calls (key, loop, issue_id, subject, round, claimed_at, lease_until, outcome, answer, finished_at)
@@ -159,7 +137,7 @@ async function world(repo: string, work = false): Promise<World> {
     INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
     VALUES ('hook:1', ${`lead-${subject.slice('issue_'.length)}-1`}, ${subject}, 1, 'session-start', ${at}, ${at},
       ${{ transcriptPath: '/tmp/transcript.jsonl' }})`
-  return { subject, other, decision: 'decision_2', errand: 'errand_1' }
+  return { subject, other, errand: 'errand_1' }
 }
 
 /** The agw port the case file wraps: it records every request it is sent and answers each from the fixture. */
@@ -187,7 +165,6 @@ const unplaced = ({ checkout: _checkout, worktree: _worktree, ...request }: Reco
 /** One request per workflow, the fixture's example pointed at the world. */
 function requests(repo: string, w: World): Record<WorkflowName, unknown> {
   return {
-    judge: { ...fixture.judge.input, decision: w.decision, repo },
     steward: { ...unplaced(fixture.steward.input), issue: w.subject, repo, attempt: 1 },
     settle: { ...fixture.triage.settleInput, repo, issue: { ...fixture.triage.settleInput.issue, id: w.subject } },
     amend: { ...fixture.triage.amendInput, repo },
@@ -214,7 +191,7 @@ async function sendAll(repo: string, w: World) {
   return sent
 }
 
-const ISSUE_SCOPED: WorkflowName[] = ['judge', 'steward', 'settle', 'errandScreen', 'errandNeeded']
+const ISSUE_SCOPED: WorkflowName[] = ['steward', 'settle', 'errandScreen', 'errandNeeded']
 const REPO_SCOPED: WorkflowName[] = ['amend', 'queue', 'screen']
 
 describe('the case file', () => {
@@ -257,21 +234,10 @@ describe('the case file', () => {
       [w.other, 'JSON lines, one object per request', []],
     ])
     // this judge's earlier answers in the repo
-    expect(caseOf(sent, 'judge').precedents).toEqual([
-      {
-        at: clock.now().toISOString(),
-        subject: 'Which JSON layout for log lines?',
-        answer: 'answered pino (the plan names it)',
-        outcome: 'unknown',
-      },
-    ])
     expect(caseOf(sent, 'steward').precedents?.[0]?.answer).toContain('the CI run is green now')
     // only the steward reads the lead's pane
     expect(caseOf(sent, 'steward').pane).toBe('Waiting on the CI run of pull request 12.')
-    for (const name of ['judge', 'settle', 'queue'] as const) expect(caseOf(sent, name).pane).toBeUndefined()
-    // the Judge also gets the Issue as filed and the checkout it reads with its tools
-    expect(sent.get('judge')?.facts).toContain('the server logs nothing')
-    expect(sent.get('judge')?.checkout).toBe(checkout)
+    for (const name of ['settle', 'queue'] as const) expect(caseOf(sent, name).pane).toBeUndefined()
     // the hygiene judge takes no case
     expect(sent.get('hygiene')).not.toHaveProperty('case')
   })
@@ -300,7 +266,7 @@ describe('the case file', () => {
   test("a work repo's case is built and sent, and the read surface still shows none of its words", async () => {
     const w = await world('work-repo-1', true)
     const sent = await sendAll('work-repo-1', w)
-    const c = caseOf(sent, 'judge')
+    const c = caseOf(sent, 'steward')
     expect(c.issue?.text).toContain('Add request logging')
     expect(c.ownerNotes?.[0]?.text).toContain('pino')
     expect(c.repo?.agents).toContain('every change ships through a pull request')

@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   ArtifactDetail,
   ArtifactReply,
-  AskReply,
+  AskRaised,
   DecisionList,
   DecisionReply,
   DecisionView,
@@ -15,12 +15,11 @@ import {
   PassReply,
 } from '@software-factory/contract'
 import { admitted, fileIssue, tick } from '../flow.ts'
-import { JUDGE_MAX_TRIES } from '../../../apps/server/src/kernel/judge-tries.ts'
 import { factory, type ServerProcess, type World } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
- * Where the factory stops for a person, against the real server process and Postgres with the fake agw (the Judge) and a
+ * Where the factory stops for a person, against the real server process and Postgres with the fake agw and a
  * fake ntfy: the lead's verbs and the owner's, as the generated CLI sends them. An Issue is brought to `working` the way the
  * factory does it: filed with `issue new`, settled and admitted through planning and capacity, its lead started by the leads' loop.
  */
@@ -30,7 +29,7 @@ let server: ServerProcess
 let dir: string
 let issues = 0
 
-const PROJECTS = ['spec', 'long', 'owner', 'judge', 'default', 'refused', 'amend', 'errand', 'annotate', 'down'].map(
+const PROJECTS = ['spec', 'long', 'owner', 'yours', 'default', 'refused', 'amend', 'errand', 'annotate'].map(
   (name) => `example-${name}`,
 )
 
@@ -60,21 +59,6 @@ beforeAll(async () => {
       return new Response('ok')
     },
   })
-  await writeFile(
-    join(dir, 'judge.json'),
-    JSON.stringify([
-      {
-        match: 'access log',
-        verdict: { verdict: 'answer', answer: 'pino', reason: 'the plan decided', source: 'plan: docs/decisions.md' },
-      },
-      { match: 'build cache', fail: true },
-      {
-        match: 'artifact mirror',
-        // what agw answers when its model failed: a valid verdict that hands the ask to the owner
-        verdict: { verdict: 'owner', answer: '', reason: 'judge unavailable: timeout', source: '' },
-      },
-    ]),
-  )
   // Pages wait from 23:00 to 07:00 local, so the server's zone puts the run's hour at noon (`Etc/GMT-3` is UTC+3).
   const offset = 12 - new Date().getUTCHours()
   lab = await startLab({
@@ -83,7 +67,6 @@ beforeAll(async () => {
     env: {
       FACTORY_LEADS_PER_ACCOUNT: '16',
       FACTORY_DATA_DIR: join(dir, 'data'),
-      FACTORY_FAKE_ASK_SCRIPT: join(dir, 'judge.json'),
       FACTORY_NTFY_URL: `http://127.0.0.1:${ntfy.port}`,
       FACTORY_NTFY_TOPIC: 'factory',
       NTFY_TOKEN: 'scenario-token',
@@ -122,15 +105,6 @@ async function ok<T>(parse: (json: unknown) => T, ...args: string[]): Promise<T>
   const run = await cli(...args)
   if (run.code !== 0) throw new Error(`factory ${args.join(' ')} exited ${run.code}: ${run.err}`)
   return parse(run.json)
-}
-
-/** Every `agw factory-ask` the fake saw, with the input the Judge was given. */
-async function askCalls(): Promise<{ args: string[]; stdin: string }[]> {
-  const lines = (await readFile(join(world.bin, 'calls.jsonl'), 'utf8')).split('\n').filter(Boolean)
-  return lines
-    .map((line) => JSON.parse(line) as { tool: string; args: string[]; stdin?: string })
-    .filter((call) => call.args[0] === 'factory-ask')
-    .map((call) => ({ args: call.args, stdin: call.stdin ?? '' }))
 }
 
 const pass = () => ok((json) => PassReply.parse(json), 'checkpoint', 'pass')
@@ -221,7 +195,7 @@ test("a lead's Spec is its plan: no wait, no page; the owner's comment and verdi
 test('a Decision no one settles reaches the owner: paged once, with a deep link, however often the pass runs', async () => {
   const issueId = await workingIssue('example-owner')
   const asked = await ok(
-    (json) => AskReply.parse(json),
+    (json) => AskRaised.parse(json),
     'issue',
     'ask',
     issueId,
@@ -264,46 +238,30 @@ test('a Decision no one settles reaches the owner: paged once, with a deep link,
   expect(flagged.decision.worthAsking).toBe(true)
   const ledger = await ok((json) => DecisionList.parse(json).decisions, 'decision', 'list', '--worth', 'yes')
   expect(ledger).toHaveLength(1)
-  expect(ledger[0]?.path.map((s) => [s.step, s.outcome])).toEqual([
-    ['judge', 'passed'],
-    ['owner', 'open'],
-  ])
+  expect(ledger[0]?.path.map((s) => [s.step, s.outcome])).toEqual([['owner', 'open']])
 })
 
-test("a Decision is answered by the Judge, who is given the owner's earlier answers as precedent; no page", async () => {
-  const issueId = await workingIssue('example-judge')
-  const asked = await ok(
-    (json) => AskReply.parse(json),
-    'issue',
-    'ask',
-    issueId,
-    ...body(FORM('Which retention for the access log rows?')),
-  )
-  const passed = await pass()
-  expect(passed.decisions).toEqual([{ decision: asked.decision.id, status: 'answered', settledBy: 'judge' }])
-  const shown = await ok((json) => DecisionView.parse(json), 'decision', 'show', asked.decision.id)
-  expect(shown).toMatchObject({ answer: 'pino', source: 'plan: docs/decisions.md' })
-
-  const calls = await askCalls()
-  const given = JSON.parse(calls.at(-1)?.stdin ?? '{}') as {
-    precedents: { question: string; answer: string; settledBy: string }[]
+test('an ask with no class, own_surface or owner_fact is answered "decide it yourself": exit 0, nothing stored, no page', async () => {
+  const issueId = await workingIssue('example-yours')
+  const decisions = () => ok((json) => DecisionList.parse(json).decisions, 'decision', 'list')
+  const before = (await decisions()).length
+  const { class: _gone, ...without } = FORM('Which retention for the access log rows?')
+  for (const form of [without, { ...without, class: 'own_surface' }, { ...without, class: 'owner_fact' }]) {
+    const run = await cli('issue', 'ask', issueId, ...body(form))
+    expect(run.code).toBe(0)
+    expect(run.json).toEqual({ decision: null, yours: true, say: expect.stringContaining('Revert: <how>') })
   }
-  // Only the owner's own answers are precedent.
-  expect(given.precedents[0]).toMatchObject({
-    question: 'Which retention for the audit log rows?',
-    answer: 'winston',
-    settledBy: 'owner',
-  })
-  // agw's `factory-ask` dropped the owner's worth-asking mark from its precedents: none is sent.
-  expect(given.precedents[0]).not.toHaveProperty('worthAsking')
-  expect(given.precedents.every((p) => p.settledBy === 'owner')).toBe(true)
+  await pass()
+  expect(await decisions()).toHaveLength(before)
+  const events = await world.db.sql`SELECT 1 FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'asked'`
+  expect(events).toHaveLength(0)
   expect(decisionPages()).toHaveLength(1)
 })
 
 test('a Decision is answered by its default after the wait, when the option is reversible; no page', async () => {
   const issueId = await workingIssue('example-default')
   const asked = await ok(
-    (json) => AskReply.parse(json),
+    (json) => AskRaised.parse(json),
     'issue',
     'ask',
     issueId,
@@ -327,10 +285,7 @@ test('a Decision is answered by its default after the wait, when the option is r
   expect((await pass()).decisions).toEqual([{ decision: id, status: 'answered', settledBy: 'default' }])
   const shown = await ok((json) => DecisionView.parse(json), 'decision', 'show', id)
   expect(shown).toMatchObject({ answer: 'five minutes', settledBy: 'default' })
-  expect(shown.path.map((s) => [s.step, s.outcome])).toEqual([
-    ['judge', 'passed'],
-    ['default', 'answered'],
-  ])
+  expect(shown.path.map((s) => [s.step, s.outcome])).toEqual([['default', 'answered']])
   expect(decisionPages()).toHaveLength(1)
 })
 
@@ -497,7 +452,7 @@ test('a replayed outbox pages once: the same asks and passes again send nothing'
     (d) => d.question === 'Which retention for the audit log rows?',
   )
   const replay = await ok(
-    (json) => AskReply.parse(json),
+    (json) => AskRaised.parse(json),
     'issue',
     'ask',
     owned?.issueId ?? '',
@@ -513,12 +468,11 @@ test('a replayed outbox pages once: the same asks and passes again send nothing'
   expect(published.map((p) => p.tags).sort()).toEqual(['decision', 'errand', 'errand'])
 })
 
-test('a Decision reaches Needs you only after the Judge saw it, and is amended by a second ask on the open question', async () => {
+test('a Decision with no default reaches Needs you with its page, and is amended by a second ask on the open question', async () => {
   const issueId = await workingIssue('example-amend')
   const needs = () => ok((json) => NeedsModel.parse(json), 'read', 'needs')
-  const before = (await askCalls()).length
   const asked = await ok(
-    (json) => AskReply.parse(json),
+    (json) => AskRaised.parse(json),
     'issue',
     'ask',
     issueId,
@@ -527,30 +481,21 @@ test('a Decision reaches Needs you only after the Judge saw it, and is amended b
   const id = asked.decision.id
   expect(asked).toMatchObject({ result: 'applied', decision: { judge: null } })
   expect((await needs()).items.filter((item) => item.id === id)).toEqual([])
-  expect(await askCalls()).toHaveLength(before)
 
   await pass()
-  const calls = await askCalls()
-  expect(calls).toHaveLength(before + 1)
-  expect(JSON.parse(calls.at(-1)?.stdin ?? '{}')).toMatchObject({
-    question: 'Which backup window for the nightly dump?',
-  })
-  const listed = (await needs()).items.find((item) => item.id === id)
-  expect(listed).toMatchObject({ kind: 'decision', judge: 'nothing scripted: a taste question' })
-  const shown = await ok((json) => DecisionView.parse(json), 'decision', 'show', id)
-  expect(shown.judge).toMatchObject({ outcome: 'passed', detail: 'nothing scripted: a taste question' })
+  expect((await needs()).items.find((item) => item.id === id)).toMatchObject({ kind: 'decision', judge: null })
 
   const amended = await ok(
-    (json) => AskReply.parse(json),
+    (json) => AskRaised.parse(json),
     'issue',
     'ask',
     issueId,
     ...body(FORM('Which backup window, 02:00 or 04:00, for the nightly dump?', { recommendation: 'winston' })),
   )
-  expect(amended).toMatchObject({ result: 'amended', decision: { id, recommendation: 'winston', judge: null } })
+  expect(amended).toMatchObject({ result: 'amended', decision: { id, recommendation: 'winston' } })
   expect((await needs()).items.filter((item) => item.id === id)).toEqual([])
   const same = await ok(
-    (json) => AskReply.parse(json),
+    (json) => AskRaised.parse(json),
     'issue',
     'ask',
     issueId,
@@ -558,11 +503,10 @@ test('a Decision reaches Needs you only after the Judge saw it, and is amended b
   )
   expect(same.result).toBe('replayed')
   await pass()
-  expect((await askCalls()).length).toBe(before + 2)
   expect((await needs()).items.find((item) => item.id === id)).toMatchObject({ kind: 'decision' })
   await ok((json) => DecisionReply.parse(json), 'decision', 'answer', id, 'pino')
   const next = await ok(
-    (json) => AskReply.parse(json),
+    (json) => AskRaised.parse(json),
     'issue',
     'ask',
     issueId,
@@ -572,57 +516,10 @@ test('a Decision reaches Needs you only after the Judge saw it, and is amended b
   expect(next.decision.id).not.toBe(id)
 })
 
-test('only the Judge and the Errand screen called agw: no workflow reads a Spec', async () => {
+test('no Decision asks agw: only the Errand screen called it', async () => {
   const calls = (await world.calls()).filter((call) => call.tool === 'agw')
-  expect(calls.map((call) => call.args[0])).toEqual([
-    'factory-ask',
-    'factory-ask',
-    'factory-ask',
-    'factory-errand',
-    'factory-errand',
-    'factory-ask',
-    'factory-ask',
-  ])
+  expect(calls.map((call) => call.args[0])).toEqual(['factory-errand', 'factory-errand'])
 })
-
-/** A Decision whose Judge run failed, or answered that it is unavailable, is a failed try: the owner is paged after the last one only. */
-for (const [how, question] of [
-  ['the run fails', 'Which build cache layout for the runners?'],
-  ['the answer says unavailable', 'Which artifact mirror for the runners?'],
-] as const) {
-  test(`a Decision whose Judge call fails (${how}) is tried ${JUDGE_MAX_TRIES} times before the owner is paged`, async () => {
-    const issueId = await workingIssue('example-down')
-    await pass()
-    const before = (await askCalls()).length
-    const asked = await ok((json) => AskReply.parse(json), 'issue', 'ask', issueId, ...body(FORM(question)))
-    const id = asked.decision.id
-    const pagesOf = (decision: string) => decisionPages().filter((p) => p.click?.endsWith(decision))
-    const needs = async () =>
-      (await ok((json) => NeedsModel.parse(json), 'read', 'needs')).items.filter((i) => i.id === id)
-    const judgeStep = () =>
-      world.db.sql`SELECT outcome, tries FROM factory.decision_steps WHERE decision_id = ${id} AND step = 'judge'`
-    const ownerSteps = () =>
-      world.db.sql`SELECT 1 FROM factory.decision_steps WHERE decision_id = ${id} AND step = 'owner'`
-
-    for (let tries = 1; tries < JUDGE_MAX_TRIES; tries++) {
-      await pass()
-      expect(await judgeStep()).toEqual([{ outcome: 'failed', tries }])
-      expect(pagesOf(id)).toHaveLength(0)
-      expect(await ownerSteps()).toHaveLength(0)
-      expect(await needs()).toEqual([])
-      // inside the backoff the Judge is not called again
-      await pass()
-      expect(await askCalls()).toHaveLength(before + tries)
-      await world.db.sql`UPDATE factory.decision_steps SET at = at - interval '10 minutes' WHERE decision_id = ${id}`
-    }
-    await pass()
-    expect(await askCalls()).toHaveLength(before + JUDGE_MAX_TRIES)
-    expect(await judgeStep()).toEqual([{ outcome: 'failed', tries: JUDGE_MAX_TRIES }])
-    expect(pagesOf(id)).toHaveLength(1)
-    expect(await ownerSteps()).toHaveLength(1)
-    expect(await needs()).toHaveLength(1)
-  }, 60_000)
-}
 
 test('a long note and many open comments still reach the lead as one line: the pointer, a clipped note, six clipped comments', async () => {
   const issueId = await workingIssue('example-long')

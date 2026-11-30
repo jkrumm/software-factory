@@ -8,13 +8,7 @@ import {
   type CollectionId,
   VERDICTS,
 } from '../../domains/checkpoints/artifact.ts'
-import {
-  type DecisionId,
-  JUDGE_BACKOFF_MS,
-  JUDGE_MAX_TRIES,
-  ANSWERERS,
-  STEPS,
-} from '../../domains/checkpoints/decision.ts'
+import { type DecisionId, ANSWERERS, STEPS } from '../../domains/checkpoints/decision.ts'
 import type { Page } from '../../domains/checkpoints/page.ts'
 import {
   type AnnotationRecord,
@@ -84,12 +78,6 @@ const StepRow = z.object({
   detail: z.string().nullable(),
   at: z.date().nullable(),
   tries: z.number().int(),
-})
-
-const PrecedentRow = z.object({
-  question: z.string(),
-  answer: z.string(),
-  repo: z.string(),
 })
 
 const ArtifactRow = z.object({
@@ -425,55 +413,6 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         SELECT * FROM factory.decisions WHERE answered_at IS NULL AND withdrawn_at IS NULL
         ORDER BY asked_at, id LIMIT ${limit}`
       return decisionsOf(rows)
-    },
-
-    async precedents(terms, { excluding, limit }) {
-      const rows: unknown[] = await tx`
-        SELECT question, answer, repo FROM factory.decisions
-        WHERE answered_at IS NOT NULL AND settled_by = 'owner' AND id <> ${excluding}
-          AND to_tsvector('english', question) @@ to_tsquery('english', ${terms})
-        ORDER BY ts_rank(to_tsvector('english', question), to_tsquery('english', ${terms})) DESC,
-                 answered_at DESC
-        LIMIT ${limit}`
-      return rows.map((raw) => {
-        const row = PrecedentRow.parse(raw)
-        return {
-          question: row.question,
-          answer: row.answer,
-          settledBy: 'owner' as const,
-          repo: row.repo,
-        }
-      })
-    },
-
-    async claimStep(id, step, now, until) {
-      // A failed Judge call is claimed again once its backoff ran out and tries are left; every other step is claimed once.
-      const retryBefore = new Date(now.getTime() - JUDGE_BACKOFF_MS)
-      const rows: unknown[] = await tx`
-        INSERT INTO factory.decision_steps (decision_id, step, claimed_until) VALUES (${id}, ${step}, ${until})
-        ON CONFLICT (decision_id, step) DO UPDATE SET
-          claimed_until = ${until},
-          tries = CASE WHEN factory.decision_steps.outcome = 'failed' THEN factory.decision_steps.tries + 1 ELSE factory.decision_steps.tries END,
-          detail = CASE WHEN factory.decision_steps.outcome = 'failed' THEN NULL ELSE factory.decision_steps.detail END,
-          outcome = NULL,
-          at = NULL
-        WHERE (factory.decision_steps.outcome IS NULL
-               AND (factory.decision_steps.claimed_until IS NULL OR factory.decision_steps.claimed_until <= ${now}))
-          OR (factory.decision_steps.step = 'judge' AND factory.decision_steps.outcome = 'failed'
-              AND factory.decision_steps.tries < ${JUDGE_MAX_TRIES} AND factory.decision_steps.at <= ${retryBefore})
-        RETURNING decision_id`
-      if (rows.length === 1) return 'claimed'
-      const [held]: { outcome: string | null; tries: number }[] = await tx`
-        SELECT outcome, tries FROM factory.decision_steps WHERE decision_id = ${id} AND step = ${step}`
-      if (held?.outcome === null) return 'in_flight'
-      return step === 'judge' && held?.outcome === 'failed' && held.tries < JUDGE_MAX_TRIES ? 'retry_later' : 'done'
-    },
-
-    async finishStep(id, step, done) {
-      await tx`
-        UPDATE factory.decision_steps
-        SET outcome = ${done.outcome}, detail = ${done.detail}, at = ${done.at}, claimed_until = NULL
-        WHERE decision_id = ${id} AND step = ${step} AND outcome IS NULL`
     },
 
     async recordStep(id, step, done) {
@@ -872,15 +811,11 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     },
 
     async releaseDeadClaims() {
-      const steps: unknown[] = await tx`
-        UPDATE factory.decision_steps SET claimed_until = NULL
-        WHERE claimed_until IS NOT NULL AND outcome IS NULL
-        RETURNING decision_id`
       const pages: unknown[] = await tx`
         UPDATE factory.checkpoint_pages SET claimed_until = NULL
         WHERE claimed_until IS NOT NULL AND sent_at IS NULL AND cancelled_at IS NULL
         RETURNING key`
-      return { steps: steps.length, pages: pages.length }
+      return { pages: pages.length }
     },
 
     async pages(limit) {

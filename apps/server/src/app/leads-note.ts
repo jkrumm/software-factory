@@ -39,7 +39,7 @@ type Look =
       done: false
       delivery: Pick<Delivery, 'claimedAt' | 'text'>
       working: boolean
-      /** the Issue waits on a Decision (a note typed now is the Judge's back; any other wait has nothing to take) */
+      /** the Issue waits on a Decision: a note planned before it and delivered now (any other wait has nothing to take) */
       waiting: boolean
       dormant: Dormant | null
       /** what starting the session again needs, dormant or not: a lead moved to another account is started again while it runs */
@@ -142,7 +142,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
       ? seat.value.account
       : null
   const moves = Boolean(movedTo && (live || dormant))
-  // A note typed to a waiting Issue (the Judge's back) that starts the session again makes a lead at work in a wait that
+  // A note typed to a waiting Issue that starts the session again makes a lead at work in a wait that
   // gave its claim up: it takes the place before the start, and a full repo starts nothing, as for a wait that ended. A
   // lead that is live is typed to as it is: it was running already. The claim stands until the lead settles, sleeps or ends.
   if (waiting && (moves || !live)) {

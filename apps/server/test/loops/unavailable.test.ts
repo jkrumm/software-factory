@@ -7,7 +7,7 @@ import { key } from '../../src/kernel/keys.ts'
 import { WORKFLOWS, type WorkflowName } from '../../src/kernel/workflows.ts'
 import { readFile } from 'node:fs/promises'
 
-/** The five fail-closed workflows: an answer that says it is unavailable is a failed call; a real answer passes through. */
+/** The fail-closed workflows: an answer that says it is unavailable is a failed call; a real answer passes through. */
 const fixture = JSON.parse(
   await readFile(
     join(import.meta.dir, '..', '..', '..', '..', 'packages', 'contract', 'fixtures', 'loops.json'),
@@ -15,7 +15,6 @@ const fixture = JSON.parse(
   ),
 )
 const answers: Partial<Record<WorkflowName, { reason: string }>> = {
-  judge: fixture.judge.output,
   steward: fixture.steward.output,
   settle: fixture.triage.settleOutput,
   amend: fixture.triage.amendOutput,
@@ -41,7 +40,7 @@ async function binAnswering(name: string, output: unknown): Promise<string> {
   return path
 }
 
-test('the reasons the five workflows give when their model failed are unavailable; a judgment is not', () => {
+test('the reasons the workflows give when their model failed are unavailable; a judgment is not', () => {
   for (const reason of [
     'judge unavailable: model_error',
     'triage unavailable: timeout',
@@ -59,14 +58,14 @@ test('the reasons the five workflows give when their model failed are unavailabl
     expect(isUnavailable({ reason })).toBe(false)
 })
 
-test('the table marks the Judge, steward, settle, queue and hygiene as failing on an unavailable answer', () => {
+test('the table marks the steward, settle, queue and hygiene as failing on an unavailable answer', () => {
   const failing = (Object.keys(WORKFLOWS) as WorkflowName[]).filter((name) => WORKFLOWS[name].failsWhenUnavailable)
-  expect(failing).toEqual(['judge', 'steward', 'settle', 'queue', 'hygiene'])
+  expect(failing).toEqual(['steward', 'settle', 'queue', 'hygiene'])
 })
 
 test('an unavailable answer is a failed call (gone) for each of them, carrying the reason; amend takes it as an answer', async () => {
-  for (const name of ['judge', 'steward', 'settle', 'queue', 'hygiene', 'amend'] as const) {
-    const reason = `${name === 'judge' ? 'judge' : name === 'settle' || name === 'amend' ? 'triage' : name} unavailable: timeout`
+  for (const name of ['steward', 'settle', 'queue', 'hygiene', 'amend'] as const) {
+    const reason = `${name === 'settle' || name === 'amend' ? 'triage' : name} unavailable: timeout`
     const bin = await binAnswering(name, { ...answers[name], reason })
     const result = await agwPort({ bin }).run(name, {} as never, key('test', name))
     if (name === 'amend') {

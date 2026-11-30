@@ -1,11 +1,5 @@
 import type { ErrandScreenRequest } from '@software-factory/contract'
-import {
-  type DecisionId,
-  type JudgeInput,
-  judgeInputOf,
-  precedentTerms,
-  withSpec,
-} from '../domains/checkpoints/decision.ts'
+import type { DecisionId } from '../domains/checkpoints/decision.ts'
 import { checkErrandScreen, type ErrandId, errandScreenFields } from '../domains/errands/errand.ts'
 import { type DecisionRecord, statusOf } from '../domains/checkpoints/ports.ts'
 import { type ErrandRecord } from '../domains/errands/ports.ts'
@@ -15,9 +9,6 @@ import {
   type RecheckCandidate,
   recheckDue,
   recheckErrandDetail,
-  recheckHours,
-  recheckJudgeInput,
-  recheckVerdict,
   type RecheckOutcome,
   REASON_MAX,
   replacedBy,
@@ -29,15 +20,7 @@ import type { Issue } from '../domains/work/issue.ts'
 import type { AgwResult } from '../kernel/agw.ts'
 import { WORKFLOWS } from '../kernel/workflows.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
-import {
-  answerIn,
-  type CheckpointError,
-  type CheckpointStores,
-  endJoined,
-  formDigest,
-  specBlobOf,
-  waitingOn,
-} from './checkpoints.ts'
+import { type CheckpointError, type CheckpointStores, endJoined, waitingOn } from './checkpoints.ts'
 import { turnAway } from './checkpoints-errands.ts'
 import { PASS_LIMIT, type CheckpointLoopDeps } from './checkpoints-loop.ts'
 import { kindAttrs, reportLine } from '../kernel/telemetry.ts'
@@ -57,14 +40,6 @@ type Step<T> = Promise<Result<T, CheckpointError | PortError>>
 type Looked =
   | { action: 'skip' }
   | { action: 'done'; outcome: RecheckOutcome }
-  | {
-      action: 'decide'
-      decision: DecisionRecord
-      input: JudgeInput
-      /** where the latest revision of the Spec the question belongs to is stored: read for the call, never inside the transaction */
-      specBlob: string | null
-      seen: number
-    }
   | {
       action: 'screen'
       errand: ErrandRecord
@@ -103,7 +78,7 @@ interface Seen {
 }
 
 async function lookDecision(deps: CheckpointLoopDeps, seen: Seen, decision: DecisionRecord): Promise<Looked> {
-  const { stores, at, issue, waiting, closed, events, base } = seen
+  const { stores, at, waiting, closed, base } = seen
   const { checkpoints } = stores
   const others = waiting ? [] : await checkpoints.decisions({ issueId: decision.issueId, limit: 100 })
   const reason = withdrawalReason({ waiting, closed, replacedBy: replacedBy(decision, others) })
@@ -113,21 +88,8 @@ async function lookDecision(deps: CheckpointLoopDeps, seen: Seen, decision: Deci
     await record(stores, deps, { ...base, outcome: 'withdrawn', by: 'factory', reason })
     return { action: 'done', outcome: 'withdrawn' }
   }
-  const terms = precedentTerms(decision.form.question)
-  const plain = judgeInputOf({
-    decision: decision.id,
-    repo: decision.repo,
-    issue: issue.title,
-    form: decision.form,
-    precedents: terms ? await checkpoints.precedents(terms, { excluding: decision.id, limit: 5 }) : [],
-  })
-  return {
-    action: 'decide',
-    decision,
-    input: recheckJudgeInput(plain, eventLines(events), deps.recheckAfterMs),
-    specBlob: await specBlobOf(checkpoints, decision.form),
-    seen: issue.version,
-  }
+  // One the Issue still waits for stays with the owner: nothing but he answers it.
+  return { action: 'skip' }
 }
 
 async function lookErrand(deps: CheckpointLoopDeps, seen: Seen, errand: ErrandRecord): Promise<Looked> {
@@ -216,53 +178,6 @@ async function look(deps: CheckpointLoopDeps, candidate: RecheckCandidate): Step
 /** The Issue is still where the call found it: no event came while it ran. */
 const unmoved = (issue: Issue | undefined, seen: number): boolean => issue?.version === seen
 
-async function recordDecision(
-  deps: CheckpointLoopDeps,
-  candidate: RecheckCandidate,
-  looked: Extract<Looked, { action: 'decide' }>,
-  verdict: AgwResult<'judge'>,
-): Step<Recorded> {
-  return deps.uow.run<Recorded, CheckpointError>(async (stores) => {
-    const { decision, seen } = looked
-    const fresh = await stores.checkpoints.lockDecision(decision.id)
-    if (!fresh || statusOf(fresh) !== 'open' || formDigest(fresh.form) !== formDigest(decision.form)) {
-      return ok('dropped')
-    }
-    const found = await issueAndLog(stores, candidate)
-    if (!unmoved(found?.issue, seen)) return ok('dropped')
-    const base = {
-      checkpointId: decision.id,
-      kind: 'decision',
-      issueId: decision.issueId,
-      throughVersion: seen,
-    } as const
-
-    const made = recheckVerdict(fresh.form, verdict)
-    if (made.action === 'kept') {
-      await record(stores, deps, { ...base, outcome: 'kept', by: 'judge', reason: made.reason })
-      return ok('kept')
-    }
-    const guarded = made
-    const hours = recheckHours(deps.recheckAfterMs)
-    const answered = await answerIn(stores, deps, {
-      decision: fresh,
-      text: guarded.answer,
-      by: 'judge',
-      source: guarded.source,
-      note: `Rechecked after ${hours} h without an answer from the owner, the Judge settled it from the newer evidence (${guarded.source}): ${guarded.answer}. The owner can overrule it with a note.`,
-    })
-    if (!answered.ok) return answered.error.kind === 'already_answered' ? ok('dropped') : answered
-    if (answered.value.status !== 'answered') return ok('dropped')
-    await record(stores, deps, {
-      ...base,
-      outcome: 'settled',
-      by: 'judge',
-      reason: made.reason,
-    })
-    return ok('settled')
-  })
-}
-
 async function recordErrand(
   deps: CheckpointLoopDeps,
   candidate: RecheckCandidate,
@@ -300,7 +215,7 @@ async function recordErrand(
 }
 
 /**
- * Looks once more at one checkpoint: the deterministic verdict first, then the Judge with the newer events. The port is
+ * Looks once more at one checkpoint: the deterministic verdict first, then, for an Errand, the screen with the newer events. The port is
  * called with no transaction open; the result is recorded in a new one that re-reads the checkpoint and the Issue, and a
  * checkpoint that changed under the call records nothing.
  */
@@ -313,14 +228,6 @@ async function recheckOne(deps: CheckpointLoopDeps, candidate: RecheckCandidate)
   if (looked.action === 'skip') return ok('skipped')
   if (looked.action === 'done') return ok(rechecked(looked.outcome))
 
-  if (looked.action === 'decide') {
-    // The Spec's head is read with no transaction open: a blob is a port.
-    const specText = looked.specBlob ? await deps.blobs.get(looked.specBlob) : null
-    const input = specText?.ok ? withSpec(looked.input, specText.value) : looked.input
-    const verdict = await deps.agw.run('judge', input, WORKFLOWS.judge.key('recheck', candidate.id, looked.seen))
-    const done = await recordDecision(deps, candidate, looked, verdict)
-    return done.ok ? ok(rechecked(done.value)) : done
-  }
   const answer = await deps.agw.run(
     'errandScreen',
     looked.request,
@@ -332,9 +239,9 @@ async function recheckOne(deps: CheckpointLoopDeps, candidate: RecheckCandidate)
 
 /**
  * One pass over the checkpoints that have been in front of the owner longer than `recheckAfterMs`, oldest first. Each is
- * looked at once more (`docs/architecture.md`, Loops and agw): withdrawn when its Issue moved past it, else given to the
- * Judge with the Issue's events since, which may settle it. Every look is a `checkpoint_rechecks` row; the next one needs a
- * new Issue event.
+ * looked at once more (`docs/architecture.md`, Loops and agw): withdrawn when its Issue moved past it; else an Errand
+ * is given to the screen with the Issue's events since, which may turn it away, and a Decision stays with him. Every look
+ * with an outcome is a `checkpoint_rechecks` row; the next one needs a new Issue event.
  */
 export async function recheckOpen(deps: CheckpointLoopDeps, limit = PASS_LIMIT): Step<Rechecked[]> {
   if (deps.recheckAfterMs <= 0) return ok([])

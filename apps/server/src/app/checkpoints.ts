@@ -18,6 +18,7 @@ import {
   type DecisionForm,
   type DecisionId,
   readDecisionForm,
+  yoursSay,
   refuseNoOpDefault,
   type Answerer,
 } from '../domains/checkpoints/decision.ts'
@@ -270,20 +271,48 @@ async function checkSpec(deps: CheckpointDeps, issueId: IssueId, form: DecisionF
   })
 }
 
-/** Where the latest revision of the Spec a Decision belongs to is stored (read as a blob, outside any transaction); null when it names none. */
-export async function specBlobOf(
-  checkpoints: CheckpointStores['checkpoints'],
-  form: Pick<DecisionForm, 'artifact'>,
-): Promise<string | null> {
-  const id = form.artifact ? idOf('artifact', form.artifact) : null
-  const revisions = id ? await checkpoints.revisions(id) : []
-  return revisions.toSorted((a, b) => b.n - a.n)[0]?.blob ?? null
-}
-
-export interface Asked {
+export interface Raised {
   result: 'applied' | 'replayed' | 'amended'
   decision: DecisionRecord
   issue: IssueMove
+}
+
+/** An ask in none of the owner's classes: nothing is stored and nothing waits; `say` is what the lead does instead. */
+export interface Yours {
+  decision: null
+  yours: true
+  say: string
+}
+
+export type Asked = Raised | Yours
+
+/** The answer to an ask that is the lead's. It writes nothing, so a Decision the attempt still waits on is named: it stays. */
+function answerYours(
+  deps: CheckpointDeps,
+  input: { issueId: IssueId; attempt: number },
+  say: string,
+): Promise<CheckpointResult<Asked>> {
+  return deps.uow.run(async ({ work, checkpoints }) => {
+    const issue = await issueOf(work, input.issueId)
+    const open = issue ? await openAskOf(checkpoints, issue, input.attempt) : undefined
+    const stays = open
+      ? ` Your Decision ${open.id} is still open and still holds the Issue: this ask neither amended nor closed it (ask again with its class to amend it).`
+      : ''
+    return ok({ decision: null, yours: true, say: `${say}${stays}` })
+  })
+}
+
+/** The lead's open Decision of this attempt that its Issue waits on: the one a second ask amends. */
+async function openAskOf(
+  checkpoints: CheckpointStores['checkpoints'],
+  issue: Issue,
+  attempt: number,
+): Promise<DecisionRecord | undefined> {
+  const open = await checkpoints.decisions({ issueId: issue.id, status: 'open', limit: 50 })
+  return open.find(
+    (candidate) =>
+      candidate.askedBy === 'lead' && candidate.attempt === attempt && waitingOn(issue, 'decision', candidate.id),
+  )
 }
 
 /**
@@ -292,13 +321,15 @@ export interface Asked {
  * then one transaction records `asked`, which makes the Issue wait, and the Decision. The same ask again is the same
  * Decision. A different form from the same asker while the Issue still waits on its open Decision amends that one
  * instead of raising another: the form is replaced, the new rendering is the artifact's next revision, and the steps and
- * unsent pages are cleared so the amended form is answered afresh. Answering it (the Judge, the default, the owner)
- * is the pass's, not this call's.
+ * unsent pages are cleared so the amended form is answered afresh. Answering it (the default, the owner) is the pass's,
+ * not this call's. An ask in none of the owner's classes (`yoursSay`) stores nothing: it is the lead's to decide.
  */
 export async function askDecision(
   deps: CheckpointDeps,
   input: { issueId: IssueId; attempt: number; form: unknown; call?: string },
 ): Promise<CheckpointResult<Asked>> {
+  const say = yoursSay(input.form)
+  if (say !== null) return answerYours(deps, input, say)
   const read = readDecisionForm(input.form)
   if (!read.ok) return read
   const form = read.value
@@ -317,15 +348,10 @@ export async function askDecision(
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue', issueId: input.issueId })
 
-    const open = (await checkpoints.decisions({ issueId: input.issueId, status: 'open', limit: 50 })).find(
-      (candidate) =>
-        candidate.askedBy === 'lead' &&
-        candidate.attempt === input.attempt &&
-        waitingOn(issue, 'decision', candidate.id),
-    )
+    const open = await openAskOf(checkpoints, issue, input.attempt)
     if (open) {
       if (formDigest(open.form) === formDigest(form))
-        return ok<Asked>({ result: 'replayed', decision: open, issue: moveOf(issue) })
+        return ok<Raised>({ result: 'replayed', decision: open, issue: moveOf(issue) })
       const at = deps.clock.now()
       const artifact = artifactOfDecision(open.id)
       const revisions = await checkpoints.revisions(artifact)
@@ -346,9 +372,9 @@ export async function askDecision(
       await checkpoints.cancelPages(open.id, at)
       const amended = await checkpoints.decision(open.id)
       if (!amended) throw new Error(`decision ${open.id} vanished inside its own transaction`)
-      return ok<Asked>({ result: 'amended', decision: amended, issue: moveOf(issue) })
+      return ok<Raised>({ result: 'amended', decision: amended, issue: moveOf(issue) })
     }
-    if (existing) return ok<Asked>({ result: 'replayed', decision: existing, issue: moveOf(issue) })
+    if (existing) return ok<Raised>({ result: 'replayed', decision: existing, issue: moveOf(issue) })
 
     const id = deps.ids.next('decision')
     // A Decision raised while the Issue waits for a review is about the artifact under review.
@@ -404,7 +430,7 @@ export async function askDecision(
     })
     const decision = await checkpoints.decision(id)
     if (!decision) throw new Error(`decision ${id} vanished inside its own transaction`)
-    return ok<Asked>({
+    return ok<Raised>({
       result: 'applied',
       decision,
       issue: moveOf(recorded.value.issue, recorded.value.effects),
@@ -452,12 +478,7 @@ export async function answerIn(
     return ok({ status: 'withdrawn', decision: withdrawn ?? fresh })
   }
 
-  const actor =
-    answering.by === 'owner' || answering.by === 'orchestrator'
-      ? answering.by
-      : answering.by === 'judge'
-        ? 'judge'
-        : 'factory'
+  const actor = answering.by === 'owner' || answering.by === 'orchestrator' ? answering.by : 'factory'
   if (answering.note) {
     const noted = applied(
       await recordIn(work, deps, {
@@ -492,83 +513,6 @@ export async function answerIn(
   await checkpoints.cancelPages(fresh.id, at)
   const decision = await checkpoints.decision(fresh.id)
   return ok({ status: 'answered', decision: decision ?? fresh, recorded: recorded.value })
-}
-
-/** The note key of the Judge's back on a Decision: one per Decision, so a replayed pass types it once. */
-const backNoteKey = (decision: DecisionId) => key('noted', 'back', decision)
-
-/** Whether the Judge sent this Decision back before: its note is on the Issue (an amend clears the steps, never the events). */
-export const sentBackBefore = (history: readonly { kind: string; payload: unknown }[], decision: DecisionId): boolean =>
-  history.some(
-    (record) =>
-      record.kind === 'noted' &&
-      typeof record.payload === 'object' &&
-      record.payload !== null &&
-      (record.payload as { back?: unknown }).back === decision,
-  )
-
-/** The option the lead's own settle takes: the default it named, else its recommendation when that can be taken back. */
-function ownSettleOf(form: DecisionForm): string | null {
-  if (form.noAnswer.default !== null) return form.noAnswer.default
-  const recommended = form.options.find((option) => option.label === form.recommendation)
-  return recommended?.reversible ? recommended.label : null
-}
-
-/**
- * What the lead hears of a back: the Judge's note, that nothing reached the owner, and the two ways on: settle it itself
- * (`take-default`, which takes its default or, with none, its reversible recommendation) or ask again, which amends the
- * Decision and gets the second look: an answer or the owner, never back twice.
- */
-function backNote(decision: DecisionRecord, kind: 'yours' | 'not_ready', note: string): string {
-  const why =
-    kind === 'yours'
-      ? 'the Judge reads it as yours to decide'
-      : "the Judge reads it as the owner's, but not ready for him"
-  const own = ownSettleOf(decision.form)
-  const settle = own
-    ? `settle it yourself with \`factory decision take-default ${decision.id} --attempt ${decision.attempt}\` (it takes ${own})`
-    : 'its recommendation cannot be taken back, so it is not yours to settle'
-  return (
-    `The Judge sent Decision ${decision.id} back to you (${why}): ${note.trim()} It stays open and has not reached the owner. ` +
-    `Decide: ${settle}, or ask again with \`factory issue ask\` and what was missing; that amends it, and the second look ` +
-    'answers it or hands it to the owner, never back again.'
-  )
-}
-
-/**
- * The Judge's back, inside a transaction the caller holds: the step is `back` and the lead hears the note now, while the
- * Issue still waits on the Decision (the `noted` event names it, and the machine types only that note to a waiting lead).
- * Nothing reaches the owner: the owner's step is never recorded for it. A Decision the Issue no longer waits for is withdrawn.
- */
-export async function sendBackIn(
-  { work, checkpoints }: CheckpointStores,
-  deps: WriteDeps,
-  input: { decision: DecisionRecord; kind: 'yours' | 'not_ready'; note: string },
-): Promise<Result<'sent' | 'withdrawn', CheckpointError>> {
-  const at = deps.clock.now()
-  const fresh = await checkpoints.lockDecision(input.decision.id)
-  if (!fresh) return err(notFound('Decision', input.decision.id))
-  const issue = await issueOf(work, fresh.issueId)
-  if (!issue) return err({ kind: 'unknown_issue', issueId: fresh.issueId })
-  if (fresh.withdrawnAt || !waitingOn(issue, 'decision', fresh.id)) {
-    if (!fresh.withdrawnAt) await checkpoints.withdrawDecision(fresh.id, 'the Issue no longer waits for it', at)
-    await checkpoints.cancelPages(fresh.id, at)
-    return ok('withdrawn')
-  }
-  await checkpoints.finishStep(fresh.id, 'judge', { outcome: 'back', detail: `${input.kind}: ${input.note}`, at })
-  const noted = applied(
-    await recordIn(work, deps, {
-      issueId: fresh.issueId,
-      key: backNoteKey(fresh.id),
-      event: {
-        kind: 'noted',
-        payload: { text: backNote(fresh, input.kind, input.note), back: fresh.id },
-        actor: 'judge',
-      },
-    }),
-    'noted',
-  )
-  return noted.ok ? ok('sent') : noted
 }
 
 export interface Answered {
@@ -631,28 +575,19 @@ export function takeDefault(
         detail: `${decision.id} was raised in attempt ${decision.attempt}; this is attempt ${input.attempt}`,
       })
     }
-    // A Decision the Judge sent back is the lead's to settle while it stays sent back: with no default, its recommendation,
-    // when that can be taken back. An amend clears the step, so a Decision asked again and handed to the owner is his.
-    const sentBack =
-      decision.form.noAnswer.default === null &&
-      decision.steps.find((step) => step.step === 'judge')?.outcome === 'back'
-    const label = sentBack ? ownSettleOf(decision.form) : decision.form.noAnswer.default
+    const label = decision.form.noAnswer.default
     if (label === null) {
       return err({
         kind: 'invalid',
-        detail: sentBack
-          ? `${decision.id} names no default and its recommendation cannot be taken back, so it is not yours to settle: ask again with what the Judge found missing`
-          : `${decision.id} names no default, so there is none to take: it waits for an answer (or ask again with a default)`,
+        detail: `${decision.id} names no default, so there is none to take: it waits for an answer (or ask again with a default)`,
       })
     }
     const outcome = await answerIn(stores, deps, {
       decision,
       text: label,
       by: 'default',
-      source: sentBack
-        ? 'the lead settled it after the Judge sent it back'
-        : 'the lead took the default and went on with it',
-      note: `You ${sentBack ? 'settled' : 'took the default of'} ${decision.id} (${label}) and went on with it; the Decision is closed and no longer holds the Issue. The owner can still overrule it with a note. A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
+      source: 'the lead took the default and went on with it',
+      note: `You took the default of ${decision.id} (${label}) and went on with it; the Decision is closed and no longer holds the Issue. The owner can still overrule it with a note. A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
     })
     if (!outcome.ok) return outcome
     if (outcome.value.status === 'withdrawn') return ok<Answered>({ decision: outcome.value.decision, issue: null })

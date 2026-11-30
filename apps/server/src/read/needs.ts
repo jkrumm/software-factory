@@ -5,7 +5,6 @@ import { ERRAND_NEEDS, INTAKE_KINDS, UNSTARTED_ISSUE_STATES, YOURS_KINDS } from 
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { readOwnerLoad } from './kpis.ts'
-import { JUDGE_MAX_TRIES } from '../kernel/judge-tries.ts'
 import {
   CHECK_BROKEN_NOTE,
   RUN_STATUSES,
@@ -187,8 +186,7 @@ const SignalRow = z.object({
 })
 
 /**
- * The rows that are the owner's to act on: Decisions that reached him (the owner's step is open, or the Judge passed it on
- * while a default still runs down its wait), Concepts and Specs under review, open Errands (a lead's, whose Issue is still
+ * The rows that are the owner's to act on: Decisions (the owner's step is open, or a default still runs down its wait), Concepts and Specs under review, open Errands (a lead's, whose Issue is still
  * open, and requests no Issue raised). `read needs` draws them and `read overview` counts them, so the two give one number.
  * Age takes nothing off. Read-only SQL.
  */
@@ -202,10 +200,8 @@ async function readYoursRows(sql: SQL): Promise<{ decisions: unknown[]; reviews:
       AND (
         EXISTS (SELECT 1 FROM factory.decision_steps s WHERE s.decision_id = d.id AND s.step = 'owner' AND s.outcome = 'open')
         -- a default still running down its wait records no owner step (and pages no one), but the Issue waits on the owner and
-        -- he can answer now: it is a need once the Judge is done with it (passed, rejected, or failed for the last time)
-        OR (d.no_answer->>'default' IS NOT NULL AND EXISTS (
-          SELECT 1 FROM factory.decision_steps j WHERE j.decision_id = d.id AND j.step = 'judge'
-            AND (j.outcome IN ('passed', 'rejected') OR (j.outcome = 'failed' AND j.tries >= ${JUDGE_MAX_TRIES}))))
+        -- he can answer now
+        OR d.no_answer->>'default' IS NOT NULL
       )
     ORDER BY d.asked_at DESC, d.id DESC`
   // A Spec its filer attached holds its Issue in the queue, not in a wait: it is under review while it has no verdict on

@@ -257,7 +257,8 @@ describe('as the owner', () => {
       builtAt: NOW,
       counts: {
         work: { running: 1, paused: 1, ready: 0, held: 0, checking: 0 },
-        yours: 1,
+        // the Errand, and the Decision whose default runs down its wait
+        yours: 2,
         asks: 1,
         humanQueue: 1,
         health: 2,

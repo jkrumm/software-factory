@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { AskReply, ArtifactReply, DecisionView, ErrandReply, PassReply } from '@software-factory/contract'
+import { AskRaised, DecisionView, ErrandReply, PassReply } from '@software-factory/contract'
 import { admitted, fileIssue, tick } from '../flow.ts'
 import { factory, type ServerProcess, type World } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
@@ -15,23 +15,16 @@ let lab: Lab
 let world: World
 let server: ServerProcess
 let dir: string
-let judgeScript: string
 let issues = 0
 
-const PROJECTS = ['closed', 'settled', 'kept', 'fresh'].map((name) => `example-recheck-${name}`)
+const PROJECTS = ['closed', 'waiting'].map((name) => `example-recheck-${name}`)
 
 beforeAll(async () => {
   dir = await mkdtemp('/tmp/factory-recheck-')
-  judgeScript = join(dir, 'judge.json')
-  await writeFile(judgeScript, '[]')
   lab = await startLab({
     leads: true,
     repos: Object.fromEntries(PROJECTS.map((name) => [name, { project: `apiVersion: factory/v2\nname: ${name}\n` }])),
-    env: {
-      FACTORY_LEADS_PER_ACCOUNT: '16',
-      FACTORY_DATA_DIR: join(dir, 'data'),
-      FACTORY_FAKE_ASK_SCRIPT: judgeScript,
-    },
+    env: { FACTORY_LEADS_PER_ACCOUNT: '16', FACTORY_DATA_DIR: join(dir, 'data') },
   })
   world = lab.world
   server = lab.server
@@ -63,17 +56,9 @@ async function ok<T>(parse: (json: unknown) => T, ...args: string[]): Promise<T>
   return parse(run.json)
 }
 
-async function askCalls(): Promise<{ stdin: string }[]> {
-  const lines = (await readFile(join(world.bin, 'calls.jsonl'), 'utf8')).split('\n').filter(Boolean)
-  return lines
-    .map((line) => JSON.parse(line) as { tool: string; args: string[]; stdin?: string })
-    .filter((call) => call.args[0] === 'factory-ask')
-    .map((call) => ({ stdin: call.stdin ?? '' }))
-}
-
 const pass = () => ok((json) => PassReply.parse(json), 'checkpoint', 'pass')
 
-const FORM = (question: string, extra: Record<string, unknown> = {}) => ({
+const FORM = (question: string) => ({
   attempt: 1,
   class: 'direction',
   whyYours: 'What the server logs is what its users can ask support about.',
@@ -84,31 +69,13 @@ const FORM = (question: string, extra: Record<string, unknown> = {}) => ({
     { label: 'pino', leadsTo: 'JSON lines on stdout', reversible: true, cost: 'one dependency, fast' },
     { label: 'winston', leadsTo: 'transports to files', reversible: true, cost: 'heavier, more transports' },
   ],
-  ...extra,
   noAnswer: { consequence: 'The lead logs with console until someone answers.' },
 })
 
-/** Asks a Decision the Judge passes on and lets the pass bring it to the owner. */
-async function atOwner(repo: string, question: string, spec?: string): Promise<{ issueId: string; id: string }> {
+/** Asks a Decision with no default and lets the pass bring it to the owner. */
+async function atOwner(repo: string, question: string): Promise<{ issueId: string; id: string }> {
   const issueId = await workingIssue(repo)
-  const artifact = spec
-    ? (
-        await ok(
-          (json) => ArtifactReply.parse(json),
-          'artifact',
-          'submit',
-          issueId,
-          ...body({ attempt: 1, kind: 'spec', title: 'The export spec', content: spec }),
-        )
-      ).artifact.id
-    : undefined
-  const asked = await ok(
-    (json) => AskReply.parse(json),
-    'issue',
-    'ask',
-    issueId,
-    ...body(FORM(question, artifact ? { artifact } : {})),
-  )
+  const asked = await ok((json) => AskRaised.parse(json), 'issue', 'ask', issueId, ...body(FORM(question)))
   const passed = await pass()
   expect(passed.decisions).toContainEqual({ decision: asked.decision.id, status: 'open', settledBy: null })
   return { issueId, id: asked.decision.id }
@@ -165,7 +132,6 @@ test('a stale Decision and a stale Errand whose Issue is closed are withdrawn wi
     }),
   )
   expect((await pass()).errands).toEqual([{ errand: raised.errand.id, outcome: 'reached_owner' }])
-  const calls = (await askCalls()).length
 
   // the Issues close after 7 hours at the owner; the recheck pass runs first, so it owns the reason
   await backdate(decided.issueId, 7)
@@ -191,106 +157,21 @@ test('a stale Decision and a stale Errand whose Issue is closed are withdrawn wi
   expect(await rechecks(raised.errand.id)).toMatchObject([{ outcome: 'withdrawn', by: 'factory' }])
   expect(await rechecked(decided.id)).toEqual([{ kind: 'decision', outcome: 'withdrawn' }])
   expect(await rechecked(raised.errand.id)).toEqual([{ kind: 'errand', outcome: 'withdrawn' }])
-  // the Judge was never asked for them again
-  expect(await askCalls()).toHaveLength(calls)
   // and a further pass finds nothing to do
   expect((await pass()).rechecks).toEqual([])
 })
 
-test('a stale Decision the Judge passed on is settled by it on the recheck once a note arrived, and the lead hears it', async () => {
-  const { issueId, id } = await atOwner(
-    'example-recheck-settled',
-    'Which retention for the export files?',
-    '## Build\n\nExport files are pruned nightly.\n\n## Decided\n\nNightly.\n\n## Detail\n\nThe long tail.',
-  )
+test('a stale Decision its Issue still waits for stays with the owner: a new event settles and records nothing', async () => {
+  const { issueId, id } = await atOwner('example-recheck-waiting', 'Which retention for the export files?')
   await backdate(issueId, 7)
-  const before = (await askCalls()).length
-
-  // no new event on the Issue: nothing is checked, and the Judge is not asked
-  expect((await pass()).rechecks).toEqual([])
-  expect(await askCalls()).toHaveLength(before)
-
   await ok((json) => json, 'issue', 'note', issueId, 'The export files are tiny: thirty days is plenty, take pino.')
-  await writeFile(
-    judgeScript,
-    JSON.stringify([
-      {
-        match: 'retention for the export files',
-        verdict: { verdict: 'answer', answer: 'pino', reason: 'the owner said so', source: "the owner's note" },
-      },
-    ]),
-  )
   const passed = await pass()
-  expect(passed.rechecks).toEqual([{ checkpoint: id, kind: 'decision', outcome: 'settled' }])
-  expect(passed.decisions).toEqual([])
-
-  const calls = await askCalls()
-  expect(calls).toHaveLength(before + 1)
-  const given = JSON.parse(calls.at(-1)?.stdin ?? '{}') as { checked: string; spec?: string }
-  // the recheck carries the head of the Spec the question belongs to, as the first look does
-  expect(given.spec).toContain('Export files are pruned nightly.')
-  expect(given.spec).not.toContain('The long tail.')
-  expect(given.checked).toContain('Read the package sizes and the Bun notes.')
-  expect(given.checked).toContain('Rechecked after 6 h')
-  expect(given.checked).toContain('The export files are tiny')
-
-  expect(await ok((json) => DecisionView.parse(json), 'decision', 'show', id)).toMatchObject({
-    status: 'answered',
-    settledBy: 'judge',
-    answer: 'pino',
-  })
-  const events: { kind: string; actor: string }[] = await world.db.sql`
-    SELECT kind, actor FROM factory.issue_events WHERE issue_id = ${issueId} AND result = 'applied' ORDER BY version`
-  expect(events.slice(-2)).toEqual([
-    { kind: 'noted', actor: 'judge' },
-    { kind: 'answered', actor: 'judge' },
-  ])
-  const effects: { kind: string }[] = await world.db.sql`
-    SELECT kind FROM factory.issue_effects WHERE issue_id = ${issueId} ORDER BY position`
-  expect(effects.map((effect) => effect.kind)).toContain('note_lead')
-  expect(await rechecks(id)).toMatchObject([{ outcome: 'settled', by: 'judge', reason: 'the owner said so' }])
-  expect(await rechecked(id)).toEqual([{ kind: 'decision', outcome: 'settled' }])
-})
-
-test('a stale Decision the Judge still passes on stays: kept once, and looked at again only after a new Issue event', async () => {
-  const { issueId, id } = await atOwner('example-recheck-kept', 'Which colour for the status badge?')
-  await backdate(issueId, 7)
-  await ok((json) => json, 'issue', 'note', issueId, 'Pick whatever suits the console.')
-  const before = (await askCalls()).length
-
-  expect((await pass()).rechecks).toEqual([{ checkpoint: id, kind: 'decision', outcome: 'kept' }])
-  expect(await askCalls()).toHaveLength(before + 1)
-  const [first] = await rechecks(id)
-  expect(first).toMatchObject({ outcome: 'kept', by: 'judge', reason: 'nothing scripted: a taste question' })
+  expect(passed.rechecks).toEqual([])
+  expect(passed.decisions).toEqual([{ decision: id, status: 'open', settledBy: null }])
   expect(await ok((json) => DecisionView.parse(json), 'decision', 'show', id)).toMatchObject({ status: 'open' })
-
-  // the same state, however often and however much later: no second call
-  for (let i = 0; i < 2; i++) expect((await pass()).rechecks).toEqual([])
-  await world.db.sql`UPDATE factory.checkpoint_rechecks SET at = at - interval '7 hours' WHERE checkpoint_id = ${id}`
-  expect((await pass()).rechecks).toEqual([])
-  expect(await askCalls()).toHaveLength(before + 1)
-
-  // a new Issue event, and the wait since the last look run out: once more
-  await ok((json) => json, 'issue', 'note', issueId, 'Actually, blue.')
-  expect((await pass()).rechecks).toEqual([{ checkpoint: id, kind: 'decision', outcome: 'kept' }])
-  expect(await askCalls()).toHaveLength(before + 2)
-  const looks = await rechecks(id)
-  expect(looks).toHaveLength(2)
-  expect(looks[1]?.version).toBeGreaterThan(looks[0]?.version ?? 0)
-  expect((await pass()).rechecks).toEqual([])
-  expect(await askCalls()).toHaveLength(before + 2)
-  expect(await rechecked(id)).toEqual([
-    { kind: 'decision', outcome: 'kept' },
-    { kind: 'decision', outcome: 'kept' },
-  ])
-})
-
-test('a Decision below the threshold is not rechecked, new events or not', async () => {
-  const { issueId, id } = await atOwner('example-recheck-fresh', 'Which font for the badge label?')
-  await backdate(issueId, 5)
-  await ok((json) => json, 'issue', 'note', issueId, 'Any font is fine.')
-  const before = (await askCalls()).length
-  expect((await pass()).rechecks).toEqual([])
-  expect(await askCalls()).toHaveLength(before)
   expect(await rechecks(id)).toEqual([])
+  expect(await rechecked(id)).toEqual([])
+  // no Decision asks agw, at its first look or later: the only call of this file is the first test's Errand screen
+  const asked = (await world.calls()).filter((call) => call.tool === 'agw').map((call) => call.args[0])
+  expect(asked).toEqual(['factory-errand'])
 })

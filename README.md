@@ -115,7 +115,7 @@ Every factory, whatever it is built from, answers four questions. The domain mod
 | What becomes work? | [Signal](#signal), [Triage](#triage-and-incidents) | Nobody files around the state machine |
 | Who may start, and when? | [Admission](#admission), [Chain](#chain-and-plan) | A waiting Issue names what keeps it out, with numbers |
 | What proves it is done? | [Gate](#gate), [Watch](#ship-watch-and-verify) | A ship holds on facts a command produced. What the agent claims is recorded beside them, never taken as proof |
-| Who decides when a machine cannot? | [Checkpoint](#checkpoint) | Code first, then a workflow, then the owner |
+| Who decides when a machine cannot? | [Checkpoint](#checkpoint) | Code first, then the owner; only an Errand passes a workflow on the way |
 
 ## The ladder of judgment
 
@@ -129,7 +129,7 @@ Every judgment in the factory has three rungs, tried in this order:
 |-|-|-|-|
 | What a signal becomes | fingerprint, routes, correlation window | kind, origin, amend or new | whether quarantined outside text becomes work |
 | What a stalled Issue needs | wake, re-check, requeue, deliver, break a claim deadlock | what to do when the rules do not say | nothing, unless it becomes a Decision |
-| Whether a question is the owner's | the agent's declared default | whether a person is needed at all, given precedent | product direction, spend, data loss, other people, security policy, taste |
+| Whether a question is the owner's | the class the lead claims: with none, `own_surface` or `owner_fact` the ask is the lead's own, any other word outside the six is refused, and a reversible default is taken after its wait | nothing: no workflow reads a question | product direction, spend, data loss, other people, security policy, taste |
 
 The lifecycle server itself calls no model. Model judgment lives in workflows outside it, behind a port, so every such call is visible, keyed and replaceable.
 
@@ -156,7 +156,7 @@ flowchart LR
   watch -->|passed: closes| issue
   watch -->|regressed| lead
   lead -->|raises| checkpoint[Checkpoint]
-  checkpoint -->|code, then a workflow| answered((answered))
+  checkpoint -->|code first| answered((answered))
   checkpoint -->|only then| owner((Owner))
   loops[Loops] -->|file what they find| signal
   loops -->|end stalls| issue
@@ -317,7 +317,7 @@ A wait is a pause with a named exit. A waiting Issue always says why it waits an
 | blocked | the steward re-checks the cause | machine, a stall |
 | lead gone | the steward starts a new attempt | machine, a stall |
 | regressed | the steward wakes it, backs it off or drops it | machine, a stall |
-| decision | the question is answered, by the Judge, a default or the owner | person |
+| decision | the question is answered, by a default or the owner | person |
 | review | the verdict on the Concept or Spec is given | person |
 | errand | the owner has done it by hand, or turned it back with a note | person |
 | paused | the owner's word, or the time he paused it until | person |
@@ -440,22 +440,21 @@ A checkpoint is where the factory stops for a person. There are three, and a mer
 
 | Checkpoint | What the lead hands over | Answered before the owner by |
 |-|-|-|
-| **Decision** | one question with its class, an optional exhibit, two to four options and the lead's own recommendation | the Judge workflow (which reads the owner's earlier answers), then the lead's declared default |
+| **Decision** | one question with its class, an optional exhibit, two to four options and the lead's own recommendation | no model: a question in none of the owner's classes is answered "decide it yourself", and one with a reversible default takes it after its wait |
 | **Concept or Spec** | a Concept before a product's direction; a Spec is the lead's plan before it builds a new surface or data model | a Spec is no stop: the lead's plan builds at once, and rules send only an owner gate, a filed Spec, a revision after Changes and a Replan that changes the plan to the owner |
 | **Errand** | something only the owner's hands can do: a secret, a device, a portal | rules that turn away what a command or a token could do |
 
 - A checkpoint is a **contract**: at most a few open choices, each with a default, and what changing it later costs.
 - **The one who knows most decides.** The lead has read the code: a Spec is its plan, never a question. What is the owner's (product direction, an unseen look, spend, security policy, other people's data, a change that cannot be undone) is a Decision raised beside it.
 - **The queue never waits on the owner by accident.** A Spec or Concept that waits, bar an owner gate, goes ahead on the defaults it named after 24 hours without a verdict.
-- A Decision passes the steps in order and stops at the first that answers it. `policy` is history: no step of that name runs any more, but old rows still hold it.
+- A Decision takes its default after the wait, or reaches the owner. `policy` and `judge` are history: no step of those names runs any more, but old rows still hold them.
 
   ```ts
   export const STEPS = ['policy', 'judge', 'default', 'owner'] as const
   ```
 
-- What the owner answers becomes **precedent** the Judge reads the next time the question comes up.
 
-**Why.** This is the ladder of judgment applied to the scarce resource. [The result](#the-result) counts which step answered the Decisions of the window: the Judge answers most, and the owner the fewest that no machine could.
+**Why.** The lead has read the code, so a choice that is not the owner's is the lead's own. [The result](#the-result) counts which step answered the Decisions of its window (a window from when a Judge workflow still answered first).
 
 **Example files:**
 
@@ -469,7 +468,7 @@ A checkpoint is where the factory stops for a person. There are three, and a mer
 A loop is a named recurring pass with one way to act. The main path (triage, admission, leads, watch) is loops; so is everything that keeps it honest.
 
 - **The steward** ends stalls: it wakes, re-checks, requeues and delivers, and asks a workflow only when its rules run out.
-- **The Judge** tries to answer a Decision before the owner sees it.
+- **The Judge** decides a quarantined signal at its first look.
 - **Hygiene** runs probes over every project (the repo's own check, advisories, dead code, stale documents) and files what is red.
 - **Selfwatch and throughput** watch the host and the queue: a loop that stopped, a process that grows, a step that outgrew its budget.
 

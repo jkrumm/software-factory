@@ -42,11 +42,12 @@ import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import { readNeeds } from '../../src/read/needs.ts'
 import { readSince } from '../../src/read/since.ts'
 import type { ArtifactId } from '../../src/domains/checkpoints/artifact.ts'
-import { JUDGE_BACKOFF_MS, type DecisionId, type JudgeVerdict } from '../../src/domains/checkpoints/decision.ts'
+import type { DecisionId } from '../../src/domains/checkpoints/decision.ts'
 import { AUTO_RUN_NOTE } from '../../src/kernel/auto-run.ts'
 import { ERRAND_SCREEN_BACKOFF_MS, type ErrandId } from '../../src/domains/errands/errand.ts'
 import type { ErrandScreenAnswer, ErrandScreenRequest } from '@software-factory/contract'
 import type { Notifier } from '../../src/domains/checkpoints/ports.ts'
+import type { AgwPort } from '../../src/kernel/agw.ts'
 import { fakeAgw, type Handler } from '../support/agw.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { type FixedClock, fixedClock } from '../../src/kernel/clock.ts'
@@ -69,39 +70,14 @@ afterAll(async () => {
 
 const clock: FixedClock = fixedClock('2026-03-01T12:00:00Z')
 let deps: CheckpointLoopDeps & PageDeps
-let judgeCalls: {
-  question: string
-  precedents: number
-  given: { question: string; answer: string; settledBy: string; repo: string }[]
-  key: string
-  sendBack: boolean | undefined
-  class: string | undefined
-  spec: string | undefined
-  options: { label: string; cost: string }[]
-}[]
-let judgeAnswer: () => Result<JudgeVerdict>
+/** every workflow the port was asked, in order */
+let agwCalls: string[]
 let screenCalls: { errand: string; key: string }[]
 let screenShown: ErrandScreenRequest['errand'][]
 let screenAnswer: () => Result<ErrandScreenAnswer>
 let sent: string[]
 let sendResult: () => Result<void>
-/** what happens while a Judge call is out: the world moves on under it */
-let duringJudge: (() => Promise<unknown>) | null
 
-const judge: Handler<'judge'> = async (input, key) => {
-  judgeCalls.push({
-    question: input.question,
-    precedents: input.precedents.length,
-    given: input.precedents,
-    key,
-    sendBack: input.sendBack,
-    class: input.class,
-    spec: input.spec,
-    options: input.options,
-  })
-  await duringJudge?.()
-  return judgeAnswer()
-}
 let errandScreen: Handler<'errandScreen'> = (request, key) => {
   // The port is never called inside a transaction.
   expect(deps.uow.inTransaction()).toBe(false)
@@ -109,6 +85,12 @@ let errandScreen: Handler<'errandScreen'> = (request, key) => {
   screenShown.push(request.errand)
   return Promise.resolve(screenAnswer())
 }
+const recorded = (port: AgwPort): AgwPort => ({
+  run: (name, request, key) => {
+    agwCalls.push(name)
+    return port.run(name, request, key)
+  },
+})
 const notifier: Notifier = {
   send: (page) => {
     // The port is never called inside a transaction.
@@ -123,14 +105,12 @@ beforeEach(async () => {
   await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
   await migrate(db.sql, await loadMigrations())
   clock.set(new Date('2026-03-01T12:00:00Z'))
-  judgeCalls = []
-  judgeAnswer = () => ok({ verdict: 'owner', answer: '', reason: 'a taste question', source: '' })
+  agwCalls = []
   screenCalls = []
   screenShown = []
   screenAnswer = () => ok({ verdict: 'pass', reason: 'a person must approve it' })
   sent = []
   sendResult = () => ok(undefined)
-  duringJudge = null
   const uow = postgresUnitOfWork(db.sql, (tx) => ({
     work: postgresWorkStore(tx),
     checkpoints: postgresCheckpointStore(tx),
@@ -143,10 +123,7 @@ beforeEach(async () => {
     blobs: fileBlobStore(blobDir),
     consoleUrl: 'https://console.example.test',
     checks: { run: async () => ({ exit: 0, timedOut: false, output: '' }) },
-    agw: fakeAgw({
-      judge,
-      errandScreen: (request, key) => errandScreen(request, key),
-    }),
+    agw: recorded(fakeAgw({ errandScreen: (request, key) => errandScreen(request, key) })),
     recheckAfterMs: 0,
     notifier,
   }
@@ -216,8 +193,15 @@ const FORM = {
   noAnswer: { consequence: 'The lead logs with console.' },
 }
 
+/** An ask that was the owner's: it raised a Decision. */
+const raised = (result: Awaited<ReturnType<typeof askDecision>>) => {
+  const asked = value(result)
+  if (asked.decision === null) throw new Error(`expected a Decision, got: ${asked.say}`)
+  return asked
+}
+
 const ask = async (issueId: IssueId, patch: Record<string, unknown> = {}) =>
-  value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, ...patch } }))
+  raised(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, ...patch } }))
 
 const rows = async (table: string): Promise<number> => {
   const [row] = await db.sql.unsafe(`SELECT count(*)::int AS n FROM factory.${table}`)
@@ -264,30 +248,6 @@ describe('asking', () => {
     expect(await eventsOf(issueId)).toEqual(['filed', 'settled', 'admitted', 'lead_started'])
   })
 
-  test('the Judge is sent the class and the head of the Spec the question belongs to', async () => {
-    const issueId = await workingIssue()
-    const spec = value(
-      await submitArtifact(deps, {
-        issueId,
-        attempt: 1,
-        raw: {
-          kind: 'spec',
-          title: 'Panel',
-          content:
-            '## Build\n\nA closed panel.\n\n## Decided\n\n- It stays closed: his words.\n\n## Detail\n\nLong tail that the Judge does not need.\n',
-        },
-      }),
-    )
-    const { decision } = await ask(issueId, { artifact: spec.artifact.id })
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toHaveLength(1)
-    expect(judgeCalls[0]).toMatchObject({ class: 'direction' })
-    expect(judgeCalls[0]?.spec).toContain('## Build\n\nA closed panel.')
-    expect(judgeCalls[0]?.spec).toContain('It stays closed: his words.')
-    expect(judgeCalls[0]?.spec).not.toContain('Long tail')
-    expect(judgeCalls[0]?.options[0]?.cost).toBe('leads to: JSON lines on stdout. Changing it later: one dependency')
-  })
-
   test('a Decision names a Spec of its own Issue, and its pictures must be ones that Spec holds', async () => {
     const issueId = await workingIssue()
     const other = await workingIssue()
@@ -322,7 +282,7 @@ describe('asking', () => {
     )
     expect(absent.kind === 'invalid' && absent.detail).toContain('is not in the latest revision')
     expect(await rows('decisions')).toBe(0)
-    const asked = value(
+    const asked = raised(
       await askDecision(deps, {
         issueId,
         attempt: 1,
@@ -379,10 +339,75 @@ describe('asking', () => {
   })
 })
 
+describe('whose question it is', () => {
+  test.each([
+    ['no class', undefined],
+    ['own_surface', 'own_surface'],
+    ['owner_fact', 'owner_fact'],
+  ])(
+    "an ask with %s is the lead's: it answers yours, stores nothing and records no asked event",
+    async (_, claimed) => {
+      const issueId = await workingIssue()
+      const asked = value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, class: claimed } }))
+      expect(asked).toEqual({ decision: null, yours: true, say: expect.stringContaining('Decided: <choice>') })
+      expect(asked.decision === null && asked.say.includes('factory errand raise')).toBe(claimed === 'owner_fact')
+      expect(await rows('decisions')).toBe(0)
+      expect(await eventsOf(issueId)).toEqual(['filed', 'settled', 'admitted', 'lead_started'])
+    },
+  )
+
+  test('an ask with no class while a Decision is open leaves it as it was and says it still holds the Issue', async () => {
+    const issueId = await workingIssue()
+    const { decision } = await ask(issueId)
+    const asked = value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, class: undefined } }))
+    expect(asked).toMatchObject({ yours: true, say: expect.stringContaining(`${decision.id} is still open`) })
+    expect(value(await showDecision(deps, decision.id))).toMatchObject({ answer: null, form: decision.form })
+    expect((await eventsOf(issueId)).filter((kind) => kind === 'asked')).toHaveLength(1)
+  })
+
+  test("a bare question with no form at all is the lead's too: no field is asked of it", async () => {
+    const issueId = await workingIssue()
+    expect(value(await askDecision(deps, { issueId, attempt: 1, form: { question: 'Which one?' } }))).toMatchObject({
+      yours: true,
+    })
+    expect(await rows('decisions')).toBe(0)
+  })
+
+  test("a word that is no class is refused, so a mistyped one never reads as the lead's", async () => {
+    const issueId = await workingIssue()
+    const error = errorOf(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, class: 'spnd' } }))
+    expect(error).toMatchObject({ kind: 'missing_field', detail: expect.stringContaining('"spnd" is none') })
+    expect(await rows('decisions')).toBe(0)
+  })
+
+  test.each(['spend', 'direction', 'irreversible', 'people', 'security', 'look'])(
+    'an ask in the class %s with no default goes straight to the owner: paged, and it waits',
+    async (claimed) => {
+      const issueId = await workingIssue()
+      const { decision } = await ask(issueId, { class: claimed })
+      expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open', settledBy: null })
+      expect(value(await showDecision(deps, decision.id)).steps.map((s) => [s.step, s.outcome])).toEqual([
+        ['owner', 'open'],
+      ])
+      expect(await rows('checkpoint_pages')).toBe(1)
+      expect((await readNeeds(db.sql, clock.now())).items.map((item) => item.id)).toEqual([decision.id])
+      expect(screenCalls).toEqual([])
+    },
+  )
+
+  test('a wait over a day is read as a day', async () => {
+    const issueId = await workingIssue()
+    const { decision } = await ask(issueId, {
+      noAnswer: { consequence: 'Console logging.', default: 'pino', waitMinutes: 10_080 },
+    })
+    expect(decision.form.noAnswer.waitMinutes).toBe(1440)
+  })
+})
+
 describe('a call', () => {
   test('the same call twice is one Decision', async () => {
     const issueId = await workingIssue()
-    const first = value(await askDecision(deps, { issueId, attempt: 1, form: FORM, call: 'a-1' }))
+    const first = raised(await askDecision(deps, { issueId, attempt: 1, form: FORM, call: 'a-1' }))
     const again = value(await askDecision(deps, { issueId, attempt: 1, form: FORM, call: 'a-1' }))
     expect(again).toMatchObject({ result: 'replayed', decision: { id: first.decision.id } })
     expect(await rows('decisions')).toBe(1)
@@ -392,11 +417,10 @@ describe('a call', () => {
 describe('amending', () => {
   const AMENDED = { question: 'Which logger, pino or winston, should the server use?', recommendation: 'winston' }
 
-  test('a second Decision on an open question amends it: one Decision, the form replaced, revision 2, judged afresh', async () => {
+  test('a second Decision on an open question amends it: one Decision, the form replaced, revision 2, answered afresh', async () => {
     const issueId = await workingIssue()
     const first = await ask(issueId)
     value(await tryAnswer(deps, first.decision.id))
-    expect(judgeCalls).toHaveLength(1)
     expect(await rows('checkpoint_pages')).toBe(1)
 
     const amended = await ask(issueId, AMENDED)
@@ -424,9 +448,6 @@ describe('amending', () => {
     expect((await readNeeds(db.sql, clock.now())).items).toEqual([])
 
     value(await tryAnswer(deps, first.decision.id))
-    expect(judgeCalls.map((call) => call.question)).toEqual([FORM.question, AMENDED.question])
-    // The amended form is a new agw run, not the verdict computed for the old form.
-    expect(judgeCalls[0]?.key).not.toBe(judgeCalls[1]?.key)
     const [revived] = await db.sql`SELECT cancelled_at, body FROM factory.checkpoint_pages`
     expect(revived?.cancelled_at).toBeNull()
     expect(revived?.body).toContain('winston')
@@ -441,202 +462,39 @@ describe('amending', () => {
     const first = await ask(issueId)
     value(await answerDecision(deps, { decisionId: first.decision.id, answer: 'pino' }))
     const second = await ask(issueId, AMENDED)
-    expect(second.result).toBe('applied')
+    expect(second).toMatchObject({ result: 'applied' })
     expect(second.decision.id).not.toBe(first.decision.id)
     expect(await rows('decisions')).toBe(2)
-  })
-
-  test('a Judge result that arrives after an amend is dropped: it answers nothing', async () => {
-    const issueId = await workingIssue()
-    const first = await ask(issueId)
-    judgeAnswer = () => ok({ verdict: 'answer', answer: 'pino', reason: 'r', source: 'plan: docs/x.md' })
-    duringJudge = async () => {
-      duringJudge = null
-      await ask(issueId, AMENDED)
-    }
-    expect(value(await tryAnswer(deps, first.decision.id))).toMatchObject({ status: 'open', settledBy: null })
-    const shown = value(await showDecision(deps, first.decision.id))
-    expect(shown.answer).toBeNull()
-    expect(shown.form.recommendation).toBe('winston')
-    expect(shown.steps.find((s) => s.step === 'judge')).toBeUndefined()
-    expect(await rows('checkpoint_pages')).toBe(0)
-
-    // The amended form is judged afresh.
-    judgeAnswer = () => ok({ verdict: 'answer', answer: 'winston', reason: 'r', source: 'plan: docs/x.md' })
-    expect(value(await tryAnswer(deps, first.decision.id))).toMatchObject({
-      status: 'answered',
-      settledBy: 'judge',
-    })
   })
 })
 
 describe('settling, in turn', () => {
-  test("the Judge settles it, with the owner's earlier answers as precedent", async () => {
-    const first = await workingIssue()
-    const earlier = await ask(first, {
-      question: 'Which retention for the audit log rows?',
-      noAnswer: { consequence: 'Waits.' },
-    })
-    value(await answerDecision(deps, { decisionId: earlier.decision.id, answer: 'pino' }))
-
-    const issueId = await workingIssue()
-    judgeAnswer = () =>
-      ok({ verdict: 'answer', answer: 'pino', reason: 'the plan decided', source: 'plan: docs/decisions.md' })
-    const { decision } = await ask(issueId, { question: 'Which retention for the access log rows?' })
-    const settled = value(await tryAnswer(deps, decision.id))
-    expect(settled).toMatchObject({ status: 'answered', settledBy: 'judge' })
-    expect(judgeCalls).toMatchObject([{ question: 'Which retention for the access log rows?', precedents: 1 }])
-    const shown = value(await showDecision(deps, decision.id))
-    expect(shown.source).toBe('plan: docs/decisions.md')
-    expect(shown.steps.map((s) => [s.step, s.outcome])).toEqual([['judge', 'answered']])
-    expect(await rows('checkpoint_pages')).toBe(0)
-  })
-
-  test("the precedents handed to the Judge are the owner's own answers: never the Judge's, a default's or the orchestrator's", async () => {
-    const owners = await workingIssue()
-    const ownerAsk = await ask(owners, {
-      question: 'Which retention for the audit log rows?',
-      noAnswer: { consequence: 'Waits.' },
-    })
-    value(await answerDecision(deps, { decisionId: ownerAsk.decision.id, answer: 'pino' }))
-
-    judgeAnswer = () => ok({ verdict: 'answer', answer: 'winston', reason: 'r', source: 'plan: docs/decisions.md' })
-    const judged = await ask(await workingIssue(), { question: 'Which retention for the session log rows?' })
-    expect(value(await tryAnswer(deps, judged.decision.id))).toMatchObject({ settledBy: 'judge' })
-
-    judgeAnswer = () => ok({ verdict: 'owner', answer: '', reason: 'a taste question', source: '' })
-    const defaulted = await ask(await workingIssue(), {
-      question: 'Which retention for the job log rows?',
-      noAnswer: { consequence: 'Pino stays.', default: 'pino', waitMinutes: 30 },
-    })
-    value(await tryAnswer(deps, defaulted.decision.id))
-    clock.advance(31 * 60_000)
-    expect(value(await tryAnswer(deps, defaulted.decision.id))).toMatchObject({ settledBy: 'default' })
-
-    judgeCalls = []
-    const latest = await ask(await workingIssue(), { question: 'Which retention for the access log rows?' })
-    value(await tryAnswer(deps, latest.decision.id))
-    expect(judgeCalls).toHaveLength(1)
-    expect(judgeCalls[0]?.given).toEqual([
-      {
-        question: 'Which retention for the audit log rows?',
-        answer: 'pino',
-        settledBy: 'owner',
-        repo: 'example',
-      },
-    ])
-  })
-
-  test('a Judge answer the guards reject, an irreversible option included, goes on to the owner', async () => {
-    const issueId = await workingIssue()
-    judgeAnswer = () => ok({ verdict: 'answer', answer: 'wipe the table', reason: 'tidy', source: 'plan: docs/x.md' })
-    const { decision } = await ask(issueId)
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open', settledBy: null })
-    const shown = value(await showDecision(deps, decision.id))
-    expect(shown.steps.map((s) => [s.step, s.outcome])).toEqual([
-      ['judge', 'rejected'],
-      ['owner', 'open'],
-    ])
-    expect(shown.steps[0]?.detail).toContain('cannot be taken back')
-  })
-
-  test('a Judge that fails is tried again after the backoff; the owner is reached only after the third failure, with the failure recorded', async () => {
-    const issueId = await workingIssue()
-    judgeAnswer = () => err(portError('timeout', 'agw did not answer'))
-    const { decision } = await ask(issueId)
-    const stepsOf = async () =>
-      value(await showDecision(deps, decision.id)).steps.map((s) => [s.step, s.outcome, s.tries])
-
-    value(await tryAnswer(deps, decision.id))
-    expect(await stepsOf()).toEqual([['judge', 'failed', 1]])
-    expect(await rows('checkpoint_pages')).toBe(0)
-    expect((await readNeeds(db.sql, clock.now())).items).toEqual([])
-
-    // The backoff has not run out: no new call, still not the owner's.
-    clock.advance(JUDGE_BACKOFF_MS - 1000)
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toHaveLength(1)
-    expect(await rows('checkpoint_pages')).toBe(0)
-
-    clock.advance(1000)
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toHaveLength(2)
-    expect(await rows('checkpoint_pages')).toBe(0)
-
-    clock.advance(JUDGE_BACKOFF_MS)
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toHaveLength(3)
-    // Each try is its own agw run: the same key would hand back the first failed one.
-    expect(new Set(judgeCalls.map((call) => call.key)).size).toBe(3)
-    const shown = value(await showDecision(deps, decision.id))
-    expect(shown.steps.map((s) => [s.step, s.outcome, s.tries])).toEqual([
-      ['judge', 'failed', 3],
-      ['owner', 'open', 1],
-    ])
-    expect(shown.steps[0]?.detail).toBe('the Judge could not be reached after 3 tries: timeout: agw did not answer')
-    expect(await rows('checkpoint_pages')).toBe(1)
-    const needs = await readNeeds(db.sql, clock.now())
-    expect(needs.items).toHaveLength(1)
-    expect(needs.items[0]?.judge).toContain('could not be reached after 3 tries')
-
-    clock.advance(JUDGE_BACKOFF_MS)
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toHaveLength(3)
-  })
-
-  test('a Judge retry that succeeds with an answer settles it by the Judge', async () => {
-    const issueId = await workingIssue()
-    judgeAnswer = () => err(portError('timeout', 'agw did not answer'))
-    const { decision } = await ask(issueId)
-    value(await tryAnswer(deps, decision.id))
-    judgeAnswer = () => ok({ verdict: 'answer', answer: 'pino', reason: 'the plan', source: 'plan: docs/x.md' })
-    clock.advance(JUDGE_BACKOFF_MS)
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'answered', settledBy: 'judge' })
-    expect(await rows('checkpoint_pages')).toBe(0)
-  })
-
-  test('a Decision is not in Needs you until the Judge has seen it and passed it on', async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    expect((await readNeeds(db.sql, clock.now())).items).toEqual([])
-    expect(judgeCalls).toEqual([])
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toHaveLength(1)
-    const needs = await readNeeds(db.sql, clock.now())
-    expect(needs.items.map((item) => [item.kind, item.id, item.judge])).toEqual([
-      ['decision', decision.id, 'a taste question'],
-    ])
-    const shown = value(await showDecision(deps, decision.id))
-    expect(shown.steps.find((s) => s.step === 'judge')).toMatchObject({ outcome: 'passed', detail: 'a taste question' })
-  })
-
-  test('the default is taken after its wait when the option is reversible, and pages no one', async () => {
+  test('a classed ask with a default a revert undoes is in Needs, plans no page, and takes its default after its minutes', async () => {
     const issueId = await workingIssue()
     const { decision } = await ask(issueId, {
       noAnswer: { consequence: 'Console logging.', default: 'pino', waitMinutes: 30 },
     })
     expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open' })
     expect(await rows('checkpoint_pages')).toBe(0)
+    const needs = await readNeeds(db.sql, clock.now())
+    expect(needs.items.map((item) => [item.kind, item.id, item.judge])).toEqual([['decision', decision.id, null]])
 
     clock.advance(29 * 60_000)
     expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open' })
     clock.advance(60_000)
     expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'answered', settledBy: 'default' })
     const shown = value(await showDecision(deps, decision.id))
-    expect(shown.steps.map((s) => [s.step, s.outcome])).toEqual([
-      ['judge', 'passed'],
-      ['default', 'answered'],
-    ])
+    expect(shown.steps.map((s) => [s.step, s.outcome])).toEqual([['default', 'answered']])
     expect(await rows('checkpoint_pages')).toBe(0)
     expect(await effectsOf(issueId, 'note_lead')).toBe(1)
+    expect(agwCalls).toEqual([])
   })
 
-  test('a Decision whose default is still running down its wait is in Needs once the Judge passed it on, with no page', async () => {
+  test('a Decision whose default is still running down its wait is in Needs before any pass, with its time, and leaves with it', async () => {
     const issueId = await workingIssue()
     const { decision } = await ask(issueId, {
       noAnswer: { consequence: 'Console logging.', default: 'pino', waitMinutes: 30 },
     })
-    value(await tryAnswer(deps, decision.id))
     const needs = await readNeeds(db.sql, clock.now())
     expect(needs.items.map((item) => [item.kind, item.id])).toEqual([['decision', decision.id]])
     expect(needs.items[0]?.defaultAt).toBe(new Date(clock.now().getTime() + 30 * 60_000).toISOString())
@@ -647,38 +505,11 @@ describe('settling, in turn', () => {
     expect((await readNeeds(db.sql, clock.now())).items).toEqual([])
   })
 
-  test('a Decision with a default is not in Needs while the Judge still has tries left', async () => {
-    const issueId = await workingIssue()
-    judgeAnswer = () => err(portError('timeout', 'agw did not answer'))
-    const { decision } = await ask(issueId, {
-      noAnswer: { consequence: 'Console logging.', default: 'pino', waitMinutes: 600 },
-    })
-    value(await tryAnswer(deps, decision.id))
-    expect((await readNeeds(db.sql, clock.now())).items).toEqual([])
-  })
-
-  test('a Decision with a default is in Needs, with no page, once the Judge failed its last try', async () => {
-    const issueId = await workingIssue()
-    judgeAnswer = () => err(portError('timeout', 'agw did not answer'))
-    const { decision } = await ask(issueId, {
-      noAnswer: { consequence: 'Console logging.', default: 'pino', waitMinutes: 600 },
-    })
-    for (let i = 0; i < 3; i++) {
-      value(await tryAnswer(deps, decision.id))
-      clock.advance(JUDGE_BACKOFF_MS)
-    }
-    expect(judgeCalls).toHaveLength(3)
-    const needs = await readNeeds(db.sql, clock.now())
-    expect(needs.items.map((item) => item.id)).toEqual([decision.id])
-    expect(needs.items[0]?.judge).toContain('could not be reached after 3 tries')
-    expect(await rows('checkpoint_pages')).toBe(0)
-  })
-
   test('the owner is reached when nothing else settles it: paged once, however often the pass runs', async () => {
     const issueId = await workingIssue()
     const { decision } = await ask(issueId)
     for (let i = 0; i < 3; i++) value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toHaveLength(1)
+    expect(agwCalls).toEqual([])
     expect(await rows('checkpoint_pages')).toBe(1)
     expect(value(await sendDuePages(deps)).sent).toHaveLength(1)
     expect(value(await sendDuePages(deps)).sent).toHaveLength(0)
@@ -692,8 +523,10 @@ describe('settling, in turn', () => {
 
   test('two answerers at once: one answer, and the other sees it', async () => {
     const issueId = await workingIssue()
-    judgeAnswer = () => ok({ verdict: 'answer', answer: 'pino', reason: 'r', source: 'plan: docs/x.md' })
-    const { decision } = await ask(issueId)
+    const { decision } = await ask(issueId, {
+      noAnswer: { consequence: 'Console logging.', default: 'pino', waitMinutes: 1 },
+    })
+    clock.advance(60_000)
     const [a, b] = await Promise.all([
       tryAnswer(deps, decision.id),
       answerDecision(deps, { decisionId: decision.id, answer: 'winston' }),
@@ -746,7 +579,7 @@ describe('settling, in turn', () => {
       expect(after.issue.state).toBe('watching')
       // the pass finds nothing left to settle
       expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'answered', settledBy: 'default' })
-      expect(judgeCalls).toEqual([])
+      expect(agwCalls).toEqual([])
     })
 
     test('a second call is already_answered, and no event is added', async () => {
@@ -786,7 +619,7 @@ describe('settling, in turn', () => {
     const { decision } = await ask(issueId)
     await record(issueId, 'cancel', { kind: 'cancelled', payload: { reason: 'dropped by the owner' }, actor: 'owner' })
     expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'withdrawn' })
-    expect(judgeCalls).toEqual([])
+    expect(agwCalls).toEqual([])
     expect(await rows('checkpoint_pages')).toBe(0)
     expect(value(await answerDecision(deps, { decisionId: decision.id, answer: 'pino' }))).toMatchObject({
       decision: { answer: null, withdrawnReason: expect.stringContaining('no longer waits') },
@@ -795,196 +628,17 @@ describe('settling, in turn', () => {
     expect(value(await showDecision(deps, decision.id)).withdrawnReason).toContain('no longer waits')
   })
 
-  test("the owner answering while the Judge is out: the Judge's pass-on pages no one", async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    duringJudge = () => answerDecision(deps, { decisionId: decision.id, answer: 'winston' })
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'answered', settledBy: 'owner' })
-    expect(await rows('checkpoint_pages')).toBe(0)
-    expect(await eventsOf(issueId)).toContain('answered')
-  })
-
-  test('the Issue cancelled while the Judge is out: the Decision is withdrawn and no one is paged', async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    duringJudge = () => record(issueId, 'cancel', { kind: 'cancelled', payload: { reason: 'stop' }, actor: 'owner' })
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'withdrawn' })
-    expect(await rows('checkpoint_pages')).toBe(0)
-  })
-
-  test('an answer that could not be recorded lets go of its step: the next pass goes on to the owner', async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    judgeAnswer = () => ok({ verdict: 'answer', answer: 'pino', reason: 'r', source: 'plan: docs/x.md' })
-    const real = deps.uow
-    let blink = false
-    duringJudge = async () => {
-      blink = true
-    }
-    deps = {
-      ...deps,
-      uow: {
-        inTransaction: () => real.inTransaction(),
-        run: (work) => {
-          if (!blink) return real.run(work)
-          blink = false
-          return Promise.resolve(err(portError('gone', 'the database blinked')))
-        },
-      },
-    }
-    expect(errorOf(await tryAnswer(deps, decision.id))).toMatchObject({ kind: 'gone' })
-    const shown = value(await showDecision(deps, decision.id))
-    expect(shown.steps.find((step) => step.step === 'judge')).toMatchObject({ outcome: 'failed' })
-    expect(shown.steps.find((step) => step.step === 'judge')?.detail).toContain('could not be recorded')
-
-    duringJudge = null
-    // The Judge never answered: its retry waits out the backoff, and only then the owner is reached.
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open' })
-    expect(await rows('checkpoint_pages')).toBe(0)
-    clock.advance(JUDGE_BACKOFF_MS)
-    judgeAnswer = () => ok({ verdict: 'owner', answer: '', reason: 'a taste question', source: '' })
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open' })
-    expect(await rows('checkpoint_pages')).toBe(1)
-  })
-
   test('a pass over the open Decisions settles each, oldest first', async () => {
     const one = await workingIssue()
     const two = await workingIssue()
-    judgeAnswer = () => ok({ verdict: 'answer', answer: 'pino', reason: 'r', source: 'plan: docs/decisions.md' })
-    await ask(one)
+    const withDefault = { noAnswer: { consequence: 'Console logging.', default: 'pino', waitMinutes: 1 } }
+    await ask(one, withDefault)
     clock.advance(1000)
-    await ask(two)
+    await ask(two, withDefault)
+    clock.advance(60_000)
     const settled = value(await tryAnswerOpen(deps))
-    expect(settled.map((s) => s.settledBy)).toEqual(['judge', 'judge'])
+    expect(settled.map((s) => s.settledBy)).toEqual(['default', 'default'])
     expect(value(await tryAnswerOpen(deps))).toEqual([])
-  })
-
-  test('a step claimed by a call in flight leaves the Decision alone: no Judge, no owner step, no page', async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    await db.sql`INSERT INTO factory.decision_steps (decision_id, step, claimed_until) VALUES (${decision.id}, 'judge', ${new Date('2026-03-01T12:30:00Z')})`
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open', settledBy: null })
-    const shown = value(await showDecision(deps, decision.id))
-    expect(shown.steps).toEqual([{ step: 'judge', outcome: null, at: null, detail: null, tries: 1 }])
-    expect(judgeCalls).toEqual([])
-    expect(await rows('checkpoint_pages')).toBe(0)
-
-    // The call that held it never reported back: once its lease has lapsed the next pass takes the step over.
-    clock.advance(31 * 60_000)
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toHaveLength(1)
-    expect(await rows('checkpoint_pages')).toBe(1)
-  })
-
-  test('a Judge call in flight in another pass keeps the owner from being paged for what it may settle', async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    await db.sql`INSERT INTO factory.decision_steps (decision_id, step, claimed_until) VALUES (${decision.id}, 'judge', ${new Date('2026-03-01T12:30:00Z')})`
-    value(await tryAnswer(deps, decision.id))
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toEqual([])
-    expect(await rows('checkpoint_pages')).toBe(0)
-    expect(value(await showDecision(deps, decision.id)).steps.map((s) => s.step)).toEqual(['judge'])
-  })
-})
-
-describe("the Judge's back", () => {
-  const back = () =>
-    ok({
-      verdict: 'back',
-      answer: '',
-      reason: 'the repo settles it',
-      source: 'file: docs/logging.md:3',
-      note: 'docs/logging.md:3 already names pino as the logger; this is yours to decide.',
-      back: 'yours',
-    } as const)
-
-  const issueState = async (issueId: IssueId) =>
-    (await db.sql`SELECT state, wait_reason FROM factory.issues WHERE id = ${issueId}`)[0] as {
-      state: string
-      wait_reason: string | null
-    }
-  const backNotes = async (issueId: IssueId) =>
-    (
-      await db.sql`
-        SELECT payload FROM factory.issue_events
-        WHERE issue_id = ${issueId} AND kind = 'noted' AND result = 'applied' AND payload ? 'back'`
-    ).map((row: { payload: { text: string; back: string } }) => row.payload)
-
-  test('a back keeps the Decision open and out of Needs you, types its note to the lead now, and pages no one', async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    judgeAnswer = back
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open', settledBy: null })
-    expect(judgeCalls.map((call) => call.sendBack)).toEqual([true])
-    expect(value(await showDecision(deps, decision.id)).steps.map((s) => [s.step, s.outcome])).toEqual([
-      ['judge', 'back'],
-    ])
-    expect((await readNeeds(db.sql, clock.now())).items).toEqual([])
-    expect(await rows('checkpoint_pages')).toBe(0)
-    // the Issue still waits on it, and its lead hears the note now, once
-    expect(await issueState(issueId)).toEqual({ state: 'waiting', wait_reason: 'decision' })
-    expect(await effectsOf(issueId, 'note_lead')).toBe(1)
-    const [note] = await backNotes(issueId)
-    expect(note?.back).toBe(decision.id)
-    expect(note?.text).toContain('docs/logging.md:3 already names pino')
-    expect(note?.text).toContain(`factory decision take-default ${decision.id} --attempt 1`)
-    // a later pass leaves it with its lead: no second call, no page, no second note
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls).toHaveLength(1)
-    expect(await rows('checkpoint_pages')).toBe(0)
-    expect(await effectsOf(issueId, 'note_lead')).toBe(1)
-  })
-
-  test('asked again, the amended Decision gets the second look: never back, an answer or the owner', async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    judgeAnswer = back
-    value(await tryAnswer(deps, decision.id))
-    expect(await ask(issueId, { checked: 'Read docs/logging.md:3: it names pino for the CLI only.' })).toMatchObject({
-      result: 'amended',
-      decision: { id: decision.id, steps: [] },
-    })
-    // the Judge sends it back again anyway: a back the request did not allow is the owner's
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls.map((call) => call.sendBack)).toEqual([true, undefined])
-    const shown = value(await showDecision(deps, decision.id))
-    expect(shown.steps.map((s) => [s.step, s.outcome])).toEqual([
-      ['judge', 'passed'],
-      ['owner', 'open'],
-    ])
-    expect((await readNeeds(db.sql, clock.now())).items.map((item) => item.id)).toEqual([decision.id])
-    expect(await backNotes(issueId)).toHaveLength(1)
-    // handed to the owner, it is his: the lead's settle no longer takes its recommendation
-    expect(errorOf(await takeDefault(deps, { decisionId: decision.id, attempt: 1 }))).toMatchObject({ kind: 'invalid' })
-  })
-
-  test('the lead settles a sent-back Decision itself: take-default takes its reversible recommendation', async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    judgeAnswer = back
-    value(await tryAnswer(deps, decision.id))
-    const taken = value(await takeDefault(deps, { decisionId: decision.id, attempt: 1 }))
-    expect(taken.decision).toMatchObject({ answer: 'pino', settledBy: 'default' })
-    expect(taken.decision.source).toBe('the lead settled it after the Judge sent it back')
-    expect(await issueState(issueId)).toEqual({ state: 'working', wait_reason: null })
-  })
-
-  test('a Decision the Judge handed to the owner and the lead amended gets no back: an amend is a second look', async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    value(await tryAnswer(deps, decision.id))
-    await ask(issueId, { checked: 'Read the package sizes and the plan.' })
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls.map((call) => call.sendBack)).toEqual([true, undefined])
-  })
-
-  test("the steward's Decision and a Decision about an artifact under review are never sent back", async () => {
-    const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    await db.sql`UPDATE factory.decisions SET asked_by = 'steward' WHERE id = ${decision.id}`
-    value(await tryAnswer(deps, decision.id))
-    expect(judgeCalls.map((call) => call.sendBack)).toEqual([undefined])
   })
 })
 
@@ -1816,7 +1470,7 @@ describe('a Decision raised during a review', () => {
   const verdictOf = (artifactId: ArtifactId) =>
     giveVerdict(deps, { artifactId, verdict: 'looks_good', note: null, revision: null }).then(value)
 
-  test('is taken, linked to the artifact, replayed, amended and judged like any other', async () => {
+  test('is taken, linked to the artifact, replayed, amended and answered like any other', async () => {
     const { issueId, artifactId } = await reviewed()
     const asked = await ask(issueId)
     expect(asked).toMatchObject({
@@ -1831,10 +1485,12 @@ describe('a Decision raised during a review', () => {
     })
     expect(await rows('decisions')).toBe(1)
 
-    judgeAnswer = () => ok({ verdict: 'answer', answer: 'pino', reason: 'the plan decided', source: 'plan' })
+    const withDefault = { noAnswer: { consequence: 'Console logging.', default: 'pino', waitMinutes: 1 } }
+    await ask(issueId, withDefault)
+    clock.advance(60_000)
     expect(value(await tryAnswer(deps, asked.decision.id))).toMatchObject({
       status: 'answered',
-      settledBy: 'judge',
+      settledBy: 'default',
     })
     // The verdict is still due, so the Issue waits.
     expect(await eventsOf(issueId)).toEqual([
@@ -2595,26 +2251,18 @@ describe("the owner's line", () => {
 })
 
 describe("a dead process's claims", () => {
-  test('boot gives back an open step and an unsent page, and leaves a finished step and a sent page alone', async () => {
+  test('boot gives back an unsent page and leaves a sent page alone', async () => {
     const asked = [await workingIssue(), await workingIssue()]
     const decisions: DecisionId[] = []
     for (const issueId of asked) decisions.push((await ask(issueId)).decision.id)
     value(await tryAnswerOpen(deps))
     const [done, open] = decisions
     const until = new Date(clock.now().getTime() + 900_000)
-    // One step in flight and one page unsent; the others keep their outcome and their send, with a claim on all four.
-    await db.sql`UPDATE factory.decision_steps SET outcome = NULL, at = NULL WHERE decision_id = ${open} AND step = 'judge'`
-    await db.sql`DELETE FROM factory.decision_steps WHERE step <> 'judge'`
-    await db.sql`UPDATE factory.decision_steps SET claimed_until = ${until}`
+    // One page unsent; the other keeps its send, with a claim on both.
     await db.sql`UPDATE factory.checkpoint_pages SET sent_at = ${clock.now()} WHERE checkpoint = ${done}`
     await db.sql`UPDATE factory.checkpoint_pages SET claimed_until = ${until}`
     const released = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.releaseDeadClaims()))
-    expect(value(released)).toEqual({ steps: 1, pages: 1 })
-    const steps = await db.sql`
-      SELECT decision_id, claimed_until IS NOT NULL AS claimed FROM factory.decision_steps`
-    expect(steps).toHaveLength(2)
-    expect(steps).toContainEqual({ decision_id: done, claimed: true })
-    expect(steps).toContainEqual({ decision_id: open, claimed: false })
+    expect(value(released)).toEqual({ pages: 1 })
     const pages = await db.sql`
       SELECT checkpoint, claimed_until IS NOT NULL AS claimed FROM factory.checkpoint_pages`
     expect(pages).toHaveLength(2)

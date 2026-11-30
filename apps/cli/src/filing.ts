@@ -89,15 +89,16 @@ const amendHelp = [
 const planLimitsHelp = `docs/plan.yaml limits: at most ${PLAN_LIMITS.maxBytes / 1024} KiB, at most ${PLAN_LIMITS.maxAliases} YAML aliases, at most ${PLAN_LIMITS.maxAfter} "after" keys per row (a plan over any is broken; format in docs/plan.md)`
 
 const decisionHelp = [
+  'No model answers a Decision: an ask in one of six classes goes to the owner. With no --class, or with own_surface or owner_fact, nothing is stored and nothing waits: the reply is {"decision": null, "yours": true, "say": "..."} (exit 0) and the choice is yours: take the option a revert undoes and write "Decided: <choice>. Revert: <how>" into the pull request description (a fact that takes an act of his hands is `factory errand raise`).',
   'A Decision is one question with its case, refused as a whole with every violation named at once; nothing is raised.',
-  "  --class is why the choice is his, one of: direction (what a product does for its users where no direction is stated), look (a look he has not seen where real variants exist), own_surface (a new step or surface for him himself), spend (money, or a platform that locks in), security (who is trusted or let in), people (other people's or company data), irreversible (a change that cannot be undone), owner_fact (a fact only he holds). A choice in none of them is yours: take the default a revert undoes and write it under Decided in your Spec.",
+  "  --class is why the choice is his, one of: spend (money, or a platform that locks in), direction (what a product does for its users where no direction is stated), irreversible (a change that cannot be undone), people (other people's or company data), security (who is trusted or let in), look (a choice of taste on what he will see, with two built variants or a described pair). Any other word is refused.",
   '  --why-yours is one line of at most 140 characters: why this is his and not yours.',
   '  --question is one sentence of at most 200 characters that ends in a question mark: he answers it in ten seconds. "Is this plan right?" is not a question.',
   '  --options is a JSON array of 2 to 4 objects {"label","leadsTo","cost","reversible"}: label at most 80, leadsTo what gets built if it is chosen (at most 160), cost what changing it later costs (at most 160), reversible true or false; every label different.',
   '  --recommendation is the label of one option (case ignored), not a sentence about it.',
   '  --checked is what you looked at before asking: at most three lines of 160 characters.',
-  '  --no-answer is {"consequence","default","waitMinutes"}: the default is the label of a reversible option and needs waitMinutes (1 to 10080); with neither, nothing is taken without an answer.',
-  '  --artifact is the Spec this question belongs to (its id): the card shows its Build and Decided under the question, and the Judge reads them.',
+  '  --no-answer is {"consequence","default","waitMinutes"}: the default is the label of a reversible option and needs waitMinutes (1 or more; over 1440 is read as 1440). A Decision with a default is listed for him, pages no one and takes the default after the wait; with neither, he is paged and it waits for his answer.',
+  '  --artifact is the Spec this question belongs to (its id): the card shows its Build and Decided under the question.',
   '  --exhibit is one optional JSON object that shows the change where prose would narrate it; prose is not an exhibit. A look takes pictures, a flow or a structure a diagram, a trade-off a table, spend numbers:',
   '    {"kind":"before_after","today":[<1 to 3 lines>],"after":[<1 to 3 lines>]}  lines of at most 160 characters',
   '    {"kind":"pictures","pictures":[{"option":<label>,"image":<https link as written in the Spec>}]}  one per option, same viewport and crop; needs --artifact, and each link must be in the Spec\'s latest revision',
@@ -106,10 +107,9 @@ const decisionHelp = [
   '    {"kind":"numbers","figures":[{"label","value","unit"}]}  1 to 3 figures, each with its unit',
   '  --call <id> makes a repeated call one Decision.',
   "And only when the answer changes what you build. Architecture, names, an API or schema shape, a library, a layout the design guide covers are the lead's: write them under Decided in your Spec, never as a Decision. A person's chore (approve a pull request, rotate a key, click in a UI) is an Errand (`factory errand raise`), a wait on something outside the factory is `factory issue defer`, and a Decision whose recommendation or default is to wait or to drop is refused with that pointer.",
-  "The card he reads is the question, why it is his, the exhibit, and the options as buttons with what each leads to; what you checked, the Spec's Build and Decided and what waits behind the answer are closed under it. The Judge sees the same form, the Issue as filed and the Spec's head before he does, and it reaches him only if the Judge passes it on. Asking again on a question still open amends the open Decision. The answer comes back to you as a note.",
+  "The card he reads is the question, why it is his, the exhibit, and the options as buttons with what each leads to; what you checked, the Spec's Build and Decided and what waits behind the answer are closed under it. Asking again on a question still open amends the open Decision. The answer comes back to you as a note.",
   "What in your Spec is the owner's is a Decision raised beside it, before or after you submit it. Raised after a Spec that waits for his verdict (an owner gate), it waits together with the review, and you hear the verdict and the answers in one note.",
   'A Decision that names a default and that you already went on with is settled by you, not waited out: `factory decision take-default <decision id>` closes it as the default taken and ends the wait, so `ship` is not refused for the time it would have run.',
-  'The Judge may send your Decision back once, with a note: it is yours to decide, or not ready for the owner. Settle it with `take-default` (its default, or with none its reversible recommendation), or ask again with what was missing.',
 ].join('\n')
 
 const errandHelp = [

@@ -1,34 +1,5 @@
 {
   "note": "One fixture, two repos: software-factory's contract tests parse it with its adapter schemas, agent-workflows' host tests parse the same bytes with the workflows' schemas. Keep the two copies identical.",
-  "judge": {
-    "input": {
-      "decision": "decision_7",
-      "repo": "example-app",
-      "issue": "Add request logging",
-      "question": "Which logging library should the access log use?",
-      "recommendation": "pino",
-      "checked": "package.json has no logger; the other services use pino.",
-      "options": [
-        { "label": "pino", "reversible": true, "cost": "one dependency, matches the other services" },
-        { "label": "winston", "reversible": true, "cost": "one dependency, a second logging style" }
-      ],
-      "noAnswer": { "consequence": "the Issue waits", "default": "pino", "waitMinutes": 30 },
-      "precedents": [
-        {
-          "question": "Which logging library for the worker?",
-          "answer": "pino",
-          "settledBy": "owner",
-          "repo": "example-worker"
-        }
-      ]
-    },
-    "output": {
-      "verdict": "answer",
-      "answer": "pino",
-      "reason": "the owner answered the same question for the worker",
-      "source": "precedent: Which logging library for the worker? -> pino"
-    }
-  },
   "steward": {
     "input": {
       "issue": "issue_12",

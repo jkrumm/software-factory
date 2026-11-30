@@ -1,6 +1,5 @@
 import * as z from 'zod'
 import { CheckoutPath, JudgeCase } from './case-file.ts'
-import { DECISION_CLASSES } from './checkpoints.ts'
 import { ISSUE_KINDS, ISSUE_SIZES } from './vocab.ts'
 
 /**
@@ -13,48 +12,6 @@ import { ISSUE_KINDS, ISSUE_SIZES } from './vocab.ts'
 const IssueId = z.string().regex(/^issue_[1-9][0-9]*$/, 'an Issue id is issue_<n>')
 const Line = z.string().regex(/^[^\r\n\u2028\u2029]{1,240}$/, 'one line, at most 240 characters')
 const Text = z.string().trim().min(1).max(4_000)
-
-// ---- factory-ask: the Judge (today's ask is the running factory's; this is the new core's Decision) ----------------------
-
-/** Why the Judge sends a question back: it is the lead's to decide, or the owner's but not ready for him. */
-export const BACK_KINDS = ['yours', 'not_ready'] as const
-
-export const JudgeInputWire = z.object({
-  decision: z.string().min(1),
-  repo: z.string().min(1),
-  issue: z.string(),
-  question: z.string().min(1),
-  recommendation: z.string().min(1),
-  checked: z.string().min(1),
-  options: z.array(z.object({ label: z.string().min(1), reversible: z.boolean(), cost: z.string().min(1) })).min(1),
-  noAnswer: z.object({
-    consequence: z.string().min(1),
-    default: z.string().min(1).nullable(),
-    waitMinutes: z.number().int().min(1).nullable(),
-  }),
-  precedents: z.array(z.object({ question: z.string(), answer: z.string(), settledBy: z.string(), repo: z.string() })),
-  /** the Issue as filed, scrubbed and cut to agw's 8,000 */
-  facts: z.string().max(8_000).optional(),
-  /** the repo's main checkout, which the Judge reads with read, glob and grep */
-  checkout: CheckoutPath.optional(),
-  case: JudgeCase.optional(),
-  /** the Judge may send the question back to its lead (verdict `back`): a lead's Decision on its first look only */
-  sendBack: z.boolean().optional(),
-  /** the class the lead claims, and the head of the Spec behind the question (agw's `factory-ask` takes both) */
-  class: z.enum(DECISION_CLASSES).optional(),
-  spec: z.string().max(20_000).optional(),
-})
-
-export const JudgeVerdictWire = z.object({
-  verdict: z.enum(['answer', 'owner', 'back']),
-  answer: z.string(),
-  reason: z.string(),
-  source: z.string(),
-  /** `back` only: what the lead hears, at most 600 characters */
-  note: z.string().optional(),
-  /** `back` only: `yours` (the lead decides) or `not_ready` (the owner's, not ready for him) */
-  back: z.enum(BACK_KINDS).optional(),
-})
 
 // ---- factory-steward -----------------------------------------------------------------------------------------------------
 

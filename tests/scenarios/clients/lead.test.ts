@@ -96,7 +96,19 @@ test('an owner verb with the agent token is 403 forbidden (exit 3)', async () =>
 })
 
 test('issue ask: a complete form is a Decision; an incomplete one prints missing_field with its fields', async () => {
-  const refused = await asLead(['issue', 'ask', issue, '--attempt', '1', '--question', 'Which way?'])
+  const yours = await asLead(['issue', 'ask', issue, '--attempt', '1', '--question', 'Which way?'])
+  expect(yours.code).toBe(0)
+  const refused = await asLead([
+    'issue',
+    'ask',
+    issue,
+    '--attempt',
+    '1',
+    '--class',
+    'direction',
+    '--question',
+    'Which way?',
+  ])
   expect(refused.code).not.toBe(0)
   expect(refused.error?.code).toBe('missing_field')
   const fields = refused.error?.details.fields

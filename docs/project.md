@@ -331,7 +331,7 @@ Retired keys: accepted and dropped so an older file still parses, read by nothin
 |-|-|-|-|
 | `deploy.migrations` | list of string | — | Retired: read by nothing; no gate or brief ever used it. Where migrations live and how they run belongs in the repo's AGENTS.md. Remove it. |
 | `ship[].paths` | list of string | — | Retired: read by nothing; no code ever matched a change against these globs. The factory reads only whether any rule ships `via: pr`. Remove it. |
-| `policy` | any | — | Retired: a Decision goes to the Judge, then its default, then the owner. Accepted and dropped. Remove it. |
+| `policy` | any | — | Retired: a Decision takes its default or reaches the owner, with no policy. Accepted and dropped. Remove it. |
 | `jobs` | any | — | Retired with the old core; accepted and dropped. Remove it. |
 | `ticktick` | any | — | Retired with the old core; accepted and dropped. Remove it. |
 

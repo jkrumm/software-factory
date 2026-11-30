@@ -89,7 +89,7 @@ export {
   ShipBody,
 } from './quality.ts'
 export { decodeEntities } from './html-text.ts'
-export { type SpecHead, specHead, specHeadText } from './spec-head.ts'
+export { type SpecHead, specHead } from './spec-head.ts'
 export {
   AnnotateBody,
   AnnotationReplyBody,
@@ -99,8 +99,11 @@ export {
   ArtifactList,
   ArtifactReply,
   AskBody,
+  AskRaised,
   AskReply,
+  AskYours,
   DECISION_CLASSES,
+  OWNER_CLASSES,
   type DecisionClass,
   DECISION_CLASS_WORDS,
   DECISION_LIMITS,
@@ -259,8 +262,6 @@ export {
   UnafterBody,
 } from './planning.ts'
 export {
-  JudgeInputWire,
-  JudgeVerdictWire,
   LOOP_NAMES,
   LoopList,
   type LoopName,
@@ -288,6 +289,5 @@ export {
   TriageAmendRequest,
   TriageRequest,
   TriageSettleRequest,
-  BACK_KINDS,
 } from './loops.ts'
 export { CASE_MAX_CHARS, CASE_OUTCOMES, caseChars, CheckoutPath, JudgeCase } from './case-file.ts'

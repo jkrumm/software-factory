@@ -15,14 +15,12 @@ let lab: Lab
 let dir: string
 let stewardScript: string
 let triageScript: string
-let askScript: string
 
 beforeAll(async () => {
   dir = await mkdtemp('/tmp/factory-loops-')
   stewardScript = join(dir, 'steward.json')
   triageScript = join(dir, 'triage.json')
-  askScript = join(dir, 'ask.json')
-  await Promise.all([script(stewardScript, []), script(triageScript, []), script(askScript, [])])
+  await Promise.all([script(stewardScript, []), script(triageScript, [])])
   lab = await startLab({
     leads: true,
     repos: {
@@ -36,7 +34,6 @@ beforeAll(async () => {
       FACTORY_SETTLE_TIMEOUT_MS: '2000',
       FACTORY_FAKE_STEWARD_SCRIPT: stewardScript,
       FACTORY_FAKE_TRIAGE_SCRIPT: triageScript,
-      FACTORY_FAKE_ASK_SCRIPT: askScript,
     },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)

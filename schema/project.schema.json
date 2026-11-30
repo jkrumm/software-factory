@@ -654,7 +654,7 @@
       }
     },
     "policy": {
-      "description": "Retired: a Decision goes to the Judge, then its default, then the owner. Accepted and dropped. Remove it.",
+      "description": "Retired: a Decision takes its default or reaches the owner, with no policy. Accepted and dropped. Remove it.",
       "consumer": "nothing (retired)",
       "deprecated": true
     },
