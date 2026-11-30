@@ -440,6 +440,25 @@ describe('a head held on the owner', () => {
     expect(await replans()).toHaveLength(1)
   })
 
+  test('the rows waiting behind a head sit in another plan: the Replan goes to that plan only', async () => {
+    world.source.add('app', { project: PROJECT('app'), plan: plan('p1', [row('gate')]) })
+    world.source.add('other', { project: PROJECT('other'), plan: plan('p2', [row('next', { after: ['app:gate'] })]) })
+    value(await planningPass(world.deps))
+    const head = issueId(1)
+    await errand(head)
+
+    later(3_600_000)
+    expect(value(await planningPass(world.deps)).errors).toEqual([])
+    expect(await replans()).toEqual([])
+
+    later(3_600_000)
+    expect(value(await planningPass(world.deps)).errors).toEqual([])
+    const filed = await replans()
+    expect(filed).toHaveLength(1)
+    expect(filed[0]).toMatchObject({ trigger: 'stalled', head_issue: head })
+    expect(filed[0]?.held).toEqual({ issues: [], rows: ['other:next'] })
+  })
+
   test('a head held on the owner with nothing behind it files no Replan', async () => {
     const head = await world.queued({ repo: 'x' })
     await errand(head)

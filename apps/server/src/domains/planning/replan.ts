@@ -137,8 +137,11 @@ export function replanNote(input: ReplanInput): string {
     for (const held of head.heldIssues.slice(0, HELD_LISTED))
       lines.push(`waiting issue: ${held.issue}, waits directly on ${held.after.join(', ') || 'nothing stored'}`)
     if (head.heldIssues.length > HELD_LISTED) lines.push(`(${head.heldIssues.length - HELD_LISTED} more not listed)`)
-    for (const held of rows.slice(0, HELD_LISTED))
-      lines.push(`waiting row: ${held.row}, after ${held.after.join(', ') || 'nothing stored'}`)
+    for (const held of rows.slice(0, HELD_LISTED)) {
+      const foreign = !held.row.startsWith(`${input.project}:`)
+      const note = foreign ? " (another project's plan: not this Replan's to edit)" : ''
+      lines.push(`waiting row: ${held.row}, after ${held.after.join(', ') || 'nothing stored'}${note}`)
+    }
     if (rows.length > HELD_LISTED) lines.push(`(${rows.length - HELD_LISTED} more rows not listed)`)
   }
   for (const held of input.held ?? [])

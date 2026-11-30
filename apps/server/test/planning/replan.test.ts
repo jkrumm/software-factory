@@ -58,6 +58,30 @@ describe('replanNote', () => {
     expect(note).not.toContain('stalled head')
   })
 
+  test("a waiting row of another project is labelled as that plan's", () => {
+    const note = replanNote({
+      project: 'dotfiles',
+      trigger: 'stalled',
+      stalled: {
+        issue: 'issue_3674',
+        title: 'head',
+        since: '2026-11-29T00:00:00.000Z',
+        until: null,
+        owner: { kind: 'errand', id: 'errand_1', title: 'Sign in' },
+        held: 1,
+        heldIssues: [],
+        heldRows: [
+          { row: 'dotfiles:mine', after: ['issue_3674'] },
+          { row: 'software-factory:ren-read-owner-load', after: ['issue_3674'] },
+        ],
+      },
+    })
+    expect(note).toContain('waiting row: dotfiles:mine, after issue_3674\n')
+    expect(note).toContain(
+      "waiting row: software-factory:ren-read-owner-load, after issue_3674 (another project's plan: not this Replan's to edit)",
+    )
+  })
+
   test('without an ask there is no ask line', () => {
     expect(replanNote({ project: 'app', trigger: 'owner' })).not.toContain('ask:')
   })
