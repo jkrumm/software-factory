@@ -407,8 +407,8 @@ Ubuntu 24.04. The step host is the owner's setting ([settings](settings.md)). On
   containing it has cleared (`Ci.clearedBy`, on the default branch or the ship's `--base`): its CI is green and each
   failed check ran there and passed, shard suffix aside (`clearingCommit`), so a CI that runs a selection clears nothing
   with a run that skipped the check. It must pass at least one itself; one it does not carry at all may have passed on
-  another of the later commits, whatever the rest of that one's CI says (a verdict posted as a status on a newer head). Only the oldest 20 and the newest 10 later commits are read; the `ci` check's detail
-  names the one that cleared it.
+  another of the later commits, whatever the rest of that one's CI says (a verdict posted as a status on a newer head).
+  Only the oldest 20 and the newest 10 later commits are read; the `ci` check's detail names the one that cleared it.
 - **CI of a pull-request repo** (`ship:` `via: pr`). Verify reads the default branch's CI for the exact merged commit
   (`mergedSha`: the first-parent commit that holds the ship's commits, never the branch tip): green passes, red is
   red unless inherited or cleared (above), a run still running or not yet visible within 10 min is neither and is looked at again after
