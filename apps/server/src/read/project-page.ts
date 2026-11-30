@@ -22,7 +22,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
 import { loopReads } from './loops.ts'
 import { readMergeFigures } from './merge-capacity.ts'
-import { readProjectQueues } from './project-index.ts'
+import { readProjectQueues } from './project-queue.ts'
 
 /**
  * The project screens' read models: the list of projects, one project's page and one project's hygiene, from the stored

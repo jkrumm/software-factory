@@ -5,7 +5,7 @@ import type { CapacityApi } from '../../src/api/capacity.ts'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
 import { getQueueStates, setProjectPrio, setQueueState } from '../../src/app/capacity-queue.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
-import { readProjectQueues } from '../../src/read/project-index.ts'
+import { readProjectQueues } from '../../src/read/project-queue.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
 /** The switch's memory: who set it, when and why, through the real route, the real store and the admission pass. */
