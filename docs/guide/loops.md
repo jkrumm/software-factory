@@ -105,13 +105,14 @@ The lead traced the 77. 47 were one Issue looping: it asked, the Judge answered,
 
 ## Selfwatch
 
-Selfwatch looks at the factory itself every 5 minutes and files a signal for a condition that stays true. It watches 15 kinds of condition, all deterministic. The table gives each in short form; the thresholds are in the code (`selfwatch-model.ts`, `overload.ts`).
+Selfwatch looks at the factory itself every 5 minutes and files a signal for a condition that stays true. It watches 16 kinds of condition, all deterministic. The table gives each in short form; the thresholds are in the code (`selfwatch-model.ts`, `overload.ts`).
 
 | Kind | Condition |
 |-|-|
 | `migration_clash` | one migration number on two file names, one of them on the default branch |
 | `wait_overdue`, `lead_idle` | a wait past its exit; a lead with no report for too long |
 | `heartbeat_stale` | the leads tick or the database stopped |
+| `start_fault` | leads that have not started after an hour of tries, by the failing step |
 | `pass_hung` | a pass that did not end: the watchdog restarted the server over it (not one the drill's stall switch held) |
 | `process_growth`, `swap_growth`, `process_storm`, `load_over_ceiling` | a runaway process, rising swap, too many processes, load over its ceiling (`load_over_ceiling`) |
 | `slot_line`, `gates_passed` | a test-slot line that does not move; a lead admitted past a load or memory gate |
@@ -143,7 +144,7 @@ A lead on sonnet at high effort shipped three commits at 03:04. Of three accepta
 
 **Example files:**
 
-- [`selfwatch-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/selfwatch-model.ts#L10-L28): the 15 kinds.
+- [`selfwatch-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/selfwatch-model.ts#L12-L29): the 16 kinds.
 - [`overload.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/overload.ts#L69-L118): `slot_line`, with its two thresholds and its title.
 
 ## Hygiene

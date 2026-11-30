@@ -2,6 +2,7 @@ import type { PortError, Result } from '../../kernel/result.ts'
 import type {
   CapacityMinute,
   ClassCpuWindow,
+  FailingStart,
   HostMinute,
   MigrationSnapshot,
   ProcessMinute,
@@ -300,6 +301,8 @@ export interface ImproveReads {
   openImprovements(kpi: ThroughputKpi): Promise<Map<string, string>>
   /** the timer and dependency waits of the repo's Issues, with the times their exit is judged from (self-watch) */
   openWaits(repo: string): Promise<WaitFact[]>
+  /** the attempts of open Issues in every repo whose lead is not started and whose start's newest run failed (self-watch) */
+  failingStarts(): Promise<FailingStart[]>
   /** the notable processes of the host's minutes since `since`, oldest first (self-watch: runaway growth) */
   processMinutes(since: Date): Promise<ProcessMinute[]>
   /** the host's minute samples since `since`, oldest first (self-watch: swap growth, the process count) */

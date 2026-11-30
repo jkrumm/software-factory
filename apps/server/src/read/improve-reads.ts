@@ -29,6 +29,14 @@ const ClassRow = z.object({
   outcome: z.enum(ISSUE_OUTCOMES).nullable(),
 })
 
+const FailingStartRow = z.object({
+  issue_id: z.string(),
+  repo: z.string(),
+  first_try_at: z.date(),
+  at: z.date(),
+  detail: z.string().nullable(),
+})
+
 const ProcessMinuteRow = z.object({
   at: z.date(),
   pid: z.number().int(),
@@ -203,6 +211,25 @@ export function improveReads(tx: SQL): ImproveReads {
         until: w.wait.until ?? null,
         after: (w.wait.after ?? []).map((id) => ({ issue: id, closedAt: closed.get(id) ?? null })),
       }))
+    },
+
+    async failingStarts() {
+      // as the Issue's summary reads it (`read/issues.ts`): an attempt with no lead whose open start failed last
+      const rows: unknown[] = await tx`
+        SELECT a.issue_id, i.repo, a.first_try_at, r.at, r.detail
+        FROM factory.lead_attempts a
+        JOIN factory.issues i ON i.id = a.issue_id AND i.state <> 'closed'
+        JOIN factory.issue_effects e ON e.issue_id = a.issue_id AND e.kind = 'start_lead'
+          AND (e.payload->>'attempt')::int = a.attempt AND e.done_at IS NULL AND e.cancelled_at IS NULL
+        JOIN LATERAL (
+          SELECT x.at, x.ok, x.detail FROM factory.issue_effect_runs x WHERE x.effect_key = e.key ORDER BY x.id DESC LIMIT 1
+        ) r ON NOT r.ok
+        WHERE a.started_at IS NULL AND a.gone_at IS NULL
+        ORDER BY a.first_try_at, a.issue_id`
+      return rows.map((raw) => {
+        const row = FailingStartRow.parse(raw)
+        return { issue: row.issue_id, repo: row.repo, since: row.first_try_at, at: row.at, detail: row.detail ?? '' }
+      })
     },
 
     async processMinutes(since) {
