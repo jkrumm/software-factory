@@ -132,6 +132,7 @@ function selfwatch() {
     idleBackgroundMs: 90 * MINUTE,
     slots: async () => ok([]),
     ciLive: { running: async () => ok(false) },
+    mergeLine: { waiting: async () => ok(false) },
     migrations: { read: async () => ok({ base: [], refs: [], unchecked: [] }) },
     sharedNumbers: new Set(),
     processCap: 2500,
@@ -139,7 +140,7 @@ function selfwatch() {
     serverPid: 1,
     hostProject: 'dotfiles',
     heartbeat: async () => ({ ok: true, reason: null, tickAt: null, queueMovedAt: null }),
-    health: async () => ({ lines: [], loops: [] }),
+    health: async () => ({ lines: [], loops: [], cleanCheckouts: [] }),
     file: async (body, finding) => {
       filed.push({ body, finding })
       // the ledger keeps a finding on the Issue its signal reached
