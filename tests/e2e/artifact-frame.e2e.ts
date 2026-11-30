@@ -181,6 +181,9 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     // a box the picture would only outgrow on the track keeps it too
     expect(await css(frame, '#grows-box', 'overflowX')).toBe('auto')
     expect(await width(frame, '#grows-img')).toBeLessThanOrEqual(column + 1)
+    const bottom = (selector: string, edge: string) =>
+      frame.evaluate<number>(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().${edge}`)
+    expect(await bottom('#after-grows', 'top')).toBeGreaterThanOrEqual(await bottom('#grows-img', 'bottom'))
     expect(await width(frame, '#card-img')).toBeLessThanOrEqual(column / 2 + 1)
   })
 

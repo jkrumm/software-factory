@@ -288,8 +288,8 @@ the same rules for the author):
   `data-wide` is wide media and keeps its picture's width.
 - **Wrappers.** A wrapper that holds only one of these (`<div class="table-wrap">` with `overflow-x: auto`, or one with a
   smaller `max-width`) is released while it is on the track (`data-factory-released`), so a table wider than the pane scrolls
-  in the Console's wrapper alone. A wrapper that also scrolls down, and one a row, a grid, a cell or a list holds, keep their
-  contents.
+  in the Console's wrapper alone. A wrapper whose content scrolls or spills past its height (now, or once on the track), and
+  one a row, a grid, a cell or a list holds, keep their contents.
 - **Lightbox.** A click (or Enter) on a picture (an image of 200 px or more, an svg of 160 px or more, a figure that holds one;
   not one in a link) opens it in a fullscreen `<dialog>` inside the frame: Esc, the close button or a click beside it closes,
   arrows and buttons step through every picture of the document with an "n / N" counter and the figcaption, a second click
