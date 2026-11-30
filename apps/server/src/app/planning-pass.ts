@@ -359,7 +359,7 @@ async function replanHeld(deps: PlanningDeps): Promise<string[]> {
 /**
  * The planning part of a tick: read the projects, file the plan rows whose `after` rows have closed, mark the chain's
  * satisfied edges, tell a lead of a row whose facts changed and wake the leads that waited on them or on a time. Every step is replay-safe, so a pass run twice does nothing
- * twice; a long wait with Issues behind it, and a head held on the owner with work behind it, gets a Replan filed for its project. A failing step is an entry in `errors`; the others still go.
+ * twice; a long wait with Issues behind it, and a head held on the owner with work behind it, gets a Replan filed for each project whose plan holds the work behind it (`stalledReplanProjects`). A failing step is an entry in `errors`; the others still go.
  */
 export async function planningPass(
   deps: SyncDeps,
