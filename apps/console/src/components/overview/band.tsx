@@ -268,7 +268,10 @@ function HostPanel({ data }: { data: FlowModel }) {
         </p>
       ) : null}
       {queue.state ? (
-        <p className={cn('mt-auto text-xs [overflow-wrap:anywhere]', TONE_TEXT.warn)}>
+        <p
+          className={cn('mt-auto line-clamp-3 text-xs [overflow-wrap:anywhere]', TONE_TEXT.warn)}
+          title={queue.set ?? undefined}
+        >
           The queue is set to {queue.state}
           {queue.set ? ` ${queue.set}` : ''}.
         </p>
