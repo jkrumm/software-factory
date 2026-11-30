@@ -85,7 +85,7 @@ burn-in-day-7	done	issue_1384	-	Burn-in report, day 7
 
 - [`plan.yaml` L201-L217](https://github.com/jkrumm/software-factory/blob/master/docs/plan.yaml#L201-L217): the two burn-in rows, one after the other.
 - [`plan.ts` L10-L43](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/plan.ts#L10-L43): the four row states and what a status carries.
-- [`plan.md` L8-L99](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L8-L99): the file, a row's keys, and when a row is filed.
+- [`plan.md` L8-L103](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L8-L103): the file, a row's keys, and when a row is filed.
 
 ## The plan merge driver
 
@@ -158,7 +158,7 @@ This guide's Spec shows a wait behind another repo's Issue. On 2026-11-17 the ow
 
 **Read more:**
 
-- [The plan file](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L1-L99) and [Changing an edge](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L149-L161) in `docs/plan.md`, and [Replan](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#L218-L243) in `docs/architecture.md`.
+- [The plan file](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L1-L103) and [Changing an edge](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L155-L166) in `docs/plan.md`, and [Replan](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#L218-L243) in `docs/architecture.md`.
 - [Inferred edges and edge readiness](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#loops-and-agw) in `docs/architecture.md`.
 - [Defer](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L71) in `docs/language.md`.
 

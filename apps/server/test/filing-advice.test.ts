@@ -87,6 +87,7 @@ describe('textFacts', () => {
       change: '1. one\n2. two\nNote: kept',
       acceptance: 'passes',
     })
+    expect(textFacts('what: src/a.ts\r\nacceptance: passes')).toEqual({ what: 'src/a.ts', acceptance: 'passes' })
     expect(textFacts('nothing: here')).toEqual({})
   })
 })

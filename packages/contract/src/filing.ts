@@ -51,7 +51,7 @@ const KEY_LINE = new RegExp(`^(${KEY_NAMES.join('|')}):(?=\\s|$)(.*)$`, 'i')
 export function textFacts(text: string): Record<string, string> {
   const facts: Record<string, string> = {}
   let open: string | undefined
-  for (const line of text.split('\n')) {
+  for (const line of text.split(/\r?\n/)) {
     const [, name, rest] = KEY_LINE.exec(line) ?? []
     if (name !== undefined) open = name.toLowerCase()
     if (open !== undefined) facts[open] = [facts[open], (rest ?? line).trim()].filter(Boolean).join('\n')
