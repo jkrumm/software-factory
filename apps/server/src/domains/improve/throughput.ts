@@ -697,6 +697,8 @@ export function failBreachHeld(
 export interface ProjectBudgets {
   project: string
   repo: string
+  /** the tier of the steps the `fast` budget judges (`budgetsOf`) */
+  fastTier: 'fast' | 'full'
   fastMs: number | null
   peakMib: number | null
   failShare: number | null
