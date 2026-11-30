@@ -105,7 +105,8 @@ Every input is one envelope (`source`, `kind`, `origin`, `trust`, `repo`, `finge
 
 - **Sources.** The owner (`factory signal`; Hermes through the narrow `signal` caller as `owner:hermes`), agents
   (`agent:<repo>`), the alert door (Kuma and HyperDX; infra alerts come through it, not a poller), and two pollers:
-  GitHub (the owner's new issues and failing checks; anyone else's need the label and are held) and launchd. `repo`
+  GitHub (the owner's new issues, anyone else's needing the label and held, and a red default branch of every project but
+  a work one) and launchd. `repo`
   comes from the route, the door registry or the caller, never from an outside payload. A failing check is filed as an
   `incident`: its fix goes past the repo's `leads` cap, and while it is unsolved only its fix is admitted (stop the
   line).
@@ -584,7 +585,7 @@ What each decides in code and what it files:
   evidence block (`overloadEvidence`), which with a run of over-ceiling load lists every test slot hold during it
   (`slotHoldLines`). A subject is its newest row in `loop_findings`: filed once and through the
   finder gate; the same evidence files nothing; changed evidence is filed again, which intake turns into a note on the
-  open Issue; a subject that no longer holds is cleared. A red default branch is filed by `signals.github.checks`
+  open Issue; a subject that no longer holds is cleared. A red default branch is filed by the intake's check watch
   alone. `docs/guide/loops.md` lists the kinds.
 - `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs of this repo and of every
   stored project, queued, started and finished per run in `factory.ci_runs` (pruned after 30 days). Each stored run's

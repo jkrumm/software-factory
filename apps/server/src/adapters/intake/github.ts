@@ -62,6 +62,24 @@ type GithubIssue = z.output<typeof Issues>[number]
 
 const GithubRepo = z.looseObject({ default_branch: z.string().min(1) })
 
+const GithubCommit = z.looseObject({ sha: z.string().min(1) })
+
+const WorkflowRuns = z.looseObject({
+  workflow_runs: z.array(
+    z.looseObject({
+      id: z.number().int(),
+      workflow_id: z.number().int(),
+      event: z.string(),
+      status: z.string(),
+      run_attempt: z.number().int().default(1),
+    }),
+  ),
+})
+
+/** A job of a workflow run says what its check run says, under the same name. */
+const WorkflowJobs = z.looseObject({ jobs: CheckRuns.shape.check_runs })
+type CheckRunItem = z.output<typeof CheckRuns>['check_runs'][number]
+
 const PULLS_PAGE_SIZE = 100
 const Pulls = z.array(z.looseObject({ head: z.looseObject({ ref: z.string() }) }))
 
@@ -198,8 +216,9 @@ function issueReceived(
 }
 
 /**
- * The GitHub source: per project the label query, the author query, the open issues of strangers (held), and the red
- * checks of the default branch head; then the write-back of closed Issues. The issue text is someone else's and is data:
+ * The GitHub source: per project with `signals.github` the label query, the author query and the open issues of
+ * strangers (held), per project that hears `checks` the red checks of the default branch head; then the write-back of
+ * closed Issues. The issue text is someone else's and is data:
  * the repo of a signal is the project's, never read from it, and nothing of it reaches a URL or a command.
  */
 export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass(): Promise<void> } {
@@ -387,6 +406,72 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     return found
   }
 
+  /** One page of a workflow run's jobs, of its latest attempt. */
+  async function jobsOf(repo: string, runId: number): Promise<CheckRunItem[]> {
+    const { jobs } = await read(
+      `${api}/repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=${CHECKS_PAGE_SIZE}`,
+      WorkflowJobs,
+    )
+    if (jobs.length >= CHECKS_PAGE_SIZE) log(`github intake: ${repo} a full page of jobs, more may be unseen`)
+    return jobs
+  }
+
+  /** per repo, the jobs of each completed run of the head, by run and attempt: they change no more */
+  const runJobs = new Map<string, Map<string, CheckRunItem[]>>()
+
+  /**
+   * The head's check runs as its Actions jobs, for a repo whose check runs the token may not read (a fine-grained token on
+   * a private repo). The newest run of each workflow and event speaks; the jobs come oldest run first, so of two with one
+   * name the newer verdict stands. A check that is not Actions' own is unseen here.
+   */
+  async function actionsCheckRuns(repo: string, branch: string): Promise<CheckRunItem[]> {
+    const { sha } = await read(`${api}/repos/${repo}/commits/${encodeURIComponent(branch)}`, GithubCommit)
+    const listed = await read(
+      `${api}/repos/${repo}/actions/runs?head_sha=${sha}&per_page=${CHECKS_PAGE_SIZE}`,
+      WorkflowRuns,
+    )
+    if (listed.workflow_runs.length >= CHECKS_PAGE_SIZE) {
+      log(`github intake: ${repo} a full page of workflow runs, more may be unseen`)
+    }
+    // GitHub lists the newest run first
+    const newest = new Map<string, (typeof listed.workflow_runs)[number]>()
+    for (const run of listed.workflow_runs) {
+      const of = `${run.workflow_id}:${run.event}`
+      if (!newest.has(of)) newest.set(of, run)
+    }
+    const before = runJobs.get(repo)
+    const kept = new Map<string, CheckRunItem[]>()
+    const found: CheckRunItem[] = []
+    for (const run of [...newest.values()].reverse()) {
+      const attempt = `${run.id}:${run.run_attempt}`
+      const jobs = before?.get(attempt) ?? (await jobsOf(repo, run.id))
+      if (run.status === 'completed') kept.set(attempt, jobs)
+      found.push(...jobs)
+    }
+    runJobs.set(repo, kept)
+    return found
+  }
+
+  /** The head's check runs and commit statuses. A 403 on the check runs reads the Actions jobs instead, with no statuses. */
+  async function headChecks(repo: string, branch: string, at: (step: string) => void) {
+    const ref = `${api}/repos/${repo}/commits/${encodeURIComponent(branch)}`
+    at('check-runs')
+    let runs: z.output<typeof CheckRuns>
+    try {
+      runs = await read(`${ref}/check-runs?filter=latest&per_page=${CHECKS_PAGE_SIZE}`, CheckRuns)
+    } catch (error) {
+      if (statusOf(error) !== 403) throw error
+      at('actions')
+      return { runs: await actionsCheckRuns(repo, branch), statuses: [], statusSha: '' }
+    }
+    at('status')
+    const combined = await read(`${ref}/status?per_page=${CHECKS_PAGE_SIZE}`, CommitStatus)
+    if (runs.check_runs.length >= CHECKS_PAGE_SIZE || combined.statuses.length >= CHECKS_PAGE_SIZE) {
+      log(`github intake: ${repo} a full page of checks, more may be unseen`)
+    }
+    return { runs: runs.check_runs, statuses: combined.statuses, statusSha: combined.sha }
+  }
+
   /**
    * The default branch head's checks. A check run or commit status is a stateful subject `<owner>/<repo>:<name>`: red is
    * `down`, green is `up`, running, neutral, skipped and cancelled say nothing. A green check is sent only while its
@@ -398,17 +483,12 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     try {
       const info = await read(`${api}/repos/${repo}`, GithubRepo)
       const branch = info.default_branch
-      const ref = `${api}/repos/${repo}/commits/${encodeURIComponent(branch)}`
-      step = 'check-runs'
-      const runs = await read(`${ref}/check-runs?filter=latest&per_page=${CHECKS_PAGE_SIZE}`, CheckRuns)
-      step = 'status'
-      const combined = await read(`${ref}/status?per_page=${CHECKS_PAGE_SIZE}`, CommitStatus)
-      if (runs.check_runs.length >= CHECKS_PAGE_SIZE || combined.statuses.length >= CHECKS_PAGE_SIZE) {
-        log(`github intake: ${repo} a full page of checks, more may be unseen`)
-      }
+      const head = await headChecks(repo, branch, (next) => {
+        step = next
+      })
 
       const checks = new Map<string, Check>()
-      for (const item of runs.check_runs) {
+      for (const item of head.runs) {
         const verdict = item.status === 'completed' ? conclusionVerdict(item.conclusion) : undefined
         if (!verdict) continue
         const state = verdict === 'red' ? 'down' : 'up'
@@ -421,13 +501,13 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
           url: item.html_url ?? null,
         })
       }
-      for (const status of combined.statuses) {
+      for (const status of head.statuses) {
         const verdict = statusVerdict(status.state)
         if (!verdict || checks.has(status.context)) continue
         const state = verdict === 'red' ? 'down' : 'up'
         checks.set(status.context, {
           name: status.context,
-          sha: combined.sha,
+          sha: head.statusSha,
           state,
           kind: 'status',
           result: status.state,
@@ -527,14 +607,15 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     let skippedHost = false
     for (const project of projects) {
       // A work repo hears the owner only (NL18): nothing of it is read.
-      if (project.work || !project.github) continue
+      const checks = project.sources.includes('checks')
+      if (project.work || (!project.github && !checks)) continue
       const remote = await remoteOf(project.repo)
       if (!remote) {
         skippedHost = true
         continue
       }
       for (const received of await pollIssues(project, remote.owner, remote.name)) await file(received)
-      if (!project.github.checks) continue
+      if (!checks) continue
       const slug = `${remote.owner}/${remote.name}`
       for (const received of await pollChecks(project, remote.owner, remote.name)) {
         const answer = await file(received)

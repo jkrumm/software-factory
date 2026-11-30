@@ -1,3 +1,4 @@
+import { CI_AFTER_PUSH } from '@software-factory/contract'
 import type {
   ArtifactList,
   ProjectPlanModel,
@@ -33,6 +34,7 @@ export function projectShowPlain(data: unknown): string {
     const { fast, full, ci } = project.checks
     lines.push(`checks: fast=${JSON.stringify(fast)} full=${JSON.stringify(full)} ci=${ci}`)
   }
+  if (project.ciAfterPush) lines.push(CI_AFTER_PUSH)
   for (const warning of project.projectWarnings ?? []) lines.push(`projectWarning: ${warning}`)
   if (project.planError) lines.push(`planError: ${project.planError}`)
   if (!project.plan) return [...lines, 'no plan'].join('\n')

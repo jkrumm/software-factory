@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { parseProject } from '@software-factory/contract/project'
 import { githubPoller } from '../../src/adapters/intake/github.ts'
 import type { ProcessResult } from '../../src/adapters/intake/process.ts'
 import type { Received, RepoSignals, Triaged } from '../../src/domains/intake/model.ts'
 import type { IntakeSink, ProjectSignals, RedBranch, SubjectState, Writeback } from '../../src/domains/intake/ports.ts'
 import { fingerprintOf } from '../../src/domains/intake/rules.ts'
+import { signalsView } from '../../src/domains/planning/signals.ts'
+import type { StoredProject } from '../../src/domains/planning/sync.ts'
 import { type IssueId, issueId } from '../../src/kernel/ids.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 
@@ -21,15 +24,15 @@ const project = (extra: Partial<RepoSignals> = {}): RepoSignals => ({
   repo: 'r',
   work: false,
   host: null,
-  sources: ['github', 'checks'],
-  github: { label: 'factory', author: null, since: null, checks: false },
+  sources: ['github'],
+  github: { label: 'factory', author: null, since: null },
   launchd: [],
   heal: [],
   ...extra,
 })
 
 const withGithub = (github: Partial<NonNullable<RepoSignals['github']>>, extra: Partial<RepoSignals> = {}) =>
-  project({ github: { label: 'factory', author: null, since: null, checks: false, ...github }, ...extra })
+  project({ github: { label: 'factory', author: null, since: null, ...github }, ...extra })
 
 const item = (number: number, title: string, extra: Record<string, unknown> = {}) => ({
   number,
@@ -221,7 +224,7 @@ describe('the GitHub label source', () => {
 
   test('a work repo is never polled, and neither is a project without github', async () => {
     const gh = setup({
-      projects: [withGithub({ checks: true }, { work: true }), project({ github: null })],
+      projects: [withGithub({}, { sources: ['github', 'checks'], work: true }), project({ github: null })],
     })
     await gh.poller.pass()
     expect(gh.calls).toEqual([])
@@ -545,7 +548,7 @@ function checksWorld() {
   return { world, answer, run }
 }
 
-const WITH_CHECKS = withGithub({ checks: true })
+const WITH_CHECKS = project({ sources: ['github', 'checks'] })
 const open = (subject: string): SubjectState => ({ subject, open: true, since: new Date('2026-11-06T00:00:00Z') })
 
 describe('the GitHub red checks source', () => {
@@ -706,7 +709,104 @@ describe('the GitHub red checks source', () => {
     })
   })
 
-  test('without checks: true, the checks are not read', async () => {
+  test('a project with no signals.github block and a red default branch files one signal; a work one and checks: false none', async () => {
+    const heard = async (extra: Record<string, unknown>) => {
+      const parsed = parseProject({ apiVersion: 'factory/v2', name: 'r', ...extra }, 'r')
+      if (!parsed.ok) throw new Error(parsed.message)
+      const view = signalsView({ name: 'r', repo: '/src/r', source: 'file', project: parsed.project } as StoredProject)
+      const { world, answer, run } = checksWorld()
+      world.runs = [run('ci', 'failure')]
+      const gh = setup({ projects: [view], answer })
+      await gh.poller.pass()
+      return gh
+    }
+    const plain = await heard({})
+    expect(plain.received.map((r) => [r.signal.source, r.signal.kind, r.alert?.subject])).toEqual([
+      ['checks', 'alert', 'o/r:ci'],
+    ])
+    expect(plain.calls.some((c) => c.url.includes('/issues'))).toBe(false)
+    expect((await heard({ work: true })).calls).toEqual([])
+    const off = await heard({ signals: { github: { checks: false } } })
+    expect(off.received).toEqual([])
+    expect(off.calls.some((c) => c.url.includes('/commits/'))).toBe(false)
+  })
+
+  describe('a repo whose check runs the token may not read', () => {
+    const job = (id: number, name: string, conclusion: string | null) => ({
+      name,
+      head_sha: SHA1,
+      status: conclusion ? 'completed' : 'in_progress',
+      conclusion,
+      html_url: `https://github.com/o/r/actions/runs/${id}/job/${id}0`,
+    })
+    const workflowRun = (id: number, workflow: number, event = 'push', status = 'completed') => ({
+      id,
+      workflow_id: workflow,
+      event,
+      status,
+      run_attempt: 1,
+    })
+
+    function refused(world: { runs: unknown[]; jobs: Record<number, unknown[]> }) {
+      return setup({
+        projects: [project({ sources: ['checks'], github: null })],
+        subjects: [open('o/r:lint')],
+        answer: (url) => {
+          if (url === `${API}/repos/o/r`) return Response.json({ default_branch: 'main' })
+          if (url.includes('/check-runs')) return new Response('Resource not accessible', { status: 403 })
+          if (url === `${API}/repos/o/r/commits/main`) return Response.json({ sha: SHA1 })
+          if (url === `${API}/repos/o/r/actions/runs?head_sha=${SHA1}&per_page=100`) {
+            return Response.json({ workflow_runs: world.runs })
+          }
+          const id = /\/actions\/runs\/(\d+)\/jobs\?/.exec(url)?.[1]
+          if (id) return Response.json({ jobs: world.jobs[Number(id)] ?? [] })
+          return new Response('none', { status: 404 })
+        },
+      })
+    }
+
+    test("the head's workflow jobs speak for it: the newest run of a workflow and event, the newer verdict of a name", async () => {
+      // newest first, as GitHub lists them
+      const gh = refused({
+        runs: [workflowRun(4, 2, 'schedule'), workflowRun(3, 1), workflowRun(2, 3), workflowRun(1, 1)],
+        jobs: {
+          1: [job(1, 'superseded', 'failure')],
+          2: [job(2, 'lint', 'failure'), job(2, 'build', 'failure')],
+          3: [job(3, 'lint', 'success')],
+          4: [job(4, 'nightly', 'failure')],
+        },
+      })
+      await gh.poller.pass()
+      const sent = gh.received.map((r) => [r.alert?.subject, r.alert?.status])
+      expect(sent.toSorted()).toEqual([
+        ['o/r:build', 'down'],
+        ['o/r:lint', 'up'],
+        ['o/r:nightly', 'down'],
+      ])
+      expect(gh.calls.some((c) => c.url.includes('/actions/runs/1/jobs'))).toBe(false)
+      expect(gh.calls.some((c) => c.url.includes('/status'))).toBe(false)
+    })
+
+    test("a completed run's jobs are read once, a running one's on every pass", async () => {
+      const gh = refused({
+        runs: [workflowRun(2, 2, 'push', 'in_progress'), workflowRun(1, 1)],
+        jobs: { 1: [job(1, 'ci', 'success')], 2: [job(2, 'slow', null)] },
+      })
+      await gh.poller.pass()
+      await gh.poller.pass()
+      const reads = (id: number) => gh.calls.filter((c) => c.url.includes(`/actions/runs/${id}/jobs`)).length
+      expect([reads(1), reads(2)]).toEqual([1, 2])
+    })
+
+    test('a repo with no CI files nothing and logs nothing', async () => {
+      const gh = refused({ runs: [], jobs: {} })
+      await gh.poller.pass()
+      expect(gh.received).toEqual([])
+      expect(gh.logged).toEqual([])
+    })
+  })
+
+  test('a project that does not hear checks has none read', async () => {
     const { world, answer, run } = checksWorld()
     world.runs = [run('ci', 'failure')]
     const gh = setup({ answer })
@@ -719,7 +819,7 @@ describe('the GitHub red checks source', () => {
     const { world, answer, run } = checksWorld()
     world.runs = []
     const gh = setup({
-      projects: [withGithub({ checks: true }, { repo: 'r' }), withGithub({ checks: true }, { repo: 's' })],
+      projects: [project({ sources: ['checks'], repo: 'r' }), project({ sources: ['checks'], repo: 's' })],
       remotes: { '/src/r': 'https://github.com/o/r', '/src/s': 'https://github.com/o/s' },
       answer: (url) => {
         if (url.startsWith(`${API}/repos/o/r`) && !url.includes('/issues')) return new Response('boom', { status: 500 })

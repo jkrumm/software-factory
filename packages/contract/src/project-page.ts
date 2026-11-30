@@ -173,6 +173,8 @@ export const ProjectPageModel = z
     syncedAt: at.nullable(),
     /** the `project.yaml` now on the default branch does not parse; the setup is the last valid one */
     projectError: z.string().nullable(),
+    /** `checks.ci` with no `via: pr` ship rule: CI runs after the push and gates nothing */
+    ciAfterPush: z.boolean(),
     counts: ProjectCounts,
     /** the last 7 days of the merge window against what it allows; null: no window was held */
     merge: ProjectMerge.nullable(),

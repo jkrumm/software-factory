@@ -44,6 +44,7 @@ import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import { type DoctorReader, doctorMessage } from '../../domains/capacity/doctor.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
+import { watchOwnsRed } from '../../domains/planning/signals.ts'
 import { repoTextOf, type StoredProject } from '../../domains/planning/sync.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import type { IdSource, IssueId } from '../../kernel/ids.ts'
@@ -93,9 +94,8 @@ export type HygienePass =
       overNow: number
     }
 
-/** Why the `check` probe is skipped where the project's own `signals.github.checks` files a red default branch. */
-const CHECKS_OWN_RED =
-  "its red default branch is filed by the intake's `signals.github.checks` (an incident, healed when green)"
+/** Why the `check` probe is skipped where the intake's check watch files the project's red default branch. */
+const CHECKS_OWN_RED = "its red default branch is filed by the intake's check watch (an incident, healed when green)"
 
 const reasonOf = (error: IntakeError): string => ('detail' in error ? `${error.kind}: ${error.detail}` : error.kind)
 
@@ -606,10 +606,10 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
     )
   }
   const { hygiene } = project.project
-  // A red default branch is filed by one detector: the intake's `signals.github.checks` where the project has it, this probe where it has not.
+  // A red default branch is filed by one detector: the intake's check watch where CI can turn it red, this probe elsewhere.
   const skipCheck = !hygiene.check
     ? hygiene.reason
-    : project.project.signals.github?.checks
+    : watchOwnsRed(project)
       ? CHECKS_OWN_RED
       : await redDoctor(deps, project)
   return sweepPass(

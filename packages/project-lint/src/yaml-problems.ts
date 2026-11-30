@@ -8,6 +8,8 @@ export interface Problem {
   path: (string | number)[]
   message: string
   hint?: string
+  /** a warning that states a fact the author may leave standing: the hygiene pass files nothing for it */
+  advisory?: true
 }
 
 /** The offset of the node a path names: a map's key where the path ends in one, else the value; undefined if unresolved. */

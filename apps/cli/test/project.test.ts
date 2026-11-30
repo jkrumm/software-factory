@@ -47,6 +47,29 @@ describe('factory project check', () => {
     expect(code).toBe(0)
   })
 
+  test('CI behind a push warns once and exits 0; with a pr rule nothing is said', async () => {
+    const lint = async (name: string, ship: string) => {
+      const file = await repo(name, {
+        'project.yaml': [
+          'apiVersion: factory/v2',
+          `name: ${name}`,
+          `ship: ${ship}`,
+          'checks: { fast: make check-fast, ci: true }',
+          '',
+        ].join('\n'),
+        Makefile: 'check-fast check:\n',
+      })
+      const { code, out } = await cli(['project', 'check', file, '--format', 'json'])
+      return { code, warnings: (JSON.parse(out) as { warnings: { path: string[]; message: string }[] }).warnings }
+    }
+    const pushed = await lint('pushed', '[{ via: push }]')
+    expect(pushed.code).toBe(0)
+    expect(pushed.warnings).toMatchObject([
+      { path: ['checks', 'ci'], message: expect.stringContaining('CI runs after the push and gates nothing') },
+    ])
+    expect(await lint('gated', '[{ via: push }, { via: pr }]')).toEqual({ code: 0, warnings: [] })
+  })
+
   test('a typo under signals fails with its line and column, exit 2', async () => {
     const file = await repo('typo', {
       'project.yaml': ['apiVersion: factory/v2', 'name: typo', 'signals:', '  githb: { checks: true }', ''].join('\n'),

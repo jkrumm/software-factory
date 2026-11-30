@@ -32,8 +32,9 @@ page's Hygiene tab and `factory read project-hygiene <name>` render that one lis
 - **Settings.** `FACTORY_HYGIENE_EVERY_MS` (the week) and `FACTORY_HYGIENE_RETRY_MS` (`apps/server/src/app/loops/settings.ts`, set in the env file); the daily pass is once a day.
 - **The seat.** Every signal carries a `Seat:` line. A finding's Issue starts on the light seat whatever its size: the probe that
   found it turning green proves the fix, and a light lead that struggles is moved up once.
-- **One detector per fact.** A red default branch is filed by the intake's `signals.github.checks` where a project turns it on; the
-  `check` probe runs (in a test slot) only for a project without it. A slow route answer is filed by the Kuma monitor alone.
+- **One detector per fact.** A red default branch is filed by the intake's check watch where it stands for the probe
+  (`checks.ci: true` or `signals.github.checks: true`, and the watch not off: `docs/project.md` "The default branch's
+  checks"); the `check` probe runs (in a test slot) for every other project. A slow route answer is filed by the Kuma monitor alone.
 
 ## The dependency refresh
 
@@ -100,7 +101,7 @@ few documents, and absence proves nothing. Every action is recorded on the pass 
 
 ### check
 
-`make check` on the default branch in a throwaway checkout, inside a test slot; red is one finding with the tail of the output, confirmed in the project's own checkout when that is clean at the same commit. A project whose `signals.github.checks` is on has its red default branch filed by the intake and skips this probe, so the one fact has one detector.
+`make check` on the default branch in a throwaway checkout, inside a test slot; red is one finding with the tail of the output, confirmed in the project's own checkout when that is clean at the same commit. A project whose red default branch the intake's check watch files (`checks.ci: true` or `signals.github.checks: true`, the watch not off) skips this probe, so the one fact has one detector.
 
 - **Default:** on for every project.
 - **Runs:** in the weekly pass; runs the project's own make target.
