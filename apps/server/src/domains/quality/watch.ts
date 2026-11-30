@@ -113,7 +113,7 @@ export function ciCheck(
         return {
           name,
           ok: true,
-          detail: `${state.reason ?? 'a check failed'} for ${short}${link}, green on ${input.clearedBy.slice(0, 7)}, a later commit that contains it`,
+          detail: `${state.reason ?? 'a check failed'} for ${short}${link}, cleared by ${input.clearedBy.slice(0, 7)}, a later commit that contains it`,
         }
       if (redBefore(state, input.parent ?? null))
         return {

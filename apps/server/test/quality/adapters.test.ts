@@ -482,7 +482,7 @@ test('the ci check: a red already on the first parent with the same failing chec
     {
       name: 'ci',
       ok: true,
-      detail: 'build failure for 1234567 (https://x/run/2), green on fedcba9, a later commit that contains it',
+      detail: 'build failure for 1234567 (https://x/run/2), cleared by fedcba9, a later commit that contains it',
     },
   ])
   expect(asked).toEqual([])
