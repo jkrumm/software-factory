@@ -4570,7 +4570,7 @@ rows:
         The matrix is skipped, not started nine times to do nothing: one runner instead of nine. Part 3 is the price of that (both this plan's).
         The run stays a `success` of `ci.yml`, so no reader changes (this plan's).
       not: |-
-        The Watch's wait for master's run: `ren-watch-no-reprove`. basalt-ui: `ren-ci-one-run-per-tree-projects`. Keeping these short runs out of the CI time figures: `ren-ci-runner-wait-line`. `apps/cli/src/land.ts` and `scripts/merge-guard.ts` do not change.
+        The Watch's wait for master's run: `ren-watch-no-reprove`. basalt-ui: `ren-ci-one-run-per-tree-projects`. Keeping these short runs out of the CI time figures: built, its row dropped. `apps/cli/src/land.ts` and `scripts/merge-guard.ts` do not change.
       acceptance: |-
         A test of the script proves: equal trees with a green head run stand; another tree, a head with no green run, no pull request, a red master and a failed lookup each run the full gate.
         This row's own pull request runs all nine jobs.
