@@ -567,6 +567,6 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   cut, which left its lead one way to move the figure. Now the throughput loop files neither (the cap finder is deleted),
   the weekly retro reads the same facts (`settings`: per cap the minutes it bound, the Issues it held, the seats free
   beside it) and its lead writes them under "Owner's settings" in the Report, and files no signal that changes `leads:`, a
-  lane's cap, the switch or a priority. Nothing inspects a diff for `leads:`: no refusal stands in front of a lead. A lane
-  wait is now counted on the lane its Issue was filed in. Open Issues of the two finders run to their end. Revert: the one
+  lane's cap, the switch or a priority. Nothing inspects a diff for `leads:`: no refusal stands in front of a lead. The retro's
+  read counts a lane wait on the lane its Issue was filed in (`read/retro-settings.ts`); the loop reads waits per repo. Open Issues of the two finders run to their end. Revert: the one
   commit. Count after a week: no new Issue from a loop that changes any of the four.
