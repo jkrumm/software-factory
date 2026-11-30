@@ -328,7 +328,8 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     )?.defaultBranchRef?.name
   const base = options.base ?? defaultBase
   if (!base)
-    throw new Refused(
+    throw await ghRefused(
+      sh,
       'setup',
       "origin's default branch is unknown",
       'git remote set-head origin --auto, then factory land again',
@@ -759,7 +760,8 @@ class Lander {
     const meaning = `Stale: a review read these files, but the commit is not the change it read${read}`
     const edited =
       'the commit was made or changed after the review (a hand-resolved conflict, an amend, a squash or a later commit). A conflict-free rebase alone keeps a review'
-    if (!this.moved) return `${meaning}. This run has not rebased it: ${edited}`
+    if (!this.moved)
+      return `${meaning}. This run did not rebase it, so it was stale already: ${edited}; if an earlier run rebased it, that run's refusal says what its rebase did`
     let before: CoveredCommit[]
     try {
       before = await this.uncovered(`${this.moved.from}..${this.moved.head}`, 'review')
