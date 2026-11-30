@@ -178,8 +178,8 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
   // The proof answers an error only when the server is stopping: the checks say nothing, the next server asks again.
   if (!ran.ok || deps.signal.aborted) return releaseThen(release, ok(undefined))
   const reachableUntil = new Date(watch.startedAt.getTime() + watch.windowMs + REACHABILITY_MAX_MS)
-  const own = markUnreached(ran.value, project.value.deployMode !== 'make' || reaches)
-  const checks = markInherited(markReachability(own, { now, until: reachableUntil }), baseline)
+  const read = markInherited(markReachability(ran.value, { now, until: reachableUntil }), baseline)
+  const checks = markUnreached(watch.ran, read, project.value.deployMode !== 'make' || reaches)
 
   const recorded = await deps.uow.run(async ({ work, quality }) => {
     const at = deps.clock.now()

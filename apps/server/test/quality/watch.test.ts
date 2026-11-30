@@ -352,12 +352,12 @@ test('what reaches nothing that runs takes no blame for a red make target or pro
     detail: 'ssh: connect to host x port 22: Connection refused',
   })
   const checks = ['make verify', 'site', 'ci', 'checkout', 'deployed version'].map(red)
-  const marked = markUnreached(checks, false)
+  const retried = Array.from({ length: MAX_RETRIES }, () => ({ at: MERGED, outcome: 'red' as const }))
+  const marked = markUnreached(retried, checks, false)
   expect(marked.map((check) => check.inherited === true)).toEqual([true, true, false, false, false])
-  expect(markUnreached(checks, true)).toEqual(checks)
-  // an unreached red is not waited on, however it reads
-  const waited = markReachability(marked, { now: MERGED, until: minutesAfter(60) })
-  expect(waited[0]?.blocked).toBeUndefined()
+  expect(markUnreached(retried, checks, true)).toEqual(checks)
+  // before the retries are spent it is a red like any other, so a flap never enters a later ship's baseline
+  expect(markUnreached(retried.slice(1), checks, false)).toEqual(checks)
 })
 
 test('the ships reach nothing only when every accepted one lists paths and deploys none', () => {
@@ -375,6 +375,8 @@ test('the ships reach nothing only when every accepted one lists paths and deplo
   expect(reachesRuntime([shipped(false, ['a.md']), shipped(true, ['a.ts'], 'refused')])).toBe(false)
   expect(reachesRuntime([shipped(true, ['a.ts']), shipped(false, ['a.md'])])).toBe(true)
   expect(reachesRuntime([shipped(false, [])])).toBe(true)
+  expect(reachesRuntime([shipped(false, ['a.md', 'project.yaml'])])).toBe(true)
+  expect(reachesRuntime([shipped(false, ['Makefile'])])).toBe(true)
   expect(reachesRuntime([{ result: 'accepted', evidence: [] }])).toBe(true)
   expect(reachesRuntime([])).toBe(true)
 })

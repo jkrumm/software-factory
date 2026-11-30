@@ -404,9 +404,10 @@ Ubuntu 24.04. The step host is the owner's setting ([settings](settings.md)). On
   deploy gate) is the repo's to narrow: `deploy.targets` naming `make <own target>` runs that one instead; the factory keeps no list of
   other owners' lines.
 - **Unreached reds** (deploy mode `make`). Where no accepted ship of the Issue, in any attempt, deploys a path ("Which
-  paths deploy" above), a red `make` target or probe is stored `inherited` and never waited on: it reads the live
-  system, which the change did not reach (a monitor on another host that went down). `ci` and `checkout` stay the
-  change's. Every ship counts, so an inert fix forward after a deploying ship is read as before.
+  paths deploy" above) or touches `project.yaml` or the `Makefile`, a `make` target or probe still red after the
+  retries is stored `inherited`, not a regression: it reads the live system, which the change did not reach (a monitor
+  on another host that went down). It is retried first because a later ship reads it as its baseline. `ci` and
+  `checkout` stay the change's. Every ship counts, so an inert fix forward after a deploying ship is read as before.
 - **Inherited reds.** A `make` target that failed the same way (every failing line, numbers aside, among theirs) in
   the repo's last finished run before the ship, or in the last run of another Issue's watch that regressed in the last
   day and is unanswered, is stored `inherited`: it counts green, is never retried and stays on the Issue's page (one
