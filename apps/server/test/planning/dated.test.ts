@@ -177,6 +177,17 @@ describe("a lead's own timer", () => {
     expect(await untilOf(issue)).toBe(first)
   })
 
+  test('a time that was cut, asked again once it is within a day, is applied as asked', async () => {
+    const issue = await working()
+    const call = api()
+    const body = { attempt: 1, until: ahead(25).toISOString() }
+    await call(`/v1/issues/${issue}/defer`, body)
+    await passed(2)
+    const again = LeadVerbAnswer.parse(await (await call(`/v1/issues/${issue}/defer`, body)).json())
+    expect(again.result).toBe('applied')
+    expect(await untilOf(issue)).toBe(body.until)
+  })
+
   test('23 hours ahead with a reason is applied as given, and issue show prints the reason', async () => {
     const issue = await working()
     const call = api()
