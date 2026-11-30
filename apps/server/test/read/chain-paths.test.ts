@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { namedPaths, overlapsOf } from '../../src/read/chain-paths.ts'
+import { namedPaths } from '@software-factory/contract'
+import { overlapsOf } from '../../src/read/chain-paths.ts'
 
 test('namedPaths: files with a directory, without the punctuation, line or ./ around them', () => {
   const text = [

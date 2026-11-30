@@ -34,7 +34,13 @@ async function cli(argv: string[]) {
   return { code, out, err }
 }
 
-const facts = ['    facts:', '      why: |-', '        because']
+const facts = [
+  '    facts:',
+  '      why: |-',
+  '        because',
+  '      what: src/a.ts',
+  '      acceptance: make check passes',
+]
 const row = (key: string, extra: string[] = []) => [`  - key: ${key}`, `    title: ${key}`, ...facts, ...extra]
 const file = (...rows: string[][]) => ['version: 1', 'rows:', ...rows.flat(), ''].join('\n')
 
@@ -134,7 +140,7 @@ describe('factory plan check', () => {
     expect(result.code).toBe(2)
     const body = JSON.parse(result.out)
     expect(body).toMatchObject({ ok: false, file: path, rows: 0, warnings: [] })
-    expect(body.errors[0]).toMatchObject({ line: 8, path: ['rows', 0, 'after', 0] })
+    expect(body.errors[0]).toMatchObject({ line: 10, path: ['rows', 0, 'after', 0] })
     expect(typeof body.errors[0].column).toBe('number')
   })
 
@@ -172,6 +178,13 @@ describe('factory plan check', () => {
     expect(said.out).toContain('seat: {role: lead, moveUp: true}')
     expect(said.out.match(/warning/g)).toHaveLength(1)
     expect(said.out).toContain('ok: ')
+  })
+
+  test('a row whose what names no path is a warning, exit 0', async () => {
+    const said = await checkText(file(row('a')).replace('what: src/a.ts', 'what: the export button'), 'thin.yaml')
+    expect(said.code).toBe(0)
+    expect(said.out).toContain(`${said.path}: warning: row a: what names no path`)
+    expect(said.out.match(/warning/g)).toHaveLength(1)
   })
 
   test('a missing file is exit 2 and never throws', async () => {

@@ -1,5 +1,6 @@
 import { parse, YAMLParseError } from 'yaml'
 import * as z from 'zod'
+import { filingAdvice } from './filing.ts'
 import { CheckpointName, LaneName } from './lane.ts'
 import { PLAN_LIMITS } from './planning.ts'
 import { STRONG_ROLE } from './roles.ts'
@@ -217,6 +218,15 @@ export function parsePlan(raw: unknown, lanes: readonly string[] | null = []): P
     )
   return { ok: true, plan: parsed.data, warnings: [...retired, ...unknown, ...unsaid] }
 }
+
+/**
+ * What `factory plan check` says about rows whose facts leave their lead short. The filer's alone: the server's
+ * `warnings` (`parsePlan`) head every `project plan` a lead reads. An adopted row has no facts of its own.
+ */
+export const planAdvice = (plan: PlanFile): string[] =>
+  plan.rows.flatMap((row) =>
+    row.facts === undefined ? [] : filingAdvice(row.facts).map((line) => `row ${row.key}: ${line}`),
+  )
 
 /** The options of the hardened YAML read: YAML 1.2 core, no merge keys, duplicate keys refused, few aliases. */
 export const YAML_OPTIONS = {

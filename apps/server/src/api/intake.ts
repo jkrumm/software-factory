@@ -10,6 +10,9 @@ import {
   ErrorBody,
   DismissRequest,
   FeedbackRequest,
+  filingAdvice,
+  SIGNAL_TEXT_GUIDE,
+  textFacts,
   PromoteRequest,
   SIGNAL_STATES,
   SignalAck,
@@ -76,6 +79,16 @@ const answer = <T>(result: Result<T, IntakeError>, ok: (value: T) => unknown): R
 
 const ackOf = (t: Triaged): SignalAck => SignalAck.parse(t)
 
+/** `signal file`'s answer: advice on the text of a signal a lead may read; none for an app's feedback, a probe or a drop. */
+const advisedAckOf =
+  (body: SignalRequest) =>
+  (t: Triaged): SignalAck => {
+    const ack = ackOf(t)
+    if (ack.outcome === 'dropped' || body.probe || body.from.startsWith('feedback')) return ack
+    const advice = filingAdvice(textFacts(body.text))
+    return advice.length > 0 ? { ...ack, advice } : ack
+  }
+
 const storedOf = (row: SignalRow): StoredSignal =>
   StoredSignal.parse({
     id: row.id,
@@ -136,11 +149,18 @@ export const unwiredIntake: IntakeApi = (() => {
  */
 export const intakeRoutes = (api: IntakeApi) =>
   new Elysia()
-    .post('/signals', async ({ body, request }) => answer(await api.file(body, callerOf(request)), ackOf), {
-      body: SignalRequest,
-      response: RESPONSES,
-      detail: { operationId: 'signal.file', summary: 'Put work in: an owner, agent or feedback signal' },
-    })
+    .post(
+      '/signals',
+      async ({ body, request }) => answer(await api.file(body, callerOf(request)), advisedAckOf(body)),
+      {
+        body: SignalRequest,
+        response: RESPONSES,
+        detail: {
+          operationId: 'signal.file',
+          summary: `Put work in: an owner, agent or feedback signal. ${SIGNAL_TEXT_GUIDE}`,
+        },
+      },
+    )
     .post('/signals/alerts', async ({ body }) => answer(await api.alert(body), ackOf), {
       body: AlertRequest,
       response: RESPONSES,

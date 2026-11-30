@@ -65,6 +65,8 @@ export const NewIssueAnswer = z
     seatCost: z.string().optional(),
     /** one line when the filing was changed on the way in: the orchestrator's `--source alert` is filed as a bug */
     notice: z.string().optional(),
+    /** what the filing leaves its lead without (`filingAdvice`); the Issue is filed all the same; absent when there is nothing to say */
+    advice: z.array(z.string()).optional(),
   })
   .meta({ id: 'NewIssueAnswer' })
 

@@ -117,6 +117,8 @@ export const SignalAck = z
     signal: z.string().nullable(),
     /** a sentence for the sender when it was dropped */
     reason: z.string().nullable(),
+    /** `signal file` only: what its text leaves a lead without (`filingAdvice`); absent when there is nothing to say */
+    advice: z.array(z.string()).optional(),
   })
   .meta({ id: 'SignalAck' })
 export type SignalAck = z.infer<typeof SignalAck>

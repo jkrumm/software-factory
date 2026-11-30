@@ -221,7 +221,7 @@ An Issue is one unit of work: one repo, one branch, one ship. It is the factory'
 
 Issues:
 
-- Have **facts** written by whoever filed them: why, what is in scope, the change, and the acceptance (the checks that prove it). The agent cannot see the session that filed the Issue, so the facts carry everything.
+- Have **facts** written by whoever filed them: why, what is in scope, the change, the acceptance (the checks that prove it), what is already decided, and what is out of scope. The agent cannot see the session that filed the Issue, so the facts carry everything.
 - Are **one repo each**. Work for two repos is two Issues with an edge between them.
 - End with an **outcome**: done, dropped, healed (an incident that went away before anyone started) or cancelled.
 - Can be reopened within 30 days, by the owner or the factory.

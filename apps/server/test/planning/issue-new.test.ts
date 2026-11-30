@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { FILER_HEADER, filerHeader, filerOfHeader } from '@software-factory/contract'
+import { FILER_HEADER, filerHeader, filerOfHeader, GOOD_ISSUE_LINE } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import type { IssueApi } from '../../src/api/issues.ts'
 import { ALERT_NOTICE, fileNewIssue, filedAs, type NewIssueDeps, type NewIssueInput } from '../../src/app/issue-new.ts'
@@ -191,6 +191,37 @@ describe('who filed it', () => {
     expect(filerOfHeader('session=abc-1&folder=a%2Fb')).toEqual({ session: 'abc-1' })
     expect(filerOfHeader(filerHeader({ folder: 'Prüf ordner' }) as string)).toEqual({ folder: 'Prüf ordner' })
     expect(filerHeader({})).toBeUndefined()
+  })
+})
+
+describe('POST /issues advises on what the lead will miss', () => {
+  const answered = async (body: object) => {
+    const answer = await filing()(TOKENS.owner, { repo: 'app', ...body })
+    return { status: answer.status, body: (await answer.json()) as { id: string; advice?: string[]; error?: string } }
+  }
+
+  test('facts with no acceptance file the Issue and answer advice naming acceptance', async () => {
+    const { status, body } = await answered({ title: 'Page it', facts: { what: 'src/export/stream.ts' } })
+    expect(status).toBe(200)
+    expect(body.advice).toEqual([expect.stringContaining('acceptance is missing')])
+    expect(await kindOf(body.id)).toBeDefined()
+  })
+
+  test('keys in the text count, and a whole filing gets no advice', async () => {
+    const { body } = await answered({
+      title: 'Whole',
+      text: 'what: src/export/stream.ts',
+      facts: { acceptance: 'make check passes' },
+    })
+    expect(body.advice).toBeUndefined()
+  })
+
+  test('each 422 ends with what a good Issue carries', async () => {
+    for (const extra of [{ after: ['nope'] }, { alone: true, after: ['1'] }, { facts: [1] }]) {
+      const { status, body } = await answered({ title: 'Refused', ...extra })
+      expect(status).toBe(422)
+      expect(body.error?.split('\n').at(-1)).toBe(GOOD_ISSUE_LINE)
+    }
   })
 })
 

@@ -1,0 +1,96 @@
+import { describe, expect, test } from 'bun:test'
+import { FACTS_EXAMPLE, filingAdvice, textFacts } from '@software-factory/contract'
+import { parsePlan, planAdvice } from '@software-factory/contract/plan'
+import { createApp } from '../src/api/app.ts'
+import { type IntakeApi, unwiredIntake } from '../src/api/intake.ts'
+import { ok } from '../src/kernel/result.ts'
+
+const good = { what: 'src/export/stream.ts', acceptance: 'make check passes' }
+
+describe('filingAdvice', () => {
+  test('says nothing about the example, or a directory as the scope', () => {
+    expect(filingAdvice(FACTS_EXAMPLE)).toEqual([])
+    expect(filingAdvice({ ...good, what: 'The Console under apps/console.' })).toEqual([])
+    expect(filingAdvice({ ...good, what: ['Makefile'] })).toEqual([])
+  })
+
+  test('names a missing acceptance and a what with no path', () => {
+    expect(filingAdvice({ what: good.what })).toEqual([expect.stringContaining('acceptance is missing')])
+    for (const what of ['the export button and/or the n/a case', 'see https://example.com/a/b.ts', '', undefined])
+      expect(filingAdvice({ ...good, what })).toEqual([expect.stringContaining('what names no path')])
+    expect(filingAdvice({})).toHaveLength(2)
+    for (const acceptance of [null, '  ', [], {}])
+      expect(filingAdvice({ ...good, acceptance })).toEqual([expect.stringContaining('acceptance is missing')])
+  })
+
+  test('advises a split above ten files, counting a file once and nothing under not', () => {
+    const files = (n: number) => Array.from({ length: n }, (_, i) => `src/f${i}.ts:12`).join(', ')
+    expect(
+      filingAdvice({ ...good, what: files(10), change: 'src/f1.ts#L3-L9 and f2.ts.', not: 'src/other.ts' }),
+    ).toEqual([])
+    expect(filingAdvice({ ...good, what: files(11).replaceAll(':12', ':12-30') })).toHaveLength(1)
+    expect(filingAdvice({ ...good, what: files(11) })).toEqual([expect.stringContaining('11 files: split it')])
+  })
+})
+
+describe('POST /signals', () => {
+  const file = async (body: object, outcome = 'filed') => {
+    const intake = {
+      ...unwiredIntake,
+      file: async () => ok({ outcome, detail: 'new', issue: 'issue_1', signal: '1', reason: null }),
+    } as unknown as IntakeApi
+    const app = createApp({
+      tokens: { owner: 'owner-token-0123456789' },
+      health: { read: () => Promise.reject(new Error('unused')) },
+      intake,
+      log: () => {},
+    })
+    const answer = await app.handle(
+      new Request('http://localhost/signals', {
+        method: 'POST',
+        headers: { authorization: 'Bearer owner-token-0123456789', 'content-type': 'application/json' },
+        body: JSON.stringify({ from: 'agent:app', title: 't', ...body }),
+      }),
+    )
+    return (await answer.json()) as { advice?: string[] }
+  }
+
+  test("advises on an agent's text, and not on feedback, a probe or a drop", async () => {
+    expect((await file({ text: 'what: src/a.ts' })).advice).toEqual([expect.stringContaining('acceptance is missing')])
+    expect((await file({ text: 'what: src/a.ts\nacceptance: passes' })).advice).toBeUndefined()
+    expect((await file({ from: 'feedback:app' })).advice).toBeUndefined()
+    expect((await file({ probe: true })).advice).toBeUndefined()
+    expect((await file({}, 'dropped')).advice).toBeUndefined()
+  })
+})
+
+test("plan check's advice names the row, and the server's own warnings carry none", () => {
+  const raw = {
+    version: 1,
+    rows: [
+      { key: 'thin', title: 't', facts: { why: 'w' } },
+      { key: 'old', issue: 1 },
+    ],
+  }
+  const parsed = parsePlan(raw)
+  if (!parsed.ok) throw new Error(parsed.message)
+  expect(parsed.warnings).toEqual([])
+  expect(planAdvice(parsed.plan)).toEqual([
+    expect.stringContaining('row thin: what names no path'),
+    expect.stringContaining('row thin: acceptance is missing'),
+  ])
+})
+
+describe('textFacts', () => {
+  test('reads key lines with what follows each, and ignores the prose before the first', () => {
+    const text = 'Seen today.\nwhy: it fails\nwhat: src/a.ts\nchange:\n1. one\n2. two\nNote: kept\nacceptance: passes'
+    expect(textFacts(text)).toEqual({
+      why: 'it fails',
+      what: 'src/a.ts',
+      change: '1. one\n2. two\nNote: kept',
+      acceptance: 'passes',
+    })
+    expect(textFacts('what: src/a.ts\r\nacceptance: passes')).toEqual({ what: 'src/a.ts', acceptance: 'passes' })
+    expect(textFacts('nothing: here')).toEqual({})
+  })
+})
