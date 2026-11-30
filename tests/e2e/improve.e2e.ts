@@ -120,10 +120,7 @@ const read = (apiUrl: string, days: number) =>
 
 const readSeats = (apiUrl: string) => api<SeatsModel>(apiUrl, '/v1/seats?days=7')
 
-test('one card per KPI in the order the Console shows, each the figures the API says', async ({
-  page,
-  apiUrl,
-}) => {
+test('one card per KPI in the order the Console shows, each the figures the API says', async ({ page, apiUrl }) => {
   const [kpis, friction] = await read(apiUrl, 7)
   await page.goto('/improve')
   await expect(page.getByRole('heading', { name: 'Improve', level: 1 })).toBeVisible()

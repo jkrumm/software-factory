@@ -20,7 +20,7 @@ import {
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useWindowKeys } from '@/components/shortcuts'
-import { Fold, InfoHint, MenuPopover, Section, Skeleton, Sparkline, StatCard } from '@/components/kit'
+import { Fold, InfoHint, MenuPopover, Section, Sparkline, StatCard } from '@/components/kit'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { SidebarEntry, SidebarSection, useSidebarCollapsed } from '@/components/sidebar'
 import { TONE_MARK, TONE_TEXT } from '@/components/kit/tone'
@@ -54,7 +54,6 @@ import {
   lineTone,
   seatCells,
   seatLabelOf,
-  shortDate,
   type FrictionRow,
   MEANING,
   PARTS_ON_CARD,

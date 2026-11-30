@@ -70,5 +70,5 @@ test('a commit made after a pass is stored by the next one', async () => {
 test('factory read fix-commits is retired and points to fix-follow', async () => {
   const result = await lab.cli(['read', 'fix-commits'])
   expect(result.code).toBe(2)
-  expect(result.stderr).toContain('factory read fix-follow')
+  expect(result.err).toContain('factory read fix-follow')
 })

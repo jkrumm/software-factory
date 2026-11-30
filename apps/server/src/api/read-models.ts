@@ -656,5 +656,4 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         },
       },
     )
-
 }

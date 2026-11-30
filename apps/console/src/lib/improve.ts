@@ -358,7 +358,7 @@ export const historyValues = (kpi: Pick<Kpi, 'history' | 'measured'>): (number |
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** "Nov 9" from an ISO time (UTC, as the API says it). */
-export function shortDate(iso: string): string {
+function shortDate(iso: string): string {
   const month = MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''
   return `${month} ${Number(iso.slice(8, 10))}`
 }
