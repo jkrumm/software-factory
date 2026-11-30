@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { checkProject } from '@software-factory/project-lint'
 import type { Tools } from '../../src/adapters/hygiene/git.ts'
 import { projectProbe } from '../../src/adapters/hygiene/probes/project.ts'
 
@@ -151,12 +152,19 @@ describe('projectProbe', () => {
     expect(green.outcome).toBe('clean')
   })
 
-  test('a leads whose comment names the merge window is a finding that points at factory merge-lock', async () => {
+  test('a leads whose comment names the merge window is an advisory warning of the lint, and files nothing', async () => {
     const windowed = `${GOOD}ship:\n  - { via: pr }\nleads: 12 # the merge window\n`
-    const { evidence } = await lines({ 'project.yaml': windowed, Makefile: MAKEFILE })
-    expect(evidence).toHaveLength(1)
-    expect(evidence[0]).toContain('project.yaml:11: leads is 12 for a resource the factory already models')
-    expect(evidence[0]).toContain('factory merge-lock')
+    const { warnings } = await checkProject(windowed, null, { readFile: async () => '' })
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        advisory: true,
+        path: ['leads'],
+        message: expect.stringContaining('factory merge-lock'),
+      }),
+    ])
+    expect(warnings[0]?.line).toBe(11)
+    const outcome = await projectProbe(TOOLS, repo({ 'project.yaml': windowed, Makefile: MAKEFILE }))
+    expect(outcome.outcome).toBe('clean')
   })
 
   test('a citation of a sibling repo resolves beside the main checkout, also from a linked worktree', async () => {

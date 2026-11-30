@@ -424,10 +424,10 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   memory fit's median). A lead stays queued as `disk` when that figure does not fit the free disk of the home volume less the
   headroom (10 GiB or 10 % of the volume, raised from 5 % on 2026-11-21 so admission stops under the disk alert's 93 %) and what the leads started in the last 10 minutes will still take
   (`diskRefusal`, `youngDiskMib`); with no lead running, no learned figure or no reading it keeps nobody out. A disk reason
-  needs no static cap. (3) **`factory project check` and the hygiene `project` probe** warn on a `leads` below the default
-  whose comment names a resource the factory models: the merge window (pointer to `factory merge-lock`), the deploy queue
-  (`factory deploy-lock`), disk (this fit), and on a comment that records no reason (`capReasonOf`); a cap is for a resource the
-  factory does not model. This repo's own `leads: 12`, whose comment was the merge window, is removed for the same reason. Not
+  needs no static cap. (3) **`factory project check`** warns on a `leads` below the default whose comment names a resource the factory models: the
+  merge window (pointer to `factory merge-lock`), the deploy queue (`factory deploy-lock`), disk (this fit), and on a comment
+  that records no reason (`capReasonOf`); a cap is for a resource the factory does not model. Those warnings are advisory: the
+  hygiene `project` probe files nothing for them (a finder recommends, it does not change `leads`). This repo's own `leads: 12`, whose comment was the merge window, is removed for the same reason. Not
   done: a lane cap's wait is not told apart per lane in the finding (every capped lane of the repo is named); the disk refusal is
   not a ranked queue wait (`WAIT_SUBJECTS`) until it shows in the data. Count after a week: no cap finding open for more than a
   day, `disk` queue minutes near zero, and `read capacity-loop` `claim` idle seat-hours down.
