@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { PROXIED } from '../tailnet-proxy.ts'
 import { bearer, freePort, type ServerProcess, startServer, startWorld, type World } from './harness.ts'
 
 let world: World
@@ -59,7 +60,7 @@ const API_REFUSALS = [404, 422]
 const write = (path: string, headers: Record<string, string> = {}, body: string = '{}') =>
   fetch(`${consoleUrl}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: { 'content-type': 'application/json', ...PROXIED, ...headers },
     body,
   })
 
@@ -83,8 +84,20 @@ test('the POST verbs reach the API with the body; the API, not the listener, ans
   )
 })
 
+test('a write that did not come through the proxy carries its own bearer and no owner token', async () => {
+  const direct = (headers: Record<string, string> = {}) =>
+    fetch(`${consoleUrl}${ANSWERS[0]}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: '{}',
+    })
+  expect((await direct()).status).toBe(401)
+  expect((await direct({ authorization: 'Bearer not-the-owner-token' })).status).toBe(401)
+  expect(API_REFUSALS).toContain((await direct(bearer())).status)
+})
+
 test("an account's mode clear is the one DELETE that reaches the API, and only on its own path", async () => {
-  const reply = await fetch(`${consoleUrl}/v1/accounts/no-such-account/mode`, { method: 'DELETE' })
+  const reply = await fetch(`${consoleUrl}/v1/accounts/no-such-account/mode`, { method: 'DELETE', headers: PROXIED })
   expect([404, 409, 422], 'the API answers').toContain(reply.status)
   expect(await reply.json()).toMatchObject({ code: expect.any(String) })
   for (const path of [
@@ -142,7 +155,7 @@ const ANNOTATION = '/v1/artifacts/artifact_none/annotations/annotation_none'
 const annotationWrite = (method: 'PATCH' | 'DELETE', headers: Record<string, string> = {}, body?: string) =>
   fetch(`${consoleUrl}${ANNOTATION}`, {
     method,
-    headers: method === 'PATCH' ? { 'content-type': 'application/json', ...headers } : headers,
+    headers: { ...PROXIED, ...(method === 'PATCH' ? { 'content-type': 'application/json' } : {}), ...headers },
     body: method === 'PATCH' ? (body ?? '{"comment":"x"}') : undefined,
   })
 

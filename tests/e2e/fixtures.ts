@@ -9,7 +9,8 @@ function fromEnv(name: string): string {
 }
 
 /**
- * `baseURL` and `consoleUrl` are the Console listener itself (no header is needed: the perimeter is the tailnet ACL);
+ * `baseURL` and `consoleUrl` are the Console listener itself (reads need no header: the perimeter is the tailnet ACL;
+ * a write gets the owner's token behind the proxy header `playwright.config.ts` sends);
  * `apiUrl` is the main port of the server running now, where the tests read the truth and file new things.
  */
 export const test = base.extend<{ apiUrl: string; consoleUrl: string }>({

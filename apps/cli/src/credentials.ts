@@ -9,7 +9,7 @@ type Env = Record<string, string | undefined>
 /** The bearer a call sends, and why there is none when there is none. */
 export interface Credential {
   token: string | undefined
-  /** set when the CLI tried to resolve the owner token on this host and could not */
+  /** set when the CLI tried to resolve a token on this host and could not */
   failure?: string
 }
 
@@ -22,10 +22,14 @@ function templateOf(env: Env): string | undefined {
   return root ? join(root, 'current', '.env.tpl') : undefined
 }
 
-/** The `op://` reference the template gives `FACTORY_TOKEN`, or undefined when the template is missing or has none. */
-function tokenRefIn(template: string): string | undefined {
+/** The token a process with none may resolve: inside a session the factory started the agent's, so the record says who acted; else the owner's. */
+const refNameOf = (env: Env): 'FACTORY_AGENT_TOKEN' | 'FACTORY_TOKEN' =>
+  env.FACTORY_SESSION ? 'FACTORY_AGENT_TOKEN' : 'FACTORY_TOKEN'
+
+/** The `op://` reference the template gives `name`, or undefined when the template is missing or has none. */
+function tokenRefIn(template: string, name: string): string | undefined {
   try {
-    return /^FACTORY_TOKEN=(op:\/\/\S+)\s*$/m.exec(readFileSync(template, 'utf8'))?.[1]
+    return new RegExp(`^${name}=(op://\\S+)\\s*$`, 'm').exec(readFileSync(template, 'utf8'))?.[1]
   } catch {
     return undefined
   }
@@ -33,15 +37,15 @@ function tokenRefIn(template: string): string | undefined {
 
 /**
  * The bearer of this process. A set `FACTORY_TOKEN` or `FACTORY_READ_TOKEN` always wins and nothing is spawned. With
- * neither, on a host that holds a deployed release and `secrets-run`, the owner token is resolved from the release's
- * `.env.tpl` through `secrets-run`, never from a tracked file and never by `op`. Anywhere else there is no token and the
- * server answers 401.
+ * neither, on a host that holds a deployed release and `secrets-run`, a token is resolved from the release's `.env.tpl`
+ * through `secrets-run`, never from a tracked file and never by `op`: the owner's, and with `FACTORY_SESSION` set the
+ * agent's and never the owner's. Anywhere else there is no token and the server answers 401.
  */
 export async function credentialOf(env: Env): Promise<Credential> {
   const given = tokenFromEnv(env)
   if (given) return { token: given }
   const template = templateOf(env)
-  const ref = template ? tokenRefIn(template) : undefined
+  const ref = template ? tokenRefIn(template, refNameOf(env)) : undefined
   if (!ref) return { token: undefined }
   const secretsRun = Bun.which('secrets-run', { PATH: env.PATH ?? '' })
   if (!secretsRun) return { token: undefined }
@@ -77,4 +81,4 @@ export async function credentialOf(env: Env): Promise<Credential> {
 
 /** The 401 hint of every online command: what to set, and what the host tried. */
 export const authHint = (failure?: string): string =>
-  `set FACTORY_TOKEN (FACTORY_READ_TOKEN reads only); on the host the CLI resolves the owner token from the release's .env.tpl through secrets-run when neither is set${failure ? ` (${failure})` : ''}`
+  `set FACTORY_TOKEN (FACTORY_READ_TOKEN reads only); on the host, when neither is set, the CLI resolves the owner token from the release's .env.tpl through secrets-run, and in a session the factory started (FACTORY_SESSION) the agent token, never the owner's${failure ? ` (${failure})` : ''}`

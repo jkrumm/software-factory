@@ -7,13 +7,20 @@ shaped as it is: `docs/architecture.md` "Perimeter".
 ## The Console listener
 
 `apps/server/src/api/console.ts` is a second loopback listener (`FACTORY_CONSOLE_PORT`, default 7795; 7794 is the agw
-gateway's). The tailnet publishes it on :8797 through dotfiles-private's serve row, not through `make deploy`. It starts
-whenever the Console is built.
+gateway's). The tailnet reaches it through the mini's dev door, `https://factory.<dev domain>` (the `factory.test` block of
+dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Console is built.
 
 - It answers 405 to anything but `GET` and `HEAD`, bar the fourteen write verbs below.
-- It forwards only `/health` and `/v1/*` to the API. The owner token stays in the closure; the client's
-  `authorization`, `cookie` and `tailscale-*` headers are dropped; an answer with no `cache-control` of its own gets
-  `no-store`. Everything else is `apps/console/dist`.
+- It forwards only `/health` and `/v1/*` to the API. The owner token stays in the closure; the client's `cookie` and
+  `tailscale-*` headers are dropped; an answer with no `cache-control` of its own gets `no-store`. Everything else is
+  `apps/console/dist`.
+- A read, and a write the tailnet's proxy brought in, carry the owner token in place of the client's `authorization`.
+  Any other write keeps the caller's own `authorization` and gets no owner token, so with none it is 401
+  (`api/tailnet-peer.ts`). "Brought in" is the last address of `x-forwarded-for`: a tailnet address (100.64/10,
+  fd7a:115c:a1e0::/48) that is not one of the host's own. The mini's tailnet door (dotfiles' Caddy) writes it and
+  replaces what a client sent. A direct call has none, the local `factory.test` door says loopback and the tailnet door
+  called from the mini says the mini: a browser on the mini reads the Console and cannot answer in it. A local process
+  can forge the header; this keeps the record of who acted true and is no wall.
 - The writes are the owner's ten answer verbs, the pin and unpin of a collection and the set and clear of an account's mode, nothing else (405):
   - `decisions/:id/answer`
   - `artifacts/:id/verdict`
@@ -36,8 +43,9 @@ whenever the Console is built.
 - A new write goes through the Issue, not this list.
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
-the perimeter, so any tagged node granted :8797 and any process on the mini reads what the owner reads (including what
-the read token is denied) and can make those fourteen writes, promote among them (and so pause or drain an account until its mode ends or is cleared). The `origin` check compares with the
+the perimeter, so any tagged node granted the door and any process on the mini reads what the owner reads (including what
+the read token is denied). The node can make those fourteen writes, promote among them (and so pause or drain an account
+until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. The `origin` check compares with the
 request's own `Host`, so a page rebound to loopback in a browser on the mini passes it.
 
 The Console (`apps/console`, its README) holds no logic the API could hold, and `apps/console/test/no-raw-colour.test.ts`
@@ -52,13 +60,14 @@ fails on any raw colour.
   file, offline) and `plan merge` are hand-written. `plan merge` is the git merge driver
   that appends a branch's rows to master's `docs/plan.yaml` (`.gitattributes` `merge=plan`), so a rebase of that file ends
   no merge window.
-- On the host a call with neither `FACTORY_TOKEN` nor `FACTORY_READ_TOKEN` resolves the owner token itself
-  (`apps/cli/src/credentials.ts`: the deployed release's `.env.tpl` through `secrets-run`). A set token always wins, so an
+- On the host a call with neither `FACTORY_TOKEN` nor `FACTORY_READ_TOKEN` resolves a token itself
+  (`apps/cli/src/credentials.ts`: the deployed release's `.env.tpl` through `secrets-run`): the owner's, and in a session
+  the factory started (`FACTORY_SESSION` set) the agent's, never the owner's. A set token always wins, so an
   interactive `claude` session on the mini (which starts with the orchestrator token set) is the orchestrator, not the owner:
   it may close an Errand its operator confirmed (`factory errand done <id> --confirmed-by "…"`, recorded as the orchestrator's),
-  but approve, verdicts and a Decision's worth-asking stay the owner's. `FACTORY_TOKEN= factory …` resolves the owner token and
-  is recorded as the owner: do not use it to close an Errand. The owner's own shell has no `FACTORY_TOKEN` and resolves it.
-  Offline verbs and `health get` never resolve one.
+  but approve, verdicts and a Decision's worth-asking stay the owner's. In that session `FACTORY_TOKEN= factory …` resolves
+  the owner token and is recorded as the owner: do not use it to close an Errand. In a lead's session it resolves the agent
+  token. The owner's own shell has no `FACTORY_TOKEN` and resolves his. Offline verbs and `health get` never resolve one.
 - The CLI is the one vocabulary on the host: `rd` keeps only the owner's terminal verbs. An unknown role is exit 4.
 - The role table governs the terminals the factory spawns (the lead, `rd --role`); an Issue's or plan row's `seat`
   overrides the lead row for that Issue; with none, `apps/server/src/domains/leads/light.ts` may start it on the `light`
@@ -251,7 +260,7 @@ there with the script; its failure message says what to do.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, holds the owner token in its closure, and answers 405 to anything but `GET`/`HEAD` bar its fourteen `WRITES` verbs
+  `/v1/*`, holds the owner token in its closure (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its fourteen `WRITES` verbs
   (`api/console.ts`). Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`.

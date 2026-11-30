@@ -753,10 +753,12 @@ words are blanked for the read token.
 
 ## Perimeter
 
-The API stays loopback. The door and the Console are published on the tailnet by dotfiles-private's `tailscale serve`
-rows (the Console on :8797, to its loopback listener); the perimeter is the tailnet ACL by device tag (`tag:mac` and
-`tag:phone` to `tag:devhost` on tcp:8797), as Collie's (NL25). There is no per-request identity: anything that reaches
-:8797 reads what the owner reads, plus the owner's fourteen write verbs and never a session start. The door holds only
+The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
+by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
+`tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
+the door reads what the owner reads, plus the owner's fourteen write verbs and never a session start. A write that did
+not come through that proxy from another device gets no owner token, so the record says who acted
+(`docs/operations.md` "The Console listener"). The door holds only
 its own token; the Console proxy never uses the orchestrator's. The Console listener forwards exactly ten answers
 (Decisions, artifact verdicts and annotations, Errands done or approved, quarantined signals promoted or dismissed), a
 collection's pin and unpin and an account's mode set and clear, guarded against a cross-site page (JSON only bar a
@@ -825,7 +827,7 @@ Rules, one line each:
 
 `apps/console` is the owner's window (NL1): Vite, React, shadcn on Base UI, Tailwind 4 with Basalt's tokens, TanStack
 Router, Query and Table, a PWA. The server's second loopback listener serves the build, published by
-dotfiles-private's serve row (`docs/operations.md` "The Console listener"). It is read-only apart from the fourteen
+the mini's dev door (`docs/operations.md` "The Console listener"). It is read-only apart from the fourteen
 verbs (Perimeter) and can never spawn a session. The screens are those of `apps/console/src/lib/screens.ts` plus the
 pages an Issue, a project, an artifact and a collection each have; `/checkpoints/<id>`, the link of the owner's pages,
 lands on its item. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.
