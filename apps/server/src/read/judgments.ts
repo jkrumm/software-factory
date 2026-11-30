@@ -173,7 +173,7 @@ async function answersOf(
         FROM factory.loop_calls c
         JOIN factory.issues i ON i.id = c.issue_id
         LEFT JOIN factory.issue_events f ON f.issue_id = c.issue_id AND f.kind = 'filed' AND f.version = 1
-        WHERE c.loop = 'steward' AND c.outcome = 'answered' AND ${callAnswer(tx)}->>'action' IN ('wake', 'requeue')
+        WHERE c.loop = 'steward' AND c.outcome = 'answered'
           AND c.finished_at >= ${from} AND c.finished_at < ${to}
         ORDER BY c.finished_at DESC LIMIT ${CAP}`
       break

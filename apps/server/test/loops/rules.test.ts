@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { StewardAnswer, TriageAnswer } from '@software-factory/contract'
 import { cycleThrough } from '../../src/domains/planning/chain.ts'
-import { readDecisionForm } from '../../src/domains/checkpoints/decision.ts'
 import { type CallPolicy, type CallRow, planCall } from '../../src/domains/planning/calls.ts'
 import { checkSettle, settleRequest, settleRule, type SettlingFacts } from '../../src/domains/planning/settle.ts'
 import {
@@ -9,7 +8,6 @@ import {
   decideStall,
   DEFAULT_STEWARD_RULES,
   decideIdle,
-  fallbackDecision,
   idleClockStart,
   readIdleHistory,
   REVISE_NOTE,
@@ -33,6 +31,7 @@ const stall = (over: Partial<StallFacts> = {}): StallFacts => ({
   cause: 'blocked',
   detail: 'waiting for the staging database',
   since: 9,
+  version: 9,
   stalledAt: new Date(NOW.getTime() - 10 * 60_000),
   attempt: 1,
   restarts: 0,
@@ -41,6 +40,7 @@ const stall = (over: Partial<StallFacts> = {}): StallFacts => ({
   episode: 0,
   repeatOf: null,
   backoffs: 0,
+  ladderSpent: false,
   notes: [],
   history: [],
   windowOpen: null,
@@ -106,51 +106,45 @@ const answer = (over: Partial<StewardAnswer>): StewardAnswer => ({
   action: 'wake',
   note: '',
   reason: 'the cause is gone',
-  decision: null,
   ...over,
 })
 
-test('an answer is held to the stall: requeue ends only lead_gone, wake every other, none is none', () => {
+const ERRAND = {
+  summary: 'Renew the signing certificate in the developer portal',
+  need: 'hands' as const,
+  command: "open 'https://example.com/certificates'",
+  check: 'make cert-expired',
+}
+
+test('an answer is held to the stall: requeue ends only lead_gone, every other action every other stall', () => {
   expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'wake', note: ' hello ' }))).toEqual({
     kind: 'wake',
     note: 'hello',
     reason: 'the cause is gone',
+    checked: null,
   })
   expect(checkAnswer({ cause: 'lead_gone' }, answer({ action: 'requeue' }))).toMatchObject({
     kind: 'requeue',
     note: null,
   })
   expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'requeue' }))).toMatchObject({ kind: 'none' })
-  expect(checkAnswer({ cause: 'lead_gone' }, answer({ action: 'wake' }))).toMatchObject({ kind: 'none' })
+  for (const action of ['wake', 'backoff', 'drop', 'errand', 'raise_decision'] as const) {
+    expect(checkAnswer({ cause: 'lead_gone' }, answer({ action, errand: ERRAND }))).toMatchObject({
+      kind: 'none',
+      why: expect.stringContaining('requeue'),
+    })
+  }
   expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'none' }))).toMatchObject({ kind: 'none' })
-  expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'raise_decision' }))).toMatchObject({ kind: 'none' })
+  expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'drop' }))).toMatchObject({ kind: 'drop' })
+  expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'errand', errand: ERRAND }))).toMatchObject({
+    kind: 'errand',
+    errand: ERRAND,
+  })
+  expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'errand' }))).toMatchObject({ kind: 'none' })
 })
 
-test('a lead that is gone gets a requeue, never a Decision: an answer cannot start a new attempt', () => {
-  const decision = {
-    question: 'q',
-    recommendation: 'a',
-    checked: 'c',
-    options: [
-      { label: 'a', reversible: true, cost: 'x' },
-      { label: 'b', reversible: true, cost: 'y' },
-    ],
-    noAnswer: { consequence: 'z', default: null, waitMinutes: null },
-  }
-  expect(checkAnswer({ cause: 'lead_gone' }, answer({ action: 'raise_decision', decision }))).toMatchObject({
-    kind: 'none',
-    why: expect.stringContaining('requeue'),
-  })
-  expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'raise_decision', decision }))).toMatchObject({
-    kind: 'decision',
-  })
-})
-
-test('the Decision the factory raises itself when no answer came is a complete form', () => {
-  for (const cause of ['wall', 'unreported', 'blocked', 'lead_gone', 'regressed'] as const) {
-    const form = readDecisionForm(fallbackDecision(stall({ cause })), { by: 'steward' })
-    expect(form).toMatchObject({ ok: true })
-  }
+test('an older workflow’s raise_decision is a backoff: no stall asks the owner', () => {
+  expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'raise_decision' }))).toMatchObject({ kind: 'backoff' })
 })
 
 // ---- calls ---------------------------------------------------------------------------------------------------------

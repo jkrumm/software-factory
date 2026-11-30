@@ -154,7 +154,7 @@ test('a quiet lead is never turned into a stall or a Decision: the answer that a
   for (let pass = 0; pass < 2; pass++) {
     const ran = await runLoop(lab, 'steward')
     expect(ran.error).toBeNull()
-    expect(ran.summary).toContain('Decisions 0')
+    expect(ran.summary).toContain('Errands 0, dropped 0')
   }
   expect(await state(lab, issue)).toMatchObject({ state: 'working', wait: null })
   // the workflow was asked once, and nothing but the two wakes came of it
@@ -167,7 +167,7 @@ test('a quiet lead is never turned into a stall or a Decision: the answer that a
   // the lead resumes and goes quiet again: a new episode, so the workflow is asked about it, not the old answer replayed
   await hook(lab.world, 'user-prompt-submit', session, { session_id: 'resumed' })
   await goQuiet(session)
-  expect((await runLoop(lab, 'steward')).summary).toContain('Decisions 0')
+  expect((await runLoop(lab, 'steward')).summary).toContain('Errands 0, dropped 0')
   expect((await callsOf(lab, 'factory-steward')).filter((call) => call.input.issue === issue)).toHaveLength(2)
 })
 

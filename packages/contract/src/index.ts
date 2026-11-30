@@ -276,7 +276,7 @@ export {
   STALL_CAUSES,
   STEWARD_ACTIONS,
   StewardAnswer,
-  StewardDecision,
+  StewardErrand,
   StewardStall,
   type TriageCandidate,
   type TriageSettled,

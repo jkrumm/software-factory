@@ -66,11 +66,7 @@ export { JUDGE_MAX_TRIES } from '../../kernel/judge-tries.ts'
 export const JUDGE_BACKOFF_MS = WORKFLOWS.judge.retry.backoffMs
 
 const L = DECISION_LIMITS
-const MAX_STEWARD_OPTIONS = 10
 const MAX_WAIT_MINUTES = 7 * 24 * 60
-
-/** A steward's Decision is about a stall, not a choice for the owner: the class and the line stand in for what it cannot say. */
-const STEWARD_WHY = 'The lead cannot go on and no rule of the steward decides it.'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -232,53 +228,39 @@ function readExhibit(
 
 /**
  * Reads a Decision form. A form that breaks a rule is refused with every violation named, so the lead fixes it in one go:
- * `class`, `options[1].leadsTo`, `exhibit.today[0]`, `noAnswer.consequence`. A steward's Decision (`by: 'steward'`) is about a
- * stall: it is held to the text cap only, and the class, the line and each option's `leadsTo` are filled from what it has.
+ * `class`, `options[1].leadsTo`, `exhibit.today[0]`, `noAnswer.consequence`.
  */
-export function readDecisionForm(
-  raw: unknown,
-  opts: { by?: 'lead' | 'steward' } = {},
-): Result<DecisionForm, MissingFields> {
+export function readDecisionForm(raw: unknown): Result<DecisionForm, MissingFields> {
   const problems: string[] = []
   const problem: Problems = (name) => problems.push(name)
-  const steward = opts.by === 'steward'
   const body = isRecord(raw) ? raw : {}
 
   let decisionClass: DecisionClass | null = null
   const rawClass = text(body.class)
   if (rawClass !== null && (DECISION_CLASSES as readonly string[]).includes(rawClass)) {
     decisionClass = rawClass as DecisionClass
-  } else if (steward) {
-    decisionClass = 'owner_fact'
   } else {
     problem(
       `class (one of ${classList}${rawClass !== null ? `; "${rawClass}" is none` : ''}). A choice in none of these classes is yours: take the default a revert undoes and write it under Decided in your Spec (the operating contract's order 2)`,
     )
   }
-  const whyYours = steward
-    ? (text(body.whyYours) ?? STEWARD_WHY)
-    : bounded(problem, 'whyYours', body.whyYours, L.whyYours, { oneLine: true })
+  const whyYours = bounded(problem, 'whyYours', body.whyYours, L.whyYours, { oneLine: true })
 
-  const question = steward
-    ? bounded(problem, 'question', body.question, L.text)
-    : bounded(problem, 'question', body.question, L.question, { oneLine: true })
-  if (!steward && question !== '' && !question.endsWith('?'))
-    problem('question (one sentence that ends in a question mark)')
-  const recommendation = bounded(problem, 'recommendation', body.recommendation, steward ? L.text : L.label)
-  const checked = steward ? bounded(problem, 'checked', body.checked, L.text) : checkedOf(problem, body.checked)
+  const question = bounded(problem, 'question', body.question, L.question, { oneLine: true })
+  if (question !== '' && !question.endsWith('?')) problem('question (one sentence that ends in a question mark)')
+  const recommendation = bounded(problem, 'recommendation', body.recommendation, L.label)
+  const checked = checkedOf(problem, body.checked)
 
   const options: DecisionOption[] = []
   const rawOptions = Array.isArray(body.options) ? body.options : []
-  const [lo, hi] = [L.optionsMin, steward ? MAX_STEWARD_OPTIONS : L.optionsMax]
+  const [lo, hi] = [L.optionsMin, L.optionsMax]
   if (rawOptions.length < lo) problem(`options (at least ${lo})`)
   if (rawOptions.length > hi) problem(`options (at most ${hi}, got ${rawOptions.length})`)
   for (const [i, rawOption] of rawOptions.slice(0, hi).entries()) {
     const option = isRecord(rawOption) ? rawOption : {}
-    const label = bounded(problem, `options[${i}].label`, option.label, steward ? L.text : L.label, { oneLine: true })
-    const cost = bounded(problem, `options[${i}].cost`, option.cost, steward ? L.text : L.cost)
-    const leadsTo = steward
-      ? (text(option.leadsTo) ?? cost)
-      : bounded(problem, `options[${i}].leadsTo`, option.leadsTo, L.leadsTo)
+    const label = bounded(problem, `options[${i}].label`, option.label, L.label, { oneLine: true })
+    const cost = bounded(problem, `options[${i}].cost`, option.cost, L.cost)
+    const leadsTo = bounded(problem, `options[${i}].leadsTo`, option.leadsTo, L.leadsTo)
     if (typeof option.reversible !== 'boolean') problem(`options[${i}].reversible`)
     options.push({ label, leadsTo, cost, reversible: option.reversible === true })
   }

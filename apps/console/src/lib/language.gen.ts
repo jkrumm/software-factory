@@ -24,7 +24,7 @@ export const LANGUAGE = {
   'back at desk':
     'The Needs-you view (?mode=desk) of the open Errands by where the hands must be, each with its command to copy and Done and Not needed buttons',
   backoff:
-    "An answer to a stall the steward asked about that says \"wait for it\" (the Judge's, a default's, or the owner's option with no note): a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (kernel/backoff.ts)",
+    'The steward\'s "wait for it" about a stall: a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (kernel/backoff.ts). Past the five rungs, with the cause unchanged, nothing from a person and nothing but stalls from the lead, it is a drop',
   bench:
     'A step kept on the mini after a run off it was red where the mini was green: an hour, doubling with each repeat within a week up to seven days, halved by a green run off the mini (kernel/remote-bench.ts)',
   'binding reason':
@@ -214,7 +214,7 @@ export const LANGUAGE = {
   state:
     'The stored name of where an Issue is, never a word a screen shows (screens show the words of "Where work stands" below): settling (triage is not done; shown as Held), queued (no lead has started it; shown as Ready or Held by its queue reason), working (a lead is running now; shown as Running), waiting (a lead started and the Issue is paused on a named wait; shown as Paused), watching (shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as Checking), closed. Every count is of Issues, never sessions',
   steward:
-    'The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment',
+    'The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision',
   'still-needed look':
     'The factory-errand-needed workflow reading a request that has no check, once a day from its first day: only a not_needed with a reason closes it. Closures by the check, the look, the expiry or a newer request are the "Errands closed without you" band of the next since read',
   'strong seat':

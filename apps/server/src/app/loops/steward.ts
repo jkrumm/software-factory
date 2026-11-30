@@ -1,7 +1,8 @@
-import type { StewardAnswer } from '@software-factory/contract'
+import { MAX_TITLE_CHARS, type SignalRequest, type StewardAnswer, type StewardErrand } from '@software-factory/contract'
 import type { Clock } from '../../kernel/clock.ts'
 import { scrub } from '../../kernel/scrub.ts'
-import { readDecisionForm } from '../../domains/checkpoints/decision.ts'
+import { raiseRefusal, readErrand } from '../../domains/errands/errand.ts'
+import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import type { CallPolicy } from '../../domains/planning/calls.ts'
 import { checkoutOwner, judgeMainCheckout, type MainCheckoutLine } from '../../domains/leads/checkout.ts'
 import { type SlotRow, slotLiveIn } from '../../domains/capacity/slots.ts'
@@ -14,11 +15,12 @@ import {
   type Checked,
   decideIdle,
   decideStall,
-  fallbackDecision,
+  dropAccount,
   IDLE_NOTE,
   IDLE_STALL,
   idleNote,
   type IdleFacts,
+  LEFT_UNDONE,
   MAX_ROUNDS,
   readIdleHistory,
   QUICK_REBLOCK_MS,
@@ -36,7 +38,7 @@ import { leadKey } from '../../domains/leads/names.ts'
 import type { LeadStore, Seats, Windows } from '../../domains/leads/ports.ts'
 import { deriveSession } from '../../domains/leads/session.ts'
 import { reportedSince } from '../../domains/leads/stop.ts'
-import { backoffsIn } from '../../kernel/backoff.ts'
+import { BACKOFF_RUNGS, backoffsIn, backoffUntil, lastBackoffIn } from '../../kernel/backoff.ts'
 import type { Issue } from '../../domains/work/issue.ts'
 import { WAITS } from '../../domains/work/issue.ts'
 import type { AppliedRecord } from '../../domains/work/machine.ts'
@@ -48,7 +50,8 @@ import type { AgwPort } from '../../kernel/agw.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { AGW_CALL_LEASE_MS } from '../../kernel/agw.ts'
-import { askDecision, type CheckpointDeps } from '../checkpoints.ts'
+import { type CheckpointDeps, raiseErrand } from '../checkpoints.ts'
+import type { IntakeError } from '../intake.ts'
 import { type Claimed, claimRound } from './claim.ts'
 import { recordIn, type WriteDeps } from '../issues.ts'
 import type { PlanningDeps } from '../planning-deps.ts'
@@ -64,8 +67,10 @@ export interface StewardDeps extends WriteDeps {
   /** capacity's side of the leads' ports: the account an attempt runs on, and when its window opens again */
   seats: Seats
   windows: Windows
-  /** the checkpoints' use case that raises a Decision, with the Issue's machine behind it */
+  /** the checkpoints' use case that raises an Errand, with the Issue's machine behind it */
   checkpoints: CheckpointDeps
+  /** intake's entry for a loop (`intake.api.file` with the finding): where a dropped Issue's work is kept */
+  file(body: SignalRequest, finding: LoopFinding): Promise<Result<Triaged, IntakeError>>
   /** planning's use case that settles an Issue: the edges and the event are one transaction */
   planning: PlanningDeps
   /** capacity's side: the Issues queued for lack of a claim in their repo (called outside any transaction) */
@@ -103,7 +108,8 @@ interface StewardPass {
   woken: number
   requeued: number
   asked: number
-  decisions: number
+  errands: number
+  dropped: number
   settled: number
   noted: number
   deferred: number
@@ -206,6 +212,29 @@ export function repeatedStall(
   return { answeredAt: answered.version, backedOff }
 }
 
+/**
+ * The backoff ladder is spent and nothing changed: the attempt had every rung, its latest backoff answered a stall of this
+ * cause, and since then no person did anything on the Issue (a note, an answer, a verdict, a turned-back Errand) and the
+ * lead reported nothing but stalls. Another backoff would only repeat it.
+ */
+export function ladderSpent(history: readonly AppliedRecord[], cause: StallCause): boolean {
+  if (backoffsIn(history) < BACKOFF_RUNGS) return false
+  const at = lastBackoffIn(history)
+  const answered = history.slice(0, at).findLast((record) => {
+    const reason = record.transition.wait?.reason
+    return reason !== undefined && WAITS[reason].stall
+  })
+  if (answered?.transition.wait?.reason !== cause) return false
+  return !history
+    .slice(at + 1)
+    .some(
+      (record) =>
+        record.actor === 'owner' ||
+        record.actor === 'orchestrator' ||
+        (record.actor === 'lead' && record.kind !== 'stalled'),
+    )
+}
+
 /** What the steward knows of a stalled Issue, from its events alone; `windowOpen` comes from capacity afterwards. */
 function factsOf(issue: Issue, history: readonly AppliedRecord[]): StallFacts | null {
   const cause = stallCause(issue)
@@ -221,6 +250,7 @@ function factsOf(issue: Issue, history: readonly AppliedRecord[]): StallFacts | 
     cause,
     detail: wait.detail,
     since: wait.since,
+    version: issue.version,
     stalledAt: began?.at ?? new Date(0),
     attempt: issue.attempt,
     restarts: issue.restarts,
@@ -234,6 +264,7 @@ function factsOf(issue: Issue, history: readonly AppliedRecord[]): StallFacts | 
     episode: 0,
     repeatOf: repeatedStall(issue.id, history, cause, wait.detail, wait.since),
     backoffs: backoffsIn(history),
+    ladderSpent: ladderSpent(history, cause),
     notes: history
       .filter((record) => record.kind === 'noted' && record.version > wait.told)
       .map((record) => field(record.payload, 'text')),
@@ -291,36 +322,33 @@ async function wake(deps: StewardDeps, facts: StallFacts, detail: string, note: 
   return done
 }
 
-/** The Decision goes the whole way: the checkpoints' own use case, so the Judge, the default and the owner follow. */
-async function raise(deps: StewardDeps, facts: StallFacts, form: unknown): Out<boolean> {
-  const asked = await askDecision(deps.checkpoints, {
-    issueId: facts.issue,
-    attempt: facts.attempt,
-    form,
-    by: 'steward',
-    // The wait it answers is part of the Decision's key: the same question about a later stall is a new Decision.
-    salt: `wait:${facts.since}`,
-  })
-  if (asked.ok) return ok(asked.value.result === 'applied')
-  const detail = 'detail' in asked.error ? asked.error.detail : asked.error.kind
-  return err(portError('refused', `the Decision was refused: ${detail}`))
-}
-
-type Acted = 'woken' | 'requeued' | 'decision' | 'backed_off' | 'nothing'
+type Acted = 'woken' | 'requeued' | 'backed_off' | 'dropped' | 'errand' | 'nothing'
 
 /**
- * A repeated block after a Decision answered as a backoff: the Issue waits until a later time (the lead hears the answer's note
- * and this one when it ends), where waking the lead now would only bring the same block back. No Decision is raised.
+ * Nothing happened to the Issue since these facts were read. An ask takes minutes: a note that arrived meanwhile leaves the
+ * stall as it is, and the next pass delivers it (`decideStall`) instead of acting past it.
  */
-async function backoff(deps: StewardDeps, facts: StallFacts, until: string, detail: string): Out<boolean> {
+async function unmoved(work: WorkStore, facts: StallFacts): Promise<boolean> {
+  const history = await work.history(facts.issue)
+  return history !== null && replay(facts.issue, history).version === facts.version
+}
+
+/**
+ * The timed wait that answers a stall with "wait for it": the Issue waits until `until` (the lead hears `text` when it ends),
+ * where waking the lead now would only bring the same stall back.
+ */
+async function backoff(deps: StewardDeps, facts: StallFacts, until: string, text: string): Out<boolean> {
   return deps.uow.run(async ({ work }) => {
+    if (!(await unmoved(work, facts))) return ok(false)
     const noted = await recordIn(work, deps, {
       issueId: facts.issue,
       key: key('noted', 'steward-hold', facts.issue, facts.since),
       event: {
         kind: 'noted',
         payload: {
-          text: `${detail.slice(STEWARD_DETAIL.length)}. If the cause is unchanged when you wake, block again with what you checked: the next wait is longer.`,
+          text: scrub(
+            `${text}. If the cause is unchanged when you wake, block again with what you checked: the next wait is longer.`,
+          ).slice(0, 4_000),
         },
         // the factory's, not the steward's: a nudge expects the lead to act soon, and this one ends a wait of hours (the nudge KPI)
         actor: 'factory',
@@ -337,6 +365,144 @@ async function backoff(deps: StewardDeps, facts: StallFacts, until: string, deta
   })
 }
 
+/** What the steward said of a stall, whichever action it takes. */
+interface SaidWords {
+  note: string | null
+  reason: string
+  checked: string | null
+}
+
+/** A backoff the answer asked for: the next rung of the ladder, or a drop once it is spent and the cause is unchanged. */
+async function backoffOrDrop(deps: StewardDeps, facts: StallFacts, said: SaidWords): Out<Acted> {
+  if (facts.ladderSpent) {
+    return drop(deps, facts, {
+      ...said,
+      reason: `the backoff ladder is spent and the cause is unchanged; ${said.reason}`,
+    })
+  }
+  const until = backoffUntil(deps.clock.now(), facts.backoffs)
+  const text = [
+    `the steward waits this stall out (backoff ${facts.backoffs + 1}, until ${until}): ${said.reason}`,
+    said.note,
+  ]
+    .filter(Boolean)
+    .join('. ')
+  const done = await backoff(deps, facts, until, text)
+  return done.ok ? ok(done.value ? 'backed_off' : 'nothing') : done
+}
+
+/**
+ * Keeps a dropped Issue's work as one signal for its repo, filed under the Issue's own finding key, so a replayed pass
+ * files no second one. The Issue is named as the filer: a work repo hears it as that Issue's lead (NL18). An Issue that was
+ * itself filed from a drop files none: the work would go round for ever. Returns what the drop's note says of it.
+ */
+async function keepWork(deps: StewardDeps, facts: StallFacts, account: string): Out<string> {
+  if (facts.title.startsWith(LEFT_UNDONE)) {
+    return ok('No further signal: this Issue was filed for work an earlier drop left undone.')
+  }
+  const filed = await deps.file(
+    {
+      from: `agent:${facts.repo}`,
+      repo: facts.repo,
+      kind: 'request',
+      title: scrub(`${LEFT_UNDONE}${facts.title}`).slice(0, MAX_TITLE_CHARS),
+      text: scrub(
+        `The stall steward dropped Issue ${issueNumber(facts.issue)} (${facts.title}). Its work is left undone.\n\n${account}\n\n` +
+          `Read it first: \`factory issue show ${facts.issue}\`; its branch may hold work.`,
+      ),
+      probe: false,
+      filer: facts.issue,
+    },
+    { loop: 'steward', class: 'drop', subject: facts.issue },
+  )
+  if (!filed.ok) {
+    const detail = 'detail' in filed.error ? filed.error.detail : filed.error.kind
+    return err(portError('refused', `the signal for the drop was not filed: ${detail}`))
+  }
+  const { issue, reason, detail } = filed.value
+  return ok(
+    issue
+      ? `The work is kept as ${issue}.`
+      : `No Issue keeps the work: intake dropped the signal (${reason ?? detail}).`,
+  )
+}
+
+/**
+ * Ends a stall the work cannot be got out of: the signal first (a crash after it replays safely, and a close before it could
+ * lose the work), then the note that names the cause and what was tried, and the close, in one transaction.
+ */
+async function drop(deps: StewardDeps, facts: StallFacts, said: SaidWords): Out<Acted> {
+  const before = await deps.uow.run(async ({ work }) => ok(await unmoved(work, facts)))
+  if (!before.ok) return before
+  if (!before.value) return ok('nothing')
+  const account = dropAccount(facts, said)
+  const kept = await keepWork(deps, facts, account)
+  if (!kept.ok) return kept
+  const text = scrub(
+    [`steward: this Issue is dropped. ${kept.value}`, account, said.note].filter(Boolean).join('\n'),
+  ).slice(0, 4_000)
+  return deps.uow.run<Acted, PortError>(async ({ work }) => {
+    if (!(await unmoved(work, facts))) return ok('nothing')
+    const noted = await recordIn(work, deps, {
+      issueId: facts.issue,
+      key: key('noted', 'steward-drop', facts.issue, facts.since),
+      event: { kind: 'noted', payload: { text }, actor: 'steward' },
+    })
+    if (!noted.ok) return err(portError('refused', JSON.stringify(noted.error)))
+    const closed = await recordIn(work, deps, {
+      issueId: facts.issue,
+      key: key('closed', 'steward', facts.issue, facts.since),
+      event: {
+        kind: 'closed',
+        payload: { attempt: facts.attempt, outcome: 'dropped', reason: scrub(said.reason).slice(0, 500) },
+        actor: 'steward',
+      },
+    })
+    if (!closed.ok) return err(portError('refused', JSON.stringify(closed.error)))
+    // A refusal rolls the note back too: the drop is one change.
+    if (closed.value.result !== 'applied') return err(portError('refused', `the drop was ${closed.value.result}`))
+    return ok('dropped')
+  })
+}
+
+/** The steward's Errand as a raise reads it: what it looked at stands for what a lead says it tried. */
+const errandForm = (errand: StewardErrand, said: { reason: string; checked: string | null }) => ({
+  summary: errand.summary,
+  detail: errand.detail ?? null,
+  tried: (said.checked ?? said.reason).slice(0, 2_000),
+  cmd: errand.command,
+  check: errand.check,
+  need: errand.need,
+})
+
+/**
+ * What only a person's hands can end becomes an Errand, raised the way a lead's is (the rules of its shape, the screen). One
+ * the factory refuses for what it holds (the owner turned that need back lately) is a backoff that says why.
+ */
+async function errand(deps: StewardDeps, facts: StallFacts, said: Extract<Checked, { kind: 'errand' }>): Out<Acted> {
+  const raised = await raiseErrand(deps.checkpoints, {
+    issueId: facts.issue,
+    attempt: facts.attempt,
+    raw: errandForm(said.errand, said),
+    call: `steward:wait:${facts.since}`,
+    stall: { version: facts.version },
+  })
+  if (!raised.ok) {
+    const detail = 'detail' in raised.error ? raised.error.detail : raised.error.kind
+    // the Issue moved while the workflow answered: the next pass reads it again
+    if (raised.error.kind === 'version_conflict') return ok('nothing')
+    // only a refusal says something about the stall; anything else is a failed write, tried again on the next pass
+    if (raised.error.kind !== 'invalid') return err(portError('refused', `the Errand was not written: ${detail}`))
+    return backoffOrDrop(deps, facts, { ...said, reason: `the Errand was not raised: ${detail}` })
+  }
+  if (raised.value.result === 'replayed') return ok('nothing')
+  if (said.note) {
+    const noted = await noteIdle(deps, facts, said.note, key('noted', 'steward', 'errand', facts.issue, facts.since))
+    if (!noted.ok) return noted
+  }
+  return ok('errand')
+}
+
 async function act(deps: StewardDeps, facts: StallFacts, checked: Checked): Out<Acted> {
   switch (checked.kind) {
     case 'none':
@@ -348,23 +514,26 @@ async function act(deps: StewardDeps, facts: StallFacts, checked: Checked): Out<
       if (!woken.ok) return woken
       return ok(woken.value ? (checked.kind === 'wake' ? 'woken' : 'requeued') : 'nothing')
     }
-    case 'decision': {
-      const raised = await raise(deps, facts, checked.form)
-      return raised.ok ? ok(raised.value ? 'decision' : 'nothing') : raised
-    }
+    case 'backoff':
+      return backoffOrDrop(deps, facts, checked)
+    case 'drop':
+      return drop(deps, facts, checked)
+    case 'errand':
+      return errand(deps, facts, checked)
   }
 }
 
-/** What the workflow said, held to the stall and to the checkpoints' own form reader. A refusal is a round spent. */
+/**
+ * What the workflow said, held to the stall and, for an Errand, to every rule a lead's raise is held to. A refusal is a
+ * round spent.
+ */
 function judgeAnswer(facts: StallFacts, answer: StewardAnswer): { checked: Checked; rejected: string | null } {
   const checked = checkAnswer(facts, answer)
   if (checked.kind === 'none') return { checked, rejected: checked.why }
-  if (checked.kind !== 'decision') return { checked, rejected: null }
-  const form = readDecisionForm(checked.form, { by: 'steward' })
-  if (!form.ok) {
-    return { checked: { kind: 'none', why: form.error.detail }, rejected: form.error.detail }
-  }
-  return { checked: { ...checked, form: form.value }, rejected: null }
+  if (checked.kind !== 'errand') return { checked, rejected: null }
+  const read = readErrand(errandForm(checked.errand, checked))
+  const refused = read.ok ? raiseRefusal(read.value)?.detail : read.error.detail
+  return refused ? { checked: { kind: 'none', why: refused }, rejected: refused } : { checked, rejected: null }
 }
 
 type Asking = { kind: 'act'; checked: Checked } | { kind: 'wait'; why: string } | { kind: 'fallback' }
@@ -442,7 +611,7 @@ async function ask(deps: StewardDeps, facts: StallFacts): Out<Asking> {
 }
 
 /** One stalled Issue: the rules first, the workflow only when they do not say. */
-async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promise<void> {
+export async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promise<void> {
   const loaded = await load(deps, id)
   if (!loaded.ok) {
     pass.problems.push(`${id}: ${loaded.error.detail}`)
@@ -457,7 +626,12 @@ async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promi
     case 'wait':
       return
     case 'wake':
-      acted = await act(deps, facts, { kind: 'wake', note: null, reason: action.detail.slice(STEWARD_DETAIL.length) })
+      acted = await act(deps, facts, {
+        kind: 'wake',
+        note: null,
+        reason: action.detail.slice(STEWARD_DETAIL.length),
+        checked: null,
+      })
       break
     case 'move': {
       // The account's window is closed: another open account with room takes the lead, which is then woken so that its
@@ -472,6 +646,7 @@ async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promi
       acted = await act(deps, facts, {
         kind: 'wake',
         note: null,
+        checked: null,
         reason: `account ${from} is out until its window resets: the lead continues on account ${to} (its session resumes there; the first turn reads the context uncached)`,
       })
       break
@@ -481,10 +656,20 @@ async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promi
         kind: 'requeue',
         note: null,
         reason: action.detail.slice(STEWARD_DETAIL.length),
+        checked: null,
       })
       break
     case 'backoff': {
-      const backedOff = await backoff(deps, facts, action.until, action.detail)
+      // the rules' own backoff (a repeat of a block answered as one) climbs the same ladder
+      if (facts.ladderSpent) {
+        acted = await drop(deps, facts, {
+          note: null,
+          reason: 'the backoff ladder is spent and the cause is unchanged',
+          checked: null,
+        })
+        break
+      }
+      const backedOff = await backoff(deps, facts, action.until, action.detail.slice(STEWARD_DETAIL.length))
       acted = backedOff.ok ? ok(backedOff.value ? 'backed_off' : 'nothing') : backedOff
       break
     }
@@ -496,14 +681,19 @@ async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promi
       }
       if (asking.value.kind === 'wait') return
       if (asking.value.kind === 'fallback' && facts.cause === 'lead_gone') {
-        // No Decision starts a new attempt: the rule requeues it an hour after it stalled, and the asks wait until then.
+        // A backoff starts no new attempt: the rule requeues it an hour after it stalled, and the asks wait until then.
         return
       }
       pass.asked++
       acted =
         asking.value.kind === 'act'
           ? await act(deps, facts, asking.value.checked)
-          : await act(deps, facts, { kind: 'decision', form: fallbackDecision(facts), reason: 'no usable answer' })
+          : await act(deps, facts, {
+              kind: 'backoff',
+              note: null,
+              reason: `${MAX_ROUNDS} asks of the workflow gave no usable answer`,
+              checked: null,
+            })
       break
     }
   }
@@ -514,7 +704,8 @@ async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass): Promi
   if (acted.value === 'woken') pass.woken++
   else if (acted.value === 'requeued') pass.requeued++
   else if (acted.value === 'backed_off') pass.deferred++
-  else if (acted.value === 'decision') pass.decisions++
+  else if (acted.value === 'dropped') pass.dropped++
+  else if (acted.value === 'errand') pass.errands++
 }
 
 export interface Idle {
@@ -595,6 +786,7 @@ export async function loadIdle(
         detail: `${IDLE_STALL} since ${idleSince.toISOString()} on a working Issue, with nothing reported and no tool running; the Issue's last event: ${lastEvent}`,
         // the idle episode: the version of the last wake, so a later episode is a new subject of the workflow
         since: lastWake?.version || issue.version,
+        version: issue.version,
         stalledAt: idleSince,
         attempt: issue.attempt,
         restarts: issue.restarts,
@@ -603,6 +795,7 @@ export async function loadIdle(
         episode: view.turns,
         repeatOf: null,
         backoffs: 0,
+        ladderSpent: false,
         notes: [],
         history: history.slice(-HISTORY_LINES).map(lineOf),
         windowOpen: null,
@@ -625,9 +818,9 @@ async function noteIdle(deps: StewardDeps, facts: StallFacts, text: string, note
 }
 
 /**
- * What the workflow's answer comes to for a quiet lead: a note typed to it, or nothing. Never a Decision: a quiet lead is a
- * session still working on its Issue, and the options of a Decision about it (pause, drop, start a fresh lead) are ones no
- * part of the factory applies. The self-watch loop files a quiet lead for the owner's side.
+ * What the workflow's answer comes to for a quiet lead: a note typed to it, or nothing. A quiet lead is a session still
+ * working on its Issue, so no backoff, drop or Errand applies to it. The self-watch loop files a quiet lead for the owner's
+ * side.
  */
 async function answerIdle(deps: StewardDeps, idle: Idle, checked: Checked, minutes: number): Out<Acted> {
   if (checked.kind !== 'wake') return ok('nothing')
@@ -645,7 +838,6 @@ async function answerIdle(deps: StewardDeps, idle: Idle, checked: Checked, minut
 function tally(pass: StewardPass, id: IssueId, acted: Result<Acted, PortError>): void {
   if (!acted.ok) pass.problems.push(`${id}: ${acted.error.detail}`)
   else if (acted.value === 'woken') pass.woken++
-  else if (acted.value === 'decision') pass.decisions++
 }
 
 /** The workflow is asked about a lead that stays quiet after its wakes; the answer is held to the same checks as a stall's. */
@@ -943,7 +1135,8 @@ async function stewardPass(deps: StewardDeps): Out<StewardPass> {
     woken: 0,
     requeued: 0,
     asked: 0,
-    decisions: 0,
+    errands: 0,
+    dropped: 0,
     settled: 0,
     noted: 0,
     deferred: 0,
@@ -961,14 +1154,15 @@ async function stewardPass(deps: StewardDeps): Out<StewardPass> {
   await noteMainCheckouts(deps, pass)
   await breakClaimDeadlocks(deps, pass)
   await noteClaimStalls(deps, pass)
-  if (pass.woken + pass.requeued + pass.decisions + pass.settled + pass.noted + pass.deferred > 0) deps.changed()
+  const changed = pass.woken + pass.requeued + pass.errands + pass.dropped + pass.settled + pass.noted + pass.deferred
+  if (changed > 0) deps.changed()
   return ok(pass)
 }
 
 const stewardSummary = (pass: StewardPass): string =>
-  `looked at ${pass.looked} stalled and ${pass.quiet} quiet; woken ${pass.woken}, requeued ${pass.requeued}, asked ${pass.asked}, Decisions ${pass.decisions}, settled ${pass.settled}, noted ${pass.noted}, deferred ${pass.deferred}, claim stalls ${pass.claimStalls}${pass.problems.length ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).join(' | ')}` : ''}`
+  `looked at ${pass.looked} stalled and ${pass.quiet} quiet; woken ${pass.woken}, requeued ${pass.requeued}, asked ${pass.asked}, Errands ${pass.errands}, dropped ${pass.dropped}, settled ${pass.settled}, noted ${pass.noted}, deferred ${pass.deferred}, claim stalls ${pass.claimStalls}${pass.problems.length ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).join(' | ')}` : ''}`
 
-/** The steward: stalled and idle leads, waits, the Judge's decisions. Kicked by a change; the loop guard keeps its own change from firing it again. */
+/** The steward: stalled and idle leads and their waits. Kicked by a change; the loop guard keeps its own change from firing it again. */
 export const stewardLoop = (wiring: LoopWiring, deps: StewardDeps): LoopSpec =>
   passLoop(wiring, {
     name: 'steward',

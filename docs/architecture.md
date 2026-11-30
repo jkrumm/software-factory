@@ -267,12 +267,11 @@ Errand.
   the lead tick, never awaited), which is also the pass that clears the trees kept before this rule. On close, every `factory/<issue>-*` branch goes once its work is on origin's
   default (`adapters/git/branches.ts`).
 
-**Backoffs** (`kernel/backoff.ts`). An answer to a steward's Decision that reads as a backoff (it begins with hold, wait, pause or defer, or is "park", "park it/this/the issue" or "park until ...") makes
-the wait a timer: one hour, doubling per backoff, at most twelve. The Judge's words may be free; anyone else's must be an
-option, with no note (a default's note is the factory's own). A block after the first backoff of an attempt is the awaited
-event not come: it raises no new Decision when it comes straight after the wake or reads like the stall already answered,
-and does not count towards moving the lead up. An awaited event with no Issue and no
-pull request is `issue defer --until`, never a block.
+**Backoffs** (`kernel/backoff.ts`). The steward's backoff makes a stall a timed wait: one hour, doubling per backoff of the
+attempt, at most twelve (five rungs). Past the last rung, with the same cause, nothing from a person since and nothing
+but stalls from the lead, it is a drop. No backoff, drop or Errand acts past an event that arrived while the workflow
+answered. A block after the first backoff of an attempt is the awaited event not come: it does not count towards moving the
+lead up. An awaited event with no Issue and no pull request is `issue defer --until`, never a block.
 
 ### Replan
 
@@ -563,7 +562,11 @@ What each decides in code and what it files:
   (`factory-errand`) and Spec revisions that wait (by rule), and the owner's pages.
 - `steward` (`app/loops/steward.ts`, `domains/planning/stall.ts`): wake, re-check, requeue, deliver, nudge a quiet
   lead, note a watch whose checkout stays blocked, break a claim deadlock; `factory-steward` says what a stalled Issue
-  needs when the rules do not. A quiet lead is no idle one while a call from its worktree waits in a merge line or holds
+  needs when the rules do not: wake, requeue, backoff, drop, errand or none, never a Decision (an older workflow's
+  `raise_decision` is read as a backoff, and so are three asks with no usable answer). A drop files the work left undone
+  as one signal for the repo (the Issue as filer), then closes the Issue `dropped` with a note of the cause and what was
+  tried; an Issue filed from such a signal files none when dropped. An Errand passes the rules and the screen a lead's
+  does, and one a rule refuses is a refused answer. A lost lead is ended by a requeue alone. A quiet lead is no idle one while a call from its worktree waits in a merge line or holds
   the window (`adapters/selfwatch/merge-line.ts`: the entries of `<project>.merge.queue` whose pid lives under the
   start time the entry names, each one's directory from `lsof`): no nudge and no `lead_idle`, however long. While a project has a live lead it reads the main checkout once a pass from local refs
   (`domains/leads/checkout.ts`): off the default branch or dirty is a `main-checkout` health line and, when the branch

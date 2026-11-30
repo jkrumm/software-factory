@@ -571,3 +571,7 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   lane's cap, the switch or a priority. Nothing inspects a diff for `leads:`: no refusal stands in front of a lead. The retro's
   read counts a lane wait on the lane its Issue was filed in (`read/retro-settings.ts`); the loop reads waits per repo. Open Issues of the two finders run to their end. Revert: the one
   commit. Count after a week: no new Issue from a loop that changes any of the four.
+- **NL58 No stall raises a Decision (Issue 3739, 2026-11-30).** The steward raised 146 of 226 Decisions from 1 to 26
+  November, and with the Judge leaving each would land on the owner's list. Its answers are now wake, requeue, backoff,
+  drop, errand and none. A drop needs no person: its note says why and one signal keeps the work. An Issue filed from such
+  a signal files no second one when dropped, so dropped work cannot go round for ever. Revert: the one commit.

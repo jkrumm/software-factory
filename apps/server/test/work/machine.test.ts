@@ -128,6 +128,53 @@ describe('the paths', () => {
     expect(refused).toContain("steward's to end")
   })
 
+  describe('what the steward may do to a stall', () => {
+    const until = '2026-03-01T13:00:00Z'
+    const errand = { id: 'errand_1', summary: 'renew the certificate' }
+    const moves = [
+      ev('deferred', { attempt: 1, until }, 'steward'),
+      ev('errand_raised', { attempt: 1, errand }, 'steward'),
+      ev('closed', { attempt: 1, outcome: 'dropped', reason: 'the ladder is spent' }, 'steward'),
+    ]
+    const stalledBy = (cause: 'blocked' | 'unreported') =>
+      drive([
+        ...settledAndWorking,
+        ev('stalled', { attempt: 1, cause, detail: 'no API' }, cause === 'blocked' ? 'lead' : 'factory'),
+      ]).issue
+
+    test('backs it off, raises an Errand for it or drops it', () => {
+      for (const cause of ['blocked', 'unreported'] as const) {
+        expect(moves.map((move) => detail(apply(stalledBy(cause), move, { now: NOW })))).toEqual([
+          'applied',
+          'applied',
+          'applied',
+        ])
+      }
+    })
+
+    test('none of them to a working Issue, and it never closes one as done or asks', () => {
+      const { issue } = drive(settledAndWorking)
+      for (const move of moves) expect(apply(issue, move, { now: NOW }).result).toBe('refused')
+      const done = ev('closed', { attempt: 1, outcome: 'done', reason: 'x' }, 'steward')
+      expect(apply(stalledBy('blocked'), done, { now: NOW }).result).toBe('refused')
+      const asked = ev('asked', { attempt: 1, decision: { id: 'decision_1', summary: 'drop?' } }, 'steward')
+      expect(detail(apply(stalledBy('blocked'), asked, { now: NOW }))).toBe(
+        "refused: asked is not the steward's to send",
+      )
+    })
+
+    test('none of them to a lost lead, which a requeue alone ends', () => {
+      const lost = (attempt: number) => ev('lead_gone', { attempt, detail: 'gone' }, 'factory')
+      const admitted = ev('admitted', {}, 'factory')
+      const { issue } = drive([...settledAndWorking, lost(1), admitted, lost(2), admitted, lost(3)])
+      expect(issue.wait?.reason).toBe('lead_gone')
+      for (const move of moves) {
+        const payload = { ...move.payload, attempt: 3 }
+        expect(apply(issue, { ...move, payload } as AnyIssueEvent, { now: NOW }).result).toBe('refused')
+      }
+    })
+  })
+
   describe('a refused lead verb names the verb that does what the lead wanted', () => {
     const refusal = (events: AnyIssueEvent[], kind: 'shipped' | 'deferred') => {
       const { issue } = drive(events)
@@ -228,7 +275,7 @@ describe('the paths', () => {
     test('is refused to the steward and to another attempt', () => {
       const review = reviewing()
       expect(detail(apply(review, ev('asked', { attempt: 1, decision }, 'steward'), { now: NOW }))).toBe(
-        'refused: the steward asks only of a stall: the lead asks for itself with `factory issue ask issue_7 --attempt 1`',
+        "refused: asked is not the steward's to send",
       )
       expect(detail(apply(review, ev('asked', { attempt: 2, decision }, 'lead'), { now: NOW }))).toBe(
         'refused: asked was filed for attempt 2; the Issue is on attempt 1: read what is current with `factory issue show issue_7`',

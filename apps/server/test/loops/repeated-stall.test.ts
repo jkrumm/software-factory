@@ -4,7 +4,8 @@ import { QUICK_REBLOCK_MS, SAME_STALL, sameWords } from '../../src/domains/plann
 import type { IssueId } from '../../src/kernel/ids.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { filedIssue } from '../../src/domains/work/explore.ts'
-import { type AppliedRecord, apply } from '../../src/domains/work/machine.ts'
+import { type AppliedRecord, apply, type Decided } from '../../src/domains/work/machine.ts'
+import type { Issue } from '../../src/domains/work/issue.ts'
 
 const ID = 'issue_9' as IssueId
 const T0 = new Date('2026-11-15T12:00:00Z')
@@ -12,6 +13,19 @@ const decision = { id: 'decision_1', summary: 'Keep paused?' }
 
 /** The events an Issue took, each applied at its own time, as the log the steward reads. */
 type Step = { at: number; event: AnyIssueEvent }
+
+/** An `asked` the steward sent while it could: no sender sends one now, and the stored transition still replays. */
+function storedAsk(issue: Issue, payload: { decision: { id: string; summary: string } }): Decided {
+  if (!issue.wait) throw new Error('the steward asked of a stall only')
+  const version = issue.version + 1
+  const wait = { reason: 'decision' as const, holds: payload.decision, since: version, told: issue.wait.told }
+  return {
+    result: 'applied',
+    issue: { ...issue, version, wait },
+    transition: { from: 'waiting', to: 'waiting', wait, outcome: null },
+    effects: [],
+  }
+}
 
 function log(steps: readonly Step[]): AppliedRecord[] {
   let issue = filedIssue(ID)
@@ -27,7 +41,7 @@ function log(steps: readonly Step[]): AppliedRecord[] {
   ]
   for (const { at, event } of steps) {
     const now = new Date(T0.getTime() + at)
-    const decided = apply(issue, event, { now })
+    const decided = event.kind === 'asked' ? storedAsk(issue, event.payload) : apply(issue, event, { now })
     if (decided.result !== 'applied') throw new Error(`${event.kind}: ${decided.result} (${decided.detail})`)
     issue = decided.issue
     records.push({

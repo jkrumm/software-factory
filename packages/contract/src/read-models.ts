@@ -1035,7 +1035,7 @@ export type FindersModel = z.infer<typeof FindersModel>
 
 // -- what the loops yield ----------------------------------------------------------------------------------------------
 
-/** The loops that file signals; the others (leads, steward, host, ...) judge or sample and file none. */
+/** The loops this read counts; the steward files only the signal of a drop, which is not counted, and the others file none. */
 export const YIELD_LOOPS = ['friction', 'hygiene', 'selfwatch', 'throughput'] as const
 
 export const LoopYieldFinder = z

@@ -14,7 +14,7 @@ The steward ends stalls. Yield reports what each loop's signals became. Triggers
 A loop is a named recurring job with a trigger, a budget and one way to act. A pass is one run of it.
 
 - **Trigger:** an interval, or a kick when something changed. The clock runs from the last recorded pass, so a server that restarts on every deploy still passes on time.
-- **Budget:** one pass at a time (single-flight) unless the loop's `maxPasses` says otherwise, and at most 5 signals per pass for every loop that files work.
+- **Budget:** one pass at a time (single-flight) unless the loop's `maxPasses` says otherwise, and at most 5 signals per pass for every loop that files work (the steward's drop signal, one per dropped Issue, has no budget).
 - **A pass claims, commits, calls, records.** It claims a row and commits, calls a port outside any transaction, and records the outcome in a new one. A replayed pass acts on the row and outcome the first pass stored.
 - **The factory never calls a model.** A loop's judgment, where it has one, is an agw workflow called through a port. The counting comes first and is deterministic.
 - **Loop guard:** a change a loop made never kicks that loop again.
@@ -40,7 +40,7 @@ The rules of each loop live in the domain that owns what it decides, as pure fun
 **Example files:**
 
 - [`runner.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/loops/runner.ts#L12-L23): the loop contract, one `run` per pass.
-- [`signal-budget.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/signal-budget.ts#L1-L5): the 5-signal budget every filing loop shares; what is left out is named in the pass record.
+- [`signal-budget.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/signal-budget.ts#L1-L5): the 5-signal budget the filing loops share; what is left out is named in the pass record.
 - [`hygiene/`](https://github.com/jkrumm/software-factory/tree/master/apps/server/src/domains/hygiene) and [`improve/`](https://github.com/jkrumm/software-factory/tree/master/apps/server/src/domains/improve): the rules of the filing loops, one file per loop.
 
 ## Friction
@@ -183,8 +183,9 @@ A finding has a stable key per subject (`links:docs/a.md`), so the same finding 
 A stall is a wait with a machine cause, the steward's to end. The steward is the loop that reads every stalled Issue and decides what it needs.
 
 - **Deterministic first.** The rules wake, deliver a note, requeue a lost lead, or move a lead to another account. Only a stall the rules cannot read reaches the `factory-steward` workflow.
+- **It never asks the owner.** The workflow's answers are wake, requeue, backoff (a timed wait, one hour doubling to twelve), drop (closed `dropped`, the work kept as one signal) and an Errand for what only a person's hands can end. A spent ladder with the cause unchanged is a drop.
 - **A young stall waits.** Under 2 minutes, the lead may end it itself.
-- **A repeat is the same stall.** The same cause with the same words and no news since a Decision answered it is not asked again. It is held on a growing backoff.
+- **A repeat is the same stall.** From when the steward still asked: a stored Decision's answer settles a repeat of the same stall, with no new ask.
 - **A quiet lead is nudged** after 10 minutes of nothing reported, and after 90 when its last turn ended with background work in flight. One whose `factory land` waits in the merge line or holds the window is not quiet at all: the line can take hours.
 
 `issue_1818` shows the rule's edge. A lead woken by an answer blocked again, worded differently, and the word-overlap test read 0.10 to 0.42 against its 0.5 threshold. The steward asked again, 3 times in 8 minutes on one Issue. The fix: a block within 10 minutes of an answer, with no report between, is the same stall.
@@ -201,8 +202,8 @@ export const QUICK_REBLOCK_MS = 10 * 60_000
 
 **Example files:**
 
-- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L86-L126): `decideStall`, the rules in order, ending in `ask`.
-- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L63-L70): the default thresholds in one table.
+- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L99-L141): `decideStall`, the rules in order, ending in `ask`.
+- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L70-L78): the default thresholds in one table.
 
 ## The retro
 

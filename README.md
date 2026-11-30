@@ -316,7 +316,7 @@ A wait is a pause with a named exit. A waiting Issue always says why it waits an
 | unreported | the lead's next turn, or the steward | machine, a stall |
 | blocked | the steward re-checks the cause | machine, a stall |
 | lead gone | the steward starts a new attempt | machine, a stall |
-| regressed | the steward wakes it, or turns it into a Decision | machine, a stall |
+| regressed | the steward wakes it, backs it off or drops it | machine, a stall |
 | decision | the question is answered, by the Judge, a default or the owner | person |
 | review | the verdict on the Concept or Spec is given | person |
 | errand | the owner has done it by hand, or turned it back with a note | person |

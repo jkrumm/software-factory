@@ -218,17 +218,22 @@ const ask = byLead((ctx: Ctx<'asked'>): Cell => ({
   wait: { reason: 'decision', holds: ctx.event.payload.decision },
   effects: [],
 }))
-/** The steward raises a Decision for a stall it cannot end by itself: only from a stall, only for the attempt there is. */
-const stewardAsk = (ctx: Ctx<'asked'>): Cell =>
-  ctx.issue.wait && WAITS[ctx.issue.wait.reason].stall
-    ? ask(ctx)
-    : refuse(
-        `the steward asks only of a stall: the lead asks for itself with \`factory issue ask ${ctx.issue.id} --attempt ${ctx.issue.attempt}\``,
-      )
-const askedBy =
-  (lead: (ctx: Ctx<'asked'>) => Cell) =>
-  (ctx: Ctx<'asked'>): Cell =>
-    ctx.event.actor === 'steward' ? stewardAsk(ctx) : lead(ctx)
+/**
+ * What the steward does instead of a lead's verb: only to a stall, and never to a lost lead's, which a requeue alone
+ * ends (a new attempt). A lead's own sending goes to `lead`.
+ */
+const orSteward =
+  <C extends Ctx<'errand_raised'> | Ctx<'closed'>>(verb: string, steward: (ctx: C) => Cell) =>
+  (lead: (ctx: C) => Cell) =>
+  (ctx: C): Cell => {
+    if (ctx.event.actor !== 'steward') return lead(ctx)
+    const reason = ctx.issue.wait?.reason
+    return reason && WAITS[reason].stall && reason !== 'lead_gone'
+      ? steward(ctx)
+      : refuse(
+          `the steward ${verb} only a stall its lead can still be woken from: ${show(ctx.issue)} says where it stands`,
+        )
+  }
 const submit = byLead((ctx: Ctx<'submitted'>): Cell => ({
   to: 'waiting',
   wait: { reason: 'review', holds: ctx.event.payload.artifact },
@@ -279,12 +284,13 @@ const deferredBy =
     ctx.event.actor === 'steward' ? stewardDefer(ctx) : lead(ctx)
 
 /**
- * From a wait: the steward holds a lead's repeated block until a time (a timed wait, so the lead is not woken to block again);
- * every other deferral is a timed wait's own.
+ * From a wait: the steward backs a stall off until a time (a timed wait, so the lead is not woken to stall again), never a
+ * lost lead's, which a requeue alone ends; every other deferral is a timed wait's own.
  */
 const heldOrFromTimer = (ctx: Ctx<'deferred'>): Cell => {
-  if (ctx.event.actor === 'steward' && 'until' in ctx.event.payload && ctx.issue.wait?.reason === 'blocked') {
-    return defer(ctx)
+  const reason = ctx.issue.wait?.reason
+  if (ctx.event.actor === 'steward' && 'until' in ctx.event.payload && reason && WAITS[reason].stall) {
+    if (reason !== 'lead_gone') return defer(ctx)
   }
   return repeatedWait(ctx) ?? fromTimer(deferredBy(defer))(ctx)
 }
@@ -423,6 +429,14 @@ const closeByLead = (ctx: Ctx<'closed'>): Cell => {
   return { to: 'closed', outcome, effects: closing(ctx.issue) }
 }
 
+/** The steward ends a stall it cannot get the work out of: `dropped`, for the attempt that stalled. */
+const stewardDrop = byLead((ctx: Ctx<'closed'>): Cell => {
+  if (ctx.event.payload.outcome !== 'dropped') {
+    return refuse(`the steward closes a stall as dropped only: ${show(ctx.issue)} says where it stands`)
+  }
+  return { to: 'closed', outcome: 'dropped', effects: closing(ctx.issue) }
+})
+
 /** Before a lead starts, only the factory closes it, and only as healed. */
 const heal = (ctx: Ctx<'closed'>): Cell => {
   if (ctx.event.payload.outcome !== 'healed') {
@@ -462,7 +476,7 @@ const errandEnded = (ctx: Ctx<'errand_done'>): Cell => {
   }
 }
 
-/** A review wait takes the lead's `asked` for a Decision about the artifact; the steward's ask is for a stall only. */
+/** A review wait takes the lead's `asked` for a Decision about the artifact. */
 const askDuringReview = byLead((ctx: Ctx<'asked'>): Cell => {
   const { wait } = ctx.issue
   if (wait?.reason !== 'review')
@@ -472,9 +486,7 @@ const askDuringReview = byLead((ctx: Ctx<'asked'>): Cell => {
   return { to: 'waiting', update: { ...wait, decisions }, effects: [] }
 })
 const askedWhileWaiting = (ctx: Ctx<'asked'>): Cell =>
-  ctx.issue.wait?.reason === 'review' && ctx.event.actor !== 'steward'
-    ? askDuringReview(ctx)
-    : askedBy(fromTimer(ask))(ctx)
+  ctx.issue.wait?.reason === 'review' ? askDuringReview(ctx) : fromTimer(ask)(ctx)
 
 /** An answer ends a Decision wait, or settles one of the Decisions a review wait holds: the wait ends with the last item. */
 const answerWhileWaiting = (ctx: Ctx<'answered'>): Cell => {
@@ -673,11 +685,11 @@ export const TABLE: Table = {
     lead_gone: leadGone,
     seated: seatTaken,
     noted: noteWorking,
-    asked: askedBy(ask),
+    asked: ask,
     answered: said('nothing waits for an answer'),
     submitted: submit,
     verdict_given: said('nothing waits for a verdict'),
-    errand_raised: raiseErrand,
+    errand_raised: orSteward<Ctx<'errand_raised'>>('raises an Errand for', raiseErrand)(raiseErrand),
     errand_done: said('nothing waits for an errand'),
     errand_turned_back: said('nothing waits for an errand'),
     paused: pauseWorking,
@@ -704,7 +716,7 @@ export const TABLE: Table = {
     answered: answerWhileWaiting,
     submitted: fromTimer(submit),
     verdict_given: verdictWhileWaiting,
-    errand_raised: fromTimer(raiseErrand),
+    errand_raised: orSteward<Ctx<'errand_raised'>>('raises an Errand for', raiseErrand)(fromTimer(raiseErrand)),
     errand_done: errandEnded,
     errand_turned_back: (ctx) => endsCheckpoint(ctx, 'errand', ctx.event.payload.errand),
     paused: pauseWaiting,
@@ -718,7 +730,7 @@ export const TABLE: Table = {
     regressed: said('it is not watching'),
     reopened: notClosed,
     cancelled: cancel,
-    closed: fromTimer(closeByLead),
+    closed: orSteward<Ctx<'closed'>>('drops', stewardDrop)(fromTimer(closeByLead)),
   },
   watching: {
     filed: said('it is filed already'),

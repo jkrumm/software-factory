@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { AdmitAnswer, DecisionList, PageList, PassReply, SignalAck } from '@software-factory/contract'
+import { AdmitAnswer, SignalAck } from '@software-factory/contract'
 import { admit, block, hitWall, loseLead, must, tick } from '../flow.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 import { blocked, callsOf, eventsOf, loops, runLoop, script, state, working } from './support.ts'
@@ -152,103 +152,118 @@ test('an answer that ends nothing is a round spent: a replayed pass is still one
   expect(rows.map((r: { outcome: string }) => r.outcome)).toEqual(['rejected'])
 })
 
-const DECISION = (question: string) => ({
-  action: 'raise_decision',
+const answerOf = (action: string, over: Record<string, unknown> = {}) => ({
+  action,
   note: '',
-  reason: 'the choice is not the steward’s',
-  decision: {
-    question,
-    recommendation: 'try again',
-    checked: 'The history shows one blocked report.',
-    options: [
-      { label: 'try again', reversible: true, cost: 'the lead is woken and may block again' },
-      { label: 'drop', reversible: true, cost: 'the work is not done; it can be filed again' },
-    ],
-    noAnswer: { consequence: 'the Issue stays blocked', default: null, waitMinutes: null },
-  },
+  reason: 'the cause is outside the lead',
+  ...over,
 })
 
-test('a steward Decision reaches the owner only when policy, the Judge and the default do not settle it', async () => {
-  const bySteward = await blocked(lab, 'app', 'blocked on the cache question', 'cache question blocks it')
-  const byOwner = await blocked(lab, 'app', 'blocked on the owner question', 'owner question blocks it')
+const askedEvents = async (issue: string) => (await eventsOf(lab, issue)).filter((event) => event.kind === 'asked')
+
+/** The wait's time passes: the clock wakes the Issue on the next planning pass. */
+const expire = async (issue: string) => {
+  await lab.world.db.sql`UPDATE factory.issue_events SET wait = jsonb_set(wait, '{until}', '"2020-01-01T00:00:00.000Z"')
+    WHERE issue_id = ${issue} AND version = (SELECT version FROM factory.issues WHERE id = ${issue})`
+  await runLoop(lab, 'planning')
+}
+
+const untilOf = async (issue: string) => {
+  const [row] = await lab.world.db
+    .sql`SELECT wait FROM factory.issue_events WHERE issue_id = ${issue} AND result = 'applied' ORDER BY version DESC LIMIT 1`
+  return Date.parse((row.wait as { until: string }).until)
+}
+
+test('an older workflow’s raise_decision is a timed wait and no Decision; the ladder spent drops the Issue and keeps its work as one signal', async () => {
+  const issue = await blocked(lab, 'app', 'waits on the vendor release', 'the vendor release zxcvb is not out')
   await script(stewardScript, [
-    { match: 'cache question', answer: DECISION('Should the cache question block Issue A?') },
-    { match: 'owner question', answer: DECISION('Should the owner question block Issue B?') },
+    { match: 'zxcvb', answer: answerOf('raise_decision', { decision: { question: 'Wait or drop?' } }) },
   ])
-  // the Judge settles the first, passes the second on
-  await script(askScript, [
-    {
-      match: 'cache question',
-      verdict: {
-        verdict: 'answer',
-        answer: 'try again',
-        reason: 'the plan says to retry',
-        source: 'plan: docs/plan.md',
-      },
-    },
+  const waits: number[] = []
+  for (let rung = 0; rung < 5; rung++) {
+    expect((await runLoop(lab, 'steward')).summary).toContain('deferred 1')
+    expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'timer' })
+    expect((await eventsOf(lab, issue)).slice(-1)).toEqual([{ kind: 'deferred', actor: 'steward' }])
+    waits.push(Math.round(((await untilOf(issue)) - Date.now()) / 3_600_000))
+    await expire(issue)
+    expect(await state(lab, issue)).toMatchObject({ state: 'working' })
+    await block(lab, issue, 'the vendor release zxcvb is not out')
+  }
+  expect(waits).toEqual([1, 2, 4, 8, 12])
+  expect(await askedEvents(issue)).toEqual([])
+
+  expect((await runLoop(lab, 'steward')).summary).toContain('dropped 1')
+  expect(await state(lab, issue)).toMatchObject({ state: 'closed' })
+  expect((await eventsOf(lab, issue)).slice(-2)).toEqual([
+    { kind: 'noted', actor: 'steward' },
+    { kind: 'closed', actor: 'steward' },
   ])
+  const [closed] = await lab.world.db.sql`SELECT outcome FROM factory.issues WHERE id = ${issue}`
+  expect(closed.outcome).toBe('dropped')
+  const [note] = await lab.world.db
+    .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'noted' ORDER BY version DESC LIMIT 1`
+  expect(note.text).toContain('the vendor release zxcvb is not out')
+  expect(note.text).toContain('5 backoff(s)')
+  const signals = async () =>
+    lab.world.db
+      .sql`SELECT title, repo, issue_id FROM factory.intake_signals WHERE title LIKE 'Left undone: waits on the vendor release%'`
+  expect(await signals()).toHaveLength(1)
+  expect((await signals())[0]).toMatchObject({ repo: 'app' })
+  expect((await signals())[0]?.issue_id).not.toBe(issue)
+  expect(note.text).toContain(`kept as ${(await signals())[0]?.issue_id}`)
+  await runLoop(lab, 'steward')
+  expect(await signals()).toHaveLength(1)
 
-  const ran = await runLoop(lab, 'steward')
-  expect(ran.summary).toContain('Decisions 2')
-  for (const issue of [bySteward, byOwner])
-    expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'decision' })
-
-  const pass = PassReply.parse((await lab.cli(['checkpoint', 'pass'])).json)
-  expect(pass.decisions.filter((d) => d.settledBy === 'judge')).toHaveLength(1)
-  expect(pass.decisions.filter((d) => d.status === 'open')).toHaveLength(1)
-  expect(await state(lab, bySteward)).toMatchObject({ state: 'working' })
-  expect(await state(lab, byOwner)).toMatchObject({ state: 'waiting', wait: 'decision' })
-
-  const list = DecisionList.parse((await lab.cli(['decision', 'list'])).json).decisions
-  const ofOwner = list.find((d) => d.issueId === byOwner)
-  const pages = PageList.parse((await lab.cli(['page', 'list'])).json).pages
-  expect(pages.filter((p) => p.kind === 'decision').map((p) => p.checkpoint)).toEqual([ofOwner?.id ?? ''])
-  // the Judge was given the Decision itself, with its required fields
-  const asked = await callsOf(lab, 'factory-ask')
-  expect(asked.at(0)?.input).toMatchObject({ repo: 'app', recommendation: 'try again', options: expect.any(Array) })
+  // the stored answers read back through the judgments read, every action among them
+  const read = await lab.cli(['read', 'judgments'])
+  expect(read.code).toBe(0)
+  const steward = (read.json as { judges: { judge: string; answers: number; newest: unknown[] }[] }).judges.find(
+    (judge) => judge.judge === 'steward',
+  )
+  const [stored] = await lab.world.db
+    .sql`SELECT count(*)::int AS n FROM factory.loop_calls WHERE loop = 'steward' AND outcome = 'answered' AND answer->>'action' = 'raise_decision'`
+  expect(stored.n).toBe(6)
+  expect(steward?.answers).toBeGreaterThanOrEqual(6)
 })
 
-test('the same stall after an answered Decision is not asked again, a stall after news is, and a lead that is gone is never given a Decision', async () => {
-  const issue = await blocked(lab, 'app', 'blocked again and again', 'recurring block qwerty')
-  await script(stewardScript, [{ match: 'qwerty', answer: DECISION('Should the recurring block stop the Issue?') }])
-  await script(askScript, [
+const errandAnswer = (summary: string, command: string) =>
+  answerOf('errand', {
+    reason: 'only a person can do it',
+    checked: 'read the certificate: it has expired',
+    errand: { summary, need: 'hands', command, check: 'make cert-expired' },
+  })
+
+test('the answer errand raises an Errand that carries its command; one the host-class rule refuses is not raised', async () => {
+  const issue = await blocked(lab, 'app', 'the certificate expired', 'the signing certificate asdfgh expired')
+  await script(stewardScript, [
     {
-      match: 'recurring block',
-      verdict: {
-        verdict: 'answer',
-        answer: 'try again',
-        reason: 'the plan says to retry',
-        source: 'plan: docs/plan.md',
-      },
+      match: 'asdfgh',
+      answer: errandAnswer('Renew the signing certificate in the developer portal', "open 'https://example.com/certs'"),
     },
   ])
-  const decisionsOf = async () =>
-    DecisionList.parse((await lab.cli(['decision', 'list'])).json).decisions.filter((d) => d.issueId === issue)
+  expect((await runLoop(lab, 'steward')).summary).toContain('Errands 1')
+  expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'errand' })
+  expect((await eventsOf(lab, issue)).slice(-1)).toEqual([{ kind: 'errand_raised', actor: 'steward' }])
+  const errands = await lab.world.db
+    .sql`SELECT command, check_command, host FROM factory.errands WHERE issue_id = ${issue}`
+  expect([...errands]).toEqual([
+    { command: "open 'https://example.com/certs'", check_command: 'make cert-expired', host: 'macbook' },
+  ])
+  expect(await askedEvents(issue)).toEqual([])
 
-  // round 1: the Judge answers; the lead resumes and blocks again with the same words
-  expect((await runLoop(lab, 'steward')).summary).toContain('Decisions 1')
-  await lab.cli(['checkpoint', 'pass'])
-  expect(await state(lab, issue)).toMatchObject({ state: 'working' })
-  await block(lab, issue, 'recurring block qwerty')
+  const refused = await blocked(lab, 'app', 'a tool is missing', 'the tool poiuyt is missing')
+  await script(stewardScript, [
+    { match: 'poiuyt', answer: errandAnswer('Install ffmpeg for the render step', 'brew install ffmpeg') },
+  ])
+  await runLoop(lab, 'steward')
+  expect(await state(lab, refused)).toMatchObject({ state: 'waiting', wait: 'blocked' })
+  const none = await lab.world.db.sql`SELECT id FROM factory.errands WHERE issue_id = ${refused}`
+  expect(none).toHaveLength(0)
+  const rows = await lab.world.db.sql`SELECT outcome, detail FROM factory.loop_calls WHERE issue_id = ${refused}`
+  expect(rows[0]).toMatchObject({ outcome: 'rejected', detail: expect.stringContaining('an install is not') })
+})
 
-  // the same stall after an answered Decision is not a second question: no Decision, no call, the Issue stays blocked
-  const calls = (await callsOf(lab, 'factory-steward')).length
-  for (let pass = 0; pass < 2; pass++) expect((await runLoop(lab, 'steward')).summary).toContain('Decisions 0')
-  expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'blocked' })
-  expect((await callsOf(lab, 'factory-steward')).length).toBe(calls)
-  expect(await decisionsOf()).toHaveLength(1)
-
-  // a word from the owner is news: the note is delivered, and a block that follows is a new Decision
-  await must(lab, ['issue', 'note', issue, 'the cache is fixed, try again'])
-  expect((await runLoop(lab, 'steward')).summary).toContain('woken 1')
-  expect(await state(lab, issue)).toMatchObject({ state: 'working' })
-  await block(lab, issue, 'recurring block qwerty')
-  expect((await runLoop(lab, 'steward')).summary).toContain('Decisions 1')
-  await lab.cli(['checkpoint', 'pass'])
-  expect(await state(lab, issue)).toMatchObject({ state: 'working' })
-  expect(await decisionsOf()).toHaveLength(2)
-
-  // a lead that is gone: the steward may requeue it, never raise a Decision (an answer would not start a new attempt)
+test('a lead that is gone is neither dropped nor given an Errand: the answer is refused', async () => {
   const gone = await working(lab, 'app', 'the lead vanished')
   // Its terminal is lost; the first two times capacity admits a new attempt and the leads' loop starts it, the third is a stall.
   for (const attempt of [1, 2]) {
@@ -258,86 +273,11 @@ test('the same stall after an answered Decision is not asked again, a stall afte
   }
   expect((await loseLead(lab, gone, 3)).lost).toBe(1)
   expect(await state(lab, gone)).toMatchObject({ state: 'waiting', wait: 'lead_gone' })
-  await script(stewardScript, [{ match: 'vanished', answer: DECISION('Should the vanished lead be retried?') }])
+  await script(stewardScript, [{ match: 'vanished', answer: answerOf('drop') }])
   await runLoop(lab, 'steward')
   expect(await state(lab, gone)).toMatchObject({ state: 'waiting', wait: 'lead_gone' })
-  const after = DecisionList.parse((await lab.cli(['decision', 'list'])).json).decisions
-  expect(after.filter((d) => d.issueId === gone)).toEqual([])
   const rows = await lab.world.db.sql`SELECT outcome FROM factory.loop_calls WHERE issue_id = ${gone}`
   expect(rows.map((r: { outcome: string }) => r.outcome)).toEqual(['rejected'])
-})
-
-test('a Judge answer to hold is a timed wait, and the lead that blocks again on the same cause gets a longer one, not a second Decision', async () => {
-  const issue = await blocked(lab, 'app', 'waits on the vendor update', 'holding for the vendor update zxcvb')
-  await script(stewardScript, [
-    {
-      match: 'zxcvb',
-      answer: {
-        ...DECISION('Should the vendor update block the Issue?'),
-        decision: {
-          ...DECISION('Should the vendor update block the Issue?').decision,
-          recommendation: 'Hold until the vendor update lands',
-          options: [
-            { label: 'Hold until the vendor update lands', reversible: true, cost: 'the work waits' },
-            { label: 'drop', reversible: true, cost: 'the work is not done; it can be filed again' },
-          ],
-        },
-      },
-    },
-  ])
-  await script(askScript, [
-    {
-      match: 'vendor update',
-      verdict: {
-        verdict: 'answer',
-        answer: 'Hold until the vendor update lands',
-        reason: 'the plan says to wait for it',
-        source: 'plan: docs/plan.md',
-      },
-    },
-  ])
-  const decisionsOf = async () =>
-    DecisionList.parse((await lab.cli(['decision', 'list'])).json).decisions.filter((d) => d.issueId === issue)
-  const untilOf = async () => {
-    const [row] = await lab.world.db
-      .sql`SELECT wait FROM factory.issue_events WHERE issue_id = ${issue} AND result = 'applied' ORDER BY version DESC LIMIT 1`
-    return Date.parse((row.wait as { until: string }).until)
-  }
-  const expire = async () => {
-    await lab.world.db
-      .sql`UPDATE factory.issue_events SET wait = jsonb_set(wait, '{until}', '"2020-01-01T00:00:00.000Z"')
-      WHERE issue_id = ${issue} AND version = (SELECT version FROM factory.issues WHERE id = ${issue})`
-    await runLoop(lab, 'planning')
-  }
-
-  // the Judge's backoff: the Issue waits until a time, the lead is not woken
-  expect((await runLoop(lab, 'steward')).summary).toContain('Decisions 1')
-  await lab.cli(['checkpoint', 'pass'])
-  expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'timer' })
-  const first = (await untilOf()) - Date.now()
-  expect(first).toBeGreaterThan(30 * 60_000)
-
-  // the time comes, the lead blocks again with the same words: held again, longer, and no second Decision or call
-  await expire()
-  expect(await state(lab, issue)).toMatchObject({ state: 'working' })
-  await block(lab, issue, 'holding for the vendor update zxcvb still')
-  const calls = (await callsOf(lab, 'factory-steward')).length
-  expect((await runLoop(lab, 'steward')).summary).toContain('Decisions 0')
-  expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'timer' })
-  const second = (await untilOf()) - Date.now()
-  expect(second).toBeGreaterThan(first * 1.5)
-  expect((await callsOf(lab, 'factory-steward')).length).toBe(calls)
-  expect(await decisionsOf()).toHaveLength(1)
-
-  // the lead rewords its block each time it wakes: this one is far from the first words but alike the last block's, so it is
-  // the same stall and held longer still, with no second Decision
-  await expire()
-  await block(lab, issue, 'still missing vendor update zxcvb unchanged')
-  expect((await runLoop(lab, 'steward')).summary).toContain('Decisions 0')
-  expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'timer' })
-  expect((await untilOf()) - Date.now()).toBeGreaterThan(second * 1.5)
-  expect((await callsOf(lab, 'factory-steward')).length).toBe(calls)
-  expect(await decisionsOf()).toHaveLength(1)
 })
 
 test('a person’s signal that matches an open Issue only in part asks factory-triage and amends the Issue it names', async () => {

@@ -7,7 +7,8 @@ import type { MissingFields } from '../../kernel/missing-fields.ts'
 import { NEED_KEY_RE } from './match.ts'
 import { isRuleWrite } from '../../kernel/rule-write.ts'
 import { isApprovalCommand, namesPhysical, namesSecret, type Need, needByRule } from './need.ts'
-import { STATED_NEEDS, type StatedNeed } from './triage.ts'
+import { refuseMacbookSelf } from './macbook-self.ts'
+import { refuseEmptyPlace, refuseKeyless, refuseOffMacbook, STATED_NEEDS, type StatedNeed } from './triage.ts'
 
 export type ErrandId = Id<'errand'>
 
@@ -77,6 +78,26 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
     needKey,
     need,
   })
+}
+
+/**
+ * Every rule that refuses a raise by the Errand's shape alone, before an Issue waits on it: the first that refuses, with
+ * its name for the count. The host's own work, a command no dialog can run and an empty place (`triage.ts`).
+ */
+export function raiseRefusal(read: ErrandRaised): { rule: string; detail: string } | null {
+  const rules: [string, () => string | null][] = [
+    ['host_class', () => refuseHostClass(read)],
+    ['undialogable', () => refuseUndialogable(read)],
+    ['keyless', () => refuseKeyless(read)],
+    ['off_macbook', () => refuseOffMacbook(read)],
+    ['macbook_self', () => refuseMacbookSelf(read, false)],
+    ['empty_place', () => refuseEmptyPlace(read, read.need)],
+  ]
+  for (const [rule, refuses] of rules) {
+    const detail = refuses()
+    if (detail !== null) return { rule, detail }
+  }
+  return null
 }
 
 /** What a host class reads of an Errand or a request: the words, what the lead tried, the command he would run. */

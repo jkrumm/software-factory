@@ -31,7 +31,7 @@ export const WAITS = {
   unreported: { exit: 'machine', stall: true, ends: "woken by the lead's next turn or the steward" },
   blocked: { exit: 'machine', stall: true, ends: 'woken by the steward after it re-checks the cause' },
   lead_gone: { exit: 'machine', stall: true, ends: 'woken by the steward: a new attempt' },
-  regressed: { exit: 'machine', stall: true, ends: 'woken by the steward, or turned into a Decision' },
+  regressed: { exit: 'machine', stall: true, ends: 'woken, backed off or dropped by the steward' },
   decision: { exit: 'person', stall: false, ends: 'answered by the Judge, a default, or the owner' },
   review: {
     exit: 'person',
