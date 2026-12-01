@@ -2552,14 +2552,16 @@ describe('decided by rule before the owner (issue 1714)', () => {
       expect(JSON.stringify(refused)).toContain('keyless')
     })
 
-    test('(g) a file the mini carries is refused on both paths, until the gate refused it', async () => {
-      const command = 'rsync -a ~/reports/ mini:inbox/'
-      expect(JSON.stringify(errorOf(await ask({ text: 'Copy the reports', command })))).toContain('macbook-file get')
+    test('(g) a MacBook command that needs no human is refused on both paths, until ssh could not run it', async () => {
+      deps.macbookSsh = 'laptop'
+      const command = 'brew list'
+      const hint = "ssh laptop '<cmd>'"
+      expect(JSON.stringify(errorOf(await ask({ text: 'List the casks', command })))).toContain(hint)
       const issueId = await workingIssue()
-      const body = { summary: 'Copy the reports', cmd: command, need: 'place' }
-      expect(JSON.stringify(errorOf(await raise(issueId, body)))).toContain('macbook-file get')
+      const body = { summary: 'List the casks', cmd: command, need: 'place' }
+      expect(JSON.stringify(errorOf(await raise(issueId, body)))).toContain(hint)
       expect(await rows('errands')).toBe(0)
-      const quoted = await raise(issueId, { ...body, tried: 'macbook-file get: reason: outside' })
+      const quoted = await raise(issueId, { ...body, tried: 'brew list: Operation not permitted' })
       expect(value(quoted)).toMatchObject({ result: 'applied' })
     })
 

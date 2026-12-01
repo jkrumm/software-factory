@@ -51,7 +51,7 @@ function whyReach(row: ReplayRow): string {
   if (row.need === 'secret') return 'a secret, a password or a passphrase only he has'
   if (row.need === 'hands') return 'his hands: a device, a portal, a physical step or a look'
   if (row.need === 'approval') return 'only his yes (a restart, a gate release, a delete)'
-  if (row.need === 'place') return 'a command for his MacBook outside the fixed classes'
+  if (row.need === 'place') return 'a command for his MacBook that ssh cannot run for him'
   return 'no need recorded: the rules cannot place it'
 }
 
@@ -71,6 +71,8 @@ export function replayErrands(rows: readonly ReplayRow[]): Replayed[] {
         stated: statedOf(row.need),
         declined: held && raisedAt.getTime() - held.at.getTime() < DECLINE_HOLD_MS ? held : null,
         now: raisedAt,
+        // replayed as the host with a MacBook; the alias only words the refusal
+        macbook: '<macbook>',
       },
     )
     out.push({

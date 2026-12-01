@@ -91,6 +91,8 @@ const depsOf = (
   ({
     ...w.writes,
     uow: w.uow,
+    // a steward answer is held to the Errand rules, which read the MacBook alias here
+    checkpoints: {},
     agw: fakeAgw({
       steward: async () => {
         await during()
