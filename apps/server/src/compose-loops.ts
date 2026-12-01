@@ -464,16 +464,16 @@ export function composeLoops(ctx: LoopContext) {
       },
     },
   })
-  const deskRunning = () => runner.view().some((loop) => loop.name === 'desk' && loop.running)
+  const deskRunning = () => runner.view().some((loop) => loop.name === DESK_LOOP.name && loop.running)
   /** a desk pass in flight is not started again: the dialogs it pushes are the ones he gets */
   const pushDesk = (): { started: boolean } => {
     if (deskRunning()) return { started: false }
     desk.force()
-    void runner.runNow('desk')
+    void runner.runNow(DESK_LOOP.name)
     return { started: true }
   }
   const deskOnReturn = () => {
-    if (!deskRunning()) void runner.runNow('desk')
+    if (!deskRunning()) void runner.runNow(DESK_LOOP.name)
   }
   return { runner, pushDesk, deskOnReturn, hostTop: () => hostSamples.top() }
 }
