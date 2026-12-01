@@ -19,6 +19,23 @@ export const UNSTARTED_ISSUE_STATES = ['settling', 'queued'] as const satisfies 
 /** A lead is running it, or the watch after the ship is on. */
 export const LEAD_ACTIVE_ISSUE_STATES = ['working', 'watching'] as const satisfies readonly OpenIssueState[]
 
+/** Why a `waiting` Issue waits (`docs/architecture.md` §The Issue state machine); the work domain's `WAITS` holds a row for each. */
+export const WAIT_KINDS = [
+  'timer',
+  'dependency',
+  'wall',
+  'unreported',
+  'blocked',
+  'lead_gone',
+  'regressed',
+  'decision',
+  'review',
+  'errand',
+  'external',
+  'paused',
+] as const
+export type WaitKind = (typeof WAIT_KINDS)[number]
+
 /** What an Issue is (`docs/language.md`, Kind). */
 export const ISSUE_KINDS = ['feature', 'bug', 'chore', 'docs', 'incident'] as const
 export type IssueKind = (typeof ISSUE_KINDS)[number]

@@ -91,7 +91,7 @@ export const LANGUAGE = {
   handover:
     "What a lead that is moved up from the lead row leaves its successor, in its brief: what the Issue needs, what was tried, what failed and why, the state of the branch, what it would do next. An out-of-depth block's --reason is it; for any other sign the leaving lead is asked once and writes it as its last message; a lead that is gone or does not answer leaves its last words",
   healed: 'Outcome: an incident that went away before a lead started',
-  held: "No lead has begun it and it cannot start whatever the capacity: it waits for another Issue to close, its project's line is red, the queue or its project is draining (an incident passes a project's drain), a Spec it was filed with waits for the owner's verdict, the date it was filed to wait for is still ahead, or it is still being settled (triage, a finalizing attempt, a repo no project covers). It is not a quarantined signal",
+  held: "No lead has begun it and it cannot start whatever the capacity: it waits for another Issue to close, its project's line is red, the queue or its project is draining (an incident passes a project's drain), a Spec it was filed with waits for the owner's verdict, the date it was filed to wait for is still ahead, or it is still being settled (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal",
   idle: 'Session state: its last turn ended',
   incident:
     "One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue. Only a monitor or the owner makes an Issue an incident: issue new --source alert is an incident under the owner's token and a bug from the orchestrator, and a signal of agent trust is never one",
@@ -164,7 +164,7 @@ export const LANGUAGE = {
   'quota used at reset':
     'The capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, per week, from the reset ledger. What the accounts left unused shows as the rest',
   ready:
-    "No lead has begun it and nothing but capacity keeps it out: it starts when its turn comes. Its limit names what binds it: its turn (nothing else keeps it out), the host (load, memory, the lead aim, boot, doctor), the repo's claims or the lane, or the account's window",
+    "No lead has begun it and nothing but capacity keeps it out: it starts when its turn comes. Its limit names what binds it: its turn (nothing else keeps it out), the host (load, memory, disk, the test line, the lead aim, boot), the repo's claims or the lane, or the account's window",
   reaper: 'The loop that ends, by session key and worktree path, the processes a closed lead attempt left behind',
   refusal: 'An Issue event the state machine refused, or a ship the gate refused. Counted as friction',
   regressed:

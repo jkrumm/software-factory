@@ -1,6 +1,11 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { ThroughputAnswers, ThroughputModel } from '@software-factory/contract'
+import {
+  isQueueKind,
+  reasonOf as tableReasonOf,
+  type ThroughputAnswers,
+  type ThroughputModel,
+} from '@software-factory/contract'
 import { OWNED_ELSEWHERE_KINDS } from '../kernel/throughput-limits.ts'
 import type { QueueReasons } from './flow.ts'
 
@@ -11,20 +16,9 @@ const round = (value: number, decimals = 1) => Math.round(value * 10 ** decimals
 const gib = (mib: number): string => `${round(mib / 1024)} GiB`
 const hoursText = (hours: number): string => `${round(hours)} h`
 
-/** What a queue reason is, in words (the kind's own name is in `byReason`). */
-const REASON_WORDS: Record<string, string> = {
-  memory: 'host memory',
-  load: 'the host load',
-  aim: "the host's lead count",
-  window: 'an account whose window is closed',
-  cap: 'an account at its lead cap',
-  lane: "a lane's cap",
-  claim: 'a free claim in the repo',
-  drain: 'a drain',
-  date: 'a date it was filed to wait for',
-  boot: 'the boot grace',
-}
-const reasonWords = (kind: string): string => REASON_WORDS[kind] ?? kind
+/** What a queue reason is, in the reason table's words (`reasons.ts`); a kind stored before the table (an old interval) keeps its own name. */
+const reasonWords = (kind: string): string =>
+  isQueueKind(kind) ? (tableReasonOf({ state: 'queued', queueKind: kind })?.word ?? kind) : kind
 
 /** A lead that did not fit the free memory is a wait for memory too: both interval kinds are one reason here. */
 const reasonOf = (kind: string): string => (kind === 'memory_fit' ? 'memory' : kind)
@@ -165,7 +159,7 @@ export function answersOf(facts: AnswerFacts): ThroughputAnswers {
   const top = byReason[0] ?? null
   const binding = top ? { kind: top.kind, hours: top.hours, issues: top.issues } : null
   const queueSentence = binding
-    ? `Queued Issues wait mostly for ${reasonWords(binding.kind)}: ${hoursText(binding.hours)} across ${binding.issues} ${binding.issues === 1 ? 'Issue' : 'Issues'}.`
+    ? `Queued Issues wait longest for this reason, ${reasonWords(binding.kind)}: ${hoursText(binding.hours)} across ${binding.issues} ${binding.issues === 1 ? 'Issue' : 'Issues'}.`
     : 'No Issue waited for a cost of the factory in this window.'
 
   const over = facts.tenant.footprintMib - facts.tenant.budgetMib

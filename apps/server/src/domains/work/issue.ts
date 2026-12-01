@@ -6,6 +6,7 @@ import type {
   IssueSize,
   IssueState,
   Tier,
+  WaitKind,
 } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 
@@ -53,7 +54,7 @@ export const WAITS = {
     stall: false,
     ends: "the owner's word (a note with wake), or the time it was paused until; the steward never ends it",
   },
-} as const satisfies Record<string, { exit: 'machine' | 'person'; stall: boolean; ends: string }>
+} as const satisfies Record<WaitKind, { exit: 'machine' | 'person'; stall: boolean; ends: string }>
 
 export type WaitReason = keyof typeof WAITS
 export const WAIT_REASONS = Object.keys(WAITS) as WaitReason[]
