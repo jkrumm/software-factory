@@ -396,6 +396,23 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(row.disagreement.tests[0].name).toBe('a.test.ts > slow one')
   })
 
+  test('a run on the mini after a placement fault is stored as one and benches nothing', async () => {
+    await recordStepCost(world.deps, {
+      name: 'p unit',
+      cwd: WORKTREE,
+      peakRssMib: 800,
+      cpuSeconds: 1,
+      durationMs: 1000,
+      waitMs: 0,
+      exitCode: 0,
+      placementFault: true,
+    })
+    const [row] = await world.db.sql`SELECT placement_fault, disagreed FROM factory.step_costs ORDER BY id DESC LIMIT 1`
+    expect(row).toEqual({ placement_fault: true, disagreed: null })
+    await fillMini()
+    expect(value(await step('p unit')).host).toBe('vps')
+  })
+
   test('pinned to the VPS, a declared step waits there and never takes the mini', async () => {
     probed = answer({ availableMib: 1000 })
     const pinned = value(await step('p unit', { pin: 'vps' }))

@@ -216,6 +216,64 @@ function prepareScript(input: { repo: string; tag: string; bun: string }): strin
 /** Exit codes that are the host's failure, not the step's: ssh's own (255) and docker's or the setup's (125 to 127). */
 export const isHostFailure = (code: number): boolean => code === 255 || (code >= 125 && code <= 127)
 
+/** The exit codes of a command that could not start: found but not runnable (126), or not found (127). */
+const isUnstarted = (code: number): boolean => code === 126 || code === 127
+
+/** dash saying it cannot open the script it was started with (line 0 is the invocation itself). */
+const CANNOT_OPEN = /^(?:\S*\/)?(?:sh|dash): 0: (?:cannot open|Can't open) /
+
+/** dash's exit code for a script it cannot open. */
+const EXIT_CANNOT_OPEN = 2
+
+/**
+ * Whether a red off the mini is a placement fault: the command never started there, so it says nothing about the step.
+ * By its exit code (126, 127: a command not found ends the run with one of them), or dash's exit 2 where its cannot-open
+ * line is all the run said: a run that said more had started. So had one with a failing test.
+ */
+export function couldNotStart(input: {
+  exitCode: number
+  output: readonly string[]
+  tests: readonly TestResult[]
+}): boolean {
+  if (input.tests.some((test) => test.status === 'fail')) return false
+  if (isUnstarted(input.exitCode)) return true
+  if (input.exitCode !== EXIT_CANNOT_OPEN) return false
+  const said = input.output.map((line) => line.trim()).filter((line) => line !== '')
+  return said.length === 1 && CANNOT_OPEN.test(said[0] ?? '')
+}
+
+/**
+ * What separates the words inside one argument: a shell line given to `sh -c`, `--out=<path>`, a `PATH`-like list. `(`
+ * does, so a path that opens a `$(` is found.
+ */
+const WORD_BREAKS = /[\s=:;|&<>,(]+/
+
+/** The quotes around a word. `)` and an inner quote break nothing: in `$(pwd)/x` or `"$DIR"/x` the `/x` is no path of its own. */
+const WRAPPING = /^['"`]+|['"`)]+$/g
+
+/** The absolute paths an argument names: its words that begin with one `/` (a short option or a `:-` default may be in front). */
+const absolutePathsIn = (argument: string): string[] =>
+  argument
+    .split(WORD_BREAKS)
+    .map((word) => word.replace(WRAPPING, '').replace(/^-[A-Za-z]?["']?(?=\/)/, ''))
+    .filter((word) => /^\/[^/]/.test(word) && !word.startsWith('/dev/'))
+
+/** Whether any argument names an absolute path at all: only then is the worktree's root worth asking git for. */
+export const namesAbsolutePath = (command: readonly string[]): boolean =>
+  command.some((argument) => absolutePathsIn(argument).length > 0)
+
+/**
+ * The first absolute path the command names outside the worktree at `root` (`/dev/` aside, which every host has): only the
+ * worktree travels, so such a command runs on the mini. Null: it names none. A null `root` puts every path outside.
+ */
+export function pathOutside(command: readonly string[], root: string | null): string | null {
+  for (const path of command.flatMap(absolutePathsIn)) {
+    const full = resolve(path)
+    if (root === null || (full !== root && !full.startsWith(`${root}/`))) return path
+  }
+  return null
+}
+
 /** The ssh options of every call: no prompt, a short connect timeout, one shared connection per target. */
 const sshOptions = (): string[] => [
   '-o',
@@ -563,6 +621,10 @@ export async function runRemoteStep(input: {
     )
   const measured = { ...parseStats(anon, cpu), tree: snap.tree, output: output.slice(-OUTPUT_KEPT_LINES) }
   if (isHostFailure(exitCode))
-    return { ...failed(`the step host answered ${exitCode} (ssh, docker or the install, not the step)`), ...measured }
+    return {
+      ...failed(`the step host answered ${exitCode} (ssh, docker or the install, not the step)`),
+      ...measured,
+      exitCode,
+    }
   return { exitCode, hostFailed: false, why: null, ...measured }
 }

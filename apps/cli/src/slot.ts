@@ -17,7 +17,7 @@ import { DEFAULT_URL, type Io } from './operation.ts'
 import { collectJunit } from './junit.ts'
 import { cpuOfRun, readProcesses, treeMeter } from './process-tree.ts'
 import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
-import { disagreementOf, runRemoteStep } from './remote-step.ts'
+import { couldNotStart, disagreementOf, namesAbsolutePath, pathOutside, runRemoteStep } from './remote-step.ts'
 import { restartPatience } from './restart-wait.ts'
 
 /** How long a caller waits for a slot before it gives up with `EX_TEMPFAIL` (`FACTORY_SLOT_WAIT_MS`). */
@@ -378,6 +378,13 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const notOn: StepHost[] = []
   const pin =
     io.env.FACTORY_SLOT_HOST === 'mini' || io.env.FACTORY_SLOT_HOST === 'vps' ? io.env.FACTORY_SLOT_HOST : undefined
+  // only the worktree travels: a command that names a path outside it is never offered a place off the mini
+  const command = [program, ...args]
+  const outside = namesAbsolutePath(command)
+    ? pathOutside(command, cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel']))
+    : null
+  if (outside !== null && pin === 'vps')
+    io.err(`factory: the command names ${outside}, outside the worktree; it runs on the mini\n`)
   const ask = async (): Promise<Asked> => {
     const answer = await send({
       base,
@@ -392,7 +399,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         // Set once the command runs: a lease that lapsed meanwhile is taken back, not queued for.
         holding: meter || runningRemote ? true : undefined,
         // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini
-        remote: cwd !== undefined && io.env.FACTORY_SLOT_REMOTE !== '0' ? true : undefined,
+        remote: cwd !== undefined && outside === null && io.env.FACTORY_SLOT_REMOTE !== '0' ? true : undefined,
         pin,
         notOn: notOn.length === 0 ? undefined : notOn,
         // a lapsed lease is taken back where the step runs, not on the mini
@@ -448,18 +455,20 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   // when the caller last joined the mini's line (again after a run on the VPS), and whether this run confirms a red there
   let lineSince = askedAt
   let confirming: StepDisagreement | null = null
+  // the command could not start off the mini: the run on the mini records that, and no disagreement
+  let placementFault = false
 
   /**
    * The granted step on the VPS: the lease renewed while it runs, the run limit and a signal end the ssh session that
    * carries it (the VPS then removes the container), the cost reported with its host. `back`: the VPS failed it before or
-   * instead of the step; `confirm`: the step was red there (what it failed on is `confirm`), and a red off the mini is not yet a red. Either way the caller
+   * instead of the step; `fault`: the command could not start there; `confirm`: the step was red there (what it failed on is `confirm`), and a red off the mini is not yet a red. Either way the caller
    * goes back to the mini's line, and only the mini's result reaches the caller.
    */
   const runOnVps = async (input: {
     grant: RemoteGrant
     cwd: string
     waitedMs: number
-  }): Promise<{ exit: number } | 'back' | { confirm: StepDisagreement }> => {
+  }): Promise<{ exit: number } | 'back' | 'fault' | { confirm: StepDisagreement }> => {
     const root = await git(input.cwd, ['rev-parse', '--show-toplevel'])
     if (root === null) {
       io.err('factory: the step is not in a git worktree, so it cannot travel to the VPS; it runs on the mini\n')
@@ -502,6 +511,13 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           if (stopped) signalGroup(spawned, stopped)
         },
       })
+      const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
+      if (!limited && !stopped && couldNotStart({ ...result, tests })) {
+        io.err(
+          `factory: placement fault: "${name}" could not start on the VPS (exit ${result.exitCode}); back in the mini's line\n`,
+        )
+        return 'fault'
+      }
       if (result.hostFailed && !limited && !stopped) {
         io.err(`factory: the VPS failed the step (${result.why ?? 'unknown'}); back in the mini's line\n`)
         return 'back'
@@ -509,7 +525,6 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       const exitCode = limited ? EX_RUN_LIMIT : result.exitCode
       if (exitCode === 137 && !stopped)
         io.err(`factory: the step reached its memory ceiling of ${input.grant.memoryMib} MiB on the VPS (exit 137)\n`)
-      const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
       await reportCost({
         base,
         path,
@@ -575,7 +590,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       const ran = await runOnVps({ grant: remoteGrant, cwd, waitedMs: Date.now() - askedAt })
       if (typeof ran === 'object' && 'exit' in ran) return ran.exit
       // Back to the mini's line at its old place (`notOn`); the wait counted for the mini's run starts again here.
-      confirming = ran === 'back' ? null : ran.confirm
+      confirming = typeof ran === 'object' ? ran.confirm : null
+      placementFault = ran === 'fault'
       remoteGrant = null
       grantedRunMs = undefined
       notOn.push('vps')
@@ -720,6 +736,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           exitCode,
           // red on the VPS, green here: the step loses its place off the mini for a while
           ...(confirming !== null && exitCode === 0 ? { disagreed: true, disagreement: confirming } : {}),
+          ...(placementFault ? { placementFault } : {}),
           ...code,
           ...(tests.length === 0 ? {} : { tests }),
         },

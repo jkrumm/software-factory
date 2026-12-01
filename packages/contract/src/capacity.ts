@@ -372,6 +372,8 @@ export const StepCost = z
     disagreed: z.boolean().optional(),
     /** with `disagreed`: what the red run off the mini failed on */
     disagreement: StepDisagreement.optional(),
+    /** a run on the mini after the command could not start off it (a placement fault): no disagreement, no bench */
+    placementFault: z.boolean().optional(),
   })
   .meta({ id: 'StepCost' })
 export type StepCost = z.infer<typeof StepCost>
