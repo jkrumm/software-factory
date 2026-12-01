@@ -256,7 +256,12 @@ test('a failed judgment is retried after the gap while attempts remain; a full p
 
 const project = (
   name: string,
-  hygiene: { check: boolean; reason?: string; probes?: { name: string; target: string }[] } = { check: true },
+  hygiene: {
+    check: boolean
+    reason?: string
+    probes?: { name: string; target: string }[]
+    holds?: { name: string; version: string; reason: string; ecosystem: string }[]
+  } = { check: true },
   signals?: { github?: { checks: boolean } },
 ) =>
   ({
@@ -492,6 +497,25 @@ test("the sweep is handed the stored plan's done rows that nothing waits for; a 
   const held = world([], new Set(), [planned, broken])
   await hygienePass(held.deps)
   expect(held.planReads).toEqual([undefined])
+})
+
+test("a project's recorded holds are handed to its sweep and to the scripted fix's", async () => {
+  const holds = [{ name: 'postgres', version: '4', reason: 'the ORM does not support it', ecosystem: 'npm' }]
+  const handed: unknown[] = []
+  const w = world([], new Set(), [project('lab', { check: true, holds })], {
+    fix: async (_checkout, report, options) => {
+      handed.push(options.sweep.holds)
+      return { report, fixes: [] }
+    },
+  })
+  const sweep = w.deps.checker.sweep.bind(w.deps.checker)
+  w.deps.checker.sweep = async (checkout, options) => {
+    handed.push(options?.holds)
+    return sweep(checkout, options)
+  }
+  w.deps.fixes = true
+  await hygienePass(w.deps)
+  expect(handed).toEqual([holds, holds])
 })
 
 test('a declared probe is ranked after every built-in probe', () => {

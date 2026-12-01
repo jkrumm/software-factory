@@ -130,7 +130,9 @@ factory never edits another repo's file. The server also serves the schema it pa
   reason (`skip: [{ probe: browser, reason: … }]`, or `check: false` with `reason` when `make check` needs a lab this host
   lacks); add the repo's own read-only checks as `probes: [{ name, target }]`, each a Makefile target. The dependency
   refresh's bar and the days after which a repo is idle have defaults (`docs/hygiene.md`); `deps` and `idleAfterDays`
-  change them for one repo, with a `reason`.
+  change them for one repo, with a `reason`. A dependency version the repo cannot take (a library it builds on does not
+  support it yet) is recorded as `holds: [{ name: postgres, version: "4", reason: … }]`; an installed package's exact
+  peer dependency needs no entry.
 - **`doctor`**: `make doctor` when the repo needs something on the host (a toolchain, a simulator, a mounted volume)
   that can go missing. While it is red no lead of the repo is admitted, so it must be read-only and take seconds. Mark a
   failing line `MISSING`, `FAIL` or `✗` (its `fix:` line under it) so the queue's words open with what failed. Red for
@@ -305,13 +307,18 @@ list's entry, `<name>` a map's key.
 | `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head, so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green) |
 | `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
-| `hygiene` | object | `{"check":true,"skip":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
+| `hygiene` | object | `{"check":true,"holds":[],"skip":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
 | `hygiene.check` | boolean | `true` | `false`: the repo's `make check` needs a lab the factory host does not have, so the weekly pass skips its `check` probe (with `reason`) |
 | `hygiene.reason` | string | — | why `check` is false, or why `idleAfterDays` or `deps` depart from the defaults; required then |
 | `hygiene.idleAfterDays` | integer 0–3650 | — | days without a commit on the default branch after which the repo is idle: its `deps` refresh and document judgment run monthly instead of weekly (default 30); 0 is never idle; needs `reason` |
 | `hygiene.deps` | object | — | the bar the `deps` refresh must clear before it is filed; a key left out keeps its default |
 | `hygiene.deps.runtimeStaleDays` | integer 1–365 | — | a runtime dependency a minor or more behind whose latest version is at least this many days old files the `deps` refresh (default 30); needs `reason` |
 | `hygiene.deps.behindRows` | integer 1–1000 | — | this many dependencies behind in all (after their cooldown, patches and dev tools included) file the `deps` refresh (default 10); needs `reason` |
+| `hygiene.holds` | list of object | `[]` | dependency versions the repo cannot take, each with its reason: held rows never count toward the `deps` bar and the scripted fix leaves them. A high advisory with a fixed version still files. An installed package's exact peer dependency holds without an entry |
+| `hygiene.holds[].name` | string | required | the dependency as the refresh names it: a package, a crate, an image, `owner/repo` of an action |
+| `hygiene.holds[].version` | string | required | the version line not taken: `"4"` holds every 4.x and lapses when 5 is the newest. While the newest version is on the line, an older newer one is not offered either |
+| `hygiene.holds[].reason` | string | required | why: the plan and the Hygiene tab show it |
+| `hygiene.holds[].ecosystem` | `npm`, `cargo`, `python`, `swift`, `docker`, `actions` | `"npm"` | whose dependency it is (npm, cargo, python, swift, docker, actions; default npm) |
 | `hygiene.skip` | list of object | `[]` | built-in probes the repo opts out of, each with its reason (advisories, links, retired, project, deps, ci, agentsmd, readme, stale, deadcode, runrules, browser, context) |
 | `hygiene.skip[].probe` | `advisories`, `links`, `retired`, `project`, `deps`, `ci`, `agentsmd`, `readme`, `stale`, `deadcode`, `runrules`, `browser`, `context` | required | the built-in probe switched off |
 | `hygiene.skip[].reason` | string | required | why: a probe is never switched off without one; the pass shows it |

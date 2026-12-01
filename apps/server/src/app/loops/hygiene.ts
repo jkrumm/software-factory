@@ -48,6 +48,7 @@ import type { IssueReads, PlanningStore } from '../../domains/planning/ports.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
 import { watchOwnsRed } from '../../domains/planning/signals.ts'
 import { repoTextOf, type StoredProject } from '../../domains/planning/sync.ts'
+import type { DependencyHold } from '@software-factory/contract/project'
 import type { Clock } from '../../kernel/clock.ts'
 import type { IdSource, IssueId } from '../../kernel/ids.ts'
 import { key } from '../../kernel/keys.ts'
@@ -243,6 +244,8 @@ interface Target {
   skip?: readonly SkippedProbe[]
   /** the bar the `deps` refresh must clear: the catalogue's defaults, with the project's own keys over them */
   deps?: DepsThresholds
+  /** the versions the project records as not taken (`hygiene.holds`) */
+  holds?: readonly DependencyHold[]
   /** the project's own `hygiene.idleAfterDays`; absent is the catalogue's */
   idleAfterDays?: number
   /** the row states of the project's stored plan, for the `project` probe (`SweepOptions.plan`) */
@@ -394,6 +397,7 @@ async function sweepPass(
       skip: target.skip,
       scope,
       deps: target.deps,
+      holds: target.holds,
       idleAfterDays: target.idleAfterDays,
       plan: target.plan,
     }
@@ -655,6 +659,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
       skipCheck,
       probes: hygiene.probes,
       skip: hygiene.skip,
+      holds: hygiene.holds,
       deps: {
         runtimeStaleDays: hygiene.deps?.runtimeStaleDays ?? HYGIENE_DEFAULTS.deps.runtimeStaleDays,
         behindRows: hygiene.deps?.behindRows ?? HYGIENE_DEFAULTS.deps.behindRows,

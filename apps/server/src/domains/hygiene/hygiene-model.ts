@@ -5,6 +5,7 @@ import {
   type HygieneCandidate,
 } from '@software-factory/contract'
 import type { DepsThresholds } from '@software-factory/contract'
+import type { DependencyEcosystem, DependencyHold } from '@software-factory/contract/project'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { UpgradeRow } from './upgrades.ts'
 
@@ -69,7 +70,7 @@ export interface DeclaredProbe {
 /** Documents under these directories are a record, not a reference: no staleness, filler or link finding is raised for them. */
 export const ARCHIVE_DIRS = ['docs/archive', 'docs/research', 'docs/history'] as const
 
-export type DependencyEcosystem = 'npm' | 'cargo' | 'python' | 'swift' | 'docker' | 'actions'
+export type { DependencyEcosystem }
 
 /** One outdated dependency of one ecosystem; `dev` is a tool the build uses and the product does not run (a dev dependency, a GitHub Action). */
 export interface DependencyRow extends UpgradeRow {
@@ -178,6 +179,8 @@ export interface SweepOptions {
   scope?: Scope
   /** the bar the `deps` refresh must clear; absent is the catalogue's defaults */
   deps?: DepsThresholds
+  /** the versions the project records as not taken (`hygiene.holds`) */
+  holds?: readonly DependencyHold[]
   /** a `steady` pass becomes a full one when the default branch has a commit younger than this many days; 0 never */
   idleAfterDays?: number
   /**

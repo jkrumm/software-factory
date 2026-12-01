@@ -417,6 +417,38 @@ const SkippedProbe = z.strictObject({
     .meta(about('why: a probe is never switched off without one; the pass shows it', HYGIENE)),
 })
 
+/** The ecosystems the `deps` probe reads. */
+const DEPENDENCY_ECOSYSTEMS = ['npm', 'cargo', 'python', 'swift', 'docker', 'actions'] as const
+export type DependencyEcosystem = (typeof DEPENDENCY_ECOSYSTEMS)[number]
+
+const MAX_HOLDS = 50
+
+const DependencyHoldEntry = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(214)
+    .meta(
+      about('the dependency as the refresh names it: a package, a crate, an image, `owner/repo` of an action', HYGIENE),
+    ),
+  version: z
+    .string()
+    .regex(/^\d+(\.\d+)*(-[0-9A-Za-z.-]+)?$/, 'a version line in quotes, like "4" or "9.3"')
+    .meta(
+      about(
+        'the version line not taken: `"4"` holds every 4.x and lapses when 5 is the newest. While the newest version is on the line, an older newer one is not offered either',
+        HYGIENE,
+      ),
+    ),
+  reason: z.string().trim().min(1).max(300).meta(about('why: the plan and the Hygiene tab show it', HYGIENE)),
+  ecosystem: z
+    .enum(DEPENDENCY_ECOSYSTEMS)
+    .default('npm')
+    .meta(about(`whose dependency it is (${DEPENDENCY_ECOSYSTEMS.join(', ')}; default npm)`, HYGIENE)),
+})
+export type DependencyHold = z.output<typeof DependencyHoldEntry>
+
 const DepsBar = z.strictObject({
   runtimeStaleDays: z
     .number()
@@ -482,6 +514,16 @@ const Hygiene = z
     deps: DepsBar.optional().meta(
       about('the bar the `deps` refresh must clear before it is filed; a key left out keeps its default', HYGIENE),
     ),
+    holds: z
+      .array(DependencyHoldEntry)
+      .max(MAX_HOLDS)
+      .default([])
+      .meta(
+        about(
+          "dependency versions the repo cannot take, each with its reason: held rows never count toward the `deps` bar and the scripted fix leaves them. A high advisory with a fixed version still files. An installed package's exact peer dependency holds without an entry",
+          HYGIENE,
+        ),
+      ),
     skip: z
       .array(SkippedProbe)
       .max(SKIPPABLE_PROBES.length)

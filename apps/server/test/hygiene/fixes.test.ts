@@ -3,11 +3,14 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, ut
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fixDeps } from '../../src/adapters/hygiene/fixes/deps.ts'
-import type { Released } from '../../src/adapters/hygiene/probes/deps.ts'
+import { runFixes } from '../../src/adapters/hygiene/fixes/index.ts'
+import { depsProbe, type Released } from '../../src/adapters/hygiene/probes/deps.ts'
+import { foldDependencies } from '../../src/domains/hygiene/dependency-refresh.ts'
 import { fixStale } from '../../src/adapters/hygiene/fixes/stale.ts'
 import { defaultTools, type Tools } from '../../src/adapters/hygiene/git.ts'
 import type { CiWait } from '../../src/adapters/hygiene/fixes/landing.ts'
 import type { Checkout } from '../../src/domains/hygiene/hygiene-model.ts'
+import { HYGIENE_DEFAULTS } from '@software-factory/contract'
 import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 
 const ID = {
@@ -772,5 +775,108 @@ describe('fixDeps for a repo that ships by pull request', () => {
     const [entry] = await fixDeps(byPr(gh), f.checkout, prInput)
     expect(entry).toMatchObject({ outcome: 'skipped', detail: expect.stringContaining('gh cannot read') })
     expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(before)
+  })
+})
+
+// ---- deps, exact peer pins and recorded holds -------------------------------------------------------------------------------
+
+const peers = (by: string, version: string, peerDependencies: Record<string, string>): Record<string, string> => ({
+  [`node_modules/${by}/package.json`]: JSON.stringify({ name: by, version, peerDependencies }),
+})
+/** `zod` (a workspace's dependency) pins `kleur` exactly where it is installed, and a range pins nothing. */
+const PINNING = peers('zod', '3.22.0', { kleur: '4.1.0', hono: '^4.0.0' })
+
+describe('exact peer pins and recorded holds', () => {
+  test('a stale minor past an exact peer pin files nothing', async () => {
+    const f = monorepo(peers('zod', '3.22.0', { kleur: '4.1.0' }))
+    const outcome = await depsProbe(
+      withBun(recursiveTable(['kleur', '4.1.0', '4.2.0', '@x/lib'])),
+      f.throwaway,
+      async () => undefined,
+      released(45),
+    )
+    const folded = foldDependencies({
+      findings: outcome.findings,
+      runs: [{ probe: 'deps', outcome: outcome.outcome, detail: outcome.detail, covers: 'deps' }],
+      thresholds: HYGIENE_DEFAULTS.deps,
+      now: NOW,
+    })
+    expect(folded.findings).toEqual([])
+    expect(folded.runs[0]?.detail).toContain('1 held by a pin or a recorded hold (kleur)')
+  })
+
+  test('the script leaves a pinned package and takes the rest', async () => {
+    const f = monorepo(PINNING)
+    const table = recursiveTable(['kleur', '4.1.0', '4.1.5', '@x/lib'], ['hono', '4.2.3', '4.2.9', 'mono'])
+    const [entry] = await runWs(f, table, released(30))
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 1 package (hono)') })
+    expect(pushed(f.origin, 'packages/lib/').dependencies?.kleur).toBe('4.1.0')
+  })
+
+  test('with a newer pinner ready both move, and never the pinned one without it', async () => {
+    const table = (zod: string) =>
+      recursiveTable(['kleur', '4.1.0', '4.1.5', '@x/lib'], ['zod', '3.22.0', zod, '@x/api'])
+    const both = monorepo(PINNING)
+    const [entry] = await runWs(both, table('3.23.8'), released(30))
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 2 packages') })
+    // a major of the pinner is a lead's, so what it pins is too
+    const alone = monorepo(PINNING)
+    expect(await runWs(alone, table('4.0.0'), released(30))).toEqual([])
+  })
+
+  test("a row bun marks optional is matched by its package's name: bumped, and a hold keeps it", async () => {
+    const table = recursiveTable(['hono (optional)', '4.2.3', '4.2.9', 'mono'])
+    const bumped = monorepo()
+    const [entry] = await runWs(bumped, table, released(30))
+    expect(entry).toMatchObject({ outcome: 'fixed' })
+    expect(pushed(bumped.origin).dependencies?.hono).toBe('4.2.9')
+    const held = await fixDeps(withBun(table), monorepo().checkout, {
+      landing: 'push',
+      ciWorkflow: 'ci.yml',
+      released: released(30),
+      now: NOW,
+      holds: [{ name: 'hono', version: '4', reason: 'r', ecosystem: 'npm' }],
+    })
+    expect(held).toEqual([])
+  })
+
+  test("basalt-server's candidate goes before another package's exact pin", async () => {
+    const f = monorepo({ ...holds({ elysia: '2.0.0-rc.3' }), ...peers('zod', '3.22.0', { elysia: '1.4.32' }) })
+    await runWs(f, recursiveTable(), released(30))
+    expect(pushed(f.origin, 'apps/api/').dependencies?.elysia).toBe('2.0.0-rc.3')
+  })
+
+  test('a package installed below its pin is offered exactly the pinned version', async () => {
+    const f = monorepo(peers('zod', '3.22.0', { kleur: '4.1.5' }))
+    const [entry] = await runWs(f, recursiveTable(['kleur', '4.1.0', '4.3.0', '@x/lib']), released(30))
+    expect(entry).toMatchObject({ outcome: 'fixed' })
+    expect(pushed(f.origin, 'packages/lib/').dependencies?.kleur).toBe('4.1.5')
+  })
+
+  test('the script leaves a version the project holds, handed in with the sweep it fixes', async () => {
+    const f = monorepo()
+    const report = {
+      ref: f.checkout.ref,
+      scope: 'full' as const,
+      runs: [],
+      findings: [{ probe: 'deps' as const, key: 'deps', title: 't', lines: [], count: 1 }],
+      stale: [],
+      slop: [],
+    }
+    const { fixes } = await runFixes({
+      tools: withBun(recursiveTable(['hono', '4.2.3', '4.2.9', 'mono'])),
+      checkout: f.checkout,
+      report,
+      options: {
+        sweep: { holds: [{ name: 'hono', version: '4.2', reason: 'a regression', ecosystem: 'npm' }] },
+        landing: 'push',
+        project: 'mono',
+        ciWorkflow: 'ci.yml',
+      },
+      released: released(30),
+      now: NOW,
+      sweepAgain: async () => report,
+    })
+    expect(fixes).toEqual([])
   })
 })

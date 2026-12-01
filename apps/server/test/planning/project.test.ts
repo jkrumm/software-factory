@@ -80,11 +80,12 @@ describe('project.yaml', () => {
   test('hygiene.check defaults on; false needs a reason, and an unknown key is an error', () => {
     const parse = (hygiene: string) =>
       parseProject(yaml(`apiVersion: factory/v2\nname: lab\nhygiene: ${hygiene}`), 'lab')
-    expect(defaultProject('lab').hygiene).toEqual({ check: true, skip: [], probes: [] })
+    expect(defaultProject('lab').hygiene).toEqual({ check: true, holds: [], skip: [], probes: [] })
     const off = parse('{ check: false, reason: needs the owner library }')
     expect(off.ok && off.project.hygiene).toEqual({
       check: false,
       reason: 'needs the owner library',
+      holds: [],
       skip: [],
       probes: [],
     })
@@ -109,6 +110,18 @@ describe('project.yaml', () => {
     ]) {
       expect(parse(bad).ok).toBe(false)
     }
+  })
+
+  test('hygiene.holds is a name, a quoted version line and a reason; npm unless it says', () => {
+    const hold = (entry: string) =>
+      parseProject(yaml(`apiVersion: factory/v2\nname: lab\nhygiene: { holds: [${entry}] }`), 'lab')
+    const ok = hold('{ name: postgres, version: "4", reason: the ORM does not support it }')
+    expect(ok.ok && ok.project.hygiene.holds).toEqual([
+      { name: 'postgres', version: '4', reason: 'the ORM does not support it', ecosystem: 'npm' },
+    ])
+    expect(hold('{ name: postgres, version: "4" }').ok).toBe(false)
+    expect(hold('{ name: postgres, version: 4, reason: r }').ok).toBe(false)
+    expect(hold('{ name: postgres, version: ">=4", reason: r }').ok).toBe(false)
   })
 
   test('hygiene.probes are {name, target} with a slug target, never a shell string', () => {
