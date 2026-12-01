@@ -147,8 +147,7 @@ export async function applyChecked(
     if (removed.ok) {
       applied.freed.push(edge.issue as IssueId)
       applied.freedEdges.push({ issue: edge.issue as IssueId, after: edge.after as IssueId })
-    }
-    else applied.failed.push(`${edge.id} edge_remove ${edge.issue}: ${removed.error.kind}`)
+    } else applied.failed.push(`${edge.id} edge_remove ${edge.issue}: ${removed.error.kind}`)
   }
   for (const op of checked.prios) {
     const raised = await raise(deps, { call: input.call, event, reason: input.reason, op })
