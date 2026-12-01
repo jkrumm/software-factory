@@ -17,11 +17,10 @@ import type { SQL } from 'bun'
 import type { FindingIssue } from '../domains/hygiene/hygiene-lifecycle.ts'
 import * as z from 'zod'
 import { countsOf, DIGEST_WINDOW_MS, groupByProject, shipped, type DigestIssue } from '../kernel/digest-scope.ts'
-import { mergeCapacityOf } from '../kernel/merge-capacity.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
 import { loopReads } from './loops.ts'
-import { readMergeFigures } from './merge-capacity.ts'
+import { readMergeWindows } from './merge-windows.ts'
 import { readProjectQueues } from './project-queue.ts'
 
 /**
@@ -557,7 +556,7 @@ export async function readProjectPage(
     ciAfterPush: ciAfterPush(project.stored),
     counts,
     queue: (await readProjectQueues(sql))(project.name),
-    merge: mergeCapacityOf(await readMergeFigures(sql, { project: project.name, to: now, days: MERGE_DAYS })),
+    merge: await readMergeWindows(sql, { project: project.name, to: now, days: MERGE_DAYS }),
     shipped: shippedOf(issues, now),
     production: {
       watching: issues

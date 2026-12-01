@@ -591,8 +591,8 @@ before its ship; one that did not is ranked again at once, naming the earlier at
 **A binding cap** (NL57; `read/retro-settings.ts`): the weekly retro lists every cap below the default that held an Issue queued while an account seat
 was idle. Its lead writes them under "Owner's settings" in the Report and files no signal that changes `leads:`, a lane's cap, the switch or a priority.
 
-**The merge window bounds the leads** (`kernel/merge-capacity.ts`): a repo lands one pull request at a time through `factory merge-lock`. The longer of the
-median hold and one CI run bounds the merges a day (`allowedPerDay`, 1440 minutes over that), whatever the lead cap says.
+**The merge window** (`read/merge-windows.ts`): a repo lands one pull request at a time through `factory merge-lock`. The project page shows what the
+last 7 days measured: windows, merges, the median hold, and the median and p90 wait. No rate of what a repo could merge is derived from them (NL59).
 
 `budgets:` in `project.yaml` (`budgetsOf`) make a breach a signal the day it happens, through `selfwatch`; `peak` is also the ranking's step target.
 

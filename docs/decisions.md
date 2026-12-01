@@ -577,3 +577,9 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   November, and with the Judge leaving each would land on the owner's list. Its answers are now wake, requeue, backoff,
   drop, errand and none. A drop needs no person: its note says why and one signal keeps the work. An Issue filed from such
   a signal files no second one when dropped, so dropped work cannot go round for ever. Revert: the one commit.
+- **NL59 The project page shows the merge window's wait and derives no clearing rate (Issue 4002, 2026-12-01).** The page and the
+  cap finder (gone with NL57) read a rate of what a repo could merge: the day divided by the longer of the median hold of every
+  window and one CI run. The renovation's lenses found it 1.7 to 2.2 times too high, because the median counts the refusals that
+  held the window for seconds: it gave basalt-ui 192 merges a day where the record never showed more than 4 in an hour. The rate,
+  the share of the day the window was held and the `saturated` verdict are gone, and the page keeps what was measured: windows,
+  merges, the median hold, and the median and p90 wait. The wait is what says a repo is full. Revert: the one commit.
