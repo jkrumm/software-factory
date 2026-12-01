@@ -113,7 +113,7 @@ describe('the VPS has room for a step', () => {
     // 18000 available, 2048 headroom, 14000 held: 1952 left, the step needs 2500
     const full = decideRemote({ reading: reading(), now: AT, holders, step, copyExists: true, pressure: AT_REST })
     expect(full.grant).toBe(false)
-    expect(full.grant === false && full.why).toContain('the step needs 2.4 GiB')
+    expect(!full.grant && full.why).toContain('the step needs 2.4 GiB')
   })
 
   test('beside a running step, the step waits for idle cores', () => {
@@ -125,7 +125,7 @@ describe('the VPS has room for a step', () => {
       copyExists: true,
       pressure: AT_REST,
     })
-    expect(busy.grant === false && busy.why).toContain('idle cores')
+    expect(!busy.grant && busy.why).toContain('idle cores')
   })
 })
 

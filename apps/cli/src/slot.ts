@@ -633,6 +633,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       })
     }
     let outcome = await take()
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- cwd is a const; the loop tests it only to narrow the type for runAway
     while (outcome === 'granted' && remoteGrant !== null && remoteHost !== null && cwd !== undefined) {
       const host: StepHost = remoteHost
       // from when the caller (re)joined the line: a run lost on an earlier host was no wait

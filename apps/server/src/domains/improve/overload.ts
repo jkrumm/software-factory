@@ -27,7 +27,7 @@ function tailRun<T extends { at: Date }>(rows: readonly T[], holds: (row: T) => 
   return run
 }
 
-const freshRun = <T extends { at: Date }>(run: readonly T[], now: Date): boolean => {
+const freshRun = (run: readonly { at: Date }[], now: Date): boolean => {
   const last = run[run.length - 1]
   return last !== undefined && now.getTime() - last.at.getTime() <= FRESH_MS
 }

@@ -15,7 +15,7 @@ import type { ErrandId } from '../../domains/errands/errand.ts'
 import type { CheckRun } from '../../domains/errands/request.ts'
 import { exitedNote } from '../../kernel/run.ts'
 import { MAX_RUN_TRIES } from '../../domains/errands/need.ts'
-import type { DeskStore, ErrandRecord, PushPort } from '../../domains/errands/ports.ts'
+import type { DeskStore, ErrandRecord, PushPort, SyncPort } from '../../domains/errands/ports.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import {
   closeLeftErrand,
@@ -29,7 +29,6 @@ import { runCheck } from './errands.ts'
 import type { CheckpointLoopDeps } from '../checkpoints-loop.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { syncPlaceErrands, syncSummary } from '../checkpoints-sync.ts'
-import type { SyncPort } from '../../domains/errands/ports.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 /** the composition asks it before it starts a pass, and imports no domain code */

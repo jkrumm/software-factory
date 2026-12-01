@@ -235,7 +235,7 @@ caches.stale = {
 
 /** Runs `f` over the items, a few at a time, results in order. */
 export const pool = async <T, R>(items: T[], f: (x: T) => Promise<R>, width = 8): Promise<R[]> => {
-  const out: R[] = new Array(items.length)
+  const out: R[] = Array.from<R>({ length: items.length })
   let next = 0
   await Promise.all(
     Array.from({ length: width }, async () => {

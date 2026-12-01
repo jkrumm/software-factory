@@ -1,9 +1,8 @@
-import type { CollectionStore } from '../../domains/checkpoints/ports.ts'
+import type { CollectionStore, CollectionRecord, CollectionStats } from '../../domains/checkpoints/ports.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { Key } from '../../kernel/keys.ts'
 import type { ArtifactId, CollectionId } from '../../domains/checkpoints/artifact.ts'
-import type { CollectionRecord, CollectionStats } from '../../domains/checkpoints/ports.ts'
 
 const CollectionRow = z.object({
   id: z.string(),

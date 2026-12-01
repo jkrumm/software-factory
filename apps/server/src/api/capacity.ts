@@ -19,11 +19,11 @@ import {
   SlotRelease,
   StepCost,
   type StepHost,
+  type AccountMode,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { CapacityLimits, HostInputs, PassResult, QueueEntry, QueueReasonKind } from '../app/capacity-admit.ts'
-import type { AccountMode } from '@software-factory/contract'
 import type { AccountState, CapacityState } from '../app/capacity-view.ts'
 import { type QueueState, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
 import type { OwnerActor } from '../kernel/events.ts'

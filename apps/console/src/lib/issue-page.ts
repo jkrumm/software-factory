@@ -1,5 +1,11 @@
-import type { ChainModel, ChainNode, ReadIssueDetail } from '@software-factory/contract'
-import { ISSUE_KINDS, ISSUE_OUTCOMES, type IssueKind } from '@software-factory/contract'
+import {
+  type ChainModel,
+  type ChainNode,
+  type ReadIssueDetail,
+  ISSUE_KINDS,
+  ISSUE_OUTCOMES,
+  type IssueKind,
+} from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
 import type { Tone } from '@/components/kit/tone'
 import type { Step } from '@/components/kit/step-rail'

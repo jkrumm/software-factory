@@ -1,19 +1,13 @@
 {
+  "extends": "basalt-config/tsconfig.base.json",
   "compilerOptions": {
-    "target": "ESNext",
-    "module": "Preserve",
-    "moduleResolution": "bundler",
     "lib": ["ESNext"],
     "types": ["bun"],
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
-    "verbatimModuleSyntax": true,
-    "allowImportingTsExtensions": true,
-    "isolatedModules": true,
-    "noEmit": true,
-    "skipLibCheck": true
+    // The base turns this on: 1246 errors on 2026-12-01 (bracket access on index-signature types); fixing them rewrites application code.
+    "noPropertyAccessFromIndexSignature": false,
+    // The base turns this on: 101 errors on 2026-12-01 (optional properties assigned undefined); fixing them changes types and behaviour.
+    "exactOptionalPropertyTypes": false
   },
   "include": [
     "apps/*/src",

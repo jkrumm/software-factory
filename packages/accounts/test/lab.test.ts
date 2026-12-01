@@ -50,7 +50,7 @@ const tmp = () => mkdtempSync(join(tmpdir(), 'lab-'))
 /** A flat model: one demand level all week, so the laxity arithmetic can be checked by hand. */
 const FLAT: LoadModel = {
   ...MEASURED,
-  curve: { hour_of_day_utc: new Array(24).fill(1), day_of_week: new Array(7).fill(1) },
+  curve: { hour_of_day_utc: Array.from({ length: 24 }, () => 1), day_of_week: Array.from({ length: 7 }, () => 1) },
   weekly_per_session_point: { max: 0.15, ultra: null },
   mix: { interactive: 0, headless: 0, bulk: 0, homeless: 1 },
   demand: 1,

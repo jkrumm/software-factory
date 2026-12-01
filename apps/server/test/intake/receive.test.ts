@@ -2091,8 +2091,8 @@ describe("a lead's finding for a work repo", () => {
 
   test('no filer, an unknown filer or a source that is not the filer’s repo is dropped', async () => {
     done(await owned('Consolidate the databases'))
-    const dropped = (from: string, filer?: string) =>
-      intake.file(request(from, 'Move the chat database', filer), 'agent').then(done)
+    const dropped = async (from: string, filer?: string) =>
+      done(await intake.file(request(from, 'Move the chat database', filer), 'agent'))
     expect(await dropped('agent:argo')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
     expect(await dropped('agent:vps', 'issue_1')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
     expect(await dropped('agent:argo', 'issue_99')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })

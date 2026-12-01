@@ -5,8 +5,8 @@ import {
   type HygieneCandidate,
   type HygieneFinding,
   type HygieneRequest,
+  HYGIENE_DEFAULTS,
 } from '@software-factory/contract'
-import { HYGIENE_DEFAULTS } from '@software-factory/contract'
 import type { HygieneJudgment, HygienePassRecord } from './ports.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'

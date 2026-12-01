@@ -29,10 +29,10 @@ import {
   showDecision,
   submitArtifact,
   takeDefault,
+  requestErrand,
 } from '../../src/app/checkpoints.ts'
 import { type PageDeps, sendDuePages } from '../../src/app/checkpoints-pages.ts'
 import { lookAtReview, recheckReviews } from '../../src/app/checkpoints-reviews.ts'
-import { requestErrand } from '../../src/app/checkpoints.ts'
 import { attachSpec, storeSpecBlob } from '../../src/app/filed-spec.ts'
 import { screenErrands } from '../../src/app/checkpoints-errands.ts'
 import { routeSpecs } from '../../src/app/checkpoints-specs.ts'
@@ -203,7 +203,7 @@ const ask = async (issueId: IssueId, patch: Record<string, unknown> = {}) =>
 
 const rows = async (table: string): Promise<number> => {
   const [row] = await db.sql.unsafe(`SELECT count(*)::int AS n FROM factory.${table}`)
-  return Number((row as { n: number }).n)
+  return (row as { n: number }).n
 }
 
 const showAnnotations = async (artifactId: ArtifactId) =>
@@ -217,7 +217,7 @@ const eventsOf = async (issueId: IssueId): Promise<string[]> =>
 const effectsOf = async (issueId: IssueId, kind: string): Promise<number> => {
   const [row] =
     await db.sql`SELECT count(*)::int AS n FROM factory.issue_effects WHERE issue_id = ${issueId} AND kind = ${kind}`
-  return Number((row as { n: number }).n)
+  return (row as { n: number }).n
 }
 
 describe('asking', () => {
@@ -881,7 +881,7 @@ describe('artifacts', () => {
       await submitArtifact(deps, { issueId, attempt: 1, raw: { kind: 'spec', title: 'S', content: long } }),
     )
     expect(refused.kind).toBe('invalid')
-    const detail = 'detail' in refused ? String(refused.detail) : ''
+    const detail = 'detail' in refused ? refused.detail : ''
     expect(detail).toContain('at most 4000')
     expect(detail).toMatch(/\d+ characters/)
     expect(detail).toContain('factory artifact new')

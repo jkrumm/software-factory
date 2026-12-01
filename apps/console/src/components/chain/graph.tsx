@@ -16,6 +16,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react'
+// oxlint-disable-next-line import/no-unassigned-import -- CSS side effect: the xyflow stylesheet must load
 import '@xyflow/react/dist/style.css'
 import { ClockIcon, CornersOutIcon, HourglassIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'

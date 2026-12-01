@@ -33,7 +33,7 @@ async function queued(project: string, kind: string, minutes: number, lane?: str
   const id = `issue_${5000 + n}`
   await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, ${project}, 'queued', 1)`
   await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
-    VALUES (${`ev_${n}`}, ${id}, ${`k_${n}`}, 'filed', ${{ ...(lane ? { lane } : {}) }}::jsonb, 'factory', ${ago(minutes)}, 'applied', 1, 'queued')`
+    VALUES (${`ev_${n}`}, ${id}, ${`k_${n}`}, 'filed', ${lane ? { lane } : {}}::jsonb, 'factory', ${ago(minutes)}, 'applied', 1, 'queued')`
   await db.sql`INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at)
     VALUES (${id}, ${project}, ${kind}, 'queued', ${ago(minutes)})`
 }

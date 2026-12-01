@@ -14,8 +14,11 @@ function fromEnv(name: string): string {
  * `apiUrl` is the main port of the server running now, where the tests read the truth and file new things.
  */
 export const test = base.extend<{ apiUrl: string; consoleUrl: string }>({
+  // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright reads the fixture's destructuring pattern; {} is the only form it accepts
   baseURL: async ({}, use) => use(fromEnv('E2E_CONSOLE_URL')),
+  // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright reads the fixture's destructuring pattern; {} is the only form it accepts
   consoleUrl: async ({}, use) => use(fromEnv('E2E_CONSOLE_URL')),
   // asked per test: shell-live restarts the server, which comes back on another port
+  // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright reads the fixture's destructuring pattern; {} is the only form it accepts
   apiUrl: async ({}, use) => use(await (await fetch(`${fromEnv('E2E_CONTROL_URL')}/api-url`)).text()),
 })

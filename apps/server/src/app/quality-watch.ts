@@ -138,7 +138,7 @@ export async function checkWatches(deps: WatchDeps): Promise<Result<WatchPass, P
 
 /** Whether the Issue is still in the watch this record opened: not cancelled, not on another ship. */
 const isWatching = (issue: Issue | null, watch: OpenWatch): issue is Issue =>
-  (issue?.state === 'watching' && issue.watch === watch.watch) === true
+  issue?.state === 'watching' && issue.watch === watch.watch
 
 async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Promise<Result<void, PortError>> {
   const now = deps.clock.now()

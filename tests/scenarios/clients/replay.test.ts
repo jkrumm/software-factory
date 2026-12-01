@@ -118,7 +118,7 @@ beforeAll(async () => {
     '--text',
     'it does nothing',
   ])
-  quarantinedSignal = String((held.json as { signal: string }).signal)
+  quarantinedSignal = (held.json as { signal: string }).signal
   const doorStart = await call(v, ['door', 'report', '--kind', 'start', '--sources', 'kuma'], 'machine')
   if (doorStart.code !== 0) throw new Error(`door start: ${doorStart.err}`)
   // Three refused POSTs and none accepted since: the door's source shows as a health line.
@@ -140,7 +140,7 @@ beforeAll(async () => {
     '--text',
     'the secret text',
   ])
-  workIssue = String((filed.json as { issue: string }).issue)
+  workIssue = (filed.json as { issue: string }).issue
   const synced = await call(v, ['project', 'sync'])
   if (synced.code !== 0) throw new Error(`sync: ${synced.err}`)
 }, 120_000)

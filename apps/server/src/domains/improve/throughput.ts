@@ -4,11 +4,11 @@
  * the host's capacity (slot-minutes of failed or over-budget runs, minutes of queue or of a process that kept growing), so
  * the largest is the one worth a lead's time.
  */
-import { DEFAULT_TENANT_BUDGET_MIB } from '../../kernel/throughput-limits.ts'
 import { movedDown, READ_AFTER_DAYS, type ClosedFinding } from './ledger.ts'
 import { subjectKeyOf, type Finding } from './selfwatch-model.ts'
 import {
   BASELINE_DAYS,
+  DEFAULT_TENANT_BUDGET_MIB,
   DEFAULT_PEAK_MIB,
   PROCESS_GROWTH_MIB,
   SLOT_MEMORY_MIB,

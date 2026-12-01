@@ -179,7 +179,7 @@ test('artifact submit, show and revise; errand raise; defer; signal file', async
     'markdown',
   ])
   expect(submitted.code).toBe(0)
-  const artifact = String((submitted.json as { artifact: { id: string } }).artifact.id)
+  const artifact = (submitted.json as { artifact: { id: string } }).artifact.id
 
   const shown = await asLead(['artifact', 'show', artifact])
   expect(shown.code).toBe(0)

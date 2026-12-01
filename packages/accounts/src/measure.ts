@@ -49,7 +49,7 @@ export function laneClass(reg: Registry, lane: string): LaneClass {
  * a new week (the reset moved on by a day, or the percent fell by RESET_DROP) starts from its first line's percent.
  */
 export function consumption(i: Pick<MeasureInput, 'reg' | 'lines' | 'fromMs' | 'toMs'>) {
-  const byHourOfWeek = new Array<number>(168).fill(0)
+  const byHourOfWeek = Array.from<number>({ length: 168 }).fill(0)
   const perAccount: Record<string, number> = {}
   for (const id of Object.keys(i.reg.accounts)) {
     const a = required(i.reg.accounts, id)

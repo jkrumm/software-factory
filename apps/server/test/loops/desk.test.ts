@@ -16,12 +16,11 @@ import { finishErrand, raiseErrand, requestErrand, turnBackErrand } from '../../
 import { syncPlaceErrands } from '../../src/app/checkpoints-sync.ts'
 import { approveErrand } from '../../src/app/checkpoints-approve.ts'
 import { checkErrandNow } from '../../src/app/checkpoints-check.ts'
-import { screenErrands } from '../../src/app/checkpoints-errands.ts'
+import { screenErrands, endRequest } from '../../src/app/checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from '../../src/app/checkpoints-loop.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import { deskPass } from '../../src/app/loops/desk.ts'
 import { errandsPass } from '../../src/app/loops/errands.ts'
-import { endRequest } from '../../src/app/checkpoints-errands.ts'
 import { reviewsPass } from '../../src/app/loops/reviews.ts'
 import { registerVisit } from '../../src/app/visit.ts'
 import type { ScreenState } from '../../src/domains/errands/desk.ts'
@@ -281,7 +280,8 @@ describe('an Errand that asks the owner to approve a pull request', () => {
         author: { login: 'me' },
         reviews: [],
         comments: [],
-        ...{ state: 'OPEN', reviewDecision: 'REVIEW_REQUIRED' },
+        state: 'OPEN',
+        reviewDecision: 'REVIEW_REQUIRED',
       })
       value(await reviewsPass(reviews()))
       ghJson = JSON.stringify({ author: { login: 'me' }, reviews: [], comments: [], ...body })

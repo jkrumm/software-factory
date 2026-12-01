@@ -1,11 +1,9 @@
-import { expect, test } from 'bun:test'
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { expect, test, afterAll, beforeAll } from 'bun:test'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterAll, beforeAll } from 'bun:test'
 import { agwPort, isUnavailable } from '../../src/adapters/agw/port.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { WORKFLOWS, type WorkflowName } from '../../src/kernel/workflows.ts'
-import { readFile } from 'node:fs/promises'
 
 /** The fail-closed workflows: an answer that says it is unavailable is a failed call; a real answer passes through. */
 const fixture = JSON.parse(

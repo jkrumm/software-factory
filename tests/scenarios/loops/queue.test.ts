@@ -61,7 +61,7 @@ const edgesOf = async (repo: string): Promise<string[]> =>
       WHERE i.repo = ${repo} ORDER BY e.issue_id, e.after_issue`
   ).map((e: { issue_id: string; after_issue: string }) => `${e.issue_id}>${e.after_issue}`)
 
-const json = <T>(value: unknown): T => (typeof value === 'string' ? (JSON.parse(value) as T) : (value as T))
+const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
 interface Applied {
   applied: { issue: string; after: string }[]
@@ -84,10 +84,10 @@ const asksRecorded = async (repo: string): Promise<Ask[]> => {
   return rows.map((row) => ({
     key: row.key as string,
     outcome: row.outcome as string | null,
-    answer: json(row.answer),
-    applied: json<Applied | null>(row.applied)?.applied ?? null,
-    refused: json<Applied | null>(row.applied)?.refused ?? null,
-    after_shape: json<Applied | null>(row.applied)?.afterShape ?? null,
+    answer: json(row.answer) as Ask['answer'],
+    applied: (json(row.applied) as Applied | null)?.applied ?? null,
+    refused: (json(row.applied) as Applied | null)?.refused ?? null,
+    after_shape: (json(row.applied) as Applied | null)?.afterShape ?? null,
   }))
 }
 

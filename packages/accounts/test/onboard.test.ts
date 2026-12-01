@@ -30,18 +30,18 @@ beforeAll(() => {
     `[ -e "${state}/loggedout" ] && { echo '{"loggedIn":false}'; exit 0; }
 [ -e "${state}/nocache" ] && { echo '{"loggedIn":true}'; exit 0; }
 [ -e "${state}/oldcache" ] && old=1
-f="${'$'}{CLAUDE_CONFIG_DIR:-${'$'}HOME}/.claude.json"
-now=${'$'}(date +%s)000
-[ -n "${'$'}old" ] && now=${'$'}(( ( ${'$'}(date +%s) - 8*3600 ) * 1000 ))
-reset=${'$'}(date -u -v+3d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '+3 days' +%Y-%m-%dT%H:%M:%SZ)
-echo "{\\"cachedUsageUtilization\\":{\\"fetchedAtMs\\":${'$'}now,\\"utilization\\":{\\"five_hour\\":{\\"utilization\\":12,\\"resets_at\\":\\"${'$'}reset\\"},\\"seven_day\\":{\\"utilization\\":30,\\"resets_at\\":\\"${'$'}reset\\"}}}}" > "${'$'}f"
+f="\${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+now=$(date +%s)000
+[ -n "$old" ] && now=$(( ( $(date +%s) - 8*3600 ) * 1000 ))
+reset=$(date -u -v+3d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '+3 days' +%Y-%m-%dT%H:%M:%SZ)
+echo "{\\"cachedUsageUtilization\\":{\\"fetchedAtMs\\":$now,\\"utilization\\":{\\"five_hour\\":{\\"utilization\\":12,\\"resets_at\\":\\"$reset\\"},\\"seven_day\\":{\\"utilization\\":30,\\"resets_at\\":\\"$reset\\"}}}}" > "$f"
 echo '{"loggedIn":true}'`,
   )
   // the login item: a plan tier, no token (so the usage endpoint is never called)
   put(
     join(bin, 'security'),
     `tier=default_claude_max_5x; [ -e "${state}/ultra" ] && tier=default_claude_max_20x
-echo "{\\"claudeAiOauth\\":{\\"refreshTokenExpiresAt\\":${'$'}(( ( ${'$'}(date +%s) + 30*86400 ) * 1000 )),\\"expiresAt\\":1,\\"rateLimitTier\\":\\"${'$'}tier\\"}}"`,
+echo "{\\"claudeAiOauth\\":{\\"refreshTokenExpiresAt\\":$(( ( $(date +%s) + 30*86400 ) * 1000 )),\\"expiresAt\\":1,\\"rateLimitTier\\":\\"$tier\\"}}"`,
   )
   put(join(bin, 'ssh'), 'exit 255')
 })

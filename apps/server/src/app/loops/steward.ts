@@ -9,7 +9,7 @@ import { type SlotRow, slotLiveIn } from '../../domains/capacity/slots.ts'
 import type { CiLive, MergeLine } from '../../domains/improve/ports.ts'
 import type { ClaimHolder } from '../../domains/planning/ports.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
-import type { MainCheckouts } from '../../domains/leads/ports.ts'
+import type { MainCheckouts, LeadStore, Seats, Windows } from '../../domains/leads/ports.ts'
 import {
   checkAnswer,
   type Checked,
@@ -32,7 +32,6 @@ import {
 import { DEFAULT_RESUME_RULES, type ResumeRules, resumePrefix, spent } from '../../domains/leads/apierror.ts'
 import { leadKey } from '../../domains/leads/names.ts'
 import { movedNote } from '../../domains/leads/note.ts'
-import type { LeadStore, Seats, Windows } from '../../domains/leads/ports.ts'
 import { deriveSession } from '../../domains/leads/session.ts'
 import { reportedSince } from '../../domains/leads/stop.ts'
 import { BACKOFF_RUNGS, backoffsIn, backoffUntil, lastBackoffIn } from '../../kernel/backoff.ts'

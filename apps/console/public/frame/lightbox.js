@@ -366,8 +366,10 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
           'aria-label',
           `${spec.mine.length} comment${spec.mine.length === 1 ? '' : 's'} on picture ${index + 1}`,
         )
+        // oxlint-disable-next-line unicorn/prefer-add-event-listener -- el is reused across renders, so onclick replaces the handler the other branch set; addEventListener would stack them
         el.onclick = () => post({ type: 'factory.image-open', id: spec.mine[0].id })
       } else {
+        // oxlint-disable-next-line unicorn/prefer-add-event-listener -- same reused element: the else branch must replace the badge's handler
         el.onclick = () => compose(index, {}, rectOf(el))
       }
     }

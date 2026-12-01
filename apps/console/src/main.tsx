@@ -9,6 +9,7 @@ import { initTheme } from '@/lib/theme'
 import { restoreKeptScroll } from '@/lib/scroll-keep'
 import { reloadOnNavigation, startUpdates } from '@/lib/update'
 import { router } from './router'
+// oxlint-disable-next-line import/no-unassigned-import -- CSS side effect: the app stylesheet must load
 import './styles/index.css'
 
 initTheme()

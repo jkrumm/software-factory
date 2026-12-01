@@ -45,6 +45,7 @@ export function parseJunit(xml: string): TestResult[] {
   }
 
   const parser = sax.parser(true)
+  // oxlint-disable-next-line unicorn/prefer-add-event-listener -- sax parsers are not EventTargets; onerror is their error hook
   parser.onerror = () => {
     // sax stops at the first fault unless the error is cleared (its types leave out the null)
     ;(parser as { error: Error | null }).error = null

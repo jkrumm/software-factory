@@ -18,7 +18,7 @@ let stewardScript: string
 beforeAll(async () => {
   dir = await mkdtemp('/tmp/factory-idle-')
   stewardScript = join(dir, 'steward.json')
-  await Promise.all([script(stewardScript, [])])
+  await script(stewardScript, [])
   lab = await startLab({
     leads: true,
     repos: { app: { project: 'apiVersion: factory/v2\nname: app\nleads: 8\n' } },

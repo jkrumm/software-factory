@@ -448,7 +448,7 @@ hr { border-color: var(--fd-border) !important; }
   }
 
   function render(data) {
-    const script = (name) => `<script src="/frame/${name}.js"></${'script'}>`
+    const script = (name) => `<script src="/frame/${name}.js"></script>`
     document.open()
     document.write(data.html + script('lightbox') + (data.annotate === false ? '' : script('annotator')))
     document.close()

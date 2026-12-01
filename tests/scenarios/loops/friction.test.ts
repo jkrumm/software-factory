@@ -106,7 +106,7 @@ const filedSignals = async () =>
 const frictionIssues = async (): Promise<number> =>
   Number((await sql()`SELECT count(*) AS n FROM factory.issues WHERE repo = 'software-factory'`)[0].n)
 
-const json = <T>(value: unknown): T => (typeof value === 'string' ? (JSON.parse(value) as T) : (value as T))
+const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
 interface Pass {
   issues: number
@@ -119,9 +119,9 @@ const passes = async (): Promise<Pass[]> => {
   const rows: Record<string, unknown>[] = await sql()`SELECT * FROM factory.friction_passes ORDER BY at`
   return rows.map((row) => ({
     issues: row.issues as number,
-    filed: json<{ key: string; count: number; title: string }[]>(row.filed),
-    over_budget: json<{ key: string; count: number }[]>(row.over_budget),
-    failed: json<{ key: string; reason: string }[]>(row.failed),
+    filed: json(row.filed) as { key: string; count: number; title: string }[],
+    over_budget: json(row.over_budget) as { key: string; count: number }[],
+    failed: json(row.failed) as { key: string; reason: string }[],
   }))
 }
 
@@ -132,7 +132,7 @@ const notesOn = async (issue: string): Promise<string[]> => {
   const rows: { payload: unknown }[] = await sql()`
     SELECT payload FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'noted' AND result = 'applied'
     ORDER BY version`
-  return rows.map((row) => json<{ text: string }>(row.payload).text)
+  return rows.map((row) => (json(row.payload) as { text: string }).text)
 }
 
 let issue: string

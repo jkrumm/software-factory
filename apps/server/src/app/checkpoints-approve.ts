@@ -1,9 +1,8 @@
 import { miniShellLine, needOf } from '../domains/errands/need.ts'
 import type { ErrandRecord } from '../domains/errands/ports.ts'
 import type { ErrandId } from '../domains/errands/errand.ts'
-import { err, ok, portError } from '../kernel/result.ts'
+import { err, ok, portError, err as fail, type Result } from '../kernel/result.ts'
 import { outputNote } from '../kernel/run.ts'
-import { err as fail, type Result } from '../kernel/result.ts'
 import { type CheckpointDeps, type CheckpointError, type CheckpointResult, finishErrand } from './checkpoints.ts'
 import { errorAttrs, kindAttrs, reportLine } from '../kernel/telemetry.ts'
 

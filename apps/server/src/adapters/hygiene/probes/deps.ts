@@ -56,7 +56,7 @@ export function parseOutdated(output: string): OutdatedRow[] {
     rows.push({
       // bun marks a dev, peer or optional dependency on its name: every comparison and `bun add` take the bare one
       name: name.replace(/\s*\((?:dev|peer|optional)\)$/, ''),
-      dev: /\(dev\)$/.test(name),
+      dev: name.endsWith('(dev)'),
       current: current.replace(/\s*\*$/, ''),
       latest: latest.replace(/\s*\*$/, ''),
       heldBack: latest.endsWith('*'),
@@ -344,14 +344,14 @@ const numbers = (version: string): number[] =>
 
 /** The gap between `current` and `latest` judged only down to the precision `current` states (`v4` is current at `4.2.1`); patch gaps are none. */
 export function gap(current: string, latest: string): 'major' | 'minor' | undefined {
-  const [a = [], b = []] = [numbers(current), numbers(latest)]
+  const [a, b] = [numbers(current), numbers(latest)]
   if ((b[0] ?? 0) > (a[0] ?? 0)) return 'major'
   if ((b[0] ?? 0) === (a[0] ?? 0) && a.length > 1 && (b[1] ?? 0) > (a[1] ?? 0)) return 'minor'
   return undefined
 }
 
 const compareVersions = (x: string, y: string): number => {
-  const [a = [], b = []] = [numbers(x), numbers(y)]
+  const [a, b] = [numbers(x), numbers(y)]
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const d = (a[i] ?? 0) - (b[i] ?? 0)
     if (d) return d
@@ -543,7 +543,7 @@ async function ecosystemFinding(
 }
 
 async function pool<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length)
+  const results: R[] = Array.from<R>({ length: items.length })
   let next = 0
   await Promise.all(
     Array.from({ length: Math.min(CONCURRENCY, items.length) }, async () => {

@@ -548,7 +548,7 @@ export const reserveHold = (m: Mode): Hold => (m.hold === 'allowance' ? 'allowan
 
 /** True for an enabled account in drain mode. */
 export const isDrain = (reg: Registry, id: string, nowMs: number): boolean =>
-  !!reg.accounts[id]?.enabled && modeOf(reg, id, nowMs).kind === 'drain'
+  (reg.accounts[id]?.enabled ?? false) && modeOf(reg, id, nowMs).kind === 'drain'
 /** True for an account in paused mode: sampled and checked, never handed work. */
 export const isPaused = (reg: Registry, id: string, nowMs: number): boolean => modeOf(reg, id, nowMs).kind === 'paused'
 

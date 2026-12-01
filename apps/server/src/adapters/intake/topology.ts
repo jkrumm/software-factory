@@ -10,12 +10,14 @@ export async function loadInfra(path: string): Promise<Infra> {
   try {
     text = await readFile(path, 'utf8')
   } catch (cause) {
-    throw new Error(`the infra table ${path} cannot be read: ${String(cause)}`)
+    throw new Error(`the infra table ${path} cannot be read: ${String(cause)}`, { cause: cause })
   }
   try {
     return parseInfra(text)
   } catch (cause) {
-    throw new Error(`the infra table ${path} is unusable: ${cause instanceof Error ? cause.message : String(cause)}`)
+    throw new Error(`the infra table ${path} is unusable: ${cause instanceof Error ? cause.message : String(cause)}`, {
+      cause: cause,
+    })
   }
 }
 

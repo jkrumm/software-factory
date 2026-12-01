@@ -153,7 +153,7 @@ export interface LoopRunner {
 
 interface State {
   spec: LoopSpec
-  timer: ReturnType<typeof setInterval> | ReturnType<typeof setTimeout> | null
+  timer: ReturnType<typeof setInterval> | null
   inFlight: Set<Promise<void>>
   /** when each pass in flight began and what of it the hang limit counts: one entry per pass, removed when it ends */
   begun: Set<Begun>

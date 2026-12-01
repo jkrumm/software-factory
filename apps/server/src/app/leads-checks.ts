@@ -23,7 +23,7 @@ export function storedChecks(
         const work = project ? project.source !== 'file' || project.project.work : false
         const account: Record<string, string> =
           work && options.workGhConfigDir ? { GH_CONFIG_DIR: options.workGhConfigDir } : {}
-        return ok({ ...account, ...(project?.project.env ?? {}) })
+        return ok({ ...account, ...project?.project.env })
       }),
   }
 }

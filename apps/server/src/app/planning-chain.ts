@@ -9,8 +9,7 @@ import { cycleThrough, type Edge } from '../domains/planning/chain.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
-import { err, ok, type Result } from '../kernel/result.ts'
-import type { PortError } from '../kernel/result.ts'
+import { err, ok, type Result, type PortError } from '../kernel/result.ts'
 import { type IssueWriteError, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
 
@@ -51,7 +50,7 @@ export async function addEdges(
   deps: PlanningDeps,
   issue: IssueId,
   after: readonly IssueId[],
-  inferredBy?: string | undefined,
+  inferredBy?: string,
 ): Promise<Result<number, PlanningError>> {
   if (after.length === 0) return ok(0)
   const states = await stores.reads.statesOf([issue, ...after])

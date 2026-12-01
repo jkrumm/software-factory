@@ -91,7 +91,8 @@ describe('session state, derived from the hook events', () => {
       claudeSession: 'c',
     })
     const ended = deriveSession([
-      ...[fact('session_started', 0), fact('turn_started', 1)],
+      fact('session_started', 0),
+      fact('turn_started', 1),
       fact('session_started', 2, { source: 'compact' }),
       fact('turn_ended', 5),
     ])
@@ -152,7 +153,7 @@ describe('session state, derived from the hook events', () => {
     ])
     expect(view).toMatchObject({ turns: 2, walled: true, state: 'working' })
     expect(view.previousTurnAt).toEqual(new Date(T0 + 1000))
-    expect(deriveSession([...[fact('limit_stop', 1)], fact('turn_started', 2)]).walled).toBe(false)
+    expect(deriveSession([fact('limit_stop', 1), fact('turn_started', 2)]).walled).toBe(false)
   })
 
   test('a session is idle since its last turn ended, and never while a turn is open', () => {

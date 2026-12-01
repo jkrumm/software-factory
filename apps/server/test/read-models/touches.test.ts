@@ -30,7 +30,7 @@ beforeAll(async () => {
 })
 afterAll(() => db.stop())
 
-const value = <T, E>(result: { ok: true; value: T } | { ok: false; error: E }): T => {
+const value = <T>(result: { ok: true; value: T } | { ok: false; error: unknown }): T => {
   if (!result.ok) throw new Error(`expected ok, got ${JSON.stringify(result.error)}`)
   return result.value
 }
