@@ -126,12 +126,13 @@ An account is a Claude login with a 5-hour window and a weekly window.
 
 - **The package decides.** Whether an account takes a lead, why not, when it opens again and the order of the open ones are `packages/accounts`' rule (`claude-account status`), read in the server's process on every poll: its ceilings, reset timing, Fable, drain and pause modes and weekly pace. The server keeps no limit of its own.
 - **The pick.** Among open accounts the first in the package's order for the bulk lane wins; of two in one place, the one that carries fewer leads. A reading the poll has not renewed for ten minutes admits nothing.
+- **A project's list.** `accounts` in `project.yaml` limits a repo's leads to those accounts, for admission and for the move of a walled or spent lead. With none of them free the reason is `window`, naming the list and the first listed account to open; the lead never leaves the list.
 - **Paced by sample.** An account whose 5-hour window is above 70 % takes one new lead per usage sample, because a lead started after the latest sample is not in it yet.
 - **No cap of leads.** An open account takes a lead whatever number it runs. With every account closed the reason is `window`. Intervals stored before 2026-12-01 may carry the retired kind `cap`.
 
 **Example files:**
 
-- [`accounts.ts` L100-L132](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts#L100-L132): `pickAccount`.
+- [`accounts.ts` L137-L172](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts#L137-L172): `pickAccount`.
 
 ## Claims and lanes
 

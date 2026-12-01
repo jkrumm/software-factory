@@ -150,7 +150,11 @@ factory never edits another repo's file. The server also serves the schema it pa
   review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a
   committed one (`projectMerger` in the contract). Set it in a host file once the owner's standing entry says the factory
   may merge there. No verb reads it yet.
-- **`accounts`**: the Claude accounts (`me2`) that may work in the repo, up to 8. Unset: every account. Not read yet.
+- **`accounts`**: the Claude accounts (`me2`) that may work in the repo, up to 8. Unset: every account. Admission picks
+  only among them, and a lead whose account ran out moves only to another listed one. With no listed account free the
+  Issue waits (`window`) until the first listed one opens; it is never moved off the list and nobody is paged. A name no
+  reading carries is said in the wait's reason and in the project's warnings. The account is a setting, not a secret: which
+  account works where is the host file's entry.
 - **`rules`**: up to 8 paths of the repo's own rules, in the repo (`docs/rules.md`) or absolute on the host, so the rules
   are a key a lead's brief can quote and not a comment. Not read yet.
 - **`work: true`**: a repo of another organisation the factory builds in. The read token never sees its words, and it
