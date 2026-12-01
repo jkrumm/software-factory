@@ -14,17 +14,12 @@ An Issue is one unit of work: one repo, one branch, one ship.
 
 The row holds the state, the wait reason, the outcome and a version. Everything else is read from the events.
 
-<!-- snippet: packages/contract/src/vocab.ts OPEN_ISSUE_STATES -->
-```ts
-export const OPEN_ISSUE_STATES = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
-```
-
 `closed` is the sixth state: `ISSUE_STATES` is the open ones and `closed`.
 
 **Example files:**
 
-- [`contract/vocab.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/vocab.ts#L7-L43): states, kinds, origins, sizes and outcomes, each written once
-- [`domains/leads/names.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/names.ts#L18-L19): `leadBranch`, the branch of one attempt
+- [`contract/vocab.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/vocab.ts): states, kinds, origins, sizes and outcomes, each written once
+- [`domains/leads/names.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/names.ts): `leadBranch`, the branch of one attempt
 
 ## Events
 
@@ -46,24 +41,12 @@ An event is a fact recorded on an Issue, stored with who sent it and what it did
 
 The senders are `factory`, `owner`, `orchestrator`, `lead`, `steward`, `judge` and `plan-steward` (which notes, and on an Issue no lead has started writes its own `steward` key, seats it or closes a duplicate dropped). A lead cannot send `settled` or `watch_passed`; the factory alone does.
 
-The excerpt below is the start of `SENDERS`, not the whole map.
-
-<!-- snippet: apps/server/src/domains/work/events.ts SENDERS -->
-```ts
-export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
-  filed: ['factory', 'owner', 'orchestrator'],
-  settled: ['factory'],
-  admitted: ['factory'],
-  lead_started: ['factory'],
-  lead_gone: ['factory'],
-  seated: ['owner', 'orchestrator', 'plan-steward'],
-  noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge', 'plan-steward'],
-```
+Who may send which event is the map `SENDERS` in the file below.
 
 **Example files:**
 
-- [`domains/work/events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts#L32-L225): `PAYLOADS`, every event with its payload
-- [`domains/work/events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts#L241-L269): `SENDERS`, who may send each
+- [`domains/work/events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts): `PAYLOADS`, every event with its payload
+- [`domains/work/events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts): `SENDERS`, who may send each
 
 ## The transition table
 
@@ -78,36 +61,13 @@ The transition table answers one question for every pair: what does this state d
 
 The drawing shows the main path and the moves that change it: a wait, a lead that is gone, a regression and a reopen. Arrow labels name the events, some shortened. The generated diagram in `docs/language.md` has every move.
 
-<!-- snippet: apps/server/src/domains/work/table.ts Cell -->
-```ts
-export type Cell =
-  | { to: 'waiting'; wait?: WaitSpec; update?: WaitSpec; heard?: true; effects: Effect[] }
-  | { to: 'closed'; outcome: IssueOutcome; effects: Effect[] }
-  | { to: 'settling' | 'queued' | 'working' | 'watching'; effects: Effect[] }
-  | { refuse: string }
-  | { ignore: string }
-
-/** The total table: every state takes every event. A missing cell fails `tsc`. */
-export type Table = { [S in IssueState]: { [E in EventKind]: (ctx: Ctx<E>) => Cell } }
-```
-
-Six states times 26 events is 156 cells. A queued Issue shows what most of them look like: it takes `admitted` and says why it takes almost nothing else. The excerpt below is the start of its row:
-
-<!-- snippet: apps/server/src/domains/work/table.ts queued -->
-```ts
-  queued: {
-    filed: said('it is filed already'),
-    settled: said('it is settled already'),
-    admitted: admit,
-    lead_started: factoryNews('queued'),
-    lead_gone: factoryNews('queued'),
-```
+Six states times 26 events is 156 cells. A queued Issue shows what most of them look like: it takes `admitted` and says why it takes almost nothing else. Its row is `queued` in the table file named below.
 
 **Example files:**
 
-- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L31-L39): `Cell` and `Table`, the type that makes it total
-- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L640-L695): `settling` and `queued`, every event of two states
-- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts#L139-L154): `apply`, the one decision
+- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts): `Cell` and `Table`, the type that makes it total
+- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts): `settling` and `queued`, every event of two states
+- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts): `apply`, the one decision
 
 ## States and where work stands
 
@@ -128,15 +88,10 @@ A plan row not yet filed is Planned. It is never an Issue, so it is never part o
 - **A wait has a reason, and each reason has a named exit.** The reasons are `timer`, `dependency`, `wall`, `unreported`, `blocked`, `lead_gone`, `regressed`, `decision`, `review`, `errand`, `external` and `paused`; `WAITS` holds each exit. A machine wait ends without a person. A stall is a wait with a machine cause, and the steward ends it. `paused` is the owner's own wait (`factory issue pause`): his word or the time he gave ends it, and nothing else does.
 - **Screens do not name states.** `scripts/vocabulary.ts` fails `make check` when a screen's text says `queued` or `working`.
 
-<!-- snippet: packages/contract/src/reasons.ts REASON_COUNTS -->
-```ts
-export const REASON_COUNTS = ['notStarted', 'inWork', 'checking'] as const
-```
-
 **Example files:**
 
-- [`contract/src/reasons.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/reasons.ts#L43-L82): `REASONS`, each stored kind with its count, its word and who ends it
-- [`domains/work/issue.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/issue.ts#L24-L57): `WAITS`, each wait with its exit and how it ends
+- [`contract/src/reasons.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/reasons.ts): `REASONS`, each stored kind with its count, its word and who ends it
+- [`domains/work/issue.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/issue.ts): `WAITS`, each wait with its exit and how it ends
 
 ## Outcomes
 
@@ -151,14 +106,9 @@ An outcome is how a closed Issue ended.
 
 A closed Issue opens again only by `reopened`, within 30 days.
 
-<!-- snippet: packages/contract/src/vocab.ts ISSUE_OUTCOMES -->
-```ts
-export const ISSUE_OUTCOMES = ['done', 'dropped', 'healed', 'cancelled'] as const
-```
-
 **Example files:**
 
-- [`contract/vocab.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/vocab.ts#L34-L39): the four outcomes
+- [`contract/vocab.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/vocab.ts): the four outcomes
 
 ## Deterministic keys
 
@@ -171,21 +121,12 @@ A key is built from the parts of a thing, so the same parts give the same key in
 - **Terminal labels.** A lead's name is `lead-<issue number>-<attempt>`. The terminal's label, the `FACTORY_SESSION` its hooks report under and the spool file all carry it.
 - **Look, then act.** The Runner looks for the effect's result before it calls the port.
 
-<!-- snippet: apps/server/src/domains/work/effects.ts startLead -->
-```ts
-export const startLead = (issue: IssueId, attempt: number): Effect => ({
-  kind: 'start_lead',
-  key: key('start_lead', issue, attempt),
-  payload: { attempt },
-})
-```
-
 **Example files:**
 
-- [`kernel/keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts#L1-L23): `Key` and `key`
-- [`domains/work/effects.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/effects.ts#L35-L71): the four effects and their keys
-- [`domains/leads/names.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/names.ts#L1-L7): `leadKey`, the name that labels a terminal
-- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts#L117-L130): the `appendEvent` method, one row per key
+- [`kernel/keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts): `Key` and `key`
+- [`domains/work/effects.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/effects.ts): the four effects and their keys
+- [`domains/leads/names.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/names.ts): `leadKey`, the name that labels a terminal
+- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts): the `appendEvent` method, one row per key
 
 ## Facts are stored, state is derived
 
@@ -196,25 +137,12 @@ An Issue is the result of its applied events. The row `factory.issues` keeps tha
 - **A load replays, it does not decide again.** Each applied event stores the transition it caused, so `replay` rebuilds the Issue from its log and refuses a log that does not begin with `filed` or skips a version.
 - **No port inside a transaction.** A pass claims a row and commits, calls the port, and records the outcome in a new transaction.
 
-The version-guarded update:
-
-<!-- snippet: apps/server/src/adapters/postgres/work-store.ts updateIssue -->
-```ts
-    async updateIssue(issue, expected) {
-      const rows: unknown[] = await tx`
-        UPDATE factory.issues
-        SET state = ${issue.state}, wait_reason = ${issue.wait?.reason ?? null}, outcome = ${issue.outcome}, version = ${issue.version},
-          ${foldedSet(tx, issue)}
-        WHERE id = ${issue.id} AND version = ${expected}
-        RETURNING id`
-      return rows.length === 1
-    },
-```
+`updateIssue` in the store file below is that guarded update.
 
 **Example files:**
 
-- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts#L168-L176): the version-guarded update
-- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts#L163-L174): `replay`, the Issue from its applied events
+- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts): the version-guarded update
+- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts): `replay`, the Issue from its applied events
 
 ## issue_1809, end to end
 
@@ -253,12 +181,12 @@ The Issue's insights, from the same read: 2 h 8 min from filed to closed, 12.7 m
 
 **Example files:**
 
-- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L639-L809): `TABLE`, the cells this timeline walked through
+- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts): `TABLE`, the cells this timeline walked through
 
 **Read more:**
 
 - [`docs/architecture.md` The Issue machine](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#the-issue-machine): one writer, the review wait, the model test
-- [`docs/language.md` Events](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L180-L211): every event, what it means and who sends it
-- [`docs/language.md` Where work stands](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L88-L98): the three counts, their reasons and Planned
+- [`docs/language.md` Events](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): every event, what it means and who sends it
+- [`docs/language.md` Where work stands](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): the five words and Planned
 
 Next: [Leads](./leads.md)

@@ -9,7 +9,7 @@ help:
 	@echo "make docs-check  the README's counts and lists (event kinds, callers, tokens, screens, domains, states, Console port and writes, and the result numbers of the README and the guide's start page against docs/results.json) against the code, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code; also this repo's hygiene probe \`readme\`"
 	@echo "make hygiene-tools  install the host tools of the hygiene probes that Homebrew provides (osv-scanner, for the advisories probe)"
 	@echo "make accounts-bundle  build packages/accounts into one file (packages/accounts/dist/claude-account, ACCOUNTS_OUT=<path>) that runs with bun alone: the claude-account for a machine without the factory"
-	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages, links into master and the code the pages quote (scripts/guide-links.ts), the VitePress build"
+	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages and links into master (scripts/guide-links.ts), the VitePress build"
 	@echo "make test    the unit tests and the scenarios"
 	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots)"
 	@echo "make demo    one Issue from filed to verified on fakes (no agw, terminal host or account; needs Bun, git and a local Postgres install): builds the Console, runs the real server on a private Postgres, prints each step and the Console address, stays up until interrupted (DEMO_ONCE=1 exits 0 once the Issue has closed done)"
@@ -72,7 +72,7 @@ check-quick:
 	@$(MAKE) --no-print-directory docs-check
 	@echo "==> state words on screens (scripts/vocabulary.ts)"
 	@bun scripts/vocabulary.ts
-	@echo "==> guide pages, links into master and quoted code (scripts/guide-links.ts)"
+	@echo "==> guide pages and links into master (scripts/guide-links.ts)"
 	@bun scripts/guide-links.ts
 	@echo "==> generated blocks of docs/language.md are current (apps/server/scripts/language-reference.ts --check)"
 	@bun apps/server/scripts/language-reference.ts --check
@@ -128,7 +128,7 @@ guide-check:
 	@bun install --cwd docs/guide --frozen-lockfile
 	@echo "==> guide tokens are current (basalt-ui tokens:check)"
 	@bun run --cwd docs/guide tokens:check
-	@echo "==> guide pages, links into master and quoted code (scripts/guide-links.ts)"
+	@echo "==> guide pages and links into master (scripts/guide-links.ts)"
 	@bun scripts/guide-links.ts
 	@echo "==> guide build (vitepress build)"
 	@bun run --cwd docs/guide build

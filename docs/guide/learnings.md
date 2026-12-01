@@ -13,19 +13,11 @@ Each section below pairs a failure, with its numbers, with the rule or code it p
   - The quiesce check refuses to act on such a session.
   - The steward nudges a lead that is idle with background work only after 90 minutes, against 10 for a lead with none.
 
-<!-- snippet: apps/server/src/domains/leads/stop.ts decideStop -->
-```ts
-export function decideStop(facts: StopFacts): StopDecision {
-  if (facts.backgroundTasks || !facts.working || !facts.factoryTurn || facts.reported) return 'let_through'
-  return facts.sentBack ? 'let_through' : 'send_back'
-}
-```
-
 **Example files:**
 
-- [`stop.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/stop.ts#L34-L43): the send-back decision; background work lets the stop through.
-- [`quiesce.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/quiesce.ts#L56): a session with background work in flight is never quiesced.
-- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L47-L51): the longer idle threshold for a lead waiting on background work.
+- [`stop.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/stop.ts): the send-back decision; background work lets the stop through.
+- [`quiesce.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/quiesce.ts): a session with background work in flight is never quiesced.
+- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts): the longer idle threshold for a lead waiting on background work.
 
 ## Unreviewed ships
 
@@ -39,20 +31,11 @@ export function decideStop(facts: StopFacts): StopDecision {
 - **What changed.** The lead reviews before it takes the merge window, treats a held review as a deferral and never as a ship without one, and checks the landed squash commit. The factory still never refuses a ship for a missing review (NL23). It counts them: unreviewed ships on one in four closed Issues, with at least 3 (`min: 3`), file a friction signal.
 - **What stayed open.** The covered check belongs to another repo, so Issue 1807 filed it there with the reproduction. The stale ships of multi-round squashes stay counted until it lands.
 
-<!-- snippet: packages/contract/src/thresholds.ts unreviewed_ship -->
-```ts
-  unreviewed_ship: {
-    min: 3,
-    rate: 0.25,
-    why: 'ships with no review on one in four closed Issues is a habit or a broken review path',
-  },
-```
-
 **Example files:**
 
-- [`thresholds.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/thresholds.ts#L64-L68): the rule that counts it.
-- [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L18): lead order 6, as Issue 1807 rewrote it.
-- [`decisions.md`](https://github.com/jkrumm/software-factory/blob/master/docs/decisions.md#L34): NL23, why a missing review is counted and never refused.
+- [`thresholds.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/thresholds.ts): the rule that counts it.
+- [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts): lead order 6, as Issue 1807 rewrote it.
+- [`decisions.md`](https://github.com/jkrumm/software-factory/blob/master/docs/decisions.md): NL23, why a missing review is counted and never refused.
 
 ## Caps that held work back
 
@@ -62,19 +45,10 @@ From 2026-11-14 18:08 to 2026-11-15 07:30 UTC the repo's lead cap held work back
 - **What the cap protected.** The merge window (about 10 merges an hour) and rebase conflicts: 98 of 401 sessions rebased twice or more. Lifting the cap costs more rebases per merge, not more waiting past the lock.
 - **What changed (NL32).** A repo that states no `leads` takes the maximum of 64, so memory fit, load and the accounts decide. A stated `leads: N` stays and carries its reason beside it.
 
-<!-- snippet: packages/contract/src/project-file.ts DEFAULT_LEADS -->
-```ts
-/**
- * The leads of a repo whose `project.yaml` states none (and of a repo with none): no cap beyond the host, whose memory
- * fit, load and accounts hold work back. A `leads: N` below it is an exception the file gives its reason for (NL32).
- */
-export const DEFAULT_LEADS = MAX_LEADS
-```
-
 **Example files:**
 
-- [`project-file.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/project-file.ts#L476-L483): the maximum and the default, one constant each.
-- [`decisions.md`](https://github.com/jkrumm/software-factory/blob/master/docs/decisions.md#L123-L132): NL32 with the measured window.
+- [`project-file.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/project-file.ts): the maximum and the default, one constant each.
+- [`decisions.md`](https://github.com/jkrumm/software-factory/blob/master/docs/decisions.md): NL32 with the measured window.
 
 ## Parallel checks in one tree
 
@@ -94,9 +68,9 @@ The lead's brief carries the two measurements, in these two lines (the source es
 
 **Example files:**
 
-- [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L28): the `find` rule, with its number.
-- [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L38): one check per worktree.
-- [`overload.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/overload.ts#L35-L67): `load_over_ceiling`, the host's alarm.
+- [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts): the `find` rule, with its number.
+- [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts): one check per worktree.
+- [`overload.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/overload.ts): `load_over_ceiling`, the host's alarm.
 
 ## Waits with no exit
 
@@ -106,23 +80,10 @@ Issue 82 held Issues 83 to 85 for 6 hours on the evening of 2026-11-05, because 
 - **The earlier rule had said** that every wait can end. Nothing had ever checked it.
 - **What changed.** Every wait needs a way out that is not a drop. Issue 97 added the exit (`note --wake`), and a model test now fails on any wait without one. A wait with a machine exit needs the clock or the steward to end it, and a wait on a person must state which Issues it holds.
 
-<!-- snippet: apps/server/test/work/model.test.ts checkShape -->
-```ts
-  if (WAITS[wait.reason].exit === 'machine') {
-    // The lead's own verbs leave a timer wait too, but the lead is not the machine: the clock or the steward must.
-    // `moved_up` leaves a wait only for a light lead that struggled: it is no exit the wait can count on.
-    const counted = exits.filter((event) => event.kind !== 'moved_up')
-    if (!counted.some((event) => (event.actor === 'factory' || event.actor === 'steward') && leaves(event))) {
-      fail(`the machine wait ${wait.reason} has no exit`)
-    }
-    return
-  }
-```
-
 **Example files:**
 
-- [`issue.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/issue.ts#L23): the `WAITS` table, with each wait's exit kind.
-- [`model.test.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/test/work/model.test.ts#L144-L184): the invariants checked over random event sequences.
+- [`issue.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/issue.ts): the `WAITS` table, with each wait's exit kind.
+- [`model.test.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/test/work/model.test.ts): the invariants checked over random event sequences.
 
 ## A green Issue without its proof
 
@@ -131,19 +92,10 @@ Issue 67 closed `done` on 2026-11-05 without the one thing it asked for. Closing
 - **What broke.** Issue 67 closed `done` on `make verify`. Its own acceptance, one real deep review through the hidden transport, had not happened: the only hidden review since the fix was light. The ship gate checked the deploy and the verify, not the Issue's stated proof.
 - **What changed.** A ship states every acceptance line as met, or not met with the reason. A `not met` is allowed and honest, and a ship that states nothing counts as friction. Issue 1809 shipped with one line met and two not, each with its reason, and the watch still passed.
 
-<!-- snippet: packages/contract/src/thresholds.ts unstated_acceptance -->
-```ts
-  unstated_acceptance: {
-    min: 3,
-    rate: 0.25,
-    why: 'ships that state nothing against the acceptance on one in four closed Issues is a habit or a brief that never asks',
-  },
-```
-
 **Example files:**
 
-- [`thresholds.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/thresholds.ts#L69-L73): the rule that counts a ship that stated nothing.
-- [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L18): the last sentence of order 6 states the acceptance duty.
+- [`thresholds.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/thresholds.ts): the rule that counts a ship that stated nothing.
+- [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts): the last sentence of order 6 states the acceptance duty.
 
 ## Research claims in a brief
 
@@ -152,17 +104,10 @@ Every route answered 404 on 2026-11-07 because a brief's researched claim was wr
 - **What broke.** The first package's brief carried a researched form for calling the web framework's handler with a short host (`http://x/…`). Elysia reads the path at a fixed offset, and every route answered 404. The worker found it by running the test.
 - **What changed.** A research claim needs a test before it goes into a brief. The test file keeps the reason beside the fix, so the next reader does not "simplify" it back.
 
-<!-- snippet: apps/server/test/api.test.ts get -->
-```ts
-// Elysia's router finds the path at a fixed offset: a URL as short as `http://x/…` answers 404 for every route.
-const get = (app: { handle(request: Request): Promise<Response> }, path: string) =>
-  app.handle(new Request(`http://localhost${path}`))
-```
-
 **Example files:**
 
-- [`api.test.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/test/api.test.ts#L17-L19): the request helper and why it uses `localhost`.
-- `rewrite/learnings.md` (git history at commit `785a3a900`, lines 19 to 22): the entry that recorded it.
+- [`api.test.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/test/api.test.ts): the request helper and why it uses `localhost`.
+- `rewrite/learnings.md` (git history at commit `785a3a900`): the entry that recorded it.
 
 ## A restart that hangs
 
@@ -172,19 +117,9 @@ The server never exited on SIGTERM, twice, in the first live window on 2026-11-0
 - **Two faults.** `app.stop()` without `true` waits for an open SSE stream forever, and the server had no shutdown deadline at all.
 - **What changed.** The one way the server ends on a signal is `createShutdown`: ordered steps, a step that throws is logged and the rest still run, and a 30 s deadline exits with code 1 from whatever step is stuck. A scenario holds a stream and a kept-alive socket, sends SIGTERM and boots a second server on the lock. In the second window, three deploys and a restart in a row ended on their own, with no lock left behind.
 
-<!-- snippet: apps/server/src/shutdown.ts createShutdown -->
-```ts
-/**
- * The one way the server ends on a signal: the steps run in order, a step that throws is logged and the rest still run
- * (the lock must be let go even when a loop's stop failed), and the deadline ends the process with code 1 whatever
- * step it is stuck in. Exit 0 only when every step finished without error. A second signal does nothing.
- * A caller that names the exit code gets it however the stop went (the watchdog's restart is deliberate even over a stuck step).
- */
-```
-
 **Example files:**
 
-- [`shutdown.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/shutdown.ts#L66-L110): the steps and the deadline.
+- [`shutdown.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/shutdown.ts): the steps and the deadline.
 - [`main.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/main.ts): the wiring: the drain first, then the listeners (`drainServer` ends with `stop(true)`, and says why), the passes, the socket and the lock.
 
 **Read more:**

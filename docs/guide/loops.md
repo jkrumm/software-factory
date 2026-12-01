@@ -19,28 +19,12 @@ A loop is a named recurring job with a trigger, a budget and one way to act. A p
 - **The factory never calls a model.** A loop's judgment, where it has one, is an agw workflow called through a port. The counting comes first and is deterministic.
 - **Loop guard:** a change a loop made never kicks that loop again.
 
-<!-- snippet: apps/server/src/app/loops/runner.ts LoopSpec -->
-```ts
-export interface LoopSpec {
-  name: LoopName
-  /** the clock trigger in ms; 0 turns the loop off: it runs only when asked (`runNow`), and no kick starts it */
-  intervalMs: number
-  /** an event (`changed`) kicks it besides the clock */
-  onChange: boolean
-  /** passes that may run at once; 1 (single-flight) unless a pass can take minutes and must not hold the next back */
-  maxPasses?: number
-  /** the watchdog's limit for one pass (`kernel/pass-time.ts` says what it counts), where a pass runs longer than the default by design */
-  hangMs?: number
-  run(): Promise<Result<string, PortError>>
-}
-```
-
-The rules of each loop live in the domain that owns what it decides, as pure functions over counts and facts: `domains/hygiene/` (probes, findings, lifecycle, fixes, dependency refresh), `domains/improve/` (the loops that watch the factory itself), `domains/planning/` (stall, settle, the edge sweep) and `domains/leads/` (the reaper, the main checkout). The I/O sits in `app/loops/` and `adapters/`.
+The rules of each loop live in the domain that owns what it decides, as pure functions over counts and facts: `domains/hygiene/` (probes, findings, lifecycle, fixes, dependency refresh), `domains/improve/` (the loops that watch the factory itself), `domains/planning/` (stall, settle, the queue's edges) and `domains/leads/` (the reaper, the main checkout). The I/O sits in `app/loops/` and `adapters/`.
 
 **Example files:**
 
-- [`runner.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/loops/runner.ts#L12-L23): the loop contract, one `run` per pass.
-- [`signal-budget.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/signal-budget.ts#L1-L5): the 5-signal budget the filing loops share; what is left out is named in the pass record.
+- [`runner.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/loops/runner.ts): the loop contract, one `run` per pass.
+- [`signal-budget.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/signal-budget.ts): the 5-signal budget the filing loops share; what is left out is named in the pass record.
 - [`hygiene/`](https://github.com/jkrumm/software-factory/tree/master/apps/server/src/domains/hygiene) and [`improve/`](https://github.com/jkrumm/software-factory/tree/master/apps/server/src/domains/improve): the rules of the filing loops, one file per loop.
 
 ## Friction
@@ -56,34 +40,7 @@ Friction is any counted waste: an avoidable touch, a refusal, an undelivered not
 - **A need that reaches the owner twice is a finding.** The pass groups the Errands that reached him in 14 days by their match key (an Errand with none, by repo and ask). An Errand raised within an hour of the group's one before it counts with it as one time, and a group of two or more times files `errand:<group>`: `End the need for hands: <the newest summary>`, with each Errand's id, date, summary, how it closed and who closed it. It is filed on the repo its key names, and in `dotfiles` for a command (the same in any repo), a request, and a repo whose words stay there. Summaries and closing notes are copied only from a known repo that is not a work repo; the rest are named by id. A further Errand is a note on the open Issue, and a closed one files again only after 14 days and two more times. A closed one gets no verdict from this pass.
 - **A KPI off its target is on the reading list.** Each pass also reads the KPIs of the catalogue over its window. One off its target over a whole window (seven days the counting epoch did not cut) is the line `kpi:<key>`, which names the KPI's largest part: for the owner’s acts, the kind of act to remove first. The KPI targets and the friction rules are one table in the contract, so the loop and the Improve screen judge by the same numbers.
 
-<!-- snippet: packages/contract/src/thresholds.ts THRESHOLDS -->
-```ts
-export const THRESHOLDS = {
-  /** The target of `owner_acts`' part `needed_him`: the share of shipped Issues with an act of his on them. */
-  ownerNeededHimShare: 0.01,
-  /** The KPI targets, one per catalogue row. A `trend` target is a KPI with no number yet; its catalog row says why. */
-  kpis: {
-    owner_acts: atMost(2),
-    errands_reached: atMost(1),
-    first_verification_passes: atLeast(0.9),
-    fix_follow_72h: atMost(0.084),
-    cycle_p50: atMost(3 * HOUR_MS),
-    queue_wait_p90: atMost(8 * HOUR_MS),
-  } satisfies Record<KpiKey, KpiTargetValue>,
-  friction: {
-    /** A rate stands on at least this many Issues closed in the window; under it, no rate-judged pattern is a finding. */
-    minClosed: 10,
-    /** The rule of each group. */
-    groups: {
-      refusal: {
-        min: 3,
-        rate: 0.05,
-        why: 'the same class of refusal on one in twenty closed Issues is a rule or a prompt that is wrong (a class sums every sha and branch it named: 60 of 1,000 is a finding)',
-      },
-      stall: { min: 2, rate: null, why: 'a stall twice in a week is a cause, not weather' },
-```
-
-The excerpt is the start of `THRESHOLDS`: the KPI targets, then the friction rules, not the whole table. `issue_1818` came from the `stall` rule. On 2026-11-17 at 02:06 the loop filed "Stalled because something blocked the lead" (`factory issue show issue_1818 --format json`, 2026-11-17):
+The table `THRESHOLDS` holds the KPI targets, then the friction rules. `issue_1818` came from the `stall` rule. On 2026-11-17 at 02:06 the loop filed "Stalled because something blocked the lead" (`factory issue show issue_1818 --format json`, 2026-11-17):
 
 ```text
 Pattern: Stalled because something blocked the lead (stall:blocked)
@@ -97,10 +54,10 @@ The lead traced the 77. 47 were one Issue looping: it asked, the Judge answered,
 
 **Example files:**
 
-- [`thresholds.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/thresholds.ts#L40-L121): the KPI targets and every friction rule with its minimum, its rate and the reason in one line.
-- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts#L121-L141): `patternsOver`, the counts over their rule, most frequent first.
-- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts#L177-L197): `kpisOffTarget`, the KPIs off their target over a whole window, each with its largest part.
-- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts#L294-L314): the signal text, which names the window, the count, the threshold and how to look again.
+- [`thresholds.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/thresholds.ts): the KPI targets and every friction rule with its minimum, its rate and the reason in one line.
+- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts): `patternsOver`, the counts over their rule, most frequent first.
+- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts): `kpisOffTarget`, the KPIs off their target over a whole window, each with its largest part.
+- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts): the signal text, which names the window, the count, the threshold and how to look again.
 
 ## Selfwatch
 
@@ -122,14 +79,6 @@ Selfwatch looks at the factory itself every 5 minutes and files a signal for a c
 - **A run of samples, not one.** A slot line is a count over consecutive minute samples, so one busy minute files nothing.
 - **A signal's facts are hashed, its context is not.** The clock and counts go in the context, so the fingerprint stays the same while the condition does.
 
-<!-- snippet: apps/server/src/domains/improve/overload.ts SLOT_WAITERS -->
-```ts
-/** More callers than this waiting for a test slot... */
-export const SLOT_WAITERS = 8
-/** ...in this many consecutive minutes is a line that does not move. */
-export const SLOT_WAIT_MINUTES = 15
-```
-
 `issue_1809` is the worked example. The loop saw more than 8 callers waiting for 17 minutes in a row and filed it at 01:03:01 on 2026-11-17. Its text (`factory issue show issue_1809 --format json`, 2026-11-17):
 
 ```text
@@ -142,8 +91,8 @@ A lead on sonnet at high effort shipped three commits at 03:04. Of three accepta
 
 **Example files:**
 
-- [`selfwatch-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/selfwatch-model.ts#L12-L27): the 14 kinds.
-- [`overload.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/overload.ts#L69-L118): `slot_line`, with its two thresholds and its title.
+- [`selfwatch-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/selfwatch-model.ts): the 14 kinds.
+- [`overload.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/overload.ts): `slot_line`, with its two thresholds and its title.
 
 ## Hygiene
 
@@ -155,13 +104,6 @@ Hygiene is the standing check on a project's health: per-repo probes read a thro
 - **Skips state a reason.** A project skips a probe by name with a reason, and the pass shows it.
 - **Budget:** a pass files its findings as one Issue with a section each; of its 5 sections the judgment keeps 2, so probes fill at most 3.
 
-<!-- snippet: apps/server/src/domains/hygiene/hygiene.ts JUDGMENT_RESERVE -->
-```ts
-/** Slots the judgment keeps: the deterministic findings may take `MAX_SIGNALS_PER_PASS - JUDGMENT_RESERVE`. */
-const JUDGMENT_RESERVE = 2
-export const MAX_PROBE_SIGNALS = MAX_SIGNALS_PER_PASS - JUDGMENT_RESERVE
-```
-
 A finding has a stable key per subject (`links:docs/a.md`), so the same finding next week amends the open Issue.
 
 > [!NOTE]
@@ -172,9 +114,9 @@ A finding has a stable key per subject (`links:docs/a.md`), so the same finding 
 
 **Example files:**
 
-- [`hygiene-catalogue.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/hygiene-catalogue.ts#L67-L75): the catalogue, one entry per probe with its cadence.
-- [`hygiene-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/hygiene/hygiene-model.ts#L19-L61): the probe order and which probes a daily pass runs.
-- [`hygiene.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/hygiene/hygiene.ts#L12-L38): the budget split between probes and judgment.
+- [`hygiene-catalogue.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/hygiene-catalogue.ts): the catalogue, one entry per probe with its cadence.
+- [`hygiene-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/hygiene/hygiene-model.ts): the probe order and which probes a daily pass runs.
+- [`hygiene.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/hygiene/hygiene.ts): the budget split between probes and judgment.
 
 ## The steward and stalls
 
@@ -187,8 +129,8 @@ A stall is a wait with a machine cause, the steward's to end. The steward is the
 
 **Example files:**
 
-- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L87-L113): `decideStall`, the rules in order, ending in `ask`.
-- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L60-L68): the default thresholds in one table.
+- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts): `decideStall`, the rules in order, ending in `ask`.
+- [`stall.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts): the default thresholds in one table.
 
 ## The retro
 
@@ -200,24 +142,10 @@ The retro is a weekly review written by a lead. The friction pass files one retr
 - **A pattern needs a line.** A pattern the lead names without a cited transcript line is not in the Report.
 - **A repeated preference becomes a rule.** A preference the owner showed twice in the owner's verdict notes, comments or Decision answers is written into the repo's `AGENTS.md` or `DESIGN.md`.
 
-<!-- snippet: apps/server/src/domains/improve/retro.ts outcomesLine -->
-```ts
-/** The previous retros' yield in a line for the signal's facts; null when no retro signal was filed in the window. */
-function outcomesLine(outcomes: RetroOutcomes | null): string | null {
-  if (!outcomes || outcomes.signals === 0) return null
-  const none = outcomes.signals - outcomes.shipped - outcomes.done - outcomes.dropped - outcomes.open
-  const parts = [
-    `${outcomes.shipped} shipped`,
-    `${outcomes.done} closed done without a ship`,
-    `${outcomes.dropped} dropped or cancelled`,
-    `${outcomes.open} still open`,
-  ]
-```
-
 **Example files:**
 
-- [`retro.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/retro.ts#L22-L33): the previous retros' yield, put in the next signal's facts.
-- [`retro.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/retro.ts#L39-L60): the signal's text, the brief a retro lead builds from.
+- [`retro.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/retro.ts): the previous retros' yield, put in the next signal's facts.
+- [`retro.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/retro.ts): the signal's text, the brief a retro lead builds from.
 
 ## Yield and pace
 
@@ -242,7 +170,7 @@ A finder's yield is what its Issues became: how many had a figure read again, ho
 **Read more:**
 
 - [Loops and agw](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#loops-and-agw): the runner, the clock, the call record.
-- [The words Loop and Pass](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L74-L75): what the factory means by them.
+- [The words Loop and Pass](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): what the factory means by them.
 - [Hygiene catalogue](https://github.com/jkrumm/software-factory/blob/master/docs/hygiene.md): every probe, its cost and how to silence it.
 
 Next: [Learnings](./learnings.md)

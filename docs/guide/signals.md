@@ -12,31 +12,7 @@ A signal has a kind, an origin and a trust level. The receiving side sets all th
 - **The fingerprint** is the same ask under another day's words: the repo and the title, lower-cased, digits and punctuation removed, hashed to 16 hex characters. Two reports of one complaint have one fingerprint, so the second finds the first.
 - **One envelope.** A monitor's `down`, a GitHub issue, a voice note and a lead's follow-up all become the same `Signal` before triage reads them.
 
-<!-- snippet: packages/contract/src/intake.ts SIGNAL_STATES -->
-```ts
-export const SIGNAL_STATES = ['held', 'filed', 'amended', 'incident', 'promoted', 'dismissed'] as const
-/** Who turned a signal away. `triage` and `screen` are the two judges; `judge` is what both stored before they were told apart (read as unknown). */
-export const DISMISSERS = ['owner', 'orchestrator', 'triage', 'screen', 'judge', 'probe'] as const
-export const SIGNAL_KINDS = ['alert', 'request', 'feedback', 'remark'] as const
-export const SIGNAL_TRUSTS = ['owner', 'machine', 'agent', 'outside'] as const
-```
-
-The fingerprint is eleven lines of code:
-
-<!-- snippet: apps/server/src/domains/intake/rules.ts fingerprintOf -->
-```ts
-export function fingerprintOf(repo: string | null, title: string): string {
-  const normalized = title
-    .toLowerCase()
-    .replace(/[\p{N}\p{P}\p{S}]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return new Bun.CryptoHasher('sha256')
-    .update(`${repo ?? ''}\n${normalized}`)
-    .digest('hex')
-    .slice(0, 16)
-}
-```
+Its rule is `fingerprintOf` in [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts); it keeps only the repo and the title, so the same complaint always gives the same fingerprint.
 
 Fingerprints, like every effect of the factory, are deterministic keys (`key(...parts)` in `kernel/keys.ts`): the same parts give the same key in every process. A signal received twice finds what the first one stored and does nothing again. [Issues](./issues.md#deterministic-keys) covers the keys.
 
@@ -53,24 +29,12 @@ The source name decides the origin and, for an alert, which projects listen.
 | `agent:<repo>` | factory | a lead's or a loop's `factory signal file` |
 | `feedback:<app>` | feedback | the door, one route per app |
 
-<!-- snippet: apps/server/src/domains/intake/rules.ts originOf -->
-```ts
-export function originOf(source: string): IssueOrigin {
-  if (source === 'kuma' || source === 'launchd') return 'infrastructure'
-  if (source === 'hyperdx') return 'application'
-  if (source === 'github' || source === 'checks') return 'github'
-  if (source.startsWith('feedback:')) return 'feedback'
-  if (source.startsWith('owner')) return 'you'
-  return 'factory'
-}
-```
-
 **Example files:**
 
-- [`contract/src/intake.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/intake.ts#L52-L80): the envelope: kinds, origins, trusts, and the fields the receiver sets
-- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L10-L18): `originOf`, source name to origin
-- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L128-L139): `fingerprintOf`
-- [`kernel/keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts#L12-L23): `key`, the one way to build a deterministic key
+- [`contract/src/intake.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/intake.ts): the envelope: kinds, origins, trusts, and the fields the receiver sets
+- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts): `originOf`, source name to origin
+- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts): `fingerprintOf`
+- [`kernel/keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts): `key`, the one way to build a deterministic key
 
 ## Triage
 
@@ -99,23 +63,14 @@ An unanswered workflow files a new Issue. A duplicate costs a note; a lost reque
 
 An Issue starts `settling`, and triage is not done until it settles. `settleRule` answers `now` or `size`. An incident and an Issue an alert filed settle at once, and so does a request with nothing open beside it that is no person's or agent's. Every other Issue asks `factory-triage` for its kind and size alone (and whether the lead owes a Spec first, unless its filer stated its edges), shown no Issue to wait for: triage adds no edge, so an edge is the filer's or the plan steward's, and the size can reach the light seat's rule.
 
-<!-- snippet: apps/server/src/domains/planning/settle.ts settleRule -->
-```ts
-export function settleRule(facts: SettlingFacts, candidates: readonly TriageCandidate[]): 'now' | 'size' {
-  if (facts.kind === 'incident' || facts.fromAlert) return 'now'
-  if (facts.statedEdges || refinable(facts)) return 'size'
-  return candidates.length === 0 ? 'now' : 'size'
-}
-```
-
 The factory itself calls no model. Every judgment goes through an adapter in `apps/server/src/adapters/agw/`.
 
 **Example files:**
 
-- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts#L102-L188): `receive`, the whole decision in order
-- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L45-L60): `gate`, who may put work in which repo
-- [`adapters/agw/amend.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/agw/amend.ts#L17-L70): the `factory-triage` call in amend mode and its checks
-- [`domains/planning/settle.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/settle.ts#L46-L61): `settleRule`, deterministic first
+- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts): `receive`, the whole decision in order
+- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts): `gate`, who may put work in which repo
+- [`adapters/agw/amend.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/agw/amend.ts): the `factory-triage` call in amend mode and its checks
+- [`domains/planning/settle.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/settle.ts): `settleRule`, deterministic first
 
 ## Incidents and amendments
 
@@ -155,9 +110,9 @@ The second and third did not open Issues. They reached the lead of `issue_1818` 
 
 **Example files:**
 
-- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L5-L8): the sources that correlate into an incident
-- [`app/intake-signals.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-signals.ts#L29-L72): `repeatIn` and `eventIn`, a repeat or a one-off event of a subject that already has an Issue
-- [`app/intake-signals.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-signals.ts#L74-L108): `humanIn`, a person's or an agent's signal filed or amended
+- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts): the sources that correlate into an incident
+- [`app/intake-signals.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-signals.ts): `repeatIn` and `eventIn`, a repeat or a one-off event of a subject that already has an Issue
+- [`app/intake-signals.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-signals.ts): `humanIn`, a person's or an agent's signal filed or amended
 
 ## Quarantined signals and the screen
 
@@ -169,17 +124,11 @@ A quarantined signal is outside text the factory did not trust enough to turn in
 - **Retries without an end.** A failed call backs off from 10 minutes to 6 hours and is tried again. The lead of a filed signal is told its words are data and posts no reply to the sender itself.
 - **A dismissed report is answered.** The next one with the same words is a new report, under the key after it.
 
-<!-- snippet: apps/server/src/domains/intake/screen.ts SCREEN_BATCH -->
-```ts
-/** Signals the Judge looks at in one pass. */
-export const SCREEN_BATCH = 10
-```
-
 **Example files:**
 
-- [`app/intake-quarantine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-quarantine.ts#L33-L84): `hold` and `outsideIn`, the quarantine and its one exception
-- [`domains/intake/screen.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/screen.ts#L1-L61): the screen's limits, the backoff, the request the workflow sees
-- [`kernel/workflows.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/workflows.ts#L136-L145): the `screen` entry, `factory-screen` through the agw port
+- [`app/intake-quarantine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-quarantine.ts): `hold` and `outsideIn`, the quarantine and its one exception
+- [`domains/intake/screen.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/screen.ts): the screen's limits, the backoff, the request the workflow sees
+- [`kernel/workflows.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/workflows.ts): the `screen` entry, `factory-screen` through the agw port
 
 ## The door
 
@@ -191,26 +140,11 @@ The door is a separate process that takes alerts and feedback from outside and h
 - **No database credential.** The door calls the server's API as caller `machine` and nothing else.
 - **A body cap.** 64 KiB, enforced on the bytes as they arrive.
 
-<!-- snippet: packages/contract/src/intake.ts AlertRequest -->
-```ts
-/**
- * `POST /signals/alerts`: what the door files for one alert. The payload is data: nothing in it picks a repo, a role, a
- * path or a command, so there is no such field here (the body is strict); the repo comes from the door's routes.
- */
-export const AlertRequest = z
-  .strictObject({
-```
-
-<!-- snippet: apps/server/src/app/intake-entry.ts alert -->
-```ts
-    if (!routed.value) return ok(dropped('unrouted', `no route for ${input.source} ${input.monitor}: counted`))
-```
-
 **Example files:**
 
 - [`apps/door`](https://github.com/jkrumm/software-factory/tree/master/apps/door): the whole door, small enough to read in one sitting
-- [`packages/contract/src/intake.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/intake.ts#L183-L198): `AlertRequest`, the strict body
-- [`app/intake-entry.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-entry.ts#L93-L149): `alert`, the route lookup and the envelope the server builds
+- [`packages/contract/src/intake.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/intake.ts): `AlertRequest`, the strict body
+- [`app/intake-entry.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-entry.ts): `alert`, the route lookup and the envelope the server builds
 
 ## Work repos
 
@@ -220,22 +154,14 @@ A work repo is a repo no `project.yaml` describes, or one whose `project.yaml` s
 - **Everything else is dropped.** The gate answers `work_repo` for outside text, a machine source and an agent signal with no filer Issue.
 - **Outside text is dropped before it is stored** (`work_repo`), and the read token never sees a work repo's words, only shape, ids, states and counts.
 
-<!-- snippet: apps/server/src/app/intake-receive.ts receive -->
-```ts
-    if (signal.trust === 'outside') {
-      const where = signal.repo ? await deps.projects.find(signal.repo) : ok(null)
-      if (!where.ok) return where
-      if (where.value?.work) return ok(dropped('work_repo', `${signal.repo} is a work repo: it hears the owner only`))
-```
-
 **Example files:**
 
-- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L40-L60): `gate`, work repo before any other rule
-- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts#L102-L188): `receive`, where a lead's signal for a work repo passes the gate
+- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts): `gate`, work repo before any other rule
+- [`app/intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts): `receive`, where a lead's signal for a work repo passes the gate
 
 **Read more:**
 
 - [`docs/architecture.md` Signals and triage](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#signals-and-triage): quarantine, the screen, the door's registry, healing
-- [`docs/language.md` Work](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L7-L46): signal, triage outcome, quarantined signal, door route, work repo
+- [`docs/language.md` Work](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): signal, triage outcome, quarantined signal, door route, work repo
 
 Next: [Issues](./issues.md)

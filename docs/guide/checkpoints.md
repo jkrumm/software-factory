@@ -18,16 +18,6 @@ A Decision is one question with its case, and the only way a lead asks the owner
 - **Waiting is not a choice.** A recommendation or default of "Keep waiting", "Wait for review", "Do nothing", "Hold", "Park until the release", "Drop it" or "Close and refile" is refused. A person's chore is an Errand, and an awaited event is `issue defer`.
 - **Straight to him.** With a default, a Decision is listed in Needs you at once, pages no one and takes the default when its wait runs out. With none it pages him and waits. The Decision records who settled it: `default`, `owner`, or `orchestrator` when it answers for the owner. (Stored rows may also say `judge`, from when a model answered first, or `policy`, a step gone before 2026-11-20; `project.yaml`'s `policy:` key is accepted and dropped.)
 
-<!-- snippet: apps/server/src/domains/checkpoints/decision.ts NO_OP_LABELS -->
-```ts
-const NO_OP_LABELS: readonly RegExp[] = [
-  /^(?:keep|continue|stay|remain|just|simply)\b.{0,12}\b(?:waiting|wait|blocked|paused|parked)\b/i,
-  /^(?:wait(?:ing)?|do(?:ing)? nothing|no[- ]?op|no action|nothing|hold|leave (?:it )?(?:as is|open|alone))\b[^,;:]{0,30}$/i,
-  /^park(?:ed)?(?: it| this| the issue)?(?: (?:until|till)\b[^,;:]*)?$/i,
-  /^(?:close(?: (?:it|this|the issue))? as dropped(?: and (?:re-?file|file again|refile)(?: (?:it|this|the issue))?)?|close(?: (?:it|this|the issue))? and (?:re-?file|file again|refile)(?: (?:it|this|the issue))?|drop (?:it|this|the issue))$/i,
-]
-```
-
 A label that goes on to a plan ("Wait for Issue 12 to land, then ship") does not match, so a real option can still say wait.
 
 `factory issue show issue_1413`, 2026-11-17, trimmed: a default taken because no one answered.
@@ -48,11 +38,11 @@ The wait was 24 hours. The default is not the recommendation: the lead recommend
 
 **Example files:**
 
-- [`decision.ts` L236-L341](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L236-L341): `readDecisionForm`, every required field and the reversible default.
-- [`decision.ts` L359-L380](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L359-L380): the labels that are no choice, and the refusal that points to an Errand.
-- [`decision.ts` L382-L387](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L382-L387): `defaultDue`, when the default is due.
-- [`decision.ts` L224-L234](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L224-L234): `yoursSay`, the ask that is the lead's.
-- [`decision.ts` L17-L26](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts#L17-L26): `STEPS` and who may settle.
+- [`decision.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts): `readDecisionForm`, every required field and the reversible default.
+- [`decision.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts): the labels that are no choice, and the refusal that points to an Errand.
+- [`decision.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts): `defaultDue`, when the default is due.
+- [`decision.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts): `yoursSay`, the ask that is the lead's.
+- [`decision.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/decision.ts): `STEPS` and who may settle.
 
 ## Specs and artifacts
 
@@ -66,23 +56,6 @@ An artifact is what a lead hands to a person. A Concept waits for a verdict, a R
 - **Every annotation is answered.** The lead replies `applied`, `deferred` or `declined`. A deferral names the Issue or signal it filed, and a decline gives its reason. A deferral or decline without that detail is refused.
 - **A revision after Changes always reaches the owner.** The owner asked for it.
 - **24 hours, then the defaults.** A Concept, or a Spec that waits and is no owner gate, with no verdict after 24 hours gets a verdict of Looks good from the factory, with a note. The lead goes on with the defaults it named, and the owner can still overrule them with a note. A Spec whose Issue closed or moved on is withdrawn instead. No second push is sent, because it would fall on the same hour as the default.
-
-<!-- snippet: apps/server/src/app/checkpoints-reviews.ts lookAtReview -->
-```ts
-export function lookAtReview(input: { wait: ReviewWait; closed: boolean; waiting: boolean }): Look {
-  const { wait, closed, waiting } = input
-  if (closed || !waiting) {
-    return {
-      outcome: 'withdrawn',
-      reason: closed ? 'the Issue is closed' : 'the Issue no longer waits for this review',
-    }
-  }
-  return {
-    outcome: 'defaulted',
-    reason: `no verdict in ${SPEC_WAIT_HOURS} hours: the lead goes on with the defaults the ${wait.kind === 'spec' ? 'Spec' : 'Concept'} names`,
-  }
-}
-```
 
 issue_1797 is this guide. Its Spec went through the whole cycle on 2026-11-17 (`factory artifact show`, trimmed):
 
@@ -108,9 +81,9 @@ The other two were the address, applied, and Markdown that renders the same on G
 
 **Example files:**
 
-- [`artifact.ts` L30-L36](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/artifact.ts#L30-L36): the verdicts, and which kinds wait for review.
-- [`artifact.ts` L104-L128](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/artifact.ts#L104-L128): the three dispositions and the note a deferral or a decline cannot go without.
-- [`checkpoints-reviews.ts` L23-L41](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints-reviews.ts#L23-L41): what a Spec that waited its 24 hours becomes.
+- [`artifact.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/artifact.ts): the verdicts, and which kinds wait for review.
+- [`artifact.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/artifact.ts): the three dispositions and the note a deferral or a decline cannot go without.
+- [`checkpoints-reviews.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints-reviews.ts): what a Spec that waited its 24 hours becomes.
 
 ## Errands
 
@@ -122,28 +95,15 @@ An Errand is something only the owner's hands can do: a portal step, a device ru
 - **Turned away.** An Errand that asks a person for what the host does for the lead never reaches the owner. A refusal at raise costs the lead one refused call, and one at the screen costs the Issue its wait. The rules look first, then the `factory-errand` workflow.
 - **Never a review.** A request to approve one's own pull request is no Errand. The lead defers on the review instead.
 
-<!-- snippet: apps/server/src/domains/errands/errand.ts refuseClasses -->
-```ts
-function refuseClasses(classes: readonly HostClass[], input: HostClassInput): string | null {
-  const text = `${input.summary}\n${input.detail ?? ''}`.toLowerCase()
-  const tried = input.tried.toLowerCase()
-  for (const host of classes) {
-    if (!host.names.test(text) || host.settledBy?.test(tried) || host.settled?.(input)) continue
-    return `an Errand is for a person's hands, and ${host.name} is not: ${host.route}. Nothing was raised.`
-  }
-  return null
-}
-```
-
 It turns away five classes: a door token or route, an install, a sudo step the lead can avoid, a Report that does not show in Needs you, and a secret in a personal vault the mini serves (`secrets-run read` fetches a missing ref and `secrets-run put` creates an item or field; the Errand is raised when `tried` quotes the refusal of secrets-run: the work account, a vault not served, the rate limit; a command that runs the full seal (`secrets-seed`, which asks the owner for a biometric, whatever host is named), a web-form word beside no 1Password word, and the work account, a biometric or a passphrase in the text also keep it his). The field-on-item wording is read by rule, so a form in a product the rule does not know can be turned away: quote what you tried under `tried`. The Report class is a defect of the factory, not a person's hands, and the route it names is a signal.
 
 issue_1714 closed that gap by rule. It was filed on 2026-11-16 at 20:42 as "An Errand that needs neither a secret nor the owner's hands never reaches him: run it by rule or refuse it". It closed done at 23:55 (`feat(errands): decide an Errand by rule before it reaches the owner`).
 
 **Example files:**
 
-- [`errand.ts` L37-L78](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/errands/errand.ts#L37-L78): `readErrand`, the need and `tried` it requires.
-- [`errand.ts` L92-L137](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/errands/errand.ts#L92-L137): the classes of work the host does, and the refusal.
-- [`need.ts` L3-L14](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/errands/need.ts#L3-L14): the four needs and where each shows.
+- [`errand.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/errands/errand.ts): `readErrand`, the need and `tried` it requires.
+- [`errand.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/errands/errand.ts): the classes of work the host does, and the refusal.
+- [`need.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/errands/need.ts): the four needs and where each shows.
 
 ## Screens
 
@@ -154,20 +114,6 @@ A screen is the check a checkpoint passes before it reaches the owner. Rules go 
 - **Fail toward the owner.** A Spec whose content cannot be read passes to the owner after its last try.
 - **The quarantined-signal screen.** The Judge looks at a quarantined signal, outside text the factory did not trust enough to turn into work, and decides it at the first look: it promotes it, joins it to the open Issue it duplicates as a note, or dismisses it with a reason. A failed call is retried with a backoff, with no end.
 - **The Errand screen.** The rules and workflow under Errands.
-
-<!-- snippet: apps/server/src/domains/checkpoints/spec-path.ts specPathOf -->
-```ts
-export function specPathOf(input: RuleInput): SpecPath {
-  if (input.revision > 1 && input.earlier.includes('changes')) {
-    return { path: 'owner', reason: 'a revision the owner asked for with his verdict of changes' }
-  }
-  if (input.origin.gate) {
-    return { path: 'owner', reason: 'an owner gate: only the owner gives its verdict' }
-  }
-  if (input.origin.filedSpec) {
-    return { path: 'owner', reason: 'its filer attached it with the Issue for the owner to review' }
-  }
-```
 
 The first rule is the one that sent issue_1797's revision 2 to the owner in the table above. The cost of getting a screen wrong is counted. `factory read friction --format json`, 2026-11-17, the group `avoidable_touch` over 7 days, trimmed. The first line carries today's label; its count was taken under the earlier rule (answers not marked worth asking):
 
@@ -183,13 +129,13 @@ An avoidable touch is a touch the factory should have settled. A verdict on a Co
 
 **Example files:**
 
-- [`spec-path.ts` L5-L8](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L5-L8): where a Spec goes, by rule alone, and that no workflow reads it.
-- [`spec-path.ts` L89-L138](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L89-L138): `specPathOf`, where a Spec goes: the owner, a settle by rule, or the lead's plan.
-- [`checkpoints.ts` L660-L709](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts#L660-L709): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
+- [`spec-path.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts): where a Spec goes, by rule alone, and that no workflow reads it.
+- [`spec-path.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts): `specPathOf`, where a Spec goes: the owner, a settle by rule, or the lead's plan.
+- [`checkpoints.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/checkpoints.ts): `planRefused` and `recordedAsPlan`, how a lead's Spec is handed over without a wait.
 
 **Read more:**
 
 - [Checkpoints](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#checkpoints) in `docs/architecture.md`.
-- [Where the owner comes in](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L79-L112) in `docs/language.md`.
+- [Where the owner comes in](https://github.com/jkrumm/software-factory/blob/master/docs/language.md) in `docs/language.md`.
 
 Next: [Loops](./loops.md)

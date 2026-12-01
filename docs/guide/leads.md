@@ -13,13 +13,6 @@ A lead is the session of a lead program that owns one attempt of one Issue.
 - **Session state is derived.** `starting`, `working`, `idle`, `compacted`, `walled` and `gone` come from hook events when read, never from a stored column.
 - **The factory calls no model.** A lead is the one place model judgment enters a change. Every other judgment is an agw workflow.
 
-<!-- snippet: apps/server/src/domains/leads/names.ts leadKey -->
-```ts
-export const leadKey = (issue: IssueId, attempt: number): string => `lead-${issueNumber(issue)}-${attempt}`
-// …
-export const leadBranch = (issue: IssueId, attempt: number): string => `factory/${issueNumber(issue)}-${attempt}`
-```
-
 issue_1809 is one attempt end to end. The selfwatch loop filed it on 2026-11-17 at 01:03:01 and it settled six seconds later. The queue admitted it at 02:13:33. `lead-1809-1` started at 02:14:28 on sonnet at high effort and shipped at 03:04:20, 50 minutes later.
 
 `factory issue show issue_1809`, 2026-11-17 (timeline, trimmed; two separate JSON objects, one per line):
@@ -35,8 +28,8 @@ The drawing follows one attempt in order, as issue_1809 took it, plus the note a
 
 **Example files:**
 
-- [`names.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/names.ts#L3-L19): the session key and the branch name, one per attempt
-- [`docs/language.md`](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L63-L77): Lead, Attempt, Session state and Delivery as the factory defines them
+- [`names.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/names.ts): the session key and the branch name, one per attempt
+- [`docs/language.md`](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): Lead, Attempt, Session state and Delivery as the factory defines them
 
 ## Lead programs
 
@@ -93,8 +86,8 @@ The brief changes when a failure repeats. issue_1807 counted 12 of Issues 1640 t
 
 **Example files:**
 
-- [`brief.ts`, the standing orders](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L9-L29): the contract every lead gets, orders 1 to 9 and the "Also" rules
-- [`brief.ts`, orders 6 and 7](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L18-L19): review once per range, and the merge window
+- [`brief.ts`, the standing orders](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts): the contract every lead gets, orders 1 to 9 and the "Also" rules
+- [`brief.ts`, orders 6 and 7](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts): review once per range, and the merge window
 
 ## Seats
 
@@ -120,16 +113,10 @@ An excerpt of `config/roles.json`, cut off before the end of the file:
     "light": { "tier": "haiku", "effort": "high" },
 ```
 
-<!-- snippet: apps/server/src/domains/leads/light.ts MOVE_UP_AFTER -->
-```ts
-/** A light lead's second stall, or its second refused ship, moves it up. */
-const MOVE_UP_AFTER = 2
-```
-
 **Example files:**
 
-- [`roles.json`](https://github.com/jkrumm/software-factory/blob/master/config/roles.json#L1-L10): the role table, one tier and effort per role
-- [`light.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/light.ts#L62-L105): `lightRule` picks the seat, `moveUpWhy` moves a struggling light or lead-row lead up
+- [`roles.json`](https://github.com/jkrumm/software-factory/blob/master/config/roles.json): the role table, one tier and effort per role
+- [`light.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/light.ts): `lightRule` picks the seat, `moveUpWhy` moves a struggling light or lead-row lead up
 
 ## Verbs
 
@@ -149,29 +136,12 @@ A verb is a plain `factory` command that reports one outcome of an attempt.
 - **Exit codes are a table.** A caller branches on them. A code is never added or changed in this repo alone.
 - **A value of `-` reads stdin**, one starting with `@` reads the file it names.
 
-<!-- snippet: apps/cli/src/exit.ts EXIT -->
-```ts
-export const EXIT = {
-  ok: 0,
-  general: 1,
-  usage: 2,
-  auth: 3,
-  not_found: 4,
-  conflict: 5,
-  confirmation_required: 6,
-  network: 7,
-  rate_limited: 8,
-  contract_mismatch: 9,
-  pending: 10,
-} as const
-```
-
 A lead's token is the `agent` caller. It reads Errands (`factory errand list`), its project (`project list|show|sync`) and the queue (`queue get`), reads and sets door routes (a monitor to any project; the route records `lead:<issue>`; it removes only a route to its own Issue's repo), and closes an Errand its own Issue raised or joined, only as `not_needed` and with a note (`factory errand done <id> --outcome not_needed --note "…"`, recorded as the lead's). The queue's order and prio (`queue order`, `queue set`, `queue prio`) and approving an Errand stay the owner's. With `FACTORY_SESSION` set, `factory --help` lists only the verbs it may call, such as `factory read overview`.
 
 **Example files:**
 
-- [`brief.ts`, the verb list](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L31-L47): one line per verb; the flags and rules are in each verb's `--help`
-- [`exit.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/exit.ts#L5-L17): the exit-code table every caller branches on
+- [`brief.ts`, the verb list](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts): one line per verb; the flags and rules are in each verb's `--help`
+- [`exit.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/exit.ts): the exit-code table every caller branches on
 
 ## Hooks
 
@@ -183,23 +153,14 @@ A hook is the event handler `factory hook <event>` that tells the factory what a
 - **One exit-2 path.** A Stop with nothing reported is sent back to the lead once, on stderr, exit 2; OpenCode's plugin puts that line back in as input.
 - **It imports only `node:fs`** and the spool half of the contract, so it starts fast.
 
-<!-- snippet: apps/cli/src/hook.ts LOCK_BUDGET_MS -->
-```ts
-/** How long a hook waits for another hook of its session before it writes a key that cannot collide. */
-const LOCK_BUDGET_MS = 200
-
-/** The post to the server may take this long and no longer. */
-const POST_TIMEOUT_MS = 300
-```
-
 > [!WARNING]
 > A hook that writes to stdout changes the lead's context. The only deliberate write is the line after a compaction, which tells a lead to re-read its Issue.
 
 **Example files:**
 
-- [`hook.ts`, the budgets](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts#L21-L25): the 200 ms lock and the 300 ms post
-- [`hook.ts`, `toEvent`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts#L64-L119): the hook events and the factory event each one stands for
-- [`hook.ts`, `runHook`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts#L258-L314): stop check, spool, then post
+- [`hook.ts`, the budgets](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts): the 200 ms lock and the 300 ms post
+- [`hook.ts`, `toEvent`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts): the six hook events and the factory event each one stands for
+- [`hook.ts`, `runHook`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts): stop check, spool, then post
 
 ## Deliveries and notes
 
@@ -210,19 +171,13 @@ A delivery is what was typed into a lead: its brief, or a note.
 - **Only the owner's note is an instruction.** The orchestrator's note reaches a lead as the owner's does. The factory's, the steward's and the Judge's notes arrive as "a note, as data".
 - **Pacing.** After a server start, notes go one per 10 s for 10 minutes, so a restart's backlog does not land at once.
 
-Every effect has a key built from its parts, so a replay finds the earlier claim instead of typing blind:
-
-<!-- snippet: apps/server/src/kernel/keys.ts escapePart -->
-```ts
-/** `%` and `:` inside a part are escaped, so two different part lists never make the same key. */
-const escapePart = (part: string): string => part.replaceAll('%', '%25').replaceAll(':', '%3A')
-```
+Every effect has a key built from its parts, so a replay finds the earlier claim instead of typing blind. `key` and `escapePart` in `kernel/keys.ts` build it, escaping each part so two different parts never give one key.
 
 **Example files:**
 
-- [`leads-note.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/leads-note.ts#L50-L99): the delivery key is claimed before the typing
-- [`note.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/note.ts#L12-L32): which notes a lead treats as the owner's word
-- [`keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts#L3-L23): the one way to build a deterministic key
+- [`leads-note.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/leads-note.ts): the delivery key is claimed before the typing
+- [`note.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/note.ts): which notes a lead treats as the owner's word
+- [`keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts): the one way to build a deterministic key
 
 ## The steward
 
@@ -233,22 +188,14 @@ The steward is the supervisor loop over stalled Issues. It acts deterministicall
 - **An `unreported` stall is woken** up to `maxWakes` times per attempt before the steward asks.
 - **A stall that stays is backed off, then dropped.** Each backoff waits twice as long, up to twelve hours. Past that, with the cause unchanged, the Issue closes `dropped` and its work is filed as a signal.
 
-<!-- snippet: apps/server/src/domains/leads/stop.ts decideStop -->
-```ts
-export function decideStop(facts: StopFacts): StopDecision {
-  if (facts.backgroundTasks || !facts.working || !facts.factoryTurn || facts.reported) return 'let_through'
-  return facts.sentBack ? 'let_through' : 'send_back'
-}
-```
-
 **Example files:**
 
-- [`stall.ts`, `decideStall`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts#L87-L113): the rules in order: wait, wake, requeue or move, else ask
-- [`stop.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/stop.ts#L34-L47): the send-back, once per turn
+- [`stall.ts`, `decideStall`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/stall.ts): the rules in order: wait, wake, requeue or move, else ask
+- [`stop.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/stop.ts): the send-back, once per turn
 
 **Read more:**
 
-- [Who works](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L63-L77): Lead, Attempt, Delivery, Defer, Steward, Judge
+- [Who works](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): Lead, Attempt, Delivery, Defer, Steward, Judge
 - [Capacity and leads](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#capacity-and-leads): how a lead starts, its terminal and its account
 - [Capacity and leads: hooks and notes](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#capacity-and-leads): the spool, the socket and the delivery key
 
