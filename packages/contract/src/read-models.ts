@@ -1123,6 +1123,8 @@ export const JudgmentLedger = z
     rule: z.string(),
     /** every answer the judge gave in the window */
     answers: z.number().int(),
+    /** stood plus didNotStand: the answers whose outcome is known, the base of `share` */
+    decided: z.number().int(),
     stood: z.number().int(),
     /** overruled or raised again */
     didNotStand: z.number().int(),

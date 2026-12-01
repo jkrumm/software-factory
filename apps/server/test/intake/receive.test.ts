@@ -1085,14 +1085,14 @@ describe('a quarantined signal that repeats an open Issue', () => {
     done(await intake.promote(first.signal as string, { repo: 'argo' }))
     const second = done(await intake.receive(outside('Button broken on mobile')))
     expect(
-      done(await intake.join(second.signal as string, { issue: 'issue_1', reason: 'same button' }, 'judge')),
+      done(await intake.join(second.signal as string, { issue: 'issue_1', reason: 'same button' }, 'screen')),
     ).toMatchObject({ outcome: 'amended', issue: 'issue_1' })
     expect(await issues()).toHaveLength(1)
     const noted = await db.sql`SELECT actor, payload->>'text' AS text FROM factory.issue_events WHERE kind = 'noted'`
     expect(noted).toEqual([{ actor: 'factory', text: expect.stringContaining('> it is broken') }])
     const [stored] = await db.sql`SELECT state, issue_id FROM factory.intake_signals WHERE id = ${second.signal}`
     expect(stored).toEqual({ state: 'amended', issue_id: 'issue_1' })
-    expect(await intake.join(second.signal as string, { issue: 'issue_1', reason: 'x' }, 'judge')).toMatchObject({
+    expect(await intake.join(second.signal as string, { issue: 'issue_1', reason: 'x' }, 'screen')).toMatchObject({
       ok: false,
       error: { kind: 'not_held' },
     })
@@ -1100,7 +1100,7 @@ describe('a quarantined signal that repeats an open Issue', () => {
     await send('issue_1' as IssueId, 'cancel', { kind: 'cancelled', payload: { reason: 'x' }, actor: 'owner' })
     const third = done(await intake.receive(outside('Button vanished')))
     expect(
-      done(await intake.join(third.signal as string, { issue: 'issue_1', reason: 'same button' }, 'judge')),
+      done(await intake.join(third.signal as string, { issue: 'issue_1', reason: 'same button' }, 'screen')),
     ).toMatchObject({ outcome: 'dropped', issue: null })
     const [dismissed] =
       await db.sql`SELECT state, dismissed_reason FROM factory.intake_signals WHERE id = ${third.signal}`
@@ -1318,7 +1318,7 @@ describe("a person's or an agent's signal", () => {
     expect(await issues()).toHaveLength(1)
     const stored =
       await db.sql`SELECT state, dismissed_reason, dismissed_by FROM factory.intake_signals WHERE id = ${out.signal}`
-    expect(stored[0]).toMatchObject({ state: 'dismissed', dismissed_by: 'judge' })
+    expect(stored[0]).toMatchObject({ state: 'dismissed', dismissed_by: 'triage' })
     expect(String(stored[0]?.dismissed_reason)).toContain('already covered by issue_1')
 
     // two days on, the closed Issue is no longer shown

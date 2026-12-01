@@ -18,8 +18,8 @@ import {
 } from './intake-kit.ts'
 import { type Routes } from './intake-routes.ts'
 
-/** Who promotes or dismisses a quarantined signal: the owner, his delegate agent (recorded as itself) or the Judge. */
-export type Releaser = 'owner' | 'orchestrator' | 'judge'
+/** Who promotes or dismisses a quarantined signal: the owner, his delegate agent (recorded as itself) or the screen. */
+export type Releaser = 'owner' | 'orchestrator' | 'screen'
 
 /** A quarantined signal the owner, his orchestrator or the Judge promotes to an Issue or dismisses. */
 export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger }) {
@@ -60,7 +60,7 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
             origin: r.signal.origin,
             filer: { source: r.signal.source },
           },
-          actor: by === 'judge' ? 'factory' : by,
+          actor: by === 'screen' ? 'factory' : by,
         },
       })
       if (!filed.ok) return filed
@@ -115,7 +115,7 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
       const routed = await routeIn(
         s,
         { source, monitor: monitorOf(alert), repo: info.repo },
-        by === 'judge' ? 'factory:screen' : by,
+        by === 'screen' ? 'factory:screen' : by,
         info,
         topology.value,
       )
@@ -156,7 +156,7 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
    * amended; the Issue carries its fingerprint from then on. An Issue that closed meanwhile has nothing to note: the signal is
    * dismissed with that reason.
    */
-  async function join(id: string, body: { issue: string; reason: string }, by: Releaser = 'judge'): Out<Triaged> {
+  async function join(id: string, body: { issue: string; reason: string }, by: Releaser = 'screen'): Out<Triaged> {
     return uow.run(async (s): Out<Triaged> => {
       await s.intake.lock(`promote:${id}`)
       const current = await s.intake.signal(id)

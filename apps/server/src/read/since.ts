@@ -72,7 +72,7 @@ export async function readSince(sql: SQL, options: { now: Date; since: Date; red
     SELECT x.issue_id, x.repo, x.title, x.at, count(*) OVER () AS total FROM (
       SELECT s.issue_id, s.repo, s.title, s.dismissed_at AS at
       FROM factory.intake_signals s
-      WHERE s.state = 'dismissed' AND s.dismissed_by = 'judge' AND s.dismissed_at > ${since}
+      WHERE s.state = 'dismissed' AND s.dismissed_by IN ('judge', 'screen') AND s.dismissed_at > ${since}
       UNION ALL
       SELECT e.issue_id, e.repo, e.title, e.at FROM (
         SELECT DISTINCT ON (r.issue_id) r.issue_id, i.repo, r.summary AS title, r.turned_away_at AS at

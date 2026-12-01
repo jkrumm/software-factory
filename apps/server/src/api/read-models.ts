@@ -24,6 +24,7 @@ import {
   RetroModel,
   ThroughputModel,
   SinceModel,
+  THRESHOLDS,
   NeedsModel,
   ChainModel,
   ProjectDigestsModel,
@@ -552,7 +553,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           JudgmentsModel.parse(
             await readJudgments(deps.sql, {
               now: now(),
-              days: days(query),
+              days: query.days === undefined ? THRESHOLDS.judges.windowDays : Number(query.days),
               epoch: deps.epoch ?? null,
               redact: caller(request) === 'read',
             }),
@@ -565,7 +566,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.judgments',
           summary:
-            "what became of each judge's answers over the last days (1 to 90, default 7): the Judge, the steward, triage, the queue loop, the screen and the two Errand checks, each with its answers, how many stood, were overruled or came back, the share that did not stand and the three newest that did not",
+            "what became of each judge's answers over the last days (1 to 90, default 30, as an answer needs up to 14 to count as stood): the steward, triage, the queue loop, the screen and the two Errand checks, each with its answers, how many were decided, how many stood, were overruled or came back, the share that did not stand and the three newest that did not; a repeated alert counts once",
         },
       },
     )

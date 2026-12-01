@@ -1,4 +1,4 @@
-import { Signal } from '@software-factory/contract'
+import { DISMISSERS, Signal } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { DEFAULT_ROUTE_GRACE_MS, type Received as ReceivedInput } from '../../domains/intake/model.ts'
@@ -82,7 +82,7 @@ const signalOf = (row: Row): SignalRow => ({
     row.state === 'dismissed'
       ? {
           reason: text(row.dismissed_reason),
-          by: z.enum(['owner', 'orchestrator', 'judge', 'probe']).parse(row.dismissed_by),
+          by: z.enum(DISMISSERS).parse(row.dismissed_by),
           at: date(row.dismissed_at),
         }
       : null,

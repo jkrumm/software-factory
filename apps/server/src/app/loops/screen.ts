@@ -119,10 +119,10 @@ async function screenOne(deps: ScreenDeps, row: SignalRow, names: string[], pass
 
   const acted =
     checked.action === 'promote'
-      ? await deps.promote(row.id, { repo: checked.repo }, 'judge', checked.steer)
+      ? await deps.promote(row.id, { repo: checked.repo }, 'screen', checked.steer)
       : checked.action === 'join'
-        ? await deps.join(row.id, { issue: checked.issue, reason: checked.reason }, 'judge')
-        : await deps.dismiss(row.id, { reason: checked.reason }, 'judge')
+        ? await deps.join(row.id, { issue: checked.issue, reason: checked.reason }, 'screen')
+        : await deps.dismiss(row.id, { reason: checked.reason }, 'screen')
   if (acted.ok) {
     if (checked.action === 'promote') pass.promoted++
     // a duplicate whose Issue closed meanwhile was dismissed by the join, not noted
@@ -161,7 +161,7 @@ async function releaseWorkRepoFindings(deps: ScreenDeps, pass: ScreenPass): Prom
       continue
     }
     if (!home.value?.work) continue
-    const filed = await deps.promote(row.id, { repo: signal.repo }, 'judge')
+    const filed = await deps.promote(row.id, { repo: signal.repo }, 'screen')
     if (filed.ok) pass.promoted++
     else if (filed.error.kind === 'not_held') pass.notHeld++
     else pass.problems.push(`${row.id}: ${detailOf(filed.error)}`.slice(0, 300))

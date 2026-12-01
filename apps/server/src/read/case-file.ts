@@ -257,7 +257,7 @@ async function precedentsPart(tx: SQL, subject: CaseSubject, repo: string, issue
     case 'screen':
       rows = await tx`
         SELECT s.screened_at AS at, s.title AS subject,
-          s.state || CASE WHEN s.dismissed_by = 'judge' THEN ': ' || COALESCE(s.dismissed_reason, '') ELSE '' END
+          s.state || CASE WHEN s.dismissed_by IN ('judge', 'triage', 'screen') THEN ': ' || COALESCE(s.dismissed_reason, '') ELSE '' END
             || CASE WHEN s.screen_note IS NOT NULL THEN '; ' || s.screen_note ELSE '' END AS answer,
           ${outcomeOf(tx, 'screen', now)} AS outcome
         FROM factory.intake_signals s
