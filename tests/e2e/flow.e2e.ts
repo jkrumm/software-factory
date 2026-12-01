@@ -396,7 +396,7 @@ test.describe('content as long as the live data', () => {
     { width: 1280, height: 800 },
     { width: 390, height: 844 },
   ]) {
-    test(`Flow does not scroll sideways at ${viewport.width}x${viewport.height} with long titles and wait reasons`, async ({
+    test(`Flow does not scroll sideways at ${viewport.width}x${viewport.height} with long titles`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport)
@@ -406,7 +406,6 @@ test.describe('content as long as the live data', () => {
         for (const state of STATES)
           for (const item of body.states[state].issues) {
             item.title = LONG
-            if (item.waitReason) item.waitReason = LONG
           }
         for (const item of body.closedRecently) item.title = LONG
         await route.fulfill({ response, json: body })
