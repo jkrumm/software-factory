@@ -589,7 +589,7 @@ rows:
         The picker's order and the count of leads per account as a tie-break stay. Only the ceiling goes (this plan's).
         A line left in the mini's settings file is ignored: no Errand (this plan's).
       not: |-
-        The order of loop Issues is `ren-loop-issues-last`. The idle-allowance figure in the reads is `ren-admission-dead-gates-figure`.
+        The order of loop Issues is `ren-loop-issues-last`.
       acceptance: |-
         `rg -n "FACTORY_ACCOUNT_LEADS|FACTORY_LEADS_PER_ACCOUNT|FACTORY_SEATS_MAX_BONUS|allowanceBonus" apps packages scripts docs --glob '!docs/archive/**' --glob '!docs/research/**'` prints only lines of `scripts/retired-words.ts` and its test.
         A test proves an account with an open window takes a lead whatever number it runs, and that every account closed answers `window`.
@@ -614,7 +614,7 @@ rows:
         The guards that stay: the memory reading, the load tripwire, the disk fit, the test line and the lead aim (lens F11).
         Stored intervals of kind `memory_fit` keep it, and the reads sum them as history (this plan's).
       not: |-
-        Pace is `ren-admission-dead-gates-pace`, the idle-allowance figure `ren-admission-dead-gates-figure`, the cap finder `ren-admission-dead-gates-finder`. The account caps left the same inputs of admission in `ren-loop-issues-last-caps`, which this row follows.
+        Pace is `ren-admission-dead-gates-pace`, the cap finder `ren-admission-dead-gates-finder`. The account caps left the same inputs of admission in `ren-loop-issues-last-caps`, which this row follows.
       acceptance: |-
         `rg -n "fitRefusal|LeadFit|FACTORY_PROCESS_CAP|overProcesses" apps packages scripts docs --glob '!docs/archive/**' --glob '!docs/research/**'` prints nothing.
         A test proves a lead larger than the free memory is admitted while the memory reading is under its ceilings.

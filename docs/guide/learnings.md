@@ -56,9 +56,9 @@ export function decideStop(facts: StopFacts): StopDecision {
 
 ## Caps that held work back
 
-The repo's lead cap was the largest reason work stayed queued from 2026-11-14 18:08 to 2026-11-15 07:30 UTC, over 57 Issues. A cap is a number that keeps work out.
+From 2026-11-14 18:08 to 2026-11-15 07:30 UTC the repo's lead cap held work back more than any other cap did, over 57 Issues. A cap is a number that keeps work out.
 
-- **What broke.** `factory read capacity-loop` showed the cap as the largest reason Issues stayed queued. The account caps and windows held far less.
+- **What broke.** `factory read capacity-loop` put the repo's cap far ahead of the account caps and windows. NL32 in `decisions.md` keeps the figures of that day.
 - **What the cap protected.** The merge window (about 10 merges an hour) and rebase conflicts: 98 of 401 sessions rebased twice or more. Lifting the cap costs more rebases per merge, not more waiting past the lock.
 - **What changed (NL32).** A repo that states no `leads` takes the maximum of 64, so memory fit, load and the accounts decide. A stated `leads: N` stays and carries its reason beside it.
 
