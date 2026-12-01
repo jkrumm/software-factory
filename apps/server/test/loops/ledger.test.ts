@@ -345,5 +345,5 @@ test('the self-watch loop is on the finder gate: a kind whose Issues were mostly
   }
   const gate = await readGate({ uow: uow as never }, { loop: 'selfwatch', now: at(5) })
   expect(gate.ok && gate.value.allows('lead_idle:issue_99')).toBe(false)
-  expect(gate.ok && gate.value.allows('migration_clash:wf')).toBe(true)
+  expect(gate.ok && gate.value.allows('wait_overdue:wf')).toBe(true)
 })

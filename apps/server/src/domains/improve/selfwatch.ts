@@ -1,17 +1,9 @@
 import {
-  isFileEventsDaemon,
-  isKernelTask,
-  isSharedMemoryProgram,
-  isTransientScanner,
-} from '../../kernel/throughput-limits.ts'
-import {
   type Finding,
   type HeartbeatFact,
   type HostMinute,
   type HungPass,
   type IdleLead,
-  type MigrationSnapshot,
-  type ProcessMinute,
   type RegressionFact,
   type SelfwatchRow,
   subjectKeyOf,
@@ -27,7 +19,6 @@ const MAX_LISTED = 3
 
 const short = (sha: string): string => sha.slice(0, 7)
 const iso = (date: Date): string => date.toISOString()
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 const oneLine = (text: string, max = 160): string => text.replace(/\s+/g, ' ').trim().slice(0, max)
 
 const DIGIT_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
@@ -41,73 +32,6 @@ const spelled = (id: string): string =>
     .replace(/\d/g, (digit) => ` ${DIGIT_WORDS[Number(digit)]} `)
     .replace(/\s+/g, ' ')
     .trim()
-
-// ---- 2. migration_clash ---------------------------------------------------------------------------------------------------
-
-const MIGRATION_NUMBER = /^(\d{4})_/
-const BASE_REF = 'origin/master'
-
-/**
- * A number carried by two or more distinct file names, at least one of them on the default branch; `shared` numbers are applied
- * twins and are left. Two open refs that take the same number with each other are no finding: they are not on the default
- * branch, and `scripts/merge-guard.ts` refuses the second at its merge, so a finding only files work that is already dropped.
- */
-export function migrationFindings(snapshot: MigrationSnapshot, shared: ReadonlySet<string>): Finding[] {
-  const carriers = new Map<string, Map<string, Set<string>>>()
-  const add = (name: string, ref: string) => {
-    const number = MIGRATION_NUMBER.exec(name)?.[1]
-    if (!number || shared.has(number)) return
-    const names = carriers.get(number) ?? new Map<string, Set<string>>()
-    names.set(name, (names.get(name) ?? new Set()).add(ref))
-    carriers.set(number, names)
-  }
-  for (const name of snapshot.base) add(name, BASE_REF)
-  for (const { ref, added } of snapshot.refs) for (const name of added) add(name, ref)
-
-  const found: Finding[] = []
-  for (const [number, names] of [...carriers].sort(([a], [b]) => byText(a, b))) {
-    if (names.size < 2 || ![...names.values()].some((refs) => refs.has(BASE_REF))) continue
-    const files = [...names.keys()].sort(byText)
-    found.push({
-      kind: 'migration_clash',
-      subject: number,
-      // subject first and few fixed words: intake amends an open Issue whose title shares 60% of its words, and two clashes are two Issues
-      title: `Self-watch: ${files.join(' and ')} clash`,
-      facts: [
-        `number ${number} is taken by ${files.length} files`,
-        ...files.slice(0, MAX_LINES - 4).map((name) => {
-          const refs = [...(names.get(name) ?? [])].sort(byText)
-          const listed = refs.slice(0, MAX_LISTED).join(', ')
-          return `${name} on ${listed}${refs.length > MAX_LISTED ? ` and ${refs.length - MAX_LISTED} more` : ''}`
-        }),
-      ],
-      context: ['The loader refuses a repeated number, so the second one to merge stops the next start.'],
-      reproduce:
-        'git ls-tree --name-only origin/master apps/server/migrations/; git diff --name-only --diff-filter=A origin/master...<ref>',
-    })
-  }
-  if (snapshot.unchecked.length > 0) found.push(uncheckedFinding(snapshot.unchecked))
-  return found
-}
-
-function uncheckedFinding(unchecked: string[]): Finding {
-  const names = [...unchecked].sort(byText)
-  return {
-    kind: 'migration_clash',
-    subject: 'refs-unchecked',
-    // no count in the title: it moves from pass to pass, and the kind and subject are the finding's key
-    title: `Self-watch: migration check skipped ${names.length} refs over its limit`,
-    facts: ['refs over the comparison limit were not compared with origin/master'],
-    // the count and the names move from pass to pass: context is never hashed
-    context: [
-      `${names.length} refs were not compared`,
-      ...names.slice(0, MAX_LISTED).map((name) => `unchecked: ${name}`),
-      'A clash on one of these refs goes unseen until the refs are fewer than the limit.',
-    ],
-    reproduce:
-      'git for-each-ref refs/heads/ refs/remotes/origin/; git diff --name-only --diff-filter=A origin/master...<ref> -- apps/server/migrations/',
-  }
-}
 
 // ---- 3. wait_overdue ------------------------------------------------------------------------------------------------------
 
@@ -281,13 +205,8 @@ export function heartbeatFindings(heartbeat: HeartbeatFact, now: Date): Finding[
   ]
 }
 
-// ---- 7. process_growth, 8. swap_growth, 9. process_storm -------------------------------------------------------------------
+// ---- 7. swap_growth, 8. process_storm -------------------------------------------------------------------
 
-/** A process that grew by more than this within `GROWTH_WINDOW_MS` is a runaway (the daemons of the 2026-11-13 panic grew by many GiB). */
-const GROWTH_MIB = 1024
-export const GROWTH_WINDOW_MS = 60 * 60_000
-/** A growth is judged on a process seen at least this long: a test step that starts and peaks within minutes is not a leak. */
-const GROWTH_MIN_SPAN_MS = 30 * 60_000
 /** A reading older than this is not the host as it is now: a process that ended, a host loop that stopped. */
 export const FRESH_MS = 3 * 60_000
 
@@ -308,62 +227,6 @@ export const DEFAULT_PROCESS_CAP = 2500
 /** Whether the newest minute sample is recent enough to say what the host is doing now. */
 export const hostSampleIsFresh = (minutes: readonly { at: Date }[], now: Date): boolean =>
   minutes.some((minute) => now.getTime() - minute.at.getTime() <= FRESH_MS)
-
-const mib = (n: number): string => `${Math.round(n)} MiB`
-
-/**
- * A process (by pid and program name; a lead's or step's, on the repo whose Issue runs it) whose footprint rose by more than 1 GiB between the first and the last of its
- * samples in the last hour, seen over at least 30 minutes and still present. The evidence is the process and the limit; the
- * figures move every minute and are context, so the signal is filed once and repeats only after the growth has cleared.
- */
-export function processGrowthFindings(samples: readonly ProcessMinute[], now: Date): Finding[] {
-  const byProcess = new Map<string, ProcessMinute[]>()
-  for (const sample of samples) {
-    if (sample.at.getTime() < now.getTime() - GROWTH_WINDOW_MS) continue
-    if (
-      isSharedMemoryProgram(sample.name) ||
-      isKernelTask(sample.name) ||
-      isTransientScanner(sample.name) ||
-      isFileEventsDaemon(sample.name)
-    )
-      continue
-    // a tenant (a launchd job, a VM) is no process a lead of this repo can shrink: the throughput loop's tenant rules read it and file on the repo that owns the host
-    if (sample.class === 'tenant') continue
-    const key = `${sample.name}:${sample.pid}`
-    byProcess.set(key, [...(byProcess.get(key) ?? []), sample])
-  }
-  const found: Finding[] = []
-  for (const [subject, list] of [...byProcess].sort(([a], [b]) => byText(a, b))) {
-    const ordered = [...list].sort((a, b) => a.at.getTime() - b.at.getTime())
-    const first = ordered[0]
-    const last = ordered[ordered.length - 1]
-    if (!first || !last || first === last) continue
-    if (now.getTime() - last.at.getTime() > FRESH_MS) continue
-    if (last.at.getTime() - first.at.getTime() < GROWTH_MIN_SPAN_MS) continue
-    const grown = last.footprintMib - first.footprintMib
-    if (grown <= GROWTH_MIB) continue
-    // a lead's or a step's process belongs to the repo whose Issue runs it: that repo's lead can shrink it, this repo's cannot
-    const owner = last.repo ?? first.repo
-    const issue = last.issue ?? first.issue
-    found.push({
-      kind: 'process_growth',
-      subject,
-      figure: Math.round(grown),
-      ...(owner ? { repo: owner } : {}),
-      title: `Self-watch: process ${oneLine(first.name, 60)} grew by more than one GiB in an hour`,
-      facts: [
-        `${first.name} (pid ${first.pid}, class ${first.class}) grew by more than ${GROWTH_MIB} MiB within one hour`,
-      ],
-      context: [
-        `From ${mib(first.footprintMib)} at ${iso(first.at)} to ${mib(last.footprintMib)} at ${iso(last.at)}: ${mib(grown)}`,
-        ...(issue === null ? [] : [`Run by the lead of Issue ${issue}${owner ? ` of ${owner}` : ''}`]),
-        `Now: ${iso(now)}`,
-      ],
-      reproduce: `factory read host (the host loop's notable processes); ps -o pid,rss,command -p ${first.pid}`,
-    })
-  }
-  return found
-}
 
 /**
  * Swap use that did not fall and ended higher over the last 15 minutes in a row: 16 consecutive minute samples, every one

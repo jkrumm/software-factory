@@ -1,5 +1,5 @@
 // A finder is a kind of finding a loop files (a probe, a kind of judgment, a friction pattern group). The first
-// passes of a loop flood noise: the first friction pass filed 5 Issues of which 4 were noise, the co-change probe 11 of 11.
+// passes of a loop flood noise: the first friction pass filed 5 Issues of which 4 were noise, a probe 11 of 11.
 // The outcomes of a finder's Issues are the evidence: a finder whose Issues are mostly dropped or cancelled stops filing.
 
 import type { IssueOutcome } from '@software-factory/contract'
@@ -39,7 +39,7 @@ export interface FinderVerdict {
   mutedUntil: Date | null
 }
 
-/** A judgment finding belongs to the finder of its kind (`judgment:stale`); any other key by its first segment (`cochange:a|b` is `cochange`). */
+/** A judgment finding belongs to the finder of its kind (`judgment:stale`); any other key by its first segment (`links:docs/x.md` is `links`). */
 export function finderOf(loop: FindingLoop, key: string): string {
   const parts = key.split(':')
   if (loop === 'hygiene' && parts[0] === 'judgment') return parts.slice(0, 2).join(':')

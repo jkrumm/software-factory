@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { join } from 'node:path'
 import { bearer } from '../harness.ts'
 import { hook, must, sessionOf } from '../flow.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
@@ -7,8 +6,7 @@ import { runLoop, working } from './support.ts'
 
 /**
  * The self-watch loop against the real server and Postgres: the repo it watches is `software-factory`, a real git repo of
- * the lab. GitHub is a local fake (`FACTORY_GITHUB_API_URL`), the migration files are read by real git from the lab's
- * checkout, the waits, the leads and the regression are the factory's own Issues. Every pass is driven through
+ * the lab. GitHub is a local fake (`FACTORY_GITHUB_API_URL`), the waits, the leads and the regression are the factory's own Issues. Every pass is driven through
  * `factory loop run selfwatch`; the intervals are off. A second server (`beat`) has a leads loop that never ran, to show a
  * stale heartbeat.
  */
@@ -39,20 +37,6 @@ function fakeCi(): FakeCi {
   return { url: `http://127.0.0.1:${server.port}`, stop: () => void server.stop(true) }
 }
 
-const git = async (cwd: string, ...args: string[]): Promise<string> => {
-  const proc = Bun.spawn(['git', '-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' },
-  })
-  const [out, err, code] = await Promise.all([proc.stdout.text(), proc.stderr.text(), proc.exited])
-  if (code !== 0) throw new Error(`git ${args.join(' ')}: ${err}`)
-  return out.trim()
-}
-
-const checkout = () => join(lab.root, REPO)
-const MIGRATIONS = 'apps/server/migrations'
-
 beforeAll(async () => {
   github = fakeCi()
   lab = await startLab({
@@ -73,14 +57,6 @@ beforeAll(async () => {
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
   expect((await beat.cli(['project', 'sync'])).code).toBe(0)
-
-  // origin/master with a pair of applied twins (0993) and one migration
-  await lab.commit(REPO, {
-    [`${MIGRATIONS}/0993_x.sql`]: '-- x',
-    [`${MIGRATIONS}/0993_y.sql`]: '-- y',
-    [`${MIGRATIONS}/0997_a.sql`]: '-- a',
-  })
-  await git(checkout(), 'update-ref', 'refs/remotes/origin/master', 'HEAD')
 })
 
 afterAll(async () => {
@@ -118,93 +94,6 @@ const pass = async (on: Lab = lab) => {
   expect(ran.error).toBeNull()
   return ran.summary ?? ''
 }
-
-const withBranch = async (name: string, files: Record<string, string>): Promise<void> => {
-  await git(checkout(), 'checkout', '-q', '-b', name, 'refs/remotes/origin/master')
-  for (const [file, text] of Object.entries(files)) await Bun.write(join(checkout(), file), text)
-  await git(checkout(), 'add', '-A')
-  await git(checkout(), 'commit', '-q', '-m', name)
-  await git(checkout(), 'checkout', '-q', 'main')
-}
-
-test('migration_clash: a branch adding a second file of a number master holds files one signal naming both; the shared 0993 does not', async () => {
-  expect(await pass()).toContain('filed 0')
-  expect(await signalsOf('migration_clash')).toEqual([])
-
-  await withBranch('clash-one', { [`${MIGRATIONS}/0997_b.sql`]: '-- b', [`${MIGRATIONS}/0993_z.sql`]: '-- z' })
-  await pass()
-  const [filed, ...more] = await signalsOf('migration_clash')
-  expect(more).toEqual([])
-  expect(filed?.repo).toBe(REPO)
-  expect(filed?.title).toContain('0997_a.sql')
-  expect(filed?.title).toContain('0997_b.sql')
-  expect(filed?.text).toContain('0997_a.sql on origin/master')
-  expect(filed?.text).toContain('0997_b.sql on clash-one')
-  expect(filed?.text).not.toContain('0993')
-  expect(filed?.issue_id).toMatch(/^issue_/)
-
-  // the same condition again: nothing
-  await pass()
-  expect(await signalsOf('migration_clash')).toHaveLength(1)
-})
-
-test('two clashing numbers are two subjects, two signals, not collapsed into one Issue', async () => {
-  await Bun.write(join(checkout(), `${MIGRATIONS}/0995_gamma.sql`), '-- gamma')
-  await git(checkout(), 'add', '-A')
-  await git(checkout(), 'commit', '-q', '-m', 'gamma')
-  await git(checkout(), 'update-ref', 'refs/remotes/origin/master', 'HEAD')
-  // the first branch now sits behind the new base: 0997_a on master clashes with 0997_b as before
-  await withBranch('clash-two', { [`${MIGRATIONS}/0995_delta.sql`]: '-- delta' })
-  await pass()
-  const all = await signalsOf('migration_clash')
-  expect(all).toHaveLength(2)
-  const second = all.find((s) => s.text.includes('0995_delta.sql'))
-  expect(second?.title).toContain('0995_gamma.sql')
-  expect(new Set(all.map((s) => s.issue_id)).size).toBe(2)
-  expect(await rowOf('migration_clash:0997')).toBeDefined()
-  expect(await rowOf('migration_clash:0995')).toBeDefined()
-
-  // the branches go: both subjects are cleared
-  await git(checkout(), 'branch', '-q', '-D', 'clash-one', 'clash-two')
-  expect(await pass()).toContain('cleared 2')
-  expect((await rowOf('migration_clash:0997'))?.cleared_at).not.toBeNull()
-  expect((await rowOf('migration_clash:0995'))?.cleared_at).not.toBeNull()
-})
-
-test('migration_clash: 210 stale lead branches of closed Issues do not blind the check; an open Issue branch still clashes', async () => {
-  const sha = await git(checkout(), 'rev-parse', 'refs/remotes/origin/master')
-  const stale = Array.from({ length: 210 }, (_, i) => `create refs/heads/factory/${5000 + i}-1 ${sha}`)
-  const updated = Bun.spawn(['git', '-C', checkout(), 'update-ref', '--stdin'], {
-    stdin: new Blob([`${stale.join('\n')}\n`]),
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  expect(await updated.exited).toBe(0)
-  expect((await git(checkout(), 'for-each-ref', 'refs/heads/')).split('\n').length).toBeGreaterThan(200)
-
-  const open = await working(lab, REPO, 'the Issue whose branch clashes')
-  const number = open.replace(/^issue_/, '')
-  await withBranch(`factory/${number}-9`, { [`${MIGRATIONS}/0997_c.sql`]: '-- c' })
-  const before = (await signalsOf('migration_clash')).length
-
-  const summary = await pass()
-  expect(summary).not.toContain('migrations not read')
-  const filed = (await signalsOf('migration_clash')).slice(before)
-  expect(filed).toHaveLength(1)
-  expect(filed[0]?.text).toContain(`0997_c.sql on factory/${number}-9`)
-  expect(await rowOf('migration_clash:refs-unchecked')).toBeUndefined()
-
-  await git(checkout(), 'branch', '-q', '-D', `factory/${number}-9`)
-  await must(lab, ['issue', 'cancel', open, '--reason', 'done'])
-  const doomed = Array.from({ length: 210 }, (_, i) => `delete refs/heads/factory/${5000 + i}-1`)
-  const removed = Bun.spawn(['git', '-C', checkout(), 'update-ref', '--stdin'], {
-    stdin: new Blob([`${doomed.join('\n')}\n`]),
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  expect(await removed.exited).toBe(0)
-  await pass()
-})
 
 test('wait_overdue: a timer and a dependency wait past their exit and grace are filed; one before its exit is not', async () => {
   const soon = await working(lab, REPO, 'sleeps a short while')
@@ -393,13 +282,8 @@ test('a lab with a plain heartbeat files none', async () => {
   expect(await signalsOf('heartbeat_stale')).toEqual([])
 })
 
-test('process_growth, swap_growth, process_storm: a drill process, a swap rise and a process storm each file one signal, once, and clear', async () => {
+test('swap_growth, process_storm: a swap rise and a process storm each file one signal, once, and clear', async () => {
   const db = sql()
-  // a process growing by 1.2 GiB over the last hour, one sample every 5 minutes
-  await db`
-    INSERT INTO factory.host_process_samples (at, pid, ppid, name, class, footprint_mib, why)
-    SELECT date_trunc('minute', now()) - (m || ' minutes')::interval, 4242, 1, 'drilld', 'system', 1000 + (60 - m) * 20, 'growth'
-    FROM generate_series(0, 60, 5) AS m`
   // swap use rising over the last 16 minutes, and a process count over the cap for the last 3 minutes (the calm sample an admission
   // of an earlier test left is no part of that run)
   await db`DELETE FROM factory.host_samples`
@@ -409,36 +293,25 @@ test('process_growth, swap_growth, process_storm: a drill process, a swap rise a
     FROM generate_series(0, 15) AS m`
 
   const summary = await pass()
-  expect(summary).toContain('filed 3')
-  const [growth, ...g] = await signalsOf('process_growth')
-  expect(g).toEqual([])
-  expect(growth?.repo).toBe(REPO)
-  expect(growth?.title).toContain('drilld')
+  expect(summary).toContain('filed 2')
   expect((await signalsOf('swap_growth')).length).toBe(1)
   expect((await signalsOf('process_storm')).length).toBe(1)
 
   // the same condition, a minute on: nothing new
   await pass()
-  expect((await signalsOf('process_growth')).length).toBe(1)
   expect((await signalsOf('swap_growth')).length).toBe(1)
   expect((await signalsOf('process_storm')).length).toBe(1)
 
   // a host loop that stopped says nothing: the samples are twenty minutes old, the open rows stay
   await db`UPDATE factory.host_samples SET at = at - interval '20 minutes'`
-  await db`UPDATE factory.host_process_samples SET at = at - interval '7 minutes' WHERE pid = 4242`
   expect(await pass()).toContain('host samples not fresh')
-  for (const key of ['process_growth:drilld:4242', 'swap_growth:host', 'process_storm:host'])
-    expect((await rowOf(key))?.cleared_at).toBeNull()
+  for (const key of ['swap_growth:host', 'process_storm:host']) expect((await rowOf(key))?.cleared_at).toBeNull()
   await db`UPDATE factory.host_samples SET at = at + interval '20 minutes'`
-  await db`UPDATE factory.host_process_samples SET at = at + interval '7 minutes' WHERE pid = 4242`
 
-  // the conditions clear: the host's newest minutes are low, the process is gone
-  await db`DELETE FROM factory.host_process_samples WHERE pid = 4242`
+  // the conditions clear: the host's newest minutes are low, the swap is low
   await db`UPDATE factory.host_samples SET swap_used_bytes = 10, processes = 700 WHERE at >= date_trunc('minute', now()) - interval '5 minutes'`
   await pass()
-  for (const key of ['process_growth:drilld:4242', 'swap_growth:host', 'process_storm:host'])
-    expect((await rowOf(key))?.cleared_at).not.toBeNull()
-  expect((await signalsOf('process_growth')).length).toBe(1)
+  for (const key of ['swap_growth:host', 'process_storm:host']) expect((await rowOf(key))?.cleared_at).not.toBeNull()
 })
 
 test('load_over_ceiling: a host over the ceiling for ten samples files one incident with the evidence block, once, and clears', async () => {

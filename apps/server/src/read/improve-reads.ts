@@ -37,16 +37,6 @@ const FailingStartRow = z.object({
   detail: z.string().nullable(),
 })
 
-const ProcessMinuteRow = z.object({
-  at: z.date(),
-  pid: z.number().int(),
-  name: z.string(),
-  class: z.string(),
-  repo: z.string().nullable(),
-  issue: z.number().int().nullable(),
-  footprint_mib: z.number().int(),
-})
-
 const HostMinuteRow = z.object({
   at: z.date(),
   swap_used_pct: z.number().nullable(),
@@ -234,23 +224,6 @@ export function improveReads(tx: SQL): ImproveReads {
       return rows.map((raw) => {
         const row = FailingStartRow.parse(raw)
         return { issue: row.issue_id, repo: row.repo, since: row.first_try_at, at: row.at, detail: row.detail ?? '' }
-      })
-    },
-
-    async processMinutes(since) {
-      const rows: unknown[] = await tx`
-        SELECT at, pid, name, class, repo, issue, footprint_mib FROM factory.host_process_samples WHERE at >= ${since} ORDER BY at, pid`
-      return rows.map((raw) => {
-        const row = ProcessMinuteRow.parse(raw)
-        return {
-          at: row.at,
-          pid: row.pid,
-          name: row.name,
-          class: row.class,
-          repo: row.repo,
-          issue: row.issue,
-          footprintMib: row.footprint_mib,
-        }
       })
     },
 

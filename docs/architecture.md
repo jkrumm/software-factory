@@ -397,7 +397,7 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   `packages/contract/src/hygiene-catalogue.ts` (rendered as `docs/hygiene.md`; no probe calls a model). `factory-hygiene` judges stale documents against the
   code. A probe with a `fix` is fixed by script first (`adapters/hygiene/fixes/`); for a pull-request repo the bump lands inside the merge window and nothing
   is deployed (NL44, NL46). `planLifecycle` (`domains/hygiene/hygiene-lifecycle.ts`) closes and reopens Issues by their keys. Settings: `hygiene:` in `project.yaml`.
-- `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `overload.ts`, `standing.ts`): sixteen deterministic conditions, no model. Most are the
+- `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `overload.ts`, `standing.ts`): fourteen deterministic conditions, no model. Most are the
   factory itself on this repo; `health_line` (a `factory read health` line standing 30 minutes), `doctor_red`, `budget_breach` (a project's `budgets:`
   against its last 24 hours of `step_costs`; also a `fast` budget no run of 7 days measures) and `start_fault` (an attempt tried 60 minutes without starting, `domains/improve/start-faults.ts`) are not. The
   `fail` share counts only steps outside a lead's worktree, or a clean tree at a CI-run commit, so a lead branch's red-green loop is left out

@@ -9,14 +9,12 @@ export interface HungPass {
   drill?: true
 }
 
-/** The sixteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
+/** The fourteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
 export const FINDING_KINDS = [
-  'migration_clash',
   'wait_overdue',
   'lead_idle',
   'inert_regression',
   'heartbeat_stale',
-  'process_growth',
   'swap_growth',
   'process_storm',
   'budget_breach',
@@ -124,14 +122,6 @@ export interface SelfwatchChange {
   at: Date
 }
 
-/** The migration files of a repo: what the default branch holds and what each ref adds to it. */
-export interface MigrationSnapshot {
-  base: string[]
-  refs: { ref: string; added: string[] }[]
-  /** refs in scope that went uncompared, past the per-pass limit */
-  unchecked: string[]
-}
-
 /** A timer or dependency wait of an Issue, with the facts its exit is judged from. */
 export interface WaitFact {
   issue: string
@@ -172,18 +162,6 @@ export interface HeartbeatFact {
   reason: string | null
   tickAt: string | null
   queueMovedAt: string | null
-}
-
-/** One notable process of one minute (`host_process_samples`), as the growth rule reads it. */
-export interface ProcessMinute {
-  at: Date
-  pid: number
-  name: string
-  class: string
-  /** the repo whose lead or step owns the process; null for a process no repo owns */
-  repo: string | null
-  issue: number | null
-  footprintMib: number
 }
 
 /** One minute of the host (`host_samples`), as the swap and process-count rules read it; null when not read. */

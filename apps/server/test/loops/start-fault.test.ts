@@ -133,8 +133,6 @@ function selfwatch() {
     slots: async () => ok([]),
     ciLive: { running: async () => ok(false) },
     mergeLine: { waiting: async () => ok(false) },
-    migrations: { read: async () => ok({ base: [], refs: [], unchecked: [] }) },
-    sharedNumbers: new Set(),
     processCap: 2500,
     memoryCeilings: { swapoutMbPer300s: 1, swapUsedPct: 100 },
     serverPid: 1,

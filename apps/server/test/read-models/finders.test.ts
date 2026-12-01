@@ -40,9 +40,13 @@ beforeAll(async () => {
   await finding('hygiene', 'app', 'links', day(10, 5), day(10, 6), 'dropped')
   await finding('hygiene', 'app', 'links', day(11, 5), null)
   // muted: three dropped or cancelled, the last closed 6 days ago
+  await finding('hygiene', 'app', 'deadcode', day(10, 25), day(10, 28), 'dropped')
+  await finding('hygiene', 'web', 'deadcode', day(10, 26), day(10, 30), 'cancelled')
+  await finding('hygiene', 'app', 'deadcode', day(10, 27), day(11, 1), 'dropped')
+  // a finder no code files for any more keeps its ledger rows and leaves the read
   await finding('hygiene', 'app', 'cochange', day(10, 25), day(10, 28), 'dropped')
-  await finding('hygiene', 'web', 'cochange', day(10, 26), day(10, 30), 'cancelled')
-  await finding('hygiene', 'app', 'cochange', day(10, 27), day(11, 1), 'dropped')
+  await finding('selfwatch', 'software-factory', 'migration_clash', day(10, 25), day(10, 28), 'done')
+  await finding('selfwatch', 'software-factory', 'process_growth', day(10, 25), day(10, 28), 'done')
   // probation: the same, closed more than 14 days ago
   await finding('friction', 'software-factory', 'touch', day(9, 20), day(9, 25), 'dropped')
   await finding('friction', 'software-factory', 'touch', day(9, 21), day(9, 26), 'dropped')
@@ -56,7 +60,7 @@ test('muted first, then probation, then open, with the counts the verdict stands
   expect(model.finders).toEqual([
     {
       loop: 'hygiene',
-      finder: 'cochange',
+      finder: 'deadcode',
       status: 'muted',
       issues: 3,
       decided: 3,
