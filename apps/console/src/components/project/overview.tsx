@@ -171,19 +171,15 @@ function UpcomingRows({ name, rows }: { name: string; rows: readonly PlanRowView
   )
 }
 
-/** What the project merged against what its merge window allows: its pull requests land one at a time, so the window caps the day. */
+/** What the project's merge window measured: its pull requests land one at a time, so the wait for it is shown. */
 function MergeLine({ merge }: { merge: NonNullable<ProjectPageModel['merge']> }) {
-  const wait = `waited a median ${merge.waitMedianMinutes} min, slowest tenth ${merge.waitP90Minutes} min`
   return (
-    <p
-      data-saturated={merge.saturated}
-      className="px-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground"
-      title={`One merge takes ${merge.perMergeMinutes} min (the window held a median ${merge.holdMedianMinutes} min), and the window was held ${Math.round(merge.busyShare * 100)} % of the ${merge.days} days`}
-    >
-      <span className="font-medium text-foreground">Merges</span>{' '}
-      <span className="tabular-nums">{merge.mergesPerDay}</span> a day against{' '}
-      <span className="tabular-nums">{merge.allowedPerDay}</span> the window allows; {wait}
-      {merge.saturated ? '. Another lead only waits.' : '.'}
+    <p className="px-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground">
+      <span className="font-medium text-foreground">Merges</span> <span className="tabular-nums">{merge.merges}</span>{' '}
+      in <span className="tabular-nums">{merge.windows}</span> windows over {merge.days} days; held a median{' '}
+      <span className="tabular-nums">{merge.holdMedianMinutes}</span> min, waited a median{' '}
+      <span className="tabular-nums">{merge.waitMedianMinutes}</span> min, slowest tenth{' '}
+      <span className="tabular-nums">{merge.waitP90Minutes}</span> min.
     </p>
   )
 }

@@ -314,6 +314,29 @@ test('the page shows the shipped bars and the production facts', async () => {
   ])
 })
 
+test('the page shows what the merge windows of the last 7 days measured, and null when none was held', async () => {
+  expect(ProjectPageModel.parse(await get('/v1/projects/open-app')).merge).toBeNull()
+  const window = (requested: number, waited: number | null, held: number, exit: number) => {
+    const at = (minutes: number) => new Date(ago(5).getTime() + (requested + minutes) * 60_000)
+    return db.sql`INSERT INTO factory.merge_windows (project, requested_at, acquired_at, released_at, exit_code) VALUES
+      ('open-app', ${at(0)}, ${waited === null ? null : at(waited)}, ${at((waited ?? 0) + held)}, ${exit})`
+  }
+  await window(0, 2, 10, 0)
+  await window(30, 4, 1, 1)
+  await window(60, 30, 16, 0)
+  // a call that never got the window, and one older than the 7 days
+  await window(120, null, 5, 75)
+  await window(-24 * 60 * 8, 50, 50, 0)
+  expect(ProjectPageModel.parse(await get('/v1/projects/open-app')).merge).toEqual({
+    days: 7,
+    windows: 3,
+    merges: 2,
+    holdMedianMinutes: 10,
+    waitMedianMinutes: 4,
+    waitP90Minutes: 24.8,
+  })
+})
+
 test('a path of the repo, or of a worktree below it, finds the project and names it', async () => {
   const page = ProjectPageModel.parse(
     await get(`/v1/projects/${encodeURIComponent('/src/open-app/.claude/worktrees/x')}`),
