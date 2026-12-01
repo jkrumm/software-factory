@@ -134,11 +134,22 @@ test('finderWords: a muted finder says when it is asked again, a probation finde
     share: 0.75,
     open: 0,
     mutedUntil: '2026-11-15T10:00:00.000Z',
+    held: [],
   }
-  expect(finderWords(finder)).toBe('3 of 4 dropped or cancelled, asked again 2026-11-15')
+  expect(finderWords(finder)).toBe('3 of 4 dropped, cancelled or flat, asked again 2026-11-15')
   expect(finderWords({ ...finder, status: 'probation' })).toBe(
-    '3 of 4 dropped or cancelled, one Issue at a time until one closes done',
+    '3 of 4 dropped, cancelled or flat, one Issue at a time until one closes done',
   )
+  expect(finderWords({ ...finder, status: 'probation', decided: 0, noise: 0 })).toBe(
+    'no Issue closed yet, one Issue at a time until one closes done',
+  )
+  expect(
+    finderWords({
+      ...finder,
+      status: 'open',
+      held: [{ repo: 'factory', subject: 'cochange:a|b', until: '2026-11-20T10:00:00.000Z' }],
+    }),
+  ).toBe('cochange:a|b in factory held until 2026-11-20')
 })
 
 const AT_LEAST: Kpi['target'] = { kind: 'at_least', min: 0.9, max: null }

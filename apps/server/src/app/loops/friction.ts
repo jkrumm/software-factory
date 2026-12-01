@@ -156,7 +156,7 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
       ...patternsOver(model.counts, model.closed, recency),
     ]
     const allowed = found.filter((pattern) => {
-      if (gate.allows(pattern.key)) return true
+      if (gate.allows(pattern.key, pattern.errands?.repo ?? FRICTION_REPO)) return true
       held.push(pattern)
       return false
     })

@@ -5,7 +5,7 @@
  * the largest is the one worth a lead's time.
  */
 import { DEFAULT_TENANT_BUDGET_MIB } from '../../kernel/throughput-limits.ts'
-import { movedDown as movedBy, type ClosedFinding } from './ledger.ts'
+import { movedDown, READ_AFTER_DAYS, type ClosedFinding } from './ledger.ts'
 import { subjectKeyOf, type Finding } from './selfwatch-model.ts'
 import {
   BASELINE_DAYS,
@@ -36,7 +36,7 @@ export type ThroughputKpi = (typeof THROUGHPUT_KPIS)[number]
 
 /** The window the ranking reads, and the window a ship is measured over. */
 export const RANK_DAYS = 7
-export const AFTER_DAYS = 3
+export const AFTER_DAYS = READ_AFTER_DAYS.throughput
 const DAY_MS = 86_400_000
 const AFTER_DELAY_MS = AFTER_DAYS * DAY_MS
 
@@ -44,8 +44,6 @@ const AFTER_DELAY_MS = AFTER_DAYS * DAY_MS
 const MIN_COST_MINUTES = 30
 /** Slot-minutes per closed Issue is a finding when it is this far above the project's median of the 14 days before. */
 const PER_ISSUE_FACTOR = 1.25
-/** An after within this share of the before has not moved. */
-const MOVED_SHARE = 0.1
 /** The KPIs counted from single runs: a shipped fix of one retires the project's runs from before it (`lastFixOf`). */
 const RUN_KPIS: readonly string[] = ['failed_run_minutes', 'step_peak_mib']
 /** A step peak is not read again from fewer runs than this since the last fix: one run is no percentile. */
@@ -474,11 +472,6 @@ export interface FindingRow {
   afterAt: Date | null
   status: 'open' | 'shipped' | 'moved' | 'flat' | 'worse' | 'dropped' | 'unmeasured'
   reopens: string | null
-}
-
-/** Better, flat or worse against `before`, down being better: a change of under `MOVED_SHARE` of `before` is flat. */
-export function movedDown(before: number, after: number): 'moved' | 'flat' | 'worse' {
-  return movedBy(before, after, MOVED_SHARE)
 }
 
 /** An Issue as the ledger step sees it: how it ended and when it shipped. */

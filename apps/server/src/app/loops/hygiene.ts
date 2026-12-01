@@ -306,7 +306,7 @@ async function judge(
     // A document whose finding is an open Issue (or closed lately) is that Issue's life: not filed again.
     if (input.held.has(judgmentKey(finding))) continue
     // The model was asked already; a finding of a muted finder is named, not filed.
-    if (!gate.allows(judgmentKey(finding))) {
+    if (!gate.allows(judgmentKey(finding), target.repoText)) {
       added.overBudget.push({ key: judgmentKey(finding), title: finding.title })
       continue
     }
@@ -455,6 +455,8 @@ async function sweepPass(
       repo: target.repoText,
       now,
       read: (row) => (reopened.has(row.key) ? undefined : figureNow(report, row.key)),
+      // a finding with no figure (a document judgment) waits for the next full pass: its verdict is settled after the judgment below
+      again: () => undefined,
     })
     // a ledger that could not be read costs the "last time" line and the verdicts of this pass, never the filing
     if (!settled.ok)
@@ -491,7 +493,7 @@ async function sweepPass(
     const ranked = rankProbeFindings(
       report.findings.filter((finding) => !plan.suppress.has(finding.key) && !deferred.has(finding.key)),
     )
-    const allowed = ranked.filter((finding) => gate.allows(finding.key))
+    const allowed = ranked.filter((finding) => gate.allows(finding.key, finding.owner ?? target.repoText))
     const { file } = probeBudget(allowed)
     const sections: Section[] = []
     const elsewhere = new Map<string, Section[]>()
@@ -517,6 +519,19 @@ async function sweepPass(
             sections,
           )
         : skipped(`a ${report.scope ?? scope} pass: the document judgment runs in the full pass`)
+    // A judgment finding has no figure: it is flat when the next full pass finds its key again, moved when it does not.
+    if (judgment.outcome === 'answered') {
+      const found = new Set(judgment.findings.map((finding) => judgmentKey(finding)))
+      const judged = await settleClosed(deps, {
+        loop: 'hygiene',
+        repo: target.repoText,
+        now,
+        read: () => undefined,
+        again: (row) => (row.key.startsWith('judgment:') ? found.has(row.key) : undefined),
+      })
+      if (!judged.ok)
+        added.failed.push({ key: 'ledger', reason: `${judged.error.kind}: ${judged.error.detail}`.slice(0, 300) })
+    }
     // every finding of the pass, probe and judgment, is one signal and one Issue
     await fileBatch(deps, gate, { ...target, ref: report.ref, sections }, added)
     // a finding of a probe is filed in the project that owns it: one signal and one Issue per owner

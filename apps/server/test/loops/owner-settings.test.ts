@@ -5,7 +5,8 @@ import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { throughputPass } from '../../src/app/loops/throughput.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import type { LoopStore } from '../../src/app/loops/stores.ts'
+import type { LoopReads, LoopStore } from '../../src/app/loops/stores.ts'
+import { loopReads } from '../../src/read/loops.ts'
 import { retroText } from '../../src/domains/improve/retro.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { readRetro } from '../../src/read/retro.ts'
@@ -21,8 +22,8 @@ const NOW = new Date('2026-11-18T12:00:00Z')
 const MINUTE = 60_000
 const ago = (minutes: number): Date => new Date(NOW.getTime() - minutes * MINUTE)
 const WEEK = { from: ago(7 * 24 * 60), to: NOW }
-const uow: UnitOfWork<{ loops: LoopStore }> = {
-  run: (work) => work({ loops: postgresLoopStore(db.sql) }),
+const uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }> = {
+  run: (work) => work({ loops: postgresLoopStore(db.sql), loopReads: loopReads(db.sql) }),
   inTransaction: () => false,
 }
 

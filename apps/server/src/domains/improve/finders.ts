@@ -3,8 +3,9 @@
 // The outcomes of a finder's Issues are the evidence: a finder whose Issues are mostly dropped or cancelled stops filing.
 
 import type { IssueOutcome } from '@software-factory/contract'
+import type { Verdict } from './ledger.ts'
 
-export type FindingLoop = 'friction' | 'hygiene' | 'selfwatch'
+export type FindingLoop = 'friction' | 'hygiene' | 'selfwatch' | 'throughput'
 
 /** The ten newest decided Issues of the current epoch are judged: old history ages out, a long record does not mute a finder forever. */
 export const FINDER_WINDOW = 10
@@ -15,15 +16,33 @@ const NOISE_SHARE = 0.5
 /** A muted finder is asked again this long after its last Issue closed. */
 export const MUTE_MS = 14 * 86_400_000
 
-/** One Issue a finder filed; `closedAt` and `outcome` are null while it is open. */
+/** A subject (one finding key in one repo) the finder filed this often within `HOLD_WINDOW_MS` is held: it files no third. */
+const HOLD_AFTER = 2
+export const HOLD_WINDOW_MS = 7 * 86_400_000
+
+/**
+ * One Issue a finder filed; `closedAt` and `outcome` are null while it is open. `verdict` is what its figure did once read
+ * again (null: not yet); `repo` and `keys` are the repo and the finding keys of the finder it carries.
+ */
 export interface FinderIssue {
   issue: string
   filedAt: Date
   closedAt: Date | null
   outcome: IssueOutcome | null
+  verdict: Verdict | null
+  repo: string
+  keys: readonly string[]
 }
 
-/** `open` files freely, `probation` files one Issue at a time after it was muted, `muted` files nothing. */
+/** A subject the finder may not file for until `until`. */
+export interface FinderHold {
+  repo: string
+  /** the finding key */
+  subject: string
+  until: Date
+}
+
+/** `open` files freely, `probation` files one Issue at a time (a finder with no closed Issue, or one that was muted), `muted` files nothing. */
 export type FinderStatus = 'open' | 'probation' | 'muted'
 
 export interface FinderVerdict {
@@ -37,6 +56,8 @@ export interface FinderVerdict {
   open: number
   /** when a muted finder is asked again; null unless the window is over the share */
   mutedUntil: Date | null
+  /** subjects held: filed `HOLD_AFTER` times within `HOLD_WINDOW_MS` */
+  held: FinderHold[]
 }
 
 /** A judgment finding belongs to the finder of its kind (`judgment:stale`); any other key by its first segment (`links:docs/x.md` is `links`). */
@@ -46,7 +67,9 @@ export function finderOf(loop: FindingLoop, key: string): string {
   return parts[0] ?? key
 }
 
-const isNoise = (issue: FinderIssue): boolean => issue.outcome === 'dropped' || issue.outcome === 'cancelled'
+/** Dropped or cancelled, or closed with its figure read again and flat or worse: a flat reading counts like a drop. */
+const isNoise = (issue: FinderIssue): boolean =>
+  issue.outcome === 'dropped' || issue.outcome === 'cancelled' || issue.verdict === 'flat' || issue.verdict === 'worse'
 
 const noiseShare = (window: readonly FinderIssue[]): number | null => {
   const judged = window.slice(-FINDER_WINDOW)
@@ -60,9 +83,32 @@ const overShare = (window: readonly FinderIssue[]): boolean => {
 
 const closedMs = (issue: FinderIssue): number => issue.closedAt?.getTime() ?? 0
 
+/** The subjects filed `HOLD_AFTER` times within `HOLD_WINDOW_MS` of `now`, each held until the older of its two newest Issues ages out. */
+function holdsOf(issues: readonly FinderIssue[], now: Date): FinderHold[] {
+  const filed = new Map<string, { repo: string; subject: string; at: number[] }>()
+  for (const issue of issues) {
+    if (now.getTime() - issue.filedAt.getTime() >= HOLD_WINDOW_MS) continue
+    for (const subject of issue.keys) {
+      const id = `${issue.repo}\u0000${subject}`
+      const entry = filed.get(id) ?? { repo: issue.repo, subject, at: [] }
+      entry.at.push(issue.filedAt.getTime())
+      filed.set(id, entry)
+    }
+  }
+  return [...filed.values()]
+    .flatMap((entry) => {
+      const newest = entry.at.toSorted((a, b) => b - a)
+      const second = newest[HOLD_AFTER - 1]
+      return second === undefined
+        ? []
+        : [{ repo: entry.repo, subject: entry.subject, until: new Date(second + HOLD_WINDOW_MS) }]
+    })
+    .toSorted((a, b) => (a.repo + a.subject < b.repo + b.subject ? -1 : 1))
+}
+
 /**
- * The state of a finder from its Issues. The window restarts when an Issue filed on probation (the whole mute after
- * the last close) closes done: what came before it is forgiven, so a finder that proved itself starts clean.
+ * The state of a finder from its Issues. A finder with no closed Issue is on probation: one open Issue at a time. The window
+ * restarts when an Issue filed on probation (the whole mute after the last close) closes done: what came before it is forgiven, so a finder that proved itself starts clean.
  */
 export function verdictOf(issues: readonly FinderIssue[], now: Date): FinderVerdict {
   const decided = issues
@@ -75,22 +121,43 @@ export function verdictOf(issues: readonly FinderIssue[], now: Date): FinderVerd
       last !== undefined &&
       overShare(window) &&
       next.outcome === 'done' &&
+      !isNoise(next) &&
       next.filedAt.getTime() >= closedMs(last) + MUTE_MS
     window = probationDone ? [next] : [...window, next]
   }
   const judged = window.slice(-FINDER_WINDOW)
   const noise = judged.filter(isNoise).length
   const open = issues.filter((i) => i.outcome === null).length
-  const base = { decided: judged.length, noise, share: noiseShare(window), open }
+  const base = { decided: judged.length, noise, share: noiseShare(window), open, held: holdsOf(issues, now) }
   const last = window[window.length - 1]
-  if (!overShare(window) || last === undefined) return { ...base, status: 'open', mutedUntil: null }
+  if (last === undefined) return { ...base, status: 'probation', mutedUntil: null }
+  if (!overShare(window)) return { ...base, status: 'open', mutedUntil: null }
   const mutedUntil = new Date(closedMs(last) + MUTE_MS)
   return { ...base, status: now.getTime() < mutedUntil.getTime() ? 'muted' : 'probation', mutedUntil }
 }
 
-/** A muted finder files nothing; one on probation files a single Issue, and none while another of its Issues is open. */
-export function mayFile(verdict: FinderVerdict, filedThisPass: boolean): boolean {
-  if (verdict.status === 'open') return true
+/** The verdict of a finder that filed nothing yet: on probation like any finder with no closed Issue. */
+export const NEW_FINDER: FinderVerdict = {
+  status: 'probation',
+  decided: 0,
+  noise: 0,
+  share: null,
+  open: 0,
+  mutedUntil: null,
+  held: [],
+}
+
+/**
+ * A muted finder files nothing; so does one held for the subject (`repo`, finding `key`). One on probation files a single
+ * Issue, and none while another of its Issues is open.
+ */
+export function mayFile(
+  verdict: FinderVerdict,
+  subject: { repo: string; key: string },
+  filedThisPass: boolean,
+): boolean {
   if (verdict.status === 'muted') return false
+  if (verdict.held.some((hold) => hold.repo === subject.repo && hold.subject === subject.key)) return false
+  if (verdict.status === 'open') return true
   return verdict.open === 0 && !filedThisPass
 }

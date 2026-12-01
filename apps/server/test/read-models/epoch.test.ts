@@ -7,7 +7,8 @@ import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { loadEpoch } from '../../src/adapters/throughput-epoch.ts'
 import { throughputPass } from '../../src/app/loops/throughput.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import type { LoopStore } from '../../src/app/loops/stores.ts'
+import type { LoopReads, LoopStore } from '../../src/app/loops/stores.ts'
+import { loopReads } from '../../src/read/loops.ts'
 import { readCapacityLoop } from '../../src/read/capacity-loop.ts'
 import { readThroughput } from '../../src/read/throughput.ts'
 import { readWindowFacts } from '../../src/read/throughput-loop.ts'
@@ -37,8 +38,8 @@ const constants = {
   cores: 12,
 }
 
-const uow: UnitOfWork<{ loops: LoopStore }> = {
-  run: (work) => work({ loops: postgresLoopStore(db.sql) }),
+const uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }> = {
+  run: (work) => work({ loops: postgresLoopStore(db.sql), loopReads: loopReads(db.sql) }),
   inTransaction: () => false,
 }
 

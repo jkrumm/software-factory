@@ -439,11 +439,15 @@ at `prio` 400 or above (`RANKED_PRIO`) takes none. The `inferred_by` column reco
 finds it admissible sets `ready_since` on its unsatisfied edges. An edge held that way until `satisfied_at` was not needed; one that held it while something
 else would have refused it was needed.
 
-**Finders** (`domains/improve/finders.ts`). `friction`, `hygiene` and `selfwatch` mute a noisy kind: of a finder's ten newest decided Issues (at least 3),
-a share of dropped or cancelled above one half mutes it for 14 days. Then it is on **probation**: one Issue at a time until one closes done.
+**Finders** (`domains/improve/finders.ts`, the gate in `app/loops/gate.ts`). `friction`, `hygiene`, `selfwatch` and `throughput` pass one gate. Of a finder's ten
+newest decided Issues (at least 3), a share above one half that were dropped, cancelled or read again as `flat` or `worse` mutes it for 14 days. Then it is on
+**probation**: one Issue at a time until one closes done and moved. A finder with no closed Issue is on probation too. The third finding of one key in one repo
+within 7 days is not filed: that subject is **held** (`factory read finders` lists the holds).
 
-**The ledger** (`domains/improve/ledger.ts`, `factory.loop_findings`): which Issue a loop's finding opened, and the figure it was filed against. Once the Issue
-closed, the next pass stores a verdict: `moved` (a throughput figure keeps a 10 % band), `flat`, `worse` or `unmeasured`. `GET /v1/loop-yield` (`read/loop-yield.ts`)
+**The ledger** (`domains/improve/ledger.ts`, `factory.loop_findings`): which Issue a loop's finding opened, and the figure it was filed against. The loop reads
+the figure again `READ_AFTER_DAYS` after the Issue closed (friction 7, the others 3; throughput counts from the ship) and stores a verdict: `moved`, `flat`
+(within `FLAT_WITHIN`, 10 %, for every loop and the retro), `worse` or `unmeasured`. A finding with no figure (hygiene's `judgment`) is `flat` when the next
+full pass raises the same key again, `moved` when it does not. `GET /v1/loop-yield` (`read/loop-yield.ts`)
 answers per loop over 7 and 30 days.
 
 **The judge ledger.** `GET /v1/judgments` (`factory read judgments`, `read/judgments.ts`) checks each judge's answers
@@ -579,7 +583,7 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
 a project holds one open improvement. The signal carries the measured before, a target (half a time figure; the median for the per-Issue ratio; the
 peak budget for a step), the query that reads it again, and the retro marker `Retro: <date> kpi=<kpi> before=<n> direction=down` as its last words.
 
-**The ledger.** A filing is `open`, then `shipped` or `dropped`. Three days after the ship the loop reads the figure again (`figureOf`): `moved` when it fell by
+**The ledger.** A filing is `open`, then `shipped` or `dropped`. `READ_AFTER_DAYS.throughput` (3) days after the ship the loop reads the figure again (`figureOf`): `moved` when it fell by
 10 % of the before, else `flat` or `worse`, `unmeasured` when the window is empty. A moved finding leaves the ranking until the window has left the days
 before its ship; one that did not is ranked again at once, naming the earlier attempt (`reopens`).
 

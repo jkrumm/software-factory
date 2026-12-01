@@ -208,15 +208,22 @@ export function frictionRanking(
 export const windowWords = (window: { from: string; to: string }): string =>
   `${window.from.slice(0, 10)} to ${window.to.slice(0, 10)}`
 
-/** Whether a finder is muted or on probation: the finders the Improve page lists. */
-export const finderIsQuiet = (finder: Finder): boolean => finder.status !== 'open'
+/** Whether a finder is muted, on probation or holds a subject: the finders the Improve page lists. */
+export const finderIsQuiet = (finder: Finder): boolean => finder.status !== 'open' || finder.held.length > 0
 
 /** What a muted or probation finder says about itself, in the owner's words. */
 export function finderWords(finder: Finder): string {
-  const outcomes = `${finder.noise} of ${finder.decided} dropped or cancelled`
-  if (finder.status === 'muted')
-    return `${outcomes}, asked again ${finder.mutedUntil === null ? 'later' : finder.mutedUntil.slice(0, 10)}`
-  return `${outcomes}, one Issue at a time until one closes done`
+  const outcomes = `${finder.noise} of ${finder.decided} dropped, cancelled or flat`
+  const held = finder.held.map((hold) => `${hold.subject} in ${hold.repo} held until ${hold.until.slice(0, 10)}`)
+  const own =
+    finder.status === 'muted'
+      ? `${outcomes}, asked again ${finder.mutedUntil === null ? 'later' : finder.mutedUntil.slice(0, 10)}`
+      : finder.status === 'probation'
+        ? finder.decided === 0
+          ? 'no Issue closed yet, one Issue at a time until one closes done'
+          : `${outcomes}, one Issue at a time until one closes done`
+        : null
+  return [own, ...held].filter((part) => part !== null).join('; ')
 }
 
 /** A span of seconds as the owner reads it: minutes under two hours, hours under two days, else days; a dash for none. */

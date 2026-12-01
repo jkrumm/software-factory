@@ -34,6 +34,16 @@ beforeEach(async () => {
   world.source.add('gated', { project: PROJECT('gated', { doctor: 'make doctor' }) })
   world.source.add('secret', { project: PROJECT('secret', { doctor: 'make doctor', work: true }) })
   value(await syncProjects(world.deps, { fetch: false }))
+  // the health_line finder is established (an Issue of it closed done long ago): a new finder files one Issue at a time
+  const long = new Date('2020-01-01T00:00:00Z')
+  await world.db
+    .sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES ('issue_900001', 'software-factory', 'closed', 'done', 2)`
+  await world.db
+    .sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+    VALUES ('ev_est_f', 'issue_900001', 'k_est_f', 'filed', '{}'::jsonb, 'factory', ${long}, 'applied', 1, 'settling'),
+      ('ev_est_c', 'issue_900001', 'k_est_c', 'closed', '{}'::jsonb, 'factory', ${long}, 'applied', 2, 'closed')`
+  await world.db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, verdict, cleared_at)
+    VALUES ('issue_900001', 'selfwatch', 'software-factory', 'health_line', 'health_line:established', 'moved', ${long})`
 })
 
 interface Filed {

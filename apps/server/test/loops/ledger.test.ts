@@ -23,17 +23,21 @@ const closed = (over: Partial<ClosedFinding> = {}): ClosedFinding => ({
   ...over,
 })
 
-test('a count is exact: any fall moved; a measured figure keeps its band', () => {
-  expect(movedDown(12, 11)).toBe('moved')
+test('one threshold says flat: a change of under FLAT_WITHIN is flat, for a count as for a measured figure', () => {
+  expect(movedDown(12, 6)).toBe('moved')
   expect(movedDown(12, 12)).toBe('flat')
-  expect(movedDown(12, 13)).toBe('worse')
+  expect(movedDown(12, 13)).toBe('flat')
+  expect(movedDown(12, 14)).toBe('worse')
   expect(movedDown(0, 0)).toBe('flat')
-  expect(movedDown(100, 95, 0.1)).toBe('flat')
-  expect(movedDown(100, 80, 0.1)).toBe('moved')
+  expect(movedDown(0, 1)).toBe('worse')
+  expect(movedDown(100, 95)).toBe('flat')
+  expect(movedDown(100, 80)).toBe('moved')
   // the band's edge is a move, as the throughput ledger always read it
-  expect(movedDown(100, 90, 0.1)).toBe('moved')
-  expect(movedDown(100, 110, 0.1)).toBe('worse')
+  expect(movedDown(100, 90)).toBe('moved')
+  expect(movedDown(100, 110)).toBe('worse')
 })
+
+const LATER = at(20)
 
 test('judgeClosed: noise and a finding with no figure are unmeasured, a source that cannot be read waits, a verdict is kept', () => {
   const rows = [
@@ -44,12 +48,48 @@ test('judgeClosed: noise and a finding with no figure are unmeasured, a source t
     closed({ issue: 'issue_5', verdict: 'worse' }),
     closed({ issue: 'issue_6', key: 'none' }),
   ]
-  expect(judgeClosed(rows, (row) => (row.issue === 'issue_4' ? undefined : row.key === 'none' ? null : 7))).toEqual([
+  expect(
+    judgeClosed(rows, (row) => (row.issue === 'issue_4' ? undefined : row.key === 'none' ? null : 7), { now: LATER }),
+  ).toEqual([
     { issue: 'issue_1', key: 'stall:wall', verdict: 'moved', measured: 7 },
     { issue: 'issue_2', key: 'stall:wall', verdict: 'unmeasured', measured: null },
     { issue: 'issue_3', key: 'stall:wall', verdict: 'unmeasured', measured: null },
     { issue: 'issue_6', key: 'none', verdict: 'unmeasured', measured: null },
   ])
+})
+
+test('judgeClosed reads a figure on the day its finder declares: noise at once, the rest only READ_AFTER_DAYS after the close', () => {
+  const row = closed({ closedAt: at(3) })
+  const read = () => 6
+  expect(judgeClosed([row], read, { now: at(9) })).toEqual([])
+  expect(judgeClosed([row], read, { now: at(10) })).toEqual([
+    { issue: 'issue_1', key: 'stall:wall', verdict: 'moved', measured: 6 },
+  ])
+  // a hygiene finding is read after 3 days
+  const hygiene = closed({ loop: 'hygiene', closedAt: at(3) })
+  expect(judgeClosed([hygiene], read, { now: at(5) })).toEqual([])
+  expect(judgeClosed([hygiene], read, { now: at(6) })).toHaveLength(1)
+  expect(judgeClosed([closed({ outcome: 'dropped' })], read, { now: at(4) })).toEqual([
+    { issue: 'issue_1', key: 'stall:wall', verdict: 'unmeasured', measured: null },
+  ])
+})
+
+test('a flat reading is a verdict of its own: a measured figure that stayed within the threshold is flat, one that rose is worse', () => {
+  const rows = [closed({ issue: 'issue_1', figure: 100 }), closed({ issue: 'issue_2', figure: 100 })]
+  expect(
+    judgeClosed(rows, (row) => (row.issue === 'issue_1' ? 96 : 130), { now: LATER }).map((j) => j.verdict),
+  ).toEqual(['flat', 'worse'])
+})
+
+test('a finding with no figure is flat when the next full pass finds its key again, moved when it does not, and waits for a full pass', () => {
+  const row = closed({ loop: 'hygiene', key: 'judgment:stale:docs/a.md', figure: null, closedAt: at(3) })
+  const read = () => undefined
+  expect(judgeClosed([row], read, { now: LATER, again: () => true })).toEqual([
+    { issue: 'issue_1', key: row.key, verdict: 'flat', measured: null },
+  ])
+  expect(judgeClosed([row], read, { now: LATER, again: () => false })[0]?.verdict).toBe('moved')
+  expect(judgeClosed([row], read, { now: LATER, again: () => undefined })).toEqual([])
+  expect(judgeClosed([row], read, { now: LATER })[0]?.verdict).toBe('unmeasured')
 })
 
 test('lastTime names the Issue, the figure then and now, how it closed and what it did', () => {
@@ -105,11 +145,11 @@ test('the ledger on Postgres: a figure is stored once, a closed Issue is judged 
 
   const settled = await settleClosed(
     { uow: uow as never },
-    { loop: 'friction', now: at(5), read: (row) => (row.key === 'stall:wall' ? 11 : 0) },
+    { loop: 'friction', now: at(12), read: (row) => (row.key === 'stall:wall' ? 6 : 0) },
   )
   expect(settled.ok).toBe(true)
-  expect(settled.ok && settled.value.lastTime('stall:wall', 11)).toBe(
-    'Last time: Issue issue_10 at figure 12, now 11 (moved).',
+  expect(settled.ok && settled.value.lastTime('stall:wall', 6)).toBe(
+    'Last time: Issue issue_10 at figure 12, now 6 (moved).',
   )
   expect(settled.ok && settled.value.lastTime('stall:blocked', 5)).toBeNull()
   const rows =
@@ -122,18 +162,18 @@ test('the ledger on Postgres: a figure is stored once, a closed Issue is judged 
       r.verdict,
     ]),
   ).toEqual([
-    ['issue_10', 12, 11, 'moved'],
+    ['issue_10', 12, 6, 'moved'],
     ['issue_11', 5, null, null],
     ['issue_12', 4, null, 'unmeasured'],
   ])
   // judged once: a later read of another figure leaves the verdict
-  const again = await settleClosed({ uow: uow as never }, { loop: 'friction', now: at(6), read: () => 40 })
+  const again = await settleClosed({ uow: uow as never }, { loop: 'friction', now: at(13), read: () => 40 })
   expect(again.ok && again.value.lastTime('stall:wall', 40)).toBe(
     'Last time: Issue issue_10 at figure 12, now 40 (moved).',
   )
   expect(
     (await db.sql`SELECT measured::float8 FROM factory.loop_findings WHERE issue_id = 'issue_10'`)[0]?.measured,
-  ).toBe(11)
+  ).toBe(6)
   void ok
 })
 
@@ -171,7 +211,7 @@ test('one Issue may carry several findings: a row and a verdict per key, the cla
   // each key is judged by itself, against its own figure
   const settled = await settleClosed(
     { uow: uow as never },
-    { loop: 'hygiene', repo: 'batch-app', now: at(5), read: (row) => (row.key === 'links:a.md' ? 0 : row.figure) },
+    { loop: 'hygiene', repo: 'batch-app', now: at(7), read: (row) => (row.key === 'links:a.md' ? 0 : row.figure) },
   )
   expect(settled.ok).toBe(true)
   const rows = await db.sql`SELECT key, verdict FROM factory.loop_findings WHERE issue_id = 'issue_60' ORDER BY key`
@@ -344,6 +384,41 @@ test('the self-watch loop is on the finder gate: a kind whose Issues were mostly
     })
   }
   const gate = await readGate({ uow: uow as never }, { loop: 'selfwatch', now: at(5) })
-  expect(gate.ok && gate.value.allows('lead_idle:issue_99')).toBe(false)
-  expect(gate.ok && gate.value.allows('wait_overdue:wf')).toBe(true)
+  expect(gate.ok && gate.value.allows('lead_idle:issue_99', 'software-factory')).toBe(false)
+  expect(gate.ok && gate.value.allows('wait_overdue:wf', 'software-factory')).toBe(true)
+})
+
+test('every loop is on one gate: flat verdicts mute a throughput KPI, a new finder files one Issue, the third finding of a subject in a week is held', async () => {
+  const loops = postgresLoopStore(db.sql)
+  const uow = {
+    run: async (work: (s: never) => Promise<unknown>) => work({ loops, loopReads: loopReads(db.sql) } as never),
+    inTransaction: () => false,
+  }
+  const record = (n: number, loop: 'friction' | 'throughput', repo: string, cls: string, key: string) =>
+    loops.recordFinding({ issue: `issue_${n}`, loop, repo, class: cls, key, signal: null, filedAt: at(1), figure: 10 })
+  // three Issues of one KPI closed done, each read again and flat: they count as three drops
+  for (const n of [70, 71, 72]) {
+    await issue(n, 'closed', 'done')
+    await record(n, 'throughput', 'app', 'step_peak_mib', `step_peak_mib:s${n}`)
+  }
+  await db.sql`UPDATE factory.loop_findings SET verdict = 'flat' WHERE issue_id IN ('issue_70', 'issue_71', 'issue_72')`
+  // two Issues of one friction subject filed within the week, closed done and moved: the finder is open, the subject held
+  for (const n of [73, 74]) {
+    await issue(n, 'closed', 'done')
+    await record(n, 'friction', 'software-factory', 'touch', 'touch:woken')
+  }
+  await db.sql`UPDATE factory.loop_findings SET verdict = 'moved' WHERE issue_id IN ('issue_73', 'issue_74')`
+
+  const throughput = await readGate({ uow: uow as never }, { loop: 'throughput', now: at(5) })
+  expect(throughput.ok && throughput.value.allows('step_peak_mib:s99', 'app')).toBe(false)
+  // a KPI nobody filed for yet is new: one Issue, not two
+  expect(throughput.ok && throughput.value.allows('queued_minutes:memory', 'app')).toBe(true)
+  expect(throughput.ok && throughput.value.allows('queued_minutes:account', 'web')).toBe(false)
+
+  const friction = await readGate({ uow: uow as never }, { loop: 'friction', now: at(5) })
+  expect(friction.ok && friction.value.allows('touch:woken', 'software-factory')).toBe(false)
+  expect(friction.ok && friction.value.allows('touch:other', 'software-factory')).toBe(true)
+  // a week later the two have aged out
+  const later = await readGate({ uow: uow as never }, { loop: 'friction', now: at(12) })
+  expect(later.ok && later.value.allows('touch:woken', 'software-factory')).toBe(true)
 })

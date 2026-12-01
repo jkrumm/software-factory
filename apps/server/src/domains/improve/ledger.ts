@@ -1,4 +1,5 @@
 import type { IssueOutcome } from '@software-factory/contract'
+import { isFlat } from '../../kernel/flat.ts'
 
 /**
  * The one ledger of what a loop filed (`factory.loop_findings`, `migrations/1061_loop_ledger.sql`): the Issue a finding
@@ -12,14 +13,24 @@ export type LedgerLoop = (typeof LEDGER_LOOPS)[number]
 /** What the figure did after the Issue closed; a finding with no verdict yet has not been read again. */
 export type Verdict = 'moved' | 'flat' | 'worse' | 'unmeasured'
 
-/**
- * Better, flat or worse against `before`, down being better. A count (friction's patterns, hygiene's items) is exact: any
- * fall moved. A measured figure (the throughput loop's minutes and MiB) is noisy: a change of under `share` of `before` is flat.
- */
-export function movedDown(before: number, after: number, share = 0): 'moved' | 'flat' | 'worse' {
+/** Better, flat or worse against `before`, down being better. */
+export function movedDown(before: number, after: number): 'moved' | 'flat' | 'worse' {
   const change = before === 0 ? (after === 0 ? 0 : 1) : (after - before) / Math.abs(before)
-  if (change === 0 || Math.abs(change) < share) return 'flat'
+  if (isFlat(change)) return 'flat'
   return change < 0 ? 'moved' : 'worse'
+}
+
+const DAY_MS = 86_400_000
+
+/**
+ * The days after an Issue closed (a throughput finding: after it shipped) that the finding's figure is read again, per loop.
+ * Friction counts a rolling week: read sooner, the window still holds the days before the fix.
+ */
+export const READ_AFTER_DAYS: Readonly<Record<LedgerLoop, number>> = {
+  friction: 7,
+  hygiene: 3,
+  selfwatch: 3,
+  throughput: 3,
 }
 
 /** One Issue a loop's finding opened that has closed, with the figure it was filed against and its verdict (null: not read yet). */
@@ -45,20 +56,34 @@ export interface Judged {
 }
 
 /**
- * The verdicts due: a closed Issue with none yet is `unmeasured` when it ended as noise (dropped, cancelled) or its finding
- * kept no figure; otherwise `read` gives the figure now (`null`: the finding's source says nothing, `undefined`: it could not
- * be read, the Issue waits for the next pass) and the verdict is `movedDown` of the two. An Issue closed `healed` was fixed by
- * the loop itself: its figure is read the same way.
+ * The verdicts due: a closed Issue with none yet is `unmeasured` when it ended as noise (dropped, cancelled). Any other waits
+ * until `READ_AFTER_DAYS` of its loop passed since it closed, and is judged on that pass: `read` gives the figure now (`null`:
+ * the finding's source says nothing, `undefined`: it could not be read, the Issue waits for the next pass) and the verdict is
+ * `movedDown` of the two. An Issue closed `healed` was fixed by the loop itself: its figure is read the same way. A finding
+ * with no figure is `unmeasured`, unless the loop passes `again`: whether a full pass found the same key again (`undefined`: no
+ * full pass since, it waits). Found again is `flat`, not found `moved`.
  */
 export function judgeClosed(
   rows: readonly ClosedFinding[],
   read: (row: ClosedFinding) => number | null | undefined,
+  options: { now: Date; again?: (row: ClosedFinding) => boolean | undefined },
 ): Judged[] {
   const judged: Judged[] = []
   for (const row of rows) {
     if (row.verdict !== null) continue
-    if (row.outcome === 'dropped' || row.outcome === 'cancelled' || row.figure === null) {
+    if (row.outcome === 'dropped' || row.outcome === 'cancelled') {
       judged.push({ issue: row.issue, key: row.key, verdict: 'unmeasured', measured: null })
+      continue
+    }
+    if (options.now.getTime() < row.closedAt.getTime() + READ_AFTER_DAYS[row.loop] * DAY_MS) continue
+    if (row.figure === null) {
+      if (options.again === undefined) {
+        judged.push({ issue: row.issue, key: row.key, verdict: 'unmeasured', measured: null })
+        continue
+      }
+      const found = options.again(row)
+      if (found !== undefined)
+        judged.push({ issue: row.issue, key: row.key, verdict: found ? 'flat' : 'moved', measured: null })
       continue
     }
     const now = read(row)

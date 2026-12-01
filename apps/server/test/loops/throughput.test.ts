@@ -7,7 +7,8 @@ import type { ClosedFinding } from '../../src/domains/improve/ledger.ts'
 import { loopReads } from '../../src/read/loops.ts'
 import { throughputPass, throughputSummary } from '../../src/app/loops/throughput.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import type { LoopStore } from '../../src/app/loops/stores.ts'
+import type { LoopReads, LoopStore } from '../../src/app/loops/stores.ts'
+import { movedDown } from '../../src/domains/improve/ledger.ts'
 import { loadLoopSettings } from '../../src/app/loops/settings.ts'
 import { planSelfwatch } from '../../src/domains/improve/selfwatch.ts'
 import { subjectKeyOf } from '../../src/domains/improve/selfwatch-model.ts'
@@ -15,7 +16,6 @@ import {
   budgetFindings,
   failBreachHeld,
   figureOf,
-  movedDown,
   rankCandidates,
   type WindowFacts,
 } from '../../src/domains/improve/throughput.ts'
@@ -36,8 +36,8 @@ const DAY = 24 * HOUR
 let now = T0
 const clock = { now: () => now }
 
-const uow: UnitOfWork<{ loops: LoopStore }> = {
-  run: (work) => work({ loops: postgresLoopStore(db.sql) }),
+const uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }> = {
+  run: (work) => work({ loops: postgresLoopStore(db.sql), loopReads: loopReads(db.sql) }),
   inTransaction: () => false,
 }
 

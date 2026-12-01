@@ -19,7 +19,15 @@ const TOKENS = {
 
 let n = 0
 /** An Issue a finder filed, closed (with an outcome) or still open. */
-async function finding(loop: string, repo: string, cls: string, filed: Date, closed: Date | null, outcome?: string) {
+async function finding(
+  loop: string,
+  repo: string,
+  cls: string,
+  filed: Date,
+  closed: Date | null,
+  outcome?: string,
+  extra: { key?: string; verdict?: string } = {},
+) {
   const id = `issue_${++n}`
   await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version)
     VALUES (${id}, ${repo}, ${closed ? 'closed' : 'queued'}, ${outcome ?? null}, ${closed ? 2 : 1})`
@@ -28,7 +36,8 @@ async function finding(loop: string, repo: string, cls: string, filed: Date, clo
   if (closed)
     await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
       VALUES (${`ev_c_${n}`}, ${id}, ${`k_c_${n}`}, 'closed', '{}'::jsonb, 'factory', ${closed}, 'applied', 2, 'closed')`
-  await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key) VALUES (${id}, ${loop}, ${repo}, ${cls}, ${`${cls}:${n}`})`
+  await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, verdict)
+    VALUES (${id}, ${loop}, ${repo}, ${cls}, ${extra.key ?? `${cls}:${n}`}, ${extra.verdict ?? null})`
 }
 
 beforeAll(async () => {
@@ -68,6 +77,7 @@ test('muted first, then probation, then open, with the counts the verdict stands
       share: 1,
       open: 0,
       mutedUntil: day(11, 15).toISOString(),
+      held: [],
     },
     {
       loop: 'friction',
@@ -79,6 +89,7 @@ test('muted first, then probation, then open, with the counts the verdict stands
       share: 1,
       open: 0,
       mutedUntil: day(10, 11).toISOString(),
+      held: [],
     },
     {
       loop: 'hygiene',
@@ -90,6 +101,7 @@ test('muted first, then probation, then open, with the counts the verdict stands
       share: 1 / 3,
       open: 1,
       mutedUntil: null,
+      held: [],
     },
   ])
 })
@@ -118,4 +130,27 @@ test('GET /v1/finders answers the owner, the agent and the read token, and nobod
       'open',
     ])
   }
+})
+
+test('throughput finders are listed; a flat verdict counts as a drop; two Issues of one key in a week hold it', async () => {
+  const key = 'step_peak_mib:full'
+  await finding('throughput', 'app', 'step_peak_mib', day(11, 1), day(11, 2), 'done', { key, verdict: 'flat' })
+  await finding('throughput', 'app', 'step_peak_mib', day(11, 3), day(11, 4), 'done', { key, verdict: 'flat' })
+  await finding('throughput', 'app', 'step_peak_mib', day(11, 5), day(11, 6), 'done', {
+    key: 'step_peak_mib:web',
+    verdict: 'worse',
+  })
+  const model = FindersModel.parse(await finders(loopReads(db.sql), NOW))
+  expect(model.finders.find((f) => f.loop === 'throughput')).toEqual({
+    loop: 'throughput',
+    finder: 'step_peak_mib',
+    status: 'muted',
+    issues: 3,
+    decided: 3,
+    noise: 3,
+    share: 1,
+    open: 0,
+    mutedUntil: day(11, 20).toISOString(),
+    held: [{ repo: 'app', subject: key, until: day(11, 8).toISOString() }],
+  })
 })
