@@ -441,7 +441,7 @@ else would have refused it was needed.
 
 **Finders** (`domains/improve/finders.ts`, the gate in `app/loops/gate.ts`). `friction`, `hygiene`, `selfwatch` and `throughput` pass one gate. Of a finder's ten
 newest decided Issues (at least 3), a share above one half that were dropped, cancelled or read again as `flat` or `worse` mutes it for 14 days. Then it is on
-**probation**: one Issue at a time until one closes done and moved. A finder with no closed Issue is on probation too. The third finding of one key in one repo
+**probation**: one Issue at a time until one closes done and its figure is not read as flat or worse (a figure that cannot be read counts as not flat). A finder with no closed Issue is on probation too. The third finding of one key in one repo
 within 7 days is not filed: that subject is **held** (`factory read finders` lists the holds).
 
 **The ledger** (`domains/improve/ledger.ts`, `factory.loop_findings`): which Issue a loop's finding opened, and the figure it was filed against. The loop reads

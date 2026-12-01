@@ -250,7 +250,7 @@ hygiene:
   one finding \`probe:<name>\` with the output tail. A probe that reads more than its own repo prints finding lines instead:
   see "A probe that finds many things".
 - **Clear a finding.** Fix what it names, or for a false positive silence the probe with a reason, or close its Issue as
-  dropped with the reason (a class that is mostly dropped stops filing).
+  dropped with the reason (a class that is mostly dropped or flat stops filing).
 - **Check the project file before you push** with \`factory project check\`: it is the lint the \`project\` probe runs.
 - **Coverage** is not a built-in probe. A repo that wants it declares a probe whose target fails under a floor.
 `

@@ -110,14 +110,16 @@ function holdsOf(issues: readonly FinderIssue[], now: Date): FinderHold[] {
 
 /**
  * The state of a finder from its Issues. A finder with no closed Issue is on probation: one open Issue at a time. The window
- * restarts when an Issue filed on probation (the whole mute after the last close) closes done: what came before it is forgiven, so a finder that proved itself starts clean.
+ * restarts when an Issue filed on probation (the whole mute after the last close) closes done and its figure is not read as flat or
+ * worse (unmeasured counts): what came before it is forgiven, so a finder that proved itself starts clean.
  */
 export function verdictOf(issues: readonly FinderIssue[], now: Date): FinderVerdict {
   const decided = issues
     .filter((i) => i.outcome !== null && i.closedAt !== null)
     .sort((a, b) => closedMs(a) - closedMs(b) || (a.issue < b.issue ? -1 : a.issue > b.issue ? 1 : 0))
   let window: FinderIssue[] = []
-  // Issues filed on probation that closed done and wait for their figure: neither forgiving the finder nor muting it again yet
+  // Issues filed on probation that closed done and wait for their figure: neither forgiving the finder nor muting it again yet.
+  // A figure still unread `MUTE_MS` after the close is not coming (its probe is gone): the Issue counts as unmeasured, not noise.
   const unread: FinderIssue[] = []
   for (const next of decided) {
     const last = window[window.length - 1]
@@ -126,7 +128,7 @@ export function verdictOf(issues: readonly FinderIssue[], now: Date): FinderVerd
       overShare(window) &&
       next.outcome === 'done' &&
       next.filedAt.getTime() >= closedMs(last) + MUTE_MS
-    if (onProbation && next.verdict === null) unread.push(next)
+    if (onProbation && next.verdict === null && now.getTime() - closedMs(next) < MUTE_MS) unread.push(next)
     else window = onProbation && !isNoise(next) ? [next] : [...window, next]
   }
   const judged = window.slice(-FINDER_WINDOW)

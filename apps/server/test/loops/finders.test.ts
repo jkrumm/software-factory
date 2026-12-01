@@ -161,6 +161,8 @@ test('a probation Issue that closes done waits for its figure: unread, the finde
   const verdict = verdictOf([...base, unread], new Date(filedAfterMute + 2 * DAY))
   expect(verdict).toMatchObject({ status: 'probation', unread: 1, open: 0 })
   expect(mayFile(verdict, SUBJECT, false)).toBe(false)
+  // a figure still unread a mute later is not coming: the Issue forgives the finder like an unmeasured one
+  expect(verdictOf([...base, unread], new Date(filedAfterMute + DAY + MUTE_MS)).status).toBe('open')
   // read as moved: the finder is open again
   expect(verdictOf([...base, { ...unread, verdict: 'moved' }], new Date(filedAfterMute + 9 * DAY)).status).toBe('open')
 })
