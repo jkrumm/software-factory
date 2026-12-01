@@ -29,7 +29,6 @@ beforeAll(async () => {
       solo: { project: 'apiVersion: factory/v2\nname: solo\nleads: 2\n' },
     },
     env: {
-      FACTORY_LEADS_PER_ACCOUNT: '16',
       FACTORY_STEWARD_MIN_STALL_MS: '0',
       FACTORY_SETTLE_TIMEOUT_MS: '2000',
       FACTORY_FAKE_STEWARD_SCRIPT: stewardScript,

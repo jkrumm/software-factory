@@ -14,7 +14,7 @@ beforeAll(async () => {
   lab = await startLab({
     leads: true,
     repos: { app: { project: 'apiVersion: factory/v2\nname: app\nleads: 8\n' } },
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16', FACTORY_STEWARD_MIN_STALL_MS: '0' },
+    env: { FACTORY_STEWARD_MIN_STALL_MS: '0' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
 })

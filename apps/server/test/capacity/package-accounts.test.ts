@@ -19,7 +19,6 @@ async function onSnapshot() {
     readings,
     loaded: new Set(),
     leads: new Map(),
-    leadsPerAccount: 5,
     now: NOW,
   })
   const { reg, cache } = liveAccounts(loadRegistry(paths.registry), NOW.getTime(), paths)

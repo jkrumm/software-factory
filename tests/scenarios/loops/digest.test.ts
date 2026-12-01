@@ -25,7 +25,6 @@ beforeAll(async () => {
       bank: { project: projectFile('bank', true) },
       loose: {},
     },
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
 })

@@ -56,7 +56,6 @@ const verdict = (fit: Partial<LeadFit>) =>
     accounts: [reading],
     loaded: new Set(),
     leadsByAccount: new Map(),
-    leadsPerAccount: 40,
     leadFit: { repo: 'r', candidateMib: 700, attempts: 10, freeMib: 6_000, headroomMib: 2_621, running: 5, ...fit },
   } satisfies AdmissionInputs)
 

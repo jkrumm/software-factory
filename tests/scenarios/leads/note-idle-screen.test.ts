@@ -23,7 +23,7 @@ beforeAll(async () => {
     leads: true,
     repos: { app: { project: 'apiVersion: factory/v2\nname: app\nleads: 8\n' } },
     // the hooks' word counts after 0 ms here, where it is 5 minutes in production
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16', FACTORY_FORCE_NOTE_MS: '0' },
+    env: { FACTORY_FORCE_NOTE_MS: '0' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
 })

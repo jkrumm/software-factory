@@ -201,8 +201,6 @@ export interface CapacityMinute {
   loadCeiling: number | null
   /** the leads that held a claim */
   leads: number | null
-  /** the leads the enabled accounts may hold */
-  seats: number | null
   memoryUsedPct: number | null
   swapUsedPct: number | null
   swapoutMbPer300s: number | null

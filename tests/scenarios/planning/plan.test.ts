@@ -24,7 +24,6 @@ rows:
 beforeAll(async () => {
   lab = await startLab({
     leads: true,
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16' },
     repos: {
       app: { project: 'apiVersion: factory/v2\nname: app\n', plan: PLAN },
       lib: {

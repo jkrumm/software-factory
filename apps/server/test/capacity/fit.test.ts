@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { type AdmissionInputs, checkAdmission, type LeadFit } from '../../src/domains/capacity/admission.ts'
 import { freeMibOf, headroomMib } from '../../src/domains/capacity/costs.ts'
 import { leadGrowth } from '../../src/domains/capacity/leadcost.ts'
-import { type AllowanceInputs, allowanceBonus } from '../../src/domains/capacity/allowance.ts'
 
 const now = new Date('2026-11-07T12:00:00Z')
 const reading = {
@@ -39,7 +38,6 @@ const inputs = (extra: Partial<AdmissionInputs> = {}): AdmissionInputs => ({
   accounts: [reading],
   loaded: new Set(),
   leadsByAccount: new Map(),
-  leadsPerAccount: 2,
   ...extra,
 })
 const fit = (extra: Partial<LeadFit> = {}): LeadFit => ({
@@ -100,17 +98,6 @@ describe('the learned fit rule', () => {
     )
     expect(lane).toMatchObject({ admit: false, refusal: { kind: 'memory' } })
   })
-
-  test('a cap refusal names the raise when a bonus is in force', () => {
-    const capped = inputs({ leadsByAccount: new Map([['a', 3]]), leadsPerAccount: 3, allowanceBonus: 1 })
-    expect(checkAdmission(capped)).toMatchObject({
-      admit: false,
-      refusal: { kind: 'cap', message: expect.stringContaining('(raised by 1: the host is idle)') },
-    })
-    const plain = checkAdmission({ ...capped, allowanceBonus: 0 })
-    expect(plain).toMatchObject({ admit: false, refusal: { kind: 'cap' } })
-    if (!plain.admit) expect(plain.refusal.message).not.toContain('raised')
-  })
 })
 
 describe('admission on a busy but idle host (6 leads running, test peaks are held back by the slot grant)', () => {
@@ -152,50 +139,6 @@ describe('free memory and headroom', () => {
     expect(headroomMib(32_768)).toBe(2_621)
     expect(headroomMib(8_192)).toBe(2_048)
     expect(headroomMib(null)).toBe(2_048)
-  })
-})
-
-describe('allowanceBonus', () => {
-  const idle = { load: 2, swapUsedPct: 10 }
-  const base = (extra: Partial<AllowanceInputs> = {}): AllowanceInputs => ({
-    recent: [idle, idle, idle, idle, idle],
-    loadCeiling: 60,
-    swapCeilingPct: 75,
-    queued: 3,
-    freeMib: 20_000,
-    typicalLeadMib: 4_096,
-    headroomMib: 2_048,
-    maxBonus: 2,
-    ...extra,
-  })
-
-  test('an idle host with work queued raises seats up to the maximum', () => {
-    expect(allowanceBonus(base())).toBe(2)
-  })
-  test('the free memory beyond the headroom bounds it', () => {
-    expect(allowanceBonus(base({ freeMib: 7_000 }))).toBe(1)
-    expect(allowanceBonus(base({ freeMib: 6_000 }))).toBe(0)
-    expect(allowanceBonus(base({ freeMib: 2_000 }))).toBe(0)
-  })
-  test('the queued work bounds it', () => {
-    expect(allowanceBonus(base({ queued: 1 }))).toBe(1)
-  })
-  test('nothing queued, off, or unknown memory gives 0', () => {
-    expect(allowanceBonus(base({ queued: 0 }))).toBe(0)
-    expect(allowanceBonus(base({ maxBonus: 0 }))).toBe(0)
-    expect(allowanceBonus(base({ freeMib: null }))).toBe(0)
-  })
-  test('fewer than five samples give 0', () => {
-    expect(allowanceBonus(base({ recent: [idle, idle, idle, idle] }))).toBe(0)
-    expect(allowanceBonus(base({ recent: [] }))).toBe(0)
-  })
-  test('one busy sample, a load at the boundary, high swap or an unread figure gives 0', () => {
-    const busy = { load: 15.1, swapUsedPct: 10 }
-    expect(allowanceBonus(base({ recent: [idle, idle, busy, idle, idle] }))).toBe(0)
-    expect(allowanceBonus(base({ recent: [idle, idle, { load: 15, swapUsedPct: 10 }, idle, idle] }))).toBe(2)
-    expect(allowanceBonus(base({ recent: [idle, idle, { load: 1, swapUsedPct: 75 }, idle, idle] }))).toBe(0)
-    expect(allowanceBonus(base({ recent: [idle, idle, { load: null, swapUsedPct: 1 }, idle, idle] }))).toBe(0)
-    expect(allowanceBonus(base({ recent: [idle, idle, { load: 1, swapUsedPct: null }, idle, idle] }))).toBe(0)
   })
 })
 

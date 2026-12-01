@@ -41,7 +41,7 @@ function Projects() {
       <PageHeader
         title="Projects"
         compact
-        note={`${projects.length} projects, ${moving} shipped in 7 days, ${running} leads running${index.data.seats === null ? '' : ` of ${index.data.seats} seats`}`}
+        note={`${projects.length} projects, ${moving} shipped in 7 days, ${running} leads running`}
       />
       <ProjectTable model={index.data} now={now} />
       <p className="mt-3 text-xs text-muted-foreground">

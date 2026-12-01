@@ -229,7 +229,7 @@ function waitLabel(q: RankedWait): string {
       return `${round(q.minutes)} minutes queued for host memory by ${issues}${fit}${hitMost(q.repos)}`
     }
     case 'account':
-      return `${round(q.minutes)} minutes queued for an account (its window closed, or its lead cap) by ${issues}${hitMost(q.repos)}`
+      return `${round(q.minutes)} minutes queued for an account (its window closed) by ${issues}${hitMost(q.repos)}`
   }
 }
 

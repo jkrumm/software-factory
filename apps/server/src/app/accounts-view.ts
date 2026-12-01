@@ -4,8 +4,8 @@ import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { type CapacityDeps, refreshAccounts } from './capacity-admit.ts'
 
 /**
- * `GET /v1/accounts`: the package's status of every account, plus the factory's own: the seats each carries, how many are
- * taken and free, the Issues whose leads run there, and the card fields as the newest poll stored them. The account set and
+ * `GET /v1/accounts`: the package's status of every account, plus the factory's own: the Issues whose leads run there,
+ * and the card fields as the newest poll stored them. The account set and
  * every verdict (state, lane, closure, forecast) are the package's; the factory adds only what it alone knows.
  */
 export async function accountsView(deps: CapacityDeps): Promise<Result<AccountsView, PortError>> {
@@ -19,12 +19,10 @@ export async function accountsView(deps: CapacityDeps): Promise<Result<AccountsV
   const accounts = status.value.accounts.map((row) => {
     const reading = seen.value.readings.find((r) => r.account === row.id)
     const claims = seen.value.claims.filter((claim) => claim.account === row.id)
-    const cap = deps.limits.accountLeads?.get(row.id) ?? deps.limits.leadsPerAccount
     const fresh = reading ? isFresh(reading, now) : false
     const iso = (at: Date | null | undefined) => at?.toISOString() ?? null
     return {
       ...row,
-      seats: { cap, taken: claims.length, free: Math.max(0, cap - claims.length) },
       leads: claims.map((claim) => claim.issue),
       account: row.id,
       fiveHourUsed: reading?.fiveHourUsed ?? null,

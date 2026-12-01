@@ -1007,8 +1007,8 @@ async function deferHolder(deps: StewardDeps, holder: ClaimHolder): Out<boolean>
  * The claim livelock: a lead's note has been refused for a claim for longer than `claimStallMs` while a claim would be
  * granted to it now. A full repo, or free places that go to resumed leads ahead of it (a herd woken at once), is a
  * rightful wait; a free place nobody takes is a stall of the order that serves resumed leads, so it is a problem line
- * on the pass and one note on the Issue (once per run of refusals). The account is named and is never the reason: a
- * resume is not held by the account cap.
+ * on the pass and one note on the Issue (once per run of refusals). The account is named and is never the reason: no
+ * account holds a resume back.
  */
 async function noteClaimStalls(deps: StewardDeps, pass: StewardPass): Promise<void> {
   const refused = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.claimRefusals(PASS_LIMIT)))
@@ -1032,7 +1032,7 @@ async function noteClaimStalls(deps: StewardDeps, pass: StewardPass): Promise<vo
     pass.problems.push(
       `Issue ${issueNumber(stall.issue)}: refused for a claim ${stall.refusals} times since ${stall.since.toISOString()} while a claim in ${stall.repo} is free for it (resumes on ${on})`,
     )
-    const text = `A note to this lead has been refused for a claim ${stall.refusals} times since ${stall.since.toISOString()}, and a claim in ${stall.repo} is free for it: a stall of the resume order, not a full repo and not the account cap (it resumes on ${on}, and the cap never holds a resume back).`
+    const text = `A note to this lead has been refused for a claim ${stall.refusals} times since ${stall.since.toISOString()}, and a claim in ${stall.repo} is free for it: a stall of the resume order, not a full repo (it resumes on ${on}, which never holds a resume back).`
     await noteOnce(
       deps,
       pass,

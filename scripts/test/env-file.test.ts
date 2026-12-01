@@ -80,17 +80,20 @@ test('the allow-list is sorted words of FACTORY_ names, each once', async () => 
 test('a file that still sets a retired setting is accepted: the line is dropped with a warning and the rest is exported', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'env-file-'))
   const path = join(dir, 'env')
-  await writeFile(path, 'FACTORY_LOAD_RULE=on\nFACTORY_SLOT_AIM=on\nFACTORY_LOAD_CEILING=36\nFACTORY_SLOTS=3\n')
+  const script = await readFile(join(ROOT, 'scripts', 'env-file.sh'), 'utf8')
+  const retired = (/^EF_RETIRED="([^"]*)"/m.exec(script)?.[1] ?? '').replaceAll('\\', ' ').split(/\s+/).filter(Boolean)
+  expect(retired.length).toBeGreaterThanOrEqual(3)
+  await writeFile(path, `${retired.map((name) => `${name}=on`).join('\n')}\nFACTORY_SLOTS=3\n`)
   await chmod(path, 0o600)
   const proc = Bun.spawn(
     [
       'bash',
       '-c',
-      `source ${join(ROOT, 'scripts', 'env-file.sh')} && load_env_file ${path}; echo "rc=$? slots=$FACTORY_SLOTS rule=\${FACTORY_LOAD_RULE-unset} aim=\${FACTORY_SLOT_AIM-unset} ceiling=\${FACTORY_LOAD_CEILING-unset}"`,
+      `source ${join(ROOT, 'scripts', 'env-file.sh')} && load_env_file ${path}; echo "rc=$? slots=$FACTORY_SLOTS"; env | grep -cE "^(${retired.join('|')})="`,
     ],
     { stdout: 'pipe', stderr: 'pipe' },
   )
   const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()])
-  expect(out.trim()).toBe('rc=0 slots=3 rule=unset aim=unset ceiling=unset')
-  expect(err.match(/is retired and ignored/g)?.length).toBe(3)
+  expect(out.trim()).toBe('rc=0 slots=3\n0')
+  expect(err.match(/is retired and ignored/g)?.length).toBe(retired.length)
 })

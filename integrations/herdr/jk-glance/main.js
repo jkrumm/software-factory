@@ -610,7 +610,7 @@ function projectRows(projects, base, reasonOf = null) {
     }))
 }
 
-// What each split of Paused, Ready and Held reads as (`seat`: only room in the allowance holds it).
+// What each split of Paused, Ready and Held reads as (`seat`: only its turn is missing).
 const SPLIT_WORD = {
   paused: {
     you: 'on you',
@@ -619,7 +619,7 @@ const SPLIT_WORD = {
     stalled: 'stalled',
   },
   ready: {
-    seat: 'room in the allowance',
+    seat: 'its turn',
     host: 'the host',
     repo: "the repo's claims",
     account: "the account's window",

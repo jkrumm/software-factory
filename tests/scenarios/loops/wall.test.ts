@@ -23,7 +23,6 @@ beforeAll(async () => {
     repos: { [REPO]: { project: `apiVersion: factory/v2\nname: ${REPO}\nleads: 4\n` } },
     accounts: [{ id: 'me', five_hour: 30, seven_day: 40 }],
     env: {
-      FACTORY_LEADS_PER_ACCOUNT: '4',
       FACTORY_STEWARD_MIN_STALL_MS: '0',
       FACTORY_STEWARD_IDLE_MS: '0',
       FACTORY_STEWARD_IDLE_BACKGROUND_MS: '0',

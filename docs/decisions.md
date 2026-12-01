@@ -592,3 +592,11 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   Any filer's reason counts. An Issue moved up already gets the lead row without `moveUp` (the machine takes none), and a
   `moveUp` beside a reasoned seat above the lead row is dropped, which was a 422 before. A seat stored on a filed Issue does
   not change. Revert: the one commit.
+- **NL61 No account has a cap of leads; its window and the host's aim decide (Issue 4001, 2026-12-01).** Each account had a
+  hand-set cap, raised by a bonus while the host idled. The caps held 63
+  Issues for 43 hours in the week to 26 November. Both sides are measured: the picker closes an account at its window
+  (admission then answers `window`), and what the host takes is the lead aim's count (NL56). The pick is the package's order
+  among the open accounts, with the count of leads per account as the tie-break, and one new lead per quota sample on a hot
+  5-hour window stays. Admission no longer answers `cap`; stored intervals keep the kind. The settings left in an env file
+  are ignored. `host_samples.seats` is no longer written or read; the column stays, so a rollback finds it. Revert: the
+  one commit.

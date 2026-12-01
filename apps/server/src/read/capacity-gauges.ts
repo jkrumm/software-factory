@@ -58,7 +58,11 @@ export async function readCapacityGauges(sql: SQL, options: { now: Date; windowM
     const placed: unknown[] = await tx`
       SELECT host, reason, count(*) AS n FROM factory.step_placements WHERE at >= ${from} AND at < ${now} GROUP BY host, reason`
     const seats: unknown[] = await tx`
-      SELECT account, count(*) AS n FROM factory.capacity_claims WHERE account IS NOT NULL GROUP BY account`
+      SELECT account, sum(n) AS n FROM (
+        SELECT account, 1 AS n FROM factory.capacity_claims WHERE account IS NOT NULL
+        UNION ALL
+        SELECT DISTINCT account, 0 AS n FROM factory.capacity_readings WHERE read_at >= ${from} AND enabled
+      ) x GROUP BY account ORDER BY account`
     const [host] = await tx`
       SELECT load, load_ceiling FROM factory.host_samples WHERE at >= ${hostFrom} AND at < ${now} ORDER BY at DESC LIMIT 1`
     const sample = host ? Host.parse(host) : null

@@ -64,7 +64,7 @@ const SIZES_KEEP_MS = 30 * 86_400_000
 /** An attempt that ended this long ago still has its processes sampled, so a finishing lead's last minute is kept. */
 const ENDED_GRACE_MS = 10 * 60_000
 
-const NO_FACTS: CapacityFacts = { leads: null, queued: null, seats: null, loadCeiling: null }
+const NO_FACTS: CapacityFacts = { leads: null, queued: null, loadCeiling: null }
 const NO_SIGNALS: HostSignals = {
   pressureLevel: null,
   kernelFreePct: null,

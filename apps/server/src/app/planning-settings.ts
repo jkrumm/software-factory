@@ -16,16 +16,10 @@ import { DEFAULT_TENANT_BUDGET_MIB, DEFAULT_TENANT_PROJECT } from '../kernel/thr
 const whole = (min: number, max: number) => z.coerce.number().int().min(min).max(max)
 
 const Env = z.object({
-  /** the cap of an account `FACTORY_ACCOUNT_LEADS` does not name */
-  FACTORY_LEADS_PER_ACCOUNT: whole(1, 64).optional(),
-  /** an account's own cap: `iu=20,me=10,me2=10` */
-  FACTORY_ACCOUNT_LEADS: z.string().optional(),
   /** the load ceiling in multiples of the host's cores */
   FACTORY_LOAD_PER_CORE: whole(1, 1000).optional(),
   /** the cap on the host's process count */
   FACTORY_PROCESS_CAP: whole(100, 1_000_000).optional(),
-  /** the most extra leads per account while the host idles with work queued; 0 turns it off */
-  FACTORY_SEATS_MAX_BONUS: whole(0, 4).optional(),
   /** the base count of test slots the host runs at once */
   FACTORY_SLOTS: whole(1, 64).optional(),
   /** accepted for compatibility and no longer read: the load tripwire decides whether a step beyond the base slots runs */
@@ -75,15 +69,11 @@ export interface PlanningSettings {
   launchctlBin: string
   vmVolume: string
   memorySampleMs: number
-  leadsPerAccount: number
-  /** each named account's own cap (`FACTORY_ACCOUNT_LEADS`); an account not in it takes `leadsPerAccount` */
-  accountLeads: Map<string, number>
   loadPerCore: number
   processCap: number
   /** the host's cores: the load ceiling is a multiple of them, and the slot aim adds no slot above twice them in load */
   cores: number
   memoryCeilings: MemoryCeilings
-  allowanceMaxBonus: number
   slots: number
   slotExtraLoad: number
   slotPassMs: number
@@ -93,24 +83,6 @@ export interface PlanningSettings {
   tenantBudgetMib: number
   /** where tenant findings are filed: a tenant is a job or VM no project's lead can shrink */
   tenantProject: string
-}
-
-const ACCOUNT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
-
-/** `iu=20,me=10`: each account's cap; throws on a name that is no account's, a cap outside 1..64 or a name twice. */
-function accountLeadsOf(text: string | undefined): Map<string, number> {
-  const caps = new Map<string, number>()
-  for (const part of (text ?? '').split(',').map((p) => p.trim())) {
-    if (part === '') continue
-    const [name, value, ...rest] = part.split('=').map((p) => p.trim())
-    const cap = Number(value)
-    if (!name || !ACCOUNT_NAME.test(name) || rest.length > 0 || !Number.isInteger(cap) || cap < 1 || cap > 64) {
-      throw new Error(`FACTORY_ACCOUNT_LEADS: "${part}" is not <account>=<1..64>`)
-    }
-    if (caps.has(name)) throw new Error(`FACTORY_ACCOUNT_LEADS: ${name} is named twice`)
-    caps.set(name, cap)
-  }
-  return caps
 }
 
 /** `FACTORY_PROJECTS_DIR`, else `$HOME/.config/software-factory/projects`; throws on a relative path, null with neither set. */
@@ -145,8 +117,6 @@ export function planningSettings(
     launchctlBin: e.FACTORY_LAUNCHCTL_BIN ?? '/bin/launchctl',
     vmVolume: e.FACTORY_VM_VOLUME ?? '/System/Volumes/VM',
     memorySampleMs: e.FACTORY_MEMORY_SAMPLE_MS ?? 30_000,
-    leadsPerAccount: e.FACTORY_LEADS_PER_ACCOUNT ?? 2,
-    accountLeads: accountLeadsOf(e.FACTORY_ACCOUNT_LEADS),
     loadPerCore: e.FACTORY_LOAD_PER_CORE ?? DEFAULT_LOAD_PER_CORE,
     processCap: e.FACTORY_PROCESS_CAP ?? DEFAULT_PROCESS_CAP,
     cores: options.cores ?? availableParallelism(),
@@ -154,7 +124,6 @@ export function planningSettings(
       swapoutMbPer300s: DEFAULT_SWAPOUT_CEILING_MB,
       swapUsedPct: DEFAULT_SWAP_CEILING_PCT,
     },
-    allowanceMaxBonus: e.FACTORY_SEATS_MAX_BONUS ?? 2,
     slots: e.FACTORY_SLOTS ?? 2,
     slotExtraLoad: e.FACTORY_SLOT_EXTRA_LOAD ?? 12,
     slotPassMs: 10 * 60_000,

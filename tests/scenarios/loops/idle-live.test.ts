@@ -65,7 +65,6 @@ beforeAll(async () => {
     leads: true,
     repos: { [REPO]: { project: `apiVersion: factory/v2\nname: ${REPO}\nleads: 8\n` } },
     env: {
-      FACTORY_LEADS_PER_ACCOUNT: '16',
       FACTORY_GITHUB_TOKEN: 'ghp_fake_0123456789',
       FACTORY_GITHUB_API_URL: github.url,
       FACTORY_STEWARD_MIN_STALL_MS: '0',

@@ -18,7 +18,6 @@ const project = (name: string) => `apiVersion: factory/v2\nname: ${name}\nleads:
 beforeAll(async () => {
   lab = await startLab({
     leads: true,
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16' },
     repos: { app: { project: project('app') }, lib: { project: project('lib') } },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)

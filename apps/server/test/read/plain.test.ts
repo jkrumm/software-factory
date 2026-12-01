@@ -59,7 +59,7 @@ describe('plain words', () => {
 
   test('a queued Issue names the reason the queue order gives', () => {
     const queued = { state: 'queued', reason: null, outcome: null }
-    expect(stateSentence(queued)).toBe('Ready: waits only for room in the allowance.')
+    expect(stateSentence(queued)).toBe('Ready: waits only for its turn.')
     expect(
       stateSentence({
         ...queued,

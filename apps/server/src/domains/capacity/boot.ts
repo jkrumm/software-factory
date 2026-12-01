@@ -1,16 +1,14 @@
-import { ALLOWANCE_SAMPLE_MAX_AGE_MS, ALLOWANCE_SAMPLES } from './allowance.ts'
-
 /**
  * The boot grace (Issue 1039). Right after the host boots, hc-resume brings every session back at once and the host
  * is busy for minutes; the factory has no say in that, but it can start nothing new on top of it. While the uptime is
  * under `BOOT_GRACE_MS`: no new lead until the load has stayed under a quarter of its ceiling for five minutes of
  * samples taken since the boot and the newest sample's memory is under `BOOT_MEMORY_PCT`; then at most one lead per
- * `BOOT_ADMIT_GAP_MS`. Leads that resume are not touched: they hold their seats as always.
+ * `BOOT_ADMIT_GAP_MS`. Leads that resume are not touched: they hold their claims as always.
  */
 const BOOT_GRACE_MS = 30 * 60_000
-/** Minute samples, since the boot, that must all be calm: the seats' five, none older than the seats' six minutes. */
-const BOOT_CALM_SAMPLES = ALLOWANCE_SAMPLES
-const BOOT_SAMPLE_MAX_AGE_MS = ALLOWANCE_SAMPLE_MAX_AGE_MS
+/** Minute samples, since the boot, that must all be calm; the oldest may not be older than the age: a gap says nothing. */
+const BOOT_CALM_SAMPLES = 5
+const BOOT_SAMPLE_MAX_AGE_MS = 6 * 60_000
 /** The newest sample's memory in use must be below this share of RAM, percent. */
 const BOOT_MEMORY_PCT = 80
 /** Once calm, one new lead per this long until the grace ends. */

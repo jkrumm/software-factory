@@ -154,7 +154,7 @@ export function leadAimStep(state: LeadAim | null, signals: LeadAimSignals): { s
   const since = state?.since ?? at
   if (at.getTime() - since.getTime() < LEAD_AIM_STEP_MS)
     return { state: { target, since }, reason: 'clear, waiting out 2 minutes' }
-  // No ceiling: the count only grows while as many leads run as it allows, so it stays within one of the leads the accounts' caps let run.
+  // No ceiling: the count only grows while as many leads run as it allows, so it stays within one of the leads that run.
   if (running < target) return { state: { target, since }, reason: `clear, ${running} of ${target} leads run` }
   if (signals.waiting === 0) return { state: { target, since }, reason: 'clear, no queued lead waits for the aim' }
   return {

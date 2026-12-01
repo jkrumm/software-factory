@@ -53,7 +53,6 @@ const inputs = (extra: Partial<AdmissionInputs> = {}): AdmissionInputs => ({
   accounts: [reading],
   loaded: new Set(),
   leadsByAccount: new Map(),
-  leadsPerAccount: 4,
   ...extra,
 })
 

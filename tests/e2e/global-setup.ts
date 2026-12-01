@@ -41,7 +41,6 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   // `chat` is the work repo of the estate (outside text redacted for the read token); these have project files, so leads run in them
   const labEnv = {
     ...estate.env,
-    FACTORY_LEADS_PER_ACCOUNT: '16',
     FACTORY_NTFY_URL: `http://127.0.0.1:${ntfy.port}`,
     FACTORY_NTFY_TOPIC: 'factory',
     NTFY_TOKEN: 'e2e-token',

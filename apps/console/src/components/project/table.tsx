@@ -160,8 +160,8 @@ const HEADS: Record<ColumnId, { title: string; hint?: InfoWord; width: string; a
   },
   plan: { title: 'Plan rows done of all', hint: 'plan', width: '9rem', align: 'left' },
   leads: {
-    title: 'Leads running in the project, of the seats the host admits now',
-    hint: 'seat',
+    title: 'Leads running in the project, of its own cap where it states one',
+    hint: 'running',
     width: '8rem',
     align: 'left',
   },
@@ -291,7 +291,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
       case 'plan':
         return <PlanCell row={row} />
       case 'leads':
-        return <LeadsCell row={row} seats={model.seats} />
+        return <LeadsCell row={row} />
       case 'queue':
         return <QueueCell row={row} />
     }

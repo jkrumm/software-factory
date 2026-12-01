@@ -875,7 +875,7 @@ describe('claims and the claim on resume', () => {
     expect(value(await claimStalled(world.deps, [one, two]))).toEqual([])
     const behind = await resumeClaim(world.deps, one)
     expect(behind).toMatchObject({ ok: false })
-    expect(!behind.ok && behind.error.detail).toContain('resumes on account me, whose cap never holds a resume back')
+    expect(!behind.ok && behind.error.detail).toContain('resumes on account me, which never holds a resume back')
 
     // the claim frees when its lead is done: the next in order takes it, and only it
     await world.send(three, 'cancelled-3', 'cancelled', { reason: 'x' }, 'owner')
@@ -916,12 +916,11 @@ describe('claims and the claim on resume', () => {
     expect(value(await claimStalled(world.deps, [one]))).toEqual([{ issue: one, account: 'me' }])
   })
 
-  // one account, two leads at most (the test world), three repos
   const answered = async (issue: ReturnType<typeof issueId>) => {
     await world.send(issue, 'answered', 'answered', { decision: 'd1', answer: 'the first' }, 'owner')
   }
 
-  test('a woken lead holds its account seat from the moment its wait ends: a new lead does not take it, and the resume then fits the cap', async () => {
+  test('a woken lead resumes on its own account, however long the wait and whatever the account carries', async () => {
     world.accounts.rows = [account('me', { fiveHourUsed: 80 })]
     const one = await world.queued({ repo: 'app' })
     const two = await world.queued({ repo: 'solo' })
@@ -930,42 +929,19 @@ describe('claims and the claim on resume', () => {
     expect((await pass()).admitted.map((a) => a.issue)).toEqual([two])
     await asked()
     nextSample()
-    await pass() // Issue 1 gave its claim back: the account carries one lead
-    const three = await world.queued({ repo: 'lab' })
+    await pass() // Issue 1 gave its claim back
     // a long wait: more than the newest 200 assignments were written since Issue 1 was admitted
     await world.db.sql`
       INSERT INTO factory.capacity_assignments (issue_id, attempt, account, repo, assigned_at)
       SELECT ${two}, n, 'x', 'solo', ${world.clock.now()} FROM generate_series(2, 250) AS n`
-    await answered(one) // Issue 1 is woken and owed: its seat on the account is taken again
+    await answered(one)
+    const three = await world.queued({ repo: 'lab' })
     nextSample()
-    const result = await pass()
-    expect(result.admitted).toEqual([])
-    expect(result.queue.find((e) => e.issue === three)?.reason).toMatchObject({
-      kind: 'cap',
-      message: 'every open account is at its lead cap: me 2 of 2',
-    })
+    // the account already carries a lead and owes one: its window is open, so it takes another
+    expect((await pass()).admitted.map((a) => a.issue)).toEqual([three])
     expect(value(await resumeClaim(world.deps, one))).toEqual({ result: 'taken' })
     const [claim] = await world.db.sql`SELECT account FROM factory.capacity_claims WHERE issue_id = ${one}`
     expect(claim.account).toBe('me')
-  })
-
-  test('a woken lead resumes on its own account whatever the cap: the account cap never refuses a resume', async () => {
-    world.accounts.rows = [account('me', { fiveHourUsed: 80 })]
-    const one = await world.queued({ repo: 'app' })
-    const two = await world.queued({ repo: 'solo' })
-    const three = await world.queued({ repo: 'lab' })
-    expect((await pass()).admitted.map((a) => a.issue)).toEqual([one])
-    await asked()
-    nextSample()
-    await pass() // Issue 1 gave its claim back, and Issue 2 took the account's place
-    nextSample()
-    await pass() // Issue 3 takes the second: the account carries two leads, its cap
-    expect((await pass()).queue).toEqual([])
-    await answered(one)
-    expect(value(await resumeClaim(world.deps, one))).toEqual({ result: 'taken' })
-    const [{ n }] = await world.db.sql`SELECT count(*)::int AS n FROM factory.capacity_claims WHERE account = 'me'`
-    expect(n).toBe(3)
-    expect([two, three].every((issue) => issue !== one)).toBe(true)
   })
 
   test('the claim of a closed Issue goes back by the sweep or by finalize, idempotently', async () => {
@@ -987,9 +963,8 @@ describe('a walled lead moves to another account', () => {
     world.send(issue, 'wall', 'stalled', { attempt: 1, cause: 'wall', detail: 'the account ran out' }, 'factory')
   const claimOf = async (issue: ReturnType<typeof issueId>) =>
     (await world.db.sql`SELECT account FROM factory.capacity_claims WHERE issue_id = ${issue}`)[0]?.account
-  const limits = { leadsPerAccount: 2, loadCeiling: 60, memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 } }
 
-  test('the attempt and its claim go to the open account with room; the account it left is never the answer', async () => {
+  test('the attempt and its claim go to another open account; the account it left is never the answer', async () => {
     world.accounts.rows = [account('me'), account('other', { weeklyUsed: 60 })]
     const one = await world.queued({ repo: 'solo' })
     expect((await pass()).admitted).toEqual([{ issue: one, attempt: 1, account: 'me', repo: 'solo' }])
@@ -997,31 +972,27 @@ describe('a walled lead moves to another account', () => {
     world.accounts.rows = [closedAccount('me'), account('other', { weeklyUsed: 60 })]
     nextSample()
     await pass()
-    expect(value(await moveWalled(world.deps, limits, { issue: one, attempt: 1 }))).toEqual({ from: 'me', to: 'other' })
+    expect(value(await moveWalled(world.deps, { issue: one, attempt: 1 }))).toEqual({ from: 'me', to: 'other' })
     expect(value(await accountOf(world.deps, one, 1))).toBe('other')
     expect(await claimOf(one)).toBe('other')
-    // moved once: the same call finds no other account open and room (me is closed)
-    expect(value(await moveWalled(world.deps, limits, { issue: one, attempt: 1 }))).toBeNull()
+    // moved once: the same call finds no other account open (me is closed)
+    expect(value(await moveWalled(world.deps, { issue: one, attempt: 1 }))).toBeNull()
   })
 
-  test('no other open account, a full one, or an Issue that is not on a wall: it stays where it is', async () => {
+  test('no other open account, or an Issue that is not on a wall: it stays where it is', async () => {
     world.accounts.rows = [account('me'), account('other', { weeklyUsed: 60 })]
     const one = await world.queued({ repo: 'solo' })
     await pass()
     // not waiting on a wall: nothing moves
-    expect(value(await moveWalled(world.deps, limits, { issue: one, attempt: 1 }))).toBeNull()
+    expect(value(await moveWalled(world.deps, { issue: one, attempt: 1 }))).toBeNull()
     await wall(one)
-    // the other account is at its cap
-    expect(
-      value(await moveWalled(world.deps, { ...limits, leadsPerAccount: 0 }, { issue: one, attempt: 1 })),
-    ).toBeNull()
     // the other account is closed too
     world.accounts.rows = [closedAccount('me'), closedAccount('other')]
     nextSample()
     await pass()
-    expect(value(await moveWalled(world.deps, limits, { issue: one, attempt: 1 }))).toBeNull()
+    expect(value(await moveWalled(world.deps, { issue: one, attempt: 1 }))).toBeNull()
     // an attempt that is no longer the Issue's newest
-    expect(value(await moveWalled(world.deps, limits, { issue: one, attempt: 2 }))).toBeNull()
+    expect(value(await moveWalled(world.deps, { issue: one, attempt: 2 }))).toBeNull()
     expect(await claimOf(one)).toBe('me')
   })
 })

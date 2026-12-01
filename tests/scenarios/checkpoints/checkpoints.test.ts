@@ -65,7 +65,6 @@ beforeAll(async () => {
     leads: true,
     repos: Object.fromEntries(PROJECTS.map((name) => [name, { project: `apiVersion: factory/v2\nname: ${name}\n` }])),
     env: {
-      FACTORY_LEADS_PER_ACCOUNT: '16',
       FACTORY_DATA_DIR: join(dir, 'data'),
       FACTORY_NTFY_URL: `http://127.0.0.1:${ntfy.port}`,
       FACTORY_NTFY_TOPIC: 'factory',

@@ -56,7 +56,7 @@ const call = (method: string, path: string, token: string, body?: unknown) =>
   )
 
 describe('GET /v1/accounts', () => {
-  test("is the package's status with the seats and the leads running beside it", async () => {
+  test("is the package's status with the leads running beside it", async () => {
     world.accounts.rows = [account('a'), account('b')]
     const one = await world.queued({ repo: 'solo' })
     const pass = value(await admissionPass(world.deps))
@@ -75,15 +75,13 @@ describe('GET /v1/accounts', () => {
       id: 'a',
       plan: 'max',
       enabled: true,
-      seats: { cap: 2, taken: 1, free: 1 },
       leads: [one],
       account: 'a',
       fresh: true,
     })
     expect(a.lanes.bulk).toMatchObject({ open: true })
-    // an account in the package's registry that no poll has stored is listed with its allowance and no card fields
+    // an account in the package's registry that no poll has stored is listed with no card fields
     expect(body.accounts.find((row: { id: string }) => row.id === 'd')).toMatchObject({
-      seats: { cap: 2, taken: 0, free: 2 },
       leads: [],
       fresh: false,
       rank: null,

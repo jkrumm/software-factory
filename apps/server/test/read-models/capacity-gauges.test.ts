@@ -49,6 +49,15 @@ beforeAll(async () => {
   ] as const)
     await sql`INSERT INTO factory.capacity_claims (issue_id, repo, urgent, account, taken_at)
       VALUES (${issue}, 'app', false, ${account}, ${at(5)})`
+  // an account the poll read in the window with no lead reads 0; a switched-off one and one read before it have no series
+  for (const [account, when, enabled] of [
+    ['idle', at(1), true],
+    ['me', at(1), true],
+    ['off', at(1), false],
+    ['gone', at(10), true],
+  ] as const)
+    await sql`INSERT INTO factory.capacity_readings (account, read_at, enabled, auth_ok)
+      VALUES (${account}, ${when}, ${enabled}, true)`
   await sql`INSERT INTO factory.host_samples (at, load, load_ceiling) VALUES (${at(10)}, 99, 1), (${at(1)}, 9, 8)`
 })
 afterAll(() => db.stop())
@@ -69,7 +78,10 @@ test('the figures are the state now and the last five minutes, over the tables t
     { host: 'mini', reason: 'no_room', steps: 1 },
     { host: 'vps', reason: 'free', steps: 2 },
   ])
-  expect(g.seats).toEqual([{ account: 'me', used: 2 }])
+  expect(g.seats).toEqual([
+    { account: 'idle', used: 0 },
+    { account: 'me', used: 2 },
+  ])
   expect(g.host).toEqual({ load: 9, loadCeiling: 8 })
 })
 

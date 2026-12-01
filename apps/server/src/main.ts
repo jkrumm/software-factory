@@ -246,7 +246,6 @@ async function main(env: Environment): Promise<void> {
     endpoint: otelEnv.endpoint,
     key: otelEnv.key,
     version: settings.version,
-    allowanceCaps: { perAccount: planningEnv.leadsPerAccount, byAccount: Object.fromEntries(planningEnv.accountLeads) },
     read: () => readCapacityGauges(sql, { now: clock.now(), windowMs: otelEnv.windowMs }),
     dropped: () => telemetry.dropped(),
   })
@@ -509,15 +508,12 @@ async function main(env: Environment): Promise<void> {
         apiUrl: intakeEnv.github.apiUrl,
       }),
       capacityConstants: {
-        leadsPerAccount: planningEnv.leadsPerAccount,
-        accountLeads: Object.fromEntries(planningEnv.accountLeads),
         loadCeiling: hostRule(planningEnv).loadCeiling,
         loadPerCore: planningEnv.loadPerCore,
         processCap: planningEnv.processCap,
         cores: planningEnv.cores,
         slots: planningEnv.slots,
         slotExtraLoad: planningEnv.slotExtraLoad,
-        allowanceMaxBonus: planningEnv.allowanceMaxBonus ?? 0,
         reaperGraceMs: loopSettings.reaperGraceMs,
         swapoutCeilingMb: planningEnv.memoryCeilings.swapoutMbPer300s,
         swapCeilingPct: planningEnv.memoryCeilings.swapUsedPct,

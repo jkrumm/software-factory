@@ -363,7 +363,7 @@ function AccountPanel({
         <Lozenge tone="neutral">{account.plan}</Lozenge>
         <ModeBadge account={account} now={now} />
         <span className="ml-auto text-[length:var(--vx-text-sm)] text-muted-foreground tabular-nums">
-          {account.seats.taken} of {account.seats.cap} leads allowed
+          {account.leads.length} {account.leads.length === 1 ? 'lead' : 'leads'} running
         </span>
       </header>
       <div className={INSET}>

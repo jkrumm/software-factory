@@ -27,7 +27,7 @@ beforeAll(async () => {
       { id: 'b', five_hour: 80 },
     ],
     // the lead cap per account is unit-tested; here it would couple the scenarios through the accounts
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16', FACTORY_PROCESS_CAP: '100' },
+    env: { FACTORY_PROCESS_CAP: '100' },
   })
   const synced = await lab.cli(['project', 'sync'])
   expect(synced.code).toBe(0)

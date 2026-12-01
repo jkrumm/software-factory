@@ -47,7 +47,6 @@ const inputs = (extra: Partial<AdmissionInputs> = {}): AdmissionInputs => ({
   accounts: [reading],
   loaded: new Set(),
   leadsByAccount: new Map(),
-  leadsPerAccount: 2,
   ...extra,
 })
 const fit = (extra: Partial<DiskFit> = {}): DiskFit => ({

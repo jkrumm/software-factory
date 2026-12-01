@@ -232,7 +232,7 @@ export async function startWorld(): Promise<World> {
       host,
       accounts,
       desk: unusedDesk,
-      limits: { leadsPerAccount: 2, loadCeiling: 60, memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 } },
+      limits: { loadCeiling: 60, memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 } },
     },
     async reset() {
       await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`

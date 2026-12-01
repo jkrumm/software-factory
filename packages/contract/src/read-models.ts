@@ -1515,13 +1515,9 @@ export const CapacityLoopModel = z
     reaped: z.strictObject({ total: z.number().int(), perDay: z.array(CapacityDay), newest: z.array(CapacityReaped) }),
     /** the settings in force that this loop tunes */
     constants: z.strictObject({
-      leadsPerAccount: z.number(),
-      /** the accounts that have a cap of their own (`FACTORY_ACCOUNT_LEADS`); the rest take `leadsPerAccount` */
-      accountLeads: z.record(z.string(), z.number()),
       loadCeiling: z.number(),
       slots: z.number(),
       slotExtraLoad: z.number(),
-      allowanceMaxBonus: z.number(),
       reaperGraceMs: z.number(),
       /** the memory gate: swapouts MiB per 300 s, and swap in use as a share of RAM, above which no lead is admitted */
       swapoutCeilingMb: z.number(),
@@ -2268,7 +2264,7 @@ export type RetroBuild = z.infer<typeof RetroBuild>
 /** The one setting to change first, by fixed rules over the figures (`read/capacity-tuning.ts`). */
 export const RetroCapacityTune = z
   .strictObject({
-    constant: z.enum(['leadsPerAccount', 'allowanceMaxBonus', 'slots']),
+    constant: z.enum(['slots']),
     direction: z.enum(['up', 'down']),
     reason: z.string(),
   })
@@ -2318,7 +2314,7 @@ export const RetroWasteSource = z
 export type RetroWasteSource = z.infer<typeof RetroWasteSource>
 
 /**
- * One cap of the owner's that kept Issues queued while account seats sat idle in the retro's window: what the retro writes
+ * One cap of the owner's that kept Issues queued in the retro's window: what the retro writes
  * under "Owner's settings" and no signal changes.
  */
 export const RetroSetting = z
@@ -2328,12 +2324,10 @@ export const RetroSetting = z
     lane: z.string().nullable(),
     /** the cap's number in force now */
     cap: z.number().int(),
-    /** the host's sampled minutes in which an Issue was queued for this cap while an account seat sat idle */
+    /** the host's sampled minutes in which an Issue was queued for this cap */
     bindingMinutes: z.number(),
     /** the distinct Issues that waited in those minutes */
     issues: z.number().int(),
-    /** the median of the seats free in those minutes */
-    seatsFree: z.number().int(),
   })
   .meta({ id: 'RetroSetting' })
 export type RetroSetting = z.infer<typeof RetroSetting>
@@ -2367,7 +2361,7 @@ export const RetroModel = z
     build: RetroBuild,
     /** where the host's memory and the leads' hours went over the window */
     throughput: RetroThroughput,
-    /** the owner's caps that held Issues back while seats idled, the most binding minutes first */
+    /** the owner's caps that held Issues back, the most binding minutes first */
     settings: z.array(RetroSetting),
     /** the five sources of waste in hours, largest first: the first three are what the Report leads with */
     waste: z.array(RetroWasteSource),

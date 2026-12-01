@@ -288,7 +288,7 @@ async function capacityOf(
   const figures = [...capacityFigures(loop), apiBlocked, ...options.build]
   return {
     figures,
-    tune: tuneConstant(figures, loop.constants),
+    tune: tuneConstant(figures),
     loop,
   }
 }
@@ -296,7 +296,7 @@ async function capacityOf(
 /**
  * What the weekly retro reads from the database over the last `days` days: the KPI table (with its history, so the window
  * before is in it), the friction counts, the lead sessions with their transcript paths (the CLI reads those), samples of
- * the Issues worth reading, the owner's caps that bound while seats idled, the ledger of the earlier retro signals and the owner's taste (his verdict notes and annotations). `redact` (the read token) drops transcript paths
+ * the Issues worth reading, the owner's caps that bound, the ledger of the earlier retro signals and the owner's taste (his verdict notes and annotations). `redact` (the read token) drops transcript paths
  * and the words of the samples: a work repository's words never leave it.
  */
 export async function readRetro(

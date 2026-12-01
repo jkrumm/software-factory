@@ -20,8 +20,6 @@ export interface OtelExporterDeps {
   key: string | null
   /** the deployed commit: `service.version` is its short form */
   version: string
-  /** the settings in force the load is read against (seat caps per account) */
-  allowanceCaps: { perAccount: number; byAccount: Record<string, number> }
   read: () => Promise<CapacityGauges>
   /** the logs and spans the export dropped since the start, by signal (`telemetry.ts`) */
   dropped?: () => { logs: number; spans: number }
@@ -39,11 +37,7 @@ const PLACEMENTS: readonly (readonly [host: string, reason: string])[] = [
 ]
 
 /** The series, named under the `factory.` prefix the telemetry contract asks for (the product's namespace). */
-export function gaugesOf(
-  figures: CapacityGauges,
-  caps: OtelExporterDeps['allowanceCaps'],
-  dropped?: { logs: number; spans: number },
-): Gauge[] {
+export function gaugesOf(figures: CapacityGauges, dropped?: { logs: number; spans: number }): Gauge[] {
   // every queue kind is a series, 0 when nothing waits for it, so a chart falls to 0 instead of leaving a gap
   const kinds = [...new Set<string>([...QUEUE_REASONS, ...figures.queue.map((q) => q.reason)])]
   const queued = new Map(figures.queue.map((q) => [q.reason, q.issues]))
@@ -54,8 +48,6 @@ export function gaugesOf(
       .map((p) => [p.host, p.reason] as const)
       .filter(([host, reason]) => !PLACEMENTS.some(([h, r]) => h === host && r === reason)),
   ]
-  const accounts = [...new Set([...Object.keys(caps.byAccount), ...figures.seats.map((s) => s.account)])].sort()
-  const used = new Map(figures.seats.map((s) => [s.account, s.used]))
   return [
     {
       name: 'factory.queue.issues',
@@ -88,15 +80,7 @@ export function gaugesOf(
     {
       name: 'factory.seats.used',
       unit: '{lead}',
-      points: accounts.map((account) => ({ value: used.get(account) ?? 0, attributes: { account } })),
-    },
-    {
-      name: 'factory.seats.cap',
-      unit: '{lead}',
-      points: accounts.map((account) => ({
-        value: caps.byAccount[account] ?? caps.perAccount,
-        attributes: { account },
-      })),
+      points: figures.seats.map((s) => ({ value: s.used, attributes: { account: s.account } })),
     },
     {
       name: 'factory.host.load',
@@ -147,7 +131,7 @@ export function otelExporter(deps: OtelExporterDeps): { enabled: boolean; pass()
         resource: resourceOf(deps.version),
         scope: 'factory.capacity',
         at,
-        gauges: gaugesOf(await deps.read(), deps.allowanceCaps, deps.dropped?.()),
+        gauges: gaugesOf(await deps.read(), deps.dropped?.()),
       })
       const response = await doFetch(`${endpoint}/v1/metrics`, {
         method: 'POST',

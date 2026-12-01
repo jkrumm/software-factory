@@ -87,10 +87,10 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`leads`**: leave it out. Unset is 64, no cap beyond the host's memory fit, load and the accounts, which already
   decide what runs (NL32). State a lower number only for a resource the repo cannot share and the factory does not
   model, with the measured number behind it. Not a reason: a merge window (`factory merge-lock` serialises it and a lead
-  that waits holds no seat of its own), a deploy queue (`factory deploy-lock`), disk (admission fits the learned size of a
-  worktree, build output included, against the free disk), "it is a small repo" (room left idle in the allowance costs more than a rebase).
+  that waits costs the host next to nothing), a deploy queue (`factory deploy-lock`), disk (admission fits the learned size of a
+  worktree, build output included, against the free disk), "it is a small repo" (a lead kept out of a host with room costs more than a rebase).
   `factory project check` warns on those comments (a merge window only where a change lands by `ship: via: pr`) and on "no reason was recorded". The cap is the owner's setting:
-  no loop files a signal to change it. While it keeps Issues queued with account seats idle, the weekly retro lists it
+  no loop files a signal to change it. While it keeps Issues queued, the weekly retro lists it
   under "Owner's settings" in its Report (NL57).
 - **`lanes`**: for a kind of row that is heavier than the rest of the repo. `{apple: 1}` lets one Apple row run beside
   any number of others; `{round: {leads: 1, memory: 6GiB}}` also reserves 6 GiB on the host for each running lead of the

@@ -24,7 +24,7 @@ beforeAll(async () => {
   lab = await startLab({
     leads: true,
     repos: Object.fromEntries(PROJECTS.map((name) => [name, { project: `apiVersion: factory/v2\nname: ${name}\n` }])),
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16', FACTORY_DATA_DIR: join(dir, 'data') },
+    env: { FACTORY_DATA_DIR: join(dir, 'data') },
   })
   world = lab.world
   server = lab.server

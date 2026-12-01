@@ -15,12 +15,9 @@ const DAYS = 7
 const FROM = new Date(NOW.getTime() - DAYS * 24 * 3_600_000)
 const ago = (hours: number): Date => new Date(NOW.getTime() - hours * 3_600_000)
 const constants = {
-  leadsPerAccount: 3,
-  accountLeads: {},
   loadCeiling: 8,
   slots: 2,
   slotExtraLoad: 12,
-  allowanceMaxBonus: 2,
   reaperGraceMs: 300_000,
   swapoutCeilingMb: 2048,
   swapCeilingPct: 80,
@@ -136,24 +133,19 @@ describe('the fixed tuning rules', () => {
       },
     })
 
-  test('too long over the ceiling lowers the allowance bonus first, then the leads per account, and nothing after', () => {
-    const figures = loop(OVER_HIGH_PER_DAY, null)
-    expect(tuneConstant(figures, constants)).toMatchObject({ constant: 'allowanceMaxBonus', direction: 'down' })
-    expect(tuneConstant(figures, { ...constants, allowanceMaxBonus: 0 })).toMatchObject({
-      constant: 'leadsPerAccount',
-      direction: 'down',
-    })
-    expect(tuneConstant(figures, { ...constants, allowanceMaxBonus: 0, leadsPerAccount: 1 })).toBeNull()
+  test('too long over the ceiling names no setting to change', () => {
+    expect(tuneConstant(loop(OVER_HIGH_PER_DAY, null))).toBeNull()
+    expect(tuneConstant(loop(OVER_HIGH_PER_DAY, WAIT_HIGH_MS))).toBeNull()
   })
 
   test('no wait on a quiet machine, or a long one on a loaded one, names no setting', () => {
-    expect(tuneConstant(loop(5, null), constants)).toBeNull()
-    expect(tuneConstant(loop(OVER_HIGH_PER_DAY / 2, WAIT_HIGH_MS), constants)).toBeNull()
+    expect(tuneConstant(loop(5, null))).toBeNull()
+    expect(tuneConstant(loop(OVER_HIGH_PER_DAY / 2, WAIT_HIGH_MS))).toBeNull()
   })
 
   test('a long slot wait on a quiet machine raises the base slots', () => {
     const figures = loop(0, WAIT_HIGH_MS)
-    expect(tuneConstant(figures, constants)).toMatchObject({ constant: 'slots', direction: 'up' })
-    expect(tuneConstant(loop(0, WAIT_HIGH_MS - 1), constants)).toBeNull()
+    expect(tuneConstant(figures)).toMatchObject({ constant: 'slots', direction: 'up' })
+    expect(tuneConstant(loop(0, WAIT_HIGH_MS - 1))).toBeNull()
   })
 })

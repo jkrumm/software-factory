@@ -50,7 +50,7 @@ const PAUSED_LABEL: Record<PausedSplit, string> = {
 
 /** Ready, by the one limit that holds it (`ReadyLimit`). */
 const READY_LABEL: Record<ReadyLimit, string> = {
-  seat: 'room in the allowance',
+  seat: 'its turn',
   host: 'the host',
   repo: "the repo's claims",
   account: "the account's window",

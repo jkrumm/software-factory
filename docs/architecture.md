@@ -170,14 +170,13 @@ every setting a loader reads, with its default, is in [settings](settings.md). E
   (10 GiB or 10 % of the volume, so about 90 % used, under the disk alert's 93 %). Kind `disk`. Disk is no cap.
 - **Lanes and claims**: `lanes` caps a resource inside a repo (`domains/capacity/lanes.ts`); `leads` caps the repo's claims. A fix is never held.
 - **Test line and lead aim**: `lineRefusal` (kind `tests`) and `aimRefusal` (kind `aim`, last) hold new leads; see Test slots.
-- **Seats** (`domains/capacity/allowance.ts`): each account has a lead cap, raised by a bounded bonus while the host is idle. The repo's cap is never raised.
-- **Account**: `packages/accounts` alone decides which accounts are open and in what order (`adapters/planning/accounts-source.ts`). A reading not renewed
-  for ten minutes admits nothing. An account a turn ended on a 401 stays closed until its login Errand closes (`account_auth_marks`).
+- **Account**: `packages/accounts` alone decides which accounts are open and in what order (`adapters/planning/accounts-source.ts`); no count of leads
+  closes one (NL61). A reading not renewed for ten minutes admits nothing. An account a turn ended on a 401 stays closed until its login Errand closes (`account_auth_marks`).
 
 **Walls and moves.** A lead that hits an account's limit stalls as `wall` until the window resets (`wallResetAt`, `windowOf`). A quiet turn on an
 account the factory closed below its own limit is a lead working, not a wall; `holdWalledLeads` stalls it only when the account is `spentOf`.
 While its account is closed and another is open, the steward moves the lead (`moveWalled`): the same session resumes under the other
-account's `CLAUDE_CONFIG_DIR`. A woken lead takes its admitted account, so the account cap never refuses its resume; owed places go oldest first.
+account's `CLAUDE_CONFIG_DIR`. A woken lead takes its admitted account, which never refuses its resume; owed places go oldest first.
 
 **API errors** (`domains/leads/apierror.ts`, `kindOfApiError`). A turn that ends on an API error fires `StopFailure`. A transient error (429, 5xx,
 a timeout, a 403 `authentication_failed`) gets one `continue` after a growing delay, at most five per incident; three leads failing within five
@@ -588,8 +587,8 @@ peak budget for a step), the query that reads it again, and the retro marker `Re
 10 % of the before, else `flat` or `worse`, `unmeasured` when the window is empty. A moved finding leaves the ranking until the window has left the days
 before its ship; one that did not is ranked again at once, naming the earlier attempt (`reopens`).
 
-**A binding cap** (NL57; `read/retro-settings.ts`): the weekly retro lists every cap below the default that held an Issue queued while an account seat
-was idle. Its lead writes them under "Owner's settings" in the Report and files no signal that changes `leads:`, a lane's cap, the switch or a priority.
+**A binding cap** (NL57; `read/retro-settings.ts`): the weekly retro lists every cap below the default that held an Issue queued. Its lead
+writes them under "Owner's settings" in the Report and files no signal that changes `leads:`, a lane's cap, the switch or a priority.
 
 **The merge window** (`read/merge-windows.ts`): a repo lands one pull request at a time through `factory merge-lock`. The project page shows what the
 last 7 days measured: windows, merges, the median hold, and the median and p90 wait. No rate of what a repo could merge is derived from them (NL59).

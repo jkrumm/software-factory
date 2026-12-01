@@ -233,17 +233,16 @@ export function QueueCell({ row }: { row: ProjectIndexRow }) {
   )
 }
 
-/** Leads running in the project against the seats the host admits now. */
-export function LeadsCell({ row, seats }: { row: ProjectIndexRow; seats: number | null }) {
+/** Leads running in the project, against its own `leads:` cap where it states one. */
+export function LeadsCell({ row }: { row: ProjectIndexRow }) {
   const { running, cap } = row.leads
-  const ceiling = seats === null ? cap : cap === null ? seats : Math.min(cap, seats)
-  const title = `${running} running${seats === null ? '' : `; the host admits ${seats} now`}${cap === null ? '' : `; the project allows ${cap}`}`
+  const title = `${running} running${cap === null ? '' : `; the project allows ${cap}`}`
   return (
     <div className="flex min-w-0 items-center gap-2" title={title}>
-      {ceiling ? <MeterBar value={running / ceiling} tone="neutral" className="flex-1" /> : <span className="flex-1" />}
+      {cap ? <MeterBar value={running / cap} tone="neutral" className="flex-1" /> : <span className="flex-1" />}
       <Figure className="w-12">
         {running}
-        {ceiling ? <span className="text-muted-foreground">/{ceiling}</span> : null}
+        {cap ? <span className="text-muted-foreground">/{cap}</span> : null}
       </Figure>
     </div>
   )
