@@ -232,6 +232,8 @@ export interface StepCostRow {
   disagreed?: boolean | undefined
   /** with `disagreed`: what the red run off the mini failed on */
   disagreement?: Disagreement | undefined
+  /** a run on the mini after the command could not start off it */
+  placementFault?: boolean | undefined
 }
 
 /** What a red run off the mini failed on: the failing tests, else the last lines of its output. */

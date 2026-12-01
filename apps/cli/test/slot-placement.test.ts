@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { RemoteGrant, SlotBody, StepCost } from '@software-factory/contract'
+
+/**
+ * `factory slot run` end to end against a server that grants the step host to every caller that offers to run there.
+ * The step host is this machine: `ssh` runs the line in a directory of its own, and `docker` answers the step's container
+ * with the exit code and output the test names, so only the run on the mini executes the command.
+ */
+const CLI = resolve(import.meta.dir, '../bin/factory.ts')
+
+let dir: string
+let repo: string
+let asked: SlotBody[]
+let costs: StepCost[]
+let server: ReturnType<typeof Bun.serve>
+
+const executable = (path: string, script: string) => {
+  writeFileSync(path, `#!/bin/sh\n${script}\n`)
+  chmodSync(path, 0o755)
+}
+
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: 't',
+  GIT_AUTHOR_EMAIL: 't@example.com',
+  GIT_COMMITTER_NAME: 't',
+  GIT_COMMITTER_EMAIL: 't@example.com',
+}
+
+const git = (...args: string[]) => {
+  const result = Bun.spawnSync(['git', '-C', repo, ...args], { env: { ...process.env, ...GIT_ENV } })
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+}
+
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'slot-placement-')))
+  repo = join(dir, 'repo')
+  for (const sub of ['repo', 'host', 'bin']) mkdirSync(join(dir, sub))
+  // the options are ssh's own: past them come the target and the line
+  executable(
+    join(dir, 'bin/ssh'),
+    `while [ $# -gt 0 ]; do case "$1" in -o) shift 2 ;; -n) shift ;; *) break ;; esac; done
+shift
+HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" && exec sh -c "$*"`,
+  )
+  executable(
+    join(dir, 'bin/docker'),
+    `[ "$1" = run ] || exit 0
+case "$*" in *-install*) exit 0 ;; esac
+printf '%s\\n' "$STEP_OUTPUT" >&2
+exit "$STEP_EXIT"`,
+  )
+  git('init', '-q')
+  writeFileSync(join(repo, 'package.json'), '{"packageManager":"bun@1.4.3"}')
+  writeFileSync(join(repo, 'step.sh'), 'exit 0\n')
+  git('add', '-A')
+  git('commit', '-qm', 'base')
+  asked = []
+  costs = []
+  server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      if (request.method === 'DELETE') return Response.json({ released: true })
+      if (request.method === 'POST') {
+        costs.push(StepCost.parse(await request.json()))
+        return Response.json({ released: true })
+      }
+      const body = SlotBody.parse(await request.json())
+      asked.push(body)
+      const away = body.remote === true && !body.notOn?.includes('vps')
+      const grant: RemoteGrant = {
+        target: 'step-host',
+        repo: 'factory-steps/p.git',
+        dir: 'factory-steps/p/1',
+        bun: '1.4.3',
+        dockerfile: null,
+        carry: [],
+        network: false,
+        memoryMib: 1024,
+        cores: 2,
+      }
+      return Response.json({
+        id: 'c',
+        name: body.name,
+        granted: true,
+        slot: 1,
+        leaseMs: 30_000,
+        ahead: 0,
+        runMs: 60_000,
+        why: null,
+        host: away ? 'vps' : 'mini',
+        remote: away ? grant : null,
+      })
+    },
+  })
+})
+
+afterEach(() => {
+  server.stop(true)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+async function slotRun(command: string[], step: { exit: number; output: string } = { exit: 0, output: '' }) {
+  const proc = Bun.spawn(['bun', CLI, 'slot', 'run', '--name', 'layout-fast', '--', ...command], {
+    cwd: repo,
+    env: {
+      PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
+      HOME: dir,
+      FACTORY_URL: `http://127.0.0.1:${server.port}`,
+      FACTORY_TOKEN: 'test',
+      STEP_EXIT: String(step.exit),
+      STEP_OUTPUT: step.output,
+      ...GIT_ENV,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+  return { stderr, exitCode }
+}
+
+const onMini = () => costs.filter((cost) => cost.host === undefined)
+
+describe('where factory slot run runs a command', () => {
+  test('a command naming a path outside the worktree is not offered the step host: it runs on the mini', async () => {
+    const script = join(dir, 'outside.sh')
+    writeFileSync(script, 'exit 0\n')
+    const run = await slotRun(['sh', script])
+    expect(run.exitCode).toBe(0)
+    expect(asked.map((body) => body.remote)).not.toContain(true)
+    expect(costs).toHaveLength(1)
+    expect(onMini()).toHaveLength(1)
+  })
+
+  test('a path inside the worktree travels with it', async () => {
+    const run = await slotRun(['sh', join(repo, 'step.sh')])
+    expect(run.exitCode).toBe(0)
+    expect(asked[0]?.remote).toBe(true)
+    expect(costs.map((cost) => cost.host)).toEqual(['vps'])
+  })
+
+  test.each([
+    { exit: 127, output: 'sh: 1: bun: not found' },
+    { exit: 126, output: 'sh: 1: ./step.sh: Permission denied' },
+    { exit: 2, output: 'sh: 0: cannot open step.sh: No such file' },
+  ])('a command that cannot start there (exit $exit) is a placement fault, not a disagreement', async (step) => {
+    const run = await slotRun(['sh', 'step.sh'], step)
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr).toContain('placement fault')
+    // the run that never started teaches no cost; the mini's carries the fault and nothing that benches the step
+    expect(costs).toEqual(onMini())
+    expect(onMini()).toMatchObject([{ exitCode: 0, placementFault: true }])
+    expect(onMini()[0]?.disagreed).toBeUndefined()
+  })
+
+  test('a red off the mini that is green on the mini is still a disagreement', async () => {
+    const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test' })
+    expect(run.exitCode).toBe(0)
+    expect(onMini()).toMatchObject([{ exitCode: 0, disagreed: true, disagreement: { tests: [] } }])
+    expect(onMini()[0]?.placementFault).toBeUndefined()
+  })
+})
