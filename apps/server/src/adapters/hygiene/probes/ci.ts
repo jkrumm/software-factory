@@ -12,6 +12,10 @@ const LOOKUP_TIMEOUT_MS = 30_000
 const HOSTED = /^(?:ubuntu|macos|windows)-/i
 /** a version tag (`v4`, `v4.2.1`) or a full commit sha */
 const PINNED = /^(?:v?\d+(?:\.\d+){0,2}(?:[-+][\w.]+)?|[0-9a-f]{40})$/
+/** basalt-server's reusable check workflow: a caller job runs its `command` input, `make check` when unset. */
+const REUSABLE_CHECK_REPO = 'jkrumm/basalt-server'
+const REUSABLE_CHECK_PATH = '/.github/workflows/check.yml@'
+const REUSABLE_CHECK_COMMAND = 'make check'
 
 export interface GithubRepo {
   owner: string
@@ -86,7 +90,9 @@ interface Step {
   run?: string
 }
 
-function jobsOf(workflow: unknown): { name: string; runsOn: unknown; uses?: string; steps: Step[] }[] {
+function jobsOf(
+  workflow: unknown,
+): { name: string; runsOn: unknown; uses?: string; reusableCommand?: string; steps: Step[] }[] {
   return Object.entries(asRecord(asRecord(workflow)?.jobs) ?? {}).map(([name, value]) => {
     const job = asRecord(value)
     const steps = (Array.isArray(job?.steps) ? job.steps : []).map((raw): Step => {
@@ -97,7 +103,14 @@ function jobsOf(workflow: unknown): { name: string; runsOn: unknown; uses?: stri
         run: typeof step?.run === 'string' ? step.run : undefined,
       }
     })
-    return { name, runsOn: job?.['runs-on'], uses: typeof job?.uses === 'string' ? job.uses : undefined, steps }
+    const uses = typeof job?.uses === 'string' ? job.uses : undefined
+    return {
+      name,
+      runsOn: job?.['runs-on'],
+      uses,
+      reusableCommand: reusableCheckCommand(uses, asRecord(job?.with)),
+      steps,
+    }
   })
 }
 
@@ -108,6 +121,18 @@ export function pinBreach(uses: string): string | undefined {
   if (at < 0) return `uses ${uses}: no ref, pin a version tag or a sha`
   const ref = uses.slice(at + 1)
   return PINNED.test(ref) ? undefined : `uses ${uses}: pin a version tag or a sha, not a branch`
+}
+
+/** The script a caller job of the reusable check workflow runs (its `command` input), else undefined. */
+function reusableCheckCommand(
+  uses: string | undefined,
+  inputs: Record<string, unknown> | undefined,
+): string | undefined {
+  if (!uses) return undefined
+  const repo = uses.slice(0, REUSABLE_CHECK_REPO.length)
+  if (repo.toLowerCase() !== REUSABLE_CHECK_REPO || !uses.startsWith(REUSABLE_CHECK_PATH, repo.length)) return undefined
+  const command = inputs?.command
+  return command === undefined ? REUSABLE_CHECK_COMMAND : String(command)
 }
 
 /** The `make <target>` of `checks.full` in a project.yaml that promises CI runs it (`checks.ci: true`). */
@@ -155,6 +180,7 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
   const findings = []
   const runs: string[] = []
   let unreadable = 0
+  let reusableTemplated = false
   // without the repo's privacy only the runner rule is unjudged: it can sit in any workflow's key, but never in `ci:gate`
   const unjudged: string[] = isPrivate === undefined ? files.map((file) => `ci:${file}`) : []
   for (const file of files) {
@@ -175,6 +201,10 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
         if (pin) breaches.push(`job ${job.name}: ${pin}`)
       }
       runs.push(...job.steps.flatMap((step) => step.run ?? []))
+      if (job.reusableCommand !== undefined) {
+        runs.push(job.reusableCommand)
+        if (job.reusableCommand.includes('${{')) reusableTemplated = true
+      }
     }
     if (!breaches.length) continue
     findings.push(
@@ -185,7 +215,7 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
 
   const target = ciTarget(read(path, 'project.yaml'))
   // `make ${{ matrix.make }}` names its target at run time: the file cannot say the gate is missing
-  const templated = runs.some((script) => /\bmake\s+[^\n]*\$\{\{/.test(script))
+  const templated = reusableTemplated || runs.some((script) => /\bmake\s+[^\n]*\$\{\{/.test(script))
   if (target && templated) {
     notes.push('gate rule skipped: a step runs a templated make target')
     unjudged.push('ci:gate')
