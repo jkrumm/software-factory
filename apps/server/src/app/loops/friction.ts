@@ -182,12 +182,12 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
     if (kpi.measured && kpi.value !== null) counted.set(`kpi:${kpi.key}`, kpiFigure(kpi.target, kpi.value))
   for (const ledger of judgments?.judges ?? [])
     if (ledger.share !== null) counted.set(`judge:${ledger.judge}`, ledger.share)
-  // An errand finding has no verdict here: its figure is the one finder rule's (plan row ren-finders-one-rule), and the
-  // rolling window the Errands are read over cannot say what reached the owner since its Issue closed. An api_refused finding
+  // An errand finding is unmeasured: the rolling window the Errands are read over cannot say what reached the owner since its
+  // Issue closed, and a finding left without a verdict would hold its finder on probation for good. An api_refused finding
   // is read as its count while one of its refusals is recent, and as no figure once none is: the week still holds the
   // refusals of a cause that went. A failed refusal read waits for the next pass.
   const readNow = (key: string): number | null | undefined => {
-    if (key.startsWith('errand:')) return undefined
+    if (key.startsWith('errand:')) return null
     if (key.startsWith('api_refused:')) {
       if (refusalFailure !== null) return undefined
       return refusedRecently(key, recency) ? (counted.get(key) ?? null) : null

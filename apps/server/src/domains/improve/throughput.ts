@@ -36,9 +36,10 @@ export type ThroughputKpi = (typeof THROUGHPUT_KPIS)[number]
 
 /** The window the ranking reads, and the window a ship is measured over. */
 export const RANK_DAYS = 7
-export const AFTER_DAYS = READ_AFTER_DAYS.throughput
+/** The newest days of the ranking window: a cost they already left behind is not asked for again. */
+export const RECENT_DAYS = 3
 const DAY_MS = 86_400_000
-const AFTER_DELAY_MS = AFTER_DAYS * DAY_MS
+const AFTER_DELAY_MS = READ_AFTER_DAYS.throughput * DAY_MS
 
 /** A finding costing less than this many minutes in the ranking window is not worth an Issue. */
 const MIN_COST_MINUTES = 30

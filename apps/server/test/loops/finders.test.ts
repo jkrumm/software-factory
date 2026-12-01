@@ -104,7 +104,7 @@ test('a probation Issue that closes done restarts the window; one that is droppe
     filedAt: new Date(filedAfterMute),
     closedAt: new Date(closeAt),
     outcome,
-    verdict: null,
+    verdict: outcome === 'done' ? 'moved' : null,
     repo: 'app',
     keys: ['x:50'],
   })
@@ -147,6 +147,22 @@ test('a flat or worse verdict counts like a dropped Issue: three flat among ten 
   // over half flat mutes the finder
   const flat = [read(1, 'flat'), read(2, 'flat'), read(3, 'worse'), read(4, 'moved')]
   expect(verdictOf(flat, at(5))).toMatchObject({ status: 'muted', noise: 3, decided: 4 })
+})
+
+test('a probation Issue that closes done waits for its figure: unread, the finder stays on probation and files no second Issue', () => {
+  const base = history('xxxx')
+  const filedAfterMute = lastClose('xxxx').getTime() + MUTE_MS + DAY
+  const unread: FinderIssue = {
+    ...issue(50, 'done', 0),
+    filedAt: new Date(filedAfterMute),
+    closedAt: new Date(filedAfterMute + DAY),
+    verdict: null,
+  }
+  const verdict = verdictOf([...base, unread], new Date(filedAfterMute + 2 * DAY))
+  expect(verdict).toMatchObject({ status: 'probation', unread: 1, open: 0 })
+  expect(mayFile(verdict, SUBJECT, false)).toBe(false)
+  // read as moved: the finder is open again
+  expect(verdictOf([...base, { ...unread, verdict: 'moved' }], new Date(filedAfterMute + 9 * DAY)).status).toBe('open')
 })
 
 test('a probation Issue that closes done but reads flat does not forgive the finder', () => {

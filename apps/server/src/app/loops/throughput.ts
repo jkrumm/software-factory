@@ -9,7 +9,6 @@ import { repoTextOf } from '../../domains/planning/sync.ts'
 import {
   type Candidate,
   alreadyAtTarget,
-  AFTER_DAYS,
   countedSince,
   figureOf,
   type FindingRow,
@@ -22,6 +21,7 @@ import {
   type ProjectBudgets,
   type TenantPolicy,
   RANK_DAYS,
+  RECENT_DAYS,
   rankCandidates,
   rankOrder,
   readLedger,
@@ -169,7 +169,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     const rankFrom = new Date(now.getTime() - RANK_DAYS * DAY_MS)
     facts = await deps.facts({ from: rankFrom, to: now }, { baseline: true, peakBudgetMib })
     recent = await deps.facts(
-      { from: new Date(now.getTime() - AFTER_DAYS * DAY_MS), to: now },
+      { from: new Date(now.getTime() - RECENT_DAYS * DAY_MS), to: now },
       { baseline: false, comparedFrom: rankFrom, peakBudgetMib },
     )
   } catch (error) {

@@ -58,6 +58,8 @@ export interface FinderVerdict {
   mutedUntil: Date | null
   /** subjects held: filed `HOLD_AFTER` times within `HOLD_WINDOW_MS` */
   held: FinderHold[]
+  /** on probation: Issues closed done whose figure has not been read again; the next one waits for the verdict */
+  unread: number
 }
 
 /** A judgment finding belongs to the finder of its kind (`judgment:stale`); any other key by its first segment (`links:docs/x.md` is `links`). */
@@ -115,20 +117,29 @@ export function verdictOf(issues: readonly FinderIssue[], now: Date): FinderVerd
     .filter((i) => i.outcome !== null && i.closedAt !== null)
     .sort((a, b) => closedMs(a) - closedMs(b) || (a.issue < b.issue ? -1 : a.issue > b.issue ? 1 : 0))
   let window: FinderIssue[] = []
+  // Issues filed on probation that closed done and wait for their figure: neither forgiving the finder nor muting it again yet
+  const unread: FinderIssue[] = []
   for (const next of decided) {
     const last = window[window.length - 1]
-    const probationDone =
+    const onProbation =
       last !== undefined &&
       overShare(window) &&
       next.outcome === 'done' &&
-      !isNoise(next) &&
       next.filedAt.getTime() >= closedMs(last) + MUTE_MS
-    window = probationDone ? [next] : [...window, next]
+    if (onProbation && next.verdict === null) unread.push(next)
+    else window = onProbation && !isNoise(next) ? [next] : [...window, next]
   }
   const judged = window.slice(-FINDER_WINDOW)
   const noise = judged.filter(isNoise).length
   const open = issues.filter((i) => i.outcome === null).length
-  const base = { decided: judged.length, noise, share: noiseShare(window), open, held: holdsOf(issues, now) }
+  const base = {
+    decided: judged.length,
+    noise,
+    share: noiseShare(window),
+    open,
+    held: holdsOf(issues, now),
+    unread: unread.length,
+  }
   const last = window[window.length - 1]
   if (last === undefined) return { ...base, status: 'probation', mutedUntil: null }
   if (!overShare(window)) return { ...base, status: 'open', mutedUntil: null }
@@ -145,6 +156,7 @@ export const NEW_FINDER: FinderVerdict = {
   open: 0,
   mutedUntil: null,
   held: [],
+  unread: 0,
 }
 
 /**
@@ -159,5 +171,5 @@ export function mayFile(
   if (verdict.status === 'muted') return false
   if (verdict.held.some((hold) => hold.repo === subject.repo && hold.subject === subject.key)) return false
   if (verdict.status === 'open') return true
-  return verdict.open === 0 && !filedThisPass
+  return verdict.open === 0 && verdict.unread === 0 && !filedThisPass
 }

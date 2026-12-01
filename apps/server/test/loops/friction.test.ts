@@ -1011,7 +1011,7 @@ test('an unreadable Errand table is named in the record and the rest of the pass
   expect(w.records[0]?.filed.map((f) => f.key)).toContain('regression')
 })
 
-test('a closed errand finding gets no verdict from this pass', async () => {
+test('a closed errand finding is unmeasured: its rolling window cannot say what reached the owner since its Issue closed', async () => {
   const key = errandsRepeated(errandGroups([errand(5), errand(4)], passNow, groupKeyOf))[0]?.key ?? ''
   expect(key).not.toBe('')
   const w = frictionWorld({}, false, {
@@ -1032,7 +1032,7 @@ test('a closed errand finding gets no verdict from this pass', async () => {
     ],
   })
   await frictionPass(w.deps)
-  expect(w.verdicts).toEqual([])
+  expect(w.verdicts).toEqual([{ issue: 'issue_7', key, verdict: 'unmeasured', measured: null }])
 })
 
 test('a command one open repo raised keeps its words on the dotfiles Issue', async () => {
