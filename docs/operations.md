@@ -229,7 +229,7 @@ Work that landed in another repo than the Issue's (a row filed against one repo,
 
 A refusal is exit 1 with `land: <step>: refused: <why>` and `land: next: <command>`, the lock released and nothing
 merged. A refusal of a step that asked GitHub (a failed `gh` command, the merge guard, a CI wait that ran out) reads
-`gh api -i rate_limit`, body and headers (GitHub's replicas disagree): a `core` or `graphql` budget either calls used up is named with its reset time, and the next command is to land again after it
+`gh api -i rate_limit`, body and headers (GitHub's replicas disagree): a `core` or `graphql` budget that body or headers show as used up is named with its reset time, and the next command is to land again after it
 (a limit `gh` only words, with no used-up budget listed, is named as a secondary one).
 
 Every step is safe to repeat, so a second run resumes (a rebased branch is not rebased again, a pushed head is not
