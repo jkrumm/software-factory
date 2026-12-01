@@ -37,8 +37,8 @@ The stale answer is agw's judgment, not the factory's. The Issue filed it there 
 **Example files:**
 
 - [`brief.ts`, order 6](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L18): review once per range; a held review is a wait
-- [`gate.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/gate.ts#L39-L77): the ship gate; a review is evidence, never a refusal
-- [`quality-ship.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/quality-ship.ts#L74-L90): the other refusals, a Spec owed and annotations unanswered
+- [`gate.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/gate.ts#L39-L83): the ship gate; a review is evidence, never a refusal
+- [`quality-ship.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/quality-ship.ts#L86-L102): the other refusals, a Spec owed and annotations unanswered
 
 ## The merge window
 
@@ -136,7 +136,7 @@ The second line states what production has not yet shown.
 
 **Example files:**
 
-- [`gate.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/gate.ts#L44-L77): `judgeShip`, pure: the same answers give the same verdict
+- [`gate.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/gate.ts#L44-L83): `judgeShip`, pure: the same answers give the same verdict
 - [`brief.ts`, the ship verb](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L62): the `--acceptance` form and its refusal
 
 ## The deploy lock

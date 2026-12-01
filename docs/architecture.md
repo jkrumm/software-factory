@@ -248,7 +248,8 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
   branches landed (`Commits.landed`, by content, never the lead's word). Refusals: no such commits; an Issue flagged `checkpoint: spec` with no Spec;
   a ship while the default branch's CI is still red for the commit it lands at and no later commit has cleared it (`ciStillRed`, NL42); a repeat ship
   after an alert regression that names nothing new while the alert is still down (`alertStillDown`); under deploy mode `make`, a deploying change while
-  `make version` names a commit without the landed one (`notDeployed`, NL49).
+  `make version` names a commit without the landed one (`notDeployed`, NL49). `--repo <name>` reads another repo's landed commits, named with `--commit`
+  (`docs/operations.md` "Merging").
 - `landedRange` (`base..head` of what the change added to its base branch) is the join from a commit to the ship that brought it; a squash rewrites the
   branch's commits, so `commits` alone is not it.
 - **Evidence, never a refusal.** Review is recorded when agw's ledger covers the range; a commit agw routes to light is `not_required` (NL12, NL23).
@@ -268,7 +269,7 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
 - **Unreached reds** (deploy mode `make`): where every accepted ship deploys nothing and holds only inert paths, a still-red target or probe is stored
   `inherited`, not a regression: it reads the live system the change did not reach (`domains/quality/watch.ts`).
 - **Inherited reds**: a `make` target that failed the same way before the ship, or in another Issue's regressed watch in the last day, counts green and
-  is never retried (one red, one owner). A CI red whose merged commit's first parent was red on the same check is inherited the same way.
+  is never retried (one red, one owner). A CI red whose merged commit's first parent was red on the same check is inherited the same way. The watch of a `--repo` ship takes and gives no verify baseline.
 - **A cleared CI red** (`Ci.clearedBy`): a later commit containing a red commit that is green, with each failed check passing there, clears it
   (`clearingCommit`). Only the oldest 20 and the newest 10 later commits are read.
 - **CI of a pull-request repo** (`ship: via: pr`): Verify reads the default branch's CI for the exact merged commit (`mergedSha`). Running or not yet

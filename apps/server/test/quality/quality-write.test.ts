@@ -141,6 +141,7 @@ const repos: ShipDeps['repos'] = {
 }
 const deps = (): ShipDeps => ({
   repos,
+  intoWork: async ({ repo }) => repo === 'theirs',
   alertsDown: async () => alertsDownNow,
   uow,
   clock,
@@ -718,6 +719,48 @@ describe('a ship of commits that landed in another repo', () => {
     const outside = value(await into(issueId, 'outside', [SHA], 'call-2'))
     expect(outside.detail).toContain('not inside the allowed roots')
     expect(commitReads).toBe(0)
+  })
+
+  test('a work repo is refused for an Issue that is not in one, without naming it in the stored refusal', async () => {
+    const issueId = await working()
+    const refused = value(await into(issueId, 'theirs'))
+    expect(refused.detail).toContain('names a work repository')
+    expect(refused.detail).not.toContain('theirs')
+    expect(commitReads).toBe(0)
+  })
+
+  test('the watch of a ship in another repo gives no baseline; a later one in the Issue’s repo does', async () => {
+    proofAnswer = () => ok([{ name: 'make verify', ok: false, detail: 'red' }])
+    const issueId = await working()
+    /** Checks the open watch until its last retry has answered. */
+    const regress = async () => {
+      await runEffects()
+      clock.advance(30 * 60_000)
+      for (let n = 0; n < 20; n++) {
+        if (value(await checkWatches(watchDeps())).regressed > 0) return
+        clock.advance(10 * 60_000)
+      }
+      throw new Error('the watch did not regress')
+    }
+    const baseline = async () =>
+      value(
+        await uow.run(async ({ quality }) =>
+          ok(
+            await quality.baselineChecks({
+              repo: '/repo/example',
+              before: new Date(clock.now().getTime() + 86_400_000),
+              exceptIssue: issueIdOf(999),
+            }),
+          ),
+        ),
+      )
+    value(await into(issueId, 'other'))
+    await regress()
+    expect(await baseline()).toBeNull()
+    clock.advance(60_000)
+    expect(value(await ship(issueId, 'call-2', 1, ['c'.repeat(40)])).result).toBe('applied')
+    await regress()
+    expect(await baseline()).not.toBeNull()
   })
 
   test('naming the Issue’s own repo is an ordinary ship', async () => {

@@ -41,6 +41,11 @@ export interface ShipDeps {
   checkout: LeadCheckout
   /** the directory of a repo the ship names, inside the allowed roots */
   repos: Repos
+  /**
+   * Whether `repo` is a work repo and the Issue's is not. Such a ship is refused: what the read token may see is decided
+   * by the Issue's repo, and the other repo's review, checks and acceptance would be stored under it.
+   */
+  intoWork: (input: { issueRepo: string; repo: string; directory: string }) => Promise<boolean>
   /** reads the deployed version for a project that deploys with `make`: a ship the deployed version does not hold is refused */
   proof: Proof
   /** the server stopping: nothing the proof runs outlives it */
@@ -199,13 +204,16 @@ async function withThreads(
 async function shippedIn(
   deps: ShipDeps,
   input: ShipInput,
-  own: { repo: string },
+  own: { issueRepo: string; repo: string },
 ): Promise<Result<{ elsewhere: { name: string; repo: string } | null }, string>> {
   if (!input.repo) return ok({ elsewhere: null })
   const named = await deps.repos.locate(input.repo)
   if (!named.ok) return err(named.error.detail)
   const mine = await deps.repos.locate(own.repo)
   if (mine.ok && mine.value === named.value) return ok({ elsewhere: null })
+  // The refusal names no repo: it is stored on the Issue.
+  if (await deps.intoWork({ issueRepo: own.issueRepo, repo: input.repo, directory: named.value }))
+    return err('--repo names a work repository and this Issue is not in one: file the work as an Issue of that repo')
   if (input.commits.length === 0)
     return err(
       `--repo ${input.repo} names no commit: nothing of this Issue's branches is looked for in another repo; add --commit <sha>, the commit the land put on its default branch`,
@@ -238,7 +246,7 @@ async function judge(
   })
   const checkout = await checkoutOf(deps.checkout, issue, input.attempt)
   if (!checkout.ok) return refuse(`the lead's checkout could not be read: ${checkout.error.detail}`)
-  const located = await shippedIn(deps, input, checkout.value)
+  const located = await shippedIn(deps, input, { issueRepo: issue.repo, repo: checkout.value.repo })
   if (!located.ok) return refuse(located.error)
   const { elsewhere } = located.value
   const repo = elsewhere?.repo ?? checkout.value.repo
