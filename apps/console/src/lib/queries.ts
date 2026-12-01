@@ -36,7 +36,7 @@ import {
   onNewerServer,
 } from './api.ts'
 import { useLive } from './live.ts'
-import { pollEvery } from './policy.ts'
+import { pollEvery, pollUnlessMissing } from './policy.ts'
 import { retryDelay, retryNetworkError } from './restart.ts'
 import { checkForUpdate } from './update.ts'
 
@@ -445,14 +445,15 @@ const issueQuery = (id: string) => ({
   queryFn: ({ signal }: { signal: AbortSignal }) => fetchIssue(id, signal),
 })
 
-/** One Issue's page; polls like the lists. An unknown Issue (404) is not retried. */
+/** One Issue's page; polls like the lists. An unknown Issue (404) is not retried and not polled. */
 export function useIssue(id: string) {
   const live = useLive()
   return useQuery({
     ...issueQuery(id),
     retry: (count, error) =>
       retryNetworkError(error) || (!(error instanceof ApiError && error.status === 404) && count < 1),
-    refetchInterval: pollEvery(live),
+    refetchInterval: (query) =>
+      pollUnlessMissing(live, query.state.error instanceof ApiError ? query.state.error.status : null),
   })
 }
 

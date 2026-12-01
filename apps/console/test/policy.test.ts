@@ -10,6 +10,7 @@ import {
   LIVE_SAFETY_MS,
   POLL_MS,
   pollEvery,
+  pollUnlessMissing,
   safeToReload,
   silentWhileHidden,
   sleptBetween,
@@ -19,6 +20,9 @@ import {
 test('a query polls every 15 s without the stream and once a minute with it', () => {
   expect(pollEvery(false)).toBe(POLL_MS)
   expect(pollEvery(true)).toBe(LIVE_SAFETY_MS)
+  expect(pollUnlessMissing(false, 404)).toBe(false)
+  expect(pollUnlessMissing(true, 500)).toBe(LIVE_SAFETY_MS)
+  expect(pollUnlessMissing(false, null)).toBe(POLL_MS)
   expect(POLL_MS).toBe(15_000)
   expect(LIVE_SAFETY_MS).toBe(60_000)
 })

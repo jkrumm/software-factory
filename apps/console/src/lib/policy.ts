@@ -6,6 +6,9 @@ export const POLL_MS = 15_000
 export const LIVE_SAFETY_MS = 60_000
 
 export const pollEvery = (live: boolean): number => (live ? LIVE_SAFETY_MS : POLL_MS)
+/** A query whose last answer was a 404 stops polling: nothing changes under a number that no Issue has. */
+export const pollUnlessMissing = (live: boolean, status: number | null): number | false =>
+  status === 404 ? false : pollEvery(live)
 
 export const WATCHDOG_TICK_MS = 15_000
 /** A tick this late means the machine slept or the tab was frozen, and a socket opened before it is likely dead. */
