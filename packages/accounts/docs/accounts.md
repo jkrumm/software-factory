@@ -350,13 +350,14 @@ open   = weekly + unused < weeklyMax       (95, 98 in the last 24 h, 100 in the 
 - Closed: other work is refused, not even taken as the last resort. Bulk spills; interactive falls back to the default account.
 - No fresh scoped sample: the budget is unknown and the account is the last resort, as v1's Fable mode (reason `<model>-reserve`).
 - **Launcher:** `claude-account fable` (what `cf` evals) prints the open reserve-for-fable account (eligible, scoped percent under 100)
-  with the most unused allowance. None open: among the accounts the interactive lane would take that still have Fable allowance,
+  with the most unused allowance. None open: among the accounts the interactive lane would take whose Fable allowance is not known to be used up,
   a drained or behind one (§The picker), else the one with the most Fable allowance it can still spend under its weekly ceiling
   (capacity units; a 5 h window under 80 % first), else the lane's first. It never prints a closed account, except the default
   account when none is open, with a warning on stderr. `cf --account <id>` still wins.
 
-**Where a v1 registry picks differently from v1.9.** Nowhere: `fable: <id>` is `hold: account`, so every lane picks and ranks as v1.9
-(`test/parity.test.ts`). Only a reserve set to `hold: allowance` differs, and only with a fresh scoped sample (the endpoint GET fetches it,
+**Where a v1 registry picks differently from v1.9.** By its modes nowhere: `fable: <id>` is `hold: account`
+(`test/parity.test.ts`). The interactive behind step (v1.11, §The picker) and the launcher's fallback apply to every registry;
+`policy: "v1.9"` switches the step off. Of the modes only a reserve set to `hold: allowance` differs, and only with a fresh scoped sample (the endpoint GET fetches it,
 below): inside the budget it takes its normal place (iu, the default, is the interactive and headless home again) where v1.9 put it last;
 over the budget it is refused where v1.9 took it as the last resort; in the final 24 h it is a normal account. The scoped sample is still
 fetched for `hold: account`: the launcher picks among reserves by it.
@@ -518,7 +519,7 @@ bun packages/accounts/scripts/measure-load.ts [--from <iso>] [--to <iso>]   # re
 
 A **policy** is a named pure function over the picker's snapshot (`pickWith(name, {reg, cache, lane, nowMs, rng, load})`,
 `POLICIES` in `policy.ts`). The registry's top-level `policy` names the live one; absent, it is `v1.11`, and a name the build
-does not know is refused at load. Every policy is rule v1.9 with its expiring-capacity step varied:
+does not know is refused at load. Every policy is rule v1.9 with its expiring-capacity step varied (`v1.11` adds a step instead):
 
 | Policy | Expiring capacity, before the v1.9 home and spill steps |
 |-|-|
