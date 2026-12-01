@@ -824,6 +824,12 @@ describe('exact peer pins and recorded holds', () => {
     expect(await runWs(alone, table('4.0.0'), released(30))).toEqual([])
   })
 
+  test("basalt-server's candidate goes before another package's exact pin", async () => {
+    const f = monorepo({ ...holds({ elysia: '2.0.0-rc.3' }), ...peers('zod', '3.22.0', { elysia: '1.4.32' }) })
+    await runWs(f, recursiveTable(), released(30))
+    expect(pushed(f.origin, 'apps/api/').dependencies?.elysia).toBe('2.0.0-rc.3')
+  })
+
   test('a package installed below its pin is offered exactly the pinned version', async () => {
     const f = monorepo(peers('zod', '3.22.0', { kleur: '4.1.5' }))
     const [entry] = await runWs(f, recursiveTable(['kleur', '4.1.0', '4.3.0', '@x/lib']), released(30))

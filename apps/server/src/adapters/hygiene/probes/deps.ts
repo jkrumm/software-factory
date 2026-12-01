@@ -94,7 +94,8 @@ function holdRows(
 
 /**
  * A row whose `latest` is past an exact peer pin carries the pins it is past (`applyHolds` says whether they hold it). One
- * installed below its lowest pin is offered exactly that version, which the installed pinner asks for.
+ * installed below its lowest pin is offered exactly that version, which the installed pinner asks for. A candidate carries
+ * none: `basalt-server` names the version to run, and the repo's check says whether another pinner disagrees.
  */
 function pinRow(row: OutdatedRow, pins: ReadonlyMap<string, PeerPin[]>): OutdatedRow {
   if (row.candidate) return row
