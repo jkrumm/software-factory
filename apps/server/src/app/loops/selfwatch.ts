@@ -6,6 +6,7 @@ import {
   type MemoryCeilings,
   overLoad,
   overMemory,
+  sustainedSwapoutMb,
   SUSTAINED_LOAD_SAMPLES,
   SUSTAINED_SPAN_MS,
 } from '../../domains/capacity/host.ts'
@@ -445,6 +446,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
     overLoad,
     sustainedLoad: { samples: SUSTAINED_LOAD_SAMPLES, spanMs: SUSTAINED_SPAN_MS },
     overMemory: (reading) => overMemory(reading, deps.memoryCeilings),
+    sustainedSwapoutMb,
   }
   gathered.findings.push(
     ...loadOverCeilingFindings(capacity.value.minutes, rules, now),

@@ -14,6 +14,7 @@ import {
   SLOT_WAITERS,
   slotLineFindings,
 } from '../../src/domains/improve/overload.ts'
+import { sustainedSwapoutMb } from '../../src/domains/capacity/host.ts'
 import { type SlotHold, slotHoldLines } from '../../src/domains/capacity/slots.ts'
 import { MAX_TEXT_CHARS } from '@software-factory/contract'
 import { evidenceHash, signalText } from '../../src/domains/improve/selfwatch.ts'
@@ -26,6 +27,7 @@ const RULES: AdmissionRules = {
   overLoad: (load, ceiling) => load > ceiling,
   sustainedLoad: { samples: 5, spanMs: 6 * 60_000 },
   overMemory: (reading) => reading.swapoutMbPer300s > 2048 || reading.swapUsedPct > 75,
+  sustainedSwapoutMb,
 }
 const overCeiling = (minutes: CapacityMinute[], now: Date) => loadOverCeilingFindings(minutes, RULES, now)
 
@@ -220,7 +222,7 @@ test('gates_passed: the memory rule is its own fact of the one signal, and it cl
   expect(gatesPassedFindings(swap, [admit(2)], RULES, NOW)[0]?.facts).toEqual([
     'a lead was admitted while swap was over its ceiling',
   ])
-  const swapouts = swap.map((m) => ({ ...m, swapUsedPct: 10, swapoutMbPer300s: 5000 }))
+  const swapouts = [6, 5, 4, 3, 2, 1, 0].map((n) => minute({ at: ago(n), swapoutMbPer300s: 5000 }))
   expect(gatesPassedFindings(swapouts, [admit(2)], RULES, NOW)).toHaveLength(1)
 
   // the seat cap is not judged: the idle host's allowance bonus lets leads exceed the seats by the rule
@@ -248,6 +250,18 @@ test('gates_passed: the memory rule is its own fact of the one signal, and it cl
   expect(gatesPassedFindings([minute({ at: ago(1) }), minute({ at: ago(0) })], [admit(1)], RULES, NOW)).toEqual([])
   expect(gatesPassedFindings(seats, [admit(1)], RULES, new Date(NOW.getTime() + 600_000))).toEqual([])
   expect(gatesPassedFindings([], [admit(1)], RULES, NOW)).toEqual([])
+})
+
+test('gates_passed: a swapout burst the gate window averages away is no passed gate, and the recorded reading decides (issue 3967)', () => {
+  // the samples of 2026-12-01: quiet, then two minutes of 3236 and 2689; the five-minute figure stays under 2048
+  const burst = [0, 0, 0, 0, 3236, 2689, 0].map((swapoutMbPer300s, i) => minute({ at: ago(6 - i), swapoutMbPer300s }))
+  const admitted = admit(2)
+  expect(gatesPassedFindings(burst, [admitted], RULES, NOW)).toEqual([])
+  const under = { swapoutMbPer300s: 647, swapUsedPct: 20.1 }
+  expect(gatesPassedFindings(burst, [{ ...admitted, memory: under }], RULES, NOW)).toEqual([])
+  // admission read it over the ceiling and let the lead in, whatever the samples say
+  const found = gatesPassedFindings(burst, [{ ...admitted, memory: { ...under, swapoutMbPer300s: 3000 } }], RULES, NOW)
+  expect(found[0]?.context.join('\n')).toContain('swapouts 3000 MiB/300s at admission')
 })
 
 // ---- the evidence block ----------------------------------------------------------------------------------------------------
