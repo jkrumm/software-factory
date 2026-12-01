@@ -55,9 +55,12 @@ export const namesPhysical = (text: string): boolean => PHYSICAL.test(text)
 const ASKS_OF_HIM =
   /\b(?:press|dialog|permission prompt|system settings|full disk access|unlock|approve|approval|consent|decide|decision|watch)\b|\b(?:your|their|his|the owner'?s) (?:yes|ok|eyes|look)\b/i
 
-/** Whether the words ask for him, or the command raises a dialog he has to answer. */
+/** An ask addressed to him as the summary opens: "Confirm the uninstall". Mid-sentence these words are a lead's own. */
+const ASKS_FIRST = /^\s*(?:confirm|allow|grant|accept|agree|authori[sz]e|choose)\b/i
+
+/** Whether the words ask for him, or the command raises a dialog he has to answer. `words` opens with the summary. */
 export const namesAskOfHim = (words: string, command: string): boolean =>
-  ASKS_OF_HIM.test(words) || /\bdialog\b/i.test(command)
+  ASKS_OF_HIM.test(words) || ASKS_FIRST.test(words) || /\bdialog\b/i.test(command)
 
 /**
  * What stays his even where a lead could run it: a restart or power-off of the host or its core, the core's update, the

@@ -36,6 +36,12 @@ describe('a MacBook command that needs no human is the mini\u2019s own work', ()
       }
   })
 
+  test('the same word mid-sentence is the lead\u2019s own', () => {
+    expect(
+      refuseMacbookSelf(asked('ls ~/reports', { summary: 'List them to confirm the copy' }), true, 'laptop'),
+    ).not.toBeNull()
+  })
+
   test.each([
     ['a sudo step', asked('sudo tail -n 5 /var/log/system.log')],
     ['1Password', asked('op item get x', { summary: 'Read the item' })],
@@ -53,6 +59,7 @@ describe('a MacBook command that needs no human is the mini\u2019s own work', ()
     ],
     ['a decision', asked('rm ~/old.zip', { detail: 'Decide whether the archive goes.' })],
     ['a restart of the MacBook', asked('osascript -e x', { summary: 'Restart the MacBook' })],
+    ['an ask the summary opens with', asked('brew uninstall --cask old-app', { summary: 'Confirm the uninstall' })],
     ['a gate release', asked('python3 gate.py release abc123')],
     ['another host', asked('ls ~/reports', { host: 'iphone' })],
     // the factory runs this one itself
