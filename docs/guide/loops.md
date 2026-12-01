@@ -45,7 +45,7 @@ The rules of each loop live in the domain that owns what it decides, as pure fun
 
 ## Friction
 
-Friction is any counted waste: an avoidable touch, a refusal, an undelivered note. The friction loop counts the lead events of the last 7 days and files a signal for each pattern over its rule; a pattern whose Issue closed less than 7 days ago is not filed again. A pass also files one signal for the retro when none was filed in the last 7 days (see The retro).
+Friction is any counted waste: an avoidable touch, a refusal, an undelivered note. The friction loop counts the lead events of the last 7 days and files a signal for each pattern over its rule; a pattern whose Issue closed less than 7 days ago is not filed again. An API refusal pattern is filed only while its newest refusal is within 24 hours: a count of a refusal that stopped is no finding. A pass also files one signal for the retro when none was filed in the last 7 days (see The retro).
 
 - **A count or a rate.** A serious pattern (a lead that stopped reporting, a lost lead, an undelivered note) files on a bare count. The others need a share of the Issues closed in the window, and only once 10 have closed. Two stalls the steward ends by itself, a lead's block and a full account window, are judged by rate too (3 and one in twenty), and so is the stall of a regressed Watch, by the same rule as a regression.
 - **Pace:** one pass a day, or sooner when 200 Issues have closed since the last. At 126 to 166 closed a day, a weekly pace would have looked at about a thousand Issues per pass.
@@ -99,9 +99,9 @@ The lead traced the 77. 47 were one Issue looping: it asked, the Judge answered,
 **Example files:**
 
 - [`thresholds.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/thresholds.ts#L40-L121): the KPI targets and every friction rule with its minimum, its rate and the reason in one line.
-- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts#L100-L120): `patternsOver`, the counts over their rule, most frequent first.
-- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts#L151-L171): `kpisOffTarget`, the KPIs off their target over a whole window, each with its largest part.
-- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts#L273-L297): the signal text, which names the window, the count, the threshold and how to look again.
+- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts#L121-L141): `patternsOver`, the counts over their rule, most frequent first.
+- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts#L177-L197): `kpisOffTarget`, the KPIs off their target over a whole window, each with its largest part.
+- [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts#L294-L314): the signal text, which names the window, the count, the threshold and how to look again.
 
 ## Selfwatch
 

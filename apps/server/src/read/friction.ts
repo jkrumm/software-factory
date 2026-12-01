@@ -308,6 +308,29 @@ async function countsOf(
   return { issues, closed, counts }
 }
 
+const Newest = z.object({ operation: z.string(), status: z.coerce.number().int(), newest: z.coerce.date() })
+
+/**
+ * The newest refusal of each `api_refused` count `readFriction` reads over the same window and epoch, keyed by the count's
+ * key. The friction pass files such a count only while its newest refusal is recent: the count alone holds the refusals of a
+ * cause that is gone (`patternsOver`). Read-only SQL; the counts themselves are not changed.
+ */
+export async function readFrictionRefusalNewest(
+  sql: SQL,
+  options: { now: Date; days: number; epoch?: Date | null },
+): Promise<Map<string, Date>> {
+  const { w } = frictionWindow(options)
+  const rows: unknown[] = await sql`
+    SELECT operation, status, max(at) AS newest FROM factory.api_refusals
+    WHERE at >= ${w.from} AND at < ${w.to} GROUP BY operation, status`
+  return new Map(
+    rows.map((raw) => {
+      const row = Newest.parse(raw)
+      return [`api_refused:${row.operation}:${row.status}`, row.newest] as const
+    }),
+  )
+}
+
 /**
  * The counts of waste in the last `days` days since the counting epoch: counts only, no model. Read-only SQL. Each count also
  * carries the same count over the window of the same length just before it, so a reader sees which way it moved; that

@@ -176,5 +176,7 @@ test('60 ship refusals of one class among 1,000 closed Issues is a finding', () 
       previous: null,
     },
   ]
-  expect(patternsOver(counts, 1000).map((p) => p.key)).toEqual(['ship_refused:commit_not_on_base'])
+  expect(patternsOver(counts, 1000, { now: new Date(0), newest: new Map() }).map((p) => p.key)).toEqual([
+    'ship_refused:commit_not_on_base',
+  ])
 })

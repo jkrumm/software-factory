@@ -20,6 +20,8 @@ import {
   type Pattern,
   type PassTrigger,
   patternsOver,
+  refusedRecently,
+  type RefusalRecency,
   signalText,
   signalTitle,
   volumeDue,
@@ -61,6 +63,8 @@ export interface FrictionDeps {
   judgments(now: Date): Promise<JudgmentsModel>
   /** the Errands that reached the owner in the last `ERRAND_REPEAT_DAYS` days to `now` (`read/errand-repeats.ts`) */
   errands(now: Date): Promise<ReachedErrand[]>
+  /** the newest refusal of each `api_refused` count of the same window (`read/friction.ts`): a refusal that stopped is no finding */
+  refusalsNewest(now: Date): Promise<Map<string, Date>>
   /** the most recent Issue refs behind the counts of these keys, for the same window */
   evidence(now: Date, keys: string[]): Promise<Record<string, string[]>>
   /** Issues closed from `since` to `now`: what the volume trigger counts */
@@ -115,6 +119,8 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
   let judgeFailure: string | null = null
   let reached: ReachedErrand[] = []
   let errandFailure: string | null = null
+  let refusalFailure: string | null = null
+  let recency: RefusalRecency = { now, newest: new Map() }
   const held: Pattern[] = []
   try {
     model = await deps.friction(now)
@@ -136,11 +142,18 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
     } catch (error) {
       errandFailure = `the Errands could not be read: ${String(error).slice(0, 250)}`
     }
+    // An api_refused pattern is judged only on a refusal the read found recent: with the read failed, none is filed, and every
+    // other pattern is judged as before.
+    try {
+      recency = { now, newest: await deps.refusalsNewest(now) }
+    } catch (error) {
+      refusalFailure = `the refusal times could not be read: ${String(error).slice(0, 250)}`
+    }
     const found = [
       ...kpisOffTarget(kpis, { whole: model.since === null }),
       ...(judgments ? judgesOverruled(judgments) : []),
       ...errandsRepeated(errandGroups(reached, now, groupKeyOf)),
-      ...patternsOver(model.counts, model.closed),
+      ...patternsOver(model.counts, model.closed, recency),
     ]
     const allowed = found.filter((pattern) => {
       if (gate.allows(pattern.key)) return true
@@ -170,9 +183,15 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
   for (const ledger of judgments?.judges ?? [])
     if (ledger.share !== null) counted.set(`judge:${ledger.judge}`, ledger.share)
   // An errand finding has no verdict here: its figure is the one finder rule's (plan row ren-finders-one-rule), and the
-  // rolling window the Errands are read over cannot say what reached the owner since its Issue closed.
+  // rolling window the Errands are read over cannot say what reached the owner since its Issue closed. An api_refused finding
+  // is read as its count while one of its refusals is recent, and as no figure once none is: the week still holds the
+  // refusals of a cause that went. A failed refusal read waits for the next pass.
   const readNow = (key: string): number | null | undefined => {
     if (key.startsWith('errand:')) return undefined
+    if (key.startsWith('api_refused:')) {
+      if (refusalFailure !== null) return undefined
+      return refusedRecently(key, recency) ? (counted.get(key) ?? null) : null
+    }
     const figure = counted.get(key)
     if (figure !== undefined) return figure
     if (key.startsWith('judge:')) return judgeFailure === null ? null : undefined
@@ -194,6 +213,7 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
       ...(kpiFailure === null ? [] : [{ key: 'kpi', reason: kpiFailure }]),
       ...(judgeFailure === null ? [] : [{ key: 'judge', reason: judgeFailure }]),
       ...(errandFailure === null ? [] : [{ key: 'errand', reason: errandFailure }]),
+      ...(refusalFailure === null ? [] : [{ key: 'refusals', reason: refusalFailure }]),
     ],
   }
   for (const pattern of over.file)
