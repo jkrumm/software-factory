@@ -375,7 +375,7 @@ it lies in the past), a sample whose weekly reset lies more than a day past it, 
 is observed when a written sample's weekly reset moved forward by more than 24 h or its weekly percent fell by 50 points or more
 (`observedReset`); `<id>.reset.json` keeps the latest (`{at, w_before, w_reset_before, w_reset_after}`). So a manual reset ends a
 drain as a scheduled one does. A weekly window the recorded reset already closed, read late (its reset time is the closed window's or
-earlier, its percent 50 points or more above the cache's), never replaces the cache (`staleAfterReset`): one reset is one ledger row, and
+earlier, its percent 50 points or more above the cache's), never replaces the cache (`staleAfterReset`) — but only where the recorded reset moved the weekly time on; a fall that kept the reset time (a stale session's low reading) closed no window, and the higher reading after it is taken: one reset is one ledger row, and
 the next fresh sample is no second reset. An expired override is skipped where it is read, and the next `refresh`, `record` or `mode`
 writes it down once: a tombstone (stamped as the record it ends, so an override set later still wins) and an `end` line in `modes.jsonl`. `mode <id> drain`
 without `--until` is until reset; the other modes have no expiry by default.
