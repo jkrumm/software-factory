@@ -244,8 +244,7 @@ const NowRow = z.object({
 })
 
 /*
- * The three host queries below read `m` (the window's `host_samples` with the amounts a minute stored before
- * `migrations/1044_host_bytes.sql` lacks taken from its shares of the newest known RAM: `mem_b`, `swap_b`; and `busy`, the
+ * The host queries below read `m` (the window's `host_samples` with the amounts as `mem_b` and `swap_b`, and `busy`, the
  * CPU user plus system, else 100 minus idle). Written out in each: a query is one template, not a composed fragment.
  */
 
@@ -312,13 +311,12 @@ export async function readThroughput(
     const mean = (sum: number, decimals = 0) => (minutes === 0 ? 0 : round(sum / minutes, decimals))
 
     const [signalsRow] = await tx`
-      WITH ram AS (SELECT ram_bytes::float8 AS r FROM factory.host_samples WHERE ram_bytes IS NOT NULL ORDER BY at DESC LIMIT 1),
-      m AS (
+      WITH m AS (
         SELECT h.*,
           CASE WHEN h.cpu_user_pct IS NOT NULL AND h.cpu_sys_pct IS NOT NULL THEN h.cpu_user_pct + h.cpu_sys_pct
             ELSE 100 - h.cpu_idle_pct END AS busy,
-          coalesce(h.memory_used_bytes::float8, h.memory_used_pct / 100 * (SELECT r FROM ram)) AS mem_b,
-          coalesce(h.swap_used_bytes::float8, h.swap_used_pct / 100 * (SELECT r FROM ram)) AS swap_b
+          h.memory_used_bytes::float8 AS mem_b, h.swap_used_bytes::float8 AS swap_b,
+          factory.share_pct(h.swap_used_bytes, h.ram_bytes) AS swap_pct
         FROM factory.host_samples h WHERE h.at >= ${from} AND h.at < ${to})
       SELECT
         count(*) FILTER (WHERE pressure_level = 1) AS normal,
@@ -333,7 +331,7 @@ export async function readThroughput(
         percentile_cont(0.5) WITHIN GROUP (ORDER BY mem_b)::float8 AS mem_p50, max(mem_b)::float8 AS mem_max,
         percentile_cont(0.5) WITHIN GROUP (ORDER BY swap_b)::float8 AS swapb_p50, max(swap_b)::float8 AS swapb_max,
         percentile_cont(0.5) WITHIN GROUP (ORDER BY compressor_mib)::float8 AS compressor_p50, max(compressor_mib)::float8 AS compressor_max,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY swap_used_pct)::float8 AS swap_p50, max(swap_used_pct)::float8 AS swap_max,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY swap_pct)::float8 AS swap_p50, max(swap_pct) AS swap_max,
         percentile_cont(0.5) WITHIN GROUP (ORDER BY processes)::float8 AS processes_p50, max(processes)::float8 AS processes_max,
         min(vm_free_gib)::float8 AS vm_min,
         (array_agg(vm_free_gib ORDER BY at DESC) FILTER (WHERE vm_free_gib IS NOT NULL))[1]::float8 AS vm_last,
@@ -456,16 +454,15 @@ export async function readThroughput(
     const bucketMinutes = bucketMinutesOf(hours)
     const bucketSeconds = bucketMinutes * 60
     const timelineRows: unknown[] = await tx`
-      WITH ram AS (SELECT ram_bytes::float8 AS r FROM factory.host_samples WHERE ram_bytes IS NOT NULL ORDER BY at DESC LIMIT 1),
-      m AS (
+      WITH m AS (
         SELECT h.*,
           CASE WHEN h.cpu_user_pct IS NOT NULL AND h.cpu_sys_pct IS NOT NULL THEN h.cpu_user_pct + h.cpu_sys_pct
             ELSE 100 - h.cpu_idle_pct END AS busy,
-          coalesce(h.memory_used_bytes::float8, h.memory_used_pct / 100 * (SELECT r FROM ram)) AS mem_b,
-          coalesce(h.swap_used_bytes::float8, h.swap_used_pct / 100 * (SELECT r FROM ram)) AS swap_b
+          h.memory_used_bytes::float8 AS mem_b, h.swap_used_bytes::float8 AS swap_b,
+          factory.share_pct(h.swap_used_bytes, h.ram_bytes) AS swap_pct
         FROM factory.host_samples h WHERE h.at >= ${from} AND h.at < ${to})
       SELECT to_timestamp(floor(extract(epoch FROM at) / ${bucketSeconds}::int) * ${bucketSeconds}::int) AS at,
-        max(pressure_level) AS level, max(swap_used_pct)::float8 AS swap, max(busy)::float8 AS busy,
+        max(pressure_level) AS level, max(swap_pct) AS swap, max(busy)::float8 AS busy,
         max(mem_b)::float8 AS mem, max(swap_b)::float8 AS swapb, max(load)::float8 AS load
       FROM m GROUP BY 1 ORDER BY 1`
     const nowRows: unknown[] = await tx`
@@ -474,8 +471,7 @@ export async function readThroughput(
         SELECT h.*,
           CASE WHEN h.cpu_user_pct IS NOT NULL AND h.cpu_sys_pct IS NOT NULL THEN h.cpu_user_pct + h.cpu_sys_pct
             ELSE 100 - h.cpu_idle_pct END AS busy,
-          coalesce(h.memory_used_bytes::float8, h.memory_used_pct / 100 * (SELECT r FROM ram)) AS mem_b,
-          coalesce(h.swap_used_bytes::float8, h.swap_used_pct / 100 * (SELECT r FROM ram)) AS swap_b
+          h.memory_used_bytes::float8 AS mem_b, h.swap_used_bytes::float8 AS swap_b
         FROM factory.host_samples h WHERE h.at >= ${from} AND h.at < ${to})
       SELECT at, busy::float8 AS busy, load::float8 AS load, load_ceiling::float8 AS ceiling,
         (SELECT r FROM ram) AS ram, mem_b::float8 AS mem, swap_b::float8 AS swapb, swap_total_bytes::float8 AS swaptotal,
@@ -484,13 +480,11 @@ export async function readThroughput(
     // the short trend of the host cards: the last minutes of the window, the epoch still the floor
     const recentFrom = new Date(Math.max(from.getTime(), to.getTime() - RECENT_MINUTES * 60_000))
     const recentRows: unknown[] = await tx`
-      WITH ram AS (SELECT ram_bytes::float8 AS r FROM factory.host_samples WHERE ram_bytes IS NOT NULL ORDER BY at DESC LIMIT 1),
-      m AS (
+      WITH m AS (
         SELECT h.*,
           CASE WHEN h.cpu_user_pct IS NOT NULL AND h.cpu_sys_pct IS NOT NULL THEN h.cpu_user_pct + h.cpu_sys_pct
             ELSE 100 - h.cpu_idle_pct END AS busy,
-          coalesce(h.memory_used_bytes::float8, h.memory_used_pct / 100 * (SELECT r FROM ram)) AS mem_b,
-          coalesce(h.swap_used_bytes::float8, h.swap_used_pct / 100 * (SELECT r FROM ram)) AS swap_b
+          h.memory_used_bytes::float8 AS mem_b, h.swap_used_bytes::float8 AS swap_b
         FROM factory.host_samples h WHERE h.at >= ${recentFrom} AND h.at < ${to})
       SELECT at, busy::float8 AS busy, mem_b::float8 AS mem, swap_b::float8 AS swapb, load::float8 AS load
       FROM m ORDER BY at`

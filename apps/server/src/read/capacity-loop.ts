@@ -96,9 +96,9 @@ export async function readCapacityLoop(
     const { swapoutCeilingMb, swapCeilingPct } = options.constants
     const [memoryRow] = await tx`
       SELECT
-        sum(greatest(seats - leads, 0)) FILTER (WHERE swapout_mb_per_300s > ${swapoutCeilingMb} OR swap_used_pct > ${swapCeilingPct})::float8 / 60 AS total,
+        sum(greatest(seats - leads, 0)) FILTER (WHERE swapout_mb_per_300s > ${swapoutCeilingMb} OR factory.share_pct(swap_used_bytes, ram_bytes) > ${swapCeilingPct})::float8 / 60 AS total,
         sum(greatest(seats - leads, 0)) FILTER (WHERE swapout_mb_per_300s > ${swapoutCeilingMb})::float8 / 60 AS swapout,
-        sum(greatest(seats - leads, 0)) FILTER (WHERE swap_used_pct > ${swapCeilingPct})::float8 / 60 AS swap_used
+        sum(greatest(seats - leads, 0)) FILTER (WHERE factory.share_pct(swap_used_bytes, ram_bytes) > ${swapCeilingPct})::float8 / 60 AS swap_used
       FROM factory.host_samples
       WHERE queued > 0 AND seats IS NOT NULL AND leads IS NOT NULL AND at >= ${w.from} AND at < ${w.to}`
     const memoryIdle = z

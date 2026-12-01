@@ -539,8 +539,9 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async latestHostSample() {
-      const [raw] =
-        await tx`SELECT at, memory_used_pct, kernel_free_pct FROM factory.host_samples ORDER BY at DESC LIMIT 1`
+      const [raw] = await tx`
+        SELECT at, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct, kernel_free_pct
+        FROM factory.host_samples ORDER BY at DESC LIMIT 1`
       if (!raw) return null
       const row = HostSampleRow.parse(raw)
       return { at: row.at, memoryUsedPct: row.memory_used_pct, kernelFreePct: row.kernel_free_pct }
@@ -548,7 +549,9 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async recentHostSamples(limit) {
       const rows: unknown[] = await tx`
-        SELECT at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, processes, pressure_level, kernel_free_pct FROM factory.host_samples ORDER BY at DESC LIMIT ${limit}`
+        SELECT at, load, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct,
+          factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, swapout_mb_per_300s, processes, pressure_level, kernel_free_pct
+        FROM factory.host_samples ORDER BY at DESC LIMIT ${limit}`
       return rows.map((raw): HostSampleFact => {
         const row = HostFactRow.parse(raw)
         return {

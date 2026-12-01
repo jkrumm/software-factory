@@ -251,7 +251,7 @@ export function improveReads(tx: SQL): ImproveReads {
 
     async hostMinutes(since) {
       const rows: unknown[] = await tx`
-        SELECT at, swap_used_pct, processes FROM factory.host_samples WHERE at >= ${since} ORDER BY at`
+        SELECT at, factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, processes FROM factory.host_samples WHERE at >= ${since} ORDER BY at`
       return rows.map((raw) => {
         const row = HostMinuteRow.parse(raw)
         return { at: row.at, swapUsedPct: row.swap_used_pct, processes: row.processes }
@@ -260,7 +260,8 @@ export function improveReads(tx: SQL): ImproveReads {
 
     async capacityMinutes(since) {
       const rows: unknown[] = await tx`
-        SELECT at, load, load_ceiling, leads, seats, memory_used_pct, swap_used_pct, swapout_mb_per_300s, compressor_mib, pressure_level
+        SELECT at, load, load_ceiling, leads, seats, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct,
+          factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, swapout_mb_per_300s, compressor_mib, pressure_level
         FROM factory.host_samples WHERE at >= ${since} ORDER BY at`
       return rows.map((raw) => {
         const row = CapacityMinuteRow.parse(raw)

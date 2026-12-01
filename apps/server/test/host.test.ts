@@ -8,7 +8,7 @@ import { postgresUnitOfWork } from '../src/adapters/postgres/unit-of-work.ts'
 import { hostWatch } from '../src/adapters/planning/host-watch.ts'
 import { parsePs, residentBytes, topProcesses } from '../src/adapters/planning/ps.ts'
 import { parseTopFootprints } from '../src/adapters/planning/top.ts'
-import { memoryUsedPct } from '../src/adapters/planning/vm-memory.ts'
+import { memoryUsedBytes } from '../src/adapters/planning/vm-memory.ts'
 import { readLeadCosts } from '../src/read/lead-costs.ts'
 import { loopReads } from '../src/read/loops.ts'
 import { createApp } from '../src/api/app.ts'
@@ -54,13 +54,13 @@ Pages stored in compressor:                   853868.
 Pages occupied by compressor:                 467083.
 `
 
-test('memoryUsedPct: app + wired + compressed over RAM, null when anything is missing or malformed', () => {
+test('memoryUsedBytes: app + wired + compressed, null when anything is missing or malformed', () => {
   const sysctl = '943379\n1554\n16384\n'
-  expect(memoryUsedPct(sysctl, VM_STAT, 34359738368)).toBe(73.8)
-  expect(memoryUsedPct(sysctl, 'nothing useful', 34359738368)).toBeNull()
-  expect(memoryUsedPct('x\ny\nz', VM_STAT, 34359738368)).toBeNull()
-  expect(memoryUsedPct('', VM_STAT, 34359738368)).toBeNull()
-  expect(memoryUsedPct(sysctl, VM_STAT, 0)).toBeNull()
+  expect(memoryUsedBytes(sysctl, VM_STAT, 34359738368)).toBe((943379 - 1554 + 139712 + 467083) * 16384)
+  expect(memoryUsedBytes(sysctl, 'nothing useful', 34359738368)).toBeNull()
+  expect(memoryUsedBytes('x\ny\nz', VM_STAT, 34359738368)).toBeNull()
+  expect(memoryUsedBytes('', VM_STAT, 34359738368)).toBeNull()
+  expect(memoryUsedBytes(sysctl, VM_STAT, 0)).toBeNull()
 })
 
 const script = (body: string) => `#!/bin/sh\n${body}\n`
@@ -158,8 +158,6 @@ test('hostWatch: one ps serves readers within the cache; a failed ps gives empty
   expect(a.topByCpu).toEqual([{ pid: 7, command: 'thing', cpuPct: 50, memoryMb: 1024 }])
   expect(await watch.sample()).toEqual({
     load: 1.5,
-    memoryUsedPct: 25,
-    swapUsedPct: null,
     swapoutMbPer300s: null,
     ramBytes: 4294967296,
     memoryUsedBytes: 1073741824,
@@ -173,7 +171,7 @@ test('hostWatch: one ps serves readers within the cache; a failed ps gives empty
 
   const broken = hostWatch({ host, sysctlBin: '/nonexistent/sysctl', psBin: '/nonexistent/ps' })
   expect(await broken.top()).toEqual({ topByCpu: [], topByMemory: [] })
-  expect(await broken.sample()).toMatchObject({ memoryUsedPct: null })
+  expect(await broken.sample()).toMatchObject({ memoryUsedBytes: null })
 })
 
 test('hostSnapshot: a full reading joins every helper; a failed ps, launchctl or lsof keeps the signals and no procs', async () => {
@@ -243,8 +241,6 @@ test('a pass stores the amounts the sampler read in their own columns', async ()
     sampler: {
       sample: async () => ({
         load: 1,
-        memoryUsedPct: 25,
-        swapUsedPct: 5,
         swapoutMbPer300s: 0,
         ramBytes: 64 * GIB,
         memoryUsedBytes: 16 * GIB,
@@ -272,7 +268,7 @@ test('a pass writes one row and prunes what is older than 14 days', async () => 
     uow,
     clock: { now: () => now },
     sampler: {
-      sample: async () => ({ load: 2, memoryUsedPct: null, swapUsedPct: 10, swapoutMbPer300s: 0, ...NO_BYTES }),
+      sample: async () => ({ load: 2, swapoutMbPer300s: 0, ...NO_BYTES }),
     },
     processes: { read: async () => null },
     ...noSnapshot(),
@@ -281,12 +277,12 @@ test('a pass writes one row and prunes what is older than 14 days', async () => 
   expect(pass).toEqual({ ok: true, value: { pruned: 1, leadRows: null, classRows: null } })
   await db.sql`DELETE FROM factory.host_samples WHERE at < ${now}`
   const rows =
-    await db.sql`SELECT load, memory_used_pct, swap_used_pct, leads, queued, seats, load_ceiling FROM factory.host_samples`
+    await db.sql`SELECT load, memory_used_bytes, swap_used_bytes, leads, queued, seats, load_ceiling FROM factory.host_samples`
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({
     load: 2,
-    memory_used_pct: null,
-    swap_used_pct: 10,
+    memory_used_bytes: null,
+    swap_used_bytes: null,
     leads: null,
     queued: null,
     seats: null,
@@ -327,7 +323,7 @@ test('a pass with a process table stores the facts and one row per lead, and pru
   const pass = await hostPass({
     uow,
     clock: { now: () => now },
-    sampler: { sample: async () => ({ load: 1, memoryUsedPct: 5, swapUsedPct: 1, swapoutMbPer300s: 0, ...NO_BYTES }) },
+    sampler: { sample: async () => ({ load: 1, swapoutMbPer300s: 0, ...NO_BYTES }) },
     processes: {
       read: async () => [
         { pid: 10, ppid: 1, rssKib: 2048, footprintKib: 1024, cwd: base },
@@ -408,7 +404,7 @@ test("a pass measures the attempts' worktrees at most every ten minutes, and the
   }
   const deps = {
     uow,
-    sampler: { sample: async () => ({ load: 1, memoryUsedPct: 5, swapUsedPct: 1, swapoutMbPer300s: 0, ...NO_BYTES }) },
+    sampler: { sample: async () => ({ load: 1, swapoutMbPer300s: 0, ...NO_BYTES }) },
     processes: { read: async () => null },
     snapshot: { read: async () => null },
     memory: { current: emptySnapshotMemory() },
@@ -483,7 +479,7 @@ test('a pass with a snapshot stores the signals, the class rows and the notable 
   let next = snapshotAt(200, 10)
   const deps = {
     uow,
-    sampler: { sample: async () => ({ load: 3, memoryUsedPct: 50, swapUsedPct: 1, swapoutMbPer300s: 0, ...NO_BYTES }) },
+    sampler: { sample: async () => ({ load: 3, swapoutMbPer300s: 0, ...NO_BYTES }) },
     processes: { read: async () => null },
     snapshot: {
       read: async () => ({

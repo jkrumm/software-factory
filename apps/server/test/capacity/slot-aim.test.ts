@@ -116,8 +116,8 @@ describe('the aim pass and the grant', () => {
   })
   const sample = async (min: number, over: { level?: number | null; swap?: number; load?: number } = {}) => {
     await world.db.sql`
-      INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
-      VALUES (${at(min)}, ${over.load ?? 5}, 40, ${over.swap ?? 30}, 0, ${over.level === undefined ? 1 : over.level})`
+      INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+      VALUES (${at(min)}, ${over.load ?? 5}, 1000, 400, ${(over.swap ?? 30) * 10}, 0, ${over.level === undefined ? 1 : over.level})`
     world.clock.set(at(min))
   }
   const waiter = (id: string) => world.db.sql`
@@ -198,8 +198,8 @@ describe('the aim pass and the grant', () => {
   test('swapouts over the ceiling for five minutes halve the slot aim', async () => {
     for (let m = 0; m <= 2; m++) {
       await world.db.sql`
-        INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
-        VALUES (${at(m)}, 5, 40, 30, 5000, 1)`
+        INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+        VALUES (${at(m)}, 5, 1000, 400, 300, 5000, 1)`
       world.clock.set(at(m))
       value(await slotAimPass({ ...aimDeps(), swapoutCeilingMb: 2048 }))
     }

@@ -53,8 +53,8 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       INSERT INTO factory.planning_projects (name, repo, source, project)
       VALUES ('p', '/src/p', 'file', ${JSON.stringify(PROJECT)}::text::jsonb)`
     await world.db.sql`
-      INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
-      VALUES (${AT}, 5, 40, 30, 0, 1)`
+      INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+      VALUES (${AT}, 5, 1000, 400, 300, 0, 1)`
   })
 
   const deps = (projects: string[] = ['p']) => ({

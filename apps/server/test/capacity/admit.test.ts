@@ -59,8 +59,8 @@ const reasons = (result: Awaited<ReturnType<typeof pass>>) =>
 describe('the lead aim', () => {
   const sample = (level: number | null, ageMs = 0) =>
     world.db.sql`
-      INSERT INTO factory.host_samples (at, load, memory_used_pct, kernel_free_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
-      VALUES (${new Date(world.clock.now().getTime() - ageMs)}, 4, 80, 57, 3.5, 0, ${level})`
+      INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, kernel_free_pct, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+      VALUES (${new Date(world.clock.now().getTime() - ageMs)}, 4, 1000, 800, 57, 35, 0, ${level})`
   const aim = async (target: number) => {
     await world.db.sql`DELETE FROM factory.slot_aim`
     await world.db.sql`
@@ -356,8 +356,8 @@ describe('admission', () => {
   test("the machine's reading is load and memory alone, with the samples' sustained swapouts", async () => {
     world.host.memoryValue = ok({ swapoutMbPer300s: 10, swapUsedPct: 40 })
     await world.db.sql`
-      INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
-      VALUES (${new Date(world.clock.now().getTime() - 60_000)}, 4, 80, 40, 11000, 1)`
+      INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+      VALUES (${new Date(world.clock.now().getTime() - 60_000)}, 4, 1000, 800, 400, 11000, 1)`
     const deps = {
       ...world.deps,
       accounts: { read: () => Promise.reject(new Error('the accounts were polled')) },
@@ -418,8 +418,8 @@ describe('admission', () => {
     // 32 GiB, 82.9 % used: 5 603 MiB free (the lead aim keeps no headroom: the pressure level is the margin): room for three leads of 1600 MiB, not four
     const sample = (usedPct: number) =>
       world.db.sql`
-        INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
-        VALUES (${at()}, 1, ${usedPct}, 10, 0, 1)`
+        INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+        VALUES (${at()}, 1, 1000, ${Math.round(usedPct * 10)}, 100, 0, 1)`
     await sample(82.9)
     const issues: Awaited<ReturnType<typeof world.queued>>[] = []
     for (let i = 0; i < 6; i++) issues.push(await world.queued({ repo: 'wide' }))
@@ -572,8 +572,8 @@ describe('admission', () => {
       await world.db.sql`DELETE FROM factory.host_samples`
       for (const [i, load] of loads.entries())
         await world.db.sql`
-          INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
-          VALUES (${new Date(now.getTime() - i * 60_000)}, ${load}, 40, 2, 0, 1)`
+          INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+          VALUES (${new Date(now.getTime() - i * 60_000)}, ${load}, 1000, 400, 20, 0, 1)`
     }
     // a peak among quiet minutes, read at 75 over the ceiling of 60: admitted
     await minutes([75, 20, 20, 20, 20])

@@ -66,8 +66,8 @@ beforeAll(async () => {
     [t('11-13T10:00'), 2, 10],
     [t('11-13T10:01'), 1, 20],
   ] as const)
-    await sql`INSERT INTO factory.host_samples (at, load, swap_used_pct, memory_used_pct, pressure_level)
-      VALUES (${at}, 2, ${swap}, 50, ${level})`
+    await sql`INSERT INTO factory.host_samples (at, load, ram_bytes, swap_used_bytes, memory_used_bytes, pressure_level)
+      VALUES (${at}, 2, 1000, ${swap * 10}, 500, ${level})`
   for (const [at, footprint] of [
     [t('11-11T10:00'), 9000],
     [t('11-13T10:00'), 1000],

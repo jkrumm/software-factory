@@ -251,7 +251,8 @@ export async function readAnswerFacts(
 ): Promise<Pick<AnswerFacts, 'newest' | 'intervals' | 'tenantDays'>> {
   const { from, to } = window
   const [newestRow] = await tx`
-    SELECT pressure_level AS level, swap_used_pct::float8 AS swap, memory_used_pct::float8 AS memory
+    SELECT pressure_level AS level, factory.share_pct(swap_used_bytes, ram_bytes) AS swap,
+      factory.share_pct(memory_used_bytes, ram_bytes) AS memory
     FROM factory.host_samples WHERE at >= ${from} AND at < ${to} ORDER BY at DESC LIMIT 1`
   const intervalRows: unknown[] = await tx`
     SELECT kind, issue_id, from_at, to_at FROM factory.queue_intervals

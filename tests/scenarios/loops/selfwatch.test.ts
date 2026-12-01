@@ -405,8 +405,8 @@ test('process_growth, swap_growth, process_storm: a drill process, a swap rise a
   // of an earlier test left is no part of that run)
   await db`DELETE FROM factory.host_samples`
   await db`
-    INSERT INTO factory.host_samples (at, swap_used_pct, processes)
-    SELECT date_trunc('minute', now()) - (m || ' minutes')::interval, 30 + (15 - m) * 0.5, CASE WHEN m < 3 THEN 9000 ELSE 800 END
+    INSERT INTO factory.host_samples (at, ram_bytes, swap_used_bytes, processes)
+    SELECT date_trunc('minute', now()) - (m || ' minutes')::interval, 1000, 300 + (15 - m) * 5, CASE WHEN m < 3 THEN 9000 ELSE 800 END
     FROM generate_series(0, 15) AS m`
 
   const summary = await pass()
@@ -435,7 +435,7 @@ test('process_growth, swap_growth, process_storm: a drill process, a swap rise a
 
   // the conditions clear: the host's newest minutes are low, the process is gone
   await db`DELETE FROM factory.host_process_samples WHERE pid = 4242`
-  await db`UPDATE factory.host_samples SET swap_used_pct = 1, processes = 700 WHERE at >= date_trunc('minute', now()) - interval '5 minutes'`
+  await db`UPDATE factory.host_samples SET swap_used_bytes = 10, processes = 700 WHERE at >= date_trunc('minute', now()) - interval '5 minutes'`
   await pass()
   for (const key of ['process_growth:drilld:4242', 'swap_growth:host', 'process_storm:host'])
     expect((await rowOf(key))?.cleared_at).not.toBeNull()
