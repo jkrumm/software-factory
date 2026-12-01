@@ -859,3 +859,75 @@ describe('standing memory of the tenant class', () => {
     })
   })
 })
+
+describe('slot-minutes per closed Issue and check-fast steps', () => {
+  let n = 0
+  const closedAt = async (repo: string, at: Date) => {
+    const id = `issue_${2000 + ++n}`
+    await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, ${repo}, 'closed', 'done', 2)`
+    await event(id, 'closed', at, { version: 2, to: 'closed', outcome: 'done' })
+  }
+  /** noon, so a day's steps and Issues stay in one day */
+  const daysAgo = (days: number): Date => ago(days * DAY - 9 * HOUR)
+  /** one day of a repo: two Issues closed, a one-minute step each, and `fast` five-minute `check-fast` steps */
+  const day = async (repo: string, days: number, fast: number, name = `${repo} check-fast`) => {
+    for (let i = 0; i < 2; i++) {
+      await closedAt(repo, daysAgo(days))
+      await step({ repo, name: `${repo} unit`, at: daysAgo(days), ms: 60_000 })
+    }
+    for (let i = 0; i < fast; i++) await step({ repo, name, at: daysAgo(days), ms: 5 * 60_000 })
+  }
+  const read = async (repo: string, options: { from: Date; to?: Date; comparedFrom?: Date; baseline?: boolean }) => {
+    const facts = await readWindowFacts(db.sql, {
+      to: T0,
+      baseline: true,
+      peakBudgetMib: new Map(),
+      ...options,
+    })
+    return {
+      perIssue: facts.perIssue.find((p) => p.project === repo),
+      ranked: rankCandidates(facts).filter((c) => c.project === repo && c.kpi === 'slot_minutes_per_issue'),
+    }
+  }
+
+  test('a repo that starts slotting its whole fast check gets no finding from that', async () => {
+    for (let d = 8; d <= 20; d++) await day('starts', d, 0)
+    // one run by hand in the baseline is no record of it
+    await step({ repo: 'starts', name: 'starts make check-fast', at: daysAgo(12), ms: 1000 })
+    for (let d = 1; d <= 6; d++) await day('starts', d, 6)
+    const { perIssue, ranked } = await read('starts', { from: ago(7 * DAY) })
+    expect(perIssue).toMatchObject({ minutes: 12, closed: 12, baselineMedian: 1, leftOutMinutes: 180 })
+    expect(ranked).toEqual([])
+  })
+
+  test('the other steps still rank while check-fast is left out, and the query says so', async () => {
+    for (let d = 8; d <= 20; d++) await day('other', d, 0)
+    for (let d = 1; d <= 6; d++) {
+      await day('other', d, 1)
+      await step({ repo: 'other', name: 'other e2e', at: daysAgo(d), ms: 10 * 60_000 })
+    }
+    const [found] = (await read('other', { from: ago(7 * DAY) })).ranked
+    expect(found).toMatchObject({ value: 6, target: 1 })
+    expect(found?.query).toContain('leaves out 30 min of `check-fast` steps')
+  })
+
+  test('a baseline that holds them counts them, and compares with its days that do', async () => {
+    // nine days before the repo slotted its fast check, four after: the median is of the four
+    for (let d = 12; d <= 20; d++) await day('since', d, 0)
+    for (let d = 8; d <= 11; d++) await day('since', d, 1)
+    for (let d = 1; d <= 6; d++) await day('since', d, 2)
+    const { perIssue, ranked } = await read('since', { from: ago(7 * DAY) })
+    expect(perIssue).toMatchObject({ minutes: 72, closed: 12, baselineMedian: 3.5, leftOutMinutes: 0 })
+    expect(ranked).toHaveLength(1)
+  })
+
+  test('a later read counts what the ranking window it is compared with counted', async () => {
+    for (let d = 8; d <= 20; d++) await day('after', d, 0)
+    for (let d = 1; d <= 6; d++) await day('after', d, 1)
+    // a ledger read of the last 3 days: its own 14 days before hold check-fast, the ranking's before did not
+    const own = await read('after', { from: ago(3 * DAY), baseline: false })
+    expect(own.perIssue).toMatchObject({ minutes: 21, closed: 6, leftOutMinutes: 0 })
+    const compared = await read('after', { from: ago(3 * DAY), comparedFrom: ago(7 * DAY), baseline: false })
+    expect(compared.perIssue).toMatchObject({ minutes: 6, closed: 6, leftOutMinutes: 15 })
+  })
+})

@@ -55,6 +55,8 @@ export interface ThroughputDeps {
     window: { from: Date; to: Date },
     options: {
       baseline: boolean
+      /** the ranking window's start a later or shorter read is compared with (`readWindowFacts`) */
+      comparedFrom?: Date
       peakBudgetMib: ReadonlyMap<string, number>
     },
   ): Promise<WindowFacts>
@@ -125,7 +127,9 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     now,
     async (row, window) => {
       try {
-        return figureOf(await deps.facts(window, { baseline: false, peakBudgetMib }), row)
+        // the same steps as the before: the ranking window the finding was filed from decides them
+        const comparedFrom = new Date(row.filedAt.getTime() - RANK_DAYS * DAY_MS)
+        return figureOf(await deps.facts(window, { baseline: false, comparedFrom, peakBudgetMib }), row)
       } catch (error) {
         pass.notes.push(`after of ${row.id} not read: ${error instanceof Error ? error.message : String(error)}`)
         return undefined
@@ -161,13 +165,11 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   let facts: WindowFacts
   let recent: WindowFacts
   try {
-    facts = await deps.facts(
-      { from: new Date(now.getTime() - RANK_DAYS * DAY_MS), to: now },
-      { baseline: true, peakBudgetMib },
-    )
+    const rankFrom = new Date(now.getTime() - RANK_DAYS * DAY_MS)
+    facts = await deps.facts({ from: rankFrom, to: now }, { baseline: true, peakBudgetMib })
     recent = await deps.facts(
       { from: new Date(now.getTime() - AFTER_DAYS * DAY_MS), to: now },
-      { baseline: false, peakBudgetMib },
+      { baseline: false, comparedFrom: rankFrom, peakBudgetMib },
     )
   } catch (error) {
     pass.notes.push(`costs not read: ${error instanceof Error ? error.message : String(error)}`)
