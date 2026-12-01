@@ -97,15 +97,20 @@ describe('githubMeter', () => {
     expect(meter.low()).toBe(true)
   })
 
-  test('is due every five minutes and hands the counts over once', async () => {
+  test('reads rate_limit every five minutes and hands each count over once, at the next pass', async () => {
     let now = NOW
-    const meter = githubMeter({ apiUrl: API, token: 't', fetch: github(() => 7), now: () => now })
+    const seen: string[] = []
+    const meter = githubMeter({ apiUrl: API, token: 't', fetch: github(() => 7, seen), now: () => now })
     await meter.fetchFor('ci')(`${API}/a`)
     expect((await meter.sample())?.calls).toEqual({ ci: { counted: 1, free: 0, refused: 0 } })
-    now += SAMPLE_EVERY_MS - 1
+    now += 60_000
     expect(await meter.sample()).toBeNull()
-    now += 1
+    await meter.fetchFor('ci')(`${API}/b`)
+    expect((await meter.sample())?.calls).toEqual({ ci: { counted: 1, free: 0, refused: 0 } })
+    expect(seen.filter((request) => request === 'GET /rate_limit')).toHaveLength(1)
+    now = NOW + SAMPLE_EVERY_MS
     expect((await meter.sample())?.calls).toEqual({})
+    expect(seen.filter((request) => request === 'GET /rate_limit')).toHaveLength(2)
   })
 })
 
@@ -116,6 +121,33 @@ describe('the stored budget', () => {
     await migrate(db.sql, await loadMigrations())
   })
   afterAll(() => db.stop())
+
+  test('stores the counts of two passes a minute apart, between two readings of rate_limit', async () => {
+    let now = NOW - 86_400_000
+    const reset = now / 1000 + 1800
+    const store = postgresLoopStore(db.sql)
+    const meter = githubMeter({
+      apiUrl: API,
+      token: null,
+      fetch: (async () => new Response('{}', { headers: rate(7, reset) })) as unknown as typeof fetch,
+      now: () => now,
+    })
+    for (const _ of [1, 2]) {
+      await meter.fetchFor('ci')(`${API}/a`)
+      const spend = await meter.sample()
+      if (spend) await store.recordGithubSpend(new Date(now), spend)
+      now += 60_000
+    }
+    expect(await readGithubBudget(db.sql, new Date(now))).toEqual([
+      {
+        resetAt: new Date(reset * 1000).toISOString(),
+        used: 7,
+        limit: 5000,
+        calls: [{ caller: 'ci', counted: 2, free: 0, refused: 0 }],
+      },
+    ])
+    await store.pruneGithubBudget(new Date(now))
+  })
 
   test('reads one line per window: the highest used and the calls summed over its readings', async () => {
     const store = postgresLoopStore(db.sql)

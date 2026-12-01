@@ -45,7 +45,7 @@ export interface HostPassDeps {
   sizer?: { reader: WorktreeSizer; measuredAt: Map<string, number> }
   /** what the capacity layer holds now; an error is nulls in the sample */
   facts: () => Promise<Result<CapacityFacts, PortError>>
-  /** the GitHub budget and the server's requests, when a reading is due (`githubMeter`); null otherwise */
+  /** the GitHub budget and the server's requests since the last pass (`githubMeter`); null when there is nothing new */
   github?: () => Promise<GithubSpend | null>
 }
 

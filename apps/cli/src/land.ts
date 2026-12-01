@@ -376,22 +376,45 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
 /** The budgets gh spends: `core` is REST (`run list`, `api`), `graphql` is `pr view`, `pr merge` and `repo view`. */
 const GH_BUDGETS = ['core', 'graphql'] as const
 
+interface Budget {
+  limit?: number
+  remaining?: number
+  reset?: number
+}
+
 interface Budgets {
-  resources?: Partial<Record<(typeof GH_BUDGETS)[number], { limit?: number; remaining?: number; reset?: number }>>
+  resources?: Partial<Record<(typeof GH_BUDGETS)[number], Budget>>
+}
+
+/**
+ * The used-up budgets of one `gh api -i rate_limit` answer: its body, and its own `X-Ratelimit-*` headers for the budget
+ * they name. GitHub's replicas disagree, so the body can list a budget as untouched that the headers say is used up:
+ * either one saying 0 left counts, with the later reset when both do.
+ */
+function spentBudgets(answer: string) {
+  const [, head = '', body = answer] = /^(HTTP\/[\s\S]*?)\r?\n\r?\n([\s\S]*)$/.exec(answer) ?? []
+  const header = (name: string) => new RegExp(`^x-ratelimit-${name}:[ \\t]*(\\S+)`, 'im').exec(head)?.[1]
+  const number = (name: string) => Number(header(name) ?? Number.NaN)
+  const resources = json<Budgets>(body)?.resources
+  return GH_BUDGETS.flatMap((name) => {
+    const said: (Budget | undefined)[] = [resources?.[name]]
+    if (header('resource') === name)
+      said.push({ limit: number('limit'), remaining: number('remaining'), reset: number('reset') })
+    const [latest] = said
+      .flatMap((b) => (b?.remaining === 0 && b.reset ? [{ name, limit: b.limit, reset: b.reset }] : []))
+      .toSorted((a, b) => b.reset - a.reset)
+    return latest ? [latest] : []
+  })
 }
 
 /**
  * A refusal of a step that asked GitHub. When the token's budget is why, it names the used-up limit and its reset time,
- * read from `gh api rate_limit` (which spends no budget): gh's own words may not say it, and a merge guard's are not seen
+ * read from `gh api -i rate_limit` (which spends no budget): gh's own words may not say it, and a merge guard's are not seen
  * here at all. With no used-up budget listed, words that name a limit are a secondary one, which has no listed reset.
  */
 async function ghRefused(sh: Shell, step: string, why: string, next: string, said = why): Promise<Refused> {
-  const ran = await sh.run(['gh', 'api', 'rate_limit'])
-  const resources = ran.code === 0 ? json<Budgets>(ran.out)?.resources : undefined
-  const spent = GH_BUDGETS.flatMap((name) => {
-    const budget = resources?.[name]
-    return budget?.remaining === 0 && budget.reset ? [{ name, limit: budget.limit, reset: budget.reset }] : []
-  })
+  // the exit code is not asked: a refused read still prints its headers, and they say what is used up
+  const spent = spentBudgets((await sh.run(['gh', 'api', '-i', 'rate_limit'])).out)
   const at = (seconds: number) => new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')
   if (spent.length > 0)
     return new Refused(

@@ -5,7 +5,7 @@ import { githubHeaders, rateLimited } from './checks.ts'
 
 /** Under this share of the hour's core budget the factory's own polls wait for the reset, so a lead's land is not refused. */
 const FLOOR = 0.15
-/** How often the budget is read and what was counted is handed over. */
+/** How often `rate_limit` is read; what was counted is handed over at every pass, so a restart costs a minute of counts. */
 export const SAMPLE_EVERY_MS = 5 * 60_000
 /** A larger answer is not kept: it is a busy repo's run list, which changes between two reads. */
 const MAX_ENTRY_CHARS = 512 * 1024
@@ -36,9 +36,10 @@ export interface GithubMeter {
   /** whether a window still open has less than the floor left */
   low(): boolean
   /**
-   * Once per `SAMPLE_EVERY_MS`, else null: reads `rate_limit` (free) and hands over the windows seen and the requests counted
-   * since the last time. A window's `used` is the highest any answer said, because GitHub's replicas disagree and one that
-   * knows nothing of a window answers 0.
+   * Hands over the windows seen and the requests counted since the last time; null when there are none to hand over. Once
+   * per `SAMPLE_EVERY_MS` it first reads `rate_limit` (free), and then hands over the windows even with no request counted.
+   * A window's `used` is the highest any answer said, because GitHub's replicas disagree and one that knows nothing of a
+   * window answers 0.
    */
   sample(): Promise<GithubSpend | null>
 }
@@ -144,9 +145,10 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
     fetchFor,
     low: () => windows.some((w) => w.resetAt.getTime() > now() && w.limit - w.used < w.limit * FLOOR),
     async sample() {
-      if (sampledAt !== null && now() - sampledAt < SAMPLE_EVERY_MS) return null
-      sampledAt = now()
-      await readBudget()
+      if (sampledAt === null || now() - sampledAt >= SAMPLE_EVERY_MS) {
+        sampledAt = now()
+        await readBudget()
+      } else if (calls.size === 0) return null
       if (windows.length === 0) return null
       const spend: GithubSpend = {
         windows: windows.map((w) => ({ ...w })),
