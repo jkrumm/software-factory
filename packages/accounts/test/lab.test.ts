@@ -10,6 +10,7 @@ import {
   type ResetEntry,
   type Sample,
   type SampleLine,
+  BASELINE_POLICY,
   DEFAULT_POLICY,
   buildStatus,
   emptyOverrides,
@@ -29,6 +30,8 @@ import {
   pick,
   pickWith,
   policyOfRule,
+  recordedStates,
+  replay,
   ruleTag,
   saveSample,
   shadowLine,
@@ -168,7 +171,7 @@ describe('the measured load model', () => {
 })
 
 describe('policies', () => {
-  test('a registry names its live policy; an unknown one is refused at load; none means v1.9', () => {
+  test('a registry names its live policy; an unknown one is refused at load; none means v1.11', () => {
     const dir = tmp()
     const write = (body: unknown) => {
       const p = join(dir, `r-${Math.random().toString(36).slice(2)}.json`)
@@ -177,18 +180,21 @@ describe('policies', () => {
     }
     expect(loadRegistry(write({ ...REG, policy: 'laxity' })).policy).toBe('laxity')
     expect(loadRegistry(write(REG)).policy).toBeUndefined()
-    expect(() => loadRegistry(write({ ...REG, policy: 'v9' }))).toThrow(/policy "v9" is not one of v1.9, laxity/)
-    expect(DEFAULT_POLICY).toBe('v1.9')
+    expect(() => loadRegistry(write({ ...REG, policy: 'v9' }))).toThrow(/policy "v9" is not one of v1.9, v1.11, laxity/)
+    expect(DEFAULT_POLICY).toBe('v1.11')
   })
 
-  test('v1.9 by name is the picker as it was: the same answer on every lane and snapshot', () => {
+  test('the default is v1.11 by name; v1.9 differs from it on the interactive lane only', () => {
     const caches = [
       cacheOf({ iu: sample(null, 20, 100), me: sample(10, 30, 50), me2: sample(5, 60, 150) }),
       cacheOf({ iu: sample(null, 80, 20), me: sample(85, 40, 40), me2: sample(10, 95, 30) }),
     ]
     for (const cache of caches)
-      for (const lane of ['interactive', 'headless', 'bulk', 'lead'])
-        expect(pickWith('v1.9', { reg: REG, cache, lane, nowMs: NOW })).toEqual(pick(REG, cache, lane, NOW))
+      for (const lane of ['interactive', 'headless', 'bulk', 'lead']) {
+        expect(pickWith('v1.11', { reg: REG, cache, lane, nowMs: NOW })).toEqual(pick(REG, cache, lane, NOW))
+        if (lane !== 'interactive')
+          expect(pickWith('v1.9', { reg: REG, cache, lane, nowMs: NOW })).toEqual(pick(REG, cache, lane, NOW))
+      }
   })
 
   test('the rule tag names a non-default policy, and the ledger reads it back', () => {
@@ -196,6 +202,9 @@ describe('policies', () => {
     expect(policyOfRule(ruleTag('laxity'))).toBe('laxity')
     expect(policyOfRule(null)).toBeNull()
     expect(policyOfRule('v1.10+nope')).toBeNull()
+    // a bare older rule ran v1.9
+    expect(policyOfRule('v1.10')).toBe('v1.9')
+    expect(policyOfRule('v1.11')).toBe('v1.11')
     const cache = cacheOf({ iu: sample(null, 20, 100), me: sample(10, 30, 50), me2: sample(5, 60, 150) })
     const statusRule = (reg: Registry) =>
       buildStatus({
@@ -206,8 +215,8 @@ describe('policies', () => {
         nowMs: NOW,
         machine: 'mini',
       }).rule
-    expect(statusRule(REG)).toBe('v1.10')
-    expect(statusRule({ ...REG, policy: 'laxity' })).toBe('v1.10+laxity')
+    expect(statusRule(REG)).toBe('v1.11')
+    expect(statusRule({ ...REG, policy: 'laxity' })).toBe('v1.11+laxity')
   })
 })
 
@@ -243,8 +252,8 @@ describe('laxity', () => {
       picked: 'me2',
       reason: 'expiring-capacity',
     })
-    // the interactive lane keeps its home under every policy
-    for (const p of POLICY_NAMES)
+    // the interactive lane keeps its home under every policy without the behind step
+    for (const p of POLICY_NAMES.filter((n) => n !== 'v1.11'))
       expect(pickWith(p, { reg: REG, cache, lane: 'interactive', nowMs: NOW, load: FLAT }).picked).toBe('iu')
   })
 })
@@ -262,7 +271,7 @@ describe('simulation and compare', () => {
   test('compare runs every policy over the grid it is given and judges each candidate against v1.9', () => {
     const c = compare({ model: MEASURED, weeks: 2, demands: [1], pools: [2], seeds: [7, 11] })
     expect(c.cells).toHaveLength(POLICY_NAMES.length)
-    expect(c.verdicts.map((v) => v.policy)).toEqual(POLICY_NAMES.filter((p) => p !== DEFAULT_POLICY))
+    expect(c.verdicts.map((v) => v.policy)).toEqual(POLICY_NAMES.filter((p) => p !== BASELINE_POLICY))
     expect(compareText(c, MEASURED, [], [])).toContain('verdict against v1.9')
   })
 
@@ -296,14 +305,44 @@ describe('simulation and compare', () => {
   })
 })
 
+describe('replay from the sample log', () => {
+  const line = (id: string, ts: number, w: number, resetH: number) => ({
+    id,
+    ts,
+    w,
+    w_reset: (NOW + resetH * H) / 1000,
+  })
+  const lines = ['iu', 'me', 'me2'].map((id, i) => line(id, NOW - 30 * H, 20 + i, 40 + i * 24))
+
+  test('a state needs every enabled account in the last 48 h; a window already reset starts at 0', () => {
+    expect(recordedStates(REG, lines.slice(1), NOW)).toEqual([])
+    const states = recordedStates(REG, lines, NOW)
+    expect(states.map((s) => s.t0)).toEqual([NOW - 24 * H, NOW - 12 * H, NOW])
+    expect(states[0].start).toEqual({ iu: 20, me: 21, me2: 22 })
+    const rolled = recordedStates(REG, [...lines.slice(1), line('iu', NOW - 30 * H, 20, -28)], NOW)
+    expect(rolled[0].start.iu).toBe(0)
+  })
+
+  test('every policy runs one week from each state, over the same demand and seeds', () => {
+    const states = recordedStates(REG, lines, NOW)
+    const rows = replay({ reg: REG, states, model: MEASURED, demands: [1], seeds: [7] })
+    expect(rows.map((r) => r.policy)).toEqual(POLICY_NAMES)
+    for (const r of rows) {
+      expect(r.used).toBeGreaterThan(0)
+      expect(r.waste).toBeGreaterThanOrEqual(0)
+    }
+    expect(replay({ reg: REG, states: [], model: MEASURED })).toEqual([])
+  })
+})
+
 describe('shadow log and the live ledger', () => {
   test('a shadow line replays the live draws, so only a policy that decides otherwise differs', () => {
     const cache = cacheOf({ iu: sample(null, 20, 150), me: sample(0, 0, 30), me2: sample(0, 90, 20) })
     const draws = [0.3]
     const live = pick(REG, cache, 'lead', NOW, () => draws[0])
     const l = shadowLine(REG, cache, 'lead', NOW, live, draws)
-    expect(l.policy).toBe('v1.9')
-    expect(l.shadowed).toEqual(POLICY_NAMES.filter((p) => p !== 'v1.9'))
+    expect(l.policy).toBe('v1.11')
+    expect(l.shadowed).toEqual(POLICY_NAMES.filter((p) => p !== 'v1.11'))
     expect(Object.keys(l.differs).every((p) => l.shadowed.includes(p as never))).toBe(true)
     const calm = cacheOf({ iu: sample(null, 20, 150), me: sample(0, 20, 150), me2: sample(0, 20, 150) })
     expect(shadowLine(REG, calm, 'interactive', NOW, pick(REG, calm, 'interactive', NOW), []).differs).toEqual({})
@@ -385,8 +424,8 @@ describe('shadow log and the live ledger', () => {
     const pickLine = JSON.parse(readFileSync(join(home, 'picks.jsonl'), 'utf8'))
     expect(Object.keys(pickLine)).toEqual(['ts', 'lane', 'picked', 'reason', 'stale', 'iu', 'me', 'me2'])
     const shadow = JSON.parse(readFileSync(join(home, 'shadow.jsonl'), 'utf8'))
-    expect(shadow).toMatchObject({ lane: 'lead', policy: 'v1.9', picked: pickLine.picked })
-    expect(shadow.shadowed).toEqual(POLICY_NAMES.filter((p) => p !== 'v1.9'))
+    expect(shadow).toMatchObject({ lane: 'lead', policy: 'v1.11', picked: pickLine.picked })
+    expect(shadow.shadowed).toEqual(POLICY_NAMES.filter((p) => p !== 'v1.11'))
     // --dry writes neither
     Bun.spawnSync(['bun', CLI, 'pick', '--lane', 'lead', '--dry'], { env, stdout: 'pipe', stderr: 'pipe' })
     expect(readFileSync(join(home, 'shadow.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1)
@@ -397,7 +436,7 @@ describe('shadow log and the live ledger', () => {
     })
     expect(sim.exitCode).toBe(0)
     expect(JSON.parse(sim.stdout.toString())).toMatchObject({
-      policy: 'v1.9',
+      policy: 'v1.11',
       demand: 1,
       result: { blocked: expect.any(Number) },
     })

@@ -14,7 +14,7 @@ import {
   type Sample,
   SPILL,
   defaultAccountId,
-  fableAccount,
+  launchAccount,
   modeOf,
   hasSessionLimit,
   reserveBudget,
@@ -35,7 +35,7 @@ import {
 import { historyDir, picksPath, registryWritePath, shadowPath } from './paths.ts'
 import { MEASURED } from './load-model.ts'
 import { compareText, disagreement, liveResults, shadowLine, simulateText } from './lab.ts'
-import { compare, mixedPool, simulate } from './sim.ts'
+import { compare, mixedPool, recordedStates, replay, simulate } from './sim.ts'
 import { type ModeView, modeField } from './modes.ts'
 import { clearModeOverride, liveAccounts, mergeClaudeJson, setModeOverride } from './read.ts'
 import { accountFromConfigDir, loadRegistry, parseRegistry, shellLine } from './registry.ts'
@@ -139,8 +139,10 @@ function compareVerb(reg: Registry, rest: string[]): number {
     // no shadow log yet
   }
   const shadow = disagreement(lines)
-  if (rest.includes('--json')) console.log(JSON.stringify({ ...c, live, shadow, model: MEASURED.range }))
-  else console.log(compareText(c, MEASURED, live, shadow))
+  const states = recordedStates(reg, readSampleLines(), Date.now())
+  const replayed = { states: states.length, rows: replay({ reg, states, model: MEASURED }) }
+  if (rest.includes('--json')) console.log(JSON.stringify({ ...c, replayed, live, shadow, model: MEASURED.range }))
+  else console.log(compareText(c, MEASURED, live, shadow, replayed))
   return 0
 }
 
@@ -697,6 +699,7 @@ export const VERBS: Verb[] = [
       'Each cell is the mean of 10 seeded runs: used at reset (capacity-weighted) / blocked / moved sessions.',
       'A candidate beats v1.9 with more quota used beyond 2 standard errors of the paired difference, no more moved sessions,',
       'and no more work blocked at demand 1.0 or below.',
+      "The replay rows simulate one week from every recorded state of the sample log's last 35 days (this machine's accounts, no modes).",
       'The live rows group the reset ledger by the rule each week ran under; the shadow rows are disagreement rates only.',
     ],
   },
@@ -745,7 +748,8 @@ export const VERBS: Verb[] = [
     usage: 'fable',
     summary: 'the account `cf` launches on: the open reserve-for-fable account with the most unused allowance',
     detail: [
-      "none open: the first enabled reserve-for-fable account (the registry's `fable` in v1); none at all: the default account",
+      'none open: an account the interactive lane would take, one drained or about to lose its week first, else the most unused Fable allowance;',
+      'no account open at all: the default account, with a warning on stderr',
     ],
   },
   {
@@ -1044,7 +1048,9 @@ export async function main(argv: string[]): Promise<number> {
     case 'fable': {
       const now = Date.now()
       const { reg: applied, cache } = liveAccounts(reg, now)
-      console.log(fableAccount(applied, cache, now))
+      const { picked, open } = launchAccount(applied, cache, 'fable', now)
+      if (!open) console.error(`claude-account: fable: no account is open; answering the default ${picked}`)
+      console.log(picked)
       return 0
     }
     case 'mode':

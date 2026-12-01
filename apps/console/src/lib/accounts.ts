@@ -111,6 +111,7 @@ const REASON_WORDS: Record<string, string> = {
   drain: 'fills first',
   due: 'due to fill',
   'expiring-capacity': 'resets soonest',
+  behind: 'would expire unused',
   pace: 'paced',
   session: 'emptier 5 h window',
   home: 'its own lane',

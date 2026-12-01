@@ -101,11 +101,19 @@ describe('picker simulation: three weeks of sticky sessions against staggered re
     expect(r.blocked).toBe(0)
     for (const w of [...r.atReset.iu, ...r.atReset.me2]) expect(w).toBeGreaterThanOrEqual(98)
   })
-  test('demand below the pool: the slack lands on one account, the others reach the wall (earliest reset first)', () => {
-    const r = run('busy 0.85x', { demand: 0.85 })
+  test('demand below the pool under v1.9: the slack lands on one account, the others reach the wall', () => {
+    const r = run('busy 0.85x v1.9', { demand: 0.85, policy: 'v1.9' })
     expect(r.blocked).toBe(0)
     expect(full(r)).toBeGreaterThanOrEqual(all(r) - 2)
     for (const w of r.atReset.iu) expect(w).toBeGreaterThanOrEqual(98)
+  })
+  test('v1.11 uses no less quota than v1.9 and blocks no more, from demand 0.85 to above the pool', () => {
+    for (const demand of [0.85, 1.0, 1.2]) {
+      const old = simulate({ ...base, demand, policy: 'v1.9' })
+      const now = run(`v1.11 ${demand}x`, { demand, policy: 'v1.11' })
+      expect(now.used).toBeGreaterThanOrEqual(old.used)
+      expect(now.blocked).toBeLessThanOrEqual(old.blocked)
+    }
   })
   test('half demand: nothing blocked, no session moved', () => {
     const r = run('half 0.5x', { demand: 0.5 })

@@ -1,8 +1,8 @@
 # Claude Code subscriptions: the account picker
 
 `packages/accounts` is the picker for N Claude Code subscriptions as a library and as the `claude-account` CLI: a registry of
-accounts, a per-account quota cache, the rule that says which account a new session starts on (rule v1.9, with the
-modes of registry v2 as rule v1.10: §Modes), and the logins' health. It is the port of the dotfiles picker (program "subscriptions", `docs/plan.yaml` row
+accounts, a per-account quota cache, the rule that says which account a new session starts on (rule v1.9, the
+modes of registry v2 as v1.10: §Modes, and the interactive behind step as v1.11), and the logins' health. It is the port of the dotfiles picker (program "subscriptions", `docs/plan.yaml` row
 `subs-package`), with the same behaviour behind the same CLI contract. The dotfiles CLI is retired (dotfiles removed
 `scripts/claude-account.ts`, issue_3353): the golden outputs in `test/fixtures/parity-golden.json` are its last record.
 The mini links the package as `claude-account-next` until a switch row moves the callers.
@@ -185,7 +185,8 @@ claude-account env <id>             # force an account
 non-default account never exceeds WARN), `tier` and `plan_detected`. `usage` stays a pure file read (the statusline calls it);
 `expiry` is the only reader of the Keychain item's timestamps and tier, and no token field is ever read or exposed there.
 
-**Rule v1.9** (v1.8 plus the 72 h expiring horizon, 2026-11-19: step 1 serves the earliest weekly reset first among accounts resetting within 72 h (`EXPIRING_S`), where it looked 24 h ahead; the 98 % ceiling keeps its own 24 h (`CEILING_EXPIRING_S`); v1.8 = v1.7 plus the drain-to-the-end change, 2026-11-18: `weeklyMax` is 100 in the last 3 h before the reset and step 1 lost its 70 % cap, so an expiring account keeps taking bulk work up to its ceiling; v1.7 = v1.6 plus the step-5 pace guard; v1.6 = v1.5 plus the 5h guards below, 2026-10-30; v1.4 plus expiry-weighted sharing below; ceilings tightened 2026-10-27: `SESSION_MAX` 85 → 90, `WEEKLY_MAX` 90 → 95, to use more of each subscription; v1.3 plus N accounts: where v1.3 took the first match in registry order for every alternative, v1.4 takes the best one; v1.3 = `weeklyMax(x)` 98 while x's weekly window resets within 24 h, else 95, the last points of an expiring window being use-it-or-lose-it, decided 2026-10-27 after `iu` sat idle at 93 % with 14 h to its reset; v1.4 decided the same day when `me2` joined):
+**Rule v1.11** (2026-12-01; v1.10 plus step 1: the interactive lane serves an account about to lose part of its week before
+its home. The steps below are v1.9's as v1.11 runs them; v1.9 = v1.8 plus the 72 h expiring horizon, 2026-11-19: step 1 serves the earliest weekly reset first among accounts resetting within 72 h (`EXPIRING_S`), where it looked 24 h ahead; the 98 % ceiling keeps its own 24 h (`CEILING_EXPIRING_S`); v1.8 = v1.7 plus the drain-to-the-end change, 2026-11-18: `weeklyMax` is 100 in the last 3 h before the reset and step 1 lost its 70 % cap, so an expiring account keeps taking bulk work up to its ceiling; v1.7 = v1.6 plus the step-5 pace guard; v1.6 = v1.5 plus the 5h guards below, 2026-10-30; v1.4 plus expiry-weighted sharing below; ceilings tightened 2026-10-27: `SESSION_MAX` 85 → 90, `WEEKLY_MAX` 90 → 95, to use more of each subscription; v1.3 plus N accounts: where v1.3 took the first match in registry order for every alternative, v1.4 takes the best one; v1.3 = `weeklyMax(x)` 98 while x's weekly window resets within 24 h, else 95, the last points of an expiring window being use-it-or-lose-it, decided 2026-10-27 after `iu` sat idle at 93 % with 14 h to its reset; v1.4 decided the same day when `me2` joined):
 
 ```
 eligible(x) = enabled ∧ auth_ok ∧ not exhausted ∧ session% < 90 ∧ weekly% < weeklyMax(x) ∧ sample age < 6 h
@@ -197,6 +198,10 @@ pace(x)     = 100 × elapsed share of x's 7-day window (seven_day_resets_at, cla
 overPace(x) = eligible(x) ∧ weekly%(x) > pace(x) + 15      # PACE_MARGIN; no weekly reset → never over pace
 units(x)    = registry units, else from the plan: ultra {4, 2}, max {1, 1}; legacy "maxNx": k = max(1, N/5) → {session k, weekly 1 + (k−1)/3}
               (max5x {1,1}, max10x {2, 1.33}, max20x {4, 2}); any other plan → {1, 1}
+behind(x)   = x resets within 72 h and
+              ( unused > points a full 5 h window holds × (hours to reset / 5)      # plan with a 5 h window: SESSION_MAX × the measured weekly points per 5 h point
+              ∨ unused − pace so far × hours to reset > 20 )                       # BEHIND_WASTE: what the week ends with unused at its average pace
+              with unused = 100 − weekly%(x), pace so far = weekly%(x) / (168 − hours to reset)
 session%(x) = x's 5 h percent when its plan has a session window and the sample is < 6 h old, else absent
               (Ultra: always absent; every session% term below is then skipped: no block, no demotion, no session move)
 spare(x)    = (weeklyMax(x) − weekly%(x)) × units(x).weekly     # no weekly window → WEEKLY_MAX × units.weekly
@@ -210,7 +215,8 @@ coolSet      = eligible accounts with session% < 80 (SESSION_SOFT_MAX), else all
                  every step below reads coolSet as "eligible"
 pick(lane):
   0. ∃ cool drain account → share(those)   # drain mode (registry `drain`), every lane, weekly ceiling 100
-  1. bulk lane ∧ ∃ eligible x with weekly reset < 72 h → x   # use expiring capacity first (soonest reset); no weekly% cap since v1.8, 72 h since v1.9
+  1. interactive ∧ ∃ eligible x that is behind → x           # v1.11, reason `behind` (soonest reset)
+     bulk lane ∧ ∃ eligible x with weekly reset < 72 h → x   # use expiring capacity first (soonest reset); no weekly% cap since v1.8, 72 h since v1.9
   2. eligible(home) ∧ overPace(home) → share(eligible x ≠ home ∧ ¬overPace(x))   # pace guard, every lane
   3. eligible(home) → the eligible x ≠ home with (¬overPace(x) ∨ session%(home) ≥ 60) ∧ session%(home) − session%(x) > 20
                       and the lowest session% (ties by weight); a sibling that shares the lane beats an outsider
@@ -238,6 +244,14 @@ proportion to the weights, so a burst spreads instead of landing on one account.
 a new subscription is a registry entry, its reset time and quota come from the sample. With `me` and `me2` at
 similar 5h load the split at the time was about 49/51; the 5h-balance step (3) still moves work to the emptier
 window and keeps overriding the weekly weighting while the 5h loads differ by more than 20 points.
+
+Why v1.11 (2026-12-01): `iu` reached 99 % a day before its reset while `me` sat at 42 % with 45 h left, heading for half a
+week unused: only the bulk lanes served expiring capacity, so interactive work ran on `iu` until its ceiling. A week's unused
+points can only be spent through its 5 h windows, so the later an account is drawn on, the more is lost. The lab picked the
+shape (§The policy lab, finding of 2026-12-01): the step is the interactive lane's alone, because the bulk lanes already
+serve the soonest reset and reordering them by who is furthest behind cost 0.4 to 0.8 points of quota. An account is judged
+by its week's average pace, not by the 24 h forecast: the pick stays a function of the sample alone, and an account keeps
+being served until it has caught up instead of dropping out after one busy day.
 
 Why v1.9 (2026-11-19): `packages/accounts/test/sim.test.ts` runs the rule for three weeks against sticky sessions, a day/night
 demand curve and the real reset offsets, and judges it by the weekly % each account reaches at its reset. At demand 0.85× the
@@ -336,8 +350,10 @@ open   = weekly + unused < weeklyMax       (95, 98 in the last 24 h, 100 in the 
 - Closed: other work is refused, not even taken as the last resort. Bulk spills; interactive falls back to the default account.
 - No fresh scoped sample: the budget is unknown and the account is the last resort, as v1's Fable mode (reason `<model>-reserve`).
 - **Launcher:** `claude-account fable` (what `cf` evals) prints the open reserve-for-fable account (eligible, scoped percent under 100)
-  with the most unused allowance; none open → the first enabled reserve-for-fable account; none → the default account.
-  `cf --account <id>` still wins.
+  with the most unused allowance. None open: among the accounts the interactive lane would take that still have Fable allowance,
+  a drained or behind one (§The picker), else the one with the most Fable allowance it can still spend under its weekly ceiling
+  (capacity units; a 5 h window under 80 % first), else the lane's first. It never prints a closed account, except the default
+  account when none is open, with a warning on stderr. `cf --account <id>` still wins.
 
 **Where a v1 registry picks differently from v1.9.** Nowhere: `fable: <id>` is `hold: account`, so every lane picks and ranks as v1.9
 (`test/parity.test.ts`). Only a reserve set to `hold: allowance` differs, and only with a fresh scoped sample (the endpoint GET fetches it,
@@ -457,7 +473,7 @@ machine's local time); a forecast that does not fill the week says `ends at 88 %
 `--json` is `STATUS_SCHEMA` (`status.ts`; `test/schema.ts` validates it):
 
 ```json
-{ "schema": 1, "at": "<iso>", "machine": "mini", "rule": "v1.10", "default_account": "iu",
+{ "schema": 1, "at": "<iso>", "machine": "mini", "rule": "v1.11", "default_account": "iu",
   "lanes": ["interactive", "bulk", "headless", "other"],
   "accounts": [{
     "id": "me2", "plan": "max", "units": {"session": 1, "weekly": 1}, "enabled": true, "auth_ok": true, "exhausted_until": null,
@@ -490,7 +506,7 @@ machine's local time); a forecast that does not fill the week says `ends at 88 %
 - One quirk of `rank`, kept as it is: with no account open the interactive lane lands on the default account, which `rank` lists as
   `<model>-reserve` when that is a reserve account, whatever its sample says; `status` shows that place as it is.
 - `reserve` is `{for, known, unused, budget_left, released}` for a reserve account, `forecast` null without a weekly sample, `resets` the last 8
-  ledger lines, newest first. The rule is `RULE_VERSION` (`v1.10`: v1.9 with the modes), `v1.10+<policy>` under a policy other than `v1.9` (§The policy lab), as the sample log names it.
+  ledger lines, newest first. The rule is `RULE_VERSION` (`v1.11`), `v1.11+<policy>` under a policy other than the default (§The policy lab), as the sample log names it.
 
 ## The policy lab
 
@@ -501,12 +517,13 @@ bun packages/accounts/scripts/measure-load.ts [--from <iso>] [--to <iso>]   # re
 ```
 
 A **policy** is a named pure function over the picker's snapshot (`pickWith(name, {reg, cache, lane, nowMs, rng, load})`,
-`POLICIES` in `policy.ts`). The registry's top-level `policy` names the live one; absent, it is `v1.9`, and a name the build
+`POLICIES` in `policy.ts`). The registry's top-level `policy` names the live one; absent, it is `v1.11`, and a name the build
 does not know is refused at load. Every policy is rule v1.9 with its expiring-capacity step varied:
 
-| Policy | Bulk lanes, before the v1.9 home and spill steps |
+| Policy | Expiring capacity, before the v1.9 home and spill steps |
 |-|-|
-| `v1.9` | the earliest weekly reset among accounts resetting within 72 h |
+| `v1.9` | bulk lanes only: the earliest weekly reset among accounts resetting within 72 h (rules v1.9 and v1.10) |
+| `v1.11` | `v1.9`, and the interactive lane serves an account that is behind before its home (§The picker) |
 | `laxity` | the **due** account with the least slack, else v1.9's step |
 | `laxity-pure` | the due account with the least slack, and no fixed 72 h step |
 | `v1.9-cool` | v1.9's step, skipping an account whose 5 h window is at 60 % or more |
@@ -517,9 +534,9 @@ week to 100 %, hour by hour at the rate it can absorb: the smaller of what its 5
 measured day and week curve. Due means a slack of 0 h or less. The live picker reads the measured demand; the simulation hands
 it the demand it simulates.
 
-**The sample log's `rule`** is `v1.10` under the default policy and `v1.10+<policy>` under another one, so the reset ledger
-records which policy each week ran under; `compare` groups the ledger by it (weeks before 2026-11-19 carry no rule:
-`unrecorded`).
+**The sample log's `rule`** is `v1.11` under the default policy and `v1.11+<policy>` under another one, so the reset ledger
+records which policy each week ran under; a bare older rule (`v1.10`) ran `v1.9`. `compare` groups the ledger by it (weeks
+before 2026-11-19 carry no rule: `unrecorded`).
 
 **The shadow log** `~/.local/share/claude-accounts/shadow.jsonl` (`$CLAUDE_ACCOUNTS_SHADOW`, beside the pick log, which keeps its
 shape): every live pick (not `--dry`) appends `{ts, lane, policy, picked, shadowed: [the other policies], differs: {<policy>:
@@ -552,7 +569,30 @@ this machine's offsets), 3 weeks each, 10 seeds per cell, judged on the resets a
 with all three of: more capacity-weighted quota used at reset, the mean paired difference (same pool, demand and seed) above two
 standard errors; no more moved sessions over the grid; and no more work blocked than v1.9 in any cell at demand 1.0 or below. The
 last is "nothing blocked" read against the pool: a single account blocks about 1 % at demand 1.0 under every policy (with one
-account there is no choice to make), so the candidate is held to blocking nothing that v1.9 does not.
+account there is no choice to make), so the candidate is held to blocking nothing that v1.9 does not. The baseline stays `v1.9`
+whatever the default is.
+
+`compare` also **replays this machine**: from every 12 h of the sample log's last 35 days in which every enabled account has a
+line (its weekly percent and reset then), one simulated week on the registry's accounts without their modes, at demand 0.7,
+0.85, 1.0 and the measured one, 3 seeds, each policy over the same states and seeds. The row is quota used at reset, capacity
+units left unused per week, blocked work and moved sessions.
+
+**Finding (2026-12-01): `v1.11` is live on the replay, not on the grid.** 70 recorded states:
+
+| Demand | Used at reset, v1.9 → v1.11 | Unused units a week | Blocked | Moved a week |
+|-|-|-|-|-|
+| 0.7 | 94.27 → 94.44 % | 0.229 → 0.222 | 0.025 → 0.025 % | 5.2 → 5.2 |
+| 0.85 | 98.17 → 98.24 % | 0.073 → 0.070 | 0.085 → 0.086 % | 10.7 → 9.8 |
+| 1.0 | 99.42 → 99.44 % | 0.023 → 0.022 | 0.633 → 0.635 % | 23.3 → 23.2 |
+| 1.159 | 99.86 → 99.86 % | 0.006 → 0.006 | 2.805 → 2.783 % | 71.3 → 70.0 |
+
+The gain is small (the step answers the interactive lane, 14 % of the measured mix, and only while an account is behind), and
+the blocked differences are under the lab's tolerance of one session step. On the synthetic grid `v1.11` uses the same quota
+(94.44 against 94.45 %, −0.00 ± 0.11 points), blocks no more at demand 1.0 or below and moves 7 % more sessions, so by the grid's
+verdict it does not beat `v1.9`: it is the default because the replay of the real pool wastes less and the owner wants interactive
+work on capacity that is about to expire. Tried and rejected on the same run: the step on every lane (0.4 to 0.8 points less quota
+on the grid), thresholds of 10 and 40 % (blocks more at 0.85, or gains nothing at 0.7), and the 5 h window criterion alone
+(it never picks a Max at 42 % with 45 h left). `registry.policy: "v1.9"` switches the step off.
 
 **Finding (2026-11-19, the model above): no candidate beats v1.9, which stays live.**
 
