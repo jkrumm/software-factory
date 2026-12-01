@@ -399,7 +399,11 @@ function spentBudgets(answer: string) {
   return GH_BUDGETS.flatMap((name) => {
     const said: (Budget | undefined)[] = [resources?.[name]]
     if (header('resource') === name)
-      said.push({ limit: number('limit'), remaining: number('remaining'), reset: number('reset') })
+      said.push({
+        limit: header('limit') === undefined ? undefined : number('limit'),
+        remaining: number('remaining'),
+        reset: number('reset'),
+      })
     const [latest] = said
       .flatMap((b) => (b?.remaining === 0 && b.reset ? [{ name, limit: b.limit, reset: b.reset }] : []))
       .toSorted((a, b) => b.reset - a.reset)
@@ -425,7 +429,7 @@ async function ghRefused(sh: Shell, step: string, why: string, next: string, sai
   if (RATE_LIMITED.test(said))
     return new Refused(
       step,
-      `${why}; GitHub refused on a rate limit, and gh api rate_limit lists no used-up budget (a secondary limit has no listed reset)`,
+      `${why}; GitHub refused on a rate limit, and gh api -i rate_limit shows no used-up budget (a secondary limit has no listed reset)`,
       'wait a few minutes, then factory land again',
     )
   return new Refused(step, why, next)
