@@ -289,7 +289,7 @@ describe('note_lead', () => {
       quiesce: {
         afterMs: 30 * 60_000,
         maxReviveTries: 3,
-        slotCwds: async () => [],
+        slotCwds: async () => ok([]),
         processes: async () => [
           { pid: 1, ppid: 0, session: null },
           { pid: 100, ppid: 1, session: 'lead-1-1' },
@@ -300,6 +300,9 @@ describe('note_lead', () => {
     expect(w.claims.released).toEqual([])
 
     w.clock.advance(40 * 60_000)
+    const blind = { ...quiet.quiesce, slotCwds: async () => err(portError('gone', 'the slots cannot be read')) }
+    expect(await quiesceLeads({ ...quiet, quiesce: blind })).toBe(0)
+    expect(w.claims.released).toEqual([])
     expect(await quiesceLeads(quiet)).toBe(1)
     expect(w.terminals.dormant).toEqual(['lead-1-1'])
     expect(w.claims.released).toEqual([{ issue, attempt: 1 }])

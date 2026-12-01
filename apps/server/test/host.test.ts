@@ -15,6 +15,7 @@ import { createApp } from '../src/api/app.ts'
 import { hostPass } from '../src/app/loops/host.ts'
 import { textRunner } from '../src/adapters/planning/process.ts'
 import { hostSnapshot } from '../src/adapters/planning/snapshot.ts'
+import { err, ok, portError } from '../src/kernel/result.ts'
 import { emptySnapshotMemory, type SnapshotProc } from '../src/domains/capacity/classes.ts'
 
 const PS = `    1     0   0.1    12288 /sbin/launchd
@@ -400,7 +401,7 @@ test("a pass measures the attempts' worktrees at most every ten minutes, and the
       sizeMib: async (path: string) => {
         measured.push(path)
         // the first tree is gone already: du could not read it
-        return path === trees[0] ? null : 2000 + trees.indexOf(path)
+        return path === trees[0] ? err(portError('unreadable', 'du exited 1')) : ok(2000 + trees.indexOf(path))
       },
     },
     measuredAt: new Map<string, number>(),

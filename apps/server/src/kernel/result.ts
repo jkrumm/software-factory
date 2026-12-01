@@ -1,4 +1,4 @@
-/** Why a port could not do its work. Every port answers with this; only a programming error throws. */
+/** Why a port could not do its work. A failing port answers with this, never a throw (`docs/architecture.md` names the ports with no `Result`). */
 export interface PortError {
   kind: 'timeout' | 'gone' | 'refused' | 'unreadable'
   detail: string

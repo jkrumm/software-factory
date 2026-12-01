@@ -1,10 +1,20 @@
 import { holdsClaim } from '../domains/capacity/claims.ts'
+import type { CapacityStore } from '../domains/capacity/ports.ts'
 import { leadKey } from '../domains/leads/names.ts'
 import { quiesceVerdict } from '../domains/leads/quiesce.ts'
 import type { LeadAttempt } from '../domains/leads/ports.ts'
 import { deriveSession, type SessionView } from '../domains/leads/session.ts'
-import { ok } from '../kernel/result.ts'
+import { ok, type Result } from '../kernel/result.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
+import type { UnitOfWork } from './unit-of-work.ts'
+
+/** The working directories of the slots granted now. A table that cannot be read is the error, never "no slots". */
+export const heldSlotCwds =
+  (uow: UnitOfWork<{ capacity: Pick<CapacityStore, 'slots'> }>) => async (): Promise<Result<string[]>> => {
+    const rows = await uow.run(async ({ capacity }) => ok(await capacity.slots()))
+    if (!rows.ok) return rows
+    return ok(rows.value.flatMap((row) => (row.slot !== null && row.cwd ? [row.cwd] : [])))
+  }
 
 interface Candidate {
   row: LeadAttempt
@@ -68,13 +78,10 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
   if (looked.value.waiting.length === 0) return 0
 
   // Read once for all: a table and the slots are the host's, and a pass with nothing waiting never asks.
-  const slots = await ports.slotCwds().then(
-    (cwds) => cwds,
-    () => null,
-  )
+  const slots = await ports.slotCwds()
   // Slots that cannot be read say nothing of what runs: nothing is dormant on a guess.
-  if (slots === null) return 0
-  const [processes, slotCwds] = [await ports.processes(), slots]
+  if (!slots.ok) return 0
+  const processes = await ports.processes()
   let dormant = 0
   for (const candidate of looked.value.waiting) {
     const { row, name, view, waitSince, version } = candidate
@@ -87,7 +94,7 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
       view,
       processes,
       worktree: row.worktreePath,
-      slotCwds,
+      slotCwds: slots.value,
     })
     if (!verdict.quiesce) continue
     // Marked only while the Issue still waits as it did: a wake since is not interrupted.

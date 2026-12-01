@@ -283,7 +283,7 @@ export interface QuiescePorts {
   /** the host's process table; null when `ps` could not answer (nothing is dormant on a guess) */
   processes(): Promise<QuiesceProcess[] | null>
   /** the working directories of the slots granted now: a slot held from a lead's worktree keeps it running */
-  slotCwds(): Promise<string[]>
+  slotCwds(): Promise<Result<string[]>>
   /** failed resumes after which the dormant lead is called gone */
   maxReviveTries: number
 }
