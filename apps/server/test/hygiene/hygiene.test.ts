@@ -237,9 +237,11 @@ describe('withCheckout', () => {
   })
 })
 
-describe('check probe', () => {
-  // the probe runs `make check` in a throwaway repo: a parent make's flags (`MAKEFLAGS` without --no-print-directory, `MAKELEVEL`)
-  // would add "Entering/Leaving directory" lines to its output, so the tail depends on which job runs the test
+/**
+ * A probe here runs make in a throwaway repo: a parent make's flags (`MAKEFLAGS` without --no-print-directory, `MAKELEVEL`)
+ * would add "Entering/Leaving directory" lines to its output, so a tail or a line number depends on which job runs the test.
+ */
+function withoutParentMake(): void {
   const MAKE_ENV = ['MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'MAKEOVERRIDES']
   const saved: Record<string, string | undefined> = {}
   beforeAll(() => {
@@ -254,6 +256,10 @@ describe('check probe', () => {
       else process.env[name] = saved[name]
     }
   })
+}
+
+describe('check probe', () => {
+  withoutParentMake()
 
   test('a project that says its check needs a lab gets no check run and no finding, and the sweep names why', async () => {
     const marker = join(base, `ran-${++counter}`)
@@ -459,6 +465,7 @@ describe('declared probes', () => {
 })
 
 describe('declared probes that print finding lines', () => {
+  withoutParentMake()
   const demo = [{ name: 'demo', target: 'demo-check' }]
   const runs = (report: SweepReport) => report.runs.filter((r) => r.probe === 'probe')
   const row = (key: string, repo: string, value: number) =>
