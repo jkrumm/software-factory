@@ -6,7 +6,7 @@ import { err, ok, portError, type PortError, type Result } from '../../kernel/re
 import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from './app-doc.ts'
 import { CannotExecute, HcClient, HcError } from './client.ts'
 import { DEFAULT_PROCESS_TIMEOUT_MS, runProcess, withStderr } from '../process.ts'
-import { apiErrorAbove, atPrompt, inputBoxText } from './screen.ts'
+import { accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText, turnRunning } from './screen.ts'
 
 export interface HcTerminalsOptions {
   /** the command to run, normally `HC_BIN` */
@@ -208,7 +208,10 @@ export class HcTerminals implements Terminals {
     try {
       const env = await this.accountEnv(input)
       const outcome = await this.serialized(() => this.findOrRun(input, env, budget, input.session))
-      if (!outcome.proven) await this.prove(outcome.terminal.address, budget)
+      if (!outcome.proven) {
+        await this.prove(outcome.terminal.address, budget)
+        await this.answerAccountDialogs(outcome.terminal.address, budget)
+      }
       return ok(infoOf(outcome.terminal, this.claude()))
     } catch (error) {
       return err(asPortError(error))
@@ -498,6 +501,36 @@ export class HcTerminals implements Terminals {
     const failure = `${this.options.pretrustBin} exited ${result.exitCode} for ${cwd}${said ? `: ${said}` : ''}`
     // The shell that folds stderr in answers 126/127 for a program it cannot run, which a retry cannot fix.
     throw result.exitCode === 126 || result.exitCode === 127 ? new Permanent(failure) : new HcError(failure)
+  }
+
+  /**
+   * A session another account started, resumed here (a lead moved off an account that ran out), opens on a choice and then a
+   * confirmation, and waits there with the prompt unread. Both are answered with "copy the session here and continue", until the
+   * screen shows the input box or a running turn; a start that shows neither within the window is left as it is.
+   */
+  private async answerAccountDialogs(terminal: string, budget: Budget): Promise<void> {
+    const polls = Math.max(
+      1,
+      Math.ceil((this.options.deliverWaitMs ?? DEFAULT_DELIVER_WAIT_MS) / (this.options.pollMs ?? DELIVER_POLL_MS)),
+    )
+    let answered = false
+    for (let i = 0; i < polls; i++) {
+      let screen: string
+      try {
+        screen = (await this.rpc('terminal.read', { terminal }, Screen, budget)).text
+      } catch (error) {
+        if (error instanceof HcError) return
+        throw error
+      }
+      const keys = accountDialogKeys(screen)
+      if (keys) {
+        await this.rpc('terminal.keys', { terminal, keys }, Empty, budget)
+        answered = true
+      } else if (answered || atPrompt(screen, { pressOnly: true }) || turnRunning(screen)) {
+        return
+      }
+      if (i < polls - 1) await Bun.sleep(this.options.pollMs ?? DELIVER_POLL_MS)
+    }
   }
 
   /** The agent started when its terminal reports within the window, or is live but silent (unconfirmed: the hooks confirm it later); else an error. */

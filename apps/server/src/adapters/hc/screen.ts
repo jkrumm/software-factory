@@ -44,6 +44,51 @@ export function atPrompt(screen: string, options: { pressOnly?: boolean } = {}):
   return options.pressOnly === true || inputBoxText(screen) === ''
 }
 
+/** Whether the last lines of the screen show a running turn (`esc to interrupt`). */
+export function turnRunning(screen: string): boolean {
+  return RUNNING.test(screen.split('\n').slice(-12).join('\n'))
+}
+
+/**
+ * The two dialogs Claude Code puts in front of a `--resume` of a session another account started: a three-way choice (exit, change
+ * login, copy the session here) and its confirmation. A lead moved off an account that ran out resumes into the first one, and
+ * stays there until someone answers: the default is Exit.
+ */
+const ACCOUNT_DIALOGS = [
+  {
+    heading: /This session belongs to another account/i,
+    options: [/^Exit Claude Code/, /^Change login/, /^Copy to .+ and continue/],
+    take: 2,
+  },
+  { heading: /Copy this session to/i, options: [/^Continue/, /^Go Back/], take: 0 },
+] as const
+
+/**
+ * The keys that answer an account dialog the screen shows with the session carried over (the option that copies it, then
+ * the one that confirms), or null when the screen shows none, or one still drawing. Only a dialog among the last lines counts:
+ * an older one further up is history.
+ */
+export function accountDialogKeys(screen: string): string[] | null {
+  const lines = screen
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== '')
+    .slice(-14)
+  for (const dialog of ACCOUNT_DIALOGS) {
+    const at = lines.findLastIndex((line) => dialog.heading.test(line))
+    if (at < 0) continue
+    const below = lines.slice(at + 1)
+    if (!below.some((line) => /Enter to confirm/i.test(line))) continue
+    const found = dialog.options.map((label) => below.findIndex((line) => label.test(line.replace(/^\s*❯?\s*/, ''))))
+    if (found.some((index) => index < 0)) continue
+    const cursor = found.findIndex((index) => /^\s*❯/.test(below[index] ?? ''))
+    if (cursor < 0) continue
+    const delta = dialog.take - cursor
+    return [...Array<string>(Math.abs(delta)).fill(delta > 0 ? 'down' : 'up'), 'enter']
+  }
+  return null
+}
+
 /**
  * The API error line the conversation ends on, when it does: one of the last few lines above the input box says
  * "API Error" (Claude Code renders a failed turn as `⏺ Please run /login · API Error: 403 Attention Required! | Cloudflare`).
