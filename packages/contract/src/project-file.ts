@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { DEFAULT_SLOT_RUN_MS } from './capacity.ts'
+import { DEFAULT_SLOT_RUN_MS, STEP_PLATFORMS } from './capacity.ts'
 import { HYGIENE_DEFAULTS, SKIPPABLE_PROBES } from './hygiene-catalogue.ts'
 import { LaneName } from './lane.ts'
 import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW } from './landing.ts'
@@ -176,10 +176,6 @@ export type StepNeed = (typeof STEP_NEEDS)[number]
 /** The needs only the mini has: macOS, the Apple toolchain and simulators, the mini's secrets and its services. */
 export const MINI_ONLY_NEEDS: readonly StepNeed[] = ['mac', 'apple', 'secrets', 'services']
 
-/** The docker platforms a step host builds and runs a step's image for. */
-export const STEP_PLATFORMS = ['linux/amd64', 'linux/arm64'] as const
-export type StepPlatform = (typeof STEP_PLATFORMS)[number]
-
 /** A repo-relative path: no leading `/`, no `..` segment. */
 const RepoPath = z
   .string()
@@ -227,16 +223,16 @@ const Step = z
         STEPS,
       ),
     ),
+    // no schema default: a stored row carries the key only when the file names it, so a release from before it still reads the row
     platforms: z
       .array(z.enum(STEP_PLATFORMS))
       .min(1)
       .max(STEP_PLATFORMS.length)
-      .default(['linux/amd64'])
+      .optional()
       .meta(
         about(
-          "the docker platforms the step's image builds and runs for: a step host runs the step as the first platform of its own list that is named here, and the step stays off a host with none. `linux/arm64` needs a `dockerfile`: the factory's image is amd64 only",
+          "the docker platforms the step's image builds and runs for; unset: `linux/amd64` alone. A step host runs the step as the first platform of its own list that is named here, and the step stays off a host with none. `linux/arm64` needs a `dockerfile`: the factory's image is amd64 only",
           STEPS,
-          { shownDefault: ['linux/amd64'] },
         ),
       ),
     bun: z
@@ -262,7 +258,7 @@ const Step = z
       ),
   })
   .superRefine((step, ctx) => {
-    if (step.dockerfile === undefined && step.platforms.includes('linux/arm64'))
+    if (step.dockerfile === undefined && step.platforms?.includes('linux/arm64'))
       ctx.addIssue({
         code: 'custom',
         path: ['platforms'],

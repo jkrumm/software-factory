@@ -128,8 +128,8 @@ describe('project.yaml schema', () => {
       steps: { unit: { make: 'test', remote: true, carry: ['packages/x/dist'] }, lint: { make: 'lint' } },
     })
     expect(parsed.steps).toEqual({
-      unit: { make: 'test', needs: [], remote: true, carry: ['packages/x/dist'], platforms: ['linux/amd64'] },
-      lint: { make: 'lint', needs: [], remote: false, carry: [], platforms: ['linux/amd64'] },
+      unit: { make: 'test', needs: [], remote: true, carry: ['packages/x/dist'] },
+      lint: { make: 'lint', needs: [], remote: false, carry: [] },
     })
     expect(ProjectFile.parse({ apiVersion: 'factory/v2', name: 'lab' }).steps).toEqual({})
   })
@@ -148,10 +148,11 @@ describe('project.yaml schema', () => {
     expect(step({ runs: ['vps'] }).success).toBe(false)
   })
 
-  test('a step builds for linux/amd64 unless it says otherwise, and linux/arm64 needs its own image', () => {
+  test('a step stores no platforms unless the file names them, and linux/arm64 needs its own image', () => {
     const step = (value: unknown) =>
       ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: { s: value } })
-    expect(step({}).data?.steps.s?.platforms).toEqual(['linux/amd64'])
+    // a release from before the key refuses a stored row that carries it, so an unnamed key stays unnamed
+    expect(step({}).data?.steps.s).not.toHaveProperty('platforms')
     expect(step({ platforms: ['linux/arm64'] }).success).toBe(false)
     expect(step({ platforms: [] }).success).toBe(false)
     expect(step({ platforms: ['linux/amd64', 'linux/arm64'], dockerfile: 'step.Dockerfile' }).success).toBe(true)

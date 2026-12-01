@@ -1,6 +1,6 @@
 import { availableParallelism, homedir } from 'node:os'
 import { join } from 'node:path'
-import { DEPLOY_LOCK_HOME_DIR } from '@software-factory/contract'
+import { DEPLOY_LOCK_HOME_DIR, STEP_PLATFORMS } from '@software-factory/contract'
 import * as z from 'zod'
 import { parseEnv, type Environment } from '../kernel/env.ts'
 import { DEFAULT_SLOWDOWN, LEGACY_HOST, RESERVED_HOST_NAMES, type StepHostConfig } from '../kernel/step-hosts.ts'
@@ -86,7 +86,7 @@ export interface PlanningSettings {
 
 const SSH_TARGET = /^[A-Za-z0-9][A-Za-z0-9@._-]{0,99}$/
 
-const Platform = z.enum(['linux/amd64', 'linux/arm64'])
+const Platform = z.enum(STEP_PLATFORMS)
 
 const StepHosts = z
   .array(

@@ -747,9 +747,10 @@ function declaredRemoteStep(input: {
   if (!step.remote && pin !== name) return `the step "${kind}" is not declared remote: true`
   if (step.needs.includes('browser') && step.dockerfile === undefined)
     return `the step "${kind}" needs a browser and names no dockerfile that has one`
-  const platform = platformOn(host.platforms ?? [], step.platforms)
+  const builds = step.platforms ?? ['linux/amd64']
+  const platform = platformOn(host.platforms ?? [], builds)
   if (platform === null)
-    return `the step "${kind}" builds for ${step.platforms.join(' and ')} only (project.yaml steps.${kind}.platforms)`
+    return `the step "${kind}" builds for ${builds.join(' and ')} only (project.yaml steps.${kind}.platforms)`
   return {
     target: host.target,
     bun: step.bun ?? null,
