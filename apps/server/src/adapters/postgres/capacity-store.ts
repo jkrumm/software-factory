@@ -478,6 +478,13 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return z.object({ n: z.coerce.number() }).parse(raw).n
     },
 
+    async disagreementsOfFile(name, file) {
+      const [raw] = await tx`
+        SELECT count(*) AS n FROM factory.step_costs
+        WHERE name = ${name} AND disagreed AND disagreement->'files' @> ${JSON.stringify([file])}::text::jsonb`
+      return z.object({ n: z.coerce.number() }).parse(raw).n
+    },
+
     async recordRemoteSample(sample) {
       await tx`
         INSERT INTO factory.remote_samples (at, memory_pressure, io_pressure, steps_running)

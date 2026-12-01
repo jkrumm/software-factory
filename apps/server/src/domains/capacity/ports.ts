@@ -86,6 +86,8 @@ export interface CapacityStore {
   benchEvents(name: string, since: Date): Promise<BenchEvent[]>
   /** how many runs of the step (by its stored name) found the named test red off the mini and green on it */
   disagreementsOfTest(name: string, test: string): Promise<number>
+  /** the same for a test file, over the runs that named no failing test */
+  disagreementsOfFile(name: string, file: string): Promise<number>
   /** appends one reading of the step host's pressure: how many step containers ran at the time (`remote_samples`) */
   recordRemoteSample(sample: RemoteSampleRow): Promise<void>
   /** the samples taken with no step running over the last `BASELINE_WINDOW_MS`; null: none. Older samples are dropped. */
@@ -236,10 +238,11 @@ export interface StepCostRow {
   placementFault?: boolean | undefined
 }
 
-/** What a red run off the mini failed on: the failing tests, else the last lines of its output. */
+/** What a red run off the mini failed on: the failing tests, else the last lines of its output and its failing test files. */
 export interface Disagreement {
   tests: readonly { name: string; durationMs: number; timeoutMs: number | null }[]
   tail: string | null
+  files?: readonly string[] | undefined
 }
 
 /** One reading of the step host's production pressure (`factory.remote_samples`). */

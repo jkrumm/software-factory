@@ -239,6 +239,38 @@ describe('what a red run off the mini failed on', () => {
     expect(found.tests).toEqual([{ name: 'a.test.ts > slow one', durationMs: 5210, timeoutMs: 5000 }])
   })
 
+  test('a red only in a hook names the file bun reports it under, whatever JUnit calls the hook', () => {
+    const output = [
+      'tests/memory-ceiling.test.ts:',
+      '(pass) the memory ceiling > holds [1.98ms]',
+      '',
+      'tests/oxlint-preset-smoke.test.ts:',
+      'killed 1 dangling process',
+      '(fail) (unnamed) [120022.28ms]',
+      '  ^ a beforeEach/afterEach hook timed out for this test.',
+      '',
+      '# Unhandled error between tests',
+      '',
+      '\u001b[0msrc/load.spec.tsx:\u001b[0m',
+      '# Unhandled error between tests',
+      '',
+      '1 tests failed:',
+      '(fail) (unnamed) [120022.28ms]',
+      'Ran 401 tests across 28 files. [135.77s]',
+      '(fail) a line of no file',
+    ]
+    const found = disagreementOf({ tests: [test_('suite', '(unnamed)', 'fail', 120_022)], output })
+    expect(found.tests).toEqual([])
+    expect(found.files).toEqual(['tests/oxlint-preset-smoke.test.ts', 'src/load.spec.tsx'])
+    expect(found.tail).toContain('(fail) (unnamed)')
+  })
+
+  test('a red run with failures under many files names the first five; a named failing test names no file', () => {
+    const output = Array.from({ length: 8 }, (_, i) => [`t/${i}.test.ts:`, '(fail) (unnamed)']).flat()
+    expect(disagreementOf({ tests: [], output }).files).toEqual([0, 1, 2, 3, 4].map((i) => `t/${i}.test.ts`))
+    expect(disagreementOf({ tests: [test_('s', 'named', 'fail')], output }).files).toBeUndefined()
+  })
+
   test('with no failing test parsed, the last 40 lines of the output', () => {
     const output = Array.from({ length: 100 }, (_, i) => `line ${i}`)
     const found = disagreementOf({ tests: [test_('s', 't', 'pass')], output })

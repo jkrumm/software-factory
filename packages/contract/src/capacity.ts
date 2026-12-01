@@ -327,7 +327,10 @@ export const TestResult = z
   .meta({ id: 'TestResult' })
 export type TestResult = z.infer<typeof TestResult>
 
-/** What a red run off the mini failed on: its failing tests (with the run's duration and the timeout its output names), else the last lines of its output. */
+/**
+ * What a red run off the mini failed on: its failing tests (with the run's duration and the timeout its output names), else
+ * the last lines of its output and the test files that output reports a failure under.
+ */
 export const StepDisagreement = z
   .object({
     tests: z
@@ -340,6 +343,7 @@ export const StepDisagreement = z
       )
       .max(200),
     tail: z.string().max(8000).nullable(),
+    files: z.array(z.string().min(1).max(600)).max(5).optional(),
   })
   .meta({ id: 'StepDisagreement' })
 export type StepDisagreement = z.infer<typeof StepDisagreement>

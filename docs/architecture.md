@@ -257,6 +257,8 @@ owner's setting ([settings](settings.md)); `FACTORY_SLOT_HOST` and `FACTORY_SLOT
   VPS. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has `placement_fault`, never
   `disagreed`.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step on the mini for an hour, doubling up to seven days; the first green VPS run halves it.
+- **Disagreement signal**: a second `disagreed` run of a step with the same failing test files a signal to the repo. A red that names no test (a failed
+  `beforeAll`, no JUnit) is keyed on the test files bun's output reports a failure under (`disagreementOf`, at most five).
 
 ## Quality
 
