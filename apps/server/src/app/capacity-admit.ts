@@ -574,6 +574,7 @@ function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus:
     notBefore: i.notBefore,
     size: i.size,
     since: i.since,
+    loop: i.loop,
   }))
   const ordered = orderQueue({
     open,

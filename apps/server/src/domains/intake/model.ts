@@ -1,5 +1,6 @@
 import type { Signal, SignalAck } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
+import type { Key } from '../../kernel/keys.ts'
 
 /**
  * What a source adds to the envelope when the thing it reports has a life: a monitor that goes down and comes up, a
@@ -45,6 +46,9 @@ export interface LoopFinding {
    */
   repeatWindowMs?: number
 }
+
+/** A loop's finding with the key intake matches it by (`findingKeyOf`). */
+export type KeyedFinding = LoopFinding & { key: Key }
 
 export interface Triaged {
   outcome: SignalAck['outcome']

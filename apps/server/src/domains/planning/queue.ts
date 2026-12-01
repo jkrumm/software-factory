@@ -5,6 +5,12 @@ import { type Edge, openBlockers } from './chain.ts'
 /** The Issue kind that stops the line: an incident is a fix and is urgent. */
 const FIX_KIND = 'incident'
 
+/** The Issue kinds that repair something: one a loop filed (a failed drill, a red line) is never put behind for it. */
+const REPAIR_KINDS: readonly string[] = [FIX_KIND, 'bug']
+
+/** How long a loop's Issue queues behind the others of its project and prio; from then on it sorts like any other. */
+const LOOP_BEHIND_MS = 24 * 3_600_000
+
 /** An Issue that is not closed, as the queue sees it. */
 export interface OpenIssue {
   id: IssueId
@@ -24,6 +30,8 @@ export interface OpenIssue {
   size?: IssueSize | null | undefined
   /** since when it has been in this state: a queued Issue's age in the queue; absent or null counts no ageing */
   since?: Date | null | undefined
+  /** the loop whose finding filed it; absent or null: no loop's */
+  loop?: string | null | undefined
 }
 
 /** Why a queued Issue is not a candidate this round, in the words of the chain. */
@@ -79,17 +87,27 @@ const UNSIZED_RANK = SIZE_RANK.medium
 /** A queued Issue moves up one size rank for every this long it has waited, so a large one is not starved (12 hours at most). */
 const AGEING_STEP_MS = 6 * 3_600_000
 
+/** How long a queued Issue has waited for capacity; 0 with no clock or no `since` to count from. */
+function waitedMs(issue: OpenIssue, now: Date | undefined): number {
+  if (!now || !issue.since) return 0
+  // a dated Issue waits for capacity only from its date on
+  const waiting = Math.max(issue.since.getTime(), issue.notBefore?.getTime() ?? 0)
+  return Math.max(0, now.getTime() - waiting)
+}
+
 /**
  * The throughput key of a queued Issue: its size rank less one for each `AGEING_STEP_MS` it has waited, never below
  * zero (the rank of a small one). Lower runs first.
  */
 function throughputKey(issue: OpenIssue, now: Date | undefined): number {
   const rank = issue.size ? SIZE_RANK[issue.size] : UNSIZED_RANK
-  if (!now || !issue.since) return rank
-  // a dated Issue waits for capacity only from its date on
-  const waiting = Math.max(issue.since.getTime(), issue.notBefore?.getTime() ?? 0)
-  const steps = Math.floor(Math.max(0, now.getTime() - waiting) / AGEING_STEP_MS)
-  return Math.max(0, rank - steps)
+  return Math.max(0, rank - Math.floor(waitedMs(issue, now) / AGEING_STEP_MS))
+}
+
+/** 1 for a loop's Issue that still stands behind the others (not a repair, queued under `LOOP_BEHIND_MS`), else 0. */
+function loopBehind(issue: OpenIssue, now: Date | undefined): number {
+  if (!issue.loop || REPAIR_KINDS.includes(issue.kind)) return 0
+  return waitedMs(issue, now) < LOOP_BEHIND_MS ? 1 : 0
 }
 
 /**
@@ -98,7 +116,8 @@ function throughputKey(issue: OpenIssue, now: Date | undefined): number {
  * owner's `prio` (higher first, never overridden), then the owner's priority of its project (higher first), then age (the lower Issue number). Each Issue carries the chain's
  * reason when it is not a candidate.
  *
- * Within one project and one prio the order is for throughput: what finishes sooner first (`throughputKey`, with
+ * Within one project and one prio a loop's Issue stands behind the others (`loopBehind`: an order, nothing is held), and
+ * otherwise the order is for throughput: what finishes sooner first (`throughputKey`, with
  * ageing), then the queue model's own order (`modelOrder`, an Issue it did not place last), then the lower Issue number.
  * Only the places of one project's Issues of one prio are exchanged among themselves: the owner's prio, the chain and
  * the interleaving of projects stay as the first rules made them.
@@ -127,6 +146,7 @@ export function orderQueue(input: {
   const rank = (row: Ordered): number => (row.reason !== null ? 2 : isFix(row.issue) ? 0 : 1)
   const model = (row: Ordered): number => input.modelOrder?.get(row.issue.id) ?? Number.POSITIVE_INFINITY
   const sooner = (a: Ordered, b: Ordered): number =>
+    loopBehind(a.issue, input.now) - loopBehind(b.issue, input.now) ||
     throughputKey(a.issue, input.now) - throughputKey(b.issue, input.now) ||
     (model(a) === model(b) ? 0 : model(a) < model(b) ? -1 : 1) ||
     issueNumber(a.issue.id) - issueNumber(b.issue.id)

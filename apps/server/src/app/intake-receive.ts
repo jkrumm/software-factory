@@ -2,6 +2,7 @@ import { type Signal } from '@software-factory/contract'
 import {
   type Alert,
   type ClosedIssue,
+  type KeyedFinding,
   type OpenIssue,
   type Received,
   type RepoSignals,
@@ -117,12 +118,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     return home.ok && home.value !== null
   }
 
-  async function receive(
-    r: Received,
-    filer: IssueId | null = null,
-    findingKey: Key | null = null,
-    repeatWindowMs?: number,
-  ): Out<Triaged> {
+  async function receive(r: Received, filer: IssueId | null = null, finding: KeyedFinding | null = null): Out<Triaged> {
     const { signal, alert } = r
     // The loop guard: a change a loop made never fires an automatic sender again.
     if (signal.madeBy !== null && (signal.trust === 'machine' || signal.trust === 'agent')) {
@@ -143,10 +139,10 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     const verdict = gate(signal, found.value, byLead)
     if (!verdict.pass) return ok(dropped(verdict.detail, verdict.reason))
     if (signal.probe) return uow.run(async (s) => probeIn(s, r))
-    if (findingKey && !alert) {
+    if (finding && !alert) {
       return uow.run(async (s) => {
-        await s.intake.lock(findingKey)
-        return findingIn(s, r, findingKey, repeatWindowMs)
+        await s.intake.lock(finding.key)
+        return findingIn(s, r, finding)
       })
     }
     const info = found.value as RepoSignals
