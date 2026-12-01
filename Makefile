@@ -1,9 +1,10 @@
 .DEFAULT_GOAL := help
-.PHONY: help docs-check check check-fast check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard e2e fmt deploy rollback verify version drill drill-setup hygiene-tools
+.PHONY: help docs-check check check-fast check-quick check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard e2e fmt deploy rollback verify version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, Issue diagram, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
-	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them); CI runs the full gate sharded"
+	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
+	@echo "make check-quick  the checks of a second or less each (generated files, docs, screen words): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (MERGE_GUARD_ARGS=--wait waits for the head's CI; --allow-red only for the change that fixes a red master)"
 	@echo "make docs-check  the README's counts and lists (event kinds, callers, tokens, screens, domains, states, Console port and writes, and the result numbers of the README and the guide's start page against docs/results.json) against the code, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code; also this repo's hygiene probe \`readme\`"
 	@echo "make hygiene-tools  install the host tools of the hygiene probes that Homebrew provides (osv-scanner, for the advisories probe)"
@@ -24,7 +25,7 @@ check:
 	@$(call slot,check) $(MAKE) --no-print-directory check-steps
 
 # The lead's check after each change (project.yaml `checks.fast`): its own slot name, so the ledger learns its peak apart from the whole gate's.
-# Two parts: the home part below edits the worktree (oxfmt --write) and always runs on the mini; the slot's part
+# Two parts: the home part below edits the worktree (oxfmt --write), then runs check-quick, and always runs on the mini; the slot's part
 # (check-fast-steps: static checks, the changed files' unit tests) edits nothing and is project.yaml `steps.check-fast`, `remote: true`:
 # when the mini's line is long it runs on the step host (docs/architecture.md "Steps off the mini"), over the tree as formatted here.
 # The slot's command is a bare `make`, not $(MAKE): that is the mini's absolute path (an Xcode make), which the step host lacks (exit 127).
@@ -33,8 +34,10 @@ check:
 # slot wait (up to 12 min measured) plus a rerun, and 11 of 21 steps of a day exited non-zero (#1639). CI ($$CI set) keeps
 # the read-only `oxfmt --check` of check-static, so an unformatted head still fails there.
 check-fast:
-	@if [ -z "$$CI" ]; then before=$$(git diff | cksum); bunx --no-install oxfmt --write . >/dev/null; \
-	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> oxfmt reformatted files in this tree: commit them"; fi
+	@if [ -z "$$CI" ]; then bun install --frozen-lockfile >/dev/null || exit 1; \
+	  before=$$(git diff | cksum); bunx --no-install oxfmt --write . >/dev/null; \
+	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> oxfmt reformatted files in this tree: commit them"; \
+	  $(MAKE) --no-print-directory check-quick || { echo "==> a quick check failed before any test slot was asked for"; exit 1; }; fi
 	@$(call slot,check-fast) make --no-print-directory check-fast-steps
 
 # The whole check is one lease on a test slot (a lead sees "queued for a test slot" and waits, it does not poll the load);
@@ -48,22 +51,9 @@ check-fast-steps: check-static
 	@$(MAKE) --no-print-directory test-unit-changed
 	@echo "==> check-fast passed (CI runs the scenarios and the Console suite)"
 
-# Everything that is not a test run: CI's `static` job runs these through check-fast.
-check-static:
-	@echo "==> install (bun install --frozen-lockfile)"
-	@bun install --frozen-lockfile
-	@echo "==> format (oxfmt --check)"
-	@bunx --no-install oxfmt --check .
-	@echo "==> lint (oxlint --type-aware)"
-	@bunx --no-install oxlint -c .oxlintrc.json --type-aware apps packages tests scripts
-	@echo "==> shellcheck"
-	@shellcheck $$(git ls-files "scripts/*.sh")
-	@echo "==> typecheck (tsc --noEmit)"
-	@bunx --no-install tsc --noEmit
-	@echo "==> typecheck accounts (packages/accounts: the ported picker keeps its own index access rule)"
-	@bunx --no-install tsc -p packages/accounts/tsconfig.json --noEmit
-	@echo "==> typecheck console (apps/console)"
-	@bun run --cwd apps/console typecheck
+# The checks that take a second or less each: generated files, docs and screen words. The lead's check-fast runs them before it
+# asks for a test slot, so one of them red costs no slot wait and no slot minutes (Issue 3958); check-static runs them first, for CI.
+check-quick:
 	@echo "==> console tokens are current (basalt-ui tokens:check)"
 	@bun run --cwd apps/console tokens:check
 	@echo "==> console artifact templates are current (scripts/templates.ts)"
@@ -72,24 +62,14 @@ check-static:
 	@bun run --cwd apps/console language:check
 	@echo "==> console copy follows the voice rules (apps/console/scripts/copy.ts)"
 	@bun run --cwd apps/console copy
-	@echo "==> typecheck e2e (tests/e2e)"
-	@bunx --no-install tsc -p tests/e2e/tsconfig.json --noEmit
 	@echo "==> shard weights name no missing test file (scripts/shard.ts --check)"
 	@bun scripts/shard.ts --check
-	@echo "==> dead code the change introduces (fallow audit, against the merge base; .fallowrc.json)"
-	@bunx --no-install fallow audit --only dead-code $(if $(UNIT_BASE),--base $(UNIT_BASE)) --quiet
-	@echo "==> boundaries (scripts/boundaries.ts)"
-	@bun scripts/boundaries.ts
-	@echo "==> retired words (scripts/retired-words.ts)"
-	@bun scripts/retired-words.ts
 	@echo "==> retired words in README.md (every visitor reads it; CI's unit shard checks it too)"
 	@bun scripts/retired-words.ts --files README.md
 	@echo "==> README agrees with the code (make docs-check)"
 	@$(MAKE) --no-print-directory docs-check
 	@echo "==> state words on screens (scripts/vocabulary.ts)"
 	@bun scripts/vocabulary.ts
-	@echo "==> public hygiene (scripts/public-scan.ts)"
-	@bun scripts/public-scan.ts
 	@echo "==> guide pages, links into master and quoted code (scripts/guide-links.ts)"
 	@bun scripts/guide-links.ts
 	@echo "==> Issue diagram is current (apps/server/scripts/issue-diagram.ts --check)"
@@ -102,6 +82,34 @@ check-static:
 	@bun apps/cli/scripts/generate.ts --check
 	@echo "==> KPI table of docs/product.md is the catalog (scripts/kpi-table.ts --check)"
 	@bun scripts/kpi-table.ts --check
+
+# Everything that is not a test run: CI's `static` job runs these through check-fast.
+check-static:
+	@echo "==> install (bun install --frozen-lockfile)"
+	@bun install --frozen-lockfile
+	@$(MAKE) --no-print-directory check-quick
+	@echo "==> format (oxfmt --check)"
+	@bunx --no-install oxfmt --check .
+	@echo "==> lint (oxlint --type-aware)"
+	@bunx --no-install oxlint -c .oxlintrc.json --type-aware apps packages tests scripts
+	@echo "==> shellcheck"
+	@shellcheck $$(git ls-files "scripts/*.sh")
+	@echo "==> typecheck (tsc --noEmit)"
+	@bunx --no-install tsc --noEmit
+	@echo "==> typecheck accounts (packages/accounts: the ported picker keeps its own index access rule)"
+	@bunx --no-install tsc -p packages/accounts/tsconfig.json --noEmit
+	@echo "==> typecheck console (apps/console)"
+	@bun run --cwd apps/console typecheck
+	@echo "==> typecheck e2e (tests/e2e)"
+	@bunx --no-install tsc -p tests/e2e/tsconfig.json --noEmit
+	@echo "==> dead code the change introduces (fallow audit, against the merge base; .fallowrc.json)"
+	@bunx --no-install fallow audit --only dead-code $(if $(UNIT_BASE),--base $(UNIT_BASE)) --quiet
+	@echo "==> boundaries (scripts/boundaries.ts)"
+	@bun scripts/boundaries.ts
+	@echo "==> retired words (scripts/retired-words.ts)"
+	@bun scripts/retired-words.ts
+	@echo "==> public hygiene (scripts/public-scan.ts)"
+	@bun scripts/public-scan.ts
 	@echo "==> next free migration number (scripts/merge-guard.ts): $$(bun scripts/merge-guard.ts --next-migration)"
 
 # The self-contained claude-account for a machine without the factory (packages/accounts/docs/accounts.md): one file, runs with bun alone. ACCOUNTS_OUT overrides the path.
@@ -134,17 +142,12 @@ SLOT_UNIT = $(call slot,unit)
 # (test results per run: flake rate, failed-run minutes). Unset (CI, a run without a slot): no JUnit file.
 JUNIT = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_JUNIT_DIR)/$(1).xml)
 
-# Every test file may start a private Postgres cluster in beforeAll and a scenario drives real processes; initdb alone takes seconds
-# on a loaded runner. Bun 1.4 ignores `timeout` in bunfig.toml (tests ran at 5 s on CI), so the flag carries it.
-# The per-test limit stretches with the host's load per core (up to 6x): at load 40 a test that takes 3 s idle takes minutes (Issue 719).
-TEST_TIMEOUT = --timeout $(shell bun -e 'import {cpus,loadavg} from "node:os"; console.log(Math.round(30000*Math.min(6,Math.max(1,loadavg()[0]/cpus().length))))')
-
 test: test-unit test-scenarios
 
 # UNIT_SHARD=1/2 runs the first of two shards (CI: `static` runs the first beside the checks, `unit (2/2)` the second); unset, all of them.
 test-unit:
 	@echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), --shard=$(UNIT_SHARD)))"
-	@$(SLOT_UNIT) bun test $(call JUNIT,unit) $(TEST_TIMEOUT) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),--shard=$(UNIT_SHARD)) ./apps ./packages ./scripts ./integrations
+	@$(SLOT_UNIT) bun test $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),--shard=$(UNIT_SHARD)) ./apps ./packages ./scripts ./integrations
 
 # The unit tests of what the branch changed (bun follows the imports from each changed file; committed and uncommitted
 # changes against the merge base with origin/master). CHECK_FAST_ALL=1 (CI's `static` job) runs every unit test.
@@ -159,14 +162,14 @@ UNIT_BASE = $(shell git merge-base HEAD origin/master 2>/dev/null)
 test-unit-changed:
 	@if [ -n "$(CHECK_FAST_ALL)" ] || [ -z "$(UNIT_BASE)" ]; then $(MAKE) --no-print-directory test-unit; else \
 	  echo "==> unit tests of the changed files (bun test --changed=$(UNIT_BASE))"; \
-	  $(SLOT) bun test $(call JUNIT,unit-changed) $(TEST_TIMEOUT) $(UNIT_PARALLEL) $(UNIT_BAIL) --changed=$(UNIT_BASE) --pass-with-no-tests ./apps ./packages ./scripts ./integrations; fi
+	  $(SLOT) bun test $(call JUNIT,unit-changed) $(UNIT_PARALLEL) $(UNIT_BAIL) --changed=$(UNIT_BASE) --pass-with-no-tests ./apps ./packages ./scripts ./integrations; fi
 
 # SHARD=1/3 runs the files scripts/shard.ts plans for the first of three shards of the scenarios (CI's matrix; seconds per file in
 # tests/scenarios/shard-weights.json); unset, all of them.
 test-scenarios:
 	@echo "==> scenarios (bun test tests$(if $(SHARD), shard $(SHARD)))"
 	@$(if $(SHARD),files=$$(bun scripts/shard.ts scenarios $(SHARD)) || exit 1;) \
-	  $(SLOT) bun test $(call JUNIT,scenarios) $(TEST_TIMEOUT) $(if $(SHARD),$$files,./tests)
+	  $(SLOT) bun test $(call JUNIT,scenarios) $(if $(SHARD),$$files,./tests)
 
 # The Console is built first (the global setup serves apps/console/dist); `bun test` never collects tests/e2e (*.e2e.ts). Playwright runs under Bun.
 # E2E_SHARD=2/3 runs the files scripts/shard.ts plans for that shard (seconds per file in tests/e2e/shard-weights.json); unset, all of them.

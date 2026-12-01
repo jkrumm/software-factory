@@ -69,7 +69,10 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 ## Validate and ship
 
 `make check-fast` is the lead's check: everything of `make check` that is not a test run, then the unit tests of the files
-the branch changed. Outside CI it first applies `oxfmt --write`, so commit what it reformats. CI runs the full gate sharded.
+the branch changed. Outside CI it first applies `oxfmt --write` (commit what it reformats) and runs `make check-quick`
+(generated files, docs, screen words; 2 s), both before it asks for a slot. A bare `bun test <files>` gets the load-scaled
+timeout from `bunfig.toml`'s preload (`--timeout` has no effect, `TEST_TIMEOUT_MS=` does); give more than a few files
+`--parallel=4`. CI runs the full gate sharded.
 `make check` (the whole gate, minutes in a test slot: `factory slot run`; "queued for a test slot" is a wait, not a hang) runs
 locally only for a change to the test layout, the Makefile or CI itself. Reproduce one CI failure by running that suite alone
 in a slot. Tiers and slot rules: `docs/operations.md` "Check tiers" and `docs/project.md` "Check tiers".
