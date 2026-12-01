@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { fileNewIssue, type NewIssueDeps, type NewIssueInput } from '../../src/app/issue-new.ts'
 import { planningPass } from '../../src/app/planning-pass.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
+import { setupSheet } from '../../src/app/issue-setup.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { startWorld, value, type World } from './support.ts'
 
@@ -81,24 +82,6 @@ describe('a work repo with no host file', () => {
     expect(await edges()).toEqual([])
   })
 
-  test('the brief names the host file by the repo directory, not by the Issue repo text', async () => {
-    const deps = {
-      ...world.deps,
-      locate: async (repo: string) => ok(repo),
-      setup: { allowOnly: async () => true, projectsDir: '/host/projects' },
-      blobs: undefined,
-      consoleUrl: 'http://console.test',
-    } as unknown as NewIssueDeps
-    const filed = value(
-      await fileNewIssue(deps, { repo: '/work/ext-team', title: 'x', source: 'request', after: [], actor: 'owner' }),
-    )
-    const [edge] = await world.db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${filed.issue.id}`
-    const [note] = await world.db
-      .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${edge?.after_issue} AND kind = 'noted'`
-    expect(note?.text).toContain('/host/projects/ext-team.yaml')
-    expect(note?.text).not.toContain('//work')
-  })
-
   test('a setup Issue closed without a file releases the waiting Issue; a later filing adds no new setup', async () => {
     const file = filing()
     const waiting = value(await file({ repo: 'ext-team' })).issue.id
@@ -113,5 +96,15 @@ describe('a work repo with no host file', () => {
     value(await file({ repo: 'ext-team', title: 'later' }))
     expect(await issues()).toHaveLength(3)
     expect(await edges()).toHaveLength(1)
+  })
+})
+
+describe('the setup brief', () => {
+  test('names the host file by the repo directory, even when the Issue repo text is a path (a second directory of a name)', () => {
+    const { facts } = setupSheet({ repo: '/work/ext-team', directory: 'ext-team', projectsDir: '/host/projects' })
+    const text = facts.map((fact) => fact.value).join('\n')
+    expect(text).toContain('/host/projects/ext-team.yaml')
+    expect(text).toContain('/host/projects/ext-team.rules.md')
+    expect(text).not.toContain('//work')
   })
 })

@@ -18,7 +18,7 @@ export interface SetupPolicy {
 const DEFAULT_PROJECTS_DIR = '$HOME/.config/software-factory/projects'
 
 /** The setup Issue's first note: what its lead does, and the limits it keeps. */
-function setupSheet(input: { repo: string; directory: string; projectsDir: string | null }): Sheet {
+export function setupSheet(input: { repo: string; directory: string; projectsDir: string | null }): Sheet {
   const dir = input.projectsDir ?? DEFAULT_PROJECTS_DIR
   const file = `${dir}/${input.directory}.yaml`
   return {

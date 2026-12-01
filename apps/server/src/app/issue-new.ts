@@ -175,7 +175,8 @@ export async function fileNewIssue(
       const setup = await setupBlocker(stores, deps, {
         project,
         repo: project ? repoTextOf(project) : repoNameOf(located.value),
-        directory: repoNameOf(located.value),
+        // what the sync names the host file by: the project's directory, else the checkout's
+        directory: project ? (project.name.split('~')[0] ?? project.name) : repoNameOf(located.value),
         policy: deps.setup,
       })
       if (!setup.ok) return setup
