@@ -135,7 +135,7 @@ export const WORK_WORDS = ['running', 'paused', 'ready', 'held', 'checking'] as 
 
 **Example files:**
 
-- [`contract/src/reasons.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/reasons.ts#L54-L93): `REASONS`, each stored kind with its count, its word and who ends it
+- [`contract/src/reasons.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/reasons.ts#L48-L87): `REASONS`, each stored kind with its count, its word and who ends it
 - [`domains/work/issue.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/issue.ts#L24-L57): `WAITS`, each wait with its exit and how it ends
 
 ## Outcomes
