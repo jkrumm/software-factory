@@ -187,26 +187,26 @@ function loadRuleRefused(
 }
 
 /**
- * Whether the memory rule refused: judged on the reading admission recorded. For an admission that recorded none: swap in use
- * over its ceiling on the samples either side, or the swapouts of the window up to it over theirs, never one burst minute.
+ * The reading the memory rule is judged on: the one admission recorded. For an admission that recorded none: the lower swap
+ * share of the samples either side and the swapouts of the window up to it, never one burst minute. Null: swap unread.
  */
-function memoryRuleRefused(
+function judgedMemory(
   ordered: readonly CapacityMinute[],
   before: CapacityMinute,
   after: CapacityMinute,
   admission: Admission,
   rules: AdmissionRules,
-): boolean {
-  if (admission.memory) return rules.overMemory(admission.memory)
-  if (before.swapUsedPct === null || after.swapUsedPct === null) return false
+): AdmissionMemory | null {
+  if (admission.memory) return admission.memory
+  if (before.swapUsedPct === null || after.swapUsedPct === null) return null
   const t = admission.at.getTime()
-  return rules.overMemory({
+  return {
     swapUsedPct: Math.min(before.swapUsedPct, after.swapUsedPct),
     swapoutMbPer300s: rules.sustainedSwapoutMb(
       ordered.filter((m) => m.at.getTime() <= t),
       admission.at,
     ),
-  })
+  }
 }
 
 /**
@@ -214,7 +214,7 @@ function memoryRuleRefused(
  * wait takes its claim again without these gates and is no admission). Each is set against the host samples on either side
  * of it, within `MINUTE_GAP_MS`: it passed the load rule when the tripwire admission reads (the load over its ceiling in each
  * of the newest 5 minute samples, and over in the reading admission recorded, or in the sample after for an admission that recorded none) held, not for one or two minutes over it, which the rule lets
- * through by design; the memory rule by `memoryRuleRefused`. The seat cap
+ * through by design; the memory rule on the reading `judgedMemory` names. The seat cap
  * is not judged: the idle host's allowance bonus lets leads exceed `host_samples.seats` by the rule. Judged over the ten minutes
  * before the newest sample; one signal, the passed gates are its facts.
  */
@@ -236,9 +236,10 @@ export function gatesPassedFindings(
     const before = [...ordered].reverse().find((m) => m.at.getTime() <= t)
     const after = ordered.find((m) => m.at.getTime() >= t)
     if (!before || !after || t - before.at.getTime() > MINUTE_GAP_MS || after.at.getTime() - t > MINUTE_GAP_MS) continue
-    const seen = `${admission.issue} admitted at ${iso(admission.at)}: load ${(typeof admission.load === 'number' ? admission.load : after.load)?.toFixed(1) ?? 'unread'}${typeof admission.load === 'number' ? ' at admission' : ''} (ceiling ${after.loadCeiling ?? 'unread'}), swap ${admission.memory?.swapUsedPct ?? after.swapUsedPct ?? 'unread'}%, swapouts ${admission.memory?.swapoutMbPer300s ?? after.swapoutMbPer300s ?? 'unread'} MiB/300s${admission.memory ? ' at admission' : ''}, ${after.leads ?? 'unread'} leads of ${after.seats ?? 'unread'} seats`
+    const memory = judgedMemory(ordered, before, after, admission, rules)
+    const seen = `${admission.issue} admitted at ${iso(admission.at)}: load ${(typeof admission.load === 'number' ? admission.load : after.load)?.toFixed(1) ?? 'unread'}${typeof admission.load === 'number' ? ' at admission' : ''} (ceiling ${after.loadCeiling ?? 'unread'}), swap ${memory?.swapUsedPct ?? 'unread'}%, swapouts ${memory?.swapoutMbPer300s ?? 'unread'} MiB/300s${admission.memory ? ' at admission' : ' over the window'}, ${after.leads ?? 'unread'} leads of ${after.seats ?? 'unread'} seats`
     if (loadRuleRefused(ordered, t, after, admission, rules)) passed.load ??= seen
-    if (memoryRuleRefused(ordered, before, after, admission, rules)) passed.memory ??= seen
+    if (memory && rules.overMemory(memory)) passed.memory ??= seen
   }
   if (passed.load) {
     facts.push('a lead was admitted while the load was over its ceiling')

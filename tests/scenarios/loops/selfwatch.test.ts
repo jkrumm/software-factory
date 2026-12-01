@@ -499,9 +499,9 @@ test('slot_line and gates_passed: the stored slot minutes and capacity facts fil
   const admittedIssue = await working(lab, REPO, 'admitted while the host is over its load ceiling')
   // admission records the reading it decided with in its event; the lab's host reads a quiet load, so the drill sets one over the ceiling
   const [recorded] =
-    await db`SELECT payload ? 'load' AS has FROM factory.issue_events WHERE issue_id = ${admittedIssue} AND kind = 'admitted' AND result = 'applied'`
+    await db`SELECT payload ? 'load' AND payload ? 'memory' AS has FROM factory.issue_events WHERE issue_id = ${admittedIssue} AND kind = 'admitted' AND result = 'applied'`
   expect(recorded?.has).toBe(true)
-  await db`UPDATE factory.issue_events SET payload = jsonb_set(payload, '{load}', '150') WHERE issue_id = ${admittedIssue} AND kind = 'admitted' AND result = 'applied'`
+  await db`UPDATE factory.issue_events SET payload = jsonb_set(jsonb_set(payload, '{load}', '150'), '{memory}', '{"swapoutMbPer300s": 9000, "swapUsedPct": 12.5}') WHERE issue_id = ${admittedIssue} AND kind = 'admitted' AND result = 'applied'`
   await db`DELETE FROM factory.host_samples`
   await db`
     INSERT INTO factory.host_samples (at, load, load_ceiling, leads, seats)
@@ -518,6 +518,9 @@ test('slot_line and gates_passed: the stored slot minutes and capacity facts fil
   const gates = gatesNow[gatesNow.length - 1]
   expect(gates?.text).toContain('a lead was admitted while the load was over its ceiling')
   expect(gates?.text).toMatch(/issue_\d+ admitted at/)
+  // the recorded memory reading comes back through the stored event, and decides
+  expect(gates?.text).toContain('a lead was admitted while swap was over its ceiling')
+  expect(gates?.text).toContain('swap 12.5%, swapouts 9000 MiB/300s at admission')
   expect(gates?.text).toContain('Evidence at the time of filing:')
 
   await pass()
@@ -527,6 +530,8 @@ test('slot_line and gates_passed: the stored slot minutes and capacity facts fil
   // the line shortens and the load falls under the ceiling: both clear
   await db`UPDATE factory.slot_shadow SET waiters = 0 WHERE at >= date_trunc('minute', now()) - interval '1 minute'`
   await db`UPDATE factory.host_samples SET load = 5`
+  // a recorded reading decides whatever the samples say: it goes too
+  await db`UPDATE factory.issue_events SET payload = payload - 'memory' WHERE issue_id = ${admittedIssue} AND kind = 'admitted'`
   await pass()
   expect((await rowOf('slot_line:waiting'))?.cleared_at).not.toBeNull()
   expect((await rowOf('gates_passed:host'))?.cleared_at).not.toBeNull()
