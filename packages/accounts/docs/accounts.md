@@ -63,7 +63,7 @@ lists the verbs, `claude-account <verb> --help` one in full; `claude-account --v
 | `ports.ts` | The ports: `Spawner`, `HttpGet`, `PeerUsage` |
 | `keychain.ts`, `oauth.ts`, `claude-auth.ts`, `spawn.ts` | The adapters: the login item through `security`, the usage endpoint, `claude auth status` (the login verdict) and `claude mcp list` (renews an expired token), processes with a deadline that returns |
 | `refresh.ts`, `relogin.ts` | The orchestration over the ports: claim, sample, record; the re-login asks |
-| `host.ts`, `owner.ts` | The host block (§The host block): its checks, this machine, the command templates; the adapters behind it: the peer over ssh, the wake push and notification |
+| `host.ts`, `owner.ts` | The host block (§The host block): its checks, this machine, the command templates; the adapters behind it: the peer over ssh, the wake notification |
 | `onboard.ts` | `add`, `verify`, `remove` (§Onboarding): the registry edit, the three checks, what a removal leaves |
 | `cli.ts`, `bin/claude-account.ts` | The verbs; the entry |
 
