@@ -99,7 +99,7 @@ const StepHosts = z
       projects: z.array(z.string().min(1)),
       docker: z
         .string()
-        .regex(/^(unix|tcp|ssh):\/\/[A-Za-z0-9@._:\/-]{1,280}$/, 'a unix://, tcp:// or ssh:// docker endpoint')
+        .regex(/^(unix|tcp|ssh):\/\/[A-Za-z0-9@._:/-]{1,280}$/, 'a unix://, tcp:// or ssh:// docker endpoint')
         .optional(),
     }),
   )

@@ -84,8 +84,7 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
 }
 
 /** The shell line that points every docker call of a script at the host's endpoint; null: its default. */
-const dockerHostLine = (docker: string | null | undefined): string =>
-  docker ? `export DOCKER_HOST='${docker}'\n` : ''
+const dockerHostLine = (docker: string | null | undefined): string => (docker ? `export DOCKER_HOST='${docker}'\n` : '')
 
 /** A probe of `target` over ssh; `live` is the slot ids that hold a slot on it now, so a container of any other is removed. */
 export function sshProbe(input: {
@@ -163,11 +162,7 @@ export function sshProbe(input: {
     if (orphans.length === 0) return
     const names = orphans.map((s) => `factory-step-${s.id}`)
     input.log?.(`removing ${names.length} step container(s) whose slot is gone: ${names.join(' ')}`)
-    await run(
-      [...ssh, `${docker}docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`],
-      PROBE_TIMEOUT_MS,
-      helperEnv(),
-    )
+    await run([...ssh, `${docker}docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`], PROBE_TIMEOUT_MS, helperEnv())
   }
   return {
     latest(live) {

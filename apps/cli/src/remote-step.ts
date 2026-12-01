@@ -687,10 +687,10 @@ export async function runRemoteStep(input: {
       grant.target,
       // An ssh session without a terminal gets no hangup when its client ends (a signal, the run limit), so the
       // containers are removed here whatever ended the run; after a normal end they are gone already (`--rm`).
-      dockerHost(grant)
+      `${dockerHost(grant)
         .map((line) => `${line}; `)
-        .join('') +
-      `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
+        .join('')}` +
+        `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
         `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
         `cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)"`,
     ],

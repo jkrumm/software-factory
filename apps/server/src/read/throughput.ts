@@ -44,7 +44,8 @@ function remoteProjects(input: {
   const declared = new Map(input.declared.map((row) => [row.name, row.steps]))
   return [...new Set([...declared.keys(), ...input.admitted])].sort().map((project) => {
     const placed = input.placements.filter((p) => p.name.startsWith(`${project} `))
-    const count = (offMini: boolean) => placed.filter((p) => isAway(p.reason) === offMini).reduce((sum, p) => sum + p.n, 0)
+    const count = (offMini: boolean) =>
+      placed.filter((p) => isAway(p.reason) === offMini).reduce((sum, p) => sum + p.n, 0)
     return {
       project,
       admitted: input.admitted.includes(project),

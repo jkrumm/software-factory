@@ -128,18 +128,21 @@ async function slotRun(exits: { alpha: number; beta: number }) {
 const runs = () => readFileSync(join(dir, 'runs'), 'utf8').trim().split('\n')
 
 describe('factory slot run with two step hosts', () => {
-  test.each([255, 125])('a host lost mid-step (exit %i) is named as failed and the other takes the step', async (exit) => {
-    const run = await slotRun({ alpha: exit, beta: 0 })
-    expect(run.exitCode).toBe(0)
-    expect(run.stderr).toContain('alpha failed the step')
-    expect(asked.at(-1)).toMatchObject({ remote: true, notOn: ['alpha'] })
-    // no red is recorded: the one cost is the green run on the other host
-    expect(costs).toMatchObject([{ host: 'beta', exitCode: 0 }])
-    expect(costs[0]?.disagreed).toBeUndefined()
-    // the host's platform and docker endpoint reach its docker calls
-    expect(runs().at(-1)).toStartWith('beta-host unix:///run/beta.sock run --name')
-    expect(runs().at(-1)).toContain('--platform linux/amd64')
-  })
+  test.each([255, 125])(
+    'a host lost mid-step (exit %i) is named as failed and the other takes the step',
+    async (exit) => {
+      const run = await slotRun({ alpha: exit, beta: 0 })
+      expect(run.exitCode).toBe(0)
+      expect(run.stderr).toContain('alpha failed the step')
+      expect(asked.at(-1)).toMatchObject({ remote: true, notOn: ['alpha'] })
+      // no red is recorded: the one cost is the green run on the other host
+      expect(costs).toMatchObject([{ host: 'beta', exitCode: 0 }])
+      expect(costs[0]?.disagreed).toBeUndefined()
+      // the host's platform and docker endpoint reach its docker calls
+      expect(runs().at(-1)).toStartWith('beta-host unix:///run/beta.sock run --name')
+      expect(runs().at(-1)).toContain('--platform linux/amd64')
+    },
+  )
 
   test('both hosts lost: the mini runs it, and no red is recorded', async () => {
     const run = await slotRun({ alpha: 255, beta: 125 })

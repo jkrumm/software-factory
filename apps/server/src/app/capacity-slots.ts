@@ -39,7 +39,14 @@ import {
 } from '../domains/capacity/remote.ts'
 import { type PressureBaseline, pressureThreshold } from '../kernel/remote-pressure.ts'
 import { activeBench, BENCH_LOOKBACK_MS, benchOf, benchWords } from '../kernel/remote-bench.ts'
-import { DEFAULT_SLOWDOWN, hostLabel, isStepHost, LEGACY_HOST, MINI, type StepHostConfig } from '../kernel/step-hosts.ts'
+import {
+  DEFAULT_SLOWDOWN,
+  hostLabel,
+  isStepHost,
+  LEGACY_HOST,
+  MINI,
+  type StepHostConfig,
+} from '../kernel/step-hosts.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
 import {
   DEFAULT_PASS_AFTER_MS,
@@ -689,10 +696,7 @@ const grantView = (row: SlotRow, runMs: number): SlotView => ({
 })
 
 /** How a step runs on one host: the grant's fields that the host and the declared step settle. */
-type RemoteStepSpec = Pick<
-  RemoteGrant,
-  'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker'
->
+type RemoteStepSpec = Pick<RemoteGrant, 'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker'>
 
 /**
  * The caller's step as one host may run it: the target, its image and what it carries; null when the caller cannot go
