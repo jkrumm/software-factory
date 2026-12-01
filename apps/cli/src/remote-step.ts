@@ -726,12 +726,15 @@ export async function runRemoteStep(input: {
           `if docker info >/dev/null 2>&1; then up=1; else up=0; fi; ` +
           `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
           `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
-          `cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null; printf '%s|%s|%s' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$up"`,
+          `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)"); printf '%s' "$up"`,
       ),
     ],
     { timeoutMs: READ_TIMEOUT_MS },
   )
-  const [anon = '', cpu = '', up = ''] = stats.stdout.split('|')
+  // without the run directory the output is the `up` word alone
+  const fields = stats.stdout.split('|')
+  const [anon = '', cpu = ''] = fields.length >= 3 ? fields : []
+  const up = fields.at(-1) ?? ''
   if (input.junitDir !== undefined)
     await collect(
       ['rsync', '-a', '-e', ssh.map(shq).join(' '), `${grant.target}:${grant.dir}.run/junit/`, `${input.junitDir}/`],

@@ -30,7 +30,7 @@ export interface RemoteReading {
 }
 
 /** A reading older than this says nothing of the VPS now, and an unreachable VPS has none newer: no step goes there. */
-const REMOTE_READING_MAX_AGE_MS = 90_000
+export const REMOTE_READING_MAX_AGE_MS = 90_000
 
 /**
  * The share of the disk no step may push the VPS past: the line ClickStack's "Infra filesystem >= 85%" alert pages on for

@@ -4,6 +4,7 @@ import { deskAccountSource, packageAccountDesk } from './adapters/planning/accou
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
+import { REMOTE_READING_MAX_AGE_MS } from './domains/capacity/remote.ts'
 import type { RemoteOffer } from './kernel/step-hosts.ts'
 import type { CapacityApi } from './api/capacity.ts'
 import type { PlanningApi } from './api/planning.ts'
@@ -247,8 +248,14 @@ export function composePlanning(input: {
     stepHostOffers: (): ReadonlyMap<string, RemoteOffer> =>
       new Map(
         slots.remote.flatMap((entry) => {
-          const offer = entry.probe.peek?.()?.offer
-          return offer === undefined ? [] : [[entry.name, offer] as const]
+          const answer = entry.probe.peek?.()
+          if (answer?.offer === undefined) return []
+          // an answer older than the placement takes grants nothing, so the read says so, not what it last offered
+          const stale = writes.clock.now().getTime() - answer.reading.at.getTime() > REMOTE_READING_MAX_AGE_MS
+          const offer: RemoteOffer = stale
+            ? { serving: false, offered: 0, why: 'its probe has not answered lately' }
+            : answer.offer
+          return [[entry.name, offer] as const]
         }),
       ),
     pass,
