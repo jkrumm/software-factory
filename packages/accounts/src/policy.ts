@@ -329,10 +329,13 @@ export const RESET_SLACK_S = 3600
  * window's (or earlier) and its percent sits at least RESET_DROP above what the cache holds now. Such a sample (a delayed
  * endpoint answer, a peer's old row, a session that has not refreshed its numbers) must never replace the post-reset one:
  * it would show the next fresh sample as a second reset (packages/accounts/docs/accounts.md §Expiry).
+ * Only a reset whose time moved on closed a window: a fall that kept the reset time (a stale session's low reading, a
+ * manual reset the endpoint has not yet moved) closed nothing, so the higher reading that follows may be the true one.
  */
 export function staleAfterReset(stored: Sample | null, inc: Sample, seen: ObservedReset | undefined): boolean {
   if (seen?.w_reset_before == null || inc.w === null || inc.w_reset === null) return false
   if (stored?.w == null) return false
+  if (seen.w_reset_after != null && seen.w_reset_after <= seen.w_reset_before + RESET_SLACK_S) return false
   return inc.w_reset <= seen.w_reset_before + RESET_SLACK_S && inc.w - stored.w >= RESET_DROP
 }
 
