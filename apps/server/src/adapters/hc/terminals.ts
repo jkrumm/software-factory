@@ -513,7 +513,8 @@ export class HcTerminals implements Terminals {
       1,
       Math.ceil((this.options.deliverWaitMs ?? DEFAULT_DELIVER_WAIT_MS) / (this.options.pollMs ?? DELIVER_POLL_MS)),
     )
-    let answered = false
+    // The screen a dialog was answered on: read again unchanged, the answer has not landed yet and is not sent twice.
+    let answeredOn: string | null = null
     for (let i = 0; i < polls; i++) {
       let screen: string
       try {
@@ -524,9 +525,11 @@ export class HcTerminals implements Terminals {
       }
       const keys = accountDialogKeys(screen)
       if (keys) {
-        await this.rpc('terminal.keys', { terminal, keys }, Empty, budget)
-        answered = true
-      } else if (answered || atPrompt(screen, { pressOnly: true }) || turnRunning(screen)) {
+        if (screen !== answeredOn) {
+          await this.rpc('terminal.keys', { terminal, keys }, Empty, budget)
+          answeredOn = screen
+        }
+      } else if (atPrompt(screen, { pressOnly: true }) || turnRunning(screen)) {
         return
       }
       if (i < polls - 1) await Bun.sleep(this.options.pollMs ?? DELIVER_POLL_MS)
