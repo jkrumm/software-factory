@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg-shared'
 import { srcHash } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import { checkpointUses } from '../../src/app/checkpoints-uses.ts'

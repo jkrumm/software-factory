@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ThroughputModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg-shared'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { overlapOf } from '../../src/read/throughput-account.ts'

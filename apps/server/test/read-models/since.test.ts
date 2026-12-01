@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { NeedsModel, SinceModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg-shared'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresVisitStore } from '../../src/adapters/postgres/visit-store.ts'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg-shared'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { SCREEN_BATCH } from '../../src/domains/intake/screen.ts'

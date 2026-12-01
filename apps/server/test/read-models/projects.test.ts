@@ -10,7 +10,7 @@ import {
   ProjectPageModel,
   ProjectSetupModel,
 } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg-shared'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { createApp } from '../../src/api/app.ts'
 import { JUDGMENT_PREFIX } from '../../src/domains/hygiene/hygiene.ts'

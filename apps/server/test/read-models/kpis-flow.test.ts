@@ -7,7 +7,7 @@ import {
   RetroModel,
   type RetroCapacityFigure,
 } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg-shared'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { avoidableTouches, readKpis } from '../../src/read/kpis.ts'

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { HostHistoryModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg-shared'
 import { loadMigrations, migrate } from '../src/adapters/postgres/migrate.ts'
 import { postgresCapacityStore } from '../src/adapters/postgres/capacity-store.ts'
 import { postgresLoopStore } from '../src/adapters/postgres/loop-store.ts'

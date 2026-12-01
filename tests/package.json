@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./pg": "./support/pg.ts",
+    "./pg-shared": "./support/pg-shared.ts",
     "./git-repo": "./support/git-repo.ts"
   },
   "dependencies": {

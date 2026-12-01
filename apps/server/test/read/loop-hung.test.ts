@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { LoopView } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg-shared'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { healthLoops, loopHung } from '../../src/read/health.ts'
 import { readHealthLines } from '../../src/read/lines.ts'

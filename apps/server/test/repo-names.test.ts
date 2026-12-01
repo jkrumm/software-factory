@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { FlowModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg-shared'
 import { loadMigrations, migrate } from '../src/adapters/postgres/migrate.ts'
 import { repoNameOf } from '../src/domains/planning/sync.ts'
 import { readFlow } from '../src/read/flow.ts'
