@@ -255,6 +255,7 @@ export const FORECAST_METHOD = 'burn-rate-24h-v1'
 export const FORECAST_BASIS_H = 24
 /** The rate is never taken over less than this many hours: the first hour of a window would otherwise project a week from a minute. */
 export const FORECAST_MIN_SPAN_H = 3
+const WEEK_MS = 7 * 24 * 3600_000
 
 export interface Forecast {
   method: string
@@ -276,8 +277,9 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 /**
  * `burn-rate-24h-v1`: the rate is the weekly percent gained over the last 24 hours of this week's history (since the first
  * line when the week is younger; never over less than 3 h), held to the reset. `series` is the week's held states, oldest
- * first (replayAccount's `week`). Null without a weekly percent and a reset still ahead. It does not know the account's
- * ceiling or its mode: a projection above the ceiling reads as the time it reaches 100.
+ * first (replayAccount's `week`); only the points since the running window's start (its reset less a week) count, so a
+ * series that reaches back into an earlier window never sets `full_at`. Null without a weekly percent and a reset still
+ * ahead. It does not know the account's ceiling or its mode: a projection above the ceiling reads as the time it reaches 100.
  */
 export function forecastWeekly(i: {
   nowMs: number
@@ -290,7 +292,8 @@ export function forecastWeekly(i: {
   if (w === null || wReset === null || wReset * 1000 <= nowMs) return null
   const hoursLeft = (wReset * 1000 - nowMs) / 3600_000
   const want = nowMs - FORECAST_BASIS_H * 3600_000
-  const series = i.series.filter((h) => h.w !== null && h.ts <= nowMs)
+  const start = wReset * 1000 - WEEK_MS
+  const series = i.series.filter((h) => h.w !== null && h.ts >= start && h.ts <= nowMs)
   const before = [...series].reverse().find((h) => h.ts <= want)
   const base = before ? { ts: want, w: before.w! } : series[0] ? { ts: series[0].ts, w: series[0].w! } : null
   const span = base ? (nowMs - base.ts) / 3600_000 : 0
@@ -360,10 +363,9 @@ export function quotaUsedAtReset(i: {
   nowMs: number
   weeks: number
 }): QuotaAtResetWeek[] {
-  const WEEK = 7 * 24 * 3600_000
   return Array.from({ length: i.weeks }, (_, k): QuotaAtResetWeek => {
-    const to = i.nowMs - (i.weeks - 1 - k) * WEEK
-    const from = to - WEEK
+    const to = i.nowMs - (i.weeks - 1 - k) * WEEK_MS
+    const from = to - WEEK_MS
     return { from, to, ...quotaUsedAtResetIn({ entries: i.entries, weeklyUnits: i.weeklyUnits, from, to }) }
   })
 }
