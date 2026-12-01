@@ -17,6 +17,8 @@ export interface GitProjectsOptions {
   allow?: readonly string[]
   /** the directory of host-local project files, `<directory>/<repo-name>.yaml`; null or unset: none is read */
   projectsDir?: string | null
+  /** the commit the running server was built from; unset, or no commit of the repo read: nothing is ahead of it */
+  release?: string
   timeoutMs: number
 }
 
@@ -123,6 +125,21 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
     return parsed.ok
       ? { state: 'text', sha, value: parsed.value }
       : { state: 'unreadable', sha, message: parsed.message }
+  }
+
+  /**
+   * Whether the repo is the one the server was built from and its `project.yaml` was last changed by a commit the
+   * running release does not hold. Any answer git cannot give is no.
+   */
+  async function aheadOfRelease(repo: string, branch: string): Promise<boolean> {
+    const release = options.release
+    // a full sha only: `dev` (a server with no sha of its own) could name a branch
+    if (!release || !/^[0-9a-f]{40}$/.test(release)) return false
+    if ((await git(repo, ['cat-file', '-e', `${release}^{commit}`])).code !== 0) return false
+    const changed = await git(repo, ['rev-list', '-1', branch, '--', PROJECT_FILE.path])
+    const sha = changed.stdout.trim()
+    if (changed.code !== 0 || !sha) return false
+    return (await git(repo, ['merge-base', '--is-ancestor', sha, release])).code === 1
   }
 
   /** Whether a repo has a project file the factory reads: one committed on its default branch, or a host-local one. */
@@ -232,6 +249,9 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
         project: project.value,
         hostFile: await readLocal(repo.directory),
         plan: plan.value,
+        ...(project.value.state !== 'absent' && (await aheadOfRelease(repo.path, branch))
+          ? { projectAheadOfRelease: true }
+          : {}),
       }
       return ok(read)
     },

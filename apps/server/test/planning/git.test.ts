@@ -57,6 +57,25 @@ describe('the git source', () => {
     expect(read.plan).toMatchObject({ state: 'text', value: { version: 1 } })
   })
 
+  test('project.yaml is ahead only of an older release of its own repo', async () => {
+    // one level down, so `discover` over the shared root does not list it
+    const path = await repo('releases/self', { 'project.yaml': 'apiVersion: factory/v2\nname: self\n' })
+    const first = (await git(path, 'rev-parse', 'HEAD')).trim()
+    await writeFile(join(path, 'project.yaml'), 'apiVersion: factory/v2\nname: self\nleads: 2\n')
+    await git(path, 'commit', '-q', '-am', 'a new key')
+    const second = (await git(path, 'rev-parse', 'HEAD')).trim()
+    const ahead = async (release: string) => {
+      const built = gitProjectSource({ roots: [root], timeoutMs: 20_000, release })
+      return value(await built.read({ directory: 'self', path }, { fetch: false })).projectAheadOfRelease ?? false
+    }
+    expect(await ahead(first)).toBe(true)
+    expect(await ahead(second)).toBe(false)
+    // another repo's commit, and a server with no sha of its own, even where a branch has that name
+    await git(path, 'branch', 'dev', first)
+    expect(await ahead('0'.repeat(40))).toBe(false)
+    expect(await ahead('dev')).toBe(false)
+  })
+
   test('no files is absent; a file that is not YAML, is a symlink or is too large is unreadable with the reason', async () => {
     const empty = await repo('empty', { 'README.md': 'hi' })
     expect(value(await source().read({ directory: 'empty', path: empty }, { fetch: false }))).toMatchObject({

@@ -36,7 +36,7 @@ export interface SyncResult {
  * repos are the ones under the repo roots that have a `project.yaml`, the ones already stored, and the ones an open
  * Issue names. All reading happens before any transaction (the ports), then every project is written in one. A repo
  * that cannot be read keeps its row; a file that does not parse keeps the last valid content and records the error,
- * and a broken `project.yaml` files one Issue per content.
+ * and a broken `project.yaml` files one Issue per content, unless it is newer than the running release.
  */
 export async function syncProjects(
   deps: SyncDeps,
@@ -93,7 +93,8 @@ export async function syncProjects(
         broken.push({ project: next.name, file: 'docs/plan.yaml', message: next.planError.message, issue: null })
       }
       if (next.projectError) {
-        const issue = await fileBrokenProject(work, deps, next)
+        // merged but not deployed: the release that reads this file may know its keys, so it is the one to file
+        const issue = read.value.projectAheadOfRelease ? ok(null) : await fileBrokenProject(work, deps, next)
         if (!issue.ok) return issue
         broken.push({
           project: next.name,
