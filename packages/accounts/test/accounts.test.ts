@@ -184,11 +184,13 @@ describe('Fable mode: the fable account is the last resort', () => {
         .at(-1),
     ).toBe('me2')
   })
-  test('cf account: the fable account, else the default', () => {
-    expect(fableAccount(fable())).toBe('me2')
-    expect(fableAccount(reg3())).toBe('iu')
+  test('cf account: the open fable account, else an open one, else the default', () => {
+    expect(fableAccount(fable(), all(), NOW)).toBe('me2')
+    const walled = cache3(sample(10, 96), sample(10, 10), sample(10, 96))
+    expect(fableAccount(fable(), walled, NOW)).toBe('me')
     const off = fable()
     off.accounts.me2.enabled = false
+    expect(fableAccount(off, walled, NOW)).toBe('me')
     expect(fableAccount(off)).toBe('iu')
   })
   test('loadRegistry rejects an unknown fable id and keeps a valid one', () => {
@@ -854,13 +856,16 @@ describe('pick rule v1', () => {
     expect(pick(reg(), c, 'headless', NOW).picked).toBe('iu')
     expect(pick(reg(), c, 'bulk', NOW).picked).toBe('me')
   })
-  test('expiring capacity beats home for bulk lanes only', () => {
+  test('expiring capacity: the soonest reset for bulk lanes, an account behind its week for the interactive one', () => {
     const a = sample(10, 40, { wReset: NOW / 1000 + 5 * H })
     expect(pick(reg(), cacheOf(a, sample(10, 10)), 'bulk', NOW)).toMatchObject({
       picked: 'iu',
       reason: 'expiring-capacity',
     })
-    expect(pick(reg(), cacheOf(a, sample(10, 10)), 'interactive', NOW).reason).toBe('home')
+    expect(pick(reg(), cacheOf(a, sample(10, 10)), 'interactive', NOW)).toMatchObject({
+      picked: 'iu',
+      reason: 'behind',
+    })
   })
   test('expiring capacity needs a reset still ahead (any weekly% under the ceiling)', () => {
     expect(
@@ -2636,8 +2641,8 @@ describe("rank: the picker's order of every eligible account", () => {
   test('no eligible account: empty order', () => {
     expect(order(cache3(sample(10, 96), sample(10, 96), sample(10, 96)), 'bulk')).toEqual([])
   })
-  test('interactive lane starts with iu and has no fallback entry', () => {
-    const r = order(cache3(sample(10, 10), me, me2), 'interactive')
+  test('interactive lane starts with iu when nothing is behind and has no fallback entry', () => {
+    const r = order(cache3(sample(10, 10), sample(4, 70, { wReset: NOW / 1000 + 46 * H }), me2), 'interactive')
     expect(r[0].account).toBe('iu')
     expect(r.some((e) => e.reason === 'interactive-fallback')).toBe(false)
     expect(order(cache3(sample(10, 96), sample(10, 96), sample(10, 96)), 'interactive')).toEqual([])

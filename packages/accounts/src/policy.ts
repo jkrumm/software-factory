@@ -9,8 +9,8 @@ import { required, requiredAt } from './required.ts'
 export const DEFAULT_ACCOUNT_ID = 'iu'
 /** pick() result when no account is usable: the caller spills to its IU path (not an account id). */
 export const SPILL = 'spill'
-/** The rule's name as the ledger and `status` carry it: v1.9 plus the modes of registry v2 (packages/accounts/docs/accounts.md §Modes). */
-export const RULE_VERSION = 'v1.10'
+/** The rule's name as the ledger and `status` carry it: v1.9, the modes of registry v2 (v1.10), the interactive behind step (v1.11). */
+export const RULE_VERSION = 'v1.11'
 export const SESSION_MAX = 90
 /** 5h% from which an account only takes work when nothing cooler is eligible (SESSION_MAX stays the hard stop). */
 export const SESSION_SOFT_MAX = 80
@@ -31,6 +31,8 @@ export const AUTH_RETRY_MS = 30 * 60_000
 export const REFRESH_MIN_MS = 5 * 60_000
 /** Horizon of the expiring-capacity step (earliest reset first): v1.9 widened it from 24 h after the simulation (scripts/claude-account-sim.test.ts). */
 export const EXPIRING_S = 72 * 3600
+/** The interactive lane leaves home for an account whose week, at its average pace, would leave more than this percent unused (the lab's pick). */
+export const BEHIND_WASTE = 20
 /** The 98 % weekly ceiling applies this close to the reset. */
 export const CEILING_EXPIRING_S = 24 * 3600
 /** Weekly% may run this many points ahead of the elapsed share of the 7-day window before an account counts as over pace. */
@@ -744,6 +746,35 @@ export function overPace(reg: Registry, cache: Cache, id: string, nowMs: number)
 }
 
 /**
+ * True when part of `id`'s week is about to be lost: it resets within EXPIRING_S and either its unused weekly percent is more
+ * than the 5 h windows left until then hold at the session ceiling (a plan with a 5 h window), or the week at its average
+ * pace so far ends with more than `waste` percent unused.
+ */
+export function behind(
+  reg: Registry,
+  cache: Cache,
+  id: string,
+  nowMs: number,
+  waste: number,
+  load: LoadModel = MEASURED,
+): boolean {
+  const x = cache.samples[id]
+  if (!x || !hasW(x) || x.w_reset === null) return false
+  const msLeft = x.w_reset * 1000 - nowMs
+  if (!(msLeft > 0 && msLeft < EXPIRING_S * 1000)) return false
+  const hoursLeft = msLeft / 3600_000
+  const unused = 100 - x.w!
+  // the average pace since the window opened: at least WEEK_S - EXPIRING_S has passed here, so it is never read off a young week
+  const hoursGone = WEEK_S / 3600 - hoursLeft
+  if (unused - (x.w! / hoursGone) * hoursLeft > waste) return true
+  const a = required(reg.accounts, id)
+  const ratio = hasSessionLimit(a) ? sessionRatio(load, planTier(a.plan)) : null
+  if (ratio === null) return false
+  const { session, weekly } = accountUnits(a)
+  return unused > ((SESSION_MAX * ratio * session) / weekly) * (hoursLeft / 5)
+}
+
+/**
  * A picking policy (packages/accounts/docs/accounts.md §The policy lab): the rule's steps with the expiring-capacity step varied. `due`
  * adds a step before it in the bulk lanes: the due account (laxity: no more hours to its reset than it needs to fill
  * its week at the rate it can absorb) with the least slack. `expiringS`: the horizon of the earliest-reset-first step,
@@ -753,49 +784,65 @@ export interface PolicyDef {
   about: string
   due: boolean
   expiringS: number | null
+  /** the interactive lane serves an account that is behind (`behind`) before home: the unused percent that counts; null: no such step */
+  behindWaste: number | null
   /** the expiring step only takes an account whose 5 h window is below this percent (null: any eligible one) */
   expiringSessionBelow: number | null
 }
 export const POLICIES = {
   'v1.9': {
-    about: 'earliest weekly reset first among accounts resetting within 72 h (rule v1.9)',
+    about: 'bulk lanes only: earliest weekly reset first among accounts resetting within 72 h (rules v1.9 and v1.10)',
     due: false,
     expiringS: EXPIRING_S,
+    behindWaste: null,
+    expiringSessionBelow: null,
+  },
+  'v1.11': {
+    about: 'v1.9, and the interactive lane serves an account about to lose part of its week before its home',
+    due: false,
+    expiringS: EXPIRING_S,
+    behindWaste: BEHIND_WASTE,
     expiringSessionBelow: null,
   },
   laxity: {
     about: 'the due account with the least slack first (laxity), else v1.9',
     due: true,
     expiringS: EXPIRING_S,
+    behindWaste: null,
     expiringSessionBelow: null,
   },
   'laxity-pure': {
     about: 'the due account with the least slack first (laxity), and no fixed 72 h horizon',
     due: true,
     expiringS: null,
+    behindWaste: null,
     expiringSessionBelow: null,
   },
   'v1.9-cool': {
     about: 'v1.9, but the expiring step skips an account whose 5 h window is at 60 % or more (SESSION_PRESSURE)',
     due: false,
     expiringS: EXPIRING_S,
+    behindWaste: null,
     expiringSessionBelow: SESSION_PRESSURE,
   },
 } as const satisfies Record<string, PolicyDef>
 export type PolicyName = keyof typeof POLICIES
 export const POLICY_NAMES = Object.keys(POLICIES) as PolicyName[]
-export const DEFAULT_POLICY: PolicyName = 'v1.9'
+export const DEFAULT_POLICY: PolicyName = 'v1.11'
+/** The rule before the behind step: what the lab judges every candidate against. */
+export const BASELINE_POLICY: PolicyName = 'v1.9'
 export const isPolicyName = (v: unknown): v is PolicyName => typeof v === 'string' && Object.hasOwn(POLICIES, v)
 /** The registry's live policy; an unknown name (refused at load) reads as the default. */
 export const livePolicy = (reg: Registry): PolicyName => (isPolicyName(reg.policy) ? reg.policy : DEFAULT_POLICY)
 /** What the sample log's `rule` names: the rule version, and the policy when it is not the default. */
 export const ruleTag = (policy: PolicyName): string =>
   policy === DEFAULT_POLICY ? RULE_VERSION : `${RULE_VERSION}+${policy}`
-/** The policy a ledger line's `rule` names; null for a line from before the rule was recorded. */
+/** The policy a ledger line's `rule` names; null for a line from before the rule was recorded. A bare older rule ran v1.9. */
 export function policyOfRule(rule: string | null): PolicyName | null {
   if (rule === null) return null
-  const name = rule.split('+')[1]
-  return name === undefined ? DEFAULT_POLICY : isPolicyName(name) ? name : null
+  const [version, name] = rule.split('+')
+  if (name !== undefined) return isPolicyName(name) ? name : null
+  return version === RULE_VERSION ? DEFAULT_POLICY : BASELINE_POLICY
 }
 
 /** Everything a policy decides over. `load`: the measured load model, which the laxity step reads. */
@@ -872,13 +919,22 @@ export function accountWeight(reg: Registry, cache: Cache, id: string, nowMs: nu
   return (spare * accountUnits(required(reg.accounts, id)).weekly) / hoursLeft ** URGENCY_EXP
 }
 
+export interface Launch {
+  picked: string
+  /** false: no account is open and `picked` is the default account */
+  open: boolean
+}
+
 /**
- * The account a model's launcher lands on: among the enabled accounts in reserve for `model`, the open one (eligible, scoped
- * percent under 100) with the most unused allowance; none open → the first of them (v1's answer); none at all → the default.
+ * The account a model's launcher lands on. Among the enabled accounts in reserve for `model`, the open one (eligible, scoped
+ * percent under 100) with the most unused allowance. None open: an account the interactive lane would take that still has
+ * room for the model: one drained or about to lose its week first, else the most unused allowance it can still spend, else
+ * the lane's first. Never a closed account, except the default when no account is open.
  */
-export function launchAccount(reg: Registry, cache: Cache, model: string, nowMs: number): string {
+export function launchAccount(reg: Registry, cache0: Cache, model: string, nowMs: number): Launch {
+  const cache = withoutSessionWindows(reg, cache0)
   const want = model.toLowerCase()
-  const ids = Object.keys(reg.accounts).filter((id) => {
+  const reserved = Object.keys(reg.accounts).filter((id) => {
     const m = modeOf(reg, id, nowMs)
     return required(reg.accounts, id).enabled && m.kind === 'reserve' && m.for?.toLowerCase() === want
   })
@@ -886,21 +942,40 @@ export function launchAccount(reg: Registry, cache: Cache, model: string, nowMs:
     const sc = scopedLimit(cache.samples[id], model)
     return sc && nowMs - sc.ts < STALE_OK_MS ? sc : null
   }
+  const hasRoom = (id: string) => (fresh(id)?.percent ?? 0) < 100
   const unused = (id: string) => {
     const sc = fresh(id)
     return sc ? Math.max(0, sc.allowance - sc.used) : -1
   }
-  const open = ids.filter((id) => eligible(reg, cache, id, nowMs) && (fresh(id)?.percent ?? 0) < 100)
-  const best = open.reduce<string | undefined>(
-    (b, id) => (b === undefined || unused(id) > unused(b) ? id : b),
-    undefined,
+  const most = (ids: string[], of: (id: string) => number) =>
+    ids.reduce<string | undefined>((b, id) => (b === undefined || of(id) > of(b) ? id : b), undefined)
+  const own = most(
+    reserved.filter((id) => eligible(reg, cache, id, nowMs) && hasRoom(id)),
+    unused,
   )
-  return best ?? ids[0] ?? defaultAccountId(reg)
+  if (own !== undefined) return { picked: own, open: true }
+
+  const order = rank({ reg, cache, lane: 'interactive', nowMs }).filter((e) => hasRoom(e.account))
+  // an account held for another model only when nothing else is open
+  const free = order.filter((e) => !e.reason.endsWith('-reserve'))
+  const open = free.length ? free : order
+  const [head] = open
+  if (head === undefined) return { picked: defaultAccountId(reg), open: false }
+  if (head.reason === 'drain' || head.reason === 'behind') return { picked: head.account, open: true }
+  const cool = open.filter((e) => (sessionPct(reg, cache, e.account, nowMs) ?? 0) < SESSION_SOFT_MAX)
+  const ids = (cool.length ? cool : open).map((e) => e.account)
+  // what the account can still spend on the model, in capacity units; -1 without a fresh scoped sample
+  const spendable = (id: string) => {
+    const x = required(cache.samples, id)
+    const left = hasW(x) ? Math.max(0, weeklyMax(x, nowMs) - x.w!) : WEEKLY_MAX
+    return fresh(id) ? Math.min(unused(id), left) * accountUnits(required(reg.accounts, id)).weekly : -1
+  }
+  return { picked: most(ids, spendable)!, open: true }
 }
 
-/** The account `cf` launches on (launchAccount for Fable); without a cache it is v1's answer: the Fable account, else the default. */
+/** The account `cf` launches on (launchAccount for Fable). */
 export const fableAccount = (reg: Registry, cache: Cache = emptyCache(), nowMs = 0): string =>
-  launchAccount(reg, cache, 'fable', nowMs)
+  launchAccount(reg, cache, 'fable', nowMs).picked
 
 interface RuleCtx {
   rng?: () => number
@@ -963,6 +1038,12 @@ function pickRule(reg: Registry, cache: Cache, lane: string, nowMs: number, ctx:
   if (bulk && def.due) {
     const due = dueAccounts(reg, cache, ok, nowMs, ctx.load)
     if (due.length) return { picked: requiredAt(due, 0), reason: 'due' }
+  }
+  if (!bulk && def.behindWaste !== null) {
+    const [first] = ok
+      .filter((id) => behind(reg, cache, id, nowMs, def.behindWaste!, ctx.load))
+      .sort((p, q) => (required(cache.samples, p).w_reset ?? 0) - (required(cache.samples, q).w_reset ?? 0))
+    if (first !== undefined) return { picked: first, reason: 'behind' }
   }
   if (bulk && def.expiringS !== null) {
     const horizonMs = def.expiringS * 1000

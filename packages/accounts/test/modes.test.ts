@@ -10,8 +10,10 @@ import {
   type OverrideRecord,
   type Registry,
   type Sample,
+  BEHIND_WASTE,
   SESSION_SOFT_MAX,
   SPILL,
+  behind,
   defaultAccountId,
   eligible,
   emptyCache,
@@ -255,19 +257,91 @@ describe('the launcher for a model', () => {
       me2: acc('/x/me2', 'max', ['bulk']),
     },
   })
-  test('the open reserve with the most unused allowance; none open: the first; none at all: the default', () => {
+  test('the open reserve with the most unused allowance; none open: an open account; none at all: the default', () => {
     const c = cacheOf({
       iu: { ...sample(null, 10), ...fable(10, 40, 20) },
       me: { ...sample(5, 10), ...fable(10, 4, 2) },
       me2: sample(5, 5),
     })
-    expect(launchAccount(reg(), c, 'fable', NOW)).toBe('me')
+    const launch = (r: Registry, x: Cache) => launchAccount(r, x, 'fable', NOW)
+    expect(launch(reg(), c)).toEqual({ picked: 'me', open: true })
     const meFull = cacheOf({ ...c.samples, me: { ...sample(5, 10), ...fable(10, 100, 50) } })
-    expect(launchAccount(reg(), meFull, 'fable', NOW)).toBe('iu')
+    expect(launch(reg(), meFull)).toEqual({ picked: 'iu', open: true })
     const none = cacheOf({ iu: sample(null, 99), me: sample(95, 10), me2: sample(5, 5) })
-    expect(launchAccount(reg(), none, 'fable', NOW)).toBe('iu')
-    expect(launchAccount(reg3(), none, 'fable', NOW)).toBe('iu')
-    expect(launchAccount({ ...reg3(), fable: 'me2' }, emptyCache(), 'fable', NOW)).toBe('me2')
+    expect(launch(reg(), none)).toEqual({ picked: 'me2', open: true })
+    expect(launch(reg3(), none)).toEqual({ picked: 'me2', open: true })
+    expect(launch({ ...reg3(), fable: 'me2' }, emptyCache())).toEqual({ picked: 'iu', open: false })
+  })
+  test('with no reserve: never a closed account, and the most Fable allowance it can still spend', () => {
+    const closed = { ...sample(null, 99), ...fable(99, 50, 25) }
+    const some = { ...sample(5, 10), ...fable(10, 60, 30) }
+    const more = { ...sample(5, 10), ...fable(10, 10, 5) }
+    expect(fableAccount(reg3(), cacheOf({ iu: closed, me: some, me2: more }), NOW)).toBe('me2')
+    // an account whose model allowance is used up is not open for it
+    const spent = { ...sample(5, 10), ...fable(10, 100, 50) }
+    expect(fableAccount(reg3(), cacheOf({ iu: closed, me: some, me2: spent }), NOW)).toBe('me')
+    // an account about to lose its week goes first, whatever the others have left
+    const behindMe = { ...sample(5, 40, NOW / 1000 + 45 * H), ...fable(40, 60, 30) }
+    expect(fableAccount(reg3(), cacheOf({ iu: closed, me: behindMe, me2: more }), NOW)).toBe('me')
+  })
+})
+
+describe('the interactive lane serves expiring capacity before its home (v1.11)', () => {
+  const at = (s: number | null, w: number, hours: number) => sample(s, w, NOW / 1000 + hours * H)
+  const me2 = at(5, 3, 130)
+  test('me at 42 % resetting in 45 h goes before iu at 80 % resetting in 31 h', () => {
+    const c = cacheOf({ iu: at(null, 80, 31), me: at(13, 42, 45), me2 })
+    expect(pick(reg3(), c, 'interactive', NOW)).toMatchObject({ picked: 'me', reason: 'behind' })
+    // the bulk lanes keep v1.9's order: the soonest reset inside 72 h
+    expect(pick(reg3(), c, 'bulk', NOW)).toMatchObject({ picked: 'iu', reason: 'expiring-capacity' })
+  })
+  test('the home keeps its lane when nothing is behind', () => {
+    const c = cacheOf({ iu: at(null, 80, 31), me: at(13, 70, 45), me2 })
+    expect(pick(reg3(), c, 'interactive', NOW)).toMatchObject({ picked: 'iu', reason: 'home' })
+  })
+  test('behind: more left than the remaining 5 h windows hold, or more than 20 % unused at the average pace', () => {
+    const is = (id: string, x: Sample) => behind(reg3(), cacheOf({ [id]: x }), id, NOW, BEHIND_WASTE)
+    // 10 h left: two windows of about 14 points each
+    expect(is('me', at(0, 80, 10))).toBe(false)
+    expect(is('me', at(0, 65, 10))).toBe(true)
+    // an Ultra has no 5 h window: the pace alone judges it
+    expect(is('iu', at(null, 65, 10))).toBe(true)
+    expect(is('iu', at(null, 80, 10))).toBe(false)
+    // outside the 72 h horizon, past the reset, and without a weekly reset: never
+    expect(is('me', at(0, 3, 130))).toBe(false)
+    expect(is('me', at(0, 3, -1))).toBe(false)
+    expect(is('me', { ...sample(0, 3), w_reset: null })).toBe(false)
+  })
+  test('`claude-account fable` answers an open account when iu is closed and nothing is reserved', () => {
+    const dir = tmp()
+    const reg = join(dir, 'registry.json')
+    writeFileSync(reg, JSON.stringify(reg3()))
+    const nowS = Math.floor(Date.now() / 1000)
+    const live = (s: number | null, w: number) =>
+      sample(s, w, nowS + 45 * H, { s_ts: Date.now(), w_ts: Date.now(), s_reset: s === null ? null : nowS + 3 * H })
+    const env = {
+      ...process.env,
+      HOME: dir,
+      CLAUDE_ACCOUNTS_REGISTRY: reg,
+      CLAUDE_ACCOUNTS_CACHE_DIR: join(dir, 'cache'),
+      CLAUDE_ACCOUNTS_MODES: join(dir, 'modes.json'),
+      CLAUDE_ACCOUNTS_HISTORY: join(dir, 'history'),
+    }
+    const run = () => {
+      const r = Bun.spawnSync(['bun', join(import.meta.dir, '..', 'bin', 'claude-account.ts'), 'fable'], {
+        env,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      return { rc: r.exitCode, out: r.stdout.toString().trim(), err: r.stderr.toString() }
+    }
+    const write = (id: string, x: Sample) => saveSample(id, x, join(dir, 'cache'), x.s !== null)
+    write('iu', live(null, 99))
+    write('me', live(13, 42))
+    expect(run()).toEqual({ rc: 0, out: 'me', err: '' })
+    write('me', live(13, 99))
+    expect(run()).toMatchObject({ rc: 0, out: 'iu', err: expect.stringContaining('no account is open') })
+    rmSync(dir, { recursive: true })
   })
 })
 

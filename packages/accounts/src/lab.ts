@@ -15,7 +15,7 @@ import {
   policyOfRule,
   required,
 } from './policy.ts'
-import { type Comparison, type Scenario, type SimResult } from './sim.ts'
+import { type Comparison, type ReplayRow, type Scenario, type SimResult } from './sim.ts'
 
 /** One live pick and what every other policy would have picked on the same snapshot and the same random draws. */
 export interface ShadowLine {
@@ -127,7 +127,13 @@ export function simulateText(sc: Scenario & { policy: PolicyName }, r: SimResult
   ].join('\n')
 }
 
-export function compareText(c: Comparison, model: LoadModel, live: LiveResult[], shadow: Disagreement[]): string {
+export function compareText(
+  c: Comparison,
+  model: LoadModel,
+  live: LiveResult[],
+  shadow: Disagreement[],
+  replayed: { states: number; rows: ReplayRow[] } = { states: 0, rows: [] },
+): string {
   const policies = [...new Set(c.cells.map((x) => x.policy))]
   const demands = [...new Set(c.cells.map((x) => x.demand))]
   const pools = [...new Set(c.cells.map((x) => x.accounts))]
@@ -153,6 +159,15 @@ export function compareText(c: Comparison, model: LoadModel, live: LiveResult[],
   for (const v of c.verdicts)
     out.push(
       `  ${v.policy}: ${v.beats ? 'BEATS v1.9' : 'does not beat v1.9'} (${v.why}); used ${pct(v.used, 2)} vs ${pct(v.baselineUsed, 2)}, gain ${(v.usedGain * 100).toFixed(2)} ± ${(v.usedGainSe * 100).toFixed(2)} points; moved ${v.moved} vs ${v.baselineMoved}${v.blockedWorse.length ? `; blocks more in ${v.blockedWorse.map((b) => `${b.accounts} accounts at ${b.demand}`).join(', ')}` : ''}`,
+    )
+  out.push(
+    '',
+    `replayed on this machine's pool, one week from each of ${replayed.states} recorded states (used at reset / unused units a week / blocked / moved sessions):`,
+  )
+  if (!replayed.rows.length) out.push('  no recorded state: the sample log has no moment with every account')
+  for (const r of replayed.rows)
+    out.push(
+      `  demand ${r.demand} ${r.policy.padEnd(11)} ${pct(r.used, 2)} / ${r.waste.toFixed(3)} / ${pct(r.blocked, 3)} / ${r.moved.toFixed(1)}`,
     )
   out.push('', 'live, from the reset ledger (the policy each week ran under):')
   if (!live.length) out.push('  no reset recorded')

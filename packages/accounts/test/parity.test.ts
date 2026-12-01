@@ -1,4 +1,4 @@
-// The golden of the dotfiles CLI's contract (test/fixtures/parity-golden.json): see parity-lib.ts. The package must still print it.
+// The golden of the dotfiles CLI's contract (test/fixtures/parity-golden.json): see parity-lib.ts. The package must still print it, deliberate changes of the contract edited in.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { GOLDEN, type Result, cases, pool, removeFixtures, run, setupFixtures, v1View } from './parity-lib.ts'

@@ -7,14 +7,19 @@ import {
   type PolicyName,
   type Registry,
   type Sample,
+  BASELINE_POLICY,
   DEFAULT_POLICY,
   POLICY_NAMES,
   SPILL,
+  accountUnits,
   emptyCache,
+  hasSessionLimit,
+  planTier,
   pickWith,
   required,
   requiredAt,
 } from './policy.ts'
+import { type SampleLine } from './history.ts'
 import { type LaneClass, type LoadModel, curveAt, fixedSessions, sessionHoursAt, sessionRatio } from './load-model.ts'
 
 const STEP_MS = 15 * 60_000
@@ -277,6 +282,122 @@ export function simulate(sc: Scenario): SimResult {
   }
 }
 
+// ── replay ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A moment from this machine's sample log: each account's weekly percent and reset as the log last had them. */
+export interface RecordedState {
+  t0: number
+  accts: SimAccount[]
+  start: Record<string, number>
+}
+
+const REPLAY_EVERY_MS = 12 * HOUR_MS
+const REPLAY_BACK_MS = 35 * 24 * HOUR_MS
+/** A state needs a line of every enabled account at most this old. */
+const REPLAY_STALE_MS = 48 * HOUR_MS
+
+/** The pool as the registry has it without its modes: what a replayed week is picked over. */
+export function replayRegistry(reg: Registry): Registry {
+  return {
+    accounts: Object.fromEntries(
+      Object.entries(reg.accounts)
+        .filter(([, a]) => a.enabled)
+        .map(([id, { mode: _mode, ...a }]) => [id, a]),
+    ),
+  }
+}
+
+/** The states of the last 35 days, one every 12 h, from the sample log's lines. */
+export function recordedStates(
+  reg: Registry,
+  lines: readonly Pick<SampleLine, 'ts' | 'id' | 'w' | 'w_reset'>[],
+  nowMs: number,
+): RecordedState[] {
+  const pool = Object.entries(replayRegistry(reg).accounts)
+  const sorted = lines.filter((l) => l.w !== null && l.w_reset !== null).sort((a, b) => a.ts - b.ts)
+  const last = new Map<string, (typeof sorted)[number]>()
+  const out: RecordedState[] = []
+  let i = 0
+  for (let t0 = nowMs - REPLAY_BACK_MS; t0 <= nowMs; t0 += REPLAY_EVERY_MS) {
+    for (; i < sorted.length && requiredAt(sorted, i).ts <= t0; i++)
+      last.set(requiredAt(sorted, i).id, requiredAt(sorted, i))
+    if (!pool.every(([id]) => t0 - (last.get(id)?.ts ?? Number.NEGATIVE_INFINITY) <= REPLAY_STALE_MS)) continue
+    out.push({
+      t0,
+      accts: pool.map(([id, a]) => ({
+        id,
+        plan: planTier(a.plan),
+        weeklyUnits: accountUnits(a).weekly,
+        sessionUnits: hasSessionLimit(a) ? accountUnits(a).session : null,
+        resetOffsetH: (last.get(id)!.w_reset! * 1000 - SIM_T0) / HOUR_MS,
+      })),
+      start: Object.fromEntries(
+        pool.map(([id]) => {
+          const l = last.get(id)!
+          return [id, l.w_reset! * 1000 <= t0 ? 0 : l.w!]
+        }),
+      ),
+    })
+  }
+  return out
+}
+
+export interface ReplayRow {
+  policy: PolicyName
+  demand: number
+  /** capacity-weighted share of the quota used at the week's resets */
+  used: number
+  /** capacity units left unused at those resets, per replayed week */
+  waste: number
+  blocked: number
+  /** moved sessions per replayed week */
+  moved: number
+}
+
+/** One week from every recorded state under each policy: the same states, demands and seeds, so the rows compare directly. */
+export function replay(o: {
+  reg: Registry
+  states: RecordedState[]
+  model: LoadModel
+  policies?: PolicyName[]
+  demands?: number[]
+  seeds?: number[]
+}): ReplayRow[] {
+  const reg = replayRegistry(o.reg)
+  const demands = o.demands ?? [0.7, 0.85, 1.0, o.model.demand]
+  const seeds = o.seeds ?? COMPARE_SEEDS.slice(0, 3)
+  const rows: ReplayRow[] = []
+  if (!o.states.length) return rows
+  for (const demand of demands)
+    for (const policy of o.policies ?? POLICY_NAMES) {
+      let used = 0
+      let quota = 0
+      let blocked = 0
+      let moved = 0
+      for (const st of o.states)
+        for (const seed of seeds) {
+          const r = simulate({ ...st, reg, demand, model: o.model, policy, seed, weeks: 1 })
+          for (const a of st.accts)
+            for (const w of required(r.atReset, a.id)) {
+              used += (Math.min(100, w) / 100) * a.weeklyUnits
+              quota += a.weeklyUnits
+            }
+          blocked += r.blocked
+          moved += r.moved
+        }
+      const runs = o.states.length * seeds.length
+      rows.push({
+        policy,
+        demand,
+        used: quota ? used / quota : 0,
+        waste: (quota - used) / runs,
+        blocked: blocked / runs,
+        moved: moved / runs,
+      })
+    }
+  return rows
+}
+
 // ── compare ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const COMPARE_DEMANDS = [0.85, 0.9, 1.0, 1.1, 1.2]
@@ -293,7 +414,7 @@ export interface Cell {
   blocked: number
   /** summed over the seeds */
   moved: number
-  /** used per seed, in COMPARE_SEEDS order: the paired difference against the default policy */
+  /** used per seed, in COMPARE_SEEDS order: the paired difference against the baseline policy */
   usedBySeed: number[]
 }
 
@@ -357,15 +478,15 @@ export function compare(o: {
 /** Blocked shares closer than this are equal (one session-step of a three-week run). */
 const BLOCKED_EPS = 1e-4
 
-/** Each candidate against the default policy, by the acceptance rule of packages/accounts/docs/accounts.md §The policy lab. */
+/** Each candidate against the baseline policy, by the acceptance rule of packages/accounts/docs/accounts.md §The policy lab. */
 export function verdicts(cells: Cell[]): Verdict[] {
   const of = (p: PolicyName) => cells.filter((c) => c.policy === p)
   const used = (cs: Cell[]) => cs.reduce((s, c) => s + c.used, 0) / Math.max(1, cs.length)
   const moved = (cs: Cell[]) => cs.reduce((s, c) => s + c.moved, 0)
-  const base = of(DEFAULT_POLICY)
+  const base = of(BASELINE_POLICY)
   const baseOf = (c: Cell) => base.find((b) => b.demand === c.demand && b.accounts === c.accounts)
   return [...new Set(cells.map((c) => c.policy))]
-    .filter((p) => p !== DEFAULT_POLICY)
+    .filter((p) => p !== BASELINE_POLICY)
     .map((policy) => {
       const cs = of(policy).filter((c) => baseOf(c))
       const diffs = cs.flatMap((c) => c.usedBySeed.map((u, i) => u - requiredAt(baseOf(c)!.usedBySeed, i)))

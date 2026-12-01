@@ -105,11 +105,11 @@
   },
   "pick --dry --why interactive [plain/expiring]": {
     "rc": 0,
-    "out": "unset CLAUDE_CONFIG_DIR\n# picked=iu reason=home stale=false\n"
+    "out": "export CLAUDE_CONFIG_DIR='/home/x/.claude-me'\n# picked=me reason=behind stale=false\n"
   },
   "rank --json interactive [plain/expiring]": {
     "rc": 0,
-    "out": "{\"lane\":\"interactive\",\"order\":[{\"account\":\"iu\",\"reason\":\"home\",\"weight\":0.16572815184059705},{\"account\":\"me\",\"reason\":\"spill\",\"weight\":0.1314156565728431},{\"account\":\"me2\",\"reason\":\"spill\",\"weight\":0.05667144124753112}],\"at\":\"2027-01-15T08:00:00.000Z\"}\n"
+    "out": "{\"lane\":\"interactive\",\"order\":[{\"account\":\"me\",\"reason\":\"behind\",\"weight\":0.1314156565728431},{\"account\":\"iu\",\"reason\":\"home\",\"weight\":0.16572815184059705},{\"account\":\"me2\",\"reason\":\"spill\",\"weight\":0.05667144124753112}],\"at\":\"2027-01-15T08:00:00.000Z\"}\n"
   },
   "pick --dry --why headless [plain/expiring]": {
     "rc": 0,
@@ -185,7 +185,7 @@
   },
   "fable [plain/expiring]": {
     "rc": 0,
-    "out": "iu\n"
+    "out": "me\n"
   },
   "env iu [plain/expiring]": {
     "rc": 0,
@@ -417,11 +417,11 @@
   },
   "pick --dry --why interactive [modes/expiring]": {
     "rc": 0,
-    "out": "export CLAUDE_CONFIG_DIR='/home/x/.claude-me'\n# picked=me reason=spill stale=false\n"
+    "out": "export CLAUDE_CONFIG_DIR='/home/x/.claude-me'\n# picked=me reason=behind stale=false\n"
   },
   "rank --json interactive [modes/expiring]": {
     "rc": 0,
-    "out": "{\"lane\":\"interactive\",\"order\":[{\"account\":\"me\",\"reason\":\"spill\",\"weight\":0.1314156565728431},{\"account\":\"me2\",\"reason\":\"spill\",\"weight\":0.06004474132178892},{\"account\":\"iu\",\"reason\":\"fable-reserve\",\"weight\":0.16572815184059705}],\"at\":\"2027-01-15T08:00:00.000Z\"}\n"
+    "out": "{\"lane\":\"interactive\",\"order\":[{\"account\":\"me\",\"reason\":\"behind\",\"weight\":0.1314156565728431},{\"account\":\"me2\",\"reason\":\"spill\",\"weight\":0.06004474132178892},{\"account\":\"iu\",\"reason\":\"fable-reserve\",\"weight\":0.16572815184059705}],\"at\":\"2027-01-15T08:00:00.000Z\"}\n"
   },
   "pick --dry --why headless [modes/expiring]": {
     "rc": 0,
