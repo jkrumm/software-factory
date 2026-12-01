@@ -279,7 +279,7 @@ describe('factory merge-lock', () => {
   })
 
   test('serialises two merge windows of one project, and a deploy lock does not block it', async () => {
-    const deploy = start('app', marker('d', '0.6'))
+    const deploy = start('app', marker('d', undefined, 'a start'))
     while ((await marksOf()).length === 0) await Bun.sleep(10)
     const first = startMerge('app', marker('a', '0.4'))
     while ((await marksOf()).length < 2) await Bun.sleep(10)
