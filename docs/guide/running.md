@@ -33,6 +33,15 @@ The `…` and `<owner-token>` are placeholders: substitute your own values. The 
 - [`AGENTS.md`](https://github.com/jkrumm/software-factory/blob/master/AGENTS.md#L17): the rule that the factory never calls a model.
 - [`AGENTS.md`](https://github.com/jkrumm/software-factory/blob/master/AGENTS.md#L39): interactive Claude Code in herdr-core only.
 
+## Try it without a host
+
+`make demo` runs one Issue from filed to verified on fakes, with no agw, terminal host, Claude Code or account.
+
+- It needs Bun, git and a local Postgres install (`initdb` on the PATH, or `PG_BIN_DIR`).
+- It builds the Console, starts the real server on a private Postgres with a fake `hc` and `agw`, and reads no setting of your host.
+- It prints each step as it happens: the Issue filed from a plan row of a scratch repo, settled, admitted, a lead on the fake terminal, a commit, shipped, watched, closed done.
+- Then it prints the Console's address and stays up until you interrupt it. `DEMO_ONCE=1 make demo` exits 0 once the Issue has closed.
+
 ## Settings
 
 A setting is either a secret or not, and the two live in different places.

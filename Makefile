@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help docs-check check check-fast check-quick check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard e2e fmt deploy rollback verify version drill drill-setup hygiene-tools
+.PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard e2e fmt deploy rollback verify version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, Issue diagram, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -12,6 +12,7 @@ help:
 	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages, links into master and the code the pages quote (scripts/guide-links.ts), the VitePress build"
 	@echo "make test    the unit tests and the scenarios"
 	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots)"
+	@echo "make demo    one Issue from filed to verified on fakes (no agw, terminal host or account; needs Bun, git and a local Postgres install): builds the Console, runs the real server on a private Postgres, prints each step and the Console address, stays up until interrupted (DEMO_ONCE=1 exits 0 once the Issue has closed done)"
 	@echo "make fmt     apply formatting"
 	@echo "make deploy  deploy origin/master (or FACTORY_REF=<branch>) on the mini: release, LaunchAgent, health check, rollback (DRY_RUN=1 prints the plan)"
 	@echo "make rollback swap back to the previous release (data/previous-sha): service, /health at the old sha, current, CLI, door (DRY_RUN=1 prints the plan)"
@@ -179,6 +180,11 @@ e2e:
 	@echo "==> e2e (playwright, tests/e2e$(if $(E2E_SHARD), shard $(E2E_SHARD)))"
 	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
 	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $$files
+
+# The demo (scripts/demo.ts) is the scenario suite's world, not the host: a private Postgres, the fake hc and agw, a scratch repo. It reads no setting of the host.
+demo:
+	@bun run --cwd apps/console build
+	@bun scripts/demo.ts
 
 fmt:
 	@bunx --no-install oxfmt --write .
