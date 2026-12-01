@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AskRaised, DecisionView, ErrandReply, PassReply } from '@software-factory/contract'
 import { admitted, fileIssue, tick } from '../flow.ts'
-import { factory, type ServerProcess, type World } from '../harness.ts'
+import { factory, mustRoute, type ServerProcess, type World } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
@@ -56,7 +56,7 @@ async function ok<T>(parse: (json: unknown) => T, ...args: string[]): Promise<T>
   return parse(run.json)
 }
 
-const pass = () => ok((json) => PassReply.parse(json), 'checkpoint', 'pass')
+const pass = async () => PassReply.parse(await mustRoute(server, 'POST', '/v1/checkpoints/pass'))
 
 const FORM = (question: string) => ({
   attempt: 1,

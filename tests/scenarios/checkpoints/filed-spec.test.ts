@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ArtifactReply, PassReply } from '@software-factory/contract'
 import { admit, settle, stateOf, tick } from '../flow.ts'
-import { factory, type ServerProcess, type World } from '../harness.ts'
+import { factory, mustRoute, type ServerProcess, type World } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
@@ -138,7 +138,7 @@ test('filed with a Spec: stored once, queued behind its verdict, admitted after 
   expect(await look(issue)).toEqual({ admitted: false, reason: 'spec' })
 
   // a filed Spec passes by rule at the next checkpoint pass
-  await cli('checkpoint', 'pass')
+  await mustRoute(server, 'POST', '/v1/checkpoints/pass')
   // the owner can see it where he answers: Needs you and the asks
   const open = async () => ({
     needs: ((await cli('read', 'needs')).json as { items: { kind: string; id: string }[] }).items.filter(
@@ -181,12 +181,12 @@ test('no verdict in a day: the factory records looks_good and the lead starts on
   expect(await look(issue)).toEqual({ admitted: false, reason: 'spec' })
 
   await backdate(issue, 23)
-  const early = await ok((json) => PassReply.parse(json), 'checkpoint', 'pass')
+  const early = PassReply.parse(await mustRoute(server, 'POST', '/v1/checkpoints/pass'))
   expect(early.reviews).toEqual([])
   expect(await look(issue)).toEqual({ admitted: false, reason: 'spec' })
 
   await backdate(issue, 2)
-  const late = await ok((json) => PassReply.parse(json), 'checkpoint', 'pass')
+  const late = PassReply.parse(await mustRoute(server, 'POST', '/v1/checkpoints/pass'))
   expect(late.reviews).toEqual([{ artifact: artifact?.id ?? '', outcome: 'defaulted' }])
   const [verdict]: { verdict: string; note: string }[] = await world.db.sql`
     SELECT verdict, note FROM factory.verdicts WHERE artifact_id = ${artifact?.id ?? ''}`

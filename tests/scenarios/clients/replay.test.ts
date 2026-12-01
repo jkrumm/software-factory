@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { bearer, type Caller } from '../harness.ts'
+import { bearer, type Caller, route as callRoute } from '../harness.ts'
 import { REQUESTS, RETIRED, type ClientRequest } from './requests.ts'
 import { addWorkRepo, call, fieldsOf, startClientsWorld, type VerbsWorld } from './support.ts'
 import { patient } from '../patience.ts'
@@ -98,7 +98,7 @@ beforeAll(async () => {
   )
   if (raised.code !== 0) throw new Error(`errand: ${raised.err}`)
   // the screen lets it through to the owner (the fake agw passes by default)
-  const screened = await call(v, ['checkpoint', 'pass'])
+  const screened = await callRoute(v.w.server, 'POST', '/v1/checkpoints/pass')
   if (screened.code !== 0) throw new Error(`checkpoint pass: ${screened.err}`)
   const done = await call(
     v,
@@ -493,7 +493,7 @@ describe('auth', () => {
       title: 'billing is down',
       facts: {},
     })
-    expect((await call(v, ['signal', 'alert', '--body', alert], 'machine')).code).toBe(0)
+    expect((await callRoute(v.w.server, 'POST', '/signals/alerts', 'machine', JSON.parse(alert))).code).toBe(0)
     expect((await call(v, ['door', 'report', '--kind', 'accepted', '--source', 'kuma'], 'machine')).code).toBe(0)
     for (const args of [
       ['signal', 'file', '--from', 'agent:example', '--title', 'x'],

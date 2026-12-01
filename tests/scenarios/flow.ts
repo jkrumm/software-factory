@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { AdmitAnswer, LoopRunReply, type TickAnswer } from '@software-factory/contract'
 import { readState, statePathOf, withState } from './fakes/hc-state.ts'
-import { type Caller, factory, type ServerProcess, type World } from './harness.ts'
+import { type Caller, factory, mustRoute, type ServerProcess, type World } from './harness.ts'
 import { patient } from './patience.ts'
 
 /**
@@ -95,7 +95,7 @@ export async function fileIncident(flow: Flow, input: { repo: string; title: str
     title: input.title,
     facts: {},
   }
-  return issueOf((await must(flow, ['signal', 'alert', '--body', JSON.stringify(alert)], 'machine')).json)
+  return issueOf(await mustRoute(flow.server, 'POST', '/signals/alerts', 'machine', alert))
 }
 
 /** `planning settle`: the Issue is queued, waiting for the Issues in `after` to close. */

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { route } from '../harness.ts'
 import { startVerbsWorld, type VerbsWorld } from './support.ts'
 
 /**
@@ -136,10 +137,12 @@ test('pin and unpin work for a lead and the owner, pinned ones are listed first,
   const ids = ((listed.json?.collections ?? []) as Collection[]).map((c) => c.id)
   expect(ids).toEqual([id, newer])
 
-  const unpinned = await v.run(['artifact', 'collection-unpin', id])
+  const unpinned = await route(v.w.server, 'POST', `/v1/artifact-collections/${id}/unpin`)
   expect(unpinned.json).toMatchObject({ result: 'applied' })
   expect(collectionOf(unpinned).pinnedAt).toBeNull()
-  expect((await v.run(['artifact', 'collection-unpin', id])).json).toMatchObject({ result: 'replayed' })
+  expect((await route(v.w.server, 'POST', `/v1/artifact-collections/${id}/unpin`)).json).toMatchObject({
+    result: 'replayed',
+  })
   expect((await v.run(['artifact', 'collection-show', 'collection_nope'])).code).not.toBe(0)
 })
 

@@ -168,7 +168,7 @@ async function ownerStep(deps: CheckpointLoopDeps, decision: DecisionRecord): St
   })
 }
 
-/** One pass over the open Decisions, oldest first. The loops' tick (package 7) calls it; so does `checkpoint pass`. */
+/** One pass over the open Decisions, oldest first. The loops' tick (package 7) calls it; so does `POST /v1/checkpoints/pass`. */
 export async function tryAnswerOpen(deps: CheckpointLoopDeps, limit = PASS_LIMIT): Step<DecisionOutcome[]> {
   const open = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.openDecisions(limit)))
   if (!open.ok) return open

@@ -84,6 +84,14 @@ describe('the generator reads x-cli and the query schemas', () => {
     ])
   })
 
+  test('a route with x-cli hidden is left out of the commands, whatever else is wrong with it', () => {
+    const hidden = {
+      paths: { '/hidden': { post: { operationId: 'thing.hidden', 'x-cli': { hidden: true }, responses: {} } } },
+    }
+    expect(operationsOf(hidden)).toEqual([])
+    expect(operationsFrom(fixture()).map((op) => op.operationId)).toContain('thing.note')
+  })
+
   test('an arg that is not a body property, listed twice, or malformed fails naming the operation', () => {
     const wrong = (args: unknown) => () => operationsOf(fixture({ 'x-cli': args }))
     expect(wrong({ args: ['nope'] })).toThrow(/POST \/things\/\{id\}\/notes.*"nope" is not a property/)
@@ -339,7 +347,13 @@ describe('retired commands', () => {
     [['issue', 'phase', 'issue_1'], 'factory issue show'],
     [['issue', 'drop', 'issue_1'], 'factory issue close --outcome dropped'],
     [['issue', 'resume', 'issue_1'], 'not rebuilt'],
-    [['notify', 'list'], 'factory page list'],
+    [['notify', 'list'], 'factory read needs'],
+    [['checkpoint', 'pass'], 'factory loop run checkpoints'],
+    [['page', 'list'], 'factory read needs'],
+    [['signal', 'alert'], 'the door takes alerts'],
+    [['signal', 'feedback'], 'the door takes feedback'],
+    [['artifact', 'restore', 'x'], 'POST /v1/artifacts/'],
+    [['accounts', 'mode-clear', 'x'], 'the Console'],
     [['quota', 'refresh'], 'factory capacity refresh'],
     [['door', 'unrouted'], 'factory door routes'],
     [['door', 'route', 'set', 'a', 'b', 'c'], 'factory door route-set'],

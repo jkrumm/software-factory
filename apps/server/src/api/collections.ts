@@ -169,6 +169,7 @@ export const collectionRoutes = (
         detail: {
           operationId: 'artifact.collection-unpin',
           summary: 'unpin a collection: it joins the rest, by project',
+          'x-cli': { hidden: true },
         },
       },
     )

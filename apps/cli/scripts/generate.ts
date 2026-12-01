@@ -26,8 +26,11 @@ const SCHEMA_REF = /^#\/\$defs\/([A-Za-z][A-Za-z0-9]*)$/
 
 const Parameter = z.object({ name: z.string(), in: z.string(), schema: z.unknown().optional() })
 const namesIssue = (schema: unknown): boolean => isJson(schema) && schema['x-id'] === 'issue'
-/** `detail['x-cli']` of a route: the body fields that are positional arguments after the path parameters. */
-const CliExtension = z.object({ args: z.array(z.string()) })
+/**
+ * `detail['x-cli']` of a route: `args` are the body fields that are positional arguments after the path parameters;
+ * `hidden` leaves the route out of the CLI (a client over HTTP, the Console or the door, still uses it).
+ */
+const CliExtension = z.object({ args: z.array(z.string()).optional(), hidden: z.boolean().optional() })
 const Response = z.object({
   content: z.record(z.string(), z.object({ schema: z.object({ $ref: z.string().optional() }).loose() })).optional(),
 })
@@ -227,6 +230,7 @@ export function operationsOf(document: unknown): Generated[] {
       if (!(method in item)) continue
       const where = `${method.toUpperCase()} ${path}`
       const op = Op.parse(item[method])
+      if (CliExtension.safeParse(op['x-cli']).data?.hidden) continue
       const id = op.operationId ?? ''
       const match = OPERATION_ID.exec(id)
       if (!match?.[1] || !match[2]) {
@@ -282,8 +286,9 @@ export function operationsOf(document: unknown): Generated[] {
         taken.set(field.flag, `the flag of body property "${field.name}"`)
       }
       const extension = CliExtension.safeParse(op['x-cli'])
-      if (op['x-cli'] !== undefined && !extension.success) problems.push(`${where}: x-cli must be { args: string[] }`)
-      const args = extension.success ? extension.data.args : []
+      if (op['x-cli'] !== undefined && !extension.success)
+        problems.push(`${where}: x-cli must be { args?: string[], hidden?: boolean }`)
+      const args = extension.success ? (extension.data.args ?? []) : []
       for (const name of args) {
         if (!bodyFields.some((field) => field.name === name)) {
           problems.push(`${where}: x-cli arg "${name}" is not a property of the body`)

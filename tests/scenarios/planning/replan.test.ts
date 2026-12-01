@@ -8,6 +8,7 @@ import {
   ReplanAnswer,
 } from '@software-factory/contract'
 import { admitted, fileIssue, must, settle, tick } from '../flow.ts'
+import { mustRoute } from '../harness.ts'
 import { type Lab, startLab } from './lab.ts'
 
 let lab: Lab
@@ -95,7 +96,7 @@ test("the Replan's lead raises a Decision and submits a Spec: both reach Needs y
       ])
     ).json,
   )
-  await must(lab, ['checkpoint', 'pass'])
+  await mustRoute(lab.server, 'POST', '/v1/checkpoints/pass')
   const needs = () => must(lab, ['read', 'needs']).then((r) => NeedsModel.parse(r.json))
   expect((await needs()).items.find((item) => item.id === asked.decision.id)).toMatchObject({ kind: 'decision' })
   DecisionReply.parse((await must(lab, ['decision', 'answer', asked.decision.id, 'drop'])).json)
@@ -118,7 +119,7 @@ test("the Replan's lead raises a Decision and submits a Spec: both reach Needs y
   )
   expect(submitted.issue).toMatchObject({ state: 'waiting', waitReason: 'review' })
   // a Spec reaches Needs you once the rules pass it to him
-  await must(lab, ['checkpoint', 'pass'])
+  await mustRoute(lab.server, 'POST', '/v1/checkpoints/pass')
   expect((await needs()).items.find((item) => item.id === submitted.artifact.id)).toMatchObject({ kind: 'review' })
 })
 

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ArtifactReply, PassReply } from '@software-factory/contract'
 import { admitted, tick } from '../flow.ts'
-import { factory, type ServerProcess, type World } from '../harness.ts'
+import { factory, mustRoute, type ServerProcess, type World } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
@@ -132,7 +132,7 @@ test('the checkpoint is a word the filer cannot misspell', async () => {
 })
 
 async function pass() {
-  return ok((json) => PassReply.parse(json), 'checkpoint', 'pass')
+  return PassReply.parse(await mustRoute(server, 'POST', '/v1/checkpoints/pass'))
 }
 
 /** Everything about an Issue and its checkpoints happened `hours` hours ago. */

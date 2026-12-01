@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { route } from '../harness.ts'
 import { startVerbsWorld, type VerbsWorld } from './support.ts'
 
 /**
@@ -156,11 +157,13 @@ test('retire hides a Report from the list, its address still works, restore brin
   const shown = await v.run(['artifact', 'show', report])
   expect(shown.code).toBe(0)
 
-  const restored = await v.run(['artifact', 'restore', report], 'agent')
+  const restored = await route(v.w.server, 'POST', `/v1/artifacts/${report}/restore`, 'agent')
   expect(restored.json).toMatchObject({ result: 'applied' })
   expect(artifactOf(restored).retiredAt).toBeNull()
   expect(idsOf(await v.run(['artifact', 'list']))).toEqual([report])
-  expect((await v.run(['artifact', 'restore', report], 'agent')).json).toMatchObject({ result: 'replayed' })
+  expect((await route(v.w.server, 'POST', `/v1/artifacts/${report}/restore`, 'agent')).json).toMatchObject({
+    result: 'replayed',
+  })
 })
 
 test('only a Report can be retired, and an unknown artifact is refused', async () => {
