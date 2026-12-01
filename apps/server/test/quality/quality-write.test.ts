@@ -1179,6 +1179,29 @@ describe('the watch', () => {
       expect(value(await ship(again, 'call-2')).result).toBe('applied')
     })
 
+    test('a Watch that regressed on its alert check holds the ship the same way: the subject is still down', async () => {
+      const issueId = await working()
+      value(await ship(issueId, 'call-1'))
+      await runEffects()
+      clock.advance(30 * 60_000)
+      for (let i = 0; i < 12; i++) {
+        const pass = value(
+          await checkWatches(
+            watchDeps({ alerts: async () => [{ subject: 'Infra load5 per core', upAt: null, windowMs: 300_000 }] }),
+          ),
+        )
+        if (pass.regressed > 0) break
+        clock.advance(60_000)
+      }
+      expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
+      alertsDownNow = ['Infra load5 per core']
+      const refused = value(await ship(issueId, 'call-2'))
+      expect(refused.result).toBe('refused')
+      expect(refused.detail).toContain('Infra load5 per core')
+      alertsDownNow = []
+      expect(value(await ship(issueId, 'call-3')).result).toBe('applied')
+    })
+
     test('a regression of the Watch’s own checks does not hold the ship', async () => {
       const issueId = await working()
       value(await ship(issueId, 'call-1'))

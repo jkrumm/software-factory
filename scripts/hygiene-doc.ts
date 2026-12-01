@@ -149,7 +149,7 @@ read too (make merges them); a line that does not start with the prefix is ordin
 | \`fixed\` | When it counts as fixed: \`{ "op": "<=", "value": 200 }\`, \`op\` one of \`<\` \`<=\` \`>\` \`>=\`, met when \`figure.value op fixed.value\` |
 | \`evidence\` | One line for the lead, cut at 240 characters |
 
-No other field is allowed, and the same \`repo\` and \`key\` twice is an error.
+No other field is allowed, and the same \`key\` twice is an error, whatever its \`repo\`: the filed key has no owner in it.
 
 **What the run says.**
 
@@ -167,7 +167,7 @@ A probe that cannot read what it measures must exit non-zero before it prints a 
 that project's, the Issue says which project's probe measured it and where to run it again. A \`repo\` that is no project the
 factory knows is not dropped: all lines for one such name are one finding of the probing project, \`probe:<name>:unknown-owner:<name>\`,
 that says so and heals when the probe stops naming it. Keep a key with one owner: when a probe moves a key to another repo the
-Issue in the old one is left to its lead. Two projects must not declare a probe of one name that prints the same keys.
+Issue in the old one is left to its lead. A declared probe's name must be unique across the projects: the pass reads every key under \`probe:<name>:\` in every repo, so a second project's probe of the same name would heal the first one's findings.
 
 **Healing.** The pass reads the Issues of every key under \`probe:<name>:\` in every repo and applies the table above:
 - a later run that ran clean for the key, and prints no line for it or prints it with a figure that meets \`fixed\`, is green: an

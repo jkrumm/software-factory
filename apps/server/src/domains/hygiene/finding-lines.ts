@@ -47,7 +47,7 @@ export const hasFindingLines = (output: readonly string[]): boolean =>
   output.some((line) => line.startsWith(FINDING_PREFIX))
 
 /**
- * Every finding line of a probe's output, in order. One malformed line, an unknown field or a repeated (repo, key) is an error
+ * Every finding line of a probe's output, in order. One malformed line, an unknown field or a repeated key is an error
  * naming the line: a probe that printed half a verdict says nothing, so the run never judges on the lines that did parse.
  */
 export function parseFindingLines(output: readonly string[]): ParsedLines {
@@ -67,9 +67,9 @@ export function parseFindingLines(output: readonly string[]): ParsedLines {
       const issue = parsed.error.issues[0]
       return { ok: false, error: `${where}: ${issue?.path.join('.') || 'the object'}: ${issue?.message ?? 'invalid'}` }
     }
-    const id = `${parsed.data.repo}\n${parsed.data.key}`
-    if (seen.has(id)) return { ok: false, error: `${where}: repeats ${parsed.data.repo} ${parsed.data.key}` }
-    seen.add(id)
+    // one key, one finding: the key of the filed finding has no owner in it, so two owners could not heal apart
+    if (seen.has(parsed.data.key)) return { ok: false, error: `${where}: repeats the key ${parsed.data.key}` }
+    seen.add(parsed.data.key)
     lines.push(parsed.data)
   }
   return { ok: true, lines }

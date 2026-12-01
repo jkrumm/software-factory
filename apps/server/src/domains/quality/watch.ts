@@ -206,9 +206,9 @@ export function ciStillRed(state: CiState | null, sha: string, clearedBy: string
 
 /**
  * What a ship that follows an alert's regression owes: the commits of the last accepted ship, when the Issue regressed
- * after it and that regression was an alert (a monitor's `down` while the Watch ran) and not a check of the Watch's own.
- * Null otherwise. The history is the Issue's applied events; `watches` are its Watches, whose last answer is
- * `regressed` only where a check regressed it.
+ * after it and that regression was an alert (a monitor's `down` while the Watch ran, or the Watch's own `alert` check:
+ * the subject was still down at its end) and not another check of the Watch's own. Null otherwise. The history is the
+ * Issue's applied events; `watches` are its Watches, whose last answer is `regressed` only where a check regressed it.
  */
 export function afterAlertRegression(
   history: readonly { kind: string }[],
@@ -217,7 +217,9 @@ export function afterAlertRegression(
 ): readonly string[] | null {
   const shippedAt = history.findLastIndex((record) => record.kind === 'shipped')
   if (shippedAt < 0 || !history.slice(shippedAt + 1).some((record) => record.kind === 'regressed')) return null
-  if (watches.at(-1)?.answer === 'regressed') return null
+  const last = watches.at(-1)
+  const alertRed = last?.checks.at(-1)?.checks.some((check) => check.name === 'alert' && !check.ok && !check.inherited)
+  if (last?.answer === 'regressed' && !alertRed) return null
   return ships.findLast((ship) => ship.result === 'accepted')?.reported ?? null
 }
 

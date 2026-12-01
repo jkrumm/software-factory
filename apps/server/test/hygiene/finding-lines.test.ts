@@ -55,9 +55,9 @@ test('a line that does not parse fails the whole output and names the line', () 
   expect(bad([line({ fixed: { op: '==', value: 1 } })])).toContain('fixed.op')
   expect(bad([line({ extra: 1 })])).toContain('extra')
   expect(bad([line({ evidence: '' })])).toContain('evidence')
-  expect(bad([line(), line()])).toBe('output line 2: repeats alpha slow-a')
-  // the same key for another repo is another finding
-  expect(bad([line(), line({ repo: 'beta' })])).toBe('ok')
+  expect(bad([line(), line()])).toBe('output line 2: repeats the key slow-a')
+  // the key of a filed finding has no owner in it: the same key for another repo is the same finding
+  expect(bad([line(), line({ repo: 'beta' })])).toBe('output line 2: repeats the key slow-a')
 })
 
 test('a figure meets the fixed value by the comparison the line names', () => {
