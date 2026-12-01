@@ -70,7 +70,8 @@ describe('parseFallow', () => {
     expect(parseFallow(REPORT)).toEqual({
       files: ['orphan.js'],
       exports: ['src/a.ts:3 unusedExport'],
-      deps: ['left-pad', 'lodash'],
+      deps: ['lodash'],
+      devDeps: ['left-pad'],
     })
   })
   test("fallow's own error document, other JSON and no JSON are errors", () => {
@@ -106,6 +107,30 @@ describe('deadcodeProbe', () => {
     const outcome = await deadcodeProbe(tools({ fallow }), repo(withModules))
     expect(outcome.findings.find((f) => f.key === 'deadcode:deps')).toMatchObject({
       title: 'Hygiene: unused dependencies',
+      lines: ['left-pad', 'lodash'],
+      count: 2,
+    })
+  })
+
+  test('a devDependency named in AGENTS.md, Makefile or scripts/ is used; a runtime dependency is judged anyway', async () => {
+    const sources = [
+      ['AGENTS.md', 'Release notes: `bunx left-pad new`.\n'],
+      ['Makefile', 'lint:\n\t./node_modules/.bin/left-pad --help\n'],
+      ['scripts/check.sh', 'npx left-pad --help\n'],
+    ] as const
+    for (const [file, text] of sources) {
+      const outcome = await deadcodeProbe(
+        tools({ fallow: fakeTool('fallow', REPORT, 1) }),
+        repo({ ...withModules, [file]: text }),
+      )
+      expect(outcome.findings.find((f) => f.key === 'deadcode:deps')).toMatchObject({ lines: ['lodash'], count: 1 })
+    }
+  })
+
+  test('a name that only prefixes a word in the docs is not a use', async () => {
+    const dir = repo({ ...withModules, 'AGENTS.md': 'See left-padding and lodash-cli.\n' })
+    const outcome = await deadcodeProbe(tools({ fallow: fakeTool('fallow', REPORT, 1) }), dir)
+    expect(outcome.findings.find((f) => f.key === 'deadcode:deps')).toMatchObject({
       lines: ['left-pad', 'lodash'],
       count: 2,
     })
