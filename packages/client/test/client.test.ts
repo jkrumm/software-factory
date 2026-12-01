@@ -1,16 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createServer } from 'node:net'
-import type { Health } from '@software-factory/contract'
-import { createApp } from '@software-factory/server/app'
-import { inProcessClient } from '../src/eden.ts'
 import { send, sendPatient } from '../src/transport.ts'
-
-const health: Health = {
-  status: 'ok',
-  version: 'dev',
-  reason: null,
-  heartbeat: { ok: true, reason: null, tickAt: null, queueMovedAt: null },
-}
 
 let server: ReturnType<typeof Bun.serve>
 
@@ -30,13 +20,6 @@ beforeAll(() => {
 
 afterAll(async () => {
   await server.stop(true)
-})
-
-test('eden reads /health typed from the app', async () => {
-  const app = createApp({ health: { read: async () => health } })
-  const { data, status } = await inProcessClient(app).health.get()
-  expect(status).toBe(200)
-  expect(data).toEqual(health)
 })
 
 test('send carries query and JSON body and decodes JSON', async () => {

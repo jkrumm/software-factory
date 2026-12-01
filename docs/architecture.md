@@ -18,7 +18,7 @@ apps/
   console/    the Console: a Vite and React PWA; the server's second listener serves its build
 packages/
   contract/   zod schemas: every request, response and event; the OpenAPI source; the spool format the hook shares
-  client/     typed client (Eden) and the CLI's transport, including the change-stream follower
+  client/     the CLI's transport, including the change-stream follower
   accounts/   the Claude Code subscription picker and `claude-account` (`packages/accounts/docs/accounts.md`): a pure
               rule over ports; the server reads it in-process (`adapters/planning/accounts-source.ts`)
 tests/
