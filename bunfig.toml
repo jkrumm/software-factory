@@ -4,5 +4,5 @@ exact = true
 minimumReleaseAge = 259200
 
 [test]
-# The load-scaled test timeout, for a bare `bun test` too.
-preload = ["./tests/support/test-timeout.ts"]
+# The load-scaled test timeout and the guard of the live account state, for a bare `bun test` too.
+preload = ["./tests/support/test-timeout.ts", "./tests/support/state-guard.ts"]

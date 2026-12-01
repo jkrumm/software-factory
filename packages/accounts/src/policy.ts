@@ -927,9 +927,8 @@ export interface Launch {
 
 /**
  * The account a model's launcher lands on. Among the enabled accounts in reserve for `model`, the open one (eligible, scoped
- * percent under 100) with the most unused allowance. None open: an account the interactive lane would take that still has
- * room for the model: one drained or about to lose its week first, else the most unused allowance it can still spend, else
- * the lane's first. Never a closed account, except the default when no account is open.
+ * percent under 100) with the most unused allowance. None open: the first account of the interactive lane's order (`rank`)
+ * whose allowance for the model is not known to be used up. Never a closed account, except the default when none is open.
  */
 export function launchAccount(reg: Registry, cache0: Cache, model: string, nowMs: number): Launch {
   const cache = withoutSessionWindows(reg, cache0)
@@ -947,30 +946,13 @@ export function launchAccount(reg: Registry, cache0: Cache, model: string, nowMs
     const sc = fresh(id)
     return sc ? Math.max(0, sc.allowance - sc.used) : -1
   }
-  const most = (ids: string[], of: (id: string) => number) =>
-    ids.reduce<string | undefined>((b, id) => (b === undefined || of(id) > of(b) ? id : b), undefined)
-  const own = most(
-    reserved.filter((id) => eligible(reg, cache, id, nowMs) && hasRoom(id)),
-    unused,
-  )
+  const own = reserved
+    .filter((id) => eligible(reg, cache, id, nowMs) && hasRoom(id))
+    .reduce<string | undefined>((b, id) => (b === undefined || unused(id) > unused(b) ? id : b), undefined)
   if (own !== undefined) return { picked: own, open: true }
 
-  const order = rank({ reg, cache, lane: 'interactive', nowMs }).filter((e) => hasRoom(e.account))
-  // an account held for another model only when nothing else is open
-  const free = order.filter((e) => !e.reason.endsWith('-reserve'))
-  const open = free.length ? free : order
-  const [head] = open
-  if (head === undefined) return { picked: defaultAccountId(reg), open: false }
-  if (head.reason === 'drain' || head.reason === 'behind') return { picked: head.account, open: true }
-  const cool = open.filter((e) => (sessionPct(reg, cache, e.account, nowMs) ?? 0) < SESSION_SOFT_MAX)
-  const ids = (cool.length ? cool : open).map((e) => e.account)
-  // what the account can still spend on the model, in capacity units; -1 without a fresh scoped sample
-  const spendable = (id: string) => {
-    const x = required(cache.samples, id)
-    const left = hasW(x) ? Math.max(0, weeklyMax(x, nowMs) - x.w!) : WEEKLY_MAX
-    return fresh(id) ? Math.min(unused(id), left) * accountUnits(required(reg.accounts, id)).weekly : -1
-  }
-  return { picked: most(ids, spendable)!, open: true }
+  const first = rank({ reg, cache, lane: 'interactive', nowMs }).find((e) => hasRoom(e.account))
+  return first ? { picked: first.account, open: true } : { picked: defaultAccountId(reg), open: false }
 }
 
 /** The account `cf` launches on (launchAccount for Fable). */

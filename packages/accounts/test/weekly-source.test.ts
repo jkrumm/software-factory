@@ -190,6 +190,7 @@ describe('refresh with an ultra account', () => {
       now: () => NOW,
       ids: ['iu'],
       dir,
+      modesPath: join(dir, 'modes.json'),
       spawn: (cmd) =>
         cmd === '/usr/bin/security'
           ? { status: 0, stdout: `${creds}\n`, stderr: '' }

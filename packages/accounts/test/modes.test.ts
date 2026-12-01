@@ -272,15 +272,18 @@ describe('the launcher for a model', () => {
     expect(launch(reg3(), none)).toEqual({ picked: 'me2', open: true })
     expect(launch({ ...reg3(), fable: 'me2' }, emptyCache())).toEqual({ picked: 'iu', open: false })
   })
-  test('with no reserve: never a closed account, and the most Fable allowance it can still spend', () => {
+  test('with no reserve: the interactive order, never a closed account or a used-up allowance', () => {
     const closed = { ...sample(null, 99), ...fable(99, 50, 25) }
     const some = { ...sample(5, 10), ...fable(10, 60, 30) }
     const more = { ...sample(5, 10), ...fable(10, 10, 5) }
-    expect(fableAccount(reg3(), cacheOf({ iu: closed, me: some, me2: more }), NOW)).toBe('me2')
+    const open = cacheOf({ iu: { ...sample(null, 10), ...fable(10, 90, 45) }, me: some, me2: more })
+    expect(fableAccount(reg3(), open, NOW)).toBe('iu')
+    const c = cacheOf({ iu: closed, me: some, me2: more })
+    expect(fableAccount(reg3(), c, NOW)).toBe(pick(reg3(), c, 'interactive', NOW).picked)
     // an account whose model allowance is used up is not open for it
     const spent = { ...sample(5, 10), ...fable(10, 100, 50) }
     expect(fableAccount(reg3(), cacheOf({ iu: closed, me: some, me2: spent }), NOW)).toBe('me')
-    // an account about to lose its week goes first, whatever the others have left
+    // an account about to lose its week goes first, as the interactive pick takes it
     const behindMe = { ...sample(5, 40, NOW / 1000 + 45 * H), ...fable(40, 60, 30) }
     expect(fableAccount(reg3(), cacheOf({ iu: closed, me: behindMe, me2: more }), NOW)).toBe('me')
   })

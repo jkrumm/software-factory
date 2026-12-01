@@ -300,7 +300,9 @@ describe('verify reads the weekly window from this run, not from the merged cach
     mkdirSync(cache)
     writeFileSync(join(cache, 'fresh1.sample.json'), JSON.stringify(old))
     const prev = process.env.CLAUDE_ACCOUNTS_CACHE_DIR
+    const prevModes = process.env.CLAUDE_ACCOUNTS_MODES
     process.env.CLAUDE_ACCOUNTS_CACHE_DIR = cache
+    process.env.CLAUDE_ACCOUNTS_MODES = join(dir, 'modes.json')
     try {
       const reg: Registry = {
         accounts: { fresh1: { dir: join(dir, 'cfg'), plan: 'max', homeLanes: ['bulk'], enabled: false } },
@@ -326,6 +328,8 @@ describe('verify reads the weekly window from this run, not from the merged cach
     } finally {
       if (prev === undefined) delete process.env.CLAUDE_ACCOUNTS_CACHE_DIR
       else process.env.CLAUDE_ACCOUNTS_CACHE_DIR = prev
+      if (prevModes === undefined) delete process.env.CLAUDE_ACCOUNTS_MODES
+      else process.env.CLAUDE_ACCOUNTS_MODES = prevModes
       rmSync(dir, { recursive: true, force: true })
     }
   }
