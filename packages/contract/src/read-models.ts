@@ -1865,7 +1865,10 @@ export const ThroughputModel = z
           testResults: z.number().int(),
           /** distinct tests with a flake in the window */
           flakyTests: z.number().int(),
-          /** flaky (test, commit) pairs over the pairs that are flaky or were seen in two or more clean runs; null when there is none */
+          /**
+           * flaky (test, commit) pairs over the pairs seen in two or more clean runs; in a project with a retried result in
+           * the window, where one run shows a flake, over every pair of its clean runs. Null when there is none
+           */
           flakeRate: nullableNumber,
         }),
       ),

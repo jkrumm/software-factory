@@ -400,20 +400,24 @@ export async function readThroughput(
       per_run AS (
         SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, test_case_file AS file, test_suite_name AS suite, test_case_name AS name,
           vcs_ref_head_revision AS rev, step_cost_id, bool_or(test_case_result_status = 'fail') AS failed,
-          bool_or(test_case_result_status = 'flaky') AS retried
+          bool_or(test_case_result_status = 'flaky') AS retried,
+          bool_or(test_case_result_status = 'flaky' OR attempts > 1) AS again
         FROM factory.test_results
         WHERE repo IS NOT NULL AND vcs_ref_head_revision IS NOT NULL AND dirty = false
           AND test_case_result_status IN ('pass', 'fail', 'flaky') AND at >= ${from} AND at < ${to}
         GROUP BY 1, file, suite, name, rev, step_cost_id),
       per_pair AS (
-        SELECT repo, file, suite, name, rev, count(*) AS runs,
+        SELECT repo, file, suite, name, rev, count(*) AS runs, bool_or(again) AS again,
           bool_or(retried) OR (bool_or(failed) AND bool_or(NOT failed AND NOT retried)) AS flaky
         FROM per_run GROUP BY repo, file, suite, name, rev),
+      -- a repo whose runner retried anything in the window shows a flake from one run, so each of its pairs counts, flaky
+      -- or not: the denominator must not depend on a pair's own outcome
       pairs AS (
-        SELECT repo, count(*) FILTER (WHERE runs >= 2 OR flaky) AS pairs,
+        SELECT repo, count(*) FILTER (WHERE runs >= 2 OR retries) AS pairs,
           count(*) FILTER (WHERE flaky) AS flaky_pairs,
           count(DISTINCT (file, suite, name)) FILTER (WHERE flaky) AS flaky_tests
-        FROM per_pair GROUP BY repo)
+        FROM (SELECT per_pair.*, bool_or(again) OVER (PARTITION BY repo) AS retries FROM per_pair) seen
+        GROUP BY repo)
       SELECT runs.repo, runs.runs, runs.failed_runs, runs.run_ms, runs.failed_ms,
         coalesce(results.results, 0) AS results, coalesce(pairs.flaky_tests, 0) AS flaky_tests,
         coalesce(pairs.pairs, 0) AS pairs, coalesce(pairs.flaky_pairs, 0) AS flaky_pairs

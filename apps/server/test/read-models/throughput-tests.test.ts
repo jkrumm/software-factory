@@ -218,15 +218,18 @@ describe('readThroughput tests', () => {
             test_case_name, test_case_result_status, duration_ms, test_case_file)
           VALUES (${row.id}, ${at_}, ${repo}, 'r1', false, 's', 'N', ${status}, 5, ${path})`
     }
-    // a.ts retried in its first run, passed in the second; b.ts passed once and failed in no run
+    // a.ts retried in its first run, passed in the second; b.ts and c.ts passed once: the runner retries, so they count
     await seeded(at('11:40'), [
       ['a.ts', 'flaky'],
       ['b.ts', 'pass'],
+      ['c.ts', 'pass'],
     ])
     await seeded(at('11:50'), [['a.ts', 'pass']])
     try {
       const { byProject, flaky } = (await read()).tests
-      expect(byProject.find((row) => row.repo === repo)).toMatchObject({ flakyTests: 1, flakeRate: 1 })
+      const project = byProject.find((row) => row.repo === repo)
+      expect(project?.flakyTests).toBe(1)
+      expect(project?.flakeRate).toBeCloseTo(1 / 3, 3)
       expect(flaky.filter((row) => row.repo === repo)).toEqual([
         {
           repo,
