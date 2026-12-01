@@ -7,6 +7,7 @@ import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from '.
 import { CannotExecute, HcClient, HcError } from './client.ts'
 import { DEFAULT_PROCESS_TIMEOUT_MS, runProcess, withStderr } from '../process.ts'
 import { apiErrorAbove, atPrompt, inputBoxText } from './screen.ts'
+import { adoptSession, loginOf } from './session-owner.ts'
 
 export interface HcTerminalsOptions {
   /** the command to run, normally `HC_BIN` */
@@ -207,6 +208,7 @@ export class HcTerminals implements Terminals {
     const budget = this.budget()
     try {
       const env = await this.accountEnv(input)
+      await this.adopt(input.session, env)
       const outcome = await this.serialized(() => this.findOrRun(input, env, budget, input.session))
       if (!outcome.proven) await this.prove(outcome.terminal.address, budget)
       return ok(infoOf(outcome.terminal, this.claude()))
@@ -525,6 +527,19 @@ export class HcTerminals implements Terminals {
     // A live terminal that is slow to report (a loaded machine) is started, unconfirmed. Only one that cannot be read or ended is a failed start.
     if (observed) return
     throw new HcError(`${address}'s state is unreadable; the agent is unconfirmed`)
+  }
+
+  /**
+   * Stamps the session's transcript with the login the agent will run under, so a resume on another account (a lead moved
+   * off a spent one) is not stopped by Claude Code's "belongs to another account" dialog. Best effort: with no login to read
+   * the resume goes on as it was.
+   */
+  private async adopt(session: string, env: Record<string, string>): Promise<void> {
+    const dir = env.CLAUDE_CONFIG_DIR
+    const owner = await loginOf(join(dir ?? this.options.home, '.claude.json'))
+    if (!owner) return
+    const projectsDirs = await claudeProjectsDirs({ accountsFile: this.options.accountsFile, home: this.options.home })
+    await adoptSession({ session, projectsDirs, owner })
   }
 
   /**
