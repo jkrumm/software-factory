@@ -13,7 +13,7 @@ import {
 import { capacityForLeads } from '../../src/app/capacity-leads.ts'
 import { loopReads } from '../../src/read/loops.ts'
 import { queueMovedAt } from '../../src/read/queue.ts'
-import { setQueueState, setRelearn } from '../../src/app/capacity-queue.ts'
+import { setQueueState } from '../../src/app/capacity-queue.ts'
 import { setPrio } from '../../src/app/planning-chain.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { issueId, issueNumber } from '../../src/kernel/ids.ts'
@@ -42,7 +42,6 @@ beforeEach(async () => {
   world.source.add('app', { project: PROJECT('app', 2) })
   world.source.add('solo', { project: PROJECT('solo', 1) })
   world.source.add('lab', { project: PROJECT('lab', 2, { apple: 1 }) })
-  world.source.add('sim', { project: PROJECT('sim', 3, { apple: { leads: 2, memory: '18GiB' } }) })
   value(await syncProjects(world.deps, { fetch: false }))
 })
 
@@ -170,7 +169,7 @@ describe('the lead aim with the facts unread', () => {
     const one = await world.queued({ repo: 'app' })
     const { uow } = world.deps
     let reads = 0
-    // the first transaction that reads the lead peaks is the host reading's: it fails, the admission's own go through
+    // the first transaction that reads the worktree sizes is the host reading's: it fails, the admission's own go through
     const lost = new Error('unreadable')
     const failing: typeof uow = {
       ...uow,
@@ -181,7 +180,7 @@ describe('the lead aim with the facts unread', () => {
               ...stores,
               capacity: {
                 ...stores.capacity,
-                leadPeaks: (now) => (reads++ === 0 ? Promise.reject(lost) : stores.capacity.leadPeaks(now)),
+                worktreeSizes: () => (reads++ === 0 ? Promise.reject(lost) : stores.capacity.worktreeSizes()),
               },
             }),
           )
@@ -303,56 +302,6 @@ describe('admission', () => {
     expect(await state(2)).toBe('working')
   })
 
-  test("a heavy lane's memory counts as host memory: leads of the lane reserve it while they run, and every next lead meets it", async () => {
-    world.accounts.rows = [account('a'), account('b'), account('c')]
-    // RAM 32 GiB, swap 10%: one apple lead (18 GiB = 56%) fits under 75%, a second one on top (112%) does not
-    const [one, two, plain] = [
-      await world.queued({ repo: 'sim', lane: 'apple' }),
-      await world.queued({ repo: 'sim', lane: 'apple' }),
-      await world.queued({ repo: 'sim' }),
-    ]
-    const first = await pass()
-    expect(first.admitted.map((a) => a.issue)).toEqual([one, plain])
-    expect(first.queue.find((e) => e.issue === two)?.reason).toMatchObject({
-      kind: 'memory',
-      message: expect.stringContaining('36 GiB reserved by lanes (112.5% of RAM)'),
-    })
-    // the lane's leads: 2 would have let it in: the memory is what keeps it out
-    await world.send(one, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1' })
-    await world.send(one, 'closed', 'closed', { attempt: 1, outcome: 'done', reason: 'done' }, 'lead')
-    nextSample()
-    expect((await pass()).admitted.map((a) => a.issue)).toEqual([two])
-    // without a RAM reading nothing is reserved, and the pass says so
-    world.host.ramMibValue = err(portError('gone', 'no sysctl'))
-    await world.queued({ repo: 'sim', lane: 'apple' })
-    nextSample()
-    const blind = await pass()
-    expect(blind.notes.some((n) => n.includes('RAM reading failed'))).toBe(true)
-    expect(blind.admitted).toHaveLength(1)
-  })
-
-  test("a repo's learned lead cost replaces its lanes' memory: dropped with three attempts, kept with two", async () => {
-    world.accounts.rows = [account('a'), account('b'), account('c')]
-    const seed = async (...attempts: number[]) => {
-      for (const n of attempts) {
-        await world.db.sql`
-          INSERT INTO factory.lead_samples (at, worktree, repo, issue, attempt, rss_mib, procs)
-          VALUES (${new Date(world.clock.now().getTime() - n * 3_600_000)}, ${`/wt/sim-${n}`}, 'sim', ${900 + n}, 1, 100, 3)`
-      }
-    }
-    await seed(1, 2)
-    const [one, two] = [
-      await world.queued({ repo: 'sim', lane: 'apple' }),
-      await world.queued({ repo: 'sim', lane: 'apple' }),
-    ]
-    const prior = await pass()
-    expect(prior.admitted.map((a) => a.issue)).toEqual([one])
-    expect(prior.queue.find((e) => e.issue === two)?.reason).toMatchObject({ kind: 'memory' })
-    await seed(3)
-    nextSample()
-    expect((await pass()).admitted.map((a) => a.issue)).toEqual([two])
-  })
-
   test("the machine's reading is load and memory alone, with the samples' sustained swapouts", async () => {
     world.host.memoryValue = ok({ swapoutMbPer300s: 10, swapUsedPct: 40 })
     await world.db.sql`
@@ -364,105 +313,6 @@ describe('admission', () => {
       doctor: { read: () => Promise.reject(new Error('a doctor was asked')) },
     }
     expect((await readMachine(deps)).memory).toEqual({ swapoutMbPer300s: 2200, swapUsedPct: 40 })
-  })
-
-  test("a repo's lead peaks: from the relearn point, the last six hours of an attempt, and ended or 30 minutes in", async () => {
-    const now = world.clock.now()
-    const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60_000)
-    const sample = async (worktree: string, minutesAgo: number, rssMib: number, repo = 'sim') => {
-      await world.db.sql`
-        INSERT INTO factory.lead_samples (at, worktree, repo, issue, attempt, rss_mib, procs)
-        VALUES (${at(minutesAgo)}, ${worktree}, ${repo}, 1, 1, ${rssMib}, 3)`
-    }
-    // a long-lived worktree: 9000 MiB eight hours before its last sample, 2000 since: only the last six hours count
-    await sample('/wt/long', 600, 9000)
-    await sample('/wt/long', 31, 2000)
-    await sample('/wt/long', 1, 2100)
-    // an attempt that has just begun (running 2 minutes) is not settled; one that ran 40 minutes is, and one that ended is
-    await sample('/wt/new', 2, 500)
-    await sample('/wt/new', 1, 500)
-    await sample('/wt/run', 41, 700)
-    await sample('/wt/run', 1, 700)
-    await sample('/wt/ended', 120, 800)
-    const [peaks] = value(
-      await world.deps.uow.run(async ({ capacity }) => ({ ok: true as const, value: await capacity.leadPeaks(now) })),
-    )
-    expect(peaks?.attempts).toBe(4)
-    expect(Object.fromEntries(peaks?.peaksNewestFirst.map((p) => [p.peakMib, p.settled]) ?? [])).toEqual({
-      500: false,
-      700: true,
-      800: true,
-      2100: true,
-    })
-    // a relearn point 90 minutes ago drops the sample before it: the ended attempt has none left and leaves the figure
-    await world.db
-      .sql`INSERT INTO factory.lead_relearn (repo, at, set_at, set_by) VALUES ('sim', ${at(90)}, ${now}, 'owner')`
-    const after = value(
-      await world.deps.uow.run(async ({ capacity }) => ({ ok: true as const, value: await capacity.leadPeaks(now) })),
-    )
-    expect(after[0]?.attempts).toBe(3)
-    expect(after[0]?.peaksNewestFirst.map((p) => p.peakMib).sort((a, b) => a - b)).toEqual([500, 700, 2100])
-  })
-
-  test('a lead learned to take more than the host has free is admitted while the memory reading is under its ceilings', async () => {
-    world.accounts.rows = [account('a'), account('b')]
-    world.source.add('wide', { project: PROJECT('wide', 2) })
-    value(await syncProjects(world.deps, { fetch: false }))
-    // three settled attempts learn 28 000 MiB for the repo
-    for (const n of [1, 2, 3]) {
-      await world.db.sql`
-        INSERT INTO factory.lead_samples (at, worktree, repo, issue, attempt, rss_mib, procs)
-        VALUES (${new Date(world.clock.now().getTime() - n * 3_600_000)}, ${`/wt/wide-${n}`}, 'wide', ${900 + n}, 1, 28000, 3)`
-    }
-    // 32 GiB, 82.9 % used: 5 603 MiB free
-    await world.db.sql`
-      INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
-      VALUES (${world.clock.now()}, 1, 1000, 829, 100, 0, 1)`
-    const issues = [await world.queued({ repo: 'wide' }), await world.queued({ repo: 'wide' })]
-    expect((await pass()).admitted.map((a) => a.issue)).toEqual(issues)
-  })
-
-  test('a relearn point drops a repo back to its lane prior until three attempts follow it, and queue order says so', async () => {
-    world.accounts.rows = [account('a'), account('b'), account('c'), account('d')]
-    const seed = async (hoursAgo: number, rssMib: number) => {
-      await world.db.sql`
-        INSERT INTO factory.lead_samples (at, worktree, repo, issue, attempt, rss_mib, procs)
-        VALUES (${new Date(world.clock.now().getTime() - hoursAgo * 3_600_000)}, ${`/wt/sim-${hoursAgo}`}, 'sim', ${900 + hoursAgo}, 1, ${rssMib}, 3)`
-    }
-    for (const hours of [10, 11, 12]) await seed(hours, 100)
-    const [one, two] = [
-      await world.queued({ repo: 'sim', lane: 'apple' }),
-      await world.queued({ repo: 'sim', lane: 'apple' }),
-    ]
-    // learned 100 MiB replaces the lane's 18 GiB: both fit
-    expect((await pass()).admitted.map((a) => a.issue)).toEqual([one, two])
-    for (const n of [one, two]) {
-      await world.send(n, 'lead_started', 'lead_started', { attempt: 1, terminal: `t${n}` })
-      await world.send(n, 'closed', 'closed', { attempt: 1, outcome: 'done', reason: 'done' }, 'lead')
-    }
-    nextSample()
-    // the relearn point (now) leaves no attempt after it: the prior holds, one lead at a time
-    value(await setRelearn(world.deps, { repo: 'sim', at: null, actor: 'owner' }))
-    const [three, four] = [
-      await world.queued({ repo: 'sim', lane: 'apple' }),
-      await world.queued({ repo: 'sim', lane: 'apple' }),
-    ]
-    const held = await pass()
-    expect(held.admitted.map((a) => a.issue)).toEqual([three])
-    expect(held.queue.find((e) => e.issue === four)?.reason).toMatchObject({ kind: 'memory' })
-    const view = value(await queueView(world.deps))
-    expect(
-      view.notes.some(
-        (n) => n.includes('sim: lead cost learned from after the relearn point') && n.includes('fewer than three'),
-      ),
-    ).toBe(true)
-    // a point in the future is refused
-    const future = await setRelearn(world.deps, {
-      repo: 'sim',
-      at: new Date(world.clock.now().getTime() + 60_000),
-      actor: 'owner',
-    })
-    expect(future.ok).toBe(false)
   })
 
   test('a lane the project does not declare is unlimited within leads, and a fix is not held by a full lane', async () => {

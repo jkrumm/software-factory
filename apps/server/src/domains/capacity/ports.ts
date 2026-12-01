@@ -5,7 +5,7 @@ import type { AccountReading } from './accounts.ts'
 import type { Claim } from './claims.ts'
 import type { SnapshotProc } from './classes.ts'
 import type { MemoryReading } from './host.ts'
-import type { AttemptPeak, ProcInfo } from './leadcost.ts'
+import type { ProcInfo } from './leadcost.ts'
 import type { QueueState, QueueStates, QueueSwitch } from './queue-state.ts'
 import type { PressureBaseline } from '../../kernel/remote-pressure.ts'
 import type { RemoteReading } from './remote.ts'
@@ -106,18 +106,8 @@ export interface CapacityStore {
   ): Promise<Map<string, (number | null)[]>>
   /** the newest minute samples of the host, newest first */
   recentHostSamples(limit: number): Promise<HostSampleFact[]>
-  /**
-   * per repo (project name): the attempts sampled since its relearn point and the peaks of the newest twenty, newest first
-   * (what `learnLeadCost` takes). A peak counts the samples of the attempt's last six hours only; `now` decides which
-   * attempts have ended.
-   */
-  leadPeaks(now: Date): Promise<LeadPeaks[]>
   /** per repo (project name): the largest measured size of the newest twenty attempts' worktrees, newest first (what `learnedWorktreeMib` takes) */
   worktreeSizes(): Promise<WorktreeSizes[]>
-  /** every repo's relearn point: samples before it are not learned from */
-  relearns(): Promise<Relearn[]>
-  /** stores the repo's relearn point (replacing an earlier one) */
-  setRelearn(relearn: Relearn): Promise<void>
   /** the open queue intervals: one per Issue that is queued for a reason as of the last recorded look */
   openWaits(): Promise<OpenWait[]>
   /** closes and opens queue intervals at `at` (`planWaits`), and drops the closed ones that ended before `keepSince` */
@@ -174,21 +164,6 @@ export interface WorktreeSizes {
   /** the attempts measured (all of them, not only the newest twenty) */
   attempts: number
   sizesMibNewestFirst: number[]
-}
-
-export interface LeadPeaks {
-  repo: string
-  /** the attempts sampled since the repo's relearn point (all of them, not only the newest twenty) */
-  attempts: number
-  peaksNewestFirst: AttemptPeak[]
-}
-
-/** The time before which a repo's lead samples are not learned from, and who set it when. */
-export interface Relearn {
-  repo: string
-  at: Date
-  setAt: Date
-  setBy: string
 }
 
 /** What one run of a step took, as the grant learns from it. */
@@ -316,7 +291,7 @@ export interface RemoteHostProbe {
 
 export interface HostReader {
   memory(): Promise<Result<MemoryReading>>
-  /** the machine's RAM in MiB, for the memory that lanes reserve as a share of it */
+  /** the machine's RAM in MiB */
   ramMib(): Promise<Result<number>>
   /** the 1-minute load average */
   load(): Promise<Result<number>>

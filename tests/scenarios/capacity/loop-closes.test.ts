@@ -1,14 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { AdmitAnswer } from '@software-factory/contract'
-import { issueOf } from '../flow.ts'
+import { CapacityLoopModel } from '@software-factory/contract'
 import { setProcesses } from '../host.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 import { runLoop } from '../loops/support.ts'
 
 /**
- * The loop closed end to end: the real host loop costs three finished leads of a repo by their worktrees and writes the
- * lead samples (nothing is seeded into `lead_samples`), and admission reads what it wrote: the repo's learned cost drops its
- * lane's 18 GiB, so two leads of the lane start on a 32 GiB host.
+ * The lead cost end to end: the real host loop costs three finished leads of a repo by their worktrees and writes the
+ * lead samples (nothing is seeded into `lead_samples`), and the capacity read reports them under the project's name.
  */
 let lab: Lab
 
@@ -16,10 +14,9 @@ beforeAll(async () => {
   lab = await startLab({
     repos: {
       heavy: {
-        project: 'apiVersion: factory/v2\nname: heavy\nleads: 3\nlanes: { sim: { leads: 3, memory: 18GiB } }\n',
+        project: 'apiVersion: factory/v2\nname: heavy\nleads: 3\n',
       },
     },
-    accounts: [{ id: 'a' }, { id: 'b' }],
     env: { FACTORY_LOOP_HOST_MS: '3600000' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
@@ -31,7 +28,7 @@ afterAll(async () => {
 
 const sql = () => lab.world.db.sql
 
-test('lead samples written by the host loop, under the project name, are what admission reads', async () => {
+test('lead samples written by the host loop, under the project name, are what the capacity read reports', async () => {
   const root = lab.root
   const peaksGib = [14, 15, 16]
   const worktrees: string[] = []
@@ -60,26 +57,9 @@ test('lead samples written by the host loop, under the project name, are what ad
   expect(await sql()`SELECT DISTINCT repo FROM factory.lead_samples`).toEqual([{ repo: 'heavy' }])
   expect((await sql()`SELECT count(DISTINCT worktree)::int AS n FROM factory.lead_samples`)[0]?.n).toBe(3)
 
-  // the processes are gone; 32 GiB host, 50 % in use
   await setProcesses(lab.world.bin, [])
-  await sql()`DELETE FROM factory.host_samples`
-  await sql()`
-    INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
-    VALUES (now(), 1, 1000, 500, 100, 0, 1)`
-
-  const file = async (title: string) => {
-    const filed = await lab.cli(['issue', 'new', '--repo', 'heavy', '--title', title, '--lane', 'sim', '--key', title])
-    expect(filed.code).toBe(0)
-    const issue = issueOf(filed.json)
-    expect((await lab.cli(['planning', 'settle', '--body', JSON.stringify({ issue, after: [] })])).code).toBe(0)
-    return issue
-  }
-  const heavy = [await file('a heavy lead'), await file('a second heavy lead')]
-  expect((await lab.cli(['capacity', 'refresh'])).code).toBe(0)
-  const result = await lab.cli(['capacity', 'admit'])
-  expect(result.code).toBe(0)
-  const answer = AdmitAnswer.parse(result.json)
-  // without the learned cost the lane's 18 GiB a lead would let one start: 36 GiB reserved is over the memory ceiling
-  expect(answer.admitted.map((a) => a.issue)).toEqual(heavy)
-  expect(JSON.stringify(answer)).not.toContain(root)
+  const read = await lab.cli(['read', 'capacity-loop'])
+  expect(read.code).toBe(0)
+  expect(CapacityLoopModel.parse(read.json).leadCosts).toEqual([{ repo: 'heavy', attempts: 3, peakMibP80: 16 * 1024 }])
+  expect(JSON.stringify(read.json)).not.toContain(root)
 }, 60_000)

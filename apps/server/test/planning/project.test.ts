@@ -58,19 +58,14 @@ describe('project.yaml', () => {
     const parse = (lanes: string) => parseProject(yaml(`apiVersion: factory/v2\nname: lab\nlanes: ${lanes}`), 'lab')
     expect(defaultProject('lab').lanes).toEqual({})
     const ok = parse('{ apple: 1, web-ui: 3 }')
-    expect(ok.ok && ok.project.lanes).toEqual({
-      apple: { leads: 1, memoryMib: null },
-      'web-ui': { leads: 3, memoryMib: null },
-    })
-    const heavy = parse('{ apple: { leads: 1, memory: 18GiB }, sim: { leads: 2, memory: 512MiB }, web: { leads: 2 } }')
-    expect(heavy.ok && heavy.project.lanes).toEqual({
-      apple: { leads: 1, memoryMib: 18_432 },
-      sim: { leads: 2, memoryMib: 512 },
-      web: { leads: 2, memoryMib: null },
-    })
-    expect(parse('{ apple: { leads: 1, memory: 18 } }').ok).toBe(false)
-    expect(parse('{ apple: { leads: 1, memory: 2000000GiB } }').ok).toBe(false)
+    expect(ok.ok && ok.project.lanes).toEqual({ apple: { leads: 1 }, 'web-ui': { leads: 3 } })
+    // `memory` is retired: a file written before still parses, whatever it says, and nothing of it is kept
+    const heavy = parse('{ apple: { leads: 1, memory: 18GiB }, web: { leads: 2 } }')
+    expect(heavy.ok && heavy.project.lanes).toEqual({ apple: { leads: 1 }, web: { leads: 2 } })
     expect(parse('{ apple: { leads: 1, ram: 4GiB } }').ok).toBe(false)
+    // a row stored while a lane reserved memory still reads
+    const stored = { ...defaultProject('lab'), lanes: { apple: { leads: 1, memoryMib: 18_432 } } }
+    expect(StoredProjectFile.parse(stored).lanes).toEqual({ apple: { leads: 1 } })
     expect(parse('{ apple: 0 }').ok).toBe(false)
     expect(parse('{ apple: 65 }').ok).toBe(true)
     expect(parse('{ apple: 1.5 }').ok).toBe(false)
@@ -319,7 +314,7 @@ describe('sync', () => {
     )
     expect(parsed).toMatchObject({
       ok: true,
-      project: { leads: 64, lanes: { apple: { leads: 64 }, sim: { leads: 64, memoryMib: 2048 }, web: { leads: 2 } } },
+      project: { leads: 64, lanes: { apple: { leads: 64 }, sim: { leads: 64 }, web: { leads: 2 } } },
     })
     expect(parsed.ok && parsed.warnings).toEqual([
       'leads is 100, above the most a repo or lane takes: clamped to 64',

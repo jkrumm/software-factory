@@ -195,7 +195,7 @@
       "maximum": 64
     },
     "lanes": {
-      "description": "resources inside the repo: `{apple: 1}` lets one lead of lane apple run at once; `{apple: {leads: 1, memory: 18GiB}}` also reserves that memory on the host for every running lead of the lane. A lane a row or Issue names and this does not declare is unlimited within `leads`",
+      "description": "resources inside the repo: `{apple: 1}` (or `{apple: {leads: 1}}`) lets one lead of lane apple run at once. A lane a row or Issue names and this does not declare is unlimited within `leads`",
       "consumer": "admission (apps/server/src/app/capacity-admit.ts)",
       "type": "object",
       "propertyNames": {
@@ -221,10 +221,9 @@
                 "consumer": "admission (apps/server/src/app/capacity-admit.ts)"
               },
               "memory": {
-                "description": "the host memory each running lead of the lane reserves (`18GiB`, at most 1 TiB)",
-                "consumer": "admission (apps/server/src/app/capacity-admit.ts)",
-                "type": "string",
-                "pattern": "^(\\d+(?:\\.\\d+)?)(MiB|GiB)$"
+                "description": "Retired: no admission reserves memory for a lane. Accepted and dropped. Remove it.",
+                "consumer": "nothing (retired)",
+                "deprecated": true
               }
             },
             "required": [

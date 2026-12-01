@@ -2,7 +2,6 @@ import { type AccountReading, pickAccount, POLL_EVERY_MS } from '../domains/capa
 import type { BootSample } from '../domains/capacity/boot.ts'
 import { checkAdmission, DRILL_PROJECT, type RefusalKind, type TestLine } from '../domains/capacity/admission.ts'
 import { type DoctorReader, doctorMessage } from '../domains/capacity/doctor.ts'
-import { learnLeadCost } from '../domains/capacity/leadcost.ts'
 import { DISK_RAMP_MS, type DiskFit, diskHeadroomMib, learnedWorktreeMib } from '../domains/capacity/disk.ts'
 import {
   type LoadTrip,
@@ -10,7 +9,6 @@ import {
   loadTrip,
   type MemoryCeilings,
   type MemoryReading,
-  reservedOf,
   sustainedSwapoutMb,
 } from '../domains/capacity/host.ts'
 import { STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
@@ -52,20 +50,14 @@ export interface CapacityDeps extends PlanningDeps {
 export interface HostInputs {
   load: number | null
   memory: MemoryReading | null
-  /** the machine's RAM in MiB; null: the lanes' memory cannot be counted */
-  ramMib: number | null
   /** how long the host has been up; null: unread, and the boot grace does not apply */
   uptimeMs: number | null
   /** the newest minute samples of the host, newest first, for the boot grace */
   samples: readonly BootSample[]
-  /** per project name: what a lead is learned to take (null with fewer than three attempts since the relearn point), by which rule, and the attempts sampled */
-  learned: ReadonlyMap<string, { mib: number | null; attempts: number; basis: 'median' | 'falling' | null }>
   /** the free and total disk of the volume the worktrees live on; null: unread, and no lead is kept out for disk */
   disk?: { freeMib: number; totalMib: number } | null
   /** per project name: what a worktree is learned to take on disk (null with fewer than three attempts measured), and the attempts measured */
   worktrees?: ReadonlyMap<string, { mib: number | null; attempts: number }>
-  /** per project name: the relearn point, when the repo has one */
-  relearns: ReadonlyMap<string, Date>
   /** per project name: why its doctor says this host cannot run it; a project whose doctor is green, or has none, is absent */
   doctors: ReadonlyMap<string, string>
   /**
@@ -83,11 +75,8 @@ export interface HostInputs {
 const NO_HOST: HostInputs = {
   load: null,
   memory: null,
-  ramMib: null,
   uptimeMs: null,
   samples: [],
-  learned: new Map(),
-  relearns: new Map(),
   doctors: new Map(),
   notes: [],
 }
@@ -156,7 +145,7 @@ const gatedMemory = (
 
 /**
  * The load and memory the admission gate reads, and nothing else of `readHost`: `GET /v1/machine` is polled by every
- * open Console page, and the whole reading (the account poll, the projects' doctors, the learned lead costs) made it answer
+ * open Console page, and the whole reading (the account poll, the projects' doctors, the learned costs) made it answer
  * in seconds on a loaded host (2026-11-26).
  */
 export async function readMachine(deps: CapacityDeps): Promise<Pick<HostInputs, 'load' | 'memory'>> {
@@ -174,15 +163,12 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
   const notes: string[] = []
   const load = await deps.host.load()
   const memory = await deps.host.memory()
-  const ram = await deps.host.ramMib()
   if (!load.ok) notes.push(`load reading failed (${load.error.detail}): new leads are admitted without it`)
   if (!memory.ok) {
     notes.push(
       `memory reading failed (${memory.error.detail}): new leads are admitted without it, the next pass reads again`,
     )
   }
-  if (!ram.ok) notes.push(`RAM reading failed (${ram.error.detail}): the memory that lanes reserve is not counted`)
-  const ramMib = ram.ok ? ram.value : null
   const uptime = await deps.host.uptimeMs()
   if (!uptime.ok) notes.push(`uptime reading failed (${uptime.error.detail}): the boot grace does not apply this pass`)
   const now = deps.clock.now()
@@ -192,15 +178,13 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
       recent: await capacity.recentHostSamples(RECENT_SAMPLES),
       slots: await capacity.slots(),
       stepMs: await capacity.stepMedianMs(new Date(now.getTime() - STEP_WINDOW_MS)),
-      peaks: await capacity.leadPeaks(now),
       sizes: await capacity.worktreeSizes(),
-      relearns: await capacity.relearns(),
       leadAim: (await capacity.leadAim())?.target ?? 0,
     }),
   )
   if (!facts.ok)
     notes.push(
-      `the learned lead costs and the lead aim's signals could not be read (${facts.error.detail}): no new lead until they are`,
+      `the worktree sizes and the lead aim's signals could not be read (${facts.error.detail}): no new lead until they are`,
     )
   const doctors = await readDoctors(deps.doctor, facts.ok ? facts.value.projects : [])
   const disk = deps.host.disk ? await deps.host.disk() : null
@@ -217,26 +201,9 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
     ),
     load: load.ok ? load.value : null,
     memory: memory.ok ? gatedMemory(memory.value, facts.ok ? facts.value.recent : [], now) : null,
-    ramMib,
     uptimeMs: uptime.ok ? uptime.value : null,
     // Without the samples the grace has nothing to go on, and a booting host admits nothing.
     samples: facts.ok ? facts.value.recent : [],
-    learned: new Map(
-      facts.ok
-        ? facts.value.peaks.map((p) => {
-            const lead = learnLeadCost(p.peaksNewestFirst)
-            return [
-              p.repo,
-              {
-                mib: lead?.mib ?? null,
-                attempts: p.attempts,
-                basis: lead?.basis ?? null,
-              },
-            ]
-          })
-        : [],
-    ),
-    relearns: new Map(facts.ok ? facts.value.relearns.map((r) => [r.repo, r.at]) : []),
     doctors,
     // Unread facts leave the aim in place with neither signal (`tests`, `loadTrip`): it admits nothing beyond what runs.
     leadAim: { target: facts.ok ? facts.value.leadAim : 0 },
@@ -361,35 +328,6 @@ function laneOf(
     ...owed.filter((o) => o.project === project.name).map((o) => o.id),
   ].filter((id) => id !== candidate && laneByIssue.get(id) === name)
   return { name, cap, holders }
-}
-
-/**
- * The host memory the lanes reserve for this candidate's admission, in MiB: every running lead (a claim holder or an owed
- * lead, in any repo, since memory is the host's) whose lane declares a `memory`, and the candidate's own lane. The
- * reading shows the memory a lead has taken; this is what a lead that has just started is about to take.
- */
-function reservedMib(
-  candidate: IssueId,
-  candidateProject: StoredProject,
-  claims: readonly Claim[],
-  owed: readonly (OpenIssueRow & { project: string | null })[],
-  projects: readonly StoredProject[],
-  laneByIssue: ReadonlyMap<IssueId, string | null>,
-  learned: HostInputs['learned'],
-): number {
-  // What a repo's leads are learned to take replaces the lane's constant; the constant stays the prior for a repo with fewer than three attempts.
-  const memoryOf = (issue: IssueId, project: StoredProject | undefined): number => {
-    const lane = laneByIssue.get(issue)
-    if (project && learned.get(project.name)?.mib != null) return 0
-    return (lane && project?.project.lanes[lane]?.memoryMib) || 0
-  }
-  const byRepo = new Map(projects.map((p) => [p.repo, p]))
-  const byName = new Map(projects.map((p) => [p.name, p]))
-  const running = [
-    ...claims.map((c) => memoryOf(c.issue, byRepo.get(c.repo))),
-    ...owed.map((o) => memoryOf(o.id, o.project === null ? undefined : byName.get(o.project))),
-  ]
-  return running.reduce((sum, mib) => sum + mib, 0) + memoryOf(candidate, candidateProject)
 }
 
 /**
@@ -529,10 +467,6 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       memoryCeilings: limits.memoryCeilings,
       diskFit,
       leadAim: host.leadAim ? { ...host.leadAim, running: claims.length } : null,
-      reserved: reservedOf(
-        reservedMib(issue.id, project, claims, owed, snap.projects, laneByIssue, host.learned),
-        host.ramMib,
-      ),
       accounts: snap.readings,
       loaded,
       leadsByAccount,
@@ -744,18 +678,6 @@ export async function admissionPass(
   return ok({ admitted, queue, notes })
 }
 
-/** One line per repo with a relearn point: since when its lead cost is learned and what that gives now. */
-function relearnNotes(host: HostInputs): string[] {
-  return [...host.relearns].map(([repo, at]) => {
-    const learned = host.learned.get(repo)
-    const figure =
-      learned?.mib != null
-        ? `a lead takes ~${Math.round((learned.mib / 1024) * 10) / 10} GiB (${learned.basis === 'falling' ? 'the largest of the newest 3 settled leads' : `median of the newest ${Math.min(learned.attempts, 10)}`})`
-        : `${learned?.attempts ?? 0} attempts since, fewer than three: the lane's memory prior`
-    return `${repo}: lead cost learned from after the relearn point ${at.toISOString()}: ${figure}`
-  })
-}
-
 /** The queue as it stands, in order, with the reason each Issue stays queued. Reads only. */
 export async function queueView(
   deps: CapacityDeps,
@@ -763,7 +685,6 @@ export async function queueView(
   const notes = await pollIfDue(deps)
   const host = await readHost(deps)
   host.notes.unshift(...notes)
-  host.notes.push(...relearnNotes(host))
   const viewed = await deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
     return ok(evaluateQueue(snap, host, deps.limits))

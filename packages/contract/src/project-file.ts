@@ -596,44 +596,27 @@ export function capReasonOf(comment: string | null): { reason: CapReason; hint: 
   return found ? { reason: found.reason, hint: found.hint } : { reason: 'other', hint: null }
 }
 
-const LANE_MEMORY = /^(\d+(?:\.\d+)?)(MiB|GiB)$/
-const MAX_LANE_MEMORY_MIB = 1024 * 1024
-
-/** `18GiB` or `512MiB` as MiB; 0 for anything else. */
-function laneMemoryMib(text: string): number {
-  const match = LANE_MEMORY.exec(text)
-  if (!match?.[1]) return 0
-  return Math.round(Number(match[1]) * (match[2] === 'GiB' ? 1024 : 1))
-}
-
 const ADMISSION = 'admission (apps/server/src/app/capacity-admit.ts)'
 
 const LaneLeads = z.number().int().min(1).max(MAX_LEADS)
 
-/** One lane as a file writes it: a cap on its leads, or `{leads, memory}` with the host memory each running lead reserves. */
+/** One lane as a file writes it: a cap on its leads, as a number or `{leads}`. */
 const AuthoredLane = z.union([
   LaneLeads.meta(about('how many leads of the lane run at once', ADMISSION)),
-  z.strictObject({
-    leads: LaneLeads.meta(about('how many leads of the lane run at once', ADMISSION)),
-    memory: z
-      .string()
-      .regex(LANE_MEMORY, 'a size like 18GiB or 512MiB')
-      .refine((text) => laneMemoryMib(text) <= MAX_LANE_MEMORY_MIB, 'at most 1 TiB')
-      .optional()
-      .meta(about('the host memory each running lead of the lane reserves (`18GiB`, at most 1 TiB)', ADMISSION)),
-  }),
+  z
+    .strictObject({
+      leads: LaneLeads.meta(about('how many leads of the lane run at once', ADMISSION)),
+      memory: z
+        .unknown()
+        .optional()
+        .meta(retired('Retired: no admission reserves memory for a lane. Accepted and dropped. Remove it.')),
+    })
+    .transform(({ memory: _memory, ...kept }) => kept),
 ])
 
-/** A lane as stored: what `AuthoredLane` becomes. A stored project is read back through `StoredProjectFile`. */
-const StoredLane = z.strictObject({ leads: LaneLeads, memoryMib: z.number().int().min(0).nullable() })
-
-const toStoredLane = (
-  lane: z.output<typeof AuthoredLane> | z.output<typeof StoredLane>,
-): z.output<typeof StoredLane> => {
-  if (typeof lane === 'number') return { leads: lane, memoryMib: null }
-  if ('memoryMib' in lane) return lane
-  return { leads: lane.leads, memoryMib: lane.memory === undefined ? null : laneMemoryMib(lane.memory) }
-}
+/** A lane as stored. */
+const toStoredLane = (lane: z.output<typeof AuthoredLane>): { leads: number } =>
+  typeof lane === 'number' ? { leads: lane } : lane
 
 const ShipRule = z
   .strictObject({
@@ -735,10 +718,7 @@ const HealRule = z.strictObject({
     .meta(about('how many heals in a row before it is filed anyway', 'intake (apps/server/src/app/intake.ts)')),
 })
 
-type LaneSchema = typeof AuthoredLane | z.ZodUnion<[typeof AuthoredLane, typeof StoredLane]>
-
-/** The file's keys, with `lane` the form a lane takes: as written (the file) or also as stored (a stored row read back). */
-const projectObject = <L extends LaneSchema>(lane: L) =>
+const projectObject = () =>
   z
     .strictObject({
       apiVersion: z
@@ -795,14 +775,14 @@ const projectObject = <L extends LaneSchema>(lane: L) =>
           ),
         ),
       lanes: z
-        .record(LaneName, lane)
+        .record(LaneName, AuthoredLane)
         .transform((lanes) =>
           Object.fromEntries(Object.entries(lanes).map(([name, value]) => [name, toStoredLane(value)])),
         )
         .default({})
         .meta(
           about(
-            'resources inside the repo: `{apple: 1}` lets one lead of lane apple run at once; `{apple: {leads: 1, memory: 18GiB}}` also reserves that memory on the host for every running lead of the lane. A lane a row or Issue names and this does not declare is unlimited within `leads`',
+            'resources inside the repo: `{apple: 1}` (or `{apple: {leads: 1}}`) lets one lead of lane apple run at once. A lane a row or Issue names and this does not declare is unlimited within `leads`',
             ADMISSION,
             { shownDefault: {} },
           ),
@@ -896,24 +876,34 @@ const projectObject = <L extends LaneSchema>(lane: L) =>
  * `project.yaml` as a file writes it. A key the schema does not know is an error, so a typo is not read as a default;
  * a retired key is accepted and dropped so a file written before it was retired still parses.
  */
-export const ProjectFile = projectObject(AuthoredLane)
+export const ProjectFile = projectObject()
 export type ProjectFile = z.output<typeof ProjectFile>
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** A lane stored while a lane reserved memory carries `memoryMib`: dropped, so the row still reads. */
+const withoutLaneMemory = (lanes: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(lanes).map(([name, lane]) => {
+      if (!isRecord(lane)) return [name, lane]
+      const { memoryMib: _memoryMib, ...kept } = lane
+      return [name, kept]
+    }),
+  )
+
 /**
- * A stored project read back: the file's output, whose lanes are already `{leads, memoryMib}`. A row stored while
- * `signals` was loose may still carry `kuma` or `hyperdx` (read by nothing): they are dropped, so the row still reads.
+ * A stored project read back: the file's output. A row stored while `signals` was loose may still carry `kuma` or
+ * `hyperdx`, and one stored while a lane reserved memory a lane's `memoryMib` (all read by nothing): they are dropped, so
+ * the row still reads.
  */
-export const StoredProjectFile = z.preprocess(
-  (row) => {
-    if (!isRecord(row) || !isRecord(row.signals)) return row
-    const { kuma: _kuma, hyperdx: _hyperdx, ...signals } = row.signals
-    return { ...row, signals }
-  },
-  projectObject(z.union([AuthoredLane, StoredLane])),
-)
+export const StoredProjectFile = z.preprocess((row) => {
+  if (!isRecord(row)) return row
+  const next = isRecord(row.lanes) ? { ...row, lanes: withoutLaneMemory(row.lanes) } : row
+  if (!isRecord(next.signals)) return next
+  const { kuma: _kuma, hyperdx: _hyperdx, ...signals } = next.signals
+  return { ...next, signals }
+}, projectObject())
 
 /** What a repo without a `project.yaml` runs on: `DEFAULT_LEADS` leads, no deploy, ship by push. */
 export const defaultProject = (name: string): ProjectFile =>

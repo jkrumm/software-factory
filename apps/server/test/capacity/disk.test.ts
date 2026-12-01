@@ -39,7 +39,6 @@ const inputs = (extra: Partial<AdmissionInputs> = {}): AdmissionInputs => ({
   owed: [],
   candidate: { issue: 'issue_1' as never, urgent: false, since: null },
   lane: null,
-  reserved: null,
   load: 3,
   loadCeiling: 60,
   memory: { swapoutMbPer300s: 0, swapUsedPct: 10 },

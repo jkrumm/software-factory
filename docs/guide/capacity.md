@@ -48,7 +48,7 @@ Two groups share the field. The chain answers first with `chain`, `line`, `final
 | `doctor` | the project's own `doctor:` command reports a missing prerequisite (the Issue self-watch filed to fix it is not refused) |
 | `boot` | the host booted recently and has not yet been calm for five minutes |
 | `load` | load over the ceiling in each of the last 5 minutes |
-| `memory` | swapouts or swap over their ceilings, a heavy lane's reserved memory counted as swap |
+| `memory` | swapouts or swap over their ceilings |
 | `disk` | a worktree of the repo, with its build output, does not fit the free disk beside the leads still growing, and a lead already runs |
 | `tests` | more steps wait for a test slot than run, for longer than a step takes |
 | `lane` | the repo's cap on a resource is full |
@@ -68,14 +68,14 @@ Each sentence names the figures it compared where there are any. The `tests` sen
 
 **Example files:**
 
-- [`admission.ts` L208-L214](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L208-L214): `lineRefusal`, the `tests` reason.
+- [`admission.ts` L202-L208](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L202-L208): `lineRefusal`, the `tests` reason.
 - [`queue-state.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/queue-state.ts): the two queue states, `run` and `drain`.
 
 ## Host
 
 The host is the machine the leads run on, read once a minute: swapouts, swap in use, load, process count. The process count refuses no lead; the selfwatch loop files a storm.
 
-- **Memory is two numbers.** `memory_pressure` and the free-page share mislead (65 % free with swap nearly full). Admission reads the swapout rate over 300 seconds (ceiling 2048 MiB) and swap in use as a share of RAM (ceiling 75 %). The reserved memory of a heavy lane counts as swap already in use.
+- **Memory is two numbers.** `memory_pressure` and the free-page share mislead (65 % free with swap nearly full). Admission reads the swapout rate over 300 seconds (ceiling 2048 MiB) and swap in use as a share of RAM (ceiling 75 %). Nothing is reserved on top for a repo or a lane: a heavy step is fitted against free memory when it asks for a test slot.
 - **Load is a tripwire.** The ceiling is 3 per core. A lead is refused only when the load is over the ceiling now and was over it in each of the last five minute samples. On 2026-11-14 to 16, against a ceiling of 36 on 12 cores, the load went over it for one minute 174 times, for two minutes 27 times, for five minutes never. Once tripped, it lets go only when the newest three samples are at three quarters of the ceiling or under: on 2026-11-21 the gate reopened 42 times on a dip to 31 to 35, and 26 of those were followed within ten minutes by a load over 47.
 
 <!-- snippet: apps/server/src/domains/capacity/host.ts SUSTAINED_LOAD_SAMPLES -->
@@ -102,9 +102,9 @@ A load of 61.6 against a ceiling of 36 refuses nothing by itself. A reading back
 
 **Example files:**
 
-- [`host.ts` L39-L58](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L39-L58): `overMemory` and the measured basis of the tripwire.
-- [`host.ts` L62-L137](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L62-L137): the release line and `loadTrip`.
-- [`host.ts` L145-L148](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L145-L148): the per-core ceiling.
+- [`host.ts` L24-L46](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L24-L46): `overMemory` and the measured basis of the tripwire.
+- [`host.ts` L38-L113](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L38-L113): the release line and `loadTrip`.
+- [`host.ts` L121-L124](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L121-L124): the per-core ceiling.
 
 ## Lead aim
 
@@ -242,29 +242,6 @@ function headFitsBeside(
 
 - [`slots.ts` L233-L258](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts#L233-L258): `headFitsBeside`.
 - [`slots.ts` L440-L445](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts#L440-L445): where the freeze consults it.
-
-## Learned cost
-
-A learned cost is what a repo's lead takes in memory outside test slots, read from its past attempts. It refuses no lead.
-
-- **Where it counts.** A repo with a learned cost no longer reserves its lane's declared `memory`, and `factory capacity relearn` reports the figure.
-- **Median of ten.** The cost of a new lead is the median of the newest ten attempts' peak memory. A lead's peak is a burst, not a size it holds: over 2026-11-15 to 17 the lead class held a mean 4.6 GiB across 13 to 22 running leads. A memory gate that reserved every repo's p80 for each candidate kept leads out for 159 hours while the host spent 3 minutes under memory pressure; that gate is retired, and stored intervals may carry its kind `memory_fit`.
-- **Three to know.** With fewer than three attempts nothing is learned, and the lane's `memory` stands.
-- **A falling peak is trusted sooner.** When the newest three settled attempts all peak below the median, the largest of them is the cost.
-
-<!-- snippet: apps/server/src/domains/capacity/leadcost.ts learnedLeadMib -->
-```ts
-export function learnedLeadMib(attemptPeaks: readonly number[]): number | null {
-  const newest = attemptPeaks.slice(0, PEAKS_KEPT)
-  if (newest.length < PEAKS_NEEDED) return null
-  const sorted = [...newest].sort((a, b) => a - b)
-  return sorted[Math.ceil(LEAD_SHARE * sorted.length) - 1] ?? null
-}
-```
-
-**Example files:**
-
-- [`leadcost.ts` L140-L173](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/leadcost.ts#L140-L173): the share, the median and the falling rule.
 
 **Read more:**
 

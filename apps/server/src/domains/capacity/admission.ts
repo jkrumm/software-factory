@@ -11,7 +11,6 @@ import {
   type MemoryReading,
   overLoad,
   overMemory,
-  type Reserved,
 } from './host.ts'
 import { type DiskFit, diskRefusal } from './disk.ts'
 import { type LaneInput, laneRoom } from './lanes.ts'
@@ -91,8 +90,6 @@ export interface AdmissionInputs {
    * unread host): no aim.
    */
   leadAim?: LeadAimGate | null
-  /** the memory the running leads' lanes and the candidate's lane reserve (the lanes' `memory`); null: none */
-  reserved: Reserved | null
   accounts: readonly AccountReading[]
   /** accounts that took a lead after their latest sample */
   loaded: ReadonlySet<string>
@@ -145,11 +142,8 @@ export function checkAdmission(input: AdmissionInputs): Admission {
   if (!trip && input.load !== null && overLoad(input.load, input.loadCeiling)) {
     return no('load', `the machine is busy: ${describeLoad(input.load, input.loadCeiling)}`)
   }
-  if (input.memory !== null && overMemory(input.memory, input.memoryCeilings, input.reserved)) {
-    return no(
-      'memory',
-      `the host is short of memory: ${describeMemory(input.memory, input.memoryCeilings, input.reserved)}`,
-    )
+  if (input.memory !== null && overMemory(input.memory, input.memoryCeilings)) {
+    return no('memory', `the host is short of memory: ${describeMemory(input.memory, input.memoryCeilings)}`)
   }
   const diskFull = input.diskFit ? diskRefusal(input.diskFit) : null
   if (diskFull) return no('disk', diskFull)

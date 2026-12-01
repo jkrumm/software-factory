@@ -66,7 +66,7 @@ describe('project.yaml schema', () => {
 
   test('retired keys are deprecated in the JSON Schema, accepted and dropped by the parse', () => {
     const schema = JSON.stringify(projectJsonSchema())
-    expect(schema.match(/"deprecated":true/g)?.length).toBe(5)
+    expect(schema.match(/"deprecated":true/g)?.length).toBe(6)
     const parsed = ProjectFile.parse({
       apiVersion: 'factory/v2',
       name: 'lab',
@@ -83,16 +83,15 @@ describe('project.yaml schema', () => {
     expect(parsed.ship).toEqual([{ via: 'pr' }])
   })
 
-  test('a stored project reads back through StoredProjectFile unchanged; the author schema does not take a stored lane', () => {
+  test('a stored project reads back through StoredProjectFile unchanged', () => {
     const parsed = ProjectFile.parse({
       apiVersion: 'factory/v2',
       name: 'lab',
       lanes: { apple: 1, round: { leads: 1, memory: '6GiB' } },
     })
-    expect(parsed.lanes).toEqual({ apple: { leads: 1, memoryMib: null }, round: { leads: 1, memoryMib: 6144 } })
+    expect(parsed.lanes).toEqual({ apple: { leads: 1 }, round: { leads: 1 } })
     const stored: unknown = JSON.parse(JSON.stringify(parsed))
     expect(StoredProjectFile.parse(stored)).toEqual(parsed)
-    expect(ProjectFile.safeParse(stored).success).toBe(false)
   })
 
   test('env is a map of one-line strings exported into a lead; a reserved name, a non-string, a long value and a bad name are refused by both schemas', () => {

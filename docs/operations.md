@@ -91,7 +91,7 @@ fails on any raw colour.
     `artifact annotate`, `artifact annotation-delete`, `artifact annotation-edit`, `artifact annotation-reply`,
     `artifact collection-edit`, `artifact collection-pin`, `artifact collection-unpin`, `artifact link`,
     `artifact restore`, `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
-    `capacity refresh`, `capacity relearn`, `checkpoint pass`, `decision answer`, `decision take-default`,
+    `capacity refresh`, `checkpoint pass`, `decision answer`, `decision take-default`,
     `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
     `errand done`, `errand turn-back`, `planning after`, `planning pass`, `planning replan`, `planning settle`,
     `planning unafter`, `project sync`, `queue prio`, `queue set`, `signal alert`, `signal dismiss`,

@@ -55,7 +55,7 @@ const HOST_KEEP_MS = 14 * 86_400_000
 /** The hourly class rollups are kept 400 days: a year against the year before. */
 const CLASS_HOURS_KEEP_MS = 400 * 86_400_000
 
-/** What each lead cost is learned from a month of minutes. */
+/** The lead cost read (`read/lead-costs.ts`) has a month of minutes to go on. */
 const LEAD_SAMPLES_KEEP_MS = 30 * 86_400_000
 
 /** What the measured worktree sizes are learned from: a month. */

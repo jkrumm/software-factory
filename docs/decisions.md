@@ -600,3 +600,12 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   5-hour window stays. Admission no longer answers `cap`; stored intervals keep the kind. The settings left in an env file
   are ignored. `host_samples.seats` is no longer written or read; the column stays, so a rollback finds it. Revert: the
   one commit.
+- **NL62 A lane caps leads and reserves no memory (Issue 4020, 2026-12-01).** It replaces the last part of NL27. A lane's
+  `memory` had been counted only while its repo had no learned lead cost, so it stood for no repo that declared it, and
+  once the lead fit left admission nothing counted the learned cost either. Counting it always would have been a new hold:
+  3 GiB per `browser` lead on a 32 GiB host is 9.4 points of the 75 % swap ceiling for every repo's candidates, beside
+  282 queued hours already refused as `memory` in the week to 1 December. The reason it was added (a heavy step shows in
+  the reading only after it started) is held where the step is: a test slot fits the step's learned peak against free
+  memory first. So the lane `memory` is retired in `project.yaml` (accepted and dropped), and the lead-cost learner,
+  `factory capacity relearn` and its route leave. `factory.lead_relearn` stays one release, so a rollback finds it.
+  Revert: the one commit.

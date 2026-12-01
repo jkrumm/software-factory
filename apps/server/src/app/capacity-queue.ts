@@ -1,4 +1,3 @@
-import type { Relearn } from '../domains/capacity/ports.ts'
 import {
   PROJECT_PRIO_MAX,
   PROJECT_PRIO_MIN,
@@ -49,22 +48,4 @@ export const switchesFor = (states: QueueStates, project: string): QueueStates['
 
 export async function getQueueStates(deps: PlanningDeps): Promise<Result<QueueStates, PortError>> {
   return deps.uow.run(async ({ capacity }) => ok(await capacity.queueStates()))
-}
-
-/**
- * Stores a repo's relearn point (`repo` is the project name): the lead samples before `at` (default now) are not learned
- * from, so a cost whose cause is fixed is not held up by the attempts that had it. A point in the future is refused.
- */
-export async function setRelearn(
-  deps: PlanningDeps,
-  input: { repo: string; at: Date | null; actor: string },
-): Promise<Result<Relearn, PortError>> {
-  const now = deps.clock.now()
-  const at = input.at ?? now
-  if (at.getTime() > now.getTime()) return err(portError('refused', 'the relearn point is in the future'))
-  const relearn: Relearn = { repo: input.repo, at, setAt: now, setBy: input.actor }
-  return deps.uow.run(async ({ capacity }) => {
-    await capacity.setRelearn(relearn)
-    return ok(relearn)
-  })
 }

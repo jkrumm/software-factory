@@ -41,9 +41,6 @@ test('the hygiene line says never, clean or the finding count with the age', () 
   )
 })
 
-test('lanes read as words with their memory', () => {
-  expect(laneWords({ apple: { leads: 1, memoryMib: 18432 }, light: { leads: 4, memoryMib: null } })).toEqual([
-    'apple: 1 at once (18 GiB each)',
-    'light: 4 at once',
-  ])
+test('lanes read as words', () => {
+  expect(laneWords({ apple: { leads: 1 }, light: { leads: 4 } })).toEqual(['apple: 1 at once', 'light: 4 at once'])
 })

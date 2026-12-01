@@ -2,7 +2,6 @@
   "scenarios/boot.test.ts": 6,
   "scenarios/capacity/account-windows.test.ts": 10,
   "scenarios/capacity/admission.test.ts": 14,
-  "scenarios/capacity/learned.test.ts": 6,
   "scenarios/capacity/loop-closes.test.ts": 15,
   "scenarios/capacity/slot-costs.test.ts": 12,
   "scenarios/capacity/slot-passing.test.ts": 9,

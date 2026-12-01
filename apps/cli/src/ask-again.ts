@@ -55,7 +55,6 @@ export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
   'artifact.verdict': NO_NAME,
   'capacity.admit': 'each call admits the next Issue',
   'capacity.refresh': NO_NAME,
-  'capacity.relearn': NO_NAME,
   'checkpoint.pass': NO_NAME,
   'decision.answer': NO_NAME,
   'decision.take-default': NO_NAME,

@@ -164,8 +164,7 @@ every setting a loader reads, with its default, is in [settings](settings.md). E
   The self-watch's `doctor_red` Issue is not refused. A doctor that cannot run admits.
 - **Boot grace** (`domains/capacity/boot.ts`): for 30 minutes after boot, no lead until the newest samples show low load and memory; then one lead every 2 minutes.
 - **Load** (`domains/capacity/host.ts`, `hostRule`): a load ceiling in multiples of the cores. A process storm is the selfwatch loop's finding, no gate.
-- **Memory**: the swap-out and swap ceilings, with the memory a running lead's lane reserves counted as swap. A lane's `memory` stands only while
-  its repo has no learned lead cost (`domains/capacity/leadcost.ts`). Refusal kind `memory`.
+- **Memory**: the swap-out and swap ceilings of the host reading. Nothing is reserved on top for a repo or a lane. Refusal kind `memory`.
 - **Disk** (`domains/capacity/disk.ts`): a fit of the repo's worktree footprint (p80 of ten attempts) against free disk less headroom
   (10 GiB or 10 % of the volume, so about 90 % used, under the disk alert's 93 %). Kind `disk`. Disk is no cap.
 - **Lanes and claims**: `lanes` caps a resource inside a repo (`domains/capacity/lanes.ts`); `leads` caps the repo's claims. A fix is never held.
