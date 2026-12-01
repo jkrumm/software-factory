@@ -37,6 +37,8 @@ const DEFAULT_START_BUDGET_MS = 180_000
 /** How long a started agent may take to report before the start is called silent. */
 const DEFAULT_DELIVER_WAIT_MS = 30_000
 const DELIVER_POLL_MS = 1_000
+/** Unchanged reads of a screen with no dialog after which a resumed session is taken as not waiting on one. */
+const SETTLED_POLLS = 3
 
 const Status = z.object({ state: z.string() }).loose()
 const Screen = z.object({ text: z.string() }).loose()
@@ -506,7 +508,8 @@ export class HcTerminals implements Terminals {
   /**
    * A session another account started, resumed here (a lead moved off an account that ran out), opens on a choice and then a
    * confirmation, and waits there with the prompt unread. Both are answered with "copy the session here and continue", until the
-   * screen shows the input box or a running turn; a start that shows neither within the window is left as it is.
+   * screen shows the input box or a running turn. A screen that shows no dialog and stops changing is left as it is: it is
+   * waiting on something else, and a revive does not hold the lead's note back for it.
    */
   private async answerAccountDialogs(terminal: string, budget: Budget): Promise<void> {
     const polls = Math.max(
@@ -515,6 +518,8 @@ export class HcTerminals implements Terminals {
     )
     // The screen a dialog was answered on: read again unchanged, the answer has not landed yet and is not sent twice.
     let answeredOn: string | null = null
+    let previous: string | null = null
+    let still = 0
     for (let i = 0; i < polls; i++) {
       let screen: string
       try {
@@ -532,6 +537,9 @@ export class HcTerminals implements Terminals {
       } else if (atPrompt(screen, { pressOnly: true }) || turnRunning(screen)) {
         return
       }
+      still = screen === previous ? still + 1 : 0
+      if (!keys && still >= SETTLED_POLLS) return
+      previous = screen
       if (i < polls - 1) await Bun.sleep(this.options.pollMs ?? DELIVER_POLL_MS)
     }
   }
