@@ -21,11 +21,15 @@ import { readIssues } from '../../src/read/planning.ts'
 import type { Actor } from '../../src/kernel/events.ts'
 
 /** The role table the planning tests file seats against. */
+const ROLE_ROWS = {
+  lead: { tier: 'sonnet' as const, effort: 'high' as const },
+  deep: { tier: 'opus' as const, effort: 'max' as const },
+}
 const ROLES = {
-  role: async (name: string) =>
-    name === 'deep'
-      ? ok({ tier: 'opus' as const, effort: 'max' as const })
-      : err(portError('refused', `no role "${name}"`)),
+  role: async (name: string) => {
+    const row = ROLE_ROWS[name as keyof typeof ROLE_ROWS]
+    return row ? ok({ ...row }) : err(portError('refused', `no role "${name}"`))
+  },
 }
 
 export const value = <T, E>(result: Result<T, E>): T => {

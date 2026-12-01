@@ -54,6 +54,8 @@ export interface NewIssued {
   filed: boolean
   /** one line the filer reads when the filing was changed on the way in (source alert from the orchestrator) */
   notice?: string
+  /** one line on why the Issue's seat is not the one asked for */
+  seatNotice?: string
 }
 
 /** The line an orchestrator's `--source alert` filing answers with: it is filed as a bug and stops no repo. */
@@ -106,6 +108,7 @@ export async function fileNewIssue(
   }
   const request = key('request', input.key ?? deps.ids.next('request'))
   let seat: ResolvedSeat | undefined
+  let seatNotice: { seatNotice?: string } = {}
   if (input.seat !== undefined) {
     const parsed = parseSeat(input.seat)
     if (!parsed.ok) return err({ kind: 'seat_refused', field: parsed.field, detail: parsed.detail })
@@ -114,9 +117,10 @@ export async function fileNewIssue(
       input.key === undefined ? null : await deps.uow.run(async ({ work }) => ok(await work.eventByKey(request)))
     if (before !== null && !before.ok) return before
     if (!before?.value) {
-      const resolved = await resolveSeat(deps.roles, parsed.seat, { requireWhy: true })
+      const resolved = await resolveSeat(deps.roles, parsed.seat)
       if (!resolved.ok) return resolved
-      seat = resolved.value
+      seat = resolved.value.seat
+      if (resolved.value.notice) seatNotice = { seatNotice: resolved.value.notice }
     }
   }
   const title = cleanText(input.title) || 'untitled'
@@ -165,14 +169,15 @@ export async function fileNewIssue(
       const attached = await attachSpec(deps, stores.checkpoints, issue, spec)
       if (!attached.ok) return attached
     }
+    const answered = { filed: true, ...notice, ...seatNotice }
     const sheet = requestSheet(input)
     const text = sheetText(sheet)
-    if (!text) return ok({ issue, filed: true, ...notice })
+    if (!text) return ok({ issue, ...answered })
     const noted = await recordIn(stores.work, deps, {
       issueId: issue.id,
       key: key('request', request, 'note'),
       event: { kind: 'noted', payload: { text, sheet, ...filer }, actor: input.actor },
     })
-    return noted.ok ? ok({ issue: noted.value.issue, filed: true, ...notice }) : noted
+    return noted.ok ? ok({ issue: noted.value.issue, ...answered }) : noted
   })
 }

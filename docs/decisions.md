@@ -583,3 +583,12 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   held the window for seconds: it gave basalt-ui 192 merges a day where the record never showed more than 4 in an hour. The rate,
   the share of the day the window was held and the `saturated` verdict are gone, and the page keeps what was measured: windows,
   merges, the median hold, and the median and p90 wait. The wait is what says a repo is full. Revert: the one commit.
+- **NL60 Only a stated reason starts an Issue on the strong row (Issue 4004, 2026-12-01).** It replaces part (3) of NL55.
+  Issues filed on the strong tier took 56 % of lead dollars on 11 % of Issues from 19 to 26 November, and lead-row starts with a
+  move-up finished 23 of 25 Issues at 11.89 dollars an Issue against 26.73. The hand verbs refused a tier above the lead row
+  without `seat.why`; a plan row filed it anyway under a warning. Now `resolveSeat` holds one rule for every filer: with a
+  `why` the seat is kept, without one it is stored as the lead row with `moveUp`. No filing is refused and no field is
+  required; `issue new` and `issue seat` answer with `seat` and one line, `seatNotice`, and `factory plan check` warns.
+  Any filer's reason counts. An Issue moved up already gets the lead row without `moveUp` (the machine takes none), and a
+  `moveUp` beside a reasoned seat above the lead row is dropped, which was a 422 before. A seat stored on a filed Issue does
+  not change. Revert: the one commit.

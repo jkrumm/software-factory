@@ -3,7 +3,7 @@ import { CheckpointName, LaneName } from './lane.ts'
 import { NotBefore } from './not-before.ts'
 import { QualityIssue } from './quality.ts'
 import { EFFORTS, RoleName, TIERS } from './roles.ts'
-import { SeatInput } from './seat.ts'
+import { ResolvedSeat, SeatInput } from './seat.ts'
 
 /** The most Issues one request (issue new, settle, after, defer) or one plan row may wait for; the plan check and the API share it. */
 export const MAX_AFTER_IDS = 20
@@ -64,6 +64,10 @@ export const NewIssueAnswer = z
     id: z.string(),
     state: z.string(),
     filed: z.boolean(),
+    /** the seat the Issue got; absent when it has none */
+    seat: ResolvedSeat.optional(),
+    /** one line on why that seat is not the one asked for; absent when it is, and on a replayed key (`filed: false`), which reads no seat */
+    seatNotice: z.string().optional(),
     /** one line: what a seat of this tier cost per Issue over the last 7 days beside the lead row's; absent without a seat or when the usage schema cannot be read */
     seatCost: z.string().optional(),
     /** one line when the filing was changed on the way in: the orchestrator's `--source alert` is filed as a bug */
@@ -129,7 +133,7 @@ export const SeatBody = z
     role: RoleName.optional(),
     /** a lead that struggles on this seat is moved up: from the light row to the lead row, from the lead row to the strong row */
     moveUp: z.boolean().optional(),
-    /** one sentence on what the work needs; required for a tier above the lead row's */
+    /** one sentence on what the work needs; without it a tier above the lead row's is stored as the lead row with `moveUp` */
     why: z.string().optional(),
     call: Call.optional(),
   })

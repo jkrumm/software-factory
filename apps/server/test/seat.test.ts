@@ -13,62 +13,73 @@ const roles = {
     return row ? ok({ ...row }) : err(portError('refused', `no role ${name}`))
   },
 }
-const hand = { requireWhy: true }
-const field = (result: Awaited<ReturnType<typeof resolveSeat>>) =>
-  result.ok ? null : 'field' in result.error ? result.error.field : result.error.kind
+const stored = async (...args: Parameters<typeof resolveSeat>) => {
+  const result = await resolveSeat(...args)
+  if (!result.ok) throw new Error(JSON.stringify(result.error))
+  return result.value
+}
+const leadStep = { tier: 'sonnet' as const, effort: 'high' as const, role: 'lead', moveUp: true as const }
 
 describe('resolveSeat', () => {
   test('keeps moveUp beside a role and beside tier and effort', async () => {
-    expect(await resolveSeat(roles, { role: 'light', moveUp: true })).toEqual(
-      ok({ tier: 'haiku', effort: 'high', role: 'light', moveUp: true }),
-    )
-    expect(await resolveSeat(roles, { tier: 'haiku', effort: 'high', moveUp: true })).toEqual(
-      ok({ tier: 'haiku', effort: 'high', moveUp: true }),
-    )
+    expect(await stored(roles, { role: 'light', moveUp: true })).toEqual({
+      seat: { tier: 'haiku', effort: 'high', role: 'light', moveUp: true },
+    })
+    expect(await stored(roles, { tier: 'haiku', effort: 'high', moveUp: true })).toEqual({
+      seat: { tier: 'haiku', effort: 'high', moveUp: true },
+    })
   })
 
   test('a seat without moveUp stores none', async () => {
-    expect(await resolveSeat(roles, { role: 'light' })).toEqual(ok({ tier: 'haiku', effort: 'high', role: 'light' }))
+    expect(await stored(roles, { role: 'light' })).toEqual({ seat: { tier: 'haiku', effort: 'high', role: 'light' } })
   })
 
   test('the lead row with moveUp is stored as the lead row, whether named by role or by tier and effort', async () => {
-    const stored = ok({ tier: 'sonnet' as const, effort: 'high' as const, role: 'lead', moveUp: true as const })
-    expect(await resolveSeat(roles, { role: 'lead', moveUp: true }, hand)).toEqual(stored)
-    expect(await resolveSeat(roles, { tier: 'sonnet', effort: 'high', moveUp: true }, hand)).toEqual(stored)
+    expect(await stored(roles, { role: 'lead', moveUp: true })).toEqual({ seat: leadStep })
+    expect(await stored(roles, { tier: 'sonnet', effort: 'high', moveUp: true })).toEqual({ seat: leadStep })
   })
 
-  test('a tier above the lead row needs a why on the hand verbs, and the refusal names the alternative', async () => {
-    const refused = await resolveSeat(roles, { tier: 'opus', effort: 'high' }, hand)
-    expect(field(refused)).toBe('seat.why')
-    expect(!refused.ok && 'detail' in refused.error ? refused.error.detail : '').toContain(
-      '{"role":"lead","moveUp":true}',
-    )
-    expect(field(await resolveSeat(roles, { role: 'strong' }, hand))).toBe('seat.why')
-    expect(await resolveSeat(roles, { tier: 'opus', effort: 'high', why: 'a schema others build on' }, hand)).toEqual(
-      ok({ tier: 'opus', effort: 'high', why: 'a schema others build on' }),
-    )
+  test('a tier above the lead row without a why becomes the lead row with moveUp, and one line says why', async () => {
+    for (const asked of [
+      { tier: 'opus', effort: 'high' },
+      { role: 'strong' },
+      { role: 'strong', moveUp: true },
+    ] as const) {
+      const given = await stored(roles, asked)
+      expect(given.seat).toEqual(leadStep)
+      expect(given.notice).toContain('seat.why')
+      expect(given.notice).not.toContain('\n')
+    }
   })
 
-  test('a plan row is not refused for the missing why, and the lead row and below never need one', async () => {
-    expect(await resolveSeat(roles, { tier: 'opus', effort: 'high' })).toEqual(ok({ tier: 'opus', effort: 'high' }))
-    expect(await resolveSeat(roles, { tier: 'sonnet', effort: 'max' }, hand)).toEqual(
-      ok({ tier: 'sonnet', effort: 'max' }),
-    )
-    expect(await resolveSeat(roles, { role: 'light' }, hand)).toEqual(
-      ok({ tier: 'haiku', effort: 'high', role: 'light' }),
-    )
+  test('a tier above the lead row with a why is kept, and loses a moveUp it has no row for', async () => {
+    const why = 'a schema others build on'
+    const kept = { seat: { tier: 'opus' as const, effort: 'high' as const, why } }
+    expect(await stored(roles, { tier: 'opus', effort: 'high', why })).toEqual(kept)
+    const flagged = await stored(roles, { tier: 'opus', effort: 'high', moveUp: true, why })
+    expect(flagged.seat).toEqual(kept.seat)
+    expect(flagged.notice).toContain('without moveUp')
   })
 
-  test('a seat above the lead row has no row to move up to', async () => {
-    const refused = await resolveSeat(roles, { tier: 'opus', effort: 'high', moveUp: true, why: 'hard' }, hand)
-    expect(field(refused)).toBe('seat.moveUp')
-    expect(field(await resolveSeat(roles, { role: 'strong', moveUp: true }))).toBe('seat.moveUp')
+  test('an Issue moved up already gets the lead row without moveUp', async () => {
+    const given = await stored(roles, { role: 'strong' }, { moveUpSpent: true })
+    expect(given.seat).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead' })
+    expect(given.notice).toContain('without move-up')
+  })
+
+  test('the lead row and below need no why', async () => {
+    expect(await stored(roles, { tier: 'sonnet', effort: 'max' })).toEqual({ seat: { tier: 'sonnet', effort: 'max' } })
+  })
+
+  test('an unknown role is still refused by name', async () => {
+    const refused = await resolveSeat(roles, { role: 'gone' })
+    expect(!refused.ok && 'field' in refused.error ? refused.error.field : null).toBe('seat.role')
   })
 
   test('a table without the lead row leaves the seat as given', async () => {
     const bare = { role: async () => err(portError('refused', 'no such role')) }
-    expect(await resolveSeat(bare, { tier: 'opus', effort: 'high' }, hand)).toEqual(
-      ok({ tier: 'opus', effort: 'high' }),
+    expect(await resolveSeat(bare, { tier: 'opus', effort: 'high' })).toEqual(
+      ok({ seat: { tier: 'opus', effort: 'high' } }),
     )
   })
 })

@@ -4,8 +4,8 @@ import { EFFORTS, type Effort, RoleName, TIERS, type Tier } from './roles.ts'
 /**
  * What an Issue or a plan row asks for: the lead's tier and effort, or a role of the table that names both. `moveUp: true`
  * keeps the light seat's safety net on a filed seat: a lead that struggles on it is moved up to the lead row as one the
- * light rule seated would be; on the lead row it moves up to the stronger row. `why` says what the work needs, and is required
- * by the hand verbs for a tier above the lead row's.
+ * light rule seated would be; on the lead row it moves up to the stronger row. `why` says what the work needs: without it a
+ * seat above the lead row is stored as the lead row with `moveUp`.
  */
 export type Seat = ({ tier: Tier; effort: Effort } | { role: string }) & { moveUp?: true; why?: string }
 

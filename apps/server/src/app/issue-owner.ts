@@ -203,6 +203,9 @@ export async function noteSession(
 
 export type SeatIssueError = IssueWriteError | SeatRefused
 
+/** The write, and the line on why the seat it carries is not the one asked for. */
+export type Seated = Recorded & { seatNotice?: string }
+
 /**
  * The owner sets the seat of an Issue no lead works. A role is looked up now and kept beside what it said, as at
  * filing. The machine decides whether the Issue takes it (`settling` or `queued`); the call id (or one made now) is in
@@ -211,14 +214,21 @@ export type SeatIssueError = IssueWriteError | SeatRefused
 export async function seatIssue(
   deps: Deps & { roles: SeatRoles },
   input: { issueId: IssueId; seat: unknown; actor: OwnerActor; call?: string | undefined },
-): Promise<Result<Recorded, SeatIssueError | PortError>> {
+): Promise<Result<Seated, SeatIssueError | PortError>> {
   const parsed = parseSeat(input.seat)
   if (!parsed.ok) return err({ kind: 'seat_refused', field: parsed.field, detail: parsed.detail })
-  const resolved = await resolveSeat(deps.roles, parsed.seat, { requireWhy: true })
+  const movedUp = await deps.uow.run<boolean, never>(async ({ work }) => {
+    const history = await work.history(input.issueId)
+    return ok(history !== null && replay(input.issueId, history).movedUp > 0)
+  })
+  if (!movedUp.ok) return movedUp
+  const resolved = await resolveSeat(deps.roles, parsed.seat, { moveUpSpent: movedUp.value })
   if (!resolved.ok) return resolved
-  return recordIssueEvent(deps, {
+  const written = await recordIssueEvent(deps, {
     issueId: input.issueId,
     key: key('seated', input.issueId, input.call ?? deps.ids.next('call')),
-    event: { kind: 'seated', payload: resolved.value, actor: input.actor },
+    event: { kind: 'seated', payload: resolved.value.seat, actor: input.actor },
   })
+  const { notice } = resolved.value
+  return written.ok && notice ? ok({ ...written.value, seatNotice: notice }) : written
 }

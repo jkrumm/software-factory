@@ -1,4 +1,4 @@
-import { ErrorBody, LeadVerbAnswer } from '@software-factory/contract'
+import { ErrorBody, LeadVerbAnswer, type ResolvedSeat } from '@software-factory/contract'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 
@@ -35,7 +35,10 @@ export const issueMove = ({ issue }: Pick<Recorded, 'issue'>) => ({
 })
 
 /** A recorded verb as the answer: a refusal is a 409 with the machine's reason, an ignored or replayed one changed nothing and says so. */
-export function verbResponse(written: Written, extra: { seatCost?: string | null } = {}): Response {
+export function verbResponse(
+  written: Written,
+  extra: { seat?: ResolvedSeat | undefined; seatNotice?: string | undefined; seatCost?: string | null } = {},
+): Response {
   if (!written.ok) {
     const out = writeFailure(written.error)
     return Response.json(out.body, { status: out.status })
@@ -48,6 +51,8 @@ export function verbResponse(written: Written, extra: { seatCost?: string | null
       detail: event.detail,
       issue: issueMove(written.value),
       event: { id: event.id, key: event.key, version: event.version },
+      ...(extra.seat ? { seat: extra.seat } : {}),
+      ...(extra.seatNotice ? { seatNotice: extra.seatNotice } : {}),
       ...(extra.seatCost ? { seatCost: extra.seatCost } : {}),
     }),
   )

@@ -219,7 +219,7 @@ export const LANGUAGE = {
   'still-needed look':
     'The factory-errand-needed workflow reading a request that has no check, once a day from its first day: only a not_needed with a reason closes it. Closures by the check, the look, the expiry or a newer request are the "Errands closed without you" band of the next since read',
   'strong seat':
-    "The role table's strong row (opus, high): where a lead-row seat filed with moveUp: true goes when its lead struggles, and the only seat above the lead row a plan names by role. A seat above the lead row filed by hand says why (seat.why, one sentence of at most 300 characters)",
+    "The role table's strong row (opus, high): where a lead-row seat filed with moveUp: true goes when its lead struggles, and the only seat above the lead row a plan names by role. An Issue starts above the lead row only with a stated reason (seat.why, one sentence of at most 300 characters): without it, any filer's seat there is stored as the lead row with moveUp",
   surface: 'Console, Herdr, Iris, Argo, ntfy',
   'swap used':
     "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on Throughput to find what writes memory out; a full but steady swap needs nothing",

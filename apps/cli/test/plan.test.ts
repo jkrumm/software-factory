@@ -163,7 +163,7 @@ describe('factory plan check', () => {
     expect((await cli(['plan', 'check', '-'])).out).not.toContain('warning')
   })
 
-  test('a plan row with opus and no why still files, and plan check warns naming the row', async () => {
+  test('a plan row with opus and no why files on the lead row, and plan check warns naming the row', async () => {
     const opus = ['    seat:', '      tier: opus', '      effort: high']
     const said = await checkText(
       file(
@@ -174,8 +174,10 @@ describe('factory plan check', () => {
       'seat.yaml',
     )
     expect(said.code).toBe(0)
-    expect(said.out).toContain(`${said.path}: warning: row a: a seat above the lead row has no seat.why`)
-    expect(said.out).toContain('seat: {role: lead, moveUp: true}')
+    expect(said.out).toContain(
+      `${said.path}: warning: row a: a seat above the lead row has no seat.why, so the row files on the lead row with move-up`,
+    )
+    expect(said.out).toContain('{role: lead, moveUp: true}')
     expect(said.out.match(/warning/g)).toHaveLength(1)
     expect(said.out).toContain('ok: ')
   })

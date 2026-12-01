@@ -121,7 +121,7 @@ async function fileFor(
         // the plan states the row's edges (`after` is what holds the row back); the triage loop settles it and takes its size
         edges: 'stated' as const,
         filer: { plan: `${source}:${row.key}` },
-        ...(seat?.ok ? { seat: seat.value } : {}),
+        ...(seat?.ok ? { seat: seat.value.seat } : {}),
         ...(row.lane ? { lane: row.lane } : {}),
         ...(row.checkpoint ? { checkpoint: row.checkpoint } : {}),
       },
