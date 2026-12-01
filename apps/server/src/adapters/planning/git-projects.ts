@@ -133,7 +133,9 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
    */
   async function aheadOfRelease(repo: string, branch: string): Promise<boolean> {
     const release = options.release
-    if (!release || (await git(repo, ['cat-file', '-e', `${release}^{commit}`])).code !== 0) return false
+    // a full sha only: `dev` (a server with no sha of its own) could name a branch
+    if (!release || !/^[0-9a-f]{40}$/.test(release)) return false
+    if ((await git(repo, ['cat-file', '-e', `${release}^{commit}`])).code !== 0) return false
     const changed = await git(repo, ['rev-list', '-1', branch, '--', PROJECT_FILE.path])
     const sha = changed.stdout.trim()
     if (changed.code !== 0 || !sha) return false

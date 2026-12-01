@@ -70,7 +70,8 @@ describe('the git source', () => {
     }
     expect(await ahead(first)).toBe(true)
     expect(await ahead(second)).toBe(false)
-    // another repo's commit, and a server with no sha of its own
+    // another repo's commit, and a server with no sha of its own, even where a branch has that name
+    await git(path, 'branch', 'dev', first)
     expect(await ahead('0'.repeat(40))).toBe(false)
     expect(await ahead('dev')).toBe(false)
   })
