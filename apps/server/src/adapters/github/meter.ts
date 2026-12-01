@@ -1,6 +1,6 @@
 import * as z from 'zod'
-import type { GithubSpend, GithubWindow } from '../../domains/improve/ports.ts'
-import { githubHeaders } from './checks.ts'
+import type { GithubCalls, GithubSpend, GithubWindow } from '../../domains/improve/ports.ts'
+import { githubHeaders, rateLimited } from './checks.ts'
 
 /** Under this share of the hour's core budget the factory's own polls wait for the reset, so a lead's land is not refused. */
 const FLOOR = 0.15
@@ -51,7 +51,7 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
   const kept = new Map<string, { etag: string; body: string; type: string }>()
   let keptChars = 0
   let windows: GithubWindow[] = []
-  let calls = new Map<string, { counted: number; free: number }>()
+  let calls = new Map<string, GithubCalls>()
   let sampledAt: number | null = null
 
   function observe(used: number, limit: number, resetSeconds: number): void {
@@ -87,10 +87,9 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
     }
   }
 
-  function count(caller: GithubCaller, free: boolean): void {
-    const at = calls.get(caller) ?? { counted: 0, free: 0 }
-    if (free) at.free++
-    else at.counted++
+  function count(caller: GithubCaller, kind: keyof GithubCalls): void {
+    const at = calls.get(caller) ?? { counted: 0, free: 0, refused: 0 }
+    at[kind]++
     calls.set(caller, at)
   }
 
@@ -110,7 +109,7 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
         )
         observeHeaders(response.headers)
         const unchanged = before !== undefined && response.status === 304
-        count(caller, unchanged)
+        count(caller, unchanged ? 'free' : rateLimited(response) ? 'refused' : 'counted')
         if (unchanged) {
           keep(url, before)
           return new Response(before.body, { status: 200, headers: { 'content-type': before.type } })

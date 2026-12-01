@@ -48,7 +48,7 @@ describe('githubMeter', () => {
     expect(seen).toEqual(['GET /repos/o/a/issues', 'GET /repos/o/a/issues "v1"', 'POST /repos/o/a/issues/1/comments'])
     expect(await meter.sample()).toEqual({
       windows: [{ resetAt: new Date(RESET * 1000), used: 10, limit: 5000 }],
-      calls: { intake: { counted: 2, free: 1 } },
+      calls: { intake: { counted: 2, free: 1, refused: 0 } },
     })
   })
 
@@ -85,11 +85,27 @@ describe('githubMeter', () => {
     expect(meter.low()).toBe(false)
   })
 
+  test('counts an answer refused for the rate limit as refused', async () => {
+    const meter = githubMeter({
+      apiUrl: API,
+      token: null,
+      fetch: (async () =>
+        new Response('{}', {
+          status: 403,
+          headers: { ...rate(5000), 'x-ratelimit-remaining': '0' },
+        })) as unknown as typeof fetch,
+      now: () => NOW,
+    })
+    await meter.fetchFor('ci-ledger')(`${API}/a`)
+    expect((await meter.sample())?.calls).toEqual({ 'ci-ledger': { counted: 0, free: 0, refused: 1 } })
+    expect(meter.low()).toBe(true)
+  })
+
   test('is due every five minutes and hands the counts over once', async () => {
     let now = NOW
     const meter = githubMeter({ apiUrl: API, token: 't', fetch: github(() => 7), now: () => now })
     await meter.fetchFor('ci')(`${API}/a`)
-    expect((await meter.sample())?.calls).toEqual({ ci: { counted: 1, free: 0 } })
+    expect((await meter.sample())?.calls).toEqual({ ci: { counted: 1, free: 0, refused: 0 } })
     now += SAMPLE_EVERY_MS - 1
     expect(await meter.sample()).toBeNull()
     now += 1
@@ -111,7 +127,7 @@ describe('the stored budget', () => {
     const second = new Date(NOW + 5_400_000)
     await store.recordGithubSpend(new Date(NOW), {
       windows: [{ resetAt: first, used: 100, limit: 5000 }],
-      calls: { intake: { counted: 3, free: 1 } },
+      calls: { intake: { counted: 3, free: 1, refused: 0 } },
     })
     await store.recordGithubSpend(new Date(NOW + SAMPLE_EVERY_MS), {
       windows: [
@@ -119,16 +135,21 @@ describe('the stored budget', () => {
         { resetAt: new Date(first.getTime() + 1000), used: 900, limit: 5000 },
         { resetAt: second, used: 5, limit: 5000 },
       ],
-      calls: { intake: { counted: 2, free: 8 } },
+      calls: { intake: { counted: 2, free: 8, refused: 0 } },
     })
     expect(await readGithubBudget(db.sql, new Date(NOW + SAMPLE_EVERY_MS))).toEqual([
       {
         resetAt: first.toISOString(),
         used: 900,
         limit: 5000,
-        calls: [{ caller: 'intake', counted: 3, free: 1 }],
+        calls: [{ caller: 'intake', counted: 3, free: 1, refused: 0 }],
       },
-      { resetAt: second.toISOString(), used: 5, limit: 5000, calls: [{ caller: 'intake', counted: 2, free: 8 }] },
+      {
+        resetAt: second.toISOString(),
+        used: 5,
+        limit: 5000,
+        calls: [{ caller: 'intake', counted: 2, free: 8, refused: 0 }],
+      },
     ])
     expect(await store.pruneGithubBudget(new Date(NOW + SAMPLE_EVERY_MS))).toBe(1)
   })

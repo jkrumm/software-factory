@@ -7,11 +7,13 @@ const DAY_MS = 24 * 3_600_000
 /** Reset times this close are one window. */
 const SAME_WINDOW_MS = 60_000
 
+const Calls = z.object({ counted: z.number(), free: z.number(), refused: z.number() })
+
 const Row = z.object({
   reset_at: z.date(),
   used: z.number().int(),
   limit_total: z.number().int(),
-  calls: z.record(z.string(), z.object({ counted: z.number(), free: z.number() })),
+  calls: z.record(z.string(), Calls),
 })
 
 /** GitHub's core budget windows that reset in the last 24 hours or are still open, oldest first. */
@@ -27,7 +29,7 @@ export async function readGithubBudget(sql: SQL, now: Date): Promise<GithubHour[
     resetAt: Date
     used: number
     limit: number
-    calls: Map<string, { counted: number; free: number }>
+    calls: Map<string, z.infer<typeof Calls>>
   }[] = []
   for (const raw of rows) {
     const row = Row.parse(raw)
@@ -38,8 +40,12 @@ export async function readGithubBudget(sql: SQL, now: Date): Promise<GithubHour[
     }
     window.used = Math.max(window.used, row.used)
     for (const [caller, spent] of Object.entries(row.calls)) {
-      const sum = window.calls.get(caller) ?? { counted: 0, free: 0 }
-      window.calls.set(caller, { counted: sum.counted + spent.counted, free: sum.free + spent.free })
+      const sum = window.calls.get(caller) ?? { counted: 0, free: 0, refused: 0 }
+      window.calls.set(caller, {
+        counted: sum.counted + spent.counted,
+        free: sum.free + spent.free,
+        refused: sum.refused + spent.refused,
+      })
     }
   }
   return windows.map((window) => ({

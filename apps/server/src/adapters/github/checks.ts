@@ -39,6 +39,11 @@ export class GithubHttpError extends Error {
   }
 }
 
+/** A 403 or 429 that GitHub says is its rate limit: it passes by itself. */
+export const rateLimited = (response: Response): boolean =>
+  (response.status === 403 || response.status === 429) &&
+  (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after'))
+
 /** A 403 that is about what the token may read, not GitHub's rate limit. */
 export const forbidden = (error: unknown): boolean =>
   error instanceof GithubHttpError && error.status === 403 && !error.limited
@@ -58,10 +63,7 @@ export async function githubGet<T>(
     return { ok: false, failure: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'error' }
   }
   if (response.status !== 200) {
-    // a 403 or 429 that GitHub says is its rate limit passes by itself
-    const limited =
-      (response.status === 403 || response.status === 429) &&
-      (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after'))
+    const limited = rateLimited(response)
     return { ok: false, failure: response.status, ...(limited ? { limited: true as const } : {}) }
   }
   const parsed = schema.safeParse(await response.json().catch(() => undefined))

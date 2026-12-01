@@ -1238,8 +1238,15 @@ export const GithubHour = z
     /** the most any reading said was used, by everything on the account */
     used: z.number().int(),
     limit: z.number().int(),
-    /** the server's own requests in the window by caller: `counted` against the limit, `free` because GitHub answered unchanged */
-    calls: z.array(z.strictObject({ caller: z.string(), counted: z.number().int(), free: z.number().int() })),
+    /** the server's own requests in the window by caller: `counted` against the limit, `free` because GitHub answered unchanged, `refused` for a rate limit */
+    calls: z.array(
+      z.strictObject({
+        caller: z.string(),
+        counted: z.number().int(),
+        free: z.number().int(),
+        refused: z.number().int(),
+      }),
+    ),
   })
   .meta({ id: 'GithubHour' })
 export type GithubHour = z.infer<typeof GithubHour>
