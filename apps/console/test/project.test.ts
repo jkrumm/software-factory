@@ -4,15 +4,17 @@ import { dayLabels, hygieneLine, laneWords, nextRows, planSummary } from '../src
 const row = (key: string, state: 'done' | 'open' | 'filable' | 'waiting') => ({ key, state })
 
 test('the plan summary counts each state and the done share', () => {
-  const summary = planSummary([
-    row('a', 'done'),
-    row('b', 'done'),
-    row('c', 'open'),
-    row('d', 'filable'),
-    row('e', 'waiting'),
-  ])
-  expect(summary).toEqual({ total: 5, done: 2, open: 1, filable: 1, waiting: 1, percent: 40 })
-  expect(planSummary([]).percent).toBeNull()
+  const summary = planSummary({
+    rows: [row('a', 'done'), row('b', 'done'), row('c', 'open'), row('d', 'filable'), row('e', 'waiting')],
+    pruned: 0,
+  })
+  expect(summary).toEqual({ total: 5, done: 2, open: 1, filable: 1, waiting: 1, pruned: 0, percent: 40 })
+  expect(planSummary({ rows: [], pruned: 0 }).percent).toBeNull()
+})
+
+test('a pruned done row counts as done and in the total', () => {
+  const summary = planSummary({ rows: [row('a', 'done'), row('b', 'open')], pruned: 3 })
+  expect(summary).toEqual({ total: 5, done: 4, open: 1, filable: 0, waiting: 0, pruned: 3, percent: 80 })
 })
 
 test('the next rows drop the done ones and put the open ones first, then those that may file, in plan order', () => {

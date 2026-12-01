@@ -202,6 +202,7 @@ const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel =
     sha: state.plan?.sha ?? null,
     error: state.plan?.error == null ? null : words(state.plan.error),
     warnings: (state.plan?.warnings ?? []).map(words),
+    pruned: state.plan?.pruned ?? 0,
     rows: (state.plan?.rows ?? []).map((row) => {
       const source = written.get(row.key)
       const what = source?.facts?.what

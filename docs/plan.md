@@ -112,6 +112,9 @@ that an open or waiting row still names in `after`: a ref to a key that is not i
 for good, so keep that row as a stub (`key` and `issue: <its Issue>`, which adopts the Issue it was filed as) until
 the row that waits for it is done too.
 
+The project page and the Projects table count a pruned done row as done and in the total when its Issue closed `done`
+(`pruned` of `/v1/projects/<name>/plan`); a pruned row whose Issue closed another way counts nowhere.
+
 The planning pass never writes to a repo, so the pruning is a commit of yours. The hygiene `project` probe files one finding
 for a project whose plan holds more than 20 done rows that no open or waiting row names in `after`; it names the count and the
 keys (`docs/hygiene.md`). It refuses nothing.

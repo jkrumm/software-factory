@@ -13,5 +13,13 @@ function ProjectPlan() {
   const { name } = Route.useParams()
   const plan = useProjectPlan(name)
   if (!plan.data) return <ProjectTabSkeleton />
-  return <PlanTable project={name} rows={plan.data.rows} error={plan.data.error} warnings={plan.data.warnings} />
+  return (
+    <PlanTable
+      project={name}
+      rows={plan.data.rows}
+      pruned={plan.data.pruned}
+      error={plan.data.error}
+      warnings={plan.data.warnings}
+    />
+  )
 }

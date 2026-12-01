@@ -29,6 +29,8 @@ export interface PlanView {
   error: string | null
   warnings: string[]
   rows: RowStatus[]
+  /** done rows that left the plan file: filed rows the plan no longer names whose Issue closed `done` */
+  pruned: number
 }
 
 /** Every stored plan with each row's state, derived from the Issues and the clock. Reads only. */
@@ -45,9 +47,12 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
   const closedAt = plans.some(({ plan }) => plan.rows.some((row) => row.after_days !== undefined))
     ? await stores.reads.closedAtOf(ids)
     : new Map<IssueId, Date>()
-  const outcomes = plans.some(({ plan }) => plan.rows.some((row) => row.after_needs === 'shipped'))
-    ? await stores.reads.outcomesOf(ids)
-    : new Map<IssueId, string>()
+  const pruned = new Map(plans.map(({ project, plan }) => [project, prunedOf(project, plan, filed)] as const))
+  const prunedIds = [...pruned.values()].flat()
+  const outcomes =
+    prunedIds.length > 0 || plans.some(({ plan }) => plan.rows.some((row) => row.after_needs === 'shipped'))
+      ? await stores.reads.outcomesOf(ids)
+      : new Map<IssueId, string>()
   const statuses = rowStatuses({
     plans,
     projects: new Set(projects.map((p) => p.name)),
@@ -63,7 +68,15 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     error: p.planError?.message ?? null,
     warnings: p.planWarnings,
     rows: statuses.filter((s) => s.project === p.name),
+    pruned: (pruned.get(p.name) ?? []).filter((id) => states.get(id) === 'closed' && outcomes.get(id) === 'done')
+      .length,
   }))
+}
+
+/** The filed Issues of a project's rows that its plan no longer names: the pruned rows (`docs/plan.md` "Pruning"). */
+function prunedOf(project: string, plan: { rows: readonly PlanRow[] }, filed: ReadonlyMap<string, IssueId>): IssueId[] {
+  const named = new Set(plan.rows.map((row) => `${project}:${row.key}`))
+  return [...filed].flatMap(([ref, id]) => (ref.startsWith(`${project}:`) && !named.has(ref) ? [id] : []))
 }
 
 const issueIdOf = (n: number): IssueId => `issue_${n}` as IssueId

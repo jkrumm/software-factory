@@ -689,3 +689,30 @@ describe('the chain', () => {
 })
 
 const ok2 = <T>(v: T) => ({ ok: true as const, value: v })
+
+describe('the plan progress counts a pruned done row', () => {
+  test('a filed row the plan no longer names counts as pruned when its Issue closed done; cancelled counts nowhere', async () => {
+    world.source.add('app', {
+      project: PROJECT('app'),
+      plan: plan('p1', [row('first'), row('second'), row('third')]),
+    })
+    expect(value(await planningPass(world.deps)).filed.map((f) => f.issue)).toEqual([
+      issueId(1),
+      issueId(2),
+      issueId(3),
+    ])
+    expect(await world.send(issueId(1), 'settled', 'settled', {})).toBe('queued')
+    expect(await world.send(issueId(1), 'admitted', 'admitted', {})).toBe('working')
+    expect(await world.send(issueId(1), 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })).toBe('working')
+    expect(
+      await world.send(issueId(1), 'closed', 'closed', { attempt: 1, outcome: 'done', reason: 'shipped' }, 'lead'),
+    ).toBe('closed')
+    expect(await world.send(issueId(2), 'cancelled', 'cancelled', { reason: 'not needed' }, 'owner')).toBe('closed')
+    // the plan drops the first two rows (docs/plan.md "Pruning"): one closed done, one cancelled
+    world.source.add('app', { project: PROJECT('app'), plan: plan('p2', [row('third')]) })
+    await planningPass(world.deps)
+    const app = (await states()).find((s) => s.project.name === 'app')
+    expect(app?.plan?.pruned).toBe(1)
+    expect(app?.plan?.rows.map((r) => r.key)).toEqual(['third'])
+  })
+})
