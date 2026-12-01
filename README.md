@@ -690,7 +690,7 @@ The guide follows this Issue through five chapters, starting at [Issues](docs/gu
 
 ## Where it falls short
 
-An audit of 2026-11-20 ([`docs/archive/2026-11-maturation`](docs/archive/2026-11-maturation/README.md)) found the core sound and four weaknesses around it. The work was the `mat-*` rows of [`docs/plan.yaml`](docs/plan.yaml). The figures below are the audit's, counted on 2026-11-20; the [review](docs/archive/2026-11-maturation/review.md) of 2026-11-30 measures them again.
+An audit of 2026-11-20 (its record, `2026-11-maturation`, is in git history at commit `785a3a900`) found the core sound and four weaknesses around it. The work was the `mat-*` rows of [`docs/plan.yaml`](docs/plan.yaml). The figures below are the audit's, counted on 2026-11-20; the review of 2026-11-30, in the same history, measures them again.
 
 - **It measured more than it acted on.** 28 KPIs, 5 with a target, and no code acted on one; the friction loop had thresholds of its own. Since then the KPIs of one catalogue carry their targets in one table with the friction rules, and a KPI off its target over a whole window is a friction finding.
 - **Most loops do not check their own effect.** They filed 18 % of all Issues in the audit's week, and only throughput looks again after the ship to see whether its number moved.

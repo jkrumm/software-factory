@@ -1,6 +1,6 @@
 # Learnings
 
-Each section below pairs a failure, with its numbers, with the rule or code it produced. The records are `docs/archive/strategy/2026-11-reset/learnings.md`, `docs/archive/rewrite-learnings.md` and `docs/decisions.md`.
+Each section below pairs a failure, with its numbers, with the rule or code it produced. The records are `strategy/2026-11-reset/learnings.md` and `rewrite-learnings.md` (git history at commit `785a3a900`) and `docs/decisions.md`.
 
 ## Background work at a turn's end
 
@@ -162,7 +162,7 @@ const get = (app: { handle(request: Request): Promise<Response> }, path: string)
 **Example files:**
 
 - [`api.test.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/test/api.test.ts#L17-L19): the request helper and why it uses `localhost`.
-- [`rewrite/learnings.md`](https://github.com/jkrumm/software-factory/blob/master/docs/archive/rewrite-learnings.md#L19-L22): the entry that recorded it.
+- `rewrite/learnings.md` (git history at commit `785a3a900`, lines 19 to 22): the entry that recorded it.
 
 ## A restart that hangs
 
@@ -189,8 +189,8 @@ The server never exited on SIGTERM, twice, in the first live window on 2026-11-0
 
 **Read more:**
 
-- [Learnings of the reset](https://github.com/jkrumm/software-factory/blob/master/docs/archive/strategy/2026-11-reset/learnings.md): the dated record of 2026-11-04 to 2026-11-05.
-- [Rewrite learnings](https://github.com/jkrumm/software-factory/blob/master/docs/archive/rewrite-learnings.md): the calls and surprises of the rewrite, 2026-11-07 to 2026-11-08.
+- Learnings of the reset (`strategy/2026-11-reset/learnings.md`, git history at commit `785a3a900`): the dated record of 2026-11-04 to 2026-11-05.
+- Rewrite learnings (`rewrite-learnings.md`, git history at commit `785a3a900`): the calls and surprises of the rewrite, 2026-11-07 to 2026-11-08.
 - [Decisions](https://github.com/jkrumm/software-factory/blob/master/docs/decisions.md): every owner decision with its measurements, NL1 onward.
 
 Next: [Running a Factory](./running.md)

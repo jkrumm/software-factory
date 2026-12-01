@@ -2,7 +2,7 @@
 
 **A software factory is a closed loop that turns signals into verified production changes. Agents do the work, code
 supervises them, and one person decides only what a person must.** Signed by the owner on 2026-11-07
-(`docs/archive/strategy/2026-11-next/definition.html`, decisions NL1 to NL21). Words are defined in `docs/language.md`, the
+(`strategy/2026-11-next/definition.html` at commit `785a3a900`, decisions NL1 to NL21). Words are defined in `docs/language.md`, the
 build in `docs/architecture.md`.
 
 ## The position
