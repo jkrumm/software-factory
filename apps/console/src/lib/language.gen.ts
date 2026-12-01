@@ -242,7 +242,8 @@ export const LANGUAGE = {
     'The answer on an artifact: Looks good (with an optional note; the lead applies the note and every open comment), Changes, No longer applies. With notes is retired: the API and the CLI still accept with_notes, store it as looks_good, and a stored one reads as Looks good. Every verdict says who gave it (by): the owner; the factory for him (the default after 24 hours, a settle by rule, a withdrawal); or the orchestrator, his delegate, on a Spec that is no owner gate, which he reopens with his own verdict. The last two are never read as his',
   verified:
     'A shipped change whose watch passed: it is live and Verify and the probes found nothing broken. The "Since you were here" band counts these as Shipped and verified, one per Issue',
-  verify: 'The check that ends the watch: make verify, probes',
+  verify:
+    "The check that ends the watch: make verify, probes, and for an Issue an alert filed the alert check: red while one of its subjects is down (retried, then a regression), held while every subject is up but has been for less than one alert window (the alert payload's own interval, else 5 minutes), green after one window up",
   visit:
     'The owner\'s run of Console reads with no gap of 30 minutes. The "Since you were here" band counts what happened since the visit before it ended (the first ever looks back 24 hours), so a page reload inside a visit shows the same band',
   wait: 'A pause with a named exit',

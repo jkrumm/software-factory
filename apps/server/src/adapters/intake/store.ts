@@ -247,6 +247,15 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       return rows.map(subjectOf)
     },
 
+    async alertFacts(issueId) {
+      const rows: Row[] = await tx`
+        SELECT DISTINCT ON (alert ->> 'subject') alert ->> 'subject' AS subject, alert -> 'facts' AS facts
+        FROM factory.intake_signals
+        WHERE issue_id = ${issueId} AND alert ->> 'status' = 'down'
+        ORDER BY alert ->> 'subject', received_at DESC, id DESC`
+      return rows.map((row) => ({ subject: text(row.subject), facts: row.facts }))
+    },
+
     async latestOfGroup(source, groupKey, limit) {
       const rows: Row[] = await tx`
         SELECT * FROM factory.intake_subjects WHERE source = ${source} AND group_key = ${groupKey}

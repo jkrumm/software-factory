@@ -814,6 +814,89 @@ describe('the watch', () => {
     expect(view.watches[0]?.checks.map((c) => c.outcome)).toEqual(['red', 'red', 'red', 'red'])
   })
 
+  describe('an Issue born from an alert waits for its subject', () => {
+    const MIN = 60_000
+    const subject = 'Infra load5 per core'
+    const alertAt = (upAt: Date | null) => async () => [{ subject, upAt, windowMs: 5 * MIN }]
+    const checksOf = async (issueId: IssueId) =>
+      value(await showQuality({ uow }, issueId)).watches[0]?.checks.map((c) => c.outcome)
+
+    test('a subject still down at the end of the hold keeps the watch open and regresses it after the retries', async () => {
+      const issueId = await watching()
+      clock.advance(30 * MIN)
+      const times: number[] = []
+      for (let minutes = 0; minutes <= 8; minutes++) {
+        const pass = value(await checkWatches(watchDeps({ alerts: alertAt(null) })))
+        if (pass.checked > 0) times.push(minutes)
+        if (pass.regressed > 0) break
+        expect(await stateOf(issueId)).toMatchObject({ state: 'watching' })
+        clock.advance(MIN)
+      }
+      expect(times).toEqual([0, 1, 3, 7])
+      expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
+      const [regressed] = await db.sql`SELECT payload FROM factory.issue_events WHERE kind = 'regressed'`
+      expect(regressed?.payload).toEqual({ watch: 1, detail: `alert failed: still down: ${subject}` })
+    })
+
+    test('a subject that came back less than one window ago neither passes nor regresses; one window up ends the watch', async () => {
+      const issueId = await watching()
+      clock.advance(30 * MIN)
+      const upAt = new Date(clock.now().getTime() - 2 * MIN)
+      expect(value(await checkWatches(watchDeps({ alerts: alertAt(upAt) })))).toEqual({
+        checked: 1,
+        passed: 0,
+        regressed: 0,
+      })
+      expect(await stateOf(issueId)).toMatchObject({ state: 'watching' })
+      // looked at again after the recheck delay, not before
+      clock.advance(4 * MIN)
+      expect(value(await checkWatches(watchDeps({ alerts: alertAt(upAt) }))).checked).toBe(0)
+      clock.advance(MIN)
+      expect(value(await checkWatches(watchDeps({ alerts: alertAt(upAt) })))).toEqual({
+        checked: 1,
+        passed: 1,
+        regressed: 0,
+      })
+      expect(await stateOf(issueId)).toMatchObject({ state: 'closed', outcome: 'done' })
+      expect(await checksOf(issueId)).toEqual(['blocked', 'green'])
+    })
+
+    test('a subject that went down again while the watch waited reads as down', async () => {
+      const issueId = await watching()
+      clock.advance(30 * MIN)
+      const up = new Date(clock.now().getTime() - MIN)
+      value(await checkWatches(watchDeps({ alerts: alertAt(up) })))
+      clock.advance(5 * MIN)
+      value(await checkWatches(watchDeps({ alerts: alertAt(null) })))
+      expect(await stateOf(issueId)).toMatchObject({ state: 'watching' })
+      expect(await checksOf(issueId)).toEqual(['blocked', 'red'])
+    })
+
+    test('an inert change does not excuse a subject that is down: the alert check is never marked inherited', async () => {
+      // docs only, under deploy mode make: a red make target or probe is inherited and the watch passes over it
+      project = { ...project, deployMode: 'make' }
+      commitAnswer = ok(landed({ paths: ['docs/a.md'] }))
+      const issueId = await watching()
+      clock.advance(30 * MIN)
+      for (let run = 0; run < 4; run++) {
+        expect(value(await checkWatches(watchDeps({ alerts: alertAt(null) }))).passed).toBe(0)
+        clock.advance(10 * MIN)
+      }
+      expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
+      expect(await checksOf(issueId)).toEqual(['red', 'red', 'red', 'red'])
+    })
+
+    test('an Issue with no alert subject, or a deploy that reads none, is watched as before', async () => {
+      const issueId = await watching()
+      clock.advance(30 * MIN)
+      expect(value(await checkWatches(watchDeps({ alerts: async () => [] }))).passed).toBe(1)
+      expect(await stateOf(issueId)).toMatchObject({ state: 'closed', outcome: 'done' })
+      await watching()
+      clock.advance(30 * MIN)
+      expect(value(await checkWatches(watchDeps())).passed).toBe(1)
+    })
+  })
+
   test('a reachability red is blocked until six hours after the window, then it is an ordinary red', async () => {
     const issueId = await watching()
     proofAnswer = () =>

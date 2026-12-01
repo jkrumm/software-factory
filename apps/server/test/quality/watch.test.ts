@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 import { deploys, isInert } from '../../src/domains/quality/evidence.ts'
 import { globMatches } from '../../src/kernel/glob.ts'
 import {
+  type AlertState,
+  alertCheck,
   type Check,
   ciCheck,
   markInherited,
@@ -390,4 +392,38 @@ test('the ships reach nothing only when every accepted one lists paths and deplo
   ).toBe(true)
   expect(reachesRuntime([{ result: 'accepted', evidence: [] }])).toBe(true)
   expect(reachesRuntime([])).toBe(true)
+})
+const MIN = 60_000
+const alert = (subject: string, upAgoMin: number | null, windowMin = 5): AlertState => ({
+  subject,
+  upAt: upAgoMin === null ? null : new Date(at(30).getTime() - upAgoMin * MIN),
+  windowMs: windowMin * MIN,
+})
+
+test('the alert check: red while a subject is down, blocked inside its window, green after one window up; none is no check', () => {
+  expect(alertCheck([], at(30))).toBeNull()
+  expect(alertCheck([alert('a', null)], at(30))).toEqual({ name: 'alert', ok: false, detail: 'still down: a' })
+  // one down subject makes the whole check red, whatever the others do
+  expect(alertCheck([alert('a', 20), alert('b', null), alert('c', 1)], at(30))).toMatchObject({
+    ok: false,
+    detail: 'still down: b',
+  })
+  const waiting = alertCheck([alert('a', 4)], at(30))
+  expect(waiting).toMatchObject({ name: 'alert', ok: false, blocked: true })
+  expect(waiting?.detail).toContain('a (window 5 min, up since')
+  // the window is each subject's own: a long one still holds a subject another has cleared
+  expect(alertCheck([alert('a', 6), alert('b', 6, 15)], at(30))).toMatchObject({ blocked: true })
+  expect(alertCheck([alert('a', 5)], at(30))).toEqual({
+    name: 'alert',
+    ok: true,
+    detail: '1 alert(s) up for at least one window',
+  })
+  expect(outcomeOf([green, alertCheck([alert('a', 4)], at(30)) as Check])).toBe('blocked')
+  expect(outcomeOf([green, alertCheck([alert('a', null)], at(30)) as Check])).toBe('red')
+})
+
+test('a change that reaches nothing that runs cannot excuse a subject that is down', () => {
+  const down = alertCheck([alert('a', null)], at(30)) as Check
+  const retried = Array.from({ length: MAX_RETRIES }, () => ({ at: at(0), outcome: 'red' as const }))
+  expect(markUnreached(retried, [red, down], false).map((check) => check.inherited === true)).toEqual([true, false])
 })

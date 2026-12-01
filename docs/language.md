@@ -154,7 +154,7 @@ Five words and a sixth for what is not an Issue yet, defined once here and used 
 | **Ship refused** | The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence | |
 | **Watch** | The window after a ship (its length is the `project.yaml` key `deploy.hold`, a name kept) | Hold, for the watch |
 | **Review status** | Of a ship's review: `covered`, `not_required`, `uncovered`, `unknown`. Recorded with its reason, never a refusal | |
-| **Verify** | The check that ends the watch: `make verify`, probes | |
+| **Verify** | The check that ends the watch: `make verify`, probes, and for an Issue an alert filed the `alert` check: red while one of its subjects is down (retried, then a regression), held while every subject is up but has been for less than one alert window (the alert payload's own interval, else 5 minutes), green after one window up | |
 | **Wait** | A pause with a named exit | |
 | **Stall** | A wait with a machine cause, the steward's to end | Park |
 | **Pause** | The owner's verb for a started Issue that is to wait: the `paused` wait, which only his word (`factory issue note <id> --wake`) or the time he gave (`factory issue pause <id> --reason "..." [--until <iso>]`) ends. The steward, the Judge and the lead leave it alone; the lead hears it once. A stall or a timer is replaced by it; a dependency, a review of its pull request or a person's wait is not, and an Issue no lead has started cannot be paused. Shown as Paused, on you, and not as a need. The event is `paused` | A note that says "keep paused" |

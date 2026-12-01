@@ -59,6 +59,7 @@ import { triageLoop } from './app/loops/triage.ts'
 import type { planningSettings } from './app/planning-settings.ts'
 import { hostRule } from './app/planning-settings.ts'
 import type { projectFileProjects } from './app/quality-projects.ts'
+import { alertStatesOf } from './app/quality-alerts.ts'
 import { checkWatches, DEFAULT_TIMING } from './app/quality-watch.ts'
 import type { loadCheckpointSettings } from './checkpoint-settings.ts'
 import type { composeIntake } from './compose-intake.ts'
@@ -225,6 +226,7 @@ export function composeLoops(ctx: LoopContext) {
           timing: { ...DEFAULT_TIMING, retryMs: settings.quality.retryMs, recheckMs: settings.quality.recheckMs },
           checksFrom: new Date(ctx.startedAt.getTime() + settings.quality.graceMs),
           signal: ctx.draining,
+          alerts: (issueId) => alertStatesOf(uow, issueId),
         }),
       summary: (w) => `checked ${w.checked}, passed ${w.passed}, regressed ${w.regressed}`,
     }),

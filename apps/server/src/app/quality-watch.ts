@@ -1,5 +1,7 @@
 import type { LeadCheckout, Proof, ProofInput, Projects } from '../domains/quality/ports.ts'
 import {
+  type AlertState,
+  alertCheck,
   type Check,
   DEFAULT_RECHECK_MS,
   DEFAULT_RETRY_MS,
@@ -18,7 +20,7 @@ import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { EffectPorts } from '../domains/work/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
-import type { IdSource } from '../kernel/ids.ts'
+import type { IdSource, IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { passMoved } from '../kernel/pass-time.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -79,6 +81,11 @@ export interface WatchDeps extends OpenDeps {
   signal: AbortSignal
   /** how long a check holds its watch in a running server; boot gives back what a dead process held */
   leaseMs?: number
+  /**
+   * The alert subjects the Issue was born from, with when each last came up and its window. Unset, or none: no `alert` check. A
+   * read that fails is none too: a monitor that cannot be read never holds a watch.
+   */
+  alerts?: (issueId: IssueId) => Promise<readonly AlertState[]>
 }
 
 const LEASE_MS = 15 * 60_000
@@ -180,7 +187,12 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
   // The proof answers an error only when the server is stopping: the checks say nothing, the next server asks again.
   if (!ran.ok || deps.signal.aborted) return releaseThen(release, ok(undefined))
   const reachableUntil = new Date(watch.startedAt.getTime() + watch.windowMs + REACHABILITY_MAX_MS)
-  const read = markInherited(markReachability(ran.value, { now, until: reachableUntil }), baseline)
+  // After the checks: a subject that comes back while they ran counts. An Issue no alert filed has none.
+  const alert = deps.alerts ? alertCheck(await deps.alerts(watch.issueId), deps.clock.now()) : null
+  const read = markInherited(
+    markReachability([...ran.value, ...(alert ? [alert] : [])], { now, until: reachableUntil }),
+    baseline,
+  )
   const checks = markUnreached(watch.ran, read, project.value.deployMode !== 'make' || reaches)
 
   const recorded = await deps.uow.run(async ({ work, quality }) => {
