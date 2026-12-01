@@ -102,6 +102,8 @@ beforeAll(async () => {
     db.sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, dismissed_reason, dismissed_by, dismissed_at)
       VALUES (${id}, 'kuma', 'alert', 'infrastructure', 'machine', 'open-app', ${id}, ${'Judged signal'}, 't', ${ago(30)}, ${state}, 'noise', ${by}, ${at})`
   await signal('signal_a', 'judge', ago(3))
+  await signal('signal_t', 'triage', ago(3))
+  await signal('signal_s', 'screen', ago(3))
   await signal('signal_b', 'owner', ago(3))
   await db.sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, turned_away_at)
     VALUES ('errand_a', 'ea', 'issue_2', 1, 'Screened errand', ${ago(5)}, ${ago(2)})`
@@ -124,7 +126,7 @@ test('counts equal the stored facts, items are newest first and capped at 8', as
   const [{ n: dropped }] =
     await db.sql`SELECT count(DISTINCT issue_id)::int AS n FROM factory.issue_events WHERE kind = 'closed' AND outcome = 'dropped' AND result = 'applied' AND at > ${ago(24)}`
   const [{ n: signals }] =
-    await db.sql`SELECT count(*)::int AS n FROM factory.intake_signals WHERE dismissed_by = 'judge' AND dismissed_at > ${ago(24)}`
+    await db.sql`SELECT count(*)::int AS n FROM factory.intake_signals WHERE dismissed_by IN ('judge', 'triage', 'screen') AND dismissed_at > ${ago(24)}`
   const [{ n: errands }] =
     await db.sql`SELECT count(*)::int AS n FROM factory.errands WHERE turned_away_at > ${ago(24)}`
   const [{ n: filed }] =
@@ -146,7 +148,7 @@ test('counts equal the stored facts, items are newest first and capped at 8', as
   expect(c.dropped.count).toBe(1)
   expect(c).not.toHaveProperty('judge')
   expect(c.screen.count).toBe(signals + errands)
-  expect(c.screen.count).toBe(2)
+  expect(c.screen.count).toBe(4)
   expect(c.screen.items.find((i) => i.issue === null)?.title).toBe('Judged signal')
   expect(c.filed.count).toBe(filed)
   expect(c.filed.byOrigin.reduce((sum, o) => sum + o.count, 0)).toBe(filed)

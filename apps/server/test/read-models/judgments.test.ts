@@ -161,6 +161,8 @@ beforeAll(async () => {
   }
   await signal('signal_d6', 'fp-d6', days(25), 'dismissed', { dismissed: days(24), by: 'triage' })
   await signal('signal_d6b', 'fp-d6', days(15), 'filed', { issue: 'issue_34' })
+  // the same subject amended into an open Issue earlier: with its covered dismissal one answer, the first
+  await signal('signal_d6a', 'fp-d6', days(26), 'amended', { key: null, issue: 'issue_31' })
   // an old row, stored before the two were told apart: neither judge's to count
   await signal('signal_old', 'fp-old', days(25), 'dismissed', { dismissed: days(24), by: 'judge' })
 
@@ -239,7 +241,8 @@ test('the queue loop: an edge needed stood, one touching no common file did not'
 
 test('the screen: a dismissed signal that came back as work did not stand', async () => {
   const screen = await ledger('screen')
-  expect(screen).toMatchObject({ answers: 4, decided: 3, stood: 2, didNotStand: 1, unknown: 1 })
+  // plus the old `judge` row, listed as unknown
+  expect(screen).toMatchObject({ answers: 5, decided: 3, stood: 2, didNotStand: 1, unknown: 2 })
   expect(screen.newest[0]?.subject).toBe('Signal signal_s2')
 })
 
@@ -248,7 +251,7 @@ test('a repeated alert counts once per window on both lines, and only the answer
   await signal('signal_r2', 'fp-r', days(8), 'dismissed', { dismissed: days(7) })
   await signal('signal_r3', 'fp-r', days(7), 'dismissed', { dismissed: days(6) })
   const screen = await ledger('screen')
-  expect(screen).toMatchObject({ answers: 5, decided: 3, unknown: 2 })
+  expect(screen).toMatchObject({ answers: 6, decided: 3, unknown: 3 })
   for (const judge of (await model()).judges) expect(judge.decided).toBe(judge.stood + judge.didNotStand)
   await sql`DELETE FROM factory.intake_signals WHERE id IN ('signal_r1', 'signal_r2', 'signal_r3')`
 })

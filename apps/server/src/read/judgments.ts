@@ -172,41 +172,33 @@ async function answersOf(
         ORDER BY c.finished_at DESC LIMIT ${CAP}`
       break
     case 'triage': {
-      // a subject (source and fingerprint) is one answer per kind in the window, its first: a repeated alert is not a new judgment
-      const amends: unknown[] = await tx`
+      // an amend of a signal and an ask found covered: a subject (source and fingerprint) is one answer in the window, its first
+      const signals: unknown[] = await tx`
         SELECT * FROM (
           SELECT DISTINCT ON (s.source, COALESCE(s.fingerprint, s.id))
-            s.received_at AS at, s.issue_id AS issue, s.repo, s.title AS subject,
-            'amended into ' || s.issue_id AS answer, ${outcome} AS outcome
+            CASE WHEN s.state = 'amended' THEN s.received_at ELSE s.dismissed_at END AS at, s.issue_id AS issue, s.repo, s.title AS subject,
+            CASE WHEN s.state = 'amended' THEN 'amended into ' || s.issue_id ELSE 'dismissed: ' || COALESCE(s.dismissed_reason, '') END AS answer,
+            ${outcome} AS outcome
           FROM factory.intake_signals s
-          WHERE s.state = 'amended' AND s.key IS NULL AND s.issue_id IS NOT NULL
-            AND s.received_at >= ${from} AND s.received_at < ${to}
-          ORDER BY s.source, COALESCE(s.fingerprint, s.id), s.received_at) first
+          WHERE (s.state = 'amended' AND s.key IS NULL AND s.issue_id IS NOT NULL AND s.received_at >= ${from} AND s.received_at < ${to})
+            OR (s.state = 'dismissed' AND s.dismissed_by = 'triage' AND s.dismissed_at >= ${from} AND s.dismissed_at < ${to})
+          ORDER BY s.source, COALESCE(s.fingerprint, s.id), CASE WHEN s.state = 'amended' THEN s.received_at ELSE s.dismissed_at END) first
         ORDER BY first.at DESC LIMIT ${CAP}`
-      const covered: unknown[] = await tx`
-        SELECT * FROM (
-          SELECT DISTINCT ON (s.source, COALESCE(s.fingerprint, s.id))
-            s.dismissed_at AS at, s.issue_id AS issue, s.repo, s.title AS subject,
-            'dismissed: ' || COALESCE(s.dismissed_reason, '') AS answer, ${outcome} AS outcome
-          FROM factory.intake_signals s
-          WHERE s.state = 'dismissed' AND s.dismissed_by = 'triage' AND s.dismissed_at >= ${from} AND s.dismissed_at < ${to}
-          ORDER BY s.source, COALESCE(s.fingerprint, s.id), s.dismissed_at) first
-        ORDER BY first.at DESC LIMIT ${CAP}`
-      rows = [...amends, ...covered, ...(await edgeAnswers(tx, 'triage', span))]
+      rows = [...signals, ...(await edgeAnswers(tx, 'triage', span))]
       break
     }
     case 'queue':
       rows = await edgeAnswers(tx, 'queue', span)
       break
     case 'screen':
-      // one answer per subject (source and fingerprint) in the window, its first dismissal; an old `judge` row is neither judge's
+      // one answer per subject (source and fingerprint) in the window, its first dismissal; an old `judge` row is listed here as unknown (it is neither judge's to decide)
       rows = await tx`
         SELECT * FROM (
           SELECT DISTINCT ON (s.source, COALESCE(s.fingerprint, s.id))
             s.dismissed_at AS at, s.issue_id AS issue, s.repo, s.title AS subject,
             'dismissed: ' || COALESCE(s.dismissed_reason, '') AS answer, ${outcome} AS outcome
           FROM factory.intake_signals s
-          WHERE s.state = 'dismissed' AND s.dismissed_by = 'screen' AND s.dismissed_at >= ${from} AND s.dismissed_at < ${to}
+          WHERE s.state = 'dismissed' AND s.dismissed_by IN ('screen', 'judge') AND s.dismissed_at >= ${from} AND s.dismissed_at < ${to}
           ORDER BY s.source, COALESCE(s.fingerprint, s.id), s.dismissed_at) first
         ORDER BY first.at DESC LIMIT ${CAP}`
       break
