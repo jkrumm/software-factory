@@ -88,7 +88,7 @@ export async function withCheckout<T>(
   const dir = located.value
   let path: string | undefined
   try {
-    await gitOut(tools, dir, ['fetch', '-q', 'origin'], FETCH_TIMEOUT_MS)
+    await gitOut(tools, dir, ['fetch', '-q', '--prune', 'origin'], FETCH_TIMEOUT_MS)
     const sha = await resolve(tools, dir, ref)
     // Under the data directory, not the temp directory: the Docker VM mounts the former and not `/private/var/folders`.
     // The real path: agw allows reads below a directory by its canonical name.

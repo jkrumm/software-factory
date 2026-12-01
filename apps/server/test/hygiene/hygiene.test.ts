@@ -22,6 +22,8 @@ import { MAX_SIGNAL_TEXT_CHARS, signalLines } from '../../src/domains/leads/brie
 import { batchSignalText, probeSection } from '../../src/domains/hygiene/hygiene.ts'
 import { retiredScope } from '../../src/adapters/hygiene/probes/retired.ts'
 import { publishedHost } from '../../src/adapters/hygiene/probes/runrules.ts'
+import { staleProbe } from '../../src/adapters/hygiene/probes/stale.ts'
+import { defaultTools } from '../../src/adapters/hygiene/git.ts'
 import {
   type DeclaredProbe,
   PROBES,
@@ -203,6 +205,25 @@ describe('withCheckout', () => {
     expect(latest).toEqual({ ok: true, value: true })
     const pinned = await c.withCheckout(name, first, async (checkout) => existsSync(join(checkout.path, 'b.txt')))
     expect(pinned).toEqual({ ok: true, value: false })
+  })
+
+  test('prunes: a branch deleted on origin but still tracked here yields no stale:branches finding', async () => {
+    const { name, work } = makeRepo({ 'a.txt': 'one\n' })
+    git(work, ['checkout', '-q', '-b', 'feat/gone'])
+    commit(work, { 'b.txt': 'two\n' }, 'feat', new Date(Date.now() - 90 * 86_400_000).toISOString())
+    git(work, ['push', '-q', 'origin', 'feat/gone'])
+    git(work, ['checkout', '-q', 'master'])
+    git(work, ['fetch', '-q', 'origin'])
+    // deleted on the remote only, as GitHub does at merge: the local tracking ref stays until a fetch prunes it
+    git(join(base, 'origins', `${name}.git`), ['update-ref', '-d', 'refs/heads/feat/gone'])
+    expect(git(work, ['branch', '-r'])).toContain('origin/feat/gone')
+    const seen = await checker().withCheckout(name, null, async (checkout) =>
+      staleProbe({ ...defaultTools(), gh: 'false' }, checkout.path),
+    )
+    expect(seen.ok).toBe(true)
+    if (!seen.ok) return
+    expect(seen.value.findings.find((f) => f.key === 'stale:branches')).toBeUndefined()
+    expect(git(work, ['branch', '-r'])).not.toContain('origin/feat/gone')
   })
 
   test('a ref that no longer resolves, and a repo outside the roots, are port errors', async () => {
