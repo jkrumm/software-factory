@@ -607,5 +607,5 @@ Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archiv
   282 queued hours already refused as `memory` in the week to 1 December. The reason it was added (a heavy step shows in
   the reading only after it started) is held where the step is: a test slot fits the step's learned peak against free
   memory first. So the lane `memory` is retired in `project.yaml` (accepted and dropped), and the lead-cost learner,
-  `factory capacity relearn` and its route leave. `factory.lead_relearn` stays one release, so a rollback finds it.
-  Revert: the one commit.
+  `factory capacity relearn` and its route leave. `factory.lead_relearn` stayed one release, so a rollback found it, and
+  migration 1094 drops it. Revert: the one commit; the table's drop is not reverted.
