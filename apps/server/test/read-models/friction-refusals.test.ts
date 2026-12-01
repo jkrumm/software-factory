@@ -4,7 +4,7 @@ import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresRefusalSink } from '../../src/adapters/postgres/refusal-sink.ts'
-import { readFriction } from '../../src/read/friction.ts'
+import { readFriction, readFrictionRefusalNewest } from '../../src/read/friction.ts'
 
 /** The refused requests of the friction read, over a real Postgres. */
 let db: TestCluster
@@ -50,4 +50,19 @@ test('the sink stores a refusal as columns, and friction counts them by operatio
   expect(list?.count).toBe(3)
   expect(list?.label).toBe('issue.list refused with 422 (agent 2, owner 1; fields: limit 2, state 2)')
   expect(refused.find((c) => c.key === 'api_refused:issue.close:403')?.count).toBe(1)
+})
+
+test('the newest refusal of each API refusal count is read over the same window, and the counts are unchanged', async () => {
+  const sink = postgresRefusalSink(sql, (message) => {
+    throw new Error(message)
+  })
+  sink({ at: ago(30), operation: 'read.overview', caller: 'agent', status: 401, fields: [] })
+  await Bun.sleep(300)
+
+  const newest = await readFrictionRefusalNewest(sql, { now: NOW, days: 7 })
+  expect(newest.get('api_refused:read.overview:401')).toEqual(ago(30))
+  expect(newest.get('api_refused:issue.list:422')).toEqual(ago(2))
+  expect(newest.has('api_refused:issue.list:999')).toBe(false)
+  const model = FrictionModel.parse(await readFriction(sql, { now: NOW, days: 7 }))
+  expect(model.counts.find((c) => c.key === 'api_refused:read.overview:401')?.count).toBe(1)
 })

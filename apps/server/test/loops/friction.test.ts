@@ -48,7 +48,13 @@ const count = (key: string, group: FrictionCount['group'], n: number, label = ke
   previous: null,
 })
 
-const over = (counts: FrictionCount[], closed = CLOSED) => patternsOver(counts, closed)
+/** Every refusal of the counts was last seen at the pass's time: the recency rule files them, as its own tests below say. */
+const SEEN_AT = new Date('2026-11-20T12:00:00Z')
+const fresh = (counts: FrictionCount[]) => ({
+  now: SEEN_AT,
+  newest: new Map(counts.map((c): [string, Date] => [c.key, SEEN_AT])),
+})
+const over = (counts: FrictionCount[], closed = CLOSED) => patternsOver(counts, closed, fresh(counts))
 
 test('aggregate keys and the decision_answered group are never findings', () => {
   expect(
@@ -287,6 +293,7 @@ function frictionWorld(
     judgments?: () => Promise<JudgmentsModel>
     since?: string | null
     errands?: () => Promise<ReachedErrand[]>
+    refusalsNewest?: Map<string, Date>
   } = {},
 ) {
   const recorded: { issue: string; class: string; key: string; figure: number | null }[] = []
@@ -324,6 +331,7 @@ function frictionWorld(
     judgments: extra.judgments ?? (async () => ({ ...NO_JUDGMENTS, at: passNow.toISOString() })),
     errands: extra.errands ?? (async () => []),
     evidence: async () => ({}),
+    refusalsNewest: async () => extra.refusalsNewest ?? new Map(),
     closedSince: async () => extra.closed ?? 0,
     retroFiledAt: async () => extra.retroFiled ?? null,
     retroOutcomes: async () => extra.outcomes ?? { days: 7, signals: 0, shipped: 0, done: 0, dropped: 0, open: 0 },
@@ -351,6 +359,83 @@ test('a held friction class is named in overBudget and not filed; the others are
   expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['regression'])
   expect(w.records[0]?.overBudget.map((f) => f.key)).toEqual(['lead_gone'])
   expect(w.recorded.map((r) => [r.class, r.key])).toEqual([['regression', 'regression']])
+})
+
+test('an API refusal pattern over its threshold files only while its newest refusal is recent', () => {
+  const key = 'api_refused:read.overview:401'
+  const counts = [count(key, 'api_refused', 133)]
+  const hoursAgo = (hours: number) => new Date(SEEN_AT.getTime() - hours * 3_600_000)
+  const judged = (at: Date | null) =>
+    patternsOver(counts, CLOSED, { now: SEEN_AT, newest: at === null ? new Map() : new Map([[key, at]]) }).map(
+      (p) => p.key,
+    )
+  // the cause went 36 hours ago: the week still holds 133 refusals, none of them recent
+  expect(judged(hoursAgo(36))).toEqual([])
+  // it still occurs: a refusal within the bound files as before, the bound itself included
+  expect(judged(hoursAgo(1))).toEqual([key])
+  expect(judged(hoursAgo(24))).toEqual([key])
+  // no refusal known for the key is no recent refusal
+  expect(judged(null)).toEqual([])
+})
+
+test('a refusal pattern whose newest refusal is older than the bound files no signal; a recent one files as before', async () => {
+  const key = 'api_refused:issue.list:422'
+  const counts = [count(key, 'api_refused', 12)]
+  const stale = frictionWorld({}, false, {
+    counts,
+    refusalsNewest: new Map([[key, new Date(passNow.getTime() - 36 * 3_600_000)]]),
+  })
+  expect((await frictionPass(stale.deps)).ok).toBe(true)
+  expect(stale.records[0]?.filed).toEqual([])
+  expect(stale.bodies.filter((b) => b.title !== RETRO_TITLE)).toEqual([])
+
+  const live = frictionWorld({}, false, {
+    counts,
+    refusalsNewest: new Map([[key, new Date(passNow.getTime() - 3_600_000)]]),
+  })
+  expect((await frictionPass(live.deps)).ok).toBe(true)
+  expect(live.records[0]?.filed.map((f) => f.key)).toEqual([key])
+})
+
+test('a failed refusal-time read files every other pattern, no API refusal pattern, and names the failure', async () => {
+  const key = 'api_refused:issue.list:422'
+  const w = frictionWorld({}, false, { counts: [count(key, 'api_refused', 12), count('regression', 'regression', 9)] })
+  w.deps.refusalsNewest = async () => {
+    throw new Error('database is down')
+  }
+  expect((await frictionPass(w.deps)).ok).toBe(true)
+  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['regression'])
+  expect(w.records[0]?.failed.map((f) => f.key)).toEqual(['refusals'])
+})
+
+test('a closed API refusal finding is judged on its count while a refusal is recent, and unmeasured once none is', async () => {
+  const key = 'api_refused:issue.list:422'
+  const closed = {
+    issue: 'issue_9',
+    loop: 'friction' as const,
+    repo: 'software-factory',
+    key,
+    figure: 12,
+    verdict: null,
+    outcome: 'done' as const,
+    filedAt: new Date(passNow.getTime() - 5 * DAY),
+    closedAt: new Date(passNow.getTime() - DAY),
+  }
+  const stopped = frictionWorld({}, false, {
+    counts: [count(key, 'api_refused', 12)],
+    closedFindings: [closed],
+    refusalsNewest: new Map([[key, new Date(passNow.getTime() - 36 * 3_600_000)]]),
+  })
+  expect((await frictionPass(stopped.deps)).ok).toBe(true)
+  expect(stopped.verdicts).toMatchObject([{ issue: 'issue_9', key, verdict: 'unmeasured' }])
+
+  const live = frictionWorld({}, false, {
+    counts: [count(key, 'api_refused', 12)],
+    closedFindings: [closed],
+    refusalsNewest: new Map([[key, new Date(passNow.getTime() - 3_600_000)]]),
+  })
+  expect((await frictionPass(live.deps)).ok).toBe(true)
+  expect(live.verdicts).toMatchObject([{ issue: 'issue_9', key, verdict: 'flat' }])
 })
 
 test('with no history every class files', async () => {

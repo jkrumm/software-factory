@@ -53,6 +53,20 @@ type Rule = FrictionRule
 /** A rate stands on at least this many Issues closed in the window; under it, no rate-judged pattern is a finding. */
 export const MIN_CLOSED = THRESHOLDS.friction.minClosed
 
+/** An API refusal pattern files only while its newest refusal is this recent: its window count still holds the refusals of a cause already gone. */
+const REFUSAL_RECENT_MS = 24 * 3_600_000
+
+/** The newest refusal of each `api_refused` count (`readFrictionRefusalNewest`), and the time the pass judges it at. */
+export interface RefusalRecency {
+  now: Date
+  newest: ReadonlyMap<string, Date>
+}
+
+export const refusedRecently = (key: string, { now, newest }: RefusalRecency): boolean => {
+  const at = newest.get(key)
+  return at !== undefined && now.getTime() - at.getTime() <= REFUSAL_RECENT_MS
+}
+
 /** The rule of each group, and the rules of single keys over their group's (`packages/contract/src/thresholds.ts`). */
 const GROUP_RULES: Readonly<Record<Judged, Rule>> = THRESHOLDS.friction.groups
 const BY_KEY: Readonly<Record<string, Rule>> = THRESHOLDS.friction.keys
@@ -107,9 +121,10 @@ const isAggregate = (key: string): boolean => key.endsWith(':total')
 
 /**
  * The patterns over their threshold, most frequent first (ties by key). A pattern with a rate is judged on the Issues
- * closed in the window and stays quiet under `MIN_CLOSED`; a retired pattern is never judged.
+ * closed in the window and stays quiet under `MIN_CLOSED`; a retired pattern is never judged. An `api_refused` pattern is
+ * judged only while its newest refusal is recent (`REFUSAL_RECENT_MS`): a refusal that stopped is no finding.
  */
-export function patternsOver(counts: readonly FrictionCount[], closed: number): Pattern[] {
+export function patternsOver(counts: readonly FrictionCount[], closed: number, recency: RefusalRecency): Pattern[] {
   const over: Pattern[] = []
   for (const c of counts) {
     if (c.group === 'decision_answered' || c.group === 'api_transient' || isAggregate(c.key) || isRetired(c.key))
@@ -117,6 +132,7 @@ export function patternsOver(counts: readonly FrictionCount[], closed: number): 
     if (CARRIED_BY_ANOTHER.has(c.key)) continue
     const rule = ruleOf(c.key, c.group)
     if (c.count < rule.min) continue
+    if (c.group === 'api_refused' && !refusedRecently(c.key, recency)) continue
     if (rule.rate !== null && (closed < MIN_CLOSED || c.perIssue === null || c.perIssue < rule.rate)) continue
     over.push({
       key: c.key,
