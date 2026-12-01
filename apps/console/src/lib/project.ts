@@ -128,6 +128,8 @@ export interface PlanSummary {
   open: number
   filable: number
   waiting: number
+  /** the done rows that left the plan file; already in `total` and `done` */
+  pruned: number
   /** whole percent of the rows that are done; null with no rows */
   percent: number | null
 }
@@ -136,16 +138,24 @@ export interface PlanSummary {
 export const ownsCard = (project: { name: string; repo: string }, repo: string): boolean =>
   repo === project.name || repo === project.repo || repo.startsWith(`${project.repo}/`)
 
-export function planSummary(rows: readonly Pick<PlanRowView, 'state'>[]): PlanSummary {
+export function planSummary({
+  rows,
+  pruned,
+}: {
+  rows: readonly Pick<PlanRowView, 'state'>[]
+  pruned: number
+}): PlanSummary {
   const count = (state: PlanRowView['state']) => rows.filter((row) => row.state === state).length
-  const done = count('done')
+  const done = count('done') + pruned
+  const total = rows.length + pruned
   return {
-    total: rows.length,
+    total,
     done,
     open: count('open'),
     filable: count('filable'),
     waiting: count('waiting'),
-    percent: rows.length === 0 ? null : Math.round((done / rows.length) * 100),
+    pruned,
+    percent: total === 0 ? null : Math.round((done / total) * 100),
   }
 }
 

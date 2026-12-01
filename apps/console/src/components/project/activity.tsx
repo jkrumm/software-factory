@@ -165,15 +165,17 @@ const ROW_ORDER: Record<PlanRowView['state'], number> = { open: 0, filable: 1, w
 export function PlanTable({
   project,
   rows,
+  pruned,
   error,
   warnings,
 }: {
   project: string
   rows: readonly PlanRowView[]
+  pruned: number
   error: string | null
   warnings: readonly string[]
 }) {
-  const summary = planSummary(rows)
+  const summary = planSummary({ rows, pruned })
   const ordered = rows
     .map((row, index) => ({ row, index }))
     .sort((a, b) => ROW_ORDER[a.row.state] - ROW_ORDER[b.row.state] || a.index - b.index)
@@ -213,6 +215,11 @@ export function PlanTable({
               {summary.done} of {summary.total} rows done ({summary.percent}%), {summary.open} in flight,{' '}
               {summary.filable} may file now, {summary.waiting} wait.
             </p>
+            {summary.pruned > 0 ? (
+              <p className="text-[length:var(--vx-text-sm)] text-muted-foreground tabular-nums">
+                {summary.pruned} of the done rows left the plan file when pruned; they count here.
+              </p>
+            ) : null}
           </div>
           <Table
             label="Plan rows"

@@ -121,6 +121,8 @@ beforeAll(async () => {
   // a lead started an hour after the Issue was filed; plan row a became issue_5 (closed), row b adopted issue_7 (closed)
   await event('issue_1', 2, 'admitted', ago(1), { to: 'working' })
   await db.sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('open-app', 'a', 'issue_5', ${ago(3)})`
+  // two rows the plan no longer names: one closed done (pruned, counted), one dropped (counted nowhere)
+  await db.sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('open-app', 'pruned', 'issue_8', ${ago(3)}), ('open-app', 'dropped-pruned', 'issue_9', ${ago(3)})`
   await db.sql`INSERT INTO factory.project_digests (project, at, input_hash, route, digest) VALUES ('open-app', ${ago(2)}, 'h', 'factory.digest',
     ${JSON.stringify({ headline: 'Moving fast', shipped: [{ text: 'Shipped one', ids: ['issue_5'] }], next: [], risks: [{ text: 'A risk', ids: ['issue_3'] }], themes: [] })}::text::jsonb)`
   await db.sql`INSERT INTO factory.intake_door_routes (source, monitor, repo, quiet, last_event) VALUES
@@ -237,7 +239,7 @@ test("the list groups by the owner's Herdr groups and carries what the table dra
     incidentAt: ago(4).toISOString(),
     regressionAt: ago(6).toISOString(),
   })
-  expect(open.plan).toEqual({ done: 2, total: 3 })
+  expect(open.plan).toEqual({ done: 3, total: 4 })
   expect(open.leads).toEqual({ running: 1, cap: 3 })
   expect(open.digest).toEqual({
     at: ago(2).toISOString(),

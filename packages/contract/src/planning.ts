@@ -56,6 +56,8 @@ export const ProjectPlanModel = z
     /** the plan now on the default branch does not parse; `rows` are the last valid plan's */
     error: z.string().nullable(),
     warnings: z.array(z.string()),
+    /** done rows that left the plan file (pruned): they count as done and in the total; their Issue closed `done` */
+    pruned: z.number().int().nonnegative(),
     rows: z.array(PlanRowView),
   })
   .meta({ id: 'ProjectPlanModel' })

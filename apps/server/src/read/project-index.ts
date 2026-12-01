@@ -47,7 +47,13 @@ const RepoMs = z.object({ repo: z.string(), at: z.date(), ms: z.coerce.number() 
 const PlanRow = z.object({ name: z.string(), plan: z.unknown() })
 /** the part of a stored plan this read counts (`PlanFile` of `domains/planning/plan.ts`, already checked when stored) */
 const PlanFile = z.object({ rows: z.array(z.object({ key: z.string(), issue: z.number().int().min(1).optional() })) })
-const Filed = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string(), state: z.string() })
+const Filed = z.object({
+  project: z.string(),
+  row_key: z.string(),
+  issue_id: z.string(),
+  state: z.string(),
+  outcome: z.string().nullable(),
+})
 const Closed = z.object({ id: z.string() })
 const Latest = z.object({ project: z.string(), at: z.date(), digest: z.unknown() })
 const FindingPass = z.object({ repo: z.string(), at: z.date(), keys: z.unknown(), entries: z.unknown() })
@@ -130,7 +136,7 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
   )
   const filed = (
     (await sql`
-    SELECT f.project, f.row_key, f.issue_id, i.state FROM factory.planning_filed_rows f
+    SELECT f.project, f.row_key, f.issue_id, i.state, i.outcome FROM factory.planning_filed_rows f
     JOIN factory.issues i ON i.id = f.issue_id`) as unknown[]
   ).map((raw) => Filed.parse(raw))
   const filedBy = new Map(filed.map((row) => [`${row.project}:${row.row_key}`, row]))
@@ -154,7 +160,11 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
         ? filedBy.get(`${p.name}:${row.key}`)?.state === 'closed'
         : closed.has(issueId(row.issue)),
     ).length
-    out.set(p.name, { done, total: parsed.data.rows.length })
+    const named = new Set(parsed.data.rows.map((row) => row.key))
+    const pruned = filed.filter(
+      (row) => row.project === p.name && !named.has(row.row_key) && row.state === 'closed' && row.outcome === 'done',
+    ).length
+    out.set(p.name, { done: done + pruned, total: parsed.data.rows.length + pruned })
   }
   return out
 }
