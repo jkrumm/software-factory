@@ -9,7 +9,6 @@ import {
   type UpgradePlan,
   type UpgradeRow,
   applyHolds,
-  bareName,
   planUpgrades,
 } from '../../../domains/hygiene/upgrades.ts'
 import type { DependencyHold } from '@software-factory/contract/project'
@@ -55,7 +54,8 @@ export function parseOutdated(output: string): OutdatedRow[] {
     const [name, current, , latest, workspace] = cells
     if (cells.length < 4 || !name || !current || !latest || name === 'Package') continue
     rows.push({
-      name: name.replace(/\s*\(dev\)$/, ''),
+      // bun marks a dev, peer or optional dependency on its name: every comparison and `bun add` take the bare one
+      name: name.replace(/\s*\((?:dev|peer|optional)\)$/, ''),
       dev: /\(dev\)$/.test(name),
       current: current.replace(/\s*\*$/, ''),
       latest: latest.replace(/\s*\*$/, ''),
@@ -89,7 +89,7 @@ function holdRows(
       }),
     ),
   )
-  return [...candidates, ...rows.filter((row) => !held.has(bareName(row.name)))]
+  return [...candidates, ...rows.filter((row) => !held.has(row.name))]
 }
 
 /**
@@ -99,7 +99,7 @@ function holdRows(
  */
 function pinRow(row: OutdatedRow, pins: ReadonlyMap<string, PeerPin[]>): OutdatedRow {
   if (row.candidate) return row
-  const past = (pins.get(bareName(row.name)) ?? [])
+  const past = (pins.get(row.name) ?? [])
     .filter((pin) => Bun.semver.order(row.latest, pin.version) > 0)
     .sort((a, b) => Bun.semver.order(a.version, b.version))
   const [lowest] = past

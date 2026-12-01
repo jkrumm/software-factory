@@ -74,9 +74,6 @@ function onLine(version: string, line: string): boolean {
   return plain === line || plain.startsWith(`${line}.`) || plain.startsWith(`${line}-`)
 }
 
-/** The package a row is about: `bun outdated` marks a peer or optional dependency on its name. */
-export const bareName = (name: string): string => name.replace(/\s*\((?:peer|optional)\)$/, '')
-
 const pinText = (pin: PeerPin): string => `${pin.by} ${pin.byVersion} pins it exactly at ${pin.version}`
 
 /**
@@ -92,17 +89,16 @@ export function applyHolds<T extends UpgradeRow & { ecosystem?: DependencyHold['
   const ecosystemOf = (row: T): DependencyHold['ecosystem'] => row.ecosystem ?? 'npm'
   const recorded = (row: T): DependencyHold | undefined =>
     holds.find(
-      (hold) =>
-        hold.ecosystem === ecosystemOf(row) && hold.name === bareName(row.name) && onLine(row.latest, hold.version),
+      (hold) => hold.ecosystem === ecosystemOf(row) && hold.name === row.name && onLine(row.latest, hold.version),
     )
   const takeable = (row: T, seen: ReadonlySet<string>): boolean =>
     !isCooling(row, now) && !recorded(row) && !blockingPin(row, seen)
   const blockingPin = (row: T, seen: ReadonlySet<string>): PeerPin | undefined => {
-    const path = new Set([...seen, bareName(row.name)])
+    const path = new Set([...seen, row.name])
     return row.pins?.find(
       (pin) =>
         !path.has(pin.by) &&
-        !rows.some((other) => ecosystemOf(other) === 'npm' && bareName(other.name) === pin.by && takeable(other, path)),
+        !rows.some((other) => ecosystemOf(other) === 'npm' && other.name === pin.by && takeable(other, path)),
     )
   }
   return rows.map((row) => {

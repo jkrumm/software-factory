@@ -824,6 +824,22 @@ describe('exact peer pins and recorded holds', () => {
     expect(await runWs(alone, table('4.0.0'), released(30))).toEqual([])
   })
 
+  test("a row bun marks optional is matched by its package's name: bumped, and a hold keeps it", async () => {
+    const table = recursiveTable(['hono (optional)', '4.2.3', '4.2.9', 'mono'])
+    const bumped = monorepo()
+    const [entry] = await runWs(bumped, table, released(30))
+    expect(entry).toMatchObject({ outcome: 'fixed' })
+    expect(pushed(bumped.origin).dependencies?.hono).toBe('4.2.9')
+    const held = await fixDeps(withBun(table), monorepo().checkout, {
+      landing: 'push',
+      ciWorkflow: 'ci.yml',
+      released: released(30),
+      now: NOW,
+      holds: [{ name: 'hono', version: '4', reason: 'r', ecosystem: 'npm' }],
+    })
+    expect(held).toEqual([])
+  })
+
   test("basalt-server's candidate goes before another package's exact pin", async () => {
     const f = monorepo({ ...holds({ elysia: '2.0.0-rc.3' }), ...peers('zod', '3.22.0', { elysia: '1.4.32' }) })
     await runWs(f, recursiveTable(), released(30))
