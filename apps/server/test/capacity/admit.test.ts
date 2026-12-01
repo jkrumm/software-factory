@@ -817,6 +817,26 @@ describe('a walled lead moves to another account', () => {
     expect(value(await moveWalled(world.deps, { issue: one, attempt: 1 }))).toBeNull()
   })
 
+  test('a spent account loses its resting lead; one closed by the ceiling alone keeps it', async () => {
+    world.accounts.rows = [account('me'), account('other', { weeklyUsed: 60 })]
+    const one = await world.queued({ repo: 'solo' })
+    await pass()
+    const port = capacityForLeads(world.deps)
+    const move = () => port.seats.moveSpent({ issue: one, attempt: 1 })
+    const read = async (me: ReturnType<typeof account>) => {
+      world.accounts.rows = [me, account('other', { weeklyUsed: 60 })]
+      nextSample()
+      await pass()
+    }
+    await read(account('me', { weeklyUsed: 99, open: false, closedWhy: 'weekly at 99 %, at its ceiling of 98 %' }))
+    expect(value(await move())).toBeNull()
+    await read(account('me', { weeklyUsed: 100, open: false }))
+    expect(value(await move())).toEqual({ from: 'me', to: 'other' })
+    expect(value(await accountOf(world.deps, one, 1))).toBe('other')
+    expect(await claimOf(one)).toBe('other')
+    expect(value(await move())).toBeNull()
+  })
+
   test('no other open account, or an Issue that is not on a wall: it stays where it is', async () => {
     world.accounts.rows = [account('me'), account('other', { weeklyUsed: 60 })]
     const one = await world.queued({ repo: 'solo' })

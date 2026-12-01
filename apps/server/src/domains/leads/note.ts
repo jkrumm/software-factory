@@ -7,6 +7,10 @@ export const MAX_NOTE_CHARS = 4_000
 /** A note that carries an amendment: every changed key reaches the lead in full, so it is cut far later. */
 const MAX_AMENDED_NOTE_CHARS = 24_000
 
+/** What a lead moved off an account that ran out is told. */
+export const movedNote = (from: string, to: string): string =>
+  `account ${from} is out until its window resets: the lead continues on account ${to} (its session resumes there; the first turn reads the context uncached)`
+
 const oneLine = (value: unknown): string => JSON.stringify(typeof value === 'string' ? value : String(value))
 
 function item(record: HistoryRecord): string | null {

@@ -222,6 +222,8 @@ export interface World {
   windowReset: Date | null
   /** the account's own limit is reached, not only the factory's ceiling */
   windowSpent: boolean
+  /** the account `seats.moveSpent` moves a lead to, once; null: its account is not spent */
+  spentMovesTo: string | null
   /** files, settles and admits an Issue in the repo `example`; returns its id */
   admitted(
     notes?: string[],
@@ -289,6 +291,7 @@ export async function startWorld(): Promise<World> {
     seatAccount: 'default',
     windowReset: null,
     windowSpent: true,
+    spentMovesTo: null,
     deps: undefined as unknown as LeadDeps,
     admitted: async () => {
       throw new Error('not ready')
@@ -324,6 +327,13 @@ export async function startWorld(): Promise<World> {
   const seats: Seats = {
     seat: async () => (world.seatError ? err(world.seatError) : ok({ account: world.seatAccount })),
     move: async () => ok(null),
+    moveSpent: async () => {
+      if (!world.spentMovesTo) return ok(null)
+      const from = world.seatAccount
+      world.seatAccount = world.spentMovesTo
+      world.spentMovesTo = null
+      return ok({ from, to: world.seatAccount })
+    },
   }
   const windows: Windows = {
     wall: async () => ok({ resetAt: world.windowReset }),
@@ -397,6 +407,7 @@ export async function startWorld(): Promise<World> {
     world.seatAccount = 'default'
     world.windowReset = null
     world.windowSpent = true
+    world.spentMovesTo = null
     world.deps.ids = sequentialIds()
     clock.at_(0)
   }

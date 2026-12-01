@@ -199,6 +199,54 @@ describe('note_lead', () => {
     expect(w.terminals.typed).toHaveLength(1)
   })
 
+  /** A lead that deferred, was put to sleep and is woken by its timer, on account `me`. */
+  async function wokenByTimer() {
+    w.seatAccount = 'me'
+    const issue = await w.admitted()
+    await startLead(w.deps, asEffect(startEffect(issue, 1), 'start_lead', issue))
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+      VALUES ('lead-1-1:session_started:0', 'lead-1-1', ${issue}, 1, 'session_started', ${w.clock.now()}, ${w.clock.now()},
+        ${JSON.stringify({ claudeSessionId: 'c-1', transcriptPath: '/x/c-1.jsonl' })}::text::jsonb)`
+    await w.event(issue, 'defer', {
+      kind: 'deferred',
+      payload: { attempt: 1, until: new Date(w.clock.now().getTime() + 3_600_000).toISOString() },
+      actor: 'lead',
+    })
+    await w.db.sql`UPDATE factory.lead_attempts SET dormant_at = ${w.clock.now()} WHERE issue_id = ${issue}`
+    w.terminals.lose('lead-1-1')
+    const woken = (await w.event(issue, 'woken', {
+      kind: 'woken',
+      payload: { since: 5, detail: 'the timer ran out' },
+      actor: 'factory',
+    })) as { effects: Effect[] }
+    const note = woken.effects.find((e) => e.kind === 'note_lead')
+    if (!note) throw new Error('the wake planned no note')
+    return { issue, effect: asEffect(note, 'note_lead', issue) }
+  }
+
+  test('a lead woken on a spent account starts on the open one, told why, with no wall stall', async () => {
+    const { issue, effect } = await wokenByTimer()
+    w.spentMovesTo = 'other'
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(0)
+    expect(w.terminals.revived).toHaveLength(1)
+    expect(w.terminals.revived[0]).toMatchObject({ account: 'other', session: 'c-1' })
+    expect(w.terminals.revived[0]?.prompt).toContain(
+      'account me is out until its window resets: the lead continues on account other',
+    )
+    const stalls = await w.db.sql`SELECT 1 FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'stalled'`
+    expect(stalls).toHaveLength(0)
+  })
+
+  test('a lead woken on an account that is not spent resumes there', async () => {
+    const { effect } = await wokenByTimer()
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.revived).toHaveLength(1)
+    expect(w.terminals.revived[0]).toMatchObject({ account: 'me', session: 'c-1' })
+    expect(w.terminals.revived[0]?.prompt).not.toContain('is out until')
+  })
+
   test('a lead on the account its attempt belongs to is typed to, never moved', async () => {
     w.seatAccount = 'me'
     const { effect } = await withNote()
