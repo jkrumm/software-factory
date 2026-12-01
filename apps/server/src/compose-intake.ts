@@ -74,7 +74,9 @@ export async function composeIntake(input: {
     apiUrl: env.github.apiUrl,
     backlog: env.github.backlog,
     clock: input.clock,
-    ...(input.githubMeter ? { fetch: input.githubMeter.fetchFor('intake'), low: input.githubMeter.low } : {}),
+    ...(input.githubMeter
+      ? { fetch: input.githubMeter.fetchFor('intake'), low: () => input.githubMeter?.low() === true }
+      : {}),
   })
   const launchd = launchdPoller({
     sink: intake.sink,

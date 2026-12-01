@@ -362,7 +362,7 @@ export function composeLoops(ctx: LoopContext) {
       refused: new Map<string, number>(),
       ledger: githubCiLedger({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       jobs: githubCiJobs({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
-      low: ctx.githubMeter.low,
+      low: () => ctx.githubMeter.low(),
     }),
     throughputLoop(wiring('throughput'), {
       ...writes,
@@ -397,7 +397,7 @@ export function composeLoops(ctx: LoopContext) {
       {
         ...writes,
         sampler: hostSamples,
-        github: ctx.githubMeter.sample,
+        github: () => ctx.githubMeter.sample(),
         processes: processTable({
           rows: () => hostSamples.rows(),
           footprints: () => hostSamples.footprints(),
