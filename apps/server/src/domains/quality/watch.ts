@@ -33,6 +33,41 @@ export interface Check {
   lacks?: boolean
 }
 
+/** One alert subject of an Issue born from an alert: when it last reported `up` (null while it is down) and its own interval. */
+export interface AlertState {
+  subject: string
+  upAt: Date | null
+  windowMs: number
+}
+
+const minutes = (ms: number): string => `${Math.round(ms / 60_000)} min`
+
+/**
+ * The check named `alert` of a Watch on an Issue that an alert filed: the change is not live until the alert's subject says so.
+ * Red while any subject is `down` (retried, then a regression, as any red check); blocked while every subject is up but one for
+ * less than its window (looked at again, never a regression); green once each has been up through one window. Null: the Issue
+ * has no alert subject to wait for.
+ */
+export function alertCheck(alerts: readonly AlertState[], now: Date): Check | null {
+  if (alerts.length === 0) return null
+  const name = 'alert'
+  const down = alerts.filter((alert) => alert.upAt === null)
+  if (down.length > 0)
+    return { name, ok: false, detail: `still down: ${down.map((alert) => alert.subject).join(', ')}` }
+  const waiting = alerts.filter((alert) => alert.upAt !== null && now.getTime() < alert.upAt.getTime() + alert.windowMs)
+  if (waiting.length > 0) {
+    return {
+      name,
+      ok: false,
+      blocked: true,
+      detail: `up again, not yet for one alert window: ${waiting
+        .map((alert) => `${alert.subject} (window ${minutes(alert.windowMs)}, up since ${alert.upAt?.toISOString()})`)
+        .join(', ')}`,
+    }
+  }
+  return { name, ok: true, detail: `${alerts.length} alert(s) up for at least one window` }
+}
+
 export type Outcome = 'green' | 'red' | 'blocked'
 
 export interface Probe {
@@ -171,9 +206,9 @@ export function ciStillRed(state: CiState | null, sha: string, clearedBy: string
 
 /**
  * What a ship that follows an alert's regression owes: the commits of the last accepted ship, when the Issue regressed
- * after it and that regression was an alert (a monitor's `down` while the Watch ran) and not a check of the Watch's own.
- * Null otherwise. The history is the Issue's applied events; `watches` are its Watches, whose last answer is
- * `regressed` only where a check regressed it.
+ * after it and that regression was an alert (a monitor's `down` while the Watch ran, or the Watch's own `alert` check:
+ * the subject was still down at its end, whatever else was red then) and not a regression of the Watch's other checks alone. Null otherwise. The history is the
+ * Issue's applied events; `watches` are its Watches, whose last answer is `regressed` only where a check regressed it.
  */
 export function afterAlertRegression(
   history: readonly { kind: string }[],
@@ -182,7 +217,9 @@ export function afterAlertRegression(
 ): readonly string[] | null {
   const shippedAt = history.findLastIndex((record) => record.kind === 'shipped')
   if (shippedAt < 0 || !history.slice(shippedAt + 1).some((record) => record.kind === 'regressed')) return null
-  if (watches.at(-1)?.answer === 'regressed') return null
+  const last = watches.at(-1)
+  const alertRed = last?.checks.at(-1)?.checks.some((check) => check.name === 'alert' && !check.ok && !check.inherited)
+  if (last?.answer === 'regressed' && !alertRed) return null
   return ships.findLast((ship) => ship.result === 'accepted')?.reported ?? null
 }
 
@@ -261,8 +298,11 @@ export function markInherited(checks: readonly Check[], baseline: readonly Check
   })
 }
 
-/** The checks that read what was committed and where it landed; every other one reads what runs. */
-const COMMIT_CHECKS: ReadonlySet<string> = new Set(['ci', 'checkout', 'deployed version'])
+/**
+ * The checks `markUnreached` never marks inherited: the ones that read what was committed and where it landed, and the alert's
+ * own (a change that reaches nothing cannot make a subject come back, so it must not pass the watch while it is down).
+ */
+const COMMIT_CHECKS: ReadonlySet<string> = new Set(['ci', 'checkout', 'deployed version', 'alert'])
 
 /**
  * Whether anything the Issue shipped can reach what runs or what reads it: false only when every accepted ship of it

@@ -155,6 +155,8 @@ export interface IntakeStore {
   /** the newest subject of the source with this fingerprint */
   latestByFingerprint(source: string, fingerprint: string): Promise<SubjectRow | null>
   subjectsOfIssue(issueId: IssueId): Promise<SubjectRow[]>
+  /** the alert facts of the newest stored `down` of each subject an alert filed or joined this Issue with (a loop's finding is none) */
+  alertFacts(issueId: IssueId): Promise<{ subject: string; facts: unknown }[]>
   /** the newest `limit` rows of the source with this group key, newest first */
   latestOfGroup(source: string, groupKey: string, limit: number): Promise<SubjectRow[]>
   /**

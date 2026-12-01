@@ -260,6 +260,11 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
   reachability is rechecked and counts only six hours after the window (`REACHABILITY_MAX_MS`). A regression returns the Issue to its lead twice, then
   it stalls. A checkout that cannot be read is rechecked, never passed. A verify that reads state the repo does not own is narrowed by `deploy.targets`;
   the factory keeps no list of other owners' lines.
+- **An Issue an alert filed waits for its subject** (`alertCheck`, `app/quality-alerts.ts`). Before, only a new `down` during the hold regressed it (`regressIfWatching`):
+  a subject still `down` when the hold ended changed nothing and the watch passed. Now each subject (`intake_subjects` rows with a stored alert `down`; a loop's
+  finding is none) is one check named `alert`, run with the rest: red while one is down (retried, then a regression), held (`blocked`) while every subject is up for less than
+  one alert window, green after. The window is the newest `down`'s `facts.window` end minus start (HyperDX's evaluation interval), between a minute and an hour,
+  else 5 minutes (Kuma sends none). The check is never `inherited`: a change that reaches nothing cannot bring a subject back.
 - **Unreached reds** (deploy mode `make`): where every accepted ship deploys nothing and holds only inert paths, a still-red target or probe is stored
   `inherited`, not a regression: it reads the live system the change did not reach (`domains/quality/watch.ts`).
 - **Inherited reds**: a `make` target that failed the same way before the ship, or in another Issue's regressed watch in the last day, counts green and

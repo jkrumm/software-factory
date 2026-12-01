@@ -10,7 +10,7 @@ import { HYGIENE_DEFAULTS } from '@software-factory/contract'
 import type { HygieneJudgment, HygienePassRecord } from './ports.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
-import { isIdle, PROBES, type ProbeFinding, type Scope, type SweepReport } from './hygiene-model.ts'
+import { isIdle, MAX_EVIDENCE_LINES, PROBES, type ProbeFinding, type Scope, type SweepReport } from './hygiene-model.ts'
 
 /** Slots the judgment keeps: the deterministic findings may take `MAX_SIGNALS_PER_PASS - JUDGMENT_RESERVE`. */
 const JUDGMENT_RESERVE = 2
@@ -34,6 +34,65 @@ export function rankProbeFindings(findings: readonly ProbeFinding[]): ProbeFindi
 /** The first `MAX_PROBE_SIGNALS` ranked findings are filed; the rest are named, never dropped. */
 export function probeBudget(ranked: readonly ProbeFinding[]): { file: ProbeFinding[]; overBudget: ProbeFinding[] } {
   return { file: ranked.slice(0, MAX_PROBE_SIGNALS), overBudget: ranked.slice(MAX_PROBE_SIGNALS) }
+}
+
+/** What a pass knows of a project that may own a finding: the text intake and the checker know it by, and its name. */
+export interface OwnerRef {
+  repoText: string
+  name: string
+}
+
+/** A probe's own word for a repo, as a key segment: lower-case letters and digits, dashes between. */
+const slugOf = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || 'unnamed'
+
+/**
+ * Settles whose a declared probe's finding is. `owner` as the probe wrote it (a project's name or repo text) becomes that
+ * project's repo text, or is dropped when it is the swept project itself. A line naming no project the factory knows is not
+ * dropped: all of them for one name are one finding of the swept project, `probe:<name>:unknown-owner:<slug>`, which heals when
+ * the probe stops naming it.
+ */
+export function resolveOwners(input: {
+  findings: readonly ProbeFinding[]
+  owners: ReadonlyMap<string, OwnerRef>
+  self: string
+}): ProbeFinding[] {
+  const resolved: ProbeFinding[] = []
+  const unknown = new Map<string, { name: string; owner: string; lines: ProbeFinding[] }>()
+  for (const finding of input.findings) {
+    if (finding.owner === undefined) {
+      resolved.push(finding)
+      continue
+    }
+    const known = input.owners.get(finding.owner)
+    if (!known) {
+      const name = finding.key.split(':')[1] ?? 'probe'
+      const key = `probe:${name}:unknown-owner:${slugOf(finding.owner)}`
+      const entry = unknown.get(key) ?? { name, owner: finding.owner, lines: [] }
+      entry.lines.push(finding)
+      unknown.set(key, entry)
+      continue
+    }
+    const { owner: _, ...rest } = finding
+    resolved.push(known.repoText === input.self ? rest : { ...rest, owner: known.repoText })
+  }
+  for (const [key, entry] of unknown) {
+    resolved.push({
+      probe: 'probe',
+      key,
+      title: `Hygiene: probe ${entry.name} names a repo the factory does not know`,
+      lines: [
+        `The probe printed ${entry.lines.length} finding line(s) for "${entry.owner}", which is no project the factory knows:`,
+        ...entry.lines.map((line) => `${line.key}: ${line.lines[0] ?? ''}`),
+      ].slice(0, MAX_EVIDENCE_LINES),
+      count: entry.lines.length,
+    })
+  }
+  return resolved
 }
 
 /** What the judgment may file: the pass's budget minus the probe signals filed, never less than the reserve. */
@@ -138,14 +197,24 @@ export interface Section {
   figure: number | null
 }
 
-/** A probe finding's section: the probe and key, what the last Issue of the key did, the evidence lines and how to look again. */
-export function probeSection(finding: ProbeFinding, last: string | null = null): Section {
+/**
+ * A probe finding's section: the probe and key, what the last Issue of the key did, the evidence lines and how to look again.
+ * `via` is the project whose probe measured it, when the Issue is filed in another project (the owner of the subject).
+ */
+export function probeSection(finding: ProbeFinding, last: string | null = null, via?: string): Section {
+  const { measure } = finding
   return {
     key: finding.key,
     title: finding.title,
     figure: finding.count,
     lines: [
       `Probe: ${finding.probe} (${finding.key})`,
+      ...(via === undefined ? [] : [`Measured by the probe of ${via}, which is where \`Reproduce\` runs.`]),
+      ...(measure
+        ? [
+            `Measured: ${measure.value} ${measure.unit}; it counts as fixed when it is ${measure.op} ${measure.fixed} ${measure.unit}.`,
+          ]
+        : []),
       ...(last === null ? [] : [last]),
       `Evidence (${finding.count} item(s), up to the first ${finding.lines.length} lines):`,
       ...finding.lines,

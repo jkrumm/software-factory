@@ -25,7 +25,8 @@ import type {
   TriageWorkflow,
 } from '../../src/domains/intake/ports.ts'
 import { createEvidence } from '../../src/app/intake-evidence.ts'
-import { evidenced } from '../../src/domains/intake/evidence.ts'
+import { alertStatesOf } from '../../src/app/quality-alerts.ts'
+import { alertWindowMs, DEFAULT_ALERT_WINDOW_MS, evidenced } from '../../src/domains/intake/evidence.ts'
 import { signalLines } from '../../src/domains/leads/brief.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
@@ -916,6 +917,30 @@ describe("what an alert's Issue starts with", () => {
       where: 'StatusCode:"Error"',
       groupBy: "ServiceName, SpanName, SpanAttributes['error.type']",
     })
+  })
+
+  test("a watch waits on the alert's own window: HyperDX's from its payload, the default where it names none", async () => {
+    done(
+      await intake.receive(
+        logAlert({
+          alertId: '6af05726',
+          window: { start: '2026-11-26T10:50:00.000Z', end: '2026-11-26T11:00:00.000Z' },
+        }),
+      ),
+    )
+    done(await intake.receive(down('kuma', 'api', 'k1')))
+    const states = () => alertStatesOf(uow, 'issue_1' as IssueId)
+    // the Kuma alert of the same host joins the incident: one Issue, two subjects, each with its own window
+    expect(await states()).toEqual([
+      { subject: 'errors', upAt: null, windowMs: 10 * MINUTE },
+      { subject: 'api', upAt: null, windowMs: DEFAULT_ALERT_WINDOW_MS },
+    ])
+    done(await intake.receive(up('hyperdx', 'errors', 'h2')))
+    expect(await states()).toEqual([
+      { subject: 'errors', upAt: clock.now(), windowMs: 10 * MINUTE },
+      { subject: 'api', upAt: null, windowMs: DEFAULT_ALERT_WINDOW_MS },
+    ])
+    expect(await alertStatesOf(uow, 'issue_9' as IssueId)).toEqual([])
   })
 
   test('an alert id that could leave the quotes of a command builds none', async () => {
@@ -2226,6 +2251,12 @@ describe("a loop's finding is matched by its key alone", () => {
     expect(amended).toHaveLength(1)
   })
 
+  test("a loop's finding has a subject row and no alert: its Issue has no alert to wait for", async () => {
+    done(await intake.file(finding('Hygiene: unused files in src', 'files:src'), 'agent', hygiene('files:src')))
+    expect((await db.sql`SELECT 1 FROM factory.intake_subjects WHERE issue_id = 'issue_1'`).length).toBeGreaterThan(0)
+    expect(await alertStatesOf(uow, 'issue_1' as IssueId)).toEqual([])
+  })
+
   test('a closed Issue of the key counts a repeat inside the window and files anew after it', async () => {
     const key = hygiene('files:src')
     done(await intake.file(finding('Hygiene: unused files in src', 'files:src'), 'agent', key))
@@ -2420,5 +2451,30 @@ describe("a route's grace and the count of repeats", () => {
     expect(done(await intake.alert(alert({ event: 'e2' })))).toMatchObject({ outcome: 'amended', detail: 'regression' })
     expect(await pending()).toEqual([])
     expect((await issues())[0]).toMatchObject({ state: 'working' })
+  })
+})
+
+describe('the window of an alert', () => {
+  const MINUTE = 60_000
+  test('the span of its own window, a minute to an hour; the default where the payload has none or a bad one', () => {
+    const win = (start: string, end: string) => ({ window: { start, end } })
+    expect(alertWindowMs(win('2026-11-26T10:55:00.000Z', '2026-11-26T11:00:00.000Z'))).toBe(5 * MINUTE)
+    expect(alertWindowMs(win('1793567100000', '1793567400000'))).toBe(5 * MINUTE)
+    expect(alertWindowMs(win('2026-11-26T10:59:50.000Z', '2026-11-26T11:00:00.000Z'))).toBe(MINUTE)
+    expect(alertWindowMs(win('2026-11-26T08:00:00.000Z', '2026-11-26T11:00:00.000Z'))).toBe(60 * MINUTE)
+    // a firing the heal pass held keeps its payload under details
+    expect(alertWindowMs({ details: win('2026-11-26T10:45:00.000Z', '2026-11-26T11:00:00.000Z'), settle: {} })).toBe(
+      15 * MINUTE,
+    )
+    for (const facts of [
+      null,
+      'x',
+      {},
+      { window: {} },
+      win('nope', 'later'),
+      win('2026-11-26T11:00:00.000Z', '2026-11-26T10:00:00.000Z'),
+    ]) {
+      expect(alertWindowMs(facts)).toBe(DEFAULT_ALERT_WINDOW_MS)
+    }
   })
 })

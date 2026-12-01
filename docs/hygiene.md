@@ -78,6 +78,91 @@ listed on the Hygiene tab (`fixes` of `factory read project-hygiene <name>`).
 A run that was skipped or failed says nothing about a key, so it never heals. The document judgment never heals: it reads a
 few documents, and absence proves nothing. Every action is recorded on the pass and listed on the Hygiene tab.
 
+## A probe that finds many things
+
+A declared probe (`hygiene.probes`) that reads more than its own repo, say one run over the telemetry of several services,
+can print **finding lines**. Each is filed in the project that owns the subject, with the figure it measured and the value that
+counts as fixed, and heals when the figure is back.
+
+**The line.** On stdout, at the first column: `FACTORY-FINDING `, then one JSON object on that line. The recipe's stderr is
+read too (make merges them); a line that does not start with the prefix is ordinary output and is ignored.
+
+| Field | Holds |
+|-|-|
+| `key` | The subject, stable from run to run: lower-case letters, digits, `.`, `_`, `-`, at most 64, no colon |
+| `repo` | The project that owns the subject, by its name or its repo text (a project the factory knows) |
+| `figure` | What was measured: `{ "value": 812, "unit": "ms" }`, a number and a unit of at most 16 characters |
+| `fixed` | When it counts as fixed: `{ "op": "<=", "value": 200 }`, `op` one of `<` `<=` `>` `>=`, met when `figure.value op fixed.value` |
+| `evidence` | One line for the lead, cut at 240 characters |
+
+No other field is allowed, and the same `key` twice is an error, whatever its `repo`: the filed key has no owner in it.
+
+**What the run says.**
+
+| The target | The run is | Findings |
+|-|-|-|
+| exits 0, prints no finding line | clean | none: as for any declared probe |
+| exits 0, prints finding lines | found, or clean when every figure meets its fixed value | `probe:<name>:<key>` for each line whose figure does not meet it |
+| exits non-zero (make reports every failed recipe as 2, so a script's own 1 and 2 are not told apart) | an error, not a verdict | the one finding `probe:<name>` with the output tail, as for any declared probe; its lines are not read and no key under `probe:<name>:` heals on it |
+| prints a line that does not parse | failed | none: nothing is filed or healed on a half-read verdict |
+
+A probe that cannot read what it measures must exit non-zero before it prints a line, so that an empty answer never reads as
+"everything is fine".
+
+**Whose finding it is.** A line is filed under `probe:<name>:<key>` in the project `repo` names: the signal and the Issue are
+that project's, the Issue says which project's probe measured it and where to run it again. A `repo` that is no project the
+factory knows is not dropped: all lines for one such name are one finding of the probing project, `probe:<name>:unknown-owner:<name>`,
+that says so and heals when the probe stops naming it. Keep a key with one owner: when a probe moves a key to another repo the
+Issue in the old one is left to its lead. A declared probe's name must be unique across the projects: the pass reads every key under `probe:<name>:` in every repo, so a second project's probe of the same name would heal the first one's findings.
+
+**Healing.** The pass reads the Issues of every key under `probe:<name>:` in every repo and applies the table above:
+- a later run that ran clean for the key, and prints no line for it or prints it with a figure that meets `fixed`, is green: an
+  Issue no lead has started closes as healed, a lead at work is told once;
+- a run that failed, was skipped or ended in an error never heals anything;
+- a key red again after its Issue closed done reopens that Issue, as for any key.
+
+**The cap and a first batch.** The cap of a pass is unchanged: at most 3 probe findings (and 5 sections in all) per pass of the probing
+project, all owners together, ranked by key; the rest are named in the pass record and on the Hygiene tab, never dropped. A key
+with an open Issue is not filed again, so each weekly pass takes the next three that are not held: a first run that holds 35
+findings spreads over about twelve weekly passes. A finder that mostly ends dropped or cancelled stops filing for 14 days.
+
+**A worked example** (the repos and the numbers are placeholders). In `project.yaml`:
+
+```yaml
+hygiene:
+  probes:
+    - { name: slow-statements, target: slow-statements }
+```
+
+In the Makefile, the target that runs the script (`@` keeps make from echoing the recipe):
+
+```make
+slow-statements:
+	@bun scripts/slow-statements.ts
+```
+
+`scripts/slow-statements.ts`:
+
+```ts
+const FIXED_MS = 200
+
+// read the telemetry; if this throws the script exits non-zero before it prints, and nothing heals
+const rows = await readSlowStatements()
+
+for (const row of rows) {
+  const line = {
+    key: row.id, // stable: the same statement is the same key next week
+    repo: row.service, // the project that owns the service
+    figure: { value: row.meanMs, unit: 'ms' },
+    fixed: { op: '<=', value: FIXED_MS },
+    evidence: `${row.calls} calls, mean ${row.meanMs} ms: ${row.query.slice(0, 120)}`,
+  }
+  console.log(`FACTORY-FINDING ${JSON.stringify(line)}`)
+}
+```
+
+The same from a shell: `printf 'FACTORY-FINDING %s\n' '{"key":"orders-by-day","repo":"alpha","figure":{"value":812,"unit":"ms"},"fixed":{"op":"<=","value":200},"evidence":"4311 calls, mean 812 ms"}'`.
+
 ## The catalogue
 
 | Probe | Default | Runs | Cost |
@@ -215,7 +300,7 @@ The byte budgets of the files an agent loads every turn (12,000 bytes for the ro
 
 ### probe
 
-The project's own probes: each is `make <target>` in the throwaway checkout, red on any exit but 0, filed as `probe:<name>`.
+The project's own probes: each is `make <target>` in the throwaway checkout, red on any exit but 0, filed as `probe:<name>`; a probe may print finding lines that file in the repo that owns each subject (`probe:<name>:<key>`).
 
 - **Default:** only where the project asks: the project lists it under `hygiene.probes` in `project.yaml`.
 - **Runs:** in the weekly pass; runs the project's own make target.
@@ -253,7 +338,8 @@ hygiene:
 ```
 
 - **Add your own probe**: a make target that exits 0 when green, and `hygiene: { probes: [{ name, target }] }`. It runs weekly,
-  one finding `probe:<name>` with the output tail.
+  one finding `probe:<name>` with the output tail. A probe that reads more than its own repo prints finding lines instead:
+  see "A probe that finds many things".
 - **Clear a finding.** Fix what it names, or for a false positive silence the probe with a reason, or close its Issue as
   dropped with the reason (a class that is mostly dropped stops filing).
 - **Check the project file before you push** with `factory project check`: it is the lint the `project` probe runs.

@@ -7,6 +7,7 @@ import {
 import type { DepsThresholds } from '@software-factory/contract'
 import type { DependencyEcosystem, DependencyHold } from '@software-factory/contract/project'
 import type { PortError, Result } from '../../kernel/result.ts'
+import type { Comparison } from './finding-lines.ts'
 import type { UpgradeRow } from './upgrades.ts'
 
 /**
@@ -103,6 +104,13 @@ export interface ProbeFinding {
   reproduce?: string
   /** facts after the evidence, uncapped: the `deps` finding's upgrade plan and procedure */
   plan?: string[]
+  /**
+   * A declared probe's finding line (`finding-lines.ts`): the project that owns the subject, as the pass resolved it (its repo text; the
+   * probe's own words until then), and the measured figure with the value that counts as fixed. Absent on every other finding:
+   * it belongs to the swept project and has no figure.
+   */
+  owner?: string
+  measure?: { value: number; unit: string; op: Comparison; fixed: number }
   /** the `deps` probe's rows of one ecosystem, folded into the one `deps` finding by `foldDependencies` and never stored */
   rows?: DependencyRow[]
   /** the `advisories` probe's advisories with a fixed version, folded the same way */

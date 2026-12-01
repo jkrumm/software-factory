@@ -19,6 +19,7 @@ import { brokenLinks } from '../../src/adapters/hygiene/probes/links.ts'
 import { sections } from '../../src/adapters/hygiene/probes/context.ts'
 import { type Released, parseOutdated, severity } from '../../src/adapters/hygiene/probes/deps.ts'
 import { MAX_SIGNAL_TEXT_CHARS, signalLines } from '../../src/domains/leads/brief.ts'
+import { FINDING_PREFIX } from '../../src/domains/hygiene/finding-lines.ts'
 import { batchSignalText, probeSection } from '../../src/domains/hygiene/hygiene.ts'
 import { retiredScope } from '../../src/adapters/hygiene/probes/retired.ts'
 import { publishedHost } from '../../src/adapters/hygiene/probes/runrules.ts'
@@ -454,6 +455,70 @@ describe('declared probes', () => {
     expect(two.runs.map((r) => r.probe)).toEqual([...PROBES.filter((probe) => probe !== 'probe'), 'probe', 'probe'])
     expect(two.runs.slice(-2).map((r) => r.covers)).toEqual(['probe:first', 'probe:second'])
     expect(two.runs.slice(-2).map((r) => r.outcome)).toEqual(['found', 'clean'])
+  })
+})
+
+describe('declared probes that print finding lines', () => {
+  const demo = [{ name: 'demo', target: 'demo-check' }]
+  const runs = (report: SweepReport) => report.runs.filter((r) => r.probe === 'probe')
+  const row = (key: string, repo: string, value: number) =>
+    `${FINDING_PREFIX}${JSON.stringify({
+      key,
+      repo,
+      figure: { value, unit: 'ms' },
+      fixed: { op: '<=', value: 200 },
+      evidence: `statement ${key} mean ${value} ms`,
+    })}`
+  /** a repo whose target prints `lines` and then `rest` (a make recipe line) */
+  const printing = (lines: string[], rest = '') =>
+    makeRepo({ Makefile: `demo-check:\n\t@cat findings.txt\n${rest}`, 'findings.txt': `${lines.join('\n')}\n` })
+
+  test('each line that has not met its fixed value is a finding of its owner; one that has is green', async () => {
+    const two = await sweep(printing([row('slow-a', 'alpha', 812), row('slow-b', 'beta', 450)]).name, { probes: demo })
+    expect(runs(two)[0]).toMatchObject({ outcome: 'found', covers: 'probe:demo' })
+    expect(runs(two)[0]?.detail).toContain('2 finding line(s), 0 at their fixed value')
+    expect(findings(two, 'probe').map((f) => [f.key, f.owner, f.measure])).toEqual([
+      ['probe:demo:slow-a', 'alpha', { value: 812, unit: 'ms', op: '<=', fixed: 200 }],
+      ['probe:demo:slow-b', 'beta', { value: 450, unit: 'ms', op: '<=', fixed: 200 }],
+    ])
+    expect(findings(two, 'probe')[0]).toMatchObject({
+      lines: ['statement slow-a mean 812 ms'],
+      reproduce: 'make demo-check',
+    })
+    expect(runs(two)[0]?.unjudged).toBeUndefined()
+
+    const half = await sweep(printing([row('slow-a', 'alpha', 150), row('slow-b', 'beta', 450)]).name, { probes: demo })
+    expect(findings(half, 'probe').map((f) => f.key)).toEqual(['probe:demo:slow-b'])
+    expect(runs(half)[0]?.detail).toContain('1 at their fixed value')
+
+    const back = await sweep(printing([row('slow-a', 'alpha', 150)]).name, { probes: demo })
+    expect(runs(back)[0]?.outcome).toBe('clean')
+    expect(findings(back, 'probe')).toEqual([])
+  })
+
+  test('a target that exits non-zero is an error, not a verdict: its lines are not read and no key under it can heal', async () => {
+    const died = await sweep(printing([row('slow-a', 'alpha', 812)], '\t@exit 1\n').name, { probes: demo })
+    expect(runs(died)[0]).toMatchObject({ outcome: 'found', covers: 'probe:demo', unjudged: ['*'] })
+    expect(findings(died, 'probe').map((f) => [f.key, f.owner, f.measure])).toEqual([
+      ['probe:demo', undefined, undefined],
+    ])
+  })
+
+  test('a line that does not parse fails the run: nothing is filed, nothing heals', async () => {
+    const broken = await sweep(printing([row('slow-a', 'alpha', 812), 'FACTORY-FINDING {oops'].map((l) => l)).name, {
+      probes: demo,
+    })
+    expect(runs(broken)[0]).toMatchObject({ outcome: 'failed' })
+    expect(runs(broken)[0]?.detail).toContain('output line 2: not JSON')
+    expect(findings(broken, 'probe')).toEqual([])
+  })
+
+  test('a probe that prints no finding line is read as before, whatever else it prints', async () => {
+    const noise = printing(['note: FACTORY-FINDING is a prefix', 'plain output'])
+    const clean = await sweep(noise.name, { probes: demo })
+    expect(runs(clean)[0]).toMatchObject({ outcome: 'clean' })
+    expect(runs(clean)[0]?.detail).toMatch(/^demo: make demo-check, \d+s, exit 0$/)
+    expect(findings(clean, 'probe')).toEqual([])
   })
 })
 
