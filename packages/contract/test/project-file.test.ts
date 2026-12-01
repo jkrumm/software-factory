@@ -94,7 +94,7 @@ describe('project.yaml schema', () => {
     expect(StoredProjectFile.parse(stored)).toEqual(parsed)
   })
 
-  test('merge, accounts and rules parse by both schemas; a bad merger, account or rules path is refused by both', () => {
+  test('merge, accounts and rules parse by both schemas; a bad merger is refused by both and a bad merger, account or rules path by the parser', () => {
     const validate = validator()
     const base = { apiVersion: 'factory/v2', name: 'lab' }
     const set = { merge: 'factory', accounts: ['me2', 'me3'], rules: ['docs/rules.md', '/Users/x/rules.md'] }
