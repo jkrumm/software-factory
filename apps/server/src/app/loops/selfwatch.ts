@@ -26,7 +26,7 @@ import {
 import type { IssueId } from '../../kernel/ids.ts'
 import { projectOf } from '../../kernel/project-of.ts'
 import { startFaultFindings } from '../../domains/improve/start-faults.ts'
-import type { MigrationFiles, OverloadHost } from '../../domains/improve/ports.ts'
+import type { OverloadHost } from '../../domains/improve/ports.ts'
 import {
   type AdmissionRules,
   gatesPassedFindings,
@@ -43,14 +43,11 @@ import {
   heartbeatFindings,
   idleFindings,
   inertRegressionFindings,
-  migrationFindings,
   passHungFindings,
   planSelfwatch,
-  processGrowthFindings,
   processStormFindings,
   signalText,
   swapGrowthFindings,
-  GROWTH_WINDOW_MS,
   hostSampleIsFresh,
   SWAP_RISE_MINUTES,
   waitFindings,
@@ -77,7 +74,6 @@ import type { QualityStore } from '../../domains/quality/store.ts'
 import { replay } from '../../domains/work/machine.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
 import type { Clock } from '../../kernel/clock.ts'
-import { issueNumber } from '../../kernel/ids.ts'
 import { key } from '../../kernel/keys.ts'
 import { stopping, throwIfStopping } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -114,9 +110,6 @@ export interface SelfwatchDeps {
   slots: LiveWorkDeps['slots']
   ciLive: LiveWorkDeps['ciLive']
   mergeLine: LiveWorkDeps['mergeLine']
-  migrations: MigrationFiles
-  /** migration numbers two applied files share (`SHARED_NUMBERS`) */
-  sharedNumbers: ReadonlySet<string>
   /** the host's process count above which a storm is filed (`DEFAULT_PROCESS_CAP`) */
   processCap: number
   /** every project's budgets against its last day of runs; unset (a host with no step costs) judges none */
@@ -377,16 +370,6 @@ interface PassMemory {
 async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<Gathered> {
   const gathered: Gathered = { findings: [], unread: new Set(), notes: [] }
 
-  const open = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.openIssueIds(deps.repo)))
-  if (!open.ok) return open
-  const files = await deps.migrations.read(deps.repo, { openIssues: open.value.map(issueNumber) })
-  throwIfStopping()
-  if (files.ok) gathered.findings.push(...migrationFindings(files.value, deps.sharedNumbers))
-  else {
-    gathered.unread.add('migration_clash')
-    gathered.notes.push(`migrations not read: ${files.error.detail}`)
-  }
-
   const waits = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.openWaits(deps.repo)))
   if (!waits.ok) return waits
   gathered.findings.push(...waitFindings(waits.value, now, deps.graceMs))
@@ -416,20 +399,18 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
   // the host's own samples: the hour of notable processes, and the minutes the swap and process-count rules read
   const host = await deps.uow.run(async ({ loopReads }) =>
     ok({
-      processes: await loopReads.processMinutes(new Date(now.getTime() - GROWTH_WINDOW_MS)),
       minutes: await loopReads.hostMinutes(new Date(now.getTime() - (SWAP_RISE_MINUTES + 5) * 60_000)),
     }),
   )
   if (!host.ok) return host
   gathered.findings.push(
-    ...processGrowthFindings(host.value.processes, now),
     ...swapGrowthFindings(host.value.minutes, now),
     ...processStormFindings(host.value.minutes, deps.processCap, now),
   )
   // a host loop that stopped (a stall, a restart) says nothing about a process, the swap or the count: their open rows stay
   if (!hostSampleIsFresh(host.value.minutes, now)) {
-    gathered.unread.add('process_growth').add('swap_growth').add('process_storm')
-    gathered.notes.push('host samples not fresh: process growth, swap and process count not judged')
+    gathered.unread.add('swap_growth').add('process_storm')
+    gathered.notes.push('host samples not fresh: swap and process count not judged')
   }
 
   // the factory's own capacity: the host minutes with their capacity facts, the slot minutes and the admissions
@@ -480,7 +461,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
 }
 
 /**
- * One tick of the self-watch loop: sixteen deterministic conditions (standing health lines, red doctors, migrations, waits, leads, regressions, the heartbeat, lead starts failing for an hour, the host process growth, swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
+ * One tick of the self-watch loop: fourteen deterministic conditions (standing health lines, red doctors, waits, leads, regressions, the heartbeat, lead starts failing for an hour, the host swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
  * the watched repo (a budget breach on its project, a start fault on the host's project or the one failing repo). A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
  * evidence is filed again under the same key (intake amends the open Issue), and a subject that no longer holds is
  * cleared. At most `MAX_SIGNALS_PER_PASS` a pass, the rest on the next. A row is written only after intake took the signal, so a
@@ -623,9 +604,9 @@ const selfwatchSummary = (pass: SelfwatchPass): string =>
     .join('; ')
 
 /**
- * Sixteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
+ * Fourteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
  * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
- * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a start fault, a process another repo's lead owns).
+ * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a start fault).
  */
 export const selfwatchLoop = (wiring: LoopWiring, deps: SelfwatchDeps): LoopSpec => {
   const standing = new Standing()

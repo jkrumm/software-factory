@@ -11,7 +11,7 @@ export const PROCESS_GROWTH_MIB = 1024
 /**
  * Programs whose footprint is mostly shared memory they map, so it rises to a fixed bound and stays: a database server's
  * processes each count the `shared_buffers` pages they touched (2 GiB on the mini: the io workers, checkpointer and writer
- * of one cluster read 1.7 to 2.1 GiB, 2026-11-14). Growth of such a process is not a leak, and neither growth rule reads it;
+ * of one cluster read 1.7 to 2.1 GiB, 2026-11-14). Growth of such a process is not a leak, and the growth rule does not read it;
  * the class rows count a cluster's mapping once (`classRows`).
  */
 const SHARED_MEMORY_PROGRAMS: ReadonlySet<string> = new Set(['postgres'])
@@ -20,19 +20,19 @@ export const isSharedMemoryProgram = (name: string): boolean => SHARED_MEMORY_PR
 /**
  * The macOS kernel's own process (pid 0). Its footprint is the kernel's wired and compressed memory, which rises and
  * falls with the host's memory pressure (2.8 to 8.8 GiB within 46 minutes, 2026-11-16): a symptom, not a leak, and nothing
- * a lead can shrink. `swap_growth` and the pressure level read the pressure itself; neither growth rule reads this process.
+ * a lead can shrink. `swap_growth` and the pressure level read the pressure itself; the growth rule does not read this process.
  */
 export const isKernelTask = (name: string): boolean => name === 'kernel_task'
 /**
  * Apple's malware scanners (`XProtectRemediatorPirrit <uuid>` and its siblings). A scan reads the disk into memory (491 MiB
  * to 6.3 GiB within 33 minutes, 2026-11-18, back at 27 MiB after) and the process ends or shrinks by itself: a transient peak
- * of the OS, nothing a lead can shrink. Neither growth rule reads it.
+ * of the OS, nothing a lead can shrink. The growth rule does not read it.
  */
 export const isTransientScanner = (name: string): boolean => name.startsWith('XProtectRemediator')
 /**
  * macOS's file-events daemon. It grows without bound on the dev host (61 GiB on 2026-11-06; 3430 MB on 2026-11-30), and no
  * repo's lead can shrink it: dotfiles' hourly job `com.jkrumm.fseventsd-watch` (scripts/fseventsd-watch.sh) restarts it above
- * 1.5 GiB, which is the remedy. Neither growth rule reads it, unconditionally: the job is the guard (its jobrun record is graded),
+ * 1.5 GiB, which is the remedy. The growth rule does not read it, unconditionally: the job is the guard (its jobrun record is graded),
  * and the host's heartbeat warns on the leak if the job stops.
  */
 export const isFileEventsDaemon = (name: string): boolean => name === 'fseventsd'

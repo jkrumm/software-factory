@@ -238,8 +238,6 @@ export interface PlanningLoopReads {
   working(limit: number): Promise<IssueId[]>
   /** Issues still settling, oldest first */
   settling(limit: number): Promise<SettlingRow[]>
-  /** the ids of the repo's Issues that are not closed, oldest first */
-  openIssueIds(repo: string): Promise<IssueId[]>
   /** the Issues of the repo that are not closed, other than `excluding` */
   /** the open Issues of the repo an edge may name: not one still waiting at `now` for its filed date */
   openIssues(repo: string, excluding: IssueId, limit: number, now: Date): Promise<TriageCandidate[]>

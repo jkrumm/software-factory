@@ -6,7 +6,6 @@ import { createFixCommitReader } from './adapters/hygiene/fix-commits.ts'
 import { createHygieneChecker } from './adapters/hygiene/index.ts'
 import type { LeadSettings } from './adapters/leads/settings.ts'
 import { stallSwitch } from './adapters/loops/stall-switch.ts'
-import { SHARED_NUMBERS } from './adapters/postgres/migrate.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
 import { duSizer } from './adapters/planning/worktree-sizer.ts'
 import { hostReader } from './adapters/planning/host.ts'
@@ -18,7 +17,6 @@ import { hostSnapshot } from './adapters/planning/snapshot.ts'
 import { prReview } from './adapters/reviews/pr.ts'
 import { githubCiJobs, githubCiLedger, githubCiLive } from './adapters/selfwatch/github.ts'
 import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
-import { gitMigrationFiles } from './adapters/selfwatch/git.ts'
 import { hostOverload } from './adapters/selfwatch/overload.ts'
 import { askHumanPush, askHumanSync } from './adapters/shell/ask-human.ts'
 import type { githubCi } from './adapters/quality/ci.ts'
@@ -337,8 +335,6 @@ export function composeLoops(ctx: LoopContext) {
       resume: resumeRules,
       ciLive,
       mergeLine,
-      migrations: gitMigrationFiles(repos),
-      sharedNumbers: SHARED_NUMBERS,
       processCap: DEFAULT_PROCESS_CAP,
       memoryCeilings: planningEnv.memoryCeilings,
       serverPid: process.pid,

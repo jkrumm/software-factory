@@ -63,8 +63,6 @@ function watch() {
     slots: async () => ok([]),
     ciLive: { running: async () => ok(false) },
     mergeLine: { waiting: async () => ok(false) },
-    migrations: { read: async () => ok({ base: [], refs: [], unchecked: [] }) },
-    sharedNumbers: new Set(),
     processCap: 100_000,
     memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 },
     serverPid: 1,

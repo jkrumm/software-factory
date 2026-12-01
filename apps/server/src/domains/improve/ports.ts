@@ -4,8 +4,6 @@ import type {
   ClassCpuWindow,
   FailingStart,
   HostMinute,
-  MigrationSnapshot,
-  ProcessMinute,
   PsRow,
   QueueReasonCount,
   SelfwatchChange,
@@ -224,14 +222,6 @@ export interface MergeLine {
   waiting(worktree: string): Promise<Result<boolean, PortError>>
 }
 
-/**
- * The migration files of a repo at its default branch and on the refs that can still merge: every branch that is not a
- * lead's and the lead branches of the `scope` Issues (called outside any transaction).
- */
-export interface MigrationFiles {
-  read(repo: string, scope: { openIssues: readonly number[] }): Promise<Result<MigrationSnapshot, PortError>>
-}
-
 /** The tables of the loops that watch the factory itself, inside one transaction: digests, host samples, the CI ledger, friction passes, loop passes and the findings ledger. */
 export interface ImproveStore {
   /** the newest stored digest of each project, by project name */
@@ -323,8 +313,6 @@ export interface ImproveReads {
   openWaits(repo: string): Promise<WaitFact[]>
   /** the attempts of open Issues in every repo whose lead is not started and whose start's newest run failed (self-watch) */
   failingStarts(): Promise<FailingStart[]>
-  /** the notable processes of the host's minutes since `since`, oldest first (self-watch: runaway growth) */
-  processMinutes(since: Date): Promise<ProcessMinute[]>
   /** the host's minute samples since `since`, oldest first (self-watch: swap growth, the process count) */
   hostMinutes(since: Date): Promise<HostMinute[]>
   /** the host's minute samples with their capacity facts since `since`, oldest first (self-watch: load, gates passed) */

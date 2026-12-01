@@ -10,107 +10,23 @@ import {
   hostSampleIsFresh,
   idleFindings,
   inertRegressionFindings,
-  migrationFindings,
   planSelfwatch,
-  processGrowthFindings,
   processStormFindings,
   signalText,
   swapGrowthFindings,
   waitFindings,
 } from '../../src/domains/improve/selfwatch.ts'
 import { FINDING_KINDS } from '../../src/domains/improve/selfwatch-model.ts'
-import type {
-  Finding,
-  HeartbeatFact,
-  HostMinute,
-  ProcessMinute,
-  SelfwatchRow,
-} from '../../src/domains/improve/selfwatch-model.ts'
+import type { Finding, HeartbeatFact, HostMinute, SelfwatchRow } from '../../src/domains/improve/selfwatch-model.ts'
 import { isBuiltinInert } from '../../src/domains/quality/evidence.ts'
 
 const NOW = new Date('2026-11-08T12:00:00Z')
 const minutes = (n: number) => new Date(NOW.getTime() - n * 60_000)
 
-test('the kinds: sixteen conditions, and neither ci_red nor routes_slow, which the factory no longer files', () => {
-  expect(FINDING_KINDS).toHaveLength(16)
-  expect(FINDING_KINDS).not.toContain('ci_red')
-  expect(FINDING_KINDS).not.toContain('routes_slow')
-})
-
-test('migration_clash: one number on two names with one on the base, from the base and from any ref, except the shared numbers', () => {
-  const found = migrationFindings(
-    {
-      base: ['0001_a.sql', '0993_x.sql', '0993_y.sql', '0997_base.sql'],
-      refs: [
-        { ref: 'factory/1-1', added: ['0997_one.sql'] },
-        { ref: 'origin/factory/2-1', added: ['0997_two.sql', '0001_a.sql'] },
-        { ref: 'factory/3-1', added: ['0997_one.sql'] },
-      ],
-      unchecked: [],
-    },
-    new Set(['0993']),
-  )
-  expect(found.map((f) => f.subject)).toEqual(['0997'])
-  expect(found[0]?.facts.join('\n')).toContain('0997_one.sql on factory/1-1, factory/3-1')
-  expect(found[0]?.facts.join('\n')).toContain('0997_two.sql on origin/factory/2-1')
-  expect(found[0]?.facts.join('\n')).toContain('0997_base.sql on origin/master')
-  expect(found[0]?.title).toContain('0997_base.sql and 0997_one.sql and 0997_two.sql')
-})
-
-test('migration_clash: a number repeated on the base alone still files', () => {
-  const found = migrationFindings({ base: ['0996_a.sql', '0996_b.sql'], refs: [], unchecked: [] }, new Set())
-  expect(found.map((f) => f.subject)).toEqual(['0996'])
-})
-
-test('migration_clash: two open refs that take one number with a clean base file nothing', () => {
-  expect(
-    migrationFindings(
-      {
-        base: ['0996_last.sql'],
-        refs: [
-          { ref: 'factory/1-1', added: ['0997_one.sql'] },
-          { ref: 'origin/factory/2-1', added: ['0997_two.sql'] },
-        ],
-        unchecked: [],
-      },
-      new Set(),
-    ),
-  ).toEqual([])
-})
-
-test('migration_clash: the same file on many refs is no clash', () => {
-  expect(
-    migrationFindings(
-      {
-        base: [],
-        refs: [
-          { ref: 'a', added: ['0998_same.sql'] },
-          { ref: 'b', added: ['0998_same.sql'] },
-        ],
-        unchecked: [],
-      },
-      new Set(),
-    ),
-  ).toEqual([])
-})
-
-test('migration_clash: refs past the limit are one finding of their own, absent when none went unchecked', () => {
-  const none = migrationFindings({ base: [], refs: [], unchecked: [] }, new Set())
-  expect(none).toEqual([])
-
-  const unchecked = ['zeta', 'factory/9-1', 'alpha', 'origin/beta']
-  const [found, ...more] = migrationFindings({ base: [], refs: [], unchecked }, new Set())
-  expect(more).toEqual([])
-  expect(found?.kind).toBe('migration_clash')
-  expect(found?.subject).toBe('refs-unchecked')
-  expect(found?.title).toBe('Self-watch: migration check skipped 4 refs over its limit')
-  expect(found?.facts).toEqual(['refs over the comparison limit were not compared with origin/master'])
-  expect(found?.context[0]).toContain('4 refs')
-  expect(found?.context.join('\n')).toContain('unchecked: alpha')
-  expect(found?.reproduce).toContain('git for-each-ref')
-  // the count moves between passes, the fingerprint does not
-  const [fewer] = migrationFindings({ base: [], refs: [], unchecked: unchecked.slice(1) }, new Set())
-  expect(fingerprintOf(null, `${fewer?.title}`)).toBe(fingerprintOf(null, `${found?.title}`))
+test('the kinds: fourteen conditions, and none of ci_red, routes_slow, migration_clash or process_growth, which the factory no longer files', () => {
+  expect(FINDING_KINDS).toHaveLength(14)
+  for (const gone of ['ci_red', 'routes_slow', 'migration_clash', 'process_growth'])
+    expect(FINDING_KINDS).not.toContain(gone)
 })
 
 const timer = (until: Date) => ({
@@ -253,11 +169,11 @@ test('confirmedHeartbeat: a tick problem or a healthy beat is read once', async 
 })
 
 test('a signal text is at most eight lines', () => {
-  const [found] = migrationFindings(
-    { base: Array.from({ length: 12 }, (_, i) => `0997_${i}.sql`), refs: [], unchecked: [] },
-    new Set(),
+  const found = finding(
+    'many',
+    Array.from({ length: 12 }, (_, i) => `fact ${i}`),
   )
-  expect(signalText(found as Finding, 'software-factory').split('\n').length).toBeLessThanOrEqual(8)
+  expect(signalText(found, 'software-factory').split('\n').length).toBeLessThanOrEqual(8)
 })
 
 const finding = (subject: string, facts: string[]): Finding => ({
@@ -326,14 +242,6 @@ test('plan: a source that was not read clears nothing', () => {
 
 test('titles of different subjects have different fingerprints, and one subject keeps its own', () => {
   const titles = [
-    ...migrationFindings(
-      {
-        base: ['0997_alpha.sql', '0998_gamma.sql'],
-        refs: [{ ref: 'a', added: ['0997_beta.sql', '0998_delta.sql'] }],
-        unchecked: [],
-      },
-      new Set(),
-    ),
     ...waitFindings(
       [
         { ...timer(minutes(30)), issue: 'issue_1', title: 'Alpha work' },
@@ -385,74 +293,6 @@ test('settings: the loop is every five minutes at least, off when the tick is of
   expect(set.intervalMs.selfwatch).toBe(1000)
   expect(set.selfwatchGraceMs).toBe(5000)
   expect(loadLoopSettings({}).selfwatchGraceMs).toBe(10 * 60_000)
-})
-
-const proc = (minutesAgo: number, footprintMib: number, pid = 410, name = 'corespotlightd'): ProcessMinute => ({
-  at: minutes(minutesAgo),
-  pid,
-  name,
-  class: 'system',
-  repo: null,
-  issue: null,
-  footprintMib,
-})
-
-test('process_growth: a lead process files on the repo whose Issue runs it, a process no repo owns on the watched one', () => {
-  const owned = (minutesAgo: number, footprintMib: number): ProcessMinute => ({
-    ...proc(minutesAgo, footprintMib, 29615, 'bun'),
-    class: 'lead',
-    repo: 'basalt-ui',
-    issue: 1541,
-  })
-  const [found] = processGrowthFindings([owned(60, 435), owned(30, 4000), owned(1, 8945)], NOW)
-  expect(found?.repo).toBe('basalt-ui')
-  expect(found?.context.join('\n')).toContain('Issue 1541 of basalt-ui')
-  // the owner is not evidence: the same episode hashes the same with or without it
-  const bareLead = (minutesAgo: number, footprintMib: number): ProcessMinute => ({
-    ...proc(minutesAgo, footprintMib, 29615, 'bun'),
-    class: 'lead',
-  })
-  const [bare] = processGrowthFindings([bareLead(60, 435), bareLead(1, 8945)], NOW)
-  expect(bare?.repo).toBeUndefined()
-  expect(bare?.context.join('\n')).not.toContain('Issue')
-  expect(evidenceHash(found as Finding)).toBe(evidenceHash(bare as Finding))
-})
-
-test('process_growth: more than 1 GiB in the last hour of a process still there, once per process', () => {
-  const growing = [proc(60, 800), proc(30, 1300), proc(1, 1900)]
-  const found = processGrowthFindings(growing, NOW)
-  expect(found.map((f) => f.subject)).toEqual(['corespotlightd:410'])
-  expect(found[0]?.title).toContain('corespotlightd')
-  // the figures move every minute: the evidence of the same episode does not
-  const later = processGrowthFindings([proc(60, 800), proc(30, 1300), proc(1, 2400)], NOW)
-  expect(evidenceHash(later[0] as Finding)).toBe(evidenceHash(found[0] as Finding))
-  // exactly the limit, a short life, a process that ended, an old sample and a shrinking one are no finding
-  expect(processGrowthFindings([proc(60, 800), proc(1, 1824)], NOW)).toEqual([])
-  expect(processGrowthFindings([proc(20, 100), proc(1, 3000)], NOW)).toEqual([])
-  expect(processGrowthFindings([proc(60, 800), proc(10, 3000)], NOW)).toEqual([])
-  expect(processGrowthFindings([proc(90, 100), proc(80, 3000)], NOW)).toEqual([])
-  expect(processGrowthFindings([proc(60, 3000), proc(1, 1000)], NOW)).toEqual([])
-  // a database server's footprint counts the shared buffers it maps: bounded, never a finding
-  expect(processGrowthFindings([proc(60, 300, 25267, 'postgres'), proc(1, 2059, 25267, 'postgres')], NOW)).toEqual([])
-  // the kernel's footprint follows memory pressure (2026-11-16: 2772 to 8795 MiB in 46 minutes): never a finding
-  expect(processGrowthFindings([proc(60, 2772, 0, 'kernel_task'), proc(1, 8795, 0, 'kernel_task')], NOW)).toEqual([])
-  // the file-events daemon is restarted by dotfiles' hourly job (2026-11-30: 3430 MB): never a finding here
-  expect(processGrowthFindings([proc(60, 800, 410, 'fseventsd'), proc(1, 1900, 410, 'fseventsd')], NOW)).toEqual([])
-  // Apple's malware scanner peaks during a scan and ends by itself (2026-11-18: 491 to 6319 MiB): never a finding
-  const scan = 'XProtectRemediatorPirrit A74C5727-559F-455C-882C-74EDF0AB1D5F'
-  expect(processGrowthFindings([proc(40, 491, 55841, scan), proc(1, 6319, 55841, scan)], NOW)).toEqual([])
-  // a tenant (a VM, a launchd job) is `tenant_growth_mib`'s, never this repo's to shrink
-  const vm = (minutesAgo: number, footprintMib: number): ProcessMinute => ({
-    ...proc(minutesAgo, footprintMib, 49543, 'com.apple.Virtualization.VirtualMachine'),
-    class: 'tenant',
-  })
-  expect(processGrowthFindings([vm(60, 2959), vm(30, 3500), vm(1, 4110)], NOW)).toEqual([])
-  // two processes of one name are two subjects; a pid reuse under another name is a third
-  const two = processGrowthFindings(
-    [...growing, ...growing.map((m) => ({ ...m, pid: 411 })), ...growing.map((m) => ({ ...m, name: 'mds' }))],
-    NOW,
-  )
-  expect(two.map((f) => f.subject)).toEqual(['corespotlightd:410', 'corespotlightd:411', 'mds:410'])
 })
 
 const swap = (rises: (number | null)[], processes: number | null = null): HostMinute[] =>
