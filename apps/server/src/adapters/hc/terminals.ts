@@ -6,7 +6,7 @@ import { err, ok, portError, type PortError, type Result } from '../../kernel/re
 import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from './app-doc.ts'
 import { CannotExecute, HcClient, HcError } from './client.ts'
 import { DEFAULT_PROCESS_TIMEOUT_MS, runProcess, withStderr } from '../process.ts'
-import { apiErrorAbove, atPrompt, inputBoxText } from './screen.ts'
+import { accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText } from './screen.ts'
 
 export interface HcTerminalsOptions {
   /** the command to run, normally `HC_BIN` */
@@ -37,6 +37,8 @@ const DEFAULT_START_BUDGET_MS = 180_000
 /** How long a started agent may take to report before the start is called silent. */
 const DEFAULT_DELIVER_WAIT_MS = 30_000
 const DELIVER_POLL_MS = 1_000
+/** The questions of a resume under another account are two; a third answer means the screen did not change as expected. */
+const MAX_ACCOUNT_ANSWERS = 4
 
 const Status = z.object({ state: z.string() }).loose()
 const Screen = z.object({ text: z.string() }).loose()
@@ -500,12 +502,31 @@ export class HcTerminals implements Terminals {
     throw result.exitCode === 126 || result.exitCode === 127 ? new Permanent(failure) : new HcError(failure)
   }
 
+  /**
+   * Answers the question a session resumed under another account starts with, when the screen shows it: the agent does not run,
+   * and its hooks say nothing, until it is answered (a lead moved off a spent account sat there for the hour of its wake). True
+   * when keys were pressed.
+   */
+  private async answerAccountDialog(address: string, budget: Budget): Promise<boolean> {
+    try {
+      const { text } = await this.rpc('terminal.read', { terminal: address }, Screen, budget)
+      const keys = accountDialogKeys(text)
+      if (!keys) return false
+      await this.rpc('terminal.keys', { terminal: address, keys }, Empty, budget)
+      return true
+    } catch (error) {
+      if (error instanceof HcError) return false
+      throw error
+    }
+  }
+
   /** The agent started when its terminal reports within the window, or is live but silent (unconfirmed: the hooks confirm it later); else an error. */
   private async prove(address: string, budget: Budget): Promise<void> {
     const waitMs = this.options.deliverWaitMs ?? DEFAULT_DELIVER_WAIT_MS
     const pollMs = this.options.pollMs ?? DELIVER_POLL_MS
     const polls = Math.max(1, Math.ceil(waitMs / pollMs))
     let observed = false
+    let answers = 0
     for (let i = 0; i < polls; i++) {
       const terminal = await this.rpc('terminal.get', { terminal: address }, Terminal, budget).catch(
         (error: unknown) => {
@@ -517,6 +538,13 @@ export class HcTerminals implements Terminals {
         observed = true
         if (terminal.state !== 'live') {
           throw new HcError(`${address} ended before the agent reported (exit ${terminal.exit_code ?? 'unknown'})`)
+        }
+        // The core calls that question a blocked program, which counts as a report below: the screen is looked at first.
+        const asking = terminal.turn < 1 && (terminal.status?.state === 'blocked' || !terminal.reported)
+        if (asking && answers < MAX_ACCOUNT_ANSWERS && (await this.answerAccountDialog(address, budget))) {
+          answers++
+          if (i < polls - 1) await Bun.sleep(pollMs)
+          continue
         }
         if (terminal.reported || terminal.status !== null || terminal.turn >= 1) return
       }

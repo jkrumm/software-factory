@@ -44,6 +44,35 @@ export function atPrompt(screen: string, options: { pressOnly?: boolean } = {}):
   return options.pressOnly === true || inputBoxText(screen) === ''
 }
 
+/** The choices of Claude Code's two questions when a session resumes under another account, in the order they are drawn. */
+const ACCOUNT_OPTION = /^\s*(❯)?\s*(Exit Claude Code|Change login|Copy to .+ and continue|Continue|Go Back)\s*$/
+const ACCOUNT_HEADING = /This session belongs to another account|Copy this session to .+\?/
+/** The choice that carries the lead on: the copy of the session under the account it now runs on, then its confirmation. */
+const ACCOUNT_WANTED = /^(Copy to .+ and continue|Continue)$/
+
+/**
+ * The keys that answer the question Claude Code asks first when `--resume` names a session another account began: "This
+ * session belongs to another account" (the first choice is to exit) and then "Copy this session to <account>?" (the
+ * choice drawn selected is `Go Back`). Both accounts are the owner's, so a lead moved to an open account copies its session
+ * there and goes on. Null when the screen shows neither question as its last thing (the heading sits in history, or there
+ * is no footer) or the choice cannot be placed: nothing is pressed on a guess.
+ */
+export function accountDialogKeys(screen: string): string[] | null {
+  const lines = screen.split('\n').filter((line) => line.trim() !== '')
+  if (!/Enter to confirm/i.test(lines.at(-1) ?? '')) return null
+  const heading = lines.findLastIndex((line) => ACCOUNT_HEADING.test(line))
+  if (heading < 0) return null
+  const options = lines.slice(heading + 1, -1).flatMap((line) => {
+    const found = ACCOUNT_OPTION.exec(line)
+    return found ? [{ selected: found[1] !== undefined, label: found[2] ?? '' }] : []
+  })
+  const selected = options.findIndex((option) => option.selected)
+  const wanted = options.findIndex((option) => ACCOUNT_WANTED.test(option.label))
+  if (selected < 0 || wanted < 0) return null
+  const move = wanted - selected
+  return [...Array<string>(Math.abs(move)).fill(move > 0 ? 'down' : 'up'), 'enter']
+}
+
 /**
  * The API error line the conversation ends on, when it does: one of the last few lines above the input box says
  * "API Error" (Claude Code renders a failed turn as `⏺ Please run /login · API Error: 403 Attention Required! | Cloudflare`).
