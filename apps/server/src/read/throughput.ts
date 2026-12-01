@@ -220,6 +220,7 @@ const DisagreementRow = z.object({
 const BaselineRow = z.object({ n: num, span_ms: nullNum, memory_p99: nullNum, io_p99: nullNum })
 const FlakyRow = z.object({
   repo: z.string(),
+  file: z.string().nullable(),
   suite: z.string(),
   name: z.string(),
   flaky_commits: num,
@@ -384,9 +385,9 @@ export async function readThroughput(
       GROUP BY name, class, repo, tenant
       ORDER BY max(footprint_mib) DESC, name, class, repo NULLS FIRST, tenant NULLS FIRST LIMIT ${TOP_PROCESSES}`
 
-    // Runs are `step_costs` rows by their end (`at`). A test per run is one result: failed when any of its results failed.
-    // A (test, commit) pair is flaky when clean-tree runs of that commit have both a pass and a fail; it was first seen
-    // flaky when the later of its first pass and first fail came in.
+    // Runs are `step_costs` rows by their end (`at`). A test (file, suite, name) per run is one result: failed when any of
+    // its results failed, else retried when one is `flaky` (passed after a failed attempt). A (test, commit) pair is flaky
+    // when a clean-tree run of that commit retried it, or its runs have both a pass and a fail; a retried run is no pass.
     const runRows: unknown[] = await tx`
       WITH runs AS (
         SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS runs, count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed_runs,
@@ -397,20 +398,26 @@ export async function readThroughput(
         SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS results FROM factory.test_results
         WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1),
       per_run AS (
-        SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, test_suite_name AS suite, test_case_name AS name, vcs_ref_head_revision AS rev, step_cost_id,
-          min(at) AS at, bool_or(test_case_result_status = 'fail') AS failed
+        SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, test_case_file AS file, test_suite_name AS suite, test_case_name AS name,
+          vcs_ref_head_revision AS rev, step_cost_id, bool_or(test_case_result_status = 'fail') AS failed,
+          bool_or(test_case_result_status = 'flaky') AS retried,
+          bool_or(test_case_result_status = 'flaky' OR attempts > 1) AS again
         FROM factory.test_results
         WHERE repo IS NOT NULL AND vcs_ref_head_revision IS NOT NULL AND dirty = false
-          AND test_case_result_status IN ('pass', 'fail') AND at >= ${from} AND at < ${to}
-        GROUP BY 1, suite, name, rev, step_cost_id),
+          AND test_case_result_status IN ('pass', 'fail', 'flaky') AND at >= ${from} AND at < ${to}
+        GROUP BY 1, file, suite, name, rev, step_cost_id),
       per_pair AS (
-        SELECT repo, suite, name, rev, count(*) AS runs, bool_or(failed) AS has_fail, bool_or(NOT failed) AS has_pass
-        FROM per_run GROUP BY repo, suite, name, rev),
+        SELECT repo, file, suite, name, rev, count(*) AS runs, bool_or(again) AS again,
+          bool_or(retried) OR (bool_or(failed) AND bool_or(NOT failed AND NOT retried)) AS flaky
+        FROM per_run GROUP BY repo, file, suite, name, rev),
+      -- a repo whose runner retried anything in the window shows a flake from one run, so each of its pairs counts, flaky
+      -- or not: the denominator must not depend on a pair's own outcome
       pairs AS (
-        SELECT repo, count(*) FILTER (WHERE runs >= 2) AS pairs,
-          count(*) FILTER (WHERE has_fail AND has_pass) AS flaky_pairs,
-          count(DISTINCT (suite, name)) FILTER (WHERE has_fail AND has_pass) AS flaky_tests
-        FROM per_pair GROUP BY repo)
+        SELECT repo, count(*) FILTER (WHERE runs >= 2 OR retries) AS pairs,
+          count(*) FILTER (WHERE flaky) AS flaky_pairs,
+          count(DISTINCT (file, suite, name)) FILTER (WHERE flaky) AS flaky_tests
+        FROM (SELECT per_pair.*, bool_or(again) OVER (PARTITION BY repo) AS retries FROM per_pair) seen
+        GROUP BY repo)
       SELECT runs.repo, runs.runs, runs.failed_runs, runs.run_ms, runs.failed_ms,
         coalesce(results.results, 0) AS results, coalesce(pairs.flaky_tests, 0) AS flaky_tests,
         coalesce(pairs.pairs, 0) AS pairs, coalesce(pairs.flaky_pairs, 0) AS flaky_pairs
@@ -457,21 +464,25 @@ export async function readThroughput(
         AND at >= ${new Date(to.getTime() - BASELINE_WINDOW_MS)} AND at < ${to}`
     const flakyRows: unknown[] = await tx`
       WITH per_run AS (
-        SELECT repo, test_suite_name AS suite, test_case_name AS name, vcs_ref_head_revision AS rev, step_cost_id,
-          min(at) AS at, bool_or(test_case_result_status = 'fail') AS failed
+        SELECT repo, test_case_file AS file, test_suite_name AS suite, test_case_name AS name, vcs_ref_head_revision AS rev,
+          step_cost_id, min(at) AS at, bool_or(test_case_result_status = 'fail') AS failed,
+          bool_or(test_case_result_status = 'flaky') AS retried
         FROM factory.test_results
         WHERE repo IS NOT NULL AND vcs_ref_head_revision IS NOT NULL AND dirty = false
-          AND test_case_result_status IN ('pass', 'fail') AND at >= ${from} AND at < ${to}
-        GROUP BY repo, suite, name, rev, step_cost_id),
+          AND test_case_result_status IN ('pass', 'fail', 'flaky') AND at >= ${from} AND at < ${to}
+        GROUP BY repo, file, suite, name, rev, step_cost_id),
       per_pair AS (
-        SELECT repo, suite, name, rev, count(*) AS runs, count(*) FILTER (WHERE failed) AS failures,
-          greatest(min(at) FILTER (WHERE failed), min(at) FILTER (WHERE NOT failed)) AS flaked_at
-        FROM per_run GROUP BY repo, suite, name, rev
-        HAVING bool_or(failed) AND bool_or(NOT failed))
-      SELECT repo, suite, name, count(*) AS flaky_commits, sum(runs) AS runs, sum(failures) AS failures,
+        SELECT repo, file, suite, name, rev, count(*) AS runs, count(*) FILTER (WHERE failed OR retried) AS failures,
+          -- least skips a NULL: either sign alone dates the flake
+          least(min(at) FILTER (WHERE retried),
+            CASE WHEN bool_or(failed) AND bool_or(NOT failed AND NOT retried)
+              THEN greatest(min(at) FILTER (WHERE failed), min(at) FILTER (WHERE NOT failed AND NOT retried)) END) AS flaked_at
+        FROM per_run GROUP BY repo, file, suite, name, rev
+        HAVING bool_or(retried) OR (bool_or(failed) AND bool_or(NOT failed AND NOT retried)))
+      SELECT repo, file, suite, name, count(*) AS flaky_commits, sum(runs) AS runs, sum(failures) AS failures,
         min(flaked_at) AS first_flake, max(flaked_at) AS last_flake
-      FROM per_pair GROUP BY repo, suite, name
-      ORDER BY count(*) DESC, max(flaked_at) DESC, repo, suite, name LIMIT ${TOP_FLAKY}`
+      FROM per_pair GROUP BY repo, file, suite, name
+      ORDER BY count(*) DESC, max(flaked_at) DESC, repo, suite, name, file LIMIT ${TOP_FLAKY}`
 
     const bucketMinutes = bucketMinutesOf(hours)
     const bucketSeconds = bucketMinutes * 60
@@ -722,6 +733,7 @@ export async function readThroughput(
           const r = FlakyRow.parse(raw)
           return {
             repo: r.repo,
+            file: r.file,
             suite: r.suite,
             name: r.name,
             flakyCommits: r.flaky_commits,

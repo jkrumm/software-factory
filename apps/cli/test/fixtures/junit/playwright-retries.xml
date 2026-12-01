@@ -1,0 +1,126 @@
+<testsuites id="" name="" tests="4" failures="1" skipped="1" errors="0" time="5.667260000000001">
+<testsuite name="a.e2e.js" timestamp="2026-12-01T16:18:43.831Z" tests="4" failures="1" skipped="1" time="0.062" errors="0">
+<testcase name="screen › flaky" classname="a.e2e.js" time="0.029">
+<system-out>
+<![CDATA[attempt [33m1[39m
+]]>
+</system-out>
+<flakyFailure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe" time="0.018">
+<stackTrace>
+<![CDATA[Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 1
+Received: 0
+    at /tmp/fixture/pw/a.e2e.js:3:88]]>
+</stackTrace>
+<system-out>
+<![CDATA[attempt [33m0[39m
+
+[[ATTACHMENT|out/a.e2e.js-screen-flaky/error-context.md]]
+]]>
+</system-out>
+</flakyFailure>
+</testcase>
+<testcase name="screen › always bad" classname="a.e2e.js" time="0.001">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|out/a.e2e.js-screen-always-bad/error-context.md]]
+]]>
+</system-out>
+<rerunFailure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe" time="0.004">
+<stackTrace>
+<![CDATA[Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 2
+Received: 1
+    at /tmp/fixture/pw/a.e2e.js:4:40]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|out/a.e2e.js-screen-always-bad-retry1/error-context.md]]
+]]>
+</system-out>
+</rerunFailure>
+<rerunFailure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe" time="0.009">
+<stackTrace>
+<![CDATA[Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 2
+Received: 1
+    at /tmp/fixture/pw/a.e2e.js:4:40]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|out/a.e2e.js-screen-always-bad-retry2/error-context.md]]
+]]>
+</system-out>
+</rerunFailure>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  a.e2e.js:4:3 › screen › always bad ───────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      2 | test.describe('screen', () => {
+      3 |   test('flaky', ({}, info) => { console.log('attempt', info.retry); expect(info.retry).toBe(1) })
+    > 4 |   test('always bad', () => { expect(1).toBe(2) })
+        |                                        ^
+      5 |   test('ok', () => {})
+      6 |   test.skip('sk', () => {})
+      7 | })
+        at /tmp/fixture/pw/a.e2e.js:4:40
+
+    Error Context: out/a.e2e.js-screen-always-bad/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      2 | test.describe('screen', () => {
+      3 |   test('flaky', ({}, info) => { console.log('attempt', info.retry); expect(info.retry).toBe(1) })
+    > 4 |   test('always bad', () => { expect(1).toBe(2) })
+        |                                        ^
+      5 |   test('ok', () => {})
+      6 |   test.skip('sk', () => {})
+      7 | })
+        at /tmp/fixture/pw/a.e2e.js:4:40
+
+    Error Context: out/a.e2e.js-screen-always-bad-retry1/error-context.md
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      2 | test.describe('screen', () => {
+      3 |   test('flaky', ({}, info) => { console.log('attempt', info.retry); expect(info.retry).toBe(1) })
+    > 4 |   test('always bad', () => { expect(1).toBe(2) })
+        |                                        ^
+      5 |   test('ok', () => {})
+      6 |   test.skip('sk', () => {})
+      7 | })
+        at /tmp/fixture/pw/a.e2e.js:4:40
+
+    Error Context: out/a.e2e.js-screen-always-bad-retry2/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="screen › ok" classname="a.e2e.js" time="0.001">
+</testcase>
+<testcase name="screen › sk" classname="a.e2e.js">
+<properties>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+</testsuite>
+</testsuites>

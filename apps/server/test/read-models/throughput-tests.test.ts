@@ -22,7 +22,7 @@ beforeAll(async () => {
 })
 afterAll(() => db.stop())
 
-type Status = 'pass' | 'fail' | 'skip'
+type Status = 'pass' | 'fail' | 'skip' | 'flaky'
 
 async function run(input: {
   at: Date
@@ -194,6 +194,7 @@ describe('readThroughput tests', () => {
     expect(flaky).toEqual([
       {
         repo: 'app',
+        file: null,
         suite: 't.test.ts',
         name: 'T',
         flakyCommits: 1,
@@ -203,6 +204,48 @@ describe('readThroughput tests', () => {
         lastFlakeAt: at('09:30').toISOString(),
       },
     ])
+  })
+
+  test('a pass on retry is a flake of its commit, even from one run; two files with one suite and name are two tests', async () => {
+    const repo = 'retry'
+    const seeded = async (at_: Date, results: [file: string, status: Status][]) => {
+      const [row] = await sql`
+        INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, vcs_ref_head_revision, dirty)
+        VALUES (${at_}, 'retry check', ${repo}, 1000, 0, 0, 'r1', false) RETURNING id`
+      for (const [path, status] of results)
+        await sql`
+          INSERT INTO factory.test_results (step_cost_id, at, repo, vcs_ref_head_revision, dirty, test_suite_name,
+            test_case_name, test_case_result_status, duration_ms, test_case_file)
+          VALUES (${row.id}, ${at_}, ${repo}, 'r1', false, 's', 'N', ${status}, 5, ${path})`
+    }
+    // a.ts retried in its first run, passed in the second; b.ts and c.ts passed once: the runner retries, so they count
+    await seeded(at('11:40'), [
+      ['a.ts', 'flaky'],
+      ['b.ts', 'pass'],
+      ['c.ts', 'pass'],
+    ])
+    await seeded(at('11:50'), [['a.ts', 'pass']])
+    try {
+      const { byProject, flaky } = (await read()).tests
+      const project = byProject.find((row) => row.repo === repo)
+      expect(project?.flakyTests).toBe(1)
+      expect(project?.flakeRate).toBeCloseTo(1 / 3, 3)
+      expect(flaky.filter((row) => row.repo === repo)).toEqual([
+        {
+          repo,
+          file: 'a.ts',
+          suite: 's',
+          name: 'N',
+          flakyCommits: 1,
+          runs: 2,
+          failures: 1,
+          firstFlakeAt: at('11:40').toISOString(),
+          lastFlakeAt: at('11:40').toISOString(),
+        },
+      ])
+    } finally {
+      await sql`DELETE FROM factory.step_costs WHERE repo = ${repo}`
+    }
   })
 
   test('steps per host: the mini is the host a row names none, with its waits and disagreements', async () => {

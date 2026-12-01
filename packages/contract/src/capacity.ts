@@ -304,14 +304,19 @@ export const MAX_TEST_RESULTS = 50_000
 
 /**
  * One test result of a step: a `<testcase>` of a JUnit file. Named after the OTel test attributes (`test.suite.name`,
- * `test.case.name`, `test.case.result.status`); `skip` is a custom status value, which the convention allows.
+ * `test.case.name`, `test.case.result.status`); `skip` and `flaky` are custom status values, which the convention allows.
+ * `flaky`: it passed after a failed attempt of the same run. A test is identified by file, suite and name.
  */
 export const TestResult = z
   .object({
     suite: z.string().max(500),
     name: z.string().min(1).max(1000),
-    status: z.enum(['pass', 'fail', 'skip']),
+    status: z.enum(['pass', 'fail', 'skip', 'flaky']),
     durationMs: z.number().int().min(0),
+    /** the test's file, or what the runner names in its place; absent: it names none */
+    file: z.string().max(500).optional(),
+    /** how often the run executed it, retries included; absent: once */
+    attempts: z.number().int().min(1).optional(),
   })
   .meta({ id: 'TestResult' })
 export type TestResult = z.infer<typeof TestResult>

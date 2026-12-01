@@ -381,9 +381,9 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       // One statement for the whole list: the arrays are unnested into rows.
       await tx`
         INSERT INTO factory.test_results (step_cost_id, at, repo, vcs_ref_head_revision, dirty, test_suite_name,
-           test_case_name, test_case_result_status, duration_ms)
+           test_case_name, test_case_result_status, duration_ms, test_case_file, attempts)
         SELECT ${id}::bigint, ${c.at}::timestamptz, ${c.repo}::text, ${c.commit ?? null}::text, ${c.dirty ?? null}::boolean,
-               u.suite, u.name, u.status, u.duration
+               u.suite, u.name, u.status, u.duration, NULLIF(u.file, ''), u.attempts
         FROM unnest(
           ${tx.array(
             tests.map((t) => t.suite),
@@ -400,8 +400,16 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           ${tx.array(
             tests.map((t) => t.durationMs),
             'INTEGER',
+          )},
+          ${tx.array(
+            tests.map((t) => t.file ?? ''),
+            'TEXT',
+          )},
+          ${tx.array(
+            tests.map((t) => t.attempts ?? 1),
+            'INTEGER',
           )}
-        ) AS u(suite, name, status, duration)`
+        ) AS u(suite, name, status, duration, file, attempts)`
     },
 
     async recordMergeWindow(w) {

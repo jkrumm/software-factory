@@ -244,8 +244,12 @@ export interface PlacementRow {
 export interface TestResultRow {
   suite: string
   name: string
-  status: 'pass' | 'fail' | 'skip'
+  /** `flaky`: passed after a failed attempt of the same run */
+  status: 'pass' | 'fail' | 'skip' | 'flaky'
   durationMs: number
+  file?: string | undefined
+  /** absent: once */
+  attempts?: number | undefined
 }
 
 /** One finished wait for a test slot (`factory.slot_waits`): how long, and the split of it by what it waited for. */

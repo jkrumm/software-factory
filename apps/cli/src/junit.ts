@@ -1,77 +1,89 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MAX_TEST_RESULTS, type TestResult } from '@software-factory/contract'
+import sax from 'sax'
 
-/** A tag of the elements this reads, its attributes (a `>` inside a quoted value does not end it) and whether it is self-closing. */
-const TAG = /<(\/?)(testsuite|testcase|failure|error|skipped)\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
-const ATTRIBUTE = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
-const CDATA = /<!\[CDATA\[[\s\S]*?\]\]>/g
+/** The most attempts one result counts. */
+const MAX_ATTEMPTS = 1000
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-
-function unescape(text: string): string {
-  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|\w+);/g, (whole, body: string) => {
-    if (body.startsWith('#')) {
-      const code = body[1] === 'x' ? Number.parseInt(body.slice(2), 16) : Number(body.slice(1))
-      return Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
-    }
-    return ENTITIES[body] ?? whole
-  })
+interface OpenCase {
+  name: string
+  suite: string
+  file: string
+  durationMs: number
+  failed: boolean
+  skipped: boolean
+  /** failed attempts before a pass (`<flakyFailure>`, `<flakyError>`) */
+  flaky: number
+  /** further failed attempts of a test that failed (`<rerunFailure>`, `<rerunError>`) */
+  reruns: number
 }
 
-function attributesOf(text: string): Map<string, string> {
-  const found = new Map<string, string>()
-  for (const [, key, double, single] of text.matchAll(ATTRIBUTE)) {
-    if (key !== undefined) found.set(key, unescape(double ?? single ?? ''))
-  }
-  return found
+function resultOf({ name, suite, file, durationMs, failed, skipped, flaky, reruns }: OpenCase): TestResult {
+  const status = failed ? 'fail' : skipped ? 'skip' : flaky > 0 ? 'flaky' : 'pass'
+  const attempts = Math.min(1 + flaky + reruns, MAX_ATTEMPTS)
+  return { suite, name, ...(file === '' ? {} : { file }), status, durationMs, attempts }
 }
 
 /**
- * The test results of one JUnit XML document, in document order. A `<testcase>` is `fail` when it holds a `<failure>` or an
- * `<error>`, `skip` when it holds a `<skipped>`, else `pass`. Its suite is its `classname` when it has one (pytest), else
- * the enclosing `<testsuite>`'s name (Bun and Playwright name the file there). The scan reads the elements it needs and
- * ignores the rest, so a reporter's extra attributes and elements change nothing; a document that is not JUnit has none.
+ * The test results of one JUnit XML document, in document order, one per `<testcase>`. Only a testcase's own child elements
+ * count. It is `fail` when it holds a `<failure>` or an `<error>`, `skip` when it holds a `<skipped>`, `flaky` when it passed
+ * but holds a `<flakyFailure>` or `<flakyError>` (an earlier attempt that failed), else `pass`; those and `<rerunFailure>` and
+ * `<rerunError>` add to its attempts. Its suite is its `classname` when it has one (pytest, Bun's describe chain), else the
+ * enclosing `<testsuite>`'s name. Its file is its `file` attribute (Bun), else its `classname` (Vitest, Playwright, pytest,
+ * nextest's binary). A reporter's extra attributes and elements change nothing; a document that is not JUnit has none, and
+ * a broken one (cut off, a control byte, two roots) gives what could be read.
  */
 export function parseJunit(xml: string): TestResult[] {
   const results: TestResult[] = []
+  const open: string[] = []
   const suites: string[] = []
-  let current: { name: string; suite: string; durationMs: number; status: TestResult['status'] } | undefined
+  let current: OpenCase | undefined
   const finish = () => {
-    if (current) results.push(current)
+    if (current && current.name !== '') results.push(resultOf(current))
     current = undefined
   }
-  for (const match of xml.replace(CDATA, '').matchAll(TAG)) {
-    const [, closing, tag, rest = '', selfClosing] = match
-    if (tag === 'testsuite') {
-      if (closing) suites.pop()
-      else {
-        suites.push(attributesOf(rest).get('name') ?? '')
-        if (selfClosing) suites.pop()
-      }
-    } else if (tag === 'testcase') {
-      if (closing) {
-        finish()
-        continue
-      }
+
+  const parser = sax.parser(true)
+  parser.onerror = () => {
+    // sax stops at the first fault unless the error is cleared (its types leave out the null)
+    ;(parser as { error: Error | null }).error = null
+    parser.resume()
+  }
+  parser.onopentag = ({ name: tag, attributes }) => {
+    const parent = open.at(-1)
+    open.push(tag)
+    const attribute = (key: string): string => String(attributes[key] ?? '')
+    if (tag === 'testsuite') suites.push(attribute('name'))
+    else if (tag === 'testcase') {
       finish()
-      const attributes = attributesOf(rest)
-      const seconds = Number(attributes.get('time'))
+      const seconds = Number(attribute('time'))
+      const classname = attribute('classname')
       current = {
-        name: attributes.get('name') ?? '',
-        suite: attributes.get('classname') || suites.at(-1) || '',
+        name: attribute('name'),
+        suite: classname || suites.at(-1) || '',
+        file: attribute('file') || classname,
         durationMs: Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : 0,
-        status: 'pass',
+        failed: false,
+        skipped: false,
+        flaky: 0,
+        reruns: 0,
       }
-      if (selfClosing) finish()
-    } else if (current && !closing) {
-      if (tag === 'skipped') {
-        if (current.status === 'pass') current.status = 'skip'
-      } else current.status = 'fail'
+    } else if (current && parent === 'testcase') {
+      if (tag === 'failure' || tag === 'error') current.failed = true
+      else if (tag === 'skipped') current.skipped = true
+      else if (tag === 'flakyFailure' || tag === 'flakyError') current.flaky += 1
+      else if (tag === 'rerunFailure' || tag === 'rerunError') current.reruns += 1
     }
   }
+  parser.onclosetag = (tag) => {
+    open.pop()
+    if (tag === 'testsuite') suites.pop()
+    else if (tag === 'testcase') finish()
+  }
+  parser.write(xml).close()
   finish()
-  return results.filter((r) => r.name !== '')
+  return results
 }
 
 /** The results of every `*.xml` file in a directory (a missing or unreadable one has none), cut at what the server takes. */
@@ -85,7 +97,8 @@ export async function collectJunit(dir: string): Promise<TestResult[]> {
   const results: TestResult[] = []
   for (const name of names) {
     try {
-      results.push(...parseJunit(await readFile(join(dir, name), 'utf8')))
+      // one by one: a large file's results do not fit in an argument list
+      for (const result of parseJunit(await readFile(join(dir, name), 'utf8'))) results.push(result)
     } catch {
       // a file that cannot be read is no results
     }
@@ -95,5 +108,6 @@ export async function collectJunit(dir: string): Promise<TestResult[]> {
     ...r,
     suite: r.suite.slice(0, 500),
     name: r.name.slice(0, 1000),
+    ...(r.file === undefined ? {} : { file: r.file.slice(0, 500) }),
   }))
 }

@@ -23,7 +23,7 @@ export default defineConfig({
   expect: { timeout: patient(10_000) },
   // `factory slot run` sets FACTORY_JUNIT_DIR and posts what is left there as the run's test results.
   reporter: process.env.FACTORY_JUNIT_DIR
-    ? [['list'], ['junit', { outputFile: `${process.env.FACTORY_JUNIT_DIR}/e2e.xml` }]]
+    ? [['list'], ['junit', { outputFile: `${process.env.FACTORY_JUNIT_DIR}/e2e.xml`, includeRetries: true }]]
     : [['list']],
   use: {
     ...devices['Desktop Chrome'],

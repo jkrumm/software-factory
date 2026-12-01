@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="3" skipped="0" failures="1" errors="0" uuid="134c6a18-9677-460b-8f83-03c80bfc2e3d" timestamp="2026-12-01T17:18:51.643+01:00" time="0.074">
+    <testsuite name="fixture" tests="3" skipped="0" errors="0" failures="1">
+        <testcase name="tests::ok" classname="fixture" timestamp="2026-12-01T17:18:51.649+01:00" time="0.039"/>
+        <testcase name="tests::flaky" classname="fixture" timestamp="2026-12-01T17:18:51.696+01:00" time="0.019">
+            <flakyFailure timestamp="2026-12-01T17:18:51.649+01:00" time="0.045" message="thread &apos;tests::flaky&apos; (350615105) panicked at lib.rs:4:18" type="test failure with exit code 101">thread &apos;tests::flaky&apos; (350615105) panicked at lib.rs:4:18:
+assertion `left == right` failed
+  left: &quot;1&quot;
+ right: &quot;2&quot;
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+                <system-out>
+running 1 test
+test tests::flaky ... FAILED
+
+failures:
+
+failures:
+    tests::flaky
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.01s
+
+</system-out>
+                <system-err>
+thread &apos;tests::flaky&apos; (350615105) panicked at lib.rs:4:18:
+assertion `left == right` failed
+  left: &quot;1&quot;
+ right: &quot;2&quot;
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+            </flakyFailure>
+        </testcase>
+        <testcase name="tests::always_bad" classname="fixture" timestamp="2026-12-01T17:18:51.650+01:00" time="0.027">
+            <failure message="thread &apos;tests::always_bad&apos; (350615089) panicked at lib.rs:6:23" type="test failure with exit code 101">thread &apos;tests::always_bad&apos; (350615089) panicked at lib.rs:6:23:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <rerunFailure timestamp="2026-12-01T17:18:51.679+01:00" time="0.021" message="thread &apos;tests::always_bad&apos; (350615128) panicked at lib.rs:6:23" type="test failure with exit code 101">thread &apos;tests::always_bad&apos; (350615128) panicked at lib.rs:6:23:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+                <system-out>
+running 1 test
+test tests::always_bad ... FAILED
+
+failures:
+
+failures:
+    tests::always_bad
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+</system-out>
+                <system-err>
+thread &apos;tests::always_bad&apos; (350615128) panicked at lib.rs:6:23:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+            </rerunFailure>
+            <rerunFailure timestamp="2026-12-01T17:18:51.702+01:00" time="0.015" message="thread &apos;tests::always_bad&apos; (350615153) panicked at lib.rs:6:23" type="test failure with exit code 101">thread &apos;tests::always_bad&apos; (350615153) panicked at lib.rs:6:23:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+                <system-out>
+running 1 test
+test tests::always_bad ... FAILED
+
+failures:
+
+failures:
+    tests::always_bad
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+</system-out>
+                <system-err>
+thread &apos;tests::always_bad&apos; (350615153) panicked at lib.rs:6:23:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+            </rerunFailure>
+            <system-out>
+running 1 test
+test tests::always_bad ... FAILED
+
+failures:
+
+failures:
+    tests::always_bad
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;tests::always_bad&apos; (350615089) panicked at lib.rs:6:23:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+    </testsuite>
+</testsuites>

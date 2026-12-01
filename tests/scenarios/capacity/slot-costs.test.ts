@@ -144,7 +144,8 @@ test('the JUnit a step leaves in FACTORY_JUNIT_DIR is stored with its cost; a st
   const xml =
     '<testsuites><testsuite name="a.test.ts"><testcase name="ok" classname="" time="0.5"/>' +
     '<testcase name="bad" time="0.1"><failure message="x"/></testcase>' +
-    '<testcase name="later"><skipped/></testcase></testsuite></testsuites>'
+    '<testcase name="later"><skipped/></testcase>' +
+    '<testcase name="again" file="a.test.ts"><flakyFailure/><flakyFailure/></testcase></testsuite></testsuites>'
   const written = join(lab.root, 'unit.xml')
   await Bun.write(written, xml)
   const result = await lab.cli(
@@ -154,15 +155,24 @@ test('the JUnit a step leaves in FACTORY_JUNIT_DIR is stored with its cost; a st
   expect(result.code).toBe(1)
   const rows = await sql()`
     SELECT t.test_suite_name AS suite, t.test_case_name AS name, t.test_case_result_status AS status, t.duration_ms,
-      t.step_cost_id = c.id AS linked
+      t.test_case_file AS file, t.attempts, t.step_cost_id = c.id AS linked
     FROM factory.test_results t JOIN factory.step_costs c ON c.id = t.step_cost_id
     WHERE c.name = 'with-junit' ORDER BY t.id`
   expect(
-    rows.map((r: Record<string, unknown>) => [r.suite, r.name, r.status, Number(r.duration_ms), r.linked]),
+    rows.map((r: Record<string, unknown>) => [
+      r.suite,
+      r.name,
+      r.status,
+      Number(r.duration_ms),
+      r.file,
+      r.attempts,
+      r.linked,
+    ]),
   ).toEqual([
-    ['a.test.ts', 'ok', 'pass', 500, true],
-    ['a.test.ts', 'bad', 'fail', 100, true],
-    ['a.test.ts', 'later', 'skip', 0, true],
+    ['a.test.ts', 'ok', 'pass', 500, null, 1, true],
+    ['a.test.ts', 'bad', 'fail', 100, null, 1, true],
+    ['a.test.ts', 'later', 'skip', 0, null, 1, true],
+    ['a.test.ts', 'again', 'flaky', 0, 'a.test.ts', 3, true],
   ])
   await lab.cli(['slot', 'run', '--name', 'no-junit', '--', 'true'], env)
   expect(
