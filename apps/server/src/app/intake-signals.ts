@@ -1,5 +1,5 @@
 import { type Signal } from '@software-factory/contract'
-import { type Alert, type OpenIssue, type Received, type Triaged } from '../domains/intake/model.ts'
+import { type Alert, type KeyedFinding, type OpenIssue, type Received, type Triaged } from '../domains/intake/model.ts'
 import { FINDING_PREFIX } from '../domains/intake/rules.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key, key as keyOf } from '../kernel/keys.ts'
@@ -167,8 +167,9 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
    * and closed counts it as a repeat, else it is a new Issue. No text match and no workflow: the key alone decides, so a
    * finding is never folded into an Issue of another subject. A replay finds the amend it made by its key.
    */
-  async function findingIn(s: Stores, r: Received, findingKey: Key, repeatWindowMs?: number): Out<Triaged> {
+  async function findingIn(s: Stores, r: Received, finding: KeyedFinding): Out<Triaged> {
     const { signal } = r
+    const { key: findingKey, repeatWindowMs } = finding
     const now = clock.now()
     const keyed = await s.intake.latestSubject(signal.source, findingKey)
     // An Issue a loop filed before its findings carried a key has only its title's fingerprint row: while it is open it
@@ -199,7 +200,11 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
       await s.intake.touchSubject(match.id, { at: now, upAt: match.upAt, repeat: true })
       return ok(dropped('repeat', `it repeats ${match.issueId}, closed within the window`))
     }
-    const filed = await fileNew(s, r, keyOf('filed', 'signal', ids.next('signal')), { groupKey: null, stateKey: null })
+    const filed = await fileNew(s, r, keyOf('filed', 'signal', ids.next('signal')), {
+      groupKey: null,
+      stateKey: null,
+      loop: finding.loop,
+    })
     if (!filed.ok || filed.value.outcome !== 'filed' || !filed.value.issue) return filed
     await keepFingerprint(s, signal, filed.value.issue, findingKey)
     return filed

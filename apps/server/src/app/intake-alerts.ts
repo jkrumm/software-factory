@@ -160,6 +160,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       writeback?: boolean
       admitted?: string | null
       stateKey?: Key | null
+      /** the loop whose finding it is: kept on the `filed` event for the queue order */
+      loop?: string
     },
   ): Out<Triaged> {
     const now = clock.now()
@@ -174,6 +176,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
           kind: issueKindOf(r),
           origin: signal.origin,
           filer: { source: signal.source },
+          ...(options.loop ? { loop: options.loop } : {}),
         },
         actor: actorOf(r),
       },

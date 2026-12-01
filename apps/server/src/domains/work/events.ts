@@ -57,6 +57,8 @@ export const PAYLOADS = {
     filer: Filer.optional(),
     /** dated work: no lead is admitted before this instant (`issue new --not-before`) */
     notBefore: z.iso.datetime({ offset: true }).optional(),
+    /** the loop whose finding intake filed it from (`LoopFinding.loop`): the queue order puts it behind (old events carry none) */
+    loop: text.optional(),
   }),
   /** triage and the chain are done: it may be queued; triage may refine an owner or agent request's kind and flag it `checkpoint: spec` (old events carry none) */
   settled: z.object({

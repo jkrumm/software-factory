@@ -12,6 +12,7 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { postgresOpenIssues } from '../../src/read/open-issues.ts'
+import { readIssues } from '../../src/read/planning.ts'
 import { githubPoller } from '../../src/adapters/intake/github.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, envelopeOfRequest, type Intake } from '../../src/app/intake.ts'
 import { recordIssueEvent } from '../../src/app/issues.ts'
@@ -2160,6 +2161,18 @@ describe("a loop's finding is matched by its key alone", () => {
   const hygiene = (subject: string) => ({ loop: 'hygiene' as const, class: subject.split(':')[0] ?? subject, subject })
   const notes = () =>
     db.sql`SELECT issue_id, payload->>'text' AS text FROM factory.issue_events WHERE kind = 'noted' ORDER BY at, version`
+
+  test("the filed event of a loop's signal carries the loop; a signal without a finding carries none", async () => {
+    done(await intake.file(finding('Hygiene: unused exports in src', 'exports:src'), 'owner'))
+    done(await intake.file(finding('Hygiene: unused files in src', 'files:src'), 'agent', hygiene('files:src')))
+    const filed = await db.sql`
+      SELECT issue_id, payload->>'loop' AS loop FROM factory.issue_events WHERE kind = 'filed' ORDER BY issue_id`
+    expect(filed.map((row: { issue_id: string; loop: string | null }) => [row.issue_id, row.loop])).toEqual([
+      ['issue_1', null],
+      ['issue_2', 'hygiene'],
+    ])
+    expect((await readIssues(db.sql).open()).map((row) => row.loop)).toEqual([null, 'hygiene'])
+  })
 
   test('two findings with the same key make one Issue and one note, and no workflow call', async () => {
     done(await intake.file(finding('Hygiene: unused exports in src', 'exports:src'), 'owner'))

@@ -85,8 +85,7 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
     return receive(
       { signal: signal.value, alert: null },
       body.filer ? issueIdOf(body.filer.replace(/^(\d)/, 'issue_$1')) : null,
-      finding ? findingKeyOf(finding, signal.value.repo) : null,
-      finding?.repeatWindowMs,
+      finding ? { ...finding, key: findingKeyOf(finding, signal.value.repo) } : null,
     )
   }
 

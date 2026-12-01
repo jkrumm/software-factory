@@ -18,6 +18,7 @@ const OpenRow = z.object({
   spec_pending: z.boolean(),
   not_before: z.string().nullable(),
   lane: z.string().nullable(),
+  loop: z.string().nullable(),
   since: z.coerce.date().nullable(),
   size: z.enum(ISSUE_SIZES).nullable(),
 })
@@ -58,6 +59,7 @@ export function readIssues(tx: SQL): IssueReads {
               AND NOT EXISTS (SELECT 1 FROM factory.verdicts v WHERE v.artifact_id = a.id AND v.revision = r.n)) AS spec_pending,
           (SELECT e.payload->>'notBefore' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS not_before,
           (SELECT e.payload->>'lane' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS lane,
+          (SELECT e.payload->>'loop' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS loop,
           (SELECT x.at FROM factory.issue_events x WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state IS DISTINCT FROM x.from_state ORDER BY x.version DESC LIMIT 1) AS since,
           (SELECT z.payload->>'size' FROM factory.issue_events z WHERE z.issue_id = i.id AND z.kind = 'settled' AND z.result = 'applied' AND z.payload->>'size' IS NOT NULL ORDER BY z.version DESC LIMIT 1) AS size
         FROM factory.issues i WHERE i.state <> 'closed' ORDER BY i.id`
@@ -73,6 +75,7 @@ export function readIssues(tx: SQL): IssueReads {
           specPending: row.spec_pending,
           notBefore: row.not_before === null ? null : new Date(row.not_before),
           lane: row.lane,
+          loop: row.loop,
           since: row.since,
           size: row.size,
         }

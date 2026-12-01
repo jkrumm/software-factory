@@ -71,6 +71,39 @@ describe('the queue order within a priority and a project, for throughput', () =
     expect(sorted([dated, issue(2, { size: 'small', since: NOW })])).toEqual([2, 1])
   })
 
+  test("a loop's Issue stands behind another of its project, though older and smaller", () => {
+    expect(
+      sorted([issue(1, { loop: 'hygiene', size: 'small', since: aged(23) }), issue(2, { size: 'large', since: NOW })]),
+    ).toEqual([2, 1])
+  })
+
+  test("the owner's prio puts a loop's Issue first", () => {
+    expect(sorted([issue(1, { loop: 'hygiene' }), issue(2)], { prio: new Map([[id(1), 1]]) })).toEqual([1, 2])
+  })
+
+  test('an incident or a bug a loop filed is never put behind', () => {
+    expect(sorted([issue(2), issue(3, { loop: 'selfwatch', kind: 'incident' })])).toEqual([3, 2])
+    expect(sorted([issue(1, { loop: 'selfwatch', kind: 'bug' }), issue(2)])).toEqual([1, 2])
+  })
+
+  test("after 24 hours a loop's Issue sorts by size again", () => {
+    const loop = (hours: number) => issue(1, { loop: 'friction', size: 'small', since: aged(hours) })
+    const other = issue(2, { size: 'large', since: NOW })
+    expect(sorted([loop(23), other])).toEqual([2, 1])
+    expect(sorted([loop(24), other])).toEqual([1, 2])
+  })
+
+  test("a loop's Issue gives way inside its project only: another project's Issues keep their places", () => {
+    const open = (loop: string | null) => [
+      issue(1, { loop }),
+      issue(2, { project: 'lib' }),
+      issue(3),
+      issue(4, { project: 'lib' }),
+    ]
+    expect(sorted(open(null))).toEqual([1, 2, 3, 4])
+    expect(sorted(open('hygiene'))).toEqual([3, 2, 1, 4])
+  })
+
   test("the owner's prio stays absolute: a larger Issue of a higher prio still goes first", () => {
     expect(sorted([issue(1, { size: 'large' }), issue(2, { size: 'small' })], { prio: new Map([[id(1), 3]]) })).toEqual(
       [1, 2],
