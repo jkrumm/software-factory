@@ -109,6 +109,8 @@ export interface CheckpointDeps extends WriteDeps {
   commands?: CheckRunner
   /** the requests a lead queued with `ask-human.sh` and nobody answered, by Issue number; absent, none is looked for */
   queuedAsks?: (issue: number) => Promise<QueuedAsk[]>
+  /** the MacBook's ssh alias, which refuses an Errand for a command the mini runs there itself; absent, none is refused */
+  macbookSsh?: string | null
 }
 
 export type CheckpointError =
@@ -1413,7 +1415,7 @@ function raisedErrand(deps: CheckpointDeps, input: ErrandRaising): Promise<Check
   if (!read.ok) return Promise.resolve(read)
   // `tried` is the gate's, never stored: the rule screen reads the stored detail as the ask, and what was run first is not.
   // the host's own work and an empty place are refused before an Issue waits (`domains/errands/errand.ts`)
-  const refused = raiseRefusal(read.value)
+  const refused = raiseRefusal(read.value, deps.macbookSsh ?? null)
   if (refused) return Promise.resolve(refusal(refused.rule, refused.detail))
   return raiseChecked(deps, input, read.value)
 }
@@ -1900,7 +1902,7 @@ function requestedErrand(
     ruled('host_class', refuseVaultSecret(request)) ??
     ruled('keyless', refuseKeyless(request)) ??
     ruled('off_macbook', refuseOffMacbook(request)) ??
-    ruled('macbook_self', refuseMacbookSelf(request, true)) ??
+    ruled('macbook_self', refuseMacbookSelf(request, true, deps.macbookSsh ?? null)) ??
     ruled('empty_place', refuseEmptyPlace(request, request.need)) ??
     ruled('unroutable', refuseUnroutable(request, request.need))
   if (refused) return Promise.resolve(refusal(refused.rule, refused.detail))

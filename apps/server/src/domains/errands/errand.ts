@@ -84,13 +84,13 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
  * Every rule that refuses a raise by the Errand's shape alone, before an Issue waits on it: the first that refuses, with
  * its name for the count. The host's own work, a command no dialog can run and an empty place (`triage.ts`).
  */
-export function raiseRefusal(read: ErrandRaised): { rule: string; detail: string } | null {
+export function raiseRefusal(read: ErrandRaised, macbook: string | null): { rule: string; detail: string } | null {
   const rules: [string, () => string | null][] = [
     ['host_class', () => refuseHostClass(read)],
     ['undialogable', () => refuseUndialogable(read)],
     ['keyless', () => refuseKeyless(read)],
     ['off_macbook', () => refuseOffMacbook(read)],
-    ['macbook_self', () => refuseMacbookSelf(read, false)],
+    ['macbook_self', () => refuseMacbookSelf(read, false, macbook)],
     ['empty_place', () => refuseEmptyPlace(read, read.need)],
   ]
   for (const [rule, refuses] of rules) {
@@ -460,8 +460,7 @@ export function screenByReview(input: ErrandInput): { review: string; reason: st
 /**
  * The Errand as the screen is shown it: its own words, and the command, the machine and the need as fields of their own
  * (`ErrandScreenRequest`). `detail` is the Errand's own unless a recheck puts its events beside it. The machine is the one
- * the command runs on: the MacBook (the mini has no way onto it, which the screen's instructions say, agw's
- * `factory-errand`), or the mini for an approval, whose command the server runs there on the owner's yes.
+ * the command runs on: the MacBook, or the mini for an approval, whose command the server runs there on the owner's yes.
  */
 export function errandScreenFields(
   errand: {

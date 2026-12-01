@@ -48,6 +48,30 @@ const PHYSICAL =
 /** Whether the words (not a command) name a physical step or a look: a device, hardware, a portal, a click. */
 export const namesPhysical = (text: string): boolean => PHYSICAL.test(text)
 
+/**
+ * What only he can do and names no device: an act at the MacBook's screen, or his yes, decision or look in words. Never
+ * read for the need (`needByRule`).
+ */
+const ASKS_OF_HIM =
+  /\b(?:press|dialog|permission prompt|system settings|full disk access|unlock|approve|approval|consent|decide|decision|watch)\b|\b(?:your|their|his|the owner'?s) (?:yes|ok|eyes|look)\b/i
+
+/** An ask addressed to him as the summary opens: "Confirm the uninstall". Mid-sentence these words are a lead's own. */
+const ASKS_FIRST = /^\s*(?:confirm|allow|grant|accept|agree|authori[sz]e|choose)\b/i
+
+/** Whether the words ask for him, or the command raises a dialog he has to answer. `words` opens with the summary. */
+export const namesAskOfHim = (words: string, command: string): boolean =>
+  ASKS_OF_HIM.test(words) || ASKS_FIRST.test(words) || /\bdialog\b/i.test(command)
+
+/**
+ * What stays his even where a lead could run it: a restart or power-off of the host or its core, the core's update, the
+ * deploy gate's release, a recursive delete, a service boot-out. His yes is the point of these, not the keys.
+ */
+const HIS_YES =
+  /\b(?:reboot|shut ?down|power ?off|halt|planned restart|restart (?:of )?(?:the )?(?:mini|macbook|laptop|host|machine|core|herdr-core)|hc server|hc update|herdr-core-update|deploy-release|gate(?:\.py)? release|rm -rf|launchctl (?:bootout|unload|remove))\b/i
+
+/** Whether the text names a step whose point is his yes. */
+export const namesHisYes = (text: string): boolean => HIS_YES.test(text)
+
 /** A command addressed to the mini over ssh: the command is the part after the host, and it runs there. */
 const SSH_MINI = /^\s*ssh\s+(?:-\S+\s+(?:\S+\s+)?)*mini\s+([\s\S]+)$/
 
@@ -127,69 +151,6 @@ export const isSyncCommand = (command: string): boolean => SYNC_COMMAND.test(com
 export const MACBOOK_REPORTS: Readonly<Record<string, string>> = {
   'smb-mounts': 'mount | grep smbfs',
   'ntfy-mac-update-check': 'ntfy-mac update --check',
-}
-
-/**
- * The command lines the MacBook's gate runs with no dialog once the owner granted their class, byte for byte outside their
- * slots: a mirror of `dotfiles/config/macbook-auto-classes.tsv`, which `dotfiles/scripts/ask-human.sh help` lists to a
- * session, and of the slot patterns of `auto_template_regex` in the gate script of `dotfiles/scripts`. Its `secrets-seed` and
- * `claude-relogin` rows are left out: a secret and a login stay an Errand (`macbook-self.ts`). The read roots and the grants
- * are not mirrored: only the gate knows them.
- */
-export const MACBOOK_FORMS = [
-  { class: 'collect', form: 'ls -la <PATH>' },
-  { class: 'collect', form: 'find <PATH> -maxdepth <N> -type f -mtime -<N>' },
-  { class: 'collect', form: '<TOOL> --version' },
-  { class: 'collect', form: 'tail -n <N> ~/Library/Logs/<LOG>' },
-  { class: 'repo-sync', form: 'git -C ~/SourceRoot/<REPO> pull --ff-only && make -C ~/SourceRoot/<REPO> macbook-sync' },
-  { class: 'repo-proof', form: 'make -C ~/SourceRoot/<REPO> macbook-proof' },
-  { class: 'open-login', form: "open '<URL>'" },
-] as const
-
-export type MacbookClass = (typeof MACBOOK_FORMS)[number]['class']
-
-const FORM_SLOTS: Readonly<Record<string, string>> = {
-  '<N>': '[0-9]{1,4}',
-  '<REPO>': '[A-Za-z0-9][A-Za-z0-9._-]{0,63}',
-  '<TOOL>':
-    '(?!(?:sudo|su|doas|reboot|shutdown|halt|rm|srm|yes|login|logout|pbpaste|pbcopy) )[A-Za-z][A-Za-z0-9._+-]{0,40}',
-  '<PATH>': '~(?:/[A-Za-z0-9._@+=,-]+)*/?',
-  '<LOG>': '[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*',
-  '<URL>': 'https://[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]{1,5})?(?:[/?#][A-Za-z0-9._~/?#&=%:@,+-]*)?',
-}
-
-/** A form as an anchored pattern; every `<REPO>` of one form names the same repo. */
-function formPattern(form: string): RegExp {
-  let repos = 0
-  const source = form
-    .split(/(<[A-Z]+>)/)
-    .map((part) => {
-      const slot = FORM_SLOTS[part]
-      if (slot === undefined) return part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
-      if (part !== '<REPO>') return slot
-      return repos++ === 0 ? `(?<repo>${slot})` : '\\k<repo>'
-    })
-    .join('')
-  return new RegExp(`^${source}$`)
-}
-
-const FORM_PATTERNS = MACBOOK_FORMS.map((row) => ({ class: row.class, pattern: formPattern(row.form) }))
-
-/** The gate runs at most this many `collect` forms joined by `;` as one line. */
-const MAX_JOINED = 8
-
-/** The class of the auto-run form this command is exactly, or null. */
-export function macbookFormOf(command: string): MacbookClass | null {
-  const line = command.trim()
-  if (line.includes('..')) return null
-  const whole = FORM_PATTERNS.find((row) => row.pattern.test(line))
-  if (whole) return whole.class
-  if (!line.includes(';')) return null
-  const parts = line.replace(/;$/, '').split(';')
-  const collected = parts.every((part) =>
-    FORM_PATTERNS.some((row) => row.class === 'collect' && row.pattern.test(part.replace(/^ | $/g, ''))),
-  )
-  return collected && parts.length <= MAX_JOINED ? 'collect' : null
 }
 
 /** `git -C ~/SourceRoot/<name> pull --ff-only` for one checkout under the owner's `~/SourceRoot`. */

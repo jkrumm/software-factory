@@ -513,7 +513,7 @@ export const ErrandBody = z
     needKey: z.string().optional(),
     /**
      * what the Errand needs from the owner, required: `secret` (the work account's 1Password, a biometric, a password or passphrase), `hands`
-     * (a device, a portal, a physical step or a look) or `place` (a command that must run on his MacBook and holds no secret).
+     * (a device, a portal, a physical step or a look) or `place` (a command that must run on his MacBook, holds no secret and cannot be run by the mini).
      * The rules over its shape still decide the stored need; a missing one refuses the raise.
      */
     need: z.enum(['secret', 'hands', 'place']).optional(),

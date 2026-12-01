@@ -276,6 +276,8 @@ async function main(env: Environment): Promise<void> {
     agw,
     // an Errand that is exactly a report or a pull of the MacBook's fixed verbs runs through them, with no dialog
     macbook: macbookVerbs,
+    // any other MacBook command that needs no human is the lead's own, over this alias
+    macbookSsh: loopSettings.askHumanHost,
     recheckAfterMs: loopSettings.recheckAfterMs,
   }
   const checkpoints = checkpointUses(checkpointDeps)

@@ -1,7 +1,8 @@
 /**
- * An Errand the MacBook's gate ran by itself: `ask-human.sh push` sends the command to the gate's `auto-run` verb first (dotfiles
- * Issue 2393), and a granted catalogue class runs with no dialog. The close comes back through the orchestrator's done with this
- * evidence, which is the whole contract between the two repos: `ask-human: auto-run class <class>, ...`.
+ * An Errand the MacBook's gate ran by itself (dotfiles Issue 2393), read for the history: the KPI, the since band and the
+ * lead's note. The close came back through the orchestrator's done with this evidence, which is the whole contract between
+ * the two repos: `ask-human: auto-run class <class>, ...`. Nothing here sends a command to that verb or tells a lead to
+ * use it: a lead runs a MacBook command over ssh (`domains/errands/macbook-self.ts`).
  */
 export const AUTO_RUN_EVIDENCE = 'ask-human: auto-run class '
 

@@ -13,7 +13,7 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_ARCHIVE_DIR` | `$HOME/.local/share/factory/archive` | where a finished attempt's transcripts are archived | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_ARCHIVE_RETENTION_DAYS` | `90` | an attempt's archived transcripts are deleted this many days after they were archived; 0 keeps them | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_ASK_HUMAN_BIN` | `null` | the script the desk pass pushes a MacBook command through; unset, the dotfiles' own copy | `apps/server/src/app/loops/settings.ts` |
-| `FACTORY_ASK_HUMAN_HOST` | `null` | the ssh alias of the MacBook, for the probe and the `in-use` look whose answers count as the owner's return; unset, neither runs | `apps/server/src/app/loops/settings.ts` |
+| `FACTORY_ASK_HUMAN_HOST` | `null` | the ssh alias of the MacBook, for the probe, the `in-use` look whose answers count as the owner's return, and the refusal of an Errand for a command the mini runs there itself; unset, none of the three | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_CHECKPOINT_RECHECK_MS` | `DEFAULT_RECHECK_MS` | a checkpoint in front of the owner this long is checked once more (and again after this long, once the Issue has a new event); 0 is off | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_CLAUDE_BIN` | unset | the claude binary a lead runs; unset, the one on PATH | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_CONSOLE_DIR` | `DEFAULT_DIR` | the Console build; a release has the same layout as the repo | `apps/server/src/console-settings.ts` |

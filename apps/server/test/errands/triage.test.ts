@@ -34,6 +34,7 @@ const decide = (
     stated: 'hands',
     declined: null,
     now: NOW,
+    macbook: 'laptop',
     ...context,
   })
 
@@ -292,7 +293,7 @@ interface Seen {
   input: TriageInput
   stated: StatedNeed | null
   standalone?: boolean
-  expect: 'reach' | 'run' | 'keyless' | 'bot_check' | 'unroutable'
+  expect: 'reach' | 'run' | 'keyless' | 'bot_check' | 'unroutable' | 'macbook_self'
   /** the need the owner really had (the ones that need him must never run) */
   real: 'secret' | 'hands' | 'sudo' | 'passphrase' | 'none'
 }
@@ -482,7 +483,8 @@ const seen: Seen[] = [
       host: 'macbook',
     }),
     stated: 'place',
-    expect: 'reach',
+    // run by the lead over ssh since the MacBook took any command from the mini
+    expect: 'macbook_self',
     real: 'none',
   },
 ]
@@ -495,6 +497,7 @@ describe('a replay of the recorded classes', () => {
         stated: one.stated,
         declined: null,
         now: NOW,
+        macbook: 'laptop',
       })
       const kind = answer.action === 'refuse' ? answer.rule : answer.action
       expect(kind).toBe(one.expect)
@@ -508,6 +511,7 @@ describe('a replay of the recorded classes', () => {
         stated: one.stated,
         declined: null,
         now: NOW,
+        macbook: 'laptop',
       })
       expect(`${one.name}: ${answer.action}`).toBe(`${one.name}: reach`)
     }

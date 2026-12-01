@@ -305,15 +305,15 @@ else. The reasoning is in `docs/guide/checkpoints.md`. Paths are under `apps/ser
 **Errands** (`domains/errands/`, `app/checkpoints-errands.ts`)
 
 - Need is `secret`, `hands`, `approval` or `place` (`domains/errands/need.ts`). Rules screen first, then `factory-errand`, then the owner: `screenByRule`,
-  `screenByNeed` (`errand.ts`); `refuseOffMacbook`, `refuseKeyless`, `refuseBotCheck`, `verbFor` (`triage.ts`); `declinedMatch` (`DECLINE_HOLD_MS`, `app/checkpoints.ts`); `refuseHostClass`, `refuseUndialogable` (`errand.ts`); `refuseMacbookSelf` (`macbook-self.ts`: a file or collect command the mini does itself
-  gets the `macbook-file` or auto-run form). A refusal stores one `errand_refusals` row. The same need joins the open Errand (`matchKey`).
+  `screenByNeed` (`errand.ts`); `refuseOffMacbook`, `refuseKeyless`, `refuseBotCheck`, `verbFor` (`triage.ts`); `declinedMatch` (`DECLINE_HOLD_MS`, `app/checkpoints.ts`); `refuseHostClass`, `refuseUndialogable` (`errand.ts`); `refuseMacbookSelf` (`macbook-self.ts`: a MacBook command that
+  needs no secret, no physical act and no yes of the owner's is run by the lead over ssh, alias `FACTORY_ASK_HUMAN_HOST`). A refusal stores one `errand_refusals` row. The same need joins the open Errand (`matchKey`).
 - `--check` closes the Errand (`runCheck`): exit 1..125 closes `not_needed`; 127 is `broken` (`checkVerdict`). A check runs on the mini, except a MacBook
   report (`MACBOOK_REPORTS`, `adapters/shell/macbook-check-runner.ts`); an unreachable MacBook is `unrunnable`.
 - The desk pass (`app/loops/desk.ts`) pushes MacBook dialogs for `secret` and `hands` only, through the dotfiles' ask-human script. A `place` waits on
   Needs you; an `approval` never goes to the MacBook. A push still pending (`PUSH_PENDING`) sets the Errand's `screen_wait` until the screen comes back
   (`screenBack`).
 - A done is checked: `finishErrand` reopens an Errand whose check still says needed. A command that fails twice ends (`retireFailed`, `MAX_RUN_TRIES`).
-  A class the owner granted runs by itself (`kernel/auto-run.ts`). `approve` (`app/checkpoints-approve.ts`) is recorded consent, not a barrier.
+  A close by the gate's auto-run is read for the history (`kernel/auto-run.ts`). `approve` (`app/checkpoints-approve.ts`) is recorded consent, not a barrier.
 - Turn back closes the Errand `turned_back`. The orchestrator's done needs `confirmedBy` and is never for an `approval`.
 - A request (`domains/errands/request.ts`, `SCREENED_SOURCES`) expires 7 days after filing without a check; a new one with the same `request_key` supersedes it.
 - Recheck (`recheckOpen`, `withdrawalReason`): an Errand or Decision in front of the owner past `FACTORY_CHECKPOINT_RECHECK_MS` (6 h) is looked at again.

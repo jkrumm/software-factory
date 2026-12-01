@@ -1,6 +1,15 @@
 import type { Host } from '../../kernel/hands.ts'
 import { refuseMacbookSelf } from './macbook-self.ts'
-import { type MacbookVerb, macbookVerbOf, namesPhysical, namesSecret, type Need, needByRule, needOf } from './need.ts'
+import {
+  type MacbookVerb,
+  macbookVerbOf,
+  namesHisYes,
+  namesPhysical,
+  namesSecret,
+  type Need,
+  needByRule,
+  needOf,
+} from './need.ts'
 
 /**
  * The first decision about an Errand, taken by its shape when it is raised or requested and before it can page the owner:
@@ -40,13 +49,6 @@ const KEYLESS_SSH = /^\s*ssh\s+(?:-\S+\s+(?:\S+\s+)?)*(mini|homelab|vps)\s+([\s\
 /** `hc run --on mini ...`: herdr-core's own machine link to the mini. */
 const HC_ON_MINI = /^\s*hc\s+(?:\S+\s+)*--on[ =]mini\b/
 
-/**
- * What stays his even though it runs on the mini: a restart or power-off of the host or its core, the core's update, the
- * deploy gate's release, a recursive delete, a service boot-out. His yes is the point of these, not the keys.
- */
-const HIS_YES =
-  /\b(?:reboot|shut ?down|power ?off|halt|planned restart|restart (?:of )?(?:the )?(?:mini|host|machine|core|herdr-core)|hc server|hc update|herdr-core-update|deploy-release|gate(?:\.py)? release|rm -rf|launchctl (?:bootout|unload|remove))\b/i
-
 /** The command the keyless route runs, and where: the mini (`mini`, `hc ... --on mini`) or a server (`homelab`, `vps`). */
 function keylessRoute(command: string): { where: string; line: string } | null {
   const ssh = KEYLESS_SSH.exec(command)
@@ -59,8 +61,7 @@ function keylessRoute(command: string): { where: string; line: string } | null {
  * is on the mini: it runs the part after the host itself (an ssh to the homelab or the vps is Tailscale SSH, keyless).
  */
 export function refuseKeyless(input: TriageInput): string | null {
-  if (input.command === null || needsHim(input) || namesSecret(textOf(input)) || HIS_YES.test(textOf(input)))
-    return null
+  if (input.command === null || needsHim(input) || namesSecret(textOf(input)) || namesHisYes(textOf(input))) return null
   const route = keylessRoute(input.command)
   if (route === null) return null
   const how =
@@ -196,11 +197,17 @@ export type Triage =
 /**
  * What the rules say about an Errand, in the order the server applies them: the repeat he declined, a bot check (a request
  * no Issue raised), the host's own work, a verb of the MacBook, and the need that was not stated. `standalone`: a request, not
- * an Issue's Errand. Never reads a model.
+ * an Issue's Errand. `macbook`: the MacBook's ssh alias, null with none. Never reads a model.
  */
 export function triage(
   input: TriageInput,
-  context: { standalone: boolean; stated: StatedNeed | null; declined: Declined | null; now: Date },
+  context: {
+    standalone: boolean
+    stated: StatedNeed | null
+    declined: Declined | null
+    now: Date
+    macbook: string | null
+  },
 ): Triage {
   const declined = refuseDeclined(context.declined, context.now)
   if (declined) return { action: 'refuse', rule: 'declined', reason: declined }
@@ -210,7 +217,7 @@ export function triage(
   if (keyless) return { action: 'refuse', rule: 'keyless', reason: keyless }
   const offMacbook = refuseOffMacbook(input)
   if (offMacbook) return { action: 'refuse', rule: 'off_macbook', reason: offMacbook }
-  const self = refuseMacbookSelf(input, context.standalone)
+  const self = refuseMacbookSelf(input, context.standalone, context.macbook)
   if (self) return { action: 'refuse', rule: 'macbook_self', reason: self }
   const empty = refuseEmptyPlace(input, context.stated)
   if (empty) return { action: 'refuse', rule: 'empty_place', reason: empty }

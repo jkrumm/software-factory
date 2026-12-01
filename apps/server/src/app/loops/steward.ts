@@ -477,12 +477,16 @@ async function act(deps: StewardDeps, facts: StallFacts, checked: Checked): Out<
  * What the workflow said, held to the stall and, for an Errand, to every rule a lead's raise is held to. A refusal is a
  * round spent.
  */
-function judgeAnswer(facts: StallFacts, answer: StewardAnswer): { checked: Checked; rejected: string | null } {
+function judgeAnswer(
+  facts: StallFacts,
+  answer: StewardAnswer,
+  macbook: string | null,
+): { checked: Checked; rejected: string | null } {
   const checked = checkAnswer(facts, answer)
   if (checked.kind === 'none') return { checked, rejected: checked.why }
   if (checked.kind !== 'errand') return { checked, rejected: null }
   const read = readErrand(errandForm(checked.errand, checked))
-  const refused = read.ok ? raiseRefusal(read.value)?.detail : read.error.detail
+  const refused = read.ok ? raiseRefusal(read.value, macbook)?.detail : read.error.detail
   return refused ? { checked: { kind: 'none', why: refused }, rejected: refused } : { checked, rejected: null }
 }
 
@@ -515,7 +519,7 @@ async function ask(deps: StewardDeps, facts: StallFacts): Out<Asking> {
     case 'answered': {
       // A replayed pass acts on the stored answer, never on a second call.
       const stored = plan.row.answer as StewardAnswer
-      return ok({ kind: 'act', checked: judgeAnswer(facts, stored).checked })
+      return ok({ kind: 'act', checked: judgeAnswer(facts, stored, deps.checkpoints.macbookSsh ?? null).checked })
     }
     case 'in_flight':
       return ok({ kind: 'wait', why: 'a call is in flight' })
@@ -528,7 +532,7 @@ async function ask(deps: StewardDeps, facts: StallFacts): Out<Asking> {
   }
 
   const answered = await deps.agw.run('steward', stallRequest(facts, now, scrub), plan.key)
-  const verdict = answered.ok ? judgeAnswer(facts, answered.value) : null
+  const verdict = answered.ok ? judgeAnswer(facts, answered.value, deps.checkpoints.macbookSsh ?? null) : null
   const recorded = await deps.uow.run(async ({ loops }) => {
     const at = deps.clock.now()
     if (!answered.ok) {

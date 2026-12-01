@@ -36,7 +36,7 @@ const Env = z.object({
   FACTORY_GH_CONFIG_DIR_WORK: z.string().trim().min(1).optional(),
   /** the script the desk pass pushes a MacBook command through; unset, the dotfiles' own copy */
   FACTORY_ASK_HUMAN_BIN: z.string().trim().min(1).optional(),
-  /** the ssh alias of the MacBook, for the probe and the `in-use` look whose answers count as the owner's return; unset, neither runs */
+  /** the ssh alias of the MacBook, for the probe, the `in-use` look whose answers count as the owner's return, and the refusal of an Errand for a command the mini runs there itself; unset, none of the three */
   FACTORY_ASK_HUMAN_HOST: z.string().trim().min(1).optional(),
   /** the watchdog ends the process over a pass in flight this long (`kernel/pass-time.ts` says what counts), in a loop that states no limit of its own */
   FACTORY_PASS_HANG_MS: z.coerce.number().int().positive().optional(),
