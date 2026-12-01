@@ -49,6 +49,9 @@ function repo(
 const workflow = (runsOn: string, steps: string): string =>
   `name: ci\non: push\njobs:\n  build:\n    runs-on: ${runsOn}\n    steps:\n${steps}`
 
+const CALLER = (inputs: string): string =>
+  `name: ci\non: push\njobs:\n  check:\n    uses: jkrumm/basalt-server/.github/workflows/check.yml@${'b'.repeat(40)}\n${inputs}`
+
 const GOOD = `      - uses: actions/checkout@v4\n      - run: make check\n`
 const priv: PrivacyLookup = async () => true
 const pub: PrivacyLookup = async () => false
@@ -125,6 +128,48 @@ describe('ciProbe', () => {
     })
     const out = await run(dir)
     expect(out.findings.map((f) => f.key)).toEqual(['ci:gate'])
+  })
+
+  test('green: a caller of the reusable check workflow runs the default command', async () => {
+    const dir = repo({
+      '.github/workflows/ci.yml': CALLER(''),
+      'project.yaml': 'checks:\n  fast: make check-fast\n  full: make check\n  ci: true\n',
+    })
+    expect((await run(dir)).outcome).toBe('clean')
+  })
+
+  test('red: a caller of the reusable check workflow whose command omits the gate', async () => {
+    const dir = repo({
+      '.github/workflows/ci.yml': CALLER('    with:\n      command: make check-fast\n'),
+      'project.yaml': 'checks:\n  fast: make check-fast\n  full: make check\n  ci: true\n',
+    })
+    expect((await run(dir)).findings.map((f) => f.key)).toEqual(['ci:gate'])
+  })
+
+  test('green: the reusable workflow is matched in any case of its owner', async () => {
+    const dir = repo({
+      '.github/workflows/ci.yml': CALLER('').replace('jkrumm/', 'JKrumm/'),
+      'project.yaml': 'checks:\n  fast: make check-fast\n  full: make check\n  ci: true\n',
+    })
+    expect((await run(dir)).outcome).toBe('clean')
+  })
+
+  test('red: a workflow path of another case is not the reusable workflow', async () => {
+    const dir = repo({
+      '.github/workflows/ci.yml': CALLER('').replace('check.yml', 'Check.yml'),
+      'project.yaml': 'checks:\n  fast: make check-fast\n  full: make check\n  ci: true\n',
+    })
+    expect((await run(dir)).findings.map((f) => f.key)).toEqual(['ci:gate'])
+  })
+
+  test('unjudged: a reusable command that is a templated expression', async () => {
+    const dir = repo({
+      '.github/workflows/ci.yml': CALLER(`    with:\n      command: ${['$', '{{ matrix.cmd }}'].join('')}\n`),
+      'project.yaml': 'checks:\n  fast: make check-fast\n  full: make check\n  ci: true\n',
+    })
+    const out = await run(dir)
+    expect(out.findings).toEqual([])
+    expect(out.unjudged).toEqual(['ci:gate'])
   })
 
   test('green', async () => {
