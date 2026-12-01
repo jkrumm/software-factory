@@ -34,7 +34,7 @@ check:
 # slot wait (up to 12 min measured) plus a rerun, and 11 of 21 steps of a day exited non-zero (#1639). CI ($$CI set) keeps
 # the read-only `oxfmt --check` of check-static, so an unformatted head still fails there.
 check-fast:
-	@if [ -z "$$CI" ]; then bun install --frozen-lockfile >/dev/null || exit 1; \
+	@if [ -z "$$CI" ]; then out=$$(bun install --frozen-lockfile 2>&1) || { echo "$$out"; exit 1; }; \
 	  before=$$(git diff | cksum); bunx --no-install oxfmt --write . >/dev/null; \
 	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> oxfmt reformatted files in this tree: commit them"; \
 	  $(MAKE) --no-print-directory check-quick || { echo "==> a quick check failed before any test slot was asked for"; exit 1; }; fi

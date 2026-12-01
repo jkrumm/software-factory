@@ -118,7 +118,7 @@ outage never starts every waiting step at once.
 **Tiers** (`project.yaml` `checks:`, `docs/project.md` "Check tiers"). A lead runs `make check-fast`: everything of `make
 check` that is not a test run, then the unit tests of the files the branch changed (`bun test --changed` against the merge
 base with `origin/master`; `CHECK_FAST_ALL=1` runs all of them; the run stops at the first failing test, `UNIT_BAIL=` lists every failure, and a Playwright run in a slot stops at its first failure, `--max-failures=0` runs all: failed-run slot minutes, Issue 2375). The unit files run in four worker processes (`--parallel=4`, `UNIT_PARALLEL=` for serial): the whole suite took 419 s serial and 124 s parallel on the mini, a slot's minutes being wall time (Issue 3190). Outside CI it first applies `oxfmt --write` to the tree,
-outside the slot, so a format-only red never costs a slot wait: commit what it reformats. It then runs `make check-quick`
+outside the slot, so a format-only red never costs a slot wait: commit what it reformats. The home part starts with `bun install --frozen-lockfile` (printed only when it fails), and after the format it runs `make check-quick`
 there too (token, template, InfoHint, copy and shard-weight freshness, `make docs-check`, the screen and README words, the
 guide links, the Issue diagram, project schema, hygiene doc, generated CLI and KPI table: about 2 s), so a red one asks for
 no slot; `check-static` runs the same target first, for CI and `make check` (Issue 3958). A new check of a second or less
