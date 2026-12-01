@@ -5,19 +5,16 @@ import { type Claimant, claimRoom } from './claims.ts'
 import {
   describeLoad,
   describeMemory,
-  describeProcesses,
   describeTrip,
   type LoadTrip,
   type MemoryCeilings,
   type MemoryReading,
   overLoad,
   overMemory,
-  overProcesses,
   type Reserved,
 } from './host.ts'
 import { type DiskFit, diskRefusal } from './disk.ts'
 import { type LaneInput, laneRoom } from './lanes.ts'
-import type { LeadGrowth } from './leadcost.ts'
 import type { QueueState, QueueSwitch } from './queue-state.ts'
 
 /**
@@ -52,33 +49,6 @@ export interface Refusal {
   message: string
   /** when a reading says the reason may end (a window's reset); null when nothing names a time */
   opensAt: Date | null
-  /** `fit`: the memory refusal is the learned cost of the candidate's lead, not the host's reading; absent otherwise */
-  part?: 'fit'
-}
-
-/**
- * What a repo's lead is learned to take, against what the host has free; every figure in MiB. The running leads' test
- * peaks are not reserved here: tests run inside the host's test slots, and the slot grant checks their memory.
- */
-export interface LeadFit {
-  repo: string
-  /** the learned median peak of the candidate's repo; null: fewer than three attempts */
-  candidateMib: number | null
-  /** the attempts sampled for the repo */
-  attempts: number
-  /** by which rule the figure is learned: the median of the newest ten, or (`falling`) the largest of the newest three settled attempts, all below that median */
-  basis?: 'median' | 'falling'
-  /** the median of the newest ten, which a `falling` figure is below */
-  typicalMib?: number | null
-  /** the repo's relearn point, when it has one: the figure is learned from the attempts since */
-  relearnedAt?: Date | null
-  /** free by the newest host sample; null: unknown */
-  freeMib: number | null
-  headroomMib: number
-  /** the leads that hold a claim; a host that runs none always has room for one */
-  running: number
-  /** what the young leads (under the age their figure counts as settled) are still learned to grow by; absent: none */
-  growing?: LeadGrowth
 }
 
 export interface AdmissionInputs {
@@ -112,20 +82,13 @@ export interface AdmissionInputs {
   loadTrip?: LoadTrip
   /** the host's test line as it stands (`testLine`); null or absent: unread, and the line keeps nobody out */
   tests?: TestLine | null
-  /** the host's process count by the newest minute sample; null: unread, and the cap does not apply */
-  processes?: number | null
-  /** no new lead above this many processes; null or absent: no cap */
-  processCap?: number | null
   memory: MemoryReading | null
   memoryCeilings: MemoryCeilings
-  /** the learned cost of the candidate's lead against the free memory; null: nothing learned is known */
-  leadFit?: LeadFit | null
   /** the learned worktree footprint of the candidate's repo against the free disk (`disk.ts`); null or absent: nothing learned or no reading, and disk keeps nobody out */
   diskFit?: DiskFit | null
   /**
-   * The lead aim: the count of leads the host takes by its test line and load, and the leads running. Then the
-   * memory fit above is only the guard of what cannot fit at all, and this count is the gate. Null or absent (an unread
-   * host): no aim, the fit decides alone.
+   * The lead aim: the count of leads the host takes by its test line and load, and the leads running. Null or absent (an
+   * unread host): no aim.
    */
   leadAim?: LeadAimGate | null
   /** the memory the running leads' lanes and the candidate's lane reserve (the lanes' `memory`); null: none */
@@ -145,9 +108,9 @@ export interface LeadAimGate {
   running: number
 }
 
-const no = (kind: RefusalKind, message: string, opensAt: Date | null = null, part?: 'fit'): Admission => ({
+const no = (kind: RefusalKind, message: string, opensAt: Date | null = null): Admission => ({
   admit: false,
-  refusal: { kind, message, opensAt, ...(part ? { part } : {}) },
+  refusal: { kind, message, opensAt },
 })
 
 /**
@@ -163,8 +126,7 @@ const drainMessage = (project: string | null, set: QueueSwitch | null): string =
 
 /**
  * Whether a new lead may start now, in the order of the rules: the queue state (`drain` starts nothing, but an incident passes its project's drain), the host's
- * boot grace, its load (the tripwire: sustained minutes over the ceiling), its memory (the reading, then the learned fit
- * of the candidate's lead), its disk (the learned worktree footprint of the candidate's repo against the free disk), the host's test line (`lineRefusal`), the candidate's lane (the repo's
+ * boot grace, its load (the tripwire: sustained minutes over the ceiling), its memory (the reading), its disk (the learned worktree footprint of the candidate's repo against the free disk), the host's test line (`lineRefusal`), the candidate's lane (the repo's
  * cap on a resource), the repo's claims (`leads: N` plus one for a fix), an account with an open window, and last
  * the lead aim (`aimRefusal`).
  * Never spills: with every account closed the answer is to wait for the first opening. Pure: the readings are passed
@@ -183,17 +145,12 @@ export function checkAdmission(input: AdmissionInputs): Admission {
   if (!trip && input.load !== null && overLoad(input.load, input.loadCeiling)) {
     return no('load', `the machine is busy: ${describeLoad(input.load, input.loadCeiling)}`)
   }
-  if (input.processes != null && input.processCap != null && overProcesses(input.processes, input.processCap)) {
-    return no('load', `the machine runs too many processes: ${describeProcesses(input.processes, input.processCap)}`)
-  }
   if (input.memory !== null && overMemory(input.memory, input.memoryCeilings, input.reserved)) {
     return no(
       'memory',
       `the host is short of memory: ${describeMemory(input.memory, input.memoryCeilings, input.reserved)}`,
     )
   }
-  const fit = input.leadFit ? fitRefusal(input.leadFit) : null
-  if (fit) return no('memory', fit, null, 'fit')
   const diskFull = input.diskFit ? diskRefusal(input.diskFit) : null
   if (diskFull) return no('disk', diskFull)
   const line = input.tests && !input.candidate.urgent && !input.runsNoTests ? lineRefusal(input.tests) : null
@@ -224,8 +181,6 @@ export function checkAdmission(input: AdmissionInputs): Admission {
   const aimed = aim ? aimRefusal(aim, signalRead) : null
   return aimed ? no('aim', aimed) : { admit: true, account: pick.picked }
 }
-
-const gib = (mib: number): number => Math.round((mib / 1024) * 10) / 10
 
 /**
  * The host's test line as the admission sees it. A lead costs little while it thinks and much while it tests, so the
@@ -269,26 +224,5 @@ export function aimRefusal(aim: LeadAimGate, signalRead: boolean): string | null
   return (
     `the lead aim: the host takes ${aim.target} leads by its test line and load (one more after two minutes with both clear), ` +
     `${aim.running} run`
-  )
-}
-
-/** The refusal of a lead that would not fit by what its repo's leads are learned to take; null: it fits or nothing is known. */
-function fitRefusal(fit: LeadFit): string | null {
-  if (fit.candidateMib === null || fit.freeMib === null) return null
-  if (fit.running === 0) return null
-  const growth = fit.growing?.mib ?? 0
-  if (fit.candidateMib <= fit.freeMib - growth - fit.headroomMib) return null
-  const basis =
-    fit.basis === 'falling'
-      ? `the largest of the newest 3 settled leads, all below the median of ${gib(fit.typicalMib ?? fit.candidateMib)} GiB`
-      : `median of ${fit.attempts} past leads`
-  const since = fit.relearnedAt ? `, learned from the attempts since ${fit.relearnedAt.toISOString()}` : ''
-  const growing =
-    fit.growing && growth > 0
-      ? `, of which ${fit.growing.leads} young ${fit.growing.leads === 1 ? 'lead still takes' : 'leads still take'} ${gib(growth)} GiB more`
-      : ''
-  return (
-    `memory: a lead of ${fit.repo} takes ~${gib(fit.candidateMib)} GiB outside test slots (${basis}${since}), ` +
-    `the host has ${gib(fit.freeMib)} GiB free${growing}${fit.headroomMib > 0 ? `, headroom ${gib(fit.headroomMib)} GiB` : ''}`
   )
 }

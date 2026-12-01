@@ -7,7 +7,6 @@
  * VPS out of swap and its disk under the infra alert's line.
  */
 import { type PressureThreshold } from '../../kernel/remote-pressure.ts'
-import { MEMORY_FIT_KIND } from '../../kernel/throughput-limits.ts'
 import { headroomMib } from './costs.ts'
 
 /** What the VPS reported at its newest probe (`ssh <target>`: /proc/meminfo, /proc/loadavg, nproc, df of the home). */
@@ -192,8 +191,8 @@ export function expectedMiniWaitMs(input: {
   return Math.max(estimate, input.waitedMs)
 }
 
-/** The queue waits (`waitKindOf`) that say the mini itself is what queued Issues wait for. */
-export const MINI_SHORT_WAITS: readonly string[] = ['load', 'memory', MEMORY_FIT_KIND, 'aim']
+/** The queue waits (the interval kinds) that say the mini itself is what queued Issues wait for. */
+export const MINI_SHORT_WAITS: readonly string[] = ['load', 'memory', 'aim']
 
 /**
  * Whether the step is worth sending to the VPS. Its VPS run (learned, else the mini's run times `VPS_SLOWDOWN`) is held

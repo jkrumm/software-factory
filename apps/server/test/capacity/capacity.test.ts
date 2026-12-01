@@ -131,13 +131,10 @@ describe('the host', () => {
     expect(loadCeilingOf(0, 3)).toBe(1)
   })
 
-  test('the host rule: the load ceiling is the cores times the per-core multiple, and the process cap is the setting', () => {
+  test('the host rule: the load ceiling is the cores times the per-core multiple', () => {
     const settings = (env: Record<string, string>) => planningSettings(env, { cores: 12 })
-    expect(hostRule(settings({}))).toEqual({ loadCeiling: 36, processCap: 1800 })
-    expect(hostRule(settings({ FACTORY_LOAD_PER_CORE: '2', FACTORY_PROCESS_CAP: '1200' }))).toEqual({
-      loadCeiling: 24,
-      processCap: 1200,
-    })
+    expect(hostRule(settings({}))).toEqual({ loadCeiling: 36 })
+    expect(hostRule(settings({ FACTORY_LOAD_PER_CORE: '2' }))).toEqual({ loadCeiling: 24 })
   })
 
   test('swapouts are graded over the last 300 s of minute samples, so a lull between bursts keeps the gate shut (Issue 858)', () => {
@@ -455,21 +452,6 @@ describe('admission', () => {
     const refused = checkAdmission(inputs({ accounts: [closed] }))
     expect(refused).toMatchObject({ admit: false, refusal: { kind: 'window', opensAt: at(WEEK / 2) } })
     if (!refused.admit) expect(refused.refusal.message).toContain('weekly at 100 %')
-  })
-
-  test('a process count over its cap keeps a new lead out with the numbers; none known, or no cap, admits', () => {
-    const refused = checkAdmission(inputs({ processes: 1801, processCap: 1800 }))
-    expect(refused).toMatchObject({
-      admit: false,
-      refusal: { kind: 'load', message: 'the machine runs too many processes: 1801 processes (cap 1800)' },
-    })
-    expect(checkAdmission(inputs({ processes: 1800, processCap: 1800 })).admit).toBe(true)
-    expect(checkAdmission(inputs({ processes: null, processCap: 1800 })).admit).toBe(true)
-    expect(checkAdmission(inputs({ processes: 99_999, processCap: null })).admit).toBe(true)
-    // the load gate looks first
-    expect(checkAdmission(inputs({ load: 99, processes: 99_999, processCap: 1800 }))).toMatchObject({
-      refusal: { message: expect.stringContaining('load average') },
-    })
   })
 
   test('the memory reason says memory and the numbers; a reading that could not be taken admits without it', () => {

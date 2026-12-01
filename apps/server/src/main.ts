@@ -510,7 +510,6 @@ async function main(env: Environment): Promise<void> {
       capacityConstants: {
         loadCeiling: hostRule(planningEnv).loadCeiling,
         loadPerCore: planningEnv.loadPerCore,
-        processCap: planningEnv.processCap,
         cores: planningEnv.cores,
         slots: planningEnv.slots,
         slotExtraLoad: planningEnv.slotExtraLoad,

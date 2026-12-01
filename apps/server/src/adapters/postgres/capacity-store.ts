@@ -95,12 +95,6 @@ const RunRow = z.object({
   host: z.enum(['mini', 'vps']).nullable(),
 })
 const ProjectPeakRow = z.object({ step: z.string(), peak_rss_mib: z.number().int().nullable() })
-const HostSampleRow = z.object({
-  at: z.date(),
-  memory_used_pct: z.number().nullable(),
-  kernel_free_pct: z.number().nullable(),
-})
-
 const HostFactRow = z.object({
   at: z.date(),
   load: z.number().nullable(),
@@ -121,7 +115,6 @@ const PeakFactRow = z.object({
 })
 const SizeRow = z.object({ repo: z.string(), mib: z.number().int(), n: z.coerce.number().int() })
 const RelearnRow = z.object({ repo: z.string(), at: z.date(), set_at: z.date(), set_by: z.string() })
-const RssRow = z.object({ issue: z.number().int(), rss_mib: z.number().int() })
 
 const assignmentOf = (raw: unknown): Assignment => {
   const row = AssignmentRow.parse(raw)
@@ -546,15 +539,6 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return peaks
     },
 
-    async latestHostSample() {
-      const [raw] = await tx`
-        SELECT at, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct, kernel_free_pct
-        FROM factory.host_samples ORDER BY at DESC LIMIT 1`
-      if (!raw) return null
-      const row = HostSampleRow.parse(raw)
-      return { at: row.at, memoryUsedPct: row.memory_used_pct, kernelFreePct: row.kernel_free_pct }
-    },
-
     async recentHostSamples(limit) {
       const rows: unknown[] = await tx`
         SELECT at, load, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct,
@@ -707,18 +691,6 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           VALUES (${w.issue}, ${w.project}, ${w.kind}, ${w.message}, ${at})`
       }
       await tx`DELETE FROM factory.queue_intervals WHERE to_at IS NOT NULL AND to_at < ${keepSince}`
-    },
-
-    async leadRssSince(since) {
-      const rows: unknown[] = await tx`
-        SELECT DISTINCT ON (issue) issue, rss_mib FROM factory.lead_samples
-        WHERE at >= ${since} AND issue IS NOT NULL ORDER BY issue, at DESC`
-      return new Map(
-        rows.map((raw) => {
-          const row = RssRow.parse(raw)
-          return [row.issue, row.rss_mib]
-        }),
-      )
     },
   }
 }

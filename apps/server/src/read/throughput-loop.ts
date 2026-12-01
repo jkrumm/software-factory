@@ -14,7 +14,6 @@ import {
   BASELINE_DAYS,
   CHECK_FAST_SUFFIX,
   DEFAULT_PEAK_MIB,
-  MEMORY_FIT_KIND,
   MIN_FAIL_RUNS,
   MIN_FAST_RUNS,
   QUEUE_PROJECT,
@@ -96,12 +95,10 @@ function waitFacts(rows: readonly WaitRow[]): WaitFact[] {
       minutes: 0,
       issues: 0,
       repos: [],
-      fitMinutes: 0,
       ids: new Set<string>(),
     }
     fact.minutes += row.minutes
     for (const id of row.issue_ids.split(',')) fact.ids.add(id)
-    if (row.kind === MEMORY_FIT_KIND) fact.fitMinutes += row.minutes
     const repos = byRepo.get(k) ?? new Map<string, number>()
     repos.set(row.project, (repos.get(row.project) ?? 0) + row.minutes)
     byRepo.set(k, repos)

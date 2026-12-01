@@ -302,7 +302,7 @@ export const MINUTE_GAP_MS = 150_000
 
 /** The process count must stay over the cap this many samples in a row: one `top` reading can be a spike of a build. */
 const STORM_SAMPLES = 3
-/** Until `tp-leads` brings its own cap, the host's process count past which the host is in a process storm. */
+/** The host's process count past which the host is in a process storm. It files a finding and gates no lead. */
 export const DEFAULT_PROCESS_CAP = 2500
 
 /** Whether the newest minute sample is recent enough to say what the host is doing now. */

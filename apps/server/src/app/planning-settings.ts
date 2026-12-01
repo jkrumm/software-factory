@@ -5,7 +5,6 @@ import * as z from 'zod'
 import { parseEnv, type Environment } from '../kernel/env.ts'
 import {
   DEFAULT_LOAD_PER_CORE,
-  DEFAULT_PROCESS_CAP,
   loadCeilingOf,
   DEFAULT_SWAP_CEILING_PCT,
   DEFAULT_SWAPOUT_CEILING_MB,
@@ -18,8 +17,6 @@ const whole = (min: number, max: number) => z.coerce.number().int().min(min).max
 const Env = z.object({
   /** the load ceiling in multiples of the host's cores */
   FACTORY_LOAD_PER_CORE: whole(1, 1000).optional(),
-  /** the cap on the host's process count */
-  FACTORY_PROCESS_CAP: whole(100, 1_000_000).optional(),
   /** the base count of test slots the host runs at once */
   FACTORY_SLOTS: whole(1, 64).optional(),
   /** accepted for compatibility and no longer read: the load tripwire decides whether a step beyond the base slots runs */
@@ -70,7 +67,6 @@ export interface PlanningSettings {
   vmVolume: string
   memorySampleMs: number
   loadPerCore: number
-  processCap: number
   /** the host's cores: the load ceiling is a multiple of them, and the slot aim adds no slot above twice them in load */
   cores: number
   memoryCeilings: MemoryCeilings
@@ -118,7 +114,6 @@ export function planningSettings(
     vmVolume: e.FACTORY_VM_VOLUME ?? '/System/Volumes/VM',
     memorySampleMs: e.FACTORY_MEMORY_SAMPLE_MS ?? 30_000,
     loadPerCore: e.FACTORY_LOAD_PER_CORE ?? DEFAULT_LOAD_PER_CORE,
-    processCap: e.FACTORY_PROCESS_CAP ?? DEFAULT_PROCESS_CAP,
     cores: options.cores ?? availableParallelism(),
     memoryCeilings: {
       swapoutMbPer300s: DEFAULT_SWAPOUT_CEILING_MB,
@@ -139,7 +134,7 @@ export function planningSettings(
   }
 }
 
-/** The load ceiling (the cores times `FACTORY_LOAD_PER_CORE`) and the cap on the host's process count that admission holds. */
-export function hostRule(settings: Pick<PlanningSettings, 'loadPerCore' | 'processCap' | 'cores'>) {
-  return { loadCeiling: loadCeilingOf(settings.cores, settings.loadPerCore), processCap: settings.processCap }
+/** The load ceiling that admission holds: the cores times `FACTORY_LOAD_PER_CORE`. */
+export function hostRule(settings: Pick<PlanningSettings, 'loadPerCore' | 'cores'>) {
+  return { loadCeiling: loadCeilingOf(settings.cores, settings.loadPerCore) }
 }
