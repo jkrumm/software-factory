@@ -1489,7 +1489,7 @@ export const CapacityLoopModel = z
     window: z.strictObject({ from: at, to: at }),
     /** the counting epoch; null where none is configured */
     epoch: ThroughputEpoch.nullable(),
-    /** Issues that closed (any outcome, as the cycle KPI counts them) */
+    /** Issues that closed (any outcome; the cycle KPI times only done and healed ones) */
     throughput: CapacityTotal,
     /**
      * what the queue waited for over the window, by reason kind (`factory.queue_intervals`), the kind with most queued hours

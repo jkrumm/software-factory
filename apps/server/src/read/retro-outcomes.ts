@@ -5,7 +5,7 @@ import { windowOf } from './stats.ts'
 
 const Count = z.object({ n: z.coerce.number().int() })
 
-/** Issues closed from `since` to `now`, as the cycle KPI counts them: an applied event into `closed`. What the friction loop's volume trigger counts. */
+/** Issues closed from `since` to `now`, whatever the outcome: an applied event into `closed`. What the friction loop's volume trigger counts. */
 export async function readClosedSince(sql: SQL, options: { since: Date; now: Date }): Promise<number> {
   const [row] = await sql`
     SELECT count(*) AS n FROM factory.issue_events
