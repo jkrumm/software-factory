@@ -109,7 +109,7 @@ export function dollarsBySeat(facts: readonly Fact[], dollars: ReadonlyMap<strin
       : [
           part(
             'strong_dollar_share',
-            'Lead dollars of done Issues whose first lead ran on the strong tier, share (list prices)',
+            'Share of the lead dollars of done Issues whose first lead ran on the strong tier (list prices)',
             share,
             'share',
           ),
