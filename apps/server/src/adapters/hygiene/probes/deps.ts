@@ -9,6 +9,7 @@ import {
   type UpgradePlan,
   type UpgradeRow,
   applyHolds,
+  bareName,
   planUpgrades,
 } from '../../../domains/hygiene/upgrades.ts'
 import type { DependencyHold } from '@software-factory/contract/project'
@@ -90,8 +91,6 @@ function holdRows(
   )
   return [...candidates, ...rows.filter((row) => !held.has(bareName(row.name)))]
 }
-
-const bareName = (name: string): string => name.replace(/\s*\((?:peer|optional)\)$/, '')
 
 /**
  * A row whose `latest` is past an exact peer pin carries the pins it is past (`applyHolds` says whether they hold it). One

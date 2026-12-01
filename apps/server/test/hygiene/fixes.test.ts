@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, ut
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fixDeps } from '../../src/adapters/hygiene/fixes/deps.ts'
+import { runFixes } from '../../src/adapters/hygiene/fixes/index.ts'
 import { depsProbe, type Released } from '../../src/adapters/hygiene/probes/deps.ts'
 import { foldDependencies } from '../../src/domains/hygiene/dependency-refresh.ts'
 import { fixStale } from '../../src/adapters/hygiene/fixes/stale.ts'
@@ -830,16 +831,30 @@ describe('exact peer pins and recorded holds', () => {
     expect(pushed(f.origin, 'packages/lib/').dependencies?.kleur).toBe('4.1.5')
   })
 
-  test('the script leaves a version the project holds', async () => {
+  test('the script leaves a version the project holds, handed in with the sweep it fixes', async () => {
     const f = monorepo()
-    expect(
-      await fixDeps(withBun(recursiveTable(['hono', '4.2.3', '4.2.9', 'mono'])), f.checkout, {
+    const report = {
+      ref: f.checkout.ref,
+      scope: 'full' as const,
+      runs: [],
+      findings: [{ probe: 'deps' as const, key: 'deps', title: 't', lines: [], count: 1 }],
+      stale: [],
+      slop: [],
+    }
+    const { fixes } = await runFixes({
+      tools: withBun(recursiveTable(['hono', '4.2.3', '4.2.9', 'mono'])),
+      checkout: f.checkout,
+      report,
+      options: {
+        sweep: { holds: [{ name: 'hono', version: '4.2', reason: 'a regression', ecosystem: 'npm' }] },
         landing: 'push',
+        project: 'mono',
         ciWorkflow: 'ci.yml',
-        released: released(30),
-        now: NOW,
-        holds: [{ name: 'hono', version: '4.2', reason: 'a regression', ecosystem: 'npm' }],
-      }),
-    ).toEqual([])
+      },
+      released: released(30),
+      now: NOW,
+      sweepAgain: async () => report,
+    })
+    expect(fixes).toEqual([])
   })
 })
