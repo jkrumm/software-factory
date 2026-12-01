@@ -147,7 +147,7 @@ triage outcome (`docs/language.md`).
   (`workflowSubject`), and while it is open each further one adds a note (`botIn`).
 - **Quarantine**: an outside signal is held and reaches a lead only when the owner, his orchestrator or the Judge promotes it, fenced as
   data. A later one with a promoted signal's fingerprint notes the open Issue, else is held anew. Dismiss takes a reason of 1 to 500
-  characters (`dismissed_by`: `owner`, `orchestrator`, `triage` for an ask the workflow found covered, `screen`, `probe`, or `judge` on rows stored before the two were told apart, which no ledger line counts). A **probe** (`probe: true`) files nothing and never reaches triage.
+  characters (`dismissed_by`: `owner`, `orchestrator`, `triage` for an ask the workflow found covered, `screen`, `probe`, or `judge` on rows stored before the two were told apart, which the screen's line lists as unknown). A **probe** (`probe: true`) files nothing and never reaches triage.
 - **Screen** (`domains/intake/screen.ts`): the Judge's verdict on a quarantined signal can only promote, dismiss, or join the one open Issue it
   was shown. The first look decides; a `leave` becomes an Issue with the screen's recommendation as the lead's steer.
 - **Loop guard.** A change a loop made never fires that loop again.
@@ -452,7 +452,7 @@ answers per loop over 7 and 30 days.
 
 **The judge ledger.** `GET /v1/judgments` (`factory read judgments`, `read/judgments.ts`) checks each judge's answers
 against what followed, from `issue_events` and the tables the judges already write: no column of its own. Each answer is
-`stood`, `overruled`, `raised_again` or `unknown` (its horizon has not passed and nothing contradicted it; left out of the
+`stood`, `overruled`, `raised_again` or `unknown` (its horizon has not passed and nothing contradicted it, or it is no judge's to decide, an old `judge` dismissal; left out of the
 share). A steward answer may carry `checked`, what it looked at; it is stored with the call (`loop_calls.answer`) and
 shown on the newest answers that did not stand. One SQL expression per judge says it (`outcomeOf`; an edge's is `edgeOutcomes`), and the case file's precedents use the same ones, a triage or queue call by the edges it added:
 

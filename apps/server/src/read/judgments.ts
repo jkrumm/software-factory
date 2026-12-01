@@ -199,7 +199,7 @@ async function answersOf(
             'dismissed: ' || COALESCE(s.dismissed_reason, '') AS answer, ${outcome} AS outcome
           FROM factory.intake_signals s
           WHERE s.state = 'dismissed' AND s.dismissed_by IN ('screen', 'judge') AND s.dismissed_at >= ${from} AND s.dismissed_at < ${to}
-          ORDER BY s.source, COALESCE(s.fingerprint, s.id), s.dismissed_at) first
+          ORDER BY s.source, COALESCE(s.fingerprint, s.id), s.dismissed_by = 'screen' DESC, s.dismissed_at) first
         ORDER BY first.at DESC LIMIT ${CAP}`
       break
     case 'errand':
