@@ -7,6 +7,7 @@ import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from '.
 import { CannotExecute, HcClient, HcError } from './client.ts'
 import { DEFAULT_PROCESS_TIMEOUT_MS, runProcess, withStderr } from '../process.ts'
 import { apiErrorAbove, atPrompt, inputBoxText } from './screen.ts'
+import { adoptSession, loginOf } from './session-owner.ts'
 
 export interface HcTerminalsOptions {
   /** the command to run, normally `HC_BIN` */
@@ -375,6 +376,8 @@ export class HcTerminals implements Terminals {
     // A kept terminal whose program was killed lives on as the shell the core put in its place, under the same label: that is no agent.
     const live = found.find((t) => t.state === 'live' && t.argv[0] === claude)
     if (live) return { terminal: live, proven: false }
+    // The session starts again: only now, with no agent appending to its transcript, may its owner record change.
+    if (resume) await this.adopt(resume, env)
     // A terminal that did its work and ended ran the prompt: a second run would do the same work twice.
     // A dormant lead's finished terminal did its work too, and is exactly what a resume replaces.
     const worked = found.find((t) => t.state === 'finished' && (t.reported || t.status !== null || t.turn >= 1))
@@ -525,6 +528,23 @@ export class HcTerminals implements Terminals {
     // A live terminal that is slow to report (a loaded machine) is started, unconfirmed. Only one that cannot be read or ended is a failed start.
     if (observed) return
     throw new HcError(`${address}'s state is unreadable; the agent is unconfirmed`)
+  }
+
+  /**
+   * Stamps the session's transcript with the login the agent will run under, so a resume on another account (a lead moved
+   * off a spent one) is not stopped by Claude Code's "belongs to another account" dialog. Best effort: with no login to read
+   * the resume goes on as it was.
+   */
+  private async adopt(session: string, env: Record<string, string>): Promise<void> {
+    const dir = env.CLAUDE_CONFIG_DIR
+    const owner = await loginOf(join(dir ?? this.options.home, '.claude.json'))
+    if (!owner) return
+    const projectsDirs = await claudeProjectsDirs({ accountsFile: this.options.accountsFile, home: this.options.home })
+    try {
+      await adoptSession({ session, projectsDirs, owner })
+    } catch {
+      // an unwritable transcript leaves the resume as it was
+    }
   }
 
   /**
