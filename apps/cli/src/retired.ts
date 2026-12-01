@@ -38,7 +38,7 @@ const RETIRED: Readonly<Record<string, string>> = {
   'artifact annotation-delete': 'the Console deletes an annotation',
   'artifact annotation-edit': 'the Console edits an annotation',
   'artifact collection-unpin': 'the Console unpins a collection',
-  'artifact restore': 'the Console lists a retired Report again',
+  'artifact restore': 'POST /v1/artifacts/<id>/restore with the owner token lists a retired Report again',
   'checkpoint pass': 'factory loop run checkpoints',
   'page list': 'factory read needs',
   'signal alert': 'the door takes alerts: POST /signals/alerts with the door token',

@@ -352,7 +352,7 @@ describe('retired commands', () => {
     [['page', 'list'], 'factory read needs'],
     [['signal', 'alert'], 'the door takes alerts'],
     [['signal', 'feedback'], 'the door takes feedback'],
-    [['artifact', 'restore', 'x'], 'the Console'],
+    [['artifact', 'restore', 'x'], 'POST /v1/artifacts/'],
     [['accounts', 'mode-clear', 'x'], 'the Console'],
     [['quota', 'refresh'], 'factory capacity refresh'],
     [['door', 'unrouted'], 'factory door routes'],
