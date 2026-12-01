@@ -247,7 +247,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   finish, a step's learned run there, else the mini's run times the host's slowdown (the median ratio over the steps run on both, once three have
   been; until then the entry's `slowdown`, 1.7 by default). The soonest one takes the step when that is sooner than the expected mini wait (zero when
   a slot is free) plus the mini run, so it can go there with a free mini slot. While a queued Issue waits for the mini's load, memory or lead aim, a
-  free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step with no run learned. `mac`, `apple`,
+  free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step whose run is unlearned on the mini or on
+  that host. `mac`, `apple`,
   `secrets` and `services` steps never leave the mini. The factory's step image is `linux/amd64` only: a `linux/arm64` host takes only steps that
   name a Dockerfile.
 - **Pressure line** (`kernel/remote-pressure.ts`): each host's own memory and io stall against its own p99 baseline. **Why** is recorded in
