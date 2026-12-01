@@ -159,7 +159,7 @@ export function answersOf(facts: AnswerFacts): ThroughputAnswers {
   const top = byReason[0] ?? null
   const binding = top ? { kind: top.kind, hours: top.hours, issues: top.issues } : null
   const queueSentence = binding
-    ? `Queued Issues wait mostly for ${reasonWords(binding.kind)}: ${hoursText(binding.hours)} across ${binding.issues} ${binding.issues === 1 ? 'Issue' : 'Issues'}.`
+    ? `Queued Issues wait longest for this reason, ${reasonWords(binding.kind)}: ${hoursText(binding.hours)} across ${binding.issues} ${binding.issues === 1 ? 'Issue' : 'Issues'}.`
     : 'No Issue waited for a cost of the factory in this window.'
 
   const over = facts.tenant.footprintMib - facts.tenant.budgetMib

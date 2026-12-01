@@ -27,6 +27,7 @@ export interface ReasonRow {
   count: ReasonCount
   /** the reason in the words a screen shows: "the host", "your switch", "on a timer" */
   word: string
+  /** who ends it; `external` is a reviewer's, whatever the poll that wakes it (`WAITS.external.exit`) */
   ends: ReasonEnder
   /** the five words the count of work still shows (`workOf`), until the surfaces that read them move to the three counts */
   work: Work
