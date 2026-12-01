@@ -363,10 +363,9 @@ export function quotaUsedAtReset(i: {
   nowMs: number
   weeks: number
 }): QuotaAtResetWeek[] {
-  const WEEK = 7 * 24 * 3600_000
   return Array.from({ length: i.weeks }, (_, k): QuotaAtResetWeek => {
-    const to = i.nowMs - (i.weeks - 1 - k) * WEEK
-    const from = to - WEEK
+    const to = i.nowMs - (i.weeks - 1 - k) * WEEK_MS
+    const from = to - WEEK_MS
     return { from, to, ...quotaUsedAtResetIn({ entries: i.entries, weeklyUnits: i.weeklyUnits, from, to }) }
   })
 }
