@@ -80,7 +80,7 @@ case "$1 $2" in
     [ -f "$S/create-fails" ] && { echo "GraphQL: something went wrong" >&2; exit 1; }
     [ -f "$S/merged" ] && { rm "$S/merged"; echo 8 > "$S/number"; }
     rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
-  "api rate_limit") if [ -f "$S/rate-limit" ]; then cat "$S/rate-limit"; else echo '{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1}}}'; fi ;;
+  "api -i") printf 'HTTP/2.0 200 OK\r\n'; if [ -f "$S/rate-limit-headers" ]; then cat "$S/rate-limit-headers"; fi; printf '\r\n'; if [ -f "$S/rate-limit" ]; then cat "$S/rate-limit"; else echo '{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1}}}'; fi ;;
   "api "*) [ -f "$S/rules-error" ] && { cat "$S/rules-error" >&2; exit 1; }; cat "$S/rules" ;;
   "repo view") [ -f "$S/repo-view-fails" ] && { cat "$S/repo-view-fails" >&2; exit 1; }; echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
   "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
@@ -314,6 +314,24 @@ describe('factory land', () => {
       'land: next: factory land again after 2026-11-30T22:12:51Z; if it refuses the same way then: factory land --method',
     )
     expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test("a budget the answer's headers say is used up is named with its reset, though the body lists it untouched", async () => {
+    await writeFile(join(state, 'repo-view-fails'), 'HTTP 403: API rate limit exceeded\n')
+    await writeFile(
+      join(state, 'rate-limit'),
+      '{"resources":{"core":{"limit":5000,"remaining":5000,"reset":1796080000}}}',
+    )
+    await writeFile(
+      join(state, 'rate-limit-headers'),
+      'X-Ratelimit-Limit: 5000\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: 1796076771\r\nX-Ratelimit-Resource: core\r\n',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain(
+      "GitHub's rate limit is used up: core (0 of 5000 left, resets at 2026-11-30T22:12:51Z)",
+    )
+    expect(result.err).toContain('land: next: factory land again after 2026-11-30T22:12:51Z')
   })
 
   test('a rate limit gh words with no used-up budget listed is named as one', async () => {

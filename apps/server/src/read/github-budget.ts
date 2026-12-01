@@ -20,7 +20,7 @@ export async function readGithubBudget(sql: SQL, now: Date): Promise<GithubHour[
   const rows = await boundedRead(sql, 5_000, async (tx) => {
     const found: unknown[] = await tx`
       SELECT reset_at, used, limit_total, calls FROM factory.github_budget
-      WHERE reset_at >= ${since} AND at <= ${now} ORDER BY reset_at, at LIMIT 5000`
+      WHERE reset_at >= ${since} AND at <= ${now} ORDER BY reset_at, at LIMIT 20000`
     return found
   })
   const windows: {
