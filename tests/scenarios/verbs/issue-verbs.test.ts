@@ -540,32 +540,19 @@ test('issue seat: an Issue no lead has started takes a seat or a role; a started
   expect(late.error?.message).toContain('settling or queued')
 })
 
-test('a seat above the lead row says why: refused without it, naming the alternative; filed with it, and issue show prints it', async () => {
-  const bare = await v.run([
-    'issue',
-    'new',
-    '--repo',
-    'example',
-    '--title',
-    'Needs opus',
-    '--seat',
-    '{"tier":"opus","effort":"high"}',
-  ])
-  expect(bare.code).toBe(2)
-  expect(bare.error?.code).toBe('seat_refused')
-  expect(bare.error?.message).toContain('seat.why')
-  expect(bare.error?.message).toContain('{"role":"lead","moveUp":true}')
-  const byRole = await v.run([
-    'issue',
-    'new',
-    '--repo',
-    'example',
-    '--title',
-    'Needs strong',
-    '--seat',
-    '{"role":"strong"}',
-  ])
-  expect(byRole.error?.message).toContain('seat.why')
+test('a seat above the lead row needs a why: without it the Issue files on the lead row and the answer says so; with it, issue show prints it', async () => {
+  const onLead = { tier: 'sonnet', effort: 'high', role: 'lead', moveUp: true }
+  for (const [title, seat] of [
+    ['Needs opus', '{"tier":"opus","effort":"high"}'],
+    ['Needs strong', '{"role":"strong"}'],
+  ] as const) {
+    const bare = await v.run(['issue', 'new', '--repo', 'example', '--title', title, '--seat', seat])
+    expect(bare.code).toBe(0)
+    expect(bare.json).toMatchObject({ filed: true, seat: onLead })
+    expect(String(bare.json?.seatNotice)).toContain('seat.why')
+    const [event] = await v.events(String(bare.json?.issue), 'filed')
+    expect(event?.payload.seat).toEqual(onLead)
+  }
 
   const before = await v.issueCount()
   const tooLong = await v.run([
@@ -601,7 +588,7 @@ test('a seat above the lead row says why: refused without it, naming the alterna
   })
 })
 
-test('the lead row with moveUp files without a why, is stored as the lead row, and a seat above it cannot move up', async () => {
+test('the lead row with moveUp files without a why, is stored as the lead row, and a seat above it loses moveUp', async () => {
   const filed = await v.run([
     'issue',
     'new',
@@ -641,7 +628,9 @@ test('the lead row with moveUp files without a why, is stored as the lead row, a
     '--seat',
     '{"tier":"opus","effort":"high","moveUp":true,"why":"hard"}',
   ])
-  expect(above.error?.message).toContain('seat.moveUp')
+  expect(above.code).toBe(0)
+  expect(above.json?.seat).toEqual({ tier: 'opus', effort: 'high', why: 'hard' })
+  expect(String(above.json?.seatNotice)).toContain('without moveUp')
 })
 
 test('the filing answer of a seated Issue carries the 7-day cost line from the usage schema, and none when the read fails', async () => {
