@@ -29,7 +29,7 @@ const Env = z.object({
     .optional(),
   /** the projects whose declared steps may run off the mini, space- or comma-separated (the owner's admission) */
   FACTORY_STEP_REMOTE_PROJECTS: z.string().optional(),
-  /** the step hosts as a one-line JSON list of {name, target, platform?, slowdown?, projects, docker?, kind?}; set, FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are not read */
+  /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?}; set, FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are not read */
   FACTORY_STEP_HOSTS: z.string().optional(),
   /** the directory of host-local project files (`<repo-name>.yaml`), read for a repo whose default branch has no project.yaml; default `$HOME/.config/software-factory/projects` */
   FACTORY_PROJECTS_DIR: z.string().min(1).optional(),
@@ -86,6 +86,8 @@ export interface PlanningSettings {
 
 const SSH_TARGET = /^[A-Za-z0-9][A-Za-z0-9@._-]{0,99}$/
 
+const Platform = z.enum(['linux/amd64', 'linux/arm64'])
+
 const StepHosts = z
   .array(
     z.strictObject({
@@ -94,7 +96,7 @@ const StepHosts = z
         .regex(/^[a-z][a-z0-9-]{0,31}$/, 'lower-case letters, digits and dashes')
         .refine((name) => !RESERVED_HOST_NAMES.includes(name), 'a reserved name'),
       target: z.string().regex(SSH_TARGET, 'an ssh host alias or user@host'),
-      platform: z.enum(['linux/amd64', 'linux/arm64']).optional(),
+      platform: z.union([Platform, z.array(Platform).min(1).max(2)]).optional(),
       slowdown: z.number().positive().max(100).optional(),
       projects: z.array(z.string().min(1)),
       docker: z
@@ -123,7 +125,7 @@ function stepHostsOf(e: z.infer<typeof Env>): StepHostConfig[] {
       {
         name: LEGACY_HOST,
         target: e.FACTORY_STEP_REMOTE_TARGET,
-        platform: null,
+        platforms: [],
         slowdown: DEFAULT_SLOWDOWN,
         projects: (e.FACTORY_STEP_REMOTE_PROJECTS ?? '').split(/[\s,]+/).filter((p) => p !== ''),
         docker: null,
@@ -145,7 +147,7 @@ function stepHostsOf(e: z.infer<typeof Env>): StepHostConfig[] {
   return parsed.data.map((host) => ({
     name: host.name,
     target: host.target,
-    platform: host.platform ?? null,
+    platforms: host.platform === undefined ? [] : [host.platform].flat(),
     slowdown: host.slowdown ?? DEFAULT_SLOWDOWN,
     projects: host.projects,
     docker: host.docker ?? null,

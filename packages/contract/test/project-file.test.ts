@@ -128,8 +128,8 @@ describe('project.yaml schema', () => {
       steps: { unit: { make: 'test', remote: true, carry: ['packages/x/dist'] }, lint: { make: 'lint' } },
     })
     expect(parsed.steps).toEqual({
-      unit: { make: 'test', needs: [], remote: true, carry: ['packages/x/dist'] },
-      lint: { make: 'lint', needs: [], remote: false, carry: [] },
+      unit: { make: 'test', needs: [], remote: true, carry: ['packages/x/dist'], platforms: ['linux/amd64'] },
+      lint: { make: 'lint', needs: [], remote: false, carry: [], platforms: ['linux/amd64'] },
     })
     expect(ProjectFile.parse({ apiVersion: 'factory/v2', name: 'lab' }).steps).toEqual({})
   })
@@ -146,6 +146,15 @@ describe('project.yaml schema', () => {
     expect(step({ needs: ['git', 'network'], remote: true }).success).toBe(true)
     expect(step({ remote: true, carry: ['../outside'] }).success).toBe(false)
     expect(step({ runs: ['vps'] }).success).toBe(false)
+  })
+
+  test('a step builds for linux/amd64 unless it says otherwise, and linux/arm64 needs its own image', () => {
+    const step = (value: unknown) =>
+      ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: { s: value } })
+    expect(step({}).data?.steps.s?.platforms).toEqual(['linux/amd64'])
+    expect(step({ platforms: ['linux/arm64'] }).success).toBe(false)
+    expect(step({ platforms: [] }).success).toBe(false)
+    expect(step({ platforms: ['linux/amd64', 'linux/arm64'], dockerfile: 'step.Dockerfile' }).success).toBe(true)
   })
 
   test('a row stored while signals was loose still reads back, its kuma and hyperdx dropped', () => {

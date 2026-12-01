@@ -51,6 +51,15 @@ describe('the step on the step host', () => {
     expect(script()).toContain("git -C 'factory-steps/p/1' clean -q -fdx -e node_modules")
   })
 
+  test("another platform's install is not kept: the copy loses its node_modules, and the platform is recorded", () => {
+    const marker = "'factory-steps/p.git/factory-platform-1'"
+    const line = script({ platform: 'linux/arm64' })
+    expect(line).toContain(`if [ "$(cat ${marker} 2>/dev/null)" = 'linux/arm64' ]`)
+    expect(line).toContain("else git -C 'factory-steps/p/1' clean -q -fdx; fi")
+    expect(line).toContain(`printf %s 'linux/arm64' > ${marker}`)
+    expect(script()).toContain(`printf %s '' > ${marker}`)
+  })
+
   test('runs capped, at the lowest priority, in the steps slice, with no network and no capabilities', () => {
     const line = script()
     for (const flag of [

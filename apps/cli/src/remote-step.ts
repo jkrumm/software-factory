@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync, utimesSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type { RemoteGrant, StepDisagreement, TestResult } from '@software-factory/contract'
 
 /**
@@ -207,12 +207,17 @@ export function remoteScript(input: {
     .filter((part) => part !== '')
     .join(' ')
   const repo = shq(grant.repo)
+  // the platform whose install the slot's copy holds: another platform's node_modules (native binaries) is not kept
+  const platform = shq(grant.platform ?? '')
+  const installedFor = shq(`${grant.repo}/factory-platform-${basename(grant.dir)}`)
+  const clean = `git -C ${dir} clean -q -fdx`
   return [
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit || exit 125`,
-    `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && git -C ${dir} clean -q -fdx -e node_modules`,
+    `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && if [ "$(cat ${installedFor} 2>/dev/null)" = ${platform} ]; then ${clean} -e node_modules; else ${clean}; fi`,
     `else git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
+    `printf %s ${platform} > ${installedFor} || exit 125`,
     // the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe inside the trap's quotes
     `trap 'docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null' EXIT HUP INT TERM`,
     `${install} || exit 125`,

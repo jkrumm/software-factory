@@ -249,14 +249,14 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   a slot is free) plus the mini run, so it can go there with a free mini slot. While a queued Issue waits for the mini's load, memory or lead aim, a
   free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step whose run is unlearned on the mini or on
   that host. `mac`, `apple`,
-  `secrets` and `services` steps never leave the mini. The factory's step image is `linux/amd64` only: a `linux/arm64` host takes only steps that
-  name a Dockerfile (an arm64 machine with `platform: linux/amd64`, the MacBook, runs them emulated).
+  `secrets` and `services` steps never leave the mini. A step runs as the first platform of the host entry's `platform` list that
+  its `platforms` names (default `linux/amd64`, all the factory's image is), so an arm64 machine listing `linux/arm64` first and
+  `linux/amd64` (emulated) second takes every step; a slot copy's `node_modules` is dropped when its platform changes.
 - **The MacBook** (`kind: runner-mode`, `adapters/remote/runner-mode.ts`): it is a host that is not always there. The probe asks
   `ssh <target> runner-mode status --json --probe` (the contract of dotfiles `docs/macbook.md`, schema 2) and takes the VM's figures
   (`colima ssh -p steps`) only while `state` is `serving`. A host's own word wins over its reading: no new grant while it is not
   serving (`away`), and never more steps running there than `slots.offered` (`offered`; running steps go on while it drains). A
-  missing or failing reading ages out as for any host. Steps run in its colima `steps` VM, the same container path as the VPS, as
-  `linux/amd64` through Rosetta, with the bare repositories, slot copies and bun cache in `~/.factory-steps` (the one folder the VM
+  missing or failing reading ages out as for any host. Steps run in its colima `steps` VM, the same container path as the VPS, with the bare repositories, slot copies and bun cache in `~/.factory-steps` (the one folder the VM
   mounts) and docker at the socket the status names. There is no production in the VM: its pressure line is the Mac's memory
   pressure, tripped at critical only. Its retention (`trim.ts`) works on `~/.factory-steps` and leaves the home's `exp<n>`
   directories alone. A MacBook that closes, leaves or stops its VM mid-step drops the ssh (255, with a keepalive of 30 s) or its

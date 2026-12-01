@@ -147,7 +147,7 @@ describe('a list of step hosts', () => {
           target: 'laptop',
           projects: ['p'],
           kind: 'runner-mode',
-          platform: 'linux/amd64',
+          platforms: ['linux/amd64'],
           slowdown: 1,
           probe: { latest: () => probed.laptop ?? null },
         },
@@ -192,6 +192,50 @@ describe('a list of step hosts', () => {
       probed = { laptop: mac({ serving: true, offered: 0, why: 'draining' }) }
       expect(value(await step({ holding: true, runningOn: { host: 'laptop', slot: 1 } })).granted).toBe(true)
       expect(value(await step({ id: 'd' })).granted).toBe(false)
+    })
+  })
+
+  describe('the platform a step runs as', () => {
+    const declare = async (platforms: string[] | undefined) => {
+      const step = {
+        make: 'test',
+        remote: true,
+        bun: '1.4.3',
+        dockerfile: 'Dockerfile',
+        ...(platforms && { platforms }),
+      }
+      await world.db.sql`
+        UPDATE factory.planning_projects SET project = ${JSON.stringify({ ...PROJECT, steps: { unit: step } })}::text::jsonb`
+    }
+    const host = (platforms: StepHostDep['platforms']) => {
+      hosts = [
+        { name: 'arm', target: 'arm', projects: ['p'], platforms, probe: { latest: () => probed.alpha ?? null } },
+      ]
+    }
+
+    test.each([
+      { declared: ['linux/amd64', 'linux/arm64'], listed: ['linux/arm64', 'linux/amd64'], as: 'linux/arm64' },
+      { declared: undefined, listed: ['linux/arm64', 'linux/amd64'], as: 'linux/amd64' },
+      { declared: ['linux/amd64', 'linux/arm64'], listed: [], as: undefined },
+    ] as const)('$declared on a host listing $listed runs as $as', async ({ declared, listed, as }) => {
+      await declare(declared && [...declared])
+      host(listed)
+      await fillMini()
+      const granted = value(await step())
+      expect(granted.host).toBe('arm')
+      expect(granted.remote?.platform).toBe(as)
+    })
+
+    test.each([
+      { declared: undefined, listed: ['linux/arm64'] },
+      { declared: ['linux/arm64'], listed: [] },
+    ] as const)('$declared stays off a host listing $listed, saying why', async ({ declared, listed }) => {
+      await declare(declared && [...declared])
+      host(listed)
+      await fillMini()
+      const waiting = value(await step())
+      expect(waiting.granted).toBe(false)
+      expect(waiting.why).toContain('only (project.yaml steps.unit.platforms)')
     })
   })
 
@@ -307,7 +351,7 @@ describe('the setting', () => {
 
   test('the two older settings make the one entry vps', () => {
     expect(settings({ FACTORY_STEP_REMOTE_TARGET: 'box', FACTORY_STEP_REMOTE_PROJECTS: 'a, b' })).toEqual([
-      { name: 'vps', target: 'box', platform: null, slowdown: 1.7, projects: ['a', 'b'], docker: null, kind: 'server' },
+      { name: 'vps', target: 'box', platforms: [], slowdown: 1.7, projects: ['a', 'b'], docker: null, kind: 'server' },
     ])
     expect(settings({})).toEqual([])
   })
@@ -315,17 +359,34 @@ describe('the setting', () => {
   test('a list replaces them', () => {
     const list = [
       { name: 'vps', target: 'box', projects: ['a'] },
-      { name: 'mb', target: 'me@mb', platform: 'linux/arm64', slowdown: 0.9, projects: [], docker: 'unix:///d.sock' },
-    ]
-    expect(settings({ FACTORY_STEP_HOSTS: JSON.stringify(list), FACTORY_STEP_REMOTE_TARGET: 'old' })).toEqual([
-      { name: 'vps', target: 'box', platform: null, slowdown: 1.7, projects: ['a'], docker: null, kind: 'server' },
       {
         name: 'mb',
         target: 'me@mb',
-        platform: 'linux/arm64',
+        platform: ['linux/arm64', 'linux/amd64'],
         slowdown: 0.9,
         projects: [],
         docker: 'unix:///d.sock',
+      },
+      { name: 'one', target: 'one', platform: 'linux/amd64', projects: [] },
+    ]
+    expect(settings({ FACTORY_STEP_HOSTS: JSON.stringify(list), FACTORY_STEP_REMOTE_TARGET: 'old' })).toEqual([
+      { name: 'vps', target: 'box', platforms: [], slowdown: 1.7, projects: ['a'], docker: null, kind: 'server' },
+      {
+        name: 'mb',
+        target: 'me@mb',
+        platforms: ['linux/arm64', 'linux/amd64'],
+        slowdown: 0.9,
+        projects: [],
+        docker: 'unix:///d.sock',
+        kind: 'server',
+      },
+      {
+        name: 'one',
+        target: 'one',
+        platforms: ['linux/amd64'],
+        slowdown: 1.7,
+        projects: [],
+        docker: null,
         kind: 'server',
       },
     ])

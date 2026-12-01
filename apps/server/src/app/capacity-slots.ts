@@ -26,6 +26,7 @@ import type {
 import {
   bareRepoOf,
   copyDirOf,
+  platformOn,
   decideRemote,
   expectedMiniWaitMs,
   freeRemoteSlot,
@@ -135,7 +136,7 @@ export interface SlotDeps extends PlanningDeps {
 
 /** A step host with its probe. Without a name it is `vps`; the figures left out take their defaults. */
 export type StepHostDep = Pick<StepHostConfig, 'target' | 'projects'> &
-  Partial<Pick<StepHostConfig, 'name' | 'platform' | 'slowdown' | 'docker' | 'kind'>> & { probe: RemoteHostProbe }
+  Partial<Pick<StepHostConfig, 'name' | 'platforms' | 'slowdown' | 'docker' | 'kind'>> & { probe: RemoteHostProbe }
 
 const hostsOf = (remote: SlotDeps['remote']): readonly StepHostDep[] =>
   remote == null ? [] : Array.isArray(remote) ? remote : [remote as StepHostDep]
@@ -746,15 +747,16 @@ function declaredRemoteStep(input: {
   if (!step.remote && pin !== name) return `the step "${kind}" is not declared remote: true`
   if (step.needs.includes('browser') && step.dockerfile === undefined)
     return `the step "${kind}" needs a browser and names no dockerfile that has one`
-  if (host.platform === 'linux/arm64' && step.dockerfile === undefined)
-    return `the factory's step image is linux/amd64 only, and the step "${kind}" names no dockerfile`
+  const platform = platformOn(host.platforms ?? [], step.platforms)
+  if (platform === null)
+    return `the step "${kind}" builds for ${step.platforms.join(' and ')} only (project.yaml steps.${kind}.platforms)`
   return {
     target: host.target,
     bun: step.bun ?? null,
     dockerfile: step.dockerfile ?? null,
     carry: [...step.carry],
     network: step.needs.includes('network'),
-    ...(host.platform ? { platform: host.platform } : {}),
+    ...(platform.platform ? { platform: platform.platform } : {}),
     ...(host.docker ? { docker: host.docker } : {}),
     ...(host.kind === 'runner-mode' ? { root: rootOf(host) } : {}),
   }
