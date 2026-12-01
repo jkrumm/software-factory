@@ -53,8 +53,12 @@ const FIXTURES: Record<string, { failing: string; passing: string }> = {
   board: { failing: '// the board of Issues', passing: '// the Flow screen // dashboard, keyboard' },
   dedup: { failing: 'dedupe(signals)', passing: 'triage(signals)' },
   'seat bonus': { failing: 'seatBonus(input)', passing: 'allowanceBonus(input) // the seat a lead runs on' },
-  'idle seat': { failing: 'idleSeatHours', passing: 'idleAllowanceHours' },
-  'seat-hours': { failing: "'Idle seat-hours'", passing: "'Idle allowance-hours' // seat: tier and effort" },
+  'idle seat': { failing: 'idleSeatHours', passing: 'idleLeads // a lead that is idle' },
+  'seat-hours': { failing: "'Idle seat-hours'", passing: "'Queued hours' // seat: tier and effort" },
+  'idle allowance': {
+    failing: 'idle_allowance_total',
+    passing: "'Ready: waits only for room in the allowance.' // allowanceBonus, the hours queued",
+  },
   'free seat': {
     failing: "'Ready: waits only for a free seat.'",
     passing: "'Ready: waits only for room in the allowance.'",

@@ -589,7 +589,7 @@ rows:
         The picker's order and the count of leads per account as a tie-break stay. Only the ceiling goes (this plan's).
         A line left in the mini's settings file is ignored: no Errand (this plan's).
       not: |-
-        The order of loop Issues is `ren-loop-issues-last`. The idle-allowance figure in the reads is `ren-admission-dead-gates-figure`.
+        The order of loop Issues is `ren-loop-issues-last`.
       acceptance: |-
         `rg -n "FACTORY_ACCOUNT_LEADS|FACTORY_LEADS_PER_ACCOUNT|FACTORY_SEATS_MAX_BONUS|allowanceBonus" apps packages scripts docs --glob '!docs/archive/**' --glob '!docs/research/**'` prints only lines of `scripts/retired-words.ts` and its test.
         A test proves an account with an open window takes a lead whatever number it runs, and that every account closed answers `window`.
@@ -614,36 +614,13 @@ rows:
         The guards that stay: the memory reading, the load tripwire, the disk fit, the test line and the lead aim (lens F11).
         Stored intervals of kind `memory_fit` keep it, and the reads sum them as history (this plan's).
       not: |-
-        Pace is `ren-admission-dead-gates-pace`, the idle-allowance figure `ren-admission-dead-gates-figure`, the cap finder `ren-admission-dead-gates-finder`. The account caps left the same inputs of admission in `ren-loop-issues-last-caps`, which this row follows.
+        Pace is `ren-admission-dead-gates-pace`, the cap finder `ren-admission-dead-gates-finder`. The account caps left the same inputs of admission in `ren-loop-issues-last-caps`, which this row follows.
       acceptance: |-
         `rg -n "fitRefusal|LeadFit|FACTORY_PROCESS_CAP|overProcesses" apps packages scripts docs --glob '!docs/archive/**' --glob '!docs/research/**'` prints nothing.
         A test proves a lead larger than the free memory is admitted while the memory reading is under its ceilings.
         `make check-fast` passes.
         After the deploy `factory read flow --format json` showed an Issue that started.
 
-  - key: ren-admission-dead-gates-figure
-    not_before: 2026-12-01T07:00:00Z
-    kind: chore
-    prio: -5
-    title: "The idle-allowance figure leaves the reads: it counts 40 account seats as supply on a host that carries ten leads"
-    facts:
-      why: |-
-        `factory read capacity-loop` reports idle allowance: seat-hours that stood free while work was queued. It read 5,235 idle hours in the week to 26 November 2026, 2,464 of them under the owner's drain, because it counts about 40 account seats as supply on a host that carries about ten leads (lens F11). The sentence "in 80 % of all queued hours an account had room" rested on it, and the cap finder argued from it. It sends a reader looking for room the host does not have. The hours each gate held are already in `factory read throughput` (`answers.queue.byReason`).
-      what: |-
-        The idle-allowance parts of `apps/server/src/read/capacity-loop.ts`, `apps/server/src/read/retro.ts` and `apps/server/src/read/capacity-tuning.ts`; the `idleAllowanceHours` fields of `packages/contract/src/read-models.ts`; the Console's Throughput page (`apps/console/src/routes/throughput.tsx`, `apps/console/src/lib/throughput.ts`) and `apps/console/README.md`; `tests/e2e/throughput.e2e.ts`; `docs/guide/learnings.md`, `docs/guide/capacity.md`, `docs/architecture.md`; `scripts/retired-words.ts`, which already names the figure.
-      change: |-
-        1. The three reads stop computing and returning the figure, and the contract loses its fields.
-        2. The Console's card for it leaves. Where the page needs a line in its place, it shows the hours per gate that the read already returns.
-        3. The docs lose the term, and `scripts/retired-words.ts` covers every spelling of it.
-      decided: |-
-        No new figure replaces it: hours per gate exist (lens F11: "report hours per gate").
-        The bonus that raised an account's cap on an idle host (`allowanceBonus`) is not this row's: it leaves with the caps (this plan's).
-      not: |-
-        The account caps and their bonus are `ren-loop-issues-last-caps`. The KPI read is `ren-kpis-true`.
-      acceptance: |-
-        `rg -n "idleAllowance" apps packages docs --glob '!docs/archive/**' --glob '!docs/research/**'` prints nothing.
-        `factory read capacity-loop --format json` on the deployed server has no key that starts with `idleAllowance`.
-        The Console's tests and `make check-fast` pass.
 
   - key: ren-long-steps-leave-mini
     repo: basalt-ui

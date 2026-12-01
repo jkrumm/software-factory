@@ -3,14 +3,7 @@ import { RetroModel } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
-import {
-  capacityFigures,
-  IDLE_HIGH_PER_DAY,
-  MEMORY_SHARE_HIGH,
-  OVER_HIGH_PER_DAY,
-  tuneConstant,
-  WAIT_HIGH_MS,
-} from '../../src/read/capacity-tuning.ts'
+import { capacityFigures, OVER_HIGH_PER_DAY, tuneConstant, WAIT_HIGH_MS } from '../../src/read/capacity-tuning.ts'
 import { seedFinding } from '../seed-ledger.ts'
 import { readRetro } from '../../src/read/retro.ts'
 
@@ -108,14 +101,10 @@ describe('the retro bundle carries the capacity loop', () => {
       WHERE result = 'applied' AND to_state = 'closed' AND at >= ${FROM} AND at < ${NOW}`
     const [over] = await sql`SELECT count(*)::float8 / ${DAYS} AS v FROM factory.host_samples
       WHERE load > load_ceiling AND at >= ${FROM} AND at < ${NOW}`
-    const [idle] =
-      await sql`SELECT (sum(greatest(seats - leads, 0))::float8 / 60) / ${DAYS} AS v FROM factory.host_samples
-      WHERE queued > 0 AND at >= ${FROM} AND at < ${NOW}`
     expect(figure('closed_per_day')).toBeCloseTo(Number(closed.v), 9)
     expect(figure('closed_per_day')).toBeCloseTo(2 / DAYS, 9)
     expect(figure('minutes_over_ceiling_per_day')).toBeCloseTo(Number(over.v), 9)
     expect(figure('minutes_over_ceiling_per_day')).toBeCloseTo(12 / DAYS, 9)
-    expect(figure('idle_seat_hours_per_day')).toBeCloseTo(Number(idle.v), 9)
     expect(figure('slot_wait_p90_ms')).toBeNull()
 
     // 12 / 7 = 1.7 minutes a day against 9 before: the whole window is after the ship
@@ -132,13 +121,11 @@ describe('the retro bundle carries the capacity loop', () => {
 })
 
 describe('the fixed tuning rules', () => {
-  const loop = (over: number, idle: number, p90: number | null, drain = 0) =>
+  const loop = (over: number, p90: number | null) =>
     capacityFigures({
       days: 1,
       throughput: { total: 5, perDay: [] },
       minutesOverCeiling: { total: over, perDay: [] },
-      idleAllowanceHours: { total: idle, perDay: [] },
-      idleAllowanceHoursDrain: { total: drain, perDay: [] },
       slotWait: {
         n: p90 === null ? 0 : 3,
         p50Ms: p90,
@@ -149,19 +136,8 @@ describe('the fixed tuning rules', () => {
       },
     })
 
-  test('a drained queue is its own figure and is left out of the one the tuner reads', () => {
-    const figures = loop(5, 10, null, 6)
-    const value = (key: string) => figures.find((f) => f.key === key)?.value
-    expect(value('idle_seat_hours_per_day')).toBe(4)
-    expect(value('idle_seat_hours_drain_per_day')).toBe(6)
-    expect(value('idle_seat_hours_with_drain_per_day')).toBe(10)
-    // 10 idle allowance-hours would raise the load ceiling; 4 of them with the rest drained are below the line
-    expect(tuneConstant(loop(5, IDLE_HIGH_PER_DAY * 2, null, IDLE_HIGH_PER_DAY * 2), constants)).toBeNull()
-    expect(tuneConstant(loop(5, IDLE_HIGH_PER_DAY * 2, null, 0), constants)).toMatchObject({ constant: 'loadCeiling' })
-  })
-
   test('too long over the ceiling lowers the allowance bonus first, then the leads per account, and nothing after', () => {
-    const figures = loop(OVER_HIGH_PER_DAY, 0, null)
+    const figures = loop(OVER_HIGH_PER_DAY, null)
     expect(tuneConstant(figures, constants)).toMatchObject({ constant: 'allowanceMaxBonus', direction: 'down' })
     expect(tuneConstant(figures, { ...constants, allowanceMaxBonus: 0 })).toMatchObject({
       constant: 'leadsPerAccount',
@@ -170,46 +146,14 @@ describe('the fixed tuning rules', () => {
     expect(tuneConstant(figures, { ...constants, allowanceMaxBonus: 0, leadsPerAccount: 1 })).toBeNull()
   })
 
-  test('idle allowance behind a queue on a machine under the ceiling raise the load ceiling', () => {
-    expect(tuneConstant(loop(5, IDLE_HIGH_PER_DAY, null), constants)).toMatchObject({
-      constant: 'loadCeiling',
-      direction: 'up',
-    })
-    // the load is not low: no raise
-    expect(tuneConstant(loop(OVER_HIGH_PER_DAY / 2, IDLE_HIGH_PER_DAY, null), constants)).toBeNull()
-  })
-
-  test('idle allowance held mostly by the memory gate name the memory ceiling, never the load ceiling', () => {
-    const heaviest = { repo: 'basalt-ui', peakMibP80: 2560 }
-    const held = tuneConstant(loop(5, IDLE_HIGH_PER_DAY, null), constants, {
-      memoryShare: 0.9,
-      trigger: 'swapout',
-      heaviest,
-    })
-    expect(held).toMatchObject({ constant: 'swapoutCeilingMb', direction: 'up' })
-    expect(held?.reason).toContain('basalt-ui')
-    expect(held?.reason).toContain('2.5 GiB')
-    // half or less of the idle time behind memory: the load ceiling stays the rule
-    expect(
-      tuneConstant(loop(5, IDLE_HIGH_PER_DAY, null), constants, {
-        memoryShare: MEMORY_SHARE_HIGH,
-        trigger: 'swapout',
-        heaviest,
-      }),
-    ).toMatchObject({ constant: 'loadCeiling' })
-    // swap in use was the gate that held it: that ceiling is the one named
-    expect(
-      tuneConstant(loop(5, IDLE_HIGH_PER_DAY, null), constants, { memoryShare: 0.9, trigger: 'swapUsed', heaviest }),
-    ).toMatchObject({ constant: 'swapCeilingPct', direction: 'up' })
-    // no repo cost yet: still the memory constant
-    expect(
-      tuneConstant(loop(5, IDLE_HIGH_PER_DAY, null), constants, { memoryShare: 1, trigger: 'swapout', heaviest: null }),
-    ).toMatchObject({ constant: 'swapoutCeilingMb' })
+  test('no wait on a quiet machine, or a long one on a loaded one, names no setting', () => {
+    expect(tuneConstant(loop(5, null), constants)).toBeNull()
+    expect(tuneConstant(loop(OVER_HIGH_PER_DAY / 2, WAIT_HIGH_MS), constants)).toBeNull()
   })
 
   test('a long slot wait on a quiet machine raises the base slots', () => {
-    const figures = loop(0, 0, WAIT_HIGH_MS)
+    const figures = loop(0, WAIT_HIGH_MS)
     expect(tuneConstant(figures, constants)).toMatchObject({ constant: 'slots', direction: 'up' })
-    expect(tuneConstant(loop(0, 0, WAIT_HIGH_MS - 1), constants)).toBeNull()
+    expect(tuneConstant(loop(0, WAIT_HIGH_MS - 1), constants)).toBeNull()
   })
 })

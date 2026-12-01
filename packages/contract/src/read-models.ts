@@ -1429,8 +1429,7 @@ export const CapacityReason = z
     kind: z.string(),
     queuedHours: z.number(),
     issues: z.number().int(),
-    idleAllowanceHours: z.number(),
-    /** `queuedHours` and `issues` split by the repo the Issues were queued in, most hours first; the idle allowance-hours are not split */
+    /** `queuedHours` and `issues` split by the repo the Issues were queued in, most hours first */
     byRepo: z.array(CapacityReasonRepo),
   })
   .meta({ id: 'CapacityReason' })
@@ -1463,27 +1462,11 @@ export const CapacityLoopModel = z
     epoch: ThroughputEpoch.nullable(),
     /** Issues that closed (any outcome, as the cycle KPI counts them) */
     throughput: CapacityTotal,
-    /** seats not held by a lead while Issues were queued, in hours: minutes with queued > 0 of max(seats - leads, 0), over 60 */
-    idleAllowanceHours: CapacityTotal,
-    /**
-     * of `idleAllowanceHours`, the hours in minutes the memory gate was shut: `total` for either trigger, `swapout` and `swapUsed`
-     * for each alone (a minute can count in both), against the ceilings in `constants`
-     */
-    idleAllowanceHoursMemory: z.strictObject({ total: z.number(), swapout: z.number(), swapUsed: z.number() }),
-    /**
-     * of `idleAllowanceHours`, the hours that fell in minutes an Issue was queued behind a drained queue (`queueByReason`'s
-     * `drain`, by the same split): the owner or the orchestrator stopped admission, so it is not capacity going unused.
-     * `idleAllowanceHours` minus this is the figure the tuner reads
-     */
-    idleAllowanceHoursDrain: CapacityTotal,
     /**
      * what the queue waited for over the window, by reason kind (`factory.queue_intervals`), the kind with most queued hours
-     * first: the hours Issues were queued for it, how many Issues, and the share of `idleAllowanceHours` that fell in minutes
-     * when an Issue was queued for it. A minute's idle allowance-hours are split equally among the distinct kinds queued in it,
-     * leaving out the kinds that are no cost of the factory (an `after` edge, a Spec at the owner) unless only those wait;
-     * `unrecorded` is a minute no interval covers. The kinds are the queue's (`memory` is the host's reading, `memory_fit`
-     * the learned cost of a repo's lead against the free memory). `byRepo` names the repos behind a kind's queued hours
-     * (which repo's `leads: N` binds a `claim`).
+     * first: the hours Issues were queued for it and how many Issues. The kinds are the queue's (`memory` is the host's
+     * reading, `memory_fit` the learned cost of a repo's lead against the free memory). `byRepo` names the repos behind a
+     * kind's queued hours (which repo's `leads: N` binds a `claim`).
      */
     queueByReason: z.array(CapacityReason),
     /**
@@ -2192,9 +2175,6 @@ export type ThroughputModel = z.infer<typeof ThroughputModel>
 export const CAPACITY_FIGURE_KEYS = [
   'closed_per_day',
   'minutes_over_ceiling_per_day',
-  'idle_seat_hours_per_day',
-  'idle_seat_hours_drain_per_day',
-  'idle_seat_hours_with_drain_per_day',
   'slot_wait_p90_ms',
   'check_minutes_per_issue',
   'ci_p50_minutes',
@@ -2207,7 +2187,7 @@ export const RetroCapacityFigure = z
     label: z.string(),
     /** null when nothing was measured (no slot step ran) */
     value: z.number().nullable(),
-    unit: z.enum(['count', 'minutes', 'hours', 'ms']),
+    unit: z.enum(['count', 'minutes', 'ms']),
   })
   .meta({ id: 'RetroCapacityFigure' })
 export type RetroCapacityFigure = z.infer<typeof RetroCapacityFigure>
@@ -2288,14 +2268,7 @@ export type RetroBuild = z.infer<typeof RetroBuild>
 /** The one setting to change first, by fixed rules over the figures (`read/capacity-tuning.ts`). */
 export const RetroCapacityTune = z
   .strictObject({
-    constant: z.enum([
-      'leadsPerAccount',
-      'allowanceMaxBonus',
-      'loadCeiling',
-      'slots',
-      'swapoutCeilingMb',
-      'swapCeilingPct',
-    ]),
+    constant: z.enum(['leadsPerAccount', 'allowanceMaxBonus', 'slots']),
     direction: z.enum(['up', 'down']),
     reason: z.string(),
   })

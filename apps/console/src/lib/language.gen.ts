@@ -5,7 +5,7 @@ export const LANGUAGE = {
   'active time':
     'How long a lead worked on this Issue, summed over its attempts. Time spent waiting on a person, a timer or another Issue is not in it. What to do: when elapsed time is far above active time, read the Activity tab to see what it waited on',
   allowance:
-    "How many leads the accounts may run at once: leads per account, plus the bonus the host's idle minutes earn (domains/capacity/allowance.ts). It is idle while work is queued and fewer leads run than it allows",
+    "How many leads the accounts may run at once: leads per account, plus the bonus the host's idle minutes earn (domains/capacity/allowance.ts)",
   amend: "Adding to an open Issue's scope or facts instead of filing a new one. The lead hears it as a note",
   annotation:
     'A comment anchored by a quote and a path on one revision. If the quote is gone from a later revision it sits in "Unanchored"',
@@ -97,15 +97,13 @@ export const LANGUAGE = {
   healed: 'Outcome: an incident that went away before a lead started',
   held: "No lead has begun it and it cannot start whatever the capacity: it waits for another Issue to close, its project's line is red, the queue or its project is draining (an incident passes a project's drain), a Spec it was filed with waits for the owner's verdict, the date it was filed to wait for is still ahead, or it is still being settled (triage, a finalizing attempt, a repo no project covers). It is not a quarantined signal",
   idle: 'Session state: its last turn ended',
-  'idle allowance-hours':
-    'The hours the allowance stood unused while Issues were queued: per minute the allowance less the leads running, counted only where an Issue waited (one held only by its filed date does not count), over 60. The hours behind a drained queue are left out, because the owner stopped admission. What to do: many hours with the load low mean a limit is too tight; Binding reason names which, and the settings in force show its value.',
   incident:
     "One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue. Only a monitor or the owner makes an Issue an incident: issue new --source alert is an incident under the owner's token and a bug from the orchestrator, and a signal of agent trust is never one",
   intake:
     'The second group of Needs you: quarantined signals and long waits, with a count of its own (counts.intake). Nothing in it is yours to answer today',
   issue: "One unit of work: one repo, one branch, one ship. Warp's work item",
   'issues closed':
-    'How many Issues closed in the window, whatever the outcome, as the cycle KPI counts them, with the mean per UTC day. What to do: a fall while Issues are Ready means something holds them; read Idle allowance-hours and Binding reason next.',
+    'How many Issues closed in the window, whatever the outcome, as the cycle KPI counts them, with the mean per UTC day. What to do: a fall while Issues are Ready means something holds them; read Binding reason next.',
   'issues per hour':
     'How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Ready or Held may mean something holds them; open Work and read the reason on each',
   judge:

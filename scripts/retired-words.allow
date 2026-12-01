@@ -47,14 +47,6 @@ apps/server/migrations/0997_fix_commits.sql fix class  # an applied migration is
 apps/server/migrations/1000_loop_passes.sql fix class  # an applied migration is never edited (checksum)
 apps/server/src/domains/improve/ports.ts finding class  # names the applied migration files `0993_finding_classes.sql`
 apps/server/test/loops/store.test.ts finding class  # names the applied migration file `0994_finding_classes_backfill.sql`
-packages/contract/src/read-models.ts idle seat  # the figure keys `idle_seat_hours_*`, stored in retro ledger rows and markers
-packages/contract/src/read-models.ts seat-hours  # the figure keys `idle_seat_hours_*`, stored in retro ledger rows and markers
-apps/server/src/read/capacity-tuning.ts idle seat  # the figure keys `idle_seat_hours_*`, stored in retro ledger rows and markers
-apps/server/src/read/capacity-tuning.ts seat-hours  # the figure keys `idle_seat_hours_*`, stored in retro ledger rows and markers
-apps/server/src/domains/improve/retro.ts idle seat  # the retro brief names the stored figure keys `idle_seat_hours_*`
-apps/server/src/domains/improve/retro.ts seat-hours  # the retro brief names the stored figure keys `idle_seat_hours_*`
-apps/server/test/read-models/retro-capacity.test.ts idle seat  # reads the stored figure keys `idle_seat_hours_*`
-apps/server/test/read-models/retro-capacity.test.ts seat-hours  # reads the stored figure keys `idle_seat_hours_*`
 apps/server/migrations/1065_loop_pass_names.sql fix class  # moves the stored loop name `fix-classes` to `fix-causes`
 apps/server/migrations/1029_spec_screen.sql *  # an applied migration, never edited (checksum)
 apps/server/migrations/1075_spec_paths.sql *  # the contract migration names the table and columns it renames and drops
