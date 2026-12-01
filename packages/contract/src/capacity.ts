@@ -1,6 +1,10 @@
 import * as z from 'zod'
 import { IssueRef } from './planning.ts'
 
+/** The docker platforms a step host builds and runs a step's image for. */
+export const STEP_PLATFORMS = ['linux/amd64', 'linux/arm64'] as const
+export type StepPlatform = (typeof STEP_PLATFORMS)[number]
+
 /** Why a queued Issue stays queued. The word is "stays queued"; "hold" is retired. */
 export const QUEUE_REASONS = [
   'chain',
@@ -233,7 +237,7 @@ export const RemoteGrant = z
     /** `needs: [network]`: the step runs with the network; otherwise only its install does */
     network: z.boolean(),
     /** the docker platform the host builds and runs the step's image for; absent: the host's own */
-    platform: z.enum(['linux/amd64', 'linux/arm64']).optional(),
+    platform: z.enum(STEP_PLATFORMS).optional(),
     /** the docker endpoint on that host (its `DOCKER_HOST`); absent: the host's default */
     docker: z.string().min(1).max(300).optional(),
     /** the directory of the host's bare repositories, slot copies and caches, relative to the remote user's home; absent: `factory-steps` */

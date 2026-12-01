@@ -219,6 +219,9 @@ proves a branch live before it is merged.
   line; `make rollback` prints the same line from the previous release's check before it stops anything, and refuses when
   that release would not boot. Nothing is undone: there are no down migrations.
 - A migration that drops or renames ships one release after the code that stopped using it.
+- A rollback past the release that added step platforms: first give each `FACTORY_STEP_HOSTS` entry one `platform` string
+  again and remove `steps.<name>.platforms` from every `project.yaml` that names it, then wait for the sync: the old
+  release starts on neither.
 - A branch with a pending migration is never proven with `FACTORY_REF`.
 - It writes `unreachable_s=N stopped_s=N started_s=N load_down=N load_up=N` on its `deploys.log` end line (`factory read
   throughput`, `deploys.days` sums the first). The other two seconds split it: the old process told to stop to gone, then

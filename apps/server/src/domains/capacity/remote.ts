@@ -291,6 +291,19 @@ export const freeRemoteSlot = (taken: ReadonlySet<number>): number => {
   return n
 }
 
+/**
+ * The platform a step runs as on a host: the first of the host's list the step's image builds for, so a host lists its
+ * native one first. A host that names none runs its own, taken as linux/amd64, with no platform word. Null: none in common.
+ */
+export function platformOn<P extends string>(
+  host: readonly P[],
+  step: readonly string[],
+): { platform: P | undefined } | null {
+  if (host.length === 0) return step.includes('linux/amd64') ? { platform: undefined } : null
+  const platform = host.find((p) => step.includes(p))
+  return platform === undefined ? null : { platform }
+}
+
 /** A host's worktree of a project for a slot, relative to the remote user's home. */
 export const copyDirOf = (project: string, slot: number, root: string = STEP_ROOT): string =>
   `${root}/${project}/${slot}`

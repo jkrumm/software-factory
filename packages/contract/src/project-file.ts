@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { DEFAULT_SLOT_RUN_MS } from './capacity.ts'
+import { DEFAULT_SLOT_RUN_MS, STEP_PLATFORMS } from './capacity.ts'
 import { HYGIENE_DEFAULTS, SKIPPABLE_PROBES } from './hygiene-catalogue.ts'
 import { LaneName } from './lane.ts'
 import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW } from './landing.ts'
@@ -223,6 +223,18 @@ const Step = z
         STEPS,
       ),
     ),
+    // no schema default: a stored row carries the key only when the file names it, so a release from before it still reads the row
+    platforms: z
+      .array(z.enum(STEP_PLATFORMS))
+      .min(1)
+      .max(STEP_PLATFORMS.length)
+      .optional()
+      .meta(
+        about(
+          "the docker platforms the step's image builds and runs for; unset: `linux/amd64` alone. A step host runs the step as the first platform of its own list that is named here, and the step stays off a host with none. `linux/arm64` needs a `dockerfile`: the factory's image is amd64 only",
+          STEPS,
+        ),
+      ),
     bun: z
       .string()
       .regex(/^\d+\.\d+\.\d+$/, 'a bun version like 1.4.3')
@@ -246,6 +258,12 @@ const Step = z
       ),
   })
   .superRefine((step, ctx) => {
+    if (step.dockerfile === undefined && step.platforms?.includes('linux/arm64'))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['platforms'],
+        message: "the factory's step image is linux/amd64 only: linux/arm64 needs a dockerfile that builds for it",
+      })
     if (!step.remote) return
     const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
     if (held.length > 0)

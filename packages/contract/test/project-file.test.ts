@@ -148,6 +148,16 @@ describe('project.yaml schema', () => {
     expect(step({ runs: ['vps'] }).success).toBe(false)
   })
 
+  test('a step stores no platforms unless the file names them, and linux/arm64 needs its own image', () => {
+    const step = (value: unknown) =>
+      ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: { s: value } })
+    // a release from before the key refuses a stored row that carries it, so an unnamed key stays unnamed
+    expect(step({}).data?.steps.s).not.toHaveProperty('platforms')
+    expect(step({ platforms: ['linux/arm64'] }).success).toBe(false)
+    expect(step({ platforms: [] }).success).toBe(false)
+    expect(step({ platforms: ['linux/amd64', 'linux/arm64'], dockerfile: 'step.Dockerfile' }).success).toBe(true)
+  })
+
   test('a row stored while signals was loose still reads back, its kuma and hyperdx dropped', () => {
     const row = {
       ...ProjectFile.parse({ apiVersion: 'factory/v2', name: 'lab' }),

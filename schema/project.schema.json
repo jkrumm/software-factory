@@ -317,6 +317,20 @@
             "maxLength": 300,
             "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[^\\0\\n]+$"
           },
+          "platforms": {
+            "description": "the docker platforms the step's image builds and runs for; unset: `linux/amd64` alone. A step host runs the step as the first platform of its own list that is named here, and the step stays off a host with none. `linux/arm64` needs a `dockerfile`: the factory's image is amd64 only",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "minItems": 1,
+            "maxItems": 2,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "linux/amd64",
+                "linux/arm64"
+              ]
+            }
+          },
           "bun": {
             "description": "the bun of the step image; unset: the version of the repo's `packageManager` (`bun@1.4.3` in package.json)",
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",

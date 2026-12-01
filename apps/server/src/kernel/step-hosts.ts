@@ -1,3 +1,5 @@
+import type { StepPlatform } from '@software-factory/contract'
+
 /**
  * A step host: a machine beside the mini that runs declared steps (docs/architecture.md "Steps off the mini"). The list is
  * the owner's setting (`FACTORY_STEP_HOSTS`, else the one entry `FACTORY_STEP_REMOTE_TARGET` and `FACTORY_STEP_REMOTE_PROJECTS` make).
@@ -7,8 +9,8 @@ export interface StepHostConfig {
   name: string
   /** the ssh target */
   target: string
-  /** the docker platform its steps run as; null: the host's own */
-  platform: 'linux/amd64' | 'linux/arm64' | null
+  /** the docker platforms it runs steps as, the preferred (native) one first; none: its own, taken as linux/amd64 */
+  platforms: readonly StepPlatform[]
   /** how many times slower than the mini it is taken to be until its own runs say */
   slowdown: number
   /** the projects whose declared steps it takes (the owner's admission) */

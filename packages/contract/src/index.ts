@@ -227,6 +227,8 @@ export {
   StepCost,
   StepDisagreement,
   StepHost,
+  STEP_PLATFORMS,
+  type StepPlatform,
   TestResult,
   MAX_TEST_RESULTS,
 } from './capacity.ts'
