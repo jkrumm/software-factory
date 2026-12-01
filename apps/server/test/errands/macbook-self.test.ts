@@ -47,6 +47,12 @@ describe('a MacBook command that needs no human is the mini\u2019s own work', ()
     ['a privacy pane', asked('ls ~/reports', { summary: 'Turn on Full Disk Access for the terminal' })],
     ['a dialog the command raises', asked('bash consent.sh grant file-roots --dialog')],
     ['his yes', asked('rm -rf ~/old-reports')],
+    [
+      'his yes in words',
+      asked('rm -r ~/Pictures/old-export', { summary: "Needs the owner's yes: delete the old export" }),
+    ],
+    ['a decision', asked('rm ~/old.zip', { detail: 'Decide whether the archive goes.' })],
+    ['a restart of the MacBook', asked('osascript -e x', { summary: 'Restart the MacBook' })],
     ['a gate release', asked('python3 gate.py release abc123')],
     ['another host', asked('ls ~/reports', { host: 'iphone' })],
     // the factory runs this one itself

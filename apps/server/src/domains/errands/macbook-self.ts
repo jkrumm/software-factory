@@ -1,6 +1,6 @@
 import type { Host } from '../../kernel/hands.ts'
 import { isRuleWrite } from '../../kernel/rule-write.ts'
-import { macbookVerbOf, namesActOnScreen, namesHisYes, namesPhysical, needByRule } from './need.ts'
+import { macbookVerbOf, namesAskOfHim, namesHisYes, namesPhysical, needByRule } from './need.ts'
 
 /**
  * A command on the MacBook is the mini's own work: the mini runs any command there over ssh (dotfiles Issue 4014; the
@@ -33,7 +33,7 @@ function needsHim(input: MacbookSelfInput & { command: string }): boolean {
   const words = `${input.summary}\n${input.detail ?? ''}`
   return (
     namesPhysical(words) ||
-    namesActOnScreen(words, input.command) ||
+    namesAskOfHim(words, input.command) ||
     namesHisYes(`${words}\n${input.command}`) ||
     // a ruleset or branch-protection write is the owner's own hand
     isRuleWrite(input.command)
@@ -52,5 +52,5 @@ export function refuseMacbookSelf(input: MacbookSelfInput, standalone: boolean, 
   // the factory runs this one itself, with no dialog (`verbFor`)
   if (macbookVerbOf(command, host) !== null) return null
   const quote = standalone ? "in the request's text" : 'under `--tried`'
-  return `a MacBook command that needs no secret and no physical act is the mini's own work, not an Errand: run it yourself, \`ssh ${alias} '<cmd>'\` (\`ssh -t ${alias}\` is a shell). Copy a file with \`macbook-file ls|get|put\`, or with scp or rsync from the mini to \`${alias}:<path>\`. Raise it only when it needs the owner (a secret, Touch ID, a physical act, their yes: name which in the summary), or when ssh was refused by macOS privacy (\`Operation not permitted\`): quote that answer ${quote}. A MacBook that does not answer is a wait, not an Errand. Nothing was raised.`
+  return `a MacBook command that needs no secret and no physical act is the mini's own work, not an Errand: run it yourself, \`ssh ${alias} '<cmd>'\` (\`ssh -t ${alias}\` is a shell). Copy a file with \`macbook-file ls|get|put\`, or with scp or rsync from the mini to \`${alias}:<path>\`. Raise it only when it needs the owner (a secret, Touch ID, a physical act, or the owner's yes: say which in the summary, in those words), or when ssh was refused by macOS privacy (\`Operation not permitted\`): quote that answer ${quote}. A MacBook that does not answer is a wait, not an Errand. Nothing was raised.`
 }

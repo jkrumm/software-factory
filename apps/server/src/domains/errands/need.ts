@@ -48,19 +48,23 @@ const PHYSICAL =
 /** Whether the words (not a command) name a physical step or a look: a device, hardware, a portal, a click. */
 export const namesPhysical = (text: string): boolean => PHYSICAL.test(text)
 
-/** An act of his at the MacBook's screen that names no device. Never read for the need (`needByRule`). */
-const AT_THE_SCREEN = /\b(?:press|dialog|permission prompt|system settings|full disk access|unlock|approve|watch)\b/i
+/**
+ * What only he can do and names no device: an act at the MacBook's screen, or his yes, decision or look in words. Never
+ * read for the need (`needByRule`).
+ */
+const ASKS_OF_HIM =
+  /\b(?:press|dialog|permission prompt|system settings|full disk access|unlock|approve|approval|consent|decide|decision|watch)\b|\b(?:your|their|his|the owner'?s) (?:yes|ok|eyes|look)\b/i
 
-/** Whether the words name an act at the screen, or the command raises a dialog he has to answer. */
-export const namesActOnScreen = (words: string, command: string): boolean =>
-  AT_THE_SCREEN.test(words) || /\bdialog\b/i.test(command)
+/** Whether the words ask for him, or the command raises a dialog he has to answer. */
+export const namesAskOfHim = (words: string, command: string): boolean =>
+  ASKS_OF_HIM.test(words) || /\bdialog\b/i.test(command)
 
 /**
  * What stays his even where a lead could run it: a restart or power-off of the host or its core, the core's update, the
  * deploy gate's release, a recursive delete, a service boot-out. His yes is the point of these, not the keys.
  */
 const HIS_YES =
-  /\b(?:reboot|shut ?down|power ?off|halt|planned restart|restart (?:of )?(?:the )?(?:mini|host|machine|core|herdr-core)|hc server|hc update|herdr-core-update|deploy-release|gate(?:\.py)? release|rm -rf|launchctl (?:bootout|unload|remove))\b/i
+  /\b(?:reboot|shut ?down|power ?off|halt|planned restart|restart (?:of )?(?:the )?(?:mini|macbook|laptop|host|machine|core|herdr-core)|hc server|hc update|herdr-core-update|deploy-release|gate(?:\.py)? release|rm -rf|launchctl (?:bootout|unload|remove))\b/i
 
 /** Whether the text names a step whose point is his yes. */
 export const namesHisYes = (text: string): boolean => HIS_YES.test(text)
