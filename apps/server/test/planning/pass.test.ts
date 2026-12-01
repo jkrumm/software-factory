@@ -145,6 +145,17 @@ describe('syncing the projects', () => {
     value(await syncProjects(world.deps, { fetch: false }))
     expect(await issues()).toEqual(['issue_1:queued', 'issue_2:queued'])
   })
+
+  test('a broken project.yaml newer than the running release is listed but files no Issue until a release holds it', async () => {
+    const project = { state: 'text' as const, sha: 'new', value: { apiVersion: 'factory/v2', name: 'app', later: 1 } }
+    world.source.add('app', { project, projectAheadOfRelease: true })
+    const before = value(await syncProjects(world.deps, { fetch: false }))
+    expect(before.broken).toMatchObject([{ project: 'app', file: 'project.yaml', issue: null }])
+    expect(await issues()).toEqual([])
+    world.source.set('app', { projectAheadOfRelease: false })
+    value(await syncProjects(world.deps, { fetch: false }))
+    expect(await issues()).toEqual(['issue_1:queued'])
+  })
 })
 
 describe('the plan files its rows', () => {

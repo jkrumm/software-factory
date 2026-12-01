@@ -45,6 +45,9 @@ the next reader learns why the value is not the default.
   checkout's Makefile and directory name; without `--repo` the Makefile is looked for beside the file.
 - `factory project sync --fetch true` reads the merged file now; `factory project show <repo>` prints what is in force,
   with `projectError` when the file on the default branch does not parse.
+- A broken file files one Issue per content. The exception is the factory's own `project.yaml` changed by a commit the
+  running release does not hold (a new key merged, not yet deployed): the sync lists it as broken and files nothing; the
+  release that holds the commit files it if it still does not parse.
 
 ## A host-local file
 

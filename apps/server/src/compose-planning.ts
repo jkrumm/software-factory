@@ -63,6 +63,8 @@ export function composePlanning(input: {
   writes: PlanningDeps
   roles: SeatRoles
   settings: PlanningSettings
+  /** the commit the server was built from (`FACTORY_VERSION`) */
+  release: string
   /** a timed wait this long with Issues behind it gets a Replan; absent, no Replan is filed by the pass */
   longWaitMs?: number
   /** the projects' own doctors (`doctor:` of a `project.yaml`); absent, no project is asked whether this host can run it */
@@ -70,7 +72,7 @@ export function composePlanning(input: {
   /** where a test that disagreed twice is filed; `file` is set once intake is composed (it is composed after planning) */
   signals?: { file?: SignalFiler }
 }): PlanningComposition {
-  const { writes, roles, settings, longWaitMs, doctor } = input
+  const { writes, roles, settings, release, longWaitMs, doctor } = input
   const sync = {
     ...writes,
     roles,
@@ -78,6 +80,7 @@ export function composePlanning(input: {
       roots: settings.repoRoots,
       allow: settings.repoAllow,
       projectsDir: settings.projectsDir,
+      release,
       timeoutMs: settings.gitTimeoutMs,
     }),
   }

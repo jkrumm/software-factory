@@ -18,6 +18,8 @@ export interface RepoRead {
   project: FileRead
   /** the host-local project file of the repo (`FACTORY_PROJECTS_DIR`), read whatever the branch holds; absent when none is set up */
   hostFile?: FileRead
+  /** the committed `project.yaml` is newer than the running release, so its schema may not know it yet */
+  projectAheadOfRelease?: boolean
   plan: FileRead
 }
 
