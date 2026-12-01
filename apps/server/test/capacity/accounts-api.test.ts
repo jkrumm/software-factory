@@ -119,13 +119,6 @@ describe('GET /v1/accounts, the logins', () => {
         detail: 'no quota sample for 7 h (token rejected?)',
         via: 'core',
       }),
-      row({
-        machine: 'macbook',
-        id: '-',
-        check: 'queue',
-        state: 'warn',
-        detail: '1 re-login request(s) waiting for your click',
-      }),
     ]
     writeHealthCache(rows, NOW.getTime(), paths.cacheDir)
     expect((await read()).health).toEqual({ at: NOW.toISOString(), rows })

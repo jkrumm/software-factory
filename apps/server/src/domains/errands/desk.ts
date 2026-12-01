@@ -13,10 +13,7 @@ export const DESK_RESCREENS = 10
 /** `ask-human.sh push`'s exit when the MacBook did not answer (ssh failed, or the answer made no sense). */
 export const PUSH_UNREACHABLE = 69
 
-/**
- * `ask-human.sh push`'s exit when nothing ran and the request stays pending: the MacBook's gate refused a granted class on a
- * locked screen (or, for one that needs the MacBook in use, an idle one), or a dialog went unanswered.
- */
+/** `ask-human.sh push`'s exit when nothing ran and the request stays pending: its dialog went unanswered. */
 export const PUSH_PENDING = 75
 
 /** What the MacBook's `in-use` verb prints. */

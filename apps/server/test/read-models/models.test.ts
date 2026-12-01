@@ -14,7 +14,6 @@ import {
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
-import { AUTO_RUN_NOTE } from '../../src/kernel/auto-run.ts'
 import { readChain } from '../../src/read/chain.ts'
 import { DIGEST_WINDOW_MS, countsOf } from '../../src/kernel/digest-scope.ts'
 import { readFlow } from '../../src/read/flow.ts'
@@ -592,26 +591,6 @@ describe('the fixture', () => {
       expect(parts).toEqual({ 'class:hands': 3 / 7, 'class:secret': 1 / 7, 'source:lead': 4 / 7 })
     } finally {
       await sql`DELETE FROM factory.errands WHERE id LIKE 'errand_k%'`
-    }
-  })
-
-  test('kpis: the share of Errands the MacBook ran by itself', async () => {
-    await sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at, need, done_at, done_note, closed_kind, closed_by) VALUES
-      ('errand_a1', 'key_a1', 'issue_4', 1, 'a', ${ago(3)}, ${ago(3)}, 'secret', ${ago(2)}, ${`${AUTO_RUN_NOTE}secrets-seed, ran it`}, 'done', 'orchestrator'),
-      ('errand_a2', 'key_a2', 'issue_4', 1, 'b', ${ago(4)}, ${ago(4)}, 'secret', ${ago(3)}, 'confirmed by the MacBook operator', 'done', 'orchestrator'),
-      ('errand_a3', 'key_a3', 'issue_4', 1, 'c', ${ago(5)}, ${ago(5)}, 'hands', NULL, NULL, NULL, NULL)`
-    // a request: pushed at once, closed by the auto-run before the screen set reached_owner_at
-    await sql`INSERT INTO factory.errands (id, key, source, summary, raised_at, done_at, done_note, closed_kind, closed_by) VALUES
-      ('errand_a4', 'key_a4', 'ask-human', 'd', ${ago(3)}, ${ago(2)}, ${`${AUTO_RUN_NOTE}secrets-seed (granted)`}, 'done', 'orchestrator')`
-    try {
-      const model = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
-      const kpi = model.kpis.find((k) => k.key === 'errands_reached')
-      // the fixture's own Errand and three above reached him in the window, a fourth (a request) ran by itself before the screen reached it: two of five were auto-runs
-      const auto = kpi?.beside.find((p) => p.key === 'errands_auto_run_share')
-      expect(auto?.unit).toBe('share')
-      expect(auto?.value).toBeCloseTo(2 / 5, 6)
-    } finally {
-      await sql`DELETE FROM factory.errands WHERE id LIKE 'errand_a%'`
     }
   })
 

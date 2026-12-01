@@ -1,5 +1,5 @@
-// Re-login asks (keepalive path): a dead or soon-dead login asks its owner for a re-login through the dialog script of the owner's
-// adapters (owner.ts). At most one ask per account per 24 h and one per machine per hour, never an auto-run.
+// Re-login asks (keepalive path): a dead or soon-dead login starts the owner's re-login command through his
+// adapters (owner.ts). At most one ask per account per 24 h and one per machine per hour.
 import { type LoginRow, type RefreshResult, type ReloginCandidate, reloginCandidates } from './policy.ts'
 import {
   RELOGIN_ASK_INTERVAL_MS,
@@ -16,7 +16,7 @@ export interface AskOutcome {
   asked: string[]
   /** the spawn threw: nothing is stamped, the next run retries */
   failed: string[]
-  /** due, but the one-dialog-per-hour machine cap was taken: the next run retries */
+  /** due, but the one-per-hour machine cap was taken: the next run retries */
   capped: string[]
 }
 

@@ -105,13 +105,13 @@ export type AccountRow = z.infer<typeof AccountRow>
 /**
  * One row of `claude-account health`: a check of one account's login or quota on one machine, graded by the package
  * (`ok`, `warn`, `fail`). A login row carries when it ends and the days left; a row with `id` `-` is about the machine
- * (unreachable, re-login requests waiting for the owner's click).
+ * (unreachable).
  */
 export const AccountHealthRow = z
   .object({
     machine: z.string(),
     id: z.string(),
-    check: z.enum(['reach', 'login', 'quota', 'queue']),
+    check: z.enum(['reach', 'login', 'quota']),
     state: z.enum(['ok', 'warn', 'fail']),
     detail: z.string(),
     /** the shell command that repairs it, run on the MacBook; null when there is none */

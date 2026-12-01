@@ -64,12 +64,8 @@ function parsePeer(v: unknown): HostPeer | string {
 
 function parseWake(v: unknown): HostWake | string {
   if (!isObj(v)) return 'must be an object'
-  for (const k of ['push', 'notify'] as const)
-    if (v[k] !== undefined && !isStr(v[k])) return `${k} must be a command string`
-  return {
-    ...(v.push !== undefined ? { push: v.push as string } : {}),
-    ...(v.notify !== undefined ? { notify: v.notify as string } : {}),
-  }
+  if (v.notify !== undefined && !isStr(v.notify)) return 'notify must be a command string'
+  return v.notify !== undefined ? { notify: v.notify } : {}
 }
 
 export interface Machine {

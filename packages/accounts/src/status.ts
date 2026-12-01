@@ -386,7 +386,7 @@ export const STATUS_SCHEMA = {
             properties: {
               machine: str,
               id: str,
-              check: { type: 'string', enum: ['reach', 'login', 'quota', 'queue'] },
+              check: { type: 'string', enum: ['reach', 'login', 'quota'] },
               state: { type: 'string', enum: ['ok', 'warn', 'fail'] },
               detail: str,
               fix: STR_OR_NULL,

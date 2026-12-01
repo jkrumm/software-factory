@@ -13,8 +13,6 @@ export const LANGUAGE = {
     'What a lead hands to a person. One model, four kinds: Concept, Spec, Decision, Report. An Issue owns it, or none does (a standalone Report, artifact new); links name the other Issues it concerns; it may belong to one collection (a named set with one lead page, pinned or not)',
   ask: "The lead's verb that raises a Decision (factory issue ask)",
   attempt: 'Lead number n of an Issue',
-  'auto-run':
-    "The MacBook gate's verb that runs a command with no dialog when it is exactly a catalogue class the owner granted once (dotfiles config/macbook-auto-classes.tsv, his local consent file; first class secrets-seed). ask-human.sh push tries it before the dialog, so an Issue's Errand and an ask-human request take the same path; a command no granted class covers keeps its dialog. It closes the Errand through the orchestrator's done with the evidence ask-human: auto-run class <class>, which the factory reads as \"ran by itself\" (errands_auto_run_share, beside the KPI errands_reached). The factory sends no lead to it: a MacBook command that needs no human is the lead's own, over ssh, and an Errand for one is refused",
   'avoidable cost':
     "The open improvement that costs the factory most, in minutes of queue wait or MiB over the memory budget; without one, the standing tenants' memory against its budget. What to do: it is the next thing worth fixing; open the improvement's Issue",
   'avoidable touch':
@@ -49,7 +47,7 @@ export const LANGUAGE = {
   class:
     "The group a host process works for: lead, step, tenant, factory, system, owner, other (Memory by class on Throughput). The word's one sense in prose; a Decision's class is a field name only",
   'closed without you':
-    'An Errand that ended with no action from the owner: its check found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, the factory ran its MacBook command through a fixed verb, or his MacBook ran it by itself from a class he granted (an auto-run). Nothing to do, and its title says which',
+    'An Errand that ended with no action from the owner: its check found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
   compacted: 'Session state: its context was just compacted, no turn since',
   concept:
     "A direction for a whole product, UX or architecture, before building. Three or four per project, ever. Its result goes into the project's DESIGN.md",

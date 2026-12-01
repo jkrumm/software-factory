@@ -397,7 +397,7 @@ function AccountPanel({
   )
 }
 
-/** What the package says of a whole machine: unreachable, or re-login requests waiting for the owner's click. */
+/** What the package says of a whole machine: unreachable. */
 function MachineNotes({ notes }: { notes: MachineNote[] }) {
   if (notes.length === 0) return null
   return (

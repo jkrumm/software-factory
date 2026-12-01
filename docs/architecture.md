@@ -322,7 +322,7 @@ else. The reasoning is in `docs/guide/checkpoints.md`. Paths are under `apps/ser
   Needs you; an `approval` never goes to the MacBook. A push still pending (`PUSH_PENDING`) sets the Errand's `screen_wait` until the screen comes back
   (`screenBack`).
 - A done is checked: `finishErrand` reopens an Errand whose check still says needed. A command that fails twice ends (`retireFailed`, `MAX_RUN_TRIES`).
-  A close by the gate's auto-run is read for the history (`kernel/auto-run.ts`). `approve` (`app/checkpoints-approve.ts`) is recorded consent, not a barrier.
+  `approve` (`app/checkpoints-approve.ts`) is recorded consent, not a barrier.
 - Turn back closes the Errand `turned_back`. The orchestrator's done needs `confirmedBy` and is never for an `approval`.
 - A request (`domains/errands/request.ts`, `SCREENED_SOURCES`) expires 7 days after filing without a check; a new one with the same `request_key` supersedes it.
 - Recheck (`recheckOpen`, `withdrawalReason`): an Errand or Decision in front of the owner past `FACTORY_CHECKPOINT_RECHECK_MS` (6 h) is looked at again.

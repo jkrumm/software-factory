@@ -24,7 +24,6 @@ describe('a login row carries when the login ends', () => {
       expiry: {
         accounts: [{ id: 'me', severity, days_left: days, expired: false, refresh_expires_at: NOW + days * DAY }],
       },
-      pending: null,
     })
 
   test('warn and ok alike, with the package grade untouched', () => {
@@ -49,7 +48,6 @@ describe('a login row carries when the login ends', () => {
     const [row] = gradeMachine('mini', {
       usage: { default_account: 'iu', accounts: [{ id: 'me', auth_ok: true, age_s: 30 }] },
       expiry: { accounts: [{ id: 'me', severity: 'WARN', days_left: null, expired: false, refresh_expires_at: null }] },
-      pending: null,
     })
     expect(row).toMatchObject({ state: 'warn', detail: 'login expiry unreadable' })
     expect(row).not.toHaveProperty('ends_at')
@@ -62,7 +60,6 @@ describe('the health cache', () => {
     expiry: {
       accounts: [{ id: 'me2', severity: 'PASS', days_left: 9, expired: false, refresh_expires_at: NOW + 9 * DAY }],
     },
-    pending: null,
   })
 
   test('keeps the rows and when they were read', () => {

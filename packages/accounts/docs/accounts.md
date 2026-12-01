@@ -81,7 +81,7 @@ registry unreadable and names the field); keys it does not know are ignored.
       "peer": { "name": "macbook", "ssh": ["<peer-alias>"], "fixedVerbs": true, "herdrCore": true } },
     { "name": "macbook",
       "peer": { "name": "mini", "ssh": ["<peer-alias>"], "herdrCore": true },
-      "wake": { "push": "<cmd on the peer, {id}>", "notify": "<local cmd, {message}>" } }
+      "wake": { "notify": "<local cmd, {message}>" } }
   ],
   "reloginAsk": "<cmd, {id} {reason}>",
   "reloginFix": "claude-relogin {id} --machine {machine}",
@@ -93,8 +93,8 @@ registry unreadable and names the field); keys it does not know are ignored.
 |-|-|-|
 | `machines[]` | This machine is the first entry whose `match` (a case-insensitive regex over the hostname) fits, else the first without a `match`; no fit, no peer. `name` is the machine in audit lines and health rows | |
 | `peer` | The other machine, reached with ssh (BatchMode, 5 s connect). `refresh` reads its `claude-account usage --json` once per run (20 s cap) and imports its samples; `health` reads its snapshot. `bin` is its claude-account (default `$HOME/.local/bin/claude-account`); `fixedVerbs`: its key runs the verbs `account-usage`, `account-snapshot`, `account-snapshot-core` only; `herdrCore`: `health` goes through the herdr-cores first, plain ssh only when none answers (a NOTE line says so) | `CLAUDE_ACCOUNTS_SSH`, `CLAUDE_ACCOUNTS_HC` |
-| `wake` | `health --wake` runs `push` on the peer per pending re-login ask younger than 24 h, and `notify` locally when the picture of non-ok rows changed (once per 12 h for the same one) | |
-| `reloginAsk` | `refresh --all` starts it detached for a dead login or one inside its last 7 days: once per 24 h per account, once per hour per machine, never an auto-run. Whatever asks the human (a dialog, a chat message) is the command's business | |
+| `wake` | `health --wake` runs `notify` locally when the picture of non-ok rows changed (once per 12 h for the same one) | |
+| `reloginAsk` | `refresh --all` starts it detached for a dead login or one inside its last 7 days: once per 24 h per account, once per hour per machine. How it reaches the human (a browser page, a chat message) is the command's business | |
 | `reloginFix` | The repair hint of a `health` row. Absent: this machine's own login command (`claude auth login`, with `CLAUDE_CONFIG_DIR` for another dir) | |
 | `afterAdd` | Runs once after `add` wrote the entry and created the directory: machine setup such as rendered settings or MCP registration. `$CLAUDE_ACCOUNT_ID`, `_DIR` and `_PLAN` are set too. A failing command leaves the account registered and `add` exits 1 | |
 

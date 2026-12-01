@@ -1,16 +1,15 @@
 // The adapters behind the registry's host block (host.ts): the peer machine over ssh (and its herdr-core), the re-login ask
-// command, the wake check's push and notification. None runs without the block; the code is the dotfiles picker's, as it was.
-import { spawn, spawnSync } from 'node:child_process'
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+// command, the wake check's notification. None runs without the block; the code is the dotfiles picker's, as it was.
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { type HealthRow, type PendingAsk, type gradeMachine, healthSignature } from './health.ts'
+import { type HealthRow, type gradeMachine, healthSignature } from './health.ts'
 import type { HostPeer, ReloginCandidate } from './policy.ts'
-import { cacheDir, keepaliveLogPath } from './paths.ts'
+import { cacheDir } from './paths.ts'
 import { renderCommand, shQuote } from './host.ts'
 import { boundedSpawnSync, spawnDetached } from './spawn.ts'
 
 export const HOME_BIN = '$HOME/.local/bin/claude-account'
-export const PENDING_SH = `for f in "$HOME"/.local/state/human-queue/*.req; do [ -e "$f" ] && grep -q claude-relogin "$f" || continue; b="\${f%.req}"; [ -e "$b.res" ] || echo "$(basename "$b") $(stat -f %m "$f")"; done`
 export const SSH_OPTS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5']
 export const sshBin = () => process.env.CLAUDE_ACCOUNTS_SSH ?? 'ssh' // test seam: ssh reads the real ~/.ssh/config whatever $HOME says
 const PEER_USAGE_TIMEOUT_MS = 20_000
@@ -33,7 +32,7 @@ function peerCmd(peer: HostPeer, verb: keyof typeof FIXED_VERBS, shellCmd: strin
   return peer.fixedVerbs ? FIXED_VERBS[verb] : shellCmd
 }
 
-const peerScript = (bin: string) => `${bin} usage --json; echo '@@'; ${bin} expiry --json; echo '@@'; ${PENDING_SH}`
+const peerScript = (bin: string) => `${bin} usage --json; echo '@@'; ${bin} expiry --json; echo '@@'`
 export const PEER_SCRIPT = peerScript(HOME_BIN)
 
 export const parseJson = (t: string) => {
@@ -43,12 +42,6 @@ export const parseJson = (t: string) => {
     return null
   }
 }
-export function pendingFrom(text: string, nowMs: number): PendingAsk[] {
-  return text.split('\n').flatMap((l) => {
-    const [, id, secs] = /^([0-9T-]+) (\d+)$/.exec(l.trim()) ?? []
-    return id && secs ? [{ id, ageMs: nowMs - Number(secs) * 1000 }] : []
-  })
-}
 const hcBin = () => process.env.CLAUDE_ACCOUNTS_HC ?? 'hc' // test seam, like CLAUDE_ACCOUNTS_SSH
 const hcOk = (args: string[]) => spawnSync(hcBin(), args, { encoding: 'utf8', timeout: 5_000 })
 /**
@@ -57,7 +50,7 @@ const hcOk = (args: string[]) => spawnSync(hcBin(), args, { encoding: 'utf8', ti
  * (2) one ssh hop to the peer and that machine's own core (`hc exec` there). Neither ever starts a core: (1) asks
  * `server status` first, (2) checks launchd on the peer before it runs `hc` (an `hc` call starts a stray core otherwise).
  */
-export function peerViaCore(peer: HostPeer, nowMs: number) {
+export function peerViaCore(peer: HostPeer) {
   const name = peer.name
   const status = hcOk(['server', 'status', '--json'])
   if (status.error || status.status !== 0) return null
@@ -71,10 +64,10 @@ export function peerViaCore(peer: HostPeer, nowMs: number) {
     timeout: 35_000,
   })
   if (r.error || !r.stdout.includes('@@\n')) return null
-  return parseSnapshot(r.stdout, nowMs)
+  return parseSnapshot(r.stdout)
 }
 /** (2) of the above: ssh to the peer, then its own core. null when the hop, the core (lib/core-up.sh: not up) or the read fails. */
-export function peerViaItsCore(peer: HostPeer, nowMs: number) {
+export function peerViaItsCore(peer: HostPeer) {
   const script = `PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"; export PATH; ${peerScript(peer.bin ?? HOME_BIN)}`
   const remote = `PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"; export PATH; bash "$HOME/SourceRoot/dotfiles/scripts/lib/core-up.sh" >/dev/null 2>&1 || exit 99; hc exec --timeout 30 sh -c ${shQuote(script)}`
   const r = spawnSync(sshBin(), [...SSH_OPTS, ...peer.ssh, peerCmd(peer, 'core', remote)], {
@@ -82,28 +75,22 @@ export function peerViaItsCore(peer: HostPeer, nowMs: number) {
     timeout: 40_000,
   })
   if (r.error || r.status !== 0 || !r.stdout.includes('@@\n')) return null
-  return parseSnapshot(r.stdout, nowMs)
+  return parseSnapshot(r.stdout)
 }
-export function parseSnapshot(stdout: string, nowMs: number): Snapshot {
-  const [u = '', e = '', q = ''] = stdout.split('@@\n')
-  const pending = pendingFrom(q, nowMs)
-  return { usage: parseJson(u), expiry: parseJson(e), pending, pendingIds: pending }
+export function parseSnapshot(stdout: string): Snapshot {
+  const [u = '', e = ''] = stdout.split('@@\n')
+  return { usage: parseJson(u), expiry: parseJson(e) }
 }
-/** One machine's `usage`, `expiry` and pending asks via a shell (local sh, or the peer's core, else ssh); null usage = unreachable. */
-export function machineSnapshot(
-  peer: HostPeer | null,
-  nowMs: number,
-): ReturnType<typeof parseSnapshot> & { via?: 'core' | 'ssh' } {
+/** One machine's `usage` and `expiry` via a shell (local sh, or the peer's core, else ssh); null usage = unreachable. */
+export function machineSnapshot(peer: HostPeer | null): ReturnType<typeof parseSnapshot> & { via?: 'core' | 'ssh' } {
   if (!peer) {
     const r = spawnSync('sh', ['-c', PEER_SCRIPT.replaceAll(HOME_BIN, `"${process.execPath}" "${process.argv[1]}"`)], {
       encoding: 'utf8',
       timeout: 30_000,
     })
-    return r.status !== 0 && !r.stdout
-      ? { usage: null, expiry: null, pending: null, pendingIds: [] as PendingAsk[] }
-      : parseSnapshot(r.stdout, nowMs)
+    return r.status !== 0 && !r.stdout ? { usage: null, expiry: null } : parseSnapshot(r.stdout)
   }
-  const viaCore = peer.herdrCore ? (peerViaCore(peer, nowMs) ?? peerViaItsCore(peer, nowMs)) : null
+  const viaCore = peer.herdrCore ? (peerViaCore(peer) ?? peerViaItsCore(peer)) : null
   if (viaCore) return { ...viaCore, via: 'core' }
   const r = spawnSync(
     sshBin(),
@@ -113,16 +100,10 @@ export function machineSnapshot(
       timeout: 30_000,
     },
   )
-  if (r.status !== 0 && !r.stdout)
-    return { usage: null, expiry: null, pending: null, pendingIds: [] as PendingAsk[], via: 'ssh' }
-  return { ...parseSnapshot(r.stdout, nowMs), via: 'ssh' }
+  if (r.status !== 0 && !r.stdout) return { usage: null, expiry: null, via: 'ssh' }
+  return { ...parseSnapshot(r.stdout), via: 'ssh' }
 }
 
-export function spawnLogged(cmd: string, args: string[]) {
-  const fd = openSync(keepaliveLogPath(), 'a')
-  spawn(cmd, args, { detached: true, stdio: ['ignore', fd, fd] }).unref()
-  closeSync(fd)
-}
 /** Runs the `notify` command of the wake block ({message}) when the picture of non-ok rows changed, at most once per 12 h for the same one. */
 export function notifyIfChanged(rows: HealthRow[], nowMs: number, notify: string) {
   const sig = healthSignature(rows)
@@ -154,8 +135,6 @@ type Graded = Parameters<typeof gradeMachine>[1]
 export type Snapshot = {
   usage: Graded['usage']
   expiry: Graded['expiry']
-  pending: PendingAsk[] | null
-  pendingIds: PendingAsk[]
 }
 
 /** The `reloginAsk` command of the host block ({id}, {reason}), started detached: whatever asks the human is the command's business. */
