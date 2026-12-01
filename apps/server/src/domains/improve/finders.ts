@@ -1,6 +1,6 @@
 // A finder is a kind of finding a loop files (a probe, a kind of judgment, a friction pattern group). The first
 // passes of a loop flood noise: the first friction pass filed 5 Issues of which 4 were noise, a probe 11 of 11.
-// The outcomes of a finder's Issues are the evidence: a finder whose Issues are mostly dropped or cancelled stops filing.
+// The outcomes of a finder's Issues are the evidence: a finder whose Issues are mostly dropped, cancelled or flat stops filing.
 
 import type { IssueOutcome } from '@software-factory/contract'
 import type { Verdict } from './ledger.ts'

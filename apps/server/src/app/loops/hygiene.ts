@@ -474,6 +474,8 @@ async function sweepPass(
         repo,
         now,
         read: (row) => (row.key.startsWith('probe:') ? figureNow(report, row.key) : undefined),
+        // a judgment finding of that repo is settled by its own full pass
+        again: () => undefined,
       })
       if (owned.ok) elsewhereLedgers.push(owned.value)
     }
