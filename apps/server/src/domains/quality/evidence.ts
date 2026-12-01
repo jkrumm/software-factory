@@ -78,6 +78,8 @@ export interface CommitsEvidence {
   landedAt: string | null
   /** the branch the change landed on, when it is not the remote's default; absent: the default branch */
   base?: string
+  /** the repo the commits are in, by name, when the ship named another than the lead's worktree's */
+  repo?: string
   /** the commit CI is read for; absent on evidence recorded before it existed, where `landedAt` stands in */
   mergedSha?: string | null
   /** what the change added to its base branch (`CommitRead.landedRange`); absent where unread, and on older evidence */

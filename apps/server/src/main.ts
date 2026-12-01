@@ -298,7 +298,7 @@ async function main(env: Environment): Promise<void> {
     settings: leadSettings,
     capacity: planning.leads,
     checks: storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
-    startWatch: startWatchPort({ uow, clock, projects, checkout }),
+    startWatch: startWatchPort({ uow, clock, projects, checkout, repos }),
     github: { ...intakeEnv.github, fetch: githubSpend.fetchFor('branches') },
     loginErrands: loginErrands(checkpoints),
     host: {
@@ -335,6 +335,7 @@ async function main(env: Environment): Promise<void> {
     ci,
     projects,
     checkout,
+    repos,
     reviewerRows,
     proof: new MakeAndProbes({ ci }),
     signal: draining.signal,

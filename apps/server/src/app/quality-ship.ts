@@ -1,4 +1,5 @@
 import { type Effort, type Tier } from '@software-factory/contract'
+import type { Repos } from '../domains/leads/ports.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { reviewSeat } from '../domains/leads/reviewer.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
@@ -38,6 +39,8 @@ export interface ShipDeps {
   /** whether the project ships by pull request: a push-shipping project has no pull request whose CI to read */
   projects: Projects
   checkout: LeadCheckout
+  /** the directory of a repo the ship names, inside the allowed roots */
+  repos: Repos
   /** reads the deployed version for a project that deploys with `make`: a ship the deployed version does not hold is refused */
   proof: Proof
   /** the server stopping: nothing the proof runs outlives it */
@@ -60,6 +63,8 @@ export interface ShipInput {
   commits: readonly string[]
   /** the branch the change landed on when it is not the remote's default; unset: the default branch */
   base?: string
+  /** the repo the commits landed in when it is not the one the lead's worktree is of, by name; unset: that one */
+  repo?: string
   /** what the lead states against each acceptance line; empty when it states nothing */
   acceptance: AcceptanceEvidence
 }
@@ -187,6 +192,27 @@ async function withThreads(
   }
 }
 
+/**
+ * The directory a ship's commits are read in. A ship that names another repo reads it there, and knows no branch and no
+ * cut: it must name its commits, and none older than the Issue counts.
+ */
+async function shippedIn(
+  deps: ShipDeps,
+  input: ShipInput,
+  own: { repo: string },
+): Promise<Result<{ elsewhere: { name: string; repo: string } | null }, string>> {
+  if (!input.repo) return ok({ elsewhere: null })
+  const named = await deps.repos.locate(input.repo)
+  if (!named.ok) return err(named.error.detail)
+  const mine = await deps.repos.locate(own.repo)
+  if (mine.ok && mine.value === named.value) return ok({ elsewhere: null })
+  if (input.commits.length === 0)
+    return err(
+      `--repo ${input.repo} names no commit: nothing of this Issue's branches is looked for in another repo; add --commit <sha>, the commit the land put on its default branch`,
+    )
+  return ok({ elsewhere: { name: input.repo, repo: named.value } })
+}
+
 /** The gate's verdict, and the commits the ship stands for: the ones named, or the ones git found landed. */
 interface Judged {
   verdict: ShipVerdict
@@ -198,7 +224,12 @@ async function judge(
   deps: ShipDeps,
   issue: Issue,
   input: ShipInput,
-  context: { reviewer: string | null; afterCiRegression: boolean; afterAlert: readonly string[] | null },
+  context: {
+    reviewer: string | null
+    afterCiRegression: boolean
+    afterAlert: readonly string[] | null
+    filedAt: Date | null
+  },
 ): Promise<Judged> {
   const { reviewer } = context
   const refuse = (why: string): Judged => ({
@@ -207,7 +238,10 @@ async function judge(
   })
   const checkout = await checkoutOf(deps.checkout, issue, input.attempt)
   if (!checkout.ok) return refuse(`the lead's checkout could not be read: ${checkout.error.detail}`)
-  const { repo } = checkout.value
+  const located = await shippedIn(deps, input, checkout.value)
+  if (!located.ok) return refuse(located.error)
+  const { elsewhere } = located.value
+  const repo = elsewhere?.repo ?? checkout.value.repo
   const named = await shipCommits(deps, issue, input, checkout.value)
   if (!named.ok) return refuse(named.error)
   const reported = named.value
@@ -219,9 +253,10 @@ async function judge(
   }
   const commits = await deps.commits.read({
     repo,
-    branch: checkout.value.branch,
-    cut: checkout.value.cut,
-    since: checkout.value.issueCut,
+    branch: elsewhere ? null : checkout.value.branch,
+    cut: elsewhere ? null : checkout.value.cut,
+    since: elsewhere ? null : checkout.value.issueCut,
+    ...(elsewhere && context.filedAt ? { notBefore: context.filedAt } : {}),
     reported,
     ...(input.base ? { base: input.base } : {}),
   })
@@ -251,6 +286,7 @@ async function judge(
   }
   const [review, ci] = await Promise.all([readReview(), readCi()])
   const verdict = judgeShip({
+    ...(elsewhere ? { elsewhere: elsewhere.name } : {}),
     reported,
     commits,
     review,
@@ -288,7 +324,8 @@ async function judge(
       deps.signal,
     )
     const lacking = ran.ok ? ran.value.find((check) => check.name === 'deployed version' && check.lacks) : undefined
-    if (lacking) return answer({ accepted: false, error: notDeployed(lacking.detail, repoNameOf(issue.repo)) })
+    if (lacking)
+      return answer({ accepted: false, error: notDeployed(lacking.detail, elsewhere?.name ?? repoNameOf(issue.repo)) })
   }
   return answer({
     ...verdict,
@@ -337,6 +374,7 @@ export async function shipIssue(
       reviewer: assignedReviewer(history, input.attempt),
       afterCiRegression: regressedOnCi(view.watches),
       afterAlert: afterAlertRegression(history, view.watches, view.ships),
+      filedAt: history[0]?.at ?? null,
     })
   })
   if (!loaded.ok) return loaded
@@ -349,6 +387,7 @@ export async function shipIssue(
     reviewer,
     afterCiRegression,
     afterAlert,
+    filedAt,
   } = loaded.value
 
   if (accepted) {
@@ -369,7 +408,7 @@ export async function shipIssue(
     ? { verdict: { accepted: false, error: specOwedMessage(specOwed) }, reported: input.commits }
     : owed.length > 0
       ? { verdict: { accepted: false, error: annotationsOwed(owed) }, reported: input.commits }
-      : await judge(deps, issue, input, { reviewer, afterCiRegression, afterAlert })
+      : await judge(deps, issue, input, { reviewer, afterCiRegression, afterAlert, filedAt })
   return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality }) => {
     const at = deps.clock.now()
     const ship = {

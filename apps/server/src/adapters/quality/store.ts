@@ -160,6 +160,9 @@ export function postgresQualityStore(tx: SQL): QualityStore {
         JOIN factory.quality_watches w ON w.key = c.watch_key
         JOIN factory.issues i ON i.id = w.issue_id
         WHERE i.repo = ${repo} AND w.issue_id <> ${exceptIssue} AND c.at < ${before} AND c.outcome <> 'blocked'
+          AND NOT EXISTS (
+            SELECT 1 FROM factory.quality_evidence q
+            WHERE q.issue_id = w.issue_id AND q.kind = 'commits' AND q.payload->>'repo' IS NOT NULL)
         ORDER BY c.at DESC LIMIT 1`
       return row ? CheckList.parse(z.object({ checks: z.unknown() }).parse(row).checks) : null
     },
@@ -171,6 +174,9 @@ export function postgresQualityStore(tx: SQL): QualityStore {
         JOIN LATERAL (
           SELECT checks FROM factory.quality_checks WHERE watch_key = w.key ORDER BY n DESC LIMIT 1) last ON true
         WHERE i.repo = ${repo} AND w.issue_id <> ${exceptIssue} AND w.answer = 'regressed'
+          AND NOT EXISTS (
+            SELECT 1 FROM factory.quality_evidence q
+            WHERE q.issue_id = w.issue_id AND q.kind = 'commits' AND q.payload->>'repo' IS NOT NULL)
           AND w.watch = (SELECT max(r.watch) FROM factory.quality_watches r WHERE r.issue_id = w.issue_id AND r.answer = 'regressed')
           AND w.answered_at <= ${now} AND w.answered_at > ${new Date(now.getTime() - OPEN_REGRESSION_MS)}
           AND NOT EXISTS (

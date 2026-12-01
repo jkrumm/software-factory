@@ -426,6 +426,7 @@ export class GitCommits implements Commits {
     since,
     reported,
     base: onto,
+    notBefore,
   }: Parameters<Commits['read']>[0]): Promise<CommitRead> {
     const git = (args: string[]) => gitIn(repo, args, this.options)
     let fetched = false
@@ -443,7 +444,10 @@ export class GitCommits implements Commits {
         await fetch()
         known = await resolve()
       }
-      if (known.exitCode !== 0) throw new CommitsRefused(`commit ${sha} is not in ${repo}: push it first`)
+      if (known.exitCode !== 0)
+        throw new CommitsRefused(
+          `commit ${sha} is not in ${repo}: push it first (one that landed in another repo ships with --repo <name>)`,
+        )
       full.push(known.stdout.trim())
     }
 
@@ -476,6 +480,17 @@ export class GitCommits implements Commits {
         throw new CommitsRefused(
           `commit ${sha.slice(0, 12)} is older than this Issue: the default branch held it before its first attempt was cut`,
         )
+    }
+
+    // git's commit times are whole seconds.
+    if (notBefore) {
+      for (const sha of full) {
+        const made = await this.newestOf(repo, [sha])
+        if (made && made.getTime() < Math.floor(notBefore.getTime() / 1000) * 1000)
+          throw new CommitsRefused(
+            `commit ${sha.slice(0, 12)} is older than this Issue: it was made before it was filed`,
+          )
+      }
     }
 
     const base = await originDefault(repo, this.options, onto)

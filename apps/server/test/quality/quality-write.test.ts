@@ -132,7 +132,15 @@ const ci: Ci = {
 }
 let reviewerRows: ShipDeps['reviewerRows']
 let alertsDownNow: string[] = []
+/** Every repo name sits under one root; `/repo/<name>` is its directory. */
+const repos: ShipDeps['repos'] = {
+  locate: async (repo) =>
+    repo === 'outside'
+      ? err(portError('refused', 'repo outside is not inside the allowed roots'))
+      : ok(repo.startsWith('/') ? repo : `/repo/${repo}`),
+}
 const deps = (): ShipDeps => ({
+  repos,
   alertsDown: async () => alertsDownNow,
   uow,
   clock,
@@ -147,6 +155,7 @@ const deps = (): ShipDeps => ({
   signal: new AbortController().signal,
 })
 const watchDeps = (extra: Partial<WatchDeps> = {}): WatchDeps => ({
+  repos,
   uow,
   clock,
   ids,
@@ -249,7 +258,7 @@ async function runEffects(): Promise<void> {
     start_lead: nothing,
     note_lead: nothing,
     finalize: nothing,
-    start_watch: startWatchPort({ uow, clock, projects: watch(), checkout }),
+    start_watch: startWatchPort({ uow, clock, projects: watch(), checkout, repos }),
   }
   // One effect per Issue per pass, in order: run until nothing is left.
   for (let pass = 0; pass < 10; pass++) {
@@ -679,6 +688,42 @@ describe('the ship gate', () => {
     const issueId = await working()
     value(await ship(issueId))
     expect(inside).toEqual([])
+  })
+})
+
+describe('a ship of commits that landed in another repo', () => {
+  const into = (issueId: IssueId, repo: string, commits = [SHA], call = 'call-1') =>
+    shipIssue(deps(), { issueId, attempt: 1, call, commits, repo, acceptance: { statements: [] } })
+
+  test('git, the project and the Watch read the named repo, and the evidence names it without a landed range', async () => {
+    commitAnswer = ok(landed({ landedRange: { base: 'b'.repeat(40), head: SHA } }))
+    const issueId = await working()
+    const shipped = value(await into(issueId, 'other'))
+    expect(shipped.result).toBe('applied')
+    const evidence = shipped.evidence.find((one) => one.kind === 'commits')
+    expect(evidence?.payload).toMatchObject({ repo: 'other' })
+    expect(evidence?.payload).not.toHaveProperty('landedRange')
+    await runEffects()
+    clock.advance(30 * 60_000)
+    value(await checkWatches(watchDeps()))
+    expect(commitRepos).toEqual(['/repo/other'])
+    expect(new Set(projectsSeen)).toEqual(new Set(['/repo/other']))
+    expect(proofInputs.map((input) => input.repo)).toEqual(['/repo/other'])
+  })
+
+  test('it is refused when it names no commit, and for a repo outside the allowed roots', async () => {
+    const issueId = await working()
+    const unnamed = value(await into(issueId, 'other', []))
+    expect(unnamed.detail).toContain('add --commit')
+    const outside = value(await into(issueId, 'outside', [SHA], 'call-2'))
+    expect(outside.detail).toContain('not inside the allowed roots')
+    expect(commitReads).toBe(0)
+  })
+
+  test('naming the Issue’s own repo is an ordinary ship', async () => {
+    const issueId = await working()
+    const shipped = value(await into(issueId, 'example'))
+    expect(shipped.evidence.find((one) => one.kind === 'commits')?.payload).not.toHaveProperty('repo')
   })
 })
 

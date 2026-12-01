@@ -225,6 +225,7 @@ export function composeLoops(ctx: LoopContext) {
           ...writes,
           projects,
           checkout,
+          repos,
           proof: new MakeAndProbes({ ci }),
           timing: { ...DEFAULT_TIMING, retryMs: settings.quality.retryMs, recheckMs: settings.quality.recheckMs },
           checksFrom: new Date(ctx.startedAt.getTime() + settings.quality.graceMs),

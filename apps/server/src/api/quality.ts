@@ -107,6 +107,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
           call: body.call,
           commits: [...(body.commits ?? []), ...(body.commit ?? [])],
           ...(body.base ? { base: body.base } : {}),
+          ...(body.repo ? { repo: body.repo } : {}),
           acceptance: acceptance.evidence,
         })
         if (!shipped.ok) {

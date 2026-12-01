@@ -19,6 +19,8 @@ export interface Commits {
     reported: readonly string[]
     /** the branch the change landed on when it is not the remote's default; unset: the default branch */
     base?: string
+    /** for a repo with no cut of the Issue: a commit made before this proves nothing */
+    notBefore?: Date
   }): Promise<Result<CommitRead>>
   /**
    * For a ship that names no commit: what of the Issue's branches is on the remote's default branch, every attempt's

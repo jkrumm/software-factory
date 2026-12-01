@@ -1,3 +1,5 @@
+import type { Repos } from '../domains/leads/ports.ts'
+import type { CommitsEvidence } from '../domains/quality/evidence.ts'
 import type { LeadCheckout, Proof, ProofInput, Projects } from '../domains/quality/ports.ts'
 import {
   type AlertState,
@@ -33,6 +35,19 @@ export interface OpenDeps {
   clock: Clock
   projects: Projects
   checkout: LeadCheckout
+  repos: Repos
+}
+
+/** The directory a ship's watch reads: the other repo the ship named, else where the lead's worktree is. */
+async function watchedRepo(
+  deps: OpenDeps,
+  issue: Issue,
+  attempt: number,
+  shipped: CommitsEvidence | null | undefined,
+): Promise<Result<string>> {
+  if (shipped?.repo) return deps.repos.locate(shipped.repo)
+  const where = await checkoutOf(deps.checkout, issue, attempt)
+  return where.ok ? ok(where.value.repo) : where
 }
 
 /**
@@ -46,14 +61,14 @@ export function startWatchPort(deps: OpenDeps): EffectPorts['start_watch'] {
       const history = await work.history(effect.issueId)
       if (!history) return ok(null)
       const ship = await quality.lastShip(effect.issueId, effect.payload.attempt)
-      return ok({ issue: replay(effect.issueId, history), base: ship?.commits?.base })
+      return ok({ issue: replay(effect.issueId, history), commits: ship?.commits })
     })
     if (!loaded.ok) return loaded
     if (!loaded.value?.issue) return err(portError('gone', `no Issue ${effect.issueId}`))
-    // The project is the directory the lead worked in: an Issue names its repo, and the lead's package located it.
-    const where = await checkoutOf(deps.checkout, loaded.value.issue, effect.payload.attempt)
+    // The project is the directory the change landed in: the lead's, as its package located it, or the one the ship named.
+    const where = await watchedRepo(deps, loaded.value.issue, effect.payload.attempt, loaded.value.commits)
     if (!where.ok) return where
-    const project = await deps.projects.checksOf(where.value.repo, loaded.value.base)
+    const project = await deps.projects.checksOf(where.value, loaded.value.commits?.base)
     if (!project.ok) return project
     const opened = await deps.uow.run(async ({ quality }) => {
       await quality.openWatch({
@@ -142,11 +157,15 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
     }
     const ship = await quality.lastShip(watch.issueId, watch.attempt)
     // What verify said of the repo before this ship: a make target red the same way then is not this change's.
-    const before = ship
-      ? await quality.baselineChecks({ repo: issue.repo, before: ship.at, exceptIssue: watch.issueId })
-      : null
+    // A ship into another repo has no such record: the Issue's repo is not the one its checks run in.
+    const own = !ship?.commits?.repo
+    const before =
+      ship && own
+        ? await quality.baselineChecks({ repo: issue.repo, before: ship.at, exceptIssue: watch.issueId })
+        : null
     // And what another lead already owns: a red that Issue's watch regressed on is that lead's, not this change's.
-    const owned = ship ? await quality.openRegressionChecks({ repo: issue.repo, exceptIssue: watch.issueId, now }) : []
+    const owned =
+      ship && own ? await quality.openRegressionChecks({ repo: issue.repo, exceptIssue: watch.issueId, now }) : []
     const baseline = before || owned.length > 0 ? [...(before ?? []), ...owned] : null
     // Under deploy mode `make` alone is this read: a push that deploys by itself (`auto`) may carry a document live.
     const reaches = reachesRuntime((await quality.view(watch.issueId)).ships)
@@ -155,9 +174,9 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
   if (!claimed.ok) return claimed
   if (!claimed.value) return ok(undefined)
   const { issue: watched, ship, baseline, reaches } = claimed.value
-  const where = await checkoutOf(deps.checkout, watched, watch.attempt)
+  const where = await watchedRepo(deps, watched, watch.attempt, ship?.commits)
   if (!where.ok) return releaseThen(release, where)
-  const { repo } = where.value
+  const repo = where.value
 
   const project = await deps.projects.checksOf(repo, ship?.commits?.base)
   if (!project.ok) return releaseThen(release, project)

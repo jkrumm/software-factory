@@ -51,6 +51,8 @@ export function judgeShip(input: {
   acceptance: AcceptanceEvidence
   /** the project's `deploy.paths`; empty: every path that is not inert deploys */
   deployPaths?: readonly string[]
+  /** the other repo the commits landed in, by name; unset: the Issue's own */
+  elsewhere?: string
 }): ShipVerdict {
   const refuse = (why: string): ShipVerdict => ({ accepted: false, error: `ship refused: ${why}` })
   if (input.reported.length === 0) return refuse('ship names no merged commit')
@@ -67,7 +69,9 @@ export function judgeShip(input: {
       landedAt: read.landedAt,
       ...(read.base ? { base: read.base } : {}),
       mergedSha: read.mergedSha,
-      ...(read.landedRange ? { landedRange: read.landedRange } : {}),
+      // A range of another repo is left off: what reads it traces later fixes in the Issue's own.
+      ...(read.landedRange && !input.elsewhere ? { landedRange: read.landedRange } : {}),
+      ...(input.elsewhere ? { repo: input.elsewhere } : {}),
       mergedAt: read.mergedAt?.toISOString() ?? null,
       deploys: deploys(read.paths, input.deployPaths),
       paths: read.paths.slice(0, MAX_RECORDED),
