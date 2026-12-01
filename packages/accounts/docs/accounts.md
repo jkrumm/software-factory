@@ -350,10 +350,10 @@ open   = weekly + unused < weeklyMax       (95, 98 in the last 24 h, 100 in the 
 - Closed: other work is refused, not even taken as the last resort. Bulk spills; interactive falls back to the default account.
 - No fresh scoped sample: the budget is unknown and the account is the last resort, as v1's Fable mode (reason `<model>-reserve`).
 - **Launcher:** `claude-account fable` (what `cf` evals) prints the open reserve-for-fable account (eligible, scoped percent under 100)
-  with the most unused allowance. None open: among the accounts the interactive lane would take whose Fable allowance is not known to be used up,
-  a drained or behind one (§The picker), else the one with the most Fable allowance it can still spend under its weekly ceiling
-  (capacity units; a 5 h window under 80 % first), else the lane's first. It never prints a closed account, except the default
-  account when none is open, with a warning on stderr. `cf --account <id>` still wins.
+  with the most unused allowance. None open: the first account of the interactive lane's order (`rank --lane interactive`,
+  §The picker) whose Fable allowance is not known to be used up, so the launcher and `c` agree and no account needs to be
+  held. It never prints a closed account, except the default account when none is open, with a warning on stderr.
+  `cf --account <id>` still wins.
 
 **Where a v1 registry picks differently from v1.9.** By its modes nowhere: `fable: <id>` is `hold: account`
 (`test/parity.test.ts`). The interactive behind step (v1.11, §The picker) and the launcher's fallback apply to every registry;
@@ -640,6 +640,10 @@ the age (10 minutes) after which a reading admits nothing, the 401 mark of an ac
 - `--version` names the commit from the build, else from the `releases/<sha>/` directory it runs in, else from the checkout.
 
 ## Tests and parity
+
+No test reaches the live account state: `tests/support/state-guard.ts` (preloaded by the root `bunfig.toml`, so run
+from the repo root) makes `paths.ts` refuse every default path under the real home, and the run fails on a refusal even when
+the code swallowed it.
 
 `bun test packages/accounts`: the ported unit tests of the dotfiles picker (rule, cache files, refresh, login expiry, the CLI against fakes), the
 three-week simulation on the guessed load (`sim.test.ts`: it fails when a rule change wastes quota), the policy lab on the measured

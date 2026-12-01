@@ -748,7 +748,7 @@ export const VERBS: Verb[] = [
     usage: 'fable',
     summary: 'the account `cf` launches on: the open reserve-for-fable account with the most unused allowance',
     detail: [
-      'none open: an account the interactive lane would take, one drained or about to lose its week first, else the most unused Fable allowance;',
+      'none open: the first account of `rank --lane interactive` with Fable allowance left;',
       'no account open at all: the default account, with a warning on stderr',
     ],
   },
