@@ -214,6 +214,7 @@ describe('following the leads', () => {
     if (!terminal) throw new Error('the lead has no terminal')
     w.terminals.terminals.set('lead-1-1', [{ ...terminal, agent: false }])
     w.spentMovesTo = 'other'
+    w.clock.advance(60_000)
     expect(await followLeads(w.deps)).toBe(0)
     expect(w.terminals.revived).toHaveLength(1)
     expect(w.terminals.revived[0]).toMatchObject({ account: 'other', session: 'c-1' })
