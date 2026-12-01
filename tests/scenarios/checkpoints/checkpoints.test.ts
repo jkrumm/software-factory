@@ -15,7 +15,7 @@ import {
   PassReply,
 } from '@software-factory/contract'
 import { admitted, fileIssue, tick } from '../flow.ts'
-import { factory, type ServerProcess, type World } from '../harness.ts'
+import { factory, mustRoute, type ServerProcess, type World } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
@@ -106,8 +106,8 @@ async function ok<T>(parse: (json: unknown) => T, ...args: string[]): Promise<T>
   return parse(run.json)
 }
 
-const pass = () => ok((json) => PassReply.parse(json), 'checkpoint', 'pass')
-const pages = () => ok((json) => PageList.parse(json).pages, 'page', 'list')
+const pass = async () => PassReply.parse(await mustRoute(server, 'POST', '/v1/checkpoints/pass'))
+const pages = async () => PageList.parse(await mustRoute(server, 'GET', '/v1/pages')).pages
 const decisionPages = () => published.filter((p) => p.tags === 'decision')
 
 const FORM = (question: string, patch: Record<string, unknown> = {}) => ({

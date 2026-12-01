@@ -190,6 +190,45 @@ export async function startServer(
 }
 
 /**
+ * A route the CLI does not carry (the Console's and the door's own: `x-cli.hidden`), called over HTTP as a caller. `code` is 0 for
+ * a 2xx answer, else 1; `json` is the body when it is JSON.
+ */
+export async function route(
+  server: { url: string },
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  as: Caller = 'owner',
+  body?: object,
+): Promise<{ code: number; out: string; err: string; json: Record<string, unknown> | null }> {
+  const res = await fetch(`${server.url}${path}`, {
+    method,
+    headers: { ...bearer(as), ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const text = await res.text()
+  let json: Record<string, unknown> | null = null
+  try {
+    json = text.trim() ? (JSON.parse(text) as Record<string, unknown>) : null
+  } catch {
+    // not JSON
+  }
+  return { code: res.ok ? 0 : 1, out: res.ok ? text : '', err: res.ok ? '' : text, json }
+}
+
+/** `route`, but a refusal throws with what the server said. */
+export async function mustRoute(
+  server: { url: string },
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  as: Caller = 'owner',
+  body?: object,
+): Promise<unknown> {
+  const result = await route(server, method, path, as, body)
+  if (result.code !== 0) throw new Error(`${method} ${path} refused: ${result.err}`)
+  return result.json
+}
+
+/**
  * Runs the generated CLI against a server, as a separate process. It is the owner unless `as` names another caller: an
  * agent or machine token goes in `FACTORY_TOKEN`, the read token in `FACTORY_READ_TOKEN`, and `as: 'none'` sends no token.
  */

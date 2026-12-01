@@ -394,7 +394,11 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
       {
         params: Params,
         response: { 200: ArtifactReply, ...errorResponses(400, 404, 409, 422, 503) },
-        detail: { operationId: 'artifact.restore', summary: 'a retired Report is listed again' },
+        detail: {
+          operationId: 'artifact.restore',
+          summary: 'a retired Report is listed again',
+          'x-cli': { hidden: true },
+        },
       },
     )
     .post(

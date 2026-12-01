@@ -164,12 +164,20 @@ export const intakeRoutes = (api: IntakeApi) =>
     .post('/signals/alerts', async ({ body }) => answer(await api.alert(body), ackOf), {
       body: AlertRequest,
       response: RESPONSES,
-      detail: { operationId: 'signal.alert', summary: "The door's entry: one alert of a monitoring source" },
+      detail: {
+        operationId: 'signal.alert',
+        summary: "The door's entry: one alert of a monitoring source",
+        'x-cli': { hidden: true },
+      },
     })
     .post('/signals/feedback', async ({ body }) => answer(await api.feedback(body), ackOf), {
       body: FeedbackRequest,
       response: RESPONSES,
-      detail: { operationId: 'signal.feedback', summary: "The door's entry: one piece of an app's feedback" },
+      detail: {
+        operationId: 'signal.feedback',
+        summary: "The door's entry: one piece of an app's feedback",
+        'x-cli': { hidden: true },
+      },
     })
     .get(
       '/v1/signals',

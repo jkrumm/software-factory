@@ -553,7 +553,11 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         params: AnnotationIds,
         body: EditAnnotationBody,
         response: RESPONSES(ArtifactReply, 400, 404, 422, 503),
-        detail: { operationId: 'artifact.annotation-edit', summary: "the owner changes an annotation's comment" },
+        detail: {
+          operationId: 'artifact.annotation-edit',
+          summary: "the owner changes an annotation's comment",
+          'x-cli': { hidden: true },
+        },
       },
     )
     .post(
@@ -612,7 +616,11 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
       {
         params: AnnotationIds,
         response: RESPONSES(ArtifactReply, 400, 404, 503),
-        detail: { operationId: 'artifact.annotation-delete', summary: 'the owner deletes an annotation' },
+        detail: {
+          operationId: 'artifact.annotation-delete',
+          summary: 'the owner deletes an annotation',
+          'x-cli': { hidden: true },
+        },
       },
     )
     .post(
@@ -850,6 +858,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'page.list',
           summary: "what is on the owner's line: checkpoints only, with whether each was sent",
+          'x-cli': { hidden: true },
         },
       },
     )
@@ -865,6 +874,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'checkpoint.pass',
           summary: 'one pass now: answer the open Decisions (default, owner), then send the pages that planned',
+          'x-cli': { hidden: true },
         },
       },
     )

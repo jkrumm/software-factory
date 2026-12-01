@@ -9,6 +9,7 @@ import {
   ReplanApplyAnswer,
 } from '@software-factory/contract'
 import { admitted, fileIssue, must, run, settle, stateOf, tick } from '../flow.ts'
+import { mustRoute } from '../harness.ts'
 import { type Lab, startLab } from './lab.ts'
 
 let lab: Lab
@@ -93,7 +94,7 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
       ])
     ).json,
   )
-  await must(lab, ['checkpoint', 'pass'])
+  await mustRoute(lab.server, 'POST', '/v1/checkpoints/pass')
   const needs = () => must(lab, ['read', 'needs']).then((r) => NeedsModel.parse(r.json))
   expect((await needs()).items.find((item) => item.id === asked.decision.id)).toMatchObject({ kind: 'decision' })
   await must(lab, ['decision', 'answer', asked.decision.id, 'drop'])
@@ -113,7 +114,7 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
     ).json,
   )
   // a Spec reaches Needs you once the rules pass it to him
-  await must(lab, ['checkpoint', 'pass'])
+  await mustRoute(lab.server, 'POST', '/v1/checkpoints/pass')
   expect((await needs()).items.find((item) => item.id === submitted.artifact.id)).toMatchObject({ kind: 'review' })
 
   // Waiting for the verdict, the lead is not the one who applies: refused, nothing changed.

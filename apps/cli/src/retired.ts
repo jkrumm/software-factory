@@ -23,7 +23,7 @@ const RETIRED: Readonly<Record<string, string>> = {
   'issue facts': 'factory read kpis',
   'issue stop': 'factory issue cancel',
   'issue resume': 'not rebuilt',
-  'notify list': 'factory page list',
+  'notify list': 'factory read needs',
   'notify test': 'not rebuilt',
   'quota get': 'factory capacity get',
   'quota refresh': 'factory capacity refresh',
@@ -34,6 +34,15 @@ const RETIRED: Readonly<Record<string, string>> = {
   'door route set': 'factory door route-set',
   'door route rm': 'factory door route-remove',
   'door route list': 'factory door routes',
+  'accounts mode-clear': 'the Console clears an account mode override',
+  'artifact annotation-delete': 'the Console deletes an annotation',
+  'artifact annotation-edit': 'the Console edits an annotation',
+  'artifact collection-unpin': 'the Console unpins a collection',
+  'artifact restore': 'the Console lists a retired Report again',
+  'checkpoint pass': 'factory loop run checkpoints',
+  'page list': 'factory read needs',
+  'signal alert': 'the door takes alerts: POST /signals/alerts with the door token',
+  'signal feedback': 'the door takes feedback: POST /signals/feedback with the door token',
 }
 
 /** What replaces a retired command, or nothing when the words are not one. */

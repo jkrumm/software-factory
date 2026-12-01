@@ -87,15 +87,15 @@ fails on any raw colour.
   - `errand check`: it runs a shell command. `loop run`: it runs the loop again.
   - `issue answer`: the server ignores its `call`, so a repeat could answer another open Decision with the same words.
   - `issue replan`: a removed edge asked again answers `unknown_edge`, so an applied removal would read as failed.
-  - The rest name no `call` or `key`, so the server cannot know a repeat: `accounts mode`, `accounts mode-clear`,
-    `artifact annotate`, `artifact annotation-delete`, `artifact annotation-edit`, `artifact annotation-reply`,
-    `artifact collection-edit`, `artifact collection-pin`, `artifact collection-unpin`, `artifact link`,
-    `artifact restore`, `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
-    `capacity refresh`, `checkpoint pass`, `decision answer`, `decision take-default`,
+  - The rest name no `call` or `key`, so the server cannot know a repeat: `accounts mode`,
+    `artifact annotate`, `artifact annotation-reply`,
+    `artifact collection-edit`, `artifact collection-pin`, `artifact link`,
+    `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
+    `capacity refresh`, `decision answer`, `decision take-default`,
     `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
     `errand done`, `errand turn-back`, `planning after`, `planning pass`, `planning replan`, `planning settle`,
-    `planning unafter`, `project sync`, `queue prio`, `queue set`, `signal alert`, `signal dismiss`,
-    `signal feedback`, `signal file`, `signal promote`.
+    `planning unafter`, `project sync`, `queue prio`, `queue set`, `signal dismiss`,
+    `signal file`, `signal promote`.
 
 ## Check tiers
 

@@ -290,6 +290,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
         detail: {
           operationId: 'accounts.mode-clear',
           summary: "clear an account's mode override; the registry's mode applies again",
+          'x-cli': { hidden: true },
         },
       },
     )
