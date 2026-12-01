@@ -77,8 +77,9 @@ export function restamp(text: string, owner: SessionOwner): string {
         if (typeof record !== 'object' || record === null || Array.isArray(record)) return line
         const row = record as Record<string, unknown>
         if (row.type !== 'session-owner' || row.accountUuid === owner.accountUuid) return line
+        const { organizationUuid: _left, ...rest } = row
         return JSON.stringify({
-          ...row,
+          ...rest,
           accountUuid: owner.accountUuid,
           ...(owner.organizationUuid ? { organizationUuid: owner.organizationUuid } : {}),
         })

@@ -208,7 +208,6 @@ export class HcTerminals implements Terminals {
     const budget = this.budget()
     try {
       const env = await this.accountEnv(input)
-      await this.adopt(input.session, env)
       const outcome = await this.serialized(() => this.findOrRun(input, env, budget, input.session))
       if (!outcome.proven) await this.prove(outcome.terminal.address, budget)
       return ok(infoOf(outcome.terminal, this.claude()))
@@ -377,6 +376,8 @@ export class HcTerminals implements Terminals {
     // A kept terminal whose program was killed lives on as the shell the core put in its place, under the same label: that is no agent.
     const live = found.find((t) => t.state === 'live' && t.argv[0] === claude)
     if (live) return { terminal: live, proven: false }
+    // The session starts again: only now, with no agent appending to its transcript, may its owner record change.
+    if (resume) await this.adopt(resume, env)
     // A terminal that did its work and ended ran the prompt: a second run would do the same work twice.
     // A dormant lead's finished terminal did its work too, and is exactly what a resume replaces.
     const worked = found.find((t) => t.state === 'finished' && (t.reported || t.status !== null || t.turn >= 1))
@@ -539,7 +540,11 @@ export class HcTerminals implements Terminals {
     const owner = await loginOf(join(dir ?? this.options.home, '.claude.json'))
     if (!owner) return
     const projectsDirs = await claudeProjectsDirs({ accountsFile: this.options.accountsFile, home: this.options.home })
-    await adoptSession({ session, projectsDirs, owner })
+    try {
+      await adoptSession({ session, projectsDirs, owner })
+    } catch {
+      // an unwritable transcript leaves the resume as it was
+    }
   }
 
   /**

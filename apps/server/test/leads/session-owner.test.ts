@@ -29,6 +29,11 @@ describe('restamp', () => {
     expect(JSON.parse(out[2] ?? '')).toMatchObject({ accountUuid: 'uuid-me2' })
   })
 
+  test('drops the old organization when the new login has none', () => {
+    const out = restamp(stamp(iu), { accountUuid: 'uuid-x', organizationUuid: undefined })
+    expect(JSON.parse(out)).not.toHaveProperty('organizationUuid')
+  })
+
   test('leaves a transcript that already names the login, or has no owner record, as it is', () => {
     const text = [stamp(me2), other, ''].join('\n')
     expect(restamp(text, me2)).toBe(text)
