@@ -35,7 +35,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   `factory role get <role> --format json` printing exactly `{"role","tier","effort"}`; a role is a tier (`haiku|sonnet|opus`,
   never a model id) and an effort, in `config/roles.json`, changed only on measured data.
 - **Tooling:** Bun, TypeScript strict, zod at boundaries, exact pins (no `^`/`~`; a 3-day release-age cooldown; only the owner's own `basalt-config` and `basalt-ui` are excluded in `bunfig.toml`).
-  Lint, format and tsconfig extend `basalt-config` (`.oxlintrc.json`, `oxfmt.config.ts` with `printWidth` 120 as the one override, `tsconfig.json`);
+  Lint, format and tsconfig extend `basalt-config` (`.oxlintrc.json`, `oxfmt.config.ts` with `printWidth` 120, `sortPackageJson` off and the repo's ignore list as its only keys beyond the base, `tsconfig.json`);
   oxlint, oxfmt, oxlint-tsgolint and typescript sit at the base's exact versions (`make check` runs its pin compare). oxlint and oxfmt, no Biome. No Effect (NL11).
 - **Who may call what:** `apps/server/src/api/policy.ts`. A route with no row is 403 for everyone, so its row comes first
   (`apps/server/test/policy.test.ts`). Only `GET /health` is public; when in doubt, the owner alone.
