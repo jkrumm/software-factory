@@ -15,7 +15,7 @@ import { processTable, sharedCwds } from './adapters/planning/processes.ts'
 import { processKiller, type reaperProcesses } from './adapters/planning/reaper-processes.ts'
 import { hostSnapshot } from './adapters/planning/snapshot.ts'
 import { prReview } from './adapters/reviews/pr.ts'
-import { githubCiJobs, githubCiLedger, githubCiLive } from './adapters/selfwatch/github.ts'
+import { githubCiAttempt, githubCiJobs, githubCiLedger, githubCiLive } from './adapters/selfwatch/github.ts'
 import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
 import { hostOverload } from './adapters/selfwatch/overload.ts'
 import { askHumanPush, askHumanSync } from './adapters/shell/ask-human.ts'
@@ -358,6 +358,7 @@ export function composeLoops(ctx: LoopContext) {
       always: [SELFWATCH_REPO],
       refused: new Map<string, number>(),
       ledger: githubCiLedger({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
+      attempt: githubCiAttempt({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       jobs: githubCiJobs({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       low: () => ctx.githubMeter.low(),
     }),

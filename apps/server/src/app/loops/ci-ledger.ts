@@ -1,4 +1,4 @@
-import type { CiJobs, CiLedgerRuns } from '../../domains/improve/ports.ts'
+import type { CiJobs, CiLedgerAttempt, CiLedgerRun, CiLedgerRuns } from '../../domains/improve/ports.ts'
 import type { LoopStore } from './stores.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping, unlessStopped } from '../../kernel/pass-stop.ts'
@@ -15,6 +15,8 @@ const REFUSED_RETRY_MS = DAY_MS
 const KEEP_DAYS = 30
 /** Runs whose jobs are read in one pass of one repo: the backlog of a new ledger is worked off over several passes, newest first. */
 const JOBS_PER_PASS = 40
+/** Earlier attempts of reruns read in one pass of one repo; the rest wait for a later pass, while their run is still inside the day the pass reads back (a rerun that stays unread past that is not read). */
+const ATTEMPTS_PER_PASS = 40
 /** A repo whose jobs read failed (other than a refusal) this many times in a pass is left to the next pass. */
 const JOBS_FAILURES_PER_PASS = 3
 
@@ -23,6 +25,8 @@ export interface CiLedgerDeps {
   clock: Clock
   /** one read of a repo's finished runs (`githubCiLedger`) */
   ledger: CiLedgerRuns
+  /** one read of an earlier attempt of a rerun (`githubCiAttempt`), made once per attempt */
+  attempt: CiLedgerAttempt
   /** one read of a run's jobs (`githubCiJobs`), made once per stored run */
   jobs: CiJobs
   /** the repos of the stored projects (their directory names): the repos followed */
@@ -87,8 +91,42 @@ async function readRunJobs(
 }
 
 /**
- * One pass of the CI ledger: the finished runs of every followed repo, written to `factory.ci_runs` (a stored run is
- * overwritten, so a pass over the same runs changes nothing). A repo that cannot be read is a note, never a failed pass:
+ * The earlier attempts of the reruns just read that the ledger does not hold, each read once and stored beside the latest
+ * one: a failed attempt must not read as the green one that followed. An attempt GitHub no longer shows (403, 404) is left;
+ * any other failure leaves it for the next pass, and a third one in a pass ends the repo's reads.
+ */
+async function readEarlierAttempts(
+  deps: CiLedgerDeps,
+  repo: string,
+  runs: readonly CiLedgerRun[],
+): Promise<Result<{ stored: number; note: string | null }, PortError>> {
+  const wanted = await deps.uow.run(async ({ loops }) =>
+    ok(await loops.ciAttemptsToRead(repo, runs, ATTEMPTS_PER_PASS)),
+  )
+  if (!wanted.ok) return wanted
+  const found: CiLedgerRun[] = []
+  let failures = 0
+  let note: string | null = null
+  for (const { runId, attempt } of wanted.value) {
+    throwIfStopping()
+    const earlier = await unlessStopped(deps.attempt(repo, runId, attempt))
+    if (earlier.ok) {
+      if (earlier.value) found.push(earlier.value)
+      continue
+    }
+    if (earlier.error.kind === 'refused') continue
+    note ??= `ci ledger ${repo} attempts: ${earlier.error.detail}`
+    if (++failures >= JOBS_FAILURES_PER_PASS) break
+  }
+  if (found.length === 0) return ok({ stored: 0, note })
+  const stored = await deps.uow.run(async ({ loops }) => ok(await loops.recordCiRuns(repo, found)))
+  if (!stored.ok) return stored
+  return ok({ stored: stored.value, note })
+}
+
+/**
+ * One pass of the CI ledger: the finished runs of every followed repo, written to `factory.ci_runs` (a stored attempt is
+ * overwritten, so a pass over the same runs changes nothing), and the earlier attempts of the runs that were rerun. A repo that cannot be read is a note, never a failed pass:
  * the next pass reads it again from the same place. A refusal (a repo outside the roots, with no GitHub origin, or one the
  * token does not see: 403, 404) will not change by itself, so it is a note once and the repo is left alone for a day.
  * GitHub is called outside any transaction.
@@ -122,6 +160,10 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
     if (!stored.ok) return stored
     pass.repos++
     pass.runs += stored.value
+    const earlier = await readEarlierAttempts(deps, repo, read.value)
+    if (!earlier.ok) return earlier
+    pass.runs += earlier.value.stored
+    if (earlier.value.note) pass.notes.push(earlier.value.note)
     const readJobs = await readRunJobs(deps, repo, now)
     if (!readJobs.ok) return readJobs
     pass.jobs += readJobs.value.read

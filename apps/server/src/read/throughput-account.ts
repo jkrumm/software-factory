@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { LeadSplit, ThroughputModel } from '@software-factory/contract'
+import { newestAttempt } from './ci-attempts.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
 import { NO_HEADS_OR_CHECKS, readHeadsAndChecks, type Window, windowsOf } from './throughput-heads.ts'
 
@@ -168,7 +169,7 @@ async function readLeadSplits(tx: SQL, from: Date, to: Date) {
       SELECT w.issue_id, w.closed_at, range_agg(tstzrange(r.queued_at, r.finished_at, '[)') * w.wall) AS mr
       FROM walls w
         JOIN factory.lead_attempts a ON a.issue_id = w.issue_id
-        JOIN factory.ci_runs r ON r.repo = w.repo AND r.head_branch = a.branch
+        JOIN factory.ci_runs r ON r.repo = w.repo AND r.head_branch = a.branch AND ${tx.unsafe(newestAttempt('r'))}
       GROUP BY w.issue_id, w.closed_at),
     hook AS (
       SELECT issue_id, session, kind, at, lead(at) OVER (PARTITION BY session ORDER BY at, seq) AS e
@@ -342,14 +343,20 @@ export async function readAccount(
       percentile_cont(0.9) WITHIN GROUP (ORDER BY duration_ms)::float8 AS p90, sum(duration_ms)::float8 AS total
     FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1, 2`
   const ciRows: unknown[] = await tx`
-    SELECT repo, count(*) AS runs, sum(extract(epoch FROM finished_at - started_at))::float8 / 60 AS minutes,
-      sum(extract(epoch FROM started_at - queued_at))::float8 / 60 AS queue_minutes,
-      percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM finished_at - started_at) / 60)::float8 AS p50,
-      percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM finished_at - started_at) / 60)::float8 AS p90,
+    WITH counted AS (
+      SELECT repo, conclusion, extract(epoch FROM finished_at - started_at) AS secs,
+        extract(epoch FROM started_at - queued_at) AS queue_secs, ${tx.unsafe(newestAttempt('ci_runs'))} AS newest
+      FROM factory.ci_runs
+      WHERE ${tx.unsafe(COUNTED_RUN)} AND finished_at >= ${from} AND finished_at < ${to})
+    -- a run counts once, as its newest attempt, for its number and duration; every failed attempt counts as a failure
+    SELECT repo, count(*) FILTER (WHERE newest) AS runs,
+      coalesce(sum(secs) FILTER (WHERE newest), 0)::float8 / 60 AS minutes,
+      coalesce(sum(queue_secs) FILTER (WHERE newest), 0)::float8 / 60 AS queue_minutes,
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY secs / 60) FILTER (WHERE newest)::float8 AS p50,
+      percentile_cont(0.9) WITHIN GROUP (ORDER BY secs / 60) FILTER (WHERE newest)::float8 AS p90,
       count(*) FILTER (WHERE conclusion <> 'success') AS failed_runs,
-      coalesce(sum(extract(epoch FROM finished_at - started_at)) FILTER (WHERE conclusion <> 'success'), 0)::float8 / 60 AS failed_minutes
-    FROM factory.ci_runs
-    WHERE ${tx.unsafe(COUNTED_RUN)} AND finished_at >= ${from} AND finished_at < ${to} GROUP BY repo`
+      coalesce(sum(secs) FILTER (WHERE conclusion <> 'success'), 0)::float8 / 60 AS failed_minutes
+    FROM counted GROUP BY repo`
   // what the runs' jobs say: the stand-ins, the job minutes, and the longest wait of a hosted run (hosted only: a self-hosted
   // runner has no shared limit to wait for); every figure is over the runs whose jobs were read
   const runnerRows: unknown[] = await tx`

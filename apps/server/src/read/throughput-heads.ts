@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { SCORECARD_HISTORY_WINDOWS } from '@software-factory/contract'
 import { countedFrom } from '../kernel/epoch.ts'
+import { newestAttempt } from './ci-attempts.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
 
 /** A step asked for this long after the one before it ended starts a new check run. */
@@ -87,6 +88,7 @@ export async function readHeadsAndChecks(
           max(finished_at) FILTER (WHERE ${tx.unsafe(counted)}) AS e
         FROM factory.ci_runs
         WHERE event NOT IN ('schedule', 'workflow_dispatch') AND finished_at >= ${since} AND finished_at < ${until}
+          AND ${tx.unsafe(newestAttempt('ci_runs'))}
         GROUP BY repo, head_sha
         HAVING NOT bool_or(conclusion = 'cancelled')
           AND coalesce(array_agg(workflow) FILTER (WHERE coalesce(stood_in, false)), '{}')

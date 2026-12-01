@@ -2,6 +2,7 @@ import * as z from 'zod'
 import type {
   CiJobs,
   CiJobStats,
+  CiLedgerAttempt,
   CiLedgerRun,
   CiLedgerRuns,
   CiLive,
@@ -120,28 +121,49 @@ export function githubCiTimes(options: GithubCiOptions): CiTimes {
   }
 }
 
-const LedgerRuns = z.looseObject({
-  workflow_runs: z.array(
-    z.looseObject({
-      id: z.number().int(),
-      name: z.string().nullish(),
-      event: z.string(),
-      head_branch: z.string().nullish(),
-      head_sha: z.string(),
-      conclusion: z.string().nullish(),
-      run_attempt: z.number().int().nullish(),
-      created_at: z.string(),
-      run_started_at: z.string().nullish(),
-      updated_at: z.string(),
-    }),
-  ),
+const LedgerRun = z.looseObject({
+  id: z.number().int(),
+  name: z.string().nullish(),
+  event: z.string(),
+  head_branch: z.string().nullish(),
+  head_sha: z.string(),
+  conclusion: z.string().nullish(),
+  run_attempt: z.number().int().nullish(),
+  created_at: z.string(),
+  run_started_at: z.string().nullish(),
+  updated_at: z.string(),
 })
+
+const LedgerRuns = z.looseObject({ workflow_runs: z.array(LedgerRun) })
+
+/** A finished run as the ledger keeps it; null for one with no end or no start, or a time that does not read. */
+function ledgerRunOf(run: z.infer<typeof LedgerRun>, fallbackAttempt = 1): CiLedgerRun | null {
+  if (!run.conclusion || !run.run_started_at) return null
+  const attempt = run.run_attempt ?? fallbackAttempt
+  const startedAt = new Date(run.run_started_at)
+  const finishedAt = new Date(run.updated_at)
+  const queuedAt = attempt > 1 ? startedAt : new Date(run.created_at)
+  if ([queuedAt, startedAt, finishedAt].some((d) => Number.isNaN(d.getTime()))) return null
+  // the clock of one run is one clock: a run that ends before it starts, or starts before it was queued, is clamped
+  return {
+    runId: run.id,
+    workflow: run.name?.trim() || 'workflow',
+    event: run.event,
+    headBranch: run.head_branch ?? null,
+    headSha: run.head_sha,
+    runAttempt: attempt,
+    queuedAt: queuedAt > startedAt ? startedAt : queuedAt,
+    startedAt,
+    finishedAt: finishedAt < startedAt ? startedAt : finishedAt,
+    conclusion: run.conclusion,
+  }
+}
 
 /**
  * The finished workflow runs of the repo created since a date, newest first, at most three pages (300 runs), for the CI
  * ledger: every conclusion (a cancelled run held its head's pull request waiting too), with when it was queued, started
- * and finished. A rerun is queued at its latest attempt's start, not at the first attempt's creation. Reads only; errors
- * are `githubReader`'s.
+ * and finished. Each run is its latest attempt; the earlier ones are `githubCiAttempt`'s. A rerun is queued at its latest
+ * attempt's start, not at the first attempt's creation. Reads only; errors are `githubReader`'s.
  */
 export function githubCiLedger(options: GithubCiOptions): CiLedgerRuns {
   const { api, read, slugOf } = githubReader(options)
@@ -157,29 +179,28 @@ export function githubCiLedger(options: GithubCiOptions): CiLedgerRuns {
       )
       if (!answer.ok) return answer
       for (const run of answer.value.workflow_runs) {
-        if (!run.conclusion || !run.run_started_at) continue
-        const attempt = run.run_attempt ?? 1
-        const startedAt = new Date(run.run_started_at)
-        const finishedAt = new Date(run.updated_at)
-        const queuedAt = attempt > 1 ? startedAt : new Date(run.created_at)
-        if ([queuedAt, startedAt, finishedAt].some((d) => Number.isNaN(d.getTime()))) continue
-        // the clock of one run is one clock: a run that ends before it starts, or starts before it was queued, is clamped
-        runs.push({
-          runId: run.id,
-          workflow: run.name?.trim() || 'workflow',
-          event: run.event,
-          headBranch: run.head_branch ?? null,
-          headSha: run.head_sha,
-          runAttempt: attempt,
-          queuedAt: queuedAt > startedAt ? startedAt : queuedAt,
-          startedAt,
-          finishedAt: finishedAt < startedAt ? startedAt : finishedAt,
-          conclusion: run.conclusion,
-        })
+        const mapped = ledgerRunOf(run)
+        if (mapped) runs.push(mapped)
       }
       if (answer.value.workflow_runs.length < TIMES_PAGE_SIZE) break
     }
     return ok(runs)
+  }
+}
+
+/**
+ * One earlier attempt of a run, for the CI ledger: the run as it stood at that attempt, with that attempt's start and end
+ * and conclusion. Reads only; errors are `githubReader`'s, and an attempt GitHub no longer shows is `refused`.
+ */
+export function githubCiAttempt(options: GithubCiOptions): CiLedgerAttempt {
+  const { api, read, slugOf } = githubReader(options)
+
+  return async (repo, runId, attempt) => {
+    const found = await slugOf(repo)
+    if (!found.ok) return found
+    const answer = await read(`${api}/repos/${found.value}/actions/runs/${runId}/attempts/${attempt}`, LedgerRun)
+    if (!answer.ok) return answer
+    return ok(ledgerRunOf(answer.value, attempt))
   }
 }
 
