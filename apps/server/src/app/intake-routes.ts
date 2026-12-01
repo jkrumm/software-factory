@@ -126,7 +126,6 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
       title,
       text,
       link: null,
-      madeBy: null,
       probe: false,
     },
     alert: {

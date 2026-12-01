@@ -25,7 +25,6 @@ const signal = (over: Partial<Signal> = {}): Signal => ({
   title: 'vps is down',
   text: '',
   link: null,
-  madeBy: null,
   probe: false,
   ...over,
 })

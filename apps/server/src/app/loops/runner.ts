@@ -145,7 +145,7 @@ export interface LoopRunner {
    * Something changed. Every loop that listens for change, but the one that made it, starts a pass (or is marked to run once
    * more when it is in one). The loop guard: a change a loop made never fires that loop again.
    */
-  changed(madeBy: LoopName | null): void
+  changed(by: LoopName | null): void
   view(): LoopView[]
   /** the last time a pass of the loop ended ok */
   lastOkAt(name: LoopName): Date | null
@@ -423,10 +423,10 @@ export function createLoopRunner(input: {
       return { started, summary: state.lastSummary, error: state.lastError }
     },
 
-    changed(madeBy) {
+    changed(by) {
       for (const state of states.values()) {
         if (!state.spec.onChange || state.spec.intervalMs <= 0) continue
-        if (state.spec.name === madeBy) {
+        if (state.spec.name === by) {
           state.droppedKicks++
           continue
         }

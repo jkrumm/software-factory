@@ -26,7 +26,6 @@ const MAX_COMMENT_PAGES = 10
 /** GitHub says "you cannot write here" (or the issue is gone): recorded, not retried every pass. */
 const CANNOT_WRITE = new Set([403, 404, 410, 422])
 const MAX_CHECK_NAME_CHARS = 200
-const LOOP_MARKER = /<!-- factory-loop:([A-Za-z0-9._-]+) -->/
 
 export interface GithubPollerDeps {
   sink: IntakeSink
@@ -122,7 +121,6 @@ function checkReceived(
         ...(evidence?.steps?.length ? [`Failed steps: ${evidence.steps.join('; ')}`] : []),
       ].join('\n'),
       link: check.url,
-      madeBy: null,
       probe: false,
     },
     alert: {
@@ -181,7 +179,6 @@ function issueReceived(
       title,
       text: String(storable(body)),
       link: issue.html_url,
-      madeBy: LOOP_MARKER.exec(body)?.[1] ?? null,
       probe: false,
     },
     alert: {

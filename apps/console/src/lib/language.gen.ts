@@ -231,7 +231,7 @@ export const LANGUAGE = {
   triage:
     'Deciding what a signal becomes: a new Issue, an amendment to an open one, part of an incident, held, or dropped',
   'triage outcome':
-    'What triage did with a signal: filed, amended, incident, held (quarantined, or a down waiting out its grace), dropped. Its detail says why: new, matched, replayed, repeat, joined, regression, healed, quiet, unrouted, quarantined, promoted; for a drop work_repo, no_project, not_listened, loop_guard, no_repo, probe, settled (the workflow found an Issue closed in the last day already covers it)',
+    'What triage did with a signal: filed, amended, incident, held (quarantined, or a down waiting out its grace), dropped. Its detail says why: new, matched, replayed, repeat, joined, regression, healed, quiet, unrouted, quarantined, promoted; for a drop work_repo, no_project, not_listened, no_repo, probe, settled (the workflow found an Issue closed in the last day already covers it)',
   'turn away':
     "An Errand the screen refuses because a token or CLI could do it: the Issue's errand wait ends and the lead hears the reason",
   'turn back':

@@ -1335,6 +1335,24 @@ rows:
         - `rg -n "loop_guard|factory-loop|madeBy" apps packages` finds nothing.
         - The follow-up row is in `docs/plan.yaml` and `factory plan check docs/plan.yaml` passes.
         - `make check-fast` passes.
+  - key: ren-contract-cli-removed-made-by
+    kind: chore
+    prio: 30
+    after: [ren-contract-cli-removed-unused]
+    after_needs: shipped
+    after_days: 7
+    title: "The made_by column leaves factory.intake_signals"
+    facts:
+      why: |-
+        Row ren-contract-cli-removed-unused stopped every reader and writer of factory.intake_signals.made_by: the loop guard that read it had no sender, and 0 of 2,737 stored signals carried a value (27 November). Migrations are expand then contract, so the column goes only once the release that stopped using it has run for a week.
+      what: |-
+        One migration in apps/server/migrations with the next free number. The column was added by 0200_intake.sql (line 19). Nothing else.
+      change: |-
+        Run rg -n "made_by" apps packages first: it must find only migrations. Then write the migration that drops the column. Take the migration's number from make merge-guard at the last rebase (bun scripts/merge-guard.ts --next-migration), never from this row.
+      acceptance: |-
+        rg -n "made_by" apps packages finds only files under apps/server/migrations.
+        make check-fast passes.
+        make verify passes after the deploy.
   - key: ren-contract-cli-removed-checks
     not_before: 2026-12-01T21:00:00Z
     kind: chore
