@@ -71,7 +71,7 @@ function invocationDocs(tracked: string[], path: string): string {
 /** A devDependency named as a whole word there is run by a script or by hand (`bunx changie new`), so it is used. */
 function namedIn(text: string, name: string): boolean {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(?<![\\w@-])${escaped}(?![\\w@-])`).test(text)
+  return new RegExp(`(?<![\\w@-])${escaped}(?![\\w@/-])`).test(text)
 }
 
 /** Every directory of the checkout with a package.json ('.' is the root), vendored copies left out. */

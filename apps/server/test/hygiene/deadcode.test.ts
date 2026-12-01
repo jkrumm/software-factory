@@ -115,7 +115,7 @@ describe('deadcodeProbe', () => {
   test('a devDependency named in AGENTS.md, Makefile or scripts/ is used; a runtime dependency is judged anyway', async () => {
     const sources = [
       ['AGENTS.md', 'Release notes: `bunx left-pad new`.\n'],
-      ['Makefile', 'lint:\n\tleft-pad --help\n'],
+      ['Makefile', 'lint:\n\t./node_modules/.bin/left-pad --help\n'],
       ['scripts/check.sh', 'npx left-pad --help\n'],
     ] as const
     for (const [file, text] of sources) {
