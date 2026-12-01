@@ -76,11 +76,11 @@ export function checkPage(file: string, text: string, exists: (path: string) => 
 
     for (const m of stripInlineCode(raw).matchAll(LINK)) {
       const target = m[2] ?? ''
-      if (target.startsWith('#') || target.startsWith('mailto:')) continue
       if (LINE_ANCHOR.test(target)) {
         add(n, `${target}: a line anchor goes stale; link the file`)
         continue
       }
+      if (target.startsWith('#') || target.startsWith('mailto:')) continue
       if (target.startsWith('/')) {
         add(n, `${target}: a root-absolute link breaks on GitHub; link the file relatively`)
         continue

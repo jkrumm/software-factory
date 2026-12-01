@@ -58,6 +58,7 @@ describe('checkPage', () => {
     expect(check(`[a](${table}#L12)`)[0]).toContain('line anchor')
     expect(check(`[a](${table}#L3-L9)`)[0]).toContain('line anchor')
     expect(check('[a](./leads.md#L12)')[0]).toContain('line anchor')
+    expect(check('[a](#L12)')[0]).toContain('line anchor')
   })
 
   test('links inside fenced and inline code are not links', () => {
