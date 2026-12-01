@@ -348,7 +348,7 @@
       "type": "object",
       "properties": {
         "fast": {
-          "description": "the most the median of a day's fast-tier check runs may take (`5m`); without `checks:`, of its `make check` runs",
+          "description": "the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs",
           "consumer": "the throughput loop (apps/server/src/app/loops/throughput.ts)",
           "type": "string",
           "pattern": "^(\\d+)(s|m|h|d)$"

@@ -275,7 +275,7 @@ const Budgets = z.strictObject({
     .optional()
     .meta(
       about(
-        "the most the median of a day's fast-tier check runs may take (`5m`); without `checks:`, of its `make check` runs",
+        "the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs",
         THROUGHPUT,
       ),
     ),
@@ -321,11 +321,12 @@ export function documentBudgetsOf(project: Pick<ProjectFile, 'budgets'>): { path
 }
 
 /**
- * A project's budgets as numbers: milliseconds, MiB, a share of 1; each `null` when the project sets none. `fastTier` is
- * the tier of the steps `fast` judges: the check a lead runs before each push, which without `checks:` is the full gate.
+ * A project's budgets as numbers: milliseconds, MiB, a share of 1; each `null` when the project sets none. `fastTarget`
+ * is the make target of the check a lead runs before each push, which without `checks:` is the full gate's `check`:
+ * `fast` judges the steps whose name ends in it.
  */
 export function budgetsOf(project: Pick<ProjectFile, 'budgets' | 'checks'>): {
-  fastTier: 'fast' | 'full'
+  fastTarget: string
   fastMs: number | null
   peakMib: number | null
   failShare: number | null
@@ -334,7 +335,7 @@ export function budgetsOf(project: Pick<ProjectFile, 'budgets' | 'checks'>): {
   const size = peak === undefined ? null : SIZE.exec(peak)
   const share = fail === undefined ? null : PERCENT.exec(fail)
   return {
-    fastTier: project.checks ? 'fast' : 'full',
+    fastTarget: (project.checks?.fast ?? 'make check').slice('make '.length),
     fastMs: fast === undefined ? null : (durationMs(fast) ?? null),
     peakMib: size ? Number(size[1]) * (size[2] === 'GiB' ? 1024 : 1) : null,
     failShare: share ? Number(share[1]) / 100 : null,

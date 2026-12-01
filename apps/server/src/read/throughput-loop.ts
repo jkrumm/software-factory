@@ -30,9 +30,12 @@ import { REPO_OF_STEP } from './retro-build.ts'
 const DAY_MS = 86_400_000
 const num = z.coerce.number()
 
+/** What a step ran: its name's last word (`<project> check-changed`). `stepKindOf` again: read/ may not import it. */
+const targetOf = (name: string): string => name.slice(name.lastIndexOf(' ') + 1)
+
 /** The tier of a step: `<project> check-fast` is `fast`, `<project> check` is `full`, any other step its own last word. */
 const tierOf = (name: string): string => {
-  const last = name.slice(name.lastIndexOf(' ') + 1)
+  const last = targetOf(name)
   return last === 'check-fast' ? 'fast' : last === 'check' ? 'full' : last
 }
 
@@ -443,7 +446,7 @@ function unmeasuredFast(
   budget: ProjectBudgets,
   recorded: readonly z.infer<typeof StepName>[],
 ): Pick<BudgetFact, 'unmeasured' | 'value' | 'detail'> {
-  const target = budget.fastTier === 'fast' ? 'check-fast' : 'check'
+  const target = budget.fastTarget
   const names = recorded.map((s) => s.name).toSorted()
   const runs = recorded.reduce((sum, s) => sum + s.runs, 0)
   const rest = names.length - STEPS_NAMED
@@ -460,7 +463,7 @@ function unmeasuredFast(
 const share = (value: number): string => `${Math.round(value * 1000) / 10}%`
 
 /**
- * Each set budget against the last 24 hours of the project's steps: `fast` the median of the `fastTier` runs (at least
+ * Each set budget against the last 24 hours of the project's steps: `fast` the median of the `fastTarget` runs (at least
  * `MIN_FAST_RUNS` of them; `unmeasured` when `UNMEASURED_DAYS` hold none of them but `MIN_FAST_RUNS` other steps: a
  * Makefile that slots only its inner steps), `peak` the largest peak memory of one step, `fail` the share of steps
  * that exited non-zero (at least `MIN_FAIL_RUNS` steps). A budget the day has too few runs to judge is not over, and
@@ -499,20 +502,20 @@ export async function readBudgetFacts(
     const mine = steps.filter((s) => s.repo === b.project)
     if (b.fastMs !== null) {
       const fast = mine
-        .filter((s) => tierOf(s.name) === b.fastTier)
+        .filter((s) => targetOf(s.name) === b.fastTarget)
         .map((s) => s.duration_ms)
         .toSorted((x, y) => x - y)
       const median = percentile(fast, 0.5)
       const recorded = week.filter((s) => s.repo === b.project)
       const unmeasured =
         recorded.reduce((sum, s) => sum + s.runs, 0) >= MIN_FAST_RUNS &&
-        !recorded.some((s) => tierOf(s.name) === b.fastTier)
+        !recorded.some((s) => targetOf(s.name) === b.fastTarget)
       facts.push({
         project: b.project,
         repo: b.repo,
         budget: 'fast',
         limit: seconds(b.fastMs),
-        value: `the median of ${fast.length} ${b.fastTier} runs is ${seconds(median)}`,
+        value: `the median of ${fast.length} ${b.fastTarget} runs is ${seconds(median)}`,
         over: wholeDay && fast.length >= MIN_FAST_RUNS && median > b.fastMs,
         ...(unmeasured ? unmeasuredFast(b, recorded) : {}),
       })
