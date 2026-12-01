@@ -38,7 +38,7 @@ const DEFAULT_START_BUDGET_MS = 180_000
 const DEFAULT_DELIVER_WAIT_MS = 30_000
 const DELIVER_POLL_MS = 1_000
 /** Unchanged reads of a screen with no dialog after which a resumed session is taken as not waiting on one. */
-const SETTLED_POLLS = 3
+const SETTLED_POLLS = 6
 
 const Status = z.object({ state: z.string() }).loose()
 const Screen = z.object({ text: z.string() }).loose()
