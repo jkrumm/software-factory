@@ -3,7 +3,7 @@ import { FILER_HEADER, filerHeader, filerOfHeader, GOOD_ISSUE_LINE } from '@soft
 import { createApp } from '../../src/api/app.ts'
 import type { IssueApi } from '../../src/api/issues.ts'
 import { ALERT_NOTICE, fileNewIssue, filedAs, type NewIssueDeps, type NewIssueInput } from '../../src/app/issue-new.ts'
-import { cancelIssue, noteIssue } from '../../src/app/issue-owner.ts'
+import { cancelIssue, noteIssue, seatIssue } from '../../src/app/issue-owner.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { createReader } from '../../src/read/reader.ts'
@@ -39,6 +39,7 @@ function filing() {
     seatCost: async () => null,
     note: (input: Parameters<typeof noteIssue>[1]) => noteIssue(world.deps, input),
     cancel: (input: Parameters<typeof cancelIssue>[1]) => cancelIssue(world.deps, input),
+    seat: (input: Parameters<typeof seatIssue>[1]) => seatIssue(deps, input),
   } as unknown as IssueApi
   const read = createReader({
     sql: world.db.sql,
@@ -128,6 +129,52 @@ describe('POST /issues with source alert', () => {
     await send()
     const again = (await (await send()).json()) as { filed: boolean; notice?: string }
     expect(again).toMatchObject({ filed: false, notice: ALERT_NOTICE })
+  })
+})
+
+describe('a seat above the lead row needs a reason, and nothing is refused', () => {
+  const onLead = { tier: 'sonnet', effort: 'high', role: 'lead', moveUp: true }
+  const why = 'a schema the next Issues build on'
+  type Answer = { id?: string; seat?: object; seatNotice?: string }
+  const answerOf = async (response: Response) => {
+    expect(response.status).toBe(200)
+    return (await response.json()) as Answer
+  }
+  const stored = async (id: string) =>
+    (
+      await world.db.sql`
+        SELECT payload->'seat' AS seat FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'filed'`
+    )[0]?.seat
+
+  test('issue new with opus and no why files on the lead row with moveUp and says so', async () => {
+    const api = filing()
+    const body = await answerOf(
+      await api(TOKENS.owner, { repo: 'app', title: 'A', seat: { tier: 'opus', effort: 'high' } }),
+    )
+    expect(body.seat).toEqual(onLead)
+    expect(body.seatNotice).toContain('not the opus high seat asked for')
+    expect(await stored(body.id ?? '')).toEqual(onLead)
+  })
+
+  test('issue new with a why files on opus and has nothing to say', async () => {
+    const asked = { tier: 'opus', effort: 'high', why }
+    const body = await answerOf(await filing()(TOKENS.owner, { repo: 'app', title: 'B', seat: asked }))
+    expect(body.seat).toEqual(asked)
+    expect(body.seatNotice).toBeUndefined()
+    expect(await stored(body.id ?? '')).toEqual(asked)
+  })
+
+  test('issue seat answers the same way', async () => {
+    const api = filing()
+    const { id } = await answerOf(await api(TOKENS.owner, { repo: 'app', title: 'C' }))
+    const lowered = await answerOf(await api.call(`/issues/${id}/seat`, TOKENS.owner, { tier: 'opus', effort: 'high' }))
+    expect(lowered.seat).toEqual(onLead)
+    expect(lowered.seatNotice).toContain('seat.why')
+    const kept = await answerOf(
+      await api.call(`/issues/${id}/seat`, TOKENS.owner, { tier: 'opus', effort: 'high', why }),
+    )
+    expect(kept.seat).toEqual({ tier: 'opus', effort: 'high', why })
+    expect(kept.seatNotice).toBeUndefined()
   })
 })
 

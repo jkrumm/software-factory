@@ -197,12 +197,13 @@ export function parsePlan(raw: unknown, lanes: readonly string[] | null = []): P
             (row) =>
               `row ${row.key}: lane ${row.lane} is not declared in project.yaml lanes (${lanes.length > 0 ? lanes.join(', ') : 'none declared'}): it is unlimited within leads`,
           )
-  // A plan row is never refused for a missing `seat.why` (a refused row holds its whole plan at the last valid version): it warns.
+  // A plan row is never refused for a missing `seat.why` (a refused row holds its whole plan at the last valid version): it
+  // files on the lead row (`resolveSeat`) and warns.
   const unsaid = parsed.data.rows
     .filter((row) => row.seat !== undefined && !row.seat.why && aboveLeadRow(row.seat))
     .map(
       (row) =>
-        `row ${row.key}: a seat above the lead row has no seat.why (one sentence on what the work needs); the row files as it is. Unsure? seat: {role: lead, moveUp: true} starts on the lead row and moves up if its lead struggles`,
+        `row ${row.key}: a seat above the lead row has no seat.why, so the row files on the lead row with move-up ({role: lead, moveUp: true}: the strong row only if its lead struggles); to start it on the seat it names, add seat.why (one sentence on what the work needs)`,
     )
   return { ok: true, plan: parsed.data, warnings: [...retired, ...unknown, ...unsaid] }
 }

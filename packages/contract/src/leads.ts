@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { IssueRefInput, MAX_AFTER_IDS } from './issues.ts'
 import { EVENT_KINDS } from './spool.ts'
+import { ResolvedSeat } from './seat.ts'
 import { ISSUE_OUTCOMES } from './vocab.ts'
 
 /** Whether every string in a value, keys included, is one jsonb can store: no NUL, no lone surrogate. */
@@ -105,6 +106,9 @@ export const LeadVerbAnswer = z
     event: z.object({ id: z.string(), key: z.string(), version: z.number().int().nullable() }),
     /** `issue defer` only: set when `until` was cut to `DEFER_MAX_HOURS` (`DATED_WORK_NOTICE`) */
     notice: z.string().optional(),
+    /** `issue seat` only, as `seat` and `seatNotice` of `NewIssueAnswer` */
+    seat: ResolvedSeat.optional(),
+    seatNotice: z.string().optional(),
     /** `issue seat` only: the cost line of the seat (see `NewIssueAnswer`) */
     seatCost: z.string().optional(),
   })

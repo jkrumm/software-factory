@@ -245,12 +245,12 @@ describe('the plan files its rows', () => {
     expect(await texts('issue_1')).toHaveLength(4)
   })
 
-  test('a row with a seat files an Issue that carries it: tier and effort as given, a role resolved from the table', async () => {
+  test('a row seats its Issue above the lead row only with a why: without one it files on the lead row with move-up', async () => {
     world.source.add('app', {
       project: PROJECT('app'),
       plan: plan('p1', [
         row('direct', { seat: { tier: 'opus', effort: 'high' } }),
-        row('named', { seat: { role: 'deep' } }),
+        row('named', { seat: { role: 'deep', why: 'a schema the next rows build on' } }),
         row('plain'),
       ]),
     })
@@ -258,8 +258,8 @@ describe('the plan files its rows', () => {
     const filed = await world.db.sql`
       SELECT payload->'seat' AS seat FROM factory.issue_events WHERE kind = 'filed' ORDER BY issue_id`
     expect(filed.map((e: { seat: unknown }) => e.seat)).toEqual([
-      { tier: 'opus', effort: 'high' },
-      { tier: 'opus', effort: 'max', role: 'deep' },
+      { tier: 'sonnet', effort: 'high', role: 'lead', moveUp: true },
+      { tier: 'opus', effort: 'max', role: 'deep', why: 'a schema the next rows build on' },
       null,
     ])
   })

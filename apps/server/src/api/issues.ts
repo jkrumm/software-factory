@@ -28,7 +28,7 @@ import type { Answered } from '../app/checkpoints.ts'
 import type { IssueAnswerError } from '../app/issue-answer.ts'
 import type { AmendInput, AmendRefused } from '../app/issue-amend.ts'
 import type { NewIssueError, NewIssueInput, NewIssued } from '../app/issue-new.ts'
-import type { NoteInput, NoteOutcome, SeatIssueError, SessionNoteError } from '../app/issue-owner.ts'
+import type { NoteInput, NoteOutcome, Seated, SeatIssueError, SessionNoteError } from '../app/issue-owner.ts'
 import { took } from '../app/issue-owner.ts'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { Written } from './written.ts'
@@ -114,7 +114,7 @@ export interface IssueApi {
     seat: unknown
     actor: OwnerActor
     call?: string | undefined
-  }): Promise<Result<Recorded, SeatIssueError | PortError>>
+  }): Promise<Result<Seated, SeatIssueError | PortError>>
   answer(input: {
     issueId: IssueId
     answer: string
@@ -306,6 +306,8 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
             id: filed.value.issue.id,
             state: filed.value.issue.state,
             filed: filed.value.filed,
+            ...(filed.value.issue.seat ? { seat: filed.value.issue.seat } : {}),
+            ...(filed.value.seatNotice ? { seatNotice: filed.value.seatNotice } : {}),
             ...(seatCost ? { seatCost } : {}),
             ...(filed.value.notice ? { notice: filed.value.notice } : {}),
             ...(advice.length > 0 ? { advice } : {}),
@@ -554,7 +556,11 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           seatedWritten.ok && seatedWritten.value.result === 'applied' && seatedWritten.value.issue.seat
             ? await api.seatCost(seatedWritten.value.issue.seat.tier)
             : null
-        return verbResponse(seatedWritten, { seatCost })
+        return verbResponse(seatedWritten, {
+          seat: seatedWritten.ok ? seatedWritten.value.issue.seat : undefined,
+          seatNotice: seated.ok ? seated.value.seatNotice : undefined,
+          seatCost,
+        })
       },
       {
         params: Params,

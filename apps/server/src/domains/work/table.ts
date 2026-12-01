@@ -174,7 +174,7 @@ const leadGone = (ctx: Ctx<'lead_gone'>): Cell => {
 const reseat = (ctx: Ctx<'seated'>): Cell =>
   ctx.issue.movedUp > 0 && ctx.event.payload.moveUp
     ? refuse(
-        `it was moved up already: a seat that asks to move up is spent; set the seat without moveUp, or name the strong row; ${show(ctx.issue)} says where it stands`,
+        `it was moved up already: a seat that asks to move up is spent; set the seat without moveUp, or name the strong row with seat.why; ${show(ctx.issue)} says where it stands`,
       )
     : { to: 'queued', effects: [] }
 
