@@ -26,7 +26,6 @@ export function redactIssueCard<T extends ReadIssueCard>(card: T): T {
     title: `Issue #${card.id}`,
     summary: HIDDEN,
     about: HIDDEN,
-    phase: null,
     repo: 'visible',
     repoName: 'visible',
   }

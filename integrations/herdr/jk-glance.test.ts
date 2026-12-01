@@ -549,8 +549,8 @@ test("parseOverview: the projects of the open Issues by word (the card's own, el
     JSON.stringify({
       counts: { work: workBody({ running: 2 }) },
       issues: [
-        { id: 7, state: 'working', repoName: 'dotfiles', phase: 'building', title: 'Secret' },
-        { id: 8, state: 'queued', repoName: 'dotfiles', phase: 'queued', work: { word: 'ready', split: 'seat' } },
+        { id: 7, state: 'working', repoName: 'dotfiles', title: 'Secret' },
+        { id: 8, state: 'queued', repoName: 'dotfiles', work: { word: 'ready', split: 'seat' } },
         { id: 12, state: 'queued', repoName: 'iris', work: { word: 'held', split: 'issue' } },
         { id: 10, state: 'waiting', repoName: 'iris', summary: 'Secret', work: { word: 'paused', split: 'you' } },
         { id: 11, state: 'watching', repoName: 'argo' },
@@ -653,8 +653,8 @@ const essentials = () => ({
       },
       health: [],
       issues: [
-        { id: 30, state: 'working', repoName: 'weatherorb', phase: 'building', title: 'Secret' },
-        { id: 31, state: 'working', repoName: 'dotfiles', phase: 'waiting for your review', summary: 'Secret' },
+        { id: 30, state: 'working', repoName: 'weatherorb', title: 'Secret' },
+        { id: 31, state: 'working', repoName: 'dotfiles', summary: 'Secret' },
         { id: 32, state: 'waiting', repoName: 'iris', work: { word: 'paused', split: 'you' } },
         { id: 50, state: 'watching', repoName: 'argo', work: { word: 'checking', split: null } },
         ...[

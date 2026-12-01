@@ -6,7 +6,7 @@ import type {
   ReadIssueDetail,
   ReadSessionCard,
 } from '@software-factory/contract'
-import { describeEvent, phaseOf, stateSentence } from '../../src/read/describe.ts'
+import { describeEvent, stateSentence } from '../../src/read/describe.ts'
 import { aboutOf, cut, fallbackWords, firstSentence, plainText } from '../../src/read/plain.ts'
 import {
   redactAsk,
@@ -50,11 +50,10 @@ describe('plain words', () => {
     expect(describeEvent('brand_new_kind', {})).toBe('Brand new kind.')
   })
 
-  test('state and wait have sentences and phases', () => {
+  test('state and wait have sentences', () => {
     expect(stateSentence({ state: 'waiting', reason: 'decision', outcome: null })).toBe(
       'Paused: on the owner to decide.',
     )
-    expect(phaseOf({ state: 'waiting', reason: 'decision' })).toBe('paused on your answer')
   })
 
   test('a queued Issue names the reason the queue order gives', () => {
@@ -81,7 +80,6 @@ describe('plain words', () => {
     expect(stateSentence({ ...queued, queue: { kind: 'chain', message: 'waits for Issue 3 to close' } })).toBe(
       'Held: waits for an Issue to close.',
     )
-    expect(phaseOf({ state: 'working', reason: null })).toBe('building')
   })
 })
 
@@ -96,7 +94,6 @@ const card = (visible: boolean): ReadIssueCard => ({
   work: { word: 'paused', split: 'you' },
   reason: 'decision',
   outcome: null,
-  phase: 'paused on your answer',
   repo: 'chat',
   repoName: 'chat',
   visible,
@@ -166,7 +163,6 @@ describe('the read token', () => {
       title: 'Issue #12',
       filedTitle: 'Issue #12',
       summary: 'Text of a work repository is not shown.',
-      phase: null,
       repo: 'visible',
       repoName: 'visible',
       state: 'waiting',
