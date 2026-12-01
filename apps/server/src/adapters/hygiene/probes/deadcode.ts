@@ -71,7 +71,7 @@ function invocationDocs(tracked: string[], path: string): string {
 /** A devDependency named as a whole word there is run by a script or by hand (`bunx changie new`), so it is used. */
 function namedIn(text: string, name: string): boolean {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(?<![\\w@/-])${escaped}(?![\\w@/-])`).test(text)
+  return new RegExp(`(?<![\\w@-])${escaped}(?![\\w@-])`).test(text)
 }
 
 /** Every directory of the checkout with a package.json ('.' is the root), vendored copies left out. */
@@ -132,7 +132,7 @@ export async function deadcodeProbe(tools: Tools, path: string): Promise<Outcome
 
   const reproduce = 'fallow dead-code --format json'
   const docs = invocationDocs(tracked, path)
-  const deps = [...report.deps, ...report.devDeps.filter((name) => !namedIn(docs, name))].sort()
+  const deps = [...new Set([...report.deps, ...report.devDeps.filter((name) => !namedIn(docs, name))])].sort()
   const kinds = [
     { key: 'files', title: 'Hygiene: unused files', all: report.files, lines: report.files },
     { key: 'exports', title: 'Hygiene: unused exports', all: report.exports, lines: report.exports },

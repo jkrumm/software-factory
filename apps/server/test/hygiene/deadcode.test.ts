@@ -113,14 +113,27 @@ describe('deadcodeProbe', () => {
   })
 
   test('a devDependency named in AGENTS.md, Makefile or scripts/ is used; a runtime dependency is judged anyway', async () => {
-    const dir = repo({
-      ...withModules,
-      'AGENTS.md': 'Release notes: `bunx left-padding new`.\n',
-      Makefile: 'lint:\n\tlodash-cli\n',
-      'scripts/check.sh': 'npx left-pad --help\n',
-    })
+    const sources = [
+      ['AGENTS.md', 'Release notes: `bunx left-pad new`.\n'],
+      ['Makefile', 'lint:\n\tleft-pad --help\n'],
+      ['scripts/check.sh', 'npx left-pad --help\n'],
+    ] as const
+    for (const [file, text] of sources) {
+      const outcome = await deadcodeProbe(
+        tools({ fallow: fakeTool('fallow', REPORT, 1) }),
+        repo({ ...withModules, [file]: text }),
+      )
+      expect(outcome.findings.find((f) => f.key === 'deadcode:deps')).toMatchObject({ lines: ['lodash'], count: 1 })
+    }
+  })
+
+  test('a name that only prefixes a word in the docs is not a use', async () => {
+    const dir = repo({ ...withModules, 'AGENTS.md': 'See left-padding and lodash-cli.\n' })
     const outcome = await deadcodeProbe(tools({ fallow: fakeTool('fallow', REPORT, 1) }), dir)
-    expect(outcome.findings.find((f) => f.key === 'deadcode:deps')).toMatchObject({ lines: ['lodash'], count: 1 })
+    expect(outcome.findings.find((f) => f.key === 'deadcode:deps')).toMatchObject({
+      lines: ['left-pad', 'lodash'],
+      count: 2,
+    })
   })
 
   test('green: exit 0 and an empty report is clean', async () => {
