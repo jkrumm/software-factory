@@ -56,6 +56,7 @@ let landedAsked: Parameters<Commits['landed']>[0][]
 let projectsSeen: string[]
 let basesSeen: (string | undefined)[]
 let commitRepos: string[]
+let commitSince: (Date | undefined)[]
 let proofAnswer: () => Result<Check[]>
 let proofRuns: number
 let duringProof: () => Promise<void>
@@ -85,6 +86,7 @@ const commits: Commits = {
   read: async (input) => {
     commitReads++
     commitRepos.push(input.repo)
+    commitSince.push(input.notBefore)
     if (uow.inTransaction()) inside.push('commits')
     return commitAnswer
   },
@@ -186,6 +188,7 @@ beforeEach(async () => {
   basesSeen = []
   projectAnswer = null
   commitRepos = []
+  commitSince = []
   proofAnswer = () => ok([{ name: 'make verify', ok: true, detail: 'exit 0' }])
   proofRuns = 0
   proofInputs = []
@@ -708,6 +711,8 @@ describe('a ship of commits that landed in another repo', () => {
     clock.advance(30 * 60_000)
     value(await checkWatches(watchDeps()))
     expect(commitRepos).toEqual(['/repo/other'])
+    // no cut exists there: the filing time is what says a commit is older than the Issue
+    expect(commitSince).toEqual([clock.now().getTime() - 30 * 60_000].map((at) => new Date(at)))
     expect(new Set(projectsSeen)).toEqual(new Set(['/repo/other']))
     expect(proofInputs.map((input) => input.repo)).toEqual(['/repo/other'])
   })
@@ -757,10 +762,24 @@ describe('a ship of commits that landed in another repo', () => {
     value(await into(issueId, 'other'))
     await regress()
     expect(await baseline()).toBeNull()
+    const owned = async () =>
+      value(
+        await uow.run(async ({ quality }) =>
+          ok(
+            await quality.openRegressionChecks({
+              repo: '/repo/example',
+              exceptIssue: issueIdOf(999),
+              now: clock.now(),
+            }),
+          ),
+        ),
+      )
+    expect(await owned()).toEqual([])
     clock.advance(60_000)
     expect(value(await ship(issueId, 'call-2', 1, ['c'.repeat(40)])).result).toBe('applied')
     await regress()
     expect(await baseline()).not.toBeNull()
+    expect(await owned()).not.toEqual([])
   })
 
   test('naming the Issue’s own repo is an ordinary ship', async () => {
