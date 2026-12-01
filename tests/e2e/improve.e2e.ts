@@ -62,7 +62,7 @@ const openFolds = async (page: Page) => {
 
 /** Each KPI card shows what the lib makes of the API's figure, history and target: figure, change, distance, footer. */
 async function expectCards(page: Page, model: KpiModel) {
-  expect(model.kpis).toHaveLength(7)
+  expect(model.kpis).toHaveLength(CARD_ORDER.length)
   // the history starts at the counting epoch: the seed's epoch is ten days back
   expect(model.windows.length).toBeGreaterThanOrEqual(1)
   for (const kpi of cardKpis(model)) {
