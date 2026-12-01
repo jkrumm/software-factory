@@ -116,7 +116,7 @@ Selfwatch looks at the factory itself every 5 minutes and files a signal for a c
 | `pass_hung` | a pass that did not end: the watchdog restarted the server over it (not one the drill's stall switch held) |
 | `process_growth`, `swap_growth`, `process_storm`, `load_over_ceiling` | a runaway process, rising swap, too many processes, load over its ceiling (`load_over_ceiling`) |
 | `slot_line`, `gates_passed` | a test-slot line that does not move; a lead admitted past a load or memory gate |
-| `inert_regression`, `budget_breach` | a regression after a ship of documents or tests only; a project over its budget |
+| `inert_regression`, `budget_breach` | a regression after a ship of documents or tests only; a project over its budget, or a `fast` budget nothing measures |
 | `health_line` | a line of `factory read health` that has stood 30 minutes (not an `account` line, not a work project's) |
 | `doctor_red` | a project's doctor red for 30 minutes while an Issue of the project is queued; the Issue it files is admitted despite it |
 

@@ -391,6 +391,30 @@ describe('a seeded budget breach', () => {
     expect(other?.over).toBe(false)
   })
 
+  test('a fast budget with inner steps only and no gate run is told that nothing is measured', async () => {
+    const tiered = parseProject({ apiVersion: 'factory/v2', name: 'inner', budgets: { fast: '90s' } }, 'inner')
+    if (!tiered.ok) throw new Error(tiered.message)
+    const budgets = [{ project: 'inner', repo: 'inner', ...budgetsOf(tiered.project) }]
+    const read = () => readBudgetFacts(db.sql, { now: T0, budgets })
+    await step({ repo: 'inner', name: 'inner test', at: ago(2 * HOUR), ms: 1000, peak: 100 })
+    await step({ repo: 'inner', name: 'factory-7-1 inner test', at: ago(30 * HOUR), ms: 1000, peak: 100 })
+    expect(budgetFindings(await read())).toEqual([])
+    await step({ repo: 'inner', name: 'inner unit', at: ago(50 * HOUR), ms: 1000, peak: 100 })
+    const found = budgetFindings(await read())
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ subject: 'inner:fast:unmeasured', repo: 'inner' })
+    expect(found[0]?.title).toContain('nothing measures the fast budget of 90s')
+    expect(found[0]?.context.slice(0, 2)).toEqual([
+      'Nothing is measured: the last 7 days hold 3 recorded steps and none whose name ends in ` check`.',
+      'Recorded instead: inner test, inner unit.',
+    ])
+    // a week the counting epoch cut proves no absence: the gate may have run before it
+    expect(budgetFindings(await readBudgetFacts(db.sql, { now: T0, budgets, epoch: ago(72 * HOUR) }))).toEqual([])
+    // one gate run in the week, however old, and the budget is measured
+    await step({ repo: 'inner', name: 'inner check', at: ago(100 * HOUR), ms: 600_000, peak: 100 })
+    expect(budgetFindings(await read())).toEqual([])
+  })
+
   test('too few runs say nothing, and a budget left out is not judged', async () => {
     await step({ repo: 'few', name: 'few check-fast', at: ago(HOUR), ms: 600_000, peak: 100 })
     const facts = await readBudgetFacts(db.sql, {

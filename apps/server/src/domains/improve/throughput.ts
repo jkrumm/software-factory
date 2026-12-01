@@ -650,6 +650,8 @@ export interface BudgetFact {
   /** the day's figure in words, and whether it is over the limit */
   value: string
   over: boolean
+  /** the `fast` budget has had no run to judge although the repo records steps: filed as its own finding, never `over` */
+  unmeasured?: boolean
   /** more lines for the lead (the failing steps of a `fail` breach): context, never hashed */
   detail?: string[]
   /** the day's number the breach is filed against, kept in the ledger (a `fail` breach: the failed share in percent) */
@@ -659,16 +661,21 @@ export interface BudgetFact {
 /** A breach of a project budget as a self-watch finding: one signal on the project's repo until the figure is back inside. */
 export function budgetFindings(facts: readonly BudgetFact[]): Finding[] {
   return facts
-    .filter((fact) => fact.over)
+    .filter((fact) => fact.over || fact.unmeasured)
     .map((fact) => ({
       kind: 'budget_breach' as const,
-      subject: `${fact.project}:${fact.budget}`,
+      subject: `${fact.project}:${fact.budget}${fact.unmeasured ? ':unmeasured' : ''}`,
       repo: fact.repo,
-      title: `Throughput budget: ${fact.project} is over its ${fact.budget} budget of ${fact.limit}`,
+      title: fact.unmeasured
+        ? `Throughput budget: nothing measures the ${fact.budget} budget of ${fact.limit} of ${fact.project}`
+        : `Throughput budget: ${fact.project} is over its ${fact.budget} budget of ${fact.limit}`,
       ...(fact.figure === undefined ? {} : { figure: fact.figure }),
-      facts: [`budget ${fact.budget} of ${fact.project} is ${fact.limit}`, 'the last day is over it'],
+      facts: [
+        `budget ${fact.budget} of ${fact.project} is ${fact.limit}`,
+        fact.unmeasured ? 'no recorded step is a run it judges' : 'the last day is over it',
+      ],
       context: [
-        `Last day: ${fact.value}.`,
+        fact.unmeasured ? `Nothing is measured: ${fact.value}.` : `Last day: ${fact.value}.`,
         ...(fact.detail ?? []),
         'The budget is `budgets:` in the project’s project.yaml.',
       ],
