@@ -137,7 +137,10 @@ describe('a list of step hosts', () => {
   test("a step host's holders are not the mini's line", async () => {
     await fillMini()
     expect(value(await step()).host).toBe('alpha')
-    const rows = await world.deps.uow.run(async ({ capacity }) => ({ ok: true as const, value: await capacity.slots() }))
+    const rows = await world.deps.uow.run(async ({ capacity }) => ({
+      ok: true as const,
+      value: await capacity.slots(),
+    }))
     expect(slotCounts(value(rows), AT)).toEqual({ holders: 1, waiters: 0 })
   })
 
