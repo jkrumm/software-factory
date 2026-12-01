@@ -53,9 +53,6 @@ export interface HostReading {
   swapTotalBytes: number | null
 }
 
-/** Reset times of the rate limit this close are one window: GitHub's replicas answer a second or two apart. */
-export const SAME_WINDOW_MS = 60_000
-
 /** One window of GitHub's core rate limit as seen: when it resets, the most any answer said was used, and the limit. */
 export interface GithubWindow {
   resetAt: Date

@@ -1230,6 +1230,9 @@ export const HostSample = z
   .meta({ id: 'HostSample' })
 export type HostSample = z.infer<typeof HostSample>
 
+/** Reset times of GitHub's rate limit this close are one window: its replicas answer a second or two apart. */
+export const GITHUB_SAME_WINDOW_MS = 60_000
+
 /** One hour of GitHub's core rate limit, the one every `gh` and API call of the owner's account shares. */
 export const GithubHour = z
   .strictObject({

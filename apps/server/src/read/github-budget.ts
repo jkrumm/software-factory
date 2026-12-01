@@ -1,7 +1,6 @@
-import type { GithubHour } from '@software-factory/contract'
+import { GITHUB_SAME_WINDOW_MS, type GithubHour } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { SAME_WINDOW_MS } from '../domains/improve/ports.ts'
 import { boundedRead } from './bounded.ts'
 
 const DAY_MS = 24 * 3_600_000
@@ -33,7 +32,7 @@ export async function readGithubBudget(sql: SQL, now: Date): Promise<GithubHour[
   for (const raw of rows) {
     const row = Row.parse(raw)
     let window = windows.at(-1)
-    if (!window || row.reset_at.getTime() - window.resetAt.getTime() > SAME_WINDOW_MS) {
+    if (!window || row.reset_at.getTime() - window.resetAt.getTime() > GITHUB_SAME_WINDOW_MS) {
       window = { resetAt: row.reset_at, used: 0, limit: row.limit_total, calls: new Map() }
       windows.push(window)
     }

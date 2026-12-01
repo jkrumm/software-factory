@@ -1,5 +1,6 @@
 import * as z from 'zod'
-import { type GithubCalls, type GithubSpend, type GithubWindow, SAME_WINDOW_MS } from '../../domains/improve/ports.ts'
+import { GITHUB_SAME_WINDOW_MS } from '@software-factory/contract'
+import type { GithubCalls, GithubSpend, GithubWindow } from '../../domains/improve/ports.ts'
 import { githubHeaders, rateLimited } from './checks.ts'
 
 /** Under this share of the hour's core budget the factory's own polls wait for the reset, so a lead's land is not refused. */
@@ -55,7 +56,7 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
   function observe(used: number, limit: number, resetSeconds: number): void {
     if (!(used > 0 && limit > 0 && resetSeconds > 0)) return
     const resetAt = new Date(resetSeconds * 1000)
-    const known = windows.find((w) => Math.abs(w.resetAt.getTime() - resetAt.getTime()) <= SAME_WINDOW_MS)
+    const known = windows.find((w) => Math.abs(w.resetAt.getTime() - resetAt.getTime()) <= GITHUB_SAME_WINDOW_MS)
     if (known) known.used = Math.max(known.used, used)
     else windows.push({ resetAt, used, limit })
   }
