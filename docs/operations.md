@@ -266,6 +266,9 @@ proves a branch live before it is merged.
 - A rollback past the release that added step platforms: first give each `FACTORY_STEP_HOSTS` entry one `platform` string
   again and remove `steps.<name>.platforms` from every `project.yaml` that names it, then wait for the sync: the old
   release starts on neither.
+- A rollback past the release that added `merge`, `accounts` and `rules` to the project file: first take the three keys out
+  of every host-local project file and every `project.yaml` that names them, then wait for the sync: the earlier schema
+  refuses a stored project that carries them (`StoredProjectFile` is strict).
 - A branch with a pending migration is never proven with `FACTORY_REF`.
 - It writes `unreachable_s=N stopped_s=N started_s=N load_down=N load_up=N` on its `deploys.log` end line (`factory read
   throughput`, `deploys.days` sums the first). The other two seconds split it: the old process told to stop to gone, then

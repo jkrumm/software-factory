@@ -736,6 +736,26 @@ const HealRule = z.strictObject({
     .meta(about('how many heals in a row before it is filed anyway', 'intake (apps/server/src/app/intake.ts)')),
 })
 
+/** Who merges a change of a repo. */
+export const MERGERS = ['factory', 'person'] as const
+export type Merger = (typeof MERGERS)[number]
+
+const MAX_ACCOUNTS = 8
+const MAX_RULES = 8
+const MERGE_CONSUMER = 'nothing yet: projectMerger (packages/contract/src/project-file.ts) answers it, no verb reads it'
+const NOT_READ_YET = 'nothing yet: read by a later release'
+
+/** A Claude account's name in the accounts registry. */
+const AccountName = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'an account name: lowercase letters, digits and dash')
+
+/** A rules file: a path inside the repo (no `..` segment) or an absolute path on the host; one line, no backslash. */
+const RulesPath = z
+  .string()
+  .min(1)
+  .max(300)
+  .regex(/^[^\0\n\\]+$/, 'a path on one line, no backslash')
+  .refine((path) => !path.endsWith('/') && !/(?:^|\/)\.\.(?:\/|$)/.test(path), 'a file path with no .. segment')
+
 const projectObject = () =>
   z
     .strictObject({
@@ -778,6 +798,35 @@ const projectObject = () =>
           about(
             '`true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in',
             'read redaction and intake (apps/server/src/domains/planning/signals.ts, apps/server/src/api/planning.ts)',
+          ),
+        ),
+      merge: z
+        .enum(MERGERS)
+        .optional()
+        .meta(
+          about(
+            'who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a committed one',
+            MERGE_CONSUMER,
+          ),
+        ),
+      accounts: z
+        .array(AccountName)
+        .max(MAX_ACCOUNTS)
+        .optional()
+        .meta(
+          about(
+            "the Claude accounts (names in the factory's accounts registry, `me2`) that may work in this repo; unset: every account",
+            NOT_READ_YET,
+          ),
+        ),
+      rules: z
+        .array(RulesPath)
+        .max(MAX_RULES)
+        .optional()
+        .meta(
+          about(
+            `where the repo's own rules are, up to ${MAX_RULES} files: a path inside the repo (\`docs/rules.md\`) or an absolute one on the host. The lead's brief points at them`,
+            NOT_READ_YET,
           ),
         ),
       leads: z
@@ -922,6 +971,14 @@ export const StoredProjectFile = z.preprocess((row) => {
   const { kuma: _kuma, hyperdx: _hyperdx, ...signals } = next.signals
   return { ...next, signals }
 }, projectObject())
+
+/**
+ * Who merges a change of a repo: the file's `merge`, else `person` for a host-local file (a shadow project: colleagues
+ * review it, so a person's approval merges) and `factory` for a committed one or none. `source` is `ProjectView.source`.
+ */
+export function projectMerger(project: { merge?: Merger | undefined }, source: 'file' | 'local' | 'defaults'): Merger {
+  return project.merge ?? (source === 'local' ? 'person' : 'factory')
+}
 
 /** What a repo without a `project.yaml` runs on: `DEFAULT_LEADS` leads, no deploy, ship by push. */
 export const defaultProject = (name: string): ProjectFile =>

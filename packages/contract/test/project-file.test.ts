@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import Ajv from 'ajv'
 import { parse } from 'yaml'
 import { parseYamlText } from '../src/plan-file.ts'
-import { ProjectFile, projectJsonSchema, StoredProjectFile } from '../src/project-file.ts'
+import { ProjectFile, projectJsonSchema, projectMerger, StoredProjectFile } from '../src/project-file.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures', 'projects')
 const ROOT = join(import.meta.dir, '..', '..', '..')
@@ -92,6 +92,37 @@ describe('project.yaml schema', () => {
     expect(parsed.lanes).toEqual({ apple: { leads: 1 }, round: { leads: 1 } })
     const stored: unknown = JSON.parse(JSON.stringify(parsed))
     expect(StoredProjectFile.parse(stored)).toEqual(parsed)
+  })
+
+  test('merge, accounts and rules parse by both schemas; a bad merger is refused by both and a bad merger, account or rules path by the parser', () => {
+    const validate = validator()
+    const base = { apiVersion: 'factory/v2', name: 'lab' }
+    const set = { merge: 'factory', accounts: ['me2', 'me3'], rules: ['docs/rules.md', '/Users/x/rules.md'] }
+    expect(validate({ ...base, ...set })).toBe(true)
+    const parsed = ProjectFile.parse({ ...base, ...set })
+    expect(parsed).toMatchObject(set)
+    expect(StoredProjectFile.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed)
+    expect(ProjectFile.parse(base)).not.toHaveProperty('merge')
+    expect(validate({ ...base, merge: 'maybe' })).toBe(false)
+    for (const bad of [
+      { merge: 'maybe' },
+      { accounts: ['Me2'] },
+      { accounts: [1] },
+      { rules: ['../outside.md'] },
+      { rules: ['docs/../../x'] },
+      { rules: ['docs/'] },
+      { rules: Array.from({ length: 9 }, (_, i) => `docs/r${i}.md`) },
+      { accounts: Array.from({ length: 9 }, (_, i) => `a${i}`) },
+    ])
+      expect({ bad, ok: ProjectFile.safeParse({ ...base, ...bad }).success }).toEqual({ bad, ok: false })
+  })
+
+  test('the project answers who merges: the key, else person for a host-local file and factory for a committed one', () => {
+    expect(projectMerger({}, 'local')).toBe('person')
+    expect(projectMerger({}, 'file')).toBe('factory')
+    expect(projectMerger({}, 'defaults')).toBe('factory')
+    expect(projectMerger({ merge: 'factory' }, 'local')).toBe('factory')
+    expect(projectMerger({ merge: 'person' }, 'file')).toBe('person')
   })
 
   test('env is a map of one-line strings exported into a lead; a reserved name, a non-string, a long value and a bad name are refused by both schemas', () => {
