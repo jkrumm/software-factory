@@ -210,13 +210,6 @@ describe('the logins of an account', () => {
       days_left: 6.9,
     }),
     row({ id: 'me', machine: 'macbook', detail: '11 d left', ends_at: '2026-11-30T12:00:00.000Z', days_left: 11 }),
-    row({
-      machine: 'macbook',
-      id: '-',
-      check: 'queue',
-      state: 'warn',
-      detail: '1 re-login request(s) waiting for your click',
-    }),
   ]
 
   test('one line per machine with the date and the days left, toned by the package grade, this machine first', () => {
@@ -264,10 +257,11 @@ describe('the logins of an account', () => {
     expect(loginMark([])).toBeNull()
   })
 
-  test('no health read yet shows nothing; a waiting re-login request is a note on the machine', () => {
+  test('no health read yet shows nothing; an unreachable peer is a note on the machine', () => {
     expect(loginLines({ machine: 'mini', health: null }, 'me', NOW)).toEqual([])
-    expect(machineNotes(view(rows))).toEqual([
-      { key: 'macbook/queue', tone: 'warn', words: 'macbook: 1 re-login request(s) waiting for your click' },
+    const away = row({ machine: 'macbook', id: '-', check: 'reach', state: 'fail', detail: 'unreachable' })
+    expect(machineNotes(view([...rows, away]))).toEqual([
+      { key: 'macbook/reach', tone: 'bad', words: 'macbook: unreachable' },
     ])
   })
 })

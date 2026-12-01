@@ -1,12 +1,12 @@
 // Cross-machine session health for the wake check (packages/accounts/docs/accounts.md §Health).
-// Pure grading: callers pass the parsed `usage --json` / `expiry --json` of one machine plus its pending re-login asks.
+// Pure grading: callers pass the parsed `usage --json` / `expiry --json` of one machine.
 
 export type HealthState = 'ok' | 'warn' | 'fail'
 
 export interface HealthRow {
   machine: string
   id: string
-  check: 'reach' | 'login' | 'quota' | 'queue'
+  check: 'reach' | 'login' | 'quota'
   state: HealthState
   detail: string
   /** shell command that repairs it, run on the MacBook; null when nothing to run */
@@ -32,11 +32,6 @@ interface ExpiryAcct {
   expired: boolean
   refresh_expires_at: number | null
 }
-export interface PendingAsk {
-  id: string
-  ageMs: number
-}
-
 /** A sample older than this while the login claims to be fine: the quota row says why, from the last endpoint call. */
 export const STALE_QUOTA_S = 6 * 3600
 
@@ -77,7 +72,6 @@ export function gradeMachine(
   d: {
     usage: { default_account?: string; accounts: UsageAcct[] } | null
     expiry: { accounts: ExpiryAcct[] } | null
-    pending: PendingAsk[] | null
     via?: 'core' | 'ssh'
   },
   fix: (id: string) => string | null = (id) => relogin(machine, id),
@@ -142,16 +136,6 @@ export function gradeMachine(
       })
     }
   }
-  const waiting = (d.pending ?? []).filter((p) => p.ageMs < 24 * 3600_000)
-  if (waiting.length)
-    rows.push({
-      machine,
-      id: '-',
-      check: 'queue',
-      state: 'warn',
-      detail: `${waiting.length} re-login request(s) waiting for your click`,
-      fix: null,
-    })
   return via ? rows.map((r) => ({ ...r, via })) : rows
 }
 

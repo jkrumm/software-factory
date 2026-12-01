@@ -60,7 +60,7 @@ import { latestSessionId, sessionAccount } from './sessions.ts'
 import { spawnDetached, spawner } from './spawn.ts'
 import { type HealthRow, gradeMachine, worst } from './health.ts'
 import { readHealthCache, writeHealthCache } from './health-cache.ts'
-import { SSH_OPTS, fetchPeerUsage, machineSnapshot, notifyIfChanged, reloginAsk, spawnLogged } from './owner.ts'
+import { fetchPeerUsage, machineSnapshot, notifyIfChanged, reloginAsk } from './owner.ts'
 import { versionLine } from './version.ts'
 import {
   type HistoryTarget,
@@ -200,8 +200,8 @@ const loginExpiry = (reg: Registry, now: number, ids?: string[]) =>
   })
 
 /**
- * Keepalive only: a dead login, or one inside its last 7 days, asks its owner once per 24 h for a re-login through a
- * native approval dialog (claude-relogin --ask, detached; the dialog is the human's click, nothing runs by itself).
+ * Keepalive only: a dead login, or one inside its last 7 days, starts the host block's `reloginAsk` command once per 24 h,
+ * detached. How it reaches the owner is the command's business; the login itself needs their approval in the browser.
  */
 function askForRelogins(reg: Registry, results: Record<string, RefreshResult>): void {
   if (!reg.host?.reloginAsk) return // no host block, no ask: the login is the user's to renew (health names the command)
@@ -214,10 +214,9 @@ function askForRelogins(reg: Registry, results: Record<string, RefreshResult>): 
       ask: reloginAsk(reg.host.reloginAsk),
       log: (m) => console.error(`claude-account: ${m}`),
     })
-    for (const id of o.asked)
-      console.error(`claude-account: asked for a re-login of ${id} (dialog on the MacBook, next ask in 24 h)`)
+    for (const id of o.asked) console.error(`claude-account: started the re-login ask for ${id} (not again for 24 h)`)
     if (o.capped.length)
-      console.error(`claude-account: re-login ask for ${o.capped.join(', ')} deferred (one dialog per hour)`)
+      console.error(`claude-account: re-login ask for ${o.capped.join(', ')} deferred (one per hour)`)
   } catch (e) {
     console.error(`claude-account: re-login ask skipped: ${(e as Error).message}`) // an ask is a courtesy, never a failure of the keepalive
   }
@@ -227,7 +226,7 @@ function askForRelogins(reg: Registry, results: Record<string, RefreshResult>): 
 function cacheHealth(reg: Registry): void {
   try {
     const now = Date.now()
-    saveHealth(gradeBothMachines(reg, now).rows, now)
+    saveHealth(gradeBothMachines(reg).rows, now)
   } catch (e) {
     console.error(`claude-account: health cache skipped: ${(e as Error).message}`) // a courtesy, never a failure of the keepalive
   }
@@ -482,11 +481,11 @@ function historyVerb(reg: Registry, rest: string[]): number {
 
 // ── health (wake check) ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** The rows of this machine and its peer, graded now; `theirs` is the peer's raw read (the wake check needs its pending asks). */
-function gradeBothMachines(reg: Registry, now: number) {
+/** The rows of this machine and its peer, graded now; `theirs` is the peer's raw read (how it was reached). */
+function gradeBothMachines(reg: Registry) {
   const m = resolveMachine(reg.host)
-  const mine = machineSnapshot(null, now)
-  const theirs = m.peer ? machineSnapshot(m.peer, now) : null
+  const mine = machineSnapshot(null)
+  const theirs = m.peer ? machineSnapshot(m.peer) : null
   // the repair hint: the host block's template, else this machine's own login command (a peer's row has none to offer)
   const fixFor = (machine: string, local: boolean) => (id: string) =>
     reg.host?.reloginFix
@@ -503,7 +502,7 @@ function gradeBothMachines(reg: Registry, now: number) {
 
 async function health(reg: Registry, argv: string[]): Promise<number> {
   const now = Date.now()
-  const { m, theirs, rows } = gradeBothMachines(reg, now)
+  const { m, theirs, rows } = gradeBothMachines(reg)
   saveHealth(rows, now)
   // The plain-ssh read cannot see the peer's Keychain: say so, whatever the format (stderr keeps --json parseable).
   if (m.peer && theirs?.via === 'ssh' && m.peer.herdrCore) {
@@ -517,14 +516,7 @@ async function health(reg: Registry, argv: string[]): Promise<number> {
       console.log(
         `${r.state.toUpperCase().padEnd(4)} ${r.machine}/${r.id} ${r.check}: ${r.detail}${r.fix ? `  -> ${r.fix}` : ''}`,
       )
-  if (argv.includes('--wake') && m.wake) {
-    // The dialogs the peer could not deliver while this machine slept: push them again now that it is awake.
-    if (m.wake.push && m.peer && theirs)
-      for (const p of theirs.pendingIds)
-        if (p.ageMs < 24 * 3600_000)
-          spawnLogged('ssh', [...SSH_OPTS, ...m.peer.ssh, renderCommand(m.wake.push, { id: p.id })])
-    if (m.wake.notify) notifyIfChanged(rows, now, m.wake.notify)
-  }
+  if (argv.includes('--wake') && m.wake?.notify) notifyIfChanged(rows, now, m.wake.notify)
   return worst(rows) === 'fail' ? 1 : 0
 }
 
@@ -730,10 +722,10 @@ export const VERBS: Verb[] = [
   {
     name: 'health',
     usage: 'health [--json] [--wake]',
-    summary: 'login, quota and waiting-ask health of this machine and its peer; exit 1 on any fail',
+    summary: 'login and quota health of this machine and its peer; exit 1 on any fail',
     detail: [
       '--json   {state, rows}',
-      "--wake   notify (MacBook, only when the picture changed) and re-push the peer's pending ask dialogs younger than 24 h",
+      '--wake   notify (MacBook, only when the picture changed)',
       'The peer is read through its herdr-core, plain ssh only when no core answers (with a NOTE line).',
     ],
   },

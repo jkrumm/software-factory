@@ -9,7 +9,6 @@ import {
   type OwnerLoad,
   THRESHOLDS,
 } from '@software-factory/contract'
-import { AUTO_RUN_NOTE_PATTERN } from '../kernel/auto-run.ts'
 import { boundedRead } from './bounded.ts'
 import { MIN_SAMPLES, percentile, per, shareOf, windowOf } from './stats.ts'
 import { catalogFields, type CatalogField } from './kpi-fields.ts'
@@ -224,21 +223,6 @@ async function errandRaises(sql: SQL, w: Window) {
       (SELECT count(*) FROM factory.errand_refusals WHERE at >= ${w.from} AND at < ${w.to}) AS refused,
       (SELECT count(*) FROM factory.errands WHERE raised_at >= ${w.from} AND raised_at < ${w.to}) AS raised`
   return z.object({ refused: z.coerce.number().int(), raised: z.coerce.number().int() }).parse(row)
-}
-
-/**
- * The Errands that reached the owner in the window or that his MacBook ran by itself in it, and how many of those ran by
- * themselves. An `ask-human` request is pushed at once and can close before the screen has reached it, so the run is counted
- * by its close and not only by a reach.
- */
-async function errandsAutoRun(sql: SQL, w: Window) {
-  const [row] = await sql`
-    SELECT count(*) AS n, count(*) FILTER (WHERE auto) AS auto FROM (
-      SELECT closed_by = 'orchestrator' AND done_note ~ ${AUTO_RUN_NOTE_PATTERN} AND done_at >= ${w.from} AND done_at < ${w.to} AS auto,
-        reached_owner_at >= ${w.from} AND reached_owner_at < ${w.to} AS reached
-      FROM factory.errands) e
-    WHERE auto OR reached`
-  return z.object({ n: z.coerce.number().int(), auto: z.coerce.number().int() }).parse(row)
 }
 
 /** Issues filed in the window: what every per-Issue figure divides by. */
@@ -653,7 +637,7 @@ async function kpisOf(
       count: taken.n,
       measured: true,
       definition:
-        'Errands that took the owner per day of the window: every one the screen let through to him, and every one he closed himself, whether or not it reached the screen first; each counts once, at the time it reached him, else when he closed it. The parts are those per day by class (a secret; a command that only moves or reads files; withheld: his yes, sudo or a ruleset write; any other command; hands) and by who raised it (a lead, ask-human, other), the class derived from the stored row. Beside it: the share that needed neither a secret nor hands, the share his MacBook ran by itself, the share of raised Errands the screen turned away, and the share of Errands and requests a rule refused when they were raised.',
+        'Errands that took the owner per day of the window: every one the screen let through to him, and every one he closed himself, whether or not it reached the screen first; each counts once, at the time it reached him, else when he closed it. The parts are those per day by class (a secret; a command that only moves or reads files; withheld: his yes, sudo or a ruleset write; any other command; hands) and by who raised it (a lead, ask-human, other), the class derived from the stored row. Beside it: the share that needed neither a secret nor hands, the share of raised Errands the screen turned away, and the share of Errands and requests a rule refused when they were raised.',
       parts: side?.errandParts ?? [],
       beside: side?.errandBeside ?? [],
     }),
@@ -820,7 +804,6 @@ async function detailOf(
   )
   const specs = await one(sql`
     SELECT count(*) AS n FROM factory.artifacts WHERE kind = 'spec' AND created_at >= ${w.from} AND created_at < ${w.to}`)
-  const autoRun = await errandsAutoRun(sql, w)
   const raises = await errandRaises(sql, w)
   const usage = options.usage
     ? await usageOf(sql, w, {
@@ -877,7 +860,6 @@ async function detailOf(
         shareOf(taken.noSecretNoHands, taken.n),
         'share',
       ),
-      ...partOf('errands_auto_run_share', 'Run by his MacBook by itself', shareOf(autoRun.auto, autoRun.n), 'share'),
       ...partOf(
         'errands_refused_by_rule_share',
         'Refused by a rule when raised, of those asked for',

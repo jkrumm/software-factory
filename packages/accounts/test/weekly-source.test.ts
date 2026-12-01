@@ -232,7 +232,6 @@ describe('health says why there is no quota sample', () => {
     gradeMachine('mini', {
       usage: { default_account: 'iu', accounts: [{ id: 'iu', auth_ok: true, age_s: 6 * 3600 + 10, endpoint }] },
       expiry: null,
-      pending: null,
     }).find((r) => r.check === 'quota')!
 
   test("'token rejected' only for an auth error of the endpoint call, with the re-login as the fix", () => {

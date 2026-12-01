@@ -88,9 +88,8 @@ export interface HostPeer {
   /** `health` reads the peer through its herdr-core (this machine's, else one ssh hop to the peer's own) before plain ssh. */
   herdrCore?: boolean
 }
-/** What `health --wake` does on a machine: a command run on the peer over ssh per pending re-login ask ({id}), a local notification command ({message}). */
+/** What `health --wake` does on a machine: a local notification command ({message}). */
 export interface HostWake {
-  push?: string
   notify?: string
 }
 /** One machine of the host block: the entry whose `match` (a case-insensitive regex over the hostname) fits, else the first without one. */

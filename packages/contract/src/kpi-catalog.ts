@@ -52,7 +52,7 @@ export const KPI_CATALOG: Record<KpiKey, KpiSpec> = {
     numerator: 'Errands that reached him or that he closed',
     denominator: 'Days in the window',
     decision:
-      'Which class of Errand to take off him: the parts split by class (secret, file, withheld, command, hands) and by who raised it; beside them, the share the screen turned away and the share his MacBook ran by itself',
+      'Which class of Errand to take off him: the parts split by class (secret, file, withheld, command, hands) and by who raised it; beside them, the share the screen turned away',
   },
   first_verification_passes: {
     label: 'First verification passes',

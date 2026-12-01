@@ -227,7 +227,7 @@ export interface MachineNote {
   words: string
 }
 
-/** What the package says of a machine as a whole (unreachable, re-login requests waiting for a click), when it is not ok. */
+/** What the package says of a machine as a whole (unreachable), when it is not ok. */
 export function machineNotes(view: Pick<AccountsView, 'health'>): MachineNote[] {
   return (view.health?.rows ?? [])
     .filter((r) => r.id === '-' && r.state !== 'ok')

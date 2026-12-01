@@ -18,7 +18,6 @@ export const OWNER_HOST: HostConfig = {
       name: 'macbook',
       peer: { name: 'mini', ssh: ['mini'], herdrCore: true },
       wake: {
-        push: 'bash "$HOME/SourceRoot/dotfiles/scripts/ask-human.sh" push {id}',
         notify:
           "osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title \"Claude sessions\" subtitle \"open Tinycast > Claude usage to fix\"' -e 'end run' {message}",
       },
