@@ -1,15 +1,8 @@
 import { type AccountReading, pickAccount, POLL_EVERY_MS } from '../domains/capacity/accounts.ts'
 import type { BootSample } from '../domains/capacity/boot.ts'
-import {
-  checkAdmission,
-  DRILL_PROJECT,
-  type LeadFit,
-  type RefusalKind,
-  type TestLine,
-} from '../domains/capacity/admission.ts'
-import { freeMibOf, headroomMib } from '../domains/capacity/costs.ts'
+import { checkAdmission, DRILL_PROJECT, type RefusalKind, type TestLine } from '../domains/capacity/admission.ts'
 import { type DoctorReader, doctorMessage } from '../domains/capacity/doctor.ts'
-import { type LeadGrowth, leadGrowth, learnLeadCost } from '../domains/capacity/leadcost.ts'
+import { learnLeadCost } from '../domains/capacity/leadcost.ts'
 import { DISK_RAMP_MS, type DiskFit, diskHeadroomMib, learnedWorktreeMib } from '../domains/capacity/disk.ts'
 import {
   type LoadTrip,
@@ -25,7 +18,7 @@ import { type LaneInput, laneRoom } from '../domains/capacity/lanes.ts'
 import type { AccountDesk, AccountSource, Assignment, HostReader } from '../domains/capacity/ports.ts'
 import { effectiveScope, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
 import { type Claim, type Claimant, claimRoom, holdsClaim, keepsClaim } from '../domains/capacity/claims.ts'
-import { planWaits, type SeenWait, waitKindOf } from '../domains/capacity/waits.ts'
+import { planWaits, type SeenWait } from '../domains/capacity/waits.ts'
 import type { Edge } from '../domains/planning/chain.ts'
 import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
@@ -42,8 +35,6 @@ import { satisfyEdges } from './planning-pass.ts'
 
 export interface CapacityLimits {
   loadCeiling: number
-  /** no new lead above this many processes; null or absent: no cap */
-  processCap?: number | null
   memoryCeilings: MemoryCeilings
 }
 
@@ -60,8 +51,6 @@ export interface CapacityDeps extends PlanningDeps {
 /** What the host said this pass; a reading that could not be taken is null and admission goes on without it. */
 export interface HostInputs {
   load: number | null
-  /** the host's process count by the newest minute sample, not older than three minutes; null: unknown */
-  processes: number | null
   memory: MemoryReading | null
   /** the machine's RAM in MiB; null: the lanes' memory cannot be counted */
   ramMib: number | null
@@ -69,28 +58,19 @@ export interface HostInputs {
   uptimeMs: number | null
   /** the newest minute samples of the host, newest first, for the boot grace */
   samples: readonly BootSample[]
-  /** the memory free by the newest minute sample (not older than five minutes); null: unknown */
-  freeMib: number | null
-  /** when that sample was taken: a lead that started after it is not in `freeMib` yet */
-  freeAt: Date | null
   /** per project name: what a lead is learned to take (null with fewer than three attempts since the relearn point), by which rule, and the attempts sampled */
-  learned: ReadonlyMap<
-    string,
-    { mib: number | null; attempts: number; basis: 'median' | 'falling' | null; typicalMib: number | null }
-  >
+  learned: ReadonlyMap<string, { mib: number | null; attempts: number; basis: 'median' | 'falling' | null }>
   /** the free and total disk of the volume the worktrees live on; null: unread, and no lead is kept out for disk */
   disk?: { freeMib: number; totalMib: number } | null
   /** per project name: what a worktree is learned to take on disk (null with fewer than three attempts measured), and the attempts measured */
   worktrees?: ReadonlyMap<string, { mib: number | null; attempts: number }>
   /** per project name: the relearn point, when the repo has one */
   relearns: ReadonlyMap<string, Date>
-  /** per Issue number: the MiB its lead holds by a sample not older than three minutes */
-  rssByIssue: ReadonlyMap<number, number>
   /** per project name: why its doctor says this host cannot run it; a project whose doctor is green, or has none, is absent */
   doctors: ReadonlyMap<string, string>
   /**
    * the lead aim (`domains/capacity/slot-aim.ts`): its count (0 before its first minute, or with the facts unread);
-   * absent or null (a look with no host reading, `NO_HOST`): no aim, the memory fit decides alone
+   * absent or null (a look with no host reading, `NO_HOST`): no aim
    */
   leadAim?: { target: number } | null
   /** the load tripwire over the minute samples; absent or null: too few fresh samples, the instant reading decides */
@@ -102,22 +82,15 @@ export interface HostInputs {
 
 const NO_HOST: HostInputs = {
   load: null,
-  processes: null,
   memory: null,
   ramMib: null,
   uptimeMs: null,
   samples: [],
-  freeMib: null,
-  freeAt: null,
   learned: new Map(),
   relearns: new Map(),
-  rssByIssue: new Map(),
   doctors: new Map(),
   notes: [],
 }
-
-/** A lead's own sample is read as what it holds now only when it is this fresh. */
-const RSS_MAX_AGE_MS = 3 * 60_000
 
 export type QueueReasonKind = ChainReason['kind'] | RefusalKind
 
@@ -127,8 +100,6 @@ export interface QueueReason {
   message: string
   /** when a reading says the reason may end */
   opensAt: Date | null
-  /** `fit`: the memory refusal is the learned cost of the candidate's lead (see `waitKindOf`) */
-  part?: 'fit'
 }
 
 export interface QueueEntry {
@@ -218,14 +189,12 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
   const facts = await deps.uow.run(async ({ capacity, planning }) =>
     ok({
       projects: deps.doctor ? await planning.projects() : [],
-      latest: await capacity.latestHostSample(),
       recent: await capacity.recentHostSamples(RECENT_SAMPLES),
       slots: await capacity.slots(),
       stepMs: await capacity.stepMedianMs(new Date(now.getTime() - STEP_WINDOW_MS)),
       peaks: await capacity.leadPeaks(now),
       sizes: await capacity.worktreeSizes(),
       relearns: await capacity.relearns(),
-      rss: await capacity.leadRssSince(new Date(now.getTime() - RSS_MAX_AGE_MS)),
       leadAim: (await capacity.leadAim())?.target ?? 0,
     }),
   )
@@ -233,7 +202,6 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
     notes.push(
       `the learned lead costs and the lead aim's signals could not be read (${facts.error.detail}): no new lead until they are`,
     )
-  const newest = facts.ok ? facts.value.recent[0] : undefined
   const doctors = await readDoctors(deps.doctor, facts.ok ? facts.value.projects : [])
   const disk = deps.host.disk ? await deps.host.disk() : null
   if (disk && !disk.ok) notes.push(`disk reading failed (${disk.error.detail}): new leads are admitted without it`)
@@ -248,14 +216,11 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
         : [],
     ),
     load: load.ok ? load.value : null,
-    processes: newest && now.getTime() - newest.at.getTime() <= RSS_MAX_AGE_MS ? newest.processes : null,
     memory: memory.ok ? gatedMemory(memory.value, facts.ok ? facts.value.recent : [], now) : null,
     ramMib,
     uptimeMs: uptime.ok ? uptime.value : null,
     // Without the samples the grace has nothing to go on, and a booting host admits nothing.
     samples: facts.ok ? facts.value.recent : [],
-    freeMib: facts.ok ? freeMibOf(facts.value.latest, ramMib, now) : null,
-    freeAt: facts.ok ? (facts.value.latest?.at ?? null) : null,
     learned: new Map(
       facts.ok
         ? facts.value.peaks.map((p) => {
@@ -266,14 +231,12 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
                 mib: lead?.mib ?? null,
                 attempts: p.attempts,
                 basis: lead?.basis ?? null,
-                typicalMib: lead?.typicalMib ?? null,
               },
             ]
           })
         : [],
     ),
     relearns: new Map(facts.ok ? facts.value.relearns.map((r) => [r.repo, r.at]) : []),
-    rssByIssue: facts.ok ? facts.value.rss : new Map(),
     doctors,
     // Unread facts leave the aim in place with neither signal (`tests`, `loadTrip`): it admits nothing beyond what runs.
     leadAim: { target: facts.ok ? facts.value.leadAim : 0 },
@@ -430,23 +393,6 @@ function reservedMib(
 }
 
 /**
- * What the running leads will take that the free reading does not show yet, host-wide (memory is the host's): a claim that
- * started within `RAMP_MS` of the host sample the free figure comes from, or after it, takes its repo's learned size less
- * what its newest sample holds. A lead this pass admitted has no sample and takes the whole figure, so one pass cannot
- * admit several against the same reading.
- */
-function youngGrowth(claims: readonly Claim[], snap: Snapshot, host: HostInputs): LeadGrowth {
-  const nameOf = new Map(snap.projects.map((p) => [p.repo, p.name]))
-  return leadGrowth(
-    claims.map((claim) => ({
-      learnedMib: host.learned.get(nameOf.get(claim.repo) ?? '')?.mib ?? null,
-      heldMib: host.rssByIssue.get(issueNumber(claim.issue)) ?? null,
-      ageMs: (host.freeAt ?? snap.now).getTime() - claim.takenAt.getTime(),
-    })),
-  )
-}
-
-/**
  * What the claims that just started will still take on disk, host-wide: each claim younger than `DISK_RAMP_MS` is counted at its
  * repo's learned worktree size, since the checkout and the install that fill it take minutes and the free reading does not show
  * them yet. A lead admitted in this pass has no age and counts whole, so one pass cannot admit several against one reading.
@@ -540,20 +486,6 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
   /** The admission rules for `issue` against the claims as they stand now; changes nothing. */
   const verdictFor = (issue: OpenIssue, project: StoredProject) => {
     const leadsByAccount = leadsOnAccounts(claims, owed, snap.owedAccounts)
-    const learned = host.learned.get(project.name)
-    const leadFit: LeadFit = {
-      repo: project.name,
-      candidateMib: learned?.mib ?? null,
-      attempts: learned?.attempts ?? 0,
-      basis: learned?.basis ?? 'median',
-      typicalMib: learned?.typicalMib ?? null,
-      relearnedAt: host.relearns.get(project.name) ?? null,
-      freeMib: host.freeMib,
-      // under the lead aim the fit keeps no headroom and refuses only what cannot fit at all
-      headroomMib: host.leadAim ? 0 : headroomMib(host.ramMib),
-      running: claims.length,
-      growing: youngGrowth(claims, snap, host),
-    }
     const worktree = host.worktrees?.get(project.name)
     const diskFit: DiskFit | null = host.disk
       ? {
@@ -593,11 +525,8 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       loadCeiling: limits.loadCeiling,
       loadTrip: host.loadTrip ?? null,
       tests: host.tests ?? null,
-      processes: host.processes,
-      processCap: limits.processCap ?? null,
       memory: host.memory,
       memoryCeilings: limits.memoryCeilings,
-      leadFit,
       diskFit,
       leadAim: host.leadAim ? { ...host.leadAim, running: claims.length } : null,
       reserved: reservedOf(
@@ -731,7 +660,7 @@ async function recordWaits(deps: CapacityDeps, queue: readonly QueueEntry[], not
           {
             issue: entry.issue,
             project: entry.project ?? entry.repo,
-            kind: waitKindOf(entry.reason),
+            kind: entry.reason.kind,
             message: entry.reason.message,
           },
         ]

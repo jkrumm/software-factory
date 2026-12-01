@@ -1,9 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
-import { type AdmissionInputs, checkAdmission } from '../../src/domains/capacity/admission.ts'
-import { planWaits, waitKindOf } from '../../src/domains/capacity/waits.ts'
-import { MEMORY_FIT_KIND } from '../../src/kernel/throughput-limits.ts'
+import { planWaits } from '../../src/domains/capacity/waits.ts'
 import { improvementTitle, rankCandidates } from '../../src/domains/improve/throughput.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { readWindowFacts } from '../../src/read/throughput-loop.ts'
@@ -93,40 +91,6 @@ describe('queue intervals', () => {
 })
 
 describe('what the intervals are told by', () => {
-  test('a refusal of the learned fit is its own kind under memory', () => {
-    const inputs = (over: Partial<AdmissionInputs>): AdmissionInputs => ({
-      now: new Date('2026-11-07T12:00:00Z'),
-      state: 'run',
-      leads: 4,
-      holders: [],
-      owed: [],
-      candidate: { issue: 'issue_1' as never, urgent: false, since: null },
-      lane: null,
-      reserved: null,
-      load: 3,
-      loadCeiling: 60,
-      memory: { swapoutMbPer300s: 0, swapUsedPct: 10 },
-      memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 },
-      accounts: [],
-      loaded: new Set(),
-      leadsByAccount: new Map(),
-      ...over,
-    })
-    const fit = checkAdmission(
-      inputs({
-        leadFit: { repo: 'heavy', candidateMib: 28_000, attempts: 5, freeMib: 30_000, headroomMib: 2_621, running: 1 },
-      }),
-    )
-    const host = checkAdmission(inputs({ memory: SHORT }))
-    expect(!fit.admit && fit.refusal).toMatchObject({ kind: 'memory', part: 'fit' })
-    expect(!host.admit && host.refusal).toMatchObject({ kind: 'memory' })
-    expect(!host.admit && host.refusal.part).toBeUndefined()
-    if (fit.admit || host.admit) throw new Error('both refuse')
-    expect(waitKindOf(fit.refusal)).toBe(MEMORY_FIT_KIND)
-    expect(waitKindOf(host.refusal)).toBe('memory')
-    expect(waitKindOf({ kind: 'claim' })).toBe('claim')
-  })
-
   test('a plan closes an interval when the kind changes or the Issue leaves, and opens one only on a change', () => {
     const seen = (issue: string, kind: string) => ({ issue, project: 'p', kind, message: 'm' })
     const plan = planWaits(
@@ -182,7 +146,6 @@ describe('the throughput loop reads the waits by reason', () => {
     ])
     const memory = facts.waits.find((w) => w.reason === 'memory')
     expect(memory).toMatchObject({
-      fitMinutes: 100,
       repos: [
         { project: 'solo', minutes: 400 },
         { project: 'lab', minutes: 100 },
@@ -196,7 +159,6 @@ describe('the throughput loop reads the waits by reason', () => {
       ['software-factory', 'account', 40],
     ])
     expect(ranked[0]?.label).toContain('hit most: solo 400 min, lab 100 min')
-    expect(ranked[0]?.label).toContain('100 min of it a lead that did not fit')
     expect(improvementTitle({ project: 'software-factory', kpi: 'queued_minutes', subject: 'memory' })).toBe(
       'Throughput: cut the time Issues wait queued for host memory in software-factory',
     )

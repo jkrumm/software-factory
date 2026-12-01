@@ -95,19 +95,12 @@ const RunRow = z.object({
   host: z.enum(['mini', 'vps']).nullable(),
 })
 const ProjectPeakRow = z.object({ step: z.string(), peak_rss_mib: z.number().int().nullable() })
-const HostSampleRow = z.object({
-  at: z.date(),
-  memory_used_pct: z.number().nullable(),
-  kernel_free_pct: z.number().nullable(),
-})
-
 const HostFactRow = z.object({
   at: z.date(),
   load: z.number().nullable(),
   memory_used_pct: z.number().nullable(),
   swap_used_pct: z.number().nullable(),
   swapout_mb_per_300s: z.number().nullable(),
-  processes: z.number().int().nullable(),
   pressure_level: z.number().int().nullable(),
   kernel_free_pct: z.number().int().nullable(),
 })
@@ -121,7 +114,6 @@ const PeakFactRow = z.object({
 })
 const SizeRow = z.object({ repo: z.string(), mib: z.number().int(), n: z.coerce.number().int() })
 const RelearnRow = z.object({ repo: z.string(), at: z.date(), set_at: z.date(), set_by: z.string() })
-const RssRow = z.object({ issue: z.number().int(), rss_mib: z.number().int() })
 
 const assignmentOf = (raw: unknown): Assignment => {
   const row = AssignmentRow.parse(raw)
@@ -546,19 +538,10 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return peaks
     },
 
-    async latestHostSample() {
-      const [raw] = await tx`
-        SELECT at, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct, kernel_free_pct
-        FROM factory.host_samples ORDER BY at DESC LIMIT 1`
-      if (!raw) return null
-      const row = HostSampleRow.parse(raw)
-      return { at: row.at, memoryUsedPct: row.memory_used_pct, kernelFreePct: row.kernel_free_pct }
-    },
-
     async recentHostSamples(limit) {
       const rows: unknown[] = await tx`
         SELECT at, load, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct,
-          factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, swapout_mb_per_300s, processes, pressure_level, kernel_free_pct
+          factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, swapout_mb_per_300s, pressure_level, kernel_free_pct
         FROM factory.host_samples ORDER BY at DESC LIMIT ${limit}`
       return rows.map((raw): HostSampleFact => {
         const row = HostFactRow.parse(raw)
@@ -568,7 +551,6 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           memoryUsedPct: row.memory_used_pct,
           swapUsedPct: row.swap_used_pct,
           swapoutMbPer300s: row.swapout_mb_per_300s,
-          processes: row.processes,
           pressureLevel: row.pressure_level,
           kernelFreePct: row.kernel_free_pct,
         }
@@ -707,18 +689,6 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           VALUES (${w.issue}, ${w.project}, ${w.kind}, ${w.message}, ${at})`
       }
       await tx`DELETE FROM factory.queue_intervals WHERE to_at IS NOT NULL AND to_at < ${keepSince}`
-    },
-
-    async leadRssSince(since) {
-      const rows: unknown[] = await tx`
-        SELECT DISTINCT ON (issue) issue, rss_mib FROM factory.lead_samples
-        WHERE at >= ${since} AND issue IS NOT NULL ORDER BY issue, at DESC`
-      return new Map(
-        rows.map((raw) => {
-          const row = RssRow.parse(raw)
-          return [row.issue, row.rss_mib]
-        }),
-      )
     },
   }
 }

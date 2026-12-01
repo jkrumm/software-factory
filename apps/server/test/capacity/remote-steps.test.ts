@@ -144,7 +144,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
         VALUES (${id}, 'p', ${kind}, 'queued', ${new Date(AT.getTime() - 60_000)}, ${to})`
     }
 
-    test.each(['load', 'memory', 'memory_fit'])(
+    test.each(['load', 'memory'])(
       'while an Issue is queued for %s, a step not much slower on the VPS leaves the free mini',
       async (kind) => {
         await learn(100_000, 150_000)

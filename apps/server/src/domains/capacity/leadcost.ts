@@ -135,8 +135,6 @@ export interface AttemptPeak {
 export interface LearnedLead {
   mib: number
   basis: 'median' | 'falling'
-  /** the median of the newest ten, which a falling figure is below */
-  typicalMib: number
 }
 
 /**
@@ -144,7 +142,7 @@ export interface LearnedLead {
  * not a size it holds, and not every lead bursts at once: over 2026-11-15 to 11-17 the lead class held a mean 4.6 GiB across
  * 13 to 22 running leads (0.2 to 0.35 GiB each; a lead at rest 0.3 GiB) against a p80 peak of 0.6 to 4.4 GiB per repo. Reserving
  * that p80 for every candidate kept leads out for 159 queued hours (`memory_fit`) while the host spent 3 minutes under memory
- * pressure. The burst is the headroom's, the swap and pressure ceilings' and the slot grant's to hold.
+ * pressure. The burst is the swap ceilings' and the slot grant's to hold.
  */
 const LEAD_SHARE = 0.5
 
@@ -161,59 +159,15 @@ export function learnedLeadMib(attemptPeaks: readonly number[]): number | null {
 
 /**
  * A falling cost is believed sooner than a rising one. When the newest three settled attempts all peak below the median of
- * the newest ten, the learned cost is the largest of those three; otherwise it is the median. Admitting too early on a
- * falling figure is still caught by the swap and pressure ceilings and the slot grant, while admitting too late leaves
- * seats idle with work queued. `attempts` are newest first; null with fewer than three.
+ * the newest ten, the learned cost is the largest of those three; otherwise it is the median. `attempts` are newest first;
+ * null with fewer than three.
  */
 export function learnLeadCost(attempts: readonly AttemptPeak[]): LearnedLead | null {
   const median = learnedLeadMib(attempts.map((a) => a.peakMib))
   if (median === null) return null
   const settled = attempts.filter((a) => a.settled).slice(0, PEAKS_NEEDED)
   if (settled.length === PEAKS_NEEDED && settled.every((a) => a.peakMib < median)) {
-    return { mib: Math.max(...settled.map((a) => a.peakMib)), basis: 'falling', typicalMib: median }
+    return { mib: Math.max(...settled.map((a) => a.peakMib)), basis: 'falling' }
   }
-  return { mib: median, basis: 'median', typicalMib: median }
-}
-
-/** A running lead as the memory fit sees it: its repo's learned size, what it holds now, and how long it has run. */
-export interface RunningLead {
-  /** what the repo's leads are learned to take; null: nothing learned, the lane's constant stands */
-  learnedMib: number | null
-  /** what the lead holds by its newest sample; null: unknown, counted as nothing held */
-  heldMib: number | null
-  ageMs: number
-}
-
-/** What the leads that are still growing will take on: how many, and their MiB. */
-export interface LeadGrowth {
-  leads: number
-  mib: number
-}
-
-/**
- * How long a lead counts as not yet in the host reading: the host sample is a minute apart and a lead's processes are up
- * within seconds. Measured over the 2026-11-15 window (239 leads, 31 000 lead samples): a lead holds 475 MiB at the first
- * sample and 520 MiB ten minutes later, and the remaining distance to its peak does not shrink with age (median 1.3 GiB at
- * 0 to 5 minutes, 1.3 GiB at 35 to 40): a lead's peak is a burst of its work, not a ramp, so no age makes it settle.
- */
-export const RAMP_MS = 2 * 60_000
-
-/**
- * The memory the running leads are about to take that the host reading does not show yet: for each lead younger than
- * `RAMP_MS`, its repo's learned size less what it holds now, never below 0. A lead admitted in the same pass has no sample
- * and takes the whole figure, so one pass cannot admit several against one reading. A lead of a repo with no learned size
- * reserves nothing here (its lane's constant does); an older lead is in the reading, and its burst is the headroom's and the
- * swap and pressure ceilings' to hold. A lead resumed from a wait is a new process, so its age starts again.
- */
-export function leadGrowth(running: readonly RunningLead[]): LeadGrowth {
-  let leads = 0
-  let mib = 0
-  for (const lead of running) {
-    if (lead.learnedMib === null || lead.ageMs >= RAMP_MS) continue
-    const growth = Math.max(0, lead.learnedMib - (lead.heldMib ?? 0))
-    if (growth === 0) continue
-    leads += 1
-    mib += growth
-  }
-  return { leads, mib }
+  return { mib: median, basis: 'median' }
 }

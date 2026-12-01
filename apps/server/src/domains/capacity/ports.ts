@@ -104,8 +104,6 @@ export interface CapacityStore {
     limit: number,
     swapoutCeilingMb: number,
   ): Promise<Map<string, (number | null)[]>>
-  /** the newest minute sample of the host: when, and the share of RAM in use */
-  latestHostSample(): Promise<{ at: Date; memoryUsedPct: number | null; kernelFreePct: number | null } | null>
   /** the newest minute samples of the host, newest first */
   recentHostSamples(limit: number): Promise<HostSampleFact[]>
   /**
@@ -120,8 +118,6 @@ export interface CapacityStore {
   relearns(): Promise<Relearn[]>
   /** stores the repo's relearn point (replacing an earlier one) */
   setRelearn(relearn: Relearn): Promise<void>
-  /** per Issue number: the MiB its lead's tree held at its newest sample since `since` */
-  leadRssSince(since: Date): Promise<Map<number, number>>
   /** the open queue intervals: one per Issue that is queued for a reason as of the last recorded look */
   openWaits(): Promise<OpenWait[]>
   /** closes and opens queue intervals at `at` (`planWaits`), and drops the closed ones that ended before `keepSince` */
@@ -168,8 +164,6 @@ export interface HostSampleFact {
   swapUsedPct: number | null
   /** that minute's swapouts, scaled to 300 s */
   swapoutMbPer300s: number | null
-  /** the process count of that minute's `top` header; null: not read */
-  processes: number | null
   /** `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warning, 4 critical */
   pressureLevel: number | null
 }

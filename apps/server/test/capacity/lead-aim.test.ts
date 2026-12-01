@@ -3,11 +3,9 @@ import {
   type AdmissionInputs,
   aimRefusal,
   checkAdmission,
-  type LeadFit,
   type TestLine,
 } from '../../src/domains/capacity/admission.ts'
 import { freeMibOf, headroomMib } from '../../src/domains/capacity/costs.ts'
-import { waitKindOf } from '../../src/domains/capacity/waits.ts'
 import { slotAimPass } from '../../src/app/capacity-aim.ts'
 import { startWorld, value } from '../planning/support.ts'
 import {
@@ -36,6 +34,12 @@ describe('the free memory of a host sample', () => {
     expect(freeMibOf(sample, RAM_MIB, at(6))).toBeNull()
     expect(freeMibOf(sample, null, at(1))).toBeNull()
     expect(freeMibOf(null, RAM_MIB, at(1))).toBeNull()
+  })
+
+  test('the headroom is a share of RAM with a floor', () => {
+    expect(headroomMib(RAM_MIB)).toBe(2_621)
+    expect(headroomMib(8_192)).toBe(2_048)
+    expect(headroomMib(null)).toBe(2_048)
   })
 })
 
@@ -82,52 +86,13 @@ const verdict = (over: Partial<AdmissionInputs>) =>
     ...over,
   } satisfies AdmissionInputs)
 
-/** 2026-11-18 11:48: a shutterflow lead learned at 4.3 GiB, 18 leads running, 2 of them young and still to take 4.8 GiB. */
-const fit = (over: Partial<LeadFit>): LeadFit => ({
-  repo: 'shutterflow',
-  candidateMib: 4_403,
-  attempts: 76,
-  freeMib: 7_680,
-  headroomMib: headroomMib(RAM_MIB),
-  running: 18,
-  growing: { leads: 2, mib: 4_915 },
-  ...over,
-})
-
-describe('the state of 2026-11-18 11:48 UTC: pressure normal, swap steady, 22 of 40 seats idle', () => {
-  test('the old rule (the factory sum: 7.5 GiB free, the young leads and the headroom taken off) admitted no lead', () => {
-    const old = verdict({ leadFit: fit({}) })
-    if (old.admit) throw new Error('expected the old rule to refuse')
-    expect(old.refusal.kind).toBe('memory')
-    expect(old.refusal.part).toBe('fit')
-  })
-
-  test('the lead aim admits while fewer leads run than the host takes, the fit left as the guard of what cannot fit', () => {
-    const free = freeMibOf({ at: AT, memoryUsedPct: 77.1, kernelFreePct: 57 }, RAM_MIB, AT) as number
-    const admitted = verdict({
-      leadFit: fit({ freeMib: free, headroomMib: 0 }),
-      leadAim: { target: 19, running: 18 },
-    })
-    expect(admitted.admit).toBe(true)
-  })
-
+describe('the lead aim in admission', () => {
   test('as many leads as the aim allows run: no more, said in words', () => {
     const refused = verdict({ leadAim: { target: 18, running: 18 } })
     if (refused.admit) throw new Error('expected a refusal')
     expect(refused.refusal.kind).toBe('aim')
-    expect(waitKindOf(refused.refusal)).toBe('aim')
     expect(refused.refusal.message).toContain('the host takes 18 leads by its test line and load')
     expect(refused.refusal.message).not.toContain('memory')
-  })
-
-  test('a lead that cannot fit at all (its learned peak over the free memory) is refused whatever the aim says', () => {
-    const refused = verdict({
-      leadFit: fit({ candidateMib: 20_000, freeMib: 18_000, headroomMib: 0, growing: { leads: 0, mib: 0 } }),
-      leadAim: { target: 40, running: 18 },
-    })
-    if (refused.admit) throw new Error('expected a refusal')
-    expect(refused.refusal.part).toBe('fit')
-    expect(refused.refusal.message).not.toContain('headroom')
   })
 
   test('with neither signal read the aim admits nothing beyond what runs: it fails closed', () => {
@@ -149,10 +114,6 @@ describe('the state of 2026-11-18 11:48 UTC: pressure normal, swap steady, 22 of
     const leadAim = { target: 40, running: 18 }
     expect(verdict({ leadAim, tests: null, loadTrip: { tripped: false } }).admit).toBe(true)
     expect(verdict({ leadAim, loadTrip: null }).admit).toBe(true)
-  })
-
-  test('without an aim the fit decides alone, as before', () => {
-    expect(verdict({ leadFit: fit({ freeMib: 18_000 }), leadAim: null }).admit).toBe(true)
   })
 })
 

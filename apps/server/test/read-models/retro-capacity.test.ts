@@ -22,7 +22,6 @@ const constants = {
   swapoutCeilingMb: 2048,
   swapCeilingPct: 80,
   loadPerCore: 3,
-  processCap: 1800,
   cores: 12,
 }
 

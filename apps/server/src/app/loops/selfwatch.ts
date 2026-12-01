@@ -117,7 +117,7 @@ export interface SelfwatchDeps {
   migrations: MigrationFiles
   /** migration numbers two applied files share (`SHARED_NUMBERS`) */
   sharedNumbers: ReadonlySet<string>
-  /** the host's process count above which a storm is filed (`DEFAULT_PROCESS_CAP` until the capacity layer has its own) */
+  /** the host's process count above which a storm is filed (`DEFAULT_PROCESS_CAP`) */
   processCap: number
   /** every project's budgets against its last day of runs; unset (a host with no step costs) judges none */
   budgets?: (now: Date) => Promise<BudgetFact[]>

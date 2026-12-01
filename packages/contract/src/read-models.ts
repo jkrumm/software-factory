@@ -1522,9 +1522,8 @@ export const CapacityLoopModel = z
       /** the memory gate: swapouts MiB per 300 s, and swap in use as a share of RAM, above which no lead is admitted */
       swapoutCeilingMb: z.number(),
       swapCeilingPct: z.number(),
-      /** the load ceiling in multiples of `cores`, and the cap on the host's process count */
+      /** the load ceiling in multiples of `cores` */
       loadPerCore: z.number(),
-      processCap: z.number(),
       cores: z.number(),
     }),
   })

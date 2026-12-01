@@ -143,8 +143,6 @@ export interface WaitFact {
   issues: number
   /** the repos the waiting Issues belonged to, the most minutes first */
   repos: { project: string; minutes: number }[]
-  /** memory only: the minutes of `minutes` that were the lead-fit refusal (a repo's lead learned to take more than is free) */
-  fitMinutes: number
 }
 
 /** One thing that costs capacity, with the figure that measures it. */
@@ -224,10 +222,8 @@ const isRanked = (q: WaitFact): q is RankedWait => q.reason === 'memory' || q.re
 function waitLabel(q: RankedWait): string {
   const issues = `${q.issues} Issue${q.issues === 1 ? '' : 's'}`
   switch (q.reason) {
-    case 'memory': {
-      const fit = q.fitMinutes > 0 ? `, ${minutesText(q.fitMinutes)} of it a lead that did not fit the free memory` : ''
-      return `${round(q.minutes)} minutes queued for host memory by ${issues}${fit}${hitMost(q.repos)}`
-    }
+    case 'memory':
+      return `${round(q.minutes)} minutes queued for host memory by ${issues}${hitMost(q.repos)}`
     case 'account':
       return `${round(q.minutes)} minutes queued for an account (its window closed) by ${issues}${hitMost(q.repos)}`
   }

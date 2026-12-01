@@ -64,7 +64,7 @@ export const SLOT_MEMORY_MIB = DEFAULT_PEAK_MIB
 
 /**
  * The queue waits the throughput loop ranks, by the interval kinds each counts (`domains/capacity/waits.ts`): the minutes
- * Issues waited for host memory (the host's reading, or a repo's lead not fitting the free memory), for an account (its
+ * Issues waited for host memory (stored intervals of the retired memory fit, `memory_fit`, count here too), for an account (its
  * window closed; stored intervals of the retired account cap count here too), for a repo's claim, for a lane's cap (those two are read but never ranked: the caps are
  * the owner's settings). A wait behind an `after` edge, a stopped line, a
  * Spec at the owner, a date, a drain, the boot grace, the load or the lead aim is no cost a lead can cut and is left out.
@@ -79,9 +79,6 @@ export type WaitSubject = keyof typeof WAIT_SUBJECTS
 export const waitSubjectOf = (kind: string): WaitSubject | null =>
   (Object.keys(WAIT_SUBJECTS) as WaitSubject[]).find((s) => (WAIT_SUBJECTS[s] as readonly string[]).includes(kind)) ??
   null
-
-/** The queue interval kind of the memory gate's lead-fit refusal (what a repo's lead is learned to take); the host's reading is `memory`. */
-export const MEMORY_FIT_KIND = 'memory_fit'
 
 /** The interval kinds that are no cost of the factory: an `after` edge, a line stopped by an incident, a Spec at the owner, a date. */
 export const OWNED_ELSEWHERE_KINDS = ['chain', 'line', 'finalizing', 'spec', 'date', 'unknown_project'] as const

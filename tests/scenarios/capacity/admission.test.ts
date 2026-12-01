@@ -19,15 +19,12 @@ beforeAll(async () => {
       capped: { project: 'apiVersion: factory/v2\nname: capped\nleads: 1\n' },
       solo: { project: 'apiVersion: factory/v2\nname: solo\nleads: 1\n' },
       ordered: { project: 'apiVersion: factory/v2\nname: ordered\nleads: 1\n' },
-      shade: { project: 'apiVersion: factory/v2\nname: shade\nleads: 1\n' },
     },
     // a 5-hour window above 70 %: an account takes one new lead per sample
     accounts: [
       { id: 'a', five_hour: 80 },
       { id: 'b', five_hour: 80 },
     ],
-    // the lead cap per account is unit-tested; here it would couple the scenarios through the accounts
-    env: { FACTORY_PROCESS_CAP: '100' },
   })
   const synced = await lab.cli(['project', 'sync'])
   expect(synced.code).toBe(0)
@@ -215,22 +212,4 @@ test('admitting never asked agw', async () => {
   expect((await lab.world.calls()).filter((call) => call.tool === 'agw' && call.args[0] !== 'factory-triage')).toEqual(
     [],
   )
-})
-
-test('the process cap is live: a host over it keeps a queued Issue out, with the numbers', async () => {
-  const sql = lab.world.db.sql
-  await lab.memory({ swapUsedMb: 1024, swapouts: 1_001_000 })
-  await sql`DELETE FROM factory.host_samples`
-  // 500 processes by the newest minute sample: over the cap of 100
-  await sql`
-    INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, processes, pressure_level)
-    VALUES (now(), 5, 1000, 200, 100, 0, 500, 1)`
-  const issue = await lab.file('shade', 'queued while the host runs many processes')
-  await settle(issue)
-  const held = await admit()
-  expect(held.admitted.map((a) => a.issue)).not.toContain(issue)
-  expect(held.queue.find((e) => e.issue === issue)?.reason).toMatchObject({
-    kind: 'load',
-    message: 'the machine runs too many processes: 500 processes (cap 100)',
-  })
 })
