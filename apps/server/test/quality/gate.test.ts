@@ -195,6 +195,27 @@ test('the natural forms of an acceptance line are accepted, a long one is cut', 
   expect(parsed.evidence.statements[4]?.text).toHaveLength(500)
 })
 
+test('a checkbox, an emoji, an "Acceptance:" lead-in and a parenthetical qualifier are accepted', () => {
+  const parsed = parseAcceptance([
+    '- [x] met: checked box',
+    '\u2705 met: emoji',
+    '\u274C not met: cross',
+    'Acceptance: met: bare lead-in',
+    'Met (verified live): qualifier',
+    'not met (partly): why',
+  ])
+  expect(parsed).toMatchObject({ ok: true })
+  if (!parsed.ok) return
+  expect(parsed.evidence.statements.map((s) => [s.status, s.text])).toEqual([
+    ['met', 'checked box'],
+    ['met', 'emoji'],
+    ['not_met', 'cross'],
+    ['met', 'bare lead-in'],
+    ['met', 'qualifier'],
+    ['not_met', 'why'],
+  ])
+})
+
 test('a malformed acceptance line is refused with the corrected line, built from what was sent', () => {
   const refused = parseAcceptance(['the route answers 200 on the mini'])
   expect(refused).toEqual({
