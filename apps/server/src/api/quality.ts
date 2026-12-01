@@ -42,7 +42,8 @@ export const unwiredQuality: QualityWrites = {
   show: async () => err(portError('gone', 'quality is not wired')),
 }
 
-const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ error, code })
+const failure = (error: string, code: string, details?: Record<string, unknown>): ErrorBody =>
+  ErrorBody.parse({ error, code, ...(details ? { details } : {}) })
 
 const issueOf = (issue: Recorded['issue']) => ({
   id: issue.id,
@@ -104,7 +105,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
         if (!acceptance.ok) {
           // the friction count names the field, so a 422 of the ship's acceptance reads as that and not as a bare refusal
           noteFields(request, ['acceptance'])
-          return status(422, failure(acceptance.error, 'invalid'))
+          return status(422, failure(acceptance.error, 'invalid', { fields: ['acceptance'] }))
         }
         const shipped = await writes.ship({
           issueId,
