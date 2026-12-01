@@ -641,7 +641,7 @@ the age (10 minutes) after which a reading admits nothing, the 401 mark of an ac
 
 ## Tests and parity
 
-No test reaches the live account state: `tests/support/state-guard.ts` (preloaded by the root `bunfig.toml`, so run
+No test reaches the live state files (cache, picks, modes, history, a registry write): `tests/support/state-guard.ts` (preloaded by the root `bunfig.toml`, so run
 from the repo root) makes `paths.ts` refuse every default path under the real home, and the run fails on a refusal even when
 the code swallowed it.
 
