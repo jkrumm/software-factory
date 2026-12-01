@@ -319,10 +319,33 @@ rows:
         After the deploy make verify passes and agw factory-queue is no command; the ship quotes the answer.
   - key: ren-plan-steward-agw
     issue: 3743
+  - key: ren-plan-steward-agw-ops
+    repo: agent-workflows
+    prio: 30
+    title: "Factory-plan answers prio and seat as well, and runs on the hard tier at high effort"
+    facts:
+      why: |-
+        The owner, 1 December 2026: "planning and properly and optimizing the plan and queue and model choices and reordering on blockers and optimizing the plan with AGW Sonnet high effort or so. Those plans and isseus being good and the chain and queue optimal are cruciual to the thoughput". factory-plan answers edge_remove, edge_add, amend, split and join (PLAN_OPS in packages/capabilities/src/capabilities/factory-plan.ts): it can free work behind a blocker but cannot move it forward, and it cannot correct a seat. Its route factory.plan runs HARD.agent (packages/routes/src/table/factory.ts), at medium effort. It is called when work stops moving, a few times a day, and a wrong answer costs a lead hours.
+      what: |-
+        packages/capabilities/src/capabilities/factory-plan.ts (PLAN_OPS, the op schemas, the guard, the prompt's op list); packages/host/src/workflows/factory-plan (schema, scorer, eval cases); packages/routes/src/table/factory.ts and packages/routes/README.md; their tests; docs/factory-input.md. Read AGENTS.md first.
+      change: |-
+        1. A prio op: {target, prio, proof}. The target is an Issue or row that waits behind the subject or that the answer frees. prio is at most the subject's own priority, so it can only bring freed work up to the head it waited for, never past it. The guard drops a prio op on the subject itself or above that bound.
+        2. A seat op: {target, tier, effort, why}. tier and effort come from the factory's seat table (haiku, sonnet, opus; low to max). why quotes the target's facts (its size, the files it names, a judgement it asks for), at least MIN_QUOTE_CHARS, checked against the facts as an amend's quote is. The guard drops a seat op whose quote does not match.
+        3. The prompt says when each is worth it. prio: when freed work would otherwise wait behind lower-priority Issues. seat: when the facts show the work is routine (hygiene, a docs or config edit: the light seat), or needs novel reasoning across many files (above the lead row). Never to save quota alone.
+        4. factory.plan runs the hard tier at high effort: an explicit entry, with no change to HARD.
+        5. Eval cases: one prio and one seat answer that pass the guard, and one of each that it drops.
+      decided: |-
+        Both ops are bounded so a wrong answer stays cheap: prio never lifts work past the head it waited for, and seat needs a quote from the facts. This plan's, from the owner's words above.
+      not: |-
+        Applying the ops: software-factory's rows ren-plan-steward-replan (prio) and ren-plan-steward-filing (seat) do that.
+      acceptance: |-
+        Tests of the guard for both ops (the bound, the quote).
+        agw factory-plan's schema lists seven ops, and agw routes shows factory.plan at high effort.
+        make check-fast passes; after the deploy make verify passes.
   - key: ren-plan-steward-replan
     prio: 30
     seat: { role: lead, moveUp: true }
-    after: [ren-plan-steward-agw, ren-loops-removed]
+    after: [ren-plan-steward-agw, ren-plan-steward-agw-ops, ren-loops-removed]
     after_needs: shipped
     title: "The plan steward replans on events: it frees what waits behind a blocked, stalled or waiting head, and no Replan lead is needed"
     facts:
@@ -332,18 +355,18 @@ rows:
         New: apps/server/src/app/loops/plan-steward.ts, shaped like app/loops/triage.ts (claimRound, agw.run, loop_calls). Its entry in kernel/workflows.ts (agw factory-plan), its wire schemas in packages/contract/src/loops.ts and fixtures/loops.json, its name in the loop list. ACTORS (kernel/events.ts), SENDERS (domains/work/events.ts), the actor CHECK of issue_events (0995_orchestrator.sql re-added it). LEDGER_JUDGES, read/judgments.ts. app/planning-pass.ts (replanStalled, line 270; replanOwnerWaits, line 302; replanHeld, line 340), app/planning-chain.ts (removeAfter), app/capacity-admit.ts (urgent). docs/architecture.md ("Replan").
       change: |-
         1. A loop plan-steward, with an actor and a ledger judge of that name. It is kicked by: an Issue blocked, or stalled a second time in one attempt; a head that has waited two hours on an Errand, a Decision or a timer with Issues or rows behind it; a row held behind an after row that closed without shipping; an Issue closed dropped or cancelled while Issues or rows wait after it. It calls factory-plan under the key (project, event, subject, version).
-        2. The first version applies edge_remove or nothing. An edge between Issues goes through removeAfter, with a note on the freed Issue that quotes the proof. Any other op is stored with the call, unapplied.
-        3. An edge_remove whose target is an unfiled row is an edit of the plan file, which the server cannot make. The loop files one Issue per project, "Plan steward: <project>", kind chore, whose facts hold the exact edit (the row's key, the after entry to take out, the proof). Its lead commits it through the project's ship path. It owes no Spec, waits for no verdict, and is admitted without waiting for one of the repo's places, as an incident is: it changes one file. Further edits reach it as a note.
+        2. The first version applies edge_remove and prio, or nothing. An edge between Issues goes through removeAfter, with a note on the freed Issue that quotes the proof. A prio on an Issue goes through the queue's prio use case (the one factory issue prio calls), only on an Issue no lead has started, never above the subject's own priority, with the same note. Any other op is stored with the call, unapplied.
+        3. An edge_remove or prio whose target is an unfiled row is an edit of the plan file, which the server cannot make. The loop files one Issue per project, "Plan steward: <project>", kind chore, whose facts hold the exact edit (the row's key, the after entry to take out, the proof). Its lead commits it through the project's ship path. It owes no Spec, waits for no verdict, and is admitted without waiting for one of the repo's places, as an incident is: it changes one file. Further edits reach it as a note.
         4. A row with checkpoint: gate is never changed.
         5. replanStalled, replanOwnerWaits and replanHeld leave the planning pass. factory planning replan, the owner's, stays.
         6. Take the migration's number from make merge-guard at the last rebase (bun scripts/merge-guard.ts --next-migration), never from this row.
       decided: |-
-        First version: edge_remove or nothing. This plan's. It narrows "it amends and reorders" in the renovation's direction of 27 November, and is the owner's to overturn.
+        First version: edge_remove and prio, or nothing. prio is the owner's, 1 December 2026: "reordering on blockers"; the rest is this plan's. It narrows "it amends and reorders" in the renovation's direction of 27 November, and is the owner's to overturn.
         The path with no owner verdict is an ordinary Issue that edits the plan file: the server runs no git in a pass. This plan's.
       not: |-
         The stall rules. Reading an Issue that merely waits (row ren-plan-steward-filing).
       acceptance: |-
-        Tests: a head that waited two hours on an Errand, with two dependents that do not need its output, loses those edges, each with a note, and no Replan Issue is filed; a held row yields one "Plan steward: <project>" Issue that is admitted while the repo's places are full; a gate row is left unchanged; an op that is no edge_remove is stored and not applied.
+        Tests: a head that waited two hours on an Errand, with two dependents that do not need its output, loses those edges, each with a note, and no Replan Issue is filed; a freed dependent of priority 10 behind a head of priority 60 is raised to 60 with a note, and a prio above the head's is not applied; a held row yields one "Plan steward: <project>" Issue that is admitted while the repo's places are full; a gate row is left unchanged; an op that is no edge_remove is stored and not applied.
         After the deploy factory loop list shows plan-steward.
         make check-fast and make docs-check pass.
   - key: ren-plan-steward-filing
@@ -364,13 +387,15 @@ rows:
         5. A split is recorded in the ledger and not applied, until row ren-read-planning has compared Issues with a recorded split against those without.
         6. It never holds: settling, admission and a lead's start do not wait for it. An Issue a lead has started is not read, so no amendment reaches a working lead.
         7. Triage adds no edge: settleRule answers size where it answered ask.
+        8. seat: on an Issue whose filer stated no seat, the steward's seat op is applied through the seat use case (resolveSeat, its notice and moveUp rules unchanged), with the op's why. A seat its filer stated, or one the owner or the orchestrator set, is never changed.
       decided: |-
-        No call at filing, its own key only, a split recorded and not applied. This plan's. It narrows "it amends and reorders" in the renovation's direction of 27 November, and is the owner's to overturn.
+        No call at filing, its own key only, a split recorded and not applied. This plan's.
+        The seat op: the owner's, 1 December 2026: "properly and optimizing the plan and queue and model choices". It narrows "it amends and reorders" in the renovation's direction of 27 November, and is the owner's to overturn.
         Every origin is read: the owner's words above.
       not: |-
         Rows ren-plan-steward-replan (the loop and its events) and ren-queue-loop-leaves.
       acceptance: |-
-        Tests: an Issue with a lead inside ten minutes is never sent; a waiting Issue gets an amended event by actor plan-steward that changes the key steward alone; a split answer changes only the ledger; a join closes the duplicate and notes the other; a stated edge is not removed; triage settles an unstated Issue with no edge.
+        Tests: a waiting Issue with no stated seat gets a seated event by actor plan-steward with the op's why, and a stated seat is left; an Issue with a lead inside ten minutes is never sent; a waiting Issue gets an amended event by actor plan-steward that changes the key steward alone; a split answer changes only the ledger; a join closes the duplicate and notes the other; a stated edge is not removed; triage settles an unstated Issue with no edge.
         make check-fast and make docs-check pass.
   - key: ren-dated-work
     issue: 3748
@@ -389,7 +414,7 @@ rows:
         Write a Report (factory artifact new --repo software-factory --title "Planning after the renovation, <date>") for the seven days before the read, each figure beside its baseline, with its count, window and query:
         1. Hand-filed Issues reworked: of the Issues filed under the owner's or the orchestrator's token, the share with a later note, cancel or amend under either token (a note within 15 seconds of the filing is the brief). Baseline 45 of 190. Per filing session where the filer is stored.
         2. Decisions that reached the owner: the count, per 100 shipped Issues, by class, with the share that ended on the default. Baseline: 33 answers from 1 to 26 November.
-        3. The plan steward: ops by kind; steward amendments, and how many were emptied; amendments that reached a lead after its start (the aim is none); hours from an event to the removed edge, against the 1 h 57 min to 4 h 17 min a Replan Issue waited for a place.
+        3. The plan steward: ops by kind; of the seats it set, how many leads finished on that seat and how many moved up; steward amendments, and how many were emptied; amendments that reached a lead after its start (the aim is none); hours from an event to the removed edge, against the 1 h 57 min to 4 h 17 min a Replan Issue waited for a place.
         4. Fix-follow within 72 hours against 8.4 %, and of Issues with a recorded split against those without; "not read" if the read does not exist.
         5. Decisions leads took themselves: "Decided:" lines in the week's merged pull request descriptions, per repo.
         Then commit one plan row to docs/plan.yaml for the largest gap between a figure and its aim. If the split comparison shows a gain, that row applies the split.
