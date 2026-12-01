@@ -186,6 +186,37 @@
       "consumer": "read redaction and intake (apps/server/src/domains/planning/signals.ts, apps/server/src/api/planning.ts)",
       "type": "boolean"
     },
+    "merge": {
+      "description": "who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a committed one",
+      "consumer": "nothing yet: projectMerger (packages/contract/src/project-file.ts) answers it, no verb reads it",
+      "type": "string",
+      "enum": [
+        "factory",
+        "person"
+      ]
+    },
+    "accounts": {
+      "description": "the Claude accounts (names in the factory's accounts registry, `me2`) that may work in this repo; unset: every account",
+      "consumer": "nothing yet: read by a later release",
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      }
+    },
+    "rules": {
+      "description": "where the repo's own rules are, up to 8 files: a path inside the repo (`docs/rules.md`) or an absolute one on the host. The lead's brief points at them",
+      "consumer": "nothing yet: read by a later release",
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "pattern": "^[^\\0\\n\\\\]+$"
+      }
+    },
     "leads": {
       "default": 64,
       "description": "how many leads may work in the repo at once (one more for a fix while the line is stopped). Unset: 64, no cap beyond the host's memory, load and accounts; a value above 64 is clamped with a warning. A lower cap is an exception the file gives its reason for (NL32)",

@@ -65,7 +65,7 @@ factory (it reads the default branch). For such a repo the owner keeps the same 
 - **A local project is always a work project:** the read token never sees its words and it hears the owner and the lead of an Issue only, whatever
   `work` says. It is the one class of repo the owner does not alone own, so the safe reading is fixed. The weekly hygiene
   sweep, the digests and the fix-causes loop, which read committed documents, skip it.
-- **A lead never writes or commits it.** It is the owner's host file, outside every repo.
+- **A lead may write it, never commit it.** It is a host file outside every repo. `merge: factory` in it is the owner's standing entry that the factory merges there (the admin-merge list of the dotfiles hook `review-bypass-guard` names the same repos).
 
 ## The editor
 
@@ -140,6 +140,13 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`signals`**: `github` brings the repo's GitHub issues in (the label, and every issue `author` opens after `since`),
   `launchd` a crashed LaunchAgent. A red check on the default branch needs no entry ("The default branch's checks"). Uptime Kuma and HyperDX alerts
   are routed by the door's registry (`factory door route-set`), not by this file.
+- **`merge`**: who merges a change of the repo: `factory` (the lead lands it, by an admin merge where the forge wants a
+  review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a
+  committed one (`projectMerger` in the contract). Set it in a host file once the owner's standing entry says the factory
+  may merge there. No verb reads it yet.
+- **`accounts`**: the Claude accounts (`me2`) that may work in the repo, up to 8. Unset: every account. Not read yet.
+- **`rules`**: up to 8 paths of the repo's own rules, in the repo (`docs/rules.md`) or absolute on the host, so the rules
+  are a key a lead's brief can quote and not a comment. Not read yet.
 - **`work: true`**: a repo of another organisation the factory builds in. The read token never sees its words, and it
   hears the owner and the lead of an Issue only.
 
@@ -285,6 +292,9 @@ list's entry, `<name>` a map's key.
 | `ship` | list of object | `[{"via":"push"}]` | how a change lands: a list of `{ via }` rules; any `via: pr` makes the Watch expect CI |
 | `ship[].via` | `push`, `pr` | required | `pr`: changes land through a pull request, so the Watch expects CI on the head; `push`: straight to the default branch |
 | `work` | boolean | `false` | `true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in |
+| `merge` | `factory`, `person` | — | who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a committed one |
+| `accounts` | list of string | — | the Claude accounts (names in the factory's accounts registry, `me2`) that may work in this repo; unset: every account |
+| `rules` | list of string | — | where the repo's own rules are, up to 8 files: a path inside the repo (`docs/rules.md`) or an absolute one on the host. The lead's brief points at them |
 | `leads` | integer 1–64 | `64` | how many leads may work in the repo at once (one more for a fix while the line is stopped). Unset: 64, no cap beyond the host's memory, load and accounts; a value above 64 is clamped with a warning. A lower cap is an exception the file gives its reason for (NL32) |
 | `lanes` | map of integer 1–64 or object | `{}` | resources inside the repo: `{apple: 1}` (or `{apple: {leads: 1}}`) lets one lead of lane apple run at once. A lane a row or Issue names and this does not declare is unlimited within `leads` |
 | `lanes.<name>.leads` | integer 1–64 | required | how many leads of the lane run at once |
