@@ -63,7 +63,7 @@ A one-line fact that contains `: ` (a colon and a space) is not a string to YAML
 parse: quote it or write it as a block scalar, as the example does (`why: |-` and the text indented below; `|-` keeps no
 trailing newline).
 
-`version` is `1`. `rows` has at least one row. Unknown keys anywhere are refused: the file is strict. A file over 1 MiB, or with more than 100 YAML aliases, is
+`version` is `1`. `rows` is a list, empty (`rows: []`) once every row is done and pruned. Unknown keys anywhere are refused: the file is strict. A file over 1 MiB, or with more than 100 YAML aliases, is
 a broken plan.
 
 ## A row
@@ -110,7 +110,7 @@ The file holds open rows only. Once a row is `done`, delete it: the filed Issue 
 cancels nothing (a key written again later is the same filed row, done, not a new Issue). The one exception is a done row
 that an open or waiting row still names in `after`: a ref to a key that is not in the file is `(no such row)` and waits
 for good, so keep that row as a stub (`key` and `issue: <its Issue>`, which adopts the Issue it was filed as) until
-the row that waits for it is done too.
+the row that waits for it is done too. Once no open or waiting row remains, every done row goes and the file holds `rows: []`: a valid plan.
 
 The project page and the Projects table count a pruned done row as done and in the total when its Issue closed `done`
 (`pruned` of `/v1/projects/<name>/plan`); a pruned row whose Issue closed another way counts nowhere.

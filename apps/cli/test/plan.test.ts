@@ -58,6 +58,13 @@ const linesOf = (out: string, path: string) =>
     .map((l) => Number(l.slice(path.length + 1).split(':')[0]))
 
 describe('factory plan check', () => {
+  test('a plan whose done rows are all pruned is valid: rows: [] checks ok, 0 rows', async () => {
+    const result = await checkText('version: 1\nrows: []\n')
+    expect(result.code).toBe(0)
+    expect(result.err).toBe('')
+    expect(result.out).toContain(`ok: ${result.path}, 0 rows`)
+  })
+
   test('the example in docs/plan.md and the factory plan pass, exit 0 and nothing on stderr', async () => {
     const doc = await Bun.file(join(ROOT, 'docs', 'plan.md')).text()
     const example = /```yaml\n([\s\S]*?)```/.exec(doc)?.[1] ?? ''

@@ -130,7 +130,7 @@ export function findCycle(edges: ReadonlyMap<string, readonly string[]>): string
 export const PlanFile = z
   .strictObject({
     version: z.literal(PLAN_VERSION),
-    rows: z.array(PlanRow).min(1),
+    rows: z.array(PlanRow),
   })
   .superRefine((plan, ctx) => {
     const keys = new Set<string>()
