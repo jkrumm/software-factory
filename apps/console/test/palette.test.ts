@@ -216,7 +216,7 @@ describe('the thing in view', () => {
       'Open argo in the Chain',
       "Show argo's Issues on the Overview",
       'Copy link to argo',
-      'Copy CLI command: factory project plan argo',
+      'Copy CLI command: factory plan show argo',
     ])
     expect(contextActions(null, facts)).toEqual([])
   })

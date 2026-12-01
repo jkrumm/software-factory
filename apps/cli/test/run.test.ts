@@ -258,7 +258,7 @@ describe('runOperation', () => {
     expect(timeoutOf(named('issue.ship'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('loop.run'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('project.sync'))).toBe(LONG_OPERATION_TIMEOUT_MS)
-    expect(timeoutOf(named('planning.pass'))).toBe(LONG_OPERATION_TIMEOUT_MS)
+    expect(timeoutOf(named('plan.pass'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('read.retro'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('issue.note'))).toBeUndefined()
   })
@@ -414,7 +414,7 @@ describe('the command line of a generated command', () => {
 
   test('a repeatable flag collects every value', async () => {
     answer = { status: 200, body: { ok: true } }
-    await cli(['planning', 'settle', '--issue', 'issue_1', '--after', 'issue_2', '--after', 'issue_3'])
+    await cli(['plan', 'settle', '--issue', 'issue_1', '--after', 'issue_2', '--after', 'issue_3'])
     expect(sent()).toEqual({ issue: 'issue_1', after: ['issue_2', 'issue_3'] })
   })
 

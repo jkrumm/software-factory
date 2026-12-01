@@ -45,10 +45,10 @@ describe('help and validation derived from the contract', () => {
     expect(out).toContain('--after <issue-id>  repeatable  at most 20  issue_<n> or a bare <n>')
   })
 
-  test('planning after normalises bare numbers to Issue ids', async () => {
-    await cli(['planning', 'after', '--issue', '559', '--after', '560'])
+  test('plan after normalises bare numbers to Issue ids', async () => {
+    await cli(['plan', 'after', '--issue', '559', '--after', '560'])
     expect(JSON.parse(seen[0]?.body ?? 'null')).toEqual({ issue: 'issue_559', after: ['issue_560'] })
-    await cli(['planning', 'after', '--issue', 'issue_559', '--after', '560', '--after', 'issue_561'])
+    await cli(['plan', 'after', '--issue', 'issue_559', '--after', '560', '--after', 'issue_561'])
     expect(JSON.parse(seen[0]?.body ?? 'null')).toEqual({ issue: 'issue_559', after: ['issue_560', 'issue_561'] })
   })
 
@@ -82,8 +82,8 @@ describe('help and validation derived from the contract', () => {
     expect(result.err).toContain('takes no body')
   })
 
-  test('planning after takes the numbers the owner types for both flags', async () => {
-    await cli(['planning', 'after', '--issue', '650', '--after', '651'])
+  test('plan after takes the numbers the owner types for both flags', async () => {
+    await cli(['plan', 'after', '--issue', '650', '--after', '651'])
     expect(JSON.parse(seen[0]?.body ?? 'null')).toEqual({ issue: 'issue_650', after: ['issue_651'] })
   })
 

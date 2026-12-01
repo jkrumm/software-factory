@@ -210,7 +210,7 @@ export function parsePlan(raw: unknown, lanes: readonly string[] | null = []): P
 
 /**
  * What `factory plan check` says about rows whose facts leave their lead short. The filer's alone: the server's
- * `warnings` (`parsePlan`) head every `project plan` a lead reads. An adopted row has no facts of its own.
+ * `warnings` (`parsePlan`) head every `plan show` a lead reads. An adopted row has no facts of its own.
  */
 export const planAdvice = (plan: PlanFile): string[] =>
   plan.rows.flatMap((row) =>

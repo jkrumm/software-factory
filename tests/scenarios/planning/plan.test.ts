@@ -39,7 +39,7 @@ afterAll(async () => {
 })
 
 const pass = async () => {
-  const result = await lab.cli(['planning', 'pass'])
+  const result = await lab.cli(['plan', 'pass'])
   expect(result.code).toBe(0)
   return PlanningPassAnswer.parse(result.json)
 }
@@ -132,10 +132,10 @@ test('an edge that closes a cycle is refused (409, nothing stored); a closed blo
   const a = await lab.file('lib', 'a')
   const b = await lab.file('lib', 'b')
   const c = await lab.file('lib', 'c')
-  const settled = await lab.cli(['planning', 'settle', '--body', JSON.stringify({ issue: b, after: [a] })])
+  const settled = await lab.cli(['plan', 'settle', '--body', JSON.stringify({ issue: b, after: [a] })])
   expect(settled).toMatchObject({ code: 0, json: { result: 'settled', edges: 1, state: 'queued' } })
 
-  const cycle = await lab.cli(['planning', 'after', '--body', JSON.stringify({ issue: a, after: [b] })])
+  const cycle = await lab.cli(['plan', 'after', '--body', JSON.stringify({ issue: a, after: [b] })])
   expect(cycle.code).toBe(5)
   // a failure is one JSON line on stderr, stdout stays empty, and the cycle's Issues are in details.path
   expect(cycle.out).toBe('')
@@ -146,10 +146,10 @@ test('an edge that closes a cycle is refused (409, nothing stored); a closed blo
     details: { status: 409, path: [a, b, a] },
   })
 
-  const unknown = await lab.cli(['planning', 'after', '--body', JSON.stringify({ issue: a, after: ['issue_999'] })])
+  const unknown = await lab.cli(['plan', 'after', '--body', JSON.stringify({ issue: a, after: ['issue_999'] })])
   expect(unknown.code).toBe(4)
   await must(lab, ['issue', 'cancel', c, '--reason', 'x'])
-  const closed = await lab.cli(['planning', 'settle', '--body', JSON.stringify({ issue: a, after: [c] })])
+  const closed = await lab.cli(['plan', 'settle', '--body', JSON.stringify({ issue: a, after: [c] })])
   expect(closed.code).toBe(5)
   expect(closed.failure).toMatchObject({ code: 'issue_closed' })
   const edges = await lab.world.db.sql`SELECT issue_id, after_issue FROM factory.planning_edges`
@@ -162,7 +162,7 @@ test('an Issue behind a blocker stays queued, naming it, until the blocker close
   const waiting = QueueOrder.parse((await lab.cli(['queue', 'order'])).json).queue.find((e) => e.issue === dependent)
   expect(waiting?.reason).toMatchObject({ kind: 'chain', message: `waits for Issue ${blocker.slice(6)} to close` })
 
-  expect((await lab.cli(['planning', 'settle', '--body', JSON.stringify({ issue: blocker, after: [] })])).code).toBe(0)
+  expect((await lab.cli(['plan', 'settle', '--body', JSON.stringify({ issue: blocker, after: [] })])).code).toBe(0)
   await lab.accounts([{ id: 'me' }, { id: 'b' }, { id: 'c' }])
   await lab.cli(['capacity', 'refresh'])
   const first = AdmitAnswer.parse((await lab.cli(['capacity', 'admit'])).json)

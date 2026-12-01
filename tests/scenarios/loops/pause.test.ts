@@ -44,7 +44,7 @@ const passes = async (issue: string, rounds: number) => {
   for (let round = 0; round < rounds; round++) {
     expect((await runLoop(lab, 'steward')).summary).toContain('woken 0')
     await runLoop(lab, 'selfwatch')
-    expect((await lab.cli(['planning', 'pass'])).code).toBe(0)
+    expect((await lab.cli(['plan', 'pass'])).code).toBe(0)
   }
   return eventsOf(lab, issue)
 }
@@ -116,7 +116,7 @@ test('a pause with a time resumes at the time, and an unstarted Issue cannot be 
   expect((await lab.cli(['issue', 'pause', issue, '--reason', 'a short hold', '--until', until])).code).toBe(0)
   expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'paused' })
   await Bun.sleep(1700)
-  expect((await lab.cli(['planning', 'pass'])).code).toBe(0)
+  expect((await lab.cli(['plan', 'pass'])).code).toBe(0)
   expect(await state(lab, issue)).toMatchObject({ state: 'working', wait: null })
   expect((await eventsOf(lab, issue)).slice(-1)).toEqual([{ kind: 'woken', actor: 'factory' }])
 

@@ -42,6 +42,13 @@ const RETIRED: Readonly<Record<string, string>> = {
   'artifact restore': 'POST /v1/artifacts/<id>/restore with the owner token lists a retired Report again',
   'checkpoint pass': 'factory loop run checkpoints',
   'page list': 'factory read needs',
+  planning: 'factory plan after|unafter|settle|replan|pass: the planning verbs moved under plan',
+  'planning after': 'factory plan after',
+  'planning unafter': 'factory plan unafter',
+  'planning settle': 'factory plan settle',
+  'planning replan': 'factory plan replan <project>',
+  'planning pass': 'factory plan pass',
+  'project plan': 'factory plan show <project>',
   'signal alert': 'the door takes alerts: POST /signals/alerts with the door token',
   'signal feedback': 'the door takes feedback: POST /signals/feedback with the door token',
 }

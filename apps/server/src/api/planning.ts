@@ -294,7 +294,7 @@ export const planningRoutes = (api?: PlanningApi) => {
         params: z.object({ name: z.string() }),
         response: { 200: ProjectPlanModel, ...errorResponses(404, 503) },
         detail: {
-          operationId: 'project.plan',
+          operationId: 'plan.show',
           summary:
             "one project's plan rows with their state (open: its Issue is not closed; done: it closed; filable: due, not filed; waiting: see reason), each with its title, kind, after rows and what it owns; for a lead judging whether an open row owns a gap",
         },
@@ -332,8 +332,9 @@ export const planningRoutes = (api?: PlanningApi) => {
         query: FetchQuery,
         response: { 200: PlanningPassAnswer, ...errorResponses(400, 422, 503) },
         detail: {
-          operationId: 'planning.pass',
-          summary: 'sync the projects, file the plan rows whose after rows closed, wake the Issues whose chain is done',
+          operationId: 'plan.pass',
+          summary:
+            'sync the projects, file the plan rows whose after rows closed, wake the Issues whose chain is done, and print what it filed and woke (factory loop run planning runs this pass and then admission, and prints only its problems)',
         },
       },
     )
@@ -360,7 +361,7 @@ export const planningRoutes = (api?: PlanningApi) => {
         body: SettleBody,
         response: { 200: SettleAnswer, ...errorResponses(400, 404, 409, 422, 503) },
         detail: {
-          operationId: 'planning.settle',
+          operationId: 'plan.settle',
           summary: 'record settled on a settling Issue once its after edges are known (none is a known answer)',
         },
       },
@@ -388,7 +389,7 @@ export const planningRoutes = (api?: PlanningApi) => {
         body: AfterBody,
         response: { 200: AfterAnswer, ...errorResponses(400, 404, 409, 422, 503) },
         detail: {
-          operationId: 'planning.after',
+          operationId: 'plan.after',
           summary: 'make a queued, working or watching Issue wait for others to close (refuses a cycle)',
         },
       },
@@ -416,7 +417,7 @@ export const planningRoutes = (api?: PlanningApi) => {
         body: UnafterBody,
         response: { 200: UnafterAnswer, ...errorResponses(400, 404, 409, 422, 503) },
         detail: {
-          operationId: 'planning.unafter',
+          operationId: 'plan.unafter',
           summary: 'remove stored after edges from an open Issue (refuses an edge it does not have)',
         },
       },
@@ -446,7 +447,7 @@ export const planningRoutes = (api?: PlanningApi) => {
         body: ReplanBody,
         response: { 200: ReplanAnswer, ...errorResponses(400, 404, 409, 422, 503) },
         detail: {
-          operationId: 'planning.replan',
+          operationId: 'plan.replan',
           summary:
             "file the project's Replan: an Issue whose lead proposes plan changes as a Spec (one open per project; an ask is added to it)",
           'x-cli': { args: ['project'] },

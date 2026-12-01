@@ -32,7 +32,7 @@ afterAll(async () => {
 const sql = () => lw.world.db.sql
 
 const edge = (holder: string, blocker: string) =>
-  must(flow(), ['planning', 'after', '--body', JSON.stringify({ issue: holder, after: [blocker] })])
+  must(flow(), ['plan', 'after', '--body', JSON.stringify({ issue: holder, after: [blocker] })])
 
 const events = async (issue: string) =>
   (await sql()`SELECT kind, actor, payload FROM factory.issue_events WHERE issue_id = ${issue} AND result = 'applied' ORDER BY version`) as {

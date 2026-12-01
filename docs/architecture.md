@@ -211,7 +211,7 @@ rungs). Past the last rung, with the same cause and nothing from a person since,
 
 A Replan is an Issue (`Replan: <project>`) whose lead rereads the plan against the open and recently closed Issues and proposes a Spec:
 new, changed or dropped rows, `after` edges to add or remove, Issues to cancel or re-file. Every non-obvious choice is a Decision raised
-before the Spec is submitted. The owner files one with `factory planning replan <project> [--ask "..."]`; the factory files none. What waits behind a
+before the Spec is submitted. The owner files one with `factory plan replan <project> [--ask "..."]`; the factory files none. What waits behind a
 stopped head is the plan steward's (below), which needs no lead. A gate holds what needs its answer; a Replan frees the rest: a dependent is freed
 only when its work stands under every answer the owner can give and a revert undoes it. A proposal with an empty `plan` that cancels nothing is
 applied at once through the ship path; any other change goes to the owner. One Replan is open per project.

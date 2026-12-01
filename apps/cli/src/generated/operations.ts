@@ -624,8 +624,8 @@ export const OPERATIONS: readonly Operation[] = [
     },
   },
   {
-    operationId: 'planning.after',
-    command: ['planning', 'after'],
+    operationId: 'plan.after',
+    command: ['plan', 'after'],
     method: 'POST',
     path: '/planning/after',
     summary: 'make a queued, working or watching Issue wait for others to close (refuses a cycle)',
@@ -652,11 +652,12 @@ export const OPERATIONS: readonly Operation[] = [
     },
   },
   {
-    operationId: 'planning.pass',
-    command: ['planning', 'pass'],
+    operationId: 'plan.pass',
+    command: ['plan', 'pass'],
     method: 'POST',
     path: '/planning/pass',
-    summary: 'sync the projects, file the plan rows whose after rows closed, wake the Issues whose chain is done',
+    summary:
+      'sync the projects, file the plan rows whose after rows closed, wake the Issues whose chain is done, and print what it filed and woke (factory loop run planning runs this pass and then admission, and prints only its problems)',
     pathParams: [],
     queryParams: ['fetch'],
     body: false,
@@ -675,8 +676,8 @@ export const OPERATIONS: readonly Operation[] = [
     },
   },
   {
-    operationId: 'planning.replan',
-    command: ['planning', 'replan'],
+    operationId: 'plan.replan',
+    command: ['plan', 'replan'],
     method: 'POST',
     path: '/planning/replan',
     summary:
@@ -704,8 +705,8 @@ export const OPERATIONS: readonly Operation[] = [
     },
   },
   {
-    operationId: 'planning.settle',
-    command: ['planning', 'settle'],
+    operationId: 'plan.settle',
+    command: ['plan', 'settle'],
     method: 'POST',
     path: '/planning/settle',
     summary: 'record settled on a settling Issue once its after edges are known (none is a known answer)',
@@ -732,8 +733,8 @@ export const OPERATIONS: readonly Operation[] = [
     },
   },
   {
-    operationId: 'planning.unafter',
-    command: ['planning', 'unafter'],
+    operationId: 'plan.unafter',
+    command: ['plan', 'unafter'],
     method: 'POST',
     path: '/planning/unafter',
     summary: 'remove stored after edges from an open Issue (refuses an edge it does not have)',
@@ -2453,8 +2454,8 @@ export const OPERATIONS: readonly Operation[] = [
     },
   },
   {
-    operationId: 'project.plan',
-    command: ['project', 'plan'],
+    operationId: 'plan.show',
+    command: ['plan', 'show'],
     method: 'GET',
     path: '/v1/projects/{name}/plan',
     summary:
