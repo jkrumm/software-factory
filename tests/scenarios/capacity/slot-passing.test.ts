@@ -8,7 +8,8 @@ let lab: Lab
 beforeAll(async () => {
   lab = await startLab({
     repos: { app: { project: 'apiVersion: factory/v2\nname: app\nslots: { run: 1m }\n' } },
-    env: { FACTORY_SLOTS: '2', FACTORY_SLOTS_MAX: '6' },
+    env: { FACTORY_SLOTS: '2' },
+    slotAim: 6,
   })
   await lab.cli(['project', 'sync'])
   // a host sample exists: the fake host shows about 11 GiB in use of 32 GiB

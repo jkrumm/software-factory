@@ -416,7 +416,6 @@ export function composeLoops(ctx: LoopContext) {
         slotAimPass({
           ...writes,
           slots: planningEnv.slots,
-          slotsMax: planningEnv.slotsMax,
           loadCeiling: hostRule(planningEnv).loadCeiling,
           swapoutCeilingMb: planningEnv.memoryCeilings.swapoutMbPer300s,
           leadWaiters: async () => {

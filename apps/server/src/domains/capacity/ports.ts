@@ -143,7 +143,6 @@ export interface CapacityStore {
 export interface SlotShadowRow {
   at: Date
   liveSlots: number
-  liveMax: number
   aimSlots: number
   holders: number
   waiters: number

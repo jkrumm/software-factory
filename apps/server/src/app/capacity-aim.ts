@@ -11,8 +11,6 @@ const SLOT_SHADOW_KEEP_MS = 14 * 86_400_000
 export interface SlotAimDeps extends PlanningDeps {
   /** `FACTORY_SLOTS`: the live rule's base slots, and where the aim starts */
   slots: number
-  /** `FACTORY_SLOTS_MAX`: the ceiling of the aim */
-  slotsMax: number
   /** the load ceiling of the lead admission: the slot aim's tripwire is set at it */
   loadCeiling: number
   /** the swapouts of 300 s above which the slot aim halves (`memoryCeilings.swapoutMbPer300s`) */
@@ -44,21 +42,17 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       fresh && deps.swapoutCeilingMb !== undefined && sustainedSwapoutMb(samples, now) > deps.swapoutCeilingMb
     const trip = loadTrip(samples, deps.loadCeiling, now, fresh ? newest.load : null)
     const pressuredBefore = await capacity.slotAimPressuredSince(new Date(now.getTime() - AIM_QUIET_MS))
-    const step = aimStep(
-      before,
-      {
-        at: now,
-        pressureLevel: fresh ? newest.pressureLevel : null,
-        swapGrowing: growing,
-        pressuredBefore,
-        load: fresh ? newest.load : null,
-        loadTrip: trip,
-        loadCeiling: deps.loadCeiling,
-        waiters,
-        swapouts,
-      },
-      deps.slotsMax,
-    )
+    const step = aimStep(before, {
+      at: now,
+      pressureLevel: fresh ? newest.pressureLevel : null,
+      swapGrowing: growing,
+      pressuredBefore,
+      load: fresh ? newest.load : null,
+      loadTrip: trip,
+      loadCeiling: deps.loadCeiling,
+      waiters,
+      swapouts,
+    })
     await capacity.saveSlotAim(step.state, now)
     // The lead aim reads what binds a host that runs leads: the test line the admission judges, and the load tripwire.
     const stepMs = await capacity.stepMedianMs(new Date(now.getTime() - STEP_WINDOW_MS))
@@ -75,7 +69,6 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
     await capacity.recordSlotShadow({
       at: now,
       liveSlots: deps.slots,
-      liveMax: deps.slotsMax,
       aimSlots: step.state.target,
       holders,
       waiters,

@@ -29,56 +29,57 @@ describe('the aim moves by AIMD on the host pressure', () => {
   const quiet = (target: number, minutes = 5): AimState => ({ target, quietSince: at(-minutes) })
 
   test('one slot more after five quiet minutes at level 1 with a waiter, and the quiet restarts', () => {
-    const step = aimStep(quiet(2), signals(), 6)
+    const step = aimStep(quiet(2), signals())
     expect(step.state).toEqual({ target: 3, quietSince: AT })
-    expect(aimStep(step.state, signals({ at: at(1) }), 6).state.target).toBe(3)
+    expect(aimStep(step.state, signals({ at: at(1) })).state.target).toBe(3)
   })
 
-  test('four quiet minutes, no waiter, the ceiling, an unread load or the tripped load tripwire add nothing', () => {
-    expect(aimStep(quiet(2, 4), signals(), 6).state.target).toBe(2)
-    expect(aimStep(quiet(2), signals({ waiters: 0 }), 6).state.target).toBe(2)
-    expect(aimStep(quiet(6), signals(), 6).state.target).toBe(6)
-    const tripped = aimStep(
-      quiet(2),
-      signals({ load: 50, loadTrip: { tripped: true, loads: [50, 41, 40, 39, 38] } }),
-      6,
-    )
+  test('four quiet minutes, no waiter, an unread load or the tripped load tripwire add nothing', () => {
+    expect(aimStep(quiet(2, 4), signals()).state.target).toBe(2)
+    expect(aimStep(quiet(2), signals({ waiters: 0 })).state.target).toBe(2)
+    const tripped = aimStep(quiet(2), signals({ load: 50, loadTrip: { tripped: true, loads: [50, 41, 40, 39, 38] } }))
     expect(tripped.state.target).toBe(2)
     expect(tripped.reason).toContain('load over 36 in each of the last 5 minutes')
     // one peak over the ceiling (the tripwire clear) still adds: a peak is no reason to hold back
-    expect(aimStep(quiet(2), signals({ load: 60 }), 6).state.target).toBe(3)
-    expect(aimStep(quiet(2), signals({ load: null }), 6).state.target).toBe(2)
+    expect(aimStep(quiet(2), signals({ load: 60 })).state.target).toBe(3)
+    expect(aimStep(quiet(2), signals({ load: null })).state.target).toBe(2)
   })
 
   test('the first quiet minute starts the clock', () => {
-    expect(aimStep({ target: 2, quietSince: null }, signals(), 6).state).toEqual({ target: 2, quietSince: AT })
+    expect(aimStep({ target: 2, quietSince: null }, signals()).state).toEqual({ target: 2, quietSince: AT })
     expect(AIM_QUIET_MS).toBe(300_000)
   })
 
   test('level 2 or growing swap halves (never below 1) and ends the quiet', () => {
-    expect(aimStep(quiet(6), signals({ pressureLevel: 2 }), 6).state).toEqual({ target: 3, quietSince: null })
-    expect(aimStep(quiet(5), signals({ swapGrowing: true }), 6).state).toEqual({ target: 2, quietSince: null })
-    expect(aimStep(quiet(1), signals({ pressureLevel: 2 }), 6).state.target).toBe(1)
+    expect(aimStep(quiet(6), signals({ pressureLevel: 2 })).state).toEqual({ target: 3, quietSince: null })
+    expect(aimStep(quiet(5), signals({ swapGrowing: true })).state).toEqual({ target: 2, quietSince: null })
+    expect(aimStep(quiet(1), signals({ pressureLevel: 2 })).state.target).toBe(1)
   })
 
   test('a level 2 that goes on holds the halved count; swap, swapouts and level 4 still cut it', () => {
     const again = signals({ pressureLevel: 2, pressuredBefore: true })
-    expect(aimStep({ target: 4, quietSince: null }, again, 8).state).toEqual({ target: 4, quietSince: null })
-    expect(aimStep({ target: 4, quietSince: null }, { ...again, swapGrowing: true }, 8).state.target).toBe(2)
-    expect(aimStep({ target: 4, quietSince: null }, { ...again, swapouts: true }, 8).state.target).toBe(2)
-    expect(aimStep({ target: 4, quietSince: null }, { ...again, pressureLevel: 4 }, 8).state.target).toBe(1)
+    expect(aimStep({ target: 4, quietSince: null }, again).state).toEqual({ target: 4, quietSince: null })
+    expect(aimStep({ target: 4, quietSince: null }, { ...again, swapGrowing: true }).state.target).toBe(2)
+    expect(aimStep({ target: 4, quietSince: null }, { ...again, swapouts: true }).state.target).toBe(2)
+    expect(aimStep({ target: 4, quietSince: null }, { ...again, pressureLevel: 4 }).state.target).toBe(1)
   })
 
   test('level 4 drops to one slot', () => {
-    expect(aimStep(quiet(6), signals({ pressureLevel: 4 }), 6).state).toEqual({ target: 1, quietSince: null })
+    expect(aimStep(quiet(6), signals({ pressureLevel: 4 })).state).toEqual({ target: 1, quietSince: null })
   })
 
   test('an unread pressure holds the count and is not quiet', () => {
-    expect(aimStep(quiet(4), signals({ pressureLevel: null }), 6).state).toEqual({ target: 4, quietSince: null })
+    expect(aimStep(quiet(4), signals({ pressureLevel: null })).state).toEqual({ target: 4, quietSince: null })
   })
 
-  test('a target above a lowered ceiling is clamped', () => {
-    expect(aimStep(quiet(6), signals(), 3).state.target).toBe(3)
+  test('there is no ceiling: a waiter, a quiet host and a clear tripwire take the count past 8', () => {
+    let state = quiet(7)
+    for (let m = 0; m <= 20; m++) state = aimStep(state, signals({ at: at(m) })).state
+    expect(state.target).toBe(12)
+    // a count that high is still held by the tripwire and halved by pressure
+    const loads = [50, 41, 40, 39, 38]
+    expect(aimStep(quiet(12), signals({ loadTrip: { tripped: true, loads } })).state.target).toBe(12)
+    expect(aimStep(quiet(12), signals({ pressureLevel: 2 })).state.target).toBe(6)
   })
 
   test('swap grows when the newest reading is half a point above the lowest of the older ones', () => {
@@ -111,7 +112,6 @@ describe('the aim pass and the grant', () => {
   const aimDeps = () => ({
     ...world.deps,
     slots: 2,
-    slotsMax: 6,
     loadCeiling: 36,
   })
   const sample = async (min: number, over: { level?: number | null; swap?: number; load?: number } = {}) => {
@@ -215,13 +215,28 @@ describe('the aim pass and the grant', () => {
     expect((await shadow()).map((r) => r.reason)).not.toContain('old')
   })
 
+  test('an aim past 8 grants that many steps: nothing above it clamps the grant', async () => {
+    await world.db.sql`
+      INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at) VALUES (1, 10, NULL, ${AT})`
+    await world.db.sql`
+      INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+      VALUES (${AT}, 5, ${64 * 1024 ** 3}, ${1024 ** 3}, 0, 0, 1)`
+    for (let n = 0; n < 12; n++)
+      await world.db.sql`
+        INSERT INTO factory.step_costs (at, name, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code)
+        VALUES (${AT}, ${`s${n}`}, 100, 1, 1000, 0, 0)`
+    const deps = { ...world.deps, slots: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 36 }
+    const grants: boolean[] = []
+    for (let n = 0; n < 11; n++) grants.push(value(await touchSlot(deps, { id: `s${n}`, name: `s${n}` })).granted)
+    expect(grants).toEqual([...Array<boolean>(10).fill(true), false])
+  })
+
   test('the aimed count governs the grant', async () => {
     await sample(0, { level: 2 })
     value(await slotAimPass(aimDeps())) // the aim is now 1
     const slotDeps = {
       ...world.deps,
       slots: 2,
-      slotsMax: 6,
       slotExtraLoad: 12,
       cores: 12,
       loadCeiling: 36,
@@ -237,7 +252,6 @@ describe('the aim pass and the grant', () => {
     const deps = {
       ...world.deps,
       slots: 2,
-      slotsMax: 6,
       slotExtraLoad: 12,
       cores: 12,
       loadCeiling: 36,
@@ -265,7 +279,6 @@ describe('the aim pass and the grant', () => {
     const deps = {
       ...world.deps,
       slots: 2,
-      slotsMax: 6,
       slotExtraLoad: 12,
       cores: 12,
       loadCeiling: 36,
@@ -281,7 +294,6 @@ describe('the aim pass and the grant', () => {
     const slotDeps = {
       ...world.deps,
       slots: 2,
-      slotsMax: 6,
       slotExtraLoad: 12,
       cores: 12,
       loadCeiling: 36,

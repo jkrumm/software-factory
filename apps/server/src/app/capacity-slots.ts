@@ -99,13 +99,11 @@ async function runLimitMs(
 export interface SlotDeps extends PlanningDeps {
   /** `FACTORY_SLOTS`: how many commands run their tests at once on this host */
   slots: number
-  /** `FACTORY_SLOTS_MAX`: the most at once when memory and load allow */
-  slotsMax: number
   /** `FACTORY_SLOT_EXTRA_LOAD`: no longer read (the load tripwire at the ceiling grants a step beyond the base slots); the setting is still accepted */
   slotExtraLoad: number
   host: HostReader
   /**
-   * The slot aim (1 to `slotsMax`, `slot-aim.ts`) is the cap, the base stays `slots` (lowered to the aim when that is
+   * The slot aim (1 or more, `slot-aim.ts`) is the cap, the base stays `slots` (lowered to the aim when that is
    * less), and a slot beyond the base keeps its learned-peak fit, fits the learned cores of the running steps and its own
    * into the host's cores, and is held back by the load tripwire (`loadTrip`), not by one peak; the line is ordered by the
    * learned runs (`lineOrder`). These are the cores the steps beyond the base share.
@@ -330,7 +328,7 @@ export async function touchSlot(
     // Under the aim a slot beyond the base is held back by the tripwire (minutes on end over the load ceiling), never by
     // one peak; an unknown trip (too few samples) reads the instant against the ceiling.
     const trip = loadTrip(hostSamples, deps.loadCeiling, now, loadNow)
-    const aimed = Math.min(deps.slotsMax, Math.max(1, (await capacity.slotAim())?.target ?? deps.slots))
+    const aimed = Math.max(1, (await capacity.slotAim())?.target ?? deps.slots)
     const owner = ownerIn(projects, input.cwd)
     const stated = remote ? declaredRemoteStep({ owner, key: mine.key, remote, input }) : null
     const eligible = stated !== null && typeof stated !== 'string'

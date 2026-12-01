@@ -26,7 +26,6 @@ const constants = {
   accountLeads: {},
   loadCeiling: 8,
   slots: 2,
-  slotsMax: 6,
   slotExtraLoad: 12,
   allowanceMaxBonus: 2,
   reaperGraceMs: 300_000,
@@ -161,17 +160,14 @@ describe('the fixed tuning rules', () => {
     expect(tuneConstant(loop(5, IDLE_HIGH_PER_DAY * 2, null, 0), constants)).toMatchObject({ constant: 'loadCeiling' })
   })
 
-  test('too long over the ceiling lowers the allowance bonus first, then the leads per account, then the extra slots', () => {
+  test('too long over the ceiling lowers the allowance bonus first, then the leads per account, and nothing after', () => {
     const figures = loop(OVER_HIGH_PER_DAY, 0, null)
     expect(tuneConstant(figures, constants)).toMatchObject({ constant: 'allowanceMaxBonus', direction: 'down' })
     expect(tuneConstant(figures, { ...constants, allowanceMaxBonus: 0 })).toMatchObject({
       constant: 'leadsPerAccount',
       direction: 'down',
     })
-    expect(tuneConstant(figures, { ...constants, allowanceMaxBonus: 0, leadsPerAccount: 1 })).toMatchObject({
-      constant: 'slotsMax',
-    })
-    expect(tuneConstant(figures, { ...constants, allowanceMaxBonus: 0, leadsPerAccount: 1, slotsMax: 2 })).toBeNull()
+    expect(tuneConstant(figures, { ...constants, allowanceMaxBonus: 0, leadsPerAccount: 1 })).toBeNull()
   })
 
   test('idle allowance behind a queue on a machine under the ceiling raise the load ceiling', () => {
@@ -211,10 +207,9 @@ describe('the fixed tuning rules', () => {
     ).toMatchObject({ constant: 'swapoutCeilingMb' })
   })
 
-  test('a long slot wait on a quiet machine raises the base slots, never past the maximum', () => {
+  test('a long slot wait on a quiet machine raises the base slots', () => {
     const figures = loop(0, 0, WAIT_HIGH_MS)
     expect(tuneConstant(figures, constants)).toMatchObject({ constant: 'slots', direction: 'up' })
-    expect(tuneConstant(figures, { ...constants, slots: 6 })).toBeNull()
     expect(tuneConstant(loop(0, 0, WAIT_HIGH_MS - 1), constants)).toBeNull()
   })
 })

@@ -71,6 +71,8 @@ export async function startLab(options: {
   repos: Record<string, RepoFiles>
   accounts?: AccountRow[]
   env?: Record<string, string>
+  /** the slots the aim allows, for a scenario about the slot line; unset, a roomy count */
+  slotAim?: number
   /** gives every repo a bare `origin` with its default branch pushed, so a lead can start in a worktree of it */
   leads?: boolean
   /** a world the caller made (to put its own files in `world.bin` first); the lab stops it with itself */
@@ -114,8 +116,8 @@ export async function startLab(options: {
     },
   })
 
-  const flow = { world, server }
-  await calmAim(world)
+  const flow = { world, server, slotAim: options.slotAim }
+  await calmAim(world, options.slotAim)
 
   return {
     world,
@@ -123,7 +125,7 @@ export async function startLab(options: {
     root,
     cli: async (args, env = {}) => {
       await renewSamples(world.bin)
-      if (args[0] === 'capacity') await calmHost(world)
+      if (args[0] === 'capacity') await calmHost(world, options.slotAim)
       const result = await factory(world, args, { FACTORY_URL: server.url, ...env })
       let json: unknown = null
       try {

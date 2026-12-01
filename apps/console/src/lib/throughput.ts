@@ -393,7 +393,6 @@ export function constantRows(
     { key: 'allowanceMaxBonus', label: 'Allowance bonus at most', value: String(constants.allowanceMaxBonus) },
     { key: 'loadCeiling', label: 'Load ceiling', value: String(constants.loadCeiling) },
     { key: 'slots', label: 'Test slots', value: String(constants.slots) },
-    { key: 'slotsMax', label: 'Test slots at most', value: String(constants.slotsMax) },
     { key: 'slotExtraLoad', label: 'Extra slot below load', value: String(constants.slotExtraLoad) },
     { key: 'swapoutCeilingMb', label: 'Swapout ceiling', value: `${constants.swapoutCeilingMb} MiB per 5 min` },
     { key: 'swapCeilingPct', label: 'Swap in use ceiling', value: `${constants.swapCeilingPct} % of RAM` },

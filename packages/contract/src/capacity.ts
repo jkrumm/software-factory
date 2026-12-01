@@ -200,8 +200,6 @@ export const CapacityView = z
     queue: QueueStatesView,
     slots: z.object({
       total: z.number().int(),
-      /** the most steps at once when memory and load allow; absent from an older server */
-      max: z.number().int().optional(),
       held: z.array(
         z.object({
           slot: z.number().int(),

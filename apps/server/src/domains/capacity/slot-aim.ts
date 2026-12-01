@@ -9,7 +9,7 @@ export const SWAP_WINDOW = 5
 const SWAP_GROWTH_PCT = 0.5
 
 export interface AimState {
-  /** the slots the aim allows, between 1 and the ceiling */
+  /** the slots the aim allows, never under 1 */
   target: number
   /** since when the host has been quiet (level 1, swap steady); null while it is not */
   quietSince: Date | null
@@ -57,10 +57,11 @@ export function swapGrowing(samplesNewestFirst: readonly { swapUsedPct: number |
  * (halved for every minute, three minutes took eight slots to one, and each came back five quiet minutes apart),
  * growing swap or swapouts over the ceiling halve it every minute, and one more slot is added after five quiet
  * minutes at level 1 with a waiter in line and the load tripwire clear (a peak over the ceiling adds nothing to the
- * count's caution; minutes on end over it do). An unread pressure level holds the count and counts as not quiet.
+ * count's caution; minutes on end over it do). There is no static ceiling: the tripwire is the bound. An unread pressure
+ * level holds the count and counts as not quiet.
  */
-export function aimStep(state: AimState, signals: AimSignals, ceiling: number): AimStep {
-  const target = Math.min(Math.max(1, state.target), ceiling)
+export function aimStep(state: AimState, signals: AimSignals): AimStep {
+  const target = Math.max(1, state.target)
   const { at, pressureLevel } = signals
   if (pressureLevel === 4) return { state: { target: 1, quietSince: null }, reason: 'pressure level 4: down to 1 slot' }
   const pressured = pressureLevel !== null && pressureLevel >= 2
@@ -86,7 +87,6 @@ export function aimStep(state: AimState, signals: AimSignals, ceiling: number): 
   const quietSince = state.quietSince ?? at
   const quietMs = at.getTime() - quietSince.getTime()
   if (quietMs < AIM_QUIET_MS) return { state: { target, quietSince }, reason: 'quiet, waiting out 5 minutes' }
-  if (target >= ceiling) return { state: { target, quietSince }, reason: `quiet, at the ceiling of ${ceiling}` }
   if (signals.waiters === 0) return { state: { target, quietSince }, reason: 'quiet, nobody waits' }
   if (signals.load === null) return { state: { target, quietSince }, reason: 'quiet, load unread' }
   if (signals.loadTrip?.tripped)

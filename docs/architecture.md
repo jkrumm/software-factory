@@ -225,7 +225,7 @@ cancel is `factory issue withdraw` (`withdrawIssue`).
 down grants host-local slots (`~/.local/state/factory/local-slots`), so repair still runs. A run of a few test files (`--quick`) takes the host's
 one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "Check tiers").
 
-- **Grant**: a base count and a cap above it. A step beyond the base waits while the load tripwire holds (`loadTrip`, `SUSTAINED_LOAD_SAMPLES` in
+- **Grant**: a base count (`FACTORY_SLOTS`) and the aim above it. A step beyond the base waits while the load tripwire holds (`loadTrip`, `SUSTAINED_LOAD_SAMPLES` in
   `domains/capacity/host.ts`: over the lead ceiling in each of the newest five samples). The trip holds until the newest three samples are at three
   quarters of the ceiling or under. While swap grows or the tripwire holds, only the first step runs.
 - **Fit**: a step's peak is learned per project (`stepNameOf`, `domains/capacity/costs.ts`) as the p80 of its eight newest runs; a step with nothing
@@ -233,7 +233,7 @@ one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "
 - **Order** (`lineOrder`): a small step passes a head that does not fit; a passed head's memory is reserved after ten minutes (`reservedStartMs`). An
   `apple` step (`exclusiveStepOf`) runs one at a time, whichever repo runs it.
 - **Aim** (`domains/capacity/slot-aim.ts`): once a minute the slot count moves AIMD on the kernel's pressure level and swap. Level 2 halves it once per
-  episode; growing swap halves it every minute. The lead aim (`leadAimStep`) gates lead admission by the test line and the load tripwire, never by
+  episode; growing swap halves it every minute. It has no static ceiling: five quiet minutes with a waiter add a slot while the load tripwire is clear. The lead aim (`leadAimStep`) gates lead admission by the test line and the load tripwire, never by
   memory pressure, and fails closed with neither read.
 - **Holds and results**: each grant is a row in `factory.slot_holds` (`saveSlots`); each wait counts its reason in `factory.slot_waits`; each step writes
   `factory.step_costs` and its JUnit results (`apps/cli/src/junit.ts`). Only a run inside a slot reports.

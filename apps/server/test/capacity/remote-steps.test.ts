@@ -49,6 +49,8 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     await world.reset()
     world.clock.set(AT)
     probed = answer()
+    // one slot on the mini: the aim allows no second step beside the held one
+    await world.db.sql`UPDATE factory.slot_aim SET target = 1 WHERE id = 1`
     await world.db.sql`
       INSERT INTO factory.planning_projects (name, repo, source, project)
       VALUES ('p', '/src/p', 'file', ${JSON.stringify(PROJECT)}::text::jsonb)`
@@ -60,7 +62,6 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
   const deps = (projects: string[] = ['p']) => ({
     ...world.deps,
     slots: 1,
-    slotsMax: 1,
     slotExtraLoad: 12,
     cores: 12,
     loadCeiling: 36,

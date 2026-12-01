@@ -111,7 +111,6 @@ export function composePlanning(input: {
   const slots = {
     ...writes,
     slots: settings.slots,
-    slotsMax: settings.slotsMax,
     slotExtraLoad: settings.slotExtraLoad,
     slotPassMs: settings.slotPassMs,
     swapoutCeilingMb: settings.memoryCeilings.swapoutMbPer300s,
@@ -182,7 +181,7 @@ export function composePlanning(input: {
         }),
     },
     capacity: {
-      limits: { ...limits, slots: settings.slots, slotsMax: settings.slotsMax },
+      limits: { ...limits, slots: settings.slots },
       state: () => capacityState(capacity),
       machine: () => readMachine(capacity),
       refresh: () => refreshState(capacity),
