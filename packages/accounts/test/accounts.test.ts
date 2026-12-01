@@ -33,6 +33,7 @@ import {
   loadCache,
   markExhausted,
   mergeSample,
+  RESET_DROP,
   sessionPct,
   sessionRolled,
   newestAge,
@@ -1036,10 +1037,19 @@ describe('helpers', () => {
   test('mergeSample: a lower 5h reading of the same window is a lagging session, never taken, whatever its timestamp', () => {
     const prev = { ...sample(100, 37), s_ts: NOW - 10 * 60_000 }
     const lag = { ...sample(35, 28), s_ts: NOW, w_ts: NOW, s_reset: prev.s_reset! + 1 }
-    expect(mergeSample(prev, lag)).toMatchObject({ s: 100, s_ts: NOW - 10 * 60_000, w: 28, w_ts: NOW })
+    expect(mergeSample(prev, lag)).toMatchObject({ s: 100, s_ts: NOW - 10 * 60_000, w: 37 })
     // a higher reading of the window, and any reading of a later window, are taken
     expect(mergeSample(prev, { ...lag, s: 100 })).toMatchObject({ s: 100, s_ts: NOW })
     expect(mergeSample(prev, { ...lag, s_reset: prev.s_reset! + 5 * 3600 })).toMatchObject({ s: 35, s_ts: NOW })
+  })
+  test('mergeSample: a lower weekly reading of the same window is a lagging session, never taken; a reset or a later window is', () => {
+    const prev = { ...sample(10, 100), w_ts: NOW - 10 * 60_000 }
+    const lag = { ...prev, w: 59, w_ts: NOW, w_reset: prev.w_reset! + 1 }
+    expect(mergeSample(prev, lag)).toMatchObject({ w: 100, w_ts: NOW - 10 * 60_000 })
+    // a higher reading, a fall of RESET_DROP or more (a reset the endpoint has not moved yet) and a later window are taken
+    expect(mergeSample(prev, { ...lag, w: 100 })).toMatchObject({ w: 100, w_ts: NOW })
+    expect(mergeSample(prev, { ...lag, w: 100 - RESET_DROP })).toMatchObject({ w: 100 - RESET_DROP, w_ts: NOW })
+    expect(mergeSample(prev, { ...lag, w_reset: prev.w_reset! + 7 * 86400 })).toMatchObject({ w: 59, w_ts: NOW })
   })
   test('a 5h window whose reset has passed reads 0 for the picker and for usage, not the number it ended on', () => {
     const old = { ...sample(32, 50), s_reset: NOW / 1000 - 3600, s_ts: NOW - 2 * 3600_000, w_ts: NOW - 2 * 3600_000 }

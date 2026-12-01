@@ -93,6 +93,41 @@ describe('accounts: the package decides, the server seats', () => {
     })
   })
 
+  test('a spent account is never picked, whatever its verdict says: iu at 100 % weekly with no 5-hour window, me and me2 at their 5-hour ceiling', () => {
+    const iu = (extra: Partial<AccountReading> = {}) =>
+      reading('iu', { fiveHourUsed: null, weeklyUsed: 100, position: 3, ...extra })
+    const walled = [
+      reading('me', {
+        open: false,
+        position: null,
+        fiveHourUsed: 94,
+        closedWhy: 'its 5 h window is at 94 % (limit 90)',
+      }),
+      reading('me2', {
+        open: false,
+        position: null,
+        fiveHourUsed: 94,
+        closedWhy: 'its 5 h window is at 94 % (limit 90)',
+      }),
+    ]
+    // the package closed it: nothing is picked
+    expect(
+      pickAccount({
+        ...base,
+        readings: [...walled, iu({ open: false, position: null, closedWhy: 'weekly at 100 %' })],
+      }),
+    ).toMatchObject({ picked: null })
+    // a verdict that still says open (a lagging weekly figure) does not start a lead on it
+    expect(pickAccount({ ...base, readings: [...walled, iu()] })).toMatchObject({ picked: null })
+    expect(pickAccount({ ...base, readings: [iu({ weeklyUsed: 30, exhaustedUntil: at(HOUR) })] })).toMatchObject({
+      picked: null,
+    })
+    // an open account behind it still takes the lead
+    expect(pickAccount({ ...base, readings: [iu({ position: 1 }), reading('me', { position: 2 })] })).toMatchObject({
+      picked: { account: 'me' },
+    })
+  })
+
   test('never spills: with every account closed it says why and when the first one opens; stale readings admit nothing', () => {
     const closed = [
       reading('a', { open: false, position: null, closedWhy: 'its 5 h window is at 91 %', opensAt: at(3_600_000) }),

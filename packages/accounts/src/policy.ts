@@ -25,6 +25,8 @@ export const FINAL_S = 3 * 3600
 export const FRESH_MS = 10 * 60_000
 /** 5 h reset times this close are one window (the statusline rounds to the second, the endpoint does not). */
 export const SAME_WINDOW_S = 120
+/** A lower weekly figure of the stored window is a lagging session's when the stored one is younger than this (s). */
+export const LAGGING_WEEKLY_S = 3600
 export const STALE_OK_MS = 6 * 3600_000
 /** a dead login is re-probed (in the background) at most this often */
 export const AUTH_RETRY_MS = 30 * 60_000
@@ -282,6 +284,10 @@ export const weeklySource = (x: Sample): string => (x.w_src === 'limits' ? 'oaut
  * A 5 h reading of the window already stored that is LOWER than the stored one is never taken, whatever its timestamp: usage
  * only rises inside a window, and a Claude session that has not refreshed its numbers still feeds the statusline with an
  * old figure under a fresh timestamp (me2 read 100 %, then 35 % from such a session, and a pick chose it on the 35).
+ * The weekly window follows the same rule while the higher figure is younger than `LAGGING_WEEKLY_S`: a lower reading of the
+ * window already stored (the same reset time) is never taken, unless it fell by `RESET_DROP` or more, which is a reset the
+ * endpoint has not moved yet (iu read 100 %, then 59, 73 and 67 % from idle sessions every few minutes, and leads were
+ * admitted on the 59). Against an older figure the newest reading wins (`settleWeekly`).
  */
 export function mergeSample(prev: Sample | null, inc: Sample): Sample {
   if (!prev) return settleWeekly(inc)
@@ -293,7 +299,16 @@ export function mergeSample(prev: Sample | null, inc: Sample): Sample {
     Math.abs(inc.s_reset - prev.s_reset) <= SAME_WINDOW_S &&
     inc.s! < prev.s!
   const takeS = hasS(inc) && !lagging && !(hasS(prev) && (prev.s_ts ?? 0) > (inc.s_ts ?? 0))
-  const takeW = hasW(inc) && !(hasW(prev) && (prev.w_ts ?? 0) > (inc.w_ts ?? 0))
+  const laggingW =
+    hasW(inc) &&
+    hasW(prev) &&
+    inc.w_reset !== null &&
+    prev.w_reset !== null &&
+    Math.abs(inc.w_reset - prev.w_reset) <= SAME_WINDOW_S &&
+    inc.w! < prev.w! &&
+    prev.w! - inc.w! < RESET_DROP &&
+    (inc.w_ts ?? 0) - (prev.w_ts ?? 0) < LAGGING_WEEKLY_S * 1000
+  const takeW = hasW(inc) && !laggingW && !(hasW(prev) && (prev.w_ts ?? 0) > (inc.w_ts ?? 0))
   const dropS = inc.src === 'oauth' && !hasS(inc) && hasW(inc) && (inc.w_ts ?? 0) >= (prev.s_ts ?? 0)
   return settleWeekly({
     s: takeS ? inc.s : dropS ? null : prev.s,
