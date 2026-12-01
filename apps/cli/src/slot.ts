@@ -24,6 +24,7 @@ import {
   namesAbsolutePath,
   pathOutside,
   runRemoteStep,
+  worktreeTree,
 } from './remote-step.ts'
 import { restartPatience } from './restart-wait.ts'
 
@@ -287,6 +288,29 @@ async function git(cwd: string, args: string[]): Promise<string | null> {
   }
 }
 
+/** A red run on a step host: what it failed on, and the tree it ran on (the snapshot's tree, the carried paths in it). */
+interface RedOnHost {
+  confirm: StepDisagreement
+  tree: string | null
+  carry: readonly string[]
+}
+
+/**
+ * The tree the worktree at `cwd` holds as a step host's snapshot records it. Null when there is no worktree or git cannot
+ * say: the tree is then unknown, and no red is confirmed on it.
+ */
+async function treeOf(
+  cwd: string | undefined,
+  carry: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<string | null> {
+  if (cwd === undefined) return null
+  const root = await git(cwd, ['rev-parse', '--show-toplevel'])
+  if (root === null) return null
+  const written = await worktreeTree({ root, carry, env })
+  return 'tree' in written ? written.tree : null
+}
+
 /**
  * The code a step runs on: `HEAD`, and whether tracked files differ from it. Read before the command starts (the tests
  * may write files). A flake is the same code with both results, so a dirty tree is not evidence of one; untracked files
@@ -470,7 +494,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const askedAt = Date.now()
   // when the caller last joined the line (again after a run off the mini), and whether this run confirms a red off it
   let lineSince = askedAt
-  let confirming: { host: StepHost; disagreement: StepDisagreement } | null = null
+  let confirming: { host: StepHost; red: RedOnHost } | null = null
   // the command could not start off the mini: the run on the mini records that, and no disagreement
   let placementFault = false
 
@@ -486,7 +510,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     grant: RemoteGrant
     cwd: string
     waitedMs: number
-  }): Promise<{ exit: number } | 'lost' | 'home' | 'fault' | { confirm: StepDisagreement }> => {
+  }): Promise<{ exit: number } | 'lost' | 'home' | 'fault' | RedOnHost> => {
     const label = hostLabel(input.host)
     const root = await git(input.cwd, ['rev-parse', '--show-toplevel'])
     if (root === null) {
@@ -565,7 +589,11 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       if (stopped) return { exit: 128 + (constants.signals[stopped] ?? 1) }
       if (exitCode === 0) return { exit: 0 }
       io.err(`factory: "${name}" was red on ${label} (exit ${exitCode}); running it again on the mini to confirm\n`)
-      return { confirm: disagreementOf({ tests, output: result.output, failedFiles: result.failedFiles }) }
+      return {
+        confirm: disagreementOf({ tests, output: result.output, failedFiles: result.failedFiles }),
+        tree: result.tree,
+        carry: input.grant.carry,
+      }
     } finally {
       clearTimeout(limitTimer)
       clearInterval(renew)
@@ -611,7 +639,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       const ran = await runAway({ host, grant: remoteGrant, cwd, waitedMs: Date.now() - lineSince })
       if (typeof ran === 'object' && 'exit' in ran) return ran.exit
       // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here.
-      confirming = typeof ran === 'object' ? { host, disagreement: ran.confirm } : null
+      confirming = typeof ran === 'object' ? { host, red: ran } : null
       placementFault = ran === 'fault'
       miniOnly = ran !== 'lost'
       remoteGrant = null
@@ -639,8 +667,11 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     if (stopped) return 128 + (constants.signals[stopped] ?? 1)
 
     let code: Awaited<ReturnType<typeof codeOf>> = {}
+    // the tree a confirm run starts on: its red is a disagreement only if this run saw that same tree (see the cost below)
+    let startTree: string | null = null
     if (measured) {
       code = await codeOf(cwd)
+      if (confirming !== null) startTree = await treeOf(cwd, confirming.red.carry, io.env)
       junitDir = await mkdtemp(join(tmpdir(), 'factory-junit-')).catch(() => undefined)
     }
     try {
@@ -745,6 +776,15 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     }
     if (measured && meter) {
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
+      // a confirm run counts only on the tree its red ran on: the same before it starts and after it ends
+      const confirmed =
+        confirming !== null &&
+        exitCode === 0 &&
+        startTree !== null &&
+        startTree === confirming.red.tree &&
+        (await treeOf(cwd, confirming.red.carry, io.env)) === startTree
+          ? confirming
+          : null
       await reportCost({
         base,
         path,
@@ -758,9 +798,9 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           waitMs: waitedMs,
           exitCode,
           // red off the mini, green here: the step loses its place on that host for a while
-          ...(confirming !== null && exitCode === 0
-            ? { disagreed: true, disagreement: confirming.disagreement, disagreedWith: confirming.host }
-            : {}),
+          ...(confirmed === null
+            ? {}
+            : { disagreed: true, disagreement: confirmed.red.confirm, disagreedWith: confirmed.host }),
           ...(placementFault ? { placementFault } : {}),
           ...code,
           ...(tests.length === 0 ? {} : { tests }),

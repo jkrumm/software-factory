@@ -347,15 +347,15 @@ async function collect(
 const lastLine = (text: string): string => text.trim().split('\n').at(-1) ?? ''
 
 /**
- * The worktree as one commit that touches neither it nor its index: a copy of the index (its stat cache spares the
- * rehash), every change and untracked file added as `.gitignore` leaves them, the `carry` paths forced in, written as a
- * tree and committed on top of HEAD. Null with the reason when git cannot.
+ * The worktree's tree as a step host gets it: a copy of the index (its stat cache spares the rehash), every change and
+ * untracked file added as `.gitignore` leaves them, the `carry` paths forced in, written as a tree. Nothing is committed
+ * and the real index is not touched. Null with the reason when git cannot.
  */
-export async function snapshot(input: {
+export async function worktreeTree(input: {
   root: string
   carry: readonly string[]
   env: Readonly<Record<string, string | undefined>>
-}): Promise<{ sha: string; tree: string } | { failed: string }> {
+}): Promise<{ tree: string } | { failed: string }> {
   const index = join(tmpdir(), `factory-step-index-${process.pid}-${crypto.randomUUID()}`)
   const env = { ...input.env, GIT_INDEX_FILE: index }
   const git = (args: string[]) => collect(['git', '-C', input.root, ...args], { timeoutMs: 120_000, env })
@@ -383,12 +383,29 @@ export async function snapshot(input: {
     }
     const tree = await git(['write-tree'])
     if (tree.code !== 0) return { failed: `git write-tree failed: ${lastLine(tree.stderr)}` }
-    const commit = await git(['commit-tree', tree.stdout.trim(), '-p', 'HEAD', '-m', 'factory step snapshot'])
-    if (commit.code !== 0) return { failed: `git commit-tree failed: ${lastLine(commit.stderr)}` }
-    return { sha: commit.stdout.trim(), tree: tree.stdout.trim() }
+    return { tree: tree.stdout.trim() }
   } finally {
     await rm(index, { force: true }).catch(() => undefined)
   }
+}
+
+/**
+ * The worktree as one commit that touches neither it nor its index: the tree `worktreeTree` writes, committed on top of
+ * HEAD. Null with the reason when git cannot.
+ */
+export async function snapshot(input: {
+  root: string
+  carry: readonly string[]
+  env: Readonly<Record<string, string | undefined>>
+}): Promise<{ sha: string; tree: string } | { failed: string }> {
+  const written = await worktreeTree(input)
+  if ('failed' in written) return written
+  const commit = await collect(
+    ['git', '-C', input.root, 'commit-tree', written.tree, '-p', 'HEAD', '-m', 'factory step snapshot'],
+    { timeoutMs: 120_000, env: input.env },
+  )
+  if (commit.code !== 0) return { failed: `git commit-tree failed: ${lastLine(commit.stderr)}` }
+  return { sha: commit.stdout.trim(), tree: written.tree }
 }
 
 /** What a remote run came to. `hostFailed`: the step host, not the step, failed; the step did not finish there. */
