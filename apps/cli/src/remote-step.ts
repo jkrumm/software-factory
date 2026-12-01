@@ -219,14 +219,16 @@ export const isHostFailure = (code: number): boolean => code === 255 || (code >=
 /** The exit codes of a command that could not start: found but not runnable (126), or not found (127). */
 const isUnstarted = (code: number): boolean => code === 126 || code === 127
 
-/** A shell saying it cannot open its script (dash's line 0 is the invocation itself) or find a command; the name is captured. */
-const SHELL_CANNOT_START =
-  /^(?:\S*\/)?(?:sh|bash|dash): (?:0: (?:cannot open|Can't open) ([^:]+)(?:: .*)?|(?:(?:line )?\d+: )?([^:]+): (?:command )?not found)$/
+/** dash saying it cannot open the script it was started with (line 0 is the invocation itself); the path is captured. */
+const CANNOT_OPEN = /^(?:\S*\/)?(?:sh|dash): 0: (?:cannot open|Can't open) ([^:]+)(?:: .*)?$/
+
+/** dash's exit code for a script it cannot open. */
+const EXIT_CANNOT_OPEN = 2
 
 /**
  * Whether a red off the mini is a placement fault: the command never started there, so it says nothing about the step.
- * By its exit code (126, 127), or by the shell's own line naming the program or its script (dash exits 2 for a script it
- * cannot open). A run with a failing test started, whatever its output says.
+ * By its exit code (126, 127: a command not found ends the run with one of them), or dash's exit 2 with its line naming a
+ * script that is a word of the command. A run with a failing test started, whatever its output says.
  */
 export function couldNotStart(input: {
   exitCode: number
@@ -234,25 +236,23 @@ export function couldNotStart(input: {
   output: readonly string[]
   tests: readonly TestResult[]
 }): boolean {
-  if (input.exitCode === 0 || input.tests.some((test) => test.status === 'fail')) return false
+  if (input.tests.some((test) => test.status === 'fail')) return false
   if (isUnstarted(input.exitCode)) return true
-  const [program = '', ...args] = input.command
-  const script = args.find((arg) => !arg.startsWith('-')) ?? ''
-  const named = new Set([program, script, ...script.split(/\s+/)].filter((word) => word !== ''))
-  return input.output.some((line) => {
-    const match = SHELL_CANNOT_START.exec(line.trim())
-    return named.has(match?.[1] ?? match?.[2] ?? '')
-  })
+  if (input.exitCode !== EXIT_CANNOT_OPEN) return false
+  return input.output.some((line) => input.command.includes(CANNOT_OPEN.exec(line.trim())?.[1] ?? ''))
 }
 
 /** What separates the words inside one argument: a shell line given to `sh -c`, `--out=<path>`, a `PATH`-like list. */
-const WORD_BREAKS = /[\s'"`=:;|&()<>,]+/
+const WORD_BREAKS = /[\s=:;|&<>,]+/
+
+/** The quotes and brackets around a word. Not word breaks: in `$(pwd)/x` or `"$DIR"/x` the `/x` is no path of its own. */
+const WRAPPING = /^['"`(]+|['"`)]+$/g
 
 /** The absolute paths an argument names: its words that begin with one `/` (a short option may be glued in front). */
 const absolutePathsIn = (argument: string): string[] =>
   argument
     .split(WORD_BREAKS)
-    .map((word) => word.replace(/^-[A-Za-z](?=\/)/, ''))
+    .map((word) => word.replace(WRAPPING, '').replace(/^-[A-Za-z](?=\/)/, ''))
     .filter((word) => /^\/[^/]/.test(word) && !word.startsWith('/dev/'))
 
 /** Whether any argument names an absolute path at all: only then is the worktree's root worth asking git for. */

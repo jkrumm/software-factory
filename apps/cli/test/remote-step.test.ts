@@ -8,6 +8,8 @@ import {
   disagreementOf,
   imageOf,
   isHostFailure,
+  couldNotStart,
+  pathOutside,
   isHostPath,
   isStepId,
   parseStats,
@@ -86,6 +88,33 @@ describe('the step on the step host', () => {
     expect(isHostPath('factory-steps/basalt-ui~1a2b/2')).toBe(true)
     expect(isHostPath('factory-steps/../.ssh')).toBe(false)
     expect(isHostPath("factory-steps/p'x")).toBe(false)
+  })
+})
+
+describe('a command and the step host', () => {
+  test('a path outside the worktree is found in an argument, a shell line and an option', () => {
+    const outside = (...command: string[]) => pathOutside(command, '/src/p')
+    expect(outside('sh', '/tmp/x.sh')).toBe('/tmp/x.sh')
+    expect(outside('sh', '-c', "cd apps && sh '/tmp/x.sh'")).toBe('/tmp/x.sh')
+    expect(outside('make', 'OUT=/tmp/out')).toBe('/tmp/out')
+    expect(outside('cc', '-I/opt/include')).toBe('/opt/include')
+    expect(outside('sh', '/src/p-other/x.sh')).toBe('/src/p-other/x.sh')
+    expect(outside('sh', '/src/p/../x.sh')).toBe('/src/p/../x.sh')
+    expect(outside('sh', '/src/p/x.sh', 'https://example.com/a', 'a/b', '$HOME/x')).toBeNull()
+    expect(outside('sh', '-c', 'cd "$(git rev-parse --show-toplevel)"/apps && $(pwd)/x.sh > /dev/null')).toBeNull()
+  })
+
+  test('a missing tool earlier in a shell line does not make a later red a placement fault', () => {
+    const red = (exitCode: number, line: string) =>
+      couldNotStart({ exitCode, command: ['sh', '-c', 'tool; bun test'], output: [line], tests: [] })
+    expect(red(1, 'sh: 1: tool: not found')).toBe(false)
+    expect(red(2, 'sh: 0: cannot open other.sh: No such file')).toBe(false)
+    expect(red(127, 'sh: 1: bun: not found')).toBe(true)
+  })
+
+  test('a failing test means the command started', () => {
+    const tests = [{ suite: 's', name: 't', status: 'fail' as const, durationMs: 1 }]
+    expect(couldNotStart({ exitCode: 127, command: ['make'], output: [], tests })).toBe(false)
   })
 })
 
