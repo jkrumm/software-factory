@@ -38,10 +38,13 @@ const part = (key: string, label: string, value: number, unit: KpiPart['unit']):
 
 /**
  * Hours of the window when an Issue no `after` edge held sat queued while an account had room, and the hours an Issue like
- * that was queued at all. Read at the top of each hour: the Issue's state then, the best account's readings in that hour. An hour with no capacity reading at all (the readings are kept a week, or the server was down) is not counted either way, so a window older than the readings is unmeasured, not zero.
+ * that was queued at all; in all, and per repo (an hour counts once for each repo with such an Issue in it). Read at the top of each hour: the Issue's state then, the best account's readings in that hour. An hour with no capacity reading at all (the readings are kept a week, or the server was down) is not counted either way, so a window older than the readings is unmeasured, not zero.
  */
-async function idleHours(sql: SQL, w: Window): Promise<{ hours: number; idle: number }> {
-  const [row] = await sql`
+async function idleHours(
+  sql: SQL,
+  w: Window,
+): Promise<{ hours: number; idle: number; byRepo: Array<{ repo: string; idle: number }> }> {
+  const rows: unknown[] = await sql`
     WITH hrs AS (
       SELECT h FROM generate_series(date_trunc('hour', ${w.from}::timestamptz) + interval '1 hour',
         date_trunc('hour', ${w.to}::timestamptz) - interval '1 hour', interval '1 hour') AS h),
@@ -62,9 +65,10 @@ async function idleHours(sql: SQL, w: Window): Promise<{ hours: number; idle: nu
       SELECT DISTINCT date_trunc('hour', read_at) AS h FROM factory.capacity_readings
       WHERE read_at >= ${w.from} AND read_at < ${w.to}),
     free AS (
-      SELECT DISTINCT hrs.h FROM hrs
+      SELECT DISTINCT hrs.h, i.repo FROM hrs
       JOIN seen ON seen.h = hrs.h
       JOIN q ON q.s <= hrs.h AND hrs.h < q.e
+      JOIN factory.issues i ON i.id = q.issue_id
       LEFT JOIN b ON b.issue_id = q.issue_id
       WHERE b.issue_id IS NULL OR NOT (b.b0 <= hrs.h AND hrs.h < b.b1)),
     room AS (
@@ -72,9 +76,18 @@ async function idleHours(sql: SQL, w: Window): Promise<{ hours: number; idle: nu
       WHERE enabled AND auth_ok AND exhausted_until IS NULL
         AND five_hour_used < ${ROOM_FIVE_HOUR_BELOW} AND coalesce(weekly_used, 0) < ${ROOM_WEEKLY_BELOW}
         AND read_at >= ${w.from} AND read_at < ${w.to})
-    SELECT count(*) AS hours, count(room.h) AS idle FROM free LEFT JOIN room ON room.h = free.h`
-  const parsed = z.object({ hours: z.coerce.number(), idle: z.coerce.number() }).parse(row)
-  return parsed
+    -- the empty grouping set is the window's own total: an hour counts once there, whatever the number of repos in it
+    SELECT free.repo, count(DISTINCT free.h) AS hours, count(DISTINCT room.h) AS idle
+    FROM free LEFT JOIN room ON room.h = free.h
+    GROUP BY GROUPING SETS ((free.repo), ())`
+  const Row = z.object({ repo: z.string().nullable(), hours: z.coerce.number(), idle: z.coerce.number() })
+  const parsed = rows.map((row) => Row.parse(row))
+  const total = parsed.find((row) => row.repo === null)
+  return {
+    hours: total?.hours ?? 0,
+    idle: total?.idle ?? 0,
+    byRepo: parsed.flatMap((row) => (row.repo === null || row.idle === 0 ? [] : [{ repo: row.repo, idle: row.idle }])),
+  }
 }
 
 /** What Issues spent in each state or wait reason, for the intervals that ended in the window. */
@@ -265,7 +278,7 @@ export interface FlowFigures {
   cycleParts: KpiPart[]
   /** beside cycle_p50: the working share and the dropped-after-lead share */
   cycleBeside: KpiPart[]
-  /** beside queue_wait_p90: the share of queued hours in which an account had room */
+  /** beside queue_wait_p90: the share of queued hours in which an account had room, and those hours per repo */
   queueBeside: KpiPart[]
   /** beside errands_reached: the share of raised Errands the screen turned away */
   errandsBeside: KpiPart[]
@@ -315,7 +328,14 @@ export async function flowFigures(sql: SQL, w: Window): Promise<FlowFigures> {
         closed.n,
       ),
     ],
-    queueBeside: sharePart('idle_capacity', 'Queued hours with an account that had room', idle.idle, idle.hours),
+    queueBeside: [
+      ...sharePart('idle_capacity', 'Queued hours with an account that had room', idle.idle, idle.hours),
+      ...idle.byRepo
+        .toSorted((a, b) => b.idle - a.idle || a.repo.localeCompare(b.repo))
+        .map((row) =>
+          part(`room_wait:${row.repo}`, `Waited for room, not started: ${row.repo}`, row.idle * 3_600_000, 'ms'),
+        ),
+    ],
     errandsBeside: sharePart(
       'errands_turned_away',
       'Raised Errands the screen turned away',

@@ -59,7 +59,7 @@ rollback machinery, or personal analytics (Argo keeps those).
 
 ## How we know it works
 
-Seven KPIs, read in 7-day windows on the Console's Improve screen (`factory read kpis`). Every KPI states what it counts
+The KPIs of the table below are read in 7-day windows on the Console's Improve screen (`factory read kpis`). Every KPI states what it counts
 over what, which way is good, its target and where the target came from, and the decision it drives; a figure that drives
 none is not a KPI. A target is `at most` for a figure where lower is good and `at least` where higher is good, never a band:
 a value better than the target is on target. A KPI with no number yet says why and when one is due. The targets live in one
@@ -77,7 +77,6 @@ from the catalog (`packages/contract/src/kpi-catalog.ts`; `bun scripts/kpi-table
 | Fix-follow within 72 hours | Lower | at most 8.4% | The owner’s direction of 2026-11-27, "A removal is judged by fix-follow, not by argument", held to the baseline: 8.4 %, 39 of 465 Issues shipped from 19 to 23 November were followed by a fix within 72 hours (docs/plan.yaml, row ren-fix-follow-read) | Shipped Issues whose code lines another Issue’s fix or revert changed within 72 hours: three lines or more that are 30 % of the fix | Shipped Issues with a landed range whose 72 hours ended in the window | Whether what ships needs fixing more often than before a check was removed: off target, the parts name the repos where it happens, and the removed check comes back there |
 | Cycle, median | Lower | at most 3 h | Proposed in the Spec of Issue 2606 (2026-11-20) and taken by the owner with "looks good", no measured basis beyond 1.5 times the worse full week (2.0 h) | Median of filed-to-closed time | Issues that closed in the window | Whether work is getting slower end to end; the parts (time by state) and the queue wait say where |
 | Queue wait, 90th percentile | Lower | at most 8 h | Proposed in the Spec of Issue 2606 (2026-11-20) and taken by the owner with "looks good", no measured basis beyond the worse full week (8.3 h) | 90th percentile of filed-or-reopened-to-admitted time | Admissions in the window | Whether to raise a cap or a seat count, or change a chain: the parts split the queued time by what held it (capacity, an after edge, a draining queue, production red) |
-| Quota used at reset | Higher | at least 90% | Proposed in the Spec of Issue 2606 (2026-11-20) and taken by the owner with "looks good", no measured basis beyond the weeks so far (0.94 to 0.98) and the accounts simulation (packages/accounts/docs/accounts.md, v1.9: 91-100 % at or above the pool's demand) | The weekly percent each account stood at when its weekly window reset, weighted by the account’s weekly capacity (the reset ledger of packages/accounts) | Account resets in the window, weighted by capacity | Whether the subscriptions are used: a low figure with Issues waiting means the picker leaves quota unspent (packages/accounts/docs/accounts.md §The picker); a high one with a long queue means a subscription is missing. Beside it: window points and dollars per Issue |
 <!-- kpi-table:end -->
 
 Each is a count over the window that SQL can repeat (`read/kpis.ts`, `read/kpis-flow.ts`, `apps/server/test/read-models`);

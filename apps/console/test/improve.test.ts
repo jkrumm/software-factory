@@ -118,8 +118,8 @@ test('targetWords and targetStatus are literal', () => {
 
 test('sampleWords and windowWords', () => {
   expect(sampleWords({ key: 'owner_acts', n: 13 })).toBe('13 shipped Issues')
-  expect(sampleWords({ key: 'quota_at_reset', n: 1 })).toBe('1 reset')
   expect(sampleWords({ key: 'queue_wait_p90', n: 0 })).toBe('0 samples')
+  expect(sampleWords({ key: 'fix_follow_72h', n: 1 })).toBe('1 ship')
   expect(windowWords({ from: '2026-11-01T00:00:00Z', to: '2026-11-08T10:00:00Z' })).toBe('2026-11-01 to 2026-11-08')
 })
 
@@ -311,13 +311,13 @@ test('groupKpis puts what is off target first, then what has no figure, what is 
   const groups = groupKpis([
     kpi({ key: 'errands_reached', value: 0.06 }),
     kpi({ key: 'owner_acts', value: 0.9 }),
-    kpi({ key: 'quota_at_reset', value: null, measured: false, target: none }),
+    kpi({ key: 'fix_follow_72h', value: null, measured: false, target: none }),
     kpi({ key: 'cycle_p50', value: 5, target: none }),
     kpi({ key: 'queue_wait_p90', value: null, measured: true, target: { kind: 'at_most', min: null, max: 0.25 } }),
   ])
   expect(groups.off.map((k) => k.key)).toEqual(['owner_acts'])
   expect(groups.met.map((k) => k.key)).toEqual(['errands_reached'])
-  expect(groups.unmeasured.map((k) => k.key)).toEqual(['queue_wait_p90', 'quota_at_reset'])
+  expect(groups.unmeasured.map((k) => k.key)).toEqual(['fix_follow_72h', 'queue_wait_p90'])
   expect(groups.trend.map((k) => k.key)).toEqual(['cycle_p50'])
 })
 

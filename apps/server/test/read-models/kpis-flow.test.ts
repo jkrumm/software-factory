@@ -184,6 +184,13 @@ describe('idle capacity and the lead’s time', () => {
     expect(k.beside.find((p) => p.key === 'idle_capacity')).toBeUndefined()
   })
 
+  test('the hours that waited for room are also beside the queue wait per repo, in time, not under the share floor', async () => {
+    const k = (await flow())('queue_wait_p90')
+    // the one hour with room (93 h ago) had issue_1 of the repo app queued with no after edge: one hour, once
+    const rooms = k.beside.filter((p) => p.key.startsWith('room_wait:'))
+    expect(rooms).toEqual([{ key: 'room_wait:app', label: 'Waited for room, not started: app', value: H, unit: 'ms' }])
+  })
+
   test('the cycle’s parts divide an Issue’s time into working and each wait reason, with the working share beside it', async () => {
     const k = (await flow())('cycle_p50')
     // working: issue_1 18 h, issue_2 25 h, issue_3 1 h; waiting for a decision 2 h; issue_9 watched 0 h ended before the window

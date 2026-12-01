@@ -375,7 +375,7 @@ export type ChainModel = z.infer<typeof ChainModel>
 // -- kpis ----------------------------------------------------------------------------------------------------------------
 
 /**
- * The seven KPIs: each has a target that the friction loop acts on (`THRESHOLDS.kpis` in `thresholds.ts`), or the reason it has
+ * The KPIs: each has a target that the friction loop acts on (`THRESHOLDS.kpis` in `thresholds.ts`), or the reason it has
  * none yet. Every other figure is a part of one of them, or a figure beside one (`Kpi.beside`), or lives on the page that shows it.
  */
 export const KPI_KEYS = [
@@ -385,7 +385,6 @@ export const KPI_KEYS = [
   'fix_follow_72h',
   'cycle_p50',
   'queue_wait_p90',
-  'quota_at_reset',
 ] as const
 export type KpiKey = (typeof KPI_KEYS)[number]
 

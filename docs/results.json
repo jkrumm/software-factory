@@ -73,16 +73,6 @@
         "min": null,
         "max": 28800000
       }
-    },
-    "quota_at_reset": {
-      "value": null,
-      "n": 2,
-      "count": 2,
-      "target": {
-        "kind": "at_least",
-        "min": 0.9,
-        "max": null
-      }
     }
   }
 }

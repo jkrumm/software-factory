@@ -2280,7 +2280,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/kpis',
     summary:
-      'the seven KPIs over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch',
+      'the KPIs of the catalogue over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch',
     pathParams: [],
     queryParams: ['days'],
     body: false,

@@ -70,7 +70,7 @@ test('the history starts at the counting epoch: no window ends before it, and th
   for (const kpi of cut.kpis) expect(kpi.history, kpi.key).toHaveLength(2)
 })
 
-test('the read serves the seven KPIs, each with a target or the reason it has none yet', async () => {
+test('the read serves the KPIs of the catalogue, each with a target or the reason it has none yet', async () => {
   const model = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
   expect(model.kpis.map((k) => k.key)).toEqual([...KPI_KEYS])
   for (const kpi of model.kpis)

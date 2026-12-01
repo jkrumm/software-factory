@@ -632,7 +632,7 @@ moves them). The package stays independent of the server: `claude-account` works
 | `readStatus({ nowMs, paths, history })` | `status --json` as a value. Each poll stores, per account, the windows beside the lane verdict for `bulk`: open, place, reason, why not, when it opens; `GET /v1/accounts` returns it whole |
 | `wallResetAt(row, nowMs)` (`status.ts`) | the reset of the window nearest its ceiling when within 10 points of it: what a lead that ran into a wall waits for |
 | `setModeOverride` / `clearModeOverride` | `POST` and `DELETE /v1/accounts/:id/mode`, the owner's (`factory accounts mode <id> <mode> [--until <iso|reset>] [--for <model>] [--why <text>]`); written to the override file, so `claude-account mode` sees it |
-| `readQuotaAtReset({ weeks })` / `quotaUsedAtReset` (`history.ts`) | the KPI `quota_at_reset`: per week, the capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, from the reset ledger |
+| `readQuotaAtReset({ weeks })` / `quotaUsedAtReset` (`history.ts`) | the figure `quota_at_reset` beside the KPI `queue_wait_p90`: per week, the capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, from the reset ledger |
 
 What stays the server's: one new lead per quota sample on an account whose 5-hour window is above 70 %,
 the age (10 minutes) after which a reading admits nothing, the 401 mark of an account, and moving a walled lead.

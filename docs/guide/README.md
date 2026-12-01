@@ -21,7 +21,6 @@ From 2026-11-22 09:45 UTC to 2026-11-29 09:45 UTC, all projects. Read on 2026-11
 | Decisions answered | 22: the Judge 16, a default 1, the owner 4, his delegate 1 |
 | Acts of the owner on what the factory ran | 38 (7.4 per 100 Issues shipped; the target is at most 2) |
 | Errands that took the owner | 12.6 a day (88; the target is at most 1) |
-| Quota used at the weekly reset | not measured over 2 resets (the target is at least 90 %) |
 <!-- results:end -->
 
 No person read a diff in this window. A kind of owner touch that repeats becomes an Issue the friction loop files.

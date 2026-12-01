@@ -2,7 +2,7 @@ import type { KpiDirection, KpiKey, KpiTargetValue } from './read-models.ts'
 import { THRESHOLDS } from './thresholds.ts'
 
 /**
- * What each of the seven KPIs is, stated once: its label, what is counted over what, which way is good, where its target came
+ * What each of the KPIs is, stated once: its label, what is counted over what, which way is good, where its target came
  * from, and the decision it drives. The target itself is in `THRESHOLDS.kpis` (`thresholds.ts`), the one table the friction loop
  * judges by. The KPI read copies the label, target, direction and target source onto each figure, and the table in
  * `docs/product.md` is rendered from these rows (`renderKpiTable`, written by `bun scripts/kpi-table.ts`), so the code, the
@@ -95,17 +95,6 @@ export const KPI_CATALOG: Record<KpiKey, KpiSpec> = {
     decision:
       'Whether to raise a cap or a seat count, or change a chain: the parts split the queued time by what held it (capacity, an after edge, a draining queue, production red)',
   },
-  quota_at_reset: {
-    label: 'Quota used at reset',
-    direction: 'higher',
-    target: THRESHOLDS.kpis.quota_at_reset,
-    targetSource: `${PROPOSED} the weeks so far (0.94 to 0.98) and the accounts simulation (packages/accounts/docs/accounts.md, v1.9: 91-100 % at or above the pool's demand)`,
-    numerator:
-      'The weekly percent each account stood at when its weekly window reset, weighted by the account’s weekly capacity (the reset ledger of packages/accounts)',
-    denominator: 'Account resets in the window, weighted by capacity',
-    decision:
-      'Whether the subscriptions are used: a low figure with Issues waiting means the picker leaves quota unspent (packages/accounts/docs/accounts.md §The picker); a high one with a long queue means a subscription is missing. Beside it: window points and dollars per Issue',
-  },
 }
 
 /** The keys in the order the table lists them: the catalog's own order, which is the order they are written above. */
@@ -146,7 +135,6 @@ const TARGET_UNIT: Record<KpiKey, 'share' | 'ms' | 'raw'> = {
   fix_follow_72h: 'share',
   cycle_p50: 'ms',
   queue_wait_p90: 'ms',
-  quota_at_reset: 'share',
 }
 
 const cell = (text: string): string => text.replaceAll('|', '/').replaceAll('\n', ' ')

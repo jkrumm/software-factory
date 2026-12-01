@@ -102,7 +102,7 @@ export function deskAccountSource(desk: AccountDesk): AccountSource {
   }
 }
 
-/** The reset ledger of the accounts' history directory as the KPI `quota_at_reset` reads it: any span, in this process. */
+/** The reset ledger of the accounts' history directory as the figure `quota_at_reset` beside `queue_wait_p90` reads it: any span, in this process. */
 export function ledgerQuotaReader(options: { paths?: AccountPaths } = {}) {
   return (span: { from: Date; to: Date }) =>
     readQuotaAtResetIn({

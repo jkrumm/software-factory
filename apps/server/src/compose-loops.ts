@@ -303,7 +303,7 @@ export function composeLoops(ctx: LoopContext) {
       ...writes,
       friction: (now) => readFriction(sql, { now, days: FRICTION_WINDOW_DAYS, epoch: ctx.epoch }),
       refusalsNewest: (now) => readFrictionRefusalNewest(sql, { now, days: FRICTION_WINDOW_DAYS, epoch: ctx.epoch }),
-      // the seven KPIs over the pass's window, judged against their targets; the accounts' reset ledger gives quota_at_reset
+      // the KPIs over the pass's window, judged against their targets; the accounts' reset ledger gives the quota figure beside queue_wait_p90
       kpis: (window) => kpisOfWindow(sql, window, { now: window.to, quotaAtReset }),
       judgments: (now) => readJudgments(sql, { now, days: THRESHOLDS.judges.windowDays, epoch: ctx.epoch }),
       errands: (now) => readReachedErrands(sql, { now, days: ERRAND_REPEAT_DAYS }),

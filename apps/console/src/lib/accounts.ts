@@ -284,17 +284,16 @@ export function intentBody(intent: Intent, expiry: ExpiryChoice, now: Date, mode
   return trimmed === '' ? null : { mode: 'reserve', for: trimmed, ...base }
 }
 
-/** The KPI's weekly points as percents (oldest first) with a label each; a window with no reset reads 0 and says so. */
-export function quotaWeeks(kpi: Pick<Kpi, 'history'>): { values: number[]; labels: string[] } {
-  const last = kpi.history.length - 1
-  return {
-    values: kpi.history.map((p) => Math.round((p.value ?? 0) * 100)),
-    labels: kpi.history.map((p, i) => {
-      const weeksAgo = last - i
-      const start = weeksAgo === 0 ? 'This week' : `${weeksAgo} ${weeksAgo === 1 ? 'week' : 'weeks'} ago`
-      return p.value === null
-        ? `${start}: no resets`
-        : `${start}: ${Math.round(p.value * 100)} % at ${p.n} ${p.n === 1 ? 'reset' : 'resets'}`
-    }),
-  }
+/**
+ * Quota used at reset, from the figures read beside `queue_wait_p90`: the share and the resets under it; `unread` with the
+ * reason when the ledger could not be read; null when the window had no reset. Not a KPI: no target judges it, so no history is kept.
+ */
+export function quotaAtReset(
+  kpis: readonly Pick<Kpi, 'key' | 'beside'>[],
+): { share: number; resets: number } | { unread: string } | null {
+  const beside = kpis.find((k) => k.key === 'queue_wait_p90')?.beside ?? []
+  const figure = beside.find((p) => p.key === 'quota_at_reset')
+  if (figure) return { share: figure.value, resets: figure.count ?? 0 }
+  const unread = beside.find((p) => p.key === 'quota_ledger_unread')
+  return unread ? { unread: unread.label } : null
 }

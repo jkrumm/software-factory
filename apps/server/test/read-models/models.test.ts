@@ -71,7 +71,7 @@ const filed = (id: string, repo: string, title: string, at: Date, origin = 'you'
   event(id, 1, 'filed', at, { payload: { repo, title, kind: 'feature', origin }, to: 'settling' })
 
 const usageBeside = (model: KpiModel, key: string) =>
-  model.kpis.find((k) => k.key === 'quota_at_reset')?.beside.find((p) => p.key === key)
+  model.kpis.find((k) => k.key === 'queue_wait_p90')?.beside.find((p) => p.key === key)
 
 describe('the empty database', () => {
   test('every model answers with zero counts, never an error', async () => {
@@ -112,7 +112,8 @@ describe('the empty database', () => {
     // every figure has nothing to divide and is null, and nothing stands beside it
     // no Errand in a window is a result (none a day), every other figure has nothing to divide
     for (const kpi of kpis.kpis) expect(kpi.value, kpi.key).toBe(kpi.key === 'errands_reached' ? 0 : null)
-    expect(kpis.kpis.find((k) => k.key === 'quota_at_reset')?.beside).toEqual([])
+    // no reader is wired in the read: that is said, not left as a week with no reset
+    expect(kpis.kpis.find((k) => k.key === 'queue_wait_p90')?.beside.map((p) => p.key)).toEqual(['quota_ledger_unread'])
 
     const friction = FrictionModel.parse(await readFriction(sql, { now: NOW, days: 7 }))
     expect(friction.issues).toBe(0)
@@ -526,8 +527,10 @@ describe('the fixture', () => {
     expect(by.first_verification_passes).toMatchObject({ n: 2, count: 1, value: null, measured: false })
     expect(by.cycle_p50).toMatchObject({ n: 2, value: null, measured: false })
     expect(by.queue_wait_p90).toMatchObject({ n: 7, value: 7_200_000 })
-    // the usage schema is absent: no dollars and no window points beside the quota
-    expect(by.quota_at_reset?.beside).toEqual([])
+    // the usage schema is absent and no ledger is read: no quota, dollars or window points beside the queue wait
+    expect(
+      by.queue_wait_p90?.beside.filter((p) => ['quota_at_reset', 'window_points', 'cost'].includes(p.key)),
+    ).toEqual([])
     // no KPI that has no figure is a zero, and every one without a figure says why
     for (const kpi of model.kpis) {
       if (kpi.measured) expect(kpi.reason).toBeNull()
@@ -542,38 +545,40 @@ describe('the fixture', () => {
     expect(narrow.kpis.find((k) => k.key === 'owner_acts')).toMatchObject({ n: 0, value: null })
   })
 
-  test('kpis: quota used at reset is the accounts’ ledger over each window, a share, and has no figure without three resets or a reader', async () => {
+  test('kpis: quota used at reset is no KPI; beside the queue wait it is the accounts’ ledger over the window, a share, left out without three resets or a reader', async () => {
     const at = (reader?: Parameters<typeof readKpis>[1]['quotaAtReset']) =>
-      readKpis(sql, { now: NOW, days: 7, ...(reader ? { quotaAtReset: reader } : {}) }).then((model) =>
-        model.kpis.find((k) => k.key === 'quota_at_reset'),
-      )
-    expect(await at(() => ({ percent: 72, resets: 3 }))).toMatchObject({
-      value: 0.72,
-      unit: 'share',
-      n: 3,
-      count: 3,
-      measured: true,
-      direction: 'higher',
-    })
-    // the span the reader is asked for is the KPI's own window
+      readKpis(sql, { now: NOW, days: 7, ...(reader ? { quotaAtReset: reader } : {}) }).then((model) => {
+        expect(model.kpis.map((k) => k.key)).not.toContain('quota_at_reset')
+        return usageBeside(model, 'quota_at_reset')
+      })
+    expect(await at(() => ({ percent: 72, resets: 3 }))).toMatchObject({ value: 0.72, unit: 'share', count: 3 })
+    // the span the reader is asked for is the window of the read
     const asked: { from: Date; to: Date }[] = []
     await at((span) => {
       asked.push(span)
       return { percent: null, resets: 0 }
     })
     expect(asked.some((span) => span.to.getTime() === NOW.getTime())).toBe(true)
-    expect(await at(() => ({ percent: 90, resets: 2 }))).toMatchObject({ measured: false, value: null })
-    expect(await at(() => ({ percent: null, resets: 0 }))).toMatchObject({ measured: false, value: null })
-    expect(await at()).toMatchObject({
-      measured: false,
-      value: null,
-      reason: expect.stringContaining('not read in this process'),
-    })
-    expect(
-      await at(() => {
+    expect(await at(() => ({ percent: null, resets: 0 }))).toBeUndefined()
+    expect(await at()).toBeUndefined()
+    const unread = (model: KpiModel) => usageBeside(model, 'quota_ledger_unread')
+    expect(unread(await readKpis(sql, { now: NOW, days: 7 }))).toMatchObject({ unit: 'count' })
+    // an unreadable ledger is said to be unread, with its error, never a week with no reset
+    const broken = await readKpis(sql, {
+      now: NOW,
+      days: 7,
+      quotaAtReset: () => {
         throw new Error('no ledger')
-      }),
-    ).toMatchObject({ measured: false, reason: expect.stringContaining('no ledger') })
+      },
+    })
+    expect(usageBeside(broken, 'quota_at_reset')).toBeUndefined()
+    expect(unread(broken)?.label).toContain('no ledger')
+    expect(
+      unread(await readKpis(sql, { now: NOW, days: 7, quotaAtReset: () => ({ percent: 72, resets: 3 }) })),
+    ).toBeUndefined()
+    expect(
+      unread(await readKpis(sql, { now: NOW, days: 7, quotaAtReset: () => ({ percent: null, resets: 0 }) })),
+    ).toBeUndefined()
   })
 
   test('kpis: Errands that took the owner per day, by class and source', async () => {
