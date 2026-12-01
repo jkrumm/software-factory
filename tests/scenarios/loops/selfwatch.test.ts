@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { bearer } from '../harness.ts'
 import { hook, must, sessionOf } from '../flow.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
-import { runLoop, working } from './support.ts'
+import { establishFinders, runLoop, working } from './support.ts'
 
 /**
  * The self-watch loop against the real server and Postgres: the repo it watches is `software-factory`, a real git repo of
@@ -57,6 +57,17 @@ beforeAll(async () => {
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
   expect((await beat.cli(['project', 'sync'])).code).toBe(0)
+  await establishFinders(lab, 'selfwatch', [
+    'wait_overdue',
+    'lead_idle',
+    'inert_regression',
+    'heartbeat_stale',
+    'swap_growth',
+    'process_storm',
+    'load_over_ceiling',
+    'gates_passed',
+    'slot_line',
+  ])
 })
 
 afterAll(async () => {

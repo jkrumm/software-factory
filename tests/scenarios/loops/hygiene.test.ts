@@ -4,7 +4,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Lab, startLab } from '../planning/lab.ts'
 import { admitted, must, tick } from '../flow.ts'
-import { callsOf, runLoop, script, state } from './support.ts'
+import { callsOf, establishFinders, runLoop, script, state } from './support.ts'
 
 /**
  * The hygiene loop against the real server and Postgres, the real checker and real git: every project is a small repo with
@@ -64,22 +64,9 @@ beforeAll(async () => {
   await lab.commit('h4', { 'docs/guide.md': doc(0) })
   await lab.commit('work', { 'docs/guide.md': doc(2) })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
-  await establish(['check', 'links', 'judgment:slop'])
+  await establishFinders(lab, 'hygiene', ['check', 'links', 'judgment:slop'])
 })
 
-/** The finders this file files for each have an Issue closed done long ago: a new finder files one Issue at a time, and these scenarios file several. */
-const establish = async (classes: string[]) => {
-  const long = new Date('2020-01-01T00:00:00Z')
-  for (const [i, name] of classes.entries()) {
-    const id = `issue_${900_001 + i}`
-    await sql()`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'seed', 'closed', 'done', 2)`
-    await sql()`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
-      VALUES (${`ev_est_f_${i}`}, ${id}, ${`k_est_f_${i}`}, 'filed', '{}'::jsonb, 'factory', ${long}, 'applied', 1, 'settling'),
-        (${`ev_est_c_${i}`}, ${id}, ${`k_est_c_${i}`}, 'closed', '{}'::jsonb, 'factory', ${long}, 'applied', 2, 'closed')`
-    await sql()`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, verdict)
-      VALUES (${id}, 'hygiene', 'seed', ${name}, ${`${name}:established`}, 'moved')`
-  }
-}
 
 afterAll(async () => {
   await lab.stop()

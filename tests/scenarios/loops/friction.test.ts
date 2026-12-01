@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileIssue } from '../flow.ts'
 import { RETRO_TITLE } from '../../../apps/server/src/domains/improve/retro.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
-import { runLoop } from './support.ts'
+import { establishFinders, runLoop } from './support.ts'
 
 /**
  * The friction loop against the real server and Postgres: the counts are seeded with SQL, and every pass is driven through
@@ -32,6 +32,18 @@ beforeAll(async () => {
     },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
+  await establishFinders(lab, 'friction', [
+    'regression',
+    'refusal',
+    'signal_held',
+    'touch',
+    'lead_gone',
+    'ship_refused',
+    'kpi',
+    'judge',
+    'errand',
+    'api_refused',
+  ])
 })
 
 afterAll(() => lab.stop())
