@@ -10,6 +10,7 @@ import {
   parseSampleLine,
   replayAccount,
   replayResets,
+  resetIdentity,
   sampleChanged,
 } from './history.ts'
 import { historyDir } from './paths.ts'
@@ -74,20 +75,20 @@ const isEntry = (v: unknown): v is ResetEntry => {
   return !!r && typeof r === 'object' && typeof r.id === 'string' && typeof r.key === 'string' && Number.isFinite(r.at)
 }
 
-/** The ledger, oldest reset first; a key written twice (two writers at one reset) counts once, the first line. */
+/** The ledger, oldest reset first; a reset written twice (two writers at one reset) counts once, the first line. */
 export function readLedger(dir = historyDir(), id?: string): ResetEntry[] {
   const seen = new Set<string>()
   return readJsonl(ledgerPath(dir))
     .filter(isEntry)
-    .filter((e) => (id === undefined || e.id === id) && !seen.has(e.key) && !!seen.add(e.key))
+    .filter((e) => (id === undefined || e.id === id) && !seen.has(resetIdentity(e)) && !!seen.add(resetIdentity(e)))
     .sort((a, b) => a.at - b.at)
 }
 
-/** Appends the resets the sample log holds and the ledger lacks (one line per week and account); returns them. */
+/** Appends the resets the sample log holds and the ledger lacks (resetIdentity); returns them. */
 export function syncLedger(dir = historyDir(), ids?: string[]): ResetEntry[] {
-  const have = new Set(readLedger(dir).map((e) => e.key))
+  const have = new Set(readLedger(dir).map(resetIdentity))
   const fresh = replayResets(readSampleLines(dir).filter((l) => !ids || ids.includes(l.id))).filter(
-    (e) => !have.has(e.key),
+    (e) => !have.has(resetIdentity(e)),
   )
   if (fresh.length) append(ledgerPath(dir), fresh)
   return fresh

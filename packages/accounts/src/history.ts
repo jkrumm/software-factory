@@ -6,6 +6,7 @@ import {
   ID,
   RESET_DROP,
   RESET_JUMP_S,
+  RESET_SLACK_S,
   WEEKLY_MAX,
   weeklyCeiling,
   CEILING_EXPIRING_S,
@@ -39,7 +40,7 @@ export interface SampleLine {
 export interface ResetEntry {
   v: 1
   id: string
-  /** one per account and week: the reset time rounded to 10 minutes (the observation hour when it is unknown) */
+  /** the reset time rounded to 10 minutes (the observation hour when it is unknown); with `manual`, resetIdentity, the line is unique */
   key: string
   /** epoch ms of the reset: the scheduled time, or the first sample that showed it when that came earlier (a manual reset) */
   at: number
@@ -61,6 +62,14 @@ export interface ResetEntry {
 export const RESET_JITTER_S = 60
 /** A reset seen this long before the scheduled one is a manual one. */
 export const MANUAL_MARGIN_MS = 3600_000
+
+/** A fall seen before the schedule is a stale reading when the old level is back within this long: no week refills that fast. */
+export const FLICKER_MS = 6 * 3600_000
+/** "The old level is back": this close under it, or above. */
+export const FLICKER_BACK = 5
+
+/** What makes two ledger lines one reset: the key, and a manual reset never stands for the scheduled one at that time. */
+export const resetIdentity = (e: Pick<ResetEntry, 'key' | 'manual'>): string => (e.manual ? `${e.key}:manual` : e.key)
 
 /** The highest weekly_scoped percent of the endpoint's limit set; null when there is none. */
 export function scopedPercent(x: Pick<Sample, 'limits'>): number | null {
@@ -148,10 +157,20 @@ export interface Held {
   rule: string | null
 }
 
-const isReset = (prev: Held, cur: Pick<Held, 'w' | 'w_reset'>): boolean => {
-  const jumped = prev.w_reset !== null && cur.w_reset !== null && cur.w_reset - prev.w_reset > RESET_JUMP_S
-  const fell = prev.w !== null && cur.w !== null && prev.w - cur.w >= RESET_DROP
-  return jumped || fell
+const jumpedOn = (prev: Held, cur: Pick<Held, 'w_reset'>): boolean =>
+  prev.w_reset !== null && cur.w_reset !== null && cur.w_reset - prev.w_reset > RESET_JUMP_S
+
+const fellFrom = (prev: Held, cur: Pick<Held, 'w'>): boolean =>
+  prev.w !== null && cur.w !== null && prev.w - cur.w >= RESET_DROP
+
+/** True when one of the `later` lines, up to `until`, shows the window of `old` at its old level again. */
+const comesBack = (later: SampleLine[], until: number, old: Held): boolean => {
+  for (const { ts, w, w_reset } of later) {
+    if (ts > until) break
+    if (w === null || w < old.w! - FLICKER_BACK) continue
+    if (w_reset === null || Math.abs(w_reset - old.w_reset!) <= RESET_SLACK_S) return true
+  }
+  return false
 }
 
 /** Milliseconds of [a, b) in which weekly `w` is at or over the ceiling of a window resetting at `wReset` (epoch s). */
@@ -212,13 +231,20 @@ function resetEntry(id: string, last: Held, week: Held[], obsTs: number): ResetE
  * the week still running. A reset is what `observedReset` calls one (the weekly reset moved on by more than a day, or the
  * percent fell by 50 points or more), judged between consecutive held states, so a manual reset counts as one and a
  * duplicate line, a peer's echo of the same state, a jitter of a reset time never adds one.
+ *
+ * A fall seen before the schedule is checked first, because stale feeds fall too: when the old window is back at its old
+ * level within FLICKER_MS, the line is left out altogether. A fall that keeps its reset time restarts the week at once but
+ * is not in `resets` until the log reaches that far or the reset time moves on: the ledger is append-only.
  */
 export function replayAccount(id: string, lines: SampleLine[]): { resets: ResetEntry[]; week: Held[] } {
   const sorted = lines.filter((l) => l.id === id).sort((a, b) => a.ts - b.ts)
+  const lastTs = sorted.at(-1)?.ts ?? 0
+  const seen = new Set<string>()
+  const unproven = new Set<ResetEntry>()
   const resets: ResetEntry[] = []
   let week: Held[] = []
   let state: Held | null = null
-  for (const l of sorted) {
+  for (const [i, l] of sorted.entries()) {
     const cur: Held = {
       ts: l.ts,
       w: l.w ?? state?.w ?? null,
@@ -227,11 +253,24 @@ export function replayAccount(id: string, lines: SampleLine[]): { resets: ResetE
       mode: l.mode,
       rule: l.rule,
     }
-    if (state && isReset(state, cur)) {
+    const fell = state !== null && fellFrom(state, cur)
+    if (state && (fell || jumpedOn(state, cur))) {
+      const early = state.w_reset !== null && state.w_reset * 1000 - l.ts > MANUAL_MARGIN_MS
+      if (fell && early && comesBack(sorted.slice(i + 1), l.ts + FLICKER_MS, state)) continue
       const entry = resetEntry(id, state, week, l.ts)
       // a manual reset shows twice: the percent falls first, the reset time moves on a sample later; one reset, one line
-      if (resets[resets.length - 1]?.key !== entry.key) {
+      const fresh = !seen.has(resetIdentity(entry))
+      if (fresh) {
+        seen.add(resetIdentity(entry))
         resets.push(entry)
+        // a fall that keeps the reset time proves nothing yet; one that brings a new time is the endpoint naming a new window
+        if (fell && early && !jumpedOn(state, cur)) unproven.add(entry)
+      } else if (!fell) {
+        // the second half of a manual reset: the time moved on, so it was one
+        for (const e of unproven) if (e.key === entry.key) unproven.delete(e)
+      }
+      // a later fall at the same reset time starts a week too, its ledger line standing already
+      if (fresh || fell) {
         week = [] // the new week starts with what the line itself says: the old scoped percent does not carry over
         cur.scoped = l.scoped
       }
@@ -239,7 +278,7 @@ export function replayAccount(id: string, lines: SampleLine[]): { resets: ResetE
     week.push(cur)
     state = cur
   }
-  return { resets, week }
+  return { resets: resets.filter((e) => !unproven.has(e) || lastTs - e.at >= FLICKER_MS), week }
 }
 
 /** Every account's resets from a series of lines of several accounts, oldest first. */
