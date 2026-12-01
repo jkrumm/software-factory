@@ -658,32 +658,45 @@ export type DisagreementSignal = {
 /** Files a signal; its fingerprint (repo and title) makes a repeat one Issue. Late-bound: intake is composed after planning. */
 export type SignalFiler = (body: DisagreementSignal) => Promise<{ ok: boolean }>
 
+/** A signal to the repo that owns what disagreed. */
+const disagreementSignal = (project: string, title: string, paragraphs: readonly string[]): DisagreementSignal => ({
+  from: 'agent:software-factory',
+  kind: 'request',
+  title,
+  text: paragraphs.join('\n\n'),
+  repo: project,
+  probe: false,
+})
+
 /** What the signal for a test that disagreed again says: the test, its remote duration and the timeout its output named. */
-function disagreementSignal(input: {
+function testSignal(input: {
   project: string
   step: string
   test: { name: string; durationMs: number; timeoutMs: number | null }
 }): DisagreementSignal {
   const { project, step, test } = input
   const seconds = (ms: number) => `${Math.round(ms / 100) / 10} s`
-  return {
-    from: 'agent:software-factory',
-    kind: 'request',
-    title: `Test "${test.name}" fails on the step host and passes on the mini`,
-    text: [
-      `The step \`${step}\` ran red on the step host and green on the mini twice with the test "${test.name}" among its failures.`,
-      `Its duration there: ${seconds(test.durationMs)}. Its timeout: ${test.timeoutMs === null ? 'not named in the output' : seconds(test.timeoutMs)}.`,
-      "A test whose timeout a slower, shared host breaks is the repo's to fix (a longer timeout, or work that does not depend on speed); until then the step is held on the mini for longer after each repeat.",
-    ].join('\n\n'),
-    repo: project,
-    probe: false,
-  }
+  return disagreementSignal(project, `Test "${test.name}" fails on the step host and passes on the mini`, [
+    `The step \`${step}\` ran red on the step host and green on the mini twice with the test "${test.name}" among its failures.`,
+    `Its duration there: ${seconds(test.durationMs)}. Its timeout: ${test.timeoutMs === null ? 'not named in the output' : seconds(test.timeoutMs)}.`,
+    "A test whose timeout a slower, shared host breaks is the repo's to fix (a longer timeout, or work that does not depend on speed); until then the step is held on the mini for longer after each repeat.",
+  ])
+}
+
+/** The same for a test file of runs that named no failing test. */
+function fileSignal(input: { project: string; step: string; file: string }): DisagreementSignal {
+  const { project, step, file } = input
+  return disagreementSignal(project, `Test file "${file}" fails on the step host and passes on the mini`, [
+    `The step \`${step}\` ran red on the step host and green on the mini twice with a failure under the test file "${file}" and no failing test named: a hook such as \`beforeAll\` failed, an error was thrown between tests, or the run wrote no JUnit.`,
+    `The newest run's output tail is \`lastDisagreement\` of the step in \`factory read throughput --hours 24 --format json\`, under \`.tests.remote.steps\`.`,
+    "A file that a slower, shared host breaks is the repo's to fix (a longer hook timeout, or work that does not depend on speed); until then the step is held on the mini for longer after each repeat.",
+  ])
 }
 
 /**
  * Appends a finished step to the cost ledger; the repo is the project owning the caller's directory. A run on the mini
- * that found a red off the mini green and names a failing test the ledger holds a second disagreement for files one
- * signal to the project (after the transaction: a port is never called inside one).
+ * that found a red off the mini green and names a failing test (or, with none named, a test file) the ledger holds a second
+ * disagreement for files one signal to the project (after the transaction: a port is never called inside one).
  */
 export async function recordStepCost(
   deps: PlanningDeps,
@@ -697,21 +710,30 @@ export async function recordStepCost(
     // a worktree's step is stored under its project's name, so every lead's run teaches the same step
     const name = stepNameOf(cost.name, cwd, owner?.name)
     await capacity.recordStepCost({ ...cost, name, at: deps.clock.now(), repo, cwd: cwd ?? null })
-    const again = []
-    for (const test of cost.disagreed === true ? (cost.disagreement?.tests ?? []) : [])
-      if ((await capacity.disagreementsOfTest(name, test.name)) === 2) again.push(test)
-    return ok({ name, again })
+    const red = cost.disagreed === true ? cost.disagreement : undefined
+    const tests = []
+    for (const test of red?.tests ?? [])
+      if ((await capacity.disagreementsOfTest(name, test.name)) === 2) tests.push(test)
+    const files = []
+    for (const path of red?.files ?? []) if ((await capacity.disagreementsOfFile(name, path)) === 2) files.push(path)
+    return ok({ name, tests, files })
   })
   if (!stored.ok) return stored
-  if (file && owner)
-    for (const test of stored.value.again) {
-      const filed = await file(disagreementSignal({ project: owner.name, step: stored.value.name, test })).catch(
-        () => ({ ok: false }),
-      )
-      // it fires once per test (the second disagreement), so a refusal is said, not retried
-      if (!filed.ok)
-        console.error(`steps: the signal for the test "${test.name}" of ${stored.value.name} was not filed`)
+  if (file && owner) {
+    const at = { project: owner.name, step: stored.value.name }
+    const again = [
+      ...stored.value.tests.map((test) => ({ what: `test "${test.name}"`, signal: testSignal({ ...at, test }) })),
+      ...stored.value.files.map((path) => ({
+        what: `test file "${path}"`,
+        signal: fileSignal({ ...at, file: path }),
+      })),
+    ]
+    for (const { what, signal } of again) {
+      const filed = await file(signal).catch(() => ({ ok: false }))
+      // it fires once per test or file (the second disagreement), so a refusal is said, not retried
+      if (!filed.ok) console.error(`steps: the signal for the ${what} of ${stored.value.name} was not filed`)
     }
+  }
   return ok(true as const)
 }
 

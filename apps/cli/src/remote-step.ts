@@ -381,6 +381,8 @@ export interface RemoteRun {
   tree: string | null
   /** the last lines the step wrote, stdout and stderr in the order they came (`OUTPUT_KEPT_LINES`) */
   output: string[]
+  /** the test files the whole output reports a failure under (`fileScan`) */
+  failedFiles: string[]
 }
 
 /** The lines of a run's output kept to read a failure from: more than the tail stored, for the timeout a test names. */
@@ -393,6 +395,16 @@ const FAILURE_LINE = /Unhandled error|\(fail\)/
 const FAILURE_LINES_BEFORE = 10
 const FAILURE_LINES_AFTER = 30
 const MAX_DISAGREEMENT_TESTS = 200
+/** More failing files than this are named by their first ones: each can file a signal, and a run red all over is not theirs. */
+const MAX_DISAGREEMENT_FILES = 5
+/** What bun's JUnit and output call a failed `beforeAll` or `afterAll`: a testcase that is no test. */
+const UNNAMED_TEST = '(unnamed)'
+/** The line bun opens a test file's results with (`tests/a.test.ts:`), its path one a signal can carry. */
+const FILE_HEADER = /^([^\s:][^:]{0,500}[._](?:test|spec)\.[cm]?[jt]sx?):$/
+/** A failure of the file whose results are open: a failed test or hook, or an error no test caught. */
+const FILE_FAILURE = /^(?:\(fail\) |# Unhandled error between tests)/
+/** The lines after which no file's results are open: the summary repeats the failed tests without their files, and a run's end. */
+const FILE_END = /^(?:\d+ tests? (?:failed|skipped|todo):|Ran \d+ tests? across \d+ files?\.)/
 
 /** A test as the ledger names it: its suite and name. */
 const testNameOf = (test: Pick<TestResult, 'suite' | 'name'>): string =>
@@ -454,12 +466,37 @@ function fromFailure(output: readonly string[], at: number): string {
 }
 
 /**
- * What a red run off the mini failed on: the failing tests from its JUnit results, each with its duration there and the
- * timeout an output line naming it gives; `failureTail` of the output when no failing test parses.
+ * A reader of one stream's lines that adds to `found` each test file bun's output reports a failure under. It reads every
+ * line as it comes: in a long run the file's header is gone from the lines kept.
  */
-export function disagreementOf(input: { tests: readonly TestResult[]; output: readonly string[] }): StepDisagreement {
-  const failing = input.tests.filter((test) => test.status === 'fail').slice(0, MAX_DISAGREEMENT_TESTS)
-  if (failing.length === 0) return { tests: [], tail: failureTail(input.output) }
+function fileScan(found: Set<string>): (line: string) => void {
+  let open: string | null = null
+  return (raw) => {
+    const line = Bun.stripANSI(raw).trimEnd()
+    const header = FILE_HEADER.exec(line)
+    if (header !== null) open = header[1] ?? null
+    else if (FILE_END.test(line)) open = null
+    else if (open !== null && FILE_FAILURE.test(line)) found.add(open)
+  }
+}
+
+/**
+ * What a red run off the mini failed on: the failing tests from its JUnit results, each with its duration there and the
+ * timeout an output line naming it gives. When no failing test is named (a failed hook, a runner that wrote no JUnit):
+ * the files the output reports a failure under, and `failureTail` of the output.
+ */
+export function disagreementOf(input: {
+  tests: readonly TestResult[]
+  output: readonly string[]
+  failedFiles: readonly string[]
+}): StepDisagreement {
+  const failing = input.tests
+    .filter((test) => test.status === 'fail' && test.name !== UNNAMED_TEST)
+    .slice(0, MAX_DISAGREEMENT_TESTS)
+  if (failing.length === 0) {
+    const files = input.failedFiles.slice(0, MAX_DISAGREEMENT_FILES)
+    return { tests: [], tail: failureTail(input.output), ...(files.length === 0 ? {} : { files }) }
+  }
   return {
     tests: failing.map((test) => {
       // a runner may print the timeout on the line above or below the one that names the test
@@ -479,24 +516,33 @@ export function disagreementOf(input: { tests: readonly TestResult[]; output: re
   }
 }
 
-/** Copies a stream to `sink` as it comes and keeps its lines in `lines` (only the last `OUTPUT_KEPT_LINES`). */
-async function tee(
+/**
+ * Copies a stream to `sink` as it comes, keeps its lines in `lines` (only the last `OUTPUT_KEPT_LINES`) and adds the test
+ * files it reports a failure under to `failedFiles`, read from every line.
+ */
+export async function tee(
   stream: ReadableStream<Uint8Array> | undefined,
   sink: (chunk: Uint8Array) => void,
   lines: string[],
+  failedFiles: Set<string>,
 ): Promise<void> {
   if (stream === undefined) return
   const decoder = new TextDecoder()
+  const scan = fileScan(failedFiles)
   let pending = ''
   for await (const chunk of stream) {
     sink(chunk)
     pending += decoder.decode(chunk, { stream: true })
     const parts = pending.split('\n')
     pending = parts.pop() ?? ''
+    for (const part of parts) scan(part)
     lines.push(...parts)
     if (lines.length > OUTPUT_KEPT_LINES * 2) lines.splice(0, lines.length - OUTPUT_KEPT_LINES)
   }
-  if (pending !== '') lines.push(pending)
+  if (pending !== '') {
+    scan(pending)
+    lines.push(pending)
+  }
 }
 
 const PREPARE_TIMEOUT_MS = 15 * 60_000
@@ -530,6 +576,7 @@ export async function runRemoteStep(input: {
     cpuSeconds: null,
     tree: null,
     output: [],
+    failedFiles: [],
   })
   if (!isStepId(input.id) || !isHostPath(grant.repo) || !isHostPath(grant.dir))
     return failed('the grant names a slot or a path this CLI does not take')
@@ -594,9 +641,20 @@ export async function runRemoteStep(input: {
   input.spawned(proc)
   // the output reaches the caller as it comes; the last lines are kept to say what a red run failed on
   const output: string[] = []
+  const failedFiles = new Set<string>()
   const copied = Promise.all([
-    tee(proc.stdout as ReadableStream<Uint8Array> | undefined, (chunk) => process.stdout.write(chunk), output),
-    tee(proc.stderr as ReadableStream<Uint8Array> | undefined, (chunk) => process.stderr.write(chunk), output),
+    tee(
+      proc.stdout as ReadableStream<Uint8Array> | undefined,
+      (chunk) => process.stdout.write(chunk),
+      output,
+      failedFiles,
+    ),
+    tee(
+      proc.stderr as ReadableStream<Uint8Array> | undefined,
+      (chunk) => process.stderr.write(chunk),
+      output,
+      failedFiles,
+    ),
   ]).catch(() => undefined)
   const exitCode = await proc.exited
   // a process that outlives ssh and holds its pipe open must not hold the result back
@@ -619,7 +677,12 @@ export async function runRemoteStep(input: {
       ['rsync', '-a', '-e', ssh.map(shq).join(' '), `${grant.target}:${grant.dir}.run/junit/`, `${input.junitDir}/`],
       { timeoutMs: READ_TIMEOUT_MS },
     )
-  const measured = { ...parseStats(anon, cpu), tree: snap.tree, output: output.slice(-OUTPUT_KEPT_LINES) }
+  const measured = {
+    ...parseStats(anon, cpu),
+    tree: snap.tree,
+    output: output.slice(-OUTPUT_KEPT_LINES),
+    failedFiles: [...failedFiles],
+  }
   if (isHostFailure(exitCode))
     return {
       ...failed(`the step host answered ${exitCode} (ssh, docker or the install, not the step)`),

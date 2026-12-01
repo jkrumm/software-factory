@@ -413,6 +413,34 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(value(await step('p unit')).host).toBe('vps')
   })
 
+  test('a red that names no test files one signal naming the file when it disagrees a second time', async () => {
+    const filed: Parameters<SignalFiler>[0][] = []
+    const file: SignalFiler = async (body) => {
+      filed.push(body)
+      return { ok: true }
+    }
+    const red = {
+      name: 'p unit',
+      cwd: WORKTREE,
+      peakRssMib: 900,
+      cpuSeconds: 1,
+      durationMs: 1000,
+      waitMs: 0,
+      exitCode: 0,
+      disagreed: true,
+      disagreement: { tests: [], tail: '(fail) (unnamed)', files: ['tests/hook.test.ts'] },
+    }
+    await recordStepCost(world.deps, red, file)
+    expect(filed).toEqual([])
+    await recordStepCost(world.deps, red, file)
+    await recordStepCost(world.deps, red, file)
+    expect(filed).toHaveLength(1)
+    expect(filed[0]).toMatchObject({
+      repo: 'p',
+      title: 'Test file "tests/hook.test.ts" fails on the step host and passes on the mini',
+    })
+  })
+
   test('pinned to the VPS, a declared step waits there and never takes the mini', async () => {
     probed = answer({ availableMib: 1000 })
     const pinned = value(await step('p unit', { pin: 'vps' }))
