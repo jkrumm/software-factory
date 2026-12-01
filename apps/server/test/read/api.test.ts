@@ -166,7 +166,9 @@ describe('as the owner', () => {
     const missing = await json('/v1/issues/99')
     expect(missing.status).toBe(404)
     expect(ErrorBody.parse(missing.body).code).toBe('not_found')
-    expect((await json('/v1/issues/banana')).status).toBe(400)
+    const banana = await json('/v1/issues/banana')
+    expect(banana.status).toBe(400)
+    expect(ErrorBody.parse(banana.body).error).toContain('factory project plan <project>')
   })
 
   test('sessions: by Issue, live only, one by key', async () => {
