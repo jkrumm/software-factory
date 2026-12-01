@@ -5,6 +5,7 @@ import { clearStallSwitches } from './adapters/loops/stall-switch.ts'
 import { leaveWatchdogExit, takeWatchdogExit } from './adapters/loops/watchdog-exit.ts'
 import { agwPort } from './adapters/agw/port.ts'
 import { gitAgentsHead } from './adapters/git/agents-head.ts'
+import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { directoryThere } from './adapters/git/directory-there.ts'
 import { claudeProjectsDirs } from './adapters/hc/terminals.ts'
 import { fileTranscriptTails } from './adapters/leads/transcripts.ts'
@@ -231,6 +232,7 @@ async function main(env: Environment): Promise<void> {
   void reapHygieneDir(factoryDataDir(env, { home: leadSettings.home }))
   const projects = projectFileProjects({
     uow,
+    branchFiles: gitProjectSource({ roots: [], timeoutMs: planningEnv.gitTimeoutMs }),
     fallback: makefileProjects({ windowMs: settings.quality.windowMs }),
   })
   const intakeEnv = loadIntakeEnv(env, { home: leadSettings.home })

@@ -237,7 +237,10 @@ async function judge(
   }
   // GitHub is asked as agw is: a failure is a recorded `unknown`, never a refusal (NL23).
   // A project that ships by push has no pull request: its ship records no CI at all, which no friction counts.
-  const project = await deps.projects.checksOf(repo)
+  const project = await deps.projects.checksOf(repo, input.base)
+  // A base's file is a git read: without it the CI hold and the deploy check below would be skipped unsaid.
+  if (!project.ok && input.base)
+    return refuse(`the project file of ${input.base} could not be read: ${project.error.detail}; ship again`)
   const readCi = async (): Promise<CiOutcome | null> => {
     if (!commits.ok) return { read: null, problem: null }
     if (project.ok && !project.value.ci) return null

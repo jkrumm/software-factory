@@ -269,7 +269,7 @@ owner's setting ([settings](settings.md)); `FACTORY_SLOT_HOST` and `FACTORY_SLOT
   CI: the pull request's head CI (`adapters/quality/ci.ts`); red or missing is friction (`unproven_ci`). A project that ships by push records no `ci` evidence.
 - **Which paths deploy** (`domains/quality/evidence.ts`): the built-in inert paths equal `scripts/verify.sh`'s; `deploy.paths` globs narrow that.
 - **Watch and verify** (`domains/quality/watch.ts`, `app/quality-watch.ts`): the project's `make verify` and probes run on the `watch` loop, so a slow verify
-  never holds the leads' pass. A red check is retried with a doubling delay before it is a regression; a red whose failing lines are all host
+  never holds the leads' pass. A ship with a `--base` is judged by that branch's committed `project.yaml`. A red check is retried with a doubling delay before it is a regression; a red whose failing lines are all host
   reachability is rechecked and counts only six hours after the window (`REACHABILITY_MAX_MS`). A regression returns the Issue to its lead twice, then
   it stalls. A checkout that cannot be read is rechecked, never passed. A verify that reads state the repo does not own is narrowed by `deploy.targets`;
   the factory keeps no list of other owners' lines.

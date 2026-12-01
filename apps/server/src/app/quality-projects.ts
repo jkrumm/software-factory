@@ -1,6 +1,7 @@
+import { basename } from 'node:path'
 import type { PlanningStore } from '../domains/planning/ports.ts'
-import { durationMs, type ProjectFile } from '@software-factory/contract/project'
-import { projectOf } from '../domains/planning/sync.ts'
+import { durationMs, parseProject, type ProjectFile } from '@software-factory/contract/project'
+import { type BranchProjectFiles, projectOf } from '../domains/planning/sync.ts'
 import type { Projects } from '../domains/quality/ports.ts'
 import type { ProjectChecks } from '../domains/quality/watch.ts'
 import { ok } from '../kernel/result.ts'
@@ -10,6 +11,8 @@ export interface ProjectChecksDeps {
   uow: UnitOfWork<{ planning: PlanningStore }>
   /** what a repo without a `project.yaml` runs on: its Makefile */
   fallback: Projects
+  /** the committed `project.yaml` of another branch, for a ship that landed there */
+  branchFiles: BranchProjectFiles
 }
 
 /** The one `make` target the watch's verify runs. */
@@ -43,23 +46,41 @@ function checksOfFile(project: ProjectFile): Omit<ProjectChecks, 'makeVerify'> &
 }
 
 /**
+ * The checks the file's targets give; a file that names no target leaves verify to the Makefile, as it was before the
+ * file was read.
+ */
+async function withVerify(file: ProjectFile, repo: string, fallback: Projects): ReturnType<Projects['checksOf']> {
+  const checks = checksOfFile(file)
+  if (checks.makeVerify !== undefined) return ok({ ...checks, makeVerify: checks.makeVerify })
+  const makefile = await fallback.checksOf(repo)
+  if (!makefile.ok) return makefile
+  return ok({ ...checks, makeVerify: makefile.value.makeVerify })
+}
+
+/**
  * The watch's `Projects`: the project file the factory already synced when the repo has one, the Makefile otherwise.
  * Deploy mode, hold and probes are the file's, so a repo whose push deploys through CI (`auto`) is never asked for
  * `make version`. A file that names no target leaves verify to the Makefile, as it was before the file was read. A repo
- * that is not a project, or has no `project.yaml`, behaves as it always has.
+ * that is not a project, or has no `project.yaml`, behaves as it always has. A ship on another base is read from that
+ * branch's committed `project.yaml`, so its verify never runs a target only the default branch's Makefile has; a base
+ * with no file that parses is read like the default branch.
  */
 export function projectFileProjects(deps: ProjectChecksDeps): Projects {
   return {
-    async checksOf(repo) {
+    async checksOf(repo, base) {
       const known = await deps.uow.run(async ({ planning }) => ok(await planning.projects()))
       if (!known.ok) return known
       const project = projectOf(known.value, repo)
-      if (!project || project.source === 'defaults') return deps.fallback.checksOf(repo)
-      const checks = checksOfFile(project.project)
-      if (checks.makeVerify !== undefined) return ok({ ...checks, makeVerify: checks.makeVerify })
-      const makefile = await deps.fallback.checksOf(repo)
-      if (!makefile.ok) return makefile
-      return ok({ ...checks, makeVerify: makefile.value.makeVerify })
+      if (!project) return deps.fallback.checksOf(repo)
+      if (base) {
+        const directory = basename(project.repo)
+        const read = await deps.branchFiles.projectOn({ directory, path: project.repo }, base)
+        if (!read.ok) return read
+        const parsed = read.value.state === 'text' ? parseProject(read.value.value, directory) : null
+        if (parsed?.ok) return withVerify(parsed.project, repo, deps.fallback)
+      }
+      if (project.source === 'defaults') return deps.fallback.checksOf(repo)
+      return withVerify(project.project, repo, deps.fallback)
     },
   }
 }

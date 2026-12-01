@@ -40,16 +40,18 @@ export interface OpenDeps {
  */
 export function startWatchPort(deps: OpenDeps): EffectPorts['start_watch'] {
   return async (effect) => {
-    const loaded = await deps.uow.run(async ({ work }) => {
+    const loaded = await deps.uow.run(async ({ work, quality }) => {
       const history = await work.history(effect.issueId)
-      return ok(history ? replay(effect.issueId, history) : null)
+      if (!history) return ok(null)
+      const ship = await quality.lastShip(effect.issueId, effect.payload.attempt)
+      return ok({ issue: replay(effect.issueId, history), base: ship?.commits?.base })
     })
     if (!loaded.ok) return loaded
-    if (loaded.value === null) return err(portError('gone', `no Issue ${effect.issueId}`))
+    if (!loaded.value?.issue) return err(portError('gone', `no Issue ${effect.issueId}`))
     // The project is the directory the lead worked in: an Issue names its repo, and the lead's package located it.
-    const where = await checkoutOf(deps.checkout, loaded.value, effect.payload.attempt)
+    const where = await checkoutOf(deps.checkout, loaded.value.issue, effect.payload.attempt)
     if (!where.ok) return where
-    const project = await deps.projects.checksOf(where.value.repo)
+    const project = await deps.projects.checksOf(where.value.repo, loaded.value.base)
     if (!project.ok) return project
     const opened = await deps.uow.run(async ({ quality }) => {
       await quality.openWatch({
@@ -150,7 +152,7 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
   if (!where.ok) return releaseThen(release, where)
   const { repo } = where.value
 
-  const project = await deps.projects.checksOf(repo)
+  const project = await deps.projects.checksOf(repo, ship?.commits?.base)
   if (!project.ok) return releaseThen(release, project)
   const input: ProofInput = {
     repo,

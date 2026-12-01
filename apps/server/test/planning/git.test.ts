@@ -110,6 +110,18 @@ describe('the git source', () => {
   })
 })
 
+describe('a branch’s own project file', () => {
+  test('is read from origin/<branch> as last fetched; a branch or a file origin lacks is absent', async () => {
+    const path = await repo('based', { 'project.yaml': 'apiVersion: factory/v2\nname: based\nleads: 3\n' })
+    await git(path, 'update-ref', 'refs/remotes/origin/v1', 'HEAD')
+    await writeFile(join(path, 'project.yaml'), 'apiVersion: factory/v2\nname: based\nleads: 5\n')
+    await git(path, 'commit', '-q', '-am', 'local only')
+    const at = { directory: 'based', path }
+    expect(value(await source().projectOn(at, 'v1'))).toMatchObject({ state: 'text', value: { leads: 3 } })
+    expect(value(await source().projectOn(at, 'v2'))).toEqual({ state: 'absent' })
+  })
+})
+
 describe('a host-local project file', () => {
   test('is read beside the committed one, found by discover for a repo with none, and unreadable when it is not a file', async () => {
     const own = await realpath(await mkdtemp('/tmp/factory-local-'))

@@ -5,7 +5,7 @@ import { firstLine, parseYamlText } from '@software-factory/contract/plan'
 import { MAX_PLAN_BYTES } from '../../domains/planning/plan.ts'
 import type { ProjectSource, RepoRef } from '../../domains/planning/ports.ts'
 import { isProjectDirName, MAX_PROJECT_BYTES } from '@software-factory/contract/project'
-import type { FileRead, RepoRead } from '../../domains/planning/sync.ts'
+import type { BranchProjectFiles, FileRead, RepoRead } from '../../domains/planning/sync.ts'
 import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { CannotExecute, EXIT_STOPPED, GitTimeout, gitIn } from '../process.ts'
@@ -31,7 +31,7 @@ export { parseYamlText }
  * Reads `project.yaml` and `docs/plan.yaml` from the default branch of git repos, as last fetched: a feature branch
  * checked out, an edit not committed, or a checkout that is behind is not what the factory runs on.
  */
-export function gitProjectSource(options: GitProjectsOptions): ProjectSource {
+export function gitProjectSource(options: GitProjectsOptions): ProjectSource & BranchProjectFiles {
   const git = async (
     repo: string,
     args: string[],
@@ -162,6 +162,15 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource {
   }
 
   return {
+    async projectOn(repo, branch) {
+      const ref = `refs/remotes/origin/${branch}`
+      const found = await git(repo.path, ['rev-parse', '--verify', '--quiet', ref])
+      // a branch origin does not hold has no file; a git that timed out has not said so
+      if (found.timedOut) return err(failure(repo.path, `rev-parse ${ref}`, found))
+      if (found.code !== 0) return ok({ state: 'absent' })
+      return readFile(repo.path, ref, PROJECT_FILE)
+    },
+
     async discover() {
       const found: RepoRef[] = []
       for (const root of options.roots) {
