@@ -146,3 +146,29 @@ describe('one head and one check per project', () => {
     expect(windowsOf(current, HOURS, current.from)).toEqual([current])
   })
 })
+
+describe('a head whose run was run again', () => {
+  // the primary key (repo, run id) is the one a later migration drops: with it a run has one row
+  beforeAll(async () => {
+    await sql`ALTER TABLE factory.ci_runs DROP CONSTRAINT ci_runs_pkey`
+  })
+  afterAll(async () => {
+    await sql`DELETE FROM factory.ci_runs WHERE repo = 'rerun'`
+    await sql`ALTER TABLE factory.ci_runs ADD PRIMARY KEY (repo, run_id)`
+  })
+
+  test('spans the newest attempt of each run, not the failed one before it', async () => {
+    const attempt = (n: number, start: string, end: string, conclusion: string) =>
+      sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion)
+        VALUES ('rerun', 777, 'CI', 'pull_request', 'b', 'sha777', ${n}, ${t(start)}, ${t(start)}, ${t(end)}, ${conclusion})`
+    await attempt(1, '05:00:00', '05:30:00', 'failure')
+    await attempt(2, '06:00:00', '06:10:00', 'success')
+    try {
+      const { ci } = projectOf(await read(), 'rerun')
+      expect(ci.heads).toBe(1)
+      expect(ci.headP50Minutes).toBeCloseTo(10, 6)
+    } finally {
+      await sql`DELETE FROM factory.ci_runs WHERE repo = 'rerun'`
+    }
+  })
+})

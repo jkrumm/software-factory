@@ -476,3 +476,29 @@ describe('overlapOf', () => {
     expect(overlapOf([], window)).toEqual({ peak: 0, p90: null, minutesAtCap: 0 })
   })
 })
+
+describe('a run that was run again', () => {
+  // the primary key (repo, run id) is the one a later migration drops: with it a run has one row
+  beforeAll(async () => {
+    await sql`ALTER TABLE factory.ci_runs DROP CONSTRAINT ci_runs_pkey`
+  })
+  afterAll(async () => {
+    await sql`DELETE FROM factory.ci_runs WHERE repo = 'rerun'`
+    await sql`ALTER TABLE factory.ci_runs ADD PRIMARY KEY (repo, run_id)`
+  })
+
+  const attempt = (n: number, start: string, end: string, conclusion: string) =>
+    sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion)
+      VALUES ('rerun', 777, 'CI', 'push', 'master', 'sha777', ${n}, ${t(start)}, ${t(start)}, ${t(end)}, ${conclusion})`
+
+  test('counts once for its number and duration, and once per failed attempt for failures', async () => {
+    await attempt(1, '05:00', '05:06', 'failure')
+    await attempt(2, '05:30', '05:40', 'success')
+    try {
+      const rerun = (await read()).project.find((p) => p.repo === 'rerun')
+      expect(rerun?.ci).toMatchObject({ runs: 1, minutes: 10, failedRuns: 1, failedMinutes: 6, p50Minutes: 10 })
+    } finally {
+      await sql`DELETE FROM factory.ci_runs WHERE repo = 'rerun'`
+    }
+  })
+})

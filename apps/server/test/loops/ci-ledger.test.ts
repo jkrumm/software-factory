@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { SQL } from 'bun'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { githubCiJobs, githubCiLedger } from '../../src/adapters/selfwatch/github.ts'
+import { githubCiAttempt, githubCiJobs, githubCiLedger } from '../../src/adapters/selfwatch/github.ts'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { ciLedgerPass } from '../../src/app/loops/ci-ledger.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import type { CiJobs, CiLedgerRuns } from '../../src/domains/improve/ports.ts'
+import type { CiJobs, CiLedgerAttempt, CiLedgerRuns } from '../../src/domains/improve/ports.ts'
 import type { LoopStore } from '../../src/app/loops/stores.ts'
 import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
@@ -29,6 +30,9 @@ const uow: UnitOfWork<{ loops: LoopStore }> = {
   inTransaction: () => false,
 }
 
+/** An attempt read that is never asked for: no run in the test was rerun. */
+const noAttempt: CiLedgerAttempt = async () => ok(null)
+
 /** A jobs read that finds a run with no job that ran. */
 const noJobs: CiJobs = async () =>
   ok({
@@ -51,6 +55,19 @@ const github = (runs: unknown[], calls: string[] = []) =>
       const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
       calls.push(`${url.pathname}${url.search}`)
       return Response.json({ workflow_runs: runs })
+    }) as unknown as typeof fetch,
+  })
+
+const githubAttempt = (answer: unknown, calls: string[] = []) =>
+  githubCiAttempt({
+    token: 't',
+    apiUrl: 'https://api.example.test',
+    locate: async (repo) => ok(`/work/${repo}`),
+    run: async () => ({ exitCode: 0, stdout: 'git@github.com:o/app.git\n' }),
+    fetch: (async (input: Request | string | URL) => {
+      const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
+      calls.push(url.pathname)
+      return Response.json(answer)
     }) as unknown as typeof fetch,
   })
 
@@ -139,6 +156,7 @@ describe('ciLedgerPass', () => {
       uow,
       clock,
       ledger,
+      attempt: noAttempt,
       jobs: noJobs,
       projects,
       always: ['broken', 'factory'],
@@ -163,7 +181,18 @@ describe('ciLedgerPass', () => {
       return read
     }
     expect(
-      (await ciLedgerPass({ uow, clock, ledger, jobs: noJobs, projects, always: [], refused: new Map() })).ok,
+      (
+        await ciLedgerPass({
+          uow,
+          clock,
+          ledger,
+          attempt: noAttempt,
+          jobs: noJobs,
+          projects,
+          always: [],
+          refused: new Map(),
+        })
+      ).ok,
     ).toBe(true)
     // the newest run of `app` finished 2026-11-07T10:12
     expect(asked).toEqual(['2026-11-06T10:12:00.000Z'])
@@ -176,9 +205,18 @@ describe('ciLedgerPass', () => {
       VALUES ('app', 99, 'CI', 'push', 'x', ${new Date(NOW.getTime() - 31 * DAY)}, ${new Date(NOW.getTime() - 31 * DAY)},
               ${new Date(NOW.getTime() - 31 * DAY)}, 'success')`
     const ledger: CiLedgerRuns = async () => ok([])
-    expect(await ciLedgerPass({ uow, clock, ledger, jobs: noJobs, projects, always: [], refused: new Map() })).toEqual(
-      ok({ repos: 1, runs: 0, jobs: 1, pruned: 1, notes: [] }),
-    )
+    expect(
+      await ciLedgerPass({
+        uow,
+        clock,
+        ledger,
+        attempt: noAttempt,
+        jobs: noJobs,
+        projects,
+        always: [],
+        refused: new Map(),
+      }),
+    ).toEqual(ok({ repos: 1, runs: 0, jobs: 1, pruned: 1, notes: [] }))
   })
 
   test('stops reading when the shared GitHub budget is nearly spent, with no note', async () => {
@@ -191,6 +229,7 @@ describe('ciLedgerPass', () => {
       uow,
       clock,
       ledger,
+      attempt: noAttempt,
       jobs: noJobs,
       projects,
       always: [],
@@ -210,7 +249,15 @@ describe('ciLedgerPass', () => {
       return ok([])
     }
     const refused = new Map<string, number>()
-    const deps = { uow, ledger, jobs: noJobs, projects: async () => ['app', 'gone', 'slow'], always: [], refused }
+    const deps = {
+      uow,
+      ledger,
+      attempt: noAttempt,
+      jobs: noJobs,
+      projects: async () => ['app', 'gone', 'slow'],
+      always: [],
+      refused,
+    }
     const first = await ciLedgerPass({ ...deps, clock })
     expect(first.ok && first.value.notes).toEqual([
       'ci ledger gone: github 404',
@@ -336,7 +383,7 @@ describe('ciLedgerPass reads the jobs of a run once', () => {
 
   test('stores the figures of a read, marks a refused run read with none, leaves a failed one for the next pass, and asks no run twice', async () => {
     const asked: number[] = []
-    const jobs: CiJobs = async (_repo, runId) => {
+    const jobs: CiJobs = async (repo, runId) => {
       asked.push(runId)
       if (runId === 202) return err(portError('refused', 'github 404'))
       if (runId === 203) return err(portError('unreadable', 'github 500'))
@@ -346,6 +393,7 @@ describe('ciLedgerPass reads the jobs of a run once', () => {
       uow,
       clock,
       ledger,
+      attempt: noAttempt,
       jobs,
       projects: async () => ['jobs-app'],
       always: [],
@@ -391,6 +439,7 @@ describe('a rerun of a run whose jobs were read', () => {
       uow,
       clock,
       ledger,
+      attempt: noAttempt,
       jobs,
       projects: async () => ['rerun-app'],
       always: [],
@@ -451,6 +500,7 @@ test('a stop ends the pass at once, in the middle of a GitHub read that does not
       uow,
       clock,
       ledger: hanging,
+      attempt: noAttempt,
       jobs: noJobs,
       projects,
       always: ['software-factory'],
@@ -461,4 +511,131 @@ test('a stop ends the pass at once, in the middle of a GitHub read that does not
   draining.abort()
   expect(await pass).toBeInstanceOf(PassStopped)
   expect(read).toHaveLength(1)
+})
+
+describe('the attempts of a rerun', () => {
+  const failed = run(701, {
+    conclusion: 'failure',
+    run_started_at: '2026-11-07T08:00:00Z',
+    updated_at: '2026-11-07T08:05:00Z',
+  })
+  const rerun = run(701, { run_attempt: 2, run_started_at: '2026-11-07T09:00:00Z', updated_at: '2026-11-07T09:05:00Z' })
+  const attempts =
+    (asked: number[] = []): CiLedgerAttempt =>
+    async (repo, runId, attempt) => {
+      asked.push(attempt)
+      const read = await githubAttempt(attempt === 1 ? failed : rerun)(repo, runId, attempt)
+      return read
+    }
+  const pass = (
+    repo: string,
+    ledger: CiLedgerRuns,
+    attempt: CiLedgerAttempt,
+    loops: LoopStore = postgresLoopStore(db.sql),
+  ) =>
+    ciLedgerPass({
+      uow: { run: (work) => work({ loops }), inTransaction: () => false },
+      clock,
+      ledger,
+      attempt,
+      jobs: noJobs,
+      projects: async () => [repo],
+      always: [],
+      refused: new Map(),
+    })
+  const rows = (repo: string, sql: SQL = db.sql) =>
+    sql`SELECT run_attempt, conclusion FROM factory.ci_runs WHERE repo = ${repo} ORDER BY run_attempt`
+
+  /** Runs in a transaction that is rolled back, with the primary key (repo, run id) dropped as a later row does. */
+  const withoutPrimaryKey = async (work: (loops: LoopStore, sql: SQL) => Promise<void>) => {
+    const rollback = new Error('rollback')
+    await db.sql
+      .begin(async (tx) => {
+        await tx`ALTER TABLE factory.ci_runs DROP CONSTRAINT ci_runs_pkey`
+        await work(postgresLoopStore(tx), tx)
+        throw rollback
+      })
+      .catch((error: unknown) => {
+        if (error !== rollback) throw error
+      })
+  }
+
+  test('a failed first attempt and a green second are two rows once the primary key is gone', async () => {
+    await withoutPrimaryKey(async (loops, sql) => {
+      const asked: number[] = []
+      const ledger: CiLedgerRuns = async (repo, since) => github([rerun])(repo, since)
+      expect(await pass('keyless', ledger, attempts(asked), loops)).toEqual(
+        ok({ repos: 1, runs: 2, jobs: 1, pruned: 0, notes: [] }),
+      )
+      expect(asked).toEqual([1])
+      expect(await rows('keyless', sql)).toEqual([
+        { run_attempt: 1, conclusion: 'failure' },
+        { run_attempt: 2, conclusion: 'success' },
+      ])
+      // the stored attempt is not read again, and a pass over the same runs changes nothing
+      expect((await pass('keyless', ledger, attempts(asked), loops)).ok).toBe(true)
+      expect(asked).toEqual([1])
+      expect(await rows('keyless', sql)).toHaveLength(2)
+    })
+  })
+
+  test('on the schema of today the second attempt overwrites the first and no earlier attempt is read', async () => {
+    const asked: number[] = []
+    const first: CiLedgerRuns = async (repo, since) => github([failed])(repo, since)
+    const second: CiLedgerRuns = async (repo, since) => github([rerun])(repo, since)
+    expect((await pass('today', first, attempts(asked))).ok).toBe(true)
+    expect(await rows('today')).toEqual([{ run_attempt: 1, conclusion: 'failure' }])
+    expect((await pass('today', second, attempts(asked))).ok).toBe(true)
+    expect(asked).toEqual([])
+    expect(await rows('today')).toEqual([{ run_attempt: 2, conclusion: 'success' }])
+    // an earlier attempt read late never takes the place of the newest
+    const early = await github([failed])('today', NOW)
+    if (!early.ok) throw new Error('fixture unreadable')
+    await postgresLoopStore(db.sql).recordCiRuns('today', early.value)
+    expect(await rows('today')).toEqual([{ run_attempt: 2, conclusion: 'success' }])
+  })
+
+  test('the jobs read belong to the newest attempt only', async () => {
+    await withoutPrimaryKey(async (loops, sql) => {
+      const ledger: CiLedgerRuns = async (repo, since) => github([rerun])(repo, since)
+      const asked: number[] = []
+      const jobs: CiJobs = async (repo, runId) => {
+        asked.push(runId)
+        return noJobs(repo, runId)
+      }
+      await ciLedgerPass({
+        uow: { run: (work) => work({ loops }), inTransaction: () => false },
+        clock,
+        ledger,
+        attempt: attempts(),
+        jobs,
+        projects: async () => ['keyless-jobs'],
+        always: [],
+        refused: new Map(),
+      })
+      expect(asked).toEqual([701])
+      const stored = await loops.ciRunsWithoutJobs('keyless-jobs', 10)
+      expect(stored).toEqual([])
+      const [first] =
+        await sql`SELECT jobs_read_at FROM factory.ci_runs WHERE repo = 'keyless-jobs' AND run_attempt = 1`
+      expect(first).toEqual({ jobs_read_at: null })
+    })
+  })
+})
+
+describe('githubCiAttempt', () => {
+  test('reads one attempt of a run, queued at its own start', async () => {
+    const calls: string[] = []
+    const read = await githubAttempt(
+      run(9, { run_attempt: 2, run_started_at: '2026-11-07T11:00:00Z', updated_at: '2026-11-07T11:05:00Z' }),
+      calls,
+    )('app', 9, 2)
+    expect(calls).toEqual(['/repos/o/app/actions/runs/9/attempts/2'])
+    expect(read.ok && read.value).toMatchObject({ runId: 9, runAttempt: 2 })
+    expect(read.ok && read.value?.queuedAt.toISOString()).toBe('2026-11-07T11:00:00.000Z')
+  })
+
+  test('an attempt with no end is nothing', async () => {
+    expect(await githubAttempt(run(9, { conclusion: null }))('app', 9, 1)).toEqual(ok(null))
+  })
 })

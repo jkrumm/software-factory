@@ -192,6 +192,13 @@ export interface CiLedgerRun {
 /** The finished workflow runs of a repo created since a date, whatever their conclusion (called outside any transaction). */
 export type CiLedgerRuns = (repo: string, since: Date) => Promise<Result<CiLedgerRun[], PortError>>
 
+/** One earlier attempt of a run (called outside any transaction); null when GitHub shows it with no end. */
+export type CiLedgerAttempt = (
+  repo: string,
+  runId: number,
+  attempt: number,
+) => Promise<Result<CiLedgerRun | null, PortError>>
+
 /** What one run's jobs say: how many ran, for how long, and how long the slowest waited for a runner. */
 export interface CiJobStats {
   /** jobs that ran: a skipped job, or one cancelled before a runner took it, is not counted */
@@ -257,11 +264,23 @@ export interface ImproveStore {
   pruneClassHours(before: Date): Promise<number>
   /** when the newest run of the repo in the ledger finished, null for a repo with none */
   newestCiRun(repo: string): Promise<Date | null>
-  /** stores the runs, a run already stored (same repo and run id) is overwritten; how many rows */
+  /**
+   * stores the runs, one row per attempt; an attempt already stored is overwritten. While the primary key (repo, run id)
+   * still stands, a run has one row, which a later attempt overwrites and an earlier one never does. How many rows
+   */
   recordCiRuns(repo: string, runs: readonly CiLedgerRun[]): Promise<number>
+  /**
+   * the earlier attempts (below each run's own) of the given runs that are not stored, at most `limit`; none while the
+   * primary key (repo, run id) still stands, since a run has no row to put them in
+   */
+  ciAttemptsToRead(
+    repo: string,
+    runs: readonly CiLedgerRun[],
+    limit: number,
+  ): Promise<{ runId: number; attempt: number }[]>
   /** drops the runs that finished before `before`; how many */
   pruneCiRuns(before: Date): Promise<number>
-  /** the ids of up to `limit` stored runs whose jobs were never read, newest first */
+  /** the ids of up to `limit` stored runs whose newest attempt's jobs were never read, newest first */
   ciRunsWithoutJobs(repo: string, limit: number): Promise<number[]>
   /** marks a run's jobs as read at `at` and stores their figures; a null (GitHub refused the read) stores none and keeps what an earlier read stored */
   recordCiJobs(repo: string, runId: number, stats: CiJobStats | null, at: Date): Promise<void>
