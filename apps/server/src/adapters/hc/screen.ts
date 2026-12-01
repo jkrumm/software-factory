@@ -45,6 +45,23 @@ export function atPrompt(screen: string, options: { pressOnly?: boolean } = {}):
 }
 
 /**
+ * The dialog Claude Code opens over a resumed session that another account started (every lead the factory moves off an
+ * account that ran out meets it): `foreign` is the first ("This session belongs to another account", Exit selected),
+ * `copy` the confirm that follows ("Copy this session to <login>?", Go Back selected). Only the last lines count: the
+ * conversation above may say anything, and a screen that is not one of the two dialogs is `null`.
+ */
+export function foreignSessionDialog(screen: string): 'foreign' | 'copy' | null {
+  const tail = screen
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .slice(-9)
+  if (!tail.some((line) => /^\s*Enter to confirm · Esc to (exit|cancel)\s*$/.test(line))) return null
+  if (tail.some((line) => /^\s*This session belongs to another account\s*$/.test(line))) return 'foreign'
+  if (tail.some((line) => /^\s*Copy this session to .+\?\s*$/.test(line))) return 'copy'
+  return null
+}
+
+/**
  * The API error line the conversation ends on, when it does: one of the last few lines above the input box says
  * "API Error" (Claude Code renders a failed turn as `⏺ Please run /login · API Error: 403 Attention Required! | Cloudflare`).
  * Only the lines just above the box count: an older error further up is history, and a screen with no box has no answer.

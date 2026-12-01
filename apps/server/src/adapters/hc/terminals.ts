@@ -6,7 +6,7 @@ import { err, ok, portError, type PortError, type Result } from '../../kernel/re
 import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from './app-doc.ts'
 import { CannotExecute, HcClient, HcError } from './client.ts'
 import { DEFAULT_PROCESS_TIMEOUT_MS, runProcess, withStderr } from '../process.ts'
-import { apiErrorAbove, atPrompt, inputBoxText } from './screen.ts'
+import { apiErrorAbove, atPrompt, foreignSessionDialog, inputBoxText } from './screen.ts'
 
 export interface HcTerminalsOptions {
   /** the command to run, normally `HC_BIN` */
@@ -37,6 +37,8 @@ const DEFAULT_START_BUDGET_MS = 180_000
 /** How long a started agent may take to report before the start is called silent. */
 const DEFAULT_DELIVER_WAIT_MS = 30_000
 const DELIVER_POLL_MS = 1_000
+/** Polls a started agent must read as not blocked before no foreign-session dialog is expected from it. */
+const PAST_DIALOG_POLLS = 3
 
 const Status = z.object({ state: z.string() }).loose()
 const Screen = z.object({ text: z.string() }).loose()
@@ -208,7 +210,10 @@ export class HcTerminals implements Terminals {
     try {
       const env = await this.accountEnv(input)
       const outcome = await this.serialized(() => this.findOrRun(input, env, budget, input.session))
-      if (!outcome.proven) await this.prove(outcome.terminal.address, budget)
+      if (!outcome.proven) {
+        await this.answerForeignSession(outcome.terminal.address, budget)
+        await this.prove(outcome.terminal.address, budget)
+      }
       return ok(infoOf(outcome.terminal, this.claude()))
     } catch (error) {
       return err(asPortError(error))
@@ -470,6 +475,44 @@ export class HcTerminals implements Terminals {
     } catch (error) {
       if (error instanceof HcError) return 'none'
       throw error
+    }
+  }
+
+  /**
+   * A session another account started opens a two-step dialog on resume and waits there (the core calls it `blocked`, which
+   * `prove` reads as started, so the lead sat idle for good): "Copy to <login> and continue" is answered, then "Continue".
+   * The prompt the session was resumed with is carried over. Returns once "Continue" was pressed, as soon as the core
+   * reports a status other than `blocked` (the agent is past the point where the dialog opens), or when the start window is over.
+   */
+  private async answerForeignSession(address: string, budget: Budget): Promise<void> {
+    const waitMs = this.options.deliverWaitMs ?? DEFAULT_DELIVER_WAIT_MS
+    const pollMs = this.options.pollMs ?? DELIVER_POLL_MS
+    const polls = Math.max(1, Math.ceil(waitMs / pollMs))
+    let answered = false
+    let past = 0
+    for (let i = 0; i < polls; i++) {
+      let text = ''
+      try {
+        const terminal = await this.rpc('terminal.get', { terminal: address }, Terminal, budget)
+        if (terminal.state !== 'live') return
+        // The dialog is a `blocked` one. A running agent is past it at once; an idle one may not have drawn it yet, so it
+        // must stay idle for a few polls before the start is called dialog-free.
+        if (terminal.status?.state === 'working') return
+        if (terminal.status && terminal.status.state !== 'blocked' && ++past >= PAST_DIALOG_POLLS) return
+        if (terminal.status?.state === 'blocked') past = 0
+        text = (await this.rpc('terminal.read', { terminal: address }, Screen, budget)).text
+      } catch (error) {
+        if (!(error instanceof HcError)) throw error
+      }
+      const dialog = foreignSessionDialog(text)
+      if (dialog === 'foreign' && !answered) {
+        await this.rpc('terminal.keys', { terminal: address, keys: ['down', 'down', 'enter'] }, Empty, budget)
+        answered = true
+      } else if (dialog === 'copy') {
+        await this.rpc('terminal.keys', { terminal: address, keys: ['up', 'enter'] }, Empty, budget)
+        return
+      }
+      if (i < polls - 1) await Bun.sleep(pollMs)
     }
   }
 
