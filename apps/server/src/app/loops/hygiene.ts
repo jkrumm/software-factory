@@ -21,6 +21,8 @@ import {
   probeSection,
   rankProbeFindings,
   requestOf,
+  resolveOwners,
+  type OwnerRef,
   skipped,
   NO_REF,
   type Section,
@@ -61,7 +63,7 @@ import { planViews } from '../planning-pass.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { readGate, type FinderGate } from './gate.ts'
-import { settleClosed } from './ledger.ts'
+import { type Ledger, settleClosed } from './ledger.ts'
 import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface HygieneDeps {
@@ -190,16 +192,17 @@ async function applyStep(
 async function fileBatch(
   deps: HygieneDeps,
   gate: FinderGate,
-  input: { repoText: string; name: string; ref: string; sections: readonly Section[] },
+  input: { repoText: string; name: string; ref: string; sections: readonly Section[]; via?: string },
   added: Added,
 ): Promise<void> {
   const { sections } = input
   if (sections.length === 0) return
-  const swept: Swept = { repo: input.name, ref: input.ref }
-  const title = batchTitle(sections, swept)
+  // `via`: the project whose probe measured these findings, filed in the project that owns them (`name`, `repoText`)
+  const swept: Swept = { repo: input.via ?? input.name, ref: input.ref }
+  const title = batchTitle(sections, { repo: input.name, ref: input.ref })
   const filed = await deps.file(
     {
-      from: `agent:${input.name}`,
+      from: `agent:${swept.repo}`,
       kind: 'request',
       title,
       text: batchSignalText(sections, swept),
@@ -240,6 +243,8 @@ interface Target {
   skipCheck?: string
   /** the probes the project declares (`hygiene.probes`) */
   probes?: readonly DeclaredProbe[]
+  /** every project a declared probe's finding line may name, by its name and by its repo text */
+  owners?: ReadonlyMap<string, OwnerRef>
   /** the built-in probes the project opts out of (`hygiene.skip`) */
   skip?: readonly SkippedProbe[]
   /** the bar the `deps` refresh must clear: the catalogue's defaults, with the project's own keys over them */
@@ -380,7 +385,15 @@ async function sweepPass(
   const gated = await readGate(deps, { loop: 'hygiene', now })
   if (!gated.ok) return gated
   const gate = gated.value
-  const known = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.findingIssues(target.repoText)))
+  // The repo's own findings, and the keys its declared probes filed in the repos that own them: one lifecycle for both.
+  const known = await deps.uow.run(async ({ loopReads }) => {
+    const byKey = new Map((await loopReads.findingIssues(target.repoText)).map((entry) => [entry.key, entry]))
+    for (const probe of target.probes ?? []) {
+      const filedElsewhere = await loopReads.findingIssues(target.repoText, { keyPrefix: `probe:${probe.name}:` })
+      for (const entry of filedElsewhere) byKey.set(entry.key, entry)
+    }
+    return ok([...byKey.values()])
+  })
   if (!known.ok) return known
   const added = nothingAdded()
   const lifecycle: HygienePassRecord['lifecycle'] = []
@@ -417,6 +430,11 @@ async function sweepPass(
     }
     report = await readAgain(deps, target, sweepOptions, checkout, report)
     throwIfStopping()
+    // whose each declared probe's finding is: its owner's, or this project's own when the owner is unknown
+    report = {
+      ...report,
+      findings: resolveOwners({ findings: report.findings, owners: target.owners ?? new Map(), self: target.repoText }),
+    }
     const plan = planLifecycle({
       red: report.findings,
       runs: report.runs,
@@ -441,8 +459,28 @@ async function sweepPass(
     // a ledger that could not be read costs the "last time" line and the verdicts of this pass, never the filing
     if (!settled.ok)
       added.failed.push({ key: 'ledger', reason: `${settled.error.kind}: ${settled.error.detail}`.slice(0, 300) })
+    // the repos that own findings of this project's probes: their closed findings of those keys are judged by this run too
+    const owning = new Set(
+      [...known.value.map((entry) => entry.repo), ...report.findings.map((finding) => finding.owner)].filter(
+        (repo): repo is string => repo !== undefined && repo !== target.repoText,
+      ),
+    )
+    const elsewhereLedgers: Ledger[] = []
+    for (const repo of owning) {
+      const owned = await settleClosed(deps, {
+        loop: 'hygiene',
+        repo,
+        now,
+        read: (row) => (row.key.startsWith('probe:') ? figureNow(report, row.key) : undefined),
+      })
+      if (owned.ok) elsewhereLedgers.push(owned.value)
+    }
     const lastTime = (key: string, figure: number): string | null =>
-      settled.ok ? settled.value.lastTime(key, figure) : null
+      settled.ok
+        ? (settled.value.lastTime(key, figure) ??
+          elsewhereLedgers.map((ledger) => ledger.lastTime(key, figure)).find((line) => line !== null) ??
+          null)
+        : null
     for (const step of plan.steps.filter((entry) => !isDeferred(entry))) {
       const reopens = known.value.find((entry) => entry.key === step.key)?.reopens ?? 0
       const applied = await (deps.apply ?? ((s, n, r) => applyStep(deps, s, n, r)))(step, now, reopens)
@@ -455,7 +493,13 @@ async function sweepPass(
     )
     const allowed = ranked.filter((finding) => gate.allows(finding.key))
     const { file } = probeBudget(allowed)
-    const sections = file.map((finding) => probeSection(finding, lastTime(finding.key, finding.count)))
+    const sections: Section[] = []
+    const elsewhere = new Map<string, Section[]>()
+    for (const finding of file) {
+      const section = probeSection(finding, lastTime(finding.key, finding.count), finding.owner && target.name)
+      if (finding.owner === undefined) sections.push(section)
+      else elsewhere.set(finding.owner, [...(elsewhere.get(finding.owner) ?? []), section])
+    }
     for (const finding of ranked) {
       if (!file.includes(finding)) added.overBudget.push({ key: finding.key, title: finding.title })
     }
@@ -475,6 +519,11 @@ async function sweepPass(
         : skipped(`a ${report.scope ?? scope} pass: the document judgment runs in the full pass`)
     // every finding of the pass, probe and judgment, is one signal and one Issue
     await fileBatch(deps, gate, { ...target, ref: report.ref, sections }, added)
+    // a finding of a probe is filed in the project that owns it: one signal and one Issue per owner
+    for (const [repoText, owned] of elsewhere) {
+      const name = target.owners?.get(repoText)?.name ?? repoText
+      await fileBatch(deps, gate, { repoText, name, via: target.name, ref: report.ref, sections: owned }, added)
+    }
     return { report, judgment }
   })
   // A failure at a stop is the stop's: only a pass that finished is recorded.
@@ -616,6 +665,15 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
   )
   if (!read.ok) return read
   const projects = read.value.projects.filter((p) => p.source === 'file' && !p.project.work)
+  const owners = new Map<string, OwnerRef>(
+    read.value.projects.flatMap((p) => {
+      const ref = { repoText: repoTextOf(p), name: p.name }
+      return [
+        [p.name, ref],
+        [ref.repoText, ref],
+      ] as const
+    }),
+  )
   const byText = new Map(projects.map((p) => [repoTextOf(p), p]))
   const allowed =
     deps.repos === null
@@ -658,6 +716,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
       passId: deps.ids.next('hygiene'),
       skipCheck,
       probes: hygiene.probes,
+      owners,
       skip: hygiene.skip,
       holds: hygiene.holds,
       deps: {

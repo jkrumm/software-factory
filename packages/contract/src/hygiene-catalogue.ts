@@ -238,7 +238,7 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'probe',
     summary:
-      "The project's own probes: each is `make <target>` in the throwaway checkout, red on any exit but 0, filed as `probe:<name>`.",
+      "The project's own probes: each is `make <target>` in the throwaway checkout, red on any exit but 0, filed as `probe:<name>`; a probe may print finding lines that file in the repo that owns each subject (`probe:<name>:<key>`).",
     enabled: 'opt-in',
     detect: 'the project lists it under `hygiene.probes` in `project.yaml`',
     cost: 'make',

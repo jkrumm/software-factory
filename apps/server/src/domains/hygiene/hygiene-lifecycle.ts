@@ -37,6 +37,8 @@ export interface FindingIssue {
   closedAt: Date | null
   /** the applied `reopened` events of the Issue */
   reopens: number
+  /** the repo the Issue was filed in (`loop_findings.repo`); absent where the read does not say */
+  repo?: string
 }
 
 export type LifecycleAction = 'healed' | 'noted' | 'reopened' | 'kept'

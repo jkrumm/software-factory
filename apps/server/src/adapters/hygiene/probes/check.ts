@@ -13,7 +13,7 @@ const EX_TEMPFAIL = 75
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g')
 
 /**
- * `make <target>` in `cwd`: the exit code, the seconds it took and the tail of its output (ANSI stripped, `MAX_EVIDENCE_LINES` lines).
+ * `make <target>` in `cwd`: the exit code, the seconds it took, the tail of its output (ANSI stripped, `MAX_EVIDENCE_LINES` lines) and all of it.
  * `slot`: the command runs inside one of the host's test slots (`tools.slot`), so a whole gate never runs beside the leads' own.
  */
 export async function makeTarget(tools: Tools, cwd: string, target: string, options: { slot?: boolean } = {}) {
@@ -23,13 +23,18 @@ export async function makeTarget(tools: Tools, cwd: string, target: string, opti
     CHECK_TIMEOUT_MS,
     cwd,
   )
-  const tail = result.stdout
+  const output = result.stdout
     .replace(ANSI, '')
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
-    .slice(-MAX_EVIDENCE_LINES)
-  return { exitCode: result.exitCode, seconds: Math.round((Date.now() - started) / 1000), tail }
+  return {
+    exitCode: result.exitCode,
+    seconds: Math.round((Date.now() - started) / 1000),
+    tail: output.slice(-MAX_EVIDENCE_LINES),
+    /** every non-empty line, trimmed: a declared probe's finding lines are read from it */
+    output,
+  }
 }
 
 /** The project's own checkout is at `sha` and has no changes: only then is its result a verdict on the branch. */

@@ -68,8 +68,11 @@ export interface HygieneStore {
 
 /** Read-only SQL on other domains' tables for the hygiene pass (`docs/architecture.md`: cross-domain SQL lives in `read/`). */
 export interface HygieneReads {
-  /** the newest Issue each hygiene finding key of one repo filed, with how it stands (the lifecycle's input) */
-  findingIssues(repo: string): Promise<FindingIssue[]>
+  /**
+   * the newest Issue each hygiene finding key of one repo filed, with how it stands (the lifecycle's input); with `keyPrefix`,
+   * the newest Issue of each key that starts with it in any repo (a declared probe files in the repos that own its findings)
+   */
+  findingIssues(repo: string, also?: { keyPrefix: string }): Promise<FindingIssue[]>
   /** the landed ranges of the repo's ships whose commits are not stored yet */
   unreadShipRanges(repo: string): Promise<ShipRange[]>
 }
