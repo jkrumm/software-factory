@@ -154,7 +154,6 @@ test('a scratch case never admitted (queued, no admitted event) is SKIPPED with 
     const out = await drillWithCard(home, {
       id: 9001,
       state: 'queued',
-      phase: 'not started',
       lead: null,
       summary: 'Ready: memory: the host takes 15 leads',
       timeline: [{ kind: 'filed' }, { kind: 'settled' }],
@@ -178,7 +177,6 @@ test('a scratch case whose lead was admitted and then lost is NOT GREEN, not a w
     const out = await drillWithCard(home, {
       id: 9001,
       state: 'queued',
-      phase: 'not started',
       lead: null,
       summary: 'Ready: the lead was lost and is queued again',
       timeline: [{ kind: 'filed' }, { kind: 'admitted' }, { kind: 'lead_gone' }],
@@ -211,7 +209,7 @@ test('the deploy-killed case reads the lock factory deploy-lock writes, kills it
   try {
     const out = await drillWithCard(
       home,
-      { id: 9001, state: 'queued', phase: 'not started', lead: null, summary: 'Ready', timeline: [] },
+      { id: 9001, state: 'queued', lead: null, summary: 'Ready', timeline: [] },
       await Bun.file(TEMPLATE_MAKEFILE).text(),
     )
     expect(out.split('\n').find((line) => line.includes('deploy killed half way'))).toStartWith(

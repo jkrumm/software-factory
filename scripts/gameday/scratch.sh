@@ -71,7 +71,7 @@ for _ in $(seq 1 "${GAMEDAY_WAIT_TICKS:-360}"); do
   c=$(card "$number")
   [[ -n $c ]] || { log "run $key: the server is unreachable"; continue; }
   state=$(jq -r '.state' <<<"$c")
-  now="$state/$(jq -r '.reason // .outcome // "-"' <<<"$c") phase=$(jq -r '.phase // "-"' <<<"$c") lead=$(jq -r '.lead // "-"' <<<"$c")"
+  now="$state/$(jq -r '.reason // .outcome // "-"' <<<"$c") lead=$(jq -r '.lead // "-"' <<<"$c")"
   [[ $now == "$last" ]] || log "run $key: $now"
   last=$now
   lead_now=$(jq -r '.lead // "-"' <<<"$c")

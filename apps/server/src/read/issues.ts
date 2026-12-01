@@ -16,7 +16,7 @@ import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import type { SQL } from 'bun'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
 import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-history.ts'
-import { describeEvent, phaseOf, startFaultSentence, stateSentence } from './describe.ts'
+import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
 import { aboutOf, cut, firstSentence, plainText } from './plain.ts'
 import {
@@ -238,7 +238,6 @@ function cardOf(input: {
     work: workOf({ state: row.state, waitReason: row.wait_reason, queueKind: queued?.kind ?? null }),
     reason: row.wait_reason,
     outcome: row.outcome,
-    phase: phaseOf({ state: row.state, reason: row.wait_reason }),
     repo: row.repo,
     // an Issue filed by path stores the path; a card names the directory
     repoName: basename(row.repo),

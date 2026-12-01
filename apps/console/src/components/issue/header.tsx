@@ -53,7 +53,6 @@ export function Header({ issue, now, narrow }: { issue: ReadIssueDetail; now: nu
       <PropertyList
         className={cn('mt-2 grid-cols-2 gap-y-3 min-[40rem]:grid-cols-3', !narrow && 'min-[64rem]:grid-cols-4')}
         items={[
-          { label: 'Phase', value: issue.phase },
           { label: 'Created', value: <Ago iso={issue.createdAt} now={now} className="font-mono text-xs" /> },
           closedAt
             ? { label: 'Closed', value: <Ago iso={closedAt} now={now} className="font-mono text-xs" /> }

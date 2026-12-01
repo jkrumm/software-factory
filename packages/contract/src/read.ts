@@ -110,8 +110,6 @@ export const ReadIssueCard = z
     /** the wait's name while `waiting` (timer, dependency, decision, review ...) */
     reason: z.string().nullable(),
     outcome: z.string().nullable(),
-    /** a plain word for what the Issue is doing now ("building", "waiting for your answer") */
-    phase: z.string().nullable(),
     repo: z.string(),
     repoName: z.string(),
     /** a work repo's: shown read-only, nothing of its text goes to the read token */

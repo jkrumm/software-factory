@@ -120,7 +120,6 @@ describe('as the owner', () => {
       repo: 'argo',
       repoName: 'argo',
       lead: 'lead-1-1',
-      phase: 'building',
       kind: 'bug',
       visible: false,
       waitingOnOwner: true,
@@ -286,7 +285,6 @@ describe('as the read token', () => {
     expect(list.find((c: { id: number }) => c.id === 2)).toMatchObject({
       title: 'Issue #2',
       repo: 'visible',
-      phase: null,
       state: 'waiting',
     })
     expect(list.find((c: { id: number }) => c.id === 1).title).toBe('The login page crashes on submit')

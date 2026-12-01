@@ -203,32 +203,3 @@ const WAIT_SENTENCE: Record<string, string> = {
   external: "Paused: on someone else's review of its pull request.",
   paused: 'Paused: you paused it; it resumes on your word, or at the time you gave.',
 }
-
-/** A plain word for what the Issue is doing now. */
-export function phaseOf(input: { state: string; reason: string | null }): string {
-  switch (input.state) {
-    case 'settling':
-      return 'being settled'
-    case 'queued':
-      return 'not started'
-    case 'working':
-      return 'building'
-    case 'watching':
-      return 'checking the ship'
-    case 'waiting':
-      return input.reason === 'decision'
-        ? 'paused on your answer'
-        : input.reason === 'review'
-          ? 'paused on your review'
-          : input.reason === 'errand'
-            ? 'paused on your hands'
-            : input.reason === 'timer' ||
-                input.reason === 'dependency' ||
-                input.reason === 'external' ||
-                input.reason === 'paused'
-              ? 'paused'
-              : 'stalled'
-    default:
-      return 'closed'
-  }
-}

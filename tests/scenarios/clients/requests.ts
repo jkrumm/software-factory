@@ -61,7 +61,6 @@ const CARD: Fields = {
   state: 'string',
   reason: 'string|null',
   outcome: 'string|null',
-  phase: 'string|null',
   repoName: 'string',
   kind: 'string|null',
   lead: 'string|null',
