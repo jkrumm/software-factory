@@ -1,11 +1,10 @@
 import type { GithubHour } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { SAME_WINDOW_MS } from '../domains/improve/ports.ts'
 import { boundedRead } from './bounded.ts'
 
 const DAY_MS = 24 * 3_600_000
-/** Reset times this close are one window. */
-const SAME_WINDOW_MS = 60_000
 
 const Calls = z.object({ counted: z.number(), free: z.number(), refused: z.number() })
 

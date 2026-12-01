@@ -1,13 +1,11 @@
 import * as z from 'zod'
-import type { GithubCalls, GithubSpend, GithubWindow } from '../../domains/improve/ports.ts'
+import { type GithubCalls, type GithubSpend, type GithubWindow, SAME_WINDOW_MS } from '../../domains/improve/ports.ts'
 import { githubHeaders, rateLimited } from './checks.ts'
 
 /** Under this share of the hour's core budget the factory's own polls wait for the reset, so a lead's land is not refused. */
 const FLOOR = 0.15
 /** How often the budget is read and what was counted is handed over. */
 export const SAMPLE_EVERY_MS = 5 * 60_000
-/** Reset times this close are one window: GitHub's replicas answer a second or two apart. */
-const SAME_WINDOW_MS = 60_000
 /** A larger answer is not kept: it is a busy repo's run list, which changes between two reads. */
 const MAX_ENTRY_CHARS = 512 * 1024
 const MAX_CACHE_CHARS = 32 * 1024 * 1024

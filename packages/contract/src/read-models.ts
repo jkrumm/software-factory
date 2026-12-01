@@ -1238,7 +1238,7 @@ export const GithubHour = z
     /** the most any reading said was used, by everything on the account */
     used: z.number().int(),
     limit: z.number().int(),
-    /** the server's own requests in the window by caller: `counted` against the limit, `free` because GitHub answered unchanged, `refused` for a rate limit */
+    /** the server's own REST fetches in the window by caller (not its `gh` subprocesses): `counted` against the limit, `free` because GitHub answered unchanged, `refused` for a rate limit */
     calls: z.array(
       z.strictObject({
         caller: z.string(),

@@ -251,7 +251,7 @@ async function main(env: Environment): Promise<void> {
     stepHosts: planningEnv.stepHosts.map((host) => host.name),
     dropped: () => telemetry.dropped(),
   })
-  // every request the server sends GitHub goes through one meter: what it costs the account's shared budget, by caller
+  // the server's own REST fetches with its token go through one meter, counted by caller; its `gh` subprocesses do not
   const githubSpend = githubMeter({ apiUrl: intakeEnv.github.apiUrl, token: intakeEnv.github.token })
   const intake = await composeIntake({
     githubMeter: githubSpend,
