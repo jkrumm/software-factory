@@ -55,9 +55,7 @@ const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.pars
 const StoredProject = z.object({
   work: z.boolean().prefault(false),
   leads: z.number().int().prefault(0),
-  lanes: z
-    .record(z.string(), z.object({ leads: z.number().int(), memoryMib: z.number().int().nullable().prefault(null) }))
-    .prefault({}),
+  lanes: z.record(z.string(), z.object({ leads: z.number().int() })).prefault({}),
   slots: z.object({ run: z.string().optional() }).prefault({}),
   checks: z.object({ fast: z.string(), full: z.string(), ci: z.boolean() }).nullable().prefault(null),
   ship: z.array(z.object({ via: z.enum(['push', 'pr']) })).prefault([]),

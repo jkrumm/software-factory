@@ -74,7 +74,7 @@ describe('(a) a command that runs wholly on the mini or over keyless ssh is refu
     ['ssh -t mini hc run --on mini true', 'the mini'],
     ['ssh homelab docker ps', 'homelab'],
     ["ssh vps 'systemctl status caddy'", 'vps'],
-    ['hc run --on mini -- factory capacity relearn', 'the mini'],
+    ['hc run --on mini -- factory capacity refresh', 'the mini'],
   ])('%s', (command, where) => {
     const refusal = refuseKeyless(input({ summary: 'Run it', command, host: 'macbook' }))
     expect(refusal).toContain(where)
@@ -350,10 +350,10 @@ const seen: Seen[] = [
     real: 'none',
   },
   {
-    name: 'a capacity relearn through hc run on the mini',
+    name: 'a capacity refresh through hc run on the mini',
     input: input({
-      summary: 'Relearn the capacity',
-      command: 'hc run --on mini -- factory capacity relearn',
+      summary: 'Refresh the capacity',
+      command: 'hc run --on mini -- factory capacity refresh',
       host: 'macbook',
     }),
     stated: 'place',

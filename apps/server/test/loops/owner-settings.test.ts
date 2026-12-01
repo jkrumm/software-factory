@@ -42,7 +42,7 @@ beforeAll(async () => {
   await migrate(db.sql, await loadMigrations())
   for (const [name, project] of [
     ['shutterflow', { leads: 2 }],
-    ['iris', { leads: 64, lanes: { apple: { leads: 1, memoryMib: null } } }],
+    ['iris', { leads: 64, lanes: { apple: { leads: 1 } } }],
     ['lifted', { leads: 64 }],
   ] as const) {
     await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)

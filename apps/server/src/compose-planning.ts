@@ -16,7 +16,7 @@ import {
   readMachine,
 } from './app/capacity-admit.ts'
 import { capacityForLeads } from './app/capacity-leads.ts'
-import { getQueueStates, setProjectPrio, setQueueState, setRelearn, switchesFor } from './app/capacity-queue.ts'
+import { getQueueStates, setProjectPrio, setQueueState, switchesFor } from './app/capacity-queue.ts'
 import { giveSlotBack, recordMergeWindow, recordStepCost, type SignalFiler, touchSlot } from './app/capacity-slots.ts'
 import { accountsView, clearAccountMode, setAccountMode } from './app/accounts-view.ts'
 import { capacityState, refreshState } from './app/capacity-view.ts'
@@ -224,10 +224,6 @@ export function composePlanning(input: {
         if (request.project === null) return setQueueState(writes, request)
         const name = await projectName(request.project)
         return name.ok ? setQueueState(writes, { ...request, project: name.value }) : name
-      },
-      setRelearn: async (request) => {
-        const name = await projectName(request.repo)
-        return name.ok ? setRelearn(writes, { ...request, repo: name.value }) : name
       },
       touchSlot: (request) => touchSlot(slots, request),
       giveSlotBack: (id) => giveSlotBack(writes, id),

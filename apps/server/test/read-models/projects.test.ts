@@ -61,7 +61,7 @@ async function event(
 
 const project = {
   leads: 3,
-  lanes: { apple: { leads: 1, memoryMib: 18432 } },
+  lanes: { apple: { leads: 1 } },
   slots: { run: '45m' },
   checks: { fast: 'make check-fast', full: 'make check', ci: true },
   deploy: {
@@ -276,7 +276,7 @@ test("the setup is the project.yaml in force as a form with the schema's descrip
   expect(field('deploy.hold')).toMatchObject({ value: '30m', isDefault: false })
   expect(field('deploy.hold')?.description).toContain('watched')
   expect(field('deploy.targets')?.value).toContain('verify: make verify')
-  expect(field('lanes')?.value).toContain('memoryMib: 18432')
+  expect(field('lanes')?.value).toContain('apple')
   // a parent whose children are listed carries no value of its own, and the children follow it in order
   expect(field('deploy')?.value).toBe('')
   expect(setup.fields.findIndex((f) => f.path === 'deploy')).toBeLessThan(

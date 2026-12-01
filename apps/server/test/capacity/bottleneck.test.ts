@@ -74,7 +74,6 @@ const replayed = (running: number, line: TestLine | null, load = 30.7): Admissio
   loadTrip: { tripped: false },
   memory: { swapoutMbPer300s: 0, swapUsedPct: 2.4 },
   memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 },
-  reserved: null,
   tests: line,
   accounts: ACCOUNTS,
   loaded: new Set(),

@@ -181,12 +181,9 @@ export function hygieneLine(
     : `${hygiene.findings} finding${hygiene.findings === 1 ? '' : 's'}, ${age}`
 }
 
-/** The lanes as words: `apple 1 (18 GiB)`. */
-export function laneWords(lanes: Record<string, { leads: number; memoryMib: number | null }>): string[] {
-  return Object.entries(lanes).map(([name, lane]) => {
-    const memory = lane.memoryMib === null ? '' : ` (${Math.round((lane.memoryMib / 1024) * 10) / 10} GiB each)`
-    return `${name}: ${lane.leads} at once${memory}`
-  })
+/** The lanes as words: `apple: 1 at once`. */
+export function laneWords(lanes: Record<string, { leads: number }>): string[] {
+  return Object.entries(lanes).map(([name, lane]) => `${name}: ${lane.leads} at once`)
 }
 
 /** How many Issues of one kind the first screen lists before the rest sit behind a count. */

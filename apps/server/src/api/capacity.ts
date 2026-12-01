@@ -13,8 +13,6 @@ import {
   QueueSetBody,
   QueueStatesView,
   RefreshAnswer,
-  RelearnBody,
-  RelearnView,
   type RemoteGrant,
   Slot,
   SlotBody,
@@ -29,10 +27,9 @@ import type { AccountMode } from '@software-factory/contract'
 import type { AccountState, CapacityState } from '../app/capacity-view.ts'
 import { type QueueState, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
 import type { OwnerActor } from '../kernel/events.ts'
-import type { Relearn } from '../domains/capacity/ports.ts'
 import type { SlotView } from '../domains/capacity/slots.ts'
 import type { PortError, Result } from '../kernel/result.ts'
-import { callerOf, ownerActorOf } from './auth.ts'
+import { ownerActorOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 
 /** A kind admission answers no more; the contract keeps it, since stored queue intervals carry it. */
@@ -77,8 +74,6 @@ export interface CapacityApi {
   }): Promise<Result<QueueStates, PortError>>
   /** `project` is a name or a path inside a source root; the priority is -1000 to 1000, else `refused` */
   setProjectPrio(input: { project: string; prio: number }): Promise<Result<QueueStates, PortError | UnknownProject>>
-  /** `repo` is a name or a path inside a source root; `at` null: now. A point in the future is `refused`. */
-  setRelearn(input: { repo: string; at: Date | null; actor: string }): Promise<Result<Relearn, PortError>>
   touchSlot(input: {
     id: string
     name: string
@@ -415,36 +410,6 @@ export const capacityRoutes = (api?: CapacityApi) => {
           summary:
             "set a project's priority, the owner's: among queued Issues of one Issue priority, a higher project starts first",
           'x-cli': { args: ['prio'] },
-        },
-      },
-    )
-    .post(
-      '/capacity/relearn',
-      async ({ body, request, status }) => {
-        if (!api) return status(503, unbound)
-        const set = await api.setRelearn({
-          repo: body.repo,
-          at: body.at === undefined ? null : new Date(body.at),
-          actor: callerOf(request) === 'agent' ? 'agent' : ownerActorOf(request),
-        })
-        if (set.ok) {
-          const r = set.value
-          return status(
-            200,
-            RelearnView.parse({ repo: r.repo, at: r.at.toISOString(), setAt: r.setAt.toISOString(), setBy: r.setBy }),
-          )
-        }
-        return set.error.kind === 'refused'
-          ? status(422, failure(set.error.detail, 'invalid'))
-          : status(503, unavailable(set.error))
-      },
-      {
-        body: RelearnBody,
-        response: { 200: RelearnView, ...errorResponses(400, 422, 503) },
-        detail: {
-          operationId: 'capacity.relearn',
-          summary:
-            'a repo’s lead cost is learned only from the attempts since this time (default now); with fewer than three the repo falls back to its lane’s memory',
         },
       },
     )

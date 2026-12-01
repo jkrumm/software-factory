@@ -1,5 +1,5 @@
 /**
- * Disk is admitted by fit, the way memory is (`leadcost.ts`): a repo's worktree (the checkout and its build output, `target/`
+ * Disk is admitted by fit: a repo's worktree (the checkout and its build output, `target/`
  * and `node_modules` included) is measured while its attempt runs, the footprint a new lead is expected to take is learned
  * from the newest attempts, and a lead starts only when the free disk less the headroom holds it. A repo needs no static
  * `leads:` for a disk reason: the figure is measured, and it moves with the repo (docs/decisions.md, NL48).

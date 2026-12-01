@@ -75,7 +75,6 @@ const verdict = (over: Partial<AdmissionInputs>) =>
     owed: [],
     candidate: { issue: 'issue_1' as never, urgent: false, since: null },
     lane: null,
-    reserved: null,
     load: 4.3,
     loadCeiling: 36,
     memory: { swapoutMbPer300s: 0, swapUsedPct: 3.5 },

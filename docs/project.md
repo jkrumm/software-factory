@@ -93,8 +93,8 @@ factory never edits another repo's file. The server also serves the schema it pa
   no loop files a signal to change it. While it keeps Issues queued, the weekly retro lists it
   under "Owner's settings" in its Report (NL57).
 - **`lanes`**: for a kind of row that is heavier than the rest of the repo. `{apple: 1}` lets one Apple row run beside
-  any number of others; `{round: {leads: 1, memory: 6GiB}}` also reserves 6 GiB on the host for each running lead of the
-  lane. A row or Issue names its lane (`lane: apple`); an undeclared lane limits nothing. "Lanes" below has the rules.
+  any number of others. A row or Issue names its lane (`lane: apple`); an undeclared lane limits nothing. "Lanes" below
+  has the rules.
 - **`checks`**: when the full gate is too heavy for every lead to run locally. `{ fast: make check-fast, full: make
   check, ci: true }` has a lead run `fast` and rely on CI's run of `full` on the pull request head; `merge-guard` still
   demands that run green. Without `ci`, the lead runs `full` once before the first push. "Check tiers" below has the rules.
@@ -177,22 +177,14 @@ lanes:
 With that file, two rows in lane `apple` and one without a lane run as: one apple Issue and the lane-less Issue start
 side by side, and the second apple Issue stays queued until the first closes. The queue order (`factory queue order`) and
 `factory issue show` say so, the lane before the repo's claims: `lane apple is full (1 of 1): Issue 643`. `factory issue new --lane apple` sets the lane on a
-hand-filed Issue; `factory project show` lists the project's `lanes` (leads and memory) and `factory issue show` the Issue's `lane`.
+hand-filed Issue; `factory project show` lists the project's `lanes` and `factory issue show` the Issue's `lane`.
 
 - **Scope is the repo.** A lane's cap counts the leads of that lane in the one repo whose `project.yaml` declares it. The
   host-wide Apple toolchain is already serialised by the shared Apple slot (`factory slot`); a lane keeps the second
   Apple lead from building cold in its own worktree while it queues for that slot. Another repo's Apple leads are not
   counted, so each repo states its own cap; a host-wide lane would couple one repo's file to another repo's admission.
-- **A heavy lane reserves host memory.** `lanes: {apple: {leads: 1, memory: 18GiB}}` (`MiB` or `GiB`) makes every running
-  lead of the lane count 18 GiB against the host's memory ceiling: admission adds the reserved share of RAM, for the
-  running leads of every repo and for the candidate's own lane, to the swap share before it compares with the ceiling,
-  and a refusal says so (`plus 36 GiB reserved by lanes (112.5% of RAM)`, kind `memory`). The gate only stops *new*
-  leads, and a running lead's heavy step (a booted simulator, one run took about 18 GiB) shows in the reading only after
-  it started, so the reservation covers the lead that has just been admitted. It is held for as long as the lead holds
-  its claim, so it can count a step twice (reserved and already resident); that errs on the side of waiting. Without a
-  RAM reading nothing is reserved and the pass notes it. In a repo with three or more sampled attempts (a learned lead cost,
-  `docs/architecture.md` "Capacity and leads") the lane's `memory` is dropped: only a repo with fewer reserves it. The
-  lane's `leads` cap stays.
+- **A lane reserves no host memory.** A heavy step takes its memory where it runs: a test slot fits the step's learned
+  peak against the free memory before it starts. What is no slot step is bounded by the lane's `leads`.
 - **An undeclared lane is unlimited** within `leads`. A row naming a lane the project does not declare is a plan
   **warning**, not a broken plan; the lane then limits nothing (a typo is visible in `factory project show`).
 - **What counts as running:** a lead holding its claim, and a resumed lead working without one. A lead waiting on a
@@ -283,9 +275,8 @@ list's entry, `<name>` a map's key.
 | `ship[].via` | `push`, `pr` | required | `pr`: changes land through a pull request, so the Watch expects CI on the head; `push`: straight to the default branch |
 | `work` | boolean | `false` | `true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in |
 | `leads` | integer 1–64 | `64` | how many leads may work in the repo at once (one more for a fix while the line is stopped). Unset: 64, no cap beyond the host's memory, load and accounts; a value above 64 is clamped with a warning. A lower cap is an exception the file gives its reason for (NL32) |
-| `lanes` | map of integer 1–64 or object | `{}` | resources inside the repo: `{apple: 1}` lets one lead of lane apple run at once; `{apple: {leads: 1, memory: 18GiB}}` also reserves that memory on the host for every running lead of the lane. A lane a row or Issue names and this does not declare is unlimited within `leads` |
+| `lanes` | map of integer 1–64 or object | `{}` | resources inside the repo: `{apple: 1}` (or `{apple: {leads: 1}}`) lets one lead of lane apple run at once. A lane a row or Issue names and this does not declare is unlimited within `leads` |
 | `lanes.<name>.leads` | integer 1–64 | required | how many leads of the lane run at once |
-| `lanes.<name>.memory` | size | — | the host memory each running lead of the lane reserves (`18GiB`, at most 1 TiB) |
 | `env` | map of string | `{}` | variables exported into every lead's session in this repo (`ORB_FORMAT: json`), at start and when a dormant lead is resumed; values are strings of one line, at most 500 characters, and this file is public: never a secret. A name the factory or the host owns (`FACTORY_*`, `CLAUDE*`, `ANTHROPIC_*`, `USAGE_*`, `PATH`, `HOME`, ...) is refused |
 | `slots` | object | `{}` | the repo's test-slot limits |
 | `slots.run` | duration | — | how long one `factory slot run` of this repo may hold a test slot before it is stopped (at least 1m, at most 6h; unset: 30m) |
@@ -344,6 +335,7 @@ Retired keys: accepted and dropped so an older file still parses, read by nothin
 |-|-|-|-|
 | `deploy.migrations` | list of string | — | Retired: read by nothing; no gate or brief ever used it. Where migrations live and how they run belongs in the repo's AGENTS.md. Remove it. |
 | `ship[].paths` | list of string | — | Retired: read by nothing; no code ever matched a change against these globs. The factory reads only whether any rule ships `via: pr`. Remove it. |
+| `lanes.<name>.memory` | any | — | Retired: no admission reserves memory for a lane. Accepted and dropped. Remove it. |
 | `policy` | any | — | Retired: a Decision takes its default or reaches the owner, with no policy. Accepted and dropped. Remove it. |
 | `jobs` | any | — | Retired with the old core; accepted and dropped. Remove it. |
 | `ticktick` | any | — | Retired with the old core; accepted and dropped. Remove it. |

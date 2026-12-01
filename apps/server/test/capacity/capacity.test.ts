@@ -9,7 +9,6 @@ import {
   memoryReadingOf,
   overLoad,
   overMemory,
-  reservedOf,
   sustainedSwapoutMb,
   swapUsedBytes,
 } from '../../src/domains/capacity/host.ts'
@@ -301,7 +300,6 @@ describe('admission', () => {
     owed: [],
     candidate: claimant(1),
     lane: null,
-    reserved: null,
     load: 3,
     loadCeiling: 60,
     memory: { swapoutMbPer300s: 0, swapUsedPct: 10 },
@@ -476,49 +474,6 @@ describe('admission', () => {
       checkAdmission(inputs({ leads: 2, lane: full, accounts: [reading('a', { fiveHourUsed: 99 })] })),
     ).toMatchObject({ refusal: { kind: 'lane' } })
     expect(checkAdmission(inputs({ leads: 2, lane: { ...full, holders: [] } })).admit).toBe(true)
-  })
-})
-
-describe('lanes reserve host memory', () => {
-  const ceilings = { swapoutMbPer300s: 2048, swapUsedPct: 75 }
-  const idle = { swapoutMbPer300s: 0, swapUsedPct: 10 }
-
-  test('a reservation is a share of RAM, and none without a RAM reading or a memory', () => {
-    expect(reservedOf(18 * 1024, 32_768)).toEqual({ mib: 18_432, pct: 56.3 })
-    expect(reservedOf(0, 32_768)).toBeNull()
-    expect(reservedOf(18 * 1024, null)).toBeNull()
-  })
-
-  test('the reserved share counts as swap in use, and the reason names it', () => {
-    const reserved = reservedOf(2 * 18 * 1024, 32_768)
-    expect(overMemory(idle, ceilings, null)).toBe(false)
-    expect(overMemory(idle, ceilings, reservedOf(18 * 1024, 32_768))).toBe(false)
-    expect(overMemory(idle, ceilings, reserved)).toBe(true)
-    expect(describeMemory(idle, ceilings, reserved)).toBe(
-      'swapouts 0 MiB/300s (ceiling 2048), swap 10% of RAM (ceiling 75%), plus 36 GiB reserved by lanes (112.5% of RAM)',
-    )
-  })
-
-  test('admission says memory, with the reservation, when the lanes already fill the host', () => {
-    const verdict = checkAdmission({
-      now,
-      state: 'run',
-      leads: 2,
-      holders: [],
-      owed: [],
-      candidate: claimant(1),
-      lane: null,
-      reserved: reservedOf(2 * 18 * 1024, 32_768),
-      load: 3,
-      loadCeiling: 60,
-      memory: idle,
-      memoryCeilings: ceilings,
-      accounts: [reading('a')],
-      loaded: new Set(),
-      leadsByAccount: new Map(),
-    })
-    expect(verdict).toMatchObject({ admit: false, refusal: { kind: 'memory' } })
-    expect(!verdict.admit && verdict.refusal.message).toContain('36 GiB reserved by lanes')
   })
 })
 

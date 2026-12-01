@@ -220,8 +220,6 @@ export {
   QUEUE_REASON_MAX,
   queueSwitchWords,
   RefreshAnswer,
-  RelearnBody,
-  RelearnView,
   RemoteGrant,
   Slot,
   SlotBody,

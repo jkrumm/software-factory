@@ -3,14 +3,7 @@ import * as z from 'zod'
 import type { AccountReading } from '../../domains/capacity/accounts.ts'
 import type { Claim } from '../../domains/capacity/claims.ts'
 import { BASELINE_WINDOW_MS } from '../../kernel/remote-pressure.ts'
-import type {
-  Assignment,
-  CapacityStore,
-  HostSampleFact,
-  LeadPeaks,
-  WorktreeSizes,
-} from '../../domains/capacity/ports.ts'
-import { ENDED_AFTER_MS, LEARN_WINDOW_MS, PEAKS_FETCHED, SETTLED_RUN_MS } from '../../domains/capacity/leadcost.ts'
+import type { Assignment, CapacityStore, HostSampleFact, WorktreeSizes } from '../../domains/capacity/ports.ts'
 import type { AimState, LeadAim } from '../../domains/capacity/slot-aim.ts'
 import { QUEUE_STATES, type QueueStates, WHOLE_QUEUE } from '../../domains/capacity/queue-state.ts'
 import { type SlotRow, WAIT_KINDS } from '../../domains/capacity/slots.ts'
@@ -106,14 +99,7 @@ const HostFactRow = z.object({
 })
 const AimRow = z.object({ target: z.number().int(), quiet_since: z.date().nullable() })
 const LeadAimRow = z.object({ lead_target: z.number().int().nullable(), lead_since: z.date().nullable() })
-const PeakFactRow = z.object({
-  repo: z.string(),
-  peak: z.number().int(),
-  n: z.coerce.number().int(),
-  settled: z.boolean(),
-})
 const SizeRow = z.object({ repo: z.string(), mib: z.number().int(), n: z.coerce.number().int() })
-const RelearnRow = z.object({ repo: z.string(), at: z.date(), set_at: z.date(), set_by: z.string() })
 
 const assignmentOf = (raw: unknown): Assignment => {
   const row = AssignmentRow.parse(raw)
@@ -603,42 +589,6 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return rows.length
     },
 
-    async leadPeaks(now) {
-      // An attempt's peak is its worktree's largest sample of the six hours before its last one, from the relearn point
-      // on: a long-lived worktree does not carry a step it no longer runs. Settled: ended (no sample for ten minutes) or run for 30.
-      // Only the newest attempts of each repo are read back: their samples come by index (repo, at), and nothing sorts the
-      // whole table (joining all of it sorted 185k samples to disk, 400 ms of a core on every capacity read, 2026-11-26).
-      const rows: unknown[] = await tx`
-        WITH lasts AS (
-          SELECT s.repo, s.worktree, max(s.at) AS last_at, r.at AS relearned_at FROM factory.lead_samples s
-          LEFT JOIN factory.lead_relearn r ON r.repo = s.repo
-          WHERE s.outside_slots AND (r.at IS NULL OR s.at >= r.at)
-          GROUP BY s.repo, s.worktree, r.at
-        ), ranked AS (
-          SELECT repo, worktree, last_at, relearned_at,
-            row_number() OVER (PARTITION BY repo ORDER BY last_at DESC, worktree) AS newest,
-            count(*) OVER (PARTITION BY repo) AS n
-          FROM lasts
-        )
-        SELECT k.repo, p.peak, k.n,
-          (k.last_at <= ${new Date(now.getTime() - ENDED_AFTER_MS)} OR k.last_at - p.first_at >= ${SETTLED_RUN_MS / 1000} * interval '1 second') AS settled
-        FROM ranked k, LATERAL (
-          SELECT max(s.rss_mib) AS peak, min(s.at) AS first_at FROM factory.lead_samples s
-          WHERE s.repo = k.repo AND s.worktree = k.worktree AND s.outside_slots
-            AND s.at >= k.last_at - ${LEARN_WINDOW_MS / 1000} * interval '1 second' AND s.at <= k.last_at
-            AND (k.relearned_at IS NULL OR s.at >= k.relearned_at)
-        ) p
-        WHERE k.newest <= ${PEAKS_FETCHED} ORDER BY k.repo, k.newest`
-      const byRepo = new Map<string, LeadPeaks>()
-      for (const raw of rows) {
-        const row = PeakFactRow.parse(raw)
-        const found = byRepo.get(row.repo) ?? { repo: row.repo, attempts: row.n, peaksNewestFirst: [] }
-        found.peaksNewestFirst.push({ peakMib: row.peak, settled: row.settled })
-        byRepo.set(row.repo, found)
-      }
-      return [...byRepo.values()]
-    },
-
     async worktreeSizes() {
       const rows: unknown[] = await tx`
         WITH ranked AS (
@@ -655,20 +605,6 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         byRepo.set(row.repo, found)
       }
       return [...byRepo.values()]
-    },
-
-    async relearns() {
-      const rows: unknown[] = await tx`SELECT repo, at, set_at, set_by FROM factory.lead_relearn ORDER BY repo`
-      return rows.map((raw) => {
-        const row = RelearnRow.parse(raw)
-        return { repo: row.repo, at: row.at, setAt: row.set_at, setBy: row.set_by }
-      })
-    },
-
-    async setRelearn(r) {
-      await tx`
-        INSERT INTO factory.lead_relearn (repo, at, set_at, set_by) VALUES (${r.repo}, ${r.at}, ${r.setAt}, ${r.setBy})
-        ON CONFLICT (repo) DO UPDATE SET at = EXCLUDED.at, set_at = EXCLUDED.set_at, set_by = EXCLUDED.set_by`
     },
 
     async openWaits() {
