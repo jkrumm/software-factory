@@ -31,6 +31,7 @@ import {
 } from '../../domains/planning/stall.ts'
 import { DEFAULT_RESUME_RULES, type ResumeRules, resumePrefix, spent } from '../../domains/leads/apierror.ts'
 import { leadKey } from '../../domains/leads/names.ts'
+import { movedNote } from '../../domains/leads/note.ts'
 import type { LeadStore, Seats, Windows } from '../../domains/leads/ports.ts'
 import { deriveSession } from '../../domains/leads/session.ts'
 import { reportedSince } from '../../domains/leads/stop.ts'
@@ -601,7 +602,7 @@ export async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass)
         kind: 'wake',
         note: null,
         checked: null,
-        reason: `account ${from} is out until its window resets: the lead continues on account ${to} (its session resumes there; the first turn reads the context uncached)`,
+        reason: movedNote(from, to),
       })
       break
     }

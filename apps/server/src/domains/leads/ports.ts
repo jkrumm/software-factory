@@ -193,6 +193,11 @@ export interface Seats {
    * is delivered: its terminal is then started again on `seat`'s account.
    */
   move(input: { issue: IssueId; attempt: number }): Promise<Result<{ from: string; to: string } | null>>
+  /**
+   * The same move for an attempt whose account is at its own limit (`Windows.spent`), asked before its session is woken or
+   * started again. Null: the account is not spent (one closed by the factory's ceiling keeps its leads), or no other takes it.
+   */
+  moveSpent(input: { issue: IssueId; attempt: number }): Promise<Result<{ from: string; to: string } | null>>
 }
 
 export interface Claims {

@@ -875,10 +875,13 @@ export async function windowOf(
 export async function spentOf(deps: PlanningDeps, account: string): Promise<Result<boolean, PortError>> {
   return deps.uow.run(async ({ capacity }) => {
     const reading = (await capacity.latestReadings()).find((r) => r.account === account)
-    if (!reading) return ok(false)
-    const hit = reading.exhaustedUntil !== null && reading.exhaustedUntil > deps.clock.now()
-    return ok(hit || (reading.fiveHourUsed ?? 0) >= 100 || (reading.weeklyUsed ?? 0) >= 100)
+    return ok(reading !== undefined && isSpent(reading, deps.clock.now()))
   })
+}
+
+function isSpent(reading: AccountReading, now: Date): boolean {
+  const hit = reading.exhaustedUntil !== null && reading.exhaustedUntil > now
+  return hit || (reading.fiveHourUsed ?? 0) >= 100 || (reading.weeklyUsed ?? 0) >= 100
 }
 
 export interface AccountMove {
@@ -908,16 +911,46 @@ export async function moveWalled(
     if (row?.state !== 'waiting' || row.waitReason !== 'wall') return ok(null)
     const latest = await stores.capacity.latestAssignment(input.issue)
     if (!latest || latest.attempt !== input.attempt) return ok(null)
-    const taken = new Set(snap.claims.map((c) => c.issue))
-    const owed = snap.issues.filter((i) => holdsClaim(i.state, i.waitReason) && !taken.has(i.id))
-    const pick = pickAccount({
-      readings: snap.readings.filter((r) => r.account !== latest.account),
-      loaded: loadedAccounts(snap),
-      leads: leadsOnAccounts(snap.claims, owed, snap.owedAccounts),
-      now,
-    })
-    if (!pick.picked) return ok(null)
-    if (!(await stores.capacity.reassign(input.issue, input.attempt, pick.picked.account, now))) return ok(null)
-    return ok({ from: latest.account, to: pick.picked.account })
+    return ok(await reassignElsewhere(stores, snap, latest))
   })
+}
+
+/**
+ * **A resting lead whose account is spent moves before its session resumes.** The same move as `moveWalled`, asked before a
+ * wake or a restart: an account at its own limit (`isSpent`) refuses the first prompt, so the lead would only hit the wall
+ * there. An account closed by the factory's ceiling alone keeps its leads. Null when it is not spent, or no other account
+ * is open.
+ */
+export async function moveSpent(
+  deps: PlanningDeps,
+  input: { issue: IssueId; attempt: number },
+): Promise<Result<AccountMove | null, PortError>> {
+  return deps.uow.run(async (stores) => {
+    await stores.capacity.lock()
+    const snap = await snapshotOf(stores, deps.clock.now())
+    const latest = await stores.capacity.latestAssignment(input.issue)
+    if (!latest || latest.attempt !== input.attempt) return ok(null)
+    const reading = snap.readings.find((r) => r.account === latest.account)
+    if (!reading || !isSpent(reading, snap.now)) return ok(null)
+    return ok(await reassignElsewhere(stores, snap, latest))
+  })
+}
+
+/** The attempt and its claim go to the account a new lead would get, never the one it is on; null: none takes it. */
+async function reassignElsewhere(
+  stores: PlanningStores,
+  snap: Snapshot,
+  latest: Assignment,
+): Promise<AccountMove | null> {
+  const taken = new Set(snap.claims.map((c) => c.issue))
+  const owed = snap.issues.filter((i) => holdsClaim(i.state, i.waitReason) && !taken.has(i.id))
+  const pick = pickAccount({
+    readings: snap.readings.filter((r) => r.account !== latest.account),
+    loaded: loadedAccounts(snap),
+    leads: leadsOnAccounts(snap.claims, owed, snap.owedAccounts),
+    now: snap.now,
+  })
+  if (!pick.picked) return null
+  if (!(await stores.capacity.reassign(latest.issue, latest.attempt, pick.picked.account, snap.now))) return null
+  return { from: latest.account, to: pick.picked.account }
 }

@@ -1,4 +1,4 @@
-import { noteText } from '../domains/leads/note.ts'
+import { movedNote, noteText } from '../domains/leads/note.ts'
 import { leadBranch, leadKey } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import type { Delivery } from '../domains/leads/ports.ts'
@@ -131,6 +131,12 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
     if (!resumed.ok) return resumed.error.kind === 'gone' ? ok(undefined) : resumed
   }
 
+  // A resting lead is not woken on a spent account: it is given another one first, and moves below.
+  if (resume.session && (dormant || shellOnly || idleSince !== null)) {
+    const spent = await deps.seats.moveSpent({ issue, attempt })
+    if (!spent.ok) return spent
+  }
+
   // The account the attempt belongs to now. A lead whose account ran out is given another one (`seats.move`) and woken:
   // its session ends and starts again there, the same session, so the wake is the first message it reads.
   const seat = await deps.seats.seat({ issue, attempt })
@@ -142,6 +148,9 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
       ? seat.value.account
       : null
   const moves = Boolean(movedTo && (live || dormant))
+  const told = movedTo ? await tellMoved(deps, resume.account, movedTo, delivery.text) : ok(delivery.text)
+  if (!told.ok) return told
+  const text = told.value
   // A note typed to a waiting Issue that starts the session again makes a lead at work in a wait that
   // gave its claim up: it takes the place before the start, and a full repo starts nothing, as for a wait that ended. A
   // lead that is live is typed to as it is: it was running already. The claim stands until the lead settles, sleeps or ends.
@@ -165,7 +174,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
       attempt,
       name,
       deliveryKey,
-      text: delivery.text,
+      text,
       dormant: resume,
       account: movedTo,
     })
@@ -185,7 +194,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
       attempt,
       name,
       deliveryKey,
-      text: dormant ? delivery.text : `${HOST_RESTARTED}\n\n${delivery.text}`,
+      text: dormant ? text : `${HOST_RESTARTED}\n\n${text}`,
       dormant: dormant ?? resume,
       ...(!dormant && movedTo ? { account: movedTo } : {}),
     })
@@ -210,6 +219,22 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
     return ok(undefined)
   })
   return marked.ok ? ok(undefined) : marked
+}
+
+/**
+ * The text a lead moved to another account reads: the move is named first when the account it left is spent. Read from the
+ * state, not from the move, so a retried start still says it; a wake of the steward's own move carries the sentence already.
+ */
+export async function tellMoved(
+  deps: LeadDeps,
+  from: string | null,
+  to: string,
+  text: string,
+): Promise<Result<string, PortError>> {
+  if (!from || text.includes(`continues on account ${to}`)) return ok(text)
+  const spent = await deps.windows.spent(from)
+  if (!spent.ok) return spent
+  return ok(spent.value ? `${movedNote(from, to)}\n\n${text}` : text)
 }
 
 type AttemptRow = {

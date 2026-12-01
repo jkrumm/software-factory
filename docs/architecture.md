@@ -176,6 +176,7 @@ every setting a loader reads, with its default, is in [settings](settings.md). E
 account the factory closed below its own limit is a lead working, not a wall; `holdWalledLeads` stalls it only when the account is `spentOf`.
 While its account is closed and another is open, the steward moves the lead (`moveWalled`): the same session resumes under the other
 account's `CLAUDE_CONFIG_DIR`. A woken lead takes its admitted account, which never refuses its resume; owed places go oldest first.
+A resting lead whose account is `spentOf` is moved the same way before its session is woken or restarted (`moveSpent`).
 
 **API errors** (`domains/leads/apierror.ts`, `kindOfApiError`). A turn that ends on an API error fires `StopFailure`. A transient error (429, 5xx,
 a timeout, a 403 `authentication_failed`) gets one `continue` after a growing delay, at most five per incident; three leads failing within five

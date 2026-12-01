@@ -6,7 +6,7 @@ import { issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
-import { HOST_RESTARTED, reviveAndTell } from './leads-note.ts'
+import { HOST_RESTARTED, reviveAndTell, tellMoved } from './leads-note.ts'
 import { leadGone } from './leads-start.ts'
 
 /** The most wall-clock a pass spends naming tabs; what is left retries next pass, and gone-detection is never cut. */
@@ -126,12 +126,22 @@ async function reviveShell(
       return ok(undefined)
     })
   }
+  // A spent account refuses the session's first prompt: the attempt moves first. A read that fails is the next pass's.
+  const id = { issue: row.issueId, attempt: row.attempt }
+  if (session && !(await deps.seats.moveSpent(id)).ok) return
+  const seat = await deps.seats.seat(id)
+  if (!seat.ok) return
+  const movedTo = seat.value.account !== 'default' && seat.value.account !== row.account ? seat.value.account : null
+  const restarted = `Factory, Issue ${issueNumber(row.issueId)}: ${HOST_RESTARTED}`
+  const told = movedTo ? await tellMoved(deps, row.account, movedTo, restarted) : ok(restarted)
+  if (!told.ok) return
   // A failure is counted by the start itself: the third one, or one a retry cannot fix, takes the lost path.
   await reviveAndTell(deps, {
     issue: row.issueId,
     attempt: row.attempt,
     name,
-    text: `Factory, Issue ${issueNumber(row.issueId)}: ${HOST_RESTARTED}`,
+    text: told.value,
     dormant: { session, worktree: row.worktreePath, repoPath: row.repoPath, account: row.account, issue },
+    ...(movedTo ? { account: movedTo } : {}),
   })
 }

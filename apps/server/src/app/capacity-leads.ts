@@ -1,5 +1,5 @@
 import type { Claims, Seats, Windows } from '../domains/leads/ports.ts'
-import { accountOf, moveWalled, releaseClaim, resumeClaim, spentOf, windowOf } from './capacity-admit.ts'
+import { accountOf, moveSpent, moveWalled, releaseClaim, resumeClaim, spentOf, windowOf } from './capacity-admit.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
 /**
@@ -17,6 +17,7 @@ export function capacityForLeads(deps: PlanningDeps): { seats: Seats; claims: Cl
         return account.ok ? { ok: true, value: { account: account.value ?? 'default' } } : account
       },
       move: ({ issue, attempt }) => moveWalled(deps, { issue, attempt }),
+      moveSpent: ({ issue, attempt }) => moveSpent(deps, { issue, attempt }),
     },
     claims: {
       release: async ({ issue }) => {
