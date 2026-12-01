@@ -1,0 +1,276 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { giveSlotBack, recordStepCost, type StepHostDep, touchSlot } from '../../src/app/capacity-slots.ts'
+import { planningSettings } from '../../src/app/planning-settings.ts'
+import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
+import { rankHosts } from '../../src/domains/capacity/remote.ts'
+import { slotCounts } from '../../src/domains/capacity/slots.ts'
+import { startWorld, value, type World } from '../planning/support.ts'
+
+const AT = new Date('2026-11-17T12:00:00Z')
+const WORKTREE = '/src/p/.claude/worktrees/factory-1-1'
+const GIB = 1024 ** 3
+
+const answer = (at: Date): RemoteProbeAnswer => ({
+  reading: {
+    at,
+    cores: 12,
+    load1: 2,
+    ramMib: 24_000,
+    availableMib: 18_000,
+    diskSizeBytes: 177 * GIB,
+    diskUsedBytes: 90 * GIB,
+    memoryPressure: 0,
+    ioPressure: 0,
+  },
+  copies: [],
+  steps: [],
+})
+
+const PROJECT = {
+  apiVersion: 'factory/v2',
+  name: 'p',
+  steps: { unit: { make: 'test', remote: true, bun: '1.4.3' }, sim: { make: 'sim', needs: ['apple'] } },
+}
+
+describe('a list of step hosts', () => {
+  let world: World
+  /** what each host's probe answers; null: it never did */
+  let probed: Record<string, RemoteProbeAnswer | null>
+  let hosts: StepHostDep[]
+  beforeAll(async () => {
+    world = await startWorld()
+  })
+  afterAll(async () => {
+    await world.stop()
+  })
+  beforeEach(async () => {
+    await world.reset()
+    world.clock.set(AT)
+    probed = { alpha: answer(AT), beta: answer(AT) }
+    // one object per host for the whole test, as the server holds them
+    hosts = ['alpha', 'beta'].map((name) => ({
+      name,
+      target: `${name}-host`,
+      projects: ['p'],
+      probe: { latest: () => probed[name] ?? null },
+    }))
+    await world.db.sql`UPDATE factory.slot_aim SET target = 1 WHERE id = 1`
+    await world.db.sql`
+      INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES ('p', '/src/p', 'file', ${JSON.stringify(PROJECT)}::text::jsonb)`
+    await world.db.sql`
+      INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+      VALUES (${AT}, 5, 1000, 400, 300, 0, 1)`
+  })
+
+  const deps = () => ({ ...world.deps, slots: 1, slotExtraLoad: 12, cores: 12, loadCeiling: 36, remote: hosts })
+  const fillMini = async () =>
+    expect(value(await touchSlot(deps(), { id: 'held', name: 'q check' })).granted).toBe(true)
+  const step = (extra: Partial<Parameters<typeof touchSlot>[1]> = {}) =>
+    touchSlot(deps(), { id: 'c', name: 'p unit', cwd: WORKTREE, remote: true, ...extra })
+  const ran = (host: string, ms: number, name = 'p unit') =>
+    world.db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
+      VALUES (${new Date(AT.getTime() - 3_600_000)}, ${name}, '/src/p', 900, 1, ${ms}, 0, 0, ${host})`
+
+  test.each([
+    { alpha: 300_000, beta: 150_000, to: 'beta' },
+    { alpha: 150_000, beta: 300_000, to: 'alpha' },
+  ])('a step goes to the host that ends it sooner ($to)', async ({ alpha, beta, to }) => {
+    await ran('mini', 200_000)
+    await ran('alpha', alpha)
+    await ran('beta', beta)
+    await fillMini()
+    const granted = value(await step())
+    expect(granted).toMatchObject({ granted: true, host: to, remote: { target: `${to}-host` } })
+    const [row] = await world.db.sql`SELECT host, reason FROM factory.step_placements`
+    expect(row).toEqual({ host: to, reason: to })
+  })
+
+  test('the sooner host without room leaves the step to the other', async () => {
+    await ran('mini', 200_000)
+    await ran('alpha', 300_000)
+    await ran('beta', 100_000)
+    probed.beta = null
+    await fillMini()
+    expect(value(await step()).host).toBe('alpha')
+  })
+
+  test('a host never run on a step is taken at the slowdown its other runs show', async () => {
+    // three steps run on both: beta is 0.5 times the mini, alpha has none and keeps its prior of 1.7
+    for (const name of ['p a', 'p b', 'p c']) {
+      await ran('mini', 100_000, name)
+      await ran('beta', 50_000, name)
+    }
+    await ran('mini', 100_000)
+    // the mini is free: only a host expected to end it sooner takes it
+    expect(value(await step()).host).toBe('beta')
+  })
+
+  test('a host lost mid-step puts the step back at its old place, and the other host takes it', async () => {
+    await ran('mini', 200_000)
+    await ran('alpha', 100_000)
+    await ran('beta', 150_000)
+    await fillMini()
+    expect(value(await step()).host).toBe('alpha')
+    world.clock.set(new Date(AT.getTime() + 5000))
+    probed = { alpha: answer(world.clock.now()), beta: answer(world.clock.now()) }
+    const next = value(await step({ notOn: ['alpha'] }))
+    expect(next).toMatchObject({ granted: true, host: 'beta' })
+    const [row] = await world.db.sql`SELECT requested_at, host FROM factory.capacity_slots WHERE id = 'c'`
+    expect(row.host).toBe('beta')
+    expect(row.requested_at.getTime()).toBe(AT.getTime())
+    // the lost run is no wait
+    const waits = await world.db.sql`SELECT host, wait_ms::int AS ms FROM factory.slot_waits WHERE host = 'beta'`
+    expect(waits).toEqual([{ host: 'beta', ms: 0 }])
+    // lost there too: it waits for the mini, still at its old place
+    world.clock.set(new Date(AT.getTime() + 10_000))
+    const back = value(await step({ notOn: ['alpha', 'beta'] }))
+    expect(back).toMatchObject({ granted: false, host: 'mini' })
+    const [waiting] = await world.db.sql`SELECT requested_at, host, slot FROM factory.capacity_slots WHERE id = 'c'`
+    expect(waiting).toMatchObject({ host: null, slot: null })
+    expect(waiting.requested_at.getTime()).toBe(AT.getTime())
+    await giveSlotBack(world.deps, 'held')
+    expect(value(await step({ notOn: ['alpha', 'beta'] }))).toMatchObject({ granted: true, host: 'mini' })
+  })
+
+  test("a step host's holders are not the mini's line", async () => {
+    await fillMini()
+    expect(value(await step()).host).toBe('alpha')
+    const rows = await world.deps.uow.run(async ({ capacity }) => ({
+      ok: true as const,
+      value: await capacity.slots(),
+    }))
+    expect(slotCounts(value(rows), AT)).toEqual({ holders: 1, waiters: 0 })
+  })
+
+  test('a run lost on a host is no wait on the mini when the hosts are weighed again', async () => {
+    await ran('mini', 100_000)
+    await ran('alpha', 100_000)
+    await ran('beta', 400_000)
+    await fillMini()
+    expect(value(await step()).host).toBe('alpha')
+    // forty minutes there, then lost: beta ends it later than the mini's wait plus run, so it stays in the line
+    world.clock.set(new Date(AT.getTime() + 40 * 60_000))
+    probed = { alpha: answer(world.clock.now()), beta: answer(world.clock.now()) }
+    expect(value(await touchSlot(deps(), { id: 'held', name: 'q check', holding: true })).granted).toBe(true)
+    expect(value(await step({ notOn: ['alpha'] }))).toMatchObject({ granted: false, host: 'mini' })
+  })
+
+  test('each host numbers its own slots', async () => {
+    await fillMini()
+    const first = value(await step())
+    const second = value(await step({ id: 'd', notOn: [first.host] }))
+    expect([first.slot, second.slot]).toEqual([1, 1])
+    expect(first.host).not.toBe(second.host)
+  })
+
+  test('a benched step stays off only the host it disagreed on', async () => {
+    await recordStepCost(world.deps, {
+      name: 'p unit',
+      cwd: WORKTREE,
+      peakRssMib: 900,
+      cpuSeconds: 1,
+      durationMs: 1000,
+      waitMs: 0,
+      exitCode: 0,
+      disagreed: true,
+      disagreedWith: 'alpha',
+      disagreement: { tests: [], tail: null },
+    })
+    await fillMini()
+    expect(value(await step()).host).toBe('beta')
+    await giveSlotBack(world.deps, 'c')
+    const pinned = value(await step({ id: 'd', pin: 'alpha' }))
+    expect(pinned.granted).toBe(false)
+    expect(pinned.why).toContain('it was red on alpha and green on the mini')
+  })
+
+  test('a step pinned to a host waits there alone', async () => {
+    probed.beta = null
+    const pinned = value(await step({ pin: 'beta' }))
+    expect(pinned.granted).toBe(false)
+    expect(pinned.why).toContain('not on beta')
+    probed.beta = answer(AT)
+    expect(value(await step({ pin: 'beta' })).host).toBe('beta')
+  })
+
+  test('an apple step stays on the mini whatever the list', async () => {
+    await fillMini()
+    const apple = value(await touchSlot(deps(), { id: 'a', name: 'p sim', cwd: WORKTREE, remote: true }))
+    expect(apple).toMatchObject({ granted: false, host: 'mini' })
+  })
+
+  test("each host's pressure is its own sample", async () => {
+    probed.beta = answer(new Date(AT.getTime() + 1))
+    await step()
+    const rows = await world.db.sql`SELECT host FROM factory.remote_samples ORDER BY host`
+    expect(rows.map((r: { host: string }) => r.host)).toEqual(['alpha', 'beta'])
+  })
+})
+
+describe('the ranking', () => {
+  test('hosts by expected finish, each worth it or not', () => {
+    expect(
+      rankHosts({
+        miniRunMs: 100_000,
+        expectedWaitMs: 100_000,
+        miniShort: false,
+        hosts: [
+          { name: 'slow', runMs: 250_000, slowdown: 1.7 },
+          { name: 'unrun', runMs: null, slowdown: 1.7 },
+          { name: 'fast', runMs: null, slowdown: 0.8 },
+        ],
+      }),
+    ).toEqual([
+      { name: 'fast', worth: true },
+      { name: 'unrun', worth: true },
+      { name: 'slow', worth: false },
+    ])
+  })
+})
+
+describe('the ranking while queued Issues wait for the mini', () => {
+  test.each([
+    { miniRunMs: 100_000, runMs: null },
+    { miniRunMs: null, runMs: 57_000 },
+    { miniRunMs: null, runMs: null },
+  ])('a run unlearned on one side goes, even on a host learned far slower (%o)', ({ miniRunMs, runMs }) => {
+    const hosts = [{ name: 'slow', runMs, slowdown: 3 }]
+    expect(rankHosts({ miniRunMs, hosts, expectedWaitMs: 0, miniShort: true })).toEqual([{ name: 'slow', worth: true }])
+  })
+})
+
+describe('the setting', () => {
+  const settings = (env: Record<string, string>) => planningSettings({ HOME: '/home/x', ...env }).stepHosts
+
+  test('the two older settings make the one entry vps', () => {
+    expect(settings({ FACTORY_STEP_REMOTE_TARGET: 'box', FACTORY_STEP_REMOTE_PROJECTS: 'a, b' })).toEqual([
+      { name: 'vps', target: 'box', platform: null, slowdown: 1.7, projects: ['a', 'b'], docker: null },
+    ])
+    expect(settings({})).toEqual([])
+  })
+
+  test('a list replaces them', () => {
+    const list = [
+      { name: 'vps', target: 'box', projects: ['a'] },
+      { name: 'mb', target: 'me@mb', platform: 'linux/arm64', slowdown: 0.9, projects: [], docker: 'unix:///d.sock' },
+    ]
+    expect(settings({ FACTORY_STEP_HOSTS: JSON.stringify(list), FACTORY_STEP_REMOTE_TARGET: 'old' })).toEqual([
+      { name: 'vps', target: 'box', platform: null, slowdown: 1.7, projects: ['a'], docker: null },
+      { name: 'mb', target: 'me@mb', platform: 'linux/arm64', slowdown: 0.9, projects: [], docker: 'unix:///d.sock' },
+    ])
+  })
+
+  test.each([
+    'not json',
+    '[{"name":"mini","target":"a","projects":[]}]',
+    '[{"name":"free","target":"a","projects":[]}]',
+    '[{"name":"a","target":"-oProxyCommand=x","projects":[]}]',
+    '[{"name":"a","target":"a","projects":[],"docker":"unix:///a\'; rm"}]',
+    '[{"name":"a","target":"a","projects":[]},{"name":"a","target":"b","projects":[]}]',
+    '[{"name":"a","target":"a","projects":[]},{"name":"b","target":"a","projects":[]}]',
+  ])('a list the server cannot read refuses the start: %s', (text) => {
+    expect(() => settings({ FACTORY_STEP_HOSTS: text })).toThrow('FACTORY_STEP_HOSTS')
+  })
+})

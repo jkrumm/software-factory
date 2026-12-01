@@ -184,8 +184,8 @@ export const CapacityView = z
           slot: z.number().int(),
           name: z.string(),
           grantedAt: z.string(),
-          /** where it runs; absent from an older server (the mini) */
-          host: z.enum(['mini', 'vps']).optional(),
+          /** where it runs: `mini` or a step host's name; absent from an older server (the mini) */
+          host: z.string().optional(),
         }),
       ),
       waiting: z.array(z.string()),
@@ -199,10 +199,12 @@ export const RefreshAnswer = z.object({ accounts: z.array(AccountView) }).meta({
 /** The default run limit of a test-slot command: 30 minutes. */
 export const DEFAULT_SLOT_RUN_MS = 30 * 60_000
 
-/** The hosts a step may run on: the mini, and the VPS's remote slots (docs/architecture.md "Steps off the mini"). */
-export const STEP_HOSTS = ['mini', 'vps'] as const
-export const StepHost = z.enum(STEP_HOSTS)
+/** A host a step runs on: `mini`, or the name of a step host of `FACTORY_STEP_HOSTS` (docs/architecture.md "Steps off the mini"). */
+export const StepHost = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/)
 export type StepHost = z.infer<typeof StepHost>
+
+/** The most hosts a caller can name as failed. */
+const MAX_FAILED_HOSTS = 32
 
 /**
  * What a caller granted a slot off the mini needs to run its step there: the ssh target (an owner setting, never a
@@ -230,6 +232,10 @@ export const RemoteGrant = z
     cores: z.number().int().min(1),
     /** `needs: [network]`: the step runs with the network; otherwise only its install does */
     network: z.boolean(),
+    /** the docker platform the host builds and runs the step's image for; absent: the host's own */
+    platform: z.enum(['linux/amd64', 'linux/arm64']).optional(),
+    /** the docker endpoint on that host (its `DOCKER_HOST`); absent: the host's default */
+    docker: z.string().min(1).max(300).optional(),
   })
   .meta({ id: 'RemoteGrant' })
 export type RemoteGrant = z.infer<typeof RemoteGrant>
@@ -254,7 +260,7 @@ export const SlotBody = z
     /** `FACTORY_SLOT_HOST`: the one host this step may run on, whatever the placement prefers */
     pin: StepHost.optional(),
     /** hosts that failed this caller (unreachable, the sync or the container failed): it is not placed there again */
-    notOn: z.array(StepHost).max(STEP_HOSTS.length).optional(),
+    notOn: z.array(StepHost).max(MAX_FAILED_HOSTS).optional(),
     /**
      * With `holding`: the command runs on this host in this slot. A lease that lapsed and whose row is gone is taken back
      * there, never on the mini, where the step does not run.
@@ -349,8 +355,10 @@ export const StepCost = z
       .string()
       .regex(/^[0-9a-f]{40,64}$/)
       .optional(),
-    /** a run on the mini that confirmed a red off the mini as green: the step was red on the VPS, green here */
+    /** a run on the mini that confirmed a red off the mini as green: the step was red on a step host, green here */
     disagreed: z.boolean().optional(),
+    /** with `disagreed`: the step host it was red on; absent (an older CLI): `vps` */
+    disagreedWith: StepHost.optional(),
     /** with `disagreed`: what the red run off the mini failed on */
     disagreement: StepDisagreement.optional(),
     /** a run on the mini after the command could not start off it (a placement fault): no disagreement, no bench */

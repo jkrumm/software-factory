@@ -32,11 +32,21 @@ import {
   grantedCores,
   memoryCeilingMib,
   MINI_SHORT_WAITS,
-  REMOTE_REFUSAL_WORDS,
-  worthTheVps,
+  rankHosts,
+  refusalWords,
+  SLOWDOWN_MIN_STEPS,
+  SLOWDOWN_WINDOW_MS,
 } from '../domains/capacity/remote.ts'
 import { type PressureBaseline, pressureThreshold } from '../kernel/remote-pressure.ts'
 import { activeBench, BENCH_LOOKBACK_MS, benchOf, benchWords } from '../kernel/remote-bench.ts'
+import {
+  DEFAULT_SLOWDOWN,
+  hostLabel,
+  isStepHost,
+  LEGACY_HOST,
+  MINI,
+  type StepHostConfig,
+} from '../kernel/step-hosts.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
 import {
   DEFAULT_PASS_AFTER_MS,
@@ -116,45 +126,59 @@ export interface SlotDeps extends PlanningDeps {
   /** the swapout rate above which a finished run's peak is not learned from */
   swapoutCeilingMb?: number
   /**
-   * The VPS that runs declared steps off the mini (`FACTORY_STEP_REMOTE_TARGET`), the projects the owner admitted to it
-   * (`FACTORY_STEP_REMOTE_PROJECTS`) and its probe; null or absent: every step runs on the mini.
+   * The hosts that run declared steps off the mini (`FACTORY_STEP_HOSTS`), each with its probe; one entry may stand
+   * without a list. Null, absent or empty: every step runs on the mini.
    */
-  remote?: { target: string; projects: readonly string[]; probe: RemoteHostProbe } | null
+  remote?: StepHostDep | readonly StepHostDep[] | null
 }
+
+/** A step host with its probe. Without a name it is `vps`; the figures left out take their defaults. */
+export type StepHostDep = Pick<StepHostConfig, 'target' | 'projects'> &
+  Partial<Pick<StepHostConfig, 'name' | 'platform' | 'slowdown' | 'docker'>> & { probe: RemoteHostProbe }
+
+const hostsOf = (remote: SlotDeps['remote']): readonly StepHostDep[] =>
+  remote == null ? [] : Array.isArray(remote) ? remote : [remote as StepHostDep]
+
+const nameOf = (host: StepHostDep): string => host.name ?? LEGACY_HOST
 
 /** A grant, and how to run it when it is off the mini. */
 export type SlotGrant = SlotView & { remote: RemoteGrant | null }
 
-/** The slot ids that held a VPS slot at the last call: the probe removes a step container of any other. */
-const liveOnVps = new WeakMap<object, Set<string>>()
+// Per host, keyed on its entry (one object for the server's life).
 
-/** The newest probe reading stored as a baseline sample, per remote. */
+/** The slot ids that held a slot on the host at the last call: the probe removes a step container of any other. */
+const liveOn = new WeakMap<object, Set<string>>()
+
+/** The newest probe reading stored as a baseline sample. */
 const sampledAt = new WeakMap<object, number>()
 
-/** The baseline the pressure lines come from, read at most this often (it is a day of samples). */
+/** The baseline a host's pressure lines come from, read at most this often (it is a day of samples). */
 const BASELINE_REREAD_MS = 5 * 60_000
 const baselines = new WeakMap<object, { at: number; value: PressureBaseline | null }>()
 
+/** The slowdown each host learned from its runs, read at most as often. Keyed on the first host: one read serves all. */
+const slowdowns = new WeakMap<object, { at: number; value: ReadonlyMap<string, number> }>()
+
 /**
- * Why the VPS did not take a waiting step at its last look, by slot id: the mini's grant says it (`no_room`, `not_sooner`).
+ * Why no step host took a waiting step at its last look, by slot id: the mini's grant says it (`no_room`, `not_sooner`).
  * Lost with a restart, then a step granted on the mini reads `free`; entries older than an hour are dropped.
  */
-const refusedOnVps = new Map<string, { reason: PlacementReason; at: number }>()
+const refusedAway = new Map<string, { reason: PlacementReason; at: number }>()
 const REFUSAL_KEPT_MS = 3_600_000
 
-const onVps = (row: SlotRow): boolean => row.host === 'vps'
+const away = (row: SlotRow): boolean => isStepHost(row.host)
 
 /**
  * One call of `factory slot run`: a request for a slot and the renewal of the one it has. The first call makes the
  * caller a waiter, a waiter first in line with a slot free gets it, a holder's call renews the lease. Everything runs
  * behind the capacity lock.
  *
- * Two hosts (issue 1793): the mini's line is as it was, over the rows that are not the VPS's. A caller that can run off
- * the mini (`remote`), whose project the owner admitted and whose step the project declares for the VPS, is granted a VPS
- * slot when the VPS has room now (`decideRemote`) and the move is worth it (`worthTheVps`): the mini would make it wait,
- * its learned run on the VPS is shorter than on the mini even with a mini slot free (issue 2668), or queued Issues wait
- * for the mini's load, memory or lead aim and the VPS is not much slower (issue 3608).
- * A caller the VPS failed (`notOn`) goes back to the mini's line at its old place.
+ * The mini and the step hosts (issue 1793): the mini's line is over the rows that are on no step host. A caller that can
+ * run off the mini (`remote`), whose project a host admits and whose step the project declares remote, is granted a slot on
+ * the host that ends it soonest among those with room now (`decideRemote`), when the move is worth it (`rankHosts`): the
+ * mini would make it wait, its learned run there is shorter than on the mini even with a mini slot free (issue 2668), or
+ * queued Issues wait for the mini's load, memory or lead aim and the host is not much slower (issue 3608).
+ * A caller a host failed (`notOn`) goes back to the line at its old place, and any other host may take it.
  */
 export async function touchSlot(
   deps: SlotDeps,
@@ -176,9 +200,9 @@ export async function touchSlot(
   const projects = await projectsOf(deps)
   const [ram, load] = await Promise.all([deps.host.ramMib(), deps.host.load()])
   const ramMib = ram.ok ? ram.value : null
-  const remote = deps.remote ?? null
+  const hosts = hostsOf(deps.remote)
   // the holders of the last call: none read yet after a start is not "no holders", so nothing is reaped until then
-  const probed = remote ? remote.probe.latest(liveOnVps.get(remote) ?? null) : null
+  const probes = new Map(hosts.map((host) => [nameOf(host), host.probe.latest(liveOn.get(host) ?? null)]))
   return deps.uow.run(async ({ capacity }): Promise<Result<SlotGrant, PortError>> => {
     await capacity.lock()
     const now = deps.clock.now()
@@ -187,11 +211,11 @@ export async function touchSlot(
       row.slot === null
         ? row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS
         : (row.leasedUntil?.getTime() ?? 0) >= now.getTime()
-    // A VPS holder the VPS failed goes back to the mini's line at its old place; one that renews keeps its slot.
-    const failedOnVps = input.notOn?.includes('vps') === true
+    // A holder its host failed goes back to the mini's line at its old place; one that renews keeps its slot.
+    const failed = (row: SlotRow): boolean => isStepHost(row.host) && input.notOn?.includes(row.host) === true
     const all = stored.map((row) =>
-      row.id === input.id && onVps(row) && failedOnVps
-        ? // its wait was recorded with the VPS grant: the mini's grant records only the wait from here
+      row.id === input.id && failed(row)
+        ? // its wait was recorded with the grant off the mini: the mini's grant records only the wait from here
           {
             ...row,
             host: null,
@@ -204,55 +228,56 @@ export async function touchSlot(
           }
         : row,
     )
-    const vpsRows = all.filter((row) => onVps(row) && alive(row))
-    const vpsHolders = vpsRows.filter((row) => row.slot !== null)
-    // A lease that lapsed while the step ran (the server was away) is taken back on the VPS, as the mini's rule does: from
-    // its stored row, or, once another caller's save dropped that row, from the slot the caller says it runs in. Never on
-    // the mini, where the step does not run.
-    const stillStored = all.find((row) => row.id === input.id && onVps(row) && (alive(row) || input.holding === true))
-    const runningOnVps = input.holding === true && input.runningOn?.host === 'vps' ? input.runningOn.slot : null
-    const mineOnVps =
+    const awayRows = all.filter((row) => away(row) && alive(row))
+    const awayHolders = awayRows.filter((row) => row.slot !== null)
+    const holdersOn = (host: string): SlotRow[] => awayHolders.filter((row) => row.host === host)
+    // A lease that lapsed while the step ran (the server was away) is taken back on its host, as the mini's rule does:
+    // from its stored row, or, once another caller's save dropped that row, from the slot the caller says it runs in.
+    // Never on the mini, where the step does not run.
+    const stillStored = all.find((row) => row.id === input.id && away(row) && (alive(row) || input.holding === true))
+    const running = input.holding === true && isStepHost(input.runningOn?.host) ? input.runningOn : undefined
+    const mineAway =
       stillStored ??
-      (runningOnVps === null
+      (running === undefined
         ? undefined
         : {
             ...newWaiter(input, now),
-            slot: runningOnVps,
-            host: 'vps' as const,
+            slot: running.slot,
+            host: running.host,
             grantedAt: now,
             runMs,
           })
-    if (remote)
-      liveOnVps.set(
-        remote,
-        new Set([...vpsHolders.map((row) => row.id), ...(mineOnVps?.slot != null ? [input.id] : [])]),
-      )
-    if (mineOnVps?.slot != null) {
+    for (const host of hosts) {
+      const ids = new Set(holdersOn(nameOf(host)).map((row) => row.id))
+      if (mineAway?.slot != null && mineAway.host === nameOf(host)) ids.add(input.id)
+      liveOn.set(host, ids)
+    }
+    if (mineAway?.slot != null) {
       const renewed: SlotRow = {
-        ...mineOnVps,
+        ...mineAway,
         seenAt: now,
         leasedUntil: new Date(now.getTime() + SLOT_LEASE_MS),
       }
       await capacity.saveSlots(
-        [...all.filter((row) => !onVps(row)), ...vpsRows.filter((r) => r.id !== input.id), renewed],
+        [...all.filter((row) => !away(row)), ...awayRows.filter((r) => r.id !== input.id), renewed],
         now,
       )
       return ok({ ...grantView(renewed, runMs), remote: null })
     }
-    const rows = all.filter((row) => !onVps(row))
+    const rows = all.filter((row) => !away(row))
     const holders = rows.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= now.getTime())
     const waiting = rows.filter((row) => row.slot === null && row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS)
     const ceiling = deps.swapoutCeilingMb ?? DEFAULT_SWAPOUT_CEILING_MB
     // The size of a step: what it is learned to peak at, else a prior from its project (`stepPrior`). A worktree's step is its
     // project's (`stepNameOf`), whose old rows under the worktree names seed the figure.
-    // `runMs` is the mini's learned run (the line's order), `vpsRunMs` the VPS's; peak and cores are learned across hosts.
+    // `runMs` is the mini's learned run (the line's order), `awayRunMs` each step host's; peak and cores are learned across hosts.
     type Size = {
       key: string
       mib: number
       from: PeakFrom
       cores: number
       runMs: number | null
-      vpsRunMs: number | null
+      awayRunMs: ReadonlyMap<string, number | null>
     }
     const sized = new Map<string, Size>()
     const projectSteps = new Map<string, Map<string, number | null>>()
@@ -270,8 +295,10 @@ export async function touchSlot(
       const learnedMib = learnedPeakMib(runs.map((run) => run.peakRssMib))
       const measured = {
         cores: learnedCores(runs) ?? DEFAULT_STEP_CORES,
-        runMs: learnedRunMs(runs.filter((run) => run.host === 'mini')),
-        vpsRunMs: learnedRunMs(runs.filter((run) => run.host === 'vps')),
+        runMs: learnedRunMs(runs.filter((run) => run.host === MINI)),
+        awayRunMs: new Map(
+          hosts.map((host) => [nameOf(host), learnedRunMs(runs.filter((run) => run.host === nameOf(host)))]),
+        ),
       }
       let result: Size
       if (learnedMib !== null) result = { key, mib: learnedMib, from: 'learned', ...measured }
@@ -330,40 +357,68 @@ export async function touchSlot(
     const trip = loadTrip(hostSamples, deps.loadCeiling, now, loadNow)
     const aimed = Math.max(1, (await capacity.slotAim())?.target ?? deps.slots)
     const owner = ownerIn(projects, input.cwd)
-    const stated = remote ? declaredRemoteStep({ owner, key: mine.key, remote, input }) : null
-    const eligible = stated !== null && typeof stated !== 'string'
-    // red off the mini and green on it: the step stays home on a bench that doubles with each repeat within a week and
-    // halves after a green run off the mini (`benchOf`)
-    const benched =
-      eligible && input.holding !== true
-        ? activeBench(benchOf(await capacity.benchEvents(mine.key, new Date(now.getTime() - BENCH_LOOKBACK_MS))), now)
-        : null
-    const declared =
-      benched === null
-        ? stated
-        : `it was red on the VPS and green on the mini; it stays on the mini for ${benchWords(benched.benchMs)}, until ${benched.until.toISOString()}`
-    for (const [id, refusal] of refusedOnVps) if (now.getTime() - refusal.at > REFUSAL_KEPT_MS) refusedOnVps.delete(id)
-    if (remote && probed) {
+    // Per host: how its step runs there, or why this one stays off it. None at all when the caller cannot leave the mini.
+    type Option = { host: StepHostDep; name: string; step: RemoteStepSpec }
+    const options: Option[] = []
+    const stays: { name: string; why: string }[] = []
+    // the hosts that would take the step if it were not benched on them
+    let eligible = false
+    let benchedOn = 0
+    for (const host of hosts) {
+      const name = nameOf(host)
+      const stated = declaredRemoteStep({ owner, key: mine.key, host, input })
+      if (stated === null) continue
+      if (typeof stated === 'string') {
+        stays.push({ name, why: stated })
+        continue
+      }
+      eligible = true
+      // red there and green on the mini: the step stays off that host on a bench that doubles with each repeat within a
+      // week and halves after a green run off the mini (`benchOf`)
+      const benched =
+        input.holding === true
+          ? null
+          : activeBench(
+              benchOf(await capacity.benchEvents(mine.key, new Date(now.getTime() - BENCH_LOOKBACK_MS), name)),
+              now,
+            )
+      if (benched === null) options.push({ host, name, step: stated })
+      else {
+        benchedOn++
+        stays.push({
+          name,
+          why: `it was red on ${hostLabel(name)} and green on the mini; it stays on the mini for ${benchWords(benched.benchMs)}, until ${benched.until.toISOString()}`,
+        })
+      }
+    }
+    const allBenched = eligible && options.length === 0 && benchedOn > 0
+    for (const [id, refusal] of refusedAway) if (now.getTime() - refusal.at > REFUSAL_KEPT_MS) refusedAway.delete(id)
+    const lines = new Map<string, PressureBaseline | null>()
+    for (const host of hosts) {
+      const name = nameOf(host)
+      const probed = probes.get(name)
       // production's pressure at each reading, with how many step containers ran: the samples with none are the baseline
-      if ((sampledAt.get(remote) ?? 0) < probed.reading.at.getTime()) {
-        sampledAt.set(remote, probed.reading.at.getTime())
+      if (probed && (sampledAt.get(host) ?? 0) < probed.reading.at.getTime()) {
+        sampledAt.set(host, probed.reading.at.getTime())
         await capacity.recordRemoteSample({
+          host: name,
           at: probed.reading.at,
           memoryPressure: probed.reading.memoryPressure,
           ioPressure: probed.reading.ioPressure,
           stepsRunning: probed.steps.length,
         })
       }
+      let baseline = baselines.get(host) ?? null
+      if (baseline === null || now.getTime() - baseline.at >= BASELINE_REREAD_MS) {
+        baseline = { at: now.getTime(), value: await capacity.pressureBaseline(now, name) }
+        baselines.set(host, baseline)
+      }
+      lines.set(name, baseline.value)
     }
-    let baseline = remote ? (baselines.get(remote) ?? null) : null
-    if (remote && (baseline === null || now.getTime() - baseline.at >= BASELINE_REREAD_MS)) {
-      baseline = { at: now.getTime(), value: await capacity.pressureBaseline(now) }
-      baselines.set(remote, baseline)
-    }
-    // A caller pinned to the VPS (with a step that can run there) stays out of the mini's line, as a waiter of the VPS.
-    const pinnedVps = input.pin === 'vps' && declared !== null && typeof declared !== 'string'
-    const keep = all.filter((row) => onVps(row) && alive(row) && row.id !== input.id)
-    const touched = pinnedVps
+    // A caller pinned to a step host (with a step that can run there) stays out of the mini's line, as a waiter of it.
+    const pinned = options.find((option) => option.name === input.pin)
+    const keep = all.filter((row) => away(row) && alive(row) && row.id !== input.id)
+    const touched = pinned
       ? null
       : touchSlots(
           rows,
@@ -405,6 +460,15 @@ export async function touchSlot(
           },
           now,
         )
+    // How long the caller has waited in the line. After a lost host only the time back in it counts: its wait split, which
+    // the loss emptied.
+    const lostHost = input.notOn?.some(isStepHost) === true
+    const waitedFor = (row: SlotRow | undefined): number => {
+      if (row === undefined) return 0
+      return lostHost
+        ? Object.values(row.waitSplit).reduce((sum, ms) => sum + ms, 0)
+        : Math.max(0, now.getTime() - row.requestedAt.getTime())
+    }
     const record = async (waited: Waited | undefined, host: StepHost) => {
       if (waited)
         await capacity.recordSlotWait({
@@ -418,32 +482,51 @@ export async function touchSlot(
           host,
         })
     }
-    // The VPS's side of the placement, read once and only when a branch needs it: room now (`decideRemote`) and whether the
-    // step is worth sending there (`worthTheVps`). The mini's wait is zero when its slot is free now, so a step the VPS runs
-    // in less time than the mini does (its learned runs on each host) goes to the VPS even with a mini slot free; while
-    // queued Issues wait for the mini's load, memory or lead aim, one that is not much slower there goes too.
-    let outlook:
-      | { room: ReturnType<typeof decideRemote>; worth: boolean; slot: number; project: string; dir: string }
-      | undefined
-    const vpsOutlook = async () => {
-      if (outlook) return outlook
-      const vpsSized = await Promise.all(vpsHolders.map((row) => sizeOf(row.name, row.cwd)))
-      const project = owner?.name ?? ''
+    // How many times slower than the mini a host is: what its own runs show, else its prior.
+    const slowdownOf = async (host: StepHostDep): Promise<number> => {
+      const first = hosts[0] ?? host
+      let learnt = slowdowns.get(first)
+      if (learnt === undefined || now.getTime() - learnt.at >= BASELINE_REREAD_MS) {
+        const since = new Date(now.getTime() - SLOWDOWN_WINDOW_MS)
+        learnt = { at: now.getTime(), value: await capacity.hostSlowdowns(since, SLOWDOWN_MIN_STEPS) }
+        slowdowns.set(first, learnt)
+      }
+      return learnt.value.get(nameOf(host)) ?? host.slowdown ?? DEFAULT_SLOWDOWN
+    }
+    // The step hosts' side of the placement, read once and only when a branch needs it: the hosts by expected finish, each
+    // with room now (`decideRemote`) and whether the step is worth sending there (`rankHosts`). The mini's wait is zero when
+    // its slot is free now, so a step a host runs in less time than the mini does (its learned runs on each) goes there
+    // even with a mini slot free; while queued Issues wait for the mini's load, memory or lead aim, one not much slower
+    // goes too.
+    const project = owner?.name ?? ''
+    const lookAt = async (option: Option) => {
+      const { host, name } = option
+      const holding = holdersOn(name)
+      const sizes = await Promise.all(holding.map((row) => sizeOf(row.name, row.cwd)))
       const projectSlots = new Set(
-        vpsHolders.flatMap((row) =>
+        holding.flatMap((row) =>
           ownerIn(projects, row.cwd ?? undefined)?.name === project && row.slot !== null ? [row.slot] : [],
         ),
       )
       const slot = freeRemoteSlot(projectSlots)
       const dir = copyDirOf(project, slot)
+      const probed = probes.get(name) ?? null
       const room = decideRemote({
-        pressure: pressureThreshold(baseline?.value ?? null),
+        host: name,
+        pressure: pressureThreshold(lines.get(name) ?? null),
         reading: probed?.reading ?? null,
         now,
-        holders: vpsSized.map((size) => ({ peakMib: size.mib, cores: size.cores })),
+        holders: sizes.map((size) => ({ peakMib: size.mib, cores: size.cores })),
         step: { peakMib: mine.mib, cores: mine.cores },
         copyExists: probed?.copies.includes(dir) ?? false,
       })
+      return { ...option, room, slot, dir, probed, slowdown: await slowdownOf(host) }
+    }
+    let outlook: (Awaited<ReturnType<typeof lookAt>> & { worth: boolean })[] | undefined
+    const rankedHosts = async () => {
+      if (outlook) return outlook
+      const looked: Awaited<ReturnType<typeof lookAt>>[] = []
+      for (const option of options) looked.push(await lookAt(option))
       const median = medianOf([...runMsByName.values()]) ?? DEFAULT_SLOT_RUN_ESTIMATE_MS
       const remaining = await Promise.all(
         holders.map(async (row) => {
@@ -451,66 +534,85 @@ export async function touchSlot(
           return Math.max(0, ((await sizeOf(row.name, row.cwd)).runMs ?? median) - ran)
         }),
       )
-      const waitedMs = now.getTime() - (all.find((row) => row.id === input.id)?.requestedAt.getTime() ?? now.getTime())
-      const worth =
-        pinnedVps ||
-        worthTheVps({
-          miniRunMs: mine.runMs,
-          vpsRunMs: mine.vpsRunMs,
-          miniShort: (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind)),
-          expectedWaitMs: touched?.view.granted
-            ? 0
-            : expectedMiniWaitMs({
-                remainingMs: remaining,
-                ahead: touched?.view.ahead ?? 0,
-                medianRunMs: median,
-                waitedMs: Math.max(0, waitedMs),
-              }),
-        })
-      outlook = { room, worth, slot, project, dir }
+      const waitedMs = waitedFor(
+        touched?.rows.find((row) => row.id === input.id) ?? all.find((row) => row.id === input.id),
+      )
+      const ranked = rankHosts({
+        miniRunMs: mine.runMs,
+        hosts: looked.map((l) => ({ name: l.name, runMs: mine.awayRunMs.get(l.name) ?? null, slowdown: l.slowdown })),
+        miniShort: (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind)),
+        expectedWaitMs: touched?.view.granted
+          ? 0
+          : expectedMiniWaitMs({
+              remainingMs: remaining,
+              ahead: touched?.view.ahead ?? 0,
+              medianRunMs: median,
+              waitedMs,
+            }),
+      })
+      outlook = ranked.flatMap(({ name, worth }) =>
+        looked.filter((l) => l.name === name).map((l) => ({ ...l, worth: pinned ? l.name === pinned.name : worth })),
+      )
       return outlook
     }
-    const remoteAllowed = declared !== null && typeof declared !== 'string'
-    // the mini has a slot free now: a step worth sending still goes to the VPS when it has room (an unlearned VPS run is the
-    // mini's times `VPS_SLOWDOWN`, so with the mini to spare a step never run on the VPS goes only when the mini makes it wait)
+    /** The soonest host that has room and is worth it. */
+    const takerOf = (ranked: NonNullable<typeof outlook>) => ranked.find((h) => h.worth && h.room.grant)
+    const remoteAllowed = options.length > 0
+    // why a step stays off the mini's alternatives, as the wait line says it
+    const [stay] = stays
+    const staysWhy = remoteAllowed || stay === undefined ? null : `not on ${hostLabel(stay.name)}: ${stay.why}`
+    // the mini has a slot free now: a step worth sending still goes off it when a host has room (an unlearned run there is
+    // the mini's times the host's slowdown, so with the mini to spare a step never run there goes only when the mini makes
+    // it wait, or the host is the faster one)
     const freeOnMini = touched?.view.granted === true && input.holding !== true && remoteAllowed
-    const beatsFreeSlot = freeOnMini ? await vpsOutlook() : null
-    const takeVps = beatsFreeSlot !== null && beatsFreeSlot.worth && beatsFreeSlot.room.grant
-    if (touched && ((touched.view.granted && !takeVps) || !remoteAllowed)) {
+    const beatsFreeSlot = freeOnMini ? await rankedHosts() : null
+    const takesFreeSlot = beatsFreeSlot !== null && takerOf(beatsFreeSlot) !== undefined
+    if (touched && ((touched.view.granted && !takesFreeSlot) || !remoteAllowed)) {
       await capacity.saveSlots([...touched.rows, ...keep], now)
-      await record(touched.waited, 'mini')
+      await record(touched.waited, MINI)
       // a step the project declared remote, granted on the mini: said once, at the grant, with why it did not go
       if (eligible && touched.view.granted && input.holding !== true) {
         await capacity.recordPlacement({
           at: now,
           name: mine.key,
-          host: 'mini',
-          reason:
-            benched !== null
-              ? 'held'
-              : (refusedOnVps.get(input.id)?.reason ??
-                (beatsFreeSlot?.worth && !beatsFreeSlot.room.grant ? 'no_room' : 'free')),
+          host: MINI,
+          reason: allBenched
+            ? 'held'
+            : (refusedAway.get(input.id)?.reason ??
+              (beatsFreeSlot?.some((h) => h.worth && !h.room.grant) ? 'no_room' : 'free')),
         })
-        refusedOnVps.delete(input.id)
+        refusedAway.delete(input.id)
       }
       const why =
-        !touched.view.granted && typeof declared === 'string' && touched.view.why !== null
-          ? `${touched.view.why}; not on the VPS: ${declared}`
+        !touched.view.granted && staysWhy !== null && touched.view.why !== null
+          ? `${touched.view.why}; ${staysWhy}`
           : touched.view.why
       return ok({ ...touched.view, why, remote: null })
     }
-    // The mini makes it wait (or it is pinned to the VPS, or the free slot loses to it): the VPS takes it if it has room
-    // and it is worth sending.
-    const { room, worth, slot, project, dir } = await vpsOutlook()
+    // The mini makes it wait (or it is pinned to a host, or the free slot loses to one): the soonest host with room takes
+    // it if it is worth sending.
+    const ranked = await rankedHosts()
     const miniRows = touched?.rows ?? rows.filter((row) => row.id !== input.id && alive(row))
-    if (!room.grant || !worth || declared === null || typeof declared === 'string') {
-      // the stable words, not the figures (`REMOTE_REFUSAL_WORDS`): the CLI prints a line whenever the reason changes
-      const why = !room.grant
-        ? `not on the VPS: ${REMOTE_REFUSAL_WORDS[room.kind]}`
-        : 'the VPS would not finish it sooner than the mini'
+    const taker = takerOf(ranked)
+    if (taker === undefined) {
+      // the stable words, not the figures (`refusalWords`): the CLI prints a line whenever the reason changes
+      const why = ranked
+        .filter((h) => pinned === undefined || h.name === pinned.name)
+        .map((h) =>
+          h.room.grant
+            ? `${hostLabel(h.name)} would not finish it sooner than the mini`
+            : `not on ${hostLabel(h.name)}: ${refusalWords(h.room.kind, h.name)}`,
+        )
+        // by words, not by rank: a rank that moves would print the line again
+        .sort()
+        .join('; ')
       if (eligible)
-        refusedOnVps.set(input.id, {
-          reason: benched !== null ? 'held' : !room.grant ? 'no_room' : 'not_sooner',
+        refusedAway.set(input.id, {
+          reason: allBenched
+            ? 'held'
+            : ranked.some((h) => h.worth && !h.room.grant) || ranked.every((h) => !h.room.grant)
+              ? 'no_room'
+              : 'not_sooner',
           at: now.getTime(),
         })
       if (touched) {
@@ -518,14 +620,14 @@ export async function touchSlot(
         await capacity.saveSlots([...touched.rows, ...keep], now)
         return ok({ ...touched.view, why: waitWhy, remote: null })
       }
-      // pinned to the VPS: it waits there alone, its own reason given
+      // pinned to a host: it waits there alone, its own reason given
       const prior = all.find((row) => row.id === input.id)
       const waiter: SlotRow = {
         ...(prior ?? newWaiter(input, now)),
         seenAt: now,
         why,
         whyKind: 'slots',
-        host: 'vps',
+        host: pinned?.name ?? null,
       }
       await capacity.saveSlots([...miniRows, ...keep, waiter], now)
       return ok({ ...grantView(waiter, runMs), why, remote: null })
@@ -536,8 +638,8 @@ export async function touchSlot(
     const granted: SlotRow = {
       ...base,
       seenAt: now,
-      slot,
-      host: 'vps',
+      slot: taker.slot,
+      host: taker.name,
       leasedUntil: new Date(now.getTime() + SLOT_LEASE_MS),
       grantedAt: now,
       runMs,
@@ -545,18 +647,17 @@ export async function touchSlot(
       whyKind: null,
     }
     await capacity.saveSlots([...miniRows.filter((row) => row.id !== input.id), ...keep, granted], now)
-    const waitedMs = Math.max(0, now.getTime() - base.requestedAt.getTime())
-    await record(prior ? { ms: waitedMs, split: base.waitSplit } : undefined, 'vps')
-    await capacity.recordPlacement({ at: now, name: mine.key, host: 'vps', reason: 'vps' })
-    refusedOnVps.delete(input.id)
+    await record(prior ? { ms: waitedFor(base), split: base.waitSplit } : undefined, taker.name)
+    await capacity.recordPlacement({ at: now, name: mine.key, host: taker.name, reason: taker.name })
+    refusedAway.delete(input.id)
     return ok({
       ...grantView(granted, runMs),
       remote: {
-        ...declared,
+        ...taker.step,
         repo: bareRepoOf(project),
-        dir,
+        dir: taker.dir,
         memoryMib: memoryCeilingMib(mine.mib),
-        cores: probed ? grantedCores(probed.reading) : 1,
+        cores: taker.probed ? grantedCores(taker.probed.reading) : 1,
       },
     })
   })
@@ -591,7 +692,7 @@ const newWaiter = (input: { id: string; name: string; cwd?: string | undefined }
   host: null,
 })
 
-/** The view of a row the caller holds or waits in on the VPS. */
+/** The view of a row the caller holds or waits in on a step host. */
 const grantView = (row: SlotRow, runMs: number): SlotView => ({
   id: row.id,
   name: row.name,
@@ -601,45 +702,51 @@ const grantView = (row: SlotRow, runMs: number): SlotView => ({
   ahead: 0,
   runMs: row.runMs ?? runMs,
   why: row.why,
-  host: row.slot !== null && onVps(row) ? 'vps' : 'mini',
+  host: row.slot !== null && isStepHost(row.host) ? row.host : MINI,
 })
 
+/** How a step runs on one host: the grant's fields that the host and the declared step settle. */
+type RemoteStepSpec = Pick<RemoteGrant, 'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker'>
+
 /**
- * The caller's step as the VPS may run it: the target, its image and what it carries; null when the caller cannot leave
- * the mini at all (an older CLI, pinned to the mini, the VPS failed it), else a string saying why this step stays on the
- * mini. Pinned to the VPS (`FACTORY_SLOT_HOST=vps`), a declared step goes whatever its `remote` says, never one that needs
+ * The caller's step as one host may run it: the target, its image and what it carries; null when the caller cannot go
+ * there at all (an older CLI, pinned elsewhere, that host failed it), else a string saying why this step stays off it.
+ * Pinned to the host (`FACTORY_SLOT_HOST=<name>`), a declared step goes whatever its `remote` says, never one that needs
  * what only the mini has.
  */
 function declaredRemoteStep(input: {
   owner: { name: string; project: ProjectFile } | undefined
   key: string
-  remote: { target: string; projects: readonly string[] }
+  host: StepHostDep
   input: { remote?: boolean | undefined; pin?: StepHost | undefined; notOn?: readonly StepHost[] | undefined }
-}):
-  | { target: string; bun: string | null; dockerfile: string | null; carry: string[]; network: boolean }
-  | string
-  | null {
-  const { owner, key, remote } = input
-  if (input.input.remote !== true || input.input.pin === 'mini' || input.input.notOn?.includes('vps')) return null
+}): RemoteStepSpec | string | null {
+  const { owner, key, host } = input
+  const name = nameOf(host)
+  const { remote, pin, notOn } = input.input
+  if (remote !== true || (pin !== undefined && pin !== name) || notOn?.includes(name)) return null
   if (!owner) return 'the step belongs to no project'
-  if (!remote.projects.includes(owner.name))
-    return `${owner.name} is not admitted to the VPS (FACTORY_STEP_REMOTE_PROJECTS)`
+  if (!host.projects.includes(owner.name))
+    return `${owner.name} is not admitted to ${hostLabel(name)} (FACTORY_STEP_HOSTS, or FACTORY_STEP_REMOTE_PROJECTS)`
   const kind = stepKindOf(key)
-  // an Apple step is the host's (its simulators and signing keychain), whatever a file says
+  // an Apple step is the mini's (its simulators and signing keychain), whatever a file says
   if (exclusiveStepOf(key) === 'apple') return 'an apple step runs on the mini only'
   const step = key === `${owner.name} ${kind}` ? owner.project.steps[kind] : undefined
   if (!step) return `${owner.name}'s project.yaml declares no step "${kind}"`
   const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
   if (held.length > 0) return `the step "${kind}" needs ${held.join(', ')}, which only the mini has`
-  if (!step.remote && input.input.pin !== 'vps') return `the step "${kind}" is not declared remote: true`
+  if (!step.remote && pin !== name) return `the step "${kind}" is not declared remote: true`
   if (step.needs.includes('browser') && step.dockerfile === undefined)
     return `the step "${kind}" needs a browser and names no dockerfile that has one`
+  if (host.platform === 'linux/arm64' && step.dockerfile === undefined)
+    return `the factory's step image is linux/amd64 only, and the step "${kind}" names no dockerfile`
   return {
-    target: remote.target,
+    target: host.target,
     bun: step.bun ?? null,
     dockerfile: step.dockerfile ?? null,
     carry: [...step.carry],
     network: step.needs.includes('network'),
+    ...(host.platform ? { platform: host.platform } : {}),
+    ...(host.docker ? { docker: host.docker } : {}),
   }
 }
 

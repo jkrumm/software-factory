@@ -11,7 +11,26 @@ import { readAccount } from './throughput-account.ts'
 import { answersOf, readAnswerFacts } from './throughput-answers.ts'
 import { readSeries } from './throughput-series.ts'
 import { BASELINE_WINDOW_MS, pressureThreshold } from '../kernel/remote-pressure.ts'
-import { activeBench, BENCH_LOOKBACK_MS, benchOf } from '../kernel/remote-bench.ts'
+import { activeBench, BENCH_LOOKBACK_MS, benchOf, NO_BENCH } from '../kernel/remote-bench.ts'
+import { LEGACY_HOST, MINI, MINI_PLACEMENT_REASONS } from '../kernel/step-hosts.ts'
+
+/** Whether a placement went off the mini: its reason is then the step host's name. */
+const isAway = (reason: string): boolean => !MINI_PLACEMENT_REASONS.includes(reason)
+
+/**
+ * The bench of a step that ends last among the hosts' benches (a bench holds a step off the host it disagreed on only);
+ * the one bench when there is one host.
+ */
+function latestBench(events: readonly z.infer<typeof HoldRow>[]): ReturnType<typeof benchOf> {
+  const states = [...new Set(events.map((e) => e.host))].map((host) =>
+    benchOf(
+      events
+        .filter((e) => e.host === host)
+        .map((e) => ({ at: e.at, kind: e.disagreed ? ('disagreed' as const) : ('green' as const) })),
+    ),
+  )
+  return states.sort((a, b) => (b.until?.getTime() ?? 0) - (a.until?.getTime() ?? 0))[0] ?? NO_BENCH
+}
 
 /**
  * The projects that declare a step remote or are admitted to the step host, each with both facts and where the placements
@@ -25,7 +44,8 @@ function remoteProjects(input: {
   const declared = new Map(input.declared.map((row) => [row.name, row.steps]))
   return [...new Set([...declared.keys(), ...input.admitted])].sort().map((project) => {
     const placed = input.placements.filter((p) => p.name.startsWith(`${project} `))
-    const count = (vps: boolean) => placed.filter((p) => (p.reason === 'vps') === vps).reduce((sum, p) => sum + p.n, 0)
+    const count = (offMini: boolean) =>
+      placed.filter((p) => isAway(p.reason) === offMini).reduce((sum, p) => sum + p.n, 0)
     return {
       project,
       admitted: input.admitted.includes(project),
@@ -78,19 +98,15 @@ function remoteOf(input: {
     steps: names.map((step) => {
       const runs = (host: string) => input.runs.find((r) => r.name === step && r.host === host)?.runs ?? 0
       const placed = (reason: string) => input.placements.find((p) => p.name === step && p.reason === reason)?.n ?? 0
-      const state = benchOf(
-        input.events
-          .filter((e) => e.name === step)
-          .map((e) => ({ at: e.at, kind: e.disagreed ? ('disagreed' as const) : ('green' as const) })),
-      )
+      const state = latestBench(input.events.filter((e) => e.name === step))
       const running = activeBench(state, now)
       const last = input.last.find((d) => d.name === step)
       return {
         step,
-        miniRuns: runs('mini'),
-        vpsRuns: runs('vps'),
+        miniRuns: runs(MINI),
+        vpsRuns: input.runs.filter((r) => r.name === step && r.host !== MINI).reduce((sum, r) => sum + r.runs, 0),
         placed: {
-          vps: placed('vps'),
+          vps: input.placements.filter((p) => p.name === step && isAway(p.reason)).reduce((sum, p) => sum + p.n, 0),
           free: placed('free'),
           noRoom: placed('no_room'),
           notSooner: placed('not_sooner'),
@@ -190,7 +206,7 @@ const HostRow = z.object({
 const RemoteRunRow = z.object({ name: z.string(), host: z.string(), runs: num })
 const PlacementRow = z.object({ name: z.string(), reason: z.string(), n: num })
 const DeclaredRow = z.object({ name: z.string(), steps: z.array(z.string()) })
-const HoldRow = z.object({ name: z.string(), at: z.coerce.date(), disagreed: z.boolean() })
+const HoldRow = z.object({ name: z.string(), at: z.coerce.date(), disagreed: z.boolean(), host: z.string() })
 const DisagreementRow = z.object({
   name: z.string(),
   at: z.coerce.date(),
@@ -294,8 +310,10 @@ export async function readThroughput(
     epoch?: Date | null
     /** why each queued Issue stays queued now; absent, the host answer names no waiting Issue */
     queue?: QueueReasons | null
-    /** the projects the owner admitted to the step host; absent, none */
+    /** the projects the owner admitted to a step host; absent, none */
     stepRemoteProjects?: readonly string[]
+    /** the step hosts by name, in list order: the pressure line shown is the first's; absent, `vps` */
+    stepHosts?: readonly string[]
   },
 ): Promise<ThroughputModel> {
   const { now, hours } = options
@@ -411,13 +429,16 @@ export async function readThroughput(
       SELECT name, coalesce(host, 'mini') AS host, count(*) AS runs FROM factory.step_costs
       WHERE at >= ${from} AND at < ${to} AND name IN (
         SELECT name FROM factory.step_placements WHERE at >= ${from} AND at < ${to}
-        UNION SELECT name FROM factory.step_costs WHERE host = 'vps' AND at >= ${from} AND at < ${to})
+        UNION SELECT name FROM factory.step_costs WHERE host <> ${MINI} AND at >= ${from} AND at < ${to})
       GROUP BY 1, 2`
     const placementRows: unknown[] = await tx`
       SELECT name, reason, count(*) AS n FROM factory.step_placements WHERE at >= ${from} AND at < ${to} GROUP BY 1, 2`
     const holdRows: unknown[] = await tx`
-      SELECT name, at, coalesce(disagreed, false) AS disagreed FROM factory.step_costs
-      WHERE at >= ${new Date(to.getTime() - BENCH_LOOKBACK_MS)} AND at < ${to} AND (disagreed OR (host = 'vps' AND exit_code = 0))`
+      SELECT name, at, coalesce(disagreed, false) AS disagreed,
+        CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host
+      FROM factory.step_costs
+      WHERE at >= ${new Date(to.getTime() - BENCH_LOOKBACK_MS)} AND at < ${to}
+        AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
     const disagreementRows: unknown[] = await tx`
       SELECT DISTINCT ON (name) name, at, disagreement FROM factory.step_costs
       WHERE disagreed AND at < ${to} ORDER BY name, at DESC`
@@ -431,7 +452,8 @@ export async function readThroughput(
         percentile_cont(0.99) WITHIN GROUP (ORDER BY memory_pressure)::float8 AS memory_p99,
         percentile_cont(0.99) WITHIN GROUP (ORDER BY io_pressure)::float8 AS io_p99
       FROM factory.remote_samples
-      WHERE steps_running = 0 AND memory_pressure IS NOT NULL AND io_pressure IS NOT NULL
+      WHERE host = ${options.stepHosts?.[0] ?? LEGACY_HOST}
+        AND steps_running = 0 AND memory_pressure IS NOT NULL AND io_pressure IS NOT NULL
         AND at >= ${new Date(to.getTime() - BASELINE_WINDOW_MS)} AND at < ${to}`
     const flakyRows: unknown[] = await tx`
       WITH per_run AS (

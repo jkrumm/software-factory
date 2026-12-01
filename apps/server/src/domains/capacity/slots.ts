@@ -1,3 +1,5 @@
+import { hostLabel, isStepHost } from '../../kernel/step-hosts.ts'
+
 /** A holder that has not renewed within this long has died: its slot is free. It renews well inside it. */
 export const SLOT_LEASE_MS = 30_000
 /** A waiter that has not asked again within this long has given up and no longer holds up the ones behind it. */
@@ -28,14 +30,14 @@ export interface SlotRow {
   /** the ms this waiter has spent under each reason so far: the time between two calls counts to the reason of the first */
   waitSplit: Readonly<Partial<Record<WaitKind, number>>>
   /**
-   * where the row stands: a holder on the VPS (`vps`) counts in the VPS's fit and never in the mini's; a waiter with `vps` waits for
-   * the VPS alone (`FACTORY_SLOT_HOST=vps`). Null is the mini, and a waiter either host may take.
+   * where the row stands: a holder on a step host counts in that host's fit and never in the mini's; a waiter with a host
+   * waits for that one alone (`FACTORY_SLOT_HOST=<name>`). Null is the mini, and a waiter any host may take.
    */
   host?: StepHost | null | undefined
 }
 
-/** The hosts a step may run on (the contract's `STEP_HOSTS`): domains import no contract. */
-export type StepHost = 'mini' | 'vps'
+/** A host a step runs on: `mini` or a step host's name (the contract's `StepHost`: domains import no contract). */
+export type StepHost = string
 
 /**
  * What a wait waits for: every slot taken, the memory fit, swap growing, the load gate (the tripwire under the aim), a step
@@ -539,8 +541,8 @@ export function slotCounts(rows: readonly SlotRow[], now: Date): { holders: numb
   }
 }
 
-/** The rows of the mini's line: the VPS's holders and the waiters pinned to it load the VPS, not the mini. */
-const miniRowsOf = (rows: readonly SlotRow[]): SlotRow[] => rows.filter((row) => row.host !== 'vps')
+/** The rows of the mini's line: a step host's holders and the waiters pinned to it load that host, not the mini. */
+const miniRowsOf = (rows: readonly SlotRow[]): SlotRow[] => rows.filter((row) => !isStepHost(row.host))
 
 /** Gives the slot back (or leaves the line). */
 export const releaseSlot = (rows: readonly SlotRow[], id: string): { rows: SlotRow[]; had: boolean } => ({
@@ -569,7 +571,7 @@ export function slotLines(rows: readonly SlotRow[], now: Date): string[] {
     .sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0))
     .map(
       (row) =>
-        `${row.host === 'vps' ? 'vps ' : ''}test slot ${row.slot} held by "${row.name}" for ${Math.floor((now.getTime() - (row.grantedAt?.getTime() ?? 0)) / 60_000)} min, limit ${Math.round((row.runMs ?? 0) / 60_000)} min`,
+        `${isStepHost(row.host) ? `${row.host} ` : ''}test slot ${row.slot} held by "${row.name}" for ${Math.floor((now.getTime() - (row.grantedAt?.getTime() ?? 0)) / 60_000)} min, limit ${Math.round((row.runMs ?? 0) / 60_000)} min`,
     )
   return [...held, ...waits]
 }
@@ -613,7 +615,7 @@ export function slotHoldLines(
     const end = lapsed ? hold.leasedUntil : hold.releasedAt
     if (hold.grantedAt.getTime() > to.getTime() || (end !== null && end.getTime() < from.getTime())) continue
     const dir = hold.cwd?.replace(/\/+$/, '').split('/').pop()
-    const label = `"${hold.name}"${dir ? ` in ${dir}` : ''}${hold.host === 'vps' ? ' on the VPS' : ''}`
+    const label = `"${hold.name}"${dir ? ` in ${dir}` : ''}${isStepHost(hold.host) ? ` on ${hostLabel(hold.host)}` : ''}`
     const span = `${time(hold.grantedAt)}-${end === null ? 'still held' : time(end)}${lapsed ? ' (lease ended)' : ''}`
     groups.set(label, [...(groups.get(label) ?? []), span])
     count++

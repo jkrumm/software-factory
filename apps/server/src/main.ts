@@ -247,6 +247,7 @@ async function main(env: Environment): Promise<void> {
     key: otelEnv.key,
     version: settings.version,
     read: () => readCapacityGauges(sql, { now: clock.now(), windowMs: otelEnv.windowMs }),
+    stepHosts: planningEnv.stepHosts.map((host) => host.name),
     dropped: () => telemetry.dropped(),
   })
   const intake = await composeIntake({
@@ -498,7 +499,7 @@ async function main(env: Environment): Promise<void> {
       projectGroupsFile: settings.projectGroupsFile,
       tenantBudget: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
       cores: planningEnv.cores,
-      stepRemoteProjects: planningEnv.stepRemote?.projects ?? [],
+      stepHosts: planningEnv.stepHosts,
       queueReasons,
       seatTable,
       reviewerRows,

@@ -114,17 +114,16 @@ export function composePlanning(input: {
     cores: settings.cores,
     loadCeiling: limits.loadCeiling,
     host,
-    remote:
-      settings.stepRemote === null
-        ? null
-        : {
-            ...settings.stepRemote,
-            probe: sshProbe({
-              target: settings.stepRemote.target,
-              log: (line) => console.error(`steps: ${line}`),
-              closedOf: closedIssues,
-            }),
-          },
+    remote: settings.stepHosts.map((entry) => ({
+      ...entry,
+      probe: sshProbe({
+        name: entry.name,
+        target: entry.target,
+        docker: entry.docker,
+        log: (line) => console.error(`steps: ${line}`),
+        closedOf: closedIssues,
+      }),
+    })),
   }
 
   /**

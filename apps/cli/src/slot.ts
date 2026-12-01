@@ -9,7 +9,7 @@ import {
   Slot,
   type StepCost,
   type StepDisagreement,
-  type StepHost,
+  StepHost,
 } from '@software-factory/contract'
 import { usage } from './exit.ts'
 import { credentialOf } from './credentials.ts'
@@ -17,7 +17,14 @@ import { DEFAULT_URL, type Io } from './operation.ts'
 import { collectJunit } from './junit.ts'
 import { cpuOfRun, readProcesses, treeMeter } from './process-tree.ts'
 import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
-import { couldNotStart, disagreementOf, namesAbsolutePath, pathOutside, runRemoteStep } from './remote-step.ts'
+import {
+  couldNotStart,
+  disagreementOf,
+  hostLabel,
+  namesAbsolutePath,
+  pathOutside,
+  runRemoteStep,
+} from './remote-step.ts'
 import { restartPatience } from './restart-wait.ts'
 
 /** How long a caller waits for a slot before it gives up with `EX_TEMPFAIL` (`FACTORY_SLOT_WAIT_MS`). */
@@ -374,16 +381,19 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   // A grant off the mini (issue 1793): how to run the step there. `notOn`: the hosts that failed this call.
   let remoteGrant: RemoteGrant | null = null
   let remoteSlot: number | null = null
+  let remoteHost: StepHost | null = null
   let runningRemote = false
   const notOn: StepHost[] = []
-  const pin =
-    io.env.FACTORY_SLOT_HOST === 'mini' || io.env.FACTORY_SLOT_HOST === 'vps' ? io.env.FACTORY_SLOT_HOST : undefined
+  // set once only the mini's result can answer (a red or a command that could not start off it)
+  let miniOnly = false
+  // `FACTORY_SLOT_HOST`: `mini` or a step host's name
+  const pin = StepHost.safeParse(io.env.FACTORY_SLOT_HOST).data
   // only the worktree travels: a command that names a path outside it is never offered a place off the mini
   const command = [program, ...args]
   const outside = namesAbsolutePath(command)
     ? pathOutside(command, cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel']))
     : null
-  if (outside !== null && pin === 'vps')
+  if (outside !== null && pin !== undefined && pin !== 'mini')
     io.err(`factory: the command names ${outside}, outside the worktree; it runs on the mini\n`)
   const ask = async (): Promise<Asked> => {
     const answer = await send({
@@ -399,11 +409,15 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         // Set once the command runs: a lease that lapsed meanwhile is taken back, not queued for.
         holding: meter || runningRemote ? true : undefined,
         // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini
-        remote: cwd !== undefined && outside === null && io.env.FACTORY_SLOT_REMOTE !== '0' ? true : undefined,
+        remote:
+          cwd !== undefined && outside === null && !miniOnly && io.env.FACTORY_SLOT_REMOTE !== '0' ? true : undefined,
         pin,
         notOn: notOn.length === 0 ? undefined : notOn,
         // a lapsed lease is taken back where the step runs, not on the mini
-        runningOn: runningRemote && remoteSlot !== null ? { host: 'vps', slot: remoteSlot } : undefined,
+        runningOn:
+          runningRemote && remoteHost !== null && remoteSlot !== null
+            ? { host: remoteHost, slot: remoteSlot }
+            : undefined,
       },
       token,
     })
@@ -425,8 +439,10 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       }
     if (parsed.data.granted && grantedRunMs === undefined) grantedRunMs = parsed.data.runMs
     if (parsed.data.granted && !runningRemote && !meter) {
-      remoteGrant = parsed.data.host === 'vps' ? parsed.data.remote : null
-      remoteSlot = parsed.data.host === 'vps' ? parsed.data.slot : null
+      const away = parsed.data.host !== 'mini'
+      remoteGrant = away ? parsed.data.remote : null
+      remoteSlot = away ? parsed.data.slot : null
+      remoteHost = away ? parsed.data.host : null
     }
     return { kind: 'slot', slot: parsed.data }
   }
@@ -452,30 +468,33 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const local = localSlots(io.env)
   const lane = quickSlot(io.env)
   const askedAt = Date.now()
-  // when the caller last joined the mini's line (again after a run on the VPS), and whether this run confirms a red there
+  // when the caller last joined the line (again after a run off the mini), and whether this run confirms a red off it
   let lineSince = askedAt
-  let confirming: StepDisagreement | null = null
+  let confirming: { host: StepHost; disagreement: StepDisagreement } | null = null
   // the command could not start off the mini: the run on the mini records that, and no disagreement
   let placementFault = false
 
   /**
-   * The granted step on the VPS: the lease renewed while it runs, the run limit and a signal end the ssh session that
-   * carries it (the VPS then removes the container), the cost reported with its host. `back`: the VPS failed it before or
-   * instead of the step; `fault`: the command could not start there; `confirm`: the step was red there (what it failed on is `confirm`), and a red off the mini is not yet a red. Either way the caller
-   * goes back to the mini's line, and only the mini's result reaches the caller.
+   * The granted step on a step host: the lease renewed while it runs, the run limit and a signal end the ssh session that
+   * carries it (the host then removes the container), the cost reported with its host. `lost`: the host failed it before or
+   * instead of the step, and the caller goes back to the line, where any other host may take it. `home`: it cannot travel
+   * at all; `fault`: the command could not start there; `confirm`: the step was red there (what it failed on is `confirm`),
+   * and a red off the mini is not yet a red. After those three only the mini's result reaches the caller.
    */
-  const runOnVps = async (input: {
+  const runAway = async (input: {
+    host: StepHost
     grant: RemoteGrant
     cwd: string
     waitedMs: number
-  }): Promise<{ exit: number } | 'back' | 'fault' | { confirm: StepDisagreement }> => {
+  }): Promise<{ exit: number } | 'lost' | 'home' | 'fault' | { confirm: StepDisagreement }> => {
+    const label = hostLabel(input.host)
     const root = await git(input.cwd, ['rev-parse', '--show-toplevel'])
     if (root === null) {
-      io.err('factory: the step is not in a git worktree, so it cannot travel to the VPS; it runs on the mini\n')
-      return 'back'
+      io.err(`factory: the step is not in a git worktree, so it cannot travel to ${label}; it runs on the mini\n`)
+      return 'home'
     }
     io.err(
-      `factory: running "${name}" on the VPS (memory ceiling ${(input.grant.memoryMib / 1024).toFixed(1)} GiB, lowest CPU priority)\n`,
+      `factory: running "${name}" on ${label} (memory ceiling ${(input.grant.memoryMib / 1024).toFixed(1)} GiB, lowest CPU priority)\n`,
     )
     runningRemote = true
     const code = await codeOf(input.cwd)
@@ -486,7 +505,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     const limitTimer = setTimeout(() => {
       limited = true
       io.err(
-        `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)}; ended it on the VPS\n`,
+        `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)}; ended it on ${label}\n`,
       )
       if (proc) signalGroup(proc, 'SIGTERM')
     }, limitMs)
@@ -514,17 +533,17 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
       if (!limited && !stopped && couldNotStart({ ...result, tests })) {
         io.err(
-          `factory: placement fault: "${name}" could not start on the VPS (exit ${result.exitCode}); back in the mini's line\n`,
+          `factory: placement fault: "${name}" could not start on ${label} (exit ${result.exitCode}); back in the mini's line\n`,
         )
         return 'fault'
       }
       if (result.hostFailed && !limited && !stopped) {
-        io.err(`factory: the VPS failed the step (${result.why ?? 'unknown'}); back in the mini's line\n`)
-        return 'back'
+        io.err(`factory: ${label} failed the step (${result.why ?? 'unknown'}); back in the line\n`)
+        return 'lost'
       }
       const exitCode = limited ? EX_RUN_LIMIT : result.exitCode
       if (exitCode === 137 && !stopped)
-        io.err(`factory: the step reached its memory ceiling of ${input.grant.memoryMib} MiB on the VPS (exit 137)\n`)
+        io.err(`factory: the step reached its memory ceiling of ${input.grant.memoryMib} MiB on ${label} (exit 137)\n`)
       await reportCost({
         base,
         path,
@@ -537,7 +556,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           durationMs: Date.now() - startedAt,
           waitMs: input.waitedMs,
           exitCode,
-          host: 'vps',
+          host: input.host,
           ...(result.tree === null ? {} : { tree: result.tree }),
           ...code,
           ...(tests.length === 0 ? {} : { tests }),
@@ -545,7 +564,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       })
       if (stopped) return { exit: 128 + (constants.signals[stopped] ?? 1) }
       if (exitCode === 0) return { exit: 0 }
-      io.err(`factory: "${name}" was red on the VPS (exit ${exitCode}); running it again on the mini to confirm\n`)
+      io.err(`factory: "${name}" was red on ${label} (exit ${exitCode}); running it again on the mini to confirm\n`)
       return { confirm: disagreementOf({ tests, output: result.output, failedFiles: result.failedFiles }) }
     } finally {
       clearTimeout(limitTimer)
@@ -573,7 +592,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       return acquire({
         ask,
         io,
-        // a whole wait from when the caller (re)joined the mini's line: a run on the VPS is not a wait
+        // a whole wait from when the caller (re)joined the line: a run off the mini is not a wait
         waitMs: Math.max(0, waitMs - (Date.now() - lineSince)),
         pollMs,
         open,
@@ -586,15 +605,19 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       })
     }
     let outcome = await take()
-    if (outcome === 'granted' && remoteGrant !== null && cwd !== undefined) {
-      const ran = await runOnVps({ grant: remoteGrant, cwd, waitedMs: Date.now() - askedAt })
+    while (outcome === 'granted' && remoteGrant !== null && remoteHost !== null && cwd !== undefined) {
+      const host: StepHost = remoteHost
+      // from when the caller (re)joined the line: a run lost on an earlier host was no wait
+      const ran = await runAway({ host, grant: remoteGrant, cwd, waitedMs: Date.now() - lineSince })
       if (typeof ran === 'object' && 'exit' in ran) return ran.exit
-      // Back to the mini's line at its old place (`notOn`); the wait counted for the mini's run starts again here.
-      confirming = typeof ran === 'object' ? ran.confirm : null
+      // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here.
+      confirming = typeof ran === 'object' ? { host, disagreement: ran.confirm } : null
       placementFault = ran === 'fault'
+      miniOnly = ran !== 'lost'
       remoteGrant = null
+      remoteHost = null
       grantedRunMs = undefined
-      notOn.push('vps')
+      notOn.push(host)
       lineSince = Date.now()
       outcome = await take()
     }
@@ -734,8 +757,10 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           durationMs: Date.now() - startedAt,
           waitMs: waitedMs,
           exitCode,
-          // red on the VPS, green here: the step loses its place off the mini for a while
-          ...(confirming !== null && exitCode === 0 ? { disagreed: true, disagreement: confirming } : {}),
+          // red off the mini, green here: the step loses its place on that host for a while
+          ...(confirming !== null && exitCode === 0
+            ? { disagreed: true, disagreement: confirming.disagreement, disagreedWith: confirming.host }
+            : {}),
           ...(placementFault ? { placementFault } : {}),
           ...code,
           ...(tests.length === 0 ? {} : { tests }),

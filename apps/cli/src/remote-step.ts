@@ -84,6 +84,17 @@ export const isHostPath = (path: string): boolean => /^[A-Za-z0-9._/~-]{1,300}$/
 /** One word for a POSIX shell: single-quoted, a quote inside closed and escaped. */
 export const shq = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
 
+/** A step host as a line names it. */
+export const hostLabel = (name: string): string => (name === 'vps' ? 'the VPS' : name)
+
+/** The script lines that point every docker call at the grant's endpoint on the host; none for the host's default. */
+const dockerHost = (grant: Pick<RemoteGrant, 'docker'>): string[] =>
+  grant.docker === undefined ? [] : [`export DOCKER_HOST=${shq(grant.docker)}`]
+
+/** The platform words of a docker build or run; none for the host's own. */
+const platformArgs = (grant: Pick<RemoteGrant, 'platform'>): string[] =>
+  grant.platform === undefined ? [] : [`--platform ${grant.platform}`]
+
 /** The caller's environment that reaches the step: what changes how tools print, never a token or a secret. */
 const PASSED_ENV = ['TERM', 'NO_COLOR', 'FORCE_COLOR', 'LANG', 'LC_ALL', 'TZ'] as const
 
@@ -153,6 +164,7 @@ export function remoteScript(input: {
   })
   const common = [
     '--rm --init',
+    ...platformArgs(grant),
     `--cgroup-parent ${STEP_SLICE}`,
     `--label factory.step=${shq(id)}`,
     '--label factory.started="$(date +%s)"',
@@ -191,6 +203,7 @@ export function remoteScript(input: {
   const repo = shq(grant.repo)
   return [
     'cd "$HOME" || exit 125',
+    ...dockerHost(grant),
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit || exit 125`,
     `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && git -C ${dir} clean -q -fdx -e node_modules`,
     `else git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
@@ -202,14 +215,21 @@ export function remoteScript(input: {
 }
 
 /** Before the snapshot travels: the project's bare repository, the cache directory and the image (built once per tag). */
-function prepareScript(input: { repo: string; tag: string; bun: string }): string {
+function prepareScript(input: { grant: RemoteGrant; tag: string; bun: string }): string {
+  const { grant } = input
+  const repo = shq(grant.repo)
   return [
     'cd "$HOME" || exit 125',
-    `mkdir -p factory-steps/.cache && { [ -d ${shq(input.repo)} ] || git init -q --bare ${shq(input.repo)}; } || exit 125`,
+    ...dockerHost(grant),
+    `mkdir -p factory-steps/.cache && { [ -d ${repo} ] || git init -q --bare ${repo}; } || exit 125`,
     `docker image inspect ${input.tag} >/dev/null 2>&1 && exit 0`,
     `echo "factory: building the step image ${input.tag} on the step host (once)" >&2`,
     // the label is what the host's daily image prune may be told to keep (`docker image prune --filter label!=factory.image`)
-    `docker build -q -t ${input.tag} --label factory.image=step --build-arg BUN=${shq(input.bun)} - >/dev/null`,
+    [
+      'docker build -q',
+      ...platformArgs(grant),
+      `-t ${input.tag} --label factory.image=step --build-arg BUN=${shq(input.bun)} - >/dev/null`,
+    ].join(' '),
   ].join('\n')
 }
 
@@ -589,9 +609,11 @@ export async function runRemoteStep(input: {
     if (!existsSync(path)) return failed(`the step's dockerfile ${grant.dockerfile} is not in the worktree`)
     dockerfile = readFileSync(path, 'utf8')
   }
-  const image = imageOf({ bun, dockerfile })
+  const built = imageOf({ bun, dockerfile })
+  // an image of another platform is another image
+  const image = grant.platform ? { ...built, tag: `${built.tag}-${grant.platform.replace('/', '-')}` } : built
   const started = Date.now()
-  const prepared = await collect([...ssh, grant.target, prepareScript({ repo: grant.repo, tag: image.tag, bun })], {
+  const prepared = await collect([...ssh, grant.target, prepareScript({ grant, tag: image.tag, bun })], {
     stdin: image.dockerfile,
     timeoutMs: PREPARE_TIMEOUT_MS,
   })
@@ -665,7 +687,10 @@ export async function runRemoteStep(input: {
       grant.target,
       // An ssh session without a terminal gets no hangup when its client ends (a signal, the run limit), so the
       // containers are removed here whatever ended the run; after a normal end they are gone already (`--rm`).
-      `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
+      `${dockerHost(grant)
+        .map((line) => `${line}; `)
+        .join('')}` +
+        `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
         `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
         `cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)"`,
     ],

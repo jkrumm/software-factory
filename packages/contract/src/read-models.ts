@@ -1505,6 +1505,13 @@ export const CapacityLoopModel = z
       byReason: z.array(SlotWaitReason),
       byRepo: z.array(SlotWaitRepo),
     }),
+    /**
+     * the configured step hosts by name, in list order: the steps each ran and the placements on it in the window; absent
+     * when there is none
+     */
+    stepHosts: z
+      .array(z.strictObject({ name: z.string(), runs: z.number().int(), placements: z.number().int() }))
+      .optional(),
     /** the slot aim of `domains/capacity/slot-aim.ts`: the count it allows now (null before its first minute) */
     slotAim: z.strictObject({ target: z.number().int().nullable() }),
     /** the 8 steps with the largest peak memory */
@@ -1872,7 +1879,7 @@ export const ThroughputModel = z
       remote: z.strictObject({
         /**
          * Every project that declares a step remote in its `project.yaml` or that the owner admitted to the step host
-         * (`FACTORY_STEP_REMOTE_PROJECTS`), by name: whether it is admitted (a step of one that is not never leaves the mini),
+         * (`FACTORY_STEP_HOSTS`, or `FACTORY_STEP_REMOTE_PROJECTS`), by name: whether it is admitted (a step of one that is not never leaves the mini),
          * the steps it declares `remote: true`, and the placements of its steps in the window on the step host and on the mini.
          */
         projects: z.array(
@@ -1902,10 +1909,10 @@ export const ThroughputModel = z
         steps: z.array(
           z.strictObject({
             step: z.string(),
-            /** runs of the window per host */
+            /** runs of the window: on the mini, and off it (`vpsRuns`: every step host together) */
             miniRuns: z.number().int(),
             vpsRuns: z.number().int(),
-            /** placements of the window: on the step host, or on the mini because a slot was free, the VPS had no room, the move was not worth it (`worthTheVps`), or the step was benched (stored as the placement reason `held`) */
+            /** placements of the window: on a step host (`vps`: any of them), or on the mini because a slot was free, no host had room, the move was not worth it (`rankHosts`), or the step was benched (stored as the placement reason `held`) */
             placed: z.strictObject({
               vps: z.number().int(),
               free: z.number().int(),
