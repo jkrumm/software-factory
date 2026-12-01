@@ -432,12 +432,19 @@ machine's history is what it saw.
 | File | One line per | Fields |
 |-|-|-|
 | `samples-YYYY-MM.jsonl` | change of a percent or a reset time of one of the account's limits (a reset time that moves by under a minute is the same) | `ts` (epoch ms the values were true: a peer sample keeps the time it was taken, not the time it arrived), `id`, `s`, `s_reset`, `w`, `w_reset` (epoch s), `scoped` (the highest scoped percent, null without an endpoint sample), `src`, `mode` (kind in force), `rule` |
-| `resets.jsonl` | observed weekly reset of an account | `key` (account and reset time rounded to 10 min), `at` (the scheduled reset, or the first sample that showed it when that came earlier: a manual reset), `reset_at`, `weekly` and `scoped` (the last percent before it), `modes` (the modes seen that week), `rule`, `closed_hours` (hours the account stood at or over its weekly ceiling in that week; a drain's ceiling is 100), `manual` (more than an hour before the schedule) |
+| `resets.jsonl` | observed weekly reset of an account | `key` (account and reset time rounded to 10 min; with `manual` it names the reset), `at` (the scheduled reset, or the first sample that showed it when that came earlier: a manual reset), `reset_at`, `weekly` and `scoped` (the last percent before it), `modes` (the modes seen that week), `rule`, `closed_hours` (hours the account stood at or over its weekly ceiling in that week; a drain's ceiling is 100), `manual` (more than an hour before the schedule) |
 
 A reset is what `observedReset` calls one (§Expiry), judged between two consecutive lines. A manual reset shows twice, the percent
-first and the new reset time a sample later: both are one ledger line (same `key`), and a repeated line, a peer's echo of a
-state already logged or a shuffled order add none. The ledger is derived from the log (`replayResets`): `history` brings it up to
-date, a writer appends the line of a reset it sees, and a key that is there is never added again. Nothing is rotated out of the ledger;
+first and the new reset time a sample later: both are one ledger line, and a repeated line, a peer's echo of a
+state already logged or a shuffled order add none. A manual reset and the scheduled one at the same reset time are two lines.
+
+Stale feeds make the percent fall too, so a fall seen more than an hour before the schedule is checked: when the old level
+(5 points under it or more) is back on the old window within 6 hours, the line is no reset and no part of the week. A fall that
+keeps its reset time restarts the week at once, but its ledger line waits until the log reaches 6 hours past it or the reset
+time moves on; it is appended by the next reset the writer sees, or by `history`.
+
+The ledger is derived from the log (`replayResets`): `history` brings it up to
+date, a writer appends the line of a reset it sees, and a reset that is there is never added again. Nothing is rotated out of the ledger;
 the sample log is a file per month and `status` reads the last 40 days. A write to the history is a record, never a gate: a failure
 leaves the sample written and the verb running.
 

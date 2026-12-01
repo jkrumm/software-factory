@@ -117,6 +117,45 @@ describe('the reset ledger', () => {
     expect(new Set(all.map((e) => e.key)).size).toBe(3)
   })
 
+  // 25 Nov: a stale session fed 20 between two readings of 75, and the false manual line took the scheduled reset's key
+  test('a flicker is no reset: one line per window, and the week starts at the scheduled reset', () => {
+    const lines = [
+      L('iu', 0, 10, R1),
+      L('iu', 40, 75, R1),
+      L('iu', 41, 20, R1),
+      L('iu', 41.1, 76, R1),
+      L('iu', 101, 0, R1 + WEEK),
+      L('iu', 110, 4, R1 + WEEK),
+    ]
+    for (const upTo of [3, 4]) expect(replayAccount('iu', lines.slice(0, upTo)).resets).toEqual([])
+    const { resets, week: running } = replayAccount('iu', lines)
+    expect(resets.map((e) => [e.weekly, e.manual])).toEqual([[76, false]])
+    expect(running.map((h) => h.w)).toEqual([0, 4])
+    // while the stale figure still stands, the ledger waits
+    expect(replayAccount('iu', lines.slice(0, 3)).week.map((h) => h.w)).toEqual([20])
+  })
+
+  test('a manual reset that keeps the reset time does not stand for the scheduled one at that time', () => {
+    const lines = [
+      L('iu', 0, 97, R1),
+      L('iu', 30, 0, R1), // manual
+      L('iu', 50, 40, R1),
+      L('iu', 80, 88, R1), // the new usage, days later: not the old level coming back
+      L('iu', 101, 1, R1 + WEEK),
+    ]
+    const { resets, week: running } = replayAccount('iu', lines)
+    expect(resets.map((e) => [e.weekly, e.manual])).toEqual([
+      [97, true],
+      [88, false],
+    ])
+    expect(resets[0].key).toBe(resets[1].key)
+    expect(running.map((h) => h.w)).toEqual([1])
+    const dir = tmp()
+    importLines(dir, lines.slice(0, 3))
+    expect(importLines(dir, lines).resets).toHaveLength(1)
+    expect(readLedger(dir)).toHaveLength(2)
+  })
+
   describe('through the files: saveSample writes the log and the ledger', () => {
     const sampleAt = (atH: number, w: number, wResetH: number, src = 'statusline'): Sample => ({
       s: null,
