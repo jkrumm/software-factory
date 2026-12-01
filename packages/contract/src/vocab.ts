@@ -1,8 +1,8 @@
 /**
  * The Issue's closed vocabularies, each written once (`docs/language.md`). Every other list of these words derives from a
  * tuple here: a zod enum, a SQL list built from it, a `Record` keyed by it so a missing key fails tsc. No imports, so the
- * plan subpath and the hook can load it. A database CHECK in `apps/server/migrations/` repeats a list by necessity; the
- * schema test pins it to these.
+ * plan subpath and the hook can load it. Only `factory.issues` and `factory.issue_events` keep a list as a database CHECK; `vocab.test.ts`
+ * pins those to these and fails when another table has one.
  */
 
 /** The states of an open Issue (`docs/architecture.md` §The Issue state machine): all of them but `closed`. */
