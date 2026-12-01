@@ -396,9 +396,7 @@ test.describe('content as long as the live data', () => {
     { width: 1280, height: 800 },
     { width: 390, height: 844 },
   ]) {
-    test(`Flow does not scroll sideways at ${viewport.width}x${viewport.height} with long titles`, async ({
-      page,
-    }) => {
+    test(`Flow does not scroll sideways at ${viewport.width}x${viewport.height} with long titles`, async ({ page }) => {
       await page.setViewportSize(viewport)
       await page.route('**/v1/flow', async (route) => {
         const response = await route.fetch()
