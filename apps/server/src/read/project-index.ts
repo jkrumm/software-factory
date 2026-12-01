@@ -234,7 +234,8 @@ export async function readProjectIndex(
       FROM factory.issue_events c
       JOIN factory.issue_events f ON f.issue_id = c.issue_id AND f.kind = 'filed' AND f.version = 1
       JOIN factory.issues i ON i.id = c.issue_id
-      WHERE c.result = 'applied' AND c.to_state = 'closed' AND c.at >= ${twoWeeks} AND c.at < ${now}`) as unknown[]
+      WHERE c.result = 'applied' AND c.to_state = 'closed' AND c.outcome IN ('done', 'healed')
+        AND c.at >= ${twoWeeks} AND c.at < ${now}`) as unknown[]
     ).map((raw) => RepoMs.parse(raw)),
   )
   const waits = byProject(projects, await admissionWaits(sql, { from: twoWeeks, to: now }))

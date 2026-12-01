@@ -44,7 +44,11 @@ const get = async (path: string, token = TOKENS.owner) => {
 async function issue(id: string, repo: string, title: string, state: string, at: Date, outcome: string | null = null) {
   const wait = state === 'waiting' ? 'decision' : null
   await db.sql`INSERT INTO factory.issues (id, repo, state, version, outcome, wait_reason) VALUES (${id}, ${repo}, ${state}, 1, ${outcome}, ${wait})`
-  await event(id, 1, 'filed', at, { payload: { repo, title, kind: 'feature', origin: 'you' }, to: state })
+  await event(id, 1, 'filed', at, {
+    payload: { repo, title, kind: 'feature', origin: 'you' },
+    to: state,
+    ...(outcome === null ? {} : { outcome }),
+  })
 }
 
 async function event(
@@ -231,8 +235,8 @@ test("the list groups by the owner's Herdr groups and carries what the table dra
   expect(hours[165]).toBe(1)
   expect(hours[87]).toBe(1)
   expect(open.shipped.lastAt).toBe(ago(2).toISOString())
-  // the seeded Issues close in the event that files them: every cycle is 0; three closed in 7 days, one in the 7 before
-  expect(open.cycle).toEqual({ ms: 0, n: 3, beforeMs: 0, beforeN: 1 })
+  // the seeded Issues close in the event that files them: every cycle is 0; two shipped in 7 days (the dropped one is no cycle), one in the 7 before
+  expect(open.cycle).toEqual({ ms: 0, n: 2, beforeMs: 0, beforeN: 1 })
   expect(open.queueWait).toEqual({ ms: 3_600_000, n: 1, beforeMs: null, beforeN: 0 })
   expect(open.production).toEqual({
     incidents: 1,

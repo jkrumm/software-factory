@@ -70,6 +70,19 @@ describe('the cycle counts shipped Issues only', () => {
     expect(beside.get('closed_dropped_cancelled')).toMatchObject({ value: 2, unit: 'count' })
   })
 
+  test('CI runs and failed runs per closed Issue come from the throughput scorecard', async () => {
+    await sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, queued_at, started_at, finished_at, conclusion)
+      VALUES ('app', 1, 'CI', 'pull_request', 'b', 'a', ${ago(5)}, ${ago(5)}, ${ago(4.9)}, 'success'),
+        ('app', 2, 'CI', 'pull_request', 'b', 'c', ${ago(4)}, ${ago(4)}, ${ago(3.9)}, 'failure')`
+    const beside = new Map((await read()).beside.map((p) => [p.key, p]))
+    const runs = beside.get('ci_runs:app')
+    const failed = beside.get('ci_failed:app')
+    // the five Issues of the fixture closed in the window: runs and failed runs divide by them
+    expect(runs).toMatchObject({ count: 2, n: 5, unit: 'per_issue' })
+    expect(runs?.value).toBeCloseTo(2 / 5, 6)
+    expect(failed).toMatchObject({ count: 1, n: 5 })
+  })
+
   test('a dropped Issue changes no cycle figure', async () => {
     const before = await read()
     await closed('issue_8', ago(60), ago(3), 'dropped')

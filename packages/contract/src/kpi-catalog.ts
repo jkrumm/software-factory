@@ -82,7 +82,7 @@ export const KPI_CATALOG: Record<KpiKey, KpiSpec> = {
     target: THRESHOLDS.kpis.cycle_p50,
     targetSource: `${PROPOSED} 1.5 times the worse full week (2.0 h)`,
     numerator: 'Median of filed-to-closed time',
-    denominator: 'Issues that closed done or healed in the window (from 2 December 2026; before it, every close)',
+    denominator: 'Issues that closed done or healed in the window (from 2 December 2026; history windows read the same way)',
     decision:
       'Whether work is getting slower end to end; the parts (time by state) and the queue wait say where. Read beside the p90, the oldest open Issue (a tail the median hides), the dropped or cancelled closes, the dollars per done Issue by seat and the CI runs per closed Issue',
   },
