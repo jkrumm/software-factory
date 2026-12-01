@@ -203,6 +203,7 @@ export async function route(
   const res = await fetch(`${server.url}${path}`, {
     method,
     headers: { ...bearer(as), ...(body ? { 'content-type': 'application/json' } : {}) },
+    // oxlint-disable-next-line unicorn/no-invalid-fetch-options -- method is a union: a GET passes no body, so undefined here
     body: body ? JSON.stringify(body) : undefined,
   })
   const text = await res.text()
