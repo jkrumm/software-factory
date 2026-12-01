@@ -67,9 +67,13 @@ export const PAYLOADS = {
   }),
   /**
    * capacity lets a lead start: the next attempt. `load` is the reading admission decided with (null: none was read); no minute
-   * sample shows it, so the self-watch judges a passed gate by this one (old events carry none).
+   * sample shows it, so the self-watch judges a passed gate by this one (old events carry none). `memory` is the same for the
+   * memory rule: the gated reading, whose swapouts are not any minute sample's figure.
    */
-  admitted: z.object({ load: z.number().nullable().optional() }),
+  admitted: z.object({
+    load: z.number().nullable().optional(),
+    memory: z.object({ swapoutMbPer300s: z.number(), swapUsedPct: z.number() }).nullable().optional(),
+  }),
   /** the attempt's lead runs in its terminal */
   lead_started: z.object({
     attempt,

@@ -66,7 +66,13 @@ const CapacityMinuteRow = z.object({
   pressure_level: z.number().int().nullable(),
 })
 
-const AdmissionRow = z.object({ at: z.date(), issue_id: z.string(), load: z.coerce.number().nullable() })
+const AdmissionRow = z.object({
+  at: z.date(),
+  issue_id: z.string(),
+  load: z.coerce.number().nullable(),
+  swapout_mb: z.coerce.number().nullable(),
+  swap_used_pct: z.coerce.number().nullable(),
+})
 
 const SlotMinuteRow = z.object({
   at: z.date(),
@@ -282,10 +288,16 @@ export function improveReads(tx: SQL): ImproveReads {
 
     async admissions(since) {
       const rows: unknown[] = await tx`
-        SELECT at, issue_id, payload->>'load' AS load FROM factory.issue_events WHERE kind = 'admitted' AND result = 'applied' AND at >= ${since} ORDER BY at`
+        SELECT at, issue_id, payload->>'load' AS load, payload->'memory'->>'swapoutMbPer300s' AS swapout_mb,
+          payload->'memory'->>'swapUsedPct' AS swap_used_pct
+        FROM factory.issue_events WHERE kind = 'admitted' AND result = 'applied' AND at >= ${since} ORDER BY at`
       return rows.map((raw) => {
         const row = AdmissionRow.parse(raw)
-        return { at: row.at, issue: row.issue_id, load: row.load }
+        const memory =
+          row.swapout_mb === null || row.swap_used_pct === null
+            ? null
+            : { swapoutMbPer300s: row.swapout_mb, swapUsedPct: row.swap_used_pct }
+        return { at: row.at, issue: row.issue_id, load: row.load, memory }
       })
     },
 
