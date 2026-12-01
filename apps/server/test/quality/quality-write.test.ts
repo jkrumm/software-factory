@@ -60,6 +60,7 @@ let proofAnswer: () => Result<Check[]>
 let proofRuns: number
 let duringProof: () => Promise<void>
 let project: ProjectChecks
+let projectAnswer: Awaited<ReturnType<Projects['checksOf']>> | null
 
 const landed = (extra: Partial<CommitRead> = {}): CommitRead => ({
   landedAt: 'f'.repeat(40),
@@ -76,7 +77,7 @@ const watch = (): Pick<Projects, 'checksOf'> => ({
     projectsSeen.push(repo)
     basesSeen.push(base)
     if (uow.inTransaction()) inside.push('projects')
-    return ok(project)
+    return projectAnswer ?? ok(project)
   },
 })
 
@@ -173,6 +174,7 @@ beforeEach(async () => {
   landedAsked = []
   projectsSeen = []
   basesSeen = []
+  projectAnswer = null
   commitRepos = []
   proofAnswer = () => ok([{ name: 'make verify', ok: true, detail: 'exit 0' }])
   proofRuns = 0
@@ -229,7 +231,8 @@ const ship = (
   attempt = 1,
   named = [SHA],
   acceptance: AcceptanceEvidence = { statements: [] },
-) => shipIssue(deps(), { issueId, attempt, call, commits: named, acceptance })
+  base?: string,
+) => shipIssue(deps(), { issueId, attempt, call, commits: named, acceptance, ...(base ? { base } : {}) })
 
 const stateOf = async (issueId: IssueId) => {
   const [row] = await db.sql`SELECT state, wait_reason, outcome, version FROM factory.issues WHERE id = ${issueId}`
@@ -721,11 +724,20 @@ describe('the watch', () => {
 
   test('a ship that landed on another base has the window and the checks read for that base', async () => {
     commitAnswer = ok(landed({ base: 'v1' }))
-    await watching()
+    const issueId = await working()
+    value(await ship(issueId, 'call-1', 1, [SHA], { statements: [] }, 'v1'))
+    await runEffects()
     clock.advance(30 * 60_000)
-    basesSeen = basesSeen.slice(1)
     value(await checkWatches(watchDeps()))
-    expect(basesSeen).toEqual(['v1', 'v1'])
+    expect(basesSeen).toEqual(['v1', 'v1', 'v1'])
+  })
+
+  test('a ship on another base is refused while that base’s project file cannot be read', async () => {
+    const issueId = await working()
+    projectAnswer = err(portError('timeout', 'git cat-file timed out'))
+    const refused = value(await ship(issueId, 'call-1', 1, [SHA], { statements: [] }, 'v1'))
+    expect(refused.result).toBe('refused')
+    expect(refused.detail).toContain('the project file of v1 could not be read')
   })
 
   test('nothing runs before the window is over; then verify passes and the Issue closes done', async () => {
