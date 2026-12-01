@@ -1323,6 +1323,7 @@ describe('runRefresh', () => {
     const urls: { url: string; headers: Record<string, string>; timeoutMs: number }[] = []
     const logs: string[] = []
     const results = await runRefresh({
+      modesPath: join(tmp(), 'modes.json'),
       reg: o.registry ?? reg(),
       claudeBin: 'claude',
       baseEnv: { PATH: '/bin', USER: 'owner' },
@@ -1520,6 +1521,7 @@ describe('runRefresh', () => {
   test('each account is judged on its own', async () => {
     const dir = tmp()
     const r = await runRefresh({
+      modesPath: join(tmp(), 'modes.json'),
       reg: reg(),
       claudeBin: 'claude',
       baseEnv: {},
@@ -1564,6 +1566,7 @@ describe('runRefresh: HTTP 401 renews the token via `claude mcp list`', () => {
     const gets: string[] = []
     const logs: string[] = []
     const results = await runRefresh({
+      modesPath: join(tmp(), 'modes.json'),
       reg: reg(),
       claudeBin: 'claude',
       baseEnv: { PATH: '/bin' },
@@ -1651,6 +1654,7 @@ describe('runRefresh: HTTP 401 renews the token via `claude mcp list`', () => {
     )
     const cmds: string[] = []
     await runRefresh({
+      modesPath: join(tmp(), 'modes.json'),
       reg: reg(),
       claudeBin: 'claude',
       baseEnv: {},
@@ -1679,6 +1683,7 @@ describe('runRefresh: HTTP 401 renews the token via `claude mcp list`', () => {
     )
     let gets = 0
     const r = await runRefresh({
+      modesPath: join(tmp(), 'modes.json'),
       reg: reg(),
       claudeBin: 'claude',
       baseEnv: {},
@@ -1747,6 +1752,7 @@ describe('runRefresh: peer sample import', () => {
     const urls: string[] = []
     const logs: string[] = []
     const results = await runRefresh({
+      modesPath: join(tmp(), 'modes.json'),
       reg: registry,
       claudeBin: 'claude',
       baseEnv: { PATH: '/bin', USER: 'owner' },
