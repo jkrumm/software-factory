@@ -10,6 +10,7 @@ import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, type IssueWriteError, recordIn } from './issues.ts'
 import { attachSpec, type FiledSpecDeps, type SpecRefused, type StoredSpec, storeSpecBlob } from './filed-spec.ts'
 import { addEdges } from './planning-chain.ts'
+import { setupBlocker, type SetupPolicy } from './issue-setup.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
 import { resolveSeat, type SeatRefused, type SeatRoles } from './seat.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
@@ -83,6 +84,8 @@ export interface NewIssueDeps extends Omit<PlanningDeps, 'uow'>, Pick<FiledSpecD
   locate(repo: string): Promise<Result<string, PortError>>
   /** the role table, for a seat that names a role */
   roles: SeatRoles
+  /** absent: no repo is told apart, and no setup Issue is filed */
+  setup?: SetupPolicy | undefined
 }
 
 /** The request as the filing note keeps it: the text, then the facts. */
@@ -131,6 +134,8 @@ export async function fileNewIssue(
     spec = stored.value
   }
   const filedKind = filedAs(input)
+  // a repo only the allowlist admits is another organisation's: decided before the transaction (it reads the disk)
+  const viaAllow = deps.setup && !input.alone ? await deps.setup.allowOnly(located.value) : false
   const filer = input.filer ? { filer: input.filer } : {}
   return deps.uow.run<NewIssued, NewIssueError>(async (stores) => {
     // The edges are checked against the open chain and then written: two filings at once must not both pass.
@@ -165,6 +170,18 @@ export async function fileNewIssue(
     const issue = filed.value.issue
     const edges = await addEdges(stores, deps, issue.id, input.after)
     if (!edges.ok) return edges
+    if (deps.setup && viaAllow) {
+      const setup = await setupBlocker(stores, deps, {
+        project,
+        repo: project ? repoTextOf(project) : repoNameOf(located.value),
+        policy: deps.setup,
+      })
+      if (!setup.ok) return setup
+      if (setup.value) {
+        const waits = await addEdges(stores, deps, issue.id, [setup.value])
+        if (!waits.ok) return waits
+      }
+    }
     if (spec) {
       const attached = await attachSpec(deps, stores.checkpoints, issue, spec)
       if (!attached.ok) return attached

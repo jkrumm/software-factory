@@ -48,7 +48,7 @@ import { MainCheckoutLines } from './app/loops/checkout-lines.ts'
 import { composeRead } from './compose-read.ts'
 import { loadIntakeEnv } from './adapters/intake/settings.ts'
 import { composeIssues } from './compose-issues.ts'
-import { rootedRepos } from './adapters/git/repos.ts'
+import { allowOnly, rootedRepos } from './adapters/git/repos.ts'
 import { createDoctorReader } from './adapters/doctor/index.ts'
 import { reapHygieneDir } from './adapters/hygiene/checkout.ts'
 import { fileRoles } from './adapters/leads/roles.ts'
@@ -476,6 +476,10 @@ async function main(env: Environment): Promise<void> {
       filing: {
         ...writes,
         locate: (repo) => repos.locate(repo),
+        setup: {
+          allowOnly: allowOnly(leadSettings.repoRoots, leadSettings.repoAllow),
+          projectsDir: planningEnv.projectsDir,
+        },
         roles,
         blobs: fileBlobStore(checkpointSettings.blobDir),
         consoleUrl: checkpointSettings.line.consoleUrl,
