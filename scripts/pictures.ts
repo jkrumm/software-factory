@@ -76,10 +76,21 @@ function sourceProblems(name: string, source: string): string[] {
   const rules: [RegExp, string][] = [
     [/<style|style="/, 'a style'],
     [/#[0-9a-fA-F]{3,8}(?![\w-])|\b(rgb|hsl)a?\(/, 'a colour'],
-    [/\b(fill|stroke)="(?!none")/, 'a fill or stroke attribute (use a class)'],
+    [/\b(fill|stroke|stop-color|flood-color|lighting-color|color)="(?!none")/, 'a colour attribute (use a class)'],
     [/font-family|@font-face|data:font/, 'a font'],
   ]
-  return rules.filter(([pattern]) => pattern.test(source)).map(([, what]) => `${name}.svg holds ${what}`)
+  const known = new Set(
+    Object.keys(RULES)
+      .filter((selector) => selector.startsWith('.'))
+      .map((selector) => selector.slice(1)),
+  )
+  const unknown = [...source.matchAll(/\bclass="([^"]*)"/g)]
+    .flatMap((m) => (m[1] ?? '').split(/\s+/))
+    .filter((cls) => cls !== '' && !known.has(cls))
+  return [
+    ...rules.filter(([pattern]) => pattern.test(source)).map(([, what]) => `${name}.svg holds ${what}`),
+    ...[...new Set(unknown)].map((cls) => `${name}.svg uses class "${cls}", which pictures.ts does not style`),
+  ]
 }
 
 function themed(source: string, theme: 'light' | 'dark'): string {
