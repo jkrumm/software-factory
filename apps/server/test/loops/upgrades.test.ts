@@ -102,6 +102,10 @@ test('pinners that pin each other move together; a pin down a chain holds while 
     now,
   )
   expect(marked[0]?.hold).toBe('recorded in project.yaml: r')
+  const pinned = { ...row('a', 'minor', 30), pins: pin('b') }
+  const holdOf = (pinner: UpgradeRow) => applyHolds([pinned, pinner], [], now)[0]?.hold
+  expect(holdOf(row('b (peer)', 'minor', 30))).toBeUndefined()
+  expect(holdOf(row('b (peer)', 'minor', 2))).toBe('b 1.0.0 pins it exactly at 1.0.0')
   const lines = planLines(planUpgrades(held, now), now)
   expect(lines).toContain('  a 1.0.0 -> 1.1.0 (minor): b 1.0.0 pins it exactly at 1.0.0')
 })
