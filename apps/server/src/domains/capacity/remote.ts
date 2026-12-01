@@ -7,7 +7,14 @@
  * the reading only has to keep the host out of swap and its disk under the infra alert's line.
  */
 import { type PressureThreshold } from '../../kernel/remote-pressure.ts'
-import { DEFAULT_SLOWDOWN, hostLabel, LEGACY_HOST, type RemoteOffer, STEP_ROOT } from '../../kernel/step-hosts.ts'
+import {
+  DEFAULT_SLOWDOWN,
+  hostLabel,
+  LEGACY_HOST,
+  REMOTE_READING_MAX_AGE_MS,
+  type RemoteOffer,
+  STEP_ROOT,
+} from '../../kernel/step-hosts.ts'
 import { headroomMib } from './costs.ts'
 
 /** What the VPS reported at its newest probe (`ssh <target>`: /proc/meminfo, /proc/loadavg, nproc, df of the home). */
@@ -28,9 +35,6 @@ export interface RemoteReading {
   memoryPressure: number | null
   ioPressure: number | null
 }
-
-/** A reading older than this says nothing of the VPS now, and an unreachable VPS has none newer: no step goes there. */
-export const REMOTE_READING_MAX_AGE_MS = 90_000
 
 /**
  * The share of the disk no step may push the VPS past: the line ClickStack's "Infra filesystem >= 85%" alert pages on for

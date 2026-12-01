@@ -4,8 +4,7 @@ import { deskAccountSource, packageAccountDesk } from './adapters/planning/accou
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
-import { REMOTE_READING_MAX_AGE_MS } from './domains/capacity/remote.ts'
-import type { RemoteOffer } from './kernel/step-hosts.ts'
+import { REMOTE_READING_MAX_AGE_MS, type RemoteOffer } from './kernel/step-hosts.ts'
 import type { CapacityApi } from './api/capacity.ts'
 import type { PlanningApi } from './api/planning.ts'
 import {

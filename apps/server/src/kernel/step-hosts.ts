@@ -35,6 +35,9 @@ export interface RemoteOffer {
   why: string
 }
 
+/** A reading older than this says nothing of the host now, and an unreachable host has none newer: no step goes there. */
+export const REMOTE_READING_MAX_AGE_MS = 90_000
+
 /** The directory of the step host's bare repositories, slot copies and caches, relative to the remote user's home. */
 export const STEP_ROOT = 'factory-steps'
 
