@@ -70,7 +70,8 @@ describe('parseFallow', () => {
     expect(parseFallow(REPORT)).toEqual({
       files: ['orphan.js'],
       exports: ['src/a.ts:3 unusedExport'],
-      deps: ['left-pad', 'lodash'],
+      deps: ['lodash'],
+      devDeps: ['left-pad'],
     })
   })
   test("fallow's own error document, other JSON and no JSON are errors", () => {
@@ -109,6 +110,17 @@ describe('deadcodeProbe', () => {
       lines: ['left-pad', 'lodash'],
       count: 2,
     })
+  })
+
+  test('a devDependency named in AGENTS.md, Makefile or scripts/ is used; a runtime dependency is judged anyway', async () => {
+    const dir = repo({
+      ...withModules,
+      'AGENTS.md': 'Release notes: `bunx left-padding new`.\n',
+      Makefile: 'lint:\n\tlodash-cli\n',
+      'scripts/check.sh': 'npx left-pad --help\n',
+    })
+    const outcome = await deadcodeProbe(tools({ fallow: fakeTool('fallow', REPORT, 1) }), dir)
+    expect(outcome.findings.find((f) => f.key === 'deadcode:deps')).toMatchObject({ lines: ['lodash'], count: 1 })
   })
 
   test('green: exit 0 and an empty report is clean', async () => {

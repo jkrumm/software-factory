@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { EXIT_TIMEOUT } from '../../process.ts'
 import { exec, gitOut, type Tools } from '../git.ts'
@@ -16,8 +16,10 @@ export interface DeadCode {
   files: string[]
   /** `path:line name` */
   exports: string[]
-  /** package names, from dependencies, devDependencies and optionalDependencies */
+  /** package names, from dependencies and optionalDependencies */
   deps: string[]
+  /** package names, from devDependencies */
+  devDeps: string[]
 }
 
 /** The report of `fallow dead-code --format json`, or an `error` string for fallow's own error document or anything else. */
@@ -44,21 +46,32 @@ export function parseFallow(stdout: string): DeadCode | { error: string } {
       name: text(row.export_name),
     }))
     .sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.name.localeCompare(b.name))
-  const deps = [
-    ...list('unused_dependencies'),
-    ...list('unused_dev_dependencies'),
-    ...list('unused_optional_dependencies'),
-  ]
-    .map((row) => text(row.package_name))
-    .filter(Boolean)
+  const names = (rows: Record<string, unknown>[]): string[] =>
+    [...new Set(rows.map((row) => text(row.package_name)).filter(Boolean))].sort()
   return {
     files: list('unused_files')
       .map((row) => text(row.path))
       .filter(Boolean)
       .sort(),
     exports: exportRows.map((row) => `${row.path}:${row.line} ${row.name}`),
-    deps: [...new Set(deps)].sort(),
+    deps: names([...list('unused_dependencies'), ...list('unused_optional_dependencies')]),
+    devDeps: names(list('unused_dev_dependencies')),
   }
+}
+
+/** The text a maintainer reads or runs by hand: the root AGENTS.md and Makefile, and everything under the root scripts/. */
+function invocationDocs(tracked: string[], path: string): string {
+  return tracked
+    .filter((file) => file === 'AGENTS.md' || file === 'Makefile' || file.startsWith('scripts/'))
+    .filter((file) => existsSync(join(path, file)))
+    .map((file) => readFileSync(join(path, file), 'utf8'))
+    .join('\n')
+}
+
+/** A devDependency named as a whole word there is run by a script or by hand (`bunx changie new`), so it is used. */
+function namedIn(text: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?<![\\w@/-])${escaped}(?![\\w@/-])`).test(text)
 }
 
 /** Every directory of the checkout with a package.json ('.' is the root), vendored copies left out. */
@@ -118,12 +131,12 @@ export async function deadcodeProbe(tools: Tools, path: string): Promise<Outcome
   }
 
   const reproduce = 'fallow dead-code --format json'
+  const docs = invocationDocs(tracked, path)
+  const deps = [...report.deps, ...report.devDeps.filter((name) => !namedIn(docs, name))].sort()
   const kinds = [
     { key: 'files', title: 'Hygiene: unused files', all: report.files, lines: report.files },
     { key: 'exports', title: 'Hygiene: unused exports', all: report.exports, lines: report.exports },
-    ...(depsAreReliable
-      ? [{ key: 'deps', title: 'Hygiene: unused dependencies', all: report.deps, lines: report.deps }]
-      : []),
+    ...(depsAreReliable ? [{ key: 'deps', title: 'Hygiene: unused dependencies', all: deps, lines: deps }] : []),
   ]
   const findings = kinds
     .filter((kind) => kind.all.length)
