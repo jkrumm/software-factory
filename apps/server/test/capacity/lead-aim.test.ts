@@ -211,9 +211,7 @@ describe('the lead aim', () => {
       for (let minute = 0; minute < 3; minute++) {
         await sample(minute)
         world.clock.set(at(minute))
-        const ran = value(
-          await slotAimPass({ ...world.deps, slots: 2, slotsMax: 6, loadCeiling: 36, swapoutCeilingMb: 2048 }),
-        )
+        const ran = value(await slotAimPass({ ...world.deps, slots: 2, loadCeiling: 36, swapoutCeilingMb: 2048 }))
         // the slot aim answers level 2 in the episode's first minute; after it, the growing swap cuts it
         expect(ran).toContain(minute === 0 ? 'pressure level 2: halved' : 'swap growing: halved')
         const [row] = await world.db.sql`SELECT lead_target FROM factory.slot_aim WHERE id = 1`
@@ -266,21 +264,17 @@ describe('the lead aim', () => {
 
   test('the slot aim halves on swapouts too', () => {
     const state = { target: 6, quietSince: at(-10) }
-    const step = aimStep(
-      state,
-      {
-        at: AT,
-        pressureLevel: 1,
-        swapGrowing: false,
-        pressuredBefore: false,
-        load: 6,
-        loadTrip: { tripped: false },
-        loadCeiling: 36,
-        waiters: 1,
-        swapouts: true,
-      },
-      6,
-    )
+    const step = aimStep(state, {
+      at: AT,
+      pressureLevel: 1,
+      swapGrowing: false,
+      pressuredBefore: false,
+      load: 6,
+      loadTrip: { tripped: false },
+      loadCeiling: 36,
+      waiters: 1,
+      swapouts: true,
+    })
     expect(step.state).toEqual({ target: 3, quietSince: null })
   })
 })

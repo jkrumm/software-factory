@@ -28,8 +28,6 @@ const Env = z.object({
   FACTORY_SEATS_MAX_BONUS: whole(0, 4).optional(),
   /** the base count of test slots the host runs at once */
   FACTORY_SLOTS: whole(1, 64).optional(),
-  /** the most test steps at once when memory and load allow; below FACTORY_SLOTS it is FACTORY_SLOTS */
-  FACTORY_SLOTS_MAX: whole(1, 64).optional(),
   /** accepted for compatibility and no longer read: the load tripwire decides whether a step beyond the base slots runs */
   FACTORY_SLOT_EXTRA_LOAD: whole(1, 100_000).optional(),
   /** the ssh target of the VPS that runs steps off the mini (an alias of the owner's ssh config); unset: every step runs on the mini */
@@ -87,7 +85,6 @@ export interface PlanningSettings {
   memoryCeilings: MemoryCeilings
   allowanceMaxBonus: number
   slots: number
-  slotsMax: number
   slotExtraLoad: number
   slotPassMs: number
   /** the VPS that runs steps off the mini and the projects admitted to it; null: every step runs on the mini */
@@ -159,7 +156,6 @@ export function planningSettings(
     },
     allowanceMaxBonus: e.FACTORY_SEATS_MAX_BONUS ?? 2,
     slots: e.FACTORY_SLOTS ?? 2,
-    slotsMax: Math.max(e.FACTORY_SLOTS ?? 2, e.FACTORY_SLOTS_MAX ?? 6),
     slotExtraLoad: e.FACTORY_SLOT_EXTRA_LOAD ?? 12,
     slotPassMs: 10 * 60_000,
     stepRemote:

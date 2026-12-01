@@ -516,7 +516,6 @@ async function main(env: Environment): Promise<void> {
         processCap: planningEnv.processCap,
         cores: planningEnv.cores,
         slots: planningEnv.slots,
-        slotsMax: planningEnv.slotsMax,
         slotExtraLoad: planningEnv.slotExtraLoad,
         allowanceMaxBonus: planningEnv.allowanceMaxBonus ?? 0,
         reaperGraceMs: loopSettings.reaperGraceMs,

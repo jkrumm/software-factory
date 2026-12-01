@@ -51,7 +51,7 @@ export interface UnknownProject {
 
 /** The use cases the routes call, bound in `main.ts`. */
 export interface CapacityApi {
-  limits: CapacityLimits & { slots: number; slotsMax: number }
+  limits: CapacityLimits & { slots: number }
   state(): Promise<Result<CapacityState, PortError>>
   /** the load and memory the gate reads, without the rest of `state` (`GET /v1/machine`) */
   machine(): Promise<Pick<HostInputs, 'load' | 'memory'>>
@@ -213,7 +213,6 @@ export const capacityRoutes = (api?: CapacityApi) => {
             queue: statesView(s.states),
             slots: {
               total: api.limits.slots,
-              max: api.limits.slotsMax,
               held: s.slots.flatMap((row) =>
                 row.slot !== null && row.grantedAt
                   ? [

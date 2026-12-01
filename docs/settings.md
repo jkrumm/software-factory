@@ -81,7 +81,6 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_SIGNAL_TOKEN` | unset | the token signals are filed with | `apps/server/src/settings.ts` |
 | `FACTORY_SLOT_EXTRA_LOAD` | `12` | accepted for compatibility and no longer read: the load tripwire decides whether a step beyond the base slots runs | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_SLOTS` | `2` | the base count of test slots the host runs at once | `apps/server/src/app/planning-settings.ts` |
-| `FACTORY_SLOTS_MAX` | `6` | the most test steps at once when memory and load allow; below FACTORY_SLOTS it is FACTORY_SLOTS | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_SOCKET` | `$HOME/.local/share/factory/hook.sock` | the unix socket factory hook posts events to | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_SOURCE_ROOT` | `join($HOME, 'SourceRoot')` | the directory a repo name is under; SourceRoot in the home directory when unset | `apps/server/src/adapters/intake/settings.ts` |
 | `FACTORY_SPOOL_DIR` | `$HOME/.local/share/factory/spool` | where factory hook spools events until the server reads them | `apps/server/src/adapters/leads/settings.ts` |

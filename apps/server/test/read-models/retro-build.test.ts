@@ -219,7 +219,6 @@ describe('GET /v1/retro `build`', () => {
           accountLeads: {},
           loadCeiling: 8,
           slots: 2,
-          slotsMax: 6,
           slotExtraLoad: 12,
           allowanceMaxBonus: 2,
           reaperGraceMs: 300_000,

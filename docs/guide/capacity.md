@@ -94,7 +94,7 @@ export const SUSTAINED_LOAD_SAMPLES = 5
     "memory": { "swapoutMbPer300s": 0, "swapUsedPct": 3.6 },
     "memoryCeilings": { "swapoutMbPer300s": 2048, "swapUsedPct": 75 }
   },
-  "slots": { "total": 2, "max": 8, "held": 6, "waiting": 7 }
+  "slots": { "total": 2, "held": 6, "waiting": 7 }
 }
 ```
 
@@ -205,7 +205,7 @@ The step needs 4.9 GiB and 2.4 GiB are free after headroom, so it waits. The pas
 
 - [`slots.ts` L170-L231](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts#L170-L231): `decide`, the grant rules for one step.
 - [`slots.ts` L426-L457](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts#L426-L457): the line: who passes whom, and the freeze.
-- [`slot-aim.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slot-aim.ts): the aim that adds a slot when the host has been quiet for five minutes.
+- [`slot-aim.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slot-aim.ts): the aim that adds a slot when the host has been quiet for five minutes with a waiter, with no static ceiling: the load tripwire is the bound.
 
 ### A capacity Issue
 

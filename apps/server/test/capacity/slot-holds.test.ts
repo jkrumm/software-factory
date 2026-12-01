@@ -18,7 +18,7 @@ beforeEach(async () => {
   world.clock.set(AT)
 })
 
-const deps = () => ({ ...world.deps, slots: 2, slotsMax: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 36 })
+const deps = () => ({ ...world.deps, slots: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 36 })
 const holdsSince = async (since: Date) =>
   value(
     await world.deps.uow.run(async ({ capacity }) => ({ ok: true as const, value: await capacity.slotHolds(since) })),

@@ -13,6 +13,8 @@ import { patient } from './patience.ts'
 export interface Flow {
   world: World
   server: ServerProcess
+  /** the slot aim a scenario pins (`calmAim`) */
+  slotAim?: number | undefined
 }
 
 export interface Run {
@@ -101,12 +103,16 @@ export async function settle(flow: Flow, issue: string, after: string[] = []): P
   await must(flow, ['planning', 'settle', '--body', JSON.stringify({ issue, after })])
 }
 
-/** A roomy slot count and lead count, also over what the server's own host loop seeded (it seeds the lead count at the leads running). */
-export async function calmAim(world: World): Promise<void> {
+/**
+ * A roomy slot count and lead count, also over what the server's own host loop seeded (it seeds the lead count at the leads
+ * running). `slots` pins the slot count instead: a scenario about the slot line says how many the aim allows.
+ */
+export async function calmAim(world: World, slots?: number): Promise<void> {
   await world.db.sql`
     INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target)
-    VALUES (1, 64, NULL, now(), 64)
-    ON CONFLICT (id) DO UPDATE SET target = greatest(factory.slot_aim.target, 64), lead_target = greatest(factory.slot_aim.lead_target, 64)`
+    VALUES (1, ${slots ?? 64}, NULL, now(), 64)
+    ON CONFLICT (id) DO UPDATE SET target = coalesce(${slots ?? null}::smallint, greatest(factory.slot_aim.target, 64)),
+      lead_target = greatest(factory.slot_aim.lead_target, 64)`
 }
 
 /**
@@ -114,8 +120,8 @@ export async function calmAim(world: World): Promise<void> {
  * them so: a roomy count, and a pressure level read now unless a sample with one is fresh already, so the rules a scenario is
  * about decide.
  */
-export async function calmHost(world: World): Promise<void> {
-  await calmAim(world)
+export async function calmHost(world: World, slots?: number): Promise<void> {
+  await calmAim(world, slots)
   await world.db.sql`
     INSERT INTO factory.host_samples (at, pressure_level)
     SELECT now(), 1
@@ -125,7 +131,7 @@ export async function calmHost(world: World): Promise<void> {
 
 /** The picker is polled once a minute and an account takes one new lead per sample: every pass follows a poll. */
 export async function admit(flow: Flow): Promise<AdmitAnswer> {
-  await calmHost(flow.world)
+  await calmHost(flow.world, flow.slotAim)
   await must(flow, ['capacity', 'refresh'])
   return AdmitAnswer.parse((await must(flow, ['capacity', 'admit'])).json)
 }

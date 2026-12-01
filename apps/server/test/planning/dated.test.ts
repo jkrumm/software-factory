@@ -38,7 +38,6 @@ const CONSTANTS = {
   accountLeads: {},
   loadCeiling: 60,
   slots: 2,
-  slotsMax: 6,
   slotExtraLoad: 12,
   allowanceMaxBonus: 2,
   reaperGraceMs: 300_000,
