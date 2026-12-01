@@ -106,6 +106,9 @@ const SECONDS = (column: string) =>
  * owner, a step, a slot wait, the merge lock, CI, a turn; what none of them covers is idle. The places are therefore
  * exclusive and add up to the wall. The wall is the time from the start of the first lead after the Issue's previous
  * close to its close.
+ *
+ * The planner expects one wall where a day has hundreds, so every set joined onto `walls` is MATERIALIZED: without it
+ * the set is built again for each wall, and the read outlasts its statement timeout.
  */
 async function readLeadSplits(tx: SQL, from: Date, to: Date) {
   const rows: unknown[] = await tx`
@@ -123,28 +126,30 @@ async function readLeadSplits(tx: SQL, from: Date, to: Date) {
     states AS (
       SELECT issue_id, at AS s, lead(at) OVER (PARTITION BY issue_id ORDER BY version) AS e, to_state, wait->>'reason' AS reason
       FROM factory.issue_events WHERE result = 'applied'),
-    owner AS (
+    owner AS MATERIALIZED (
       SELECT w.issue_id, w.closed_at, range_agg(tstzrange(s.s, greatest(s.s, s.e), '[)') * w.wall) AS mr
       FROM walls w JOIN states s ON s.issue_id = w.issue_id AND s.to_state = 'waiting' AND s.e IS NOT NULL
         AND s.reason IN ('decision', 'review', 'errand', 'external')
       GROUP BY w.issue_id, w.closed_at),
+    cwds AS (
+      SELECT cwd FROM factory.step_costs WHERE at >= (SELECT min(lower(wall)) FROM walls) AND cwd IS NOT NULL
+      UNION
+      SELECT cwd FROM factory.merge_windows WHERE released_at >= (SELECT min(lower(wall)) FROM walls) AND cwd IS NOT NULL),
     cwd_issue AS MATERIALIZED (
-      SELECT c.cwd, (SELECT a.issue_id FROM factory.lead_attempts a
-         WHERE a.worktree_path IS NOT NULL
-           AND (c.cwd = a.worktree_path OR left(c.cwd, length(a.worktree_path) + 1) = a.worktree_path || '/')
-         ORDER BY a.attempt DESC LIMIT 1) AS issue_id
-      FROM (
-        SELECT cwd FROM factory.step_costs WHERE at >= (SELECT min(lower(wall)) FROM walls) AND cwd IS NOT NULL
-        UNION
-        SELECT cwd FROM factory.merge_windows WHERE released_at >= (SELECT min(lower(wall)) FROM walls) AND cwd IS NOT NULL
-      ) c),
+      -- each directory and its parents, so the match with a worktree is an equality a hash join can take
+      SELECT DISTINCT ON (c.cwd) c.cwd, a.issue_id
+      FROM cwds c
+        CROSS JOIN LATERAL string_to_array(c.cwd, '/') AS p(parts)
+        CROSS JOIN LATERAL generate_series(1, cardinality(p.parts)) AS n
+        JOIN factory.lead_attempts a ON a.worktree_path = array_to_string(p.parts[1:n], '/')
+      ORDER BY c.cwd, a.attempt DESC),
     step_issue AS (
       SELECT s.at, s.duration_ms, s.wait_ms, coalesce(
         ci.issue_id,
         CASE WHEN s.name ~ '^factory-[0-9]+-[0-9]+ ' THEN 'issue_' || substring(s.name FROM '^factory-([0-9]+)-') END) AS issue_id
       FROM factory.step_costs s LEFT JOIN cwd_issue ci ON ci.cwd = s.cwd
       WHERE s.at >= (SELECT min(lower(wall)) FROM walls)),
-    stepped AS (
+    stepped AS MATERIALIZED (
       SELECT w.issue_id, w.closed_at,
         range_agg(tstzrange(s.at - s.duration_ms * interval '1 millisecond', s.at, '[)') * w.wall) AS step_mr,
         range_agg(tstzrange(s.at - (s.duration_ms + s.wait_ms) * interval '1 millisecond',
@@ -155,11 +160,11 @@ async function readLeadSplits(tx: SQL, from: Date, to: Date) {
       SELECT m.requested_at, coalesce(m.acquired_at, m.released_at) AS got, coalesce(ci.issue_id, '') AS issue_id
       FROM factory.merge_windows m LEFT JOIN cwd_issue ci ON ci.cwd = m.cwd
       WHERE m.released_at >= (SELECT min(lower(wall)) FROM walls)),
-    locked AS (
+    locked AS MATERIALIZED (
       SELECT w.issue_id, w.closed_at, range_agg(tstzrange(m.requested_at, m.got, '[)') * w.wall) AS mr
       FROM walls w JOIN lock_issue m ON m.issue_id = w.issue_id
       GROUP BY w.issue_id, w.closed_at),
-    ci AS (
+    ci AS MATERIALIZED (
       SELECT w.issue_id, w.closed_at, range_agg(tstzrange(r.queued_at, r.finished_at, '[)') * w.wall) AS mr
       FROM walls w
         JOIN factory.lead_attempts a ON a.issue_id = w.issue_id
@@ -170,7 +175,7 @@ async function readLeadSplits(tx: SQL, from: Date, to: Date) {
       FROM factory.lead_hook_events
       WHERE kind IN ('turn_started', 'turn_ended', 'api_error', 'session_ended', 'pane_gone')
          OR (kind = 'session_started' AND coalesce(payload->>'source', '') <> 'compact')),
-    turned AS (
+    turned AS MATERIALIZED (
       SELECT w.issue_id, w.closed_at,
         range_agg(tstzrange(h.at, greatest(h.at, coalesce(h.e, upper(w.wall))), '[)') * w.wall) AS mr
       FROM walls w JOIN hook h ON h.issue_id = w.issue_id AND h.kind = 'turn_started'
