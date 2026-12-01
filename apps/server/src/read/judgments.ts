@@ -74,8 +74,8 @@ export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
       // only a call that freed an Issue is judged: it stood unless the edge it took out was stored again within the horizon
       return sql`CASE
         WHEN c.loop <> 'plan-steward' OR c.outcome IS DISTINCT FROM 'answered' OR jsonb_array_length(COALESCE(c.applied->'freed', '[]'::jsonb)) = 0 THEN 'unknown'
-        WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.applied->'freed') f(issue)
-          JOIN factory.planning_edges e ON e.issue_id = f.issue
+        WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(c.applied->'freedEdges', '[]'::jsonb)) f(edge)
+          JOIN factory.planning_edges e ON e.issue_id = f.edge->>'issue' AND e.after_issue = f.edge->>'after'
           WHERE e.created_at > c.finished_at AND e.created_at <= c.finished_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8)) THEN 'raised_again'
         WHEN c.finished_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8) <= ${now} THEN 'stood'
         ELSE 'unknown' END`

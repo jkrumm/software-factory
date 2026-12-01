@@ -22,6 +22,8 @@ import type { PlanningDeps } from './planning-deps.ts'
 export interface Applied {
   /** Issues freed: the edge taken out */
   freed: IssueId[]
+  /** the edges taken out, so the ledger can tell one stored again from another edge of the same Issue */
+  freedEdges: { issue: IssueId; after: IssueId }[]
   /** Issues whose priority was raised */
   raised: IssueId[]
   /** edits of the plan file handed to the project's plan-edit Issue */
@@ -134,7 +136,7 @@ export async function applyChecked(
   input: { project: StoredProject; call: string; event: PlanEvent; reason: string; checked: CheckedPlan },
 ): Promise<Result<Applied, PortError>> {
   const { checked, event } = input
-  const applied: Applied = { freed: [], raised: [], edits: 0, rows: [], planIssue: null, failed: [] }
+  const applied: Applied = { freed: [], freedEdges: [], raised: [], edits: 0, rows: [], planIssue: null, failed: [] }
   for (const edge of checked.edges) {
     const removed = await removeAfter(deps, {
       issue: edge.issue as IssueId,
@@ -142,7 +144,10 @@ export async function applyChecked(
       actor: PLAN_STEWARD,
       why: edgeNote({ event, reason: input.reason, proof: edge.proof }),
     })
-    if (removed.ok) applied.freed.push(edge.issue as IssueId)
+    if (removed.ok) {
+      applied.freed.push(edge.issue as IssueId)
+      applied.freedEdges.push({ issue: edge.issue as IssueId, after: edge.after as IssueId })
+    }
     else applied.failed.push(`${edge.id} edge_remove ${edge.issue}: ${removed.error.kind}`)
   }
   for (const op of checked.prios) {

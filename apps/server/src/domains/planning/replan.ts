@@ -13,7 +13,7 @@ export interface HeldRow {
   by: readonly { row: string; issue: string; outcome: string }[]
 }
 
-/** How long a head waits on the owner, with work behind it, before the planning pass files a Replan for it. */
+/** How long a head waits on the owner, with work behind it, before the plan steward is asked about it. */
 export const OWNER_WAIT_MS = 2 * 3_600_000
 
 /** What an owner wait is: an open Decision, a Spec or Concept under his review (an owner gate's), or an Errand. */
@@ -40,9 +40,9 @@ export interface StalledHead {
 }
 
 /**
- * The projects an owner-wait Replan is filed for. A plan row waiting behind the head is freed only by the Replan of its own
- * project, so each project whose plan holds one gets it; the head's own project gets it when Issues wait behind the head
- * (its repo's to free). A head with neither files nothing there.
+ * The projects the plan steward is asked about a head that waits on the owner. A plan row waiting behind the head is freed only by an
+ * edit of its own project's plan, so each project whose plan holds one gets the event; the head's own project gets it when Issues wait
+ * behind the head (its repo's to free). A head with neither has no event there.
  */
 export function stalledReplanProjects<P extends { name: string; repo: string }>(
   head: { repo: string; heldIssues: readonly unknown[]; heldRows?: readonly { row: string }[] | undefined },
