@@ -12,6 +12,7 @@ import type {
 import { countedFrom, isCut, MIN_CUT_BASELINE_DAYS } from '../kernel/epoch.ts'
 import {
   BASELINE_DAYS,
+  CHECK_FAST_SUFFIX,
   DEFAULT_PEAK_MIB,
   MEMORY_FIT_KIND,
   MIN_FAIL_RUNS,
@@ -123,6 +124,20 @@ const stepRows = async (tx: SQL, from: Date, to: Date) =>
       FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}`) as unknown[]
   ).map((raw) => StepRow.parse(raw))
 
+/**
+ * The repos whose slot-minutes per closed Issue count their `check-fast` steps: those that recorded one on at least
+ * `MIN_CUT_BASELINE_DAYS` days of the baseline before `before`. A repo that starts slotting its whole fast check (what
+ * `budgets.fast` asks) runs no more than it did, so until the baseline holds those steps too they are left out.
+ */
+const countingCheckFast = async (tx: SQL, before: Date, epoch: Date | null): Promise<Set<string>> => {
+  const since = countedFrom(new Date(before.getTime() - BASELINE_DAYS * DAY_MS), epoch)
+  const rows: unknown[] = await tx`
+    SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo FROM factory.step_costs
+    WHERE repo IS NOT NULL AND at >= ${since} AND at < ${before} AND right(name, ${CHECK_FAST_SUFFIX.length}::int) = ${CHECK_FAST_SUFFIX}
+    GROUP BY 1 HAVING count(DISTINCT date_trunc('day', at)) >= ${MIN_CUT_BASELINE_DAYS}`
+  return new Set(rows.map((raw) => z.object({ repo: z.string() }).parse(raw).repo))
+}
+
 const HOUR_MS = 3_600_000
 
 const median = (values: readonly number[]): number =>
@@ -211,7 +226,8 @@ async function readTenantFacts(
  * The host over `[from, to)` as the throughput loop ranks it: the raw figures per project from `step_costs`, the closed
  * Issues, the notable processes and the queue intervals. `peakBudgetMib` is a project's `budgets.peak` (the default
  * for a project not in it). With `baseline`, a project's slot-minutes per closed Issue also carries the median of the same
- * ratio per day over the 14 days before `from`. Every figure is SQL over stored rows, bounded so a slow read ends as an
+ * ratio per day over the 14 days before `from`. That ratio counts `check-fast` steps only for the repos of
+ * `countingCheckFast`, and their median only the days that recorded one. Every figure is SQL over stored rows, bounded so a slow read ends as an
  * error the pass notes.
  */
 export async function readWindowFacts(
@@ -221,6 +237,11 @@ export async function readWindowFacts(
     to: Date
     peakBudgetMib: ReadonlyMap<string, number>
     baseline: boolean
+    /**
+     * the start of the ranking window this read's slot-minutes per closed Issue are compared with (default `from`): its
+     * baseline decides whether `check-fast` steps count, so a before, its target and its after count the same steps
+     */
+    comparedFrom?: Date
     /** the counting epoch: the window starts there when it is later, and a baseline it cuts needs 3 days after it */
     epoch?: Date | null
   },
@@ -231,6 +252,9 @@ export async function readWindowFacts(
   const days = Math.max(0, (to.getTime() - from.getTime()) / DAY_MS)
   return boundedRead(sql, 20_000, async (tx) => {
     const steps = await stepRows(tx, from, to)
+    const comparedFrom = countedFrom(options.comparedFrom ?? from, epoch)
+    const withFast = await countingCheckFast(tx, comparedFrom, epoch)
+    const leftOut = new Map<string, number>()
 
     const runs = new Map<string, WindowFacts['runs'][number]>()
     const peaks = new Map<
@@ -250,6 +274,9 @@ export async function readWindowFacts(
       }
       r.runs++
       r.minutes += minutes
+      if (row.name.endsWith(CHECK_FAST_SUFFIX) && !withFast.has(row.repo)) {
+        leftOut.set(row.repo, (leftOut.get(row.repo) ?? 0) + minutes)
+      }
       if (failed) {
         r.failedRuns++
         r.failedMinutes += minutes
@@ -280,10 +307,16 @@ export async function readWindowFacts(
       const since = countedFrom(wanted, epoch)
       // a baseline the epoch cuts is a median of the days after it: with fewer than 3 of them there is none
       const needed = isCut(wanted, epoch) ? MIN_CUT_BASELINE_DAYS : 1
+      // a repo that counts check-fast compares with its days that recorded one, and a median of fewer than 3 is none
+      const keep = tx.array([...withFast], 'TEXT')
       const rows: unknown[] = await tx`
-        WITH slot AS (
-          SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, date_trunc('day', at) AS d, sum(duration_ms) / 60000.0 AS m
-          FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${since} AND at < ${from} GROUP BY 1, 2),
+        WITH step AS (
+          SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, date_trunc('day', at) AS d, duration_ms,
+            right(name, ${CHECK_FAST_SUFFIX.length}::int) = ${CHECK_FAST_SUFFIX} AS fast
+          FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${since} AND at < ${from}),
+        slot AS (
+          SELECT repo, d, coalesce(sum(duration_ms) FILTER (WHERE repo = ANY(${keep}) OR NOT fast), 0) / 60000.0 AS m
+          FROM step GROUP BY repo, d HAVING NOT repo = ANY(${keep}) OR bool_or(fast)),
         done AS (
           SELECT i.repo, date_trunc('day', e.at) AS d, count(*) AS c
           FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
@@ -291,7 +324,7 @@ export async function readWindowFacts(
           GROUP BY 1, 2)
         SELECT slot.repo, percentile_cont(0.5) WITHIN GROUP (ORDER BY slot.m / done.c)::float8 AS median
         FROM slot JOIN done ON done.repo = slot.repo AND done.d = slot.d GROUP BY slot.repo
-        HAVING count(*) >= ${needed}`
+        HAVING count(*) >= CASE WHEN slot.repo = ANY(${keep}) THEN ${MIN_CUT_BASELINE_DAYS}::int ELSE ${needed}::int END`
       for (const raw of rows) {
         const r = z.object({ repo: z.string(), median: num }).parse(raw)
         baseline.set(r.repo, r.median)
@@ -322,7 +355,8 @@ export async function readWindowFacts(
       runs: [...runs.values()],
       perIssue: [...projects].map((project) => ({
         project,
-        minutes: runs.get(project)?.minutes ?? 0,
+        minutes: (runs.get(project)?.minutes ?? 0) - (leftOut.get(project) ?? 0),
+        leftOutMinutes: leftOut.get(project) ?? 0,
         closed: closed.get(project) ?? 0,
         baselineMedian: baseline.get(project) ?? null,
       })),

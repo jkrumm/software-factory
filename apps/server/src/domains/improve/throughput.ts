@@ -78,8 +78,17 @@ export interface WindowFacts {
     minutes: number
     failed?: StepRun[]
   }[]
-  /** slot minutes and Issues closed `done` in the window; the median of the same ratio per day over the 14 days before (null: none) */
-  perIssue: { project: string; minutes: number; closed: number; baselineMedian: number | null }[]
+  /**
+   * slot minutes and Issues closed `done` in the window; the median of the same ratio per day over the 14 days before (null:
+   * none). `leftOutMinutes`: `check-fast` steps in neither figure, as the baseline holds too few days of them
+   */
+  perIssue: {
+    project: string
+    minutes: number
+    closed: number
+    baselineMedian: number | null
+    leftOutMinutes?: number
+  }[]
   /** per project and tier: runs with a peak, their 90th percentile, the project's peak budget and the minutes of runs over it */
   steps: {
     project: string
@@ -263,7 +272,11 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
       unit: 'slot-minutes/Issue',
       target: round(p.baselineMedian),
       costMinutes: round((ratio - p.baselineMedian) * p.closed),
-      query: `${READ} | .project[] | select(.repo == "${p.project}") | .slot.minutesPerClosedIssue`,
+      query: `${READ} | .project[] | select(.repo == "${p.project}") | .slot.minutesPerClosedIssue${
+        p.leftOutMinutes
+          ? ` (that read counts every step; this figure leaves out ${round(p.leftOutMinutes)} min of \`check-fast\` steps its baseline does not hold)`
+          : ''
+      }`,
     })
   }
   for (const s of facts.steps) {

@@ -2,6 +2,8 @@
 
 /** The days before a ranking window a project's slot-minutes per closed Issue are compared with. */
 export const BASELINE_DAYS = 14
+/** How a step's name ends when it is a whole fast check in one slot (`<project> check-fast`): what `budgets.fast` measures. */
+export const CHECK_FAST_SUFFIX = ' check-fast'
 /** A step whose 90th percentile peak is over this many MiB is over budget when the project sets none. */
 export const DEFAULT_PEAK_MIB = 2048
 /** A process that grew by this much between its first and last notable minute grew without bound. */
