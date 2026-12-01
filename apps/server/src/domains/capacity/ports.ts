@@ -328,9 +328,9 @@ export interface HostReader {
   disk?(): Promise<Result<{ freeMib: number; totalMib: number }>>
 }
 
-/** Measures what a worktree takes on disk, the checkout and its build output together; null when it could not be read. */
+/** Measures what a worktree takes on disk, the checkout and its build output together. */
 export interface WorktreeSizer {
-  sizeMib(path: string): Promise<number | null>
+  sizeMib(path: string): Promise<Result<number>>
 }
 
 /** What `packages/accounts` says of one account: `claude-account status --json` as the contract names it, before the factory adds its allowance. */

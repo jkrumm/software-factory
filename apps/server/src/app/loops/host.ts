@@ -194,17 +194,21 @@ async function measureWorktrees(
   const { sizer } = deps
   if (!sizer) return []
   const due = dueWorktrees(worktrees, sizer.measuredAt, at.getTime())
-  const read = await Promise.all(
-    due.map(async (path) => ({ path, mib: await sizer.reader.sizeMib(path).catch(() => null) })),
-  )
+  const read = await Promise.all(due.map(async (path) => ({ path, size: await sizer.reader.sizeMib(path) })))
   const rows: WorktreeSizeRow[] = []
-  for (const { path, mib } of read) {
+  for (const { path, size } of read) {
     // a read that failed (a worktree already gone) waits as long as one that did not, so it never crowds the others out of a pass
     sizer.measuredAt.set(path, at.getTime())
-    if (mib === null) continue
+    if (!size.ok) continue
     const worktree = worktrees.find((w) => w.path === path)
     if (worktree)
-      rows.push({ worktree: path, repo: worktree.repo, issue: worktree.issue, attempt: worktree.attempt, mib })
+      rows.push({
+        worktree: path,
+        repo: worktree.repo,
+        issue: worktree.issue,
+        attempt: worktree.attempt,
+        mib: size.value,
+      })
   }
   return rows
 }

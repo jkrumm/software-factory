@@ -69,6 +69,7 @@ import { startWatchPort } from './app/quality-watch.ts'
 import { factoryDataDir, loadCheckpointSettings } from './checkpoint-settings.ts'
 import { storedChecks } from './app/leads-checks.ts'
 import { composeLeads, lightReaders } from './compose-leads.ts'
+import { heldSlotCwds } from './app/leads-quiesce.ts'
 import { plannedSeatTable } from './app/leads-seat-table.ts'
 import { loginErrands } from './app/login-errands.ts'
 import { type Clock, systemClock } from './kernel/clock.ts'
@@ -296,12 +297,7 @@ async function main(env: Environment): Promise<void> {
       processes: freshFor(Math.min(60_000, leadSettings.quiesceAfterMs), readProcesses),
       // A lead held at the wall is looked at as it is now: a tool started a few seconds ago must show, which a minute-old read would hide.
       processTable: readProcesses,
-      slotCwds: async () => {
-        const rows = await uow.run(async ({ capacity }) => ok(await capacity.slots()))
-        // A table that cannot be read says nothing of the slots: nothing is dormant on it.
-        if (!rows.ok) throw new Error(rows.error.detail)
-        return rows.value.flatMap((row) => (row.slot !== null && row.cwd ? [row.cwd] : []))
-      },
+      slotCwds: heldSlotCwds(uow),
     },
   })
   // The hook socket comes after the lock and the migrations: a second copy never reaches it.

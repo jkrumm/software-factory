@@ -65,7 +65,9 @@ apps/server/src/
 - Only the unit of work, the migration runner and the read models' bounded read (`read/bounded.ts`: read-only, with a
   statement timeout) open a transaction. A port is never called inside one: claim, commit, call, record.
 - Every port returns `Result<T, PortError>`; only a programming error throws. `PortError.kind` is `timeout`, `gone`,
-  `refused` or `unreadable`.
+  `refused` or `unreadable`. Two classes need none: a port whose adapter cannot fail into its caller, because a failure
+  is already a value of the answer (`null`, `false`, a run with no exit) or is swallowed (a cached reading, a
+  best-effort write); and a store or read port, which runs inside a transaction, where a throw rolls it back.
 - An intake poller reads the outside world and hands signals to the sink; it touches nothing else of the server.
 - `apps/cli/src/hook.ts` imports only `node:fs` and the spool half of the contract.
 

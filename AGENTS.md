@@ -27,7 +27,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **A repo is stored as its project name, never a path** (`repoNameOf`, `projectOf`).
 - **Every effect has a deterministic key** (`kernel/keys.ts`), so a replayed pass never spawns, prompts or posts twice.
 - **Never call a port inside a transaction.** A pass claims and commits, calls the port (every call has a process timeout;
-  every port returns a `Result`), then records the outcome in a new transaction. `git` and `make verify` never run in a lead's pass.
+  every port returns a `Result`, unless it cannot fail into its caller: a failure is already its value, or swallowed),
+  then records the outcome in a new transaction. `git` and `make verify` never run in a lead's pass.
 - **Deploy locks fail closed:** an unreadable or uncreatable lock refuses the deploy (exit 75 / 1).
 - **CLI contract = agw's:** `--format json|plain`, data on stdout, messages on stderr, exit codes of `apps/cli/src/exit.ts`,
   never prompts. `apps/cli/src/generated/operations.ts` is generated; never edit it by hand. `rd --role` depends on
