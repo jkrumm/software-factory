@@ -74,7 +74,7 @@ export async function startLeadsWorld(env: Record<string, string> = {}): Promise
   await git(repo, 'fetch', '-q', 'origin')
 
   const server = await startServer(world, {
-    env: { FACTORY_REPO_ROOTS: root, FACTORY_GRACE_MS: '0', FACTORY_LEADS_PER_ACCOUNT: '16', ...env },
+    env: { FACTORY_REPO_ROOTS: root, FACTORY_GRACE_MS: '0', ...env },
   })
   const flow = { world, server }
   // Admission is capacity's: the repo is a project with room for several leads, read the way the tick would.

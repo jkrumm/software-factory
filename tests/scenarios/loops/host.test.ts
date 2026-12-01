@@ -16,7 +16,7 @@ beforeAll(async () => {
   lab = await startLab({
     leads: true,
     repos: { app: { project: 'apiVersion: factory/v2\nname: app\nleads: 8\n' } },
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16', FACTORY_LOAD_PER_CORE: '1' },
+    env: { FACTORY_LOAD_PER_CORE: '1' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
 })
@@ -85,12 +85,10 @@ test('a lead is costed by its process tree and the minute carries the capacity f
   const [claims] = await sql()`SELECT count(*)::int AS n FROM factory.capacity_claims`
   const queue = QueueOrder.parse((await lab.cli(['queue', 'order'])).json).queue
   expect(queue.length).toBeGreaterThanOrEqual(1)
-  const [sample] =
-    await sql()`SELECT leads, queued, seats, load_ceiling FROM factory.host_samples ORDER BY at DESC LIMIT 1`
+  const [sample] = await sql()`SELECT leads, queued, load_ceiling FROM factory.host_samples ORDER BY at DESC LIMIT 1`
   expect(sample).toEqual({
     leads: claims?.n,
     queued: queue.length,
-    seats: 16,
     load_ceiling: Math.max(1, availableParallelism()),
   })
   expect(claims?.n).toBeGreaterThanOrEqual(1)
@@ -103,6 +101,6 @@ test('a process table that cannot be read still records the host sample, and the
   expect(ran.error).toBeNull()
   expect(ran.summary).toContain('no lead rows')
   expect(await sql()`SELECT count(*)::int AS n FROM factory.lead_samples`).toEqual(before)
-  const [latest] = await sql()`SELECT seats FROM factory.host_samples ORDER BY at DESC LIMIT 1`
-  expect(latest?.seats).toBe(16)
+  const [latest] = await sql()`SELECT queued FROM factory.host_samples ORDER BY at DESC LIMIT 1`
+  expect(latest?.queued).toBeGreaterThanOrEqual(1)
 })

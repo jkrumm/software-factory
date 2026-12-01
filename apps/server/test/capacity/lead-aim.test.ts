@@ -79,7 +79,6 @@ const verdict = (over: Partial<AdmissionInputs>) =>
     accounts: [reading],
     loaded: new Set(),
     leadsByAccount: new Map(),
-    leadsPerAccount: 40,
     ...over,
   } satisfies AdmissionInputs)
 

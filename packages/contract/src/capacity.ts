@@ -86,8 +86,6 @@ export const AccountView = z.object({
   rankReason: z.string().nullable(),
   /** the leads that hold a claim on the account now */
   leads: z.number().int(),
-  /** the most leads it carries at once (`FACTORY_ACCOUNT_LEADS`, else `FACTORY_LEADS_PER_ACCOUNT`); an idle host raises it for a pass */
-  cap: z.number().int(),
 })
 
 export type AccountView = z.infer<typeof AccountView>
@@ -196,7 +194,6 @@ export const CapacityView = z
         order: z.array(z.object({ account: z.string(), reason: z.string(), weight: z.number().nullable() })),
       })
       .nullable(),
-    leadsPerAccount: z.number().int(),
     queue: QueueStatesView,
     slots: z.object({
       total: z.number().int(),

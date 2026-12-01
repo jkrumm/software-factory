@@ -17,11 +17,9 @@ export interface AccountState {
   rankReason: string | null
   /** the leads that hold a claim on it */
   leads: number
-  /** the most leads it carries at once, before an idle host's raise */
-  cap: number
 }
 
-const accountState = (reading: AccountReading, now: Date, options: { leads?: number; cap: number }): AccountState => ({
+const accountState = (reading: AccountReading, now: Date, leads: number): AccountState => ({
   reading,
   fresh: isFresh(reading, now),
   open: reading.open,
@@ -29,8 +27,7 @@ const accountState = (reading: AccountReading, now: Date, options: { leads?: num
   opensAt: reading.open ? null : reading.opensAt,
   rank: reading.position,
   rankReason: reading.reason,
-  leads: options.leads ?? 0,
-  cap: options.cap,
+  leads,
 })
 
 export interface CapacityState {
@@ -45,10 +42,8 @@ export interface CapacityState {
   slotLines: string[]
 }
 
-const optionsOf = (deps: CapacityDeps, reading: AccountReading, claims: readonly Claim[]) => ({
-  leads: claims.filter((claim) => claim.account === reading.account).length,
-  cap: deps.limits.accountLeads?.get(reading.account) ?? deps.limits.leadsPerAccount,
-})
+const leadsOn = (reading: AccountReading, claims: readonly Claim[]): number =>
+  claims.filter((claim) => claim.account === reading.account).length
 
 const rankOf = (readings: readonly AccountReading[]): CapacityState['rank'] => {
   const readAt = readings.reduce<Date | null>((newest, r) => (!newest || r.readAt > newest ? r.readAt : newest), null)
@@ -64,9 +59,7 @@ export async function refreshState(deps: CapacityDeps): Promise<Result<AccountSt
     ok({ readings: await capacity.latestReadings(), claims: await capacity.claims() }),
   )
   if (!seen.ok) return seen
-  return ok(
-    seen.value.readings.map((reading) => accountState(reading, now, optionsOf(deps, reading, seen.value.claims))),
-  )
+  return ok(seen.value.readings.map((reading) => accountState(reading, now, leadsOn(reading, seen.value.claims))))
 }
 
 /** Accounts and their windows, the host, who holds which claim, the queue states and the test slots. Reads (and polls when the readings are old). */
@@ -80,7 +73,7 @@ export async function capacityState(deps: CapacityDeps): Promise<Result<Capacity
     const claims = await capacity.claims()
     const rank = rankOf(readings)
     return ok<CapacityState>({
-      accounts: readings.map((reading) => accountState(reading, now, optionsOf(deps, reading, claims))),
+      accounts: readings.map((reading) => accountState(reading, now, leadsOn(reading, claims))),
       rank,
       rankFresh: rank !== null && now.getTime() - rank.readAt.getTime() <= READING_MAX_AGE_MS,
       host: { load: host.load, memory: host.memory, notes: [...notes, ...host.notes] },

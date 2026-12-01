@@ -215,12 +215,9 @@ describe('GET /v1/retro `build`', () => {
         days: DAYS,
         ciTimes: github(),
         capacityConstants: {
-          leadsPerAccount: 3,
-          accountLeads: {},
           loadCeiling: 8,
           slots: 2,
           slotExtraLoad: 12,
-          allowanceMaxBonus: 2,
           reaperGraceMs: 300_000,
           swapoutCeilingMb: 2048,
           swapCeilingPct: 80,

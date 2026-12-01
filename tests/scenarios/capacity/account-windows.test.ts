@@ -3,9 +3,9 @@ import { AdmitAnswer, CapacityView } from '@software-factory/contract'
 import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
- * The allowance per account and the package's windows: an account with no 5-hour window takes leads up to its
- * own cap in one pass, one with a window above 70 % takes one per sample, and whether an account is open at all is the
- * package's verdict (its weekly ceiling, not a limit of the factory). The caps are `FACTORY_ACCOUNT_LEADS`.
+ * The accounts' windows are all that closes one: an open account takes a lead whatever number it runs, one with a
+ * 5-hour window above 70 % takes one per sample, and whether an account is open at all is the package's verdict (its
+ * weekly ceiling, not a limit of the factory).
  */
 let lab: Lab
 
@@ -16,12 +16,7 @@ beforeAll(async () => {
       { id: 'iu', five_hour: null, seven_day: 25 },
       { id: 'me', five_hour: 40, seven_day: 40 },
     ],
-    env: {
-      FACTORY_ACCOUNT_LEADS: 'iu=5,me=2',
-      FACTORY_LEADS_PER_ACCOUNT: '1',
-      FACTORY_SEATS_MAX_BONUS: '0',
-      FACTORY_LOOP_HOST_MS: '3600000',
-    },
+    env: { FACTORY_LOOP_HOST_MS: '3600000' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
 })
@@ -47,22 +42,28 @@ const cancel = async (issues: string[]) => {
 }
 const view = async () => CapacityView.parse((await lab.cli(['capacity', 'get'])).json)
 
-test('two accounts take leads up to their own cap in one pass; the refusal names each account and its cap', async () => {
+test('an open account takes every lead of one pass; with every account closed the answer is `window`', async () => {
   const issues: string[] = []
   for (let n = 1; n <= 9; n++) issues.push(await queued(`lead ${n}`))
   const pass = await admit()
-  // iu has no 5-hour window (no pacing) and the most room, so it fills first; me (a window at 40 %) is not paced either
-  const byAccount = (account: string) => pass.admitted.filter((a) => a.account === account).length
-  expect([byAccount('iu'), byAccount('me')]).toEqual([5, 2])
-  const last = pass.queue.find((e) => e.issue === issues[8])?.reason
-  expect(last?.kind).toBe('cap')
-  expect(last?.message).toContain('iu 5 of 5, me 2 of 2')
+  // iu is first in the package's order (no 5-hour window, the most room): nothing but its window closes it
+  expect(pass.admitted.map((a) => a.account)).toEqual(Array.from({ length: 9 }, () => 'iu'))
   const seen = await view()
-  expect(seen.accounts.filter((a) => a.account !== 'spare').map((a) => [a.account, a.leads, a.cap])).toEqual([
-    ['iu', 5, 5],
-    ['me', 2, 2],
-  ])
+  expect(seen.accounts.find((a) => a.account === 'iu')?.leads).toBe(9)
   await cancel(issues)
+  await lab.accounts([
+    { id: 'iu', enabled: false },
+    { id: 'me', enabled: false },
+  ])
+  const refused = await queued('no account open')
+  const closed = await admit()
+  expect(closed.admitted).toEqual([])
+  expect(closed.queue.find((e) => e.issue === refused)?.reason?.kind).toBe('window')
+  await cancel([refused])
+  await lab.accounts([
+    { id: 'iu', five_hour: null, seven_day: 25 },
+    { id: 'me', five_hour: 40, seven_day: 40 },
+  ])
 }, 90_000)
 
 test('a window above 70 % takes one lead per sample; with no window an account takes the rest at once', async () => {

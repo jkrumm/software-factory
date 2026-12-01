@@ -58,7 +58,6 @@ const CapacityMinuteRow = z.object({
   load: z.number().nullable(),
   load_ceiling: z.number().nullable(),
   leads: z.number().int().nullable(),
-  seats: z.number().int().nullable(),
   memory_used_pct: z.number().nullable(),
   swap_used_pct: z.number().nullable(),
   swapout_mb_per_300s: z.number().nullable(),
@@ -266,7 +265,7 @@ export function improveReads(tx: SQL): ImproveReads {
 
     async capacityMinutes(since) {
       const rows: unknown[] = await tx`
-        SELECT at, load, load_ceiling, leads, seats, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct,
+        SELECT at, load, load_ceiling, leads, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct,
           factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, swapout_mb_per_300s, compressor_mib, pressure_level
         FROM factory.host_samples WHERE at >= ${since} ORDER BY at`
       return rows.map((raw) => {
@@ -276,7 +275,6 @@ export function improveReads(tx: SQL): ImproveReads {
           load: row.load,
           loadCeiling: row.load_ceiling,
           leads: row.leads,
-          seats: row.seats,
           memoryUsedPct: row.memory_used_pct,
           swapUsedPct: row.swap_used_pct,
           swapoutMbPer300s: row.swapout_mb_per_300s,

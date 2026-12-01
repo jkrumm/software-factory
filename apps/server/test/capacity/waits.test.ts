@@ -110,7 +110,6 @@ describe('what the intervals are told by', () => {
       accounts: [],
       loaded: new Set(),
       leadsByAccount: new Map(),
-      leadsPerAccount: 2,
       ...over,
     })
     const fit = checkAdmission(

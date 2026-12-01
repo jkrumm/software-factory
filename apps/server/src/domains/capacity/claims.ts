@@ -1,6 +1,6 @@
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 
-/** A lead's claim in a repo: while it holds one, it counts against the repo's `leads: N` and its account's cap. */
+/** A lead's claim in a repo: while it holds one, it counts against the repo's `leads: N` and among its account's leads. */
 export interface Claim {
   issue: IssueId
   repo: string

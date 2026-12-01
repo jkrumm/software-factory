@@ -57,8 +57,8 @@ export const RETIRED: Retired[] = [
     use: 'Flow, the numbers and their charts, or the Chain (there are no state columns)',
   },
   { term: 'dedup', pattern: 'dedup(e|es|ed|ing|licate|licated|lication)?', use: 'triage (amend or incident)' },
-  // seat is the tier, effort and role a lead runs on; how many leads may run is the allowance
-  { term: 'seat bonus', pattern: 'seats?\\s+bonus', use: 'allowance bonus' },
+  // seat is the tier, effort and role a lead runs on; how many leads run is the lead aim
+  { term: 'seat bonus', pattern: 'seats?\\s+bonus', use: 'nothing: no account has a count of leads' },
   { term: 'idle seat', pattern: 'idle\\s+seats?', use: 'queued hours by reason (factory read throughput)' },
   {
     term: 'seat-hours',
@@ -71,7 +71,7 @@ export const RETIRED: Retired[] = [
     pattern: 'idle\\s+allowances?|allowances?\\s+(idle|hours?|time|minutes?)',
     use: 'queued hours by reason (factory read throughput)',
   },
-  { term: 'free seat', pattern: 'free\\s+seats?', use: 'room in the allowance' },
+  { term: 'free seat', pattern: 'free\\s+seats?', use: 'room under the lead aim' },
   // hold is to keep a resource; the Judge's timed answer is a backoff, a step kept on the mini is benched
   { term: 'judge hold', pattern: "judge(?:'s)?\\s+holds?", use: 'backoff' },
   { term: 'remote hold', pattern: 'remote\\s+holds?', use: 'bench' },

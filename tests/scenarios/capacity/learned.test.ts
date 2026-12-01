@@ -16,7 +16,7 @@ beforeAll(async () => {
       small: { project: 'apiVersion: factory/v2\nname: small\nleads: 3\n' },
     },
     accounts: [{ id: 'a' }, { id: 'b' }],
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16', FACTORY_LOOP_HOST_MS: '3600000' },
+    env: { FACTORY_LOOP_HOST_MS: '3600000' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
 })

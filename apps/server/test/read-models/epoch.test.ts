@@ -27,12 +27,9 @@ const t = (iso: string): Date => new Date(`2026-${iso}:00Z`)
 const EPOCH = t('11-12T00:00')
 
 const constants = {
-  leadsPerAccount: 3,
-  accountLeads: {},
   loadCeiling: 8,
   slots: 2,
   slotExtraLoad: 12,
-  allowanceMaxBonus: 2,
   reaperGraceMs: 300_000,
   swapoutCeilingMb: 2048,
   swapCeilingPct: 80,

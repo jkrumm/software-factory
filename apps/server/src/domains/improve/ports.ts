@@ -38,8 +38,6 @@ export interface CapacityFacts {
   leads: number | null
   /** the Issues queued */
   queued: number | null
-  /** the leads the enabled accounts may hold */
-  seats: number | null
   /** the load ceiling in force */
   loadCeiling: number | null
 }

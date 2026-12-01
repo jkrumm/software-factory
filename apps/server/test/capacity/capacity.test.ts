@@ -30,7 +30,8 @@ import {
 } from '../../src/domains/capacity/slots.ts'
 import { type IssueId, issueId } from '../../src/kernel/ids.ts'
 
-const WEEK = 7 * 24 * 3_600_000
+const HOUR = 3_600_000
+const WEEK = 7 * 24 * HOUR
 const now = new Date('2026-11-07T12:00:00Z')
 const at = (ms: number) => new Date(now.getTime() + ms)
 const reading = (account: string, extra: Partial<AccountReading> = {}): AccountReading => ({
@@ -56,7 +57,7 @@ const id = (n: number): IssueId => issueId(n)
 const claimant = (n: number, urgent = false): Claimant => ({ issue: id(n), urgent })
 
 describe('accounts: the package decides, the server seats', () => {
-  const base = { loaded: new Set<string>(), leads: new Map<string, number>(), leadsPerAccount: 2, now }
+  const base = { loaded: new Set<string>(), leads: new Map<string, number>(), now }
 
   test('it picks the open account first in the package order, whatever the windows say', () => {
     const readings = [
@@ -65,7 +66,6 @@ describe('accounts: the package decides, the server seats', () => {
       reading('c', { open: false, position: null, closedWhy: 'paused by its mode' }),
     ]
     expect(pickAccount({ ...base, readings })).toMatchObject({ picked: { account: 'b' } })
-    expect(pickAccount({ ...base, readings, leads: new Map([['b', 2]]) })).toMatchObject({ picked: { account: 'a' } })
   })
 
   test('a closed account is never picked, even with room and the best place', () => {
@@ -81,53 +81,17 @@ describe('accounts: the package decides, the server seats', () => {
     expect(pickAccount({ ...base, readings, loaded: new Set(['a', 'b']) })).toMatchObject({ picked: { account: 'b' } })
   })
 
-  test('an account takes leads up to its own cap; one not named takes the default', () => {
-    const readings = [
-      reading('iu', { position: 1, fiveHourUsed: null, weeklyUsed: 25 }),
-      reading('me', { position: 2 }),
-    ]
-    const accountCaps = new Map([['iu', 20]])
-    const caps = { ...base, readings, leadsPerAccount: 10, accountCaps }
-    expect(pickAccount({ ...caps, leads: new Map([['iu', 19]]) })).toMatchObject({ picked: { account: 'iu' } })
-    expect(pickAccount({ ...caps, leads: new Map([['iu', 20]]) })).toMatchObject({ picked: { account: 'me' } })
-    const full = pickAccount({
-      ...caps,
-      leads: new Map([
-        ['iu', 20],
-        ['me', 10],
-      ]),
-    })
-    expect(full).toMatchObject({ picked: null, capped: true })
-    expect(full.picked === null && full.why).toContain('iu 20 of 20, me 10 of 10')
-  })
-
   test('an account with no 5-hour window takes leads at once; one with a window above 70 % takes one per sample', () => {
     const none = reading('iu', { fiveHourUsed: null, weeklyUsed: 25 })
     const high = reading('me', { fiveHourUsed: 80 })
     const low = reading('lo', { fiveHourUsed: 70 })
-    const paced = { ...base, loaded: new Set(['iu', 'me', 'lo']), leadsPerAccount: 20 }
+    const paced = { ...base, loaded: new Set(['iu', 'me', 'lo']) }
     expect(pickAccount({ ...paced, readings: [none] })).toMatchObject({ picked: { account: 'iu' } })
     expect(pickAccount({ ...paced, readings: [low] })).toMatchObject({ picked: { account: 'lo' } })
     expect(pickAccount({ ...paced, readings: [high] })).toMatchObject({
       picked: null,
       why: 'the open accounts took a lead since their last sample',
-      capped: false,
     })
-  })
-
-  test('an account at its lead cap is passed over; with none left the reason says cap', () => {
-    const readings = [reading('a', { position: 1 }), reading('b', { position: 2 })]
-    expect(pickAccount({ ...base, readings, leads: new Map([['a', 2]]) })).toMatchObject({ picked: { account: 'b' } })
-    expect(
-      pickAccount({
-        ...base,
-        readings,
-        leads: new Map([
-          ['a', 2],
-          ['b', 2],
-        ]),
-      }),
-    ).toMatchObject({ picked: null, capped: true })
   })
 
   test('never spills: with every account closed it says why and when the first one opens; stale readings admit nothing', () => {
@@ -136,7 +100,7 @@ describe('accounts: the package decides, the server seats', () => {
       reading('b', { open: false, position: null, closedWhy: 'paused by its mode', opensAt: at(7_200_000) }),
     ]
     const pick = pickAccount({ ...base, readings: closed })
-    expect(pick).toMatchObject({ picked: null, opensAt: at(3_600_000), capped: false })
+    expect(pick).toMatchObject({ picked: null, opensAt: at(3_600_000) })
     expect(pick.picked === null && pick.why).toContain('a its 5 h window is at 91 %')
     expect(pick.picked === null && pick.why).toContain('b paused by its mode')
     const stale = [reading('a', { readAt: at(-READING_MAX_AGE_MS - 1) })]
@@ -174,25 +138,6 @@ describe('the host', () => {
       loadCeiling: 24,
       processCap: 1200,
     })
-  })
-
-  test('the account caps: defaults, the named caps, and refusals of what is no cap', () => {
-    const settings = (env: Record<string, string>) => planningSettings(env, { cores: 12 })
-    expect(settings({})).toMatchObject({ leadsPerAccount: 2 })
-    expect([...settings({}).accountLeads]).toEqual([])
-    const named = settings({
-      FACTORY_ACCOUNT_LEADS: 'iu=20, me=10,me2=10',
-      FACTORY_LEADS_PER_ACCOUNT: '64',
-    })
-    expect([...named.accountLeads]).toEqual([
-      ['iu', 20],
-      ['me', 10],
-      ['me2', 10],
-    ])
-    expect(named).toMatchObject({ leadsPerAccount: 64 })
-    for (const bad of ['iu', 'iu=0', 'iu=65', 'iu=x', 'iu=2=3', 'iu=2,iu=3', '=4'])
-      expect(() => settings({ FACTORY_ACCOUNT_LEADS: bad })).toThrow('FACTORY_ACCOUNT_LEADS')
-    expect(() => settings({ FACTORY_LEADS_PER_ACCOUNT: '65' })).toThrow('FACTORY_LEADS_PER_ACCOUNT')
   })
 
   test('swapouts are graded over the last 300 s of minute samples, so a lull between bursts keeps the gate shut (Issue 858)', () => {
@@ -367,7 +312,6 @@ describe('admission', () => {
     accounts: [reading('a')],
     loaded: new Set(),
     leadsByAccount: new Map(),
-    leadsPerAccount: 2,
     ...extra,
   })
 
@@ -464,31 +408,40 @@ describe('admission', () => {
     expect(kind({ state: 'run', load: 1, memory: null, holders: [], accounts: [reading('a')] })).toBe('admit')
   })
 
-  test('two accounts with caps of 20 and 10 take leads up to their own cap; the cap refusal names each account and number', () => {
+  test('an account with an open window takes a lead whatever number it runs', () => {
     const accounts = [
-      reading('iu', { fiveHourUsed: null, weeklyUsed: 25 }),
-      reading('me', { fiveHourUsed: 40, weeklyUsed: 40 }),
+      reading('iu', { position: 1, fiveHourUsed: null, weeklyUsed: 25 }),
+      reading('me', { position: 2, fiveHourUsed: 40, weeklyUsed: 40 }),
     ]
-    const accountLeads = new Map([
-      ['iu', 20],
-      ['me', 10],
-    ])
-    const held = (iu: number, me: number) =>
-      new Map([
-        ['iu', iu],
-        ['me', me],
-      ])
-    const verdict = (iu: number, me: number, extra: Partial<AdmissionInputs> = {}) =>
-      checkAdmission(inputs({ accounts, accountLeads, leadsPerAccount: 2, leadsByAccount: held(iu, me), ...extra }))
-    expect(verdict(19, 0)).toMatchObject({ admit: true, account: { account: 'iu' } })
-    expect(verdict(20, 9)).toMatchObject({ admit: true, account: { account: 'me' } })
-    const full = verdict(20, 10)
-    expect(full).toMatchObject({ admit: false, refusal: { kind: 'cap' } })
-    if (!full.admit) expect(full.refusal.message).toContain('iu 20 of 20, me 10 of 10')
-    // the idle host's raise is on top of each account's own cap
-    const raised = verdict(20, 10, { leadsPerAccount: 3, allowanceBonus: 1 })
-    expect(raised).toMatchObject({ admit: true, account: { account: 'iu' } })
-    expect(verdict(21, 11, { leadsPerAccount: 3, allowanceBonus: 1 })).toMatchObject({ admit: false })
+    for (const held of [0, 2, 64, 500]) {
+      const verdict = checkAdmission(inputs({ accounts, leadsByAccount: new Map([['iu', held]]) }))
+      expect(verdict).toMatchObject({ admit: true, account: { account: 'iu' } })
+    }
+  })
+
+  test("of two accounts in one place the one with fewer leads is picked; the package's order comes first", () => {
+    const pick = (position: number) =>
+      checkAdmission(
+        inputs({
+          accounts: [reading('a', { position: 1 }), reading('b', { position })],
+          leadsByAccount: new Map([
+            ['a', 5],
+            ['b', 1],
+          ]),
+        }),
+      )
+    expect(pick(1)).toMatchObject({ admit: true, account: { account: 'b' } })
+    expect(pick(2)).toMatchObject({ admit: true, account: { account: 'a' } })
+  })
+
+  test('every account closed answers `window`, with each reason and the first opening', () => {
+    const closed = (account: string, opensAt: Date) =>
+      reading(account, { open: false, position: null, closedWhy: 'its 5 h window is full', opensAt })
+    const verdict = checkAdmission(inputs({ accounts: [closed('iu', at(2 * HOUR)), closed('me', at(HOUR))] }))
+    expect(verdict).toMatchObject({ admit: false, refusal: { kind: 'window', opensAt: at(HOUR) } })
+    if (!verdict.admit) {
+      expect(verdict.refusal.message).toContain('iu its 5 h window is full; me its 5 h window is full')
+    }
   })
 
   test('an account the package closes keeps a new lead out with its reason and when it opens', () => {
@@ -542,11 +495,6 @@ describe('admission', () => {
     ).toMatchObject({ refusal: { kind: 'lane' } })
     expect(checkAdmission(inputs({ leads: 2, lane: { ...full, holders: [] } })).admit).toBe(true)
   })
-
-  test('every account at its cap says cap, with the window of none', () => {
-    const verdict = checkAdmission(inputs({ leadsByAccount: new Map([['a', 2]]) }))
-    expect(verdict).toMatchObject({ admit: false, refusal: { kind: 'cap' } })
-  })
 })
 
 describe('lanes reserve host memory', () => {
@@ -586,7 +534,6 @@ describe('lanes reserve host memory', () => {
       accounts: [reading('a')],
       loaded: new Set(),
       leadsByAccount: new Map(),
-      leadsPerAccount: 2,
     })
     expect(verdict).toMatchObject({ admit: false, refusal: { kind: 'memory' } })
     expect(!verdict.admit && verdict.refusal.message).toContain('36 GiB reserved by lanes')

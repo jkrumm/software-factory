@@ -41,13 +41,7 @@ const reading = (account: string) => ({
   wallResetAt: null,
 })
 
-/** The accounts and their caps as they stood (`FACTORY_ACCOUNT_LEADS=iu=20,me=10,me2=10`, 16 for any other). */
 const ACCOUNTS = ['iu', 'me', 'me2'].map(reading)
-const CAPS = new Map([
-  ['iu', 20],
-  ['me', 10],
-  ['me2', 10],
-])
 
 /** Spreads `n` running leads over the accounts the way the picker filled them: iu first, then the others. */
 const leadsByAccount = (n: number) => {
@@ -85,8 +79,6 @@ const replayed = (running: number, line: TestLine | null, load = 30.7): Admissio
   accounts: ACCOUNTS,
   loaded: new Set(),
   leadsByAccount: leadsByAccount(running),
-  leadsPerAccount: 16,
-  accountLeads: CAPS,
 })
 
 const slotRow = (name: string, over: Partial<SlotRow> = {}): SlotRow => ({
@@ -160,11 +152,11 @@ describe('the lead admission follows the test line', () => {
     expect(checkAdmission(urgent).admit).toBe(true)
   })
 
-  test('with an empty line and an idle host it admits beyond the 24 of that evening, up to the accounts', () => {
+  test('with an empty line and an idle host it admits beyond the 24 of that evening: no account closes by a count', () => {
     const empty = { waiters: 0, holders: 0, medianWaitMs: 0, stepMs: 24_610 }
     let running = 24
     while (checkAdmission(replayed(running, empty, 2)).admit && running < 60) running += 1
-    expect(running).toBe(40)
+    expect(running).toBe(60)
   })
 
   test('a short line, or waits shorter than a step, keep nobody out', () => {

@@ -214,8 +214,7 @@ function judgedMemory(
  * wait takes its claim again without these gates and is no admission). Each is set against the host samples on either side
  * of it, within `MINUTE_GAP_MS`: it passed the load rule when the tripwire admission reads (the load over its ceiling in each
  * of the newest 5 minute samples, and over in the reading admission recorded, or in the sample after for an admission that recorded none) held, not for one or two minutes over it, which the rule lets
- * through by design; the memory rule on the reading `judgedMemory` names. The seat cap
- * is not judged: the idle host's allowance bonus lets leads exceed `host_samples.seats` by the rule. Judged over the ten minutes
+ * through by design; the memory rule on the reading `judgedMemory` names. Judged over the ten minutes
  * before the newest sample; one signal, the passed gates are its facts.
  */
 export function gatesPassedFindings(
@@ -237,7 +236,7 @@ export function gatesPassedFindings(
     const after = ordered.find((m) => m.at.getTime() >= t)
     if (!before || !after || t - before.at.getTime() > MINUTE_GAP_MS || after.at.getTime() - t > MINUTE_GAP_MS) continue
     const memory = judgedMemory(ordered, before, after, admission, rules)
-    const seen = `${admission.issue} admitted at ${iso(admission.at)}: load ${(typeof admission.load === 'number' ? admission.load : after.load)?.toFixed(1) ?? 'unread'}${typeof admission.load === 'number' ? ' at admission' : ''} (ceiling ${after.loadCeiling ?? 'unread'}), swap ${memory?.swapUsedPct ?? 'unread'}%, swapouts ${memory?.swapoutMbPer300s ?? 'unread'} MiB/300s${admission.memory ? ' at admission' : ' over the window'}, ${after.leads ?? 'unread'} leads of ${after.seats ?? 'unread'} seats`
+    const seen = `${admission.issue} admitted at ${iso(admission.at)}: load ${(typeof admission.load === 'number' ? admission.load : after.load)?.toFixed(1) ?? 'unread'}${typeof admission.load === 'number' ? ' at admission' : ''} (ceiling ${after.loadCeiling ?? 'unread'}), swap ${memory?.swapUsedPct ?? 'unread'}%, swapouts ${memory?.swapoutMbPer300s ?? 'unread'} MiB/300s${admission.memory ? ' at admission' : ' over the window'}, ${after.leads ?? 'unread'} leads`
     if (loadRuleRefused(ordered, t, after, admission, rules)) passed.load ??= seen
     if (memory && rules.overMemory(memory)) passed.memory ??= seen
   }
@@ -398,7 +397,7 @@ export function overloadEvidence(input: EvidenceInputs): string[] {
   const host = input.host
   lines.push(
     host
-      ? `- Host at ${iso(host.at)}: load ${figure(host.load)} (ceiling ${figure(host.loadCeiling)}), leads ${figure(host.leads)} of ${figure(host.seats)} seats, memory used ${figure(host.memoryUsedPct, '%')}, compressor ${figure(host.compressorMib, ' MiB')}, swap ${figure(host.swapUsedPct, '%')}, swapouts ${figure(host.swapoutMbPer300s, ' MiB/300s')}, pressure level ${figure(host.pressureLevel)}`
+      ? `- Host at ${iso(host.at)}: load ${figure(host.load)} (ceiling ${figure(host.loadCeiling)}), leads ${figure(host.leads)}, memory used ${figure(host.memoryUsedPct, '%')}, compressor ${figure(host.compressorMib, ' MiB')}, swap ${figure(host.swapUsedPct, '%')}, swapouts ${figure(host.swapoutMbPer300s, ' MiB/300s')}, pressure level ${figure(host.pressureLevel)}`
       : '- Host: no sample',
   )
 

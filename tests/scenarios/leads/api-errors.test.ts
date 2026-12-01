@@ -46,7 +46,6 @@ beforeAll(async () => {
       REPOS.map((name) => [name, { project: `apiVersion: factory/v2\nname: ${name}\nleads: 8\n` }]),
     ),
     env: {
-      FACTORY_LEADS_PER_ACCOUNT: '16',
       CLAUDE_ACCOUNTS_REGISTRY: registry,
       FACTORY_STEWARD_MIN_STALL_MS: '0',
       FACTORY_STEWARD_IDLE_MS: '0',

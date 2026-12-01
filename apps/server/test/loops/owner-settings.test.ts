@@ -14,7 +14,7 @@ import { readIssueFates, readWindowFacts } from '../../src/read/throughput-loop.
 
 /**
  * The owner's settings (`leads:`, a lane's cap, the switch, a priority) are no finder's to change: the throughput loop files
- * nothing for a cap that binds while seats idle, and the weekly retro reads the same facts to recommend. Real Postgres.
+ * nothing for a cap that binds, and the weekly retro reads the same facts to recommend. Real Postgres.
  */
 let db: TestCluster
 const NOW = new Date('2026-11-18T12:00:00Z')
@@ -48,9 +48,9 @@ beforeAll(async () => {
     await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
       VALUES (${name}, ${`/src/${name}`}, 'file', ${project}::jsonb)`
   }
-  // 90 sampled minutes with 8 of 10 seats idle, then 30 with none free
-  for (let i = 1; i <= 120; i++) {
-    await db.sql`INSERT INTO factory.host_samples (at, seats, leads) VALUES (${ago(i)}, 10, ${i <= 90 ? 2 : 10})`
+  // 90 sampled minutes of the host
+  for (let i = 1; i <= 90; i++) {
+    await db.sql`INSERT INTO factory.host_samples (at, leads) VALUES (${ago(i)}, 2)`
   }
   await queued('shutterflow', 'claim', 120)
   await queued('shutterflow', 'claim', 60)
@@ -94,11 +94,11 @@ describe('the throughput loop and the owner’s settings', () => {
 
 describe('the weekly retro and the owner’s settings', () => {
   const settings = [
-    { project: 'shutterflow', lane: null, cap: 2, bindingMinutes: 90, issues: 2, seatsFree: 8 },
-    { project: 'iris', lane: 'apple', cap: 1, bindingMinutes: 45, issues: 1, seatsFree: 8 },
+    { project: 'shutterflow', lane: null, cap: 2, bindingMinutes: 90, issues: 2 },
+    { project: 'iris', lane: 'apple', cap: 1, bindingMinutes: 45, issues: 1 },
   ]
 
-  test('the facts carry each cap that bound while seats idled, with its minutes, Issues and seats', async () => {
+  test('the facts carry each cap that bound, with its minutes and Issues', async () => {
     expect(await readRetroSettings(db.sql, WEEK)).toEqual(settings)
     const model = RetroModel.parse(await readRetro(db.sql, { now: NOW, days: 7, checkReadTimeoutMs: 60_000 }))
     expect(model.settings).toEqual(settings)

@@ -35,9 +35,12 @@ import type { PortError, Result } from '../kernel/result.ts'
 import { callerOf, ownerActorOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 
+/** A kind admission answers no more; the contract keeps it, since stored queue intervals carry it. */
+type RetiredReason = 'cap'
+
 /** The contract's list of reasons and the server's are one list: a reason added on one side fails `tsc` until it is on the other. */
-const queueReasonsMatch: [(typeof QUEUE_REASONS)[number]] extends [QueueReasonKind]
-  ? [QueueReasonKind] extends [(typeof QUEUE_REASONS)[number]]
+const queueReasonsMatch: [(typeof QUEUE_REASONS)[number]] extends [QueueReasonKind | RetiredReason]
+  ? [QueueReasonKind | RetiredReason] extends [(typeof QUEUE_REASONS)[number]]
     ? true
     : never
   : never = true
@@ -56,7 +59,7 @@ export interface CapacityApi {
   /** the load and memory the gate reads, without the rest of `state` (`GET /v1/machine`) */
   machine(): Promise<Pick<HostInputs, 'load' | 'memory'>>
   refresh(): Promise<Result<AccountState[], PortError>>
-  /** `GET /v1/accounts`: the package's status of every account with the factory's allowance and leads beside it */
+  /** `GET /v1/accounts`: the package's status of every account with the factory's leads beside it */
   accounts(): Promise<Result<AccountsView, PortError>>
   /** sets a mode override through the package; a request it refuses is `refused` */
   setAccountMode(account: string, body: AccountModeBody): Promise<Result<AccountMode, PortError>>
@@ -130,7 +133,6 @@ const accountView = (a: AccountState): AccountView =>
     rank: a.rank,
     rankReason: a.rankReason,
     leads: a.leads,
-    cap: a.cap,
   })
 
 const entryView = (entry: QueueEntry) => ({
@@ -209,7 +211,6 @@ export const capacityRoutes = (api?: CapacityApi) => {
               fresh: s.rankFresh,
               order: s.rank.order,
             },
-            leadsPerAccount: api.limits.leadsPerAccount,
             queue: statesView(s.states),
             slots: {
               total: api.limits.slots,
@@ -252,7 +253,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
         detail: {
           operationId: 'accounts.status',
           summary:
-            'every account as the picker judges it (state, mode, limits, lanes, forecast, resets) with the allowance taken and free and the leads running',
+            'every account as the picker judges it (state, mode, limits, lanes, forecast, resets) with the leads running',
         },
       },
     )

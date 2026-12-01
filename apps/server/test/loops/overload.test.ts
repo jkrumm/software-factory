@@ -35,7 +35,6 @@ const minute = (over: Partial<CapacityMinute> & { at: Date }): CapacityMinute =>
   load: 10,
   loadCeiling: 60,
   leads: 3,
-  seats: 20,
   memoryUsedPct: 50,
   swapUsedPct: 10,
   swapoutMbPer300s: 0,
@@ -225,15 +224,11 @@ test('gates_passed: the memory rule is its own fact of the one signal, and it cl
   const swapouts = [6, 5, 4, 3, 2, 1, 0].map((n) => minute({ at: ago(n), swapoutMbPer300s: 5000 }))
   expect(gatesPassedFindings(swapouts, [admit(2)], RULES, NOW)).toHaveLength(1)
 
-  // the seat cap is not judged: the idle host's allowance bonus lets leads exceed the seats by the rule
-  const seats = [minute({ at: ago(1), leads: 4, seats: 4 }), minute({ at: ago(0), leads: 5, seats: 4 })]
-  expect(gatesPassedFindings(seats, [admit(1)], RULES, NOW)).toEqual([])
-
   // every gate together keeps one signal; the facts are stable, no clock in them
   const all = [
-    minute({ at: ago(2), load: 100, swapUsedPct: 90, leads: 3, seats: 4 }),
-    minute({ at: ago(1), load: 100, swapUsedPct: 90, leads: 9, seats: 4 }),
-    minute({ at: ago(0), load: 100, swapUsedPct: 90, leads: 9, seats: 4 }),
+    minute({ at: ago(2), load: 100, swapUsedPct: 90, leads: 3 }),
+    minute({ at: ago(1), load: 100, swapUsedPct: 90, leads: 9 }),
+    minute({ at: ago(0), load: 100, swapUsedPct: 90, leads: 9 }),
   ]
   const both = gatesPassedFindings(all, [admit(2), admit(1, 'issue_2')], RULES, NOW)
   expect(both).toHaveLength(1)
@@ -246,9 +241,9 @@ test('gates_passed: the memory rule is its own fact of the one signal, and it cl
     minute({ at: ago(0), load: 5, leads: 9 }),
   ]
   expect(gatesPassedFindings(old, [admit(30)], RULES, NOW)).toEqual([])
-  // under every ceiling and inside the seats: nothing, and a stale host says nothing
+  // under every ceiling: nothing, and a stale host says nothing
   expect(gatesPassedFindings([minute({ at: ago(1) }), minute({ at: ago(0) })], [admit(1)], RULES, NOW)).toEqual([])
-  expect(gatesPassedFindings(seats, [admit(1)], RULES, new Date(NOW.getTime() + 600_000))).toEqual([])
+  expect(gatesPassedFindings(all, [admit(1)], RULES, new Date(NOW.getTime() + 600_000))).toEqual([])
   expect(gatesPassedFindings([], [admit(1)], RULES, NOW)).toEqual([])
 })
 

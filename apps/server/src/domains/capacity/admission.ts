@@ -42,7 +42,6 @@ const REFUSALS = [
   'lane',
   'claim',
   'window',
-  'cap',
   'aim',
 ] as const
 export type RefusalKind = (typeof REFUSALS)[number]
@@ -136,12 +135,6 @@ export interface AdmissionInputs {
   loaded: ReadonlySet<string>
   /** leads that hold a claim on each account */
   leadsByAccount: ReadonlyMap<string, number>
-  /** the cap of an account `accountLeads` does not name; the idle host's raise is already in it */
-  leadsPerAccount: number
-  /** an account's own cap (`FACTORY_ACCOUNT_LEADS`), before the idle host's raise */
-  accountLeads?: ReadonlyMap<string, number>
-  /** extra leads per account the idle host allows this pass (already in `leadsPerAccount`, added to `accountLeads`); named in a `cap` refusal */
-  allowanceBonus?: number
 }
 
 export type Admission = { admit: true; account: AccountReading } | { admit: false; refusal: Refusal }
@@ -172,7 +165,7 @@ const drainMessage = (project: string | null, set: QueueSwitch | null): string =
  * Whether a new lead may start now, in the order of the rules: the queue state (`drain` starts nothing, but an incident passes its project's drain), the host's
  * boot grace, its load (the tripwire: sustained minutes over the ceiling), its memory (the reading, then the learned fit
  * of the candidate's lead), its disk (the learned worktree footprint of the candidate's repo against the free disk), the host's test line (`lineRefusal`), the candidate's lane (the repo's
- * cap on a resource), the repo's claims (`leads: N` plus one for a fix), an account with room, and last
+ * cap on a resource), the repo's claims (`leads: N` plus one for a fix), an account with an open window, and last
  * the lead aim (`aimRefusal`).
  * Never spills: with every account closed the answer is to wait for the first opening. Pure: the readings are passed
  * in, and the caller decides again at every claim, inside one transaction.
@@ -214,28 +207,22 @@ export function checkAdmission(input: AdmissionInputs): Admission {
     candidate: input.candidate,
   })
   if (!room.granted) return no('claim', `no claim free in the repo: ${room.message}`)
-  const raise = input.allowanceBonus ?? 0
   const pick = pickAccount({
     readings: input.accounts,
     loaded: input.loaded,
     leads: input.leadsByAccount,
-    leadsPerAccount: input.leadsPerAccount,
-    accountCaps: new Map([...(input.accountLeads ?? [])].map(([account, cap]) => [account, cap + raise])),
     now: input.now,
   })
+  if (!pick.picked) return no('window', pick.why, pick.opensAt)
   // Last: the aim holds back only a lead every other rule lets in, so its reason is the true one and what it holds back is
   // what the aim's count binds (`leadWaiters`).
-  if (pick.picked) {
-    const signalRead = (input.tests ?? null) !== null || (input.loadTrip ?? null) !== null
-    // Who passes the line passes the count that steps down on it, a fix or a lead that runs no test (a tripped load holds
-    // both by its own rule above); with neither signal read they wait like any other.
-    const passes = input.candidate.urgent || input.runsNoTests === true
-    const aim = passes && signalRead ? null : (input.leadAim ?? null)
-    const aimed = aim ? aimRefusal(aim, signalRead) : null
-    return aimed ? no('aim', aimed) : { admit: true, account: pick.picked }
-  }
-  if (!pick.capped) return no('window', pick.why, pick.opensAt)
-  return no('cap', raise > 0 ? `${pick.why} (raised by ${raise}: the host is idle)` : pick.why)
+  const signalRead = (input.tests ?? null) !== null || (input.loadTrip ?? null) !== null
+  // Who passes the line passes the count that steps down on it, a fix or a lead that runs no test (a tripped load holds
+  // both by its own rule above); with neither signal read they wait like any other.
+  const passes = input.candidate.urgent || input.runsNoTests === true
+  const aim = passes && signalRead ? null : (input.leadAim ?? null)
+  const aimed = aim ? aimRefusal(aim, signalRead) : null
+  return aimed ? no('aim', aimed) : { admit: true, account: pick.picked }
 }
 
 const gib = (mib: number): number => Math.round((mib / 1024) * 10) / 10
@@ -259,7 +246,7 @@ const minutes = (ms: number): string => `${Math.round(ms / 6000) / 10} min`
 
 /**
  * No new lead while the test line is long: more steps wait than run, and half of them have already waited longer than a
- * step takes. Then the slots, not the allowance, are the bottleneck, and another lead only adds to the line. It opens again
+ * step takes. Then the slots, not the count of leads, are the bottleneck, and another lead only adds to the line. It opens again
  * as soon as the line drains (fewer waiting than running, or the waits shorter than a step). Not a constant: both sides
  * are measured, the line now and the steps of the last day. A fix (`urgent`) and a lead that runs no test pass it.
  */

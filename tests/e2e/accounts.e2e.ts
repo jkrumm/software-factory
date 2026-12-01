@@ -102,7 +102,6 @@ function seeded(base: AccountRow, count: number, now = Date.now()): AccountsView
         closed_hours: 0,
         manual: k === 2 && i === 1,
       })),
-      seats: { cap: 3, taken: i % 3, free: 3 - (i % 3) },
       leads: Array.from({ length: i % 3 }, (_, k) => `issue_${100 + i * 3 + k}`),
       rank: i + 1,
       rankReason: 'home',
@@ -247,7 +246,7 @@ test.describe('logins', () => {
     await expect(page.getByTestId('strip-login')).toHaveCount(1)
     // the second account has a lead running: its header says how many seats are taken and names no Issue
     const header = page.getByRole('article', { name: `Account ${second.id}` }).locator('header')
-    await expect(header).toContainText('1 of 3 leads allowed')
+    await expect(header).toContainText('1 lead running')
     await expect(header).not.toContainText('Issue')
     await page.waitForLoadState('networkidle')
     await page.screenshot({ path: join(OUT, 'accounts-logins-dark.png'), fullPage: true, animations: 'disabled' })

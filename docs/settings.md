@@ -5,7 +5,6 @@ Every name a settings loader reads from the environment: its default in the code
 | Name | Default | What it tunes | Loader |
 |-|-|-|-|
 | `DATABASE_URL` | required | the Postgres database the server stores into (secrets-run supplies it) | `apps/server/src/settings.ts` |
-| `FACTORY_ACCOUNT_LEADS` | unset | an account's own cap: `iu=20,me=10,me2=10` | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_AGENT_TOKEN` | unset | the token a lead's terminal calls the API with, never the owner's; the one reader of it: the leads' settings take it from here | `apps/server/src/settings.ts` |
 | `FACTORY_AGW_BIN` | `'agw'` | the agw binary the server calls for agent work | `apps/server/src/settings.ts` |
 | `FACTORY_API_DETECT_MS` | `45_000` | a turn open and silent this long has its transcript read for an API error | `apps/server/src/adapters/leads/settings.ts` |
@@ -41,7 +40,6 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_INTAKE_PROJECTS_FILE` | `null` | a JSON file of the projects and what each one hears, until the project list comes from project.yaml | `apps/server/src/adapters/intake/settings.ts` |
 | `FACTORY_LAUNCHCTL_BIN` | `'/bin/launchctl'` | the launchctl binary the host probe calls | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_LAUNCHD_POLL` | `5m` | how often the launchd jobs are read; off disables it | `apps/server/src/adapters/intake/settings.ts` |
-| `FACTORY_LEADS_PER_ACCOUNT` | `2` | the cap of an account `FACTORY_ACCOUNT_LEADS` does not name | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_LOAD_PER_CORE` | `DEFAULT_LOAD_PER_CORE` | the load ceiling in multiples of the host's cores | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_LOCK_WAIT_MS` | `PROCESS_LOCK_WAIT_MS` | how long a write waits for the process lock before it gives up | `apps/server/src/settings.ts` |
 | `FACTORY_LONG_WAIT_MS` | `DEFAULT_LONG_WAIT_MS` | a timed wait behind open Issues this long reaches Needs you | `apps/server/src/read/needs-settings.ts` |
@@ -74,7 +72,6 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_REPO_ALLOW` | `''` | colon-separated single repos a lead may work in, outside the roots; the one reader of it: planning takes `repoAllow` from these settings | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_REPO_ROOTS` | `$HOME/SourceRoot` | colon-separated directories a lead repo must be inside; the one reader of it: planning takes `repoRoots` from these settings | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_ROLES_FILE` | `DEFAULT_ROLES_FILE` | the role table; config/roles.json of this checkout when unset | `apps/server/src/adapters/leads/settings.ts` |
-| `FACTORY_SEATS_MAX_BONUS` | `2` | the most extra leads per account while the host idles with work queued; 0 turns it off | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_SELFWATCH_GRACE_MS` | `DEFAULT_WAIT_GRACE_MS` | a timer or dependency wait is overdue this long after its exit | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_SETTLE_POLL` | `10s` | how often the intake's heal pass runs; off disables it | `apps/server/src/adapters/intake/settings.ts` |
 | `FACTORY_SETTLE_TIMEOUT_MS` | `15 * 60_000` | an Issue still settling this long after it was filed is settled with no edges by the steward | `apps/server/src/app/loops/settings.ts` |

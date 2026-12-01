@@ -43,7 +43,7 @@ export interface PlanningComposition {
   capacity: CapacityApi
   /** capacity's side of the leads' ports: the account, the repo claim, the window */
   leads: ReturnType<typeof capacityForLeads>
-  /** the host loop's port: the claims, the queue, the seats and the load ceiling of this minute */
+  /** the host loop's port: the claims, the queue and the load ceiling of this minute */
   capacityFacts: () => ReturnType<typeof capacityFacts>
   /** the steward's port: the Issues queued for lack of a claim, read without polling or sampling the host */
   claimQueued: () => ReturnType<typeof claimQueued>
@@ -85,11 +85,8 @@ export function composePlanning(input: {
     }),
   }
   const limits = {
-    leadsPerAccount: settings.leadsPerAccount,
-    accountLeads: settings.accountLeads,
     ...hostRule(settings),
     memoryCeilings: settings.memoryCeilings,
-    allowanceMaxBonus: settings.allowanceMaxBonus,
   }
   const desk = packageAccountDesk()
   const host = hostReader({ sysctlBin: settings.sysctlBin, minSampleMs: settings.memorySampleMs })
@@ -242,7 +239,7 @@ export function composePlanning(input: {
         ),
       recordMergeWindow: (window) => recordMergeWindow(writes, window),
     },
-    leads: capacityForLeads(writes, limits),
+    leads: capacityForLeads(writes),
     capacityFacts: () => capacityFacts(capacity),
     claimQueued: () => claimQueued(capacity),
     claimStalled: (issues) => claimStalled(capacity, issues),

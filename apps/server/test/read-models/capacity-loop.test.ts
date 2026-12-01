@@ -20,12 +20,9 @@ const DAYS = 7
 const FROM = new Date(NOW.getTime() - DAYS * 24 * 3_600_000)
 const t = (iso: string): Date => new Date(`2026-${iso}:00Z`)
 const constants = {
-  leadsPerAccount: 3,
-  accountLeads: {},
   loadCeiling: 8,
   slots: 2,
   slotExtraLoad: 12,
-  allowanceMaxBonus: 2,
   reaperGraceMs: 300_000,
   swapoutCeilingMb: 2048,
   swapCeilingPct: 80,

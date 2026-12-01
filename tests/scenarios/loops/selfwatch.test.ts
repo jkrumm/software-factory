@@ -59,7 +59,6 @@ beforeAll(async () => {
     leads: true,
     repos: { [REPO]: { project: PROJECT } },
     env: {
-      FACTORY_LEADS_PER_ACCOUNT: '16',
       FACTORY_GITHUB_TOKEN: 'ghp_fake_0123456789',
       FACTORY_GITHUB_API_URL: github.url,
       FACTORY_SELFWATCH_GRACE_MS: String(GRACE_MS),

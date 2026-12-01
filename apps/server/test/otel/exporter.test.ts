@@ -6,7 +6,6 @@ import { fixedClock } from '../../src/kernel/clock.ts'
 import type { CapacityGauges } from '../../src/read/capacity-gauges.ts'
 
 const START = '2026-11-18T10:00:00.123Z'
-const caps = { perAccount: 3, byAccount: { iu: 20, me: 10 } }
 
 const figures: CapacityGauges = {
   queue: [
@@ -27,7 +26,7 @@ function only<T>(list: readonly T[] | undefined): T {
   return found
 }
 
-const point = (name: string, gauges = gaugesOf(figures, caps)) => gauges.find((g) => g.name === name)?.points
+const point = (name: string, gauges = gaugesOf(figures)) => gauges.find((g) => g.name === name)?.points
 
 describe('OTLP encoding', () => {
   test('timestamps are decimal nanosecond strings past 2^53, attributes are string values, empty gauges are dropped', () => {
@@ -55,12 +54,12 @@ describe('OTLP encoding', () => {
 
 describe('the dropped-records series', () => {
   test('logs and spans lost are a series per signal; without a reading there is none', () => {
-    const dropped = gaugesOf(figures, caps, { logs: 2, spans: 5 }).find((g) => g.name === 'factory.telemetry.dropped')
+    const dropped = gaugesOf(figures, { logs: 2, spans: 5 }).find((g) => g.name === 'factory.telemetry.dropped')
     expect(dropped?.points).toEqual([
       { value: 2, attributes: { signal: 'logs' } },
       { value: 5, attributes: { signal: 'spans' } },
     ])
-    expect(gaugesOf(figures, caps).find((g) => g.name === 'factory.telemetry.dropped')?.points).toEqual([])
+    expect(gaugesOf(figures).find((g) => g.name === 'factory.telemetry.dropped')?.points).toEqual([])
   })
 })
 
@@ -72,23 +71,19 @@ describe('the series', () => {
     expect(queue.find((p) => p.attributes?.reason === 'memory_fit')?.value).toBe(1)
   })
 
-  test('seats: used and cap per account, an account with a cap and no lead reads 0 used, the default cap for the rest', () => {
-    const withOther = gaugesOf(
-      {
-        ...figures,
-        seats: [
-          { account: 'me', used: 7 },
-          { account: 'new', used: 1 },
-        ],
-      },
-      caps,
-    )
+  test('seats used: one series per account the read gives, and no series for a cap', () => {
+    const withOther = gaugesOf({
+      ...figures,
+      seats: [
+        { account: 'iu', used: 0 },
+        { account: 'me', used: 7 },
+      ],
+    })
     expect(point('factory.seats.used', withOther)).toEqual([
       { value: 0, attributes: { account: 'iu' } },
       { value: 7, attributes: { account: 'me' } },
-      { value: 1, attributes: { account: 'new' } },
     ])
-    expect(point('factory.seats.cap', withOther)?.map((p) => p.value)).toEqual([20, 10, 3])
+    expect(point('factory.seats.cap', withOther)).toBeUndefined()
   })
 
   test('slot waits, placements and the load carry their attributes; a stale host reading leaves the load out', () => {
@@ -102,7 +97,7 @@ describe('the series', () => {
     expect(placements.find((p) => p.attributes?.host === 'vps' && p.attributes.reason === 'vps')?.value).toBe(0)
     expect(point('factory.host.load')).toEqual([{ value: 9.5 }])
     expect(point('factory.host.load.ceiling')).toEqual([{ value: 8 }])
-    const stale = gaugesOf({ ...figures, host: null }, caps)
+    const stale = gaugesOf({ ...figures, host: null })
     expect(point('factory.host.load', stale)).toEqual([])
   })
 })
@@ -115,7 +110,6 @@ function setup(respond: () => Response | Promise<Response>, read = async () => f
     endpoint: 'https://otel.example',
     key: 'ingest-key',
     version: '0123456789abcdef',
-    allowanceCaps: caps,
     read,
     fetch: (async (url: string, init: RequestInit = {}) => {
       calls.push({ url, init })
@@ -184,7 +178,6 @@ describe('the export pass', () => {
       endpoint: null,
       key: null,
       version: 'dev',
-      allowanceCaps: caps,
       read: async () => figures,
       fetch: (async () => calls.push(1)) as unknown as typeof fetch,
     })

@@ -37,8 +37,6 @@ const HOUR_MS = 3_600_000
 const WEEK_MS = DIGEST_WINDOW_MS
 /** how far back a finding of the newest pass is looked for in earlier passes */
 const FINDING_LOOKBACK_MS = 30 * 24 * HOUR_MS
-/** a host sample older than this says nothing about the seats now */
-const SEATS_MAX_AGE_MS = 10 * 60_000
 /** `leads:` at or above this is no cap of the project's own (`DEFAULT_LEADS` of `packages/contract/src/project-file.ts`; a test holds them equal) */
 export const NO_LEAD_CAP = 64
 
@@ -51,7 +49,6 @@ const PlanRow = z.object({ name: z.string(), plan: z.unknown() })
 const PlanFile = z.object({ rows: z.array(z.object({ key: z.string(), issue: z.number().int().min(1).optional() })) })
 const Filed = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string(), state: z.string() })
 const Closed = z.object({ id: z.string() })
-const Seats = z.object({ seats: z.number().int() })
 const Latest = z.object({ project: z.string(), at: z.date(), digest: z.unknown() })
 const FindingPass = z.object({ repo: z.string(), at: z.date(), keys: z.unknown(), entries: z.unknown() })
 
@@ -249,9 +246,6 @@ export async function readProjectIndex(
     ).map((raw) => RepoAt.parse(raw)),
   )
   const plans = await plansOf(sql)
-  const seatRows: unknown[] = await sql`
-    SELECT seats FROM factory.host_samples
-    WHERE seats IS NOT NULL AND at >= ${new Date(now.getTime() - SEATS_MAX_AGE_MS)} ORDER BY at DESC LIMIT 1`
   const queueOf = await readProjectQueues(sql)
   const digestRows: unknown[] = await sql`
     SELECT DISTINCT ON (project) project, at, digest FROM factory.project_digests ORDER BY project, at DESC, id DESC`
@@ -278,7 +272,6 @@ export async function readProjectIndex(
 
   return {
     at: iso(now),
-    seats: seatRows.length > 0 ? Seats.parse(seatRows[0]).seats : null,
     groups: groups.order,
     projects: projects.map((project): ProjectIndexRow => {
       const own = issues.get(project.name) ?? []

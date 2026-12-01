@@ -1,6 +1,6 @@
 # Capacity
 
-Capacity decides when a Ready Issue gets a lead. Admission reads measured resources: the host's memory and load, the learned peak of each repo's leads, the test slots and every account's windows. It decides again at every claim. The few fixed caps (leads per account, processes) are raised when the host is idle. The sections below cover the refusal order, the queue reasons, test-slot grants and one slot Issue diagnosed from production.
+Capacity decides when a Ready Issue gets a lead. Admission reads measured resources: the host's memory and load, the learned peak of each repo's leads, the test slots and every account's windows. It decides again at every claim. No count of leads per account is set by hand: an account's window closes it, and the lead aim is the count the host takes. The sections below cover the refusal order, the queue reasons, test-slot grants and one slot Issue diagnosed from production.
 
 ## Admission
 
@@ -27,21 +27,20 @@ const REFUSALS = [
   'lane',
   'claim',
   'window',
-  'cap',
   'aim',
 ] as const
 ```
 
 **Example files:**
 
-- [`admission.ts` L34-L47](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L34-L47): the refusals in the order they are looked at.
-- [`admission.ts` L180-L237](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L180-L237): `checkAdmission`, one `if` per refusal, then the account pick.
+- [`admission.ts` L34-L46](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L34-L46): the refusals in the order they are looked at.
+- [`admission.ts` L173-L226](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L173-L226): `checkAdmission`, one `if` per refusal, then the account pick.
 
 ## Queue reasons
 
 A queue reason is the one plain sentence that says why a Ready Issue has no lead yet, with the numbers of the reading that refused it.
 
-Two groups share the field. The chain answers first with `chain`, `line`, `finalizing`, `spec`, `date` and `unknown_project`: the Issue is Held, whatever the host has free. The twelve refusals above are the second group: the Issue is Ready and capacity alone keeps it out.
+Two groups share the field. The chain answers first with `chain`, `line`, `finalizing`, `spec`, `date` and `unknown_project`: the Issue is Held, whatever the host has free. The eleven refusals above are the second group: the Issue is Ready and capacity alone keeps it out.
 
 | Kind | The sentence says |
 |-|-|
@@ -55,7 +54,6 @@ Two groups share the field. The chain answers first with `chain`, `line`, `final
 | `lane` | the repo's cap on a resource is full |
 | `claim` | the repo runs `leads` leads already |
 | `window` | every account is closed; the sentence names when the first opens |
-| `cap` | every open account is at its lead cap |
 | `aim` | as many leads run as the lead aim allows by the host's test line and load, or neither is read |
 
 Each sentence names the figures it compared where there are any. The `tests` sentence is built from two measured sides, the line now and the median step of the last day:
@@ -70,7 +68,7 @@ Each sentence names the figures it compared where there are any. The `tests` sen
 
 **Example files:**
 
-- [`admission.ts` L264-L270](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L264-L270): `lineRefusal`, the `tests` reason.
+- [`admission.ts` L253-L259](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L253-L259): `lineRefusal`, the `tests` reason.
 - [`queue-state.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/queue-state.ts): the two queue states, `run` and `drain`.
 
 ## Host
@@ -122,29 +120,18 @@ The lead aim is the count of leads the host takes, moved once a minute and looke
 
 - [`slot-aim.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slot-aim.ts): `leadAimStep`, one minute of the count.
 
-## Seats and accounts
+## Accounts
 
-A seat is one lead an account may carry at once. An account is a Claude login with a 5-hour window and a weekly window.
+An account is a Claude login with a 5-hour window and a weekly window.
 
 - **The package decides.** Whether an account takes a lead, why not, when it opens again and the order of the open ones are `packages/accounts`' rule (`claude-account status`), read in the server's process on every poll: its ceilings, reset timing, Fable, drain and pause modes and weekly pace. The server keeps no limit of its own.
-- **The pick.** Among open accounts below their cap, the first in the package's order for the bulk lane wins. A reading the poll has not renewed for ten minutes admits nothing.
+- **The pick.** Among open accounts the first in the package's order for the bulk lane wins; of two in one place, the one that carries fewer leads. A reading the poll has not renewed for ten minutes admits nothing.
 - **Paced by sample.** An account whose 5-hour window is above 70 % takes one new lead per usage sample, because a lead started after the latest sample is not in it yet.
-- **The idle raise.** When work is queued behind the cap and each of the last five minute samples shows a load of at most a quarter of the ceiling and swap below its ceiling, `allowanceBonus` lifts every cap by as many typical leads as fit into the free memory. The lift stops at the bonus limit or when no work waits.
-
-The same reading, accounts only (account names changed):
-
-```json
-{ "account": "account-a", "weeklyUsed": 65, "fiveHourUsed": null, "open": true, "leads": 16, "cap": 20 }
-{ "account": "account-b", "weeklyUsed": 80, "fiveHourUsed": null, "open": true, "leads": 1,  "cap": 10 }
-{ "account": "account-c", "weeklyUsed": 64, "fiveHourUsed": 18,   "open": true, "leads": 11, "cap": 10 }
-```
-
-`account-a` carries 16 leads against a cap of 20. `account-c` carries 11 against 10. Caps differ per account and include the idle raise. A lead resumed from a wait counts for its account, and the cap never refuses a resume.
+- **No cap of leads.** An open account takes a lead whatever number it runs. With every account closed the reason is `window`. Intervals stored before 2026-12-01 may carry the retired kind `cap`.
 
 **Example files:**
 
-- [`accounts.ts` L77-L107](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts#L77-L107): `pickAccount`.
-- [`seats.ts` L21-L39](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/allowance.ts#L21-L39): `allowanceBonus`, the idle host's raise.
+- [`accounts.ts` L81-L101](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts#L81-L101): `pickAccount`.
 
 ## Claims and lanes
 
@@ -279,7 +266,7 @@ export function learnedLeadMib(attemptPeaks: readonly number[]): number | null {
 
 - [`leadcost.ts` L142-L177](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/leadcost.ts#L142-L177): the share, the median and the falling rule.
 - [`leadcost.ts` L194-L210](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/leadcost.ts#L194-L210): `leadGrowth`.
-- [`admission.ts` L287-L305](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L287-L305): `fitRefusal`, the learned cost against the free memory.
+- [`admission.ts` L276-L294](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L276-L294): `fitRefusal`, the learned cost against the free memory.
 
 **Read more:**
 

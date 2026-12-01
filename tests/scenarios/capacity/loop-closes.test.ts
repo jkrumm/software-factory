@@ -14,7 +14,7 @@ beforeAll(async () => {
   lab = await startLab({
     repos: { heavy: { project: 'apiVersion: factory/v2\nname: heavy\nleads: 3\n' } },
     accounts: [{ id: 'a' }, { id: 'b' }],
-    env: { FACTORY_LEADS_PER_ACCOUNT: '16', FACTORY_LOOP_HOST_MS: '3600000' },
+    env: { FACTORY_LOOP_HOST_MS: '3600000' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
 })

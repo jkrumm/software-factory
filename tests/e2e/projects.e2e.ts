@@ -10,7 +10,6 @@ import { BROKEN_LINKS, PROJECT, RED_PROJECT } from './seed-projects.ts'
  */
 interface Index {
   at: string
-  seats: number | null
   groups: string[]
   projects: {
     name: string

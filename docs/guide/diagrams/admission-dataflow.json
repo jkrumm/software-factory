@@ -27,7 +27,7 @@
   "flows": [
     { "id": "chain-admission", "from": "chain", "to": "admission", "label": "Ready Issue", "classification": "Issue", "variant": "default" },
     { "id": "host-admission", "from": "host", "to": "admission", "label": "readings", "classification": "reading", "variant": "default" },
-    { "id": "claims-admission", "from": "claims", "to": "admission", "label": "room, caps", "classification": "reading", "variant": "default" },
+    { "id": "claims-admission", "from": "claims", "to": "admission", "label": "room, windows", "classification": "reading", "variant": "default" },
     { "id": "admission-lead", "from": "admission", "to": "lead", "label": "no refusal", "classification": "answer", "variant": "emphasis" },
     { "id": "admission-reason", "from": "admission", "to": "reason", "label": "first refusal", "classification": "answer", "variant": "security" }
   ]

@@ -2,11 +2,12 @@
  * Whether an account takes new leads, why not, when it opens again and in what order is decided in one place:
  * `packages/accounts` (the picker's rule, `claude-account status`). The server does not keep limits or a weekly pace of its
  * own for accounts: each poll copies the package's verdict for the lane the factory uses (`RANK_LANE`) onto the reading.
- * What only the server knows stays here: the allowance per account, one new lead per quota sample on an account whose 5-hour
- * window is hot (`pacedBySample`), and the age after which a reading admits nothing.
+ * What only the server knows stays here: one new lead per quota sample on an account whose 5-hour window is hot
+ * (`pacedBySample`), and the age after which a reading admits nothing. No count of leads closes an account: its window
+ * does, and how many leads run at once is the host's lead aim.
  */
 
-/** A 5-hour window above this share of its use paces an account: one new lead per quota sample. Below it, and with no 5-hour window, a lead takes a seat at once. */
+/** A 5-hour window above this share of its use paces an account: one new lead per quota sample. Below it, and with no 5-hour window, a lead takes the account at once. */
 const SAMPLE_PACE_ABOVE = 70
 
 /**
@@ -65,46 +66,38 @@ export interface PickInput {
   loaded: ReadonlySet<string>
   /** leads that hold a claim on each account now */
   leads: ReadonlyMap<string, number>
-  /** most leads an account carries at once when `accountCaps` does not name it */
-  leadsPerAccount: number
-  /** an account's own cap (the raise of an idle host already in it); an account not named takes `leadsPerAccount` */
-  accountCaps?: ReadonlyMap<string, number>
   now: Date
 }
 
-export type Pick = { picked: AccountReading } | { picked: null; why: string; opensAt: Date | null; capped: boolean }
+export type Pick = { picked: AccountReading } | { picked: null; why: string; opensAt: Date | null }
 
 /**
- * The first open account of the package's order for the lane, among the fresh readings and below its lead cap. An account
- * with a 5-hour window above `SAMPLE_PACE_ABOVE` takes one new lead per sample: while a lead started after the latest sample
- * is not in it yet, it is not offered again; any other account takes leads up to its cap in one pass.
+ * The first open account of the package's order for the lane, among the fresh readings; of two in one place, the one that
+ * carries fewer leads. An account with a 5-hour window above `SAMPLE_PACE_ABOVE` takes one new lead per sample: while a
+ * lead started after the latest sample is not in it yet, it is not offered again; any other open account takes a lead
+ * whatever number it runs.
  * Never spills: with nothing open the answer names why and, when a reading says so, when the first account opens.
  */
 export function pickAccount(input: PickInput): Pick {
   const { readings, now } = input
   const fresh = readings.filter((r) => isFresh(r, now))
   if (fresh.length === 0) {
-    return { picked: null, why: 'no fresh usage reading of any account', opensAt: null, capped: false }
+    return { picked: null, why: 'no fresh usage reading of any account', opensAt: null }
   }
   const open = fresh.filter((r) => r.open)
   const free = open.filter((r) => !(input.loaded.has(r.account) && pacedBySample(r)))
-  const capOf = (account: string) => input.accountCaps?.get(account) ?? input.leadsPerAccount
   const heldBy = (account: string) => input.leads.get(account) ?? 0
   const place = (r: AccountReading) => r.position ?? Number.MAX_SAFE_INTEGER
-  const best = free
-    .filter((r) => heldBy(r.account) < capOf(r.account))
-    .sort((a, b) => place(a) - place(b) || a.account.localeCompare(b.account))[0]
+  const best = free.toSorted(
+    (a, b) => place(a) - place(b) || heldBy(a.account) - heldBy(b.account) || a.account.localeCompare(b.account),
+  )[0]
   if (best) return { picked: best }
-  if (free.length > 0) {
-    const carried = free.map((r) => `${r.account} ${heldBy(r.account)} of ${capOf(r.account)}`).join(', ')
-    return { picked: null, why: `every open account is at its lead cap: ${carried}`, opensAt: null, capped: true }
-  }
   if (open.length > 0) {
-    return { picked: null, why: 'the open accounts took a lead since their last sample', opensAt: null, capped: false }
+    return { picked: null, why: 'the open accounts took a lead since their last sample', opensAt: null }
   }
   const times = fresh.flatMap((r) => (r.opensAt ? [r.opensAt] : [])).sort((a, b) => a.getTime() - b.getTime())
   const why = `every account is closed: ${fresh.map((r) => `${r.account} ${r.closedWhy ?? 'closed'}`).join('; ')}`
-  return { picked: null, why, opensAt: times[0] ?? null, capped: false }
+  return { picked: null, why, opensAt: times[0] ?? null }
 }
 
 /** The order of the open accounts as the readings carry it, best first: what `factory capacity get` shows as the rank. */

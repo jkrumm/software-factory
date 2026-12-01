@@ -9,12 +9,6 @@ import {
 } from '../domains/capacity/admission.ts'
 import { freeMibOf, headroomMib } from '../domains/capacity/costs.ts'
 import { type DoctorReader, doctorMessage } from '../domains/capacity/doctor.ts'
-import {
-  DEFAULT_TYPICAL_LEAD_MIB,
-  ALLOWANCE_SAMPLE_MAX_AGE_MS,
-  ALLOWANCE_SAMPLES,
-  allowanceBonus,
-} from '../domains/capacity/allowance.ts'
 import { type LeadGrowth, leadGrowth, learnLeadCost } from '../domains/capacity/leadcost.ts'
 import { DISK_RAMP_MS, type DiskFit, diskHeadroomMib, learnedWorktreeMib } from '../domains/capacity/disk.ts'
 import {
@@ -47,16 +41,10 @@ import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { satisfyEdges } from './planning-pass.ts'
 
 export interface CapacityLimits {
-  /** the cap of an account `accountLeads` does not name */
-  leadsPerAccount: number
-  /** each named account's own cap (`FACTORY_ACCOUNT_LEADS`) */
-  accountLeads?: ReadonlyMap<string, number>
   loadCeiling: number
   /** no new lead above this many processes; null or absent: no cap */
   processCap?: number | null
   memoryCeilings: MemoryCeilings
-  /** `FACTORY_SEATS_MAX_BONUS`: the most extra leads per account while the host idles; absent or 0: off */
-  allowanceMaxBonus?: number
 }
 
 export interface CapacityDeps extends PlanningDeps {
@@ -98,8 +86,6 @@ export interface HostInputs {
   relearns: ReadonlyMap<string, Date>
   /** per Issue number: the MiB its lead holds by a sample not older than three minutes */
   rssByIssue: ReadonlyMap<number, number>
-  /** the newest five minute samples, newest first; empty unless all five exist and none is older than six minutes */
-  recent: readonly { load: number | null; swapUsedPct: number | null }[]
   /** per project name: why its doctor says this host cannot run it; a project whose doctor is green, or has none, is absent */
   doctors: ReadonlyMap<string, string>
   /**
@@ -126,7 +112,6 @@ const NO_HOST: HostInputs = {
   learned: new Map(),
   relearns: new Map(),
   rssByIssue: new Map(),
-  recent: [],
   doctors: new Map(),
   notes: [],
 }
@@ -185,7 +170,7 @@ interface Snapshot {
 }
 
 /** The minute samples a host reading looks back on. */
-const RECENT_SAMPLES = Math.max(ALLOWANCE_SAMPLES, LOAD_TRIP_HISTORY_SAMPLES)
+const RECENT_SAMPLES = LOAD_TRIP_HISTORY_SAMPLES
 
 // The instant reading (a rate since the last pass) and the minute samples' 300 s window: the higher gates, so a lull
 // between swapout bursts does not open the gate (Issue 858).
@@ -248,12 +233,6 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
     notes.push(
       `the learned lead costs and the lead aim's signals could not be read (${facts.error.detail}): no new lead until they are`,
     )
-  const fresh = facts.ok
-    ? facts.value.recent.length >= ALLOWANCE_SAMPLES &&
-      facts.value.recent
-        .slice(0, ALLOWANCE_SAMPLES)
-        .every((s) => now.getTime() - s.at.getTime() <= ALLOWANCE_SAMPLE_MAX_AGE_MS)
-    : false
   const newest = facts.ok ? facts.value.recent[0] : undefined
   const doctors = await readDoctors(deps.doctor, facts.ok ? facts.value.projects : [])
   const disk = deps.host.disk ? await deps.host.disk() : null
@@ -295,10 +274,6 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
     ),
     relearns: new Map(facts.ok ? facts.value.relearns.map((r) => [r.repo, r.at]) : []),
     rssByIssue: facts.ok ? facts.value.rss : new Map(),
-    recent:
-      facts.ok && fresh
-        ? facts.value.recent.slice(0, ALLOWANCE_SAMPLES).map((s) => ({ load: s.load, swapUsedPct: s.swapUsedPct }))
-        : [],
     doctors,
     // Unread facts leave the aim in place with neither signal (`tests`, `loadTrip`): it admits nothing beyond what runs.
     leadAim: { target: facts.ok ? facts.value.leadAim : 0 },
@@ -472,21 +447,6 @@ function youngGrowth(claims: readonly Claim[], snap: Snapshot, host: HostInputs)
 }
 
 /**
- * Every queued Issue in queue order with the reason it stays queued, or nothing when it may be admitted. Each Issue is
- * decided as if the ones before it were admitted (they take a claim and an account), so the reasons of the later ones
- * are the ones they would meet in turn. Pure: the snapshot and the host readings are passed in.
- */
-function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits): QueueEntry[] {
-  const base = decide(snap, host, limits, 0)
-  const bonus = allowanceBonusOf(snap, host, limits, base)
-  return bonus > 0 ? decide(snap, host, limits, bonus) : base
-}
-
-/**
- * The extra leads per account an idle host allows this pass: for the entries that stay queued for the account cap, as
- * many leads of the repos' typical learned size as the free memory holds. Never past a window: the pick still follows it.
- */
-/**
  * What the claims that just started will still take on disk, host-wide: each claim younger than `DISK_RAMP_MS` is counted at its
  * repo's learned worktree size, since the checkout and the install that fill it take minutes and the free reading does not show
  * them yet. A lead admitted in this pass has no age and counts whole, so one pass cannot admit several against one reading.
@@ -499,30 +459,6 @@ function youngDiskMib(claims: readonly Claim[], snap: Snapshot, host: HostInputs
   }, 0)
 }
 
-function allowanceBonusOf(
-  snap: Snapshot,
-  host: HostInputs,
-  limits: CapacityLimits,
-  base: readonly QueueEntry[],
-): number {
-  const capped = base.filter((entry) => entry.reason?.kind === 'cap')
-  if (capped.length === 0) return 0
-  const learnedOf = (entry: QueueEntry): number | null => {
-    return entry.project === null ? null : (host.learned.get(entry.project)?.mib ?? null)
-  }
-  const known = capped.map(learnedOf).filter((mib): mib is number => mib !== null)
-  return allowanceBonus({
-    recent: host.recent,
-    loadCeiling: limits.loadCeiling,
-    swapCeilingPct: limits.memoryCeilings.swapUsedPct,
-    queued: capped.length,
-    freeMib: host.freeMib,
-    typicalLeadMib: known.length > 0 ? Math.max(...known) : DEFAULT_TYPICAL_LEAD_MIB,
-    headroomMib: headroomMib(host.ramMib),
-    maxBonus: limits.allowanceMaxBonus ?? 0,
-  })
-}
-
 /** The account each Issue was last admitted on (the newest attempt's, so a list of one attempt each or newest first). */
 function latestAccounts(assignments: readonly Assignment[]): Map<IssueId, string> {
   const accounts = new Map<IssueId, string>()
@@ -531,10 +467,9 @@ function latestAccounts(assignments: readonly Assignment[]): Map<IssueId, string
 }
 
 /**
- * The leads on each account for the cap: every claim, and every owed lead on the account it will resume on. A woken
- * lead is pinned to the account of its latest assignment and takes its place back whatever the cap says (see `resumeClaim`), so from the
- * moment its wait ends the seat is its: a new lead must not take it, or the account would run over the cap the moment
- * the resume lands. Only owed leads count. A lead still in a wait that gave its claim up is idle and uses nothing.
+ * The leads on each account, the pick's tie-break: every claim, and every owed lead on the account it will resume on. A
+ * woken lead is pinned to the account of its latest assignment (see `resumeClaim`). Only owed leads count: one still in
+ * a wait that gave its claim up is idle and uses nothing.
  */
 function leadsOnAccounts(
   claims: readonly Claim[],
@@ -562,7 +497,12 @@ function loadedAccounts(snap: Snapshot): Set<string> {
   return loaded
 }
 
-function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus: number): QueueEntry[] {
+/**
+ * Every queued Issue in queue order with the reason it stays queued, or nothing when it may be admitted. Each Issue is
+ * decided as if the ones before it were admitted (they take a claim and an account), so the reasons of the later ones
+ * are the ones they would meet in turn. Pure: the snapshot and the host readings are passed in.
+ */
+function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits): QueueEntry[] {
   const open: OpenIssue[] = snap.issues.map((i) => ({
     id: i.id,
     project: i.project,
@@ -667,9 +607,6 @@ function decide(snap: Snapshot, host: HostInputs, limits: CapacityLimits, bonus:
       accounts: snap.readings,
       loaded,
       leadsByAccount,
-      leadsPerAccount: limits.leadsPerAccount + bonus,
-      accountLeads: limits.accountLeads,
-      allowanceBonus: bonus,
     })
   }
 
@@ -906,19 +843,16 @@ export async function queueView(
 }
 
 /**
- * What capacity holds right now, for the host loop's minute sample: the claims held, the Issues in the queue, the leads
- * the enabled accounts may hold and the load ceiling. From the stored readings alone (no poll, no host reading).
+ * What capacity holds right now, for the host loop's minute sample: the claims held, the Issues in the queue and the
+ * load ceiling. From the stored readings alone (no poll, no host reading).
  */
 export async function capacityFacts(deps: CapacityDeps): Promise<Result<CapacityFacts, PortError>> {
   return deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
     return ok({
       leads: snap.claims.length,
-      // one held by its filed date waits for the clock: no allowance stood idle behind it
+      // one held by its filed date waits for the clock, not for capacity
       queued: evaluateQueue(snap, NO_HOST, deps.limits).filter((entry) => entry.reason?.kind !== 'date').length,
-      seats: snap.readings
-        .filter((r) => r.enabled)
-        .reduce((sum, r) => sum + (deps.limits.accountLeads?.get(r.account) ?? deps.limits.leadsPerAccount), 0),
       loadCeiling: deps.limits.loadCeiling,
     })
   })
@@ -941,8 +875,8 @@ export async function claimQueued(deps: CapacityDeps): Promise<Result<{ issue: I
 /**
  * What keeps a lead back from a wait out of its repo's claim, or null when it would take it now: its lane's cap, then
  * the repo's claims with the resumed leads served first (oldest wait first, then the lower Issue). The account is
- * never a reason: the lead is pinned to the account of its latest assignment (`moveWalled` changes it only while the lead is walled) and resumes there whatever the cap says. The
- * resume itself and the steward's stall check both ask this, so the two cannot disagree about who is waiting.
+ * never a reason: the lead is pinned to the account of its latest assignment (`moveWalled` changes it only while the lead is
+ * walled). The resume itself and the steward's stall check both ask this, so the two cannot disagree about who is waiting.
  */
 function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: StoredProject): string | null {
   const issue = row.id
@@ -969,7 +903,7 @@ function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: S
   })
   if (room.granted) return null
   const account = snap.owedAccounts.get(issue)
-  const pinned = account ? `; it resumes on account ${account}, whose cap never holds a resume back` : ''
+  const pinned = account ? `; it resumes on account ${account}, which never holds a resume back` : ''
   return `Issue ${issueNumber(issue)} waits for a claim in ${project.name}: ${room.message}${pinned}`
 }
 
@@ -1022,10 +956,9 @@ export interface ResumeClaim {
  * whose wait ended (an answer, a verdict, a timer, a wake) takes its repo's claim back before anyone tells it so. The
  * `note_lead` effect that ends the wait calls this first and answers `refused` while the repo is full, which the
  * outbox retries with its backoff, so no lead works in a repo without a place (or beside another lead of a capped lane).
- * Only the repo's claims are looked at: a resume is never kept out by the load, the memory, an account's window or its
- * cap. The lead is the same session on the account of its latest assignment and moves only when it is walled (`moveWalled`),
- * so the cap governs new leads only. Meanwhile admission counts the Issue as owed, in the repo's claims and on its account, so no new lead takes
- * the place or the seat it waits for. Owed leads take a place in the order of their waits, oldest first.
+ * Only the repo's claims are looked at: a resume is never kept out by the load, the memory or an account's window. The
+ * lead is the same session on the account of its latest assignment and moves only when it is walled (`moveWalled`).
+ * Meanwhile admission counts the Issue as owed in the repo's claims, so no new lead takes the place it waits for. Owed leads take a place in the order of their waits, oldest first.
  */
 export async function resumeClaim(deps: PlanningDeps, issue: IssueId): Promise<Result<ResumeClaim, PortError>> {
   return deps.uow.run(async (stores) => {
@@ -1106,16 +1039,15 @@ export interface AccountMove {
 /**
  * **A walled lead moves to another open account.** The lead's account ran out (a `wall` stall of its attempt) and the
  * window is still closed: instead of waiting for it, the attempt is given to the account the picker would give a new
- * lead (`pickAccount`: open by the package's verdict, below its cap, never the account it left), and its claim goes with it.
+ * lead (`pickAccount`: open by the package's verdict, never the account it left), and its claim goes with it.
  * The lead's session follows when its wake is delivered (`noteLead` starts the same session again under the new account;
  * the transcripts of every account lie in one `projects/` directory, so nothing is copied). The prompt cache is per account,
  * so the resumed session reads its whole context uncached once: cheaper than hours of waiting for a window, which is why
- * nothing else moves a running lead. Null when the Issue no longer waits on a wall of this attempt, or no other account has room.
+ * nothing else moves a running lead. Null when the Issue no longer waits on a wall of this attempt, or no other account is open.
  * The caller wakes the Issue afterwards; a pass that dies between the two is found by the next, which sees the new account open.
  */
 export async function moveWalled(
   deps: PlanningDeps,
-  limits: CapacityLimits,
   input: { issue: IssueId; attempt: number },
 ): Promise<Result<AccountMove | null, PortError>> {
   return deps.uow.run(async (stores) => {
@@ -1132,8 +1064,6 @@ export async function moveWalled(
       readings: snap.readings.filter((r) => r.account !== latest.account),
       loaded: loadedAccounts(snap),
       leads: leadsOnAccounts(snap.claims, owed, snap.owedAccounts),
-      leadsPerAccount: limits.leadsPerAccount,
-      ...(limits.accountLeads ? { accountCaps: limits.accountLeads } : {}),
       now,
     })
     if (!pick.picked) return ok(null)

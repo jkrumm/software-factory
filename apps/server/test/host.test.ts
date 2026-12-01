@@ -277,7 +277,7 @@ test('a pass writes one row and prunes what is older than 14 days', async () => 
   expect(pass).toEqual({ ok: true, value: { pruned: 1, leadRows: null, classRows: null } })
   await db.sql`DELETE FROM factory.host_samples WHERE at < ${now}`
   const rows =
-    await db.sql`SELECT load, memory_used_bytes, swap_used_bytes, leads, queued, seats, load_ceiling FROM factory.host_samples`
+    await db.sql`SELECT load, memory_used_bytes, swap_used_bytes, leads, queued, load_ceiling FROM factory.host_samples`
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({
     load: 2,
@@ -285,7 +285,6 @@ test('a pass writes one row and prunes what is older than 14 days', async () => 
     swap_used_bytes: null,
     leads: null,
     queued: null,
-    seats: null,
     load_ceiling: null,
   })
   expect(await db.sql`SELECT 1 FROM factory.lead_samples`).toHaveLength(0)
@@ -356,11 +355,11 @@ test('a pass with a process table stores the facts and one row per lead, and pru
     },
     memory: { current: emptySnapshotMemory() },
     self: { pid: 1, dirs: [] },
-    facts: async () => ({ ok: true, value: { leads: 1, queued: 2, seats: 16, loadCeiling: 6.5 } }),
+    facts: async () => ({ ok: true, value: { leads: 1, queued: 2, loadCeiling: 6.5 } }),
   })
   expect(pass).toMatchObject({ ok: true, value: { pruned: 0, leadRows: 1 } })
-  const [sample] = await db.sql`SELECT leads, queued, seats, load_ceiling FROM factory.host_samples WHERE at = ${now}`
-  expect(sample).toEqual({ leads: 1, queued: 2, seats: 16, load_ceiling: 6.5 })
+  const [sample] = await db.sql`SELECT leads, queued, load_ceiling FROM factory.host_samples WHERE at = ${now}`
+  expect(sample).toEqual({ leads: 1, queued: 2, load_ceiling: 6.5 })
   const rows =
     await db.sql`SELECT worktree, repo, issue, attempt, rss_mib, footprint_mib, procs, outside_slots FROM factory.lead_samples ORDER BY worktree`
   expect(rows).toEqual([
@@ -409,7 +408,7 @@ test("a pass measures the attempts' worktrees at most every ten minutes, and the
     snapshot: { read: async () => null },
     memory: { current: emptySnapshotMemory() },
     self: { pid: 1, dirs: [] },
-    facts: async () => ({ ok: true as const, value: { leads: 4, queued: 0, seats: 16, loadCeiling: 6.5 } }),
+    facts: async () => ({ ok: true as const, value: { leads: 4, queued: 0, loadCeiling: 6.5 } }),
     sizer,
   }
   await hostPass({ ...deps, clock: { now: () => t0 } })
