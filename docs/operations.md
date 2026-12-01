@@ -118,7 +118,17 @@ outage never starts every waiting step at once.
 **Tiers** (`project.yaml` `checks:`, `docs/project.md` "Check tiers"). A lead runs `make check-fast`: everything of `make
 check` that is not a test run, then the unit tests of the files the branch changed (`bun test --changed` against the merge
 base with `origin/master`; `CHECK_FAST_ALL=1` runs all of them; the run stops at the first failing test, `UNIT_BAIL=` lists every failure, and a Playwright run in a slot stops at its first failure, `--max-failures=0` runs all: failed-run slot minutes, Issue 2375). The unit files run in four worker processes (`--parallel=4`, `UNIT_PARALLEL=` for serial): the whole suite took 419 s serial and 124 s parallel on the mini, a slot's minutes being wall time (Issue 3190). Outside CI it first applies `oxfmt --write` to the tree,
-outside the slot, so a format-only red never costs a slot wait: commit what it reformats. The rest (`check-fast-steps`) edits
+outside the slot, so a format-only red never costs a slot wait: commit what it reformats. The home part starts with `bun install --frozen-lockfile` (printed only when it fails), and after the format it runs `make check-quick`
+there too (token, template, InfoHint, copy and shard-weight freshness, `make docs-check`, the screen and README words, the
+guide links, the Issue diagram, project schema, hygiene doc, generated CLI and KPI table: about 2 s), so a red one asks for
+no slot; `check-static` runs the same target first, for CI and `make check` (Issue 3958). A new check of a second or less
+that needs only the tree goes into `check-quick`.
+
+**Test timeout.** `bunfig.toml` preloads `tests/support/test-timeout.ts` into every `bun test` run from the repo root, the
+Makefile's and a bare one: 30 s, stretched with the host's load per core up to 6x. Bun's default is 5 s and it ignores
+`timeout` in `bunfig.toml`, so bare runs failed on hooks that start Postgres (Issue 3958). A file's `setDefaultTimeout` and a
+test's own timeout still win; `--timeout` does not, `TEST_TIMEOUT_MS=<ms>` does. A run from a subdirectory reads no
+`bunfig.toml` of the root. The rest (`check-fast-steps`) edits
 nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: when the mini's line is long, its learned run there is shorter, or queued Issues wait for the mini's load, memory or lead aim (then up to 1.7 times slower), it runs on the step host over
 the tree as just formatted (`step_placements`, Throughput's "Steps by host"; the step image carries shellcheck and Postgres for it). CI leaves the rest:
 `.github/workflows/ci.yml` runs the full gate on `ubuntu-latest` as jobs:

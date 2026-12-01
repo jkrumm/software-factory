@@ -76,7 +76,7 @@ A deploy exports one immutable release of a commit and switches the service to i
 **Example files:**
 
 - [`deploy.sh`](https://github.com/jkrumm/software-factory/blob/master/scripts/deploy.sh#L1-L26): the release layout, the rollback and `DRY_RUN`.
-- [`operations.md`](https://github.com/jkrumm/software-factory/blob/master/docs/operations.md#L131-L150): the deploy's variables, retries and timings.
+- [`operations.md`](https://github.com/jkrumm/software-factory/blob/master/docs/operations.md#L208-L234): the deploy's variables, retries and timings.
 
 ## The CLI
 
