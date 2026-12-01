@@ -4,12 +4,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CannotExecute, EXIT_STOPPED, EXIT_TIMEOUT, gitIn, GitTimeout, runProcess } from '../src/adapters/process.ts'
 
+/** A killed process that nobody has reaped yet is a zombie: signal 0 still reaches it, but it has ended. */
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
-    return true
   } catch {
     return false
+  }
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
+    return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3) !== 'Z'
+  } catch {
+    return true
   }
 }
 
@@ -57,7 +63,7 @@ test('a group kill reaches what the program started', async () => {
     await pending
     const grandchild = Number(readFileSync(pidFile, 'utf8').trim())
     for (let waited = 0; alive(grandchild) && waited < 5_000; waited += 20) await Bun.sleep(20)
-    expect(() => process.kill(grandchild, 0)).toThrow()
+    expect(alive(grandchild)).toBe(false)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
