@@ -22,7 +22,8 @@ export async function readHostSamples(sql: SQL, now: Date): Promise<HostSample[]
   const since = new Date(now.getTime() - DAY_MS)
   const rows = await boundedRead(sql, 5_000, async (tx) => {
     const found: unknown[] = await tx`
-      SELECT at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, processes, cpu_user_pct, cpu_sys_pct, cpu_idle_pct
+      SELECT at, load, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct,
+        factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, swapout_mb_per_300s, processes, cpu_user_pct, cpu_sys_pct, cpu_idle_pct
       FROM factory.host_samples WHERE at >= ${since} AND at <= ${now} ORDER BY at LIMIT 1500`
     return found
   })

@@ -47,10 +47,8 @@ export interface CapacityFacts {
 /** One reading of the host (`migrations/1002_host_samples.sql`); a figure that could not be read is null. */
 export interface HostReading {
   load: number | null
-  memoryUsedPct: number | null
-  swapUsedPct: number | null
   swapoutMbPer300s: number | null
-  /** the same as amounts, in bytes (`migrations/1044_host_bytes.sql`): the RAM, the memory in use, the swap in use and its size */
+  /** memory and swap as amounts, in bytes (`migrations/1044_host_bytes.sql`): the RAM, the memory in use, the swap in use and its size */
   ramBytes: number | null
   memoryUsedBytes: number | null
   swapUsedBytes: number | null

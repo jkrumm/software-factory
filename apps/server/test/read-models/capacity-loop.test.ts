@@ -81,7 +81,7 @@ async function seed() {
 
   // the memory gate was shut in two of those minutes: swapouts above the ceiling (idle 2), swap in use above it (idle 6)
   await sql`UPDATE factory.host_samples SET swapout_mb_per_300s = 3000 WHERE at = ${t('11-04T08:00')}`
-  await sql`UPDATE factory.host_samples SET swapout_mb_per_300s = 100, swap_used_pct = 95 WHERE at = ${t('11-04T08:01')}`
+  await sql`UPDATE factory.host_samples SET swapout_mb_per_300s = 100, ram_bytes = 1000, swap_used_bytes = 950 WHERE at = ${t('11-04T08:01')}`
   await sql`UPDATE factory.host_samples SET swapout_mb_per_300s = 4000 WHERE at = ${t('11-02T10:04')}` // nothing queued: no idle
 
   // queue intervals: [issue, kind, from, to (null: open)]. 10:00 memory; 10:02 memory and claim together; 11-04 08:00 only an

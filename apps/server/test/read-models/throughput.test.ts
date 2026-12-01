@@ -100,8 +100,8 @@ async function seed() {
     ],
   ) => {
     const [load, idle, compressor, swap, processes, vmFree, collector, pressure] = v
-    await sql`INSERT INTO factory.host_samples (at, load, cpu_idle_pct, compressor_mib, swap_used_pct, processes, vm_free_gib, collector_cpu_ms, pressure_level)
-      VALUES (${at}, ${load}, ${idle}, ${compressor}, ${swap}, ${processes}, ${vmFree}, ${collector}, ${pressure})`
+    await sql`INSERT INTO factory.host_samples (at, load, cpu_idle_pct, compressor_mib, ram_bytes, swap_used_bytes, processes, vm_free_gib, collector_cpu_ms, pressure_level)
+      VALUES (${at}, ${load}, ${idle}, ${compressor}, ${swap === null ? null : RAM}, ${swap === null ? null : Math.round((swap / 100) * RAM)}, ${processes}, ${vmFree}, ${collector}, ${pressure})`
   }
   await host(t('10:00'), [2, 80, 1000, 10, 500, 50, 600, 1])
   await host(t('10:01'), [4, 60, 2000, 20, 600, 40, 1200, 1])
@@ -109,7 +109,7 @@ async function seed() {
   await host(t('10:03'), [null, null, null, null, null, null, null, 4])
   await host(t('10:04'), [6, null, null, null, null, 35, 1800, null])
   await host(t('11:00', '11-06'), [99, 1, 99999, 99, 9999, 1, 99999, 4]) // outside
-  // the newest minute of the window is the only one stored with amounts: the others read as their share of its RAM
+  // the newest minute of the window reads all its amounts
   await sql`UPDATE factory.host_samples SET ram_bytes = ${RAM}, memory_used_bytes = ${6 * GIB}, swap_used_bytes = ${2 * GIB},
     swap_total_bytes = ${4 * GIB}, cpu_user_pct = 10, cpu_sys_pct = 5 WHERE at = ${t('10:04')}`
 
@@ -164,7 +164,8 @@ describe('readThroughput', () => {
     expect(signals.load).toEqual({ p50: 5, max: 10 })
     expect(signals.cpuIdlePct).toEqual({ p50: 60, min: 20 })
     expect(signals.compressorMib).toEqual({ p50: 2000, max: 3000 })
-    expect(signals.swapUsedPct).toEqual({ p50: 20, max: 30 })
+    // 10:04 reads 2 GiB of 32 as 6.3 %
+    expect(signals.swapUsedPct).toEqual({ p50: 15, max: 30 })
     expect(signals.processes).toEqual({ p50: 600, max: 700 })
     expect(signals.vmFreeGib).toEqual({ min: 30, last: 35 })
     expect(collector.minutes).toBe(3)
@@ -257,7 +258,7 @@ describe('readThroughput', () => {
     }
   })
 
-  test('the newest minute as amounts; a minute stored without them is read as its share of the newest known RAM', async () => {
+  test('the newest minute as amounts, the window’s peaks over every minute', async () => {
     const { now, signals } = (await read()).host
     // 10:04 reads user 10 + system 5 and the amounts; the cores are the server's, absent here
     expect(now).toEqual({
@@ -327,7 +328,7 @@ describe('readThroughput', () => {
       },
     ])
     const sqlBucket = await one(sql`
-      SELECT max(pressure_level)::int AS level, max(swap_used_pct)::float8 AS swap, max(load)::float8 AS load
+      SELECT max(pressure_level)::int AS level, max(factory.share_pct(swap_used_bytes, ram_bytes)) AS swap, max(load)::float8 AS load
       FROM factory.host_samples WHERE at >= ${FROM} AND at < ${NOW}`)
     expect(timeline.points[0]).toMatchObject({
       pressureLevel: sqlBucket.level as number,

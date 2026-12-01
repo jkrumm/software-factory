@@ -205,8 +205,8 @@ describe('the lead aim', () => {
         VALUES (1, 4, NULL, ${AT}, 18, ${at(-1)})`
       // swap growing and swapouts over the ceiling too: neither is an input of the lead aim
       const sample = (minute: number) => world.db.sql`
-        INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
-        VALUES (${at(minute)}, 4, 90, ${30 + minute}, 5000, 2)`
+        INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+        VALUES (${at(minute)}, 4, 1000, 900, ${(30 + minute) * 10}, 5000, 2)`
       for (let minute = -5; minute < 0; minute++) await sample(minute)
       for (let minute = 0; minute < 3; minute++) {
         await sample(minute)

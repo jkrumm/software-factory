@@ -152,8 +152,8 @@ test('swapouts in the last five minute samples keep it out though the counter st
   await sql`DELETE FROM factory.host_samples`
   for (const [ago, mb] of [0, 11349, 0, 1507, 6027].entries()) {
     await sql`
-      INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, pressure_level)
-      VALUES (now() - ${ago} * interval '1 minute', 5, 20, 10, ${mb}, 1)`
+      INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+      VALUES (now() - ${ago} * interval '1 minute', 5, 1000, 200, 100, ${mb}, 1)`
   }
   const reason = (await order()).find((e) => e.issue === issue)?.reason
   expect(reason?.kind).toBe('memory')
@@ -223,8 +223,8 @@ test('the process cap is live: a host over it keeps a queued Issue out, with the
   await sql`DELETE FROM factory.host_samples`
   // 500 processes by the newest minute sample: over the cap of 100
   await sql`
-    INSERT INTO factory.host_samples (at, load, memory_used_pct, swap_used_pct, swapout_mb_per_300s, processes, pressure_level)
-    VALUES (now(), 5, 20, 10, 0, 500, 1)`
+    INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, processes, pressure_level)
+    VALUES (now(), 5, 1000, 200, 100, 0, 500, 1)`
   const issue = await lab.file('shade', 'queued while the host runs many processes')
   await settle(issue)
   const held = await admit()
