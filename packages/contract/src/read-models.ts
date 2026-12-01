@@ -1846,8 +1846,9 @@ export const ThroughputModel = z
     /**
      * Test runs per project and the flaky tests, from `step_costs` and `test_results` over the same window (by `at`, the
      * end of a run). A run is a row of `step_costs`; it failed when its exit code is not 0 (a run killed at its limit is 124).
-     * A flake is a test with both a pass and a fail at one commit, over clean-tree runs only; a run counts a test once,
-     * failed when any of its results of that test failed.
+     * A test is its file, suite and name. A flake is a test that, at one commit and over clean-tree runs only, passed on a
+     * retry within a run (a `flaky` result) or has both a pass and a fail; a run counts a test once, failed when any of its
+     * results of that test failed.
      */
     tests: z.strictObject({
       /** every project with a run in the window, by name */
@@ -1862,9 +1863,9 @@ export const ThroughputModel = z
           failedRunMinutes: z.number(),
           /** `test_results` rows of the window */
           testResults: z.number().int(),
-          /** distinct (suite, test) with a flake in the window */
+          /** distinct tests with a flake in the window */
           flakyTests: z.number().int(),
-          /** flaky (test, commit) pairs over the pairs seen in two or more clean runs; null when no pair was */
+          /** flaky (test, commit) pairs over the pairs that are flaky or were seen in two or more clean runs; null when there is none */
           flakeRate: nullableNumber,
         }),
       ),
@@ -1958,18 +1959,20 @@ export const ThroughputModel = z
           }),
         ),
       }),
-      /** the 20 flaky tests with the most flaky commits, then the newest flake, then name */
+      /** the 20 flaky tests with the most flaky commits, then the newest flake, then name and file */
       flaky: z.array(
         z.strictObject({
           repo: z.string(),
+          /** null: the runner named none, or the result is older than the column */
+          file: z.string().nullable(),
           suite: z.string(),
           name: z.string(),
-          /** commits at which the test had both results */
+          /** commits at which the test was flaky */
           flakyCommits: z.number().int(),
-          /** clean-tree runs of the test, and how many of them failed */
+          /** clean-tree runs of those commits, and how many of them had a failed attempt */
           runs: z.number().int(),
           failures: z.number().int(),
-          /** when the first and the newest flaky commit showed both results (the later of its first pass and first fail) */
+          /** when the first and the newest flaky commit first showed it: a pass on retry, or the later of its first pass and fail */
           firstFlakeAt: at,
           lastFlakeAt: at,
         }),
