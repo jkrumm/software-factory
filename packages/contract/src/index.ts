@@ -7,6 +7,7 @@ export * from './thresholds.ts'
 export * from './project-page.ts'
 export * from './ci-gate.ts'
 export * from './hygiene-catalogue.ts'
+export * from './reasons.ts'
 export * from './work-words.ts'
 export * from './vocab.ts'
 export {

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { reasonOf } from './reasons.ts'
 import { UNSTARTED_ISSUE_STATES } from './vocab.ts'
 
 /**
@@ -25,38 +26,6 @@ export type ReadyLimit = (typeof READY_LIMITS)[number]
 export const HELD_SPLITS = ['issue', 'line', 'drain', 'spec', 'date', 'settling'] as const
 export type HeldSplit = (typeof HELD_SPLITS)[number]
 
-const PAUSED_BY_WAIT: Readonly<Record<string, PausedSplit>> = {
-  decision: 'you',
-  review: 'you',
-  errand: 'you',
-  timer: 'timer',
-  dependency: 'issue',
-  external: 'issue',
-  paused: 'you',
-}
-
-const READY_BY_QUEUE: Readonly<Record<string, ReadyLimit>> = {
-  load: 'host',
-  memory: 'host',
-  aim: 'host',
-  boot: 'host',
-  doctor: 'host',
-  claim: 'repo',
-  lane: 'repo',
-  cap: 'repo',
-  window: 'account',
-}
-
-const HELD_BY_QUEUE: Readonly<Record<string, HeldSplit>> = {
-  chain: 'issue',
-  line: 'line',
-  drain: 'drain',
-  spec: 'spec',
-  date: 'date',
-  finalizing: 'settling',
-  unknown_project: 'settling',
-}
-
 /** What `workOf` needs of an Issue: its stored state, its wait while it waits, its queue reason while it is queued. */
 export interface WorkInput {
   state: string
@@ -74,32 +43,10 @@ export type Work =
   | { word: 'held'; split: HeldSplit }
 
 /**
- * The word an open Issue stands under, and its split; null for a closed one. `settling` is Held (it cannot start until
- * triage settles it); a queued Issue is Held when its queue reason is one capacity cannot lift, else Ready with the limit
- * that binds it (`seat` when nothing does). A stall (`wall`, `unreported`, `blocked`, `lead_gone`,
- * `regressed`) is a Paused split of its own.
+ * The word an open Issue stands under, and its split; null for a closed one. The word comes from the reason table
+ * (`reasons.ts`): `reasonOf` puts every stored kind in a row, and an unknown kind throws instead of landing under a word.
  */
-export function workOf(input: WorkInput): Work | null {
-  switch (input.state) {
-    case 'working':
-      return { word: 'running', split: null }
-    case 'watching':
-      return { word: 'checking', split: null }
-    case 'waiting':
-      return { word: 'paused', split: PAUSED_BY_WAIT[input.waitReason ?? ''] ?? 'stalled' }
-    case 'settling':
-      return { word: 'held', split: 'settling' }
-    case 'queued': {
-      const kind = input.queueKind ?? null
-      if (kind === null) return { word: 'ready', split: 'seat' }
-      const held = HELD_BY_QUEUE[kind]
-      if (held) return { word: 'held', split: held }
-      return { word: 'ready', split: READY_BY_QUEUE[kind] ?? 'seat' }
-    }
-    default:
-      return null
-  }
-}
+export const workOf = (input: WorkInput): Work | null => reasonOf(input)?.work ?? null
 
 const splitCounts = <T extends string>(keys: readonly T[]) =>
   z.strictObject(Object.fromEntries(keys.map((key) => [key, z.number().int().min(0)])) as Record<T, z.ZodNumber>)

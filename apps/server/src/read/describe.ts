@@ -1,4 +1,4 @@
-import { workOf } from '@software-factory/contract'
+import { reasonOf, type WaitKind } from '@software-factory/contract'
 import { cut, plainText } from './plain.ts'
 import { plain } from './words.ts'
 
@@ -146,7 +146,8 @@ export function stateSentence(input: {
         const words = plain(input.waitDetail, 240)
         return `Paused: ${words}${/[.!?…]$/.test(words) ? '' : '.'}`
       }
-      return (input.reason && WAIT_SENTENCE[input.reason]) || 'Paused: named wait unknown.'
+      // an unknown wait throws: the table has a row for every stored kind and no default
+      return WAIT_SENTENCE[reasonOf({ state: 'waiting', waitReason: input.reason })?.kind as WaitKind]
     default:
       return input.outcome === 'dropped'
         ? 'Dropped.'
@@ -165,31 +166,31 @@ export function stateSentence(input: {
 function queueSentence(
   queue: { kind: string; message: string; repoName?: string; heldBy?: number | null } | null,
 ): string {
-  const work = workOf({ state: 'queued', queueKind: queue?.kind ?? null })
-  const word = work?.word === 'held' ? 'Held' : 'Ready'
   if (!queue) return 'Ready: waits only for its turn.'
+  const reason = reasonOf({ state: 'queued', queueKind: queue.kind })
+  const lead = `${reason?.work.word === 'held' ? 'Held' : 'Ready'} (${reason?.word})`
   switch (queue.kind) {
     case 'drain': {
       // since when, who and why: the reason is free text, so its ids go as everywhere
       const words = plain(queue.message, 240)
-      return `Held: ${words}${words.endsWith('…') ? '' : '.'}`
+      return `${lead}: ${words}${words.endsWith('…') ? '' : '.'}`
     }
     case 'claim': {
       const repo = queue.repoName ? ` ${queue.repoName}` : ' its repo'
       return queue.heldBy
-        ? `Ready: another Issue holds${repo}, it starts when that claim frees.`
-        : `Ready: the claims on${repo} are full, so it starts when one frees.`
+        ? `${lead}: another Issue holds${repo}, it starts when that claim frees.`
+        : `${lead}: the claims on${repo} are full, so it starts when one frees.`
     }
     default: {
       const message = cut(plainText(queue.message))
       return message
-        ? `${word}: ${message.charAt(0).toLowerCase()}${message.slice(1)}.`
-        : `${word}: see the queue order.`
+        ? `${lead}: ${message.charAt(0).toLowerCase()}${message.slice(1)}.`
+        : `${lead}: see the queue order.`
     }
   }
 }
 
-const WAIT_SENTENCE: Record<string, string> = {
+const WAIT_SENTENCE: Record<WaitKind, string> = {
   timer: 'Paused: until a set time.',
   dependency: 'Paused: for another Issue to land.',
   wall: "Paused: at the account's usage limit.",

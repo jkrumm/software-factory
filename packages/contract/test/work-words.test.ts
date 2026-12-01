@@ -20,7 +20,7 @@ describe('workOf', () => {
     expect(workOf({ state: 'waiting', waitReason: 'timer' })).toEqual({ word: 'paused', split: 'timer' })
     expect(workOf({ state: 'waiting', waitReason: 'dependency' })).toEqual({ word: 'paused', split: 'issue' })
     expect(workOf({ state: 'waiting', waitReason: 'external' })).toEqual({ word: 'paused', split: 'issue' })
-    for (const reason of ['wall', 'unreported', 'blocked', 'lead_gone', 'regressed', null]) {
+    for (const reason of ['wall', 'unreported', 'blocked', 'lead_gone', 'regressed']) {
       expect(workOf({ state: 'waiting', waitReason: reason })).toEqual({ word: 'paused', split: 'stalled' })
     }
   })
@@ -40,6 +40,16 @@ describe('workOf', () => {
     expect(workOf({ state: 'queued', queueKind: 'memory' })).toEqual({ word: 'ready', split: 'host' })
     expect(workOf({ state: 'queued', queueKind: 'lane' })).toEqual({ word: 'ready', split: 'repo' })
     expect(workOf({ state: 'queued', queueKind: 'window' })).toEqual({ word: 'ready', split: 'account' })
+    // the kinds the old maps left to the fallback
+    expect(workOf({ state: 'queued', queueKind: 'tests' })).toEqual({ word: 'ready', split: 'host' })
+    expect(workOf({ state: 'queued', queueKind: 'disk' })).toEqual({ word: 'ready', split: 'host' })
+    expect(workOf({ state: 'queued', queueKind: 'cap' })).toEqual({ word: 'ready', split: 'account' })
+  })
+
+  test('a kind with no row is an error, never a word', () => {
+    expect(() => workOf({ state: 'queued', queueKind: 'brand_new' })).toThrow('brand_new')
+    expect(() => workOf({ state: 'waiting', waitReason: 'brand_new' })).toThrow('brand_new')
+    expect(() => workOf({ state: 'waiting', waitReason: null })).toThrow()
   })
 
   test('every queue reason lands under a word, and a closed Issue under none', () => {

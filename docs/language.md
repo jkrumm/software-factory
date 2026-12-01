@@ -80,7 +80,7 @@ fail the build.
 
 ## Where work stands
 
-Five words and a sixth for what is not an Issue yet, defined once here and used on every surface: the Console strip, Flow, Chain, the project pages and digests, the Herdr bar and the sentence an Issue's summary carries. They count Issues, never sessions, and `Running + Paused + Ready + Held + Checking` is the number of open Issues. `workOf` (`packages/contract/src/work-words.ts`) puts each open Issue under exactly one word from its stored state, its wait and its queue reason; `scripts/vocabulary.ts` (in `make check`) fails when a screen's text names a state word instead.
+Five words and a sixth for what is not an Issue yet, defined once here and used on every surface: the Console strip, Flow, Chain, the project pages and digests, the Herdr bar and the sentence an Issue's summary carries. They count Issues, never sessions, and `Running + Paused + Ready + Held + Checking` is the number of open Issues. `workOf` (`packages/contract/src/work-words.ts`) puts each open Issue under exactly one word from its stored state, its wait and its queue reason, read from the one reason table (`reasons.ts`: every stored kind has a row with its count, its reason word and who ends it, and a kind without a row fails `tsc`); `scripts/vocabulary.ts` (in `make check`) fails when a screen's text names a state word instead.
 
 | Word | Means | Retires |
 |-|-|-|

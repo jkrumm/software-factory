@@ -67,19 +67,25 @@ describe('plain words', () => {
           message: 'weatherorb is draining since 2026-11-22, set by the owner: see issue_12',
         },
       }),
-    ).toBe('Held: weatherorb is draining since 2026-11-22, set by the owner: see an Issue.')
+    ).toBe('Held (your switch): weatherorb is draining since 2026-11-22, set by the owner: see an Issue.')
     expect(
       stateSentence({
         ...queued,
         queue: { kind: 'claim', message: 'no claim free in the repo', repoName: 'argo', heldBy: 7 },
       }),
-    ).toBe('Ready: another Issue holds argo, it starts when that claim frees.')
+    ).toBe('Ready (the repo): another Issue holds argo, it starts when that claim frees.')
     expect(
       stateSentence({ ...queued, queue: { kind: 'claim', message: 'no claim free in the repo', repoName: 'argo' } }),
-    ).toBe('Ready: the claims on argo are full, so it starts when one frees.')
+    ).toBe('Ready (the repo): the claims on argo are full, so it starts when one frees.')
     expect(stateSentence({ ...queued, queue: { kind: 'chain', message: 'waits for Issue 3 to close' } })).toBe(
-      'Held: waits for an Issue to close.',
+      'Held (on another Issue): waits for an Issue to close.',
     )
+    expect(
+      stateSentence({
+        ...queued,
+        queue: { kind: 'tests', message: 'the test line is long: more steps wait than run' },
+      }),
+    ).toBe('Ready (the host): the test line is long: more steps wait than run.')
   })
 })
 
