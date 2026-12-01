@@ -1654,7 +1654,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/capacity-loop',
     summary:
-      'what the capacity loop did over the last days (1 to 90, default 7): Issues closed, idle allowance-hours with work queued, minutes over the load ceiling, test-slot wait, the steps and repos that take most memory, processes the reaper ended, and the settings in force that tune it',
+      'what the capacity loop did over the last days (1 to 90, default 7): Issues closed, queued hours by reason, minutes over the load ceiling, test-slot wait, the steps and repos that take most memory, processes the reaper ended, and the settings in force that tune it',
     pathParams: [],
     queryParams: ['days'],
     body: false,

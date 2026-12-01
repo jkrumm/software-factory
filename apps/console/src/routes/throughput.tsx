@@ -1,6 +1,5 @@
 import type { CapacityLoopModel, ThroughputModel } from '@software-factory/contract'
 import {
-  ArmchairIcon,
   ArrowRightIcon,
   CheckCircleIcon,
   CpuIcon,
@@ -40,7 +39,6 @@ import {
   issueNumber,
   kpiLabel,
   kpiValue,
-  leadsWords,
   levelHeight,
   levelWords,
   mibWords,
@@ -361,27 +359,15 @@ function Answers({ model }: { model: Model }) {
 
 const CAPACITY_TITLE = {
   throughput: 'Issues closed',
-  idle: 'Idle allowance-hours with work ready',
   over: 'Minutes over the load ceiling',
   wait: 'Test slot wait',
 } as const
 
-/** The idle allowance-hours of each day with the drained queue's share taken out. */
-const notDrainPerDay = (model: CapacityLoopModel) =>
-  model.idleAllowanceHours.perDay.map((d) => ({
-    day: d.day,
-    value: Math.max(
-      0,
-      (d.value ?? 0) - (model.idleAllowanceHoursDrain.perDay.find((x) => x.day === d.day)?.value ?? 0),
-    ),
-  }))
-
-/** What the capacity loop did over the window: Issues closed, idle allowance, minutes over the load ceiling, test slot wait. */
+/** What the capacity loop did over the window: Issues closed, minutes over the load ceiling, test slot wait. */
 function CapacityCards({ model }: { model: CapacityLoopModel }) {
   const { constants } = model
   const subtitle = `${model.days} ${model.days === 1 ? 'day' : 'days'}, UTC days`
   const wait = model.slotWait
-  const notDrain = notDrainPerDay(model)
   const spark = (points: CapacityLoopModel['throughput']['perDay'], name: string, format: (v: number) => string) => (
     <Sparkline values={dayValues(points)} labels={dayLabels(points)} tone="neutral" name={name} format={format} />
   )
@@ -390,7 +376,7 @@ function CapacityCards({ model }: { model: CapacityLoopModel }) {
       <h2 id="throughput-capacity" className="sr-only">
         Capacity
       </h2>
-      <div aria-label="Capacity figures" role="group" className="grid gap-4 sm:grid-cols-2 @7xl:grid-cols-4">
+      <div aria-label="Capacity figures" role="group" className="grid gap-4 md:grid-cols-3">
         <StatCard
           icon={CheckCircleIcon}
           title={CAPACITY_TITLE.throughput}
@@ -403,20 +389,6 @@ function CapacityCards({ model }: { model: CapacityLoopModel }) {
           footer={[
             { label: 'Closed', value: String(model.throughput.total) },
             { label: 'Window', value: `${model.days} ${model.days === 1 ? 'day' : 'days'}` },
-          ]}
-        />
-        <StatCard
-          icon={ArmchairIcon}
-          title={CAPACITY_TITLE.idle}
-          hint="idle allowance-hours"
-          subtitle={subtitle}
-          value={hoursWords(Math.max(0, model.idleAllowanceHours.total - model.idleAllowanceHoursDrain.total))}
-          sub={`Allowance no lead used while Issues waited; ${hoursWords(model.idleAllowanceHoursDrain.total)} behind a drained queue left out`}
-          chart={spark(notDrain, 'Idle allowance-hours per day', hoursWords)}
-          xLabels={dayXLabels(model.idleAllowanceHours.perDay)}
-          footer={[
-            { label: 'Leads per account', value: leadsWords(constants) },
-            { label: 'Allowance bonus at most', value: String(constants.allowanceMaxBonus) },
           ]}
         />
         <StatCard

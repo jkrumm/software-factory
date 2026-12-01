@@ -1,7 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CapacityLoopModel } from '@software-factory/contract'
-import { OWNED_ELSEWHERE_KINDS } from '../kernel/throughput-limits.ts'
 import { boundedRead } from './bounded.ts'
 import { queuedHours } from './queue-time.ts'
 import { countedFrom, epochNote } from '../kernel/epoch.ts'
@@ -15,8 +14,6 @@ import { windowOf } from './stats.ts'
 export type CapacityConstants = CapacityLoopModel['constants']
 
 const TOP = 8
-/** The queue kind of a drained queue (`QUEUE_REASONS`): Issues wait for the owner or the orchestrator, not for capacity. */
-const DRAIN_KIND = 'drain'
 const NEWEST_REAPED = 5
 const DAY_MS = 24 * 3_600_000
 
@@ -84,37 +81,7 @@ export async function readCapacityLoop(
       SELECT count(*) AS v FROM factory.issue_events
       WHERE result = 'applied' AND to_state = 'closed' AND at >= ${w.from} AND at < ${w.to}`)
 
-    const idleDay: unknown[] = await tx`
-      SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, sum(greatest(seats - leads, 0))::float8 / 60 AS v
-      FROM factory.host_samples
-      WHERE queued > 0 AND seats IS NOT NULL AND leads IS NOT NULL AND at >= ${w.from} AND at < ${w.to} GROUP BY 1`
-    const idle = await total(tx`
-      SELECT sum(greatest(seats - leads, 0))::float8 / 60 AS v FROM factory.host_samples
-      WHERE queued > 0 AND seats IS NOT NULL AND leads IS NOT NULL AND at >= ${w.from} AND at < ${w.to}`)
-
-    // the same idle minutes with the memory gate shut: the swapout rate, swap in use, or either, above the ceilings
-    const { swapoutCeilingMb, swapCeilingPct } = options.constants
-    const [memoryRow] = await tx`
-      SELECT
-        sum(greatest(seats - leads, 0)) FILTER (WHERE swapout_mb_per_300s > ${swapoutCeilingMb} OR factory.share_pct(swap_used_bytes, ram_bytes) > ${swapCeilingPct})::float8 / 60 AS total,
-        sum(greatest(seats - leads, 0)) FILTER (WHERE swapout_mb_per_300s > ${swapoutCeilingMb})::float8 / 60 AS swapout,
-        sum(greatest(seats - leads, 0)) FILTER (WHERE factory.share_pct(swap_used_bytes, ram_bytes) > ${swapCeilingPct})::float8 / 60 AS swap_used
-      FROM factory.host_samples
-      WHERE queued > 0 AND seats IS NOT NULL AND leads IS NOT NULL AND at >= ${w.from} AND at < ${w.to}`
-    const memoryIdle = z
-      .object({
-        total: z.coerce.number().nullable(),
-        swapout: z.coerce.number().nullable(),
-        swap_used: z.coerce.number().nullable(),
-      })
-      .parse(memoryRow)
-    const idleMemory = {
-      total: memoryIdle.total ?? 0,
-      swapout: memoryIdle.swapout ?? 0,
-      swapUsed: memoryIdle.swap_used ?? 0,
-    }
-
-    // what the queue waited for: intervals clipped to the window, and the idle minutes split among the kinds queued in them
+    // what the queue waited for: intervals clipped to the window
     const queued = await queuedHours(tx, w)
     const queuedByKind = new Map(
       [...Map.groupBy(queued, (s) => s.kind)].map(([kind, spans]) => [
@@ -132,49 +99,16 @@ export async function readCapacityLoop(
           issues: new Set(rows.map((s) => s.issue)).size,
         })),
       )
-    // The idle samples are read twice from the table (not from one CTE): a CTE used twice is materialized, and the join from
-    // each interval to the samples it covers (the primary key's range scan) is then a nested loop over every pair, 7,500 samples
-    // by 19,000 intervals took 6 s (the route's p95 of 2026-11-18). The samples with no interval left-join back as 'unrecorded'.
-    const idleRows: unknown[] = await tx`
-      WITH ivs AS (
-        SELECT kind, from_at, to_at FROM factory.queue_intervals
-        WHERE kind <> 'date' AND from_at < ${w.to} AND coalesce(to_at, ${w.to}) > ${w.from}),
-      covered AS (
-        SELECT h.at,
-          array_agg(DISTINCT q.kind) FILTER (WHERE q.kind NOT IN ${tx([...OWNED_ELSEWHERE_KINDS])}) AS capacity_kinds,
-          array_agg(DISTINCT q.kind) AS all_kinds
-        FROM ivs q JOIN factory.host_samples h ON h.at >= q.from_at AND h.at < coalesce(q.to_at, ${w.to})
-        WHERE h.queued > 0 AND h.seats IS NOT NULL AND h.leads IS NOT NULL AND greatest(h.seats - h.leads, 0) > 0
-          AND h.at >= ${w.from} AND h.at < ${w.to}
-        GROUP BY h.at),
-      kinds AS (
-        SELECT h.at, greatest(h.seats - h.leads, 0) AS seats,
-          coalesce(c.capacity_kinds, c.all_kinds, ARRAY['unrecorded']) AS kinds
-        FROM factory.host_samples h LEFT JOIN covered c ON c.at = h.at
-        WHERE h.queued > 0 AND h.seats IS NOT NULL AND h.leads IS NOT NULL AND greatest(h.seats - h.leads, 0) > 0
-          AND h.at >= ${w.from} AND h.at < ${w.to})
-      SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, kind, sum(seats::float8 / 60 / cardinality(kinds)) AS hours
-      FROM kinds, unnest(kinds) AS kind GROUP BY 1, 2`
-    const Idle = z.object({ day: z.string(), kind: z.string(), hours: z.coerce.number().nullable() })
-    const idleParsed = idleRows.map((raw) => Idle.parse(raw))
-    const idleByKind = new Map<string, number>()
-    for (const r of idleParsed) idleByKind.set(r.kind, (idleByKind.get(r.kind) ?? 0) + (r.hours ?? 0))
-    // the share behind a drained queue (an owner or orchestrator state, not capacity going unused), by the same split
-    const drainRows = idleParsed.filter((r) => r.kind === DRAIN_KIND).map((r) => ({ day: r.day, v: r.hours ?? 0 }))
-    const queueByReason = [...new Set([...queuedByKind.keys(), ...idleByKind.keys()])]
-      .map((kind) => ({
+    const queueByReason = [...queuedByKind]
+      .map(([kind, held]) => ({
         kind,
-        queuedHours: queuedByKind.get(kind)?.hours ?? 0,
-        issues: queuedByKind.get(kind)?.issues ?? 0,
-        idleAllowanceHours: idleByKind.get(kind) ?? 0,
+        queuedHours: held.hours,
+        issues: held.issues,
         byRepo: (reposByKind.get(kind) ?? []).toSorted(
           (a, b) => b.queuedHours - a.queuedHours || a.repo.localeCompare(b.repo),
         ),
       }))
-      .toSorted(
-        (a, b) =>
-          b.queuedHours - a.queuedHours || b.idleAllowanceHours - a.idleAllowanceHours || a.kind.localeCompare(b.kind),
-      )
+      .toSorted((a, b) => b.queuedHours - a.queuedHours || a.kind.localeCompare(b.kind))
 
     const overDay: unknown[] = await tx`
       SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*) AS v
@@ -293,9 +227,6 @@ export async function readCapacityLoop(
     })
     return {
       throughput: { total: closed, perDay: perDay(closedDay, 0) },
-      idleAllowanceHours: { total: idle, perDay: perDay(idleDay, 0) },
-      idleAllowanceHoursMemory: idleMemory,
-      idleAllowanceHoursDrain: { total: idleByKind.get(DRAIN_KIND) ?? 0, perDay: perDay(drainRows, 0) },
       queueByReason,
       edges: await edgesOf(tx, w),
       minutesOverCeiling: { total: over, perDay: perDay(overDay, 0) },

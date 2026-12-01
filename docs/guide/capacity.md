@@ -260,7 +260,7 @@ function headFitsBeside(
 
 A learned cost is what a repo's lead takes in memory outside test slots, read from its past attempts.
 
-- **Median of ten.** The cost of a new lead is the median of the newest ten attempts' peak memory. A lead's peak is a burst, not a size it holds: over 2026-11-15 to 17 the lead class held a mean 4.6 GiB across 13 to 22 running leads. Reserving every repo's p80 for each candidate kept leads out for 159 hours. Memory cost the host 0.7 idle allowance-hours.
+- **Median of ten.** The cost of a new lead is the median of the newest ten attempts' peak memory. A lead's peak is a burst, not a size it holds: over 2026-11-15 to 17 the lead class held a mean 4.6 GiB across 13 to 22 running leads. Reserving every repo's p80 for each candidate kept leads out for 159 hours. Over the same days the host spent 3 minutes under memory pressure.
 - **Three to know.** With fewer than three attempts nothing is learned, and the memory refusal does not apply.
 - **A falling peak is trusted sooner.** When the newest three settled attempts all peak below the median, the largest of them is the cost. Admitting too early is caught by the swap ceilings and the slot grant; admitting too late idles seats.
 - **Young leads still grow.** A lead younger than two minutes counts at its repo's learned size less what it holds, so one pass cannot admit several leads against one reading.

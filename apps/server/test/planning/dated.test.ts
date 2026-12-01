@@ -9,7 +9,6 @@ import { syncProjects } from '../../src/app/planning-sync.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { ok } from '../../src/kernel/result.ts'
-import { readCapacityLoop } from '../../src/read/capacity-loop.ts'
 import { flowFigures } from '../../src/read/kpis-flow.ts'
 import { planningLoopReads } from '../../src/read/planning-loop-reads.ts'
 import { createReader } from '../../src/read/reader.ts'
@@ -33,20 +32,6 @@ beforeEach(async () => {
 })
 
 const HOUR = 3_600_000
-const CONSTANTS = {
-  leadsPerAccount: 2,
-  accountLeads: {},
-  loadCeiling: 60,
-  slots: 2,
-  slotExtraLoad: 12,
-  allowanceMaxBonus: 2,
-  reaperGraceMs: 300_000,
-  swapoutCeilingMb: 2048,
-  swapCeilingPct: 75,
-  loadPerCore: 3,
-  processCap: 1800,
-  cores: 12,
-}
 const ahead = (hours: number) => new Date(world.clock.now().getTime() + hours * HOUR)
 const passed = async (hours: number) => {
   world.clock.set(ahead(hours))
@@ -131,14 +116,14 @@ describe('an Issue filed with a date', () => {
     expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([issue])
   })
 
-  test('is no Issue the idle allowance counts', async () => {
+  test('is no Issue the queue count holds', async () => {
     await fileDated(ahead(48).toISOString())
     expect(value(await capacityFacts(world.deps)).queued).toBe(0)
     await world.queued({ repo: 'solo' })
     expect(value(await capacityFacts(world.deps)).queued).toBe(1)
   })
 
-  test('its hours before the date are no idle allowance in the capacity loop or the flow figures', async () => {
+  test('its hours before the date count as no hour with room in the flow figures', async () => {
     const start = world.clock.now()
     await fileDated(ahead(48).toISOString())
     value(await admissionPass(world.deps)) // records the wait of the reason `date`
@@ -156,8 +141,6 @@ describe('an Issue filed with a date', () => {
     expect((await flowFigures(world.db.sql, { from: start, to })).queueBeside).toMatchObject([
       { key: 'idle_capacity', value: 0 },
     ])
-    const loop = await readCapacityLoop(world.db.sql, { now: to, days: 3, constants: CONSTANTS })
-    expect(loop.queueByReason.find((r) => r.kind === 'date')?.idleAllowanceHours ?? 0).toBe(0)
   })
 
   test('takes a plan row date, read as midnight UTC, and refuses what is no date', async () => {

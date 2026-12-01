@@ -286,16 +286,9 @@ async function capacityOf(
     unit: 'minutes',
   }
   const figures = [...capacityFigures(loop), apiBlocked, ...options.build]
-  const heaviest = loop.leadCosts[0] ?? null
-  const memoryShare =
-    loop.idleAllowanceHours.total > 0 ? loop.idleAllowanceHoursMemory.total / loop.idleAllowanceHours.total : 0
   return {
     figures,
-    tune: tuneConstant(figures, loop.constants, {
-      memoryShare,
-      trigger: loop.idleAllowanceHoursMemory.swapUsed > loop.idleAllowanceHoursMemory.swapout ? 'swapUsed' : 'swapout',
-      heaviest: heaviest && { repo: heaviest.repo, peakMibP80: heaviest.peakMibP80 },
-    }),
+    tune: tuneConstant(figures, loop.constants),
     loop,
   }
 }

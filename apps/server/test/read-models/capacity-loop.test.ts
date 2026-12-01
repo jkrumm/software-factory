@@ -62,14 +62,14 @@ async function seed() {
 
   // host minutes: [at, load, ceiling, leads, queued, seats]
   const host: Array<[Date, number | null, number | null, number | null, number | null, number | null]> = [
-    [t('11-02T10:00'), 9, 8, 1, 2, 3], // over the ceiling; idle 2
-    [t('11-02T10:01'), 7, 8, 3, 1, 3], // idle 0
-    [t('11-02T10:02'), 9, null, 1, 1, 4], // no ceiling: not over; idle 3
+    [t('11-02T10:00'), 9, 8, 1, 2, 3], // over the ceiling
+    [t('11-02T10:01'), 7, 8, 3, 1, 3], // under it
+    [t('11-02T10:02'), 9, null, 1, 1, 4], // no ceiling: not over
     [t('11-02T10:03'), null, 8, null, 1, 4], // no load, no leads: neither
-    [t('11-02T10:04'), 12, 8, 4, 0, 6], // over; nothing queued: no idle
-    [t('11-02T10:05'), 1, 8, 5, 3, 4], // more leads than seats: idle 0, not 1 negative
-    [t('11-04T08:00'), 20, 8, 0, 5, 2], // over; idle 2
-    [t('11-04T08:01'), 20, 8, 0, 5, 6], // over; idle 6
+    [t('11-02T10:04'), 12, 8, 4, 0, 6], // over; nothing queued
+    [t('11-02T10:05'), 1, 8, 5, 3, 4],
+    [t('11-04T08:00'), 20, 8, 0, 5, 2], // over
+    [t('11-04T08:01'), 20, 8, 0, 5, 6], // over
     [t('11-01T00:00'), 8, 8, 2, 0, 3], // load equal to the ceiling: not over
     [t('10-31T11:59'), 99, 1, 0, 9, 9], // before the window
     [NOW, 99, 1, 0, 9, 9], // the window ends before `now`
@@ -77,11 +77,6 @@ async function seed() {
   for (const [at, load, ceiling, leads, queued, seats] of host)
     await sql`INSERT INTO factory.host_samples (at, load, leads, queued, seats, load_ceiling)
       VALUES (${at}, ${load}, ${leads}, ${queued}, ${seats}, ${ceiling})`
-
-  // the memory gate was shut in two of those minutes: swapouts above the ceiling (idle 2), swap in use above it (idle 6)
-  await sql`UPDATE factory.host_samples SET swapout_mb_per_300s = 3000 WHERE at = ${t('11-04T08:00')}`
-  await sql`UPDATE factory.host_samples SET swapout_mb_per_300s = 100, ram_bytes = 1000, swap_used_bytes = 950 WHERE at = ${t('11-04T08:01')}`
-  await sql`UPDATE factory.host_samples SET swapout_mb_per_300s = 4000 WHERE at = ${t('11-02T10:04')}` // nothing queued: no idle
 
   // queue intervals: [issue, kind, from, to (null: open)]. 10:00 memory; 10:02 memory and claim together; 11-04 08:00 only an
   // `after` edge (chain), then 08:01 the memory fit beside it; issue_3 waits behind a drained queue at 10:02 beside the other two;
@@ -233,64 +228,27 @@ describe('GET /v1/capacity-loop figures', () => {
     )
     expect(model.throughput.total).toBe(3)
 
-    // idle allowance-hours
-    const idle = (col: string) =>
-      `SELECT coalesce(sum(CASE WHEN s.seats > s.leads THEN s.seats - s.leads ELSE 0 END), 0) / 60.0 AS v FROM factory.host_samples s WHERE s.queued > 0 AND num_nonnulls(s.seats, s.leads) = 2 AND ${col}`
-    expect(model.idleAllowanceHours.total).toBeCloseTo(await scalar(idle(inWindow('s.at'))), 9)
-    expectDays(model.idleAllowanceHours.perDay, await daily(idle(inDay('s.at'))), 9)
-    expect(model.idleAllowanceHours.total).toBeCloseTo(13 / 60, 9)
-    expect(model.idleAllowanceHoursMemory.total).toBeCloseTo(8 / 60, 9)
-    expect(model.idleAllowanceHoursMemory.swapout).toBeCloseTo(2 / 60, 9)
-    expect(model.idleAllowanceHoursMemory.swapUsed).toBeCloseTo(6 / 60, 9)
-
-    // what the queue waited for: queued hours by kind clipped to the window (an open interval runs to its end), the idle
-    // allowance-hours split among the kinds queued in the minute, the owner's kinds (an `after` edge) only when nothing else waits
+    // what the queue waited for: queued hours by kind clipped to the window (an open interval runs to its end)
     const hours = (minutes: number) => minutes / 60
     const wanted = [
       {
         kind: 'cap',
         queuedHours: 24 + hours(1),
         issues: 2,
-        idleAllowanceHours: 0,
         byRepo: [
           { repo: 'web', queuedHours: 24, issues: 1 },
           { repo: 'api', queuedHours: hours(1), issues: 1 },
         ],
       },
-      {
-        kind: 'memory',
-        queuedHours: hours(3),
-        issues: 1,
-        idleAllowanceHours: hours(3),
-        byRepo: [{ repo: 'app', queuedHours: hours(3), issues: 1 }],
-      },
-      {
-        kind: 'chain',
-        queuedHours: hours(2),
-        issues: 1,
-        idleAllowanceHours: hours(2),
-        byRepo: [{ repo: 'app', queuedHours: hours(2), issues: 1 }],
-      },
-      {
-        kind: 'claim',
-        queuedHours: hours(2),
-        issues: 1,
-        idleAllowanceHours: hours(1),
-        byRepo: [{ repo: 'api', queuedHours: hours(2), issues: 1 }],
-      },
+      { kind: 'memory', queuedHours: hours(3), issues: 1, byRepo: [{ repo: 'app', queuedHours: hours(3), issues: 1 }] },
+      { kind: 'chain', queuedHours: hours(2), issues: 1, byRepo: [{ repo: 'app', queuedHours: hours(2), issues: 1 }] },
+      { kind: 'claim', queuedHours: hours(2), issues: 1, byRepo: [{ repo: 'api', queuedHours: hours(2), issues: 1 }] },
+      { kind: 'drain', queuedHours: hours(1), issues: 1, byRepo: [{ repo: 'app', queuedHours: hours(1), issues: 1 }] },
       {
         kind: 'memory_fit',
         queuedHours: hours(1),
         issues: 1,
-        idleAllowanceHours: hours(6),
         byRepo: [{ repo: 'web', queuedHours: hours(1), issues: 1 }],
-      },
-      {
-        kind: 'drain',
-        queuedHours: hours(1),
-        issues: 1,
-        idleAllowanceHours: hours(1),
-        byRepo: [{ repo: 'app', queuedHours: hours(1), issues: 1 }],
       },
     ]
     expect(model.queueByReason.map((r) => r.kind)).toEqual(wanted.map((r) => r.kind))
@@ -298,7 +256,6 @@ describe('GET /v1/capacity-loop figures', () => {
       const got = model.queueByReason[i]
       expect(got?.issues).toBe(w.issues)
       expect(got?.queuedHours).toBeCloseTo(w.queuedHours, 9)
-      expect(got?.idleAllowanceHours).toBeCloseTo(w.idleAllowanceHours, 9)
       expect(got?.byRepo.map((r) => r.repo)).toEqual(w.byRepo.map((r) => r.repo))
       w.byRepo.forEach((wr, j) => {
         expect(got?.byRepo[j]?.issues).toBe(wr.issues)
@@ -307,21 +264,6 @@ describe('GET /v1/capacity-loop figures', () => {
       // the repos split the kind's queued hours without loss
       expect(got?.byRepo.reduce((sum, r) => sum + r.queuedHours, 0)).toBeCloseTo(w.queuedHours, 9)
     })
-    // the split loses nothing: every idle allowance-hour is in one kind
-    expect(model.queueByReason.reduce((sum, r) => sum + r.idleAllowanceHours, 0)).toBeCloseTo(
-      model.idleAllowanceHours.total,
-      9,
-    )
-
-    // the drained queue's share is queueByReason's drain, in total and per day, and what is left of the idle hours is not drain
-    expect(model.idleAllowanceHoursDrain.total).toBeCloseTo(hours(1), 9)
-    expect(model.idleAllowanceHoursDrain.perDay.find((d) => d.day === '2026-11-02')?.value).toBeCloseTo(hours(1), 9)
-    expect(model.idleAllowanceHoursDrain.perDay.filter((d) => d.day !== '2026-11-02').every((d) => d.value === 0)).toBe(
-      true,
-    )
-    expect(model.idleAllowanceHoursDrain.perDay.map((d) => d.day)).toEqual(
-      model.idleAllowanceHours.perDay.map((d) => d.day),
-    )
 
     // minutes over the load ceiling
     const over = (col: string) =>
