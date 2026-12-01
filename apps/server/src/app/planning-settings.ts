@@ -22,7 +22,7 @@ const Env = z.object({
   FACTORY_SLOTS: whole(1, 64).optional(),
   /** accepted for compatibility and no longer read: the load tripwire decides whether a step beyond the base slots runs */
   FACTORY_SLOT_EXTRA_LOAD: whole(1, 100_000).optional(),
-  /** the ssh target of the VPS that runs steps off the mini (an alias of the owner's ssh config); unset: every step runs on the mini */
+  /** the ssh target of the VPS that runs steps off the mini (an alias of the owner's ssh config); unset, and FACTORY_STEP_HOSTS too: every step runs on the mini */
   FACTORY_STEP_REMOTE_TARGET: z
     .string()
     .regex(/^[A-Za-z0-9][A-Za-z0-9@._-]{0,99}$/, 'an ssh host alias or user@host')
@@ -105,6 +105,11 @@ const StepHosts = z
   )
   .max(16)
   .refine((hosts) => new Set(hosts.map((h) => h.name)).size === hosts.length, 'two hosts of one name')
+  // slot numbers, project copies and the removal of orphaned containers are per name: one docker takes one name
+  .refine(
+    (hosts) => new Set(hosts.map((h) => `${h.target} ${h.docker ?? ''}`)).size === hosts.length,
+    'two hosts of one target and docker endpoint',
+  )
 
 /**
  * The step hosts: `FACTORY_STEP_HOSTS` when set, else the one entry `vps` of `FACTORY_STEP_REMOTE_TARGET` and

@@ -257,7 +257,10 @@ export function rankHosts(input: {
         name: host.name,
         run: run ?? Number.MAX_SAFE_INTEGER,
         slowdown: host.slowdown,
-        worth: worthTheVps({ miniRunMs: mini, vpsRunMs: run, slowdown: host.slowdown, expectedWaitMs, miniShort }),
+        // a step with a run unlearned on either side goes while the mini is short, whatever the host's slowdown says
+        worth:
+          (miniShort && (input.miniRunMs === null || host.runMs === null)) ||
+          worthTheVps({ miniRunMs: mini, vpsRunMs: run, slowdown: host.slowdown, expectedWaitMs, miniShort }),
       }
     })
     .sort((a, b) => a.run - b.run || a.slowdown - b.slowdown)

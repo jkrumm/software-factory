@@ -1879,7 +1879,7 @@ export const ThroughputModel = z
       remote: z.strictObject({
         /**
          * Every project that declares a step remote in its `project.yaml` or that the owner admitted to the step host
-         * (`FACTORY_STEP_REMOTE_PROJECTS`), by name: whether it is admitted (a step of one that is not never leaves the mini),
+         * (`FACTORY_STEP_HOSTS`, or `FACTORY_STEP_REMOTE_PROJECTS`), by name: whether it is admitted (a step of one that is not never leaves the mini),
          * the steps it declares `remote: true`, and the placements of its steps in the window on the step host and on the mini.
          */
         projects: z.array(

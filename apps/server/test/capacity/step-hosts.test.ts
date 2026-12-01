@@ -230,6 +230,17 @@ describe('the ranking', () => {
   })
 })
 
+describe('the ranking while queued Issues wait for the mini', () => {
+  test.each([
+    { miniRunMs: 100_000, runMs: null },
+    { miniRunMs: null, runMs: 57_000 },
+    { miniRunMs: null, runMs: null },
+  ])('a run unlearned on one side goes, even on a host learned far slower (%o)', ({ miniRunMs, runMs }) => {
+    const hosts = [{ name: 'slow', runMs, slowdown: 3 }]
+    expect(rankHosts({ miniRunMs, hosts, expectedWaitMs: 0, miniShort: true })).toEqual([{ name: 'slow', worth: true }])
+  })
+})
+
 describe('the setting', () => {
   const settings = (env: Record<string, string>) => planningSettings({ HOME: '/home/x', ...env }).stepHosts
 
@@ -258,6 +269,7 @@ describe('the setting', () => {
     '[{"name":"a","target":"-oProxyCommand=x","projects":[]}]',
     '[{"name":"a","target":"a","projects":[],"docker":"unix:///a\'; rm"}]',
     '[{"name":"a","target":"a","projects":[]},{"name":"a","target":"b","projects":[]}]',
+    '[{"name":"a","target":"a","projects":[]},{"name":"b","target":"a","projects":[]}]',
   ])('a list the server cannot read refuses the start: %s', (text) => {
     expect(() => settings({ FACTORY_STEP_HOSTS: text })).toThrow('FACTORY_STEP_HOSTS')
   })
