@@ -96,7 +96,7 @@ const StepHosts = z
         .regex(/^[a-z][a-z0-9-]{0,31}$/, 'lower-case letters, digits and dashes')
         .refine((name) => !RESERVED_HOST_NAMES.includes(name), 'a reserved name'),
       target: z.string().regex(SSH_TARGET, 'an ssh host alias or user@host'),
-      platform: z.union([Platform, z.array(Platform).min(1).max(2)]).optional(),
+      platform: z.union([Platform, z.array(Platform).min(1).max(STEP_PLATFORMS.length)]).optional(),
       slowdown: z.number().positive().max(100).optional(),
       projects: z.array(z.string().min(1)),
       docker: z
