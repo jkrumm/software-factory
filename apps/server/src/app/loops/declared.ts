@@ -19,7 +19,7 @@ import { TRIAGE_LOOP } from './triage.ts'
 
 /**
  * Every loop the server runs, as declared beside its pass. The cadence table (`settings.ts`), the loops table of
- * docs/architecture.md and the composition's check read this list; a test holds it equal to the contract's `LOOP_NAMES`.
+ * docs/architecture.md read this list; `test/loops/declared.test.ts` holds it equal to the contract's `LOOP_NAMES`.
  */
 export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   LEADS_LOOP,
