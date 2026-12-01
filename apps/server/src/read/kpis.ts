@@ -567,24 +567,26 @@ async function queueWaitParts(sql: SQL, w: Window): Promise<Kpi['parts']> {
 }
 
 /**
- * Quota used at reset: the share of its weekly quota each account had used when its window reset, weighted by capacity, from the
- * reset ledger the accounts package keeps. A share of the quota (0 to 1), counted over the resets in the window; a window with
- * none, or a ledger this process cannot read, has no figure.
+ * Quota used at reset, as the figure beside `queue_wait_p90`: the share of its weekly quota each account had used when its window
+ * reset, weighted by capacity, from the reset ledger the accounts package keeps (0 to 1, its `count` the resets under it). A window
+ * with no reset, or a ledger this process cannot read, has no figure: a figure beside a KPI is never a null.
  */
-function quotaAtReset(
-  read: QuotaAtResetReader | undefined,
-  w: Window,
-): { value: number | null; resets: number; reason?: string } {
+function quotaAtReset(read: QuotaAtResetReader | undefined, w: Window): KpiPart[] {
+  if (!read) return []
   try {
-    if (!read) return { value: null, resets: 0, reason: 'The accounts’ reset ledger is not read in this process' }
     const found = read({ from: w.from, to: w.to })
-    return { value: found?.percent == null ? null : found.percent / 100, resets: found?.resets ?? 0 }
-  } catch (error) {
-    return {
-      value: null,
-      resets: 0,
-      reason: `The accounts’ reset ledger could not be read: ${error instanceof Error ? error.message : String(error)}`,
-    }
+    if (found?.percent == null || found.resets <= 0) return []
+    return [
+      {
+        key: 'quota_at_reset',
+        label: 'Weekly quota used at reset, weighted by plan size',
+        value: found.percent / 100,
+        unit: 'share',
+        count: found.resets,
+      },
+    ]
+  } catch {
+    return []
   }
 }
 
@@ -594,7 +596,7 @@ export type QuotaAtResetReader = (span: { from: Date; to: Date }) => { percent: 
 type KpiOptions = { now: Date; usageTimeoutMs?: number; pointsCache?: PointsCache; quotaAtReset?: QuotaAtResetReader }
 
 /**
- * The seven KPIs of one window. `detail` reads their parts and the figures beside them, and the usage schema behind the cost
+ * The KPIs of one window. `detail` reads their parts and the figures beside them, and the usage schema behind the cost
  * figures: only the current window shows those, so the history windows read the headlines alone.
  */
 async function kpisOf(
@@ -610,7 +612,6 @@ async function kpisOf(
   const followed = await fixFollowOf(sql, w, options.now, detail)
   const cycles = await cycleTimes(sql, w)
   const waits = (await admissionWaits(sql, w)).map((wait) => wait.ms)
-  const quota = quotaAtReset(options.quotaAtReset, w)
   // every Issue filed, loops' included: the Errand and Spec rates and the cost figures divide by these
   const issues = await issuesFiled(sql, w)
 
@@ -684,21 +685,9 @@ async function kpisOf(
       count: null,
       measured: true,
       definition:
-        'The 90th percentile of the time from filed or reopened to admitted (a lead started), over the admissions in the window; settling and the chain are part of the wait, the time up to a date an Issue was filed to wait for is not. The parts are the queued time of the window by what held it: capacity (a seat, a cap, an account window, memory, load), an after edge, a draining queue, production red (a fix is queued and only fixes are admitted), and the rest. Beside it: the share of queued hours in which an account had room.',
+        'The 90th percentile of the time from filed or reopened to admitted (a lead started), over the admissions in the window; settling and the chain are part of the wait, the time up to a date an Issue was filed to wait for is not. The parts are the queued time of the window by what held it: capacity (a seat, a cap, an account window, memory, load), an after edge, a draining queue, production red (a fix is queued and only fixes are admitted), and the rest. Beside it: the share of queued hours in which an account had room; those hours per repo (an Issue no after edge held, not started, queued while an account had room); and the weekly percent each account stood at when its weekly window reset, weighted by the account’s weekly capacity, over the resets in the window (the reset ledger of packages/accounts, read in the server’s process), with the points of the five-hour window and the dollars the sessions of the Issues filed in the window used, per Issue (from the usage schema; absent while it cannot be read).',
       parts: side?.queueParts ?? [],
-      beside: side?.flow.queueBeside ?? [],
-    }),
-    kpi({
-      key: 'quota_at_reset',
-      value: quota.value,
-      unit: 'share',
-      n: quota.resets,
-      count: quota.resets,
-      measured: quota.value !== null,
-      ...(quota.value === null && quota.reason ? { reason: quota.reason } : {}),
-      definition:
-        'The weekly percent each account stood at when its weekly window reset, weighted by the account’s weekly capacity, over the resets in the window (the reset ledger of packages/accounts, read in the server’s process). Higher means less quota went unused. Beside it: the points of the five-hour window and the dollars the sessions of the Issues filed in the window used, per Issue (from the usage schema; absent while it cannot be read).',
-      beside: side?.quotaBeside ?? [],
+      beside: [...(side?.flow.queueBeside ?? []), ...(side?.quotaBeside ?? [])],
     }),
   ]
   return figures.map(withReason)
@@ -869,6 +858,7 @@ async function detailOf(
       ...flow.errandsBeside,
     ],
     quotaBeside: [
+      ...quotaAtReset(options.quotaAtReset, w),
       ...partOf(
         'window_points',
         'Five-hour window points per Issue filed',
@@ -922,7 +912,7 @@ export function kpiWindows(now: Date, days: number, epoch: Date | null): Window[
 }
 
 /**
- * The seven KPIs over the last `days` days from the event log and the checkpoint tables, with each one's history over the windows
+ * The KPIs over the last `days` days from the event log and the checkpoint tables, with each one's history over the windows
  * of `days` days before it since the counting epoch (`kpiWindows`). Only the current window reads the parts and the figures
  * beside a KPI.
  */
@@ -935,7 +925,7 @@ export async function readKpis(
     epoch?: Date | null
     usageTimeoutMs?: number
     pointsCache?: PointsCache
-    /** the accounts' reset ledger (`packages/accounts`); absent or null, `quota_at_reset` has no figure */
+    /** the accounts' reset ledger (`packages/accounts`); absent or null, the figure `quota_at_reset` beside `queue_wait_p90` is left out */
     quotaAtReset?: QuotaAtResetReader
   },
 ): Promise<KpiModel> {
@@ -965,7 +955,7 @@ export async function readKpis(
 }
 
 /**
- * The seven KPIs of one window with their parts and no history, the usage schema not read: what the friction pass judges
+ * The KPIs of one window with their parts and no history, the usage schema not read: what the friction pass judges
  * against the targets.
  */
 export const kpisOfWindow = (sql: SQL, w: Window, options: KpiOptions): Promise<Array<Omit<Kpi, 'history'>>> =>

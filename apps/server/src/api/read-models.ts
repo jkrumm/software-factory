@@ -85,7 +85,7 @@ export interface ReadModelDeps {
   queueReasons?: () => Promise<QueueReasons | null>
   /** the role table's lead row, for the seat badge of an Issue with no lead yet; absent or null, such an Issue shows none */
   seatTable?: SeatTable
-  /** the accounts' reset ledger for the KPI `quota_at_reset` (`packages/accounts`); absent, that KPI has no figure */
+  /** the accounts' reset ledger for the figure `quota_at_reset` beside `queue_wait_p90` (`packages/accounts`); absent, that figure is left out */
   quotaAtReset?: QuotaAtResetReader
   /** the role table's reviewer rows, for the Improve screen's reviewer table; absent or null, its numbers have no tier words */
   reviewerRows?: () => Promise<{
@@ -465,7 +465,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.kpis',
           summary:
-            'the seven KPIs over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch',
+            'the KPIs of the catalogue over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch',
         },
       },
     )

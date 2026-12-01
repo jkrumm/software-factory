@@ -22,7 +22,7 @@ export interface KpiFigure {
   target: { kind: string; min: number | null; max: number | null }
 }
 
-/** What the factory said on one day: the window, the Issues and Decisions of it, and the seven KPIs. */
+/** What the factory said on one day: the window, the Issues and Decisions of it, and the KPIs. */
 export interface Results {
   at: string
   window: { from: string; to: string }
@@ -68,7 +68,6 @@ export function renderResults(r: Results): string {
   const errands = k('errands_reached')
   const cycle = k('cycle_p50')
   const queue = k('queue_wait_p90')
-  const quota = k('quota_at_reset')
   const rows: [string, string][] = [
     ['Issues filed', `${number(r.filed)}, of which the factory's own loops filed ${number(r.loopFiled)}`],
     ['Issues closed', number(r.closed)],
@@ -89,10 +88,6 @@ export function renderResults(r: Results): string {
     [
       'Errands that took the owner',
       `${shown(errands, (v) => `${v.toFixed(1)} a day`)} (${number(errands.count ?? 0)}; ${targetOf(errands, String)})`,
-    ],
-    [
-      'Quota used at the weekly reset',
-      `${shown(quota, percent)} over ${quota.n ?? 0} resets (${targetOf(quota, (v) => `${v * 100} %`)})`,
     ],
   ]
   const lines = [

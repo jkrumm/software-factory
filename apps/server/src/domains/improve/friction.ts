@@ -95,7 +95,7 @@ const WITHOUT_ISSUES = new Set<PatternGroup>([
   'errand_repeat',
 ])
 
-/** A friction count's group, `kpi` (one of the seven KPIs off its target), `judge` (a judge whose answers did not stand) or `errand_repeat` (a need that reached the owner again). */
+/** A friction count's group, `kpi` (one of the KPIs off its target), `judge` (a judge whose answers did not stand) or `errand_repeat` (a need that reached the owner again). */
 export type PatternGroup = FrictionCount['group'] | 'kpi' | 'judge' | 'errand_repeat'
 
 export interface Pattern {
@@ -148,7 +148,7 @@ export function patternsOver(counts: readonly FrictionCount[], closed: number, r
   return over.sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
 
-/** One of the seven KPIs as the friction pass reads it: the figure of the pass's window with its parts, no history. */
+/** One of the KPIs as the friction pass reads it: the figure of the pass's window with its parts, no history. */
 export type KpiReading = Pick<Kpi, 'key' | 'label' | 'value' | 'unit' | 'n' | 'count' | 'measured' | 'target' | 'parts'>
 
 /**

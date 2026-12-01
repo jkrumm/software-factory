@@ -8,15 +8,7 @@ import type {
   LoopYieldModel,
   SeatsModel,
 } from '@software-factory/contract'
-import {
-  GaugeIcon,
-  HandPointingIcon,
-  HourglassIcon,
-  type Icon,
-  SealCheckIcon,
-  TimerIcon,
-  WrenchIcon,
-} from '@phosphor-icons/react'
+import { HandPointingIcon, HourglassIcon, type Icon, SealCheckIcon, TimerIcon, WrenchIcon } from '@phosphor-icons/react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useWindowKeys } from '@/components/shortcuts'
@@ -93,7 +85,6 @@ const KPI_ICON: Record<KpiKey, Icon> = {
   fix_follow_72h: WrenchIcon,
   cycle_p50: TimerIcon,
   queue_wait_p90: HourglassIcon,
-  quota_at_reset: GaugeIcon,
 }
 
 /** A surface card that is not a StatCard: a panel step with the faint card shadow, no border. */
@@ -257,7 +248,7 @@ function CardGrid({ kpis, model }: { kpis: Kpi[]; model: KpiModel }) {
   )
 }
 
-/** The seven KPIs in one band, ordered by what needs attention: off target first, then those with no target yet, those on target and those with no figure (each says why). */
+/** The KPIs of the catalogue in one band, ordered by what needs attention: off target first, then those with no target yet, those on target and those with no figure (each says why). */
 function KpiSections({ model }: { model: KpiModel }) {
   const groups = groupKpis(model.kpis)
   const { met, judged } = targetTally(model.kpis)

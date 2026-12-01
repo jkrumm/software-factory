@@ -30,7 +30,7 @@ interface FrictionModel {
   counts: { key: string; label: string; count: number; perIssue: number | null; previous: number | null }[]
 }
 
-/** The seven KPIs. */
+/** The KPIs of the catalogue. */
 const CARD_ORDER = [
   'owner_acts',
   'errands_reached',
@@ -38,7 +38,6 @@ const CARD_ORDER = [
   'fix_follow_72h',
   'cycle_p50',
   'queue_wait_p90',
-  'quota_at_reset',
 ]
 
 const cardOf = (page: Page, title: string): Locator =>
@@ -99,10 +98,7 @@ async function expectCards(page: Page, model: KpiModel) {
   }
 }
 
-test('the seven KPIs are one band, what is off target first, with the tally of the targets met', async ({
-  page,
-  apiUrl,
-}) => {
+test('the KPIs are one band, what is off target first, with the tally of the targets met', async ({ page, apiUrl }) => {
   const [kpis] = await read(apiUrl, 7)
   const { met, judged } = targetTally(kpis.kpis)
   await page.goto('/improve')
@@ -111,7 +107,7 @@ test('the seven KPIs are one band, what is off target first, with the tally of t
   await expect(
     band.getByText(judged > 0 ? `${met} of ${judged} targets met` : 'No target could be judged'),
   ).toBeVisible()
-  await expect(band.getByRole('article')).toHaveCount(7)
+  await expect(band.getByRole('article')).toHaveCount(CARD_ORDER.length)
   await expect(band.locator('article h3')).toHaveText(cardKpis(kpis).map((k) => k.label))
 })
 
@@ -186,7 +182,7 @@ test('the definition of what is counted is one keyboard press away on every card
   const [kpis] = await read(apiUrl, 7)
   await page.goto('/improve')
   await openFolds(page)
-  for (const kpi of [kpis.kpis[0], kpis.kpis.find((k) => k.key === 'quota_at_reset')]) {
+  for (const kpi of [kpis.kpis[0], kpis.kpis.find((k) => k.key === 'queue_wait_p90')]) {
     if (!kpi) throw new Error('a KPI is missing')
     const button = cardOf(page, kpi.label).getByRole('button', { name: `${kpi.label}: what is counted` })
     await button.focus()

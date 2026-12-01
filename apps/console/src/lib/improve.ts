@@ -115,7 +115,6 @@ const SAMPLE_NOUN: Record<KpiKey, readonly [string, string]> = {
   fix_follow_72h: ['ship', 'ships'],
   cycle_p50: ['sample', 'samples'],
   queue_wait_p90: ['sample', 'samples'],
-  quota_at_reset: ['reset', 'resets'],
 }
 
 /** What a KPI's sample was: "13 Issues", "1 Decision". */
@@ -132,7 +131,6 @@ export const KPI_HINT = {
   fix_follow_72h: 'fix-follow',
   cycle_p50: 'cycle',
   queue_wait_p90: 'queue wait',
-  quota_at_reset: 'quota used at reset',
 } as const satisfies Record<KpiKey, InfoWord>
 
 /** The breakdown of a KPI as the "what is counted" popover lists it: one line per part, in the KPI's unit. */
@@ -423,8 +421,6 @@ export const MEANING: Record<KpiKey, string> = {
     'Of the Issues shipped, how many had their lines fixed by another Issue within three days. Lower is better.',
   cycle_p50: 'How long a typical Issue takes from filed to closed. Shorter is better.',
   queue_wait_p90: 'How long the slowest tenth of Issues wait before a lead starts on them. Shorter is better.',
-  quota_at_reset:
-    'How much of its weekly quota each account had used when its week reset, weighted by plan size. Higher means less went unused.',
 }
 
 /** The KPIs the page lists as cards, in the order each group keeps. */
@@ -435,7 +431,6 @@ export const KPI_ORDER: readonly KpiKey[] = [
   'fix_follow_72h',
   'cycle_p50',
   'queue_wait_p90',
-  'quota_at_reset',
 ]
 
 export interface KpiGroups<T> {

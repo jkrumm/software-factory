@@ -54,14 +54,14 @@ Friction is any counted waste: an avoidable touch, a refusal, an undelivered not
 - **Retired mechanisms are never judged.** The review gate is gone, so its refusals do not count.
 - **A judge whose answers did not stand is a finding.** The pass reads the judge ledger (`read/judgments.ts`, 30 days): when more than 0.2 of at least ten decided answers of one judge were overruled or came back, it files `judge:<judge>`, with the newest answers that did not stand. `factory read judgments` shows the same figures.
 - **A need that reaches the owner twice is a finding.** The pass groups the Errands that reached him in 14 days by their match key (an Errand with none, by repo and ask). An Errand raised within an hour of the group's one before it counts with it as one time, and a group of two or more times files `errand:<group>`: `End the need for hands: <the newest summary>`, with each Errand's id, date, summary, how it closed and who closed it. It is filed on the repo its key names, and in `dotfiles` for a command (the same in any repo), a request, and a repo whose words stay there. Summaries and closing notes are copied only from a known repo that is not a work repo; the rest are named by id. A further Errand is a note on the open Issue, and a closed one files again only after 14 days and two more times. A closed one gets no verdict from this pass.
-- **A KPI off its target is a finding.** Each pass also reads the seven KPIs over its window. One off its target over a whole window (seven days the counting epoch did not cut) files `kpi:<key>`, and the signal names the KPI's largest part: for the owner’s acts, the kind of act to remove first. The KPI targets and the friction rules are one table in the contract, so the loop and the Improve screen judge by the same numbers.
+- **A KPI off its target is a finding.** Each pass also reads the KPIs of the catalogue over its window. One off its target over a whole window (seven days the counting epoch did not cut) files `kpi:<key>`, and the signal names the KPI's largest part: for the owner’s acts, the kind of act to remove first. The KPI targets and the friction rules are one table in the contract, so the loop and the Improve screen judge by the same numbers.
 
 <!-- snippet: packages/contract/src/thresholds.ts THRESHOLDS -->
 ```ts
 export const THRESHOLDS = {
   /** The target of `owner_acts`' part `needed_him`: the share of shipped Issues with an act of his on them. */
   ownerNeededHimShare: 0.01,
-  /** The seven KPI targets. A `trend` target is a KPI with no number yet; its catalog row says why. */
+  /** The KPI targets, one per catalogue row. A `trend` target is a KPI with no number yet; its catalog row says why. */
   kpis: {
     owner_acts: atMost(2),
     errands_reached: atMost(1),
@@ -69,7 +69,6 @@ export const THRESHOLDS = {
     fix_follow_72h: atMost(0.084),
     cycle_p50: atMost(3 * HOUR_MS),
     queue_wait_p90: atMost(8 * HOUR_MS),
-    quota_at_reset: atLeast(0.9),
   } satisfies Record<KpiKey, KpiTargetValue>,
   friction: {
     /** A rate stands on at least this many Issues closed in the window; under it, no rate-judged pattern is a finding. */
@@ -84,7 +83,7 @@ export const THRESHOLDS = {
       stall: { min: 2, rate: null, why: 'a stall twice in a week is a cause, not weather' },
 ```
 
-The excerpt is the start of `THRESHOLDS`: the seven KPI targets, then the friction rules, not the whole table. `issue_1818` came from the `stall` rule. On 2026-11-17 at 02:06 the loop filed "Stalled because something blocked the lead" (`factory issue show issue_1818 --format json`, 2026-11-17):
+The excerpt is the start of `THRESHOLDS`: the KPI targets, then the friction rules, not the whole table. `issue_1818` came from the `stall` rule. On 2026-11-17 at 02:06 the loop filed "Stalled because something blocked the lead" (`factory issue show issue_1818 --format json`, 2026-11-17):
 
 ```text
 Pattern: Stalled because something blocked the lead (stall:blocked)

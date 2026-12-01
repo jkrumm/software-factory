@@ -111,8 +111,8 @@ test('kpis and friction count the two Issues; the read token may read them; a ba
   const touches = kpis.kpis.find((k) => k.key === 'owner_acts')
   expect(touches).toMatchObject({ n: 0, count: 0, value: null, measured: false })
   expect(touches?.beside.find((p) => p.key === 'asks')).toMatchObject({ value: 0.5, unit: 'per_issue' })
-  // no usage schema in this database: no dollars beside the quota, not an error
-  expect(kpis.kpis.find((k) => k.key === 'quota_at_reset')?.beside).toEqual([])
+  // no usage schema in this database: no dollars beside the queue wait, not an error
+  expect(kpis.kpis.find((k) => k.key === 'queue_wait_p90')?.beside.map((p) => p.key)).not.toContain('cost')
 
   const friction = await read('/v1/friction', (json) => FrictionModel.parse(json), 'read')
   expect(friction.issues).toBe(2)

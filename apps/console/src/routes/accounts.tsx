@@ -28,7 +28,7 @@ import {
   modeLabel,
   modeSource,
   modeUntil,
-  quotaWeeks,
+  quotaAtReset,
 } from '@/lib/accounts'
 import { meterTone, TONE_TEXT } from '@/components/kit/tone'
 import { ageWords } from '@/lib/age'
@@ -108,35 +108,22 @@ function LaneSwitch({ lanes, lane }: { lanes: string[]; lane: string }) {
   )
 }
 
-/** Quota used at reset: the KPI's last weekly windows, from the KPI model; nothing is weighted here. */
+/** Quota used at reset over the last 7 days, the figure read beside queue wait; nothing is weighted here. */
 function Score() {
   const kpis = useKpis(7)
-  const kpi = kpis.data?.kpis.find((k) => k.key === 'quota_at_reset')
-  if (!kpi) return <Skeleton height={96} rounded="rounded-xl" />
-  const { values, labels } = quotaWeeks(kpi)
-  const value = kpi.value === null ? null : Math.round(kpi.value * 100)
+  if (!kpis.data) return <Skeleton height={96} rounded="rounded-xl" />
+  const found = quotaAtReset(kpis.data.kpis)
   return (
     <div className={SHELL}>
-      <div className={cn(INSET, 'grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-end')}>
-        <div>
-          <p className="text-[length:var(--vx-text-display)] leading-none font-semibold tracking-tight tabular-nums">
-            {value === null ? '–' : `${value} %`}
-          </p>
-          <p className="mt-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground">
-            {value === null
-              ? (kpi.reason ?? 'No reset in the window')
-              : 'of the week used at the reset, over the last 7 days'}
-          </p>
-        </div>
-        {kpi.history.every((point) => point.value === null) ? null : (
-          <MiniBars
-            name="Quota used at reset, per week"
-            values={values}
-            labels={labels}
-            format={(v) => `${v} %`}
-            height={56}
-          />
-        )}
+      <div className={INSET}>
+        <p className="text-[length:var(--vx-text-display)] leading-none font-semibold tracking-tight tabular-nums">
+          {found === null ? '–' : `${Math.round(found.share * 100)} %`}
+        </p>
+        <p className="mt-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground">
+          {found === null
+            ? 'No reset in the last 7 days'
+            : `of the week used at the reset, over ${found.resets} ${found.resets === 1 ? 'reset' : 'resets'} in the last 7 days`}
+        </p>
       </div>
     </div>
   )
