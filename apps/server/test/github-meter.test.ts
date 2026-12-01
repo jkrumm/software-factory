@@ -53,14 +53,10 @@ describe('githubMeter', () => {
   })
 
   test('a request outside the API (a job log) is passed through and not counted', async () => {
-    const meter = githubMeter({
-      apiUrl: API,
-      token: null,
-      fetch: (async () => new Response('log')) as unknown as typeof fetch,
-      now: () => NOW,
-    })
+    const meter = githubMeter({ apiUrl: API, token: 't', fetch: github(() => 10), now: () => NOW })
+    await meter.fetchFor('intake')(`${API}/a`)
     await meter.fetchFor('intake')('https://blob.example.test/log')
-    expect(await meter.sample()).toBeNull()
+    expect((await meter.sample())?.calls).toEqual({ intake: { counted: 1, free: 0, refused: 0 } })
   })
 
   test('keeps the highest used of a window, whatever a replica that knows nothing of it answers', async () => {
