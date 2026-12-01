@@ -434,6 +434,46 @@ describe('factory land', () => {
     expect(await calls()).not.toContain('gh pr merge')
   })
 
+  test('every check passed and the CI workflow never registers a run: refused early, naming it and the workflows the head holds', async () => {
+    await mkdir(join(work, '.github', 'workflows'), { recursive: true })
+    await writeFile(join(work, '.github', 'workflows', 'validate.yml'), 'name: Validate\n')
+    await git(work, 'add', '.github')
+    await git(work, 'commit', '--quiet', '-m', 'ci: validate')
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], { FACTORY_LAND_NO_RUN_MS: '200', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(/land: ci: refused: no run of ci\.yml on [0-9a-f]{7} \d+s after every check passed/)
+    expect(result.err).toContain('has no ci.yml, only: validate.yml')
+    expect(result.err).toContain('set ciWorkflow')
+    expect(result.err).not.toContain('--no-ci')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('the named workflow is on the head and never ran: the refusal also names a late start and a paths filter', async () => {
+    await mkdir(join(work, '.github', 'workflows'), { recursive: true })
+    await writeFile(join(work, '.github', 'workflows', 'ci.yml'), 'name: ci\n')
+    await git(work, 'add', '.github')
+    await git(work, 'commit', '--quiet', '-m', 'ci: workflow')
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], { FACTORY_LAND_NO_RUN_MS: '200', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('after every check passed; .github/workflows on this head has: ci.yml')
+    expect(result.err).toContain('factory land --no-ci')
+  })
+
+  test('a check still pending holds the missing CI run open: no early refusal', async () => {
+    await writeFile(join(state, 'checks'), '[{"name":"Vercel","bucket":"pass"},{"name":"slow","bucket":"pending"}]')
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], {
+      FACTORY_LAND_NO_RUN_MS: '100',
+      FACTORY_LAND_CI_MINUTES: '0.02',
+      FACTORY_LAND_POLL_MS: '10',
+    }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('still runs after')
+    expect(result.err).not.toContain('after every check passed')
+  })
+
   test('a PR Commenter run that passes while the CI run is queued is not green: waits, never merged', async () => {
     await writeFile(
       join(state, 'checks'),

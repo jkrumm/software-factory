@@ -215,7 +215,8 @@ checks: { fast: make check-fast, full: make check, ci: true }
   matrix where the suite allows. Both commands are `make <target>`: the brief quotes them as data.
 - **`ciWorkflow`** (default `ci.yml`): the file name of the repo's CI workflow in `.github/workflows`. `factory land` waits for the run of that
   workflow on the head and passes the name to `make merge-guard` as `MERGE_GUARD_WORKFLOW`, so both judge the same run. Set it only
-  where the workflow is not called `ci.yml`.
+  where the workflow is not called `ci.yml`; a branch landed with `--base` whose CI has another name sets it in its own committed
+  `project.yaml` (`land` refuses, naming the missing run, 3 min after every check passed without one).
 - **The brief** (`domains/leads/brief.ts`) gets a `## Checks in this repo` section for such a project: run `fast`
   where the standing orders say `make check`; with `ci: true` leave the full gate to CI (`merge-guard` still demands
   its green run on the exact head); rerun one heavy suite locally only to reproduce a CI failure, inside a slot. A
