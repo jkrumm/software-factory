@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { readState, statePathOf } from '../fakes/hc-state.ts'
+import { readState, statePathOf, withState } from '../fakes/hc-state.ts'
 import { hitWall, hook, sessionOf, tick } from '../flow.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 import { eventsOf, runLoop, script, state, working } from './support.ts'
@@ -103,7 +103,30 @@ test('a lead whose account is exhausted moves to another open account: the same 
     JOIN factory.capacity_claims c ON c.issue_id = a.issue_id WHERE a.issue_id = ${issue}`
   expect(assigned[0]).toMatchObject({ assigned: 'other', claimed: 'other' })
 
-  // the wake is delivered: the session ends on `me` and starts again, `--resume`, on `other`
+  // the wake is delivered: the session ends on `me` and starts again, `--resume`, on `other`. Claude Code stops that start at two
+  // questions about the session another account began (the first preselects "Exit"); the revive answers both, then the agent runs.
+  const rule = '▔'.repeat(40)
+  await withState(statePathOf(join(lab.world.bin, 'calls.jsonl')), (hc) => {
+    hc.runDialogs = [
+      [
+        rule,
+        '  This session belongs to another account',
+        '',
+        '  ❯ Exit Claude Code',
+        '    Change login',
+        '    Copy to someone@example.com and continue',
+        '',
+        '  Enter to confirm · Esc to exit',
+      ].join('\n'),
+      [
+        rule,
+        '  Copy this session to someone@example.com?',
+        '    Continue',
+        '  ❯ Go Back',
+        '  Enter to confirm · Esc to cancel',
+      ].join('\n'),
+    ]
+  })
   expect((await tick(lab)).outbox).toMatchObject({ failed: 0 })
   expect(await account()).toBe('other')
   const terminals = Object.values(readState(statePathOf(join(lab.world.bin, 'calls.jsonl'))).terminals).filter(
@@ -116,4 +139,9 @@ test('a lead whose account is exhausted moves to another open account: the same 
   expect(resume).toBeGreaterThan(0)
   expect(live[0]?.argv[resume + 1]).toBe(`c-${issue}`)
   expect(live[0]?.argv.at(-1)).toContain('the lead continues on account other')
+  expect(live[0]?.keys).toEqual([
+    ['down', 'down', 'enter'],
+    ['up', 'enter'],
+  ])
+  expect(live[0]?.status).toEqual({ state: 'working' })
 }, 90_000)
