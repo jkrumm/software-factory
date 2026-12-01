@@ -99,6 +99,8 @@ describe('a command and the step host', () => {
     expect(outside('make', 'OUT=/tmp/out')).toBe('/tmp/out')
     expect(outside('sh', '-c', 'V=$(/usr/bin/git rev-parse HEAD) && bun test')).toBe('/usr/bin/git')
     expect(outside('cc', '-I/opt/include')).toBe('/opt/include')
+    expect(outside('cc', '-I"/opt/include"')).toBe('/opt/include')
+    expect(outside('sh', '-c', 'bun test --preload ${PRELOAD:-/tmp/p}')).toBe('/tmp/p}')
     expect(outside('sh', '/src/p-other/x.sh')).toBe('/src/p-other/x.sh')
     expect(outside('sh', '/src/p/../x.sh')).toBe('/src/p/../x.sh')
     expect(outside('sh', '/src/p/x.sh', 'https://example.com/a', 'a/b', '$HOME/x')).toBeNull()

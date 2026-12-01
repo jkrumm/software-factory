@@ -251,11 +251,11 @@ const WORD_BREAKS = /[\s=:;|&<>,(]+/
 /** The quotes around a word. `)` and an inner quote break nothing: in `$(pwd)/x` or `"$DIR"/x` the `/x` is no path of its own. */
 const WRAPPING = /^['"`]+|['"`)]+$/g
 
-/** The absolute paths an argument names: its words that begin with one `/` (a short option may be glued in front). */
+/** The absolute paths an argument names: its words that begin with one `/` (a short option or a `:-` default may be in front). */
 const absolutePathsIn = (argument: string): string[] =>
   argument
     .split(WORD_BREAKS)
-    .map((word) => word.replace(WRAPPING, '').replace(/^-[A-Za-z](?=\/)/, ''))
+    .map((word) => word.replace(WRAPPING, '').replace(/^-[A-Za-z]?["']?(?=\/)/, ''))
     .filter((word) => /^\/[^/]/.test(word) && !word.startsWith('/dev/'))
 
 /** Whether any argument names an absolute path at all: only then is the worktree's root worth asking git for. */

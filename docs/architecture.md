@@ -251,7 +251,7 @@ owner's setting ([settings](settings.md)); `FACTORY_SLOT_HOST` and `FACTORY_SLOT
 - **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot into a bare repository on the host. The image is built per content and
   revision (`IMAGE_REVISION`) with shellcheck pinned to the mini's version (`SHELLCHECK`), since another version gives another verdict. Install runs with network,
   the step without, under a memory ceiling of 1.5 times the learned peak.
-- **Results**: the exit code is the step's own; ssh's 255 and docker's 125 send the step back to the mini's line. A red on the VPS runs again on
+- **Results**: the exit code is the step's own; ssh's 255 and docker's 125 (and a 126 or 127 with a failing test) send the step back to the mini's line. A red on the VPS runs again on
   the mini, and only that result counts; a green there is `disagreed`.
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered the
   VPS. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has `placement_fault`, never
