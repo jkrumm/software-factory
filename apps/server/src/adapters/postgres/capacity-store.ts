@@ -101,7 +101,6 @@ const HostFactRow = z.object({
   memory_used_pct: z.number().nullable(),
   swap_used_pct: z.number().nullable(),
   swapout_mb_per_300s: z.number().nullable(),
-  processes: z.number().int().nullable(),
   pressure_level: z.number().int().nullable(),
   kernel_free_pct: z.number().int().nullable(),
 })
@@ -542,7 +541,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async recentHostSamples(limit) {
       const rows: unknown[] = await tx`
         SELECT at, load, factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct,
-          factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, swapout_mb_per_300s, processes, pressure_level, kernel_free_pct
+          factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, swapout_mb_per_300s, pressure_level, kernel_free_pct
         FROM factory.host_samples ORDER BY at DESC LIMIT ${limit}`
       return rows.map((raw): HostSampleFact => {
         const row = HostFactRow.parse(raw)
@@ -552,7 +551,6 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           memoryUsedPct: row.memory_used_pct,
           swapUsedPct: row.swap_used_pct,
           swapoutMbPer300s: row.swapout_mb_per_300s,
-          processes: row.processes,
           pressureLevel: row.pressure_level,
           kernelFreePct: row.kernel_free_pct,
         }

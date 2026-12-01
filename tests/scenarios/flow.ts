@@ -52,7 +52,7 @@ export async function must(flow: Flow, args: string[], as: Caller = 'owner'): Pr
   return result
 }
 
-const issueOf = (json: unknown): string => {
+export const issueOf = (json: unknown): string => {
   const issue = (json as { issue?: unknown } | null)?.issue
   if (typeof issue !== 'string') throw new Error(`no Issue in ${JSON.stringify(json)}`)
   return issue

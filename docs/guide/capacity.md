@@ -264,7 +264,7 @@ export function learnedLeadMib(attemptPeaks: readonly number[]): number | null {
 
 **Example files:**
 
-- [`leadcost.ts` L142-L176](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/leadcost.ts#L142-L176): the share, the median and the falling rule.
+- [`leadcost.ts` L140-L173](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/leadcost.ts#L140-L173): the share, the median and the falling rule.
 
 **Read more:**
 

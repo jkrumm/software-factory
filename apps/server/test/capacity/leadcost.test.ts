@@ -151,12 +151,12 @@ const repeat = (n: number, peak: AttemptPeak): AttemptPeak[] => Array.from({ len
 
 test('learnLeadCost: ten attempts at 8 GiB followed by three at 3 GiB learn 3 GiB', () => {
   const newestFirst = [...repeat(3, gib(3)), ...repeat(10, gib(8))]
-  expect(learnLeadCost(newestFirst)).toEqual({ mib: 3 * 1024, basis: 'falling', typicalMib: 8 * 1024 })
+  expect(learnLeadCost(newestFirst)).toEqual({ mib: 3 * 1024, basis: 'falling' })
 })
 
 test('learnLeadCost: eight of ten at 8 GiB after five at 3 GiB still learn the median', () => {
   const newestFirst = [...repeat(8, gib(8)), ...repeat(5, gib(3))]
-  expect(learnLeadCost(newestFirst)).toEqual({ mib: 8 * 1024, basis: 'median', typicalMib: 8 * 1024 })
+  expect(learnLeadCost(newestFirst)).toEqual({ mib: 8 * 1024, basis: 'median' })
   // one of the newest three still high: no fall is believed
   expect(learnLeadCost([gib(3), gib(3), gib(8), ...repeat(10, gib(8))])?.basis).toBe('median')
 })

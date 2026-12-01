@@ -135,8 +135,6 @@ export interface AttemptPeak {
 export interface LearnedLead {
   mib: number
   basis: 'median' | 'falling'
-  /** the median of the newest ten, which a falling figure is below */
-  typicalMib: number
 }
 
 /**
@@ -144,7 +142,7 @@ export interface LearnedLead {
  * not a size it holds, and not every lead bursts at once: over 2026-11-15 to 11-17 the lead class held a mean 4.6 GiB across
  * 13 to 22 running leads (0.2 to 0.35 GiB each; a lead at rest 0.3 GiB) against a p80 peak of 0.6 to 4.4 GiB per repo. Reserving
  * that p80 for every candidate kept leads out for 159 queued hours (`memory_fit`) while the host spent 3 minutes under memory
- * pressure. The burst is the headroom's, the swap and pressure ceilings' and the slot grant's to hold.
+ * pressure. The burst is the swap ceilings' and the slot grant's to hold.
  */
 const LEAD_SHARE = 0.5
 
@@ -161,16 +159,15 @@ export function learnedLeadMib(attemptPeaks: readonly number[]): number | null {
 
 /**
  * A falling cost is believed sooner than a rising one. When the newest three settled attempts all peak below the median of
- * the newest ten, the learned cost is the largest of those three; otherwise it is the median. Admitting too early on a
- * falling figure is still caught by the swap and pressure ceilings and the slot grant, while admitting too late leaves
- * seats idle with work queued. `attempts` are newest first; null with fewer than three.
+ * the newest ten, the learned cost is the largest of those three; otherwise it is the median. `attempts` are newest first;
+ * null with fewer than three.
  */
 export function learnLeadCost(attempts: readonly AttemptPeak[]): LearnedLead | null {
   const median = learnedLeadMib(attempts.map((a) => a.peakMib))
   if (median === null) return null
   const settled = attempts.filter((a) => a.settled).slice(0, PEAKS_NEEDED)
   if (settled.length === PEAKS_NEEDED && settled.every((a) => a.peakMib < median)) {
-    return { mib: Math.max(...settled.map((a) => a.peakMib)), basis: 'falling', typicalMib: median }
+    return { mib: Math.max(...settled.map((a) => a.peakMib)), basis: 'falling' }
   }
-  return { mib: median, basis: 'median', typicalMib: median }
+  return { mib: median, basis: 'median' }
 }

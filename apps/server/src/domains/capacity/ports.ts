@@ -164,8 +164,6 @@ export interface HostSampleFact {
   swapUsedPct: number | null
   /** that minute's swapouts, scaled to 300 s */
   swapoutMbPer300s: number | null
-  /** the process count of that minute's `top` header; null: not read */
-  processes: number | null
   /** `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warning, 4 critical */
   pressureLevel: number | null
 }
