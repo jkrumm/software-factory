@@ -334,6 +334,8 @@ there with the script; its failure message says what to do.
 
 - **Public repo.** `scripts/public-scan.ts` fails on an address, tailnet name, e-mail, secret, home path, ssh alias, account
   or work-repo name; an exception is a line in `scripts/public-scan.allow` with its reason.
+- **A guide page names a file,** never a line or a quoted block of code: a line number or a copy goes stale on the next change
+  to the code, and every change then costs an edit of a chapter. `scripts/guide-links.ts` fails a line anchor.
 - **Dependencies point one way.** Factory → agw, herdr-core, GitHub, the intake sources. Nothing here is imported by agent-workflows.
 - **Facts are stored, state is derived.** The transition table `domains/work/table.ts` is total: a new state or event fills
   every cell, and `docs/language.md`'s diagram is regenerated (`make check` fails when it is stale).

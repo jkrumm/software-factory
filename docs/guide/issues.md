@@ -41,7 +41,7 @@ An event is a fact recorded on an Issue, stored with who sent it and what it did
 
 The senders are `factory`, `owner`, `orchestrator`, `lead`, `steward`, `judge` and `plan-steward` (which notes, and on an Issue no lead has started writes its own `steward` key, seats it or closes a duplicate dropped). A lead cannot send `settled` or `watch_passed`; the factory alone does.
 
-Who may send which event is the map `SENDERS` in the file below.
+Who may send which event is the map `SENDERS` in `domains/work/events.ts`.
 
 **Example files:**
 
@@ -61,7 +61,7 @@ The transition table answers one question for every pair: what does this state d
 
 The drawing shows the main path and the moves that change it: a wait, a lead that is gone, a regression and a reopen. Arrow labels name the events, some shortened. The generated diagram in `docs/language.md` has every move.
 
-Six states times 26 events is 156 cells. A queued Issue shows what most of them look like: it takes `admitted` and says why it takes almost nothing else. Its row is `queued` in the table file named below.
+Six states times 26 events is 156 cells. A queued Issue shows what most of them look like: it takes `admitted` and says why it takes almost nothing else. Its row is `queued` in `domains/work/table.ts`.
 
 **Example files:**
 
@@ -137,7 +137,7 @@ An Issue is the result of its applied events. The row `factory.issues` keeps tha
 - **A load replays, it does not decide again.** Each applied event stores the transition it caused, so `replay` rebuilds the Issue from its log and refuses a log that does not begin with `filed` or skips a version.
 - **No port inside a transaction.** A pass claims a row and commits, calls the port, and records the outcome in a new transaction.
 
-`updateIssue` in the store file below is that guarded update.
+`updateIssue` in `adapters/postgres/work-store.ts` is that guarded update.
 
 **Example files:**
 
