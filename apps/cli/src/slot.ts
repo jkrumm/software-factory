@@ -546,7 +546,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       if (stopped) return { exit: 128 + (constants.signals[stopped] ?? 1) }
       if (exitCode === 0) return { exit: 0 }
       io.err(`factory: "${name}" was red on the VPS (exit ${exitCode}); running it again on the mini to confirm\n`)
-      return { confirm: disagreementOf({ tests, output: result.output }) }
+      return { confirm: disagreementOf({ tests, output: result.output, failedFiles: result.failedFiles }) }
     } finally {
       clearTimeout(limitTimer)
       clearInterval(renew)

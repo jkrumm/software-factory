@@ -16,6 +16,7 @@ import {
   remoteScript,
   shq,
   snapshot,
+  tee,
 } from '../src/remote-step.ts'
 
 const grant = (over: Partial<RemoteGrant> = {}): RemoteGrant => ({
@@ -220,6 +221,7 @@ describe('what a red run off the mini failed on', () => {
         test_('a.test.ts', 'slow one', 'fail', 5210),
         test_('', 'bare', 'fail', 3),
       ],
+      failedFiles: [],
       output: ['(fail) slow one [5210.00ms]', 'error: this test "slow one" timed out after 5000ms', 'Ran 3 tests'],
     })
     expect(found).toEqual({
@@ -235,45 +237,68 @@ describe('what a red run off the mini failed on', () => {
     const found = disagreementOf({
       tests: [test_('a.test.ts', 'slow one', 'fail', 5210)],
       output: ['error: this test timed out after 5000ms.', '(fail) a.test.ts > slow one [5002.00ms]', 'Ran 1 test'],
+      failedFiles: [],
     })
     expect(found.tests).toEqual([{ name: 'a.test.ts > slow one', durationMs: 5210, timeoutMs: 5000 }])
   })
 
-  test('a red only in a hook names the file bun reports it under, whatever JUnit calls the hook', () => {
-    const output = [
-      'tests/memory-ceiling.test.ts:',
-      '(pass) the memory ceiling > holds [1.98ms]',
-      '',
-      'tests/oxlint-preset-smoke.test.ts:',
-      'killed 1 dangling process',
-      '(fail) (unnamed) [120022.28ms]',
-      '  ^ a beforeEach/afterEach hook timed out for this test.',
-      '',
-      '# Unhandled error between tests',
-      '',
-      '\u001b[0msrc/load.spec.tsx:\u001b[0m',
-      '# Unhandled error between tests',
-      '',
-      '1 tests failed:',
-      '(fail) (unnamed) [120022.28ms]',
-      'Ran 401 tests across 28 files. [135.77s]',
-      '(fail) a line of no file',
-    ]
-    const found = disagreementOf({ tests: [test_('suite', '(unnamed)', 'fail', 120_022)], output })
+  /** The output as a pipe brings it, in chunks that cut lines, read as a remote run reads it. */
+  const readRed = async (written: readonly string[], tests: Parameters<typeof disagreementOf>[0]['tests'] = []) => {
+    const bytes = new TextEncoder().encode(written.join('\n'))
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < bytes.length; i += 100) controller.enqueue(bytes.slice(i, i + 100))
+        controller.close()
+      },
+    })
+    const output: string[] = []
+    const failedFiles = new Set<string>()
+    await tee(stream, () => undefined, output, failedFiles)
+    return disagreementOf({ tests, output: output.slice(-400), failedFiles: [...failedFiles] })
+  }
+
+  test('a red only in a hook names the file bun reports it under, whatever JUnit calls the hook', async () => {
+    const found = await readRed(
+      [
+        'tests/memory-ceiling.test.ts:',
+        '(pass) the memory ceiling > holds [1.98ms]',
+        '',
+        'tests/oxlint-preset-smoke.test.ts:',
+        'killed 1 dangling process',
+        '(fail) (unnamed) [120022.28ms]',
+        '  ^ a beforeEach/afterEach hook timed out for this test.',
+        '',
+        '\u001b[0msrc/load.spec.tsx:\u001b[0m',
+        '# Unhandled error between tests',
+        '',
+        '1 tests failed:',
+        '(fail) (unnamed) [120022.28ms]',
+        'Ran 401 tests across 28 files. [135.77s]',
+        '(fail) a line of no file',
+      ],
+      [test_('suite', '(unnamed)', 'fail', 120_022)],
+    )
     expect(found.tests).toEqual([])
     expect(found.files).toEqual(['tests/oxlint-preset-smoke.test.ts', 'src/load.spec.tsx'])
     expect(found.tail).toContain('(fail) (unnamed)')
   })
 
-  test('a red run with failures under many files names the first five; a named failing test names no file', () => {
-    const output = Array.from({ length: 8 }, (_, i) => [`t/${i}.test.ts:`, '(fail) (unnamed)']).flat()
-    expect(disagreementOf({ tests: [], output }).files).toEqual([0, 1, 2, 3, 4].map((i) => `t/${i}.test.ts`))
-    expect(disagreementOf({ tests: [test_('s', 'named', 'fail')], output }).files).toBeUndefined()
+  test('a failure further back than the lines kept still names its file', async () => {
+    const later = Array.from({ length: 2000 }, (_, i) => `(pass) later ${i}`)
+    const found = await readRed(['tests/early.test.ts:', '(fail) (unnamed)', 'tests/late.test.ts:', ...later])
+    expect(found.files).toEqual(['tests/early.test.ts'])
+    expect(found.tail).not.toContain('early')
+  })
+
+  test('a red run with failures under many files names the first five; a named failing test names no file', async () => {
+    const written = Array.from({ length: 8 }, (_, i) => [`t/${i}.test.ts:`, '(fail) (unnamed)']).flat()
+    expect((await readRed(written)).files).toEqual([0, 1, 2, 3, 4].map((i) => `t/${i}.test.ts`))
+    expect((await readRed(written, [test_('s', 'named', 'fail')])).files).toBeUndefined()
   })
 
   test('with no failing test parsed, the last 40 lines of the output', () => {
     const output = Array.from({ length: 100 }, (_, i) => `line ${i}`)
-    const found = disagreementOf({ tests: [test_('s', 't', 'pass')], output })
+    const found = disagreementOf({ tests: [test_('s', 't', 'pass')], output, failedFiles: [] })
     expect(found.tests).toEqual([])
     expect(found.tail?.split('\n')).toEqual(output.slice(-40))
   })
@@ -283,7 +308,7 @@ describe('what a red run off the mini failed on', () => {
     output[20] = 'error: boom'
     output[21] = 'Unhandled error between tests'
     output[150] = '(fail) later one'
-    const found = disagreementOf({ tests: [test_('s', 't', 'pass')], output })
+    const found = disagreementOf({ tests: [test_('s', 't', 'pass')], output, failedFiles: [] })
     const kept = found.tail?.split('\n') ?? []
     expect(kept.slice(0, 3)).toEqual(['line 11', 'line 12', 'line 13'])
     expect(kept).toContain('error: boom')
@@ -296,7 +321,7 @@ describe('what a red run off the mini failed on', () => {
   test('a failure window longer than the cap keeps the failure line and what follows it', () => {
     const output = Array.from({ length: 300 }, (_, i) => `line ${i} ${'x'.repeat(290)}`)
     output[200] = 'error: Unhandled error between tests'
-    const kept = disagreementOf({ tests: [], output }).tail?.split('\n') ?? []
+    const kept = disagreementOf({ tests: [], output, failedFiles: [] }).tail?.split('\n') ?? []
     expect(kept[0]).toBe(output[200])
     expect(kept.join('\n').length).toBeLessThanOrEqual(8000)
   })
@@ -304,7 +329,7 @@ describe('what a red run off the mini failed on', () => {
   test('over the character cap, the failure window stays whole and the earliest lines go first', () => {
     const output = Array.from({ length: 300 }, (_, i) => `line ${i} ${'x'.repeat(140)}`)
     output[200] = 'error: Unhandled error between tests'
-    const kept = disagreementOf({ tests: [], output }).tail?.split('\n') ?? []
+    const kept = disagreementOf({ tests: [], output, failedFiles: [] }).tail?.split('\n') ?? []
     expect(kept.some((l) => l.startsWith('error: Unhandled error between tests'))).toBe(true)
     expect(kept.at(-1)).toBe(output.at(-1))
     expect(kept.join('\n').length).toBeLessThanOrEqual(8000)
