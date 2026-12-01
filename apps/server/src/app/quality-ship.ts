@@ -237,7 +237,7 @@ async function judge(
   }
   // GitHub is asked as agw is: a failure is a recorded `unknown`, never a refusal (NL23).
   // A project that ships by push has no pull request: its ship records no CI at all, which no friction counts.
-  const project = await deps.projects.checksOf(repo)
+  const project = await deps.projects.checksOf(repo, input.base)
   const readCi = async (): Promise<CiOutcome | null> => {
     if (!commits.ok) return { read: null, problem: null }
     if (project.ok && !project.value.ci) return null

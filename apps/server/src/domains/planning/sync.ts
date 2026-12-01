@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
+import type { Result } from '../../kernel/result.ts'
 import { type PlanFile, parsePlan } from './plan.ts'
+import type { RepoRef } from './ports.ts'
 import { defaultProject, parseProject, type ProjectFile } from '@software-factory/contract/project'
 
 /** What reading one file of a repo's default branch came back with. */
@@ -63,6 +65,11 @@ const suffixedName = (name: string, path: string): string => `${name}~${sha256(p
 export function projectName(directory: string, path: string, taken: ReadonlyMap<string, string>): string {
   const holder = taken.get(directory)
   return holder === undefined || holder === path ? directory : suffixedName(directory, path)
+}
+
+/** `project.yaml` as `origin/<branch>` has it, as last fetched; absent where origin holds no such branch or file. */
+export interface BranchProjectFiles {
+  projectOn(repo: RepoRef, branch: string): Promise<Result<FileRead>>
 }
 
 /**

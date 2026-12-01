@@ -54,6 +54,7 @@ let checkoutAnswer: Result<AttemptCheckout | null>
 let landedAnswer: Result<LandedRead>
 let landedAsked: Parameters<Commits['landed']>[0][]
 let projectsSeen: string[]
+let basesSeen: (string | undefined)[]
 let commitRepos: string[]
 let proofAnswer: () => Result<Check[]>
 let proofRuns: number
@@ -71,8 +72,9 @@ const landed = (extra: Partial<CommitRead> = {}): CommitRead => ({
 })
 
 const watch = (): Pick<Projects, 'checksOf'> => ({
-  checksOf: async (repo) => {
+  checksOf: async (repo, base) => {
     projectsSeen.push(repo)
+    basesSeen.push(base)
     if (uow.inTransaction()) inside.push('projects')
     return ok(project)
   },
@@ -170,6 +172,7 @@ beforeEach(async () => {
   landedAnswer = ok({ commits: [], held: false, base: 'origin/master' })
   landedAsked = []
   projectsSeen = []
+  basesSeen = []
   commitRepos = []
   proofAnswer = () => ok([{ name: 'make verify', ok: true, detail: 'exit 0' }])
   proofRuns = 0
@@ -714,6 +717,15 @@ describe('the watch', () => {
       { key: done?.key, claimed: true },
       { key: open?.key, claimed: false },
     ])
+  })
+
+  test('a ship that landed on another base has the window and the checks read for that base', async () => {
+    commitAnswer = ok(landed({ base: 'v1' }))
+    await watching()
+    clock.advance(30 * 60_000)
+    basesSeen = basesSeen.slice(1)
+    value(await checkWatches(watchDeps()))
+    expect(basesSeen).toEqual(['v1', 'v1'])
   })
 
   test('nothing runs before the window is over; then verify passes and the Issue closes done', async () => {

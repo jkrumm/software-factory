@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { projectFileProjects } from '../../src/app/quality-projects.ts'
 import { parseProject } from '@software-factory/contract/project'
-import type { StoredProject } from '../../src/domains/planning/sync.ts'
+import type { BranchProjectFiles, FileRead, StoredProject } from '../../src/domains/planning/sync.ts'
 import type { Projects } from '../../src/domains/quality/ports.ts'
 import { ok } from '../../src/kernel/result.ts'
 
@@ -29,8 +29,13 @@ function stored(source: StoredProject['source'], yaml: Record<string, unknown> =
   }
 }
 
-const projectsOf = (...rows: StoredProject[]) =>
+const NO_BRANCH_FILE: BranchProjectFiles = { projectOn: async () => ok({ state: 'absent' }) }
+
+const projectsOf = (...rows: StoredProject[]) => projectsWith(NO_BRANCH_FILE, ...rows)
+
+const projectsWith = (branchFiles: BranchProjectFiles, ...rows: StoredProject[]) =>
   projectFileProjects({
+    branchFiles,
     uow: {
       run: async (work) => work({ planning: { projects: async () => rows } as never }),
       inTransaction: () => false,
@@ -133,4 +138,52 @@ test('a project that ships by pull request is checked for CI; one that ships by 
   const push = await projectsOf(stored('file', { ship: [{ paths: ['**'], via: 'push' }] })).checksOf('/roots/app')
   expect(push).toMatchObject({ ok: true })
   expect(push.ok && 'ci' in push.value).toBe(false)
+})
+
+const onBranch = (read: FileRead, seen: string[] = []): BranchProjectFiles => ({
+  projectOn: async (repo, branch) => {
+    seen.push(`${repo.path} ${branch}`)
+    return ok(read)
+  },
+})
+const TWO_TARGETS = {
+  deploy: {
+    mode: 'auto',
+    targets: [
+      { name: 'prod', host: 'vps', verify: 'make verify' },
+      { name: 'next', host: 'vps', verify: 'make verify-next' },
+    ],
+  },
+}
+
+test('a ship on another base runs that branch’s targets, never one only the default branch names', async () => {
+  const seen: string[] = []
+  const value = {
+    apiVersion: 'factory/v2',
+    name: 'app',
+    deploy: { mode: 'auto', hold: '2m', targets: [{ name: 'prod', host: 'vps', verify: 'make verify' }] },
+  }
+  const projects = projectsWith(onBranch({ state: 'text', sha: 's', value }, seen), stored('file', TWO_TARGETS))
+  expect(await projects.checksOf('/roots/app', 'v1')).toEqual({
+    ok: true,
+    value: { windowMs: 120_000, deployMode: 'auto', makeVerify: true, probes: [] },
+  })
+  expect(seen).toEqual(['/roots/app v1'])
+  expect(await projects.checksOf('/roots/app')).toMatchObject({ ok: true, value: { makeTargets: ['verify-next'] } })
+  expect(seen).toHaveLength(1)
+})
+
+test('a base with no project file that parses is read like the default branch', async () => {
+  const reads: FileRead[] = [
+    { state: 'absent' },
+    { state: 'unreadable', sha: null, message: 'bad' },
+    { state: 'text', sha: 's', value: { nonsense: true } },
+  ]
+  for (const read of reads) {
+    const projects = projectsWith(onBranch(read), stored('file', TWO_TARGETS))
+    expect(await projects.checksOf('/roots/app', 'v1')).toMatchObject({
+      ok: true,
+      value: { makeTargets: ['verify-next'] },
+    })
+  }
 })

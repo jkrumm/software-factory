@@ -98,7 +98,8 @@ export interface Proof {
 
 /** The project's settings for the watch and its verify. The project file brings the real values with planning. */
 export interface Projects {
-  checksOf(repo: string): Promise<Result<ProjectChecks>>
+  /** `base`: the branch a ship landed on when it is not the default; that branch's own project file speaks for it */
+  checksOf(repo: string, base?: string): Promise<Result<ProjectChecks>>
 }
 
 /**
