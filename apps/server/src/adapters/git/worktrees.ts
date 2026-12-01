@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs'
-import { cp, lstat, mkdir, rm } from 'node:fs/promises'
+import { appendFile, cp, lstat, mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Worktree, WorktreeRemoval, WorktreeRemovalInput, Worktrees } from '../../domains/leads/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
@@ -154,6 +154,25 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   }
 
   /**
+   * Hides the leads' worktrees in the repo's `info/exclude`. A linter run in the main checkout (oxlint) reads that file
+   * but not the user's global gitignore, so without the line it lints every nested worktree. Best effort: a lead starts
+   * without it too.
+   */
+  async function excludeWorktrees(repo: string): Promise<void> {
+    const common = await gitIn(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    if (!common) return
+    const file = join(common, 'info', 'exclude')
+    try {
+      const text = existsSync(file) ? await Bun.file(file).text() : ''
+      if (text.split('\n').some((line) => /^(\*\*\/|\/)?\.claude\/worktrees\/?$/.test(line.trim()))) return
+      await mkdir(dirname(file), { recursive: true })
+      await appendFile(file, `${text === '' || text.endsWith('\n') ? '' : '\n'}.claude/worktrees/\n`)
+    } catch {
+      // an unwritable git directory costs the lint scope, not the lead
+    }
+  }
+
+  /**
    * `cut`: a new branch from the base. `local` and `pushed` are a restored tree's: the branch as it is here, or as the
    * remote has it (checked out and tracking it).
    */
@@ -168,6 +187,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     const wantsWtp = (await gitIn(repo, 'cat-file', '-e', `${base}:.wtp.yml`)) !== undefined
     // Plain git would skip the repo's setup hooks (dependencies, env files): a lead in such a tree is worse than none.
     if (wantsWtp && !wtp) throw new Failed(`${repo} has a .wtp.yml and wtp is not on PATH: install wtp`, 'refused')
+    await excludeWorktrees(repo)
     let path: string
     if (wtp && wantsWtp) {
       const args = mode === 'cut' ? ['add', '-b', branch, base, '--quiet'] : ['add', branch, '--quiet']

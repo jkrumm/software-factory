@@ -250,6 +250,20 @@ describe('git worktrees', () => {
     expect(again).toEqual(first)
   })
 
+  test('create hides the worktrees in info/exclude, once, keeping what is there', async () => {
+    const work = await repo()
+    const exclude = join(work, '.git', 'info', 'exclude')
+    writeFileSync(exclude, '*.tmp')
+    await value(trees.create({ repo: work, branch: 'factory/10-1' }))
+    await value(trees.create({ repo: work, branch: 'factory/11-1' }))
+    expect(readFileSync(exclude, 'utf8')).toBe('*.tmp\n.claude/worktrees/\n')
+
+    // Claude Code writes its own spelling: it counts
+    writeFileSync(exclude, '**/.claude/worktrees/\n')
+    await value(trees.create({ repo: work, branch: 'factory/12-1' }))
+    expect(readFileSync(exclude, 'utf8')).toBe('**/.claude/worktrees/\n')
+  })
+
   test('restore leaves a worktree that is there, and makes one that was removed again on its branch, commits kept', async () => {
     const work = await repo()
     const made = await value(trees.create({ repo: work, branch: 'factory/6-1' }))
