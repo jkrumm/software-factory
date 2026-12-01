@@ -67,7 +67,7 @@ export interface GithubCalls {
   refused: number
 }
 
-/** The budget windows seen, and the server's own requests since the last reading by caller (`migrations/1096_github_budget.sql`). */
+/** The budget windows seen, and the server's own requests since the last reading by caller (`migrations/1097_github_budget.sql`). */
 export interface GithubSpend {
   windows: GithubWindow[]
   calls: Record<string, GithubCalls>
