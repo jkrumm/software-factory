@@ -1,27 +1,27 @@
 import { createHash } from 'node:crypto'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import * as z from 'zod'
-import type { StartTerminal, TerminalInfo, Terminals } from '../../domains/leads/ports.ts'
+import {
+  DEFAULT_PROGRAM,
+  type LeadProgram,
+  type StartTerminal,
+  type TerminalInfo,
+  type Terminals,
+} from '../../domains/leads/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from './app-doc.ts'
 import { CannotExecute, HcClient, HcError } from './client.ts'
-import { DEFAULT_PROCESS_TIMEOUT_MS, runProcess, withStderr } from '../process.ts'
-import { accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText } from './screen.ts'
+import { DEFAULT_PROCESS_TIMEOUT_MS } from '../process.ts'
 
 export interface HcTerminalsOptions {
   /** the command to run, normally `HC_BIN` */
   bin: string
   /** `HC_SESSION`: another core than the default one (tests) */
   session?: string
-  /** the program the terminal runs; `claude`, a stub in tests */
-  claudeBin?: string
-  /** accepts the folder-trust dialog in every account's config before a start; unset skips it */
-  pretrustBin?: string
-  /** the registry that maps an account to its config directory */
-  accountsFile: string
+  /** the programs a lead may run, by `id`; one of them is `DEFAULT_PROGRAM` */
+  programs: readonly LeadProgram[]
   /** `USAGE_LANE` of the terminal, how the usage record tells the sessions apart */
   usageLane?: string
-  home: string
   /** `FACTORY_TOKEN` of the terminal: the agent token, so a lead's `factory` calls the API as a lead */
   agentToken?: string
   /** `FACTORY_URL` of the terminal: the API's loopback address */
@@ -37,8 +37,8 @@ const DEFAULT_START_BUDGET_MS = 180_000
 /** How long a started agent may take to report before the start is called silent. */
 const DEFAULT_DELIVER_WAIT_MS = 30_000
 const DELIVER_POLL_MS = 1_000
-/** A resume under another account asks two questions; the rest of the answers is room for a screen that redraws between them. */
-const MAX_ACCOUNT_ANSWERS = 4
+/** Claude Code's resume under another account asks two questions; the rest of the answers is room for a screen that redraws between them. */
+const MAX_START_ANSWERS = 4
 
 const Status = z.object({ state: z.string() }).loose()
 const Screen = z.object({ text: z.string() }).loose()
@@ -58,7 +58,6 @@ const Terminal = z
 type Terminal = z.infer<typeof Terminal>
 const TerminalList = z.object({ terminals: z.array(Terminal) }).loose()
 const Empty = z.object({}).loose()
-const Registry = z.object({ accounts: z.record(z.string(), z.object({ dir: z.string().nullable() })) })
 
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12)
 
@@ -99,12 +98,6 @@ class Budget {
   }
 }
 
-/** The value after `--flag` in a program's arguments. */
-const flagOf = (argv: readonly string[], flag: string): string | undefined => {
-  const at = argv.indexOf(flag)
-  return at >= 0 ? argv[at + 1] : undefined
-}
-
 /** A refusal the retry cannot fix: the caller records the lead gone. */
 class Permanent extends Error {}
 
@@ -119,10 +112,13 @@ function asPortError(error: unknown): PortError {
   throw error
 }
 
-const infoOf = (terminal: Terminal, claude: string): TerminalInfo => ({
+/** The label that names a terminal's program; a terminal without it (one started before profiles) ran `DEFAULT_PROGRAM`. */
+const PROGRAM_LABEL = 'factory.program'
+
+const infoOf = (terminal: Terminal, agent: boolean): TerminalInfo => ({
   address: terminal.address,
   live: terminal.state === 'live',
-  agent: terminal.argv[0] === claude,
+  agent,
   reported: terminal.reported,
   status: terminal.status?.state ?? null,
   turn: terminal.turn,
@@ -133,10 +129,11 @@ const infoOf = (terminal: Terminal, claude: string): TerminalInfo => ({
 })
 
 /**
- * Starts Claude Code in a herdr-core terminal and types into running ones, over `hc connect`. The prompt is the
- * program's last argument, so there is nothing to type and nothing to type twice.
+ * Starts a lead's program in a herdr-core terminal and types into running ones, over `hc connect`. The prompt is the
+ * program's last argument, so there is nothing to type and nothing to type twice. What only the program knows (its
+ * arguments, environment, screen) comes from its `LeadProgram`; the terminal carries the profile's id as `factory.program`.
  *
- * It looks before it acts: the key's terminals are found by the label `factory.key`; a live one running claude is never
+ * It looks before it acts: the key's terminals are found by the label `factory.key`; a live one running its program is never
  * started again, a finished one that worked is not either, a stale one is removed and the key started afresh. No call
  * is made without a process timeout, and all of a start's together stay inside its budget.
  *
@@ -150,12 +147,26 @@ export class HcTerminals implements Terminals {
   /** Looking, placing and running go one at a time: two starts must not both see an empty space and both take its id. */
   private creating: Promise<unknown> = Promise.resolve()
 
+  private readonly programs: ReadonlyMap<string, LeadProgram>
+
   constructor(private readonly options: HcTerminalsOptions) {
     this.hc = new HcClient({ bin: options.bin, session: options.session })
+    this.programs = new Map(options.programs.map((program) => [program.id, program]))
+    if (!this.programs.has(DEFAULT_PROGRAM)) throw new Error(`HcTerminals: no profile for ${DEFAULT_PROGRAM}`)
   }
 
-  private claude(): string {
-    return this.options.claudeBin ?? 'claude'
+  /** The profile of the program a terminal runs, by its label; undefined for one this release does not know. */
+  private programOf(terminal: Terminal): LeadProgram | undefined {
+    return this.programs.get(terminal.labels[PROGRAM_LABEL] ?? DEFAULT_PROGRAM)
+  }
+
+  /** What runs in the terminal is its program, not the shell the core put in its place. */
+  private isAgent(terminal: Terminal): boolean {
+    return this.programOf(terminal)?.runs(terminal.argv) ?? false
+  }
+
+  private info(terminal: Terminal): TerminalInfo {
+    return infoOf(terminal, this.isAgent(terminal))
   }
 
   private budget(): Budget {
@@ -170,22 +181,21 @@ export class HcTerminals implements Terminals {
 
   async find(key: string): Promise<Result<TerminalInfo[]>> {
     try {
-      return ok((await this.findAll(key, this.budget())).map((t) => infoOf(t, this.claude())))
+      return ok((await this.findAll(key, this.budget())).map((t) => this.info(t)))
     } catch (error) {
       return err(asPortError(error))
     }
   }
 
   async start(input: StartTerminal): Promise<Result<TerminalInfo>> {
-    // A prompt that begins with `-` would be read as an option of claude.
+    // A prompt that begins with `-` would be read as an option of the program.
     if (input.prompt.startsWith('-')) return err(portError('refused', 'a prompt cannot start with "-"'))
     const budget = this.budget()
     try {
-      const env = await this.accountEnv(input)
-      const outcome = await this.serialized(() => this.findOrRun(input, env, budget))
+      const outcome = await this.serialized(() => this.findOrRun(input, budget))
       // Proving takes as long as the agent does to report: outside the lock, other starts go on.
       if (!outcome.proven) await this.prove(outcome.terminal.address, budget)
-      return ok(infoOf(outcome.terminal, this.claude()))
+      return ok(this.info(outcome.terminal))
     } catch (error) {
       return err(asPortError(error))
     }
@@ -208,10 +218,9 @@ export class HcTerminals implements Terminals {
     if (input.prompt.startsWith('-')) return err(portError('refused', 'a prompt cannot start with "-"'))
     const budget = this.budget()
     try {
-      const env = await this.accountEnv(input)
-      const outcome = await this.serialized(() => this.findOrRun(input, env, budget, input.session))
+      const outcome = await this.serialized(() => this.findOrRun(input, budget, input.session))
       if (!outcome.proven) await this.prove(outcome.terminal.address, budget)
-      return ok(infoOf(outcome.terminal, this.claude()))
+      return ok(this.info(outcome.terminal))
     } catch (error) {
       return err(asPortError(error))
     }
@@ -228,7 +237,8 @@ export class HcTerminals implements Terminals {
       const terminal = await this.rpc('terminal.get', { terminal: input.terminal }, Terminal, budget)
       if (terminal.state !== 'live') return err(portError('gone', `${input.terminal} has finished; nothing was typed`))
       // A terminal the core brought back as a login shell has no agent to hear it: text typed there runs as a command.
-      if (terminal.argv[0] !== this.claude()) {
+      const program = this.programOf(terminal)
+      if (!program?.runs(terminal.argv)) {
         return err(
           portError(
             'refused',
@@ -240,11 +250,12 @@ export class HcTerminals implements Terminals {
       // Only an agent at its prompt takes text: a working one queues it (typed anyway when forced), a blocked one reads it as the answer to its dialog.
       const forced = input.force && status === 'working'
       // A terminal that never reported a status says nothing about a dialog: the screen must show the input box.
-      const unreported = status === undefined && (await this.showsPrompt(input.terminal, budget))
+      const unreported = status === undefined && (await this.showsPrompt(program, input.terminal, budget))
       // A turn that ended on an API error is `blocked` (or `error`, for one in the middle of a response) to the core, which reads "Please run /login" as a dialog. The screen
       // knows better: the error line above an empty prompt. Only then is the core's override used, and never over a draft.
       const errored =
-        (status === 'blocked' || status === 'error') && (await this.apiErrorPrompt(input.terminal, budget)) === 'empty'
+        (status === 'blocked' || status === 'error') &&
+        (await this.apiErrorPrompt(program, input.terminal, budget)) === 'empty'
       // The lead's hooks say its turn is over, the core's status says otherwise: only a screen at an empty input box (no dialog,
       // no running turn) is believed over the status, and the text is then typed with the core's own override. A draft left in
       // the box (the core reads that terminal as `silent`, never `idle`) does not hold the note back for good: the note is sent
@@ -256,7 +267,7 @@ export class HcTerminals implements Terminals {
         !forced &&
         !unreported &&
         !errored &&
-        (await this.showsPrompt(input.terminal, budget, { pressOnly: true }))
+        (await this.showsPrompt(program, input.terminal, budget, { pressOnly: true }))
       if (status !== 'idle' && status !== 'done' && !forced && !unreported && !errored && !atEmptyPrompt) {
         return ok('busy')
       }
@@ -299,12 +310,18 @@ export class HcTerminals implements Terminals {
     try {
       const terminal = await this.rpc('terminal.get', { terminal: input.terminal }, Terminal, budget)
       if (terminal.state !== 'live') return err(portError('gone', `${input.terminal} has finished; nothing was typed`))
-      const prompt = await this.apiErrorPrompt(input.terminal, budget)
+      const program = this.programOf(terminal)
+      if (!program) {
+        return err(
+          portError('refused', `${input.terminal} runs a program this release does not know; nothing was typed`),
+        )
+      }
+      const prompt = await this.apiErrorPrompt(program, input.terminal, budget)
       if (prompt === 'none') return ok('busy')
       try {
         if (prompt === 'draft') {
           // A send would append to the draft: it is submitted instead, which starts the turn the agent was about to run.
-          await this.rpc('terminal.keys', { terminal: input.terminal, keys: ['enter'] }, Empty, budget)
+          await this.rpc('terminal.keys', { terminal: input.terminal, keys: [...program.submitKeys] }, Empty, budget)
           return ok('draft')
         }
         await this.rpc('terminal.send', { terminal: input.terminal, text: input.text, force: true }, Empty, budget)
@@ -331,7 +348,8 @@ export class HcTerminals implements Terminals {
       const plans = listed.terminals.filter((t) => t.state === 'live' && t.name?.startsWith('plan-'))
       const hit: string[] = []
       for (const terminal of plans) {
-        if ((await this.apiErrorPrompt(terminal.address, budget)) !== 'none')
+        const program = this.programOf(terminal)
+        if (program && (await this.apiErrorPrompt(program, terminal.address, budget)) !== 'none')
           hit.push(terminal.name ?? terminal.address)
       }
       return ok(hit)
@@ -368,28 +386,24 @@ export class HcTerminals implements Terminals {
 
   private async findOrRun(
     input: StartTerminal,
-    env: Record<string, string>,
     budget: Budget,
     resume?: string,
   ): Promise<{ terminal: Terminal; proven: boolean }> {
     const found = await this.findAll(input.key, budget)
-    const claude = this.options.claudeBin ?? 'claude'
     // A kept terminal whose program was killed lives on as the shell the core put in its place, under the same label: that is no agent.
-    const live = found.find((t) => t.state === 'live' && t.argv[0] === claude)
+    const live = found.find((t) => t.state === 'live' && this.isAgent(t))
     if (live) return { terminal: live, proven: false }
     // A terminal that did its work and ended ran the prompt: a second run would do the same work twice.
     // A dormant lead's finished terminal did its work too, and is exactly what a resume replaces.
     const worked = found.find((t) => t.state === 'finished' && (t.reported || t.status !== null || t.turn >= 1))
     if (worked && !resume) return { terminal: worked, proven: true }
-    // What the session ran on: the finished terminal's own arguments, so a changed role table never switches a resumed lead.
-    const ranOn = found
-      .map((t) => ({ tier: flagOf(t.argv, '--model'), effort: flagOf(t.argv, '--effort') }))
-      .find((r) => r.tier)
+    const program = this.programFor(input, resume ? found : [])
+    const env = await this.environment(program, input)
 
     const root = real(input.space)
     const space = await this.spaceId(root, budget)
     if (space.seed) await seedSpace(this.docRpc(budget), { id: space.id, folder: root })
-    await this.pretrust(input.cwd, budget)
+    await this.prepare(program, input.cwd, budget)
     for (const stale of found) {
       if (stale.state === 'live') await this.kill(stale.address, budget)
       await this.rpc('terminal.rm', { terminal: stale.address }, Empty, budget)
@@ -398,11 +412,14 @@ export class HcTerminals implements Terminals {
     const created = await this.rpc(
       'terminal.run',
       {
-        argv: this.argv(input, resume ? { session: resume, tier: ranOn?.tier, effort: ranOn?.effort } : undefined),
+        argv: resume
+          ? program.resume({ ...input, session: resume, earlier: found.map((t) => t.argv) })
+          : program.start(input),
         cwd: input.cwd,
         env,
         labels: {
           'factory.key': input.key,
+          [PROGRAM_LABEL]: program.id,
           'herdr.space': space.id,
           'herdr.tab': tab,
           'factory.tab_name': input.tabName,
@@ -418,24 +435,15 @@ export class HcTerminals implements Terminals {
   }
 
   /**
-   * The program and its arguments; the prompt is last. `--strict-mcp-config` with no `--mcp-config` keeps every
-   * repo's `.mcp.json` and agent-file MCP server out of the lead: it works in whatever repo its Issue names.
+   * The profile a start runs: the one the input names. A resume goes on with the program the session ran on, read off the
+   * key's earlier terminals, so a session is never handed to another program; one this release does not know is refused.
    */
-  private argv(
-    { tier, effort, prompt }: StartTerminal,
-    resume?: { session: string; tier: string | undefined; effort: string | undefined },
-  ): string[] {
-    return [
-      this.options.claudeBin ?? 'claude',
-      '--dangerously-skip-permissions',
-      '--model',
-      resume?.tier ?? tier,
-      '--effort',
-      resume?.effort ?? effort,
-      '--strict-mcp-config',
-      ...(resume ? ['--resume', resume.session] : []),
-      prompt,
-    ]
+  private programFor(input: StartTerminal, earlier: readonly Terminal[]): LeadProgram {
+    const [last] = earlier
+    const id = last ? (last.labels[PROGRAM_LABEL] ?? DEFAULT_PROGRAM) : (input.program ?? DEFAULT_PROGRAM)
+    const program = this.programs.get(id)
+    if (!program) throw new Permanent(`no lead program ${id} in this release`)
+    return program
   }
 
   private async findAll(key: string, budget: Budget): Promise<Terminal[]> {
@@ -464,53 +472,52 @@ export class HcTerminals implements Terminals {
    * What the screen shows of an agent whose turn may have ended on an API error: `empty` (the error line above an empty
    * prompt), `draft` (the same with text waiting in the box), or `none` (anything else: a dialog, a running turn, no error).
    */
-  private async apiErrorPrompt(terminal: string, budget: Budget): Promise<'empty' | 'draft' | 'none'> {
+  private async apiErrorPrompt(
+    program: LeadProgram,
+    terminal: string,
+    budget: Budget,
+  ): Promise<'empty' | 'draft' | 'none'> {
     try {
-      const { text } = await this.rpc('terminal.read', { terminal }, Screen, budget)
-      if (apiErrorAbove(text) === null || !atPrompt(text, { pressOnly: true })) return 'none'
-      return inputBoxText(text) === '' ? 'empty' : 'draft'
+      return program.apiErrorPrompt((await this.rpc('terminal.read', { terminal }, Screen, budget)).text)
     } catch (error) {
       if (error instanceof HcError) return 'none'
       throw error
     }
   }
 
-  private async showsPrompt(terminal: string, budget: Budget, options: { pressOnly?: boolean } = {}): Promise<boolean> {
+  private async showsPrompt(
+    program: LeadProgram,
+    terminal: string,
+    budget: Budget,
+    options: { pressOnly?: boolean } = {},
+  ): Promise<boolean> {
     try {
-      return atPrompt((await this.rpc('terminal.read', { terminal }, Screen, budget)).text, options)
+      return program.atPrompt((await this.rpc('terminal.read', { terminal }, Screen, budget)).text, options)
     } catch (error) {
       if (error instanceof HcError) return false
       throw error
     }
   }
 
-  private async pretrust(cwd: string, budget: Budget): Promise<void> {
-    if (!this.options.pretrustBin) return
-    const limit = budget.limit(this.options.processTimeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
-    let result: Awaited<ReturnType<typeof runProcess>>
-    try {
-      // Its stderr names why a path could not be trusted: without it a start that failed here (a lead lost for good) says only "exited 1".
-      result = await runProcess(withStderr([this.options.pretrustBin, cwd]), limit)
-    } catch (error) {
-      if (error instanceof CannotExecute) throw new Permanent(error.message)
-      throw error
-    }
-    if (result.exitCode === 0) return
-    const said = result.stdout.trim().split('\n').slice(-3).join('; ').slice(0, 400)
-    const failure = `${this.options.pretrustBin} exited ${result.exitCode} for ${cwd}${said ? `: ${said}` : ''}`
-    // The shell that folds stderr in answers 126/127 for a program it cannot run, which a retry cannot fix.
-    throw result.exitCode === 126 || result.exitCode === 127 ? new Permanent(failure) : new HcError(failure)
+  /** The program's step before a start, inside the budget; a refusal no retry fixes loses the lead for good. */
+  private async prepare(program: LeadProgram, cwd: string, budget: Budget): Promise<void> {
+    const prepared = await program.prepare({
+      cwd,
+      timeoutMs: budget.limit(this.options.processTimeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS),
+    })
+    if (prepared.ok) return
+    throw prepared.error.kind === 'refused' ? new Permanent(prepared.error.detail) : new HcError(prepared.error.detail)
   }
 
   /**
-   * Answers the question a session resumed under another account starts with, when the screen shows it: the agent does not run,
-   * and its hooks say nothing, until it is answered (a lead moved off a spent account sat there for the hour of its wake). True
-   * when keys were pressed.
+   * Answers a question the program asks before it runs, when the screen shows one (Claude Code: a session resumed under another
+   * account): the agent does not run, and its hooks say nothing, until it is answered (a lead moved off a spent account sat
+   * there for the hour of its wake). True when keys were pressed.
    */
-  private async answerAccountDialog(address: string, budget: Budget): Promise<boolean> {
+  private async answerStartQuestion(program: LeadProgram, address: string, budget: Budget): Promise<boolean> {
     try {
       const { text } = await this.rpc('terminal.read', { terminal: address }, Screen, budget)
-      const keys = accountDialogKeys(text)
+      const keys = program.startAnswer(text)
       if (!keys) return false
       await this.rpc('terminal.keys', { terminal: address, keys }, Empty, budget)
       return true
@@ -541,7 +548,13 @@ export class HcTerminals implements Terminals {
         }
         // The core calls that question a blocked program, which counts as a report below: the screen is looked at first.
         const asking = terminal.turn < 1 && (terminal.status?.state === 'blocked' || !terminal.reported)
-        if (asking && answers < MAX_ACCOUNT_ANSWERS && (await this.answerAccountDialog(address, budget))) {
+        const program = this.programOf(terminal)
+        if (
+          asking &&
+          program &&
+          answers < MAX_START_ANSWERS &&
+          (await this.answerStartQuestion(program, address, budget))
+        ) {
           answers++
           if (i < polls - 1) await Bun.sleep(pollMs)
           continue
@@ -556,34 +569,16 @@ export class HcTerminals implements Terminals {
   }
 
   /**
-   * The environment a lead's agent runs with: the account's `CLAUDE_CONFIG_DIR` (absent for the default account, never
-   * empty), the variables that switch the hooks on and tell the usage record who it is, and the project's `env`.
+   * The environment a lead's program runs with: the project's `env`, the profile's variables for the account, and the
+   * variables that switch the hooks on and tell the usage record who it is.
    */
-  private async accountEnv(input: StartTerminal): Promise<Record<string, string>> {
-    const home = this.options.home
-    let dir: string | null = null
-    const file = Bun.file(this.options.accountsFile)
-    if (await file.exists()) {
-      let registry: z.infer<typeof Registry>
-      try {
-        registry = Registry.parse(JSON.parse(await file.text()))
-      } catch (cause) {
-        throw new Permanent(`the account registry ${this.options.accountsFile} is unusable: ${String(cause)}`)
-      }
-      const entry = registry.accounts[input.account]
-      // `default` is the account with no config directory of its own (what the stub seat gives until capacity brings real ones).
-      if (!entry && input.account !== 'default') {
-        throw new Permanent(`account ${input.account} is not in the registry ${this.options.accountsFile}`)
-      }
-      dir = entry?.dir ?? null
-    } else if (input.account !== 'default') {
-      throw new Permanent(`account ${input.account}: no registry at ${this.options.accountsFile}`)
-    }
+  private async environment(program: LeadProgram, input: StartTerminal): Promise<Record<string, string>> {
+    const own = await program.environment(input.account)
+    if (!own.ok) throw new Permanent(own.error.detail)
     return {
       // The project's own switches first: every variable below is the factory's and wins over a name of the same spelling.
       ...input.env,
-      ...(dir ? { CLAUDE_CONFIG_DIR: dir.replace(/^~(?=\/|$)/, home) } : {}),
-      CLAUDE_ACCOUNT_PICKED: input.account,
+      ...own.value,
       USAGE_LANE: this.options.usageLane ?? 'wave',
       // FACTORY_SESSION switches the hooks on: they report this session's events under the key.
       FACTORY_SESSION: input.key,
@@ -602,20 +597,4 @@ export class HcTerminals implements Terminals {
     const limit = budget.limit(this.options.processTimeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
     return this.hc.call(method, params, schema, limit)
   }
-}
-
-/** The directory of an account's Claude Code projects (where transcripts lie), from the registry; the default account's is `~/.claude`. */
-export async function claudeProjectsDirs(options: { accountsFile: string; home: string }): Promise<string[]> {
-  const dirs = [join(options.home, '.claude', 'projects')]
-  const file = Bun.file(options.accountsFile)
-  if (!(await file.exists())) return dirs
-  try {
-    const registry = Registry.parse(JSON.parse(await file.text()))
-    for (const entry of Object.values(registry.accounts)) {
-      if (entry.dir) dirs.push(join(entry.dir.replace(/^~(?=\/|$)/, options.home), 'projects'))
-    }
-  } catch {
-    // an unusable registry names no further directory
-  }
-  return dirs
 }

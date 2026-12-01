@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { accountDialogKeys } from '../../src/adapters/hc/screen.ts'
+import { accountDialogKeys } from '../../src/adapters/programs/claude-code-screen.ts'
 
 const RULE = '▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔'
 
