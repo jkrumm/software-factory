@@ -238,45 +238,7 @@ one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "
 
 ### Steps off the mini
 
-A repo names its steps in `project.yaml` (`docs/project.md`); `remote: true` says a step passes in the step image on Ubuntu 24.04. The step hosts are
-the owner's list ([settings](settings.md) `FACTORY_STEP_HOSTS`, one entry per host: `name`, `target`, `projects`, and optionally `platform`,
-`slowdown`, `docker`, `kind`; unset, `FACTORY_STEP_REMOTE_TARGET` and `FACTORY_STEP_REMOTE_PROJECTS` make the one entry `vps`). Every reading, bench, slot
-number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACTORY_SLOT_REMOTE` pin one call (`apps/cli/src/slot.ts`).
-
-- **Placement** (`app/capacity-slots.ts` `touchSlot`, `domains/capacity/remote.ts` `rankHosts`): the hosts with room now are ordered by expected
-  finish, a step's learned run there, else the mini's run times the host's slowdown (the median ratio over the steps run on both, once three have
-  been; until then the entry's `slowdown`, 1.7 by default). The soonest one takes the step when that is sooner than the expected mini wait (zero when
-  a slot is free) plus the mini run, so it can go there with a free mini slot. While a queued Issue waits for the mini's load, memory or lead aim, a
-  free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step whose run is unlearned on the mini or on
-  that host. `mac`, `apple`,
-  `secrets` and `services` steps never leave the mini. A step runs as the first platform of the host entry's `platform` list that
-  its `platforms` names (default `linux/amd64`, all the factory's image is), so an arm64 machine listing `linux/arm64` first and
-  `linux/amd64` (emulated) second takes every step; a slot copy's `node_modules` is dropped when its platform changes.
-- **The MacBook** (`kind: runner-mode`, `adapters/remote/runner-mode.ts`): it is a host that is not always there. The probe asks
-  `ssh <target> runner-mode status --json --probe` (the contract of dotfiles `docs/macbook.md`, schema 2) and takes the VM's figures
-  (`colima ssh -p steps`) only while `state` is `serving`. A host's own word wins over its reading: no new grant while it is not
-  serving (`away`), and never more steps running there than `slots.offered` (`offered`; running steps go on while it drains). A
-  missing or failing reading ages out as for any host. Steps run in its colima `steps` VM, the same container path as the VPS, with the bare repositories, slot copies and bun cache in `~/.factory-steps` (the one folder the VM
-  mounts) and docker at the socket the status names. There is no production in the VM: its pressure line is the Mac's memory
-  pressure, tripped at critical only. Its retention (`trim.ts`) works on `~/.factory-steps` and leaves the home's `exp<n>`
-  directories alone. A MacBook that closes, leaves or stops its VM mid-step drops the ssh (255, with a keepalive of 30 s) or its
-  docker, and a red step on a host that does not answer is a host failure: the step goes back to the line with the host in `notOn`.
-  `factory read capacity-loop` shows each host's steps running now, and for this one whether it serves and what it offers.
-- **Pressure line** (`kernel/remote-pressure.ts`): each host's own memory and io stall against its own p99 baseline. **Why** is recorded in
-  `step_placements`.
-- **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot into a bare repository on the host. The image is built per content and
-  revision (`IMAGE_REVISION`) with shellcheck pinned to the mini's version (`SHELLCHECK`), since another version gives another verdict. Install runs with network,
-  the step without, under a memory ceiling of 1.5 times the learned peak.
-- **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test) goes into the
-  call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
-  that result counts; a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
-- **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a
-  step host. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has
-  `placement_fault`, never `disagreed`.
-- **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only, for an hour, doubling up to seven days; the first green
-  run there halves it.
-- **Disagreement signal**: a second `disagreed` run of a step with the same failing test files a signal to the repo. A red that names no test (a failed
-  `beforeAll`, no JUnit) is keyed on the test files bun's output reports a failure under (`disagreementOf`, at most five).
+The step hosts, placement, the MacBook host, the pressure line, runs, results and the bench are in [docs/operations.md](operations.md#steps-off-the-mini), "Steps off the mini".
 
 ## Quality
 
