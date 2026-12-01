@@ -20,7 +20,7 @@ import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 /** What running one Errand's check needs; the desk pass shares it. */
 export interface CheckDeps {
@@ -276,13 +276,19 @@ export const errandsSummary = (pass: ErrandsPass): string =>
     pass.problems.length ? `: ${pass.problems.slice(0, 3).join(' | ')}` : ''
   }`
 
+/** The errands loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const ERRANDS_LOOP = declareLoop({
+  name: 'errands',
+  fixedMs: 3_600_000,
+})
+
 /**
  * The open requests for the owner's hands (no Issue): each one's check runs, the expired close, and one with no check is read
  * once a day by `factory-errand-needed`. Interval only: a new request waits for the next pass.
  */
 export const errandsLoop = (wiring: LoopWiring, deps: ErrandsDeps): LoopSpec =>
   passLoop(wiring, {
-    name: 'errands',
+    loop: ERRANDS_LOOP,
     pass: () => errandsPass(deps),
     problems: (pass) => pass.problems,
     summary: errandsSummary,

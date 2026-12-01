@@ -9,7 +9,7 @@ import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import type { SignalRow } from '../../domains/intake/ports.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface ScreenDeps {
   uow: UnitOfWork<{ intake: IntakeStore }>
@@ -220,10 +220,16 @@ export function screenSummary(pass: ScreenPass): string {
   return `${done}${pass.failed ? `, failed ${pass.failed}` : ''}${problems}`
 }
 
+/** The screen loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const SCREEN_LOOP = declareLoop({
+  name: 'screen',
+  leastMs: 10 * 60_000,
+})
+
 /** The Judge looks at quarantined signals: file, join to an open Issue or dismiss with a reason. Interval only: a newly quarantined signal waits for the next pass. */
 export const screenLoop = (wiring: LoopWiring, deps: ScreenDeps): LoopSpec =>
   passLoop(wiring, {
-    name: 'screen',
+    loop: SCREEN_LOOP,
     pass: () => screenPass(deps),
     problems: (pass) => pass.problems,
     summary: screenSummary,

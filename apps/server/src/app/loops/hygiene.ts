@@ -64,7 +64,7 @@ import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { readGate, type FinderGate } from './gate.ts'
 import { type Ledger, settleClosed } from './ledger.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface HygieneDeps {
   uow: UnitOfWork<{
@@ -768,11 +768,17 @@ export const hygieneSummary = (pass: HygienePass): string => {
  */
 const HYGIENE_HANG_MS = 5 * 3_600_000
 
+/** The hygiene loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const HYGIENE_LOOP = declareLoop({
+  name: 'hygiene',
+  leastMs: 15 * 60_000,
+  hangMs: HYGIENE_HANG_MS,
+})
+
 /** Deterministic sweep of one project a tick (probes in a throwaway checkout), `factory-hygiene` over the documents it picks. */
 export const hygieneLoop = (wiring: LoopWiring, deps: HygieneDeps): LoopSpec =>
   passLoop(wiring, {
-    name: 'hygiene',
-    hangMs: HYGIENE_HANG_MS,
+    loop: HYGIENE_LOOP,
     pass: () => hygienePass(deps),
     problems: (pass) => (pass.due ? pass.record.failed.map((f) => `${f.key}: ${f.reason}`) : null),
     summary: hygieneSummary,

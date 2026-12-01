@@ -30,7 +30,7 @@ import type { CheckpointLoopDeps } from '../checkpoints-loop.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { syncPlaceErrands, syncSummary } from '../checkpoints-sync.ts'
 import type { SyncPort } from '../../domains/errands/ports.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 /** the composition asks it before it starts a pass, and imports no domain code */
 export { hasUnpushed }
@@ -266,6 +266,13 @@ const deskSummary = (pass: DeskPass): string =>
       }`
     : 'not due'
 
+/** The desk loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const DESK_LOOP = declareLoop({
+  name: 'desk',
+  fixedMs: 15 * 60_000,
+  askedIn: ['app/checkpoints-errands.ts'],
+})
+
 /**
  * The desk pass over the open Errands, when the owner is back after two hours or more (his Console read starts it at once;
  * so does the MacBook answering after it was down, or his button) and every six hours: checks, a second screen, and the
@@ -279,7 +286,7 @@ export function deskLoop(
 ): { spec: LoopSpec; force(): void } {
   let forced = false
   const spec = passLoop(wiring, {
-    name: 'desk',
+    loop: DESK_LOOP,
     pass: async () => {
       const force = forced
       forced = false

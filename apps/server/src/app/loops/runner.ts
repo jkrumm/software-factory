@@ -57,6 +57,42 @@ export function createSaid(log: (message: string) => void = (message) => console
   }
 }
 
+/**
+ * What a loop is, declared once beside its pass: its name, how often it runs, whether a change kicks it, how many passes may
+ * run at once and its own hang limit. The cadence table of `settings.ts`, the loops table of docs/architecture.md and the
+ * runner's spec are all read from it. Adding or removing a loop is its declaration, its entry in `declared.ts` and its name
+ * in the contract's `LOOP_NAMES`.
+ */
+export interface LoopDeclaration {
+  readonly name: LoopName
+  /** runs on this interval whatever `FACTORY_TICK_MS` is (a tick of 0 still turns it off) */
+  readonly fixedMs?: number
+  /** runs on the tick but never more often than this (a sweep runs `make check`, the Judge and GitHub are asked for) */
+  readonly leastMs?: number
+  /** an event (`changed`) kicks it besides the clock */
+  readonly onChange?: boolean
+  /** passes that may run at once; 1 (single-flight) unless a pass can take minutes and must not hold the next back */
+  readonly maxPasses?: number
+  /** the watchdog's limit for one pass (`kernel/pass-time.ts` says what it counts), where a pass runs longer than the default by design */
+  readonly hangMs?: number
+  /** source files, under `apps/server/src/` (globs allowed), that ask the agw workflows for this loop besides `app/loops/<name>.ts`: for the loops table */
+  readonly askedIn?: readonly string[]
+}
+
+export const declareLoop = (loop: LoopDeclaration): LoopDeclaration => loop
+
+/** The spec of a declared loop: its `run` is one pass and answers a line saying what it did. */
+export function loopSpec(wiring: LoopWiring, loop: LoopDeclaration, run: LoopSpec['run']): LoopSpec {
+  return {
+    name: loop.name,
+    intervalMs: wiring.intervalMs,
+    onChange: loop.onChange ?? false,
+    ...(loop.maxPasses === undefined ? {} : { maxPasses: loop.maxPasses }),
+    ...(loop.hangMs === undefined ? {} : { hangMs: loop.hangMs }),
+    run,
+  }
+}
+
 /** What the composition hands every loop: its interval (`loopSettings.intervalMs`) and the shared `said`. */
 export interface LoopWiring {
   intervalMs: number
@@ -70,11 +106,7 @@ export interface LoopWiring {
 export function passLoop<P>(
   wiring: LoopWiring,
   spec: {
-    name: LoopName
-    /** an event (`changed`) kicks it besides the clock */
-    onChange?: boolean
-    maxPasses?: number
-    hangMs?: number
+    loop: LoopDeclaration
     pass(): Promise<Result<P, PortError>>
     /** whether the pass did something worth a span (its counts above zero); a pass that only looked records nothing */
     active?(pass: P): boolean
@@ -82,21 +114,14 @@ export function passLoop<P>(
     summary(pass: P): string
   },
 ): LoopSpec {
-  return {
-    name: spec.name,
-    intervalMs: wiring.intervalMs,
-    onChange: spec.onChange ?? false,
-    ...(spec.maxPasses === undefined ? {} : { maxPasses: spec.maxPasses }),
-    ...(spec.hangMs === undefined ? {} : { hangMs: spec.hangMs }),
-    run: async () => {
-      const pass = await spec.pass()
-      if (!pass.ok) return pass
-      if (spec.active?.(pass.value)) markActive()
-      const problems = spec.problems?.(pass.value)
-      if (problems) wiring.said(spec.name, problems)
-      return ok(spec.summary(pass.value))
-    },
-  }
+  return loopSpec(wiring, spec.loop, async () => {
+    const pass = await spec.pass()
+    if (!pass.ok) return pass
+    if (spec.active?.(pass.value)) markActive()
+    const problems = spec.problems?.(pass.value)
+    if (problems) wiring.said(spec.loop.name, problems)
+    return ok(spec.summary(pass.value))
+  })
 }
 
 export interface LoopRunner {

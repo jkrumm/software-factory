@@ -80,7 +80,7 @@ import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { countLiveWork, type LiveWorkDeps, loadIdle } from './steward.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export type SelfwatchStores = {
   planning: PlanningStore
@@ -603,6 +603,12 @@ const selfwatchSummary = (pass: SelfwatchPass): string =>
     .filter(Boolean)
     .join('; ')
 
+/** The selfwatch loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const SELFWATCH_LOOP = declareLoop({
+  name: 'selfwatch',
+  leastMs: 5 * 60_000,
+})
+
 /**
  * Fourteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
  * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
@@ -611,7 +617,7 @@ const selfwatchSummary = (pass: SelfwatchPass): string =>
 export const selfwatchLoop = (wiring: LoopWiring, deps: SelfwatchDeps): LoopSpec => {
   const standing = new Standing()
   return passLoop(wiring, {
-    name: 'selfwatch',
+    loop: SELFWATCH_LOOP,
     pass: () => selfwatchPass(deps, standing),
     problems: (pass) => [...pass.notes, ...pass.failed.map((f) => `${f.key}: ${f.reason}`)],
     summary: selfwatchSummary,

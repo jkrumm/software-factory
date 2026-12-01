@@ -29,32 +29,35 @@ import { endRequest, tellCheckBroken } from './app/checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from './app/checkpoints-loop.ts'
 import type { checkpointUses } from './app/checkpoints-uses.ts'
 import { resumeRulesOf } from './app/leads-api-errors.ts'
-import { ciLedgerLoop } from './app/loops/ci-ledger.ts'
+import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
+import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './app/loops/composed.ts'
 import type { MainCheckoutLines } from './app/loops/checkout-lines.ts'
-import { deskLoop, hasUnpushed } from './app/loops/desk.ts'
-import { digestLoop } from './app/loops/digest.ts'
-import { errandsLoop } from './app/loops/errands.ts'
-import { fixCausesLoop } from './app/loops/fix-causes.ts'
-import { frictionLoop, RETRO_SUBJECT } from './app/loops/friction.ts'
-import { freshHostMemory, hostLoop } from './app/loops/host.ts'
-import { hygieneLoop } from './app/loops/hygiene.ts'
-import { queueLoop } from './app/loops/queue.ts'
-import { reaperLoop } from './app/loops/reaper.ts'
-import { reviewsLoop } from './app/loops/reviews.ts'
+import { DESK_LOOP, deskLoop, hasUnpushed } from './app/loops/desk.ts'
+import { DIGEST_LOOP, digestLoop } from './app/loops/digest.ts'
+import { ERRANDS_LOOP, errandsLoop } from './app/loops/errands.ts'
+import { FIX_CAUSES_LOOP, fixCausesLoop } from './app/loops/fix-causes.ts'
+import { FRICTION_LOOP, frictionLoop, RETRO_SUBJECT } from './app/loops/friction.ts'
+import { HOST_LOOP, freshHostMemory, hostLoop } from './app/loops/host.ts'
+import { HYGIENE_LOOP, hygieneLoop } from './app/loops/hygiene.ts'
+import { QUEUE_LOOP, queueLoop } from './app/loops/queue.ts'
+import { REAPER_LOOP, reaperLoop } from './app/loops/reaper.ts'
+import { REVIEWS_LOOP, reviewsLoop } from './app/loops/reviews.ts'
 import {
   createLoopRunner,
   createSaid,
+  type LoopDeclaration,
   type LoopRunner,
   type LoopSpec,
   type LoopWiring,
+  loopSpec,
   passLoop,
 } from './app/loops/runner.ts'
-import { screenLoop } from './app/loops/screen.ts'
-import { selfwatchLoop } from './app/loops/selfwatch.ts'
+import { SCREEN_LOOP, screenLoop } from './app/loops/screen.ts'
+import { SELFWATCH_LOOP, selfwatchLoop } from './app/loops/selfwatch.ts'
 import { DEFAULT_STEWARD_RULES, type LoopSettings } from './app/loops/settings.ts'
-import { stewardLoop } from './app/loops/steward.ts'
-import { projectBudgets as readProjectBudgets, throughputLoop } from './app/loops/throughput.ts'
-import { triageLoop } from './app/loops/triage.ts'
+import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
+import { THROUGHPUT_LOOP, projectBudgets as readProjectBudgets, throughputLoop } from './app/loops/throughput.ts'
+import { TRIAGE_LOOP, triageLoop } from './app/loops/triage.ts'
 import type { planningSettings } from './app/planning-settings.ts'
 import { hostRule } from './app/planning-settings.ts'
 import type { projectFileProjects } from './app/quality-projects.ts'
@@ -129,9 +132,6 @@ export interface LoopContext {
   heartbeat: Parameters<typeof confirmedHeartbeat>[0]
 }
 
-/** One Watch check runs `make verify` and the repo's make targets, ten minutes each at most: past the watchdog's default. */
-const WATCH_HANG_MS = 60 * 60_000
-
 /** The one repo the self-watch loop watches: the factory itself. */
 const SELFWATCH_REPO = 'software-factory'
 
@@ -148,11 +148,11 @@ export function composeLoops(ctx: LoopContext) {
   const writes = { uow, clock: ctx.clock, ids: ctx.ids }
   const quotaAtReset = ledgerQuotaReader()
   const said = createSaid()
-  const wiring = (name: keyof LoopSettings['intervalMs']): LoopWiring => ({
-    intervalMs: loopSettings.intervalMs[name],
+  const wiring = (loop: LoopDeclaration): LoopWiring => ({
+    intervalMs: loopSettings.intervalMs[loop.name],
     said,
   })
-  const changedBy = (name: keyof LoopSettings['intervalMs']) => () => runner.changed(name)
+  const changedBy = (loop: LoopDeclaration) => () => runner.changed(loop.name)
   const file: Parameters<typeof frictionLoop>[1]['file'] = (body, finding) => intake.api.file(body, 'agent', finding)
   const github = { token: ctx.github.token, apiUrl: ctx.github.apiUrl }
   const locate = (repo: string) => repos.locate(repo)
@@ -187,7 +187,7 @@ export function composeLoops(ctx: LoopContext) {
   })
   const hostCwds = sharedCwds({ runner: hostRunner, lsofBin })
 
-  const desk = deskLoop(wiring('desk'), {
+  const desk = deskLoop(wiring(DESK_LOOP), {
     checkpoints: checkpointDeps,
     desk: uow,
     push: askHumanPush({ bin: loopSettings.askHumanBin, home: leadSettings.home, host: loopSettings.askHumanHost }),
@@ -195,28 +195,23 @@ export function composeLoops(ctx: LoopContext) {
   })
 
   const specs: LoopSpec[] = [
-    passLoop(wiring('leads'), {
-      name: 'leads',
-      onChange: true,
-      // A worktree made or removed takes minutes and must not hold the next pass back.
-      maxPasses: 4,
+    passLoop(wiring(LEADS_LOOP), {
+      loop: LEADS_LOOP,
       pass: () => leads.tick(ctx.draining),
       active: (t) => t.replayed > 0 || t.lost > 0 || t.outbox.ran > 0,
       summary: (t) =>
         `spool ${t.replayed} lines, ${t.lost} lead(s) lost, outbox ${JSON.stringify(t.outbox)}, api errors ${JSON.stringify(t.apiErrors)}`,
     }),
-    passLoop(wiring('planning'), {
-      name: 'planning',
-      onChange: true,
+    passLoop(wiring(PLANNING_LOOP), {
+      loop: PLANNING_LOOP,
       pass: async () => ok(await planning.pass()),
       problems: (problems) => problems,
       summary: (problems) =>
         problems.length ? `${problems.length} problem(s): ${problems.slice(0, 3).join(' | ')}` : 'planned and admitted',
     }),
     // The Watch's checks run on a loop of their own, so a `make verify` of minutes never holds the leads' tick.
-    passLoop(wiring('watch'), {
-      name: 'watch',
-      hangMs: WATCH_HANG_MS,
+    passLoop(wiring(WATCH_LOOP), {
+      loop: WATCH_LOOP,
       active: (w) => w.checked > 0,
       pass: () =>
         checkWatches({
@@ -232,25 +227,19 @@ export function composeLoops(ctx: LoopContext) {
         }),
       summary: (w) => `checked ${w.checked}, passed ${w.passed}, regressed ${w.regressed}`,
     }),
-    {
-      name: 'checkpoints',
-      intervalMs: loopSettings.intervalMs.checkpoints,
-      onChange: true,
-      run: async () => {
-        const looked = await passOf(() => checkpoints.look(), 'the checkpoints pass')
-        // an Errand this pass let through to the owner has its dialog pushed now: the desk pass is due for a command never pushed
-        const open = await uow.run(async ({ errands: store }) => ok(await store.openErrands(500)))
-        if (open.ok && hasUnpushed(open.value)) deskOnReturn()
-        return looked
-      },
-    },
-    passLoop(wiring('send'), {
-      name: 'send',
-      onChange: true,
+    loopSpec(wiring(CHECKPOINTS_LOOP), CHECKPOINTS_LOOP, async () => {
+      const looked = await passOf(() => checkpoints.look(), 'the checkpoints pass')
+      // an Errand this pass let through to the owner has its dialog pushed now: the desk pass is due for a command never pushed
+      const open = await uow.run(async ({ errands: store }) => ok(await store.openErrands(500)))
+      if (open.ok && hasUnpushed(open.value)) deskOnReturn()
+      return looked
+    }),
+    passLoop(wiring(SEND_LOOP), {
+      loop: SEND_LOOP,
       pass: () => passOf(() => checkpoints.send(), 'the send pass'),
       summary: (line) => line,
     }),
-    stewardLoop(wiring('steward'), {
+    stewardLoop(wiring(STEWARD_LOOP), {
       ...writes,
       agw: ctx.agw,
       seats: planning.leads.seats,
@@ -281,25 +270,25 @@ export function composeLoops(ctx: LoopContext) {
       checkouts: gitMainCheckouts(repos),
       findings: ctx.mainCheckoutLines,
       resume: resumeRules,
-      changed: changedBy('steward'),
+      changed: changedBy(STEWARD_LOOP),
     }),
-    triageLoop(wiring('triage'), {
+    triageLoop(wiring(TRIAGE_LOOP), {
       ...writes,
       agw: ctx.agw,
       planning: writes,
       retryMs: loopSettings.triageRetryMs,
-      changed: changedBy('triage'),
+      changed: changedBy(TRIAGE_LOOP),
     }),
-    queueLoop(wiring('queue'), {
+    queueLoop(wiring(QUEUE_LOOP), {
       uow,
       clock: writes.clock,
       agw: ctx.agw,
       planning: writes,
       retryMs: loopSettings.queueRetryMs,
       minGapMs: loopSettings.queueGapMs,
-      changed: changedBy('queue'),
+      changed: changedBy(QUEUE_LOOP),
     }),
-    frictionLoop(wiring('friction'), {
+    frictionLoop(wiring(FRICTION_LOOP), {
       ...writes,
       friction: (now) => readFriction(sql, { now, days: FRICTION_WINDOW_DAYS, epoch: ctx.epoch }),
       refusalsNewest: (now) => readFrictionRefusalNewest(sql, { now, days: FRICTION_WINDOW_DAYS, epoch: ctx.epoch }),
@@ -313,7 +302,7 @@ export function composeLoops(ctx: LoopContext) {
       retroOutcomes: (now, days) => readRetroOutcomes(sql, { now, days }),
       file,
     }),
-    hygieneLoop(wiring('hygiene'), {
+    hygieneLoop(wiring(HYGIENE_LOOP), {
       ...writes,
       checker: createHygieneChecker({ repos, workDir: ctx.dataDir }),
       doctor: ctx.doctor,
@@ -325,7 +314,7 @@ export function composeLoops(ctx: LoopContext) {
       retryMs: loopSettings.hygieneRetryMs,
       repos: null,
     }),
-    selfwatchLoop(wiring('selfwatch'), {
+    selfwatchLoop(wiring(SELFWATCH_LOOP), {
       ...writes,
       repo: SELFWATCH_REPO,
       graceMs: loopSettings.selfwatchGraceMs,
@@ -352,7 +341,7 @@ export function composeLoops(ctx: LoopContext) {
       doctor: ctx.doctor,
       file,
     }),
-    ciLedgerLoop(wiring('ci-ledger'), {
+    ciLedgerLoop(wiring(CI_LEDGER_LOOP), {
       ...writes,
       projects: async () => (await projectBudgets()).map((b) => b.repo),
       always: [SELFWATCH_REPO],
@@ -362,7 +351,7 @@ export function composeLoops(ctx: LoopContext) {
       jobs: githubCiJobs({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       low: () => ctx.githubMeter.low(),
     }),
-    throughputLoop(wiring('throughput'), {
+    throughputLoop(wiring(THROUGHPUT_LOOP), {
       ...writes,
       tenants: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
       epoch: ctx.epoch,
@@ -376,7 +365,7 @@ export function composeLoops(ctx: LoopContext) {
       fates: (ids) => readIssueFates(sql, ids),
       file,
     }),
-    screenLoop(wiring('screen'), {
+    screenLoop(wiring(SCREEN_LOOP), {
       ...writes,
       agw: ctx.agw,
       openIssues: postgresOpenIssues(sql),
@@ -385,13 +374,13 @@ export function composeLoops(ctx: LoopContext) {
       dismiss: intake.api.dismiss,
       join: intake.api.join,
     }),
-    fixCausesLoop(wiring('fix-causes'), {
+    fixCausesLoop(wiring(FIX_CAUSES_LOOP), {
       ...writes,
       reader: createFixCommitReader({ repos }),
       repos: null,
     }),
     hostLoop(
-      wiring('host'),
+      wiring(HOST_LOOP),
       {
         ...writes,
         sampler: hostSamples,
@@ -430,8 +419,8 @@ export function composeLoops(ctx: LoopContext) {
           },
         }),
     ),
-    digestLoop(wiring('digest'), { ...writes }),
-    errandsLoop(wiring('errands'), {
+    digestLoop(wiring(DIGEST_LOOP), { ...writes }),
+    errandsLoop(wiring(ERRANDS_LOOP), {
       ...writes,
       checks: checkpointDeps.checks,
       agw: ctx.agw,
@@ -444,12 +433,12 @@ export function composeLoops(ctx: LoopContext) {
         await tellCheckBroken(checkpointDeps, errand, line)
       },
     }),
-    reviewsLoop(wiring('reviews'), {
+    reviewsLoop(wiring(REVIEWS_LOOP), {
       ...writes,
       port: prReview({ workGhConfigDir: loopSettings.ghConfigDirWork }),
     }),
     desk.spec,
-    reaperLoop(wiring('reaper'), {
+    reaperLoop(wiring(REAPER_LOOP), {
       ...writes,
       processes: ctx.reaperProcesses,
       killer: processKiller({ psBin }),
@@ -475,16 +464,16 @@ export function composeLoops(ctx: LoopContext) {
       },
     },
   })
-  const deskRunning = () => runner.view().some((loop) => loop.name === 'desk' && loop.running)
+  const deskRunning = () => runner.view().some((loop) => loop.name === DESK_LOOP.name && loop.running)
   /** a desk pass in flight is not started again: the dialogs it pushes are the ones he gets */
   const pushDesk = (): { started: boolean } => {
     if (deskRunning()) return { started: false }
     desk.force()
-    void runner.runNow('desk')
+    void runner.runNow(DESK_LOOP.name)
     return { started: true }
   }
   const deskOnReturn = () => {
-    if (!deskRunning()) void runner.runNow('desk')
+    if (!deskRunning()) void runner.runNow(DESK_LOOP.name)
   }
   return { runner, pushDesk, deskOnReturn, hostTop: () => hostSamples.top() }
 }

@@ -2,12 +2,13 @@
 /**
  * The loops table of docs/architecture.md (between its two loops-table markers), generated from the code: every loop of
  * `LOOP_NAMES`, its default interval (`loadLoopSettings` with an empty environment), and the agw workflows its code
- * asks (the `WORKFLOWS.<entry>` uses in the loop's own file and in the files it calls them through, `LOOP_FILES`).
+ * asks (the `WORKFLOWS.<entry>` uses in the loop's own file and in the files its declaration names in `askedIn`).
  * --write regenerates the block; --check (a step of make docs-check) fails when the block is not what the code says.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { LOOP_NAMES, type LoopName } from '../packages/contract/src/loops.ts'
+import { DECLARED_LOOPS } from '../apps/server/src/app/loops/declared.ts'
 import { loadLoopSettings } from '../apps/server/src/app/loops/settings.ts'
 import { WORKFLOWS, type WorkflowName } from '../apps/server/src/kernel/workflows.ts'
 
@@ -17,13 +18,6 @@ const BEGIN = '<!-- loops-table:begin (scripts/loops-table.ts) -->'
 const END = '<!-- loops-table:end -->'
 const BT = String.fromCharCode(96)
 const SRC = 'apps/server/src/'
-
-/** Loops whose workflow calls sit outside `app/loops/<name>.ts`: the files they go through. */
-export const LOOP_FILES: Partial<Record<LoopName, string[]>> = {
-  checkpoints: ['app/checkpoints-*.ts'],
-  triage: ['adapters/agw/amend.ts'],
-  desk: ['app/checkpoints-errands.ts'],
-}
 
 const code = (text: string): string => `${BT}${text}${BT}`
 
@@ -42,7 +36,7 @@ export function asked(src: string): string[] {
 
 function filesOf(name: LoopName): string[] {
   const own = `${SRC}app/loops/${name}.ts`
-  const globs = (LOOP_FILES[name] ?? []).map((p) => SRC + p)
+  const globs = (DECLARED_LOOPS.find((loop) => loop.name === name)?.askedIn ?? []).map((p) => SRC + p)
   const files = existsSync(join(ROOT, own)) ? [own] : []
   for (const pattern of globs) {
     for (const path of new Bun.Glob(pattern).scanSync({ cwd: ROOT })) files.push(path)

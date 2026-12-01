@@ -24,7 +24,7 @@ import type { LoopStore } from './stores.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface HostPassDeps {
   uow: UnitOfWork<{ loops: LoopStore }>
@@ -230,6 +230,12 @@ const hostSummary = (pass: HostPass): string =>
       : `${pass.classRows} class row(s)`,
   ].join(', ')
 
+/** The host loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const HOST_LOOP = declareLoop({
+  name: 'host',
+  fixedMs: 60_000,
+})
+
 /**
  * One reading of the host a minute with its class snapshot, kept 14 days: the Live popover and `read throughput` draw it.
  * `aim` moves the slot aim on the sample just stored; its failure is said in the line, never a failed host pass.
@@ -240,7 +246,7 @@ export const hostLoop = (
   aim: () => Promise<Result<string, PortError>>,
 ): LoopSpec =>
   passLoop(wiring, {
-    name: 'host',
+    loop: HOST_LOOP,
     pass: async () => {
       const pass = await hostPass(deps)
       if (!pass.ok) return pass
