@@ -56,6 +56,7 @@ let landedAsked: Parameters<Commits['landed']>[0][]
 let projectsSeen: string[]
 let basesSeen: (string | undefined)[]
 let commitRepos: string[]
+let commitSince: (Date | undefined)[]
 let proofAnswer: () => Result<Check[]>
 let proofRuns: number
 let duringProof: () => Promise<void>
@@ -85,6 +86,7 @@ const commits: Commits = {
   read: async (input) => {
     commitReads++
     commitRepos.push(input.repo)
+    commitSince.push(input.notBefore)
     if (uow.inTransaction()) inside.push('commits')
     return commitAnswer
   },
@@ -132,7 +134,16 @@ const ci: Ci = {
 }
 let reviewerRows: ShipDeps['reviewerRows']
 let alertsDownNow: string[] = []
+/** Every repo name sits under one root; `/repo/<name>` is its directory. */
+const repos: ShipDeps['repos'] = {
+  locate: async (repo) =>
+    repo === 'outside'
+      ? err(portError('refused', 'repo outside is not inside the allowed roots'))
+      : ok(repo.startsWith('/') ? repo : `/repo/${repo}`),
+}
 const deps = (): ShipDeps => ({
+  repos,
+  intoWork: async ({ repo }) => repo === 'theirs',
   alertsDown: async () => alertsDownNow,
   uow,
   clock,
@@ -147,6 +158,7 @@ const deps = (): ShipDeps => ({
   signal: new AbortController().signal,
 })
 const watchDeps = (extra: Partial<WatchDeps> = {}): WatchDeps => ({
+  repos,
   uow,
   clock,
   ids,
@@ -176,6 +188,7 @@ beforeEach(async () => {
   basesSeen = []
   projectAnswer = null
   commitRepos = []
+  commitSince = []
   proofAnswer = () => ok([{ name: 'make verify', ok: true, detail: 'exit 0' }])
   proofRuns = 0
   proofInputs = []
@@ -249,7 +262,7 @@ async function runEffects(): Promise<void> {
     start_lead: nothing,
     note_lead: nothing,
     finalize: nothing,
-    start_watch: startWatchPort({ uow, clock, projects: watch(), checkout }),
+    start_watch: startWatchPort({ uow, clock, projects: watch(), checkout, repos }),
   }
   // One effect per Issue per pass, in order: run until nothing is left.
   for (let pass = 0; pass < 10; pass++) {
@@ -679,6 +692,100 @@ describe('the ship gate', () => {
     const issueId = await working()
     value(await ship(issueId))
     expect(inside).toEqual([])
+  })
+})
+
+describe('a ship of commits that landed in another repo', () => {
+  const into = (issueId: IssueId, repo: string, commits = [SHA], call = 'call-1') =>
+    shipIssue(deps(), { issueId, attempt: 1, call, commits, repo, acceptance: { statements: [] } })
+
+  test('git, the project and the Watch read the named repo, and the evidence names it without a landed range', async () => {
+    commitAnswer = ok(landed({ landedRange: { base: 'b'.repeat(40), head: SHA } }))
+    const issueId = await working()
+    const shipped = value(await into(issueId, 'other'))
+    expect(shipped.result).toBe('applied')
+    const evidence = shipped.evidence.find((one) => one.kind === 'commits')
+    expect(evidence?.payload).toMatchObject({ repo: 'other' })
+    expect(evidence?.payload).not.toHaveProperty('landedRange')
+    await runEffects()
+    clock.advance(30 * 60_000)
+    value(await checkWatches(watchDeps()))
+    expect(commitRepos).toEqual(['/repo/other'])
+    // no cut exists there: the filing time is what says a commit is older than the Issue
+    expect(commitSince).toEqual([clock.now().getTime() - 30 * 60_000].map((at) => new Date(at)))
+    expect(new Set(projectsSeen)).toEqual(new Set(['/repo/other']))
+    expect(proofInputs.map((input) => input.repo)).toEqual(['/repo/other'])
+  })
+
+  test('it is refused when it names no commit, and for a repo outside the allowed roots', async () => {
+    const issueId = await working()
+    const unnamed = value(await into(issueId, 'other', []))
+    expect(unnamed.detail).toContain('add --commit')
+    const outside = value(await into(issueId, 'outside', [SHA], 'call-2'))
+    expect(outside.detail).toContain('not inside the allowed roots')
+    expect(commitReads).toBe(0)
+  })
+
+  test('a work repo is refused for an Issue that is not in one, without naming it in the stored refusal', async () => {
+    const issueId = await working()
+    const refused = value(await into(issueId, 'theirs'))
+    expect(refused.detail).toContain('names a work repository')
+    expect(refused.detail).not.toContain('theirs')
+    expect(commitReads).toBe(0)
+  })
+
+  test('the watch of a ship in another repo gives no baseline; a later one in the Issue’s repo does', async () => {
+    proofAnswer = () => ok([{ name: 'make verify', ok: false, detail: 'red' }])
+    const issueId = await working()
+    /** Checks the open watch until its last retry has answered. */
+    const regress = async () => {
+      await runEffects()
+      clock.advance(30 * 60_000)
+      for (let n = 0; n < 20; n++) {
+        if (value(await checkWatches(watchDeps())).regressed > 0) return
+        clock.advance(10 * 60_000)
+      }
+      throw new Error('the watch did not regress')
+    }
+    const baseline = async () =>
+      value(
+        await uow.run(async ({ quality }) =>
+          ok(
+            await quality.baselineChecks({
+              repo: '/repo/example',
+              before: new Date(clock.now().getTime() + 86_400_000),
+              exceptIssue: issueIdOf(999),
+            }),
+          ),
+        ),
+      )
+    value(await into(issueId, 'other'))
+    await regress()
+    expect(await baseline()).toBeNull()
+    const owned = async () =>
+      value(
+        await uow.run(async ({ quality }) =>
+          ok(
+            await quality.openRegressionChecks({
+              repo: '/repo/example',
+              exceptIssue: issueIdOf(999),
+              now: clock.now(),
+            }),
+          ),
+        ),
+      )
+    expect(await owned()).toEqual([])
+    clock.advance(60_000)
+    expect(value(await ship(issueId, 'call-2', 1, ['c'.repeat(40)])).result).toBe('applied')
+    await regress()
+    expect(await baseline()).not.toBeNull()
+    expect(await owned()).not.toEqual([])
+  })
+
+  test('naming the Issue’s own repo is an ordinary ship', async () => {
+    const issueId = await working()
+    const shipped = value(await into(issueId, 'example'))
+    expect(shipped.evidence.find((one) => one.kind === 'commits')?.payload).not.toHaveProperty('repo')
   })
 })
 

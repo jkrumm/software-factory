@@ -239,12 +239,26 @@ test('a commit that is not on the default branch is refused: merge it first', as
   })
 })
 
+test('a commit made before the Issue was filed is refused where no cut says what is older', async () => {
+  const repo = await fresh()
+  const sha = await repo.commit('old.ts', 'x\n')
+  const input = { repo: repo.path, branch: null, cut: null, since: null, reported: [sha] }
+  expect((await new GitCommits().read({ ...input, notBefore: new Date(Date.now() - 60_000) })).ok).toBe(true)
+  expect(await new GitCommits().read({ ...input, notBefore: new Date(Date.now() + 60_000) })).toEqual({
+    ok: false,
+    error: { kind: 'refused', detail: expect.stringContaining('is older than this Issue') },
+  })
+})
+
 test('a commit git does not know is refused: push it first', async () => {
   const repo = await fresh()
   const got = await read(repo, ['deadbeef'])
   expect(got).toEqual({
     ok: false,
-    error: { kind: 'refused', detail: `commit deadbeef is not in ${repo.path}: push it first` },
+    error: {
+      kind: 'refused',
+      detail: `commit deadbeef is not in ${repo.path}: push it first (one that landed in another repo ships with --repo <name>)`,
+    },
   })
 })
 

@@ -32,6 +32,8 @@ const CommitsEvidence = z.object({
   mergedAt: z.iso.datetime({ offset: true }).nullable(),
   /** the branch the change landed on, when it is not the remote's default (a fix on a release branch); absent: the default branch */
   base: z.string().optional(),
+  /** the repo the commits are in, when the ship named another than the Issue's */
+  repo: z.string().optional(),
   /** whether any path is one a deploy carries: docs, text and tests are not */
   deploys: z.boolean(),
   paths: z.array(z.string()),
@@ -120,6 +122,11 @@ export const ShipBody = z
     commit: z.array(z.string().min(1)).max(50).optional(),
     /** the branch the change landed on, when it is not the remote's default branch (a fix on a branch that runs production): git reads the landed commits, the review ranges and the Watch's deployed commit against `origin/<base>` */
     base: BranchName.optional(),
+    /** the repo the commits landed in, by name, when it is not the Issue's (a land with `--project <name>`): git, the review, CI, the deploy check and the Watch read that one, and the ship names its commits */
+    repo: z
+      .string()
+      .regex(/^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/, 'a repo name, not a path')
+      .optional(),
     /** one line per acceptance criterion, `met: <what shows it>` or `not met: <why>`; a record, never a gate. A line over 500 characters is cut when recorded, not refused. */
     acceptance: z.array(z.string().min(1).max(4000)).max(20).optional(),
   })

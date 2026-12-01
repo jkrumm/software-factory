@@ -10,6 +10,7 @@ import { directoryThere } from './adapters/git/directory-there.ts'
 import { claudeProjectsDirs } from './adapters/hc/terminals.ts'
 import { fileTranscriptTails } from './adapters/leads/transcripts.ts'
 import { casedAgw } from './app/case-agw.ts'
+import { isWorkRepo, loadOpenProjects } from './read/work.ts'
 import { readCaseFile } from './read/case-file.ts'
 import { readSeatCost, seatCostLine } from './read/seat-cost.ts'
 import { askQueueDir, queuedAsksIn } from './adapters/checkpoints/queued-asks.ts'
@@ -298,7 +299,7 @@ async function main(env: Environment): Promise<void> {
     settings: leadSettings,
     capacity: planning.leads,
     checks: storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
-    startWatch: startWatchPort({ uow, clock, projects, checkout }),
+    startWatch: startWatchPort({ uow, clock, projects, checkout, repos }),
     github: { ...intakeEnv.github, fetch: githubSpend.fetchFor('branches') },
     loginErrands: loginErrands(checkpoints),
     host: {
@@ -335,6 +336,11 @@ async function main(env: Environment): Promise<void> {
     ci,
     projects,
     checkout,
+    repos,
+    intoWork: async ({ issueRepo, repo, directory }: { issueRepo: string; repo: string; directory: string }) => {
+      const open = await loadOpenProjects(sql)
+      return isWorkRepo(repo, open) && isWorkRepo(directory, open) && !isWorkRepo(issueRepo, open)
+    },
     reviewerRows,
     proof: new MakeAndProbes({ ci }),
     signal: draining.signal,

@@ -37,8 +37,8 @@ The stale answer is agw's judgment, not the factory's. The Issue filed it there 
 **Example files:**
 
 - [`brief.ts`, order 6](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L18): review once per range; a held review is a wait
-- [`gate.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/gate.ts#L39-L77): the ship gate; a review is evidence, never a refusal
-- [`quality-ship.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/quality-ship.ts#L74-L90): the other refusals, a Spec owed and annotations unanswered
+- [`gate.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/gate.ts#L39-L83): the ship gate; a review is evidence, never a refusal
+- [`quality-ship.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/quality-ship.ts#L86-L102): the other refusals, a Spec owed and annotations unanswered
 
 ## The merge window
 
@@ -105,7 +105,7 @@ The reasons, as the code words them:
 
 A ship is the lead's report that its change landed and deployed. The ship gate checks it against git, not against the lead. It answers `accepted` or `refused`; the exit codes belong to the commands above.
 
-- **Git finds the commits.** A ship that names no commit ships what the Issue's branches landed: each attempt's branch, newest first, read by content: the first commit of the default branch since the branch forked that holds every file the branch changed as the branch has it (a squash or a rebase), or, for a branch the default branch already holds and the lead made a commit on, the commit that brought it in (a merge, or its tip). Commits named with `--commit` are read as they are. Either way git must find them on the default branch and newer than the Issue's cut, its first attempt's, so a later attempt ships what an earlier one landed. A branch with work and nothing landed is refused with the merge window to take (`factory merge-lock`); with no work at all, as `ship refused: ship names no merged commit`; each refusal is counted as friction.
+- **Git finds the commits.** A ship that names no commit ships what the Issue's branches landed: each attempt's branch, newest first, read by content: the first commit of the default branch since the branch forked that holds every file the branch changed as the branch has it (a squash or a rebase), or, for a branch the default branch already holds and the lead made a commit on, the commit that brought it in (a merge, or its tip). Commits named with `--commit` are read as they are. Either way git must find them on the default branch and newer than the Issue's cut, its first attempt's, so a later attempt ships what an earlier one landed. A ship of another repo's commits (`--repo <name>`) names them, and each must be younger than the Issue. A branch with work and nothing landed is refused with the merge window to take (`factory merge-lock`); with no work at all, as `ship refused: ship names no merged commit`; each refusal is counted as friction.
 - **A fix on another branch names it.** `--base <branch>` makes git look for the commits, the review ranges and the landed commit on `origin/<branch>`; the evidence records it and the Watch follows it. Unset, the default branch.
 - **Acceptance lines are stated, not judged.** One `--acceptance` per line of the Issue, each starting `met: ` or `not met: `. A `not met` is honest and never refuses; a ship stating nothing is counted as friction like an unreviewed one.
 - **CI is recorded** as `green`, `red`, `running`, `missing` or `unknown`, and a red or missing one is counted as friction.
@@ -136,7 +136,7 @@ The second line states what production has not yet shown.
 
 **Example files:**
 
-- [`gate.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/gate.ts#L44-L77): `judgeShip`, pure: the same answers give the same verdict
+- [`gate.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/quality/gate.ts#L44-L83): `judgeShip`, pure: the same answers give the same verdict
 - [`brief.ts`, the ship verb](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts#L62): the `--acceptance` form and its refusal
 
 ## The deploy lock
