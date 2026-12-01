@@ -144,6 +144,19 @@ describe('a list of step hosts', () => {
     expect(slotCounts(value(rows), AT)).toEqual({ holders: 1, waiters: 0 })
   })
 
+  test('a run lost on a host is no wait on the mini when the hosts are weighed again', async () => {
+    await ran('mini', 100_000)
+    await ran('alpha', 100_000)
+    await ran('beta', 400_000)
+    await fillMini()
+    expect(value(await step()).host).toBe('alpha')
+    // forty minutes there, then lost: beta ends it later than the mini's wait plus run, so it stays in the line
+    world.clock.set(new Date(AT.getTime() + 40 * 60_000))
+    probed = { alpha: answer(world.clock.now()), beta: answer(world.clock.now()) }
+    expect(value(await touchSlot(deps(), { id: 'held', name: 'q check', holding: true })).granted).toBe(true)
+    expect(value(await step({ notOn: ['alpha'] }))).toMatchObject({ granted: false, host: 'mini' })
+  })
+
   test('each host numbers its own slots', async () => {
     await fillMini()
     const first = value(await step())

@@ -460,6 +460,15 @@ export async function touchSlot(
           },
           now,
         )
+    // How long the caller has waited in the line. After a lost host only the time back in it counts: its wait split, which
+    // the loss emptied.
+    const lostHost = input.notOn?.some(isStepHost) === true
+    const waitedFor = (row: SlotRow | undefined): number => {
+      if (row === undefined) return 0
+      return lostHost
+        ? Object.values(row.waitSplit).reduce((sum, ms) => sum + ms, 0)
+        : Math.max(0, now.getTime() - row.requestedAt.getTime())
+    }
     const record = async (waited: Waited | undefined, host: StepHost) => {
       if (waited)
         await capacity.recordSlotWait({
@@ -525,7 +534,9 @@ export async function touchSlot(
           return Math.max(0, ((await sizeOf(row.name, row.cwd)).runMs ?? median) - ran)
         }),
       )
-      const waitedMs = now.getTime() - (all.find((row) => row.id === input.id)?.requestedAt.getTime() ?? now.getTime())
+      const waitedMs = waitedFor(
+        touched?.rows.find((row) => row.id === input.id) ?? all.find((row) => row.id === input.id),
+      )
       const ranked = rankHosts({
         miniRunMs: mine.runMs,
         hosts: looked.map((l) => ({ name: l.name, runMs: mine.awayRunMs.get(l.name) ?? null, slowdown: l.slowdown })),
@@ -536,7 +547,7 @@ export async function touchSlot(
               remainingMs: remaining,
               ahead: touched?.view.ahead ?? 0,
               medianRunMs: median,
-              waitedMs: Math.max(0, waitedMs),
+              waitedMs,
             }),
       })
       outlook = ranked.flatMap(({ name, worth }) =>
@@ -636,11 +647,7 @@ export async function touchSlot(
       whyKind: null,
     }
     await capacity.saveSlots([...miniRows.filter((row) => row.id !== input.id), ...keep, granted], now)
-    // after a lost host only the time back in the line is a wait: its split, which the loss emptied
-    const waitedMs = input.notOn?.some(isStepHost)
-      ? Object.values(base.waitSplit).reduce((sum, ms) => sum + ms, 0)
-      : Math.max(0, now.getTime() - base.requestedAt.getTime())
-    await record(prior ? { ms: waitedMs, split: base.waitSplit } : undefined, taker.name)
+    await record(prior ? { ms: waitedFor(base), split: base.waitSplit } : undefined, taker.name)
     await capacity.recordPlacement({ at: now, name: mine.key, host: taker.name, reason: taker.name })
     refusedAway.delete(input.id)
     return ok({
