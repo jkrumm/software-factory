@@ -30,7 +30,7 @@ import { REPO_OF_STEP } from './retro-build.ts'
 const DAY_MS = 86_400_000
 const num = z.coerce.number()
 
-/** What a step ran: its name's last word (`<project> check-changed`, `make check-changed`). */
+/** What a step ran: its name's last word (`<project> check-changed`). `stepKindOf` again: read/ may not import it. */
 const targetOf = (name: string): string => name.slice(name.lastIndexOf(' ') + 1)
 
 /** The tier of a step: `<project> check-fast` is `fast`, `<project> check` is `full`, any other step its own last word. */
