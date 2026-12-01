@@ -79,7 +79,8 @@ async function shippedAmong(sql: SQL, w: Window, issues: readonly string[]): Pro
 }
 
 /**
- * List dollars per done Issue by the seat of its first lead, and the strong tier's share of the lead dollars of those Issues.
+ * List dollars per done Issue by the seat of its first lead, and the share of their lead dollars that went to Issues whose
+ * first lead ran on the strong tier: an Issue is charged whole to its first lead's tier, a move-up included.
  * Pure over the facts and the dollars of each Issue (`costOfIssueAttempts`): a seat with no Issue has no part.
  */
 export function dollarsBySeat(facts: readonly Fact[], dollars: ReadonlyMap<string, number>): KpiPart[] {
@@ -108,7 +109,7 @@ export function dollarsBySeat(facts: readonly Fact[], dollars: ReadonlyMap<strin
       : [
           part(
             'strong_dollar_share',
-            'Strong tier’s share of the lead dollars of done Issues (list prices)',
+            'Lead dollars of done Issues whose first lead ran on the strong tier, share (list prices)',
             share,
             'share',
           ),
