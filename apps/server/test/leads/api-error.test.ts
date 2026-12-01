@@ -15,7 +15,7 @@ import {
 } from '../../src/domains/leads/apierror.ts'
 import { deriveSession, type HookFact } from '../../src/domains/leads/session.ts'
 import { issueId } from '../../src/kernel/ids.ts'
-import { apiErrorAbove, atPrompt } from '../../src/adapters/hc/screen.ts'
+import { apiErrorAbove, atPrompt, foreignSessionDialog } from '../../src/adapters/hc/screen.ts'
 
 const CLOUDFLARE = 'Please run /login · API Error: 403 Attention Required! | Cloudflare'
 
@@ -265,5 +265,38 @@ describe('the screen of a session that ended on an API error', () => {
     const old = ['⏺ API Error: 529', '⏺ a', '⏺ b', '⏺ c', '⏺ d', '', rule, '❯ ', rule].join('\n')
     expect(apiErrorAbove(old)).toBeNull()
     expect(apiErrorAbove('no box here')).toBeNull()
+  })
+})
+
+describe('the dialog over a session another account started', () => {
+  const conversation = "Factory, Issue 4229: ...\n  ⎿  You've hit your weekly limit\n⏺ Usage limit reached\n"
+  const first = `${conversation}  This session belongs to another account
+
+  Started as    another account
+  Logged in as  owner@example.com
+
+  ❯ Exit Claude Code
+    Change login
+    Copy to owner@example.com and continue
+
+  Enter to confirm · Esc to exit`
+  const confirm = `${conversation}  Copy this session to owner@example.com?
+
+  Continuing this conversation in a new account shares its history.
+
+    Continue
+  ❯ Go Back
+
+  Enter to confirm · Esc to cancel`
+
+  test('both steps are read, and nothing else is', () => {
+    expect(foreignSessionDialog(first)).toBe('foreign')
+    expect(foreignSessionDialog(confirm)).toBe('copy')
+    expect(foreignSessionDialog(conversation)).toBeNull()
+  })
+
+  test('a conversation that quotes the dialog is not the dialog', () => {
+    const quoted = `  This session belongs to another account\n${'⏺ more work\n'.repeat(12)}──────\n❯ \n──────`
+    expect(foreignSessionDialog(quoted)).toBeNull()
   })
 })
