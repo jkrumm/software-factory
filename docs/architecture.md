@@ -212,12 +212,27 @@ rungs). Past the last rung, with the same cause and nothing from a person since,
 
 A Replan is an Issue (`Replan: <project>`) whose lead rereads the plan against the open and recently closed Issues and proposes a Spec:
 new, changed or dropped rows, `after` edges to add or remove, Issues to cancel or re-file. Every non-obvious choice is a Decision raised
-before the Spec is submitted. The owner files one with `factory planning replan <project> [--ask "..."]`. The planning pass files one
-(`app/planning-pass.ts`) for a timed wait of `FACTORY_LONG_WAIT_MS` or more with Issues behind it, for a row
-held behind a dropped or cancelled row (trigger `held`, one per project), and for a head that has waited on the owner two hours with work behind
-it (trigger `stalled`, once per head and wait). A gate holds what needs its answer; the Replan frees the rest: a dependent is freed only when its
-work stands under every answer the owner can give and a revert undoes it. A proposal with an empty `plan` that cancels nothing is applied at
-once through the ship path; any other change goes to the owner. One Replan is open per project.
+before the Spec is submitted. The owner files one with `factory planning replan <project> [--ask "..."]`; the factory files none. What waits behind a
+stopped head is the plan steward's (below), which needs no lead. A gate holds what needs its answer; a Replan frees the rest: a dependent is freed
+only when its work stands under every answer the owner can give and a revert undoes it. A proposal with an empty `plan` that cancels nothing is
+applied at once through the ship path; any other change goes to the owner. One Replan is open per project.
+
+### The plan steward
+
+The `plan-steward` loop (`app/loops/plan-steward.ts`, rules in `domains/planning/plan-steward.ts`) frees what waits behind a head that stopped. It is kicked by
+a change and reads these events, each with Issues or plan rows behind it: an Issue its lead reported blocked, or one that stalled a second time in
+one attempt (`issue_blocked`, `issue_stalled`); a head that has waited two hours on an Errand, a Decision, a review or a timer (`head_waits`); a row held
+behind an `after` row that closed without shipping, which also covers an Issue closed dropped or cancelled with rows waiting after it (`row_held`). An
+Issue that waits after a closed one is woken by the planning pass, so no event is needed for it. For each event `factory-plan` is asked once under
+the key (project, event, subject, version); its answer is kept with the call (`loop_calls`, loop `plan-steward`, scope the project) and applied once.
+
+The first version applies `edge_remove` and `prio`, or nothing; every other op (`edge_add`, `amend`, `split`, `join`, `seat`) stays stored with the call, unapplied.
+An edge between Issues goes through `removeAfter`, with a note on the freed Issue (actor `plan-steward`) that quotes the proof. A `prio` goes through `setPrio`
+only on an Issue no lead has started, only raising it and never above the subject's own priority (the request's `prio`; none sent removes every prio op), with the
+same note. A row with `checkpoint: gate` is never changed. An op whose target is an unfiled row is an edit of `docs/plan.yaml`, which the server cannot make:
+the loop files one Issue per project, `Plan steward: <project>` (a chore, settled by the factory, no Spec owed, no verdict awaited), whose facts hold
+the exact edit and its proof; further edits reach it as notes. Its filed event carries `loop: plan-steward`, which admission reads as urgent, like an
+incident: it takes no place of the repo, since it changes one file. The loop's answers are a ledger judge (`plan-steward`): an edge it took out that was stored again within 14 days did not stand.
 
 On a verdict of Looks good the lead edits `docs/plan.yaml` through the ship path and applies edge changes and cancellations with
 `factory issue replan <id> --attempt <n> --body '<json>'`. The server gates that verb (`app/planning-replan.ts`, `applyReplan`): the Issue must be a
@@ -368,6 +383,7 @@ docs-check` fails when it is stale):
 | `steward` | 10 s | `factory-steward` |
 | `triage` | 10 s | `factory-triage` |
 | `queue` | 10 s | `factory-queue` |
+| `plan-steward` | 1 min | `factory-plan` |
 | `friction` | 15 min | none |
 | `hygiene` | 15 min | `factory-hygiene` |
 | `screen` | 10 min | `factory-screen` |
@@ -396,6 +412,8 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
 - `triage` (`app/loops/triage.ts`): fingerprint, routes, correlation; `factory-triage` names the Issues a new one must wait for, or the Issue a signal belongs to.
 - `queue` (`app/loops/queue.ts`, `domains/planning/queue-edges.ts`): cycles, queued Issues that wait for nothing, the edges the factory added. `factory-queue`
   answers `after` edges and a tie-break order; one ask per repo per `FACTORY_QUEUE_GAP_MS`; never against the owner's `prio`.
+- `plan-steward` (`app/loops/plan-steward.ts`, `domains/planning/plan-steward.ts`): a head that stopped or waits two hours, a row held behind one that closed without shipping. `factory-plan`
+  answers typed ops with a proof; `edge_remove` and `prio` are applied, the rest stored; at most 3 asks a pass. See "The plan steward".
 - `friction` (`app/loops/friction.ts`, `domains/improve/friction.ts`): the week's counts (`read/friction.ts`) against rules: a rate per Issue closed with a
   minimum sample of 10, or a bare count for the serious patterns (a lead that stopped reporting, a lost lead, an undelivered note); a regression is 0.05 per
   Issue closed from 3. Every 4xx is a row of `api_refusals` (`api/refusals.ts`). One signal per pattern, 5 a pass (`kernel/signal-budget.ts`). The retro signal

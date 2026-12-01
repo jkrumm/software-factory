@@ -68,14 +68,12 @@ export function composePlanning(input: {
   settings: PlanningSettings
   /** the commit the server was built from (`FACTORY_VERSION`) */
   release: string
-  /** a timed wait this long with Issues behind it gets a Replan; absent, no Replan is filed by the pass */
-  longWaitMs?: number
   /** the projects' own doctors (`doctor:` of a `project.yaml`); absent, no project is asked whether this host can run it */
   doctor?: CapacityDeps['doctor']
   /** where a test that disagreed twice is filed; `file` is set once intake is composed (it is composed after planning) */
   signals?: { file?: SignalFiler }
 }): PlanningComposition {
-  const { writes, roles, settings, release, longWaitMs, doctor } = input
+  const { writes, roles, settings, release, doctor } = input
   const sync = {
     ...writes,
     roles,
@@ -149,7 +147,7 @@ export function composePlanning(input: {
   async function pass(): Promise<string[]> {
     const problems: string[] = []
     const fetch = writes.clock.now().getTime() - fetchedAt >= FETCH_EVERY_MS
-    const planned = await planningPass(sync, { fetch, ...(longWaitMs === undefined ? {} : { longWaitMs }) })
+    const planned = await planningPass(sync, { fetch })
     if (!planned.ok) problems.push(`planning pass: ${planned.error.detail}`)
     else {
       if (fetch) fetchedAt = writes.clock.now().getTime()
@@ -166,7 +164,7 @@ export function composePlanning(input: {
     planning: {
       projects: () => projectStates(writes),
       sync: (options) => syncProjects(sync, options),
-      pass: (options) => planningPass(sync, { ...options, ...(longWaitMs === undefined ? {} : { longWaitMs }) }),
+      pass: (options) => planningPass(sync, options),
       settle: (request) => settleIssue(writes, request),
       after: (request) => addAfter(writes, { ...request, running: true }),
       unafter: (request) => removeAfter(writes, request),

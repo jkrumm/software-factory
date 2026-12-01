@@ -5,7 +5,7 @@ import type { CallStore } from '../../domains/planning/ports.ts'
 
 const Row = z.object({
   key: z.string(),
-  loop: z.enum(['steward', 'triage', 'queue']),
+  loop: z.enum(['steward', 'triage', 'queue', 'plan-steward']),
   scope: z.string(),
   subject: z.string(),
   round: z.number().int(),
@@ -45,6 +45,9 @@ const callOf = (raw: unknown): CallRow => {
 export const callAnswer = (sql: SQL) =>
   sql`(CASE WHEN jsonb_typeof(c.answer) = 'string' THEN (c.answer #>> '{}')::jsonb ELSE c.answer END)`
 
+/** The loops whose scope is not an Issue: the queue's repo and the plan steward's project, both kept in `repo`. */
+const onRepo = (loop: CallLoop): boolean => loop === 'queue' || loop === 'plan-steward'
+
 /** The loops' agw calls (`migrations/0700_loops.sql`), on the transaction's connection. */
 export function postgresCallStore(tx: SQL): CallStore {
   return {
@@ -59,7 +62,7 @@ export function postgresCallStore(tx: SQL): CallStore {
     async claimCall(row) {
       const inserted: unknown[] = await tx`
         INSERT INTO factory.loop_calls (key, loop, issue_id, repo, subject, round, claimed_at, lease_until)
-        VALUES (${row.key}, ${row.loop}, ${row.loop === 'queue' ? null : row.scope}, ${row.loop === 'queue' ? row.scope : null},
+        VALUES (${row.key}, ${row.loop}, ${onRepo(row.loop) ? null : row.scope}, ${onRepo(row.loop) ? row.scope : null},
           ${row.subject}, ${row.round}, ${row.claimedAt}, ${row.leaseUntil})
         ON CONFLICT DO NOTHING RETURNING key`
       return inserted.length === 1
@@ -91,6 +94,12 @@ export function postgresCallStore(tx: SQL): CallStore {
       await tx`
         UPDATE factory.loop_calls SET applied = ${JSON.stringify(result)}::jsonb
         WHERE key = ${key} AND loop = 'queue' AND applied IS NULL`
+    },
+
+    async recordApplied(key, result) {
+      await tx`
+        UPDATE factory.loop_calls SET applied = ${JSON.stringify(result)}::text::jsonb
+        WHERE key = ${key} AND loop = 'plan-steward' AND applied IS NULL`
     },
   }
 }

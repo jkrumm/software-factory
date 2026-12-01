@@ -183,11 +183,12 @@ const ledger = async (judge: string) => {
   return found
 }
 
-test("the ledger lists six judges: the Judge's stored answers to Decisions are history it does not check", async () => {
+test("the ledger lists seven judges: the Judge's stored answers to Decisions are history it does not check", async () => {
   expect((await model()).judges.map((j) => j.judge)).toEqual([
     'steward',
     'triage',
     'queue',
+    'plan-steward',
     'screen',
     'errand',
     'errandNeeded',

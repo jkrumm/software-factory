@@ -169,6 +169,7 @@ function requests(repo: string, w: World): Record<WorkflowName, unknown> {
     settle: { ...fixture.triage.settleInput, repo, issue: { ...fixture.triage.settleInput.issue, id: w.subject } },
     amend: { ...fixture.triage.amendInput, repo },
     queue: { ...fixture.queue.input, repo },
+    plan: fixture.plan.input,
     screen: { ...fixture.screen.input, signal: { ...fixture.screen.input.signal, repo } },
     errandScreen: { ...unplaced(fixture.errand.input), issue: { ...fixture.errand.input.issue, id: w.subject, repo } },
     errandNeeded: { ...fixture.errandNeeded.input, errand: { ...fixture.errandNeeded.input.errand, id: w.errand } },

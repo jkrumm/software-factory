@@ -21,6 +21,7 @@ import type { Edge } from '../domains/planning/chain.ts'
 import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import { type ChainReason, type OpenIssue, orderQueue } from '../domains/planning/queue.ts'
+import { isUrgent } from '../domains/planning/plan-steward.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
 import { replay } from '../domains/work/machine.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
@@ -302,9 +303,9 @@ async function sweepClaims(stores: PlanningStores, snap: Snapshot): Promise<Issu
   return released
 }
 
-const claimantOf = (issue: IssueId, kind: string, since: Date | null = null): Claimant => ({
+const claimantOf = (issue: IssueId, row: Parameters<typeof isUrgent>[0], since: Date | null = null): Claimant => ({
   issue,
-  urgent: kind === 'incident',
+  urgent: isUrgent(row),
   since,
 })
 
@@ -446,8 +447,8 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       doctor: snap.doctorFixes.has(issue.id) ? null : (host.doctors.get(project.name) ?? null),
       leads: project.project.leads,
       holders: claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
-      owed: owed.filter((o) => o.project === project.name).map((o) => claimantOf(o.id, o.kind, o.since)),
-      candidate: claimantOf(issue.id, issue.kind),
+      owed: owed.filter((o) => o.project === project.name).map((o) => claimantOf(o.id, o, o.since)),
+      candidate: claimantOf(issue.id, issue),
       runsNoTests: project.name === DRILL_PROJECT,
       boot:
         host.uptimeMs === null
@@ -499,7 +500,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     claims.push({
       issue: issue.id,
       repo: project.repo,
-      urgent: issue.kind === 'incident',
+      urgent: isUrgent(issue),
       account: verdict.account.account,
       takenAt: snap.now,
     })
@@ -560,7 +561,7 @@ async function admitOne(
     await stores.capacity.takeClaim({
       issue: next.issue,
       repo: snap.projects.find((p) => p.name === next.project)?.repo ?? next.repo,
-      urgent: next.kind === 'incident',
+      urgent: isUrgent({ kind: next.kind, loop: snap.issues.find((i) => i.id === next.issue)?.loop }),
       account: next.account,
       takenAt: now,
     })
@@ -734,7 +735,7 @@ function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: S
   // Only the lane's claim holders count here: another owed lead of the lane would otherwise wait for this one.
   const laneFree = laneRoom({
     lane: laneOf(issue, project, snap.claims, [], new Map(snap.issues.map((i) => [i.id, i.lane]))),
-    urgent: row.kind === 'incident',
+    urgent: isUrgent(row),
   })
   if (!laneFree.granted) {
     return `Issue ${issueNumber(issue)} waits for its lane in ${project.name}: ${laneFree.message}`
@@ -744,12 +745,12 @@ function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: S
       (i) =>
         i.project === project.name && holdsClaim(i.state, i.waitReason) && !snap.claims.some((s) => s.issue === i.id),
     )
-    .map((i) => claimantOf(i.id, i.kind, i.since))
+    .map((i) => claimantOf(i.id, i, i.since))
   const room = claimRoom({
     leads: project.project.leads,
     holders: snap.claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
     owed,
-    candidate: claimantOf(issue, row.kind),
+    candidate: claimantOf(issue, row),
   })
   if (room.granted) return null
   const account = snap.owedAccounts.get(issue)
@@ -827,7 +828,7 @@ export async function resumeClaim(deps: PlanningDeps, issue: IssueId): Promise<R
     await stores.capacity.takeClaim({
       issue,
       repo: project.repo,
-      urgent: row.kind === 'incident',
+      urgent: isUrgent(row),
       account: assignment?.account ?? null,
       takenAt: deps.clock.now(),
     })

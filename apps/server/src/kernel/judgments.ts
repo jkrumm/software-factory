@@ -35,6 +35,10 @@ const LEDGER: Readonly<Record<LedgerJudge, { label: string; rule: string }>> = {
     label: 'The queue loop (edges)',
     rule: 'an edge whose Issues touched no file in common, or one the loop took back for that reason',
   },
+  'plan-steward': {
+    label: 'The plan steward (edges and priorities)',
+    rule: 'an edge it took out that was stored again within 14 days; its other answers are not judged',
+  },
   screen: {
     label: 'The screen (quarantined signals)',
     rule: 'a dismissed signal came back as an Issue of its own, or was promoted, within 14 days',

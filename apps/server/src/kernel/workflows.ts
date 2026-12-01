@@ -5,6 +5,8 @@ import {
   ErrandScreenRequest,
   HygieneAnswer,
   HygieneRequest,
+  PlanAnswer,
+  PlanRequest,
   QueueAnswer,
   QueueRequest,
   ScreenAnswer,
@@ -122,6 +124,15 @@ export const WORKFLOWS = {
     answer: QueueAnswer,
     keyed: ['queue'],
     failsWhenUnavailable: true,
+    retry: LOOP_RETRY,
+  }),
+  /** typed plan changes (edge_remove, prio, ...) for the work stopped behind one head, or nothing */
+  plan: workflow({
+    agw: 'factory-plan',
+    request: PlanRequest,
+    answer: PlanAnswer,
+    keyed: ['plan-steward'],
+    failsWhenUnavailable: false,
     retry: LOOP_RETRY,
   }),
   /** the documents a sweep picked, read against the code they describe */

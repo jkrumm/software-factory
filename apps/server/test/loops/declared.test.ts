@@ -21,6 +21,7 @@ test('the default intervals, read from the declarations, are the ones the loops 
     steward: 10_000,
     triage: 10_000,
     queue: 10_000,
+    'plan-steward': minute,
     friction: 15 * minute,
     hygiene: 15 * minute,
     screen: 10 * minute,
