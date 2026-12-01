@@ -205,6 +205,23 @@ describe('following the leads', () => {
     expect(fact?.kind).toBe('pane_gone')
   })
 
+  test('a shell over a lead on a spent account starts the session again on the open one, told why', async () => {
+    w.seatAccount = 'me'
+    await running()
+    await recordHook(w.deps, line('session_started', 1, { claudeSessionId: 'c-1', transcriptPath: '/x/c-1.jsonl' }))
+    const found = await w.terminals.find('lead-1-1')
+    const terminal = found.ok ? found.value[0] : undefined
+    if (!terminal) throw new Error('the lead has no terminal')
+    w.terminals.terminals.set('lead-1-1', [{ ...terminal, agent: false }])
+    w.spentMovesTo = 'other'
+    expect(await followLeads(w.deps)).toBe(0)
+    expect(w.terminals.revived).toHaveLength(1)
+    expect(w.terminals.revived[0]).toMatchObject({ account: 'other', session: 'c-1' })
+    expect(w.terminals.revived[0]?.prompt).toContain(
+      'account me is out until its window resets: the lead continues on account other',
+    )
+  })
+
   test('within the grace a missing terminal is not yet gone; a core that does not answer says nothing', async () => {
     const issue = await running()
     const graced = { ...w.deps, graceMs: 120_000 }

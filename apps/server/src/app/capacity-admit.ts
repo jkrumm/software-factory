@@ -896,7 +896,7 @@ export interface AccountMove {
  * The lead's session follows when its wake is delivered (`noteLead` starts the same session again under the new account;
  * the transcripts of every account lie in one `projects/` directory, so nothing is copied). The prompt cache is per account,
  * so the resumed session reads its whole context uncached once: cheaper than hours of waiting for a window, which is why
- * nothing else moves a running lead. Null when the Issue no longer waits on a wall of this attempt, or no other account is open.
+ * nothing else but a spent account (`moveSpent`) moves a lead. Null when the Issue no longer waits on a wall of this attempt, or no other account is open.
  * The caller wakes the Issue afterwards; a pass that dies between the two is found by the next, which sees the new account open.
  */
 export async function moveWalled(
