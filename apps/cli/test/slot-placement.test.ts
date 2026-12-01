@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { RemoteGrant, SlotBody, StepCost } from '@software-factory/contract'
+import { type RemoteGrant, SlotBody, StepCost } from '@software-factory/contract'
 
 /**
  * `factory slot run` end to end against a server that grants the step host to every caller that offers to run there.
@@ -97,8 +97,8 @@ exit "$STEP_EXIT"`,
   })
 })
 
-afterEach(() => {
-  server.stop(true)
+afterEach(async () => {
+  await server.stop(true)
   rmSync(dir, { recursive: true, force: true })
 })
 
