@@ -131,7 +131,7 @@ An account is a Claude login with a 5-hour window and a weekly window.
 
 **Example files:**
 
-- [`accounts.ts` L81-L101](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts#L81-L101): `pickAccount`.
+- [`accounts.ts` L100-L132](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts#L100-L132): `pickAccount`.
 
 ## Claims and lanes
 

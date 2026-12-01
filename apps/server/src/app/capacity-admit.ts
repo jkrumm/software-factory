@@ -1,4 +1,4 @@
-import { type AccountReading, isSpent, pickAccount, POLL_EVERY_MS } from '../domains/capacity/accounts.ts'
+import { type AccountReading, isSpent, pickAccount, POLL_EVERY_MS, spentOpensAt } from '../domains/capacity/accounts.ts'
 import type { BootSample } from '../domains/capacity/boot.ts'
 import { checkAdmission, DRILL_PROJECT, type RefusalKind, type TestLine } from '../domains/capacity/admission.ts'
 import { type DoctorReader, doctorMessage } from '../domains/capacity/doctor.ts'
@@ -872,12 +872,7 @@ export async function windowOf(
 
 /** When a spent account's window opens, as far as its reading says; with none known, after the next poll. */
 function spentUntil(reading: AccountReading, now: Date): Date {
-  const weekly = (reading.weeklyUsed ?? 0) >= 100 ? reading.weeklyResetsAt : null
-  const session = (reading.fiveHourUsed ?? 0) >= 100 ? reading.fiveHourResetsAt : null
-  const times = [reading.opensAt, reading.exhaustedUntil, weekly, session]
-    .filter((t): t is Date => t !== null && t > now)
-    .sort((a, b) => a.getTime() - b.getTime())
-  return times[0] ?? new Date(now.getTime() + POLL_EVERY_MS)
+  return spentOpensAt(reading, now) ?? new Date(now.getTime() + POLL_EVERY_MS)
 }
 
 /**

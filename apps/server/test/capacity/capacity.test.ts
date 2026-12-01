@@ -122,6 +122,9 @@ describe('accounts: the package decides, the server seats', () => {
     expect(pickAccount({ ...base, readings: [iu({ weeklyUsed: 30, exhaustedUntil: at(HOUR) })] })).toMatchObject({
       picked: null,
     })
+    const none = pickAccount({ ...base, readings: [...walled, iu({ weeklyResetsAt: at(HOUR) })] })
+    expect(none).toMatchObject({ picked: null, opensAt: at(HOUR) })
+    expect(none.picked === null && none.why).toContain('iu spent: weekly at 100 %')
     // an open account behind it still takes the lead
     expect(pickAccount({ ...base, readings: [iu({ position: 1 }), reading('me', { position: 2 })] })).toMatchObject({
       picked: { account: 'me' },
