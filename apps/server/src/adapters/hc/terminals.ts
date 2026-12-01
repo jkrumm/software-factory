@@ -479,8 +479,8 @@ export class HcTerminals implements Terminals {
   /**
    * A session another account started opens a two-step dialog on resume and waits there (the core calls it `blocked`, which
    * `prove` reads as started, so the lead sat idle for good): "Copy to <login> and continue" is answered, then "Continue".
-   * The prompt the session was resumed with is carried over. Returns once "Continue" was pressed, once the screen shows the
-   * agent past the point where the dialog opens (a turn running, an input box), or when the start window is over.
+   * The prompt the session was resumed with is carried over. Returns once "Continue" was pressed, as soon as the core
+   * reports a status other than `blocked` (the agent is past the point where the dialog opens), or when the start window is over.
    */
   private async answerForeignSession(address: string, budget: Budget): Promise<void> {
     const waitMs = this.options.deliverWaitMs ?? DEFAULT_DELIVER_WAIT_MS
@@ -490,6 +490,10 @@ export class HcTerminals implements Terminals {
     for (let i = 0; i < polls; i++) {
       let text = ''
       try {
+        const terminal = await this.rpc('terminal.get', { terminal: address }, Terminal, budget)
+        if (terminal.state !== 'live') return
+        // A status of any other kind (working, idle) means the agent runs: the dialog is a `blocked` one, and none opens later.
+        if (terminal.status && terminal.status.state !== 'blocked') return
         text = (await this.rpc('terminal.read', { terminal: address }, Screen, budget)).text
       } catch (error) {
         if (!(error instanceof HcError)) throw error
@@ -500,8 +504,6 @@ export class HcTerminals implements Terminals {
         answered = true
       } else if (dialog === 'copy') {
         await this.rpc('terminal.keys', { terminal: address, keys: ['up', 'enter'] }, Empty, budget)
-        return
-      } else if (dialog === null && (atPrompt(text, { pressOnly: true }) || /esc to interrupt/i.test(text))) {
         return
       }
       if (i < polls - 1) await Bun.sleep(pollMs)
