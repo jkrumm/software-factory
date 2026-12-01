@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { QUEUE_REASONS } from '@software-factory/contract'
 import type { Clock } from '../../kernel/clock.ts'
+import { LEGACY_HOST, MINI, MINI_PLACEMENT_REASONS } from '../../kernel/step-hosts.ts'
 import type { CapacityGauges } from '../../read/capacity-gauges.ts'
 import { quietly } from './console.ts'
 import { encodeGauges, type Gauge, resourceOf } from './otlp.ts'
@@ -21,6 +22,8 @@ export interface OtelExporterDeps {
   /** the deployed commit: `service.version` is its short form */
   version: string
   read: () => Promise<CapacityGauges>
+  /** the step hosts by name: each has its placement series */
+  stepHosts?: readonly string[]
   /** the logs and spans the export dropped since the start, by signal (`telemetry.ts`) */
   dropped?: () => { logs: number; spans: number }
   fetch?: typeof fetch
@@ -28,25 +31,27 @@ export interface OtelExporterDeps {
 }
 
 /** Where a step its project declared remote ran and why (`PlacementReason`): a placement is rare, so every pair is a series, 0 until one happens. */
-const PLACEMENTS: readonly (readonly [host: string, reason: string])[] = [
-  ['vps', 'vps'],
-  ['mini', 'free'],
-  ['mini', 'no_room'],
-  ['mini', 'not_sooner'],
-  ['mini', 'held'],
+const placementSeries = (stepHosts: readonly string[]): readonly (readonly [host: string, reason: string])[] => [
+  ...stepHosts.map((host) => [host, host] as const),
+  ...MINI_PLACEMENT_REASONS.map((reason) => [MINI, reason] as const),
 ]
 
 /** The series, named under the `factory.` prefix the telemetry contract asks for (the product's namespace). */
-export function gaugesOf(figures: CapacityGauges, dropped?: { logs: number; spans: number }): Gauge[] {
+export function gaugesOf(
+  figures: CapacityGauges,
+  dropped?: { logs: number; spans: number },
+  stepHosts: readonly string[] = [LEGACY_HOST],
+): Gauge[] {
+  const series = placementSeries(stepHosts)
   // every queue kind is a series, 0 when nothing waits for it, so a chart falls to 0 instead of leaving a gap
   const kinds = [...new Set<string>([...QUEUE_REASONS, ...figures.queue.map((q) => q.reason)])]
   const queued = new Map(figures.queue.map((q) => [q.reason, q.issues]))
   const placed = new Map(figures.placements.map((p) => [`${p.host}/${p.reason}`, p.steps]))
   const placementPairs = [
-    ...PLACEMENTS,
+    ...series,
     ...figures.placements
       .map((p) => [p.host, p.reason] as const)
-      .filter(([host, reason]) => !PLACEMENTS.some(([h, r]) => h === host && r === reason)),
+      .filter(([host, reason]) => !series.some(([h, r]) => h === host && r === reason)),
   ]
   return [
     {
@@ -131,7 +136,7 @@ export function otelExporter(deps: OtelExporterDeps): { enabled: boolean; pass()
         resource: resourceOf(deps.version),
         scope: 'factory.capacity',
         at,
-        gauges: gaugesOf(await deps.read(), deps.dropped?.()),
+        gauges: gaugesOf(await deps.read(), deps.dropped?.(), deps.stepHosts),
       })
       const response = await doFetch(`${endpoint}/v1/metrics`, {
         method: 'POST',

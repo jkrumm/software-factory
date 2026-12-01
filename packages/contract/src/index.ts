@@ -224,7 +224,6 @@ export {
   Slot,
   SlotBody,
   SlotRelease,
-  STEP_HOSTS,
   StepCost,
   StepDisagreement,
   StepHost,

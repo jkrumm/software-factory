@@ -82,16 +82,21 @@ export interface CapacityStore {
     swapoutCeilingMb: number,
     legacy?: { repo: string; words: string },
   ): Promise<StepRun[]>
-  /** the step's disagreements (a run on the mini that found a red off the mini green) and its green runs off the mini since `since`, any order */
-  benchEvents(name: string, since: Date): Promise<BenchEvent[]>
+  /** the step's disagreements with `host` (a run on the mini that found a red there green) and its green runs on it since `since`, any order */
+  benchEvents(name: string, since: Date, host: string): Promise<BenchEvent[]>
+  /**
+   * how many times slower than the mini each step host ran the steps both ran green since `since`: the median over steps of
+   * its median run over the mini's. A host with fewer than `minSteps` such steps is absent.
+   */
+  hostSlowdowns(since: Date, minSteps: number): Promise<ReadonlyMap<string, number>>
   /** how many runs of the step (by its stored name) found the named test red off the mini and green on it */
   disagreementsOfTest(name: string, test: string): Promise<number>
   /** the same for a test file, over the runs that named no failing test */
   disagreementsOfFile(name: string, file: string): Promise<number>
-  /** appends one reading of the step host's pressure: how many step containers ran at the time (`remote_samples`) */
+  /** appends one reading of a step host's pressure: how many step containers ran at the time (`remote_samples`) */
   recordRemoteSample(sample: RemoteSampleRow): Promise<void>
-  /** the samples taken with no step running over the last `BASELINE_WINDOW_MS`; null: none. Older samples are dropped. */
-  pressureBaseline(now: Date): Promise<PressureBaseline | null>
+  /** a host's samples taken with no step running over the last `BASELINE_WINDOW_MS`; null: none. Older samples are dropped. */
+  pressureBaseline(now: Date, host: string): Promise<PressureBaseline | null>
   /** appends where a step its project declared remote was placed, and why it stayed on the mini */
   recordPlacement(placement: PlacementRow): Promise<void>
   /** the median run of every step that ended since `since`, in ms; null when none did */
@@ -202,6 +207,8 @@ export interface StepCostRow {
   disagreed?: boolean | undefined
   /** with `disagreed`: what the red run off the mini failed on */
   disagreement?: Disagreement | undefined
+  /** with `disagreed`: the step host it was red on; absent: `vps` */
+  disagreedWith?: StepHost | undefined
   /** a run on the mini after the command could not start off it */
   placementFault?: boolean | undefined
 }
@@ -213,16 +220,17 @@ export interface Disagreement {
   files?: readonly string[] | undefined
 }
 
-/** One reading of the step host's production pressure (`factory.remote_samples`). */
+/** One reading of a step host's production pressure (`factory.remote_samples`). */
 export interface RemoteSampleRow {
+  host: string
   at: Date
   memoryPressure: number | null
   ioPressure: number | null
   stepsRunning: number
 }
 
-/** Why a step its project declared remote ran where it did: `vps`, or on the mini for `free` (a slot was free), `no_room`, `not_sooner` or `held`. */
-export type PlacementReason = 'vps' | 'free' | 'no_room' | 'not_sooner' | 'held'
+/** Why a step its project declared remote ran where it did: the step host's name, or on the mini for `free` (a slot was free), `no_room`, `not_sooner` or `held`. */
+export type PlacementReason = string
 
 export interface PlacementRow {
   at: Date
@@ -270,19 +278,19 @@ export interface MergeWindowRow {
 }
 
 /** The machine the server runs on. Every reading may fail; admission then goes on without it. */
-/** What the VPS's newest probe said: its reading, the project copies on it and the step containers running there. */
+/** What a step host's newest probe said: its reading, the project copies on it and the step containers running there. */
 export interface RemoteProbeAnswer {
   reading: RemoteReading
-  /** `factory-steps/<project>/<slot>` directories on the VPS */
+  /** `factory-steps/<project>/<slot>` directories on the host */
   copies: readonly string[]
   /** step containers: their slot id and start (epoch ms; 0 when unlabelled) */
   steps: readonly { id: string; startedMs: number }[]
 }
 
 /**
- * The VPS that runs steps off the mini. `latest` returns the newest answer at once (null before the first) and starts a new
- * probe in the background when that one is old, so the placement never waits on the VPS; `live` names the slot ids that
- * hold a VPS slot, and a step container of any other id is removed.
+ * A step host that runs steps off the mini. `latest` returns the newest answer at once (null before the first) and starts a new
+ * probe in the background when that one is old, so the placement never waits on the host; `live` names the slot ids that
+ * hold a slot on it, and a step container of any other id is removed.
  */
 export interface RemoteHostProbe {
   /** `live` null: the slots were not read yet in this process, so no container is removed */

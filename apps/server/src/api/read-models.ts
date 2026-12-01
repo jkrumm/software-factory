@@ -118,8 +118,8 @@ export interface ReadModelDeps {
   tenantBudget?: { project: string; budgetMib: number }
   /** the host's cores, for the Throughput read to name beside the load */
   cores?: number
-  /** the projects the owner admitted to the step host (`FACTORY_STEP_REMOTE_PROJECTS`), for the Throughput read; absent, none */
-  stepRemoteProjects?: readonly string[]
+  /** the step hosts with the projects the owner admitted to each, for the Throughput and capacity-loop reads; absent, none */
+  stepHosts?: readonly { name: string; projects: readonly string[] }[]
   now?: () => Date
   /** how long a timed wait with Issues behind it must last to reach Needs you; absent, the default (`FACTORY_LONG_WAIT_MS`) */
   longWaitMs?: number
@@ -569,6 +569,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           days: days(query),
           constants: deps.capacityConstants,
           epoch: deps.epoch ?? null,
+          ...(deps.stepHosts === undefined ? {} : { stepHosts: deps.stepHosts.map((host) => host.name) }),
         })
         // only the owner and the orchestrator hear a work repo's name: for anyone else its queued hours are summed under one
         const who = caller(request)
@@ -599,7 +600,12 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
             ...(deps.cores === undefined ? {} : { cores: deps.cores }),
             epoch: deps.epoch ?? null,
             queue: await deps.queueReasons?.().catch(() => null),
-            ...(deps.stepRemoteProjects === undefined ? {} : { stepRemoteProjects: deps.stepRemoteProjects }),
+            ...(deps.stepHosts === undefined
+              ? {}
+              : {
+                  stepRemoteProjects: [...new Set(deps.stepHosts.flatMap((host) => host.projects))],
+                  stepHosts: deps.stepHosts.map((host) => host.name),
+                }),
           }),
         )
         // a lead's read keeps every figure and loses the names of work repos and tenants

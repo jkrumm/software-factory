@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { DEPLOY_LOCK_HOME_DIR } from '@software-factory/contract'
 import * as z from 'zod'
 import { parseEnv, type Environment } from '../kernel/env.ts'
+import { DEFAULT_SLOWDOWN, LEGACY_HOST, RESERVED_HOST_NAMES, type StepHostConfig } from '../kernel/step-hosts.ts'
 import {
   DEFAULT_LOAD_PER_CORE,
   loadCeilingOf,
@@ -28,6 +29,8 @@ const Env = z.object({
     .optional(),
   /** the projects whose declared steps may run off the mini, space- or comma-separated (the owner's admission) */
   FACTORY_STEP_REMOTE_PROJECTS: z.string().optional(),
+  /** the step hosts as a one-line JSON list of {name, target, platform?, slowdown?, projects, docker?}; set, FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are not read */
+  FACTORY_STEP_HOSTS: z.string().optional(),
   /** the directory of host-local project files (`<repo-name>.yaml`), read for a repo whose default branch has no project.yaml; default `$HOME/.config/software-factory/projects` */
   FACTORY_PROJECTS_DIR: z.string().min(1).optional(),
   /** the host tools the host loop, the reaper and the capacity reads run (a scenario points them at fakes) */
@@ -73,12 +76,73 @@ export interface PlanningSettings {
   slots: number
   slotExtraLoad: number
   slotPassMs: number
-  /** the VPS that runs steps off the mini and the projects admitted to it; null: every step runs on the mini */
-  stepRemote: { target: string; projects: readonly string[] } | null
+  /** the hosts that run steps off the mini, with the projects admitted to each; empty: every step runs on the mini */
+  stepHosts: readonly StepHostConfig[]
   /** the tenant class's budget (launchd jobs and VMs), MiB; over it, the daily ranking files a finding */
   tenantBudgetMib: number
   /** where tenant findings are filed: a tenant is a job or VM no project's lead can shrink */
   tenantProject: string
+}
+
+const SSH_TARGET = /^[A-Za-z0-9][A-Za-z0-9@._-]{0,99}$/
+
+const StepHosts = z
+  .array(
+    z.strictObject({
+      name: z
+        .string()
+        .regex(/^[a-z][a-z0-9-]{0,31}$/, 'lower-case letters, digits and dashes')
+        .refine((name) => !RESERVED_HOST_NAMES.includes(name), 'a reserved name'),
+      target: z.string().regex(SSH_TARGET, 'an ssh host alias or user@host'),
+      platform: z.enum(['linux/amd64', 'linux/arm64']).optional(),
+      slowdown: z.number().positive().max(100).optional(),
+      projects: z.array(z.string().min(1)),
+      docker: z
+        .string()
+        .regex(/^(unix|tcp|ssh):\/\/[A-Za-z0-9@._:\/-]{1,280}$/, 'a unix://, tcp:// or ssh:// docker endpoint')
+        .optional(),
+    }),
+  )
+  .max(16)
+  .refine((hosts) => new Set(hosts.map((h) => h.name)).size === hosts.length, 'two hosts of one name')
+
+/**
+ * The step hosts: `FACTORY_STEP_HOSTS` when set, else the one entry `vps` of `FACTORY_STEP_REMOTE_TARGET` and
+ * `FACTORY_STEP_REMOTE_PROJECTS`, else none. A list the server cannot read refuses the start.
+ */
+function stepHostsOf(e: z.infer<typeof Env>): StepHostConfig[] {
+  if (e.FACTORY_STEP_HOSTS === undefined || e.FACTORY_STEP_HOSTS.trim() === '') {
+    if (e.FACTORY_STEP_REMOTE_TARGET === undefined) return []
+    return [
+      {
+        name: LEGACY_HOST,
+        target: e.FACTORY_STEP_REMOTE_TARGET,
+        platform: null,
+        slowdown: DEFAULT_SLOWDOWN,
+        projects: (e.FACTORY_STEP_REMOTE_PROJECTS ?? '').split(/[\s,]+/).filter((p) => p !== ''),
+        docker: null,
+      },
+    ]
+  }
+  let json: unknown
+  try {
+    json = JSON.parse(e.FACTORY_STEP_HOSTS)
+  } catch {
+    throw new Error('FACTORY_STEP_HOSTS is not JSON')
+  }
+  const parsed = StepHosts.safeParse(json)
+  if (!parsed.success)
+    throw new Error(
+      `FACTORY_STEP_HOSTS: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'list'}: ${i.message}`).join('; ')}`,
+    )
+  return parsed.data.map((host) => ({
+    name: host.name,
+    target: host.target,
+    platform: host.platform ?? null,
+    slowdown: host.slowdown ?? DEFAULT_SLOWDOWN,
+    projects: host.projects,
+    docker: host.docker ?? null,
+  }))
 }
 
 /** `FACTORY_PROJECTS_DIR`, else `$HOME/.config/software-factory/projects`; throws on a relative path, null with neither set. */
@@ -122,13 +186,7 @@ export function planningSettings(
     slots: e.FACTORY_SLOTS ?? 2,
     slotExtraLoad: e.FACTORY_SLOT_EXTRA_LOAD ?? 12,
     slotPassMs: 10 * 60_000,
-    stepRemote:
-      e.FACTORY_STEP_REMOTE_TARGET === undefined
-        ? null
-        : {
-            target: e.FACTORY_STEP_REMOTE_TARGET,
-            projects: (e.FACTORY_STEP_REMOTE_PROJECTS ?? '').split(/[\s,]+/).filter((p) => p !== ''),
-          },
+    stepHosts: stepHostsOf(e),
     tenantBudgetMib: DEFAULT_TENANT_BUDGET_MIB,
     tenantProject: DEFAULT_TENANT_PROJECT,
   }

@@ -1,15 +1,16 @@
 /**
- * The VPS as the step placement sees it (issue 1793): one `ssh <target>` every 30 s at most, started by the placement's own
- * read and never awaited by it, so a slow or gone VPS never holds a `factory slot run` call. The answer is the newest
- * reading; an unreachable VPS keeps the old one, which ages past `REMOTE_READING_MAX_AGE_MS` and sends no step there.
+ * A step host as the step placement sees it (issue 1793): one `ssh <target>` every 30 s at most, started by the placement's
+ * own read and never awaited by it, so a slow or gone host never holds a `factory slot run` call. The answer is the newest
+ * reading; an unreachable host keeps the old one, which ages past `REMOTE_READING_MAX_AGE_MS` and sends no step there.
  * The same call removes a step container whose holder is gone (a `factory slot run` killed with its ssh still up).
  */
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
 import { TRIM_EVERY_MS } from '../../domains/capacity/remote.ts'
+import { hostLabel, LEGACY_HOST } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
 import { parseScratch, scratchScript, sweepScript, trimScript } from './trim.ts'
 
-/** How often the VPS is asked at most. */
+/** How often a host is asked at most. */
 const PROBE_EVERY_MS = 30_000
 /** One probe's process timeout. */
 const PROBE_TIMEOUT_MS = 15_000
@@ -82,9 +83,17 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
   }
 }
 
-/** A probe of `target` over ssh; `live` is the slot ids that hold a VPS slot now, so a container of any other is removed. */
+/** The shell line that points every docker call of a script at the host's endpoint; null: its default. */
+const dockerHostLine = (docker: string | null | undefined): string =>
+  docker ? `export DOCKER_HOST='${docker}'\n` : ''
+
+/** A probe of `target` over ssh; `live` is the slot ids that hold a slot on it now, so a container of any other is removed. */
 export function sshProbe(input: {
   target: string
+  /** the host's name, for the log */
+  name?: string
+  /** the docker endpoint on the host */
+  docker?: string | null
   run?: RunProcess
   now?: () => Date
   log?: (line: string) => void
@@ -94,6 +103,8 @@ export function sshProbe(input: {
   const run = input.run ?? runHelper
   const now = input.now ?? (() => new Date())
   const ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', input.target]
+  const label = hostLabel(input.name ?? LEGACY_HOST)
+  const docker = dockerHostLine(input.docker)
   let answer: RemoteProbeAnswer | null = null
   let askedAt = 0
   let inFlight = false
@@ -120,7 +131,7 @@ export function sshProbe(input: {
   const trim = async (): Promise<void> => {
     // a failed sweep never holds back the idle rules below
     await sweep().catch((error: unknown) => input.log?.(`step host sweep failed: ${String(error)}`))
-    const result = await run([...ssh, trimScript({ stepLabel: STEP_LABEL })], TRIM_TIMEOUT_MS, helperEnv())
+    const result = await run([...ssh, docker + trimScript({ stepLabel: STEP_LABEL })], TRIM_TIMEOUT_MS, helperEnv())
     // stdout and stderr arrive joined: the script's own lines are the ones that start with `trim:`
     const lines = result.stdout.trim().split('\n')
     const said = lines.filter((line) => line.startsWith('trim:'))
@@ -131,10 +142,10 @@ export function sshProbe(input: {
     for (const line of said) if (!line.includes('removed 0 idle slot copies and 0 bun cache entries')) input.log?.(line)
   }
   const refresh = async (live: ReadonlySet<string> | null): Promise<void> => {
-    const result = await run([...ssh, SCRIPT], PROBE_TIMEOUT_MS, helperEnv())
+    const result = await run([...ssh, docker + SCRIPT], PROBE_TIMEOUT_MS, helperEnv())
     const parsed = result.exit === 0 ? parseProbe(result.stdout, now()) : null
     if (parsed === null) {
-      input.log?.(`remote probe of the VPS failed (exit ${result.exit ?? 'timeout'})`)
+      input.log?.(`remote probe of ${label} failed (exit ${result.exit ?? 'timeout'})`)
       return
     }
     answer = parsed
@@ -152,7 +163,11 @@ export function sshProbe(input: {
     if (orphans.length === 0) return
     const names = orphans.map((s) => `factory-step-${s.id}`)
     input.log?.(`removing ${names.length} step container(s) whose slot is gone: ${names.join(' ')}`)
-    await run([...ssh, `docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`], PROBE_TIMEOUT_MS, helperEnv())
+    await run(
+      [...ssh, `${docker}docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`],
+      PROBE_TIMEOUT_MS,
+      helperEnv(),
+    )
   }
   return {
     latest(live) {

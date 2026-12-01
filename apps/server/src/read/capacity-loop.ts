@@ -47,7 +47,14 @@ async function edgesOf(tx: SQL, window: { from: Date; to: Date }): Promise<Capac
  */
 export async function readCapacityLoop(
   sql: SQL,
-  options: { now: Date; days: number; constants: CapacityConstants; epoch?: Date | null },
+  options: {
+    now: Date
+    days: number
+    constants: CapacityConstants
+    epoch?: Date | null
+    /** the step hosts by name, in list order; absent or empty, the model names none */
+    stepHosts?: readonly string[]
+  },
 ): Promise<CapacityLoopModel> {
   const { now } = options
   const epoch = options.epoch ?? null
@@ -225,7 +232,17 @@ export async function readCapacityLoop(
       reason: z.enum(['session', 'worktree']),
       at: z.coerce.date(),
     })
+    const stepHosts = []
+    for (const name of options.stepHosts ?? []) {
+      const [raw] = await tx`
+        SELECT
+          (SELECT count(*) FROM factory.step_costs WHERE host = ${name} AND at >= ${w.from} AND at < ${w.to}) AS runs,
+          (SELECT count(*) FROM factory.step_placements WHERE host = ${name} AND at >= ${w.from} AND at < ${w.to}) AS placements`
+      const row = z.object({ runs: z.coerce.number().int(), placements: z.coerce.number().int() }).parse(raw)
+      stepHosts.push({ name, ...row })
+    }
     return {
+      ...(stepHosts.length === 0 ? {} : { stepHosts }),
       throughput: { total: closed, perDay: perDay(closedDay, 0) },
       queueByReason,
       edges: await edgesOf(tx, w),

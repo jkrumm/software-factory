@@ -238,23 +238,31 @@ one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "
 
 ### Steps off the mini
 
-A repo names its steps in `project.yaml` (`docs/project.md`); `remote: true` says a step passes in the step image on Ubuntu 24.04. The step host is the
-owner's setting ([settings](settings.md)); `FACTORY_SLOT_HOST` and `FACTORY_SLOT_REMOTE` pin one call (`apps/cli/src/slot.ts`).
+A repo names its steps in `project.yaml` (`docs/project.md`); `remote: true` says a step passes in the step image on Ubuntu 24.04. The step hosts are
+the owner's list ([settings](settings.md) `FACTORY_STEP_HOSTS`, one entry per host: `name`, `target`, `projects`, and optionally `platform`,
+`slowdown`, `docker`; unset, `FACTORY_STEP_REMOTE_TARGET` and `FACTORY_STEP_REMOTE_PROJECTS` make the one entry `vps`). Every reading, bench, slot
+number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACTORY_SLOT_REMOTE` pin one call (`apps/cli/src/slot.ts`).
 
-- **Placement** (`app/capacity-slots.ts` `touchSlot`, `domains/capacity/remote.ts` `worthTheVps`): the VPS takes a step when it has room and its learned run
-  is at most the expected mini wait (zero when a slot is free) plus the mini run; it goes there even with a free mini slot. While a queued Issue waits
-  for the mini's load, memory or lead aim, a free slot is not free: the step goes while the VPS run is at most 1.7 times that, and so does a step with
-  no run learned. `mac`, `apple`, `secrets` and `services` steps never leave the mini.
-- **Pressure line** (`kernel/remote-pressure.ts`): the VPS's own memory and io stall against a p99 baseline. **Why** is recorded in `step_placements`.
+- **Placement** (`app/capacity-slots.ts` `touchSlot`, `domains/capacity/remote.ts` `rankHosts`): the hosts with room now are ordered by expected
+  finish, a step's learned run there, else the mini's run times the host's slowdown (the median ratio over the steps run on both, once three have
+  been; until then the entry's `slowdown`, 1.7 by default). The soonest one takes the step when that is sooner than the expected mini wait (zero when
+  a slot is free) plus the mini run, so it can go there with a free mini slot. While a queued Issue waits for the mini's load, memory or lead aim, a
+  free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step with no run learned. `mac`, `apple`,
+  `secrets` and `services` steps never leave the mini. The factory's step image is `linux/amd64` only: a `linux/arm64` host takes only steps that
+  name a Dockerfile.
+- **Pressure line** (`kernel/remote-pressure.ts`): each host's own memory and io stall against its own p99 baseline. **Why** is recorded in
+  `step_placements`.
 - **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot into a bare repository on the host. The image is built per content and
   revision (`IMAGE_REVISION`) with shellcheck pinned to the mini's version (`SHELLCHECK`), since another version gives another verdict. Install runs with network,
   the step without, under a memory ceiling of 1.5 times the learned peak.
-- **Results**: the exit code is the step's own; ssh's 255 and docker's 125 (and a 126 or 127 with a failing test) send the step back to the mini's line. A red on the VPS runs again on
-  the mini, and only that result counts; a green there is `disagreed`.
-- **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered the
-  VPS. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has `placement_fault`, never
-  `disagreed`.
-- **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step on the mini for an hour, doubling up to seven days; the first green VPS run halves it.
+- **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test) goes into the
+  call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
+  that result counts; a green there is `disagreed`.
+- **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a
+  step host. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has
+  `placement_fault`, never `disagreed`.
+- **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only, for an hour, doubling up to seven days; the first green
+  run there halves it.
 - **Disagreement signal**: a second `disagreed` run of a step with the same failing test files a signal to the repo. A red that names no test (a failed
   `beforeAll`, no JUnit) is keyed on the test files bun's output reports a failure under (`disagreementOf`, at most five).
 

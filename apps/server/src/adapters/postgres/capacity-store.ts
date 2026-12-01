@@ -8,6 +8,7 @@ import type { AimState, LeadAim } from '../../domains/capacity/slot-aim.ts'
 import { QUEUE_STATES, type QueueStates, WHOLE_QUEUE } from '../../domains/capacity/queue-state.ts'
 import { type SlotRow, WAIT_KINDS } from '../../domains/capacity/slots.ts'
 import { type IssueId, issueId } from '../../kernel/ids.ts'
+import { LEGACY_HOST, MINI } from '../../kernel/step-hosts.ts'
 import { LOCKS } from './locks.ts'
 
 const idOf = (text: string): IssueId => issueId(Number(text.slice('issue_'.length)))
@@ -70,12 +71,12 @@ const SlotDbRow = z.object({
     (v) => (typeof v === 'string' ? JSON.parse(v) : v),
     z.partialRecord(z.enum(WAIT_KINDS), z.number()),
   ),
-  host: z.enum(['mini', 'vps']).nullable(),
+  host: z.string().nullable(),
 })
 const SlotHoldDbRow = z.object({
   name: z.string(),
   cwd: z.string().nullable(),
-  host: z.enum(['mini', 'vps']).nullable(),
+  host: z.string().nullable(),
   granted_at: z.date(),
   leased_until: z.date(),
   released_at: z.date().nullable(),
@@ -85,7 +86,7 @@ const RunRow = z.object({
   peak_rss_mib: z.number().int().nullable(),
   cpu_seconds: z.number().nullable(),
   duration_ms: z.coerce.number(),
-  host: z.enum(['mini', 'vps']).nullable(),
+  host: z.string().nullable(),
 })
 const ProjectPeakRow = z.object({ step: z.string(), peak_rss_mib: z.number().int().nullable() })
 const HostFactRow = z.object({
@@ -368,10 +369,11 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const [row] = await tx`
         INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code,
            vcs_ref_head_revision, dirty, cwd, host, tree, disagreed, disagreement,
-           placement_fault)
+           placement_fault, disagreed_with)
         VALUES (${c.at}, ${c.name}, ${c.repo}, ${c.peakRssMib}, ${c.cpuSeconds}, ${c.durationMs}, ${c.waitMs}, ${c.exitCode},
            ${c.commit ?? null}, ${c.dirty ?? null}, ${c.cwd}, ${c.host ?? null}, ${c.tree ?? null}, ${c.disagreed ?? null},
-           ${c.disagreement === undefined ? null : JSON.stringify(c.disagreement)}::text::jsonb, ${c.placementFault ?? null})
+           ${c.disagreement === undefined ? null : JSON.stringify(c.disagreement)}::text::jsonb, ${c.placementFault ?? null},
+           ${c.disagreedWith ?? null})
         RETURNING id`
       const tests = c.tests ?? []
       if (tests.length === 0) return
@@ -439,14 +441,35 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       })
     },
 
-    async benchEvents(name, since) {
+    async benchEvents(name, since, host) {
       const rows = await tx`
         SELECT at, coalesce(disagreed, false) AS disagreed FROM factory.step_costs
-        WHERE name = ${name} AND at >= ${since} AND (disagreed OR (host = 'vps' AND exit_code = 0))`
+        WHERE name = ${name} AND at >= ${since}
+          AND ((disagreed AND coalesce(disagreed_with, ${LEGACY_HOST}) = ${host}) OR (host = ${host} AND exit_code = 0))`
       return rows.map((raw: unknown) => {
         const r = z.object({ at: z.date(), disagreed: z.boolean() }).parse(raw)
         return { at: r.at, kind: r.disagreed ? ('disagreed' as const) : ('green' as const) }
       })
+    },
+
+    async hostSlowdowns(since, minSteps) {
+      const rows: unknown[] = await tx`
+        WITH runs AS (
+          SELECT name, coalesce(host, ${MINI}) AS host,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS ms
+          FROM factory.step_costs
+          WHERE at >= ${since} AND exit_code = 0 AND placement_fault IS NOT TRUE
+          GROUP BY 1, 2)
+        SELECT away.host, percentile_cont(0.5) WITHIN GROUP (ORDER BY away.ms / mini.ms)::float8 AS slowdown
+        FROM runs away JOIN runs mini ON mini.name = away.name AND mini.host = ${MINI}
+        WHERE away.host <> ${MINI} AND mini.ms > 0 AND away.ms > 0
+        GROUP BY away.host HAVING count(*) >= ${minSteps}`
+      return new Map(
+        rows.map((raw) => {
+          const r = z.object({ host: z.string(), slowdown: z.number() }).parse(raw)
+          return [r.host, r.slowdown]
+        }),
+      )
     },
 
     async disagreementsOfTest(name, test) {
@@ -465,12 +488,12 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async recordRemoteSample(sample) {
       await tx`
-        INSERT INTO factory.remote_samples (at, memory_pressure, io_pressure, steps_running)
-        VALUES (${sample.at}, ${sample.memoryPressure}, ${sample.ioPressure}, ${sample.stepsRunning})
-        ON CONFLICT (at) DO NOTHING`
+        INSERT INTO factory.remote_samples (host, at, memory_pressure, io_pressure, steps_running)
+        VALUES (${sample.host}, ${sample.at}, ${sample.memoryPressure}, ${sample.ioPressure}, ${sample.stepsRunning})
+        ON CONFLICT (host, at) DO NOTHING`
     },
 
-    async pressureBaseline(now) {
+    async pressureBaseline(now, host) {
       const since = new Date(now.getTime() - BASELINE_WINDOW_MS)
       await tx`DELETE FROM factory.remote_samples WHERE at < ${since}`
       const [raw] = await tx`
@@ -478,7 +501,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           percentile_cont(0.99) WITHIN GROUP (ORDER BY memory_pressure)::float8 AS memory_p99,
           percentile_cont(0.99) WITHIN GROUP (ORDER BY io_pressure)::float8 AS io_p99
         FROM factory.remote_samples
-        WHERE steps_running = 0 AND memory_pressure IS NOT NULL AND io_pressure IS NOT NULL AND at >= ${since}`
+        WHERE host = ${host} AND steps_running = 0 AND memory_pressure IS NOT NULL AND io_pressure IS NOT NULL
+          AND at >= ${since}`
       const r = z
         .object({
           n: z.coerce.number(),

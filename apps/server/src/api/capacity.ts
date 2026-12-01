@@ -216,7 +216,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
                         slot: row.slot,
                         name: row.name,
                         grantedAt: row.grantedAt.toISOString(),
-                        host: row.host === 'vps' ? ('vps' as const) : ('mini' as const),
+                        host: row.host ?? 'mini',
                       },
                     ]
                   : [],

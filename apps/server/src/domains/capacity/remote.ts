@@ -1,12 +1,13 @@
 /**
- * Steps off the mini (issue 1793, docs/architecture.md "Steps off the mini"). A step its project declares for the VPS goes
- * there when the VPS has room for it now and the move is worth it (`worthTheVps`: it ends sooner there than the mini's
- * wait plus run, or, while queued Issues wait for the mini's load, memory or lead aim, not much later). There is no fixed
- * share of the VPS: a step takes what its live reading shows free, and production wins by priority (the container's lowest
- * CPU weight and its first place for the OOM killer, `apps/cli/src/remote-step.ts`), so the reading only has to keep the
- * VPS out of swap and its disk under the infra alert's line.
+ * Steps off the mini (issue 1793, docs/architecture.md "Steps off the mini"). A step its project declares remote goes to
+ * the step host with room for it now that ends it soonest, when that move is worth it (`rankHosts`: it ends sooner there
+ * than the mini's wait plus run, or, while queued Issues wait for the mini's load, memory or lead aim, not much later).
+ * There is no fixed share of a host: a step takes what its live reading shows free, and the host's own work wins by
+ * priority (the container's lowest CPU weight and its first place for the OOM killer, `apps/cli/src/remote-step.ts`), so
+ * the reading only has to keep the host out of swap and its disk under the infra alert's line.
  */
 import { type PressureThreshold } from '../../kernel/remote-pressure.ts'
+import { DEFAULT_SLOWDOWN, hostLabel, LEGACY_HOST } from '../../kernel/step-hosts.ts'
 import { headroomMib } from './costs.ts'
 
 /** What the VPS reported at its newest probe (`ssh <target>`: /proc/meminfo, /proc/loadavg, nproc, df of the home). */
@@ -70,8 +71,12 @@ export const CACHE_CAP_GIB = 3
 /** How often the step host is trimmed at most. Idle ages are in days, so a few runs a day are plenty. */
 export const TRIM_EVERY_MS = 6 * 3_600_000
 
-/** The VPS is about 1.7 times slower per step (basalt-ui unit, 701 s against the mini's 412 s p50, 2026-11-17). */
-const VPS_SLOWDOWN = 1.7
+/** While queued Issues wait for the mini, a step host may end a step this many times later than the mini would. */
+const SHORT_TOLERANCE = 1.7
+
+/** The window a host's slowdown is learned over, and the steps run on both it needs before the prior gives way. */
+export const SLOWDOWN_WINDOW_MS = 14 * 86_400_000
+export const SLOWDOWN_MIN_STEPS = 3
 
 /** The least memory a step container gets, whatever its learned peak. */
 const MIN_CEILING_MIB = 1024
@@ -100,12 +105,15 @@ export type RemoteRefusal = 'probe' | 'pressure' | 'disk' | 'memory' | 'cores'
  * The refusal as a waiter's reason says it: no figures, because `factory slot run` prints a line each time the reason
  * changes, and a figure that moves every second (a probe's age, the free memory) would print one a second.
  */
-export const REMOTE_REFUSAL_WORDS: Record<RemoteRefusal, string> = {
-  probe: 'the VPS has not answered its probe lately',
-  pressure: 'production on the VPS is under pressure, or its pressure is not readable',
-  disk: 'the VPS disk is near the line its alert pages on',
-  memory: 'the VPS has not enough free memory for it',
-  cores: 'the VPS has no idle cores for it',
+export const refusalWords = (kind: RemoteRefusal, host: string): string => {
+  const label = hostLabel(host)
+  return {
+    probe: `${label} has not answered its probe lately`,
+    pressure: `production on ${label} is under pressure, or its pressure is not readable`,
+    disk: `${label} disk is near the line its alert pages on`,
+    memory: `${label} has not enough free memory for it`,
+    cores: `${label} has no idle cores for it`,
+  }[kind]
 }
 
 /**
@@ -123,15 +131,18 @@ export function decideRemote(input: {
   copyExists: boolean
   /** the lines above which production's pressure refuses a step (`pressureThreshold`) */
   pressure: PressureThreshold
+  /** the host's name, for the words */
+  host?: string
 }): { grant: true } | { grant: false; why: string; kind: RemoteRefusal } {
   const { reading, now, step } = input
-  if (reading === null) return { grant: false, kind: 'probe', why: 'the VPS has not answered its probe yet' }
+  const label = hostLabel(input.host ?? LEGACY_HOST)
+  if (reading === null) return { grant: false, kind: 'probe', why: `${label} has not answered its probe yet` }
   const age = now.getTime() - reading.at.getTime()
   if (age > REMOTE_READING_MAX_AGE_MS)
-    return { grant: false, kind: 'probe', why: `the VPS has not answered its probe for ${Math.round(age / 1000)} s` }
+    return { grant: false, kind: 'probe', why: `${label} has not answered its probe for ${Math.round(age / 1000)} s` }
   // the tripwire fails closed: a host whose production pressure cannot be read takes no step
   if (reading.memoryPressure === null || reading.ioPressure === null)
-    return { grant: false, kind: 'pressure', why: "the VPS's production pressure (system.slice PSI) is not readable" }
+    return { grant: false, kind: 'pressure', why: `${label}'s production pressure (system.slice PSI) is not readable` }
   const squeezed = (
     [
       ['memory', reading.memoryPressure, input.pressure.memory],
@@ -142,7 +153,7 @@ export function decideRemote(input: {
     return {
       grant: false,
       kind: 'pressure',
-      why: `production on the VPS is stalled on ${squeezed[0]} (${squeezed[1]} % of the last 10 s, over ${squeezed[2]} %)`,
+      why: `production on ${label} is stalled on ${squeezed[0]} (${squeezed[1]} % of the last 10 s, over ${squeezed[2]} %)`,
     }
   const copy = input.copyExists ? 0 : COPY_BYTES
   const usedPct = ((reading.diskUsedBytes + copy) / reading.diskSizeBytes) * 100
@@ -150,7 +161,7 @@ export function decideRemote(input: {
     return {
       grant: false,
       kind: 'disk',
-      why: `the VPS disk would be ${Math.round(usedPct)} % full, over the ${DISK_CEILING_PCT} % its disk alert pages on`,
+      why: `${label} disk would be ${Math.round(usedPct)} % full, over the ${DISK_CEILING_PCT} % its disk alert pages on`,
     }
   const held = input.holders.reduce((sum, h) => sum + h.peakMib, 0)
   const room = reading.availableMib - headroomMib(reading.ramMib)
@@ -158,14 +169,14 @@ export function decideRemote(input: {
     return {
       grant: false,
       kind: 'memory',
-      why: `the VPS has ${gib(Math.max(0, room - held))} free for a step after its headroom and ${input.holders.length} running, the step needs ${gib(step.peakMib)}`,
+      why: `${label} has ${gib(Math.max(0, room - held))} free for a step after its headroom and ${input.holders.length} running, the step needs ${gib(step.peakMib)}`,
     }
   const idle = reading.cores - reading.load1
   if (input.holders.length > 0 && step.cores > idle)
     return {
       grant: false,
       kind: 'cores',
-      why: `the VPS has ${Math.max(0, Math.round(idle * 10) / 10)} idle cores, the step is learned to take ${Math.round(step.cores * 10) / 10}`,
+      why: `${label} has ${Math.max(0, Math.round(idle * 10) / 10)} idle cores, the step is learned to take ${Math.round(step.cores * 10) / 10}`,
     }
   return { grant: true }
 }
@@ -195,29 +206,65 @@ export function expectedMiniWaitMs(input: {
 export const MINI_SHORT_WAITS: readonly string[] = ['load', 'memory', 'aim']
 
 /**
- * Whether the step is worth sending to the VPS. Its VPS run (learned, else the mini's run times `VPS_SLOWDOWN`) is held
- * against the expected mini wait plus the mini run. With the mini to spare, the VPS must end it sooner, and a step with
- * no run learned anywhere goes when the mini has a wait to save. While queued Issues wait for the mini's load, memory
- * or lead aim (`miniShort`), a free slot there is not free: the step goes as long as the VPS ends it within `VPS_SLOWDOWN` times
- * that, and so does a step with no run learned.
+ * Whether the step is worth sending to one step host. Its run there (learned, else the mini's run times the host's
+ * `slowdown`) is held against the expected mini wait plus the mini run. With the mini to spare, the host must end it
+ * sooner, and a step with no run learned anywhere goes when the mini has a wait to save. While queued Issues wait for the
+ * mini's load, memory or lead aim (`miniShort`), a free slot there is not free: the step goes as long as the host ends it
+ * within `SHORT_TOLERANCE` times that, and so does a step with no run learned.
  */
 export function worthTheVps(input: {
   miniRunMs: number | null
   vpsRunMs: number | null
   expectedWaitMs: number
   miniShort: boolean
+  slowdown?: number
 }): boolean {
-  const { miniRunMs, expectedWaitMs, miniShort } = input
+  const { miniRunMs, expectedWaitMs, miniShort, slowdown = DEFAULT_SLOWDOWN } = input
   if (miniRunMs === null && input.vpsRunMs === null) return miniShort || expectedWaitMs > 0
-  const mini = miniRunMs ?? (input.vpsRunMs ?? 0) / VPS_SLOWDOWN
-  const vps = input.vpsRunMs ?? mini * VPS_SLOWDOWN
+  const mini = miniRunMs ?? (input.vpsRunMs ?? 0) / slowdown
+  const away = input.vpsRunMs ?? mini * slowdown
   const onMini = expectedWaitMs + mini
-  // a millisecond's grace: with only the VPS run learned, `mini` is that run over `VPS_SLOWDOWN`, and multiplying back
+  // a millisecond's grace: with only the host's run learned, `mini` is that run over the slowdown, and multiplying back
   // can round just under it
-  return miniShort ? vps <= onMini * VPS_SLOWDOWN + 1 : vps < onMini
+  return miniShort ? away <= onMini * SHORT_TOLERANCE + 1 : away < onMini
 }
 
-/** The VPS slot numbers in use, and the lowest free one: a slot number is a copy of the project on the VPS. */
+/** A step host as the ranking weighs it for one step: its learned run there (null: never) and its slowdown. */
+export interface HostRun {
+  name: string
+  runMs: number | null
+  slowdown: number
+}
+
+/**
+ * The hosts by expected finish of one step, soonest first, each with whether the move is worth it. A host with room takes
+ * a step at once, so its finish is its run: the learned one, else the mini's times its slowdown. With no mini run learned,
+ * the mini's is read back from the hosts that learned one. Hosts with nothing to go by order by slowdown, then as listed.
+ */
+export function rankHosts(input: {
+  miniRunMs: number | null
+  hosts: readonly HostRun[]
+  expectedWaitMs: number
+  miniShort: boolean
+}): { name: string; worth: boolean }[] {
+  const { expectedWaitMs, miniShort } = input
+  const readBack = input.hosts.flatMap((h) => (h.runMs === null ? [] : [h.runMs / h.slowdown]))
+  const mini = input.miniRunMs ?? (readBack.length === 0 ? null : Math.min(...readBack))
+  return input.hosts
+    .map((host) => {
+      const run = host.runMs ?? (mini === null ? null : mini * host.slowdown)
+      return {
+        name: host.name,
+        run: run ?? Number.MAX_SAFE_INTEGER,
+        slowdown: host.slowdown,
+        worth: worthTheVps({ miniRunMs: mini, vpsRunMs: run, slowdown: host.slowdown, expectedWaitMs, miniShort }),
+      }
+    })
+    .sort((a, b) => a.run - b.run || a.slowdown - b.slowdown)
+    .map(({ name, worth }) => ({ name, worth }))
+}
+
+/** A host's slot numbers in use, and the lowest free one: a slot number is a copy of the project on that host. */
 export const freeRemoteSlot = (taken: ReadonlySet<number>): number => {
   let n = 1
   while (taken.has(n)) n++

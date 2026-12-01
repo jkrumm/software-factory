@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { type RemoteGrant, SlotBody, StepCost } from '@software-factory/contract'
+
+/**
+ * `factory slot run` with two step hosts: the server grants the first one the caller has not named as failed, else the
+ * mini. Both are this machine: `ssh` runs the line in a directory of its own and tells `docker` which target it is.
+ */
+const CLI = resolve(import.meta.dir, '../bin/factory.ts')
+const HOSTS = ['alpha', 'beta']
+
+let dir: string
+let repo: string
+let asked: ReturnType<typeof SlotBody.parse>[]
+let costs: StepCost[]
+let server: ReturnType<typeof Bun.serve>
+
+const executable = (path: string, script: string) => {
+  writeFileSync(path, `#!/bin/sh\n${script}\n`)
+  chmodSync(path, 0o755)
+}
+
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: 't',
+  GIT_AUTHOR_EMAIL: 't@example.com',
+  GIT_COMMITTER_NAME: 't',
+  GIT_COMMITTER_EMAIL: 't@example.com',
+}
+
+const git = (...args: string[]) => {
+  const result = Bun.spawnSync(['git', '-C', repo, ...args], { env: { ...process.env, ...GIT_ENV } })
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+}
+
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'slot-hosts-')))
+  repo = join(dir, 'repo')
+  for (const sub of ['repo', 'host', 'bin']) mkdirSync(join(dir, sub))
+  executable(
+    join(dir, 'bin/ssh'),
+    `while [ $# -gt 0 ]; do case "$1" in -o) shift 2 ;; -n) shift ;; *) break ;; esac; done
+TARGET="$1"; export TARGET; shift
+HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" && exec sh -c "$*"`,
+  )
+  // a step container answers with the exit code its target is given, and each run names its target and platform
+  executable(
+    join(dir, 'bin/docker'),
+    `[ "$1" = run ] || exit 0
+case "$*" in *-install*) exit 0 ;; esac
+{ printf '%s' "$TARGET \${DOCKER_HOST:-default} $*" | tr '\\n' ' '; echo; } >> "${join(dir, 'runs')}"
+case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac`,
+  )
+  git('init', '-q')
+  writeFileSync(join(repo, 'package.json'), '{"packageManager":"bun@1.4.3"}')
+  writeFileSync(join(repo, 'step.sh'), 'exit 0\n')
+  git('add', '-A')
+  git('commit', '-qm', 'base')
+  asked = []
+  costs = []
+  server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      if (request.method === 'DELETE') return Response.json({ released: true })
+      if (request.method === 'POST') {
+        costs.push(StepCost.parse(await request.json()))
+        return Response.json({ released: true })
+      }
+      const body = SlotBody.parse(await request.json())
+      asked.push(body)
+      const host = body.remote === true ? HOSTS.find((name) => !body.notOn?.includes(name)) : undefined
+      const grant: RemoteGrant | null =
+        host === undefined
+          ? null
+          : {
+              target: `${host}-host`,
+              repo: 'factory-steps/p.git',
+              dir: 'factory-steps/p/1',
+              bun: '1.4.3',
+              dockerfile: null,
+              carry: [],
+              network: false,
+              memoryMib: 1024,
+              cores: 2,
+              ...(host === 'beta' ? { platform: 'linux/amd64' as const, docker: 'unix:///run/beta.sock' } : {}),
+            }
+      return Response.json({
+        id: 'c',
+        name: body.name,
+        granted: true,
+        slot: 1,
+        leaseMs: 30_000,
+        ahead: 0,
+        runMs: 60_000,
+        why: null,
+        host: host ?? 'mini',
+        remote: grant,
+      })
+    },
+  })
+})
+
+afterEach(async () => {
+  await server.stop(true)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+async function slotRun(exits: { alpha: number; beta: number }) {
+  const proc = Bun.spawn(['bun', CLI, 'slot', 'run', '--name', 'layout-fast', '--', 'sh', 'step.sh'], {
+    cwd: repo,
+    env: {
+      PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
+      HOME: dir,
+      FACTORY_URL: `http://127.0.0.1:${server.port}`,
+      FACTORY_TOKEN: 'test',
+      ALPHA_EXIT: String(exits.alpha),
+      BETA_EXIT: String(exits.beta),
+      ...GIT_ENV,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+  return { stderr, exitCode }
+}
+
+const runs = () => readFileSync(join(dir, 'runs'), 'utf8').trim().split('\n')
+
+describe('factory slot run with two step hosts', () => {
+  test.each([255, 125])('a host lost mid-step (exit %i) is named as failed and the other takes the step', async (exit) => {
+    const run = await slotRun({ alpha: exit, beta: 0 })
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr).toContain('alpha failed the step')
+    expect(asked.at(-1)).toMatchObject({ remote: true, notOn: ['alpha'] })
+    // no red is recorded: the one cost is the green run on the other host
+    expect(costs).toMatchObject([{ host: 'beta', exitCode: 0 }])
+    expect(costs[0]?.disagreed).toBeUndefined()
+    // the host's platform and docker endpoint reach its docker calls
+    expect(runs().at(-1)).toStartWith('beta-host unix:///run/beta.sock run --name')
+    expect(runs().at(-1)).toContain('--platform linux/amd64')
+  })
+
+  test('both hosts lost: the mini runs it, and no red is recorded', async () => {
+    const run = await slotRun({ alpha: 255, beta: 125 })
+    expect(run.exitCode).toBe(0)
+    expect(asked.at(-1)?.notOn).toEqual(['alpha', 'beta'])
+    expect(costs).toMatchObject([{ exitCode: 0 }])
+    expect(costs[0]?.host).toBeUndefined()
+    expect(costs[0]?.disagreed).toBeUndefined()
+  })
+
+  test('a red on a host reruns on the mini only, never on the next host, and names the host', async () => {
+    const run = await slotRun({ alpha: 1, beta: 0 })
+    expect(run.exitCode).toBe(0)
+    expect(asked.at(-1)?.remote).toBeUndefined()
+    expect(runs()).toHaveLength(1)
+    expect(costs.at(-1)).toMatchObject({ exitCode: 0, disagreed: true, disagreedWith: 'alpha' })
+  })
+})
