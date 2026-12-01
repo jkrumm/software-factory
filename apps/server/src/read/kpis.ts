@@ -569,10 +569,14 @@ async function queueWaitParts(sql: SQL, w: Window): Promise<Kpi['parts']> {
 /**
  * Quota used at reset, as the figure beside `queue_wait_p90`: the share of its weekly quota each account had used when its window
  * reset, weighted by capacity, from the reset ledger the accounts package keeps (0 to 1, its `count` the resets under it). A window
- * with no reset, or a ledger this process cannot read, has no figure: a figure beside a KPI is never a null.
+ * with no reset has no figure: a figure beside a KPI is never a null. A ledger this process cannot read, or does not read at all,
+ * is the part `quota_ledger_unread` (its label says why), so a screen never reads it as a week with no reset.
  */
 function quotaAtReset(read: QuotaAtResetReader | undefined, w: Window): KpiPart[] {
-  if (!read) return []
+  const unread = (why: string): KpiPart[] => [
+    { key: 'quota_ledger_unread', label: `The accounts’ reset ledger was not read: ${why}`, value: 1, unit: 'count' },
+  ]
+  if (!read) return unread('no reader in this process')
   try {
     const found = read({ from: w.from, to: w.to })
     if (found?.percent == null || found.resets <= 0) return []
@@ -585,8 +589,8 @@ function quotaAtReset(read: QuotaAtResetReader | undefined, w: Window): KpiPart[
         count: found.resets,
       },
     ]
-  } catch {
-    return []
+  } catch (error) {
+    return unread(error instanceof Error ? error.message : String(error))
   }
 }
 

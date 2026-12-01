@@ -113,16 +113,18 @@ function Score() {
   const kpis = useKpis(7)
   if (!kpis.data) return <Skeleton height={96} rounded="rounded-xl" />
   const found = quotaAtReset(kpis.data.kpis)
+  const figure = found !== null && 'share' in found ? found : null
+  const unread = found !== null && 'unread' in found ? found.unread : null
   return (
     <div className={SHELL}>
       <div className={INSET}>
         <p className="text-[length:var(--vx-text-display)] leading-none font-semibold tracking-tight tabular-nums">
-          {found === null ? '–' : `${Math.round(found.share * 100)} %`}
+          {figure === null ? '–' : `${Math.round(figure.share * 100)} %`}
         </p>
         <p className="mt-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground">
-          {found === null
-            ? 'No reset in the last 7 days'
-            : `of the week used at the reset, over ${found.resets} ${found.resets === 1 ? 'reset' : 'resets'} in the last 7 days`}
+          {figure === null
+            ? (unread ?? 'No reset in the last 7 days')
+            : `of the week used at the reset, over ${figure.resets} ${figure.resets === 1 ? 'reset' : 'resets'} in the last 7 days`}
         </p>
       </div>
     </div>

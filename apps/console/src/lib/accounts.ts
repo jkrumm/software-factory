@@ -285,10 +285,15 @@ export function intentBody(intent: Intent, expiry: ExpiryChoice, now: Date, mode
 }
 
 /**
- * Quota used at reset, from the figures read beside `queue_wait_p90`: the share and the resets under it, or null when the window
- * had no reset (or the ledger cannot be read). Not a KPI: no target judges it, so no history is kept.
+ * Quota used at reset, from the figures read beside `queue_wait_p90`: the share and the resets under it; `unread` with the
+ * reason when the ledger could not be read; null when the window had no reset. Not a KPI: no target judges it, so no history is kept.
  */
-export function quotaAtReset(kpis: readonly Pick<Kpi, 'key' | 'beside'>[]): { share: number; resets: number } | null {
-  const figure = kpis.find((k) => k.key === 'queue_wait_p90')?.beside.find((p) => p.key === 'quota_at_reset')
-  return figure ? { share: figure.value, resets: figure.count ?? 0 } : null
+export function quotaAtReset(
+  kpis: readonly Pick<Kpi, 'key' | 'beside'>[],
+): { share: number; resets: number } | { unread: string } | null {
+  const beside = kpis.find((k) => k.key === 'queue_wait_p90')?.beside ?? []
+  const figure = beside.find((p) => p.key === 'quota_at_reset')
+  if (figure) return { share: figure.value, resets: figure.count ?? 0 }
+  const unread = beside.find((p) => p.key === 'quota_ledger_unread')
+  return unread ? { unread: unread.label } : null
 }

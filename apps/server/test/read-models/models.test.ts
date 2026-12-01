@@ -112,7 +112,8 @@ describe('the empty database', () => {
     // every figure has nothing to divide and is null, and nothing stands beside it
     // no Errand in a window is a result (none a day), every other figure has nothing to divide
     for (const kpi of kpis.kpis) expect(kpi.value, kpi.key).toBe(kpi.key === 'errands_reached' ? 0 : null)
-    expect(kpis.kpis.find((k) => k.key === 'queue_wait_p90')?.beside).toEqual([])
+    // no reader is wired in the read: that is said, not left as a week with no reset
+    expect(kpis.kpis.find((k) => k.key === 'queue_wait_p90')?.beside.map((p) => p.key)).toEqual(['quota_ledger_unread'])
 
     const friction = FrictionModel.parse(await readFriction(sql, { now: NOW, days: 7 }))
     expect(friction.issues).toBe(0)
@@ -560,10 +561,23 @@ describe('the fixture', () => {
     expect(asked.some((span) => span.to.getTime() === NOW.getTime())).toBe(true)
     expect(await at(() => ({ percent: null, resets: 0 }))).toBeUndefined()
     expect(await at()).toBeUndefined()
-    expect(
-      await at(() => {
+    const unread = (model: KpiModel) => usageBeside(model, 'quota_ledger_unread')
+    expect(unread(await readKpis(sql, { now: NOW, days: 7 }))).toMatchObject({ unit: 'count' })
+    // an unreadable ledger is said to be unread, with its error, never a week with no reset
+    const broken = await readKpis(sql, {
+      now: NOW,
+      days: 7,
+      quotaAtReset: () => {
         throw new Error('no ledger')
-      }),
+      },
+    })
+    expect(usageBeside(broken, 'quota_at_reset')).toBeUndefined()
+    expect(unread(broken)?.label).toContain('no ledger')
+    expect(
+      unread(await readKpis(sql, { now: NOW, days: 7, quotaAtReset: () => ({ percent: 72, resets: 3 }) })),
+    ).toBeUndefined()
+    expect(
+      unread(await readKpis(sql, { now: NOW, days: 7, quotaAtReset: () => ({ percent: null, resets: 0 }) })),
     ).toBeUndefined()
   })
 

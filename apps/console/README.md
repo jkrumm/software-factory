@@ -146,7 +146,7 @@ are computed from the seed time).
 
 ## Improve
 
-`/improve` fills the content area (`Page fluid`). The page is ordered by what needs attention: kit `StatCard`s, one per KPI of `docs/product.md` (the seven `KPI_KEYS` in `packages/contract`, ordered by `KPI_ORDER`), in one band **KPIs** with "N of M targets met" beside it, sorted by `groupKpis`: off target first, then those with no target yet, on target and not measured. A KPI card's header is an icon,
+`/improve` fills the content area (`Page fluid`). The page is ordered by what needs attention: kit `StatCard`s, one per KPI of `docs/product.md` (the `KPI_KEYS` in `packages/contract`, ordered by `KPI_ORDER`), in one band **KPIs** with "N of M targets met" beside it, sorted by `groupKpis`: off target first, then those with no target yet, on target and not measured. A KPI card's header is an icon,
 the label and "Last 7 days against the 7 before"; its figure is `formatKpi`; its pill is the change against
 `history[length - 2]` in the unit's words, toned by the target (higher is better for `at_least`, lower for `at_most`, toward
 the range for `between`, neutral for a trend or no target); its sub line is the distance to the target in words, or for a KPI with no target yet its `targetSource` (why there is none and when one is due); under it one plain sentence (`MEANING`: what the figure is and which way is good), visible without a click; its
