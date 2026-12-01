@@ -523,7 +523,11 @@ async function sweepPass(
         : skipped(`a ${report.scope ?? scope} pass: the document judgment runs in the full pass`)
     // A judgment finding has no figure: it is flat when the next full pass finds its key again, moved when it does not.
     if (judgment.outcome === 'answered') {
-      const found = new Set(judgment.findings.map((finding) => judgmentKey(finding)))
+      // every document the answer raised: the findings filed, and the ones over the budget or held by the gate (named, not filed)
+      const found = new Set([
+        ...judgment.findings.map((finding) => judgmentKey(finding)),
+        ...added.overBudget.map((entry) => entry.key).filter((key) => key.startsWith('judgment:')),
+      ])
       const judged = await settleClosed(deps, {
         loop: 'hygiene',
         repo: target.repoText,
