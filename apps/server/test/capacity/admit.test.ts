@@ -10,6 +10,7 @@ import {
   releaseClaim,
   resumeClaim,
 } from '../../src/app/capacity-admit.ts'
+import { projectStates } from '../../src/app/planning-views.ts'
 import { capacityForLeads } from '../../src/app/capacity-leads.ts'
 import { loopReads } from '../../src/read/loops.ts'
 import { queueMovedAt } from '../../src/read/queue.ts'
@@ -827,6 +828,21 @@ describe("a project's accounts list", () => {
     expect(entry?.reason?.kind).toBe('window')
     expect(entry?.reason?.message).toContain("the project's list (me, third)")
     expect(entry?.reason?.opensAt).not.toBeNull()
+  })
+})
+
+describe("a project's accounts list: warnings", () => {
+  test('a listed name no reading carries is a warning of the project, read at view time and not stored', async () => {
+    world.accounts.rows = [account('me')]
+    await pass()
+    const warnings = async (name: string) =>
+      value(await projectStates(world.deps)).find((s) => s.project.name === name)?.project.projectWarnings ?? []
+    expect(await warnings('listed')).toEqual([expect.stringContaining('no reading carries third')])
+    expect(await warnings('app')).toEqual([])
+    world.accounts.rows = [account('me'), account('third')]
+    nextSample()
+    await pass()
+    expect(await warnings('listed')).toEqual([])
   })
 })
 
