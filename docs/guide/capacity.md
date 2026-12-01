@@ -94,7 +94,7 @@ export const SUSTAINED_LOAD_SAMPLES = 5
     "memory": { "swapoutMbPer300s": 0, "swapUsedPct": 3.6 },
     "memoryCeilings": { "swapoutMbPer300s": 2048, "swapUsedPct": 75 }
   },
-  "slots": { "total": 2, "max": 8, "held": 6, "waiting": 7 }
+  "slots": { "total": 2, "held": 6, "waiting": 7 }
 }
 ```
 
