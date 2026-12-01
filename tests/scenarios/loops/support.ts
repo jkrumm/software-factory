@@ -68,7 +68,12 @@ export const loops = async (lab: Lab) => {
 /** Replaces a fake's script file; the fake reads it at every call. */
 export const script = (path: string, entries: unknown[]) => writeFile(path, JSON.stringify(entries))
 
-const SEEDED_BASE: Record<string, number> = { friction: 900_100, hygiene: 900_200, selfwatch: 900_300, throughput: 900_400 }
+const SEEDED_BASE: Record<string, number> = {
+  friction: 900_100,
+  hygiene: 900_200,
+  selfwatch: 900_300,
+  throughput: 900_400,
+}
 
 /**
  * The finders a scenario files for, each with an Issue closed done long ago: a new finder files one Issue at a time, and the

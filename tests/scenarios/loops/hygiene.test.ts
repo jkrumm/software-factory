@@ -67,7 +67,6 @@ beforeAll(async () => {
   await establishFinders(lab, 'hygiene', ['check', 'links', 'judgment:slop'])
 })
 
-
 afterAll(async () => {
   await lab.stop()
   await rm(dir, { recursive: true, force: true })
