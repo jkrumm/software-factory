@@ -13,7 +13,7 @@ const CLI = resolve(import.meta.dir, '../bin/factory.ts')
 
 let dir: string
 let repo: string
-let asked: SlotBody[]
+let asked: ReturnType<typeof SlotBody.parse>[]
 let costs: StepCost[]
 let server: ReturnType<typeof Bun.serve>
 
