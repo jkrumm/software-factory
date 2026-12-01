@@ -49,6 +49,7 @@ HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" && exec sh -c "$*"`,
     join(dir, 'bin/docker'),
     `[ "$1" = run ] || exit 0
 case "$*" in *-install*) exit 0 ;; esac
+[ -z "$STEP_TOUCH" ] || printf 'edited\\n' >> "$STEP_TOUCH"
 printf '%s\\n' "$STEP_OUTPUT" >&2
 exit "$STEP_EXIT"`,
   )
@@ -102,7 +103,10 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-async function slotRun(command: string[], step: { exit: number; output: string } = { exit: 0, output: '' }) {
+async function slotRun(
+  command: string[],
+  step: { exit: number; output: string; touch?: string } = { exit: 0, output: '' },
+) {
   const proc = Bun.spawn(['bun', CLI, 'slot', 'run', '--name', 'layout-fast', '--', ...command], {
     cwd: repo,
     env: {
@@ -112,6 +116,7 @@ async function slotRun(command: string[], step: { exit: number; output: string }
       FACTORY_TOKEN: 'test',
       STEP_EXIT: String(step.exit),
       STEP_OUTPUT: step.output,
+      STEP_TOUCH: step.touch ?? '',
       ...GIT_ENV,
     },
     stdout: 'pipe',
@@ -160,5 +165,22 @@ describe('where factory slot run runs a command', () => {
     expect(run.exitCode).toBe(0)
     expect(onMini()).toMatchObject([{ exitCode: 0, disagreed: true, disagreement: { tests: [] } }])
     expect(onMini()[0]?.placementFault).toBeUndefined()
+  })
+
+  test('a red off the mini, then a green run on a tree that changed since the red, is no disagreement', async () => {
+    const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test', touch: join(repo, 'step.sh') })
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr).toContain('running it again on the mini to confirm')
+    expect(costs).toMatchObject([{ host: 'vps', exitCode: 1 }, { exitCode: 0 }])
+    expect(onMini()[0]?.disagreed).toBeUndefined()
+  })
+
+  test('a green run on the mini that edits the tree while it runs is no disagreement', async () => {
+    writeFileSync(join(repo, 'step.sh'), 'echo more >> step.sh\nexit 0\n')
+    const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test' })
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr).toContain('running it again on the mini to confirm')
+    expect(onMini()).toMatchObject([{ exitCode: 0 }])
+    expect(onMini()[0]?.disagreed).toBeUndefined()
   })
 })
