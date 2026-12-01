@@ -68,7 +68,7 @@ export function composeLeads(input: {
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
   startWatch: EffectPorts['start_watch']
   /** `FACTORY_GITHUB_TOKEN` and API base: with no token a merged pull request is not asked about */
-  github: { token: string | null; apiUrl: string }
+  github: { token: string | null; apiUrl: string; fetch?: typeof fetch }
   /** the checkpoints' side of the Errand "log in account X" */
   loginErrands: NonNullable<LeadDeps['apiErrors']>['errands']
   /** the host's processes and the slots granted now: what quiescing looks at before it ends a lead */

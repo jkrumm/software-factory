@@ -181,6 +181,26 @@ describe('ciLedgerPass', () => {
     )
   })
 
+  test('stops reading when the shared GitHub budget is nearly spent, with no note', async () => {
+    const asked: string[] = []
+    const ledger: CiLedgerRuns = async (repo) => {
+      asked.push(repo)
+      return ok([])
+    }
+    const pass = await ciLedgerPass({
+      uow,
+      clock,
+      ledger,
+      jobs: noJobs,
+      projects,
+      always: [],
+      refused: new Map(),
+      low: () => true,
+    })
+    expect(pass.ok && [pass.value.held, pass.value.repos, pass.value.notes]).toEqual([true, 0, []])
+    expect(asked).toEqual([])
+  })
+
   test('a refused repo is a note once, left alone for a day, then asked again; a repo that cannot be read for now is asked every pass', async () => {
     const asked: string[] = []
     const ledger: CiLedgerRuns = async (repo) => {

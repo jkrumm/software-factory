@@ -104,6 +104,22 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       return rows.length
     },
 
+    async recordGithubSpend(at, spend) {
+      // the newest window is the one the requests were spent in
+      const windows = spend.windows.toSorted((a, b) => b.resetAt.getTime() - a.resetAt.getTime())
+      for (const [index, window] of windows.entries()) {
+        await tx`
+          INSERT INTO factory.github_budget (at, reset_at, used, limit_total, calls)
+          VALUES (${at}, ${window.resetAt}, ${window.used}, ${window.limit}, ${JSON.stringify(index === 0 ? spend.calls : {})}::text::jsonb)
+          ON CONFLICT (at, reset_at) DO NOTHING`
+      }
+    },
+
+    async pruneGithubBudget(before) {
+      const rows: unknown[] = await tx`DELETE FROM factory.github_budget WHERE at < ${before} RETURNING at`
+      return rows.length
+    },
+
     async latestDigests() {
       const rows: unknown[] = await tx`
         SELECT DISTINCT ON (project) project, at, input_hash, digest->>'headline' AS headline

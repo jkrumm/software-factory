@@ -54,6 +54,7 @@ import { type QueueReasons, readFlow } from '../read/flow.ts'
 import { readFlowTrend } from '../read/flow-trend.ts'
 import { readFixFollow } from '../read/fix-follow.ts'
 import { readFriction } from '../read/friction.ts'
+import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
 import { type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
 import { readSeats } from '../read/seats-model.ts'
@@ -365,7 +366,11 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         if (!deps) return unavailable
         if (!deps.host) return noHost()
         const at = now()
-        const [samples, top] = await Promise.all([readHostSamples(deps.sql, at), deps.host.top()])
+        const [samples, top, github] = await Promise.all([
+          readHostSamples(deps.sql, at),
+          deps.host.top(),
+          readGithubBudget(deps.sql, at),
+        ])
         return Response.json(
           HostHistoryModel.parse({
             at: at.toISOString(),
@@ -373,6 +378,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
             startedAt: deps.host.startedAt.toISOString(),
             samples,
             ...top,
+            github,
           }),
         )
       },
@@ -381,7 +387,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.host',
           summary:
-            "the host over the last 24 hours as one-minute samples (load, memory and swap use, a failed reading null), its top 8 processes by cpu and by resident memory, and the server's version and start time",
+            "the host over the last 24 hours as one-minute samples (load, memory and swap use, a failed reading null), its top 8 processes by cpu and by resident memory, GitHub's core rate limit per hour with the server's own requests by caller, and the server's version and start time",
         },
       },
     )

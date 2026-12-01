@@ -53,6 +53,20 @@ export interface HostReading {
   swapTotalBytes: number | null
 }
 
+/** One window of GitHub's core rate limit as seen: when it resets, the most any answer said was used, and the limit. */
+export interface GithubWindow {
+  resetAt: Date
+  used: number
+  limit: number
+}
+
+/** The budget windows seen, and the server's own requests since the last reading by caller (`migrations/1096_github_budget.sql`). */
+export interface GithubSpend {
+  windows: GithubWindow[]
+  /** caller to the requests that counted against the budget, and those GitHub answered unchanged */
+  calls: Record<string, { counted: number; free: number }>
+}
+
 /** The host signals the class snapshot reads beside the processes (`migrations/1022_host_classes.sql`); null when not read. */
 export interface HostSignals {
   /** `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warning, 4 critical */
@@ -222,6 +236,10 @@ export interface ImproveStore {
   recordHostSample(at: Date, sample: HostSampleRecord, leads: readonly LeadSampleRow[]): Promise<void>
   /** drops the samples older than `before`; how many */
   pruneHostSamples(before: Date): Promise<number>
+  /** one row per window of the reading at `at`, the calls on the newest one only */
+  recordGithubSpend(at: Date, spend: GithubSpend): Promise<void>
+  /** drops the budget readings older than `before`; how many */
+  pruneGithubBudget(before: Date): Promise<number>
   /** drops the lead samples older than `before`; how many */
   pruneLeadSamples(before: Date): Promise<number>
   /** stores each worktree's size, keeping the largest it ever measured (`migrations/1055_worktree_sizes.sql`) */

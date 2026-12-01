@@ -44,6 +44,8 @@ export interface GithubPollerDeps {
   clock?: Clock
   /** `FACTORY_GITHUB_BACKLOG`: the first pass after a start also files every older open issue (once per process) */
   backlog?: boolean
+  /** whether the pass waits because the shared budget is nearly spent (`githubMeter`) */
+  low?: () => boolean
 }
 
 const Issues = z.array(
@@ -679,6 +681,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     enabled,
     async pass() {
       if (!enabled) return
+      // a lead's land needs what is left more than a poll does; the issues and checks are there after the reset
+      if (deps.low?.()) return log('github intake: waits, under 15 % of the GitHub budget is left')
       const polled = await deps.projects.polled()
       if (polled.ok) {
         if (!swept) swept = await sweepBacklog(polled.value)

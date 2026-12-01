@@ -403,6 +403,11 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   (`failBreachHeld`). A subject files once through the finder gate; changed evidence files again as a note. A red default branch is filed by intake alone.
 - `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs and their jobs in `factory.ci_runs` (30 days). `read throughput` shows the
   runner wait per project and the hosted jobs across repos (`runners`), since the repos share one limit.
+- **GitHub's budget** (`adapters/github/meter.ts`): the account's 5000 REST requests an hour are shared by the server and every `gh` of every session.
+  The server's reads go through one meter: conditional GETs (a 304 spends nothing), counts per caller, and every five minutes, in the host pass, the used
+  figure per window (`factory.github_budget`, 14 days; the highest any answer said, as GitHub's replicas disagree). `read host` shows it as `github`.
+  Under 15 % left, the GitHub intake poll and the CI ledger wait for the reset. A factory session's `gh run watch` refreshes every 60 s
+  (`integrations/claude-code/bin/gh`, put on PATH by `factory hook session-start`): at gh's own 3 s one watcher spends the whole hour.
 - `screen` (`app/loops/screen.ts`): up to 10 quarantined signals a pass, one `factory-screen` call each outside any transaction; a failed call holds the
   signal with a backoff of `min(10 min * 2^n, 6 h)`.
 - `errands` (`app/loops/errands.ts`): hourly over open requests: `expired` past `expires_at`, a `check` run for up to 20 a pass, and from 24 h old

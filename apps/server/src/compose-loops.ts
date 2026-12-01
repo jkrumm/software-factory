@@ -22,6 +22,7 @@ import { gitMigrationFiles } from './adapters/selfwatch/git.ts'
 import { hostOverload } from './adapters/selfwatch/overload.ts'
 import { askHumanPush, askHumanSync } from './adapters/shell/ask-human.ts'
 import type { githubCi } from './adapters/quality/ci.ts'
+import type { GithubMeter } from './adapters/github/meter.ts'
 import { gitMainCheckouts } from './adapters/quality/main-checkouts.ts'
 import { MakeAndProbes } from './adapters/quality/proof.ts'
 import type { loadEpoch } from './adapters/throughput-epoch.ts'
@@ -105,6 +106,8 @@ export interface LoopContext {
   leads: Awaited<ReturnType<typeof composeLeads>>
   intake: Awaited<ReturnType<typeof composeIntake>>
   github: { token: string | null; apiUrl: string }
+  /** what the server's GitHub requests cost the shared budget, and when its polls wait */
+  githubMeter: GithubMeter
   checkpoints: ReturnType<typeof checkpointUses>
   checkpointDeps: CheckpointLoopDeps
   checkpointSettings: ReturnType<typeof loadCheckpointSettings>
@@ -160,7 +163,7 @@ export function composeLoops(ctx: LoopContext) {
     const result = await run()
     return result.ok ? ok(`${what} ran`) : err(portError('refused', JSON.stringify(result.error)))
   }
-  const ciLive = githubCiLive({ locate, ...github })
+  const ciLive = githubCiLive({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-live') })
   const mergeLine = hostMergeLine({
     dir: planningEnv.deployLockDir,
     lsofBin: planningEnv.lsofBin,
@@ -357,8 +360,9 @@ export function composeLoops(ctx: LoopContext) {
       projects: async () => (await projectBudgets()).map((b) => b.repo),
       always: [SELFWATCH_REPO],
       refused: new Map<string, number>(),
-      ledger: githubCiLedger({ locate, ...github }),
-      jobs: githubCiJobs({ locate, ...github }),
+      ledger: githubCiLedger({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
+      jobs: githubCiJobs({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
+      low: ctx.githubMeter.low,
     }),
     throughputLoop(wiring('throughput'), {
       ...writes,
@@ -393,6 +397,7 @@ export function composeLoops(ctx: LoopContext) {
       {
         ...writes,
         sampler: hostSamples,
+        github: ctx.githubMeter.sample,
         processes: processTable({
           rows: () => hostSamples.rows(),
           footprints: () => hostSamples.footprints(),

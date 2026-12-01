@@ -148,6 +148,23 @@ function compactedLead(event: string, input: Input, session: string): string | u
     : undefined
 }
 
+/**
+ * Puts the factory's `gh` (`integrations/claude-code/bin`) first on the PATH of the session's shell commands, through the file
+ * Claude Code runs before each of them: its one change keeps `gh run watch` from spending the shared GitHub budget. The path is
+ * the deployed release's `current`, so it follows a deploy; where it holds no `gh`, the next one on PATH answers.
+ */
+function sharedGhOnPath(event: string, env: Record<string, string | undefined>): void {
+  const file = env.CLAUDE_ENV_FILE
+  const root = env.FACTORY_ROOT || (env.HOME ? `${env.HOME}/.software-factory` : undefined)
+  if (event !== 'session-start' || !file || !root) return
+  const dir = `'${`${root}/current/integrations/claude-code/bin`.replaceAll("'", `'\\''`)}'`
+  try {
+    appendFileSync(file, `case ":$PATH:" in :${dir}:*) ;; *) export PATH=${dir}:"$PATH" ;; esac\n`)
+  } catch {
+    // the session goes on with the gh it has
+  }
+}
+
 /** The spool's lines so far and the sums a rotation left behind, read in that order (see `rotateIfDue`). */
 function readSummary(file: string) {
   let lines: SpoolLine[] = []
@@ -261,6 +278,7 @@ export async function runHook(event: string, io: HookIo): Promise<string | undef
   } catch {
     // an empty or broken payload still says that the event happened
   }
+  sharedGhOnPath(event, io.env)
   const mapped = toEvent(event, input, io.env)
   if (!mapped) return undefined
 

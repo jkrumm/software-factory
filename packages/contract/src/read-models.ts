@@ -1230,6 +1230,20 @@ export const HostSample = z
   .meta({ id: 'HostSample' })
 export type HostSample = z.infer<typeof HostSample>
 
+/** One hour of GitHub's core rate limit, the one every `gh` and API call of the owner's account shares. */
+export const GithubHour = z
+  .strictObject({
+    /** when this window of the limit ends; it began an hour before */
+    resetAt: at,
+    /** the most any reading said was used, by everything on the account */
+    used: z.number().int(),
+    limit: z.number().int(),
+    /** the server's own requests in the window by caller: `counted` against the limit, `free` because GitHub answered unchanged */
+    calls: z.array(z.strictObject({ caller: z.string(), counted: z.number().int(), free: z.number().int() })),
+  })
+  .meta({ id: 'GithubHour' })
+export type GithubHour = z.infer<typeof GithubHour>
+
 /** One process of the host's top list. */
 export const HostProcess = z
   .strictObject({
@@ -1256,6 +1270,8 @@ export const HostHistoryModel = z
     samples: z.array(HostSample),
     topByCpu: z.array(HostProcess),
     topByMemory: z.array(HostProcess),
+    /** GitHub's core budget over the last 24 hours, oldest first */
+    github: z.array(GithubHour),
   })
   .meta({ id: 'HostHistoryModel' })
 export type HostHistoryModel = z.infer<typeof HostHistoryModel>

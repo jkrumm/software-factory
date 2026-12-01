@@ -14,6 +14,7 @@ import type { HostSnapshotReader, ProcessReader, WorktreeSizer } from '../../dom
 import type {
   CapacityFacts,
   ClassSampleRow,
+  GithubSpend,
   HostSampler,
   HostSignals,
   ProcessSampleRow,
@@ -44,6 +45,8 @@ export interface HostPassDeps {
   sizer?: { reader: WorktreeSizer; measuredAt: Map<string, number> }
   /** what the capacity layer holds now; an error is nulls in the sample */
   facts: () => Promise<Result<CapacityFacts, PortError>>
+  /** the GitHub budget and the server's requests, when a reading is due (`githubMeter`); null otherwise */
+  github?: () => Promise<GithubSpend | null>
 }
 
 /** The collector's memory at start: no CPU times and no footprints yet, so the first snapshot has no CPU figures. */
@@ -98,11 +101,12 @@ export async function hostPass(deps: HostPassDeps): Promise<Result<HostPass, Por
     ok(await loops.attemptWorktrees(new Date(at.getTime() - ENDED_GRACE_MS))),
   )
   if (!known.ok) return known
-  const [reading, table, snapshot, facts] = await Promise.all([
+  const [reading, table, snapshot, facts, github] = await Promise.all([
     deps.sampler.sample(),
     deps.processes.read(),
     deps.snapshot.read().catch(() => null),
     deps.facts(),
+    deps.github?.() ?? null,
   ])
   // A lead's cost leaves out what runs under a slot run (the slot grant weighs that on its own), told by the class
   // snapshot's holders and `FACTORY_SLOT_ACTIVE`; without that snapshot no minute can say which processes those are.
@@ -167,6 +171,7 @@ export async function hostPass(deps: HostPassDeps): Promise<Result<HostPass, Por
   return deps.uow.run(async ({ loops }) => {
     await loops.recordHostSample(at, { ...reading, ...(facts.ok ? facts.value : NO_FACTS), ...signals }, leads ?? [])
     if (classes !== null) await loops.recordClassSnapshot(at, classes, notable)
+    if (github) await loops.recordGithubSpend(at, github)
     await loops.rollUpClassHours(at)
     await loops.pruneLeadSamples(new Date(at.getTime() - LEAD_SAMPLES_KEEP_MS))
     if (sizes.length > 0) await loops.recordWorktreeSizes(at, sizes)
@@ -175,6 +180,7 @@ export async function hostPass(deps: HostPassDeps): Promise<Result<HostPass, Por
     const pruned =
       (await loops.pruneHostSamples(keep)) +
       (await loops.pruneClassSamples(keep)) +
+      (await loops.pruneGithubBudget(keep)) +
       (await loops.pruneTestResults(keep)) +
       (await loops.pruneClassHours(new Date(at.getTime() - CLASS_HOURS_KEEP_MS)))
     return ok({

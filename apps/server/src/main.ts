@@ -40,6 +40,7 @@ import { projectFileProjects } from './app/quality-projects.ts'
 import { loadLoopSettings } from './app/loops/settings.ts'
 import { reaperProcesses } from './adapters/planning/reaper-processes.ts'
 import { githubCiTimes } from './adapters/selfwatch/github.ts'
+import { githubMeter } from './adapters/github/meter.ts'
 import { routeTimer } from './api/route-timer.ts'
 import { postgresRefusalSink } from './adapters/postgres/refusal-sink.ts'
 import { MainCheckoutLines } from './app/loops/checkout-lines.ts'
@@ -250,7 +251,10 @@ async function main(env: Environment): Promise<void> {
     stepHosts: planningEnv.stepHosts.map((host) => host.name),
     dropped: () => telemetry.dropped(),
   })
+  // every request the server sends GitHub goes through one meter: what it costs the account's shared budget, by caller
+  const githubSpend = githubMeter({ apiUrl: intakeEnv.github.apiUrl, token: intakeEnv.github.token })
   const intake = await composeIntake({
+    githubMeter: githubSpend,
     sql,
     uow,
     env: intakeEnv,
@@ -295,7 +299,7 @@ async function main(env: Environment): Promise<void> {
     capacity: planning.leads,
     checks: storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
     startWatch: startWatchPort({ uow, clock, projects, checkout }),
-    github: intakeEnv.github,
+    github: { ...intakeEnv.github, fetch: githubSpend.fetchFor('branches') },
     loginErrands: loginErrands(checkpoints),
     host: {
       // One read answers a minute of passes (never longer than the threshold itself): `ps -E` and a host-wide `lsof` are too much for every tick of a lead that stays a candidate.
@@ -318,7 +322,11 @@ async function main(env: Environment): Promise<void> {
       )
   })
 
-  const ci = githubCi({ token: intakeEnv.github.token, apiUrl: intakeEnv.github.apiUrl })
+  const ci = githubCi({
+    token: intakeEnv.github.token,
+    apiUrl: intakeEnv.github.apiUrl,
+    fetch: githubSpend.fetchFor('ci'),
+  })
   const draining = new AbortController()
   const shipping = {
     ...writes,
@@ -369,6 +377,7 @@ async function main(env: Environment): Promise<void> {
     leads,
     intake,
     github: intakeEnv.github,
+    githubMeter: githubSpend,
     checkpoints,
     checkpointDeps,
     checkpointSettings,
@@ -510,6 +519,7 @@ async function main(env: Environment): Promise<void> {
         locate: (repo) => repos.locate(repo),
         token: intakeEnv.github.token,
         apiUrl: intakeEnv.github.apiUrl,
+        fetch: githubSpend.fetchFor('ci-times'),
       }),
       capacityConstants: {
         loadCeiling: hostRule(planningEnv).loadCeiling,
