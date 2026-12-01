@@ -509,7 +509,7 @@ describe('declared probes that print finding lines', () => {
       probes: demo,
     })
     expect(runs(broken)[0]).toMatchObject({ outcome: 'failed' })
-    expect(runs(broken)[0]?.detail).toContain('output line 2: not JSON')
+    expect(runs(broken)[0]?.detail).toMatch(/output line \d+: not JSON after the FACTORY-FINDING prefix/)
     expect(findings(broken, 'probe')).toEqual([])
   })
 
