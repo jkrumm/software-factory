@@ -239,20 +239,25 @@ export function couldNotStart(input: {
   if (input.tests.some((test) => test.status === 'fail')) return false
   if (isUnstarted(input.exitCode)) return true
   if (input.exitCode !== EXIT_CANNOT_OPEN) return false
-  return input.output.some((line) => input.command.includes(CANNOT_OPEN.exec(line.trim())?.[1] ?? ''))
+  const named = new Set(input.command.flatMap((argument) => [argument, ...wordsOf(argument)]))
+  return input.output.some((line) => named.has(CANNOT_OPEN.exec(line.trim())?.[1] ?? ''))
 }
 
-/** What separates the words inside one argument: a shell line given to `sh -c`, `--out=<path>`, a `PATH`-like list. */
-const WORD_BREAKS = /[\s=:;|&<>,]+/
+/**
+ * What separates the words inside one argument: a shell line given to `sh -c`, `--out=<path>`, a `PATH`-like list. `(`
+ * does, so a path that opens a `$(` is found.
+ */
+const WORD_BREAKS = /[\s=:;|&<>,(]+/
 
-/** The quotes and brackets around a word. Not word breaks: in `$(pwd)/x` or `"$DIR"/x` the `/x` is no path of its own. */
-const WRAPPING = /^['"`(]+|['"`)]+$/g
+/** The quotes around a word. `)` and an inner quote break nothing: in `$(pwd)/x` or `"$DIR"/x` the `/x` is no path of its own. */
+const WRAPPING = /^['"`]+|['"`)]+$/g
+
+const wordsOf = (argument: string): string[] => argument.split(WORD_BREAKS).map((word) => word.replace(WRAPPING, ''))
 
 /** The absolute paths an argument names: its words that begin with one `/` (a short option may be glued in front). */
 const absolutePathsIn = (argument: string): string[] =>
-  argument
-    .split(WORD_BREAKS)
-    .map((word) => word.replace(WRAPPING, '').replace(/^-[A-Za-z](?=\/)/, ''))
+  wordsOf(argument)
+    .map((word) => word.replace(/^-[A-Za-z](?=\/)/, ''))
     .filter((word) => /^\/[^/]/.test(word) && !word.startsWith('/dev/'))
 
 /** Whether any argument names an absolute path at all: only then is the worktree's root worth asking git for. */

@@ -97,6 +97,7 @@ describe('a command and the step host', () => {
     expect(outside('sh', '/tmp/x.sh')).toBe('/tmp/x.sh')
     expect(outside('sh', '-c', "cd apps && sh '/tmp/x.sh'")).toBe('/tmp/x.sh')
     expect(outside('make', 'OUT=/tmp/out')).toBe('/tmp/out')
+    expect(outside('sh', '-c', 'V=$(/usr/bin/git rev-parse HEAD) && bun test')).toBe('/usr/bin/git')
     expect(outside('cc', '-I/opt/include')).toBe('/opt/include')
     expect(outside('sh', '/src/p-other/x.sh')).toBe('/src/p-other/x.sh')
     expect(outside('sh', '/src/p/../x.sh')).toBe('/src/p/../x.sh')
@@ -110,6 +111,9 @@ describe('a command and the step host', () => {
     expect(red(1, 'sh: 1: tool: not found')).toBe(false)
     expect(red(2, 'sh: 0: cannot open other.sh: No such file')).toBe(false)
     expect(red(127, 'sh: 1: bun: not found')).toBe(true)
+    const nested = ['sh', '-c', 'cd apps && sh scripts/gen.sh']
+    const output = ['sh: 0: cannot open scripts/gen.sh: No such file']
+    expect(couldNotStart({ exitCode: 2, command: nested, output, tests: [] })).toBe(true)
   })
 
   test('a failing test means the command started', () => {
