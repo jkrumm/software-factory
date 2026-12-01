@@ -30,6 +30,7 @@ import type { CheckpointLoopDeps } from './app/checkpoints-loop.ts'
 import type { checkpointUses } from './app/checkpoints-uses.ts'
 import { resumeRulesOf } from './app/leads-api-errors.ts'
 import { ciLedgerLoop } from './app/loops/ci-ledger.ts'
+import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './app/loops/composed.ts'
 import type { MainCheckoutLines } from './app/loops/checkout-lines.ts'
 import { deskLoop, hasUnpushed } from './app/loops/desk.ts'
 import { digestLoop } from './app/loops/digest.ts'
@@ -47,6 +48,7 @@ import {
   type LoopRunner,
   type LoopSpec,
   type LoopWiring,
+  loopSpec,
   passLoop,
 } from './app/loops/runner.ts'
 import { screenLoop } from './app/loops/screen.ts'
@@ -129,9 +131,6 @@ export interface LoopContext {
   heartbeat: Parameters<typeof confirmedHeartbeat>[0]
 }
 
-/** One Watch check runs `make verify` and the repo's make targets, ten minutes each at most: past the watchdog's default. */
-const WATCH_HANG_MS = 60 * 60_000
-
 /** The one repo the self-watch loop watches: the factory itself. */
 const SELFWATCH_REPO = 'software-factory'
 
@@ -196,18 +195,14 @@ export function composeLoops(ctx: LoopContext) {
 
   const specs: LoopSpec[] = [
     passLoop(wiring('leads'), {
-      name: 'leads',
-      onChange: true,
-      // A worktree made or removed takes minutes and must not hold the next pass back.
-      maxPasses: 4,
+      loop: LEADS_LOOP,
       pass: () => leads.tick(ctx.draining),
       active: (t) => t.replayed > 0 || t.lost > 0 || t.outbox.ran > 0,
       summary: (t) =>
         `spool ${t.replayed} lines, ${t.lost} lead(s) lost, outbox ${JSON.stringify(t.outbox)}, api errors ${JSON.stringify(t.apiErrors)}`,
     }),
     passLoop(wiring('planning'), {
-      name: 'planning',
-      onChange: true,
+      loop: PLANNING_LOOP,
       pass: async () => ok(await planning.pass()),
       problems: (problems) => problems,
       summary: (problems) =>
@@ -215,8 +210,7 @@ export function composeLoops(ctx: LoopContext) {
     }),
     // The Watch's checks run on a loop of their own, so a `make verify` of minutes never holds the leads' tick.
     passLoop(wiring('watch'), {
-      name: 'watch',
-      hangMs: WATCH_HANG_MS,
+      loop: WATCH_LOOP,
       active: (w) => w.checked > 0,
       pass: () =>
         checkWatches({
@@ -232,21 +226,15 @@ export function composeLoops(ctx: LoopContext) {
         }),
       summary: (w) => `checked ${w.checked}, passed ${w.passed}, regressed ${w.regressed}`,
     }),
-    {
-      name: 'checkpoints',
-      intervalMs: loopSettings.intervalMs.checkpoints,
-      onChange: true,
-      run: async () => {
-        const looked = await passOf(() => checkpoints.look(), 'the checkpoints pass')
-        // an Errand this pass let through to the owner has its dialog pushed now: the desk pass is due for a command never pushed
-        const open = await uow.run(async ({ errands: store }) => ok(await store.openErrands(500)))
-        if (open.ok && hasUnpushed(open.value)) deskOnReturn()
-        return looked
-      },
-    },
+    loopSpec(wiring('checkpoints'), CHECKPOINTS_LOOP, async () => {
+      const looked = await passOf(() => checkpoints.look(), 'the checkpoints pass')
+      // an Errand this pass let through to the owner has its dialog pushed now: the desk pass is due for a command never pushed
+      const open = await uow.run(async ({ errands: store }) => ok(await store.openErrands(500)))
+      if (open.ok && hasUnpushed(open.value)) deskOnReturn()
+      return looked
+    }),
     passLoop(wiring('send'), {
-      name: 'send',
-      onChange: true,
+      loop: SEND_LOOP,
       pass: () => passOf(() => checkpoints.send(), 'the send pass'),
       summary: (line) => line,
     }),

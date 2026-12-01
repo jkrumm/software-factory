@@ -1,0 +1,46 @@
+import { CI_LEDGER_LOOP } from './ci-ledger.ts'
+import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './composed.ts'
+import { DESK_LOOP } from './desk.ts'
+import { DIGEST_LOOP } from './digest.ts'
+import { ERRANDS_LOOP } from './errands.ts'
+import { FIX_CAUSES_LOOP } from './fix-causes.ts'
+import { FRICTION_LOOP } from './friction.ts'
+import { HOST_LOOP } from './host.ts'
+import { HYGIENE_LOOP } from './hygiene.ts'
+import { QUEUE_LOOP } from './queue.ts'
+import { REAPER_LOOP } from './reaper.ts'
+import { REVIEWS_LOOP } from './reviews.ts'
+import type { LoopDeclaration } from './runner.ts'
+import { SCREEN_LOOP } from './screen.ts'
+import { SELFWATCH_LOOP } from './selfwatch.ts'
+import { STEWARD_LOOP } from './steward.ts'
+import { THROUGHPUT_LOOP } from './throughput.ts'
+import { TRIAGE_LOOP } from './triage.ts'
+
+/**
+ * Every loop the server runs, as declared beside its pass. The cadence table (`settings.ts`), the loops table of
+ * docs/architecture.md and the composition's check read this list; a test holds it equal to the contract's `LOOP_NAMES`.
+ */
+export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
+  LEADS_LOOP,
+  PLANNING_LOOP,
+  WATCH_LOOP,
+  CHECKPOINTS_LOOP,
+  SEND_LOOP,
+  STEWARD_LOOP,
+  TRIAGE_LOOP,
+  QUEUE_LOOP,
+  FRICTION_LOOP,
+  HYGIENE_LOOP,
+  SCREEN_LOOP,
+  FIX_CAUSES_LOOP,
+  SELFWATCH_LOOP,
+  CI_LEDGER_LOOP,
+  HOST_LOOP,
+  REAPER_LOOP,
+  DIGEST_LOOP,
+  ERRANDS_LOOP,
+  REVIEWS_LOOP,
+  DESK_LOOP,
+  THROUGHPUT_LOOP,
+]

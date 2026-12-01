@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test'
 import type { LoopName } from '@software-factory/contract'
-import { createLoopRunner, createSaid, type LoopSpec, passLoop, STOPPED_SUMMARY } from '../../src/app/loops/runner.ts'
+import {
+  createLoopRunner,
+  createSaid,
+  declareLoop,
+  type LoopSpec,
+  passLoop,
+  STOPPED_SUMMARY,
+} from '../../src/app/loops/runner.ts'
 import { fixedClock, systemClock } from '../../src/kernel/clock.ts'
 import { pause } from '../../src/kernel/pass-stop.ts'
 import { passMoved, uncounted } from '../../src/kernel/pass-time.ts'
@@ -381,7 +388,7 @@ test('passLoop: a failed pass is the loop failure, problems are said, null leave
   const wiring = { intervalMs: 5, said }
   let next: Result<{ due: boolean }, PortError> = ok({ due: true })
   const looped = passLoop(wiring, {
-    name: 'friction',
+    loop: declareLoop({ name: 'friction' }),
     pass: async () => next,
     problems: (p: { due: boolean }) => (p.due ? ['bad'] : null),
     summary: (p) => `due ${p.due}`,

@@ -41,7 +41,7 @@ import { findingKeyOf } from '../../domains/intake/rules.ts'
 import { finderOf } from '../../domains/improve/finders.ts'
 import { readGate, type FinderGate } from './gate.ts'
 import { settleClosed, type Ledger } from './ledger.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 /** The repo that carries the factory's own findings, and who files them. */
 const FRICTION_REPO = 'software-factory'
@@ -320,6 +320,12 @@ export const frictionSummary = (pass: FrictionPass): string => {
   return parts.join('; ')
 }
 
+/** The friction loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const FRICTION_LOOP = declareLoop({
+  name: 'friction',
+  fixedMs: 15 * 60_000,
+})
+
 /**
  * Deterministic: the week's counts, one signal per pattern over its threshold. Due once a day or after 200 closed Issues,
  * read from the table; asked every 15 minutes. A pattern whose Issue closed within the week is not filed again, the retro is
@@ -327,7 +333,7 @@ export const frictionSummary = (pass: FrictionPass): string => {
  */
 export const frictionLoop = (wiring: LoopWiring, deps: FrictionDeps): LoopSpec =>
   passLoop(wiring, {
-    name: 'friction',
+    loop: FRICTION_LOOP,
     pass: () => frictionPass(deps),
     problems: (pass) => (pass.due ? pass.record.failed.map((f) => `${f.key}: ${f.reason}`) : null),
     summary: frictionSummary,

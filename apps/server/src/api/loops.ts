@@ -61,8 +61,7 @@ export const loopRoutes = (loops: LoopsApi | undefined) =>
         response: { 200: LoopRunReply, ...errorResponses(404, 503) },
         detail: {
           operationId: 'loop.run',
-          summary:
-            'one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, queue, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput); a pass already running is waited for, not started again',
+          summary: `one pass of one loop now (${LOOP_NAMES.join(', ')}); a pass already running is waited for, not started again`,
         },
       },
     )

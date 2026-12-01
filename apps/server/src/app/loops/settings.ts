@@ -1,10 +1,10 @@
 import * as z from 'zod'
 import { parseEnv, type Environment } from '../../kernel/env.ts'
 import { LOOP_NAMES, type LoopName } from '@software-factory/contract'
-import { REVIEW_POLL_MS } from '../../domains/work/reviews.ts'
 import { DEFAULT_WAIT_GRACE_MS } from '../../domains/improve/selfwatch.ts'
 import { DEFAULT_STEWARD_RULES } from '../../domains/planning/stall.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
+import { DECLARED_LOOPS } from './declared.ts'
 
 /** For the composition root, which reaches into one domain only (`scripts/boundaries.ts`). */
 export { DEFAULT_STEWARD_RULES }
@@ -106,27 +106,13 @@ const DEFAULT_RECHECK_MS = 6 * 3_600_000
 const REAPER_GRACE_MS = 5 * 60_000
 
 /**
- * Each loop's cadence, `[fixed, least]`: a loop with a `fixed` interval runs on it whatever the tick is; one with only a
- * `least` runs on the tick but never more often (a sweep runs `make check`, the Judge and GitHub are asked for). A loop
- * not named runs on the tick. A tick of 0 turns every loop off, the scenarios' way to drive them by hand.
+ * Each loop's cadence is read from its declaration (`declared.ts`): a loop with a `fixedMs` runs on it whatever the tick is;
+ * one with only a `leastMs` runs on the tick but never more often. A loop that states neither runs on the tick. A tick of 0
+ * turns every loop off, the scenarios' way to drive them by hand.
  */
-const CADENCE: Partial<Record<LoopName, readonly [fixed: number | null, least: number]>> = {
-  hygiene: [null, 15 * 60_000],
-  friction: [15 * 60_000, 0],
-  screen: [null, 10 * 60_000],
-  selfwatch: [null, 5 * 60_000],
-  'fix-causes': [6 * 3_600_000, 0],
-  'ci-ledger': [15 * 60_000, 0],
-  host: [60_000, 0],
-  reaper: [5 * 60_000, 0],
-  digest: [3 * 3_600_000, 0],
-  errands: [3_600_000, 0],
-  reviews: [REVIEW_POLL_MS, 0],
-  desk: [15 * 60_000, 0],
-  throughput: [24 * 3_600_000, 0],
-}
+const CADENCE = new Map(DECLARED_LOOPS.map((loop) => [loop.name, loop]))
 
-/** The loops' settings: one interval per loop (`CADENCE`), `FACTORY_TICK_MS` the default. Throws one message naming every bad key. */
+/** The loops' settings: one interval per declared loop, `FACTORY_TICK_MS` the default. Throws one message naming every bad key. */
 export function loadLoopSettings(env: Environment): LoopSettings {
   const e = parseEnv(Env, env)
   const tickMs = e.FACTORY_TICK_MS ?? DEFAULT_TICK_MS
@@ -145,8 +131,8 @@ export function loadLoopSettings(env: Environment): LoopSettings {
     const set = own[name]
     if (set !== undefined) return set
     if (tickMs === 0) return 0
-    const [fixed, least] = CADENCE[name] ?? [null, 0]
-    return fixed ?? Math.max(tickMs, least)
+    const cadence = CADENCE.get(name)
+    return cadence?.fixedMs ?? Math.max(tickMs, cadence?.leastMs ?? 0)
   }
   return {
     intervalMs: Object.fromEntries(LOOP_NAMES.map((name) => [name, intervalOf(name)])) as Record<LoopName, number>,

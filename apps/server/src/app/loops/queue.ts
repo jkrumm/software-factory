@@ -28,7 +28,7 @@ import { type Claimed, claimRound } from './claim.ts'
 import { addAfter, removeInferredEdge } from '../planning-chain.ts'
 import type { PlanningDeps } from '../planning-deps.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export type QueueStores = { loops: LoopStore; loopReads: LoopReads }
 
@@ -290,11 +290,16 @@ async function queuePass(deps: QueueDeps): Out<QueuePass> {
 const queueSummary = (pass: QueuePass): string =>
   `looked at ${pass.looked} repo(s); asked ${pass.asked}, applied ${pass.applied} edge(s), refused ${pass.refused}, took back ${pass.removed}, skipped for budget ${pass.budget}${pass.problems.length ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).join(' | ')}` : ''}`
 
+/** The queue loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const QUEUE_LOOP = declareLoop({
+  name: 'queue',
+  onChange: true,
+})
+
 /** Deterministic first (cycles, real blockers, the queue's shape, a budget); `factory-queue` only for an unclear order. */
 export const queueLoop = (wiring: LoopWiring, deps: QueueDeps): LoopSpec =>
   passLoop(wiring, {
-    name: 'queue',
-    onChange: true,
+    loop: QUEUE_LOOP,
     pass: () => queuePass(deps),
     problems: (pass) => pass.problems,
     summary: queueSummary,

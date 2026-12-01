@@ -1,4 +1,4 @@
-import { type ExternalWait, type ReviewPort, wakeReason } from '../../domains/work/reviews.ts'
+import { type ExternalWait, REVIEW_POLL_MS, type ReviewPort, wakeReason } from '../../domains/work/reviews.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { projectOf } from '../../domains/planning/sync.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
@@ -8,7 +8,7 @@ import { key } from '../../kernel/keys.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { recordIn } from '../issues.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 /** The review poll's own table: what the first look of each wait saw. */
 export interface ReviewStore {
@@ -94,13 +94,19 @@ const reviewsSummary = (pass: ReviewsPass): string =>
     pass.problems.length ? `: ${pass.problems.slice(0, 3).join(' | ')}` : ''
   }`
 
+/** The reviews loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const REVIEWS_LOOP = declareLoop({
+  name: 'reviews',
+  fixedMs: REVIEW_POLL_MS,
+})
+
 /**
  * The Issues that wait on someone else's review of a pull request: each pull request is read through gh or glab, and an
  * approval, a request for changes, a new review comment, a merge or a close wakes the lead.
  */
 export const reviewsLoop = (wiring: LoopWiring, deps: ReviewsDeps): LoopSpec =>
   passLoop(wiring, {
-    name: 'reviews',
+    loop: REVIEWS_LOOP,
     pass: () => reviewsPass(deps),
     problems: (pass) => pass.problems,
     summary: reviewsSummary,

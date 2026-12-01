@@ -4,7 +4,7 @@ import type { PlanningStore } from '../../domains/planning/ports.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface DigestDeps {
   uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads; planning: PlanningStore }>
@@ -48,6 +48,12 @@ async function digestPass(deps: DigestDeps): Out<DigestPass> {
 
 const digestPassSummary = (pass: DigestPass): string => digestSummary(pass)
 
+/** The digest loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const DIGEST_LOOP = declareLoop({
+  name: 'digest',
+  fixedMs: 3 * 3_600_000,
+})
+
 /** A digest built in code for each project whose Issues changed: the summary the Console shows on Flow. Interval only. */
 export const digestLoop = (wiring: LoopWiring, deps: DigestDeps): LoopSpec =>
-  passLoop(wiring, { name: 'digest', pass: () => digestPass(deps), summary: digestPassSummary })
+  passLoop(wiring, { loop: DIGEST_LOOP, pass: () => digestPass(deps), summary: digestPassSummary })

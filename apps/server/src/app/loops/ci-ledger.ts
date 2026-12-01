@@ -4,7 +4,7 @@ import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping, unlessStopped } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 const DAY_MS = 24 * 3_600_000
 /** A repo with no run in the ledger is read this far back; one with runs is read from the day before its newest. */
@@ -177,10 +177,16 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
   return ok(pass)
 }
 
+/** The ci-ledger loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const CI_LEDGER_LOOP = declareLoop({
+  name: 'ci-ledger',
+  fixedMs: 15 * 60_000,
+})
+
 /** The finished CI runs of every stored project and of the factory's own repo, kept per head for `read throughput`, and per run what its jobs cost and how long they waited for a runner. A repo GitHub or the checkout refuses is told once and left alone for a day. */
 export const ciLedgerLoop = (wiring: LoopWiring, deps: CiLedgerDeps): LoopSpec =>
   passLoop(wiring, {
-    name: 'ci-ledger',
+    loop: CI_LEDGER_LOOP,
     pass: () => ciLedgerPass(deps),
     problems: (pass) => pass.notes,
     summary: ciLedgerSummary,

@@ -7,7 +7,7 @@ import { repoTextOf } from '../../domains/planning/sync.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface FixCausesDeps {
   uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads; planning: PlanningStore }>
@@ -85,10 +85,16 @@ const rowOf = (repo: string, { sha, committedAt, subject, scope }: FixCommit): F
 const fixCausesSummary = (pass: FixCausesPass): string =>
   `${pass.repos} repo(s): ${pass.stored} fix commit(s) stored, ${pass.blamed} blamed`
 
+/** The fix-causes loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const FIX_CAUSES_LOOP = declareLoop({
+  name: 'fix-causes',
+  fixedMs: 6 * 3_600_000,
+})
+
 /** Fix commits of every project's default branch, stored and blamed for what they repaired. */
 export const fixCausesLoop = (wiring: LoopWiring, deps: FixCausesDeps): LoopSpec =>
   passLoop(wiring, {
-    name: 'fix-causes',
+    loop: FIX_CAUSES_LOOP,
     pass: () => fixCausesPass(deps),
     problems: (pass) => pass.problems,
     summary: fixCausesSummary,

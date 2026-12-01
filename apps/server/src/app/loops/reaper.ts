@@ -5,7 +5,7 @@ import type { ProcessKiller, ReapedRow, ReaperProcesses } from '../../domains/le
 import type { Clock } from '../../kernel/clock.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface ReaperPassDeps {
   uow: UnitOfWork<{ loops: LoopStore }>
@@ -98,6 +98,12 @@ const reaperSummary = (pass: ReaperPass): string =>
     ? 'nothing to reap'
     : `reaped ${pass.reaped} process(es) of ${pass.attempts} closed attempt(s), ${pass.escalated} escalated`
 
+/** The reaper loop: its cadence, whether a change kicks it, and its limit for one pass. */
+export const REAPER_LOOP = declareLoop({
+  name: 'reaper',
+  fixedMs: 5 * 60_000,
+})
+
 /** Ends the processes of closed lead attempts (by session key and worktree, never by name): a browser a finished lead left behind lives on under launchd otherwise. */
 export const reaperLoop = (wiring: LoopWiring, deps: ReaperPassDeps): LoopSpec =>
-  passLoop(wiring, { name: 'reaper', pass: () => reaperPass(deps), summary: reaperSummary })
+  passLoop(wiring, { loop: REAPER_LOOP, pass: () => reaperPass(deps), summary: reaperSummary })

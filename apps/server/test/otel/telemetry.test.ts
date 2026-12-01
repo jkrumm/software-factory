@@ -9,7 +9,7 @@ import { otelTelemetry } from '../../src/adapters/otel/telemetry.ts'
 import { runProcess } from '../../src/adapters/process.ts'
 import { createApp } from '../../src/api/app.ts'
 import { requestTelemetry } from '../../src/api/telemetry.ts'
-import { createLoopRunner, passLoop } from '../../src/app/loops/runner.ts'
+import { createLoopRunner, declareLoop, passLoop } from '../../src/app/loops/runner.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { PassStopped } from '../../src/kernel/pass-stop.ts'
@@ -200,7 +200,12 @@ describe('a loop says what counts as work', () => {
   const counted = (n: number) =>
     passLoop(
       { intervalMs: 5, said: () => {} },
-      { name: 'watch', pass: async () => ok({ n }), active: (p) => p.n > 0, summary: (p) => `checked ${p.n}` },
+      {
+        loop: declareLoop({ name: 'watch' }),
+        pass: async () => ok({ n }),
+        active: (p) => p.n > 0,
+        summary: (p) => `checked ${p.n}`,
+      },
     )
 
   test('a pass with a count above zero is recorded as a span', async () => {
