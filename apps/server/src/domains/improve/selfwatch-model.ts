@@ -76,7 +76,7 @@ export interface StartAttempt extends FailingStart {
 /** One condition seen in a pass. */
 export interface Finding {
   kind: FindingKind
-  /** what the condition is about (a workflow, a migration number, an Issue and its wait): with the kind, the key */
+  /** what the condition is about (a workflow, an Issue and its wait): with the kind, the key */
   subject: string
   /** the repo the signal is filed on when it is not the watched one (a project's budget breach) */
   repo?: string

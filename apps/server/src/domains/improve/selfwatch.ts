@@ -207,7 +207,7 @@ export function heartbeatFindings(heartbeat: HeartbeatFact, now: Date): Finding[
 
 // ---- 7. swap_growth, 8. process_storm -------------------------------------------------------------------
 
-/** A reading older than this is not the host as it is now: a process that ended, a host loop that stopped. */
+/** A reading older than this is not the host as it is now: a host loop that stopped. */
 export const FRESH_MS = 3 * 60_000
 
 /** Swap use that rose over this many minute samples, never falling, is a swap that grows. */

@@ -604,9 +604,9 @@ const selfwatchSummary = (pass: SelfwatchPass): string =>
     .join('; ')
 
 /**
- * Sixteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
+ * Fourteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
  * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
- * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a start fault, a process another repo's lead owns).
+ * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a start fault).
  */
 export const selfwatchLoop = (wiring: LoopWiring, deps: SelfwatchDeps): LoopSpec => {
   const standing = new Standing()
