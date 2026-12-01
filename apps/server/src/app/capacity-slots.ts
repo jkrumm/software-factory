@@ -46,6 +46,7 @@ import {
   LEGACY_HOST,
   MINI,
   type StepHostConfig,
+  stepRootOf,
 } from '../kernel/step-hosts.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
 import {
@@ -134,12 +135,14 @@ export interface SlotDeps extends PlanningDeps {
 
 /** A step host with its probe. Without a name it is `vps`; the figures left out take their defaults. */
 export type StepHostDep = Pick<StepHostConfig, 'target' | 'projects'> &
-  Partial<Pick<StepHostConfig, 'name' | 'platform' | 'slowdown' | 'docker'>> & { probe: RemoteHostProbe }
+  Partial<Pick<StepHostConfig, 'name' | 'platform' | 'slowdown' | 'docker' | 'kind'>> & { probe: RemoteHostProbe }
 
 const hostsOf = (remote: SlotDeps['remote']): readonly StepHostDep[] =>
   remote == null ? [] : Array.isArray(remote) ? remote : [remote as StepHostDep]
 
 const nameOf = (host: StepHostDep): string => host.name ?? LEGACY_HOST
+
+const rootOf = (host: StepHostDep): string => stepRootOf(host.kind ?? 'server')
 
 /** A grant, and how to run it when it is off the mini. */
 export type SlotGrant = SlotView & { remote: RemoteGrant | null }
@@ -398,7 +401,8 @@ export async function touchSlot(
       const name = nameOf(host)
       const probed = probes.get(name)
       // production's pressure at each reading, with how many step containers ran: the samples with none are the baseline
-      if (probed && (sampledAt.get(host) ?? 0) < probed.reading.at.getTime()) {
+      // a MacBook that does not serve has no reading of its load to sample
+      if (probed && probed.offer?.serving !== false && (sampledAt.get(host) ?? 0) < probed.reading.at.getTime()) {
         sampledAt.set(host, probed.reading.at.getTime())
         await capacity.recordRemoteSample({
           host: name,
@@ -509,7 +513,7 @@ export async function touchSlot(
         ),
       )
       const slot = freeRemoteSlot(projectSlots)
-      const dir = copyDirOf(project, slot)
+      const dir = copyDirOf(project, slot, rootOf(host))
       const probed = probes.get(name) ?? null
       const room = decideRemote({
         host: name,
@@ -519,6 +523,7 @@ export async function touchSlot(
         holders: sizes.map((size) => ({ peakMib: size.mib, cores: size.cores })),
         step: { peakMib: mine.mib, cores: mine.cores },
         copyExists: probed?.copies.includes(dir) ?? false,
+        offer: probed?.offer,
       })
       return { ...option, room, slot, dir, probed, slowdown: await slowdownOf(host) }
     }
@@ -654,8 +659,9 @@ export async function touchSlot(
       ...grantView(granted, runMs),
       remote: {
         ...taker.step,
-        repo: bareRepoOf(project),
+        repo: bareRepoOf(project, rootOf(taker.host)),
         dir: taker.dir,
+        ...(taker.probed?.docker ? { docker: taker.probed.docker } : {}),
         memoryMib: memoryCeilingMib(mine.mib),
         cores: taker.probed ? grantedCores(taker.probed.reading) : 1,
       },
@@ -706,7 +712,10 @@ const grantView = (row: SlotRow, runMs: number): SlotView => ({
 })
 
 /** How a step runs on one host: the grant's fields that the host and the declared step settle. */
-type RemoteStepSpec = Pick<RemoteGrant, 'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker'>
+type RemoteStepSpec = Pick<
+  RemoteGrant,
+  'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker' | 'root'
+>
 
 /**
  * The caller's step as one host may run it: the target, its image and what it carries; null when the caller cannot go
@@ -747,6 +756,7 @@ function declaredRemoteStep(input: {
     network: step.needs.includes('network'),
     ...(host.platform ? { platform: host.platform } : {}),
     ...(host.docker ? { docker: host.docker } : {}),
+    ...(host.kind === 'runner-mode' ? { root: rootOf(host) } : {}),
   }
 }
 

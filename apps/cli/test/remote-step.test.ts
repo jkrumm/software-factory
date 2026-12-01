@@ -6,6 +6,7 @@ import type { RemoteGrant } from '@software-factory/contract'
 import {
   bunOfPackage,
   disagreementOf,
+  hostGone,
   imageOf,
   isHostFailure,
   couldNotStart,
@@ -17,6 +18,7 @@ import {
   shq,
   snapshot,
   tee,
+  viaSh,
 } from '../src/remote-step.ts'
 
 const grant = (over: Partial<RemoteGrant> = {}): RemoteGrant => ({
@@ -89,6 +91,29 @@ describe('the step on the step host', () => {
     expect(isHostPath('factory-steps/basalt-ui~1a2b/2')).toBe(true)
     expect(isHostPath('factory-steps/../.ssh')).toBe(false)
     expect(isHostPath("factory-steps/p'x")).toBe(false)
+  })
+})
+
+describe('the MacBook as the step host', () => {
+  const mac = { root: '.factory-steps', repo: '.factory-steps/p.git', dir: '.factory-steps/p/1' }
+
+  test('the cache and the worktrees live in the one folder its VM mounts', () => {
+    const line = script(mac)
+    expect(line).toContain(`-v "$HOME"/'.factory-steps/.cache':/cache`)
+    expect(line).not.toContain('factory-steps/.cache:/cache')
+    expect(script()).toContain(`-v "$HOME"/'factory-steps/.cache':/cache`)
+  })
+
+  test("a script goes to ssh as one sh -c word, so the login shell is never the script's", () => {
+    expect(viaSh("echo 'a b'")).toBe(`sh -c 'echo '\\''a b'\\'''`)
+    expect(viaSh('cd "$HOME"')).toBe(`sh -c 'cd "$HOME"'`)
+  })
+
+  test('a host that went away during a red step is a host failure, not a result', () => {
+    expect(hostGone({ code: 255, up: '' })).toBe(true)
+    expect(hostGone({ code: 0, up: '0' })).toBe(true)
+    expect(hostGone({ code: 0, up: '1' })).toBe(false)
+    expect(hostGone({ code: 0, up: '' })).toBe(false)
   })
 })
 

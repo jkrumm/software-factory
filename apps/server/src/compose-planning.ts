@@ -4,6 +4,7 @@ import { deskAccountSource, packageAccountDesk } from './adapters/planning/accou
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
+import type { RemoteOffer } from './kernel/step-hosts.ts'
 import type { CapacityApi } from './api/capacity.ts'
 import type { PlanningApi } from './api/planning.ts'
 import {
@@ -51,6 +52,8 @@ export interface PlanningComposition {
   claimStalled: (issues: readonly IssueId[]) => ReturnType<typeof claimStalled>
   /** planning's side of intake's `ProjectSignals` */
   signals: ReturnType<typeof projectSignals>
+  /** what each step host that says so offers now, by name (the newest probe answer; none before the first or for an always-on host) */
+  stepHostOffers: () => ReadonlyMap<string, RemoteOffer>
   /** One pass of the planning loop: the planning pass, then admission. The loop runner schedules it. Answers what stands in the way. */
   pass(): Promise<string[]>
 }
@@ -120,6 +123,7 @@ export function composePlanning(input: {
         name: entry.name,
         target: entry.target,
         docker: entry.docker,
+        kind: entry.kind,
         log: (line) => console.error(`steps: ${line}`),
         closedOf: closedIssues,
       }),
@@ -239,6 +243,14 @@ export function composePlanning(input: {
     claimQueued: () => claimQueued(capacity),
     claimStalled: (issues) => claimStalled(capacity, issues),
     signals: projectSignals(writes),
+    /** what each step host that says so offers now, by name (the newest probe answer; none before the first or for an always-on host) */
+    stepHostOffers: (): ReadonlyMap<string, RemoteOffer> =>
+      new Map(
+        slots.remote.flatMap((entry) => {
+          const offer = entry.probe.peek?.()?.offer
+          return offer === undefined ? [] : [[entry.name, offer] as const]
+        }),
+      ),
     pass,
   }
 }

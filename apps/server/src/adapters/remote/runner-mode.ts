@@ -1,0 +1,95 @@
+/**
+ * The MacBook as a step host (issue 4024). Its dotfiles `runner-mode status --json` (schema 2, dotfiles docs/macbook.md
+ * "Status contract") says whether it serves and how many steps it takes at once; the steps run in its colima `steps` VM. The
+ * probe reads that word first, and the VM's own figures only while the host serves.
+ */
+import type { RemoteOffer } from '../../kernel/step-hosts.ts'
+
+/** What the MacBook runs for the factory's probe: `--probe` records `factoryLastSeen`. */
+export const STATUS_COMMAND = '~/.local/bin/runner-mode status --json --probe'
+
+/** The status as the probe uses it: the contract's keys it reads; a key added later is ignored. */
+export interface RunnerStatus {
+  state: 'serving' | 'blocked' | 'off'
+  reasons: readonly string[]
+  vm: { running: boolean; cpus: number; memoryGiB: number; docker: string | null }
+  offered: number
+  why: string | null
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** The docker endpoint goes into a shell line inside single quotes: only the contract's own form is taken. */
+const DOCKER_ENDPOINT = /^unix:\/\/[A-Za-z0-9@._/-]{1,280}$/
+
+/** The status from the command's output; null when it is not the contract's schema 2 or a figure the probe needs is missing. */
+export function parseRunnerStatus(stdout: string): RunnerStatus | null {
+  let json: unknown
+  try {
+    json = JSON.parse(stdout.trim())
+  } catch {
+    return null
+  }
+  if (!isRecord(json) || json.schema !== 2) return null
+  const { state, reasons, vm, slots } = json
+  if (state !== 'serving' && state !== 'blocked' && state !== 'off') return null
+  if (!isRecord(vm) || !isRecord(slots)) return null
+  const { cpus, memoryGiB, running, docker } = vm
+  const { offered, why } = slots
+  if (typeof cpus !== 'number' || typeof memoryGiB !== 'number' || typeof offered !== 'number') return null
+  if (!(cpus > 0) || !(memoryGiB > 0) || !Number.isInteger(offered) || offered < 0) return null
+  return {
+    state,
+    reasons: Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === 'string') : [],
+    vm: {
+      running: running === true,
+      cpus,
+      memoryGiB,
+      docker: typeof docker === 'string' && DOCKER_ENDPOINT.test(docker) ? docker : null,
+    },
+    offered,
+    why: typeof why === 'string' ? why : null,
+  }
+}
+
+/**
+ * What the host offers by its status: it serves while its state says so, with the VM running and its socket named, and
+ * takes no more steps than `slots.offered`. Anything else is a host that serves nothing, with the status's own words.
+ */
+export function offerOf(status: RunnerStatus): RemoteOffer {
+  if (status.state !== 'serving')
+    return {
+      serving: false,
+      offered: 0,
+      why: `${status.state}${status.reasons.length > 0 ? ` (${status.reasons.join(', ')})` : ''}`,
+    }
+  if (!status.vm.running || status.vm.docker === null)
+    return { serving: false, offered: 0, why: 'the steps VM is not running' }
+  return {
+    serving: true,
+    offered: status.offered,
+    why: `offers ${status.offered}${status.why ? `, ${status.why}` : ''}`,
+  }
+}
+
+/**
+ * The readings of a serving MacBook, in the lines `parseProbe` reads (POSIX sh: the login shell is zsh). The VM's own cores, load
+ * and memory come through `colima ssh`; there is no production inside the VM, so the pressure line is the Mac's: its kernel's
+ * memory pressure level, 100 % at critical (4) and 0 % below it, which trips the placement's pressure check. A busy laptop sits
+ * at warning (2) all day, so warning alone would keep every step away. The disk is the Mac's
+ * volume, where the slot copies live.
+ */
+export function runnerScript(input: { docker: string; root: string; stepLabel: string; startedLabel: string }): string {
+  return [
+    'cd "$HOME" || exit 1',
+    `export DOCKER_HOST='${input.docker}'`,
+    'colima ssh -p steps -- sh -c \'nproc; cat /proc/loadavg; grep -E "^(MemTotal|MemAvailable):" /proc/meminfo\' 2>/dev/null || exit 1',
+    `df -k "$HOME" | awk 'NR==2 { printf "%d %d\\n", $2 * 1024, ($2 - $4) * 1024 }'`,
+    'if [ "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null)" = 4 ]; then p=100.00; else p=0.00; fi',
+    'echo "psi-memory some avg10=$p"',
+    'echo "psi-io some avg10=0.00"',
+    `echo "copies $(ls -d ${input.root}/*/[0-9]* 2>/dev/null | tr '\\n' ' ')"`,
+    `docker ps --filter label=${input.stepLabel} --format 'step {{.Label "${input.stepLabel}"}} {{.Label "${input.startedLabel}"}}'`,
+  ].join('\n')
+}

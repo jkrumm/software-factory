@@ -236,6 +236,8 @@ export const RemoteGrant = z
     platform: z.enum(['linux/amd64', 'linux/arm64']).optional(),
     /** the docker endpoint on that host (its `DOCKER_HOST`); absent: the host's default */
     docker: z.string().min(1).max(300).optional(),
+    /** the directory of the host's bare repositories, slot copies and caches, relative to the remote user's home; absent: `factory-steps` */
+    root: z.string().min(1).max(100).optional(),
   })
   .meta({ id: 'RemoteGrant' })
 export type RemoteGrant = z.infer<typeof RemoteGrant>

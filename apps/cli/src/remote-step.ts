@@ -84,6 +84,12 @@ export const isHostPath = (path: string): boolean => /^[A-Za-z0-9._/~-]{1,300}$/
 /** One word for a POSIX shell: single-quoted, a quote inside closed and escaped. */
 export const shq = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
 
+/** A script as one `sh -c` word: a MacBook's login shell is zsh, whose globs and quoting are not the script's POSIX sh. */
+export const viaSh = (script: string): string => `sh -c ${shq(script)}`
+
+/** The directory of the host's bare repositories, slot copies and caches, relative to the remote user's home. */
+const rootOf = (grant: Pick<RemoteGrant, 'root'>): string => grant.root ?? 'factory-steps'
+
 /** A step host as a line names it. */
 export const hostLabel = (name: string): string => (name === 'vps' ? 'the VPS' : name)
 
@@ -177,7 +183,7 @@ export function remoteScript(input: {
     // the worktree's `.git` names its gitdir in the bare repository by the host's absolute path: mounted there, git works
     `-v "$HOME"/${shq(grant.repo)}:"$HOME"/${shq(grant.repo)}`,
     `-v "$HOME"/${dir}.run:/factory`,
-    '-v "$HOME"/factory-steps/.cache:/cache',
+    `-v "$HOME"/${shq(`${rootOf(grant)}/.cache`)}:/cache`,
     `-w ${shq(input.root)}`,
   ]
   const install = ['docker run', `--name ${name}-install`, ...common, input.image, 'sh -c', shq(installWrapper())].join(
@@ -221,7 +227,7 @@ function prepareScript(input: { grant: RemoteGrant; tag: string; bun: string }):
   return [
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
-    `mkdir -p factory-steps/.cache && { [ -d ${repo} ] || git init -q --bare ${repo}; } || exit 125`,
+    `mkdir -p ${shq(`${rootOf(grant)}/.cache`)} && { [ -d ${repo} ] || git init -q --bare ${repo}; } || exit 125`,
     `docker image inspect ${input.tag} >/dev/null 2>&1 && exit 0`,
     `echo "factory: building the step image ${input.tag} on the step host (once)" >&2`,
     // the label is what the host's daily image prune may be told to keep (`docker image prune --filter label!=factory.image`)
@@ -232,6 +238,9 @@ function prepareScript(input: { grant: RemoteGrant; tag: string; bun: string }):
     ].join(' '),
   ].join('\n')
 }
+
+/** Whether the host is gone after a step: its ssh did not answer (255), or it answered with a docker that does not (`up` 0). */
+export const hostGone = (after: { code: number; up: string }): boolean => after.code === 255 || after.up.trim() === '0'
 
 /** Exit codes that are the host's failure, not the step's: ssh's own (255) and docker's or the setup's (125 to 127). */
 export const isHostFailure = (code: number): boolean => code === 255 || (code >= 125 && code <= 127)
@@ -306,6 +315,11 @@ const sshOptions = (): string[] => [
   'ControlPath=/tmp/factory-ssh-%C',
   '-o',
   'ControlPersist=120',
+  // a MacBook that sleeps or leaves mid-step drops its end without a word: three missed beats end the ssh (255), and the step goes back to the line
+  '-o',
+  'ServerAliveInterval=10',
+  '-o',
+  'ServerAliveCountMax=3',
 ]
 
 /** The anonymous-memory peak (bytes) and CPU time (µs) the container left, as MiB and seconds. */
@@ -615,7 +629,7 @@ export async function runRemoteStep(input: {
     output: [],
     failedFiles: [],
   })
-  if (!isStepId(input.id) || !isHostPath(grant.repo) || !isHostPath(grant.dir))
+  if (!isStepId(input.id) || !isHostPath(grant.repo) || !isHostPath(grant.dir) || !isHostPath(rootOf(grant)))
     return failed('the grant names a slot or a path this CLI does not take')
   const packageJson = join(input.root, 'package.json')
   const bun = grant.bun ?? (existsSync(packageJson) ? bunOfPackage(readFileSync(packageJson, 'utf8')) : null)
@@ -630,7 +644,7 @@ export async function runRemoteStep(input: {
   // an image of another platform is another image
   const image = grant.platform ? { ...built, tag: `${built.tag}-${grant.platform.replace('/', '-')}` } : built
   const started = Date.now()
-  const prepared = await collect([...ssh, grant.target, prepareScript({ grant, tag: image.tag, bun })], {
+  const prepared = await collect([...ssh, grant.target, viaSh(prepareScript({ grant, tag: image.tag, bun }))], {
     stdin: image.dockerfile,
     timeoutMs: PREPARE_TIMEOUT_MS,
   })
@@ -668,7 +682,7 @@ export async function runRemoteStep(input: {
       command: input.command,
       env: input.env,
     })
-    proc = Bun.spawn([...ssh, '-n', grant.target, script], {
+    proc = Bun.spawn([...ssh, '-n', grant.target, viaSh(script)], {
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
@@ -704,16 +718,20 @@ export async function runRemoteStep(input: {
       grant.target,
       // An ssh session without a terminal gets no hangup when its client ends (a signal, the run limit), so the
       // containers are removed here whatever ended the run; after a normal end they are gone already (`--rm`).
-      `${dockerHost(grant)
-        .map((line) => `${line}; `)
-        .join('')}` +
-        `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
-        `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
-        `cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)"`,
+      // `docker info` first: a daemon that does not answer (the MacBook's VM stopped) says the host went, not the step.
+      viaSh(
+        `${dockerHost(grant)
+          .map((line) => `${line}; `)
+          .join('')}` +
+          `if docker info >/dev/null 2>&1; then up=1; else up=0; fi; ` +
+          `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
+          `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
+          `cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null; printf '%s|%s|%s' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$up"`,
+      ),
     ],
     { timeoutMs: READ_TIMEOUT_MS },
   )
-  const [anon = '', cpu = ''] = stats.stdout.split('|')
+  const [anon = '', cpu = '', up = ''] = stats.stdout.split('|')
   if (input.junitDir !== undefined)
     await collect(
       ['rsync', '-a', '-e', ssh.map(shq).join(' '), `${grant.target}:${grant.dir}.run/junit/`, `${input.junitDir}/`],
@@ -730,6 +748,13 @@ export async function runRemoteStep(input: {
       ...failed(`the step host answered ${exitCode} (ssh, docker or the install, not the step)`),
       ...measured,
       exitCode,
+    }
+  // a step that ended red where the host itself has gone since (it does not answer, or its docker does not): the host's failure, not a result
+  if (exitCode !== 0 && hostGone({ code: stats.code, up }))
+    return {
+      ...failed(`the step host went away during the step (the step ended ${exitCode})`),
+      ...measured,
+      exitCode: 255,
     }
   return { exitCode, hostFailed: false, why: null, ...measured }
 }

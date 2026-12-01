@@ -29,7 +29,7 @@ const Env = z.object({
     .optional(),
   /** the projects whose declared steps may run off the mini, space- or comma-separated (the owner's admission) */
   FACTORY_STEP_REMOTE_PROJECTS: z.string().optional(),
-  /** the step hosts as a one-line JSON list of {name, target, platform?, slowdown?, projects, docker?}; set, FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are not read */
+  /** the step hosts as a one-line JSON list of {name, target, platform?, slowdown?, projects, docker?, kind?}; set, FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are not read */
   FACTORY_STEP_HOSTS: z.string().optional(),
   /** the directory of host-local project files (`<repo-name>.yaml`), read for a repo whose default branch has no project.yaml; default `$HOME/.config/software-factory/projects` */
   FACTORY_PROJECTS_DIR: z.string().min(1).optional(),
@@ -101,6 +101,7 @@ const StepHosts = z
         .string()
         .regex(/^(unix|tcp|ssh):\/\/[A-Za-z0-9@._:/-]{1,280}$/, 'a unix://, tcp:// or ssh:// docker endpoint')
         .optional(),
+      kind: z.enum(['server', 'runner-mode']).optional(),
     }),
   )
   .max(16)
@@ -126,6 +127,7 @@ function stepHostsOf(e: z.infer<typeof Env>): StepHostConfig[] {
         slowdown: DEFAULT_SLOWDOWN,
         projects: (e.FACTORY_STEP_REMOTE_PROJECTS ?? '').split(/[\s,]+/).filter((p) => p !== ''),
         docker: null,
+        kind: 'server',
       },
     ]
   }
@@ -147,6 +149,7 @@ function stepHostsOf(e: z.infer<typeof Env>): StepHostConfig[] {
     slowdown: host.slowdown ?? DEFAULT_SLOWDOWN,
     projects: host.projects,
     docker: host.docker ?? null,
+    kind: host.kind ?? 'server',
   }))
 }
 

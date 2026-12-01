@@ -74,6 +74,8 @@ export function trimScript(input: {
   cacheCapGib?: number
   expDays?: number
   root?: string
+  /** false: leave the home's `exp<n>` directories alone (a personal machine's home is not the factory's to sweep) */
+  scratch?: boolean
 }): string {
   const copyDays = input.copyDays ?? COPY_IDLE_DAYS
   const expDays = input.expDays ?? EXP_IDLE_DAYS
@@ -82,25 +84,31 @@ export function trimScript(input: {
   const root = input.root ?? 'factory-steps'
   // the age the cache is trimmed at, then the tighter ones that apply only while it is over its ceiling
   const ages = [cacheDays, ...[7, 3, 1].filter((days) => days < cacheDays)]
+  const scratch =
+    input.scratch === false
+      ? []
+      : [
+          // `exp` and digits only: anything else in the home is not ours; a symlink is skipped, never followed
+          'exps=0',
+          'for dir in exp[0-9]*; do',
+          '  [ -d "$dir" ] && [ ! -L "$dir" ] || continue',
+          `  case "\${dir#exp}" in *[!0-9]*) continue ;; esac`,
+          `  [ -z "$(find "$dir" -mtime -${expDays} -print -quit)" ] || continue`,
+          '  rm -rf "$dir" 2>/dev/null',
+          // a container leaves root-owned files (cargo's target, bun's cache): rm cannot remove them, a container can
+          '  if [ -d "$dir" ]; then',
+          '    img=$(docker images -q --filter label=factory.image=step 2>/dev/null | head -n 1)',
+          '    [ -n "$img" ] || img=$(docker images -q 2>/dev/null | head -n 1)',
+          `    [ -z "$img" ] || docker run --rm --entrypoint sh -v "$PWD/$dir:/x" "$img" -c 'rm -rf /x/* /x/.[!.]* /x/..?*' >/dev/null 2>&1`,
+          '    rm -rf "$dir" 2>/dev/null',
+          '  fi',
+          '  [ -d "$dir" ] || exps=$((exps + 1))',
+          'done',
+          '[ "$exps" -eq 0 ] || echo "trim: removed $exps idle exp dirs"',
+        ]
   return [
     'cd "$HOME" || exit 0',
-    // `exp` and digits only: anything else in the home is not ours; a symlink is skipped, never followed
-    'exps=0',
-    'for dir in exp[0-9]*; do',
-    '  [ -d "$dir" ] && [ ! -L "$dir" ] || continue',
-    `  case "\${dir#exp}" in *[!0-9]*) continue ;; esac`,
-    `  [ -z "$(find "$dir" -mtime -${expDays} -print -quit)" ] || continue`,
-    '  rm -rf "$dir" 2>/dev/null',
-    // a container leaves root-owned files (cargo's target, bun's cache): rm cannot remove them, a container can
-    '  if [ -d "$dir" ]; then',
-    '    img=$(docker images -q --filter label=factory.image=step 2>/dev/null | head -n 1)',
-    '    [ -n "$img" ] || img=$(docker images -q 2>/dev/null | head -n 1)',
-    `    [ -z "$img" ] || docker run --rm --entrypoint sh -v "$PWD/$dir:/x" "$img" -c 'rm -rf /x/* /x/.[!.]* /x/..?*' >/dev/null 2>&1`,
-    '    rm -rf "$dir" 2>/dev/null',
-    '  fi',
-    '  [ -d "$dir" ] || exps=$((exps + 1))',
-    'done',
-    '[ "$exps" -eq 0 ] || echo "trim: removed $exps idle exp dirs"',
+    ...scratch,
     `[ -d ${root} ] || exit 0`,
     // docker not answering reads as "a step may be running": fail closed
     `running=$(docker ps -q --filter label=${input.stepLabel}) || { echo "trim: docker did not answer, no slot copy or cache entry removed"; exit 0; }`,
