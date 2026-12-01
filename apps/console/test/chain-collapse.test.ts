@@ -11,7 +11,9 @@ const node = (id: string, repo: string, kind: 'issue' | 'row', state: string): C
   kind,
   state,
   work:
-    kind === 'row' ? { word: 'planned', split: state === 'filable' ? 'due' : 'issue' } : (workOf({ state }) ?? null),
+    kind === 'row'
+      ? { word: 'planned', split: state === 'filable' ? 'due' : 'issue' }
+      : (workOf({ state, waitReason: state === 'waiting' ? 'timer' : null }) ?? null),
   title: id,
   issueKind: 'feature',
   since: kind === 'issue' ? '2026-11-08T00:00:00.000Z' : null,

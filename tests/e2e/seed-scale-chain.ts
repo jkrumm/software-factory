@@ -12,7 +12,7 @@ const titleOf = (id: string): string => {
 /** The word the server gives a node: an Issue's by `workOf`, a plan row's Planned with its split. */
 const workFor = (kind: 'issue' | 'row', state: string): ChainNode['work'] => {
   if (kind === 'row') return { word: 'planned', split: state === 'filable' ? 'due' : 'issue' }
-  const work = workOf({ state })
+  const work = workOf({ state, waitReason: state === 'waiting' ? 'timer' : null })
   return work ? { word: work.word, split: work.split } : null
 }
 

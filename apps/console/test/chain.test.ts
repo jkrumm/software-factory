@@ -21,7 +21,7 @@ import { layoutOf } from '../src/lib/chain-layout.ts'
 /** The `work` the server attaches: an Issue's word by `workOf`, a plan row's Planned with its split; null for a closed Issue. */
 const workFor = (kind: 'issue' | 'row', state: string): ChainNode['work'] => {
   if (kind === 'row') return { word: 'planned', split: state === 'filable' ? 'due' : 'issue' }
-  const work = workOf({ state })
+  const work = workOf({ state, waitReason: state === 'waiting' ? 'timer' : null })
   return work ? { word: work.word, split: work.split } : null
 }
 

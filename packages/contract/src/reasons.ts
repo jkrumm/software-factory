@@ -13,12 +13,6 @@ import type { Work, WorkInput } from './work-words.ts'
 export const REASON_COUNTS = ['notStarted', 'inWork', 'checking'] as const
 export type ReasonCount = (typeof REASON_COUNTS)[number]
 
-export const REASON_COUNT_LABELS = {
-  notStarted: 'Not started',
-  inWork: 'In work',
-  checking: 'Checking',
-} as const satisfies Record<ReasonCount, string>
-
 /** Who ends a reason: the owner, a machine, the clock, another person. */
 export const REASON_ENDERS = ['you', 'machine', 'clock', 'person'] as const
 export type ReasonEnder = (typeof REASON_ENDERS)[number]
@@ -56,7 +50,7 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   settling: row('notStarted', 'cannot run here', 'machine', held('settling')),
   finalizing: row('notStarted', 'cannot run here', 'machine', held('settling')),
   unknown_project: row('notStarted', 'cannot run here', 'machine', held('settling')),
-  doctor: row('notStarted', 'cannot run here', 'machine', ready('host')),
+  doctor: row('notStarted', 'cannot run here', 'machine', held('settling')),
   drain: row('notStarted', 'your switch', 'you', held('drain')),
   chain: row('notStarted', 'on another Issue', 'machine', held('issue')),
   line: row('notStarted', 'red line', 'machine', held('line')),
