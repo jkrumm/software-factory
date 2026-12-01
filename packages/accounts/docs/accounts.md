@@ -452,7 +452,8 @@ The import seeds the weeks from before the history existed: a throwaway conversi
 ### Forecast
 
 `forecastWeekly`, method `burn-rate-24h-v1` (`status` names it): the rate is the weekly percent gained over the last 24 hours of the
-running week (since its first line when the week is younger, never over less than 3 h), held to the reset.
+running week (since its first line when the week is younger, never over less than 3 h), held to the reset. The week is cut at the
+running window's start (its reset less 7 days), so a series that reaches back into an earlier window never sets `full_at`.
 
 ```
 weekly_at_reset = min(100, weekly + rate × hours to the reset)       full_at = when weekly reaches 100 at that rate (the time it did, when it is there)

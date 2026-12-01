@@ -249,6 +249,11 @@ describe('forecast (burn-rate-24h-v1)', () => {
     expect(f.full_at).toBe(NOW - 7 * HMS)
   })
 
+  test('a series that reaches back past the running window: full_at is inside it', () => {
+    const f = fc({ w: 100, series: [at(150, 100), at(30, 80), at(7, 100), at(0, 100)] })
+    expect(f.full_at).toBe(NOW - 7 * HMS)
+  })
+
   test('a young window is never projected from a few minutes: the span is at least 3 h', () => {
     expect(fc({ w: 10, series: [at(0.1, 5), at(0, 10)] }).burn_per_hour).toBeCloseTo(5 / 3, 1)
   })
