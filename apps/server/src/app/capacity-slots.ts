@@ -636,7 +636,10 @@ export async function touchSlot(
       whyKind: null,
     }
     await capacity.saveSlots([...miniRows.filter((row) => row.id !== input.id), ...keep, granted], now)
-    const waitedMs = Math.max(0, now.getTime() - base.requestedAt.getTime())
+    // after a lost host only the time back in the line is a wait: its split, which the loss emptied
+    const waitedMs = input.notOn?.some(isStepHost)
+      ? Object.values(base.waitSplit).reduce((sum, ms) => sum + ms, 0)
+      : Math.max(0, now.getTime() - base.requestedAt.getTime())
     await record(prior ? { ms: waitedMs, split: base.waitSplit } : undefined, taker.name)
     await capacity.recordPlacement({ at: now, name: mine.key, host: taker.name, reason: taker.name })
     refusedAway.delete(input.id)

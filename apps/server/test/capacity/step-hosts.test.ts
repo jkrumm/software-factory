@@ -3,6 +3,7 @@ import { giveSlotBack, recordStepCost, type StepHostDep, touchSlot } from '../..
 import { planningSettings } from '../../src/app/planning-settings.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import { rankHosts } from '../../src/domains/capacity/remote.ts'
+import { slotCounts } from '../../src/domains/capacity/slots.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
 const AT = new Date('2026-11-17T12:00:00Z')
@@ -119,6 +120,9 @@ describe('a list of step hosts', () => {
     const [row] = await world.db.sql`SELECT requested_at, host FROM factory.capacity_slots WHERE id = 'c'`
     expect(row.host).toBe('beta')
     expect(row.requested_at.getTime()).toBe(AT.getTime())
+    // the lost run is no wait
+    const waits = await world.db.sql`SELECT host, wait_ms::int AS ms FROM factory.slot_waits WHERE host = 'beta'`
+    expect(waits).toEqual([{ host: 'beta', ms: 0 }])
     // lost there too: it waits for the mini, still at its old place
     world.clock.set(new Date(AT.getTime() + 10_000))
     const back = value(await step({ notOn: ['alpha', 'beta'] }))
@@ -128,6 +132,13 @@ describe('a list of step hosts', () => {
     expect(waiting.requested_at.getTime()).toBe(AT.getTime())
     await giveSlotBack(world.deps, 'held')
     expect(value(await step({ notOn: ['alpha', 'beta'] }))).toMatchObject({ granted: true, host: 'mini' })
+  })
+
+  test("a step host's holders are not the mini's line", async () => {
+    await fillMini()
+    expect(value(await step()).host).toBe('alpha')
+    const rows = await world.deps.uow.run(async ({ capacity }) => ({ ok: true as const, value: await capacity.slots() }))
+    expect(slotCounts(value(rows), AT)).toEqual({ holders: 1, waiters: 0 })
   })
 
   test('each host numbers its own slots', async () => {
@@ -175,6 +186,7 @@ describe('a list of step hosts', () => {
   })
 
   test("each host's pressure is its own sample", async () => {
+    probed.beta = answer(new Date(AT.getTime() + 1))
     await step()
     const rows = await world.db.sql`SELECT host FROM factory.remote_samples ORDER BY host`
     expect(rows.map((r: { host: string }) => r.host)).toEqual(['alpha', 'beta'])

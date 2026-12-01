@@ -607,7 +607,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     let outcome = await take()
     while (outcome === 'granted' && remoteGrant !== null && remoteHost !== null && cwd !== undefined) {
       const host: StepHost = remoteHost
-      const ran = await runAway({ host, grant: remoteGrant, cwd, waitedMs: Date.now() - askedAt })
+      // from when the caller (re)joined the line: a run lost on an earlier host was no wait
+      const ran = await runAway({ host, grant: remoteGrant, cwd, waitedMs: Date.now() - lineSince })
       if (typeof ran === 'object' && 'exit' in ran) return ran.exit
       // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here.
       confirming = typeof ran === 'object' ? { host, disagreement: ran.confirm } : null

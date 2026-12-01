@@ -490,7 +490,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       await tx`
         INSERT INTO factory.remote_samples (host, at, memory_pressure, io_pressure, steps_running)
         VALUES (${sample.host}, ${sample.at}, ${sample.memoryPressure}, ${sample.ioPressure}, ${sample.stepsRunning})
-        ON CONFLICT (host, at) DO NOTHING`
+        ON CONFLICT (at) DO NOTHING`
     },
 
     async pressureBaseline(now, host) {
