@@ -37,6 +37,8 @@ const DEFAULT_START_BUDGET_MS = 180_000
 /** How long a started agent may take to report before the start is called silent. */
 const DEFAULT_DELIVER_WAIT_MS = 30_000
 const DELIVER_POLL_MS = 1_000
+/** Polls a started agent must read as not blocked before no foreign-session dialog is expected from it. */
+const PAST_DIALOG_POLLS = 3
 
 const Status = z.object({ state: z.string() }).loose()
 const Screen = z.object({ text: z.string() }).loose()
@@ -487,13 +489,17 @@ export class HcTerminals implements Terminals {
     const pollMs = this.options.pollMs ?? DELIVER_POLL_MS
     const polls = Math.max(1, Math.ceil(waitMs / pollMs))
     let answered = false
+    let past = 0
     for (let i = 0; i < polls; i++) {
       let text = ''
       try {
         const terminal = await this.rpc('terminal.get', { terminal: address }, Terminal, budget)
         if (terminal.state !== 'live') return
-        // A status of any other kind (working, idle) means the agent runs: the dialog is a `blocked` one, and none opens later.
-        if (terminal.status && terminal.status.state !== 'blocked') return
+        // The dialog is a `blocked` one. A running agent is past it at once; an idle one may not have drawn it yet, so it
+        // must stay idle for a few polls before the start is called dialog-free.
+        if (terminal.status?.state === 'working') return
+        if (terminal.status && terminal.status.state !== 'blocked' && ++past >= PAST_DIALOG_POLLS) return
+        if (terminal.status?.state === 'blocked') past = 0
         text = (await this.rpc('terminal.read', { terminal: address }, Screen, budget)).text
       } catch (error) {
         if (!(error instanceof HcError)) throw error
