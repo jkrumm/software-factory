@@ -105,20 +105,20 @@ describe('a command and the step host', () => {
     expect(outside('sh', '-c', 'cd "$(git rev-parse --show-toplevel)"/apps && $(pwd)/x.sh > /dev/null')).toBeNull()
   })
 
-  test('a missing tool earlier in a shell line does not make a later red a placement fault', () => {
-    const red = (exitCode: number, line: string) =>
-      couldNotStart({ exitCode, command: ['sh', '-c', 'tool; bun test'], output: [line], tests: [] })
-    expect(red(1, 'sh: 1: tool: not found')).toBe(false)
-    expect(red(2, 'sh: 0: cannot open other.sh: No such file')).toBe(false)
+  test('exit 2 is a placement fault only where dash cannot open a script and the run said nothing else', () => {
+    const cannotOpen = 'sh: 0: cannot open scripts/gen.sh: No such file'
+    const red = (exitCode: number, ...output: string[]) => couldNotStart({ exitCode, output, tests: [] })
+    expect(red(2, cannotOpen, '')).toBe(true)
+    expect(red(2, 'bun test v1.4.3', cannotOpen)).toBe(false)
+    expect(red(2, 'make: *** [test] Error 1')).toBe(false)
+    expect(red(2)).toBe(false)
+    expect(red(1, cannotOpen)).toBe(false)
     expect(red(127, 'sh: 1: bun: not found')).toBe(true)
-    const nested = ['sh', '-c', 'cd apps && sh scripts/gen.sh']
-    const output = ['sh: 0: cannot open scripts/gen.sh: No such file']
-    expect(couldNotStart({ exitCode: 2, command: nested, output, tests: [] })).toBe(true)
   })
 
   test('a failing test means the command started', () => {
     const tests = [{ suite: 's', name: 't', status: 'fail' as const, durationMs: 1 }]
-    expect(couldNotStart({ exitCode: 127, command: ['make'], output: [], tests })).toBe(false)
+    expect(couldNotStart({ exitCode: 127, output: [], tests })).toBe(false)
   })
 })
 

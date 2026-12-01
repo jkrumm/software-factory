@@ -254,7 +254,7 @@ owner's setting ([settings](settings.md)); `FACTORY_SLOT_HOST` and `FACTORY_SLOT
 - **Results**: the exit code is the step's own; ssh's 255 and docker's 125 send the step back to the mini's line. A red on the VPS runs again on
   the mini, and only that result counts; a green there is `disagreed`.
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered the
-  VPS. One that could not start there (126, 127, or dash cannot open its script) runs on the mini; that row has `placement_fault`, never
+  VPS. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has `placement_fault`, never
   `disagreed`.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step on the mini for an hour, doubling up to seven days; the first green VPS run halves it.
 

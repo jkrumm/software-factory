@@ -512,7 +512,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         },
       })
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
-      if (!limited && !stopped && couldNotStart({ ...result, command: [program, ...args], tests })) {
+      if (!limited && !stopped && couldNotStart({ ...result, tests })) {
         io.err(
           `factory: placement fault: "${name}" could not start on the VPS (exit ${result.exitCode}); back in the mini's line\n`,
         )
