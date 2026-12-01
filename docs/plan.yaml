@@ -358,6 +358,7 @@ rows:
         2. The first version applies edge_remove and prio, or nothing. An edge between Issues goes through removeAfter, with a note on the freed Issue that quotes the proof. A prio on an Issue goes through the queue's prio use case (the one factory issue prio calls), only on an Issue no lead has started, never above the subject's own priority, with the same note. Any other op is stored with the call, unapplied.
         3. An edge_remove or prio whose target is an unfiled row is an edit of the plan file, which the server cannot make. The loop files one Issue per project, "Plan steward: <project>", kind chore, whose facts hold the exact edit (the row's key, the after entry to take out, the proof). Its lead commits it through the project's ship path. It owes no Spec, waits for no verdict, and is admitted without waiting for one of the repo's places, as an incident is: it changes one file. Further edits reach it as a note.
         4. A row with checkpoint: gate is never changed.
+        7. The caller sends the subject's own priority as the input field `plan.prio`: without it every prio op is removed. The guard holds no target priority, so the loop reads the target's and applies a prio only when it raises it; it never lowers one. A seat op (`{id, kind, target, tier, effort, why}`, no proof, the subject only, at most one prio and one seat per target) is stored unapplied: row ren-plan-steward-filing applies it.
         5. replanStalled, replanOwnerWaits and replanHeld leave the planning pass. factory planning replan, the owner's, stays.
         6. Take the migration's number from make merge-guard at the last rebase (bun scripts/merge-guard.ts --next-migration), never from this row.
       decided: |-
@@ -388,6 +389,7 @@ rows:
         6. It never holds: settling, admission and a lead's start do not wait for it. An Issue a lead has started is not read, so no amendment reaches a working lead.
         7. Triage adds no edge: settleRule answers size where it answered ask.
         8. seat: on an Issue whose filer stated no seat, the steward's seat op is applied through the seat use case (resolveSeat, its notice and moveUp rules unchanged), with the op's why. A seat its filer stated, or one the owner or the orchestrator set, is never changed.
+        9. Every call sends the subject's own priority as the input field `plan.prio`: without it every prio op is removed. A prio op is applied only when it raises the target's current priority, as row ren-plan-steward-replan says. A seat op is `{id, kind, target, tier, effort, why}`, with no proof, only ever on the subject and at most one per target; item 8 applies it.
       decided: |-
         No call at filing, its own key only, a split recorded and not applied. This plan's.
         The seat op: the owner's, 1 December 2026: "properly and optimizing the plan and queue and model choices". It narrows "it amends and reorders" in the renovation's direction of 27 November, and is the owner's to overturn.
