@@ -525,7 +525,8 @@ describe('the fixture', () => {
     // (the owner's two answers were 'pino' to the recommendation 'Use pino': neither names it as an option label)
     expect(beside('owner_acts', 'recommendation_taken')).toBeUndefined()
     expect(by.first_verification_passes).toMatchObject({ n: 2, count: 1, value: null, measured: false })
-    expect(by.cycle_p50).toMatchObject({ n: 2, value: null, measured: false })
+    // two Issues closed in the window, one dropped: only the shipped one is a cycle
+    expect(by.cycle_p50).toMatchObject({ n: 1, value: null, measured: false })
     expect(by.queue_wait_p90).toMatchObject({ n: 7, value: 7_200_000 })
     // the usage schema is absent and no ledger is read: no quota, dollars or window points beside the queue wait
     expect(

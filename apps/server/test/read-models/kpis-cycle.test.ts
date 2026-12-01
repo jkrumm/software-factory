@@ -1,0 +1,125 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { KpiModel } from '@software-factory/contract'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import type { SQL } from 'bun'
+import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { readKpis } from '../../src/read/kpis.ts'
+import { dollarsBySeat } from '../../src/read/kpis-cycle.ts'
+import type { Fact } from '../../src/read/kpis-seats.ts'
+
+/** The cycle figures count Issues that shipped; the figures beside them say what the median hides. */
+let db: TestCluster
+let sql: SQL
+const NOW = new Date('2026-11-07T12:00:00Z')
+const H = 3_600_000
+const ago = (hours: number): Date => new Date(NOW.getTime() - hours * H)
+
+let seq = 0
+async function filed(id: string, at: Date) {
+  await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+    VALUES (${`event_${++seq}`}, ${id}, ${`key_${seq}`}, 'filed', '{}'::jsonb, 'factory', ${at}, 'applied', 1, NULL, 'settling')`
+}
+
+async function closed(id: string, filedAt: Date, closedAt: Date, outcome: string) {
+  await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'app', 'closed', ${outcome}, 2)`
+  await filed(id, filedAt)
+  await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state, outcome)
+    VALUES (${`event_${++seq}`}, ${id}, ${`key_${seq}`}, 'closed', '{}'::jsonb, 'lead', ${closedAt}, 'applied', 2, 'working', 'closed', ${outcome})`
+}
+
+async function open(id: string, state: string, filedAt: Date, waitReason: string | null) {
+  await sql`INSERT INTO factory.issues (id, repo, state, wait_reason, version) VALUES (${id}, 'app', ${state}, ${waitReason}, 1)`
+  await filed(id, filedAt)
+}
+
+beforeAll(async () => {
+  db = await startTestCluster()
+  sql = db.sql
+  await migrate(sql, await loadMigrations())
+  // shipped: cycles of 1 h, 2 h and 4 h
+  await closed('issue_1', ago(10), ago(9), 'done')
+  await closed('issue_2', ago(20), ago(18), 'done')
+  await closed('issue_3', ago(30), ago(26), 'healed')
+  // closed without shipping: no cycle
+  await closed('issue_4', ago(100), ago(1), 'dropped')
+  await closed('issue_5', ago(50), ago(2), 'cancelled')
+  // open: issue_6 is the oldest
+  await open('issue_6', 'waiting', ago(40), 'dependency')
+  await open('issue_7', 'working', ago(5), null)
+})
+
+afterAll(() => db.stop())
+
+const read = async () => {
+  const model = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
+  const cycle = model.kpis.find((k) => k.key === 'cycle_p50')
+  if (!cycle) throw new Error('no cycle_p50')
+  return cycle
+}
+
+describe('the cycle counts shipped Issues only', () => {
+  test('the median, its p90 and the oldest open Issue stand over done and healed closes', async () => {
+    const cycle = await read()
+    expect(cycle).toMatchObject({ value: 2 * H, n: 3 })
+    const beside = new Map(cycle.beside.map((p) => [p.key, p]))
+    // 2 h + 0.8 of the way to 4 h
+    expect(beside.get('cycle_p90')?.value).toBeCloseTo(3.6 * H, -3)
+    expect(beside.get('oldest_open')).toMatchObject({ value: 40 * H, unit: 'ms' })
+    expect(beside.get('oldest_open')?.label).toContain('issue_6')
+    expect(beside.get('oldest_open')?.label).toContain('waiting: dependency')
+    expect(beside.get('closed_dropped_cancelled')).toMatchObject({ value: 2, unit: 'count' })
+  })
+
+  test('a dropped Issue changes no cycle figure', async () => {
+    const before = await read()
+    await closed('issue_8', ago(60), ago(3), 'dropped')
+    const after = await read()
+    expect(after.value).toBe(before.value)
+    expect(after.n).toBe(before.n)
+    const p90 = (k: typeof before) => k.beside.find((p) => p.key === 'cycle_p90')?.value
+    expect(p90(after)).toBe(p90(before))
+    // only the count of closes it is counted in moves
+    expect(after.beside.find((p) => p.key === 'closed_dropped_cancelled')?.value).toBe(3)
+  })
+})
+
+const fact = (id: string, seat: Fact['seat'], tier: string): Fact => ({
+  issue_id: id,
+  seat,
+  tier,
+  effort: 'high',
+  size: null,
+  moved_up: false,
+  lead_move_up: false,
+  started_at: NOW,
+  first_watch: null,
+  first_watch_light: null,
+  first_watch_move_up: null,
+  regressions: 0,
+  refusals: 0,
+  cycle_ms: null,
+  working_ms: 0,
+})
+
+describe('dollars per done Issue by seat', () => {
+  test('a seat’s dollars divide by its Issues, and the strong tier’s share is over all lead dollars', () => {
+    const facts = [
+      fact('issue_1', 'lead', 'sonnet'),
+      fact('issue_2', 'lead', 'sonnet'),
+      fact('issue_3', 'filed', 'opus'),
+      fact('issue_4', 'light', 'haiku'),
+    ]
+    const dollars = new Map([
+      ['issue_1', 2],
+      ['issue_2', 4],
+      ['issue_3', 24],
+      ['issue_4', 0],
+    ])
+    const parts = dollarsBySeat(facts, dollars)
+    const byKey = new Map(parts.map((p) => [p.key, p.value]))
+    expect(byKey.get('done_cost:lead')).toBe(3)
+    expect(byKey.get('done_cost:filed:opus:high')).toBe(24)
+    expect(byKey.get('done_cost:light')).toBe(0)
+    expect(byKey.get('strong_dollar_share')).toBeCloseTo(0.8, 6)
+  })
+})

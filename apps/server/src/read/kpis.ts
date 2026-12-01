@@ -15,6 +15,7 @@ import { catalogFields, type CatalogField } from './kpi-fields.ts'
 import { ERRAND_CLASSES, ERRAND_SOURCES, errandClass, errandSource } from './errand-class.ts'
 import { countedFrom } from '../kernel/epoch.ts'
 import { QUEUE_GROUPS, admissionWaits, hoursByKind, isWait, queuedHours } from './queue-time.ts'
+import { cycleBesideFigures, SHIPPED_OUTCOMES } from './kpis-cycle.ts'
 import { firstWatches, flowFigures, passedWithCiRead, verificationParts } from './kpis-flow.ts'
 import { FOLLOW_MS, followFigures, followGroups, readFollowShips } from './fix-follow.ts'
 import { costBySeat, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
@@ -307,13 +308,14 @@ export async function orchestratorSteering(sql: SQL, w: Window): Promise<Record<
 const durations = async (rows: Promise<unknown[]>): Promise<number[]> =>
   (await rows).map((raw) => Duration.parse(raw).ms)
 
-/** Filed to closed, for each Issue that closed in the window. */
+/** Filed to closed, for each Issue that closed done or healed in the window: a dropped or cancelled Issue is no cycle. */
 const cycleTimes = (sql: SQL, w: Window) =>
   durations(sql`
     SELECT extract(epoch FROM (c.at - f.at)) * 1000 AS ms
     FROM factory.issue_events c
     JOIN factory.issue_events f ON f.issue_id = c.issue_id AND f.kind = 'filed' AND f.version = 1
-    WHERE c.result = 'applied' AND c.to_state = 'closed' AND c.at >= ${w.from} AND c.at < ${w.to}`)
+    WHERE c.result = 'applied' AND c.to_state = 'closed' AND c.outcome IN ${sql([...SHIPPED_OUTCOMES])}
+      AND c.at >= ${w.from} AND c.at < ${w.to}`)
 
 /** `session_window_share` aggregates every quota interval whatever the filter, so a computed figure is reused this long. */
 const POINTS_TTL_MS = 15 * 60_000
@@ -619,7 +621,7 @@ async function kpisOf(
   // every Issue filed, loops' included: the Errand and Spec rates and the cost figures divide by these
   const issues = await issuesFiled(sql, w)
 
-  const side = detail ? await detailOf(sql, w, { ...options, usage }, { issues, acts, taken }) : null
+  const side = detail ? await detailOf(sql, w, { ...options, usage }, { issues, acts, taken, cycles }) : null
 
   const figures = [
     kpi({
@@ -677,9 +679,9 @@ async function kpisOf(
       count: null,
       measured: true,
       definition:
-        'The median time from filed to closed of the Issues that closed in the window. The parts are the time Issues spent in each state and wait reason, for the intervals that ended in the window; beside it, the share of working and waiting spent working and the share of Issues closed dropped or cancelled after a lead started.',
+        'The median time from filed to closed of the Issues that closed done or healed in the window; from 2 December 2026 a dropped or cancelled Issue is no cycle (before it, every close counted, so history before that date reads shorter). The parts are the time Issues spent in each state and wait reason, for the intervals that ended in the window. Beside it: the 90th percentile of the same Issues; the oldest open Issue, with its age and the word that says why it is open; the Issues closed dropped or cancelled, and the share of closes dropped or cancelled after a lead started; the share of working and waiting spent working; list dollars per done Issue by the seat of its first lead (the Issues whose first lead started in the window), and the strong tier’s share of those lead dollars; CI runs and failed runs per Issue closed, per repo. Dollars are list prices on subscription tokens: good for ratios, not for sums.',
       parts: side?.flow.cycleParts ?? [],
-      beside: side?.flow.cycleBeside ?? [],
+      beside: [...(side?.flow.cycleBeside ?? []), ...(side?.cycleMore ?? [])],
     }),
     kpi({
       key: 'queue_wait_p90',
@@ -780,6 +782,7 @@ async function detailOf(
     issues: number
     acts: Awaited<ReturnType<typeof ownerActs>>
     taken: Awaited<ReturnType<typeof errandsTaken>>
+    cycles: readonly number[]
   },
 ) {
   const { issues, taken } = head
@@ -809,6 +812,12 @@ async function detailOf(
 
   return {
     flow,
+    cycleMore: await cycleBesideFigures(sql, w, {
+      now: options.now,
+      cycles: head.cycles,
+      usage: options.usage,
+      ...(options.usageTimeoutMs === undefined ? {} : { usageTimeoutMs: options.usageTimeoutMs }),
+    }),
     queueParts: await queueWaitParts(sql, w),
     actParts: actPartsOf(head.acts),
     // the keys of the figures beside a KPI are the keys they had as KPIs of their own: a retro marker naming one still reads it
