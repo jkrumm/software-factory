@@ -134,6 +134,67 @@ describe('a list of step hosts', () => {
     expect(value(await step({ notOn: ['alpha', 'beta'] }))).toMatchObject({ granted: true, host: 'mini' })
   })
 
+  describe('a host that says what it offers (the MacBook, runner mode)', () => {
+    const mac = (offer: { serving: boolean; offered: number; why: string }, at = AT): RemoteProbeAnswer => ({
+      ...answer(at),
+      offer,
+      docker: 'unix:///Users/me/.colima/steps/docker.sock',
+    })
+    beforeEach(() => {
+      hosts = [
+        {
+          name: 'laptop',
+          target: 'laptop',
+          projects: ['p'],
+          kind: 'runner-mode',
+          platform: 'linux/amd64',
+          slowdown: 1,
+          probe: { latest: () => probed.laptop ?? null },
+        },
+      ]
+    })
+
+    test('no step goes to it while it does not serve; the mini keeps the wait', async () => {
+      probed = { laptop: mac({ serving: false, offered: 0, why: 'blocked (lid-closed)' }) }
+      await fillMini()
+      const waiting = value(await step())
+      expect(waiting.granted).toBe(false)
+      expect(waiting.why).toContain('laptop is not serving steps now')
+    })
+
+    test('a serving host takes a step into its own folder, with the socket it named, up to what it offers', async () => {
+      probed = { laptop: mac({ serving: true, offered: 1, why: 'offers 1' }) }
+      await fillMini()
+      const granted = value(await step())
+      expect(granted).toMatchObject({
+        granted: true,
+        host: 'laptop',
+        remote: {
+          target: 'laptop',
+          repo: '.factory-steps/p.git',
+          dir: '.factory-steps/p/1',
+          root: '.factory-steps',
+          platform: 'linux/amd64',
+          docker: 'unix:///Users/me/.colima/steps/docker.sock',
+        },
+      })
+      // its one offered slot is taken: the next step waits, the first goes on
+      const second = value(await step({ id: 'd' }))
+      expect(second.granted).toBe(false)
+      expect(second.why).toContain('laptop offers no free slot')
+      expect(value(await step({ holding: true, runningOn: { host: 'laptop', slot: 1 } })).granted).toBe(true)
+    })
+
+    test('a host that stops serving mid-step keeps the step it runs and takes no new one', async () => {
+      probed = { laptop: mac({ serving: true, offered: 2, why: 'offers 2' }) }
+      await fillMini()
+      expect(value(await step()).host).toBe('laptop')
+      probed = { laptop: mac({ serving: true, offered: 0, why: 'draining' }) }
+      expect(value(await step({ holding: true, runningOn: { host: 'laptop', slot: 1 } })).granted).toBe(true)
+      expect(value(await step({ id: 'd' })).granted).toBe(false)
+    })
+  })
+
   test("a step host's holders are not the mini's line", async () => {
     await fillMini()
     expect(value(await step()).host).toBe('alpha')
@@ -246,7 +307,7 @@ describe('the setting', () => {
 
   test('the two older settings make the one entry vps', () => {
     expect(settings({ FACTORY_STEP_REMOTE_TARGET: 'box', FACTORY_STEP_REMOTE_PROJECTS: 'a, b' })).toEqual([
-      { name: 'vps', target: 'box', platform: null, slowdown: 1.7, projects: ['a', 'b'], docker: null },
+      { name: 'vps', target: 'box', platform: null, slowdown: 1.7, projects: ['a', 'b'], docker: null, kind: 'server' },
     ])
     expect(settings({})).toEqual([])
   })
@@ -257,9 +318,28 @@ describe('the setting', () => {
       { name: 'mb', target: 'me@mb', platform: 'linux/arm64', slowdown: 0.9, projects: [], docker: 'unix:///d.sock' },
     ]
     expect(settings({ FACTORY_STEP_HOSTS: JSON.stringify(list), FACTORY_STEP_REMOTE_TARGET: 'old' })).toEqual([
-      { name: 'vps', target: 'box', platform: null, slowdown: 1.7, projects: ['a'], docker: null },
-      { name: 'mb', target: 'me@mb', platform: 'linux/arm64', slowdown: 0.9, projects: [], docker: 'unix:///d.sock' },
+      { name: 'vps', target: 'box', platform: null, slowdown: 1.7, projects: ['a'], docker: null, kind: 'server' },
+      {
+        name: 'mb',
+        target: 'me@mb',
+        platform: 'linux/arm64',
+        slowdown: 0.9,
+        projects: [],
+        docker: 'unix:///d.sock',
+        kind: 'server',
+      },
     ])
+  })
+
+  test('an entry of kind runner-mode is the MacBook', () => {
+    const list = [
+      { name: 'laptop', target: 'laptop', platform: 'linux/amd64', slowdown: 1, projects: ['a'], kind: 'runner-mode' },
+    ]
+    expect(settings({ FACTORY_STEP_HOSTS: JSON.stringify(list) })[0]).toMatchObject({
+      name: 'laptop',
+      kind: 'runner-mode',
+    })
+    expect(() => settings({ FACTORY_STEP_HOSTS: JSON.stringify([{ ...list[0], kind: 'laptop' }]) })).toThrow('kind')
   })
 
   test.each([

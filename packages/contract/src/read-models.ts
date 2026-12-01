@@ -1510,7 +1510,19 @@ export const CapacityLoopModel = z
      * when there is none
      */
     stepHosts: z
-      .array(z.strictObject({ name: z.string(), runs: z.number().int(), placements: z.number().int() }))
+      .array(
+        z.strictObject({
+          name: z.string(),
+          runs: z.number().int(),
+          placements: z.number().int(),
+          /** the steps holding a slot on it now */
+          running: z.number().int().default(0),
+          /** a host that is not always there (the MacBook's runner mode) says whether it serves now, how many steps it offers and why not; absent: always there */
+          serving: z.boolean().optional(),
+          offered: z.number().int().optional(),
+          why: z.string().optional(),
+        }),
+      )
       .optional(),
     /** the slot aim of `domains/capacity/slot-aim.ts`: the count it allows now (null before its first minute) */
     slotAim: z.strictObject({ target: z.number().int().nullable() }),

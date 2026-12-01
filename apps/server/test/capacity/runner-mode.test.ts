@@ -1,0 +1,233 @@
+import { describe, expect, test } from 'bun:test'
+import type { RunProcess } from '../../src/adapters/intake/process.ts'
+import { sshProbe } from '../../src/adapters/remote/probe.ts'
+import { offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from '../../src/adapters/remote/runner-mode.ts'
+import { trimScript } from '../../src/adapters/remote/trim.ts'
+import { decideRemote, type RemoteReading } from '../../src/domains/capacity/remote.ts'
+import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
+
+/** The MacBook as a step host (issue 4024): its runner mode's word on whether it serves, and how the probe and the retention treat it. */
+const AT = new Date('2026-12-01T12:00:00Z')
+const DOCKER = 'unix:///Users/someone/.colima/steps/docker.sock'
+
+const status = (over: Record<string, unknown> = {}, slots: Record<string, unknown> = {}) => ({
+  schema: 2,
+  at: '2026-12-01T12:00:00Z',
+  mode: 'auto',
+  state: 'serving',
+  eligible: true,
+  reasons: [],
+  home: true,
+  power: 'ac',
+  lidClosed: false,
+  idleSeconds: 0,
+  vm: { profile: 'steps', running: true, cpus: 8, memoryGiB: 16, docker: DOCKER, arch: 'aarch64' },
+  slots: { offered: 4, inUse: 1, why: 'idle', ...slots },
+  factoryLastSeen: null,
+  ...over,
+})
+
+describe('the status of runner mode', () => {
+  test('serving offers what slots.offered says, with the VM socket', () => {
+    const parsed = parseRunnerStatus(JSON.stringify(status()))
+    expect(parsed).toMatchObject({ state: 'serving', offered: 4, vm: { running: true, cpus: 8, docker: DOCKER } })
+    expect(parsed && offerOf(parsed)).toEqual({ serving: true, offered: 4, why: 'offers 4, idle' })
+  })
+
+  test("a blocked or off host serves nothing and says why in the status's words", () => {
+    const blocked = parseRunnerStatus(
+      JSON.stringify(status({ state: 'blocked', reasons: ['lid-closed'] }, { offered: 0 })),
+    )
+    expect(blocked && offerOf(blocked)).toEqual({ serving: false, offered: 0, why: 'blocked (lid-closed)' })
+    const off = parseRunnerStatus(JSON.stringify(status({ state: 'off', reasons: ['mode-off'] }, { offered: 0 })))
+    expect(off && offerOf(off).serving).toBe(false)
+  })
+
+  test('serving with the VM down serves nothing', () => {
+    const down = parseRunnerStatus(
+      JSON.stringify(status({ vm: { running: false, cpus: 8, memoryGiB: 16, docker: DOCKER } })),
+    )
+    expect(down && offerOf(down)).toMatchObject({ serving: false, offered: 0 })
+  })
+
+  test.each([
+    ['not json', 'nope'],
+    ['schema 1', JSON.stringify(status({ schema: 1 }))],
+    ['an unknown state', JSON.stringify(status({ state: 'maybe' }))],
+    ['no offered count', JSON.stringify(status({}, { offered: 'many' }))],
+    ['a negative offer', JSON.stringify(status({}, { offered: -1 }))],
+  ])('a reading it cannot trust is none: %s', (_name, text) => {
+    expect(parseRunnerStatus(text)).toBeNull()
+  })
+
+  test('a socket outside the contract form is dropped, never put into a shell line', () => {
+    const parsed = parseRunnerStatus(
+      JSON.stringify(status({ vm: { running: true, cpus: 8, memoryGiB: 16, docker: "unix:///a'; rm" } })),
+    )
+    expect(parsed?.vm.docker).toBeNull()
+    expect(parsed && offerOf(parsed).serving).toBe(false)
+  })
+
+  test('a key added later is compatible', () => {
+    expect(parseRunnerStatus(JSON.stringify({ ...status(), newKey: { a: 1 } }))).not.toBeNull()
+  })
+})
+
+describe('a host that does not serve, or serves what it offers', () => {
+  const reading: RemoteReading = {
+    at: AT,
+    cores: 8,
+    load1: 0,
+    ramMib: 16_000,
+    availableMib: 15_000,
+    diskSizeBytes: 900 * 1024 ** 3,
+    diskUsedBytes: 500 * 1024 ** 3,
+    memoryPressure: 0,
+    ioPressure: 0,
+  }
+  const decide = (offer: Parameters<typeof decideRemote>[0]['offer'], holders: number) =>
+    decideRemote({
+      reading,
+      now: AT,
+      holders: Array.from({ length: holders }, () => ({ peakMib: 500, cores: 1 })),
+      step: { peakMib: 500, cores: 1 },
+      copyExists: true,
+      pressure: pressureThreshold(null),
+      host: 'laptop',
+      offer,
+    })
+
+  test('no new grant while it does not serve', () => {
+    expect(decide({ serving: false, offered: 0, why: 'blocked (lid-closed)' }, 0)).toMatchObject({
+      grant: false,
+      kind: 'away',
+      why: 'laptop is not serving steps: blocked (lid-closed)',
+    })
+  })
+
+  test('never more running steps than it offers', () => {
+    const offer = { serving: true, offered: 2, why: 'offers 2' }
+    expect(decide(offer, 1).grant).toBe(true)
+    expect(decide(offer, 2)).toMatchObject({ grant: false, kind: 'offered' })
+    // a step already running stays; offered 0 takes no new one
+    expect(decide({ ...offer, offered: 0 }, 0)).toMatchObject({ grant: false, kind: 'offered' })
+  })
+
+  test('a host with no offer is decided by its reading alone', () => {
+    expect(decide(undefined, 5).grant).toBe(true)
+  })
+})
+
+describe('the probe of the MacBook', () => {
+  const VM_OUT = [
+    '8',
+    '0.50 0.20 0.10 1/182 1806',
+    'MemTotal:       16340440 kB',
+    'MemAvailable:   15881996 kB',
+    '994662584320 583527256064',
+    'psi-memory some avg10=0.00',
+    'psi-io some avg10=0.00',
+    'copies .factory-steps/p/1',
+    'step 11-abc 1764590000',
+  ].join('\n')
+
+  function harness(says: string, vm = VM_OUT) {
+    const calls: string[] = []
+    let now = AT.getTime()
+    const run: RunProcess = async (command) => {
+      const script = String(command.at(-1))
+      calls.push(script)
+      if (script.includes('runner-mode status')) return { exit: 0, stdout: says }
+      return {
+        exit: 0,
+        stdout: script.includes('colima ssh') ? vm : 'trim: removed 0 idle slot copies and 0 bun cache entries',
+      }
+    }
+    const logs: string[] = []
+    const probe = sshProbe({
+      target: 'laptop',
+      name: 'laptop',
+      kind: 'runner-mode',
+      run,
+      now: () => new Date(now),
+      log: (l) => logs.push(l),
+    })
+    return {
+      calls,
+      logs,
+      probe,
+      async ask(live: ReadonlySet<string> | null = null) {
+        now += 31_000
+        probe.latest(live)
+        await Bun.sleep(10)
+        return probe.peek?.() ?? null
+      },
+    }
+  }
+
+  test('asks the status first, as one sh -c word, and reads the VM only while it serves', async () => {
+    const h = harness(JSON.stringify(status()))
+    const answer = await h.ask()
+    expect(h.calls[0]).toBe(`sh -c '${STATUS_COMMAND}'`)
+    expect(answer).toMatchObject({
+      offer: { serving: true, offered: 4 },
+      docker: DOCKER,
+      copies: ['.factory-steps/p/1'],
+      steps: [{ id: '11-abc', startedMs: 1_764_590_000_000 }],
+      reading: { cores: 8, ramMib: 15_957, memoryPressure: 0, ioPressure: 0 },
+    })
+    expect(h.calls[1]).toContain('colima ssh -p steps --')
+    expect(h.calls[1]).toContain(DOCKER)
+  })
+
+  test('a blocked host is answered from the status alone: no VM call, no trim', async () => {
+    const h = harness(JSON.stringify(status({ state: 'blocked', reasons: ['lid-closed'] }, { offered: 0 })))
+    const answer = await h.ask()
+    expect(answer?.offer).toEqual({ serving: false, offered: 0, why: 'blocked (lid-closed)' })
+    expect(h.calls).toHaveLength(1)
+  })
+
+  test('an unreadable status keeps the old answer and logs it', async () => {
+    const h = harness('nope')
+    expect(await h.ask()).toBeNull()
+    expect(h.logs.some((l) => l.startsWith('runner-mode status of laptop failed'))).toBe(true)
+  })
+
+  test('its retention leaves the home alone, works on the step root, and uses the VM socket', async () => {
+    const h = harness(JSON.stringify(status()), VM_OUT.replace('step 11-abc 1764590000', ''))
+    await h.ask()
+    await Bun.sleep(20)
+    const trim = h.calls.find((c) => c.includes('worktree prune'))
+    expect(trim).toBeDefined()
+    expect(trim).toContain(DOCKER)
+    expect(trim).toContain('.factory-steps/*/[0-9]*.run')
+    expect(trim).not.toContain('exp[0-9]*')
+    expect(h.calls.some((c) => c.includes('exp-sweep'))).toBe(false)
+  })
+
+  test('removes a container whose slot is gone, through the VM socket', async () => {
+    const h = harness(JSON.stringify(status()))
+    await h.ask(new Set(['someone-else']))
+    expect(h.calls.at(-1)).toContain('docker rm -f factory-step-11-abc')
+    expect(h.calls.at(-1)).toContain(DOCKER)
+  })
+})
+
+describe('the scripts', () => {
+  test('the VM reading is POSIX sh the zsh login shell never parses', () => {
+    const script = runnerScript({
+      docker: DOCKER,
+      root: '.factory-steps',
+      stepLabel: 'factory.step',
+      startedLabel: 'factory.started',
+    })
+    expect(script).toContain('colima ssh -p steps --')
+    expect(script).toContain('kern.memorystatus_vm_pressure_level')
+    expect(script).toContain('ls -d .factory-steps/*/[0-9]*')
+  })
+
+  test("the retention can leave the home's exp directories alone", () => {
+    expect(trimScript({ stepLabel: 'factory.step', scratch: false })).not.toContain('exp[0-9]*')
+    expect(trimScript({ stepLabel: 'factory.step' })).toContain('exp[0-9]*')
+  })
+})

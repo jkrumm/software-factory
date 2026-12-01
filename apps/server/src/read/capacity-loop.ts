@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CapacityLoopModel } from '@software-factory/contract'
+import type { RemoteOffer } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { queuedHours } from './queue-time.ts'
 import { countedFrom, epochNote } from '../kernel/epoch.ts'
@@ -54,6 +55,8 @@ export async function readCapacityLoop(
     epoch?: Date | null
     /** the step hosts by name, in list order; absent or empty, the model names none */
     stepHosts?: readonly string[]
+    /** what the hosts that say so offer now, by name: the MacBook's runner mode */
+    stepHostOffers?: ReadonlyMap<string, RemoteOffer>
   },
 ): Promise<CapacityLoopModel> {
   const { now } = options
@@ -237,9 +240,21 @@ export async function readCapacityLoop(
       const [raw] = await tx`
         SELECT
           (SELECT count(*) FROM factory.step_costs WHERE host = ${name} AND at >= ${w.from} AND at < ${w.to}) AS runs,
-          (SELECT count(*) FROM factory.step_placements WHERE host = ${name} AND at >= ${w.from} AND at < ${w.to}) AS placements`
-      const row = z.object({ runs: z.coerce.number().int(), placements: z.coerce.number().int() }).parse(raw)
-      stepHosts.push({ name, ...row })
+          (SELECT count(*) FROM factory.step_placements WHERE host = ${name} AND at >= ${w.from} AND at < ${w.to}) AS placements,
+          (SELECT count(*) FROM factory.capacity_slots WHERE host = ${name} AND slot IS NOT NULL AND leased_until >= ${now}) AS running`
+      const row = z
+        .object({
+          runs: z.coerce.number().int(),
+          placements: z.coerce.number().int(),
+          running: z.coerce.number().int(),
+        })
+        .parse(raw)
+      const offer = options.stepHostOffers?.get(name)
+      stepHosts.push({
+        name,
+        ...row,
+        ...(offer === undefined ? {} : { serving: offer.serving, offered: offer.offered, why: offer.why }),
+      })
     }
     return {
       ...(stepHosts.length === 0 ? {} : { stepHosts }),

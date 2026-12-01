@@ -1,3 +1,4 @@
+import type { RemoteOffer } from '../kernel/step-hosts.ts'
 import {
   CapacityLoopModel,
   DaysQuery,
@@ -120,6 +121,8 @@ export interface ReadModelDeps {
   cores?: number
   /** the step hosts with the projects the owner admitted to each, for the Throughput and capacity-loop reads; absent, none */
   stepHosts?: readonly { name: string; projects: readonly string[] }[]
+  /** what the step hosts that say so offer now, by name (the MacBook's runner mode); absent, none does */
+  stepHostOffers?: () => ReadonlyMap<string, RemoteOffer>
   now?: () => Date
   /** how long a timed wait with Issues behind it must last to reach Needs you; absent, the default (`FACTORY_LONG_WAIT_MS`) */
   longWaitMs?: number
@@ -570,6 +573,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           constants: deps.capacityConstants,
           epoch: deps.epoch ?? null,
           ...(deps.stepHosts === undefined ? {} : { stepHosts: deps.stepHosts.map((host) => host.name) }),
+          ...(deps.stepHostOffers === undefined ? {} : { stepHostOffers: deps.stepHostOffers() }),
         })
         // only the owner and the orchestrator hear a work repo's name: for anyone else its queued hours are summed under one
         const who = caller(request)

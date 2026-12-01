@@ -8,6 +8,7 @@ import type { MemoryReading } from './host.ts'
 import type { ProcInfo } from './leadcost.ts'
 import type { QueueState, QueueStates, QueueSwitch } from './queue-state.ts'
 import type { PressureBaseline } from '../../kernel/remote-pressure.ts'
+import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 import type { RemoteReading } from './remote.ts'
 import type { BenchEvent } from '../../kernel/remote-bench.ts'
 import type { AimState, LeadAim } from './slot-aim.ts'
@@ -285,6 +286,10 @@ export interface RemoteProbeAnswer {
   copies: readonly string[]
   /** step containers: their slot id and start (epoch ms; 0 when unlabelled) */
   steps: readonly { id: string; startedMs: number }[]
+  /** a host that is not always there (the MacBook's runner mode) says whether it serves and how many steps it takes; absent: always there */
+  offer?: RemoteOffer
+  /** the docker endpoint the host named itself (the steps VM's socket); wins over the entry's `docker` */
+  docker?: string
 }
 
 /**
@@ -295,6 +300,8 @@ export interface RemoteProbeAnswer {
 export interface RemoteHostProbe {
   /** `live` null: the slots were not read yet in this process, so no container is removed */
   latest(live: ReadonlySet<string> | null): RemoteProbeAnswer | null
+  /** the newest answer, asking nothing: what a read shows */
+  peek?(): RemoteProbeAnswer | null
 }
 
 export interface HostReader {

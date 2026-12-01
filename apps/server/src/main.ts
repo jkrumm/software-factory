@@ -500,6 +500,7 @@ async function main(env: Environment): Promise<void> {
       tenantBudget: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
       cores: planningEnv.cores,
       stepHosts: planningEnv.stepHosts,
+      stepHostOffers: () => planning.stepHostOffers(),
       queueReasons,
       seatTable,
       reviewerRows,

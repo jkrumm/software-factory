@@ -6,8 +6,9 @@
  */
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
 import { TRIM_EVERY_MS } from '../../domains/capacity/remote.ts'
-import { hostLabel, LEGACY_HOST } from '../../kernel/step-hosts.ts'
+import { hostLabel, LEGACY_HOST, type StepHostKind, STEP_ROOT, stepRootOf } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
+import { offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from './runner-mode.ts'
 import { parseScratch, scratchScript, sweepScript, trimScript } from './trim.ts'
 
 /** How often a host is asked at most. */
@@ -23,16 +24,23 @@ const TRIM_TIMEOUT_MS = 300_000
 const STEP_LABEL = 'factory.step'
 const STARTED_LABEL = 'factory.started'
 
-const SCRIPT = [
-  'nproc',
-  'cat /proc/loadavg',
-  "grep -E '^(MemTotal|MemAvailable):' /proc/meminfo",
-  'df -B1 --output=size,used "$HOME" | tail -1',
-  'echo "psi-memory $(head -1 /sys/fs/cgroup/system.slice/memory.pressure 2>/dev/null)"',
-  'echo "psi-io $(head -1 /sys/fs/cgroup/system.slice/io.pressure 2>/dev/null)"',
-  'echo "copies $(cd "$HOME" && ls -d factory-steps/*/[0-9]* 2>/dev/null | tr \'\\n\' \' \')"',
-  `docker ps --filter label=${STEP_LABEL} --format 'step {{.Label "${STEP_LABEL}"}} {{.Label "${STARTED_LABEL}"}}'`,
-].join('; ')
+/** One word for a POSIX shell: single-quoted, a quote inside closed and escaped. */
+const shq = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
+
+/** A script as one `sh -c` word: a MacBook's login shell is zsh, which reads a glob that matches nothing as an error. */
+const viaSh = (script: string): string => `sh -c ${shq(script)}`
+
+const probeScript = (root: string): string =>
+  [
+    'nproc',
+    'cat /proc/loadavg',
+    "grep -E '^(MemTotal|MemAvailable):' /proc/meminfo",
+    'df -B1 --output=size,used "$HOME" | tail -1',
+    'echo "psi-memory $(head -1 /sys/fs/cgroup/system.slice/memory.pressure 2>/dev/null)"',
+    'echo "psi-io $(head -1 /sys/fs/cgroup/system.slice/io.pressure 2>/dev/null)"',
+    `echo "copies $(cd "$HOME" && ls -d ${root}/*/[0-9]* 2>/dev/null | tr '\\n' ' ')"`,
+    `docker ps --filter label=${STEP_LABEL} --format 'step {{.Label "${STEP_LABEL}"}} {{.Label "${STARTED_LABEL}"}}'`,
+  ].join('; ')
 
 /** The probe's output as a reading, or null when a figure is missing. */
 export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
@@ -86,13 +94,43 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
 /** The shell line that points every docker call of a script at the host's endpoint; null: its default. */
 const dockerHostLine = (docker: string | null | undefined): string => (docker ? `export DOCKER_HOST='${docker}'\n` : '')
 
-/** A probe of `target` over ssh; `live` is the slot ids that hold a slot on it now, so a container of any other is removed. */
+/** The reading of a MacBook that does not serve (or whose VM is down): its figures from the status alone, never a sample of its load. */
+function unservedAnswer(input: {
+  status: NonNullable<ReturnType<typeof parseRunnerStatus>>
+  offer: NonNullable<RemoteProbeAnswer['offer']>
+  at: Date
+}): RemoteProbeAnswer {
+  const { status } = input
+  return {
+    reading: {
+      at: input.at,
+      cores: status.vm.cpus,
+      load1: 0,
+      ramMib: Math.round(status.vm.memoryGiB * 1024),
+      availableMib: 0,
+      diskSizeBytes: 1,
+      diskUsedBytes: 0,
+      memoryPressure: null,
+      ioPressure: null,
+    },
+    copies: [],
+    steps: [],
+    offer: input.offer,
+  }
+}
+
+/**
+ * A probe of `target` over ssh; `live` is the slot ids that hold a slot on it now, so a container of any other is removed.
+ * A `runner-mode` host (the MacBook) is asked for its status first and for the steps VM's figures only while it serves; its
+ * home holds no `exp<n>` directory of the factory's, so the retention leaves them alone.
+ */
 export function sshProbe(input: {
   target: string
   /** the host's name, for the log */
   name?: string
   /** the docker endpoint on the host */
   docker?: string | null
+  kind?: StepHostKind
   run?: RunProcess
   now?: () => Date
   log?: (line: string) => void
@@ -102,18 +140,21 @@ export function sshProbe(input: {
   const run = input.run ?? runHelper
   const now = input.now ?? (() => new Date())
   const ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', input.target]
+  const kind = input.kind ?? 'server'
+  const root = kind === 'server' ? STEP_ROOT : stepRootOf(kind)
   const label = hostLabel(input.name ?? LEGACY_HOST)
-  const docker = dockerHostLine(input.docker)
   let answer: RemoteProbeAnswer | null = null
   let askedAt = 0
   let inFlight = false
   let trimmedAt = 0
   let trimming = false
+  // the docker endpoint of every call: the host's own word (the steps VM's socket) wins over the entry's
+  const dockerOf = (from: RemoteProbeAnswer | null): string => dockerHostLine(from?.docker ?? input.docker)
   // the step host's retention (`trim.ts`), apart from the probe so a long walk never ages the reading past its limit; the
   // slot and cache parts of the script do nothing while a step container runs
   // the scratch directories of closed Issues (`exp<n>`, `agw<n>`) go by the host's own root sweep, which the VPS cannot decide alone
   const sweep = async (): Promise<void> => {
-    if (!input.closedOf) return
+    if (!input.closedOf || kind !== 'server') return
     const listed = await run([...ssh, scratchScript()], PROBE_TIMEOUT_MS, helperEnv())
     if (listed.exit !== 0) return
     const closed = await input.closedOf(parseScratch(listed.stdout))
@@ -127,10 +168,11 @@ export function sshProbe(input: {
     }
     for (const line of said) if (!line.startsWith('exp-sweep: 0 removed')) input.log?.(line)
   }
-  const trim = async (): Promise<void> => {
+  const trim = async (docker: string): Promise<void> => {
     // a failed sweep never holds back the idle rules below
     await sweep().catch((error: unknown) => input.log?.(`step host sweep failed: ${String(error)}`))
-    const result = await run([...ssh, docker + trimScript({ stepLabel: STEP_LABEL })], TRIM_TIMEOUT_MS, helperEnv())
+    const script = docker + trimScript({ stepLabel: STEP_LABEL, root, scratch: kind === 'server' })
+    const result = await run([...ssh, kind === 'server' ? script : viaSh(script)], TRIM_TIMEOUT_MS, helperEnv())
     // stdout and stderr arrive joined: the script's own lines are the ones that start with `trim:`
     const lines = result.stdout.trim().split('\n')
     const said = lines.filter((line) => line.startsWith('trim:'))
@@ -140,18 +182,47 @@ export function sshProbe(input: {
     }
     for (const line of said) if (!line.includes('removed 0 idle slot copies and 0 bun cache entries')) input.log?.(line)
   }
-  const refresh = async (live: ReadonlySet<string> | null): Promise<void> => {
-    const result = await run([...ssh, docker + SCRIPT], PROBE_TIMEOUT_MS, helperEnv())
+  /** The newest reading of the host, or null with the failure logged. */
+  const read = async (): Promise<RemoteProbeAnswer | null> => {
+    if (kind === 'server') {
+      const result = await run([...ssh, dockerOf(null) + probeScript(root)], PROBE_TIMEOUT_MS, helperEnv())
+      const parsed = result.exit === 0 ? parseProbe(result.stdout, now()) : null
+      if (parsed === null) input.log?.(`remote probe of ${label} failed (exit ${result.exit ?? 'timeout'})`)
+      return parsed
+    }
+    const said = await run([...ssh, viaSh(STATUS_COMMAND)], PROBE_TIMEOUT_MS, helperEnv())
+    const status = said.exit === 0 ? parseRunnerStatus(said.stdout) : null
+    if (status === null) {
+      input.log?.(`runner-mode status of ${label} failed (exit ${said.exit ?? 'timeout'})`)
+      return null
+    }
+    const offer = offerOf(status)
+    if (!offer.serving || status.vm.docker === null) return unservedAnswer({ status, offer, at: now() })
+    const result = await run(
+      [
+        ...ssh,
+        viaSh(runnerScript({ docker: status.vm.docker, root, stepLabel: STEP_LABEL, startedLabel: STARTED_LABEL })),
+      ],
+      PROBE_TIMEOUT_MS,
+      helperEnv(),
+    )
     const parsed = result.exit === 0 ? parseProbe(result.stdout, now()) : null
     if (parsed === null) {
-      input.log?.(`remote probe of ${label} failed (exit ${result.exit ?? 'timeout'})`)
-      return
+      input.log?.(`steps VM probe of ${label} failed (exit ${result.exit ?? 'timeout'})`)
+      return null
     }
+    return { ...parsed, offer, docker: status.vm.docker }
+  }
+  const refresh = async (live: ReadonlySet<string> | null): Promise<void> => {
+    const parsed = await read()
+    if (parsed === null) return
     answer = parsed
+    if (parsed.offer?.serving === false) return
+    const docker = dockerOf(parsed)
     if (!trimming && parsed.steps.length === 0 && now().getTime() - trimmedAt >= TRIM_EVERY_MS) {
       trimming = true
       trimmedAt = now().getTime()
-      void trim().finally(() => {
+      void trim(docker).finally(() => {
         trimming = false
       })
     }
@@ -162,7 +233,8 @@ export function sshProbe(input: {
     if (orphans.length === 0) return
     const names = orphans.map((s) => `factory-step-${s.id}`)
     input.log?.(`removing ${names.length} step container(s) whose slot is gone: ${names.join(' ')}`)
-    await run([...ssh, `${docker}docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`], PROBE_TIMEOUT_MS, helperEnv())
+    const remove = `${docker}docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`
+    await run([...ssh, kind === 'server' ? remove : viaSh(remove)], PROBE_TIMEOUT_MS, helperEnv())
   }
   return {
     latest(live) {
@@ -176,5 +248,6 @@ export function sshProbe(input: {
       }
       return answer
     },
+    peek: () => answer,
   }
 }

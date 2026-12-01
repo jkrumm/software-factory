@@ -7,7 +7,14 @@
  * the reading only has to keep the host out of swap and its disk under the infra alert's line.
  */
 import { type PressureThreshold } from '../../kernel/remote-pressure.ts'
-import { DEFAULT_SLOWDOWN, hostLabel, LEGACY_HOST } from '../../kernel/step-hosts.ts'
+import {
+  DEFAULT_SLOWDOWN,
+  hostLabel,
+  LEGACY_HOST,
+  REMOTE_READING_MAX_AGE_MS,
+  type RemoteOffer,
+  STEP_ROOT,
+} from '../../kernel/step-hosts.ts'
 import { headroomMib } from './costs.ts'
 
 /** What the VPS reported at its newest probe (`ssh <target>`: /proc/meminfo, /proc/loadavg, nproc, df of the home). */
@@ -28,9 +35,6 @@ export interface RemoteReading {
   memoryPressure: number | null
   ioPressure: number | null
 }
-
-/** A reading older than this says nothing of the VPS now, and an unreachable VPS has none newer: no step goes there. */
-const REMOTE_READING_MAX_AGE_MS = 90_000
 
 /**
  * The share of the disk no step may push the VPS past: the line ClickStack's "Infra filesystem >= 85%" alert pages on for
@@ -98,8 +102,8 @@ export interface RemoteHolder {
 
 const gib = (mib: number): string => `${(mib / 1024).toFixed(1)} GiB`
 
-/** Why the VPS takes no step now. */
-export type RemoteRefusal = 'probe' | 'pressure' | 'disk' | 'memory' | 'cores'
+/** Why the VPS takes no step now. `away`: the host says it does not serve. `offered`: it serves, and every slot it offers is taken. */
+export type RemoteRefusal = 'probe' | 'away' | 'offered' | 'pressure' | 'disk' | 'memory' | 'cores'
 
 /**
  * The refusal as a waiter's reason says it: no figures, because `factory slot run` prints a line each time the reason
@@ -109,6 +113,8 @@ export const refusalWords = (kind: RemoteRefusal, host: string): string => {
   const label = hostLabel(host)
   return {
     probe: `${label} has not answered its probe lately`,
+    away: `${label} is not serving steps now`,
+    offered: `${label} offers no free slot`,
     pressure: `production on ${label} is under pressure, or its pressure is not readable`,
     disk: `${label} disk is near the line its alert pages on`,
     memory: `${label} has not enough free memory for it`,
@@ -133,6 +139,8 @@ export function decideRemote(input: {
   pressure: PressureThreshold
   /** the host's name, for the words */
   host?: string
+  /** the host's own word on whether it serves and how many steps it takes; absent: an always-on host */
+  offer?: RemoteOffer | undefined
 }): { grant: true } | { grant: false; why: string; kind: RemoteRefusal } {
   const { reading, now, step } = input
   const label = hostLabel(input.host ?? LEGACY_HOST)
@@ -140,6 +148,15 @@ export function decideRemote(input: {
   const age = now.getTime() - reading.at.getTime()
   if (age > REMOTE_READING_MAX_AGE_MS)
     return { grant: false, kind: 'probe', why: `${label} has not answered its probe for ${Math.round(age / 1000)} s` }
+  // a host that says it does not serve takes none; one that serves takes no more than it offers (steps running go on)
+  if (input.offer && !input.offer.serving)
+    return { grant: false, kind: 'away', why: `${label} is not serving steps: ${input.offer.why}` }
+  if (input.offer && input.holders.length >= input.offer.offered)
+    return {
+      grant: false,
+      kind: 'offered',
+      why: `${label} offers ${input.offer.offered} slots and ${input.holders.length} are taken`,
+    }
   // the tripwire fails closed: a host whose production pressure cannot be read takes no step
   if (reading.memoryPressure === null || reading.ioPressure === null)
     return { grant: false, kind: 'pressure', why: `${label}'s production pressure (system.slice PSI) is not readable` }
@@ -274,11 +291,12 @@ export const freeRemoteSlot = (taken: ReadonlySet<number>): number => {
   return n
 }
 
-/** The VPS worktree of a project for a slot, relative to the remote user's home. */
-export const copyDirOf = (project: string, slot: number): string => `factory-steps/${project}/${slot}`
+/** A host's worktree of a project for a slot, relative to the remote user's home. */
+export const copyDirOf = (project: string, slot: number, root: string = STEP_ROOT): string =>
+  `${root}/${project}/${slot}`
 
-/** The project's bare repository on the VPS, which every slot's worktree shares. */
-export const bareRepoOf = (project: string): string => `factory-steps/${project}.git`
+/** The project's bare repository on a host, which every slot's worktree shares. */
+export const bareRepoOf = (project: string, root: string = STEP_ROOT): string => `${root}/${project}.git`
 
 /**
  * The cores a step may count on: the idle ones at the grant (cores less the load), at least 1. The step reads them as

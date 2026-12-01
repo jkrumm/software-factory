@@ -15,7 +15,37 @@ export interface StepHostConfig {
   projects: readonly string[]
   /** the docker endpoint on that host (its `DOCKER_HOST`); null: its default */
   docker: string | null
+  /**
+   * `server`: a machine that is always there (the VPS). `runner-mode`: the MacBook, whose `runner-mode status` says whether it
+   * serves and how many steps it takes, and whose steps run in its colima `steps` VM (`adapters/remote/runner-mode.ts`).
+   */
+  kind: StepHostKind
 }
+
+export type StepHostKind = 'server' | 'runner-mode'
+
+/**
+ * What a host that is not always there says of itself (the MacBook's runner mode): whether it serves at all now, how many steps
+ * it takes at once, and in a word why not. Absent from a reading: the host is always there and the reading alone decides.
+ */
+export interface RemoteOffer {
+  serving: boolean
+  offered: number
+  /** why it serves nothing, or how many it offers: the words a refusal carries */
+  why: string
+}
+
+/** A reading older than this says nothing of the host now, and an unreachable host has none newer: no step goes there. */
+export const REMOTE_READING_MAX_AGE_MS = 90_000
+
+/** The directory of the step host's bare repositories, slot copies and caches, relative to the remote user's home. */
+export const STEP_ROOT = 'factory-steps'
+
+/** The one folder the MacBook's steps VM mounts: nothing else of the MacBook is reachable from a step. */
+const RUNNER_MODE_ROOT = '.factory-steps'
+
+/** The step root of a host of this kind. */
+export const stepRootOf = (kind: StepHostKind): string => (kind === 'runner-mode' ? RUNNER_MODE_ROOT : STEP_ROOT)
 
 /** The mini's name where a row, a view or a pin names a host. */
 export const MINI = 'mini'
