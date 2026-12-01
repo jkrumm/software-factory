@@ -18,9 +18,9 @@ export interface SetupPolicy {
 const DEFAULT_PROJECTS_DIR = '$HOME/.config/software-factory/projects'
 
 /** The setup Issue's first note: what its lead does, and the limits it keeps. */
-function setupSheet(input: { repo: string; projectsDir: string | null }): Sheet {
+function setupSheet(input: { repo: string; directory: string; projectsDir: string | null }): Sheet {
   const dir = input.projectsDir ?? DEFAULT_PROJECTS_DIR
-  const file = `${dir}/${input.repo}.yaml`
+  const file = `${dir}/${input.directory}.yaml`
   return {
     body: `Write the host-local project file of ${input.repo}, so the Issues filed for it run on its rules and not on the defaults.`,
     facts: [
@@ -34,7 +34,7 @@ function setupSheet(input: { repo: string; projectsDir: string | null }): Sheet 
         value: [
           `1. Read the repo: contribution docs, the pull request template, CI, the forge's rules on the default branch, recent branch and commit forms.`,
           `2. Write ${file} with \`work: true\`, ship by pull request, deploy mode \`none\` and the rules you found. \`docs/project.md\` "A host-local file" lists the keys.`,
-          `3. Rules found only in practice go into ${dir}/${input.repo}.rules.md; list that file in the project file.`,
+          `3. Rules found only in practice go into ${dir}/${input.directory}.rules.md; list that file in the project file.`,
           `4. Run \`factory project check <file> --repo <checkout>\`.`,
           '5. Close this Issue `done` with no commit.',
         ].join('\n'),
@@ -57,7 +57,14 @@ function setupSheet(input: { repo: string; projectsDir: string | null }): Sheet 
 export async function setupBlocker(
   stores: PlanningStores,
   deps: PlanningDeps,
-  input: { project: StoredProject | undefined; repo: string; policy: SetupPolicy },
+  input: {
+    project: StoredProject | undefined
+    /** the Issue's repo text */
+    repo: string
+    /** the repo's directory name: the host file is `<projects dir>/<directory>.yaml` */
+    directory: string
+    policy: SetupPolicy
+  },
 ): Promise<Result<IssueId | null, IssueWriteError>> {
   if (input.project && input.project.source !== 'defaults') return ok(null)
   const setupKey = key('setup', input.repo)
@@ -78,7 +85,7 @@ export async function setupBlocker(
   })
   if (!filed.ok) return filed
   if (filed.value.result === 'applied') {
-    const sheet = setupSheet({ repo: input.repo, projectsDir: input.policy.projectsDir })
+    const sheet = setupSheet({ repo: input.repo, directory: input.directory, projectsDir: input.policy.projectsDir })
     const noted = await recordIn(stores.work, deps, {
       issueId: filed.value.issue.id,
       key: key('setup', input.repo, 'note'),

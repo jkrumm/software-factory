@@ -135,7 +135,8 @@ export async function fileNewIssue(
   }
   const filedKind = filedAs(input)
   // a repo only the allowlist admits is another organisation's: decided before the transaction (it reads the disk)
-  const viaAllow = deps.setup && !input.alone ? await deps.setup.allowOnly(located.value) : false
+  const viaAllow =
+    deps.setup && !input.alone && filedKind.kind !== 'incident' ? await deps.setup.allowOnly(located.value) : false
   const filer = input.filer ? { filer: input.filer } : {}
   return deps.uow.run<NewIssued, NewIssueError>(async (stores) => {
     // The edges are checked against the open chain and then written: two filings at once must not both pass.
@@ -174,6 +175,7 @@ export async function fileNewIssue(
       const setup = await setupBlocker(stores, deps, {
         project,
         repo: project ? repoTextOf(project) : repoNameOf(located.value),
+        directory: repoNameOf(located.value),
         policy: deps.setup,
       })
       if (!setup.ok) return setup

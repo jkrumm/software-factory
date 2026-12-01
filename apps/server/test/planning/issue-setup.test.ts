@@ -74,9 +74,29 @@ describe('a work repo with no host file', () => {
     expect(await edges()).toEqual([])
   })
 
-  test('an Issue that waits for nothing (alone) files no setup Issue', async () => {
+  test('an Issue that waits for nothing (alone), and an incident, file no setup Issue', async () => {
     value(await filing()({ repo: 'ext-team', alone: true }))
-    expect(await issues()).toHaveLength(1)
+    value(await filing()({ repo: 'ext-team', source: 'alert' }))
+    expect(await issues()).toHaveLength(2)
+    expect(await edges()).toEqual([])
+  })
+
+  test('the brief names the host file by the repo directory, not by the Issue repo text', async () => {
+    const deps = {
+      ...world.deps,
+      locate: async (repo: string) => ok(repo),
+      setup: { allowOnly: async () => true, projectsDir: '/host/projects' },
+      blobs: undefined,
+      consoleUrl: 'http://console.test',
+    } as unknown as NewIssueDeps
+    const filed = value(
+      await fileNewIssue(deps, { repo: '/work/ext-team', title: 'x', source: 'request', after: [], actor: 'owner' }),
+    )
+    const [edge] = await world.db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${filed.issue.id}`
+    const [note] = await world.db
+      .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${edge?.after_issue} AND kind = 'noted'`
+    expect(note?.text).toContain('/host/projects/ext-team.yaml')
+    expect(note?.text).not.toContain('//work')
   })
 
   test('a setup Issue closed without a file releases the waiting Issue; a later filing adds no new setup', async () => {
