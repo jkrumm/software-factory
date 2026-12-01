@@ -1,7 +1,8 @@
 # Integrations
 
 The factory's client pieces, kept next to the server they talk to so the repo reads as a reference implementation. Each
-piece is a client: it calls `factory` verbs and holds one credential. None of them imports factory code.
+piece is a client: it calls `factory` verbs and holds one credential (the `gh` wrapper calls none and holds none). None of
+them imports factory code.
 
 The copies here are the source. Other repos install them.
 
@@ -9,6 +10,7 @@ The copies here are the source. Other repos install them.
 |-|-|-|-|-|
 | `herdr/jk-glance` | Herdr app mod, the factory in the bottom status bar: what needs the owner, running, paused, ready, held, checking (the Console strip's words and figures), shipped today, production, health, each with a popover of detail whose rows link into the Console; no list of leads; feeds the pane header and the tab links | dotfiles `make herdr-app-setup`; the laptop syncs it after each deploy (post-deploy hook, `herdr/README.md`) | `read needs`, `read overview`, `read issues`, `read sessions`, `read machine`, `read flow` | `FACTORY_TOKEN` from `.env.tpl` via `secrets-run` |
 | `claude-code/hooks.json` | The six Claude Code hook entries that report a factory session's events | dotfiles `make setup` (settings render) | `hook <event>` | none in the hook line; the 0600 hook socket |
+| `claude-code/bin/gh` | `gh` as a factory session runs it: `run watch` refreshes every 60 s, not 3 s, which spends the shared GitHub budget | `factory hook session-start` puts it on the session's PATH | none | none |
 | `rd` (contract only) | `rd` in dotfiles delivers session notes and reads the role table; its `issue`, `issues` and `signal` verbs become passthroughs to `factory`, then retire | dotfiles `make setup` | `health`, `role get`, `issue new`, `issue list`, `session note` | `FACTORY_TOKEN` from the release's `.env.tpl` via `secrets-run` (`role get` runs without it) |
 | `hermes/fleet` | Hermes skill: reads fleet state, files signals | hermes-agent `make setup` | `read …`, `signal file` | `FACTORY_READ_TOKEN`, `FACTORY_SIGNAL_TOKEN` |
 

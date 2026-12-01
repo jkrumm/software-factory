@@ -66,6 +66,7 @@ function setup(
     answered?: { issue: IssueId; detail: Triaged['detail'] }
     apiUrl?: string | null
     backlog?: boolean
+    low?: boolean
   } = {},
 ) {
   const calls: Call[] = []
@@ -137,6 +138,7 @@ function setup(
     token: 'token' in options ? (options.token ?? null) : TOKEN,
     ...(options.apiUrl === null ? {} : { apiUrl: options.apiUrl ?? API }),
     ...(options.backlog ? { backlog: true } : {}),
+    ...(options.low ? { low: () => true } : {}),
     fetch: fetchFake,
     run,
     log: (line) => logged.push(line),
@@ -147,6 +149,14 @@ function setup(
 const subjectsOf = (received: Received[]) => received.map((r) => r.alert?.subject)
 
 describe('the GitHub label source', () => {
+  test('asks GitHub nothing while the shared budget is nearly spent', async () => {
+    const gh = setup({ low: true })
+    gh.world.labelled = [item(7, 'Crash on start')]
+    await gh.poller.pass()
+    expect(gh.calls).toEqual([])
+    expect(gh.logged).toEqual(['github intake: waits, under 15 % of the GitHub budget is left'])
+  })
+
   test('a labelled issue becomes one request signal with the envelope and facts; urls come from the api base', async () => {
     const gh = setup({ apiUrl: null })
     gh.world.labelled = [item(7, 'Crash on start')]

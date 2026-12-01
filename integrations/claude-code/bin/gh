@@ -1,0 +1,31 @@
+#!/bin/sh
+# gh as a factory session runs it (`factory hook session-start` puts this directory first on PATH). The one change:
+# `gh run watch` with no interval of its own refreshes every 60 s, not every 3 s. A refresh costs about 7 requests of
+# the account's 5000 an hour, which every lead and the server share: one watcher at 3 s takes all of them.
+set -f
+real=
+old=$IFS
+IFS=:
+for dir in $PATH; do
+  # the first other gh on PATH; this file itself, under any spelling of its directory, is passed over
+  if [ -x "$dir/gh" ] && [ ! -d "$dir/gh" ] && [ ! "$dir/gh" -ef "$0" ]; then
+    real=$dir/gh
+    break
+  fi
+done
+IFS=$old
+set +f
+if [ -z "$real" ]; then
+  echo "gh: command not found" >&2
+  exit 127
+fi
+if [ "$1" = run ] && [ "$2" = watch ]; then
+  for arg in "$@"; do
+    case $arg in
+      -i* | --interval | --interval=*) exec "$real" "$@" ;;
+    esac
+  done
+  shift 2
+  exec "$real" run watch --interval 60 "$@"
+fi
+exec "$real" "$@"

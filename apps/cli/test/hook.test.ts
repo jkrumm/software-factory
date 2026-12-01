@@ -455,6 +455,26 @@ describe('the account of a session', () => {
   })
 })
 
+describe("the factory's gh on PATH", () => {
+  test('session-start writes it first on the PATH of the session, once however often it runs', async () => {
+    const envFile = join(dir, 'claude-env')
+    await Bun.write(envFile, '')
+    const extra = { CLAUDE_ENV_FILE: envFile, FACTORY_ROOT: "/opt/it's here" }
+    await fire('session-start', { source: 'startup', session_id: 'c-9' }, extra)
+    await fire('session-start', { source: 'resume', session_id: 'c-9' }, extra)
+    const ran = Bun.spawnSync(['sh', '-c', `. ${envFile}; . ${envFile}; printf %s "$PATH"`], {
+      env: { PATH: '/usr/bin:/bin' },
+    })
+    expect(ran.stdout.toString()).toBe("/opt/it's here/current/integrations/claude-code/bin:/usr/bin:/bin")
+  })
+
+  test('no other event writes it', async () => {
+    const envFile = join(dir, 'claude-env-stop')
+    await fire('user-prompt-submit', { session_id: 'c-9' }, { CLAUDE_ENV_FILE: envFile, FACTORY_ROOT: '/opt/f' })
+    expect(await Bun.file(envFile).exists()).toBe(false)
+  })
+})
+
 describe('send-back (FL5)', () => {
   const stop = (input: object, extra: Record<string, string> = {}) => {
     const err: string[] = []

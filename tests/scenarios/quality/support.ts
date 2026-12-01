@@ -226,7 +226,7 @@ export interface FakeCi {
   runs(sha: string, runs: FakeCiRun[]): void
   /** every request answers 500 */
   down(on: boolean): void
-  /** `path` of every request, in order */
+  /** `path` of every request about a repo, in order (the server's free `rate_limit` reading is about none) */
   requests: string[]
   stop(): void
 }
@@ -241,7 +241,7 @@ export function fakeCi(): FakeCi {
     port: 0,
     fetch(req) {
       const path = new URL(req.url).pathname
-      requests.push(path)
+      if (path !== '/rate_limit') requests.push(path)
       if (down) return new Response('down', { status: 500 })
       const found = /^\/repos\/o\/example\/commits\/([^/]+)\/(pulls|check-runs|status)$/.exec(path)
       const [, sha = '', what] = found ?? []

@@ -51,7 +51,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **The door** (`apps/door`) holds only `FACTORY_DOOR_TOKEN` and takes the repo from `factory.door_routes`, never the payload.
 - **Hooks: spool first, then post.** `factory hook` exits 0 whatever happens (one exception: the Stop send-back exits 2) and keeps
   stdout empty (one exception: a lead's post-compaction `session-start` prints one re-read line), because Claude Code
-  injects a hook's stdout into the session. Its import rule: `scripts/boundaries.ts`.
+  injects a hook's stdout into the session. Its import rule: `scripts/boundaries.ts`. `session-start` also puts
+  `integrations/claude-code/bin` on the session's PATH (`docs/architecture.md`, GitHub's budget).
 - **One contract.** Request, response and event shapes are zod schemas in `packages/contract`; the server and the CLI parse
   with the same one (a body that does not parse is exit 9).
 - **Migrations** (`apps/server/migrations/NNNN_words.sql`) are expand then contract, and never edited once applied (a checksum

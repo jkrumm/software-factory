@@ -2100,7 +2100,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/host',
     summary:
-      "the host over the last 24 hours as one-minute samples (load, memory and swap use, a failed reading null), its top 8 processes by cpu and by resident memory, and the server's version and start time",
+      "the host over the last 24 hours as one-minute samples (load, memory and swap use, a failed reading null), its top 8 processes by cpu and by resident memory, GitHub's core rate limit per hour with the server's own requests by caller, and the server's version and start time",
     pathParams: [],
     queryParams: [],
     body: false,

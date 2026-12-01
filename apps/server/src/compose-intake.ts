@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import { githubPoller } from './adapters/intake/github.ts'
+import type { GithubMeter } from './adapters/github/meter.ts'
 import { launchdPoller } from './adapters/intake/launchd.ts'
 import { fileProjectSignals } from './adapters/intake/projects.ts'
 import { makeRestartRunbook } from './adapters/intake/runbook.ts'
@@ -39,6 +40,8 @@ export async function composeIntake(input: {
   projects: ProjectSignals
   /** `factory-triage` in amend mode (the agw port's), asked when the deterministic match is unsure */
   triage: TriageWorkflow
+  /** counts the poller's GitHub requests and says when it waits */
+  githubMeter?: GithubMeter
 }): Promise<ComposedIntake> {
   const { env } = input
   const infra = await loadInfra(env.infraFile)
@@ -71,6 +74,9 @@ export async function composeIntake(input: {
     apiUrl: env.github.apiUrl,
     backlog: env.github.backlog,
     clock: input.clock,
+    ...(input.githubMeter
+      ? { fetch: input.githubMeter.fetchFor('intake'), low: () => input.githubMeter?.low() === true }
+      : {}),
   })
   const launchd = launchdPoller({
     sink: intake.sink,

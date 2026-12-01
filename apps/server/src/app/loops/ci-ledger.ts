@@ -31,10 +31,16 @@ export interface CiLedgerDeps {
   always: readonly string[]
   /** repo to the time its refusal is over; the caller keeps the one map between passes, so a refusal is told once */
   refused: Map<string, number>
+  /** whether the shared GitHub budget is nearly spent (`githubMeter`): the pass then reads no more */
+  low?: () => boolean
 }
 
 const ciLedgerSummary = (pass: CiLedgerPass): string =>
-  [`ci ledger ${pass.runs} run(s) of ${pass.repos} repo(s), jobs of ${pass.jobs}`, ...pass.notes].join('; ')
+  [
+    `ci ledger ${pass.runs} run(s) of ${pass.repos} repo(s), jobs of ${pass.jobs}`,
+    ...(pass.held ? ['stopped, under 15 % of the GitHub budget is left'] : []),
+    ...pass.notes,
+  ].join('; ')
 
 export interface CiLedgerPass {
   repos: number
@@ -42,6 +48,8 @@ export interface CiLedgerPass {
   /** runs whose jobs were read in this pass */
   jobs: number
   pruned: number
+  /** the pass stopped early: under 15 % of the GitHub budget was left */
+  held?: boolean
   /** a repo whose CI could not be read, with why, told once for a refusal: the pass goes on with the others */
   notes: string[]
 }
@@ -91,6 +99,11 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
 
   const pass: CiLedgerPass = { repos: 0, runs: 0, jobs: 0, pruned: 0, notes: [] }
   for (const repo of repos) {
+    // a lead's land needs what is left more than the ledger does: it reads from the same place after the reset
+    if (deps.low?.()) {
+      pass.held = true
+      break
+    }
     if ((deps.refused.get(repo) ?? 0) > now.getTime()) continue
     const newest = await deps.uow.run(async ({ loops }) => ok(await loops.newestCiRun(repo)))
     if (!newest.ok) return newest
