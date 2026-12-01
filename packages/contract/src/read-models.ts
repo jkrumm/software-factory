@@ -1707,7 +1707,7 @@ export const ThroughputModel = z
         cpuSysPct: z.strictObject({ p50: nullableNumber, max: nullableNumber }),
         /** user plus system CPU, percent of all cores (a minute with no split reads 100 minus idle) */
         cpuBusyPct: z.strictObject({ p50: nullableNumber, max: nullableNumber }),
-        /** memory in use (app, wired and compressed) and swap in use, bytes; a minute stored before the amounts is its share of the RAM */
+        /** memory in use (app, wired and compressed) and swap in use, bytes; null where the minutes read none */
         memoryUsedBytes: z.strictObject({ p50: nullableNumber, max: nullableNumber }),
         swapUsedBytes: z.strictObject({ p50: nullableNumber, max: nullableNumber }),
         compressorMib: z.strictObject({ p50: nullableNumber, max: nullableNumber }),
