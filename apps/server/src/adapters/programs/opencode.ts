@@ -16,6 +16,30 @@ const SESSION_ID = /^ses[A-Za-z0-9_.-]*$/
 /** The session id of a spawn key: the same key always names the same session, so a restart finds its history. */
 export const sessionIdOf = (key: string): string => `ses_${key.replace(/[^A-Za-z0-9_.-]/g, '-')}`
 
+/** The rule under OpenCode's input box, and a line of the box: its left bar. */
+const BOX_BOTTOM = /^\s*╹▀{3,}/
+const BOX_LINE = /^\s*┃/
+/** OpenCode draws a sidebar to the right of the box on a wide screen: its text sits after a wide gap. */
+const SIDEBAR_GAP = /\s{6,}.*$/
+const HOME_PLACEHOLDER = /^Ask anything/i
+
+/**
+ * The text in OpenCode's input box: the `┃` lines directly above the rule that closes the box, without the blank first
+ * line and the last one (the agent and model of the next message). Empty when the screen shows no box.
+ */
+export function inputTextOf(screen: string): string {
+  const lines = screen.split('\n')
+  const bottom = lines.findLastIndex((line) => BOX_BOTTOM.test(line))
+  if (bottom < 0) return ''
+  let top = bottom
+  while (top > 0 && BOX_LINE.test(lines[top - 1] ?? '')) top--
+  const rows = lines
+    .slice(top, bottom - 1)
+    .map((line) => line.replace(BOX_LINE, '').replace(SIDEBAR_GAP, '').trim())
+    .filter((line) => line !== '' && !HOME_PLACEHOLDER.test(line))
+  return rows.join('\n')
+}
+
 /** The value after `--flag` in a program's arguments. */
 const flagOf = (argv: readonly string[], flag: string): string | undefined => {
   const at = argv.indexOf(flag)
@@ -85,6 +109,8 @@ export function openCode(options: OpenCodeOptions): LeadProgram {
     // A turn that failed was reported by the plugin as an API error: the screen says only that the program is up.
     apiErrorPrompt: (screen) => (screen.trim() === '' ? 'none' : 'empty'),
     submitKeys: ['enter'],
+    // `hc send` pastes the text and presses Enter, and OpenCode's box can keep the paste unsubmitted: the delivery reads it back.
+    inputText: inputTextOf,
     startAnswer: () => null,
     brief: briefOf,
     // The plugin has no `limit_stop` (a gateway wall is no Claude Code account's) and no notification hook.

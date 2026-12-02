@@ -79,6 +79,8 @@ export interface StewardDeps extends WriteDeps {
   ciLive: CiLive
   /** whether a lead's `factory land` waits for the merge window or holds it */
   mergeLine: MergeLine
+  /** whether a lead's input box holds text it was sent and never submitted (called outside any transaction) */
+  holdsDraft?: LiveWorkDeps['holdsDraft']
   /** the API-error path's resume rules (the settings'): a session whose resumes are spent is a quiet lead again */
   resume?: ResumeRules
   /** a note refused for a claim this long while a claim is free for it is a stall */
@@ -796,6 +798,11 @@ export interface LiveWorkDeps {
   slots: StewardDeps['slots']
   ciLive: CiLive
   mergeLine: MergeLine
+  /**
+   * Whether the lead's terminal shows text in its input box that was typed to it and never submitted (an OpenCode lead's wake
+   * left in the prompt). Such a lead is idle however its last turn ended: nothing it waits on is running, it has not heard.
+   */
+  holdsDraft?: (lead: string) => Promise<Result<boolean, PortError>>
 }
 
 /**
@@ -808,6 +815,13 @@ export interface LiveWorkDeps {
 export async function countLiveWork(deps: LiveWorkDeps, idle: Idle): Promise<void> {
   if (deps.clock.now().getTime() - idle.idle.idleSince.getTime() < deps.rules.idleLeadMs) return
   const { work } = idle
+  // Text the lead was sent and has not read outranks every wait below: the background work its last turn listed, a CI run, the merge line.
+  const held = await deps.holdsDraft?.(leadKey(idle.facts.issue, idle.facts.attempt))
+  if (held?.ok && held.value) {
+    idle.idle.background = false
+    idle.idle.inMergeLine = false
+    return
+  }
   if (work.worktree) {
     const line = await deps.mergeLine.waiting(work.worktree)
     if (line.ok && line.value) {

@@ -24,7 +24,24 @@ export interface FakeTerminal {
   dialogs?: string[]
   /** every `terminal.keys` call, in order */
   keys?: string[][]
+  /**
+   * An OpenCode input box: a send leaves its text drawn in the box (the paste whose Enter was lost), a `terminal.keys` press
+   * submits it (the box is empty and a turn starts). `keysIgnored`: the presses do nothing, the box stays full.
+   */
+  openCodeBox?: { keysIgnored?: boolean }
 }
+
+/** OpenCode's screen as the lead's terminal shows it: the conversation, the input box with `text` in it, the sidebar beside it. */
+export const openCodeScreen = (text: string): string =>
+  [
+    '     Build · DeepSeek · 8m 43s',
+    '',
+    '  ┃',
+    ...text.split('\n').flatMap((line) => (line === '' ? [] : [`  ┃  ${line}`])),
+    '  ┃  Build auto · DeepSeek                                                              Connect provider   /connect',
+    '  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀',
+    '  ~/work/tree:factory/7-1                                         ↓ 1 shell · 76.1K (9%)  ctrl+p commands',
+  ].join('\n')
 
 export interface FakeHcState {
   next: number

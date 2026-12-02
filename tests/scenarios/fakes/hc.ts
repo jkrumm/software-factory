@@ -3,7 +3,7 @@
 // stdout, as the runner expects, over a state file the scenario can read and change (`hc-state.ts`). Every request is
 // logged to FACTORY_FAKE_LOG as `{tool: 'hc', args: [method, params as JSON]}`.
 import { appendFileSync } from 'node:fs'
-import { type FakeTerminal, readState, statePathOf, withState } from './hc-state.ts'
+import { type FakeTerminal, openCodeScreen, readState, statePathOf, withState } from './hc-state.ts'
 
 const log = process.env.FACTORY_FAKE_LOG ?? ''
 const path = statePathOf(log || '/tmp/hc-fake/calls.jsonl')
@@ -90,11 +90,19 @@ async function handle(request: Request): Promise<unknown> {
         }
         terminal.sent.push(String(p.text ?? ''))
         if (p.force === true) (terminal.forced ??= []).push(terminal.sent.length - 1)
+        if (terminal.openCodeBox) terminal.screen = openCodeScreen(String(p.text ?? ''))
         return {}
       }
       case 'terminal.keys': {
         if (terminal?.state !== 'live') throw new Refusal('not_found', `no live terminal ${address}`)
         ;(terminal.keys ??= []).push((p.keys ?? []) as string[])
+        if (terminal.openCodeBox) {
+          if (!terminal.openCodeBox.keysIgnored) {
+            terminal.screen = openCodeScreen('')
+            terminal.turn += 1
+          }
+          return {}
+        }
         if (terminal.dialogs) {
           const next = terminal.dialogs.shift()
           if (next === undefined)
