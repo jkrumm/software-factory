@@ -199,6 +199,21 @@ function land(args: string[] = [], env: Record<string, string> = {}, cwd = work)
 }
 
 const masterOf = () => git(origin, 'rev-parse', 'refs/heads/master')
+
+/** A commit on master that sets the project file (null removes it); the lead's branch is rebased onto it. */
+async function onMaster(text: string | null): Promise<void> {
+  await git(work, 'checkout', '--quiet', 'master')
+  await git(work, 'pull', '--quiet', '--ff-only', 'origin', 'master')
+  if (text === null) await git(work, 'rm', '--quiet', 'project.yaml')
+  else {
+    await writeFile(join(work, 'project.yaml'), text)
+    await git(work, 'add', 'project.yaml')
+  }
+  await git(work, 'commit', '--quiet', '-m', 'chore: project file on master')
+  await git(work, 'push', '--quiet', 'origin', 'master')
+  await git(work, 'checkout', '--quiet', BRANCH)
+  await git(work, 'rebase', '--quiet', 'master')
+}
 const calls = async () => {
   const file = Bun.file(join(state, 'calls'))
   return (await file.exists()) ? await file.text() : ''
@@ -1124,8 +1139,7 @@ describe('factory land', () => {
   })
 
   test('a repo whose project file is host-local lands by pull request, as the file in FACTORY_PROJECTS_DIR says', async () => {
-    await git(work, 'rm', '--quiet', 'project.yaml')
-    await git(work, 'commit', '--quiet', '-m', 'chore: the project file is host-local')
+    await onMaster(null)
     await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: pr }\n')
     await writeFile(join(state, 'no-pr'), '')
     const result = await land().done
@@ -1134,8 +1148,7 @@ describe('factory land', () => {
   })
 
   test('a worktree outside .claude/worktrees (the wtp layout) is named by its main checkout, so its host-local file is read', async () => {
-    await git(work, 'rm', '--quiet', 'project.yaml')
-    await git(work, 'commit', '--quiet', '-m', 'chore: the project file is host-local')
+    await onMaster(null)
     await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: pr }\n')
     await writeFile(join(state, 'no-pr'), '')
     const elsewhere = join(dir, 'wtp', 'work-factory-7-1')
@@ -1147,8 +1160,7 @@ describe('factory land', () => {
   })
 
   test('a relative FACTORY_PROJECTS_DIR is refused by name, as the server refuses it', async () => {
-    await git(work, 'rm', '--quiet', 'project.yaml')
-    await git(work, 'commit', '--quiet', '-m', 'chore: the project file is host-local')
+    await onMaster(null)
     const result = await land([], { FACTORY_PROJECTS_DIR: 'projects' }).done
     expect(result.code).toBe(1)
     expect(result.err).toContain('FACTORY_PROJECTS_DIR must be an absolute path, got: projects')
@@ -1220,8 +1232,7 @@ describe('factory land', () => {
   })
 
   test('a repo that ships by push refuses an unreviewed range before the window is asked for', async () => {
-    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
-    await git(work, 'commit', '--quiet', '-am', 'chore: ships by push')
+    await onMaster('name: app\nship:\n  - { via: push }\n')
     await writeFile(
       join(state, 'covered'),
       '{"covered":false,"commits":[],"uncovered":["abc1234def"],"state":"uncovered"}',
@@ -1239,8 +1250,7 @@ describe('factory land', () => {
   })
 
   test('a repo that ships by push lands by pushing to the default branch, with no CI wait and no merge', async () => {
-    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
-    await git(work, 'commit', '--quiet', '-am', 'chore: ship by push')
+    await onMaster('name: app\nship:\n  - { via: push }\n')
     const result = await land().done
     expect(result.code).toBe(0)
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
@@ -1248,9 +1258,18 @@ describe('factory land', () => {
     expect(await calls()).not.toContain('gh pr')
   })
 
-  test('a commit an open important finding blocks names the redesign thread for a thread at its cap', async () => {
+  test("a ship: push the branch commits grants nothing: the default branch's pr holds, so the branch lands by pull request", async () => {
     await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
-    await git(work, 'commit', '--quiet', '-am', 'chore: ship by push')
+    await git(work, 'commit', '--quiet', '-am', 'chore: the branch asks to push')
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: pr: opened #7')
+    expect(result.err).not.toContain('to origin master')
+  })
+
+  test('a commit an open important finding blocks names the redesign thread for a thread at its cap', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
     await writeFile(
       join(state, 'covered'),
       '{"covered":false,"commits":[{"sha":"c","required":"standard","coveredBy":null,"reason":"open-important"}],"uncovered":["c"]}',
@@ -1264,8 +1283,7 @@ describe('factory land', () => {
   })
 
   test('a range after a landed one is reviewed on a thread of its own', async () => {
-    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
-    await git(work, 'commit', '--quiet', '-am', 'chore: ship by push')
+    await onMaster('name: app\nship:\n  - { via: push }\n')
     expect((await land().done).code).toBe(0)
     await writeFile(join(work, 'fix.txt'), 'fix\n')
     await git(work, 'add', '.')
@@ -1437,13 +1455,7 @@ describe("factory land follows the project's merge setting", () => {
 
   /** The setting lands on master, as the owner's committed file has it; the lead's branch is rebased onto it. */
   async function setMerge(line: string): Promise<void> {
-    await git(work, 'checkout', '--quiet', 'master')
-    await git(work, 'pull', '--quiet', '--ff-only', 'origin', 'master')
-    await writeFile(join(work, 'project.yaml'), `name: app\nship:\n  - { via: pr }\n${line}`)
-    await git(work, 'commit', '--quiet', '-am', 'chore: merge setting')
-    await git(work, 'push', '--quiet', 'origin', 'master')
-    await git(work, 'checkout', '--quiet', BRANCH)
-    await git(work, 'rebase', '--quiet', 'master')
+    await onMaster(`name: app\nship:\n  - { via: pr }\n${line}`)
   }
 
   test('person, no approval: the wait is recorded as an issue defer, the verb exits 0, and no window is held', async () => {
@@ -1641,8 +1653,7 @@ describe("factory land follows the project's merge setting", () => {
 
 describe('factory land with no stated ship rule', () => {
   beforeEach(async () => {
-    await writeFile(join(work, 'project.yaml'), 'name: app\n')
-    await git(work, 'commit', '--quiet', '-am', 'chore: no ship rule')
+    await onMaster('name: app\n')
   })
 
   /** origin as GitHub spells it, served from the scratch repo. */
@@ -1697,6 +1708,14 @@ describe('factory land with no stated ship rule', () => {
     expect(await masterOf()).toBe(before)
   })
 
+  test("a default branch whose project.yaml states no ship: leaves the host-local file's ship: unread", async () => {
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: pr }\n')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('to origin master')
+    expect(result.err).not.toContain('land: pr: opened')
+  })
+
   test('a push rejected for want of a pull request names the way through, and --pr takes it', async () => {
     await protectMaster()
     const before = await masterOf()
@@ -1711,17 +1730,15 @@ describe('factory land with no stated ship rule', () => {
   })
 
   test('a stated push whose push is rejected for want of a pull request names the file to change', async () => {
-    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
-    await git(work, 'commit', '--quiet', '-am', 'chore: ship by push')
+    await onMaster('name: app\nship:\n  - { via: push }\n')
     await protectMaster()
     const result = await land().done
     expect(result.code).toBe(1)
-    expect(result.err).toMatch(/land: next: .*set ship: \[\{ via: pr \}\] in \S+project\.yaml, commit it/)
+    expect(result.err).toMatch(/land: next: .*origin\/master:project\.yaml states ship: \[\{ via: push \}\]/)
   })
 
   test('a rejected push that a host-local file chose sends the lead to the owner, who owns that file', async () => {
-    await git(work, 'rm', '--quiet', 'project.yaml')
-    await git(work, 'commit', '--quiet', '-m', 'chore: no committed project file')
+    await onMaster(null)
     await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nmerge: factory\nship:\n  - { via: push }\n')
     await protectMaster()
     const result = await land().done
