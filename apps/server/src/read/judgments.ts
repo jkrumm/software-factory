@@ -70,6 +70,15 @@ export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
         ELSE ${dismissalOutcome(sql, now, 'triage')} END`
     case 'queue':
       return sql`'unknown'`
+    case 'plan-steward':
+      // only a call that freed an Issue is judged: it stood unless the edge it took out was stored again within the horizon
+      return sql`CASE
+        WHEN c.loop <> 'plan-steward' OR c.outcome IS DISTINCT FROM 'answered' OR jsonb_array_length(COALESCE(c.applied->'freed', '[]'::jsonb)) = 0 THEN 'unknown'
+        WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(c.applied->'freedEdges', '[]'::jsonb)) f(edge)
+          JOIN factory.planning_edges e ON e.issue_id = f.edge->>'issue' AND e.after_issue = f.edge->>'after'
+          WHERE e.created_at > c.finished_at AND e.created_at <= c.finished_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8)) THEN 'raised_again'
+        WHEN c.finished_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8) <= ${now} THEN 'stood'
+        ELSE 'unknown' END`
     case 'screen':
       // came back as work: its own Issue, or a promotion (by whoever). A repeat that only noted an open Issue (`amended`, `incident`) is
       // the alert firing again, which a dismissal does not say is wrong (on the first live read every repeat of one dismissed alert counted)
@@ -189,6 +198,16 @@ async function answersOf(
     }
     case 'queue':
       rows = await edgeAnswers(tx, 'queue', span)
+      break
+    case 'plan-steward':
+      rows = await tx`
+        SELECT c.finished_at AS at, NULL::text AS issue, p.repo, c.subject,
+          COALESCE(c.detail, '') AS answer, ${outcome} AS outcome
+        FROM factory.loop_calls c
+        LEFT JOIN factory.planning_projects p ON p.name = c.scope
+        WHERE c.loop = 'plan-steward' AND c.outcome = 'answered'
+          AND c.finished_at >= ${from} AND c.finished_at < ${to}
+        ORDER BY c.finished_at DESC LIMIT ${CAP}`
       break
     case 'screen':
       // one answer per subject (source and fingerprint) in the window, its first dismissal; an old `judge` row is listed here as unknown (it is neither judge's to decide)

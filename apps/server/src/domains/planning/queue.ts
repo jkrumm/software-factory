@@ -1,6 +1,7 @@
 import type { IssueSize, OpenIssueState } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { type Edge, openBlockers } from './chain.ts'
+import { PLAN_STEWARD } from './plan-steward.ts'
 
 /** The Issue kind that stops the line: an incident is a fix and is urgent. */
 const FIX_KIND = 'incident'
@@ -106,7 +107,7 @@ function throughputKey(issue: OpenIssue, now: Date | undefined): number {
 
 /** 1 for a loop's Issue that still stands behind the others (not a repair, queued under `LOOP_BEHIND_MS`), else 0. */
 function loopBehind(issue: OpenIssue, now: Date | undefined): number {
-  if (!issue.loop || REPAIR_KINDS.includes(issue.kind)) return 0
+  if (!issue.loop || issue.loop === PLAN_STEWARD || REPAIR_KINDS.includes(issue.kind)) return 0
   return waitedMs(issue, now) < LOOP_BEHIND_MS ? 1 : 0
 }
 

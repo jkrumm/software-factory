@@ -42,6 +42,7 @@ const EXAMPLES = {
   settle: { request: fixture.triage.settleInput, answer: fixture.triage.settleOutput },
   amend: { request: fixture.triage.amendInput, answer: fixture.triage.amendOutput },
   queue: { request: fixture.queue.input, answer: fixture.queue.output },
+  plan: { request: fixture.plan.input, answer: fixture.plan.output },
   hygiene: { request: fixture.hygiene.input, answer: fixture.hygiene.output },
   screen: { request: fixture.screen.input, answer: fixture.screen.output },
 } satisfies Record<WorkflowName, { request: unknown; answer: unknown }>
@@ -88,12 +89,16 @@ test('the table sends agw the names it always has, and every key starts with its
     settle: 'factory-triage',
     amend: 'factory-triage',
     queue: 'factory-queue',
+    plan: 'factory-plan',
     hygiene: 'factory-hygiene',
     screen: 'factory-screen',
   })
   expect(WORKFLOWS.errandScreen.key('errand_7', 1)).toBe('factory-errand:errand_7:1' as Key)
   expect(WORKFLOWS.settle.key('issue_3', 2)).toBe('triage:settle:issue_3:2' as Key)
   expect(WORKFLOWS.queue.key('app', 'shape', 1)).toBe('queue:app:shape:1' as Key)
+  expect(WORKFLOWS.plan.key('app', 'head_waits', 'issue_5', 'w1', 2)).toBe(
+    'plan-steward:app:head_waits:issue_5:w1:2' as Key,
+  )
 })
 
 test('the steward, triage and queue gaps are their own entries', () => {

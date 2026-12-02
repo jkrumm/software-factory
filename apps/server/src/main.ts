@@ -225,7 +225,6 @@ async function main(env: Environment): Promise<void> {
     roles,
     settings: planningEnv,
     release: settings.version,
-    longWaitMs: needsSettings.longWaitMs,
     doctor,
     signals: disagreementSignals,
   })

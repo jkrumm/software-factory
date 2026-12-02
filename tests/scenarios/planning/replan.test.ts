@@ -123,7 +123,7 @@ test("the Replan's lead raises a Decision and submits a Spec: both reach Needs y
   expect((await needs()).items.find((item) => item.id === submitted.artifact.id)).toMatchObject({ kind: 'review' })
 })
 
-test('a long wait with an Issue behind it files one Replan for its project; a replayed wait files no second', async () => {
+test('a long wait with an Issue behind it files no Replan: the plan steward loop answers it', async () => {
   const head = await fileIssue(lab, { repo: 'chain', title: 'The head' })
   await admitted(lab, head)
   await tick(lab)
@@ -134,20 +134,7 @@ test('a long wait with an Issue behind it files one Replan for its project; a re
 
   const pass = async () => PlanningPassAnswer.parse((await must(lab, ['planning', 'pass'])).json)
   expect((await pass()).errors).toEqual([])
-  const [replan] = await replanIssues('chain')
-  expect(replan).toMatchObject({ trigger: 'stalled', ask: null })
-  const [lead] = await notes(replan?.issue_id ?? '')
-  expect(lead).toContain('trigger: stalled')
-  expect(lead).toContain(`stalled head: ${head}`)
-  expect(lead).toContain('waiting behind it: 1')
-
-  // while it is open, passes file nothing
+  expect(await replanIssues('chain')).toEqual([])
   await pass()
-  expect(await replanIssues('chain')).toHaveLength(1)
-
-  // The key is the head and the start of its wait: once that Replan closes, the same wait files no second. A new wait
-  // (a new deferral) is a new key and would.
-  await must(lab, ['issue', 'cancel', replan?.issue_id ?? '', '--reason', 'no change needed'])
-  await pass()
-  expect(await replanIssues('chain')).toHaveLength(1)
+  expect(await replanIssues('chain')).toEqual([])
 })

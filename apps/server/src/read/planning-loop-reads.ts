@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { ISSUE_KINDS, ISSUE_SIZES, LEAD_ACTIVE_ISSUE_STATES, OPEN_ISSUE_STATES } from '@software-factory/contract'
 import { readEdgeNeed, readHeldEdges, readRemovedEdges } from './edge-need.ts'
+import { readStoppedHeads } from './stopped-heads.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import type { PlanningLoopReads } from '../domains/planning/ports.ts'
 
@@ -139,6 +140,7 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
     heldEdges: () => readHeldEdges(tx),
     removedEdges: () => readRemovedEdges(tx),
     edgeNeed: (window) => readEdgeNeed(tx, window),
+    stoppedHeads: (now) => readStoppedHeads(tx, now),
 
     async claimRefusals(limit) {
       // An open note's unbroken run of claim refusals up to its newest run: a run of another kind (the lead was mid-turn)

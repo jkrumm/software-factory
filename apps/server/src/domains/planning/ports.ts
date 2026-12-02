@@ -174,6 +174,27 @@ export interface IssueReads {
   ownerWaits(thresholdMs: number, now: Date): Promise<OwnerWaitRow[]>
 }
 
+/**
+ * An Issue that stopped with work behind it: reported `blocked` by its lead, or stalled a second time in one attempt. The plan
+ * steward's `issue_blocked` and `issue_stalled` events.
+ */
+export interface StoppedHead {
+  issue: string
+  repo: string
+  title: string
+  kind: 'issue_blocked' | 'issue_stalled'
+  /** the Issue's version: it changes with every event, so a head that moved on is a new event */
+  version: number
+  since: Date
+  /** the wait reason: `blocked`, `wall`, `unreported`, `lead_gone` or `regressed` */
+  cause: string
+  /** what the lead or the factory said when it stopped; untrusted */
+  detail: string
+  heldIssues: { issue: string; after: string[] }[]
+  /** `project:key` of a plan row not yet filed */
+  heldRows: { row: string; after: string[] }[]
+}
+
 /** An Issue that is still `settling`, with what triage needs to know of it. */
 export interface SettlingRow {
   issue: IssueId
@@ -226,6 +247,8 @@ export interface CallStore {
   ): Promise<void>
   /** what was done with a queue call's answer: the edges applied and refused, and the queue's shape after them */
   recordQueueApplied(key: string, result: QueueApplied): Promise<void>
+  /** what the plan steward did with an answer, once: kept so a replayed pass applies nothing twice */
+  recordApplied(key: string, result: unknown): Promise<void>
 }
 
 /** Read-only SQL on other domains' tables for the steward, triage and queue loops (`docs/architecture.md`: cross-domain SQL lives in `read/`). */
@@ -251,4 +274,6 @@ export interface PlanningLoopReads {
   edgeNeed(window: { from: Date; to: Date }): Promise<EdgeNeed[]>
   /** working or watching Issues with an open edge to one of `queued` (still queued, same repo): the claim deadlock */
   claimHolders(queued: readonly IssueId[], limit: number): Promise<ClaimHolder[]>
+  /** the Issues reported blocked, or stalled a second time in one attempt, with work behind them: the plan steward's heads */
+  stoppedHeads(now: Date): Promise<StoppedHead[]>
 }

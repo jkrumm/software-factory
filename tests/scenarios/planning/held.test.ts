@@ -49,7 +49,7 @@ const replans = async () =>
     trigger: string
   }[]
 
-test('a dropped row holds the row that needs it shipped, releases the plain one, and files one held Replan', async () => {
+test('a dropped row holds the row that needs it shipped and releases the plain one; the pass files no Replan for it', async () => {
   expect((await pass()).filed.map((f) => f.row)).toEqual(['first'])
   await must(lab, ['issue', 'cancel', 'issue_1', '--reason', 'not needed'])
 
@@ -63,15 +63,10 @@ test('a dropped row holds the row that needs it shipped, releases the plain one,
   })
   expect(byKey.get('any-close')?.state).toBe('open')
 
-  const [replan] = await replans()
-  expect(replan?.trigger).toBe('held')
-  const [note] = await lab.world.db.sql`
-    SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${replan?.issue_id} AND kind = 'noted' ORDER BY version`
-  expect(note?.text).toContain(
-    'held row: app:needs-it (after_needs shipped), held by app:first (issue_1 closed cancelled)',
-  )
+  // the plan steward loop answers a held row, not the planning pass
+  expect(await replans()).toEqual([])
 
-  // a replayed pass files neither a row nor a second Replan
+  // a replayed pass files nothing
   expect((await pass()).filed).toEqual([])
-  expect(await replans()).toHaveLength(1)
+  expect(await replans()).toEqual([])
 })

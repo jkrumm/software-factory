@@ -157,6 +157,42 @@
       "reason": "issue_22 has the highest priority; among equals the small unblocked one goes first"
     }
   },
+  "plan": {
+    "input": {
+      "project": "example-app",
+      "checkout": "/srv/src/example-app",
+      "event": {
+        "kind": "head_waits",
+        "subject": "issue_31",
+        "version": "w1764630000000",
+        "detail": "the head waits on the owner: the Errand e_7, \"Approve the sign-in prompt on the test device\"\nwaiting issue: issue_40, after issue_31"
+      },
+      "members": ["issue_31", "issue_40", "issue_41", "polish-copy"],
+      "prio": 60,
+      "facts": "Add a sign-in screen\n\nThe sign-in screen with a test device check.",
+      "notes": [{ "at": "2026-12-01T09:00:00.000Z", "text": "waiting for the test device" }]
+    },
+    "output": {
+      "ops": [
+        {
+          "kind": "edge_remove",
+          "id": "op_0123456789abcdef",
+          "target": "issue_40",
+          "proof": { "path": "apps/web/src/copy.ts", "line": 12, "quote": "export const LABELS = {" },
+          "after": "issue_31"
+        },
+        {
+          "kind": "prio",
+          "id": "op_fedcba9876543210",
+          "target": "issue_40",
+          "proof": { "path": "", "line": null, "quote": "behind a head of priority 60" },
+          "prio": 60
+        }
+      ],
+      "reason": "issue_40 edits the copy file the sign-in screen never touches",
+      "removed": []
+    }
+  },
   "hygiene": {
     "input": {
       "repo": "example-app",

@@ -10,8 +10,7 @@ import {
   rowStatuses,
   type RowStatus,
 } from '../domains/planning/plan.ts'
-import { type HeldRow, OWNER_WAIT_MS, stalledReplanProjects } from '../domains/planning/replan.ts'
-import { projectOf, repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
+import { repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { sheetText } from '../kernel/sheet.ts'
@@ -19,7 +18,6 @@ import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
-import { fileReplan } from './planning-replan.ts'
 import { resolveSeat } from './seat.ts'
 import { type SyncDeps, type SyncResult, syncProjects } from './planning-sync.ts'
 
@@ -280,106 +278,13 @@ async function wakeTimers(stores: PlanningStores, deps: PlanningDeps): Promise<R
 }
 
 /**
- * Files a stalled Replan for every long wait (a timed wait of `longWaitMs` or more with Issues behind it) in a known
- * project. While one is open for the project this files nothing, and its key makes a replayed pass a no-op. A wait whose
- * repo is no project is skipped. Returns the errors, one per wait that failed.
- */
-async function replanStalled(deps: PlanningDeps, longWaitMs: number): Promise<string[]> {
-  const read = await deps.uow.run(async (stores) =>
-    ok({ waits: await stores.reads.longWaits(longWaitMs), projects: await stores.planning.projects() }),
-  )
-  if (!read.ok) return [`replan: ${read.error.detail}`]
-  const errors: string[] = []
-  for (const wait of read.value.waits) {
-    const project = projectOf(read.value.projects, wait.repo)
-    if (!project) continue
-    const filed = await fileReplan(deps, {
-      project: project.name,
-      trigger: 'stalled',
-      stalled: {
-        issue: wait.issue,
-        title: wait.title,
-        since: wait.since.toISOString(),
-        until: wait.until,
-        held: wait.held,
-        heldIssues: wait.heldIssues,
-      },
-      actor: 'owner',
-    })
-    if (!filed.ok) errors.push(`replan ${project.name}: ${JSON.stringify(filed.error)}`)
-  }
-  return errors
-}
-
-/**
- * Files a stalled Replan for every head that has waited on the owner (a Decision, a Spec under his review, an Errand) for
- * `OWNER_WAIT_MS` or more with open Issues or plan rows behind it: its lead frees what does not need the answer. Keyed by
- * head and wait like a timed one, so each wait files once; while a Replan is open for the project this files nothing.
- */
-async function replanOwnerWaits(deps: PlanningDeps): Promise<string[]> {
-  const read = await deps.uow.run(async (stores) =>
-    ok({
-      waits: await stores.reads.ownerWaits(OWNER_WAIT_MS, deps.clock.now()),
-      projects: await stores.planning.projects(),
-    }),
-  )
-  if (!read.ok) return [`replan: ${read.error.detail}`]
-  const errors: string[] = []
-  for (const wait of read.value.waits) {
-    for (const project of stalledReplanProjects(wait, read.value.projects)) {
-      const filed = await fileReplan(deps, {
-        project: project.name,
-        trigger: 'stalled',
-        stalled: {
-          issue: wait.issue,
-          title: wait.title,
-          since: wait.since.toISOString(),
-          until: null,
-          owner: wait.owner,
-          held: wait.heldIssues.length,
-          heldIssues: wait.heldIssues,
-          heldRows: wait.heldRows,
-        },
-        actor: 'owner',
-      })
-      if (!filed.ok) errors.push(`replan ${project.name}: ${JSON.stringify(filed.error)}`)
-    }
-  }
-  return errors
-}
-
-/**
- * Files a held Replan for every project with a plan row held behind an `after` row that closed without shipping
- * (`after_needs: shipped`): the Replan's lead proposes the plan change that releases or drops the row. While one is
- * open for the project this files nothing; its key (the first held row and the Issue holding it) makes a replayed pass
- * a no-op. Returns the errors, one per project that failed.
- */
-async function replanHeld(deps: PlanningDeps): Promise<string[]> {
-  const read = await deps.uow.run(async (stores) => ok(await planViews(stores, deps.clock.now())))
-  if (!read.ok) return [`replan: ${read.error.detail}`]
-  const errors: string[] = []
-  for (const view of read.value) {
-    const held: HeldRow[] = view.rows
-      .filter((row) => row.heldBy.length > 0)
-      .map((row) => ({
-        row: `${row.project}:${row.key}`,
-        by: row.heldBy.map((by) => ({ row: by.row, issue: by.issue, outcome: by.outcome })),
-      }))
-    if (held.length === 0) continue
-    const filed = await fileReplan(deps, { project: view.project, trigger: 'held', held, actor: 'owner' })
-    if (!filed.ok) errors.push(`replan ${view.project}: ${JSON.stringify(filed.error)}`)
-  }
-  return errors
-}
-
-/**
  * The planning part of a tick: read the projects, file the plan rows whose `after` rows have closed, mark the chain's
  * satisfied edges, tell a lead of a row whose facts changed and wake the leads that waited on them or on a time. Every step is replay-safe, so a pass run twice does nothing
- * twice; a long wait with Issues behind it, and a head held on the owner with work behind it, gets a Replan filed for each project whose plan holds the work behind it (`stalledReplanProjects`). A failing step is an entry in `errors`; the others still go.
+ * twice. What waits behind a stopped head is the plan steward loop's (`app/loops/plan-steward.ts`), not this pass's. A failing step is an entry in `errors`; the others still go.
  */
 export async function planningPass(
   deps: SyncDeps,
-  options: { fetch: boolean; longWaitMs?: number } = { fetch: false },
+  options: { fetch: boolean } = { fetch: false },
 ): Promise<Result<PassResult, PortError>> {
   const errors: string[] = []
   const synced = await syncProjects(deps, options)
@@ -411,9 +316,6 @@ export async function planningPass(
     return ok({ satisfied, woken: [...dependents.value, ...timers.value] })
   })
   throwIfStopping()
-  if (options.longWaitMs !== undefined) errors.push(...(await replanStalled(deps, options.longWaitMs)))
-  errors.push(...(await replanOwnerWaits(deps)))
-  errors.push(...(await replanHeld(deps)))
   if (!chain.ok) {
     errors.push(`chain: ${chain.error.detail}`)
     return ok({ sync: synced.ok ? synced.value : null, filed, satisfied: 0, woken: [], errors })

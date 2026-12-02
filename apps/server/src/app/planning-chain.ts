@@ -14,6 +14,9 @@ import type { PortError } from '../kernel/result.ts'
 import { type IssueWriteError, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
 
+/** Who removes an edge or sets a priority: the owner, his delegate, or the plan steward loop (which only frees and only raises). */
+export type RemovingActor = OwnerActor | 'plan-steward'
+
 const lift = (error: IssueWriteError): PlanningError => {
   switch (error.kind) {
     case 'unknown_issue':
@@ -175,7 +178,13 @@ const UNAFTER_STATES: readonly string[] = OPEN_ISSUE_STATES
  */
 export async function removeAfter(
   deps: PlanningDeps,
-  input: { issue: IssueId; after: readonly IssueId[]; actor?: OwnerActor | undefined },
+  input: {
+    issue: IssueId
+    after: readonly IssueId[]
+    actor?: RemovingActor | undefined
+    /** what the note on the Issue adds to the removal: the plan steward quotes its proof here */
+    why?: string | undefined
+  },
 ): Promise<Result<{ removed: number }, PlanningError | PortError>> {
   return deps.uow.run(async (stores) => {
     await stores.capacity.lock()
@@ -208,7 +217,11 @@ export async function removeAfter(
     const noted = await recordIn(stores.work, deps, {
       issueId: input.issue,
       key: key('unafter', deps.ids.next('unafter')),
-      event: { kind: 'noted', payload: { text: `${actor} removed stored after edge(s): ${names}` }, actor },
+      event: {
+        kind: 'noted',
+        payload: { text: `${actor} removed stored after edge(s): ${names}${input.why ? `\n${input.why}` : ''}` },
+        actor,
+      },
     })
     if (!noted.ok) return err(lift(noted.error))
     return ok({ removed })
@@ -263,12 +276,12 @@ export interface PrioInput {
   value: number
   /** a repeated key records nothing again */
   key: Key
-  /** who set it, recorded as free text: the owner (the default) or the orchestrator */
-  actor?: OwnerActor | undefined
+  /** who set it, recorded as free text: the owner (the default), the orchestrator or the plan steward */
+  actor?: RemovingActor | undefined
 }
 
 /**
- * The owner's `prio` of an Issue: higher runs first within its class, and nothing but this verb and a plan row's `prio` at filing sets it (no loop does). The newest by
+ * The owner's `prio` of an Issue: higher runs first within its class, and nothing but this verb, a plan row's `prio` at filing and the plan steward (only raising an Issue no lead has started, never above the head it frees from) sets it. The newest by
  * time wins; the same key again is a replay.
  */
 export async function setPrio(

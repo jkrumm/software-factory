@@ -44,7 +44,7 @@ An event is a fact recorded on an Issue, stored with who sent it and what it did
 | Shipping | `shipped`, `watch_passed`, `regressed` |
 | Ending | `reopened`, `cancelled`, `closed` |
 
-The senders are `factory`, `owner`, `orchestrator`, `lead`, `steward` and `judge`. A lead cannot send `settled` or `watch_passed`; the factory alone does.
+The senders are `factory`, `owner`, `orchestrator`, `lead`, `steward`, `judge` and `plan-steward` (which only notes). A lead cannot send `settled` or `watch_passed`; the factory alone does.
 
 The excerpt below is the start of `SENDERS`, not the whole map.
 
@@ -57,7 +57,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   lead_started: ['factory'],
   lead_gone: ['factory'],
   seated: ['owner', 'orchestrator'],
-  noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge'],
+  noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge', 'plan-steward'],
 ```
 
 **Example files:**

@@ -114,7 +114,7 @@ docs/plan.yaml merge=plan
 
 A Replan is an Issue whose lead rereads a project's plan against its open and recently closed Issues and proposes changes as a Spec.
 
-- **Three triggers.** `owner` (`factory planning replan <project>`), `stalled` (a timed wait of `FACTORY_LONG_WAIT_MS` or more has Issues behind it) and `held` (a row with `after_needs: shipped` waits behind a row that closed without shipping).
+- **The owner files it.** `factory planning replan <project>`. The factory files none: what waits behind a blocked, stalled or waiting head, or a row held behind one that closed without shipping, is the plan steward loop's (`app/loops/plan-steward.ts`), which removes the edge or raises the priority itself and files one `Plan steward: <project>` Issue for an edit of the plan file. The `stalled` and `held` triggers below are what older Replans carry.
 - **One at a time.** One Replan is open per project. Asking again adds the words to it as a note.
 - **Decisions before the Spec.** Every non-obvious choice is a Decision raised before the Spec is submitted. The Spec has one section per change, with the row key or Issue and the reason.
 - **A verdict allows the edit.** On Looks good the lead edits `docs/plan.yaml` through the project's ship path and applies edge changes and cancellations with `factory issue replan`.

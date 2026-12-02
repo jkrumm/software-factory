@@ -69,10 +69,11 @@ export interface LoopSettings {
   minStallMs: number
   idleLeadMs: number
   idleBackgroundMs: number
-  /** the steward's, triage's settle and the queue's retry gap: each reads its entry in `WORKFLOWS` */
+  /** the steward's, triage's settle, the queue's and the plan steward's retry gap: each reads its entry in `WORKFLOWS` */
   retryMs: number
   triageRetryMs: number
   queueRetryMs: number
+  planStewardRetryMs: number
   queueGapMs: number
   settleTimeoutMs: number
   blockedChecks: number
@@ -143,6 +144,7 @@ export function loadLoopSettings(env: Environment): LoopSettings {
     retryMs: WORKFLOWS.steward.retry.backoffMs,
     triageRetryMs: WORKFLOWS.settle.retry.backoffMs,
     queueRetryMs: WORKFLOWS.queue.retry.backoffMs,
+    planStewardRetryMs: WORKFLOWS.plan.retry.backoffMs,
     queueGapMs: e.FACTORY_QUEUE_GAP_MS ?? 30 * 60_000,
     settleTimeoutMs: e.FACTORY_SETTLE_TIMEOUT_MS ?? 15 * 60_000,
     blockedChecks: 6,
