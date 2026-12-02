@@ -85,9 +85,9 @@ describe("a lead's merge policy", () => {
   })
 
   test('the contract resolves who merges: a host-local file defaults to person, a stated merge wins, rules are listed', async () => {
-    expect(await policyOf('/src/stated')).toEqual({ merger: 'person', rules: ['docs/rules.md'] })
-    expect(await policyOf('/src/rules-only')).toEqual({ merger: 'factory', rules: ['docs/rules.md'] })
-    expect(await policyOf('/src/team')).toEqual({ merger: 'person', rules: [] })
-    expect(await policyOf('/src/team-factory')).toEqual({ merger: 'factory', rules: [] })
+    expect(await policyOf('/src/stated')).toEqual({ merger: 'person', stated: true, rules: ['docs/rules.md'] })
+    expect(await policyOf('/src/rules-only')).toEqual({ merger: 'factory', stated: false, rules: ['docs/rules.md'] })
+    expect(await policyOf('/src/team')).toEqual({ merger: 'person', stated: false, rules: [] })
+    expect(await policyOf('/src/team-factory')).toEqual({ merger: 'factory', stated: true, rules: [] })
   })
 })

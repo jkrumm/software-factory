@@ -1509,6 +1509,15 @@ describe("factory land follows the project's merge setting", () => {
     expect(await calls()).not.toContain('--admin')
   })
 
+  test('factory: an unreadable review decision is no missing review: refused, never admin', async () => {
+    await setMerge('merge: factory\n')
+    await writeFile(join(state, 'merge-refused'), '')
+    await writeFile(join(state, 'admin-ok'), '')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(await calls()).not.toContain('--admin')
+  })
+
   test('factory: requested changes are no missing review: refused, never admin', async () => {
     await setMerge('merge: factory\n')
     await writeFile(join(state, 'merge-refused'), '')

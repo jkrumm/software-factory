@@ -230,6 +230,8 @@ export interface Checks {
 /** The project's `merge` (as the contract resolves it) and `rules` paths, for the brief. */
 export interface MergePolicy {
   merger: 'factory' | 'person'
+  /** the project file names `merge` itself: only then does `factory land` merge past a missing review as an admin */
+  stated: boolean
   rules: readonly string[]
 }
 

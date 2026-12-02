@@ -175,11 +175,11 @@ ${has ? 'This repo has a `make merge-guard` target: `factory land` runs it befor
 }
 
 /** Who merges in this project (what `factory land` does about it) and the paths of its own rules. */
-function mergeSection({ merger, rules }: MergePolicy): string {
+function mergeSection({ merger, stated, rules }: MergePolicy): string {
   const who =
     merger === 'person'
       ? "Merging here is a person's: `factory land` proves the head green, and while the pull request has no approval it records the wait itself (as `factory issue defer --review`) and exits 0 holding no merge window. End the turn; you are woken when it is approved, then run `factory land` again."
-      : "Merging here is the factory's: `factory land` merges, as an admin where the forge wants a review, and says so."
+      : `Merging here is the factory's: \`factory land\` merges${stated ? ', as an admin where the forge wants a review (the file states \`merge: factory\`), and says so' : ''}.`
   const where =
     rules.length > 0
       ? `\n\nThe repo's own rules, read before you change anything: ${rules.map((path) => `\`${path}\``).join(', ')}.`

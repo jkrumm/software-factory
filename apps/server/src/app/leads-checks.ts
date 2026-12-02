@@ -33,7 +33,11 @@ export function storedChecks(
         const rules = project.project.rules ?? []
         // a brief names the policy only where the project states one: a `merge`, `rules`, or a host-local file (`person`)
         if (project.project.merge === undefined && project.source !== 'local' && rules.length === 0) return ok(null)
-        return ok({ merger: projectMerger(project.project, project.source), rules })
+        return ok({
+          merger: projectMerger(project.project, project.source),
+          stated: project.project.merge !== undefined,
+          rules,
+        })
       }),
   }
 }
