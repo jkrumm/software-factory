@@ -42,7 +42,7 @@ S="$LAND_STATE"
 echo "gh $*" >> "$S/calls"
 case "$1 $2" in
   "pr view")
-    case "$*" in *reviewDecision*) [ -f "$S/decision-fails" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; printf '{"reviewDecision":"%s"}' "$(cat "$S/review-decision" 2>/dev/null)"; exit 0 ;; esac
+    case "$*" in *reviewDecision*) [ -f "$S/decision-fails" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; printf '{"reviewDecision":"%s","author":{"login":"lead"},"reviews":%s}' "$(cat "$S/review-decision" 2>/dev/null)" "$(cat "$S/reviews" 2>/dev/null || echo '[]')"; exit 0 ;; esac
     [ -f "$S/no-pr" ] && { echo "no pull requests found" >&2; exit 1; }
     [ -f "$S/blip" ] && [ "$(grep -c '^gh pr view' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }
     [ -f "$S/blip-twice" ] && case "$(grep -c '^gh pr view' "$S/calls")" in 2|4) echo "dial tcp: i/o timeout" >&2; exit 1 ;; esac
@@ -1464,6 +1464,24 @@ describe("factory land follows the project's merge setting", () => {
     expect(log).not.toContain('factory issue defer')
     expect(log).not.toContain('--admin')
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('person: where the repo requires no review, an approving review of someone but the author is the approval, as the review poll reads it', async () => {
+    await setMerge('merge: person\n')
+    await writeFile(join(state, 'reviews'), '[{"author":{"login":"colleague"},"state":"APPROVED"}]')
+    const approved = await land().done
+    expect(approved.code).toBe(0)
+    expect(approved.err).toContain('land: merge: #7 by squash')
+    expect(await calls()).not.toContain('factory issue defer')
+  })
+
+  test("person: the author's own approving review is no approval", async () => {
+    await setMerge('merge: person\n')
+    await writeFile(join(state, 'reviews'), '[{"author":{"login":"lead"},"state":"APPROVED"}]')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('factory issue defer issue_7')
+    expect(await calls()).not.toContain('gh pr merge')
   })
 
   test('person: a host-local file with no merge key is person too, and a push rule is lifted to a pull request', async () => {

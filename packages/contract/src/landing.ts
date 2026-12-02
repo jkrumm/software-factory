@@ -13,6 +13,34 @@ export const issueOfBranch = (branch: string): string | undefined => /(?:^|\/)(\
 /** The attempt number a lead branch names (`factory/<issue>-<attempt>`), undefined for any other branch. */
 export const attemptOfBranch = (branch: string): string | undefined => /(?:^|\/)\d+-(\d+)$/.exec(branch)?.[1]
 
+/** A person on a forge: GitHub names them `login`, GitLab `username`. */
+export interface ForgePerson {
+  login?: string | null | undefined
+  username?: string | null | undefined
+}
+
+const personName = (person: ForgePerson | null | undefined): string | null => person?.login ?? person?.username ?? null
+
+/**
+ * Where a pull request stands on approval, by the one rule the review poll (server) and `factory land` (cli) share: the
+ * forge's own review decision when the repo requires a review; where it requires none the decision is empty, and an
+ * approving review of someone but the author is the approval (a changes-requested one outranks it).
+ */
+export function reviewDecisionOf(pr: {
+  reviewDecision?: string | null | undefined
+  author?: ForgePerson | null | undefined
+  reviews?: readonly { author?: ForgePerson | null | undefined; state?: string | null | undefined }[] | undefined
+}): 'approved' | 'changes_requested' | 'review_required' | 'none' {
+  const decided = pr.reviewDecision ?? ''
+  if (decided === 'APPROVED') return 'approved'
+  if (decided === 'CHANGES_REQUESTED') return 'changes_requested'
+  if (decided === 'REVIEW_REQUIRED') return 'review_required'
+  const author = personName(pr.author)
+  const reviews = (pr.reviews ?? []).filter((review) => personName(review.author) !== author)
+  if (reviews.some((review) => review.state === 'CHANGES_REQUESTED')) return 'changes_requested'
+  return reviews.some((review) => review.state === 'APPROVED') ? 'approved' : 'none'
+}
+
 /** A check of a pull request as `gh pr checks --json name,bucket` lists it. */
 export interface CheckRow {
   name?: string

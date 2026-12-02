@@ -1,3 +1,4 @@
+import { reviewDecisionOf } from '@software-factory/contract'
 import * as z from 'zod'
 import { type PrLook, prNumber, type ReviewPort } from '../../domains/work/reviews.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
@@ -34,20 +35,8 @@ function githubLook(raw: unknown): PrLook | null {
   const byOthers = <T extends { author?: z.infer<typeof Person> | null | undefined }>(items: T[]): T[] =>
     items.filter((item) => nameOf(item.author) !== author)
   const reviews = byOthers(pr.reviews)
-  const decided = pr.reviewDecision ?? ''
-  // A repo that requires no review has no decision: an approval then is an approving review nobody has asked for again
-  const decision =
-    decided === 'APPROVED'
-      ? 'approved'
-      : decided === 'CHANGES_REQUESTED'
-        ? 'changes_requested'
-        : decided === 'REVIEW_REQUIRED'
-          ? 'review_required'
-          : reviews.some((review) => review.state === 'CHANGES_REQUESTED')
-            ? 'changes_requested'
-            : reviews.some((review) => review.state === 'APPROVED')
-              ? 'approved'
-              : 'none'
+  // the one rule `factory land` reads too: a repo that requires no review has no decision, and an approving review counts then
+  const decision = reviewDecisionOf(pr)
   const state = pr.state === 'MERGED' ? 'merged' : pr.state === 'CLOSED' ? 'closed' : 'open'
   return { state, decision, others: reviews.length + byOthers(pr.comments).length }
 }

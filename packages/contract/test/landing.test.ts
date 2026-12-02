@@ -8,6 +8,7 @@ import {
   probeGuard,
   readChecks,
   redRun,
+  reviewDecisionOf,
   scanGuard,
 } from '../src/landing.ts'
 
@@ -80,4 +81,20 @@ test("make -n's answer: exit 0 has it, only the absent target's message is none,
     }),
   ).toBe('broken')
   expect(probeGuard({ exitCode: 2, output: 'ci.mk: No such file or directory' })).toBe('broken')
+})
+
+test('reviewDecisionOf: the forge decision wins; with none, an approval of someone but the author counts', () => {
+  const author = { login: 'lead' }
+  const review = (login: string, state: string) => ({ author: { login }, state })
+  expect(reviewDecisionOf({ reviewDecision: 'APPROVED' })).toBe('approved')
+  expect(reviewDecisionOf({ reviewDecision: 'REVIEW_REQUIRED', reviews: [review('x', 'APPROVED')] })).toBe(
+    'review_required',
+  )
+  expect(reviewDecisionOf({ reviewDecision: 'CHANGES_REQUESTED' })).toBe('changes_requested')
+  expect(reviewDecisionOf({ reviewDecision: '', author, reviews: [review('x', 'APPROVED')] })).toBe('approved')
+  expect(reviewDecisionOf({ reviewDecision: null, author, reviews: [review('lead', 'APPROVED')] })).toBe('none')
+  expect(reviewDecisionOf({ author, reviews: [review('x', 'APPROVED'), review('y', 'CHANGES_REQUESTED')] })).toBe(
+    'changes_requested',
+  )
+  expect(reviewDecisionOf({})).toBe('none')
 })

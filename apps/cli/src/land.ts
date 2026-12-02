@@ -14,6 +14,7 @@ import {
   allowedMethod,
   attemptOfBranch,
   issueOfBranch,
+  reviewDecisionOf,
   makefileIn,
   nextGreens,
   probeGuard,
@@ -608,7 +609,7 @@ class Lander {
    */
   private async awaitApproval(pr: PullRequest): Promise<number | null> {
     if (this.repo.merger !== 'person') return null
-    const ran = await this.sh.run(['gh', 'pr', 'view', String(pr.number), '--json', 'reviewDecision'])
+    const ran = await this.sh.run(['gh', 'pr', 'view', String(pr.number), '--json', 'reviewDecision,reviews,author'])
     if (ran.code !== 0)
       throw await ghRefused(
         this.sh,
@@ -616,7 +617,8 @@ class Lander {
         `the review decision of #${pr.number} cannot be read: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
         'factory land again',
       )
-    if (json<{ reviewDecision?: string }>(ran.out)?.reviewDecision === 'APPROVED') {
+    const read = json<Parameters<typeof reviewDecisionOf>[0]>(ran.out)
+    if (read && reviewDecisionOf(read) === 'approved') {
       this.out(`approval: #${pr.number} is approved`)
       return null
     }
