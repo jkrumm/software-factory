@@ -1,0 +1,94 @@
+# Loops: the rules behind them
+
+The loops, their intervals and the workflows they ask are in [Loops and agw](architecture.md#loops-and-agw). This page holds the rules each one applies.
+
+What each loop decides and files (the rules are in the named docblocks; `docs/guide/loops.md` lists them):
+
+- `leads` (`app/leads-tick.ts`): spool replay, start, notes, finalize, the outbox. `planning` (`app/planning-pass.ts`): plan rows whose `after` rows
+  closed, dependency and timer waits whose time came, and the Replans (`read/owner-waits.ts`). `watch`: verify and probes ([Quality](architecture.md#quality)).
+- `checkpoints`, `send` (`app/checkpoints-loop.ts`): rechecks, Decision steps, unscreened Errands, Spec revisions that wait, the owner's pages.
+- `steward` (`app/loops/steward.ts`, `domains/planning/stall.ts`): wakes, requeues, nudges, claim deadlocks. `factory-steward` answers a stall the rules
+  leave open: wake, requeue, backoff, drop, errand or none, never a Decision. A drop files the undone work as one signal, then closes the Issue
+  `dropped` only when an Issue keeps that work; else it stays open on the ladder's top rung with intake's reason. A quiet lead is not idle while a merge-line call from its worktree waits (`adapters/selfwatch/merge-line.ts`). The main checkout of a
+  project with a live lead is read from local refs (`domains/leads/checkout.ts`).
+- `triage` (`app/loops/triage.ts`): fingerprint, routes, correlation; `factory-triage` gives a new Issue its kind, size and Spec flag, or names the Issue a signal belongs to. It adds no edge.
+- `plan-steward` (`app/loops/plan-steward.ts`, `domains/planning/plan-steward.ts`): a head that stopped or waits two hours, a row held behind one that closed without shipping, an Issue that has waited ten minutes without a lead. `factory-plan`
+  answers typed ops with a proof; `edge_remove`, `prio` and, on a waiting Issue, `amend`, `seat` and `join` are applied, the rest stored; at most 3 asks a pass. See [The plan steward](architecture.md#the-plan-steward).
+- `friction` (`app/loops/friction.ts`, `domains/improve/friction.ts`): the week's counts (`read/friction.ts`) against rules: a rate per Issue closed with a
+  minimum sample of 10, or a bare count for the serious patterns (a lead that stopped reporting, a lost lead, an undelivered note); a regression is 0.05 per
+  Issue closed from 3. Every 4xx is a row of `api_refusals` (`api/refusals.ts`). The pass files no signal for a pattern, a KPI off target or a judge over its line: they are the retro's reading list. It files only the Errand repeats
+  (their own finder, 5 a pass: `kernel/signal-budget.ts`) and the retro signal (`domains/improve/retro.ts`) when none went in 7 days, with the reading list in its text; the
+  retro's Report names the three largest sources of waste (`read/retro-waste.ts`). The retro lead files each fix as a finding (`signal file --subject <figure key> --figure <n> --direction`,
+  `app/retro-findings.ts`): a finder named for the subject, the same gate and ledger as every finder, read again 7 days after its Issue closes (`READ_AFTER_DAYS.retro`).
+- `hygiene` (`app/loops/hygiene.ts`, `domains/hygiene/`): one project a tick, a throwaway checkout of its default branch swept by the probes of
+  `packages/contract/src/hygiene-catalogue.ts` (rendered as `docs/hygiene.md`; no probe calls a model). `factory-hygiene` judges stale documents against the
+  code. A probe with a `fix` is fixed by script first (`adapters/hygiene/fixes/`); for a pull-request repo the bump lands inside the merge window and nothing
+  is deployed (NL44, NL46). `planLifecycle` (`domains/hygiene/hygiene-lifecycle.ts`) closes and reopens Issues by their keys. Settings: `hygiene:` in `project.yaml`.
+- `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `overload.ts`, `standing.ts`): fourteen deterministic conditions, no model. Most are the
+  factory itself on this repo; `health_line` (a `factory read health` line standing 30 minutes), `doctor_red`, `budget_breach` (a project's `budgets:`
+  against its last 24 hours of `step_costs`; also a `fast` budget no run of 7 days measures) and `start_fault` (an attempt tried 60 minutes without starting, `domains/improve/start-faults.ts`) are not. The
+  `fail` share counts only steps outside a lead's worktree, or a clean tree at a CI-run commit, so a lead branch's red-green loop is left out
+  (`failBreachHeld`). A subject files once through the finder gate; changed evidence files again as a note. A red default branch is filed by intake alone.
+- `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs and their jobs in `factory.ci_runs` (30 days), one row per attempt once the primary key (repo, run id) is dropped: a rerun's earlier attempts are read from GitHub and kept, so a failure a rerun turned green still counts. A figure of runs or durations takes a run's newest attempt (`read/ci-attempts.ts`), a figure of failures every failed attempt. `read throughput` shows the
+  runner wait per project and the hosted jobs across repos (`runners`), since the repos share one limit.
+- **GitHub's budget** (`adapters/github/meter.ts`): the account's 5000 REST requests an hour are shared by the server and every `gh` of every session.
+  The server's own REST fetches go through one meter (its `gh` subprocesses do not, so they are in `used` and under no caller): conditional GETs (a 304 spends nothing), and counts per caller. The host pass stores the counts and the used
+  figure per window every minute it has any, so a restart loses at most a minute, and reads `rate_limit` every five (`factory.github_budget`, 14 days; the highest any answer said, as GitHub's replicas disagree). `read host` shows it as `github`.
+  Under 15 % left, the GitHub intake poll and the CI ledger wait for the reset. A factory session's `gh run watch` refreshes every 60 s
+  (`integrations/claude-code/bin/gh`, put on PATH by `factory hook session-start`): at gh's own 3 s one watcher spends the whole hour.
+- `screen` (`app/loops/screen.ts`): up to 10 quarantined signals a pass, one `factory-screen` call each outside any transaction; a failed call holds the
+  signal with a backoff of `min(10 min * 2^n, 6 h)`.
+- `errands` (`app/loops/errands.ts`): hourly over open requests: `expired` past `expires_at`, a `check` run for up to 20 a pass, and from 24 h old
+  `factory-errand-needed` (only `not_needed` with a reason closes it, by `judge`).
+- `reviews` (`app/loops/reviews.ts`): every 15 min over `external` waits (`gh pr view`, `glab mr view`); a failed read changes nothing.
+- `desk` (`app/loops/desk.ts`, `domains/errands/desk.ts`): every 15 min, asks whether the desk pass is due (the owner back after 2 h, the MacBook answering
+  again, the Console's button, 6 h since the last), then runs checks and pushes MacBook commands, one a pass while he is away.
+- `fix-causes` (`app/loops/fix-causes.ts`, `domains/hygiene/fix-commits.ts`, `fix-follow.ts`): every 6 hours, the conventional `fix` commits of 35 days, and the
+  code lines each later fix or revert rewrote from each ship's `landedRange`. An Issue is followed when one fix of another changed three or more of its
+  code lines, and those are 30 % of the fix (`fix_follow_72h`). No model.
+- `host` (`app/loops/host.ts`, `domains/capacity/classes.ts`): every minute, one reading of the host (`host_samples`), one `lead_samples` row per attempt
+  worktree (steps under `factory slot run` are not charged to the lead), and the class of every process (`step`, `lead`, `factory`, a tenant, `system`,
+  `owner`, `other`; `host_class_samples`, hourly `host_class_hours`). The slot aim runs in the same pass.
+- `digest` (`app/loops/digest.ts`): every 3 h, built in code from the Issues (`project_digests`). `throughput`: once a day; see The throughput loop.
+- `reaper` (`app/loops/reaper.ts`, `domains/leads/reaper.ts`): every 5 min ends the processes of closed lead attempts, by their `FACTORY_SESSION` and
+  directory. Unknown processes, pid 1, this server and its ancestors are never touched. SIGTERM first, SIGKILL on a later pass.
+
+**Dated work** (`issue new --not-before`): the Issue queues as any other, its queue reason is `date` (`opensAt`) until the instant passes, and no inferred
+edge makes another Issue wait behind it. A lead's `issue defer --until` is cut to 24 hours (`deferIssue`).
+
+**Inferred edges** (`planning_edges.inferred_by`). Triage adds none (`settleRule` answers `size` where it once answered `ask`): a settle answer's kind, size and Spec flag are taken, its edges are
+never read. The `inferred_by` column records who added a standing edge, and it is the only kind of edge the plan steward takes out of an Issue that merely waits.
+
+**Edge readiness** (`planning_edges.ready_since`, `recordReadiness`): each admission look decides an Issue's edges as if they were gone. The first look that
+finds it admissible sets `ready_since` on its unsatisfied edges. An edge held that way until `satisfied_at` was not needed; one that held it while something
+else would have refused it was needed.
+
+**Finders** (`domains/improve/finders.ts`, the gate in `app/loops/gate.ts`). `friction`, `hygiene`, `selfwatch` and `throughput` pass one gate. Of a finder's ten
+newest decided Issues (at least 3), a share above one half that were dropped, cancelled or read again as `flat` or `worse` mutes it for 14 days. Then it is on
+**probation**: one Issue at a time until one closes done and its figure is not read as flat or worse (a figure that cannot be read counts as not flat). A finder with no closed Issue is on probation too. The third finding of one key in one repo
+within 7 days is not filed: that subject is **held** (`factory read finders` lists the holds).
+
+**The ledger** (`domains/improve/ledger.ts`, `factory.loop_findings`): which Issue a loop's finding opened, and the figure it was filed against. The loop reads
+the figure again `READ_AFTER_DAYS` after the Issue closed (friction 7, the others 3; throughput counts from the ship) and stores a verdict: `moved`, `flat`
+(within `FLAT_WITHIN`, 10 %, for every loop and the retro), `worse` or `unmeasured`. A finding with no figure (hygiene's `judgment`) is `flat` when the next
+full pass raises the same key again, `moved` when it does not. `GET /v1/finders` (`app/loops/finders.ts`) answers per finder:
+its figure, `READ_AFTER_DAYS`, the Issues `measured` (`moved`, `flat`, `worse`), those `unmeasured` and the list dollars of its Issues
+(null while the usage schema cannot be read).
+
+**The judge ledger.** `GET /v1/judgments` (`factory read judgments`, `read/judgments.ts`) checks each judge's answers
+against what followed, from `issue_events` and the tables the judges already write: no column of its own. Each answer is
+`stood`, `overruled`, `raised_again` or `unknown` (its horizon has not passed and nothing contradicted it, or it is no judge's to decide, an old `judge` dismissal; left out of the
+share). A steward answer may carry `checked`, what it looked at; it is stored with the call (`loop_calls.answer`) and
+shown on the newest answers that did not stand. One SQL expression per judge says it (`outcomeOf`; an edge's is `edgeOutcomes`), and the case file's precedents use the same ones, a triage call by the edges it added:
+
+| Judge | Did not stand |
+|-|-|
+| The steward (wake, requeue) | the Issue did not move within 30 minutes, or stalled again on the cause of the stall it answered (`unreported` for an idle lead) within a day |
+| Triage | an amend whose words came back as an Issue of their own within 14 days, or an ask it found covered that came back as work within 14 days; an edge whose Issues touched no common file (`read/edge-need.ts`) |
+| The screen | a dismissed fingerprint came back within 14 days as an Issue of its own or was promoted (a repeat that only noted an open Issue is the alert firing again) |
+| The Errand screen and check | the same need (match key or one-line ask, same repo) was raised again within 14 days |
+
+A repeated alert is one answer: the screen's and triage's lines count a subject (source and fingerprint) once per window. Each line shows its answers and, beside them, how many were decided (stood plus did not stand, the base of the share). The window is 30 days by default, as an answer needs up to 14 to count as stood; the Improve screen shows the three newest that did not stand.
+The friction loop reads 30 days of it (`THRESHOLDS.judges`) and puts `judge:<judge>` on the retro's reading list when more than 0.2 of at least ten
+decided answers did not stand; the figure is the share. A work repo's
+words are blanked for the read token.
