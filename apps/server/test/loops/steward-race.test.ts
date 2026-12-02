@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
@@ -24,8 +24,7 @@ const ids = sequentialIds()
 const T0 = new Date('2026-11-30T12:00:00Z')
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
 })
 afterAll(() => db.stop())
 

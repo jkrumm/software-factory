@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readSeatCost, type SeatCostReading, seatCostLine } from '../../src/read/seat-cost.ts'
 
 /**
@@ -73,9 +73,8 @@ async function issue(
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   await sql`CREATE SCHEMA usage`
   await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
   await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`

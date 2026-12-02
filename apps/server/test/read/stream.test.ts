@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import {
   changesAfter,
   CursorGone,
@@ -16,9 +16,7 @@ import { loadStreamSettings } from '../../src/read/stream-settings.ts'
 let db: TestCluster
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
 })
 
 afterAll(async () => {

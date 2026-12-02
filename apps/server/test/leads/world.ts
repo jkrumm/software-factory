@@ -1,6 +1,6 @@
 import type { ResolvedSeat } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
@@ -247,7 +247,7 @@ export interface World {
 
 /** A private Postgres, the migrations, and a `LeadDeps` made of fakes: the use cases run for real against real tables. */
 export async function startWorld(): Promise<World> {
-  const db = await startTestCluster()
+  const db = await startMigratedCluster()
   const clock = new MovingClock()
   const terminals = new FakeTerminals()
   const worktrees = new FakeWorktrees()
@@ -437,7 +437,6 @@ export async function startWorld(): Promise<World> {
     world.deps.ids = sequentialIds()
     clock.at_(0)
   }
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  await resetMigrated(db.sql)
   return world
 }

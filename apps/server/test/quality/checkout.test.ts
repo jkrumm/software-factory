@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresLeadStore } from '../../src/adapters/leads/store.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { leadCheckoutOf } from '../../src/app/quality-checkout.ts'
 import { issueId } from '../../src/kernel/ids.ts'
@@ -9,8 +9,7 @@ import { ok } from '../../src/kernel/result.ts'
 
 let db: TestCluster
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
 })
 afterAll(async () => {
   await db.stop()

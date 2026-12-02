@@ -10,8 +10,8 @@ import {
   ProjectPageModel,
   ProjectSetupModel,
 } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
 import { JUDGMENT_PREFIX } from '../../src/domains/hygiene/hygiene.ts'
 import { PROBES } from '../../src/domains/hygiene/hygiene-model.ts'
@@ -96,8 +96,7 @@ writeFileSync(
 )
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
   app = createApp({
     tokens: TOKENS,
     health: { read: () => Promise.reject(new Error('unused')) },

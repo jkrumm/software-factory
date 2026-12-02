@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from './support/migrated-cluster.ts'
 import { githubMeter, SAMPLE_EVERY_MS } from '../src/adapters/github/meter.ts'
-import { loadMigrations, migrate } from '../src/adapters/postgres/migrate.ts'
 import { postgresLoopStore } from '../src/adapters/postgres/loop-store.ts'
 import { readGithubBudget } from '../src/read/github-budget.ts'
 
@@ -117,8 +117,7 @@ describe('githubMeter', () => {
 describe('the stored budget', () => {
   let db: TestCluster
   beforeAll(async () => {
-    db = await startTestCluster()
-    await migrate(db.sql, await loadMigrations())
+    db = await startMigratedCluster()
   })
   afterAll(() => db.stop())
 

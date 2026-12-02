@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { FrictionModel, KPI_KEYS, KpiModel, THRESHOLDS } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readKpis } from '../../src/read/kpis.ts'
 
@@ -28,9 +28,8 @@ const refused = (id: string, n: number, at: Date) =>
     VALUES (${`event_refused_${n}`}, ${id}, ${`refused_${n}`}, 'shipped', '{}'::jsonb, 'lead', ${at}, 'refused', 'no acceptance')`
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   for (const id of ['issue_1', 'issue_2', 'issue_3']) await issue(id)
 
   // fix commits: three in the last seven days, two in the week before

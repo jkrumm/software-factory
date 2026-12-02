@@ -7,9 +7,9 @@ import {
   RetroModel,
   type RetroCapacityFigure,
 } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { avoidableTouches, readKpis } from '../../src/read/kpis.ts'
 import { regressionCause } from '../../src/read/kpis-flow.ts'
 import { figureOf, FRICTION_MARKER_KEYS, movedOf, readRetro } from '../../src/read/retro.ts'
@@ -49,9 +49,8 @@ async function event(issueId: string, version: number, kind: string, at: Date, o
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
 
   for (const [id, state, version, outcome] of [
     ['issue_10', 'closed', 2, 'done'],

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { KpiModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readKpis } from '../../src/read/kpis.ts'
 import { dollarsBySeat } from '../../src/read/kpis-cycle.ts'
 import type { Fact } from '../../src/read/kpis-seats.ts'
@@ -33,9 +33,8 @@ async function open(id: string, state: string, filedAt: Date, waitReason: string
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   // shipped: cycles of 1 h, 2 h and 4 h
   await closed('issue_1', ago(10), ago(9), 'done')
   await closed('issue_2', ago(20), ago(18), 'done')

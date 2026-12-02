@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { JudgmentsModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readCaseFile } from '../../src/read/case-file.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readJudgments } from '../../src/read/judgments.ts'
@@ -80,9 +80,8 @@ const edge = (issueId: string, after: string, by: string) =>
   sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at, inferred_by) VALUES (${issueId}, ${after}, ${days(5)}, ${by})`
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   for (const n of [11, 21, 22, 23, 24, 31, 32, 33, 34, 35, 36, 70]) await issue(`issue_${n}`)
 
   // a stored answer of the Judge, from when a model answered Decisions first

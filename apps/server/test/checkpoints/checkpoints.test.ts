@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { srcHash } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import { checkpointUses } from '../../src/app/checkpoints-uses.ts'
@@ -8,7 +9,6 @@ import { healthOf } from '../../src/read/health.ts'
 import { fileBlobStore } from '../../src/adapters/blobs/filesystem.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import {
@@ -57,7 +57,7 @@ let db: TestCluster
 let blobDir: string
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   blobDir = await mkdtemp('/tmp/factory-blobs-')
 })
 
@@ -100,8 +100,7 @@ const notifier: Notifier = {
 }
 
 beforeEach(async () => {
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  await resetMigrated(db.sql)
   clock.set(new Date('2026-03-01T12:00:00Z'))
   agwCalls = []
   screenCalls = []

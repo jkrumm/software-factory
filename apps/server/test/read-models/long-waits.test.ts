@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { NeedsModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { loadEdges } from '../../src/read/issues.ts'
 import { readLongWaits } from '../../src/read/long-waits.ts'
 import { needsModel, readNeeds } from '../../src/read/needs.ts'
@@ -21,9 +21,8 @@ const at = (ms: number): Date => new Date(NOW.getTime() + ms)
 const json = (value: unknown): string => JSON.stringify(value)
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
 })
 afterAll(() => db.stop())
 

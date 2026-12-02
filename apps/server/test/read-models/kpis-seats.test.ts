@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { costOfIssues } from '../../src/read/kpis.ts'
 import { readSeatKpis, readTripwire } from '../../src/read/kpis-seats.ts'
 
@@ -58,9 +58,8 @@ async function filed(issue: string, at: Date) {
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
 
   // L1: light attempt shipped, passed
   await filed('issue_1', ago(10))

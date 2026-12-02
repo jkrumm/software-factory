@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { readHealthLines } from '../../src/read/lines.ts'
 
 /** `read health` says the MacBook return probe is off while an Errand with a MacBook command waits, and only then. */
@@ -8,9 +8,7 @@ const NOW = new Date('2026-11-15T09:00:00.000Z')
 let db: TestCluster
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
 })
 afterAll(() => db.stop())
 

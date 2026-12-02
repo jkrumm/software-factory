@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { RetroModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { throughputPass } from '../../src/app/loops/throughput.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
@@ -39,8 +39,7 @@ async function queued(project: string, kind: string, minutes: number, lane?: str
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
   for (const [name, project] of [
     ['shutterflow', { leads: 2 }],
     ['iris', { leads: 64, lanes: { apple: { leads: 1 } } }],

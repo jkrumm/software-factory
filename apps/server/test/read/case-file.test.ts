@@ -3,10 +3,10 @@ import { spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CASE_MAX_CHARS, caseChars, type JudgeCase } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { gitAgentsHead } from '../../src/adapters/git/agents-head.ts'
 import { directoryThere } from '../../src/adapters/git/directory-there.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { casedAgw, fitCase } from '../../src/app/case-agw.ts'
@@ -34,7 +34,7 @@ let db: TestCluster
 let checkout: string
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   // The repo's main checkout: AGENTS.md committed on its branch, an edit beside it that is not.
   checkout = await realpath(await mkdtemp('/tmp/case-file-repo-'))
   const git = (...args: string[]) =>
@@ -55,8 +55,7 @@ const clock = fixedClock('2026-11-21T12:00:00Z')
 let deps: Parameters<typeof fileIssue>[0]
 
 beforeEach(async () => {
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  await resetMigrated(db.sql)
   deps = {
     uow: postgresUnitOfWork(db.sql, (tx) => ({ work: postgresWorkStore(tx) })),
     clock,

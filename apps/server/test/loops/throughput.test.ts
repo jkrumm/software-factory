@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import type { ClosedFinding } from '../../src/domains/improve/ledger.ts'
 import { loopReads } from '../../src/read/loops.ts'
@@ -41,8 +41,7 @@ const uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }> = {
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
 })
 afterAll(() => db.stop())
 

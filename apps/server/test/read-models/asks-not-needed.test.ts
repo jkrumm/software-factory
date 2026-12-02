@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { RetroModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readFrictionEvidence } from '../../src/read/friction-evidence.ts'
 import { readRetro } from '../../src/read/retro.ts'
@@ -36,9 +36,8 @@ const decision = (id: string, answer: string, by: string, at: Date) =>
       '{"consequence":"x","default":null,"waitMinutes":null}'::jsonb, ${ago(200)}, ${answer}, ${by}, ${at})`
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES ('issue_1', 'app', 'working', NULL, 1)`
   await artifact('s1', 'spec', 'filer')
   await artifact('s2', 'spec', 'triage')

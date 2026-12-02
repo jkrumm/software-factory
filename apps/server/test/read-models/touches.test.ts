@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { FrictionModel, KpiModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { fileIssue, recordIssueEvent, type IssueWrites } from '../../src/app/issues.ts'
@@ -24,8 +24,7 @@ const ids = sequentialIds()
 const NOW = new Date('2026-03-02T12:00:00Z')
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
   uow = postgresUnitOfWork(db.sql, (tx) => ({ work: postgresWorkStore(tx) }))
 })
 afterAll(() => db.stop())

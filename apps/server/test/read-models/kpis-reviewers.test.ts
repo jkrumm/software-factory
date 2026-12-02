@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readReviewerKpis, reviewerTakesAll } from '../../src/read/kpis-reviewers.ts'
 
 /**
@@ -60,9 +60,8 @@ async function reviewed(
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   await reviewed(1, 'reviewer-cheap', [thread('reviewer-cheap', 'standard', 2, 40_000, 3, 2, 1)], 'passed')
   await reviewed(2, 'reviewer-cheap', [thread('reviewer-cheap', 'light', 1, 20_000, 0, 0, 0)], 'regressed')
   await reviewed(3, 'reviewer', [thread('reviewer', 'standard', 1, 10_000, 2, 2, 0)], 'passed')

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { RetroModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { capacityFigures, OVER_HIGH_PER_DAY, tuneConstant, WAIT_HIGH_MS } from '../../src/read/capacity-tuning.ts'
 import { seedFinding } from '../seed-ledger.ts'
 import { readRetro } from '../../src/read/retro.ts'
@@ -31,9 +31,8 @@ const event = (issue: string, version: number, kind: string, at: Date, to: strin
   VALUES (${`event_${++keys}`}, ${issue}, ${`key_${keys}`}, ${kind}, '{}'::jsonb, 'factory', ${at}, 'applied', ${version}, ${from}, ${to})`
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   // two Issues closed in the window; issue_9 closed and shipped before it (its retro signal is measured after the ship)
   for (const [id, closed] of [
     ['issue_1', ago(48)],
