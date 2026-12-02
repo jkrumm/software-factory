@@ -4,7 +4,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Lab, startLab } from '../planning/lab.ts'
 import { admitted, must, tick } from '../flow.ts'
-import { callsOf, runLoop, script, state } from './support.ts'
+import { callsOf, establishFinders, runLoop, script, state } from './support.ts'
 
 /**
  * The hygiene loop against the real server and Postgres, the real checker and real git: every project is a small repo with
@@ -64,6 +64,7 @@ beforeAll(async () => {
   await lab.commit('h4', { 'docs/guide.md': doc(0) })
   await lab.commit('work', { 'docs/guide.md': doc(2) })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
+  await establishFinders(lab, 'hygiene', ['check', 'links', 'judgment:slop'])
 })
 
 afterAll(async () => {

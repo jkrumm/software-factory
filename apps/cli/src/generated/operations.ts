@@ -1775,7 +1775,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/finders',
     summary:
-      'the kinds of finding the friction and hygiene loops file, each open, on probation or muted for mostly dropped or cancelled Issues, with its counts and when a muted finder is asked again',
+      'the kinds of finding the friction, hygiene, self-watch and throughput loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds and when a muted finder is asked again',
     pathParams: [],
     queryParams: [],
     body: false,

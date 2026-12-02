@@ -167,8 +167,8 @@ A finding has a stable key per subject (`links:docs/a.md`), so the same finding 
 > [!NOTE]
 > A noisy class holds itself back.
 > - **Sample:** a class's ten newest decided Issues, at least 3.
-> - **Threshold:** more than half dropped or cancelled.
-> - **Effect:** the class is held for 14 days, then runs on probation, one Issue at a time, until one closes done.
+> - **Threshold:** more than half dropped, cancelled, or read again as flat or worse.
+> - **Effect:** the class is held for 14 days, then runs on probation, one Issue at a time, until one closes done and its figure did not stay flat or get worse. A class with no closed Issue starts on probation, and the third finding of one key in one repo within a week is held.
 
 **Example files:**
 

@@ -12,6 +12,7 @@ import {
   type RetroSession,
   type RetroThroughput,
 } from '@software-factory/contract'
+import { isFlat } from '../kernel/flat.ts'
 import type { CiTimes } from '../domains/improve/ports.ts'
 import { transcriptPathNow } from '../kernel/transcript-archive.ts'
 import { apiBlockedMinutes } from './api-errors.ts'
@@ -31,9 +32,6 @@ import { plain } from './words.ts'
 
 /** Issues listed per sample. */
 const SAMPLE_SIZE = 10
-
-/** A number within this share of `before` has not moved. */
-const FLAT_WITHIN = 0.05
 
 const Ref = z.object({ issue_id: z.string() })
 
@@ -138,7 +136,7 @@ const dropped = async (sql: SQL, w: Window) =>
 /** Better, worse or flat against `before`, in the direction the signal wanted the number to go. */
 export function movedOf(before: number, now: number, direction: 'up' | 'down'): 'better' | 'worse' | 'flat' {
   const change = before === 0 ? (now === 0 ? 0 : Math.sign(now)) : (now - before) / Math.abs(before)
-  if (Math.abs(change) <= FLAT_WITHIN) return 'flat'
+  if (isFlat(change)) return 'flat'
   return change > 0 === (direction === 'up') ? 'better' : 'worse'
 }
 

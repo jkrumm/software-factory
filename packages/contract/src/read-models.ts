@@ -1003,7 +1003,7 @@ export type RetroTaste = z.infer<typeof RetroTaste>
 
 export const Finder = z
   .strictObject({
-    loop: z.enum(['friction', 'hygiene', 'selfwatch']),
+    loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput']),
     /** the kind of finding (stored as `loop_findings.class`) */
     finder: z.string(),
     status: z.enum(['open', 'probation', 'muted']),
@@ -1019,6 +1019,8 @@ export const Finder = z
     open: z.number().int(),
     /** when a muted finder is asked again; null unless the window is over the share */
     mutedUntil: at.nullable(),
+    /** subjects held: the finder filed two Issues for one finding key in one repo within a week, so it files no third until `until` */
+    held: z.array(z.strictObject({ repo: z.string(), subject: z.string(), until: at })),
   })
   .meta({ id: 'Finder' })
 export type Finder = z.infer<typeof Finder>

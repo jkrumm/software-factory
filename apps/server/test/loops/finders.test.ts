@@ -3,12 +3,15 @@ import { expect, test } from 'bun:test'
 import {
   FINDER_WINDOW,
   finderOf,
+  HOLD_WINDOW_MS,
   MUTE_MS,
   mayFile,
   MIN_DECIDED,
+  NEW_FINDER,
   verdictOf,
   type FinderIssue,
 } from '../../src/domains/improve/finders.ts'
+import type { Verdict } from '../../src/domains/improve/ledger.ts'
 
 const DAY = 86_400_000
 const t0 = new Date('2026-10-01T00:00:00Z').getTime()
@@ -25,7 +28,12 @@ const issue = (
   filedAt: at(filed),
   closedAt: closed === null ? null : at(closed),
   outcome,
+  verdict: null,
+  repo: 'app',
+  keys: [`x:${n}`],
 })
+
+const SUBJECT = { repo: 'app', key: 'x:1' }
 
 /** `pattern` is one letter per Issue closed a day apart: d done, h healed, x dropped, c cancelled */
 const history = (pattern: string): FinderIssue[] =>
@@ -56,7 +64,7 @@ test('4 of 5 noise is muted until MUTE_MS after the last close, then on probatio
   const verdict = verdictOf(history('xxxdx'), at(6))
   expect(verdict).toMatchObject({ status: 'muted', decided: 5, noise: 4, share: 0.8 })
   expect(verdict.mutedUntil).toEqual(new Date(lastClose('xxxdx').getTime() + MUTE_MS))
-  expect(mayFile(verdict, false)).toBe(false)
+  expect(mayFile(verdict, SUBJECT, false)).toBe(false)
   expect(verdictOf(history('xxxdx'), new Date(lastClose('xxxdx').getTime() + MUTE_MS)).status).toBe('probation')
 })
 
@@ -80,11 +88,11 @@ test('probation: one open Issue, or one filed this pass, blocks another', () => 
   const now = later('xxxx')
   const verdict = verdictOf(base, now)
   expect(verdict.status).toBe('probation')
-  expect(mayFile(verdict, false)).toBe(true)
-  expect(mayFile(verdict, true)).toBe(false)
+  expect(mayFile(verdict, SUBJECT, false)).toBe(true)
+  expect(mayFile(verdict, SUBJECT, true)).toBe(false)
   const withOpen = verdictOf([...base, issue(9, null, null)], now)
   expect(withOpen).toMatchObject({ status: 'probation', open: 1 })
-  expect(mayFile(withOpen, false)).toBe(false)
+  expect(mayFile(withOpen, SUBJECT, false)).toBe(false)
 })
 
 test('a probation Issue that closes done restarts the window; one that is dropped mutes the finder again', () => {
@@ -96,10 +104,13 @@ test('a probation Issue that closes done restarts the window; one that is droppe
     filedAt: new Date(filedAfterMute),
     closedAt: new Date(closeAt),
     outcome,
+    verdict: outcome === 'done' ? 'moved' : null,
+    repo: 'app',
+    keys: ['x:50'],
   })
   const done = verdictOf([...base, probation('done')], new Date(closeAt + DAY))
   expect(done).toMatchObject({ status: 'open', decided: 1, noise: 0 })
-  expect(mayFile(done, false)).toBe(true)
+  expect(mayFile(done, SUBJECT, false)).toBe(true)
 
   const dropped = verdictOf([...base, probation('dropped')], new Date(closeAt + DAY))
   expect(dropped).toMatchObject({ status: 'muted', decided: 5, noise: 5 })
@@ -107,7 +118,98 @@ test('a probation Issue that closes done restarts the window; one that is droppe
 })
 
 test('an Issue filed before the mute ended does not forgive the finder when it closes done', () => {
-  const early: FinderIssue = { issue: 'issue_50', filedAt: at(5), closedAt: at(6 + 3), outcome: 'done' }
+  const early: FinderIssue = {
+    issue: 'issue_50',
+    filedAt: at(5),
+    closedAt: at(6 + 3),
+    outcome: 'done',
+    verdict: null,
+    repo: 'app',
+    keys: ['x:50'],
+  }
   const verdict = verdictOf([...history('xxxx'), early], at(10))
   expect(verdict.status).toBe('muted')
+})
+
+/** a decided Issue closed done whose figure was read again as `verdict` */
+const read = (n: number, verdict: Verdict | null): FinderIssue => ({ ...issue(n, 'done', n), verdict })
+
+test('a flat or worse verdict counts like a dropped Issue: three flat among ten are three drops', () => {
+  const issues = [
+    ...Array.from({ length: 7 }, (_, i) => read(i + 1, 'moved')),
+    read(8, 'flat'),
+    read(9, 'worse'),
+    read(10, 'flat'),
+  ]
+  expect(verdictOf(issues, at(20))).toMatchObject({ status: 'open', decided: 10, noise: 3, share: 0.3 })
+  // a verdict not read yet, and an unmeasured one, are not noise
+  expect(verdictOf([read(1, null), read(2, 'unmeasured'), read(3, 'moved')], at(5)).noise).toBe(0)
+  // over half flat mutes the finder
+  const flat = [read(1, 'flat'), read(2, 'flat'), read(3, 'worse'), read(4, 'moved')]
+  expect(verdictOf(flat, at(5))).toMatchObject({ status: 'muted', noise: 3, decided: 4 })
+})
+
+test('a probation Issue that closes done waits for its figure: unread, the finder stays on probation and files no second Issue', () => {
+  const base = history('xxxx')
+  const filedAfterMute = lastClose('xxxx').getTime() + MUTE_MS + DAY
+  const unread: FinderIssue = {
+    ...issue(50, 'done', 0),
+    filedAt: new Date(filedAfterMute),
+    closedAt: new Date(filedAfterMute + DAY),
+    verdict: null,
+  }
+  const verdict = verdictOf([...base, unread], new Date(filedAfterMute + 2 * DAY))
+  expect(verdict).toMatchObject({ status: 'probation', unread: 1, open: 0 })
+  expect(mayFile(verdict, SUBJECT, false)).toBe(false)
+  // a figure still unread a mute later is not coming: the Issue forgives the finder like an unmeasured one
+  expect(verdictOf([...base, unread], new Date(filedAfterMute + DAY + MUTE_MS)).status).toBe('open')
+  // read as moved: the finder is open again
+  expect(verdictOf([...base, { ...unread, verdict: 'moved' }], new Date(filedAfterMute + 9 * DAY)).status).toBe('open')
+})
+
+test('a probation Issue that closes done but reads flat does not forgive the finder', () => {
+  const base = history('xxxx')
+  const filedAfterMute = lastClose('xxxx').getTime() + MUTE_MS + DAY
+  const probation = (verdict: Verdict): FinderIssue => ({
+    ...issue(50, 'done', 0),
+    filedAt: new Date(filedAfterMute),
+    closedAt: new Date(filedAfterMute + 3 * DAY),
+    verdict,
+  })
+  expect(verdictOf([...base, probation('moved')], new Date(filedAfterMute + 4 * DAY)).status).toBe('open')
+  expect(verdictOf([...base, probation('flat')], new Date(filedAfterMute + 4 * DAY)).status).toBe('muted')
+})
+
+test('a new finder, with no closed Issue, files one Issue at a time', () => {
+  expect(verdictOf([], at(1))).toEqual(NEW_FINDER)
+  expect(NEW_FINDER.status).toBe('probation')
+  expect(mayFile(NEW_FINDER, SUBJECT, false)).toBe(true)
+  expect(mayFile(NEW_FINDER, SUBJECT, true)).toBe(false)
+  // one filed and still open: the next waits
+  const open = verdictOf([issue(1, null, null, 0)], at(1))
+  expect(open).toMatchObject({ status: 'probation', decided: 0, open: 1 })
+  expect(mayFile(open, SUBJECT, false)).toBe(false)
+  // the first one closed: the finder is open
+  expect(verdictOf([issue(1, 'done', 2)], at(3)).status).toBe('open')
+})
+
+test('the third finding of one subject in one repo within a week is held; another subject or repo is not', () => {
+  const same = (n: number, filed: number, repo = 'app', key = 'links:a.md'): FinderIssue => ({
+    ...issue(n, 'done', filed + 1, filed),
+    repo,
+    keys: [key],
+  })
+  const issues = [same(1, 10), same(2, 12), same(3, 20, 'web'), same(4, 12, 'app', 'links:b.md')]
+  const verdict = verdictOf(issues, at(13))
+  expect(verdict.status).toBe('open')
+  expect(verdict.held).toEqual([
+    { repo: 'app', subject: 'links:a.md', until: new Date(at(10).getTime() + HOLD_WINDOW_MS) },
+  ])
+  expect(mayFile(verdict, { repo: 'app', key: 'links:a.md' }, false)).toBe(false)
+  expect(mayFile(verdict, { repo: 'web', key: 'links:a.md' }, false)).toBe(true)
+  expect(mayFile(verdict, { repo: 'app', key: 'links:b.md' }, false)).toBe(true)
+  // the hold lifts when the older of the two newest ages out of the week
+  expect(verdictOf(issues, new Date(at(10).getTime() + HOLD_WINDOW_MS)).held).toEqual([])
+  // Issues older than a week are not counted
+  expect(verdictOf([same(1, 1), same(2, 2)], at(20)).held).toEqual([])
 })

@@ -171,13 +171,49 @@ test('recordFinding stores a row per key of an Issue and a repeat of a key once;
   // two links keys on issue_20 are still one Issue of the class
   expect(await reads.classIssues('hygiene')).toEqual({
     links: [
-      { issue: 'issue_20', filedAt: at(1), closedAt: at(5), outcome: 'dropped' },
-      { issue: 'issue_21', filedAt: at(1), closedAt: null, outcome: null },
+      {
+        issue: 'issue_20',
+        filedAt: at(1),
+        closedAt: at(5),
+        outcome: 'dropped',
+        verdict: null,
+        repo: 'app',
+        keys: ['links:a.md', 'links:c.md'],
+      },
+      {
+        issue: 'issue_21',
+        filedAt: at(1),
+        closedAt: null,
+        outcome: null,
+        verdict: null,
+        repo: 'web',
+        keys: ['links:b.md'],
+      },
     ],
-    other: [{ issue: 'issue_20', filedAt: at(1), closedAt: at(5), outcome: 'dropped' }],
+    other: [
+      {
+        issue: 'issue_20',
+        filedAt: at(1),
+        closedAt: at(5),
+        outcome: 'dropped',
+        verdict: null,
+        repo: 'app',
+        keys: ['other:x'],
+      },
+    ],
   })
   expect(await reads.classIssues('friction')).toEqual({
-    x: [{ issue: 'issue_21', filedAt: at(1), closedAt: null, outcome: null }],
+    x: [
+      {
+        issue: 'issue_21',
+        filedAt: at(1),
+        closedAt: null,
+        outcome: null,
+        verdict: null,
+        repo: 'software-factory',
+        keys: ['x'],
+      },
+    ],
   })
   expect((await reads.allClassIssues()).map((g) => [g.loop, g.class, g.issues.length])).toEqual([
     ['friction', 'x', 1],

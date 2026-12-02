@@ -7,7 +7,8 @@ import type { ClosedFinding } from '../../src/domains/improve/ledger.ts'
 import { loopReads } from '../../src/read/loops.ts'
 import { throughputPass, throughputSummary } from '../../src/app/loops/throughput.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import type { LoopStore } from '../../src/app/loops/stores.ts'
+import type { LoopReads, LoopStore } from '../../src/app/loops/stores.ts'
+import { movedDown } from '../../src/domains/improve/ledger.ts'
 import { loadLoopSettings } from '../../src/app/loops/settings.ts'
 import { planSelfwatch } from '../../src/domains/improve/selfwatch.ts'
 import { subjectKeyOf } from '../../src/domains/improve/selfwatch-model.ts'
@@ -15,7 +16,6 @@ import {
   budgetFindings,
   failBreachHeld,
   figureOf,
-  movedDown,
   rankCandidates,
   type WindowFacts,
 } from '../../src/domains/improve/throughput.ts'
@@ -36,8 +36,8 @@ const DAY = 24 * HOUR
 let now = T0
 const clock = { now: () => now }
 
-const uow: UnitOfWork<{ loops: LoopStore }> = {
-  run: (work) => work({ loops: postgresLoopStore(db.sql) }),
+const uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }> = {
+  run: (work) => work({ loops: postgresLoopStore(db.sql), loopReads: loopReads(db.sql) }),
   inTransaction: () => false,
 }
 
@@ -561,6 +561,34 @@ describe('the daily pass', () => {
     expect(pass.ok && pass.value.filed).toEqual([])
     expect(pass.ok && pass.value.held.toSorted()).toEqual(['alpha', 'beta', 'software-factory'])
     expect(filedBodies.length).toBe(before)
+  })
+
+  test('a KPI the finder gate has muted files nothing in any project, though its cost ranks', async () => {
+    now = T0
+    for (let i = 0; i < 10; i++) {
+      await step({ repo: 'omega', at: ago((i + 1) * 10 * HOUR), ms: 20 * 60_000, exit: i < 4 ? 1 : 0 })
+    }
+    // three Issues of the KPI closed dropped in other projects: its finder is muted
+    for (const n of [801, 802, 803]) {
+      const id = `issue_${n}`
+      await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'zeta', 'closed', 'dropped', 2)`
+      await event(id, 'filed', ago(5 * DAY), { version: 1, to: 'queued' })
+      await event(id, 'closed', ago(DAY), { version: 2, to: 'closed', outcome: 'dropped' })
+      await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, figure, target, direction, unit, cost_minutes)
+        VALUES (${id}, 'throughput', 'zeta', 'failed_run_minutes', ${`failed_run_minutes:zeta${n}`}, ${ago(5 * DAY)}, 10, 5, 'down', 'slot-minutes/day', 80)`
+    }
+    const before = filedBodies.length
+    const pass = await throughputPass({
+      ...deps(),
+      projects: async () => [{ project: 'omega', repo: 'omega', peakMib: null }],
+    })
+    expect(pass.ok && pass.value.filed).toEqual([])
+    expect(filedBodies.length).toBe(before)
+    // the same cost ranks: only the gate holds it back
+    const ranked = rankCandidates(
+      await readWindowFacts(db.sql, { from: ago(7 * DAY), to: T0, baseline: false, peakBudgetMib: new Map() }),
+    )
+    expect(ranked.map((c) => [c.project, c.kpi])).toContainEqual(['omega', 'failed_run_minutes'])
   })
 
   test('the ledger marks a ship, and reads the after three days past it: moved, or flat and filed again', async () => {

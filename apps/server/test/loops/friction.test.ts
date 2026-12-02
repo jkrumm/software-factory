@@ -350,6 +350,9 @@ const noisyFriction = (): FinderIssue[] =>
     issue: `issue_${i + 100}`,
     filedAt: new Date(passNow.getTime() - (40 - i) * DAY),
     closedAt: new Date(passNow.getTime() - (2 + i) * DAY),
+    verdict: null,
+    repo: 'software-factory',
+    keys: [],
     outcome: 'dropped' as const,
   }))
 
@@ -418,8 +421,8 @@ test('a closed API refusal finding is judged on its count while a refusal is rec
     figure: 12,
     verdict: null,
     outcome: 'done' as const,
-    filedAt: new Date(passNow.getTime() - 5 * DAY),
-    closedAt: new Date(passNow.getTime() - DAY),
+    filedAt: new Date(passNow.getTime() - 12 * DAY),
+    closedAt: new Date(passNow.getTime() - 8 * DAY),
   }
   const stopped = frictionWorld({}, false, {
     counts: [count(key, 'api_refused', 12)],
@@ -567,25 +570,25 @@ const closedFinding = (over: Partial<ClosedFinding> = {}): ClosedFinding => ({
   figure: 12,
   verdict: null,
   outcome: 'done',
-  filedAt: new Date(passNow.getTime() - 10 * DAY),
-  closedAt: new Date(passNow.getTime() - 3 * DAY),
+  filedAt: new Date(passNow.getTime() - 14 * DAY),
+  closedAt: new Date(passNow.getTime() - 8 * DAY),
   ...over,
 })
 
-test('a pattern is filed against its count; the next pass at 11 after a count of 12 records moved and says so in its signal', async () => {
+test('a pattern is filed against its count; the next pass at 9 after a count of 12 records moved and says so in its signal', async () => {
   const first = frictionWorld({}, false, { counts: [count('regression', 'regression', 12)] })
   expect((await frictionPass(first.deps)).ok).toBe(true)
   expect(first.recorded.map((r) => [r.key, r.figure])).toEqual([['regression', 12]])
   expect(first.bodies.find((b) => b.text.includes('(regression)'))?.text).not.toContain('Last time')
 
   const next = frictionWorld({}, false, {
-    counts: [count('regression', 'regression', 11)],
+    counts: [count('regression', 'regression', 9)],
     closedFindings: [closedFinding()],
   })
   expect((await frictionPass(next.deps)).ok).toBe(true)
-  expect(next.verdicts).toEqual([{ issue: 'issue_7', key: 'regression', verdict: 'moved', measured: 11 }])
+  expect(next.verdicts).toEqual([{ issue: 'issue_7', key: 'regression', verdict: 'moved', measured: 9 }])
   const text = next.bodies.find((b) => b.text.includes('(regression)'))?.text
-  expect(text).toContain('Last time: Issue issue_7 at figure 12, now 11 (moved).')
+  expect(text).toContain('Last time: Issue issue_7 at figure 12, now 9 (moved).')
 })
 
 test('a pattern no longer counted is at 0, a count that did not fall is flat or worse, noise is unmeasured, and a read verdict is kept', async () => {
@@ -820,8 +823,8 @@ test('a closed KPI finding is judged against the KPI now, and one with no figure
     figure: 0.12,
     verdict: null,
     outcome: 'done',
-    filedAt: new Date(passNow.getTime() - 9 * DAY),
-    closedAt: new Date(passNow.getTime() - 2 * DAY),
+    filedAt: new Date(passNow.getTime() - 14 * DAY),
+    closedAt: new Date(passNow.getTime() - 8 * DAY),
   })
   const w = frictionWorld({}, false, {
     counts: [],
@@ -1008,7 +1011,7 @@ test('an unreadable Errand table is named in the record and the rest of the pass
   expect(w.records[0]?.filed.map((f) => f.key)).toContain('regression')
 })
 
-test('a closed errand finding gets no verdict from this pass', async () => {
+test('a closed errand finding is unmeasured: its rolling window cannot say what reached the owner since its Issue closed', async () => {
   const key = errandsRepeated(errandGroups([errand(5), errand(4)], passNow, groupKeyOf))[0]?.key ?? ''
   expect(key).not.toBe('')
   const w = frictionWorld({}, false, {
@@ -1029,7 +1032,7 @@ test('a closed errand finding gets no verdict from this pass', async () => {
     ],
   })
   await frictionPass(w.deps)
-  expect(w.verdicts).toEqual([])
+  expect(w.verdicts).toEqual([{ issue: 'issue_7', key, verdict: 'unmeasured', measured: null }])
 })
 
 test('a command one open repo raised keeps its words on the dotfiles Issue', async () => {

@@ -505,7 +505,7 @@ async function selfwatchPass(deps: SelfwatchDeps, standing: Standing): Promise<R
       covered.push(why)
       return false
     }
-    if (gated.value.allows(subject)) return true
+    if (gated.value.allows(subject, action.finding.repo ?? deps.repo)) return true
     held.push(subject)
     return false
   })

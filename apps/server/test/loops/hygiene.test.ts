@@ -553,8 +553,24 @@ const noisy = (n: number): FinderIssue[] =>
     issue: `issue_${i + 100}`,
     filedAt: ago(40 * DAY + i * DAY),
     closedAt: ago(30 * DAY - i * DAY),
+    verdict: null,
+    repo: 'a',
+    keys: [],
     outcome: 'dropped' as const,
   }))
+
+/** a finder with one Issue closed done: no longer new, so it files freely */
+const established = (): FinderIssue[] => [
+  {
+    issue: 'issue_90',
+    filedAt: ago(60 * DAY),
+    closedAt: ago(50 * DAY),
+    outcome: 'done',
+    verdict: 'moved',
+    repo: 'a',
+    keys: [],
+  },
+]
 
 test('a muted finder files nothing and is named; the rest of the budget is still used; filed findings are recorded once', async () => {
   const findings = [
@@ -566,7 +582,7 @@ test('a muted finder files nothing and is named; the rest of the budget is still
   ]
   // the class was held 2 days ago: its newest Issue closed lately
   const held = noisy(5).map((i, n) => ({ ...i, closedAt: ago(DAY + n * HOUR) }))
-  const w = world(['a'], new Set(), undefined, { findings, classes: { deadcode: held } })
+  const w = world(['a'], new Set(), undefined, { findings, classes: { deadcode: held, links: established() } })
   const pass = await hygienePass(w.deps)
   expect(pass.ok).toBe(true)
   // the three links fill the three probe slots; the muted finder does not take one
@@ -772,7 +788,7 @@ test('a probe finding is filed against its count; a closed Issue of the key is j
   expect(w.filedTexts[0]).toContain('Last time: Issue issue_7 at figure 3, now 1 (moved).')
 })
 
-test('a key a run judged and did not raise is at 0; one no run spoke for waits; a finding with no figure is unmeasured', async () => {
+test('a key a run judged and did not raise is at 0; one no run spoke for waits; a finding with no figure waits for a full pass', async () => {
   const w = world(['app'], new Set(), undefined, {
     findings: [],
     runs: [run('links')],
@@ -783,9 +799,35 @@ test('a key a run judged and did not raise is at 0; one no run spoke for waits; 
     ],
   })
   expect((await hygienePass(w.deps)).ok).toBe(true)
+  expect(w.verdicts).toEqual([{ issue: 'issue_1', key: 'links:x.md', verdict: 'moved', measured: 0 }])
+})
+
+test('a document finding with no figure is flat when the next full pass raises its key again, moved when it does not', async () => {
+  const w = world(['app'], new Set(), undefined, {
+    findings: [],
+    runs: [run('links')],
+    stale: [
+      { path: 'docs/x.md', why: 'behind' },
+      { path: 'docs/y.md', why: 'behind' },
+    ],
+    classes: { 'judgment:stale': established() },
+    closedFindings: [
+      closedFinding({ issue: 'issue_3', key: 'judgment:stale:docs/x.md', figure: null }),
+      closedFinding({ issue: 'issue_4', key: 'judgment:stale:docs/y.md', figure: null }),
+    ],
+  })
+  w.deps.agw = fakeAgw({
+    hygiene: async () =>
+      ok({
+        read: 2,
+        reason: 'read both',
+        findings: [{ kind: 'stale' as const, path: 'docs/x.md', title: 'behind', evidence: 'ev', fix: 'fx' }],
+      }),
+  })
+  expect((await hygienePass(w.deps)).ok).toBe(true)
   expect(w.verdicts).toEqual([
-    { issue: 'issue_1', key: 'links:x.md', verdict: 'moved', measured: 0 },
-    { issue: 'issue_3', key: 'judgment:stale:docs/x.md', verdict: 'unmeasured', measured: null },
+    { issue: 'issue_3', key: 'judgment:stale:docs/x.md', verdict: 'flat', measured: null },
+    { issue: 'issue_4', key: 'judgment:stale:docs/y.md', verdict: 'moved', measured: null },
   ])
 })
 
@@ -1065,6 +1107,7 @@ const FIVE = ['links:a.md', 'links:b.md', 'links:c.md']
 
 test('a pass with five findings in one repo files one Issue with five keyed sections', async () => {
   const w = world(['a'], new Set(), undefined, {
+    classes: { links: established(), 'judgment:stale': established() },
     findings: FIVE.map((key) => finding('links', key, 1)),
     stale: [
       { path: 'docs/x.md', why: 'behind' },

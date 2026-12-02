@@ -20,13 +20,15 @@ const DigestRow = z.object({
 })
 
 const ClassRow = z.object({
-  loop: z.enum(['friction', 'hygiene', 'selfwatch']),
+  loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput']),
   repo: z.string(),
   class: z.string(),
   issue: z.string(),
   filed_at: z.date(),
   closed_at: z.date().nullable(),
   outcome: z.enum(ISSUE_OUTCOMES).nullable(),
+  verdict: z.enum(['moved', 'flat', 'worse', 'unmeasured']).nullable(),
+  keys: z.array(z.string()),
 })
 
 const FailingStartRow = z.object({
@@ -122,21 +124,31 @@ const classRows = (rows: unknown[]) =>
       filedAt: row.filed_at,
       closedAt: row.closed_at,
       outcome: row.outcome,
+      verdict: row.verdict,
+      repo: row.repo,
+      keys: row.keys,
     }
     return { loop: row.loop, class: row.class, issue }
   })
 
 /** What the loops that watch the factory read across the work, capacity and host tables. Read-only SQL on the caller's transaction. */
 export function improveReads(tx: SQL): ImproveReads {
-  // A finding's Issues: filed at its `filed` event, closed at the applied event that moved it to `closed`.
+  // A finding's Issues: filed at its `filed` event, closed at the applied event that moved it to `closed`. An Issue carrying several
+  // keys of the class is one row: its verdict is the best of theirs (a figure that moved at one key moved).
   const classes = async (filter: { loop: string } | null) => {
     const rows: unknown[] = await tx`
-      SELECT DISTINCT lf.loop, lf.repo, lf.class, i.id AS issue, f.at AS filed_at, i.outcome,
-        (SELECT c.at FROM factory.issue_events c WHERE c.issue_id = i.id AND c.result = 'applied' AND c.to_state = 'closed' ORDER BY c.version DESC LIMIT 1) AS closed_at
+      SELECT lf.loop, lf.repo, lf.class, i.id AS issue, f.at AS filed_at, i.outcome,
+        (SELECT c.at FROM factory.issue_events c WHERE c.issue_id = i.id AND c.result = 'applied' AND c.to_state = 'closed' ORDER BY c.version DESC LIMIT 1) AS closed_at,
+        CASE WHEN bool_or(lf.verdict = 'moved') THEN 'moved'
+             WHEN bool_or(lf.verdict = 'flat') THEN 'flat'
+             WHEN bool_or(lf.verdict = 'worse') THEN 'worse'
+             WHEN bool_or(lf.verdict = 'unmeasured') THEN 'unmeasured' END AS verdict,
+        array_agg(DISTINCT lf.key ORDER BY lf.key) AS keys
       FROM factory.loop_findings lf
       JOIN factory.issues i ON i.id = lf.issue_id
       JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
-      WHERE ${filter === null ? tx`lf.loop IN ('friction', 'hygiene', 'selfwatch')` : tx`lf.loop = ${filter.loop}`}
+      WHERE ${filter === null ? tx`lf.loop IN ('friction', 'hygiene', 'selfwatch', 'throughput')` : tx`lf.loop = ${filter.loop}`}
+      GROUP BY lf.loop, lf.repo, lf.class, i.id, f.at, i.outcome
       ORDER BY lf.loop, lf.class, i.id`
     return classRows(rows)
   }

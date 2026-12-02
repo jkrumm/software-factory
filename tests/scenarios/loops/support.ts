@@ -67,3 +67,33 @@ export const loops = async (lab: Lab) => {
 
 /** Replaces a fake's script file; the fake reads it at every call. */
 export const script = (path: string, entries: unknown[]) => writeFile(path, JSON.stringify(entries))
+
+const SEEDED_BASE: Record<string, number> = {
+  friction: 900_100,
+  hygiene: 900_200,
+  selfwatch: 900_300,
+  throughput: 900_400,
+}
+
+/**
+ * The finders a scenario files for, each with an Issue closed done long ago: a new finder files one Issue at a time, and the
+ * scenarios file several of one kind. The seeds sit in the repo `seed`, so no count of a scenario's repos moves.
+ */
+export async function establishFinders(
+  lab: Lab,
+  loop: 'friction' | 'hygiene' | 'selfwatch' | 'throughput',
+  classes: readonly string[],
+): Promise<void> {
+  const sql = lab.world.db.sql
+  const long = new Date('2020-01-01T00:00:00Z')
+  for (const [i, name] of classes.entries()) {
+    const n = (SEEDED_BASE[loop] ?? 900_000) + i
+    const id = `issue_${n}`
+    await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'seed', 'closed', 'done', 2)`
+    await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES (${`ev_est_f_${n}`}, ${id}, ${`k_est_f_${n}`}, 'filed', '{}'::jsonb, 'factory', ${long}, 'applied', 1, 'settling'),
+        (${`ev_est_c_${n}`}, ${id}, ${`k_est_c_${n}`}, 'closed', '{}'::jsonb, 'factory', ${long}, 'applied', 2, 'closed')`
+    await sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, verdict, cleared_at)
+      VALUES (${id}, ${loop}, 'seed', ${name}, ${`${name}:established`}, 'moved', ${long})`
+  }
+}

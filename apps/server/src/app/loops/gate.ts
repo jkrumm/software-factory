@@ -1,16 +1,17 @@
-import { finderOf, mayFile, verdictOf, type FinderVerdict, type FindingLoop } from '../../domains/improve/finders.ts'
+import { finderOf, mayFile, NEW_FINDER, verdictOf, type FindingLoop } from '../../domains/improve/finders.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 
 /**
  * What a pass may file, decided once at its start from the outcomes of each finder's Issues. A finder is the loop plus the
- * key's first segment across every repo (one probe misfiring everywhere is the pattern). A finder on probation may file one
- * Issue at a time across repos: an open Issue of the finder in any repo holds it. `allows` claims the slot for this pass.
+ * key's first segment across every repo (one probe misfiring everywhere is the pattern). A finder on probation (muted before, or with
+ * no closed Issue yet) may file one Issue at a time across repos: an open Issue of the finder in any repo holds it. `allows`
+ * claims the slot for this pass. The third finding of one key in one repo within a week is held.
  */
 export interface FinderGate {
-  /** true when the finding's finder may file now (and claims the finder's slot for this pass) */
-  allows(key: string): boolean
+  /** true when the finding's finder may file now for this subject (and claims the finder's slot for this pass): not muted, not held for the key in the repo, and a finder on probation files one Issue */
+  allows(key: string, repo: string): boolean
   /**
    * the finding stands as an Issue: remember which finder filed it, with the figure it was filed against (null: it has none)
    * and the signal; the reason when that could not be stored; `repo` is stored as a fact, not part of the finder
@@ -23,8 +24,6 @@ export interface FinderGate {
   ): Promise<string | null>
 }
 
-const OPEN: FinderVerdict = { status: 'open', decided: 0, noise: 0, share: null, open: 0, mutedUntil: null }
-
 export async function readGate(
   deps: { uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }> },
   input: { loop: FindingLoop; now: Date },
@@ -34,9 +33,9 @@ export async function readGate(
   const verdicts = new Map(Object.entries(read.value).map(([name, issues]) => [name, verdictOf(issues, input.now)]))
   const claimed = new Set<string>()
   return ok({
-    allows(key) {
+    allows(key, repo) {
       const name = finderOf(input.loop, key)
-      if (!mayFile(verdicts.get(name) ?? OPEN, claimed.has(name))) return false
+      if (!mayFile(verdicts.get(name) ?? NEW_FINDER, { repo, key }, claimed.has(name))) return false
       claimed.add(name)
       return true
     },

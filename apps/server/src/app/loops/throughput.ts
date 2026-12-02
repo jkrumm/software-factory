@@ -1,14 +1,14 @@
 import type { SignalRequest } from '@software-factory/contract'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
-import type { LoopStore } from './stores.ts'
+import type { LoopReads, LoopStore } from './stores.ts'
+import { readGate } from './gate.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { budgetsOf } from '@software-factory/contract/project'
 import { repoTextOf } from '../../domains/planning/sync.ts'
 import {
   type Candidate,
   alreadyAtTarget,
-  AFTER_DAYS,
   countedSince,
   figureOf,
   type FindingRow,
@@ -21,6 +21,7 @@ import {
   type ProjectBudgets,
   type TenantPolicy,
   RANK_DAYS,
+  RECENT_DAYS,
   rankCandidates,
   rankOrder,
   readLedger,
@@ -43,7 +44,7 @@ export interface ThroughputProject {
 }
 
 export interface ThroughputDeps {
-  uow: UnitOfWork<{ loops: LoopStore }>
+  uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }>
   clock: Clock
   /** the counting epoch: a finding filed before it is not measured, and a ranking window shorter than a day after it files nothing */
   epoch?: Date | null
@@ -168,7 +169,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     const rankFrom = new Date(now.getTime() - RANK_DAYS * DAY_MS)
     facts = await deps.facts({ from: rankFrom, to: now }, { baseline: true, peakBudgetMib })
     recent = await deps.facts(
-      { from: new Date(now.getTime() - AFTER_DAYS * DAY_MS), to: now },
+      { from: new Date(now.getTime() - RECENT_DAYS * DAY_MS), to: now },
       { baseline: false, comparedFrom: rankFrom, peakBudgetMib },
     )
   } catch (error) {
@@ -181,6 +182,10 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     )
     return ok(pass)
   }
+  // the one finder gate: a KPI muted, held for the subject, or on probation with an Issue open files nothing
+  const gated = await readGate(deps, { loop: 'throughput', now })
+  if (!gated.ok) return gated
+  const gate = gated.value
   const held = heldSubjects(rows, now)
   const byProject = new Map(projects.map((p) => [p.project, p]))
   // a project with an improvement open is asked for no second one
@@ -204,6 +209,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     if (held.has(subjectKey(candidate))) continue
     // a cost the newest days already left behind (fixed, or a burst that ended) is not asked for again
     if (alreadyAtTarget(recent, candidate)) continue
+    if (!gate.allows(`${candidate.kpi}:${candidate.subject}`, candidate.project)) continue
     top.set(candidate.project, candidate)
   }
   const date = now.toISOString().slice(0, 10)

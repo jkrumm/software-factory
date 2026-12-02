@@ -18,7 +18,7 @@ function exists(loop: string, finder: string): boolean {
 }
 
 /**
- * Every finder the friction, hygiene and selfwatch loops file for in code and have filed for, with its verdict: muted first.
+ * Every finder the friction, hygiene, self-watch and throughput loops file for in code and have filed for, with its verdict: muted first.
  */
 export async function finders(reads: Pick<LoopReads, 'allClassIssues'>, now: Date): Promise<FindersModel> {
   const all = await reads.allClassIssues()
@@ -36,6 +36,7 @@ export async function finders(reads: Pick<LoopReads, 'allClassIssues'>, now: Dat
         share: verdict.share,
         open: verdict.open,
         mutedUntil: verdict.mutedUntil?.toISOString() ?? null,
+        held: verdict.held.map((hold) => ({ repo: hold.repo, subject: hold.subject, until: hold.until.toISOString() })),
       }
     })
   finders.sort((a, b) => ORDER[a.status] - ORDER[b.status] || by(a.loop, b.loop) || by(a.finder, b.finder))

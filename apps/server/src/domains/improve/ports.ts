@@ -322,7 +322,7 @@ export interface ImproveReads {
   digestIssues(since: Date): Promise<DigestIssue[]>
   /** the Issues each finder of one loop filed (in every repo), with their closure and outcome, by finder */
   classIssues(loop: FindingLoop): Promise<Record<string, FinderIssue[]>>
-  /** the Issues each Issue-opening loop's class filed (not the throughput loop's, which ranks by cost) */
+  /** the Issues each loop's class filed, the throughput loop's included */
   allClassIssues(): Promise<{ loop: FindingLoop; class: string; issues: FinderIssue[] }[]>
   /** the loop's findings whose Issue closed that have no verdict yet, and the newest closed one of each key; `repo` narrows to one repo */
   closedFindings(loop: LedgerLoop, repo?: string): Promise<ClosedFinding[]>

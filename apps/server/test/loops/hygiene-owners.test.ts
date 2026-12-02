@@ -65,7 +65,20 @@ function world(input: {
     recordVerdicts: async () => {},
   } as unknown as LoopStore
   const loopReads = {
-    classIssues: async () => ({}),
+    // the finder is established (one Issue closed done): a new finder files one Issue at a time
+    classIssues: async () => ({
+      probe: [
+        {
+          issue: 'issue_90',
+          filedAt: new Date('2026-01-01T00:00:00Z'),
+          closedAt: new Date('2026-01-02T00:00:00Z'),
+          outcome: 'done' as const,
+          verdict: 'moved' as const,
+          repo: 'lab',
+          keys: [],
+        },
+      ],
+    }),
     findingIssues: async (_repo: string, also?: { keyPrefix: string }) => {
       prefixes.push(also?.keyPrefix)
       return also ? (input.issues ?? []) : []

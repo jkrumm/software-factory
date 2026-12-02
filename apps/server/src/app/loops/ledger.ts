@@ -24,11 +24,18 @@ export interface Ledger {
  */
 export async function settleClosed(
   deps: { uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }> },
-  input: { loop: LedgerLoop; repo?: string; now: Date; read: (row: ClosedFinding) => number | null | undefined },
+  input: {
+    loop: LedgerLoop
+    repo?: string
+    now: Date
+    read: (row: ClosedFinding) => number | null | undefined
+    /** whether a full pass found a figure-less finding's key again (see `judgeClosed`); absent: such a finding is unmeasured */
+    again?: (row: ClosedFinding) => boolean | undefined
+  },
 ): Promise<Result<Ledger, PortError>> {
   return deps.uow.run(async ({ loops, loopReads }) => {
     const rows = await loopReads.closedFindings(input.loop, input.repo)
-    const judged = judgeClosed(rows, input.read)
+    const judged = judgeClosed(rows, input.read, { now: input.now, again: input.again })
     if (judged.length > 0) await loops.recordVerdicts(judged, input.now)
     const verdicts = new Map(judged.map((entry) => [`${entry.issue}\n${entry.key}`, entry.verdict]))
     const newest = newestByKey(
