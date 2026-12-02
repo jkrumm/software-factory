@@ -1056,7 +1056,7 @@ export type FindersModel = z.infer<typeof FindersModel>
 // -- the judge ledger ----------------------------------------------------------------------------------------------------
 
 /** The judges of the factory whose answers are checked afterwards against what happened (`read/judgments.ts`). */
-export const LEDGER_JUDGES = ['steward', 'triage', 'queue', 'plan-steward', 'screen', 'errand', 'errandNeeded'] as const
+export const LEDGER_JUDGES = ['steward', 'triage', 'plan-steward', 'screen', 'errand', 'errandNeeded'] as const
 export type LedgerJudge = (typeof LEDGER_JUDGES)[number]
 
 /** How an answer fared: it stood, the owner or the Issue's own course replaced it, the same thing came back, or it is too early to say. */
@@ -1492,10 +1492,10 @@ export const CapacityLoopModel = z
      */
     queueByReason: z.array(CapacityReason),
     /**
-     * whether the `after` edges the factory added (triage, the queue loop; never one somebody stated) were needed, over the
+     * whether the `after` edges the factory added (triage, and the queue loop before it left; never one somebody stated) were needed, over the
      * edges added in the window: both Issues shipped (an accepted ship's commits) and touched a file in common (the
      * lockfiles and the plan aggregator left out) is `needed`, none in common `notNeeded`, an edge whose Issues did not
-     * both ship `unknown`. `removed` counts the edges the queue loop took back. `stopped`: enough were measured and most were
+     * both ship `unknown`. `removed` counts the edges the planning pass's sweep took back (and the queue loop's, before it left). `stopped`: enough were measured and most were
      * not needed, so the factory stops adding that source's edges (`kernel/edge-need.ts`); `stopped` is what the loops decide, over the last 14 days ending with the window, whatever `days` was asked
      */
     edges: z.strictObject({

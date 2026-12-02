@@ -5,7 +5,7 @@ import type { CallStore } from '../../domains/planning/ports.ts'
 
 const Row = z.object({
   key: z.string(),
-  loop: z.enum(['steward', 'triage', 'queue', 'plan-steward']),
+  loop: z.enum(['steward', 'triage', 'plan-steward']),
   scope: z.string(),
   subject: z.string(),
   round: z.number().int(),
@@ -45,8 +45,8 @@ const callOf = (raw: unknown): CallRow => {
 export const callAnswer = (sql: SQL) =>
   sql`(CASE WHEN jsonb_typeof(c.answer) = 'string' THEN (c.answer #>> '{}')::jsonb ELSE c.answer END)`
 
-/** The loops whose scope is not an Issue: the queue's repo and the plan steward's project, both kept in `repo`. */
-const onRepo = (loop: CallLoop): boolean => loop === 'queue' || loop === 'plan-steward'
+/** The loops whose scope is not an Issue: the plan steward's project, kept in `repo`. */
+const onRepo = (loop: CallLoop): boolean => loop === 'plan-steward'
 
 /** The loops' agw calls (`migrations/0700_loops.sql`), on the transaction's connection. */
 export function postgresCallStore(tx: SQL): CallStore {
@@ -88,12 +88,6 @@ export function postgresCallStore(tx: SQL): CallStore {
         SET outcome = ${result.outcome}, answer = ${result.answer === undefined ? null : JSON.stringify(result.answer)}::text::jsonb,
             detail = ${result.detail}, finished_at = ${result.at}
         WHERE key = ${key} AND outcome IS NULL`
-    },
-
-    async recordQueueApplied(key, result) {
-      await tx`
-        UPDATE factory.loop_calls SET applied = ${JSON.stringify(result)}::jsonb
-        WHERE key = ${key} AND loop = 'queue' AND applied IS NULL`
     },
 
     async recordApplied(key, result) {

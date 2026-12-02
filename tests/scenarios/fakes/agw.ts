@@ -11,7 +11,6 @@ const workflow = args[0]
 process.exitCode =
   workflow === 'factory-steward' ||
   workflow === 'factory-triage' ||
-  workflow === 'factory-queue' ||
   workflow === 'factory-plan' ||
   workflow === 'factory-hygiene' ||
   workflow === 'factory-screen' ||

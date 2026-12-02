@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { ISSUE_SIZES, OPEN_ISSUE_STATES } from '@software-factory/contract'
 import type { DependencyWait, IssueReads, OpenIssueRow, TimerWait } from '../domains/planning/ports.ts'
 import { type IssueId, issueId } from '../kernel/ids.ts'
+import { readHeldEdges } from './edge-need.ts'
 import { readLongWaits } from './long-waits.ts'
 import { readOwnerWaits } from './owner-waits.ts'
 
@@ -40,6 +41,7 @@ const TimerRow = z.object({
  */
 export function readIssues(tx: SQL): IssueReads {
   return {
+    heldEdges: () => readHeldEdges(tx),
     async doctorFixIssues() {
       const rows: unknown[] = await tx`
         SELECT issue_id AS id FROM factory.loop_findings WHERE loop = 'selfwatch' AND class = 'doctor_red'`

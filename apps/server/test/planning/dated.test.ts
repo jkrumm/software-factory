@@ -158,15 +158,10 @@ describe('an Issue filed with a date', () => {
     const dated = await fileDated(ahead(48).toISOString(), 'alert')
     const other = await world.queued({ repo: 'solo' })
     expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([other])
-    const candidates = await world.db.sql.begin(async (tx) => {
-      const reads = planningLoopReads(tx)
-      return [
-        (await reads.openIssues('solo', other, 40, world.clock.now())).map((c) => c.id),
-        (await reads.queueIssues(world.clock.now())).map((c) => c.id),
-      ]
-    })
-    expect(candidates[0]).not.toContain(dated)
-    expect(candidates[1]).not.toContain(dated)
+    const candidates = await world.db.sql.begin(async (tx) =>
+      (await planningLoopReads(tx).openIssues('solo', other, 40, world.clock.now())).map((c) => c.id),
+    )
+    expect(candidates).not.toContain(dated)
   })
 })
 

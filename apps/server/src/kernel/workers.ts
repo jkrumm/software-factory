@@ -23,7 +23,6 @@ type WorkerKey = RetroWorker['worker']
 const WORKERS = {
   steward: { workflow: WORKFLOWS.steward.agw, agent: true },
   triage: { workflow: WORKFLOWS.amend.agw, agent: false },
-  queue: { workflow: WORKFLOWS.queue.agw, agent: false },
   'plan-steward': { workflow: WORKFLOWS.plan.agw, agent: true },
   screen: { workflow: WORKFLOWS.screen.agw, agent: false },
   errand: { workflow: WORKFLOWS.errandScreen.agw, agent: true },

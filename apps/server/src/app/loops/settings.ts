@@ -48,8 +48,6 @@ const Env = z.object({
   FACTORY_HYGIENE_EVERY_MS: ms.optional(),
   /** a failed hygiene judgment is asked again after this long */
   FACTORY_HYGIENE_RETRY_MS: ms.optional(),
-  /** a repo is asked about a new queue shape at most once in this long */
-  FACTORY_QUEUE_GAP_MS: ms.optional(),
   /** a stall younger than this is left to end by itself */
   FACTORY_STEWARD_MIN_STALL_MS: ms.optional(),
   /** a working Issue whose lead session has been quiet this long with nothing reported is nudged by the steward */
@@ -69,12 +67,10 @@ export interface LoopSettings {
   minStallMs: number
   idleLeadMs: number
   idleBackgroundMs: number
-  /** the steward's, triage's settle, the queue's and the plan steward's retry gap: each reads its entry in `WORKFLOWS` */
+  /** the steward's, triage's settle and the plan steward's retry gap: each reads its entry in `WORKFLOWS` */
   retryMs: number
   triageRetryMs: number
-  queueRetryMs: number
   planStewardRetryMs: number
-  queueGapMs: number
   settleTimeoutMs: number
   blockedChecks: number
   /** a note refused for a claim this long while a claim would be granted to that lead is a stall */
@@ -143,9 +139,7 @@ export function loadLoopSettings(env: Environment): LoopSettings {
     idleBackgroundMs: e.FACTORY_STEWARD_IDLE_BACKGROUND_MS ?? DEFAULT_STEWARD_RULES.idleBackgroundMs,
     retryMs: WORKFLOWS.steward.retry.backoffMs,
     triageRetryMs: WORKFLOWS.settle.retry.backoffMs,
-    queueRetryMs: WORKFLOWS.queue.retry.backoffMs,
     planStewardRetryMs: WORKFLOWS.plan.retry.backoffMs,
-    queueGapMs: e.FACTORY_QUEUE_GAP_MS ?? 30 * 60_000,
     settleTimeoutMs: e.FACTORY_SETTLE_TIMEOUT_MS ?? 15 * 60_000,
     blockedChecks: 6,
     claimStallMs: 15 * 60_000,

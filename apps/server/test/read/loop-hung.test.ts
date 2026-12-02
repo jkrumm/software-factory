@@ -18,7 +18,7 @@ const view = (
   passSince: Date | null,
   passCountedMs: number | null = passSince ? NOW.getTime() - passSince.getTime() : null,
 ): LoopView => ({
-  name: 'queue',
+  name: 'triage',
   intervalMs: 10_000,
   onChange: true,
   running: passSince !== null,
@@ -88,7 +88,7 @@ describe('the loop line of read health', () => {
   test('names the loop and the time, and stays away while the counted time is short', async () => {
     expect(await lines(null)).toEqual([])
     expect((await lines(ago(20 * MIN))).map((line) => line.text)).toEqual([
-      'The queue loop has not finished a pass since 2026-11-15T08:40Z',
+      'The triage loop has not finished a pass since 2026-11-15T08:40Z',
     ])
     expect(await lines(ago(20 * MIN), MIN)).toEqual([])
   })

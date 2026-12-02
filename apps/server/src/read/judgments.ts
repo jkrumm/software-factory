@@ -68,8 +68,6 @@ export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
           WHEN s.received_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8) <= ${now} THEN 'stood'
           ELSE 'unknown' END
         ELSE ${dismissalOutcome(sql, now, 'triage')} END`
-    case 'queue':
-      return sql`'unknown'`
     case 'plan-steward':
       // only a call that freed an Issue is judged: it stood unless the edge it took out was stored again within the horizon
       return sql`CASE
@@ -196,9 +194,6 @@ async function answersOf(
       rows = [...signals, ...(await edgeAnswers(tx, 'triage', span))]
       break
     }
-    case 'queue':
-      rows = await edgeAnswers(tx, 'queue', span)
-      break
     case 'plan-steward':
       rows = await tx`
         SELECT c.finished_at AS at, NULL::text AS issue, p.repo, c.subject,
@@ -266,12 +261,12 @@ const edgeOutcome = (sql: SQL) =>
   sql`CASE WHEN f.removal_kind = 'disjoint' THEN 'overruled' WHEN f.measured AND f.shared THEN 'stood' WHEN f.measured THEN 'overruled' ELSE 'unknown' END`
 
 /**
- * The edges one source (`triage` or `queue`) added in `[from, to)`, each with its outcome: the one expression the ledger
+ * The edges one source (`triage`; the queue loop's too, before it left) added in `[from, to)`, each with its outcome: the one expression the ledger
  * and the case file's precedents share. `issues` keeps the edges of those Issues only.
  */
 export async function edgeOutcomes(
   tx: SQL,
-  options: { source: 'triage' | 'queue'; from: Date; to: Date; issues?: readonly string[]; repo?: string },
+  options: { source: 'triage'; from: Date; to: Date; issues?: readonly string[] },
 ): Promise<
   {
     at: Date
@@ -283,19 +278,19 @@ export async function edgeOutcomes(
     outcome: AnswerOutcome
   }[]
 > {
-  const { source, from, to, issues, repo } = options
+  const { source, from, to, issues } = options
   if (issues?.length === 0) return []
   const rows: unknown[] = await tx`
     SELECT f.added_at AS at, f.issue_id AS issue, i.repo, f.after_issue AS after, f.removed, f.removal_kind AS "removalKind", ${edgeOutcome(tx)} AS outcome
     FROM (${edgeFacts(tx, { from, to }, issues)}) f
     JOIN factory.issues i ON i.id = f.issue_id
-    WHERE f.source = ${source} AND (${repo ?? null}::text IS NULL OR i.repo = ${repo ?? null})
+    WHERE f.source = ${source}
     ORDER BY f.added_at DESC LIMIT ${CAP}`
   return rows.map((raw) => EdgeRow.parse(raw))
 }
 
 /** The edges one source added in the window, as answers. */
-async function edgeAnswers(tx: SQL, source: 'triage' | 'queue', { from, to }: Span): Promise<unknown[]> {
+async function edgeAnswers(tx: SQL, source: 'triage', { from, to }: Span): Promise<unknown[]> {
   const edges = await edgeOutcomes(tx, { source, from, to })
   return edges.map((edge) => ({
     at: edge.at,
@@ -309,7 +304,7 @@ async function edgeAnswers(tx: SQL, source: 'triage' | 'queue', { from, to }: Sp
 
 /**
  * What became of a loop call by the edges it added: one overruled edge overrules it, else one that stood lets it stand.
- * `edges` are the edges of the call's Issue (triage) or repo (queue) added while the call ran.
+ * `edges` are the edges of the call's Issue added while the call ran.
  */
 export function callOutcome(edges: readonly { outcome: AnswerOutcome }[]): AnswerOutcome {
   if (edges.some((edge) => edge.outcome === 'overruled')) return 'overruled'

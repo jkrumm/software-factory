@@ -39,7 +39,7 @@ An inferred edge is one the factory added, not the filer.
 - **The owner's rank wins.** The owner's `--after` is stated, not inferred, and the plan steward frees a stated edge on a replan event alone.
 - **The reason shows.** An inferred edge stores `inferred_by`, and the queue reason says it: `waits for Issue 1177 (inferred by triage: <reason>) to close`.
 - **It is measured.** For an Issue its edges hold, each admission look runs a second time as if the edges were gone. When every admission rule passes, the edge has held the Issue behind free capacity, and `ready_since` records from when. An edge that never did this delayed nothing.
-- **It is taken back.** The queue loop removes an inferred edge when both Issues shipped with no meaningful path in common, or when the blocker waited on the owner (the person) for more than 6 hours.
+- **It is taken back.** The planning pass removes an inferred edge when both Issues shipped with no meaningful path in common, or when the blocker waited on the owner (the person) for more than 6 hours.
 
 **Example files:**
 

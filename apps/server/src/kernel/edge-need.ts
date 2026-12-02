@@ -1,4 +1,4 @@
-// What the edges the factory added came to, and the rule that stops a kind of edge. Pure; the sweep and the queue loop (`domains/planning`)
+// What the edges the factory added came to, and the rule that stops a kind of edge. Pure; the sweep (`domains/planning`), triage
 // and the capacity read (`read/`) share it.
 
 /**
@@ -60,7 +60,3 @@ export function stopsEdges(need: EdgeNeed | undefined): boolean {
   const share = notNeededShare(need)
   return need.needed + need.notNeeded >= EDGE_STOP_MIN && share !== null && share > EDGE_STOP_SHARE
 }
-
-/** Why a source's edges are not added, in the words the queue loop records. */
-export const stopReason = (need: EdgeNeed): string =>
-  `${need.source} edges are mostly not needed (${need.notNeeded} of ${need.needed + need.notNeeded} measured edges touched no common file)`

@@ -1,8 +1,6 @@
 import { expect, test } from 'bun:test'
-import type { QueueAnswer } from '@software-factory/contract'
 import { type HeldEdge, OWNER_WAIT_MS, sweepEdges } from '../../src/domains/planning/edge-need.ts'
 import { EDGE_STOP_MIN, type EdgeNeed, notNeededShare, stopsEdges } from '../../src/kernel/edge-need.ts'
-import { checkQueue, pairKey, type QueueIssue } from '../../src/domains/planning/queue-edges.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 
 const id = (n: number) => `issue_${n}` as IssueId
@@ -66,7 +64,7 @@ test('only an edge somebody inferred and only a queued Issue is swept', () => {
 })
 
 const need = (over: Partial<EdgeNeed> = {}): EdgeNeed => ({
-  source: 'queue',
+  source: 'triage',
   added: 20,
   needed: 2,
   notNeeded: 10,
@@ -87,34 +85,4 @@ test('a source is stopped only when enough edges were measured and most were not
   expect(stopsEdges(need({ notNeeded: 7, needed: 5 }))).toBe(false)
   expect(stopsEdges(need({ notNeeded: 8, needed: 4 }))).toBe(true)
   expect(stopsEdges(undefined)).toBe(false)
-})
-
-const row = (n: number, over: Partial<QueueIssue> = {}): QueueIssue => ({
-  id: id(n),
-  repo: 'app',
-  title: `Issue ${n}`,
-  kind: 'feature',
-  state: 'queued',
-  prio: 0,
-  size: null,
-  filedAt: new Date('2026-11-08T10:00:00Z'),
-  summary: '',
-  blockers: [],
-  ...over,
-})
-const answer = (...edges: [number, number][]): QueueAnswer => ({
-  edges: edges.map(([a, b]) => ({ issue: id(a), after: id(b), reason: 'same files' })),
-  order: [],
-  reason: 'r',
-})
-
-test('the queue loop adds no edge while its own kind is stopped, and never a pair it took back', () => {
-  const rows = [row(1), row(2), row(3)]
-  const stopped = checkQueue(rows, answer([2, 1]), { stopped: 'queue edges are mostly not needed' })
-  expect(stopped.accepted).toEqual([])
-  expect(stopped.refused).toMatchObject([{ why: 'queue edges are mostly not needed' }])
-
-  const removed = checkQueue(rows, answer([2, 1], [3, 1]), { removed: new Set([pairKey(id(2), id(1))]) })
-  expect(removed.accepted.map((e) => e.issue)).toEqual([id(3)])
-  expect(removed.refused).toMatchObject([{ issue: id(2), why: 'the loop took this edge back already' }])
 })

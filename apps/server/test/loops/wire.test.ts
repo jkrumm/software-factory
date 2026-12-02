@@ -41,7 +41,6 @@ const EXAMPLES = {
   steward: { request: fixture.steward.input, answer: fixture.steward.output },
   settle: { request: fixture.triage.settleInput, answer: fixture.triage.settleOutput },
   amend: { request: fixture.triage.amendInput, answer: fixture.triage.amendOutput },
-  queue: { request: fixture.queue.input, answer: fixture.queue.output },
   plan: { request: fixture.plan.input, answer: fixture.plan.output },
   hygiene: { request: fixture.hygiene.input, answer: fixture.hygiene.output },
   screen: { request: fixture.screen.input, answer: fixture.screen.output },
@@ -68,7 +67,6 @@ test.skipIf(!existsSync(AGW_FIXTURE))(
     const sections: [WorkflowName, { input: unknown; output: unknown }][] = [
       ['errandScreen', theirs.errand],
       ['steward', theirs.steward],
-      ['queue', theirs.queue],
       ['hygiene', theirs.hygiene],
       ['screen', theirs.screen],
       ['settle', { input: theirs.triage?.settleInput, output: theirs.triage?.settleOutput }],
@@ -88,42 +86,33 @@ test('the table sends agw the names it always has, and every key starts with its
     steward: 'factory-steward',
     settle: 'factory-triage',
     amend: 'factory-triage',
-    queue: 'factory-queue',
     plan: 'factory-plan',
     hygiene: 'factory-hygiene',
     screen: 'factory-screen',
   })
   expect(WORKFLOWS.errandScreen.key('errand_7', 1)).toBe('factory-errand:errand_7:1' as Key)
   expect(WORKFLOWS.settle.key('issue_3', 2)).toBe('triage:settle:issue_3:2' as Key)
-  expect(WORKFLOWS.queue.key('app', 'shape', 1)).toBe('queue:app:shape:1' as Key)
   expect(WORKFLOWS.plan.key('app', 'head_waits', 'issue_5', 'w1', 2)).toBe(
     'plan-steward:app:head_waits:issue_5:w1:2' as Key,
   )
 })
 
-test('the steward, triage and queue gaps are their own entries', () => {
+test('the steward and triage gaps are their own entries', () => {
   const own = loadLoopSettings({})
-  expect([own.retryMs, own.triageRetryMs, own.queueRetryMs]).toEqual([
+  expect([own.retryMs, own.triageRetryMs]).toEqual([
     WORKFLOWS.steward.retry.backoffMs,
     WORKFLOWS.settle.retry.backoffMs,
-    WORKFLOWS.queue.retry.backoffMs,
   ])
-  // Triage and queue share a backoff in the table, so a swap of their two settings would pass the check above.
-  // Give each its own gap for this check only, and restore the table after.
-  const { settle, queue } = WORKFLOWS
-  const [savedSettle, savedQueue] = [settle.retry, queue.retry]
+  // The two share a backoff in the table, so a swap of their two settings would pass the check above.
+  // Give triage its own gap for this check only, and restore the table after.
+  const { settle } = WORKFLOWS
+  const savedSettle = settle.retry
   try {
     settle.retry = { ...savedSettle, backoffMs: 11 * 60_000 }
-    queue.retry = { ...savedQueue, backoffMs: 12 * 60_000 }
-    const swapped = loadLoopSettings({})
-    expect([swapped.retryMs, swapped.triageRetryMs, swapped.queueRetryMs]).toEqual([
-      WORKFLOWS.steward.retry.backoffMs,
-      11 * 60_000,
-      12 * 60_000,
-    ])
+    const changed = loadLoopSettings({})
+    expect([changed.retryMs, changed.triageRetryMs]).toEqual([WORKFLOWS.steward.retry.backoffMs, 11 * 60_000])
   } finally {
     settle.retry = savedSettle
-    queue.retry = savedQueue
   }
 })
 

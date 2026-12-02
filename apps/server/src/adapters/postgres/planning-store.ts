@@ -1,6 +1,5 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { callAnswer } from './call-store.ts'
 import type { Edge } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
@@ -54,7 +53,6 @@ const EdgeRow = z.object({
   inferred_by: z.string().nullable(),
 })
 const PrioRow = z.object({ issue_id: z.string(), value: z.number().int() })
-const OrderRow = z.object({ order: z.array(z.string()).nullable() })
 const ReplanRow = z.object({ issue_id: z.string() })
 const ReplanProjectRow = z.object({ project: z.string() })
 const VerdictRow = z.object({ verdict: z.string().nullable() })
@@ -162,21 +160,6 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           return [idOf(row.issue_id), row.value] as const
         }),
       )
-    },
-
-    async queueOrder() {
-      const rows: unknown[] = await tx`
-        SELECT DISTINCT ON (c.repo) ${callAnswer(tx)}->'order' AS "order"
-        FROM factory.loop_calls c WHERE c.loop = 'queue' AND c.outcome = 'answered' AND c.answer IS NOT NULL
-        ORDER BY c.repo, c.finished_at DESC, c.key`
-      const order = new Map<IssueId, number>()
-      for (const raw of rows) {
-        const row = OrderRow.parse(raw)
-        for (const [place, id] of (row.order ?? []).entries()) {
-          if (/^issue_\d+$/.test(id)) order.set(id as IssueId, place)
-        }
-      }
-      return order
     },
 
     async recordPrio({ key, issue, value, actor, at }) {

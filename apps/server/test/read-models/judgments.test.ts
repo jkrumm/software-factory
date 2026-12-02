@@ -135,8 +135,6 @@ beforeAll(async () => {
   await sql`INSERT INTO factory.loop_calls (key, loop, issue_id, subject, round, claimed_at, lease_until, outcome, answer, finished_at)
     VALUES ('triage:1', 'triage', 'issue_32', 'settle', 1, ${days(5)}, ${days(5)}, 'answered', '{}'::jsonb, ${days(5)}),
       ('triage:2', 'triage', 'issue_33', 'settle', 1, ${days(5)}, ${days(5)}, 'answered', '{}'::jsonb, ${days(5)})`
-  await sql`INSERT INTO factory.loop_calls (key, loop, repo, subject, round, claimed_at, lease_until, outcome, answer, finished_at)
-    VALUES ('queue:app:1', 'queue', 'app', 'shape', 1, ${days(5)}, ${days(5)}, 'answered', '{}'::jsonb, ${days(5)})`
 
   // the screen: dismissed and gone, dismissed and filed 5 days later, dismissed 3 days ago
   await signal('signal_s1', 'fp-s1', days(21), 'dismissed', { dismissed: days(20) })
@@ -194,11 +192,10 @@ const ledger = async (judge: string) => {
   return found
 }
 
-test("the ledger lists seven judges: the Judge's stored answers to Decisions are history it does not check", async () => {
+test("the ledger lists six judges: the Judge's stored answers to Decisions are history it does not check", async () => {
   expect((await model()).judges.map((j) => j.judge)).toEqual([
     'steward',
     'triage',
-    'queue',
     'plan-steward',
     'screen',
     'errand',
@@ -239,16 +236,6 @@ test('triage: an amend whose words came back as their own Issue, and an edge tou
   // plus two covered asks (five repeats of one are one answer): one stood, one came back as work
   expect(triage).toMatchObject({ answers: 6, decided: 6, stood: 3, didNotStand: 3, unknown: 0 })
   expect(triage.newest.map((a) => a.outcome).toSorted()).toEqual(['overruled', 'raised_again', 'raised_again'])
-})
-
-test('the queue loop: an edge needed stood, one touching no common file did not', async () => {
-  const queue = await ledger('queue')
-  // needed, touching no common file, taken back as disjoint though both shipped a file in common, and taken back for the owner's wait (stood)
-  expect(queue).toMatchObject({ answers: 4, stood: 2, didNotStand: 2 })
-  expect(queue.newest.map((a) => a.answer).toSorted()).toEqual([
-    'edge added by queue',
-    'edge added by queue, taken back (disjoint)',
-  ])
 })
 
 test('the plan steward: an edge stored again did not stand; another edge of the same Issue, a young call and a call that freed nothing say nothing', async () => {
@@ -307,10 +294,9 @@ test('a judge is a finding from ten decided answers with a share over 0.2', () =
 })
 
 test("the case file's precedents carry what became of each earlier answer", async () => {
-  const outcomes = async (judge: 'steward' | 'triage' | 'queue' | 'screen' | 'errand' | 'errandNeeded') =>
+  const outcomes = async (judge: 'steward' | 'triage' | 'screen' | 'errand' | 'errandNeeded') =>
     ((await readCaseFile(sql, { judge, repo: 'app' }, 10_000, NOW)).case.precedents ?? []).map((p) => p.outcome)
   expect((await outcomes('triage')).toSorted()).toEqual(['overruled', 'stood'])
-  expect(await outcomes('queue')).toEqual(['overruled'])
   expect((await outcomes('steward')).toSorted()).toEqual([
     'overruled',
     'raised_again',

@@ -119,7 +119,7 @@ function loopBehind(issue: OpenIssue, now: Date | undefined): number {
  *
  * Within one project and one prio a loop's Issue stands behind the others (`loopBehind`: an order, nothing is held), and
  * otherwise the order is for throughput: what finishes sooner first (`throughputKey`, with
- * ageing), then the queue model's own order (`modelOrder`, an Issue it did not place last), then the lower Issue number.
+ * ageing), then the lower Issue number.
  * Only the places of one project's Issues of one prio are exchanged among themselves: the owner's prio, the chain and
  * the interleaving of projects stay as the first rules made them.
  */
@@ -130,8 +130,6 @@ export function orderQueue(input: {
   /** the owner's priority per project name; a project not in it counts 0 */
   projectPrio?: ReadonlyMap<string, number> | undefined
   now?: Date | undefined
-  /** the position of each Issue in the newest order the queue model gave its repo */
-  modelOrder?: ReadonlyMap<IssueId, number> | undefined
 }): Ordered[] {
   const stopped = stoppedProjects(input.open, input.edges, input.now)
   const rows = input.open
@@ -145,11 +143,9 @@ export function orderQueue(input: {
       withoutEdges: reasonOf(issue, [], stopped, input.now),
     }))
   const rank = (row: Ordered): number => (row.reason !== null ? 2 : isFix(row.issue) ? 0 : 1)
-  const model = (row: Ordered): number => input.modelOrder?.get(row.issue.id) ?? Number.POSITIVE_INFINITY
   const sooner = (a: Ordered, b: Ordered): number =>
     loopBehind(a.issue, input.now) - loopBehind(b.issue, input.now) ||
     throughputKey(a.issue, input.now) - throughputKey(b.issue, input.now) ||
-    (model(a) === model(b) ? 0 : model(a) < model(b) ? -1 : 1) ||
     issueNumber(a.issue.id) - issueNumber(b.issue.id)
 
   /** The order the rules give, the project priority counted as `projectPrioOf` says. */
