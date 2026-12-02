@@ -488,6 +488,18 @@ describe('the brief', () => {
     expect(buildBrief({ ...input, mergeGuard: null })).toBe(buildBrief(input))
   })
 
+  test('the merging section names who merges and lists the rules paths, only where the project states them', () => {
+    const person = buildBrief({ ...input, merge: { merger: 'person', rules: [] } })
+    expect(headings(person)).toContain('## Merging in this project')
+    expect(person).toContain("Merging here is a person's")
+    expect(person).not.toContain('own rules')
+    const factory = buildBrief({ ...input, merge: { merger: 'factory', rules: ['docs/rules.md', '/host/rules.md'] } })
+    expect(factory).toContain("Merging here is the factory's")
+    expect(factory).toContain('`docs/rules.md`, `/host/rules.md`')
+    expect(buildBrief({ ...input, merge: null })).toBe(buildBrief(input))
+    expect(headings(buildBrief(input))).not.toContain('## Merging in this project')
+  })
+
   test("the owner's earlier notes are in their own section; the rest stay in theirs", () => {
     const brief = buildBrief({
       ...input,

@@ -187,8 +187,8 @@
       "type": "boolean"
     },
     "merge": {
-      "description": "who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a committed one",
-      "consumer": "nothing yet: projectMerger (packages/contract/src/project-file.ts) answers it, no verb reads it",
+      "description": "who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves it: `factory land` waits for the approval and holds no merge window). Unset: `person` for a host-local file, `factory` for a committed one",
+      "consumer": "factory land (apps/cli/src/land.ts) and the lead brief (apps/server/src/domains/leads/brief.ts), through projectMerger",
       "type": "string",
       "enum": [
         "factory",

@@ -12,6 +12,7 @@ import {
   METHOD_FIELDS,
   type MergeMethod,
   allowedMethod,
+  attemptOfBranch,
   issueOfBranch,
   makefileIn,
   nextGreens,
@@ -20,6 +21,7 @@ import {
   redRun,
   scanGuard,
 } from '@software-factory/contract'
+import { type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
 import { parse } from 'yaml'
 import { type Held, type WindowFacts, withLock } from './deploy-lock.ts'
 import { usage } from './exit.ts'
@@ -73,6 +75,8 @@ interface Repo {
   root: string
   project: string
   mode: 'pr' | 'push'
+  /** who merges: `factory` (the verb merges, as an admin where the forge wants a review) or `person` (a person's approval merges) */
+  merger: Merger
   /** the project file whose `ship:` chose the mode; absent when none states one */
   shipFile?: string
   /** the branch the change lands on: `--base`, else the pull request's base, else origin's default branch */
@@ -251,19 +255,38 @@ interface Project {
   name?: string
   /** what the file's `ship:` says; absent with no file or no `ship:`, so the default branch's own rules decide */
   ship?: { mode: 'pr' | 'push'; file: string }
+  /** the file's `merge:`, as the contract reads it, with where the file sits (a host-local file defaults to `person`) */
+  merger: Merger
   ciWorkflow: string
+}
+
+/** The `merge` a project file names; a value the schema refuses is refused here too. */
+function mergeOf(value: unknown, path: string): Merger | undefined {
+  if (value === undefined) return undefined
+  if (typeof value === 'string' && (MERGERS as readonly string[]).includes(value)) return value as Merger
+  throw new Refused(
+    'setup',
+    `merge in ${path} is not one of ${MERGERS.join(', ')} (${String(value)})`,
+    'set merge: factory or merge: person, then factory land again',
+  )
 }
 
 /** `ship:` with any `via: pr` lands through a pull request, only `via: push` pushes. A committed project.yaml wins, else the host-local one. */
 function readProject(root: string, repo: string): Project {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
-  if (!path || !existsSync(path)) return { ciWorkflow: DEFAULT_CI_WORKFLOW }
-  const doc = parse(readFileSync(path, 'utf8')) as { name?: unknown; ship?: unknown; ciWorkflow?: unknown } | null
+  if (!path || !existsSync(path)) return { merger: projectMerger({}, 'defaults'), ciWorkflow: DEFAULT_CI_WORKFLOW }
+  const doc = parse(readFileSync(path, 'utf8')) as {
+    name?: unknown
+    ship?: unknown
+    ciWorkflow?: unknown
+    merge?: unknown
+  } | null
   const rules = Array.isArray(doc?.ship) ? (doc.ship as { via?: unknown }[]) : null
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
     ...(rules ? { ship: { mode: rules.some((rule) => rule?.via === 'pr') ? 'pr' : 'push', file: path } } : {}),
+    merger: projectMerger({ merge: mergeOf(doc?.merge, path) }, path === committed ? 'file' : 'local'),
     ciWorkflow: ciWorkflowOf(doc?.ciWorkflow, path),
   }
 }
@@ -344,8 +367,12 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const branch = await sh.read(['git', 'symbolic-ref', '--short', 'HEAD'])
   if (!branch) throw new Refused('setup', 'HEAD is detached', 'git switch <your branch>, then factory land again')
   // `--pr` names a pull request, so an unstated mode is that; a remote that is a local path has no rules to ask
+  // a person's approval merges, and only a pull request holds one
   const mode =
-    project.ship?.mode ?? (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push')
+    project.merger === 'person'
+      ? 'pr'
+      : (project.ship?.mode ??
+        (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push'))
   if (mode === 'pr' && branch === base)
     throw new Refused(
       'setup',
@@ -363,6 +390,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     root,
     project: options.project ?? project.name ?? basename(url).replace(/\.git$/, ''),
     mode,
+    merger: project.merger,
     ...(project.ship ? { shipFile: project.ship.file } : {}),
     ciWorkflow: project.ciWorkflow,
     base,
@@ -555,13 +583,56 @@ class Lander {
     const pr = found ?? (await this.openPullRequest())
     if (this.options.noCi) {
       this.proven = head
-      return pr
+      return (await this.awaitApproval(pr)) ?? pr
     }
     const stopped = await this.ci(pr, head)
     if (stopped !== null) return stopped
     this.proven = head
     await this.guardBeforeWindow()
-    return pr
+    return (await this.awaitApproval(pr)) ?? pr
+  }
+
+  /**
+   * `merge: person`, the head proven green, before the window: the pull request must carry a person's approval. Without it
+   * the wait is recorded here, as `factory issue defer --review` records it (the Issue and attempt are the branch's), and
+   * the verb ends 0 holding no window; the factory wakes the lead when the request is approved, and `factory land` again
+   * merges it. Returns the exit code of that stop, or null when the merge goes on.
+   */
+  private async awaitApproval(pr: PullRequest): Promise<number | null> {
+    if (this.repo.merger !== 'person') return null
+    const ran = await this.sh.run(['gh', 'pr', 'view', String(pr.number), '--json', 'reviewDecision'])
+    if (ran.code !== 0)
+      throw await ghRefused(
+        this.sh,
+        'approval',
+        `the review decision of #${pr.number} cannot be read: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
+        'factory land again',
+      )
+    if (json<{ reviewDecision?: string }>(ran.out)?.reviewDecision === 'APPROVED') {
+      this.out(`approval: #${pr.number} is approved`)
+      return null
+    }
+    const issue = issueOfBranch(this.repo.branch)
+    const attempt = attemptOfBranch(this.repo.branch)
+    const defer = ['factory', 'issue', 'defer', `issue_${issue}`, '--attempt', String(attempt), '--review', pr.url]
+    if (!issue || !attempt)
+      throw new Refused(
+        'approval',
+        `this project merges on a person's approval and #${pr.number} has none, and ${this.repo.branch} names no Issue to wait`,
+        `wait for the approval of ${pr.url}, then factory land again`,
+      )
+    const reason = "the pull request waits for a person's approval (merge: person)"
+    const deferred = await this.sh.run([...defer, '--reason', reason])
+    if (deferred.code !== 0)
+      throw new Refused(
+        'approval',
+        `#${pr.number} has no approval and the wait could not be recorded: ${lastLines(deferred.err || deferred.out) || `exit ${deferred.code}`}`,
+        `${defer.join(' ')}`,
+      )
+    this.out(
+      `approval: #${pr.number} waits for a person's approval; recorded as ${defer.join(' ')}; no merge window is held`,
+    )
+    return 0
   }
 
   /**
@@ -1120,11 +1191,25 @@ class Lander {
 
   private async merge(pr: PullRequest, head: string): Promise<void> {
     const method = await this.method()
-    const ran = await this.sh.run(['gh', 'pr', 'merge', String(pr.number), `--${method}`, '--match-head-commit', head])
+    const merge = ['gh', 'pr', 'merge', String(pr.number), `--${method}`, '--match-head-commit', head]
+    let ran = await this.sh.run(merge)
     if (ran.code !== 0) {
-      const text = lastLines(ran.err || ran.out)
+      let text = lastLines(ran.err || ran.out)
       // gh words a missing approval as "the base branch policy prohibits the merge", so the review decision is asked too
       const decision = await this.reviewDecision(pr)
+      // `merge: factory`: the project's own rule is that the factory merges, so a missing review is the one refusal it merges past
+      if (
+        this.repo.merger === 'factory' &&
+        (decision === 'REVIEW_REQUIRED' || (decision === null && /review|approv/i.test(text)))
+      ) {
+        this.out(`merge: #${pr.number} needs a review the forge wants; merging as admin (merge: factory)`)
+        ran = await this.sh.run([...merge, '--admin'])
+        if (ran.code === 0) {
+          this.out(`merge: #${pr.number} by ${method}, as admin`)
+          return
+        }
+        text = lastLines(ran.err || ran.out)
+      }
       throw await ghRefused(
         this.sh,
         'merge',

@@ -57,7 +57,7 @@ case "$1 $2" in
     fi ;;
   "pr checks") [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
   "pr merge")
-    [ -f "$S/merge-refused" ] && { echo "X Pull request o/app#7 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
+    [ -f "$S/merge-refused" ] && ! { [ -f "$S/admin-ok" ] && case " $* " in *" --admin "*) true ;; *) false ;; esac; } && { echo "X Pull request o/app#7 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
     sha=""; prev=""
     for a in "$@"; do [ "$prev" = "--match-head-commit" ] && sha="$a"; prev="$a"; done
     base="refs/heads/\${LAND_BASE:-master}"
@@ -86,6 +86,12 @@ case "$1 $2" in
   "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
 esac
+`
+
+const FAKE_FACTORY = `#!/bin/sh
+echo "factory $*" >> "$LAND_STATE/calls"
+[ -f "$LAND_STATE/defer-fails" ] && { echo "factory: no such Issue" >&2; exit 1; }
+exit 0
 `
 
 const FAKE_AGW = `#!/bin/sh
@@ -117,6 +123,8 @@ beforeEach(async () => {
   await mkdir(join(dir, 'bin'))
   await writeFile(join(dir, 'bin', 'gh'), FAKE_GH)
   await writeFile(join(dir, 'bin', 'agw'), FAKE_AGW)
+  await writeFile(join(dir, 'bin', 'factory'), FAKE_FACTORY)
+  await chmod(join(dir, 'bin', 'factory'), 0o755)
   await chmod(join(dir, 'bin', 'gh'), 0o755)
   await chmod(join(dir, 'bin', 'agw'), 0o755)
   await writeFile(join(state, 'checks'), GREEN)
@@ -1421,6 +1429,102 @@ describe('factory land on a refused merge', () => {
   })
 })
 
+describe("factory land follows the project's merge setting", () => {
+  const lockFiles = async () => {
+    const { readdir } = await import('node:fs/promises')
+    return (await readdir(locks).catch(() => [] as string[])).filter((name) => name.includes('.merge.lock'))
+  }
+
+  async function setMerge(line: string): Promise<void> {
+    await writeFile(join(work, 'project.yaml'), `name: app\nship:\n  - { via: pr }\n${line}`)
+    await git(work, 'commit', '--quiet', '-am', 'chore: merge setting')
+  }
+
+  test('person, no approval: the wait is recorded as an issue defer, the verb exits 0, and no window is held', async () => {
+    await setMerge('merge: person\n')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.code).toBe(0)
+    const log = await calls()
+    expect(log).toContain('factory issue defer issue_7 --attempt 1 --review https://github.com/o/app/pull/7')
+    expect(log).not.toContain('gh pr merge')
+    expect(result.err).toContain("waits for a person's approval")
+    expect(await lockFiles()).toEqual([])
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('person, approved: the window is held and the pull request merges, never as admin', async () => {
+    await setMerge('merge: person\n')
+    await writeFile(join(state, 'review-decision'), 'APPROVED')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: merge: #7 by squash')
+    const log = await calls()
+    expect(log).not.toContain('factory issue defer')
+    expect(log).not.toContain('--admin')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('person: a host-local file with no merge key is person too, and a push rule is lifted to a pull request', async () => {
+    await git(work, 'rm', '--quiet', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: host-local')
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: push }\n')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('factory issue defer issue_7 --attempt 1')
+  })
+
+  test('person: a wait that cannot be recorded is refused with the command to run', async () => {
+    await setMerge('merge: person\n')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    await writeFile(join(state, 'defer-fails'), '')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: approval: refused')
+    expect(result.err).toContain('factory issue defer issue_7 --attempt 1 --review')
+    expect(await lockFiles()).toEqual([])
+  })
+
+  test('factory: a merge refused only for a missing review merges as admin, and says so', async () => {
+    await setMerge('merge: factory\n')
+    await writeFile(join(state, 'merge-refused'), '')
+    await writeFile(join(state, 'admin-ok'), '')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('merging as admin (merge: factory)')
+    expect(await calls()).toMatch(/gh pr merge 7 --squash --match-head-commit \S+ --admin/)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('factory: requested changes are no missing review: refused, never admin', async () => {
+    await writeFile(join(state, 'merge-refused'), '')
+    await writeFile(join(state, 'admin-ok'), '')
+    await writeFile(join(state, 'review-decision'), 'CHANGES_REQUESTED')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(await calls()).not.toContain('--admin')
+  })
+
+  test('a committed file without the key lands as before: no approval read, a plain merge', async () => {
+    const result = await land().done
+    expect(result.code).toBe(0)
+    const log = await calls()
+    expect(log).toContain('gh pr merge 7 --squash')
+    expect(log).not.toContain('--admin')
+    expect(log).not.toContain('reviewDecision')
+  })
+
+  test('a merge that is neither factory nor person is refused by name', async () => {
+    await setMerge('merge: both\n')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('merge in')
+  })
+})
+
 describe('factory land with no stated ship rule', () => {
   beforeEach(async () => {
     await writeFile(join(work, 'project.yaml'), 'name: app\n')
@@ -1504,7 +1608,7 @@ describe('factory land with no stated ship rule', () => {
   test('a rejected push that a host-local file chose sends the lead to the owner, who owns that file', async () => {
     await git(work, 'rm', '--quiet', 'project.yaml')
     await git(work, 'commit', '--quiet', '-m', 'chore: no committed project file')
-    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: push }\n')
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nmerge: factory\nship:\n  - { via: push }\n')
     await protectMaster()
     const result = await land().done
     expect(result.code).toBe(1)

@@ -1,6 +1,6 @@
 import { SPEC_VISIBLE_MAX } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
-import type { BriefSignal, BriefSpec, CheckTiers } from './ports.ts'
+import type { BriefSignal, BriefSpec, CheckTiers, MergePolicy } from './ports.ts'
 
 /**
  * What every lead is told, word for word: a constant, so a brief opens with the same text every time and the prompt
@@ -81,6 +81,8 @@ export interface BriefInput {
   checks?: CheckTiers | null
   /** whether the worktree's Makefile has a `merge-guard` target; null or absent: not known, the brief says nothing */
   mergeGuard?: boolean | null
+  /** who merges the project's changes and where its rules are; null or absent: the project states neither, the brief says nothing */
+  merge?: MergePolicy | null
   /** the signals the Issue was filed from (an alert's title, text and facts), oldest first */
   signals?: readonly BriefSignal[]
   /** the Spec the filer attached (`issue new --spec`): the lead builds from its verdict, it does not submit one */
@@ -172,6 +174,21 @@ function mergeGuardSection(has: boolean): string {
 ${has ? 'This repo has a `make merge-guard` target: `factory land` runs it before the merge.' : "This repo has no `make merge-guard` target (its Makefile was read): do not look for one. `factory land` holds the same rule itself: the head contains the default branch, its CI finished green, and the default branch's last finished run is not red."}`
 }
 
+/** Who merges in this project (what `factory land` does about it) and the paths of its own rules. */
+function mergeSection({ merger, rules }: MergePolicy): string {
+  const who =
+    merger === 'person'
+      ? "Merging here is a person's: `factory land` proves the head green, and while the pull request has no approval it records the wait itself (as `factory issue defer --review`) and exits 0 holding no merge window. End the turn; you are woken when it is approved, then run `factory land` again."
+      : "Merging here is the factory's: `factory land` merges, as an admin where the forge wants a review, and says so."
+  const where =
+    rules.length > 0
+      ? `\n\nThe repo's own rules, read before you change anything: ${rules.map((path) => `\`${path}\``).join(', ')}.`
+      : ''
+  return `## Merging in this project
+
+${who}${where}`
+}
+
 /**
  * The lead's first prompt: the standing orders and the verbs, which are the same in every brief, then what is this
  * attempt's. Anything that came from outside (the title, a note) is data in a fence.
@@ -217,6 +234,7 @@ This Issue carries the checkpoint \`spec\`: a Spec (order 3) is owed before you 
   }
   if (input.checks) parts.push(checksSection(input.checks))
   if (input.mergeGuard != null) parts.push(mergeGuardSection(input.mergeGuard))
+  if (input.merge) parts.push(mergeSection(input.merge))
   const signals = (input.signals ?? []).slice(0, MAX_BRIEF_SIGNALS)
   if (signals.length > 0) {
     parts.push(`## The signals it was filed from

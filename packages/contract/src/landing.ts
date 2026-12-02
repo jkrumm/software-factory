@@ -10,6 +10,9 @@ export const LANDED_HEADS_DIR = 'factory-landed'
 /** The Issue number a lead branch names (`factory/<issue>-<attempt>`), undefined for any other branch. */
 export const issueOfBranch = (branch: string): string | undefined => /(?:^|\/)(\d+)-\d+$/.exec(branch)?.[1]
 
+/** The attempt number a lead branch names (`factory/<issue>-<attempt>`), undefined for any other branch. */
+export const attemptOfBranch = (branch: string): string | undefined => /(?:^|\/)\d+-(\d+)$/.exec(branch)?.[1]
+
 /** A check of a pull request as `gh pr checks --json name,bucket` lists it. */
 export interface CheckRow {
   name?: string

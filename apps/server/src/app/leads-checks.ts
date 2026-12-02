@@ -1,4 +1,5 @@
 import type { Checks } from '../domains/leads/ports.ts'
+import { projectMerger } from '@software-factory/contract/project'
 import { projectOf } from '../domains/planning/sync.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import { ok } from '../kernel/result.ts'
@@ -24,6 +25,15 @@ export function storedChecks(
         const account: Record<string, string> =
           work && options.workGhConfigDir ? { GH_CONFIG_DIR: options.workGhConfigDir } : {}
         return ok({ ...account, ...project?.project.env })
+      }),
+    merge: (repo) =>
+      uow.run(async ({ planning }) => {
+        const project = projectOf(await planning.projects(), repo)
+        if (!project) return ok(null)
+        const rules = project.project.rules ?? []
+        // a brief names the policy only where the project states one: a `merge`, `rules`, or a host-local file (`person`)
+        if (project.project.merge === undefined && project.source !== 'local' && rules.length === 0) return ok(null)
+        return ok({ merger: projectMerger(project.project, project.source), rules })
       }),
   }
 }

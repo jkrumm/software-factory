@@ -24,6 +24,7 @@ import type {
   WorktreeRemovalInput,
   Worktrees,
   CheckTiers,
+  MergePolicy,
 } from '../../src/domains/leads/ports.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import type { Clock } from '../../src/kernel/clock.ts'
@@ -213,6 +214,8 @@ export interface World {
   projectEnv: Record<string, string>
   /** whether the fake repo has a merge-guard target; null: unreadable */
   mergeGuard: boolean | null
+  /** who merges and the rules paths the stored project answers with; null: it states neither */
+  mergePolicy: MergePolicy | null
   /** whether the role table has the cheap reviewer row, and whether the tripwire has handed it every review */
   reviewerCheap: boolean
   /** the `stub` role row is gone from the table (refused) */
@@ -290,6 +293,7 @@ export async function startWorld(): Promise<World> {
     checkTiers: null,
     projectEnv: {},
     mergeGuard: null,
+    mergePolicy: null,
     reviewerCheap: false,
     stubGone: false,
     reviewerTakesAll: false,
@@ -361,7 +365,11 @@ export async function startWorld(): Promise<World> {
     worktrees,
     branches,
     repos,
-    checks: { of: async () => ok(world.checkTiers), env: async () => ok(world.projectEnv) },
+    checks: {
+      of: async () => ok(world.checkTiers),
+      env: async () => ok(world.projectEnv),
+      merge: async () => ok(world.mergePolicy),
+    },
     mergeGuard: { has: async () => world.mergeGuard },
     reviewerTakesAll: async () => world.reviewerTakesAll,
     roles,
@@ -415,6 +423,7 @@ export async function startWorld(): Promise<World> {
     world.checkTiers = null
     world.projectEnv = {}
     world.mergeGuard = null
+    world.mergePolicy = null
     world.reviewerCheap = false
     world.stubGone = false
     world.reviewerTakesAll = false

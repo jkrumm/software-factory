@@ -149,7 +149,7 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`merge`**: who merges a change of the repo: `factory` (the lead lands it, by an admin merge where the forge wants a
   review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a
   committed one (`projectMerger` in the contract). Set it in a host file once the owner's standing entry says the factory
-  may merge there. No verb reads it yet.
+  may merge there. `factory land` reads it (`docs/operations.md` "Merging"): `person` always lands by pull request and, once the head is green, waits for the request's approval without holding a merge window; `factory` merges, as an admin where the forge wants a review. The lead's brief names it.
 - **`accounts`**: the Claude accounts (`me2`) that may work in the repo, up to 8. Unset: every account. Admission picks
   only among them, and a lead whose account ran out moves only to another listed one. With no listed account free the
   Issue waits (`window`) until the first listed one opens; it is never moved off the list and nobody is paged. A name no
@@ -302,7 +302,7 @@ list's entry, `<name>` a map's key.
 | `ship` | list of object | `[{"via":"push"}]` | how a change lands: a list of `{ via }` rules; any `via: pr` makes the Watch expect CI |
 | `ship[].via` | `push`, `pr` | required | `pr`: changes land through a pull request, so the Watch expects CI on the head; `push`: straight to the default branch |
 | `work` | boolean | `false` | `true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in |
-| `merge` | `factory`, `person` | — | who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a committed one |
+| `merge` | `factory`, `person` | — | who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves it: `factory land` waits for the approval and holds no merge window). Unset: `person` for a host-local file, `factory` for a committed one |
 | `accounts` | list of string | — | the Claude accounts (names in the factory's accounts registry, `me2`) that may work in this repo; unset: every account |
 | `rules` | list of string | — | where the repo's own rules are, up to 8 files: a path inside the repo (`docs/rules.md`) or an absolute one on the host. The lead's brief points at them |
 | `leads` | integer 1–64 | `64` | how many leads may work in the repo at once (one more for a fix while the line is stopped). Unset: 64, no cap beyond the host's memory, load and accounts; a value above 64 is clamped with a warning. A lower cap is an exception the file gives its reason for (NL32) |

@@ -62,3 +62,32 @@ describe("a lead's session env", () => {
     expect(await envOf(checksOf(projects, null), '/src/plain')).toEqual({})
   })
 })
+
+describe("a lead's merge policy", () => {
+  const projects = [
+    stored('plain', 'file'),
+    stored('stated', 'file', { merge: 'person', rules: ['docs/rules.md'] }),
+    stored('rules-only', 'file', { rules: ['docs/rules.md'] }),
+    stored('team', 'local'),
+    stored('team-factory', 'local', { merge: 'factory' }),
+    stored('defaults', 'defaults'),
+  ]
+  const policyOf = async (repo: string) => {
+    const policy = await checksOf(projects, null).merge(repo)
+    if (!policy.ok) throw new Error('merge failed')
+    return policy.value
+  }
+
+  test('a project that states neither a merge nor rules, and sits in its own file, has no policy to name', async () => {
+    expect(await policyOf('/src/plain')).toBeNull()
+    expect(await policyOf('/src/defaults')).toBeNull()
+    expect(await policyOf('/src/unknown')).toBeNull()
+  })
+
+  test('the contract resolves who merges: a host-local file defaults to person, a stated merge wins, rules are listed', async () => {
+    expect(await policyOf('/src/stated')).toEqual({ merger: 'person', rules: ['docs/rules.md'] })
+    expect(await policyOf('/src/rules-only')).toEqual({ merger: 'factory', rules: ['docs/rules.md'] })
+    expect(await policyOf('/src/team')).toEqual({ merger: 'person', rules: [] })
+    expect(await policyOf('/src/team-factory')).toEqual({ merger: 'factory', rules: [] })
+  })
+})
