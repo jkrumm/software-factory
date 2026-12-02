@@ -35,8 +35,8 @@ export interface Edge {
 
 An inferred edge is one the factory added, not the filer.
 
-- **Evidence or nothing.** Triage's `after` edge stands only when the filed title or text names the blocker (`Issue 1177`, `issue_1177`, `#1177`). A shared file or topic is no evidence that an Issue builds on another's output. On 2026-11-14 an incident fix and a Spec were chained behind a registry Issue and a 48-hour reading; that is the case the rule came from.
-- **The owner's rank wins.** An Issue ranked at `prio` 400 or above takes no inferred edge. The owner's `--after` is stated, not inferred.
+- **Triage adds none.** It settles an Issue with its kind, size and Spec flag, and names no Issue to wait for: a shared file or topic is no evidence that an Issue builds on another's output (on 2026-11-14 an incident fix and a Spec were chained behind a registry Issue and a 48-hour reading). An edge is the filer's (`--after`, a plan row) or the plan steward's.
+- **The owner's rank wins.** The owner's `--after` is stated, not inferred, and the plan steward frees a stated edge on a replan event alone.
 - **The reason shows.** An inferred edge stores `inferred_by`, and the queue reason says it: `waits for Issue 1177 (inferred by triage: <reason>) to close`.
 - **It is measured.** For an Issue its edges hold, each admission look runs a second time as if the edges were gone. When every admission rule passes, the edge has held the Issue behind free capacity, and `ready_since` records from when. An edge that never did this delayed nothing.
 - **It is taken back.** The queue loop removes an inferred edge when both Issues shipped with no meaningful path in common, or when the blocker waited on the owner (the person) for more than 6 hours.
@@ -114,7 +114,7 @@ docs/plan.yaml merge=plan
 
 A Replan is an Issue whose lead rereads a project's plan against its open and recently closed Issues and proposes changes as a Spec.
 
-- **The owner files it.** `factory plan replan <project>`. The factory files none: what waits behind a blocked, stalled or waiting head, or a row held behind one that closed without shipping, is the plan steward loop's (`app/loops/plan-steward.ts`), which removes the edge or raises the priority itself and files one `Plan steward: <project>` Issue for an edit of the plan file. The `stalled` and `held` triggers below are what older Replans carry.
+- **The owner files it.** `factory plan replan <project>`. The factory files none: what waits behind a blocked, stalled or waiting head, or a row held behind one that closed without shipping, is the plan steward loop's (`app/loops/plan-steward.ts`), which removes the edge or raises the priority itself, reads an Issue that still waits ten minutes without a lead, and files one `Plan steward: <project>` Issue for an edit of the plan file. The `stalled` and `held` triggers below are what older Replans carry.
 - **One at a time.** One Replan is open per project. Asking again adds the words to it as a note.
 - **Decisions before the Spec.** Every non-obvious choice is a Decision raised before the Spec is submitted. The Spec has one section per change, with the row key or Issue and the reason.
 - **A verdict allows the edit.** On Looks good the lead edits `docs/plan.yaml` through the project's ship path and applies edge changes and cancellations with `factory issue replan`.

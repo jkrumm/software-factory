@@ -409,6 +409,7 @@ async function main(env: Environment): Promise<void> {
   const { runner, pushDesk, deskOnReturn, hostTop } = composeLoops({
     retroFigures,
     sql,
+    roles,
     uow,
     clock,
     runnerClock: systemClock,

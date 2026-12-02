@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import type { StewardAnswer, TriageAnswer } from '@software-factory/contract'
-import { cycleThrough } from '../../src/domains/planning/chain.ts'
 import { type CallPolicy, type CallRow, planCall } from '../../src/domains/planning/calls.ts'
 import { checkSettle, settleRequest, settleRule, type SettlingFacts } from '../../src/domains/planning/settle.ts'
 import {
@@ -215,26 +214,25 @@ const shown = [
   { id: id(15), title: 'Add a dark theme', kind: 'feature', state: 'queued' },
 ]
 
-test('settle by rule when no edges are needed: an incident, an alert’s Issue, nothing else open', () => {
+test('settle by rule when nothing is to be asked: an incident, an alert’s Issue, nothing else open', () => {
   expect(settleRule(settling({ kind: 'incident' }), shown)).toBe('now')
   expect(settleRule(settling({ fromAlert: true, kind: 'bug' }), shown)).toBe('now')
   expect(settleRule(settling({ origin: 'github' }), [])).toBe('now')
-  expect(settleRule(settling({ origin: 'github' }), shown)).toBe('ask')
-  expect(settleRule(settling(), shown)).toBe('ask')
-  // an owner's or an agent's request is asked even with nothing open beside it: its kind may be refined
-  expect(settleRule(settling(), [])).toBe('ask')
-  expect(settleRule(settling({ origin: 'factory' }), [])).toBe('ask')
 })
 
-test('an Issue whose filer stated its edges is asked for its size alone: edges are final, an incident or an alert needs no size', () => {
+test('triage adds no edge: every other Issue is asked for its size alone, shown no Issue to wait for', () => {
+  expect(settleRule(settling({ origin: 'github' }), shown)).toBe('size')
+  expect(settleRule(settling(), shown)).toBe('size')
+  // an owner's or an agent's request is asked even with nothing open beside it: its kind may be refined
+  expect(settleRule(settling(), [])).toBe('size')
+  expect(settleRule(settling({ origin: 'factory' }), [])).toBe('size')
   expect(settleRule(settling({ statedEdges: true }), shown)).toBe('size')
-  expect(settleRule(settling({ statedEdges: true, origin: 'factory' }), shown)).toBe('size')
   expect(settleRule(settling({ statedEdges: true, origin: 'github' }), [])).toBe('size')
   expect(settleRule(settling({ statedEdges: true, kind: 'incident' }), shown)).toBe('now')
   expect(settleRule(settling({ statedEdges: true, fromAlert: true }), shown)).toBe('now')
 })
 
-test('a size answer for stated edges takes the size and kind, never an edge or the Spec flag', () => {
+test('a size answer takes the size and kind, never an edge', () => {
   const answer: TriageAnswer = {
     amend: null,
     after: ['issue_12', 'issue_99', 'issue_12'],
@@ -243,16 +241,18 @@ test('a size answer for stated edges takes the size and kind, never an edge or t
     checkpoint: 'spec',
     reason: 'three file edits',
   }
-  const checked = checkSettle([], settling({ statedEdges: true }), answer, () => false)
-  expect(checked).toEqual({
+  // stated edges: the Spec flag is the filer's
+  expect(checkSettle(settling({ statedEdges: true }), answer)).toEqual({
     ok: true,
-    after: [],
-    dropped: [],
     reason: 'three file edits',
     refinement: { kind: 'docs', checkpoint: undefined, size: 'small' },
   })
-  // the same answer for an Issue with open edges is refused: it was shown no Issue to name
-  expect(checkSettle([], settling(), answer, () => false)).toMatchObject({ ok: false })
+  // a small change owes no Spec, and an edge the answer names is not read
+  expect(checkSettle(settling(), answer)).toEqual({
+    ok: true,
+    reason: 'three file edits',
+    refinement: { kind: 'docs', checkpoint: undefined, size: 'small' },
+  })
 })
 
 const triaged = (over: Partial<TriageAnswer>): TriageAnswer => ({
@@ -264,66 +264,13 @@ const triaged = (over: Partial<TriageAnswer>): TriageAnswer => ({
   ...over,
 })
 
-const never = () => false
-const builds = { text: 'builds on Issue 12, issue_15, #11 and issue_30' }
-
-test('edges are held to what the answer was shown: no unseen Issue, not itself, none twice, no amend', () => {
-  expect(checkSettle(shown, settling(builds), triaged({ after: ['issue_12'] }), never)).toEqual({
-    ok: true,
-    after: [id(12)],
-    dropped: [],
-    reason: 'builds on it',
-    refinement: { kind: undefined, checkpoint: undefined },
-  })
-  expect(checkSettle(shown, settling(), triaged({ after: [] }), never)).toMatchObject({ ok: true, after: [] })
-  expect(checkSettle(shown, settling(), triaged({ after: ['issue_99'] }), never)).toMatchObject({ ok: false })
-  expect(checkSettle(shown, settling(), triaged({ after: ['issue_20'] }), never)).toMatchObject({ ok: false })
-  expect(checkSettle(shown, settling(builds), triaged({ after: ['issue_12', 'issue_12'] }), never)).toMatchObject({
-    ok: false,
-  })
-  expect(checkSettle(shown, settling(), triaged({ amend: 'issue_12' }), never)).toMatchObject({ ok: false })
-})
-
-test('an edge that inverts the chain or names a later Issue is dropped with its reason; the rest stand', () => {
-  // issue_12 already waits for issue_20 (directly), issue_15 through issue_12 (transitively)
-  const chain = [
-    { issue: id(12), after: id(20), satisfied: false },
-    { issue: id(15), after: id(12), satisfied: false },
-  ]
-  const later = { id: id(30), title: 'Filed after it', kind: 'feature', state: 'queued' }
-  const open = [...shown, later, { id: id(11), title: 'Older', kind: 'chore', state: 'queued' }]
-  const waits = (edges: typeof chain) => (blocker: IssueId) => cycleThrough(edges, id(20), blocker) !== undefined
-  const checked = checkSettle(
-    open,
-    settling(builds),
-    triaged({ after: ['issue_12', 'issue_15', 'issue_30', 'issue_11'] }),
-    waits(chain),
-  )
-  expect(checked).toEqual({
-    ok: true,
-    after: [id(11)],
-    dropped: [
-      { issue: id(12), why: 'issue_12 already waits for issue_20' },
-      { issue: id(15), why: 'issue_15 already waits for issue_20' },
-      { issue: id(30), why: 'issue_30 was filed after issue_20' },
-    ],
-    reason: 'builds on it',
-    refinement: { kind: undefined, checkpoint: undefined },
-  })
-  // a satisfied edge holds nobody back
-  expect(
-    checkSettle(
-      shown,
-      settling(builds),
-      triaged({ after: ['issue_12'] }),
-      waits([{ issue: id(12), after: id(20), satisfied: true }]),
-    ),
-  ).toMatchObject({ ok: true, after: [id(12)], dropped: [] })
+test('a settle answer that amends an Issue is refused', () => {
+  expect(checkSettle(settling(), triaged({ amend: 'issue_12' }))).toMatchObject({ ok: false })
 })
 
 test('a kind is refined only for an owner or agent request, and only to a different feature, bug, chore or docs', () => {
   const kindOf = (facts: Partial<SettlingFacts>, kind: TriageAnswer['kind']) => {
-    const checked = checkSettle(shown, settling(facts), triaged({ kind }), never)
+    const checked = checkSettle(settling(facts), triaged({ kind }))
     return checked.ok ? checked.refinement.kind : 'refused'
   }
   expect(kindOf({}, 'docs')).toBe('docs')
@@ -342,7 +289,7 @@ test('a Spec checkpoint is flagged by triage for any asked Issue of a session or
     checkpoint: TriageAnswer['checkpoint'],
     size: TriageAnswer['size'] = 'medium',
   ) => {
-    const checked = checkSettle(shown, settling(facts), triaged({ checkpoint, size }), never)
+    const checked = checkSettle(settling(facts), triaged({ checkpoint, size }))
     return checked.ok ? checked.refinement.checkpoint : 'refused'
   }
   expect(flagOf({}, 'spec')).toBe('spec')
@@ -532,70 +479,4 @@ test("self-watch counts a lead idle on the steward's clock: after the verdict gr
     pendingRevision: { artifact: 'artifact_1', version: 7, verdictAt: minutesAgo(50), noted: true },
   })
   expect(idleClockStart(told, rules)).toEqual(minutesAgo(50))
-})
-
-test('an edge needs the filed words to name its blocker: a shared topic is dropped with its reason', () => {
-  const topic = settling({ text: 'Postgres needs its own process type; the registry also touches deploys' })
-  expect(checkSettle(shown, topic, triaged({ after: ['issue_12'] }), never)).toEqual({
-    ok: true,
-    after: [],
-    dropped: [
-      {
-        issue: id(12),
-        why: 'the filed words never say they build on issue_12: a shared topic or a bare mention is no evidence',
-      },
-    ],
-    reason: 'builds on it',
-    refinement: { kind: undefined, checkpoint: undefined },
-  })
-  for (const text of ['builds on Issue 12', 'after issue_12 lands', 'needs #12 first']) {
-    expect(checkSettle(shown, settling({ text }), triaged({ after: ['issue_12'] }), never)).toMatchObject({
-      after: [id(12)],
-    })
-  }
-  expect(
-    checkSettle(shown, settling({ title: 'Follow up Issue 12' }), triaged({ after: ['issue_12'] }), never),
-  ).toMatchObject({
-    after: [id(12)],
-  })
-  // a number that only starts with the blocker's is no mention of it
-  expect(
-    checkSettle(shown, settling({ text: 'see Issue 123' }), triaged({ after: ['issue_12'] }), never),
-  ).toMatchObject({
-    after: [],
-  })
-})
-
-test('a bare mention of the blocker is no order: where a problem was found or seen is dropped, a dependency stands', () => {
-  const dropped = (text: string) => checkSettle(shown, settling({ text }), triaged({ after: ['issue_12'] }), never)
-  // the three newest triage edges the ledger counted as not needed (2026-11-20 and 21)
-  expect(
-    dropped('Found while closing issue_12 (not in its scope). Verify against origin/master before fixing.'),
-  ).toMatchObject({ after: [] })
-  expect(
-    dropped('Three leads lost time to that with a wrong gh account (issue 12). Expected: land names the stderr.'),
-  ).toMatchObject({ after: [] })
-  expect(
-    dropped("Since issue 12 the Judge's back on a Decision is typed to a lead whose Issue still waits."),
-  ).toMatchObject({ after: [] })
-  // the dependency is in its own sentence, whatever else the text says
-  expect(
-    dropped('Found while closing issue_12. Builds on Issue 12: it reads the column that Issue adds.'),
-  ).toMatchObject({
-    after: [id(12)],
-  })
-  expect(dropped('Depends on issue_12.\nThe rest is context.')).toMatchObject({ after: [id(12)] })
-})
-
-test('an Issue the owner ranked at prio 400 or above is never chained by inference, even when it names the blocker', () => {
-  const text = 'builds on Issue 12'
-  const ranked = checkSettle(shown, settling({ text, prio: 400 }), triaged({ after: ['issue_12'], kind: 'bug' }), never)
-  expect(ranked).toMatchObject({
-    ok: true,
-    after: [],
-    dropped: [{ issue: id(12), why: "issue_20 is ranked prio 400: the owner's rank is not chained by inference" }],
-  })
-  expect(checkSettle(shown, settling({ text, prio: 399 }), triaged({ after: ['issue_12'] }), never)).toMatchObject({
-    after: [id(12)],
-  })
 })

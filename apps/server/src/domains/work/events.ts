@@ -247,9 +247,9 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   admitted: ['factory'],
   lead_started: ['factory'],
   lead_gone: ['factory'],
-  seated: ['owner', 'orchestrator'],
+  seated: ['owner', 'orchestrator', 'plan-steward'],
   noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge', 'plan-steward'],
-  amended: ['owner', 'orchestrator', 'steward'],
+  amended: ['owner', 'orchestrator', 'steward', 'plan-steward'],
   asked: ['lead'],
   answered: ['owner', 'orchestrator', 'judge', 'factory'],
   submitted: ['lead'],
@@ -267,7 +267,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   regressed: ['factory'],
   reopened: ['owner', 'orchestrator', 'factory'],
   cancelled: ['owner', 'orchestrator', 'factory'],
-  closed: ['lead', 'factory', 'steward'],
+  closed: ['lead', 'factory', 'steward', 'plan-steward'],
 }
 
 const isKind = (kind: string): kind is EventKind => Object.hasOwn(PAYLOADS, kind)

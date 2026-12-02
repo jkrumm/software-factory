@@ -432,7 +432,7 @@ test('a null, an incident or an unchanged kind answer leaves the kind as filed',
   }
 })
 
-test('triage names edges: the Issue waits for the Issue it was shown, and a refused answer leaves it settling until the steward settles it', async () => {
+test('triage adds no edge: an answer that names one settles the Issue with its size and none, and a refused answer leaves it settling until the steward settles it', async () => {
   const blocker = (await signal('app', 'Replace the session store entirely')).issue as string
   await runLoop(lab, 'triage')
   const waits = (await signal('app', `Add session expiry to the new store, after ${blocker}`)).issue as string
@@ -443,19 +443,18 @@ test('triage names edges: the Issue waits for the Issue it was shown, and a refu
     },
   ])
   const ran = await runLoop(lab, 'triage')
-  expect(ran.summary).toContain('chained 1')
+  expect(ran.summary).toContain('settled 1')
   expect(await state(lab, waits)).toMatchObject({ state: 'queued' })
+  expect(await settledPayload(waits)).toEqual({ size: 'medium' })
   const edges = await lab.world.db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${waits}`
-  expect(edges.map((e: { after_issue: string }) => e.after_issue)).toEqual([blocker])
-  const inferred = await lab.world.db.sql`SELECT inferred_by FROM factory.planning_edges WHERE issue_id = ${waits}`
-  expect(inferred[0]?.inferred_by).toBe('triage: builds on the store')
+  expect(edges).toEqual([])
 
-  // an answer that names an Issue it was not shown is refused
+  // an answer that amends another Issue is refused
   const stuck = (await signal('app', 'Document the retry policy')).issue as string
   await script(triageScript, [
     {
       match: 'retry policy',
-      answer: { amend: null, after: ['issue_9999'], kind: null, size: null, reason: 'a guess' },
+      answer: { amend: blocker as never, after: [], kind: null, size: null, reason: 'a guess' },
     },
   ])
   const refused = await runLoop(lab, 'triage')
@@ -483,6 +482,8 @@ const ageCalls = (issue: string) =>
 test('a triage call that fails, or answers unavailable, settles nothing: the Issue stays settling and is asked again', async () => {
   const blocker = (await signal('app', 'Replace the audit trail store entirely')).issue as string
   await runLoop(lab, 'triage')
+  // scripted before the Issue exists: the loop's own pass may take it the moment it is filed
+  await script(triageScript, [{ match: 'audit trail export', fail: true }])
   const waits = (await signal('app', `Add audit trail export to the new store, after ${blocker}`)).issue as string
   const calls = async () => await lab.world.db.sql`SELECT 1 FROM factory.loop_calls WHERE issue_id = ${waits}`
   const outcomes = async () =>
@@ -491,77 +492,36 @@ test('a triage call that fails, or answers unavailable, settles nothing: the Iss
     )
 
   // the run fails
-  await script(triageScript, [{ match: 'audit trail export', fail: true }])
-  const failed = await runLoop(lab, 'triage')
-  expect(failed.summary).toContain('asked 1')
+  await runLoop(lab, 'triage')
   expect(await state(lab, waits)).toMatchObject({ state: 'settling' })
   expect(await outcomes()).toEqual(['failed'])
   await runLoop(lab, 'triage')
   expect(await calls()).toHaveLength(1)
 
   // agw answers the empty answer with its reason: unavailable
-  await ageCalls(waits)
   await script(triageScript, [
     {
       match: 'audit trail export',
       answer: { amend: null, after: [], kind: null, size: null, reason: 'triage unavailable: timeout' },
     },
   ])
+  await ageCalls(waits)
   await runLoop(lab, 'triage')
   expect(await calls()).toHaveLength(2)
   expect(await state(lab, waits)).toMatchObject({ state: 'settling' })
   expect(await outcomes()).toEqual(['failed', 'failed'])
 
-  // the next round has the model back: its edges are applied
-  await ageCalls(waits)
+  // the next round has the model back: the Issue settles, and the edge it names is not taken
   await script(triageScript, [
     {
       match: 'audit trail export',
       answer: { amend: null, after: [blocker], kind: null, size: null, reason: 'builds on the store' },
     },
   ])
-  const answered = await runLoop(lab, 'triage')
-  expect(answered.summary).toContain('chained 1')
+  await ageCalls(waits)
+  await runLoop(lab, 'triage')
+  expect(await state(lab, waits)).toMatchObject({ state: 'queued' })
   expect(await outcomes()).toEqual(['failed', 'failed', 'answered'])
   const edges = await lab.world.db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${waits}`
-  expect(edges.map((e: { after_issue: string }) => e.after_issue)).toEqual([blocker])
-}, 40_000)
-
-test('triage stops naming edges once its own were mostly not needed: the Issue settles with none and the drop is counted', async () => {
-  // twelve pairs that shipped disjoint files behind an edge triage had inferred: the kind is mostly not needed
-  const sql = lab.world.db.sql
-  for (let n = 0; n < 12; n++) {
-    const issue = `issue_${8000 + 2 * n}`
-    const after = `issue_${8001 + 2 * n}`
-    for (const id of [issue, after]) {
-      await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'history', 'closed', 'done', 2)`
-      const payload = JSON.stringify({
-        commits: [],
-        landedAt: null,
-        mergedAt: null,
-        deploys: true,
-        paths: [`history/${id}.ts`],
-      })
-      await sql`INSERT INTO factory.quality_evidence (id, issue_id, attempt, source_key, kind, at, payload)
-        VALUES (${`evidence-${id}`}, ${id}, 1, ${`ship-${id}`}, 'commits', now(), ${payload}::text::jsonb)`
-    }
-    await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at, satisfied_at, inferred_by)
-      VALUES (${issue}, ${after}, now(), now(), 'triage: guessed a shared file')`
-  }
-  const blocker = (await signal('app', 'Rework the cache layer')).issue as string
-  await runLoop(lab, 'triage')
-  const waits = (await signal('app', `Add cache warmup, after ${blocker}`)).issue as string
-  await script(triageScript, [
-    {
-      match: 'cache warmup',
-      answer: { amend: null, after: [blocker], kind: null, size: 'small', reason: 'builds on the cache' },
-    },
-  ])
-  const ran = await runLoop(lab, 'triage')
-  expect(ran.error).toBeNull()
-  expect(ran.summary).toContain('chained 0')
-  expect(ran.summary).toContain('dropped 1')
-  expect(await state(lab, waits)).toMatchObject({ state: 'queued' })
-  const edges = await sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${waits}`
   expect(edges).toEqual([])
-})
+}, 40_000)

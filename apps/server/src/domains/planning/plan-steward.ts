@@ -14,6 +14,9 @@ export const PLAN_STEWARD = 'plan-steward' as const
 export const isUrgent = (issue: { kind: string; loop?: string | null | undefined }): boolean =>
   issue.kind === 'incident' || issue.loop === PLAN_STEWARD
 
+/** An Issue that has waited this long without a lead is read once per version, whatever filed it. */
+export const PLAN_STEWARD_ISSUE_WAIT_MS = 10 * 60_000
+
 /** A head that waited this long on an Errand, a Decision or a timer, with work behind it, is an event. */
 export const PLAN_STEWARD_WAIT_MS = OWNER_WAIT_MS
 
@@ -45,6 +48,12 @@ export interface Member {
   gate: boolean
   /** a row's own `after` entries (`key` or `project:key`): an edge a row edit takes out must be one of them */
   after?: readonly string[] | undefined
+  /** an Issue's open blockers whose edge the factory inferred (`inferred_by` is set): the only edges a waiting Issue loses */
+  inferred?: ReadonlySet<string> | undefined
+  /** an Issue's filer stated its seat, or the owner or the orchestrator set one: the steward never changes it */
+  statedSeat?: boolean | undefined
+  /** the open Issues that wait after this one: an Issue with some is no duplicate to drop */
+  dependents?: number | undefined
 }
 
 export interface IssueEdgeOp {
@@ -67,6 +76,29 @@ export type RowEdit =
   | { id: string; kind: 'edge_remove'; row: string; after: string; proof: PlanProof }
   | { id: string; kind: 'prio'; row: string; from: number; value: number; proof: PlanProof }
 
+/** An op of an Issue that waits, applied to the subject alone. */
+export interface AmendOp {
+  id: string
+  issue: string
+  text: string
+  proof: PlanProof
+}
+
+export interface SeatOp {
+  id: string
+  issue: string
+  tier: 'haiku' | 'sonnet' | 'opus'
+  effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  why: string
+}
+
+export interface JoinOp {
+  id: string
+  issue: string
+  into: string
+  proof: PlanProof
+}
+
 export interface RefusedOp {
   id: string
   kind: string
@@ -78,7 +110,11 @@ export interface CheckedPlan {
   edges: IssueEdgeOp[]
   prios: IssuePrioOp[]
   rowEdits: RowEdit[]
-  /** every other op: stored with the call, applied by no one yet */
+  /** the subject's own `steward` key, on an Issue that waits */
+  amends: AmendOp[]
+  seats: SeatOp[]
+  joins: JoinOp[]
+  /** every other op (`edge_add`, `split`, and what an event of another kind does not apply): stored with the call, applied by no one yet */
   unapplied: PlanOp[]
   refused: RefusedOp[]
 }
@@ -88,21 +124,38 @@ const UNSTARTED = new Set(['settling', 'queued'])
 
 /**
  * Sorts an answer's ops by what the steward may do with them. `edge_remove` is applied when its target is a member that is not a
- * gate and the edge is the event's (the subject is the blocker, or the target is the subject itself); `prio` only raises, only
+ * gate and the edge is the event's (the subject is the blocker, or the target is the subject itself); on an Issue that waits
+ * (`issue_waiting`) only an edge the factory inferred, a stated one is freed on a replan event alone. `prio` only raises, only
  * an Issue no lead has started (or a row not yet filed) and never above the subject's own priority, at most one per target.
+ * On `issue_waiting` alone, and on the subject alone, an Issue no lead has started takes `amend` (its own `steward` key),
+ * `seat` (when no one stated one) and `join` (a duplicate of another open Issue, with nothing waiting behind it).
  * Any other op is kept unapplied, and a refused one says why.
  */
 export function checkPlanOps(input: {
   answer: Pick<PlanAnswer, 'ops'>
-  event: Pick<PlanEvent, 'subject'>
+  event: Pick<PlanEvent, 'subject'> & Partial<Pick<PlanEvent, 'kind'>>
   members: ReadonlyMap<string, Member>
   /** the subject's own priority: the bound of a prio op; null removes every one */
   subjectPrio: number | null
 }): CheckedPlan {
-  const out: CheckedPlan = { edges: [], prios: [], rowEdits: [], unapplied: [], refused: [] }
+  const out: CheckedPlan = {
+    edges: [],
+    prios: [],
+    rowEdits: [],
+    amends: [],
+    seats: [],
+    joins: [],
+    unapplied: [],
+    refused: [],
+  }
   const prioTargets = new Set<string>()
+  const waiting = input.event.kind === 'issue_waiting'
   const refuse = (op: PlanOp, why: string) => out.refused.push({ id: op.id, kind: op.kind, target: op.target, why })
   for (const op of input.answer.ops) {
+    if (waiting && (op.kind === 'amend' || op.kind === 'seat' || op.kind === 'join')) {
+      checkOwn(op, input, out, refuse)
+      continue
+    }
     if (op.kind !== 'edge_remove' && op.kind !== 'prio') {
       out.unapplied.push(op)
       continue
@@ -119,6 +172,10 @@ export function checkPlanOps(input: {
     if (op.kind === 'edge_remove') {
       if (op.after !== input.event.subject && op.target !== input.event.subject) {
         refuse(op, 'the edge is neither behind the subject nor the subject its own')
+      } else if (waiting && target.kind === 'row') {
+        refuse(op, 'a plan row is a stated edge: it is freed on a replan event alone')
+      } else if (waiting && !target.inferred?.has(op.after)) {
+        refuse(op, 'a stated edge is freed on a replan event alone: this one was not inferred by the factory')
       } else if (target.kind === 'row') {
         if (!(target.after ?? []).some((entry) => entry === op.after || entry.endsWith(`:${op.after}`))) {
           refuse(op, 'the row has no such after entry')
@@ -156,6 +213,43 @@ export function checkPlanOps(input: {
   return out
 }
 
+/**
+ * The ops of an Issue that waits, which change the Issue itself: its own `steward` key, its seat, its being a duplicate. The
+ * subject alone, only while no lead has started it, one of each kind, and a joined Issue takes no other change.
+ */
+function checkOwn(
+  op: Extract<PlanOp, { kind: 'amend' | 'seat' | 'join' }>,
+  input: { event: Pick<PlanEvent, 'subject'>; members: ReadonlyMap<string, Member> },
+  out: CheckedPlan,
+  refuse: (op: PlanOp, why: string) => void,
+): void {
+  const subject = input.members.get(input.event.subject)
+  if (op.target !== input.event.subject) return refuse(op, 'this op changes the subject alone')
+  if (subject?.kind !== 'issue') return refuse(op, 'the subject is no open Issue of the project')
+  if (subject.gate) return refuse(op, 'a gate row is never changed')
+  if (!UNSTARTED.has(subject.state ?? ''))
+    return refuse(op, 'a lead has started it: no amendment reaches a working lead')
+  if (out.joins.length > 0) return refuse(op, 'the subject is dropped as a duplicate: nothing else changes on it')
+  if (op.kind === 'amend') {
+    if (out.amends.length > 0) return refuse(op, 'one amend per Issue')
+    out.amends.push({ id: op.id, issue: op.target, text: op.text, proof: op.proof })
+    return
+  }
+  if (op.kind === 'seat') {
+    if (subject.statedSeat)
+      return refuse(op, 'its filer, the owner or the orchestrator stated a seat: it is not changed')
+    if (out.seats.length > 0) return refuse(op, 'one seat per Issue')
+    out.seats.push({ id: op.id, issue: op.target, tier: op.tier, effort: op.effort, why: op.why })
+    return
+  }
+  const into = input.members.get(op.into)
+  if (op.into === op.target) return refuse(op, 'an Issue is no duplicate of itself')
+  if (into?.kind !== 'issue' || !isIssueId(op.into))
+    return refuse(op, 'the Issue it joins is no open Issue of the project')
+  if ((subject.dependents ?? 0) > 0) return refuse(op, 'Issues wait behind it: it is not dropped')
+  out.joins.push({ id: op.id, issue: op.target, into: op.into, proof: op.proof })
+}
+
 /** A proof in one line, for a note: `path:line "quote"`, or the quote alone. */
 export function proofText(proof: PlanProof): string {
   const at = proof.path ? `${proof.path}${proof.line === null ? '' : `:${proof.line}`}` : ''
@@ -171,6 +265,34 @@ export function edgeNote(input: { event: PlanEvent; reason: string; proof: PlanP
 export function prioNote(input: { event: PlanEvent; op: IssuePrioOp; reason: string }): string {
   return `the plan steward raised the priority from ${input.op.from} to ${input.op.value} (${input.event.kind} ${input.event.subject}): ${input.reason}\nproof: ${proofText(input.op.proof)}`
 }
+
+/** The reason on the amend of the `steward` key: what the plan steward added, and the proof it quotes. */
+export function amendReason(input: { reason: string; proof: PlanProof }): string {
+  return `the plan steward added to the facts (issue_waiting): ${input.reason}\nproof: ${proofText(input.proof)}`.slice(
+    0,
+    1_900,
+  )
+}
+
+/** The note on the Issue a duplicate was dropped for: the duplicate's own words, and the proof of the likeness. */
+export function joinNote(input: {
+  duplicate: string
+  title: string
+  words: string
+  reason: string
+  proof: PlanProof
+}): string {
+  return [
+    `the plan steward closed ${input.duplicate} as a duplicate of this Issue (issue_waiting): ${input.reason}`,
+    `proof: ${proofText(input.proof)}`,
+    `its title: ${input.title}`,
+    `its words:\n${input.words}`,
+  ].join('\n')
+}
+
+/** The reason an Issue was dropped for being a duplicate: it names the other. */
+export const joinReason = (into: string, reason: string): string =>
+  `duplicate of ${into}: ${reason}; the plan steward noted its words on ${into}`.slice(0, 1_900)
 
 /** One edit of the plan file as the Issue's facts hold it: the row, the change, the proof. */
 export function rowEditText(edit: RowEdit, event: PlanEvent): string {

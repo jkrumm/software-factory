@@ -218,20 +218,28 @@ applied at once through the ship path; any other change goes to the owner. One R
 
 ### The plan steward
 
-The `plan-steward` loop (`app/loops/plan-steward.ts`, rules in `domains/planning/plan-steward.ts`) frees what waits behind a head that stopped. It is kicked by
+The `plan-steward` loop (`app/loops/plan-steward.ts`, rules in `domains/planning/plan-steward.ts`) frees what waits behind a head that stopped, and adds what it can prove to an Issue that still waits. It is kicked by
 a change and reads these events, each with Issues or plan rows behind it: an Issue its lead reported blocked, or one that stalled a second time in
 one attempt (`issue_blocked`, `issue_stalled`); a head that has waited two hours on an Errand, a Decision, a review or a timer (`head_waits`); a row held
 behind an `after` row that closed without shipping, which also covers an Issue closed dropped or cancelled with rows waiting after it (`row_held`). An
-Issue that waits after a closed one is woken by the planning pass, so no event is needed for it. For each event `factory-plan` is asked once under
+Issue that waits after a closed one is woken by the planning pass, so no event is needed for it. A fourth event has no one behind it: an Issue no lead has started (`settling` or
+`queued`) that was filed ten minutes ago, whatever filed it, an incident and dated work aside (`issue_waiting`, once per Issue and version, the version being the newest fact, note or
+amend of anyone but the plan steward). No Issue waits for it: settling, admission and a lead's start never ask whether it has read, and an Issue a lead started is not read. For each event `factory-plan` is asked once under
 the key (project, event, subject, version); its answer is kept with the call (`loop_calls`, loop `plan-steward`, scope the project) and applied once.
 
-The first version applies `edge_remove` and `prio`, or nothing; every other op (`edge_add`, `amend`, `split`, `join`, `seat`) stays stored with the call, unapplied.
-An edge between Issues goes through `removeAfter`, with a note on the freed Issue (actor `plan-steward`) that quotes the proof. A `prio` goes through `setPrio`
+`edge_remove` and `prio` are applied on every event. `amend`, `seat` and `join` are applied on `issue_waiting` alone, to the subject alone and only while no lead has started it;
+`edge_add` and `split` stay stored with the call, unapplied (a split is compared against Issues with none before it is applied). On `issue_waiting` an edge is taken out only if the factory inferred it
+(`inferred_by`); a stated edge (`--after`, a plan row) is freed on a replan event alone. An edge between Issues goes through `removeAfter`, with a note on the freed Issue (actor `plan-steward`) that quotes the proof. A `prio` goes through `setPrio`
 only on an Issue no lead has started, only raising it and never above the subject's own priority (the request's `prio`; none sent removes every prio op), with the
 same note. A row with `checkpoint: gate` is never changed. An op whose target is an unfiled row is an edit of `docs/plan.yaml`, which the server cannot make:
 the loop files one Issue per project, `Plan steward: <project>` (a chore, settled by the factory, no Spec owed, no verdict awaited), whose facts hold
 the exact edit and its proof; further edits reach it as notes. Its filed event carries `loop: plan-steward`, which admission reads as urgent, like an
-incident: it takes no place of the repo, since it changes one file. The loop's answers are a ledger judge (`plan-steward`): an edge it took out that was stored again within 14 days did not stand.
+incident: it takes no place of the repo, since it changes one file.
+
+On `issue_waiting` the subject's own writes, all by the actor `plan-steward`: `amend` writes its own `steward` key through `amendStewardKey`, never a filer's key, and an empty value undoes it;
+`seat` goes through `seatIssue` (`resolveSeat`, its notice and move-up rules unchanged) with the op's `why`, and never changes a seat its filer stated or the owner or the orchestrator set;
+`join` closes a duplicate of another open Issue as `dropped` with a reason that names the other, and puts the duplicate's words on the other as a note. An Issue with others waiting behind it is no
+duplicate to drop. The loop's answers are a ledger judge (`plan-steward`): an edge it took out that was stored again within 14 days did not stand.
 
 On a verdict of Looks good the lead edits `docs/plan.yaml` through the ship path and applies edge changes and cancellations with
 `factory issue replan <id> --attempt <n> --body '<json>'`. The server gates that verb (`app/planning-replan.ts`, `applyReplan`): the Issue must be a
@@ -408,11 +416,11 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   leave open: wake, requeue, backoff, drop, errand or none, never a Decision. A drop files the undone work as one signal, then closes the Issue
   `dropped` only when an Issue keeps that work; else it stays open on the ladder's top rung with intake's reason. A quiet lead is not idle while a merge-line call from its worktree waits (`adapters/selfwatch/merge-line.ts`). The main checkout of a
   project with a live lead is read from local refs (`domains/leads/checkout.ts`).
-- `triage` (`app/loops/triage.ts`): fingerprint, routes, correlation; `factory-triage` names the Issues a new one must wait for, or the Issue a signal belongs to.
+- `triage` (`app/loops/triage.ts`): fingerprint, routes, correlation; `factory-triage` gives a new Issue its kind, size and Spec flag, or names the Issue a signal belongs to. It adds no edge.
 - `queue` (`app/loops/queue.ts`, `domains/planning/queue-edges.ts`): cycles, queued Issues that wait for nothing, the edges the factory added. `factory-queue`
   answers `after` edges and a tie-break order; one ask per repo per `FACTORY_QUEUE_GAP_MS`; never against the owner's `prio`.
-- `plan-steward` (`app/loops/plan-steward.ts`, `domains/planning/plan-steward.ts`): a head that stopped or waits two hours, a row held behind one that closed without shipping. `factory-plan`
-  answers typed ops with a proof; `edge_remove` and `prio` are applied, the rest stored; at most 3 asks a pass. See "The plan steward".
+- `plan-steward` (`app/loops/plan-steward.ts`, `domains/planning/plan-steward.ts`): a head that stopped or waits two hours, a row held behind one that closed without shipping, an Issue that has waited ten minutes without a lead. `factory-plan`
+  answers typed ops with a proof; `edge_remove`, `prio` and, on a waiting Issue, `amend`, `seat` and `join` are applied, the rest stored; at most 3 asks a pass. See "The plan steward".
 - `friction` (`app/loops/friction.ts`, `domains/improve/friction.ts`): the week's counts (`read/friction.ts`) against rules: a rate per Issue closed with a
   minimum sample of 10, or a bare count for the serious patterns (a lead that stopped reporting, a lost lead, an undelivered note); a regression is 0.05 per
   Issue closed from 3. Every 4xx is a row of `api_refusals` (`api/refusals.ts`). The pass files no signal for a pattern, a KPI off target or a judge over its line: they are the retro's reading list. It files only the Errand repeats
@@ -455,9 +463,8 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
 **Dated work** (`issue new --not-before`): the Issue queues as any other, its queue reason is `date` (`opensAt`) until the instant passes, and no inferred
 edge makes another Issue wait behind it. A lead's `issue defer --until` is cut to 24 hours (`deferIssue`).
 
-**Inferred edges** (`checkSettle`, `domains/planning/settle.ts`). An `after` edge from a settle answer stands only when a sentence of the filed title or text
-names the blocker (`Issue 1177`, `#1177`) and says the work builds on, follows or waits for it. A shared file or topic is no evidence. An Issue the owner ranked
-at `prio` 400 or above (`RANKED_PRIO`) takes none. The `inferred_by` column records who added a standing edge.
+**Inferred edges** (`planning_edges.inferred_by`). Triage adds none (`settleRule` answers `size` where it once answered `ask`): a settle answer's kind, size and Spec flag are taken, its edges are
+never read. The `inferred_by` column records who added a standing edge, and it is the only kind of edge the plan steward takes out of an Issue that merely waits.
 
 **Edge readiness** (`planning_edges.ready_since`, `recordReadiness`): each admission look decides an Issue's edges as if they were gone. The first look that
 finds it admissible sets `ready_since` on its unsatisfied edges. An edge held that way until `satisfied_at` was not needed; one that held it while something

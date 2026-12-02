@@ -135,7 +135,7 @@ test('--alone: the Issue gets a size, its edges stay as stated, and its planned 
   expect(seats.get(mechanical)).toMatchObject({ role: 'lead', planned: true, rule: null, sizeKnown: false })
 
   const pass = value(await triagePass(triageDeps()))
-  expect(pass).toMatchObject({ asked: 2, settled: 2, chained: 0, refused: 0 })
+  expect(pass).toMatchObject({ asked: 2, settled: 2, refused: 0 })
   // triage was shown no candidate and its words (the note, not only the title) went with the request
   expect(requests.map((request) => request.candidates)).toEqual([[], []])
   expect(requests[0]?.issue.text).toContain('three config and doc edits')

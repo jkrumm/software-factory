@@ -213,7 +213,7 @@ export type Seated = Recorded & { seatNotice?: string }
  */
 export async function seatIssue(
   deps: Deps & { roles: SeatRoles },
-  input: { issueId: IssueId; seat: unknown; actor: OwnerActor; call?: string | undefined },
+  input: { issueId: IssueId; seat: unknown; actor: OwnerActor | 'plan-steward'; call?: string | undefined },
 ): Promise<Result<Seated, SeatIssueError | PortError>> {
   const parsed = parseSeat(input.seat)
   if (!parsed.ok) return err({ kind: 'seat_refused', field: parsed.field, detail: parsed.detail })
