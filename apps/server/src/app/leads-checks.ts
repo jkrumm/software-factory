@@ -1,5 +1,4 @@
 import type { Checks } from '../domains/leads/ports.ts'
-import { projectMerger } from '@software-factory/contract/project'
 import { projectOf } from '../domains/planning/sync.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import { ok } from '../kernel/result.ts'
@@ -31,13 +30,10 @@ export function storedChecks(
         const project = projectOf(await planning.projects(), repo)
         if (!project) return ok(null)
         const rules = project.project.rules ?? []
-        // a brief names the policy only where the project states one: a `merge`, `rules`, or a host-local file (`person`)
-        if (project.project.merge === undefined && project.source !== 'local' && rules.length === 0) return ok(null)
-        return ok({
-          merger: projectMerger(project.project, project.source),
-          stated: project.project.merge !== undefined,
-          rules,
-        })
+        // a brief names only what the project file states: a `merge`, `rules`
+        const merger = project.project.merge
+        if (merger === undefined && rules.length === 0) return ok(null)
+        return ok({ ...(merger ? { merger } : {}), rules })
       }),
   }
 }

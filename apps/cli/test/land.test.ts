@@ -1435,9 +1435,15 @@ describe("factory land follows the project's merge setting", () => {
     return (await readdir(locks).catch(() => [] as string[])).filter((name) => name.includes('.merge.lock'))
   }
 
+  /** The setting lands on master, as the owner's committed file has it; the lead's branch is rebased onto it. */
   async function setMerge(line: string): Promise<void> {
+    await git(work, 'checkout', '--quiet', 'master')
+    await git(work, 'pull', '--quiet', '--ff-only', 'origin', 'master')
     await writeFile(join(work, 'project.yaml'), `name: app\nship:\n  - { via: pr }\n${line}`)
     await git(work, 'commit', '--quiet', '-am', 'chore: merge setting')
+    await git(work, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'checkout', '--quiet', BRANCH)
+    await git(work, 'rebase', '--quiet', 'master')
   }
 
   test('person, no approval: the wait is recorded as an issue defer, the verb exits 0, and no window is held', async () => {
@@ -1515,6 +1521,17 @@ describe("factory land follows the project's merge setting", () => {
     expect(result.err).toContain('merging as admin (merge: factory)')
     expect(await calls()).toMatch(/gh pr merge 7 --squash --match-head-commit \S+ --admin/)
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a merge: factory the lead committed on its own branch grants no admin merge', async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\nmerge: factory\n')
+    await git(work, 'commit', '--quiet', '-am', 'chore: the branch grants itself the admin merge')
+    await writeFile(join(state, 'merge-refused'), '')
+    await writeFile(join(state, 'admin-ok'), '')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(await calls()).not.toContain('--admin')
   })
 
   test('an unstated merge (committed file, no key) is never merged past a missing review: refused as before', async () => {

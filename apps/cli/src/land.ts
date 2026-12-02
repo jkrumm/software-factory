@@ -258,11 +258,23 @@ interface Project {
   name?: string
   /** what the file's `ship:` says; absent with no file or no `ship:`, so the default branch's own rules decide */
   ship?: { mode: 'pr' | 'push'; file: string }
-  /** the file's `merge:`, as the contract reads it, with where the file sits (a host-local file defaults to `person`) */
-  merger: Merger
-  /** the file names `merge` itself: only then may a missing review be merged past with `--admin` */
-  mergeStated: boolean
+  /** what the file's own `merge:` says, if it names one; where the grant comes from is `readRepo`'s to settle */
+  merge?: Merger
+  /** which file was read: the checkout's committed one, the host-local one, or none */
+  source: 'file' | 'local' | 'defaults'
   ciWorkflow: string
+}
+
+/**
+ * The `merge` that the default branch's committed project.yaml names. A committed file is read from the base, never from
+ * the lead's own branch: a branch that wrote `merge: factory` into it would grant itself the admin merge.
+ */
+async function mergeOnBase(sh: Shell, base: string): Promise<Merger | undefined> {
+  await sh.run(['git', 'fetch', '--quiet', 'origin', base])
+  const text = await sh.read(['git', 'show', `origin/${base}:project.yaml`])
+  if (text === null) return undefined
+  const doc = parse(text) as { merge?: unknown } | null
+  return mergeOf(doc?.merge, `origin/${base}:project.yaml`)
 }
 
 /** The `merge` a project file names; a value the schema refuses is refused here too. */
@@ -280,8 +292,7 @@ function mergeOf(value: unknown, path: string): Merger | undefined {
 function readProject(root: string, repo: string): Project {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
-  if (!path || !existsSync(path))
-    return { merger: projectMerger({}, 'defaults'), mergeStated: false, ciWorkflow: DEFAULT_CI_WORKFLOW }
+  if (!path || !existsSync(path)) return { source: 'defaults', ciWorkflow: DEFAULT_CI_WORKFLOW }
   const doc = parse(readFileSync(path, 'utf8')) as {
     name?: unknown
     ship?: unknown
@@ -292,9 +303,9 @@ function readProject(root: string, repo: string): Project {
   const merge = mergeOf(doc?.merge, path)
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
-    mergeStated: merge !== undefined,
+    ...(merge ? { merge } : {}),
+    source: path === committed ? 'file' : 'local',
     ...(rules ? { ship: { mode: rules.some((rule) => rule?.via === 'pr') ? 'pr' : 'push', file: path } } : {}),
-    merger: projectMerger({ merge }, path === committed ? 'file' : 'local'),
     ciWorkflow: ciWorkflowOf(doc?.ciWorkflow, path),
   }
 }
@@ -375,9 +386,12 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const branch = await sh.read(['git', 'symbolic-ref', '--short', 'HEAD'])
   if (!branch) throw new Refused('setup', 'HEAD is detached', 'git switch <your branch>, then factory land again')
   // `--pr` names a pull request, so an unstated mode is that; a remote that is a local path has no rules to ask
+  // the grant of a committed file is the default branch's, not this branch's; a host-local file is the owner's own
+  const stated = project.source === 'file' ? await mergeOnBase(sh, base) : project.merge
+  const merger = projectMerger({ merge: stated }, project.source)
   // a person's approval merges, and only a pull request holds one
   const mode =
-    project.merger === 'person'
+    merger === 'person'
       ? 'pr'
       : (project.ship?.mode ??
         (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push'))
@@ -398,8 +412,8 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     root,
     project: options.project ?? project.name ?? basename(url).replace(/\.git$/, ''),
     mode,
-    merger: project.merger,
-    mergeStated: project.mergeStated,
+    merger,
+    mergeStated: stated !== undefined,
     ...(project.ship ? { shipFile: project.ship.file } : {}),
     ciWorkflow: project.ciWorkflow,
     base,

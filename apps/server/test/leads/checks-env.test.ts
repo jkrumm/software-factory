@@ -78,16 +78,16 @@ describe("a lead's merge policy", () => {
     return policy.value
   }
 
-  test('a project that states neither a merge nor rules, and sits in its own file, has no policy to name', async () => {
+  test('a project that states neither a merge nor rules, has no policy to name', async () => {
     expect(await policyOf('/src/plain')).toBeNull()
     expect(await policyOf('/src/defaults')).toBeNull()
     expect(await policyOf('/src/unknown')).toBeNull()
   })
 
-  test('the contract resolves who merges: a host-local file defaults to person, a stated merge wins, rules are listed', async () => {
-    expect(await policyOf('/src/stated')).toEqual({ merger: 'person', stated: true, rules: ['docs/rules.md'] })
-    expect(await policyOf('/src/rules-only')).toEqual({ merger: 'factory', stated: false, rules: ['docs/rules.md'] })
-    expect(await policyOf('/src/team')).toEqual({ merger: 'person', stated: false, rules: [] })
-    expect(await policyOf('/src/team-factory')).toEqual({ merger: 'factory', stated: true, rules: [] })
+  test('only what the file states is named: its merge and its rules, never a default', async () => {
+    expect(await policyOf('/src/stated')).toEqual({ merger: 'person', rules: ['docs/rules.md'] })
+    expect(await policyOf('/src/rules-only')).toEqual({ rules: ['docs/rules.md'] })
+    expect(await policyOf('/src/team')).toBeNull()
+    expect(await policyOf('/src/team-factory')).toEqual({ merger: 'factory', rules: [] })
   })
 })

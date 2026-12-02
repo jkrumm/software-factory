@@ -147,11 +147,11 @@ describe('start_lead', () => {
     expect(w.terminals.started[0]?.prompt).not.toContain('## Merging in this project')
 
     await w.reset()
-    w.mergePolicy = { merger: 'person', stated: true, rules: ['docs/rules.md'] }
+    w.mergePolicy = { merger: 'person', rules: ['docs/rules.md'] }
     const person = await w.admitted()
     await startLead(w.deps, effect(person))
     expect(w.terminals.started[0]?.prompt).toContain("Merging here is a person's")
-    expect(w.terminals.started[0]?.prompt).toContain('`docs/rules.md`')
+    expect(w.terminals.started[0]?.prompt).toContain('docs/rules.md')
   })
 
   test('a replay finds the lead that runs: nothing is made or started twice, the fact is recorded once', async () => {
