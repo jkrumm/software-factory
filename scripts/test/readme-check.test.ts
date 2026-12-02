@@ -1,85 +1,62 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkReadme, countOf, type Facts, readFacts, ROOT } from '../readme-check.ts'
+import { checkReadme, README_PICTURES, ROOT, WORD_LIMIT, wordCount } from '../readme-check.ts'
 import { checkResults, RESULT_PAGES, type Results, renderResults } from '../readme-results.ts'
 
 const README = readFileSync(join(ROOT, 'README.md'), 'utf8')
-const facts = readFacts(ROOT)
 const exists = (path: string) => existsSync(join(ROOT, path))
-
-const withFacts = (change: Partial<Facts>): Facts => ({ ...facts, ...change })
+const check = (text: string, has: (path: string) => boolean = exists) => checkReadme(text, has).join('\n')
 
 describe('the README of this checkout', () => {
-  test('agrees with the code', () => {
-    expect(checkReadme(README, facts, exists)).toEqual([])
+  test('holds its shape', () => {
+    expect(checkReadme(README, exists)).toEqual([])
   })
 
-  test('the facts are read from the code, not empty', () => {
-    expect(facts.eventKinds.length).toBeGreaterThan(20)
-    expect(facts.callers).toContain('signal')
-    expect(facts.tokens).toContain('FACTORY_SIGNAL_TOKEN')
-    expect(facts.screens).toContain('Needs you')
-    expect(facts.domains.length).toBe(10)
-    expect(facts.consolePort).toBe(7795)
-    expect(facts.consoleWrites).toBe(14)
+  test('shows six pictures and stays under the word limit', () => {
+    expect(README.match(/<picture>/g)?.length).toBe(README_PICTURES.length)
+    expect(README_PICTURES.length).toBe(6)
+    expect(wordCount(README)).toBeLessThan(WORD_LIMIT)
   })
 })
 
-describe('drift the check catches', () => {
-  test('an event kind added without the README changing', () => {
-    const problems = checkReadme(README, withFacts({ eventKinds: [...facts.eventKinds, 'a_new_kind'] }), exists)
-    expect(problems.join('\n')).toContain(
-      `the event kinds says ${facts.eventKinds.length}, the code has ${facts.eventKinds.length + 1}`,
-    )
+describe('what the check catches', () => {
+  test('a fenced block', () => {
+    expect(check(`${README}\n\`\`\`sh\nmake check\n\`\`\`\n`)).toContain('fenced block')
+    expect(check(`${README}\n~~~\nx\n~~~\n`)).toContain('fenced block')
   })
 
-  test('a caller, a token, a screen or a state the README does not name', () => {
-    expect(checkReadme(README, withFacts({ callers: [...facts.callers, 'newcomer'] }), exists).join('\n')).toContain(
-      'missing newcomer',
+  test('a README over the word limit', () => {
+    expect(check(`${README}\n${'word '.repeat(WORD_LIMIT)}`)).toContain('the limit is under 1500')
+  })
+
+  test('a picture left out, one shown in the wrong order, one without its dark file', () => {
+    const states = README.match(/<picture>(?:(?!<\/picture>)[\s\S])*states\.light\.svg[\s\S]*?<\/picture>/)?.[0] ?? ''
+    expect(states).not.toBe('')
+    expect(check(README.replace(states, ''))).toContain(
+      'shows the pictures where-you-come-in, parts, plan-to-work, limits, loops',
     )
+    expect(check(README.replace(states, '') + states)).toContain('limits, loops, states')
     expect(
-      checkReadme(README, withFacts({ tokens: [...facts.tokens, 'FACTORY_NEW_TOKEN'] }), exists).join('\n'),
-    ).toContain('missing FACTORY_NEW_TOKEN')
-    expect(checkReadme(README, withFacts({ screens: [...facts.screens, 'Cockpit'] }), exists).join('\n')).toContain(
-      'omits the screen Cockpit',
-    )
-    expect(checkReadme(README, withFacts({ states: [...facts.states, 'sleeping'] }), exists).join('\n')).toContain(
-      'missing sleeping',
-    )
+      check(README.replace('srcset="docs/pictures/states.dark.svg"', 'srcset="docs/pictures/states.light.svg"')),
+    ).toContain('the picture states has no <source')
   })
 
-  test('a domain, the port and the writes', () => {
-    expect(checkReadme(README, withFacts({ domains: [...facts.domains, 'billing'] }), exists).join('\n')).toContain(
-      'the domains says 10, the code has 11',
+  test('a picture with no alt text, a missing picture file and a broken link', () => {
+    expect(check(README.replace(/(states\.light\.svg" alt=")[^"]*"/, '$1"'))).toContain(
+      'the picture states has no alt text',
     )
-    expect(checkReadme(README, withFacts({ consolePort: 7801 }), exists).join('\n')).toContain('the code has 7801')
-    expect(checkReadme(README, withFacts({ consoleWrites: 16 }), exists).join('\n')).toContain(
-      'the Console writes says 14, the code has 16',
+    expect(check(README, (path) => path !== 'docs/pictures/loops.dark.svg' && exists(path))).toContain(
+      'docs/pictures/loops.dark.svg does not exist',
     )
-  })
-
-  test('an event the README names that no longer exists, and a missing image', () => {
-    expect(
-      checkReadme(README, withFacts({ eventKinds: facts.eventKinds.filter((k) => k !== 'filed') }), exists).join('\n'),
-    ).toContain('`filed`')
-    expect(checkReadme(README, facts, () => false).join('\n')).toContain('does not exist')
-  })
-
-  test('a statement deleted from the README fails, so the check cannot go quiet', () => {
-    expect(checkReadme(README.replace(/\*\*\d+ kinds\*\*/, 'many kinds'), facts, exists).join('\n')).toContain(
-      'no statement of event kinds',
+    expect(check(`${README}\n[gone](docs/nowhere.md#top)\n`)).toContain(
+      'links to docs/nowhere.md, which does not exist',
     )
-    expect(
-      checkReadme(README.replace(/forwards\s+fourteen\s+write\s+verbs/, 'forwards writes'), facts, exists).join('\n'),
-    ).toContain('no statement of the Console writes')
   })
 })
 
-test('counts are read as digits or number words', () => {
-  expect(countOf('23')).toBe(23)
-  expect(countOf('Eight')).toBe(8)
-  expect(countOf('many')).toBeUndefined()
+test('words are counted as wc -w counts them', () => {
+  expect(wordCount('  <picture>\n  <img src="a" alt="two words">\n')).toBe(5)
 })
 
 describe('the result numbers', () => {

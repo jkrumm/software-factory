@@ -69,8 +69,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **Heartbeat names** on `GET /health` (`ok`, `reason`, `tickAt`, `queueMovedAt`) are read by a pusher outside this repo:
   do not rename them.
 - **State words stay off screens:** `scripts/vocabulary.ts` and `scripts/retired-words.ts` fail on them.
-- **The README states counts and lists;** `make docs-check` fails on a mismatch.
-- **Pictures are hand-written SVG in `docs/pictures/<name>.svg`** on class names, no colour and no font. `bun scripts/pictures.ts` writes the `.light.svg` and `.dark.svg` files (never edit those); a page shows the pair as `<picture>`; `docs-check` fails on a stale file and on a Mermaid fence outside the README and `docs/archive/`. A label that names a state, outcome, count, reason or loop carries a `data-*` marker, and `--check` holds it against the contract's lists (`scripts/pictures.ts`).
+- **The README is six pictures with a paragraph each,** under 1,500 words and with no fenced block; `make docs-check` holds that (`scripts/readme-check.ts`).
+- **Pictures are hand-written SVG in `docs/pictures/<name>.svg`** on class names, no colour and no font. `bun scripts/pictures.ts` writes the `.light.svg` and `.dark.svg` files (never edit those); a page shows the pair as `<picture>`; `docs-check` fails on a stale file and on a Mermaid fence in tracked Markdown. A label that names a state, outcome, count, reason or loop carries a `data-*` marker, and `--check` holds it against the contract's lists (`scripts/pictures.ts`).
 - **A guide page names a file,** never a line or a quoted block of code: `scripts/guide-links.ts` fails a line anchor.
 
 ## Validate and ship

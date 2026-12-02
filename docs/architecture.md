@@ -23,7 +23,7 @@ packages/
               rule over ports; the server reads it in-process (`adapters/planning/accounts-source.ts`)
 tests/
   scenarios/  use cases against a real server and Postgres with fake hc and agw: the acceptance suite
-  e2e/        Playwright against a seeded server: every Console screen, and the source of the README's screenshots
+  e2e/        Playwright against a seeded server: every Console screen
 integrations/ client pieces other machines install: the Claude Code hook entries, the Herdr glance mod, rd's contract
 config/       roles.json (tier and effort per role), infra.json (host to repo), throughput.json (the counting epoch)
 scripts/      deploy, verify, launch, env-file, merge-guard, and the build's checks (boundaries, vocabulary, README)
