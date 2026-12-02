@@ -4,6 +4,7 @@ import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.
 import type { SQL } from 'bun'
 import { postgresUnitOfWork } from '../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../src/adapters/postgres/work-store.ts'
+import { readIssues } from '../src/read/planning.ts'
 import { fileIssue, type IssueWrites, recordIssueEvent } from '../src/app/issues.ts'
 import { runOutbox } from '../src/app/outbox.ts'
 import type { EffectKind } from '../src/domains/work/effects.ts'
@@ -199,6 +200,27 @@ describe('the write path', () => {
       { kind: 'note_lead', cancelled: true },
       { kind: 'finalize', cancelled: false },
     ])
+  })
+
+  test('a cancel as shipped elsewhere stays cancelled, and the plan reads it as shipped', async () => {
+    const plain = await newIssue()
+    const elsewhere = await newIssue()
+    value(await record(plain, 'cancel', ev('cancelled', { reason: 'not now' }, 'owner')))
+    value(
+      await record(
+        elsewhere,
+        'cancel',
+        ev('cancelled', { reason: 'released in session', shippedElsewhere: true }, 'owner'),
+      ),
+    )
+    const outcomes = await db.sql`SELECT id, outcome FROM factory.issues ORDER BY id`
+    expect(outcomes.map((row: { outcome: string }) => row.outcome)).toEqual(['cancelled', 'cancelled'])
+    expect(await readIssues(db.sql).outcomesOf([plain, elsewhere])).toEqual(
+      new Map([
+        [plain, 'cancelled'],
+        [elsewhere, 'shipped_elsewhere'],
+      ]),
+    )
   })
 
   test('the tables take every state, wait reason and outcome of the machine', async () => {

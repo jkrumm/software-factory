@@ -1,7 +1,13 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { ChainModel, NeedItem, NeedKind, NeedsModel, OwnerLoad } from '@software-factory/contract'
-import { ERRAND_NEEDS, INTAKE_KINDS, UNSTARTED_ISSUE_STATES, YOURS_KINDS } from '@software-factory/contract'
+import {
+  ERRAND_NEEDS,
+  INTAKE_KINDS,
+  PLAN_SHIPPED_OUTCOMES,
+  UNSTARTED_ISSUE_STATES,
+  YOURS_KINDS,
+} from '@software-factory/contract'
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { readOwnerLoad } from './kpis.ts'
@@ -15,6 +21,7 @@ import {
 } from '../kernel/run.ts'
 import { hostOf } from '../kernel/hands.ts'
 import { readLongWaits } from './long-waits.ts'
+import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { readSetByYou, type ScopedSetting, settingsModel } from './set-by-you.ts'
 import { specAtOwner } from './spec-path.ts'
@@ -483,8 +490,8 @@ const SnapshotRow = z.object({
 })
 const OutcomeRow = z.object({ id: z.string(), state: z.string(), outcome: z.string().nullable() })
 const FiledRowKey = z.object({ row: z.string() })
-/** Same set as `SHIPPED_OUTCOMES` in the planning domain (read/ imports only types from a domain). */
-const SHIPPED = new Set(['done', 'healed'])
+/** What counts as shipped for a row that needs it (`after_needs: shipped`). */
+const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
 /**
  * What each item's Issue holds now (the chain's open edges), and what went ahead without the answer: what the plan steward freed
@@ -519,12 +526,12 @@ async function readHoldings(
     named.length === 0
       ? new Map<string, z.infer<typeof OutcomeRow>>()
       : new Map(
-          ((await sql`SELECT id, state, outcome FROM factory.issues WHERE id IN ${sql(named)}`) as unknown[]).map(
-            (raw) => {
-              const row = OutcomeRow.parse(raw)
-              return [row.id, row] as const
-            },
-          ),
+          (
+            (await sql`SELECT i.id, i.state, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome FROM factory.issues i WHERE i.id IN ${sql(named)}`) as unknown[]
+          ).map((raw) => {
+            const row = OutcomeRow.parse(raw)
+            return [row.id, row] as const
+          }),
         )
   const filed =
     snapshots.length === 0

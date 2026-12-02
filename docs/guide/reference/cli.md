@@ -106,7 +106,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue answer <id> <answer>` | the owner answers the Issue's open Decision (name it with decision when several are open) |
 | `factory issue ask <id>` | the lead raises a Decision: one question with its case (a class that says why it is the owner's, one exhibit, two to four options with what each leads to and costs, what was checked, and what happens with no answer) |
 | `factory issue block <id>` | the lead cannot go on and nobody can answer: a stall |
-| `factory issue cancel <id>` | the owner ends an Issue; its lead, worktree and claim are finalized |
+| `factory issue cancel <id>` | the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released |
 | `factory issue close <id>` | the lead ends its work without a watch: done or dropped |
 | `factory issue defer <id>` | the lead waits until a time, or until other Issues close |
 | `factory issue list` | Issue cards, newest activity first; --filer-session &lt;id> lists what that session filed, closed ones too unless --state says otherwise |

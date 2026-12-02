@@ -1,9 +1,10 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { ISSUE_KINDS, namedPaths, standingOf } from '@software-factory/contract'
+import { ISSUE_KINDS, namedPaths, PLAN_SHIPPED_OUTCOMES, standingOf } from '@software-factory/contract'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import { overlapsOf } from './chain-paths.ts'
+import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import type { QueueReasons } from './flow.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { plain } from './words.ts'
@@ -23,8 +24,8 @@ const IssueRow = z.object({
   outcome: z.string().nullish(),
 })
 
-/** Same set as `SHIPPED_OUTCOMES` in the planning domain (read/ imports only types from a domain). */
-const SHIPPED = new Set(['done', 'healed'])
+/** What counts as shipped for a row that needs it (`after_needs: shipped`). */
+const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
 const kindOf = (kind: string | null | undefined): ChainNode['issueKind'] =>
   ISSUE_KINDS.find((known) => known === kind) ?? 'chore'
@@ -188,7 +189,7 @@ export async function readChain(
     missing.length === 0
       ? []
       : await sql`
-          SELECT i.id, i.repo, i.state, i.wait_reason, i.outcome, COALESCE(f.payload->>'title', i.id) AS title,
+          SELECT i.id, i.repo, i.state, i.wait_reason, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome, COALESCE(f.payload->>'title', i.id) AS title,
             COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since
           FROM factory.issues i
           LEFT JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1

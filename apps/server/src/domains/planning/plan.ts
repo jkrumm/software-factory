@@ -1,4 +1,4 @@
-import { PLAN_LIMITS } from '@software-factory/contract'
+import { PLAN_LIMITS, PLAN_SHIPPED_OUTCOMES } from '@software-factory/contract'
 import { findCycle, notBeforeMs, type PlanFile, type PlanRow } from '@software-factory/contract/plan'
 import { type IssueId, issueId } from '../../kernel/ids.ts'
 import { type Fact, factsOf, type Sheet, sheetText } from '../../kernel/sheet.ts'
@@ -12,7 +12,7 @@ const ROW_STATES = ['done', 'open', 'filable', 'waiting'] as const
 export type RowState = (typeof ROW_STATES)[number]
 
 /** How an Issue closes when it shipped: what an `after_needs: shipped` row requires of every row it waits for. */
-const SHIPPED_OUTCOMES: ReadonlySet<string> = new Set(['done', 'healed'])
+const SHIPPED_OUTCOMES: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
 /** An `after` row that closed without shipping, and so holds a row that needs it shipped. */
 export interface HeldBy {
@@ -52,7 +52,7 @@ export interface PlanFacts {
   filed: ReadonlyMap<string, IssueId>
   /** the state of every Issue a row names */
   states: ReadonlyMap<IssueId, 'closed' | 'open'>
-  /** how each closed Issue a row names closed (`done`, `healed`, `dropped`, `cancelled`) */
+  /** how each closed Issue a row names closed (`done`, `healed`, `dropped`, `cancelled`, or `shipped_elsewhere` for one cancelled as shipped outside the factory) */
   outcomes: ReadonlyMap<IssueId, string>
   /** when each closed Issue a row names closed */
   closedAt: ReadonlyMap<IssueId, Date>

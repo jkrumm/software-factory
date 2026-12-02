@@ -90,6 +90,7 @@ export interface IssueApi {
     issueId: IssueId
     reason: string
     actor: OwnerActor
+    shippedElsewhere?: boolean | undefined
     call?: string | undefined
     filer?: Filer | undefined
   }): Promise<Written>
@@ -438,6 +439,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
             issueId,
             reason: body.reason,
             actor: ownerActorOf(request),
+            shippedElsewhere: body.shippedElsewhere,
             call: body.call,
             filer: callerFilerOf(request),
           }),
@@ -449,7 +451,8 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         response: { 200: LeadVerbAnswer, ...errorResponses(400, 404, 409, 422, 503) },
         detail: {
           operationId: 'issue.cancel',
-          summary: 'the owner ends an Issue; its lead, worktree and claim are finalized',
+          summary:
+            'the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released',
         },
       },
     )

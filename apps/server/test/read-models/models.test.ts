@@ -514,6 +514,29 @@ describe('the fixture', () => {
     }
   })
 
+  test('chain: a row that needs its blocker shipped is released when the owner cancelled it as shipped elsewhere', async () => {
+    const [{ plan }] = await sql`SELECT plan FROM factory.planning_projects WHERE name = 'app'`
+    const original = typeof plan === 'string' ? JSON.parse(plan) : plan
+    const withHeld = {
+      ...original,
+      rows: [
+        ...original.rows,
+        { key: 'gone', issue: 9 },
+        { key: 'needs-gone', title: 'Needs it', facts: {}, after: ['gone'], after_needs: 'shipped' },
+      ],
+    }
+    await sql`UPDATE factory.planning_projects SET plan = ${json(withHeld)}::text::jsonb WHERE name = 'app'`
+    await sql`UPDATE factory.issue_events SET payload = '{"reason":"released in session","shippedElsewhere":true}'::jsonb
+      WHERE issue_id = 'issue_9' AND kind = 'cancelled'`
+    try {
+      const chain = ChainModel.parse(await readChain(sql, NOW))
+      expect(chain.nodes.find((n) => n.id === 'row:app:needs-gone')?.state).toBe('filable')
+    } finally {
+      await sql`UPDATE factory.issue_events SET payload = '{}'::jsonb WHERE issue_id = 'issue_9' AND kind = 'cancelled'`
+      await sql`UPDATE factory.planning_projects SET plan = ${json(original)}::text::jsonb WHERE name = 'app'`
+    }
+  })
+
   test('kpis over 7 days: each definition’s count, with the usage schema absent', async () => {
     const model = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
     const by = Object.fromEntries(model.kpis.map((k) => [k.key, k]))

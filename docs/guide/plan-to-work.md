@@ -50,7 +50,7 @@ An Issue closes as done, dropped, healed or cancelled. Closing is what an edge w
 
 The four rows of the picture are the whole idea: A and B start together, C starts when A closes, D when B and C have closed.
 
-- **An edge waits for a close,** in any outcome. A row that needs the blocker to have shipped says `after_needs: shipped`.
+- **An edge waits for a close,** in any outcome. A row that needs the blocker to have shipped says `after_needs: shipped`; work the owner shipped outside the factory ends its Issue with `factory issue cancel --shipped-elsewhere`, which counts as shipped.
 - **Satisfied once.** A blocker that reopens holds nobody back. No cycles, and edges cross repos (`other-project:key`).
 - **An edge names real need.** An `after` belongs where one row uses the other's output. A shared file or topic is no reason: triage once chained an incident fix behind unrelated work that way, and it adds no edge now.
 - **Inferred edges are measured and taken back.** The planning pass removes one when both Issues shipped with no file in common, or when the blocker waited on you for more than 6 hours.

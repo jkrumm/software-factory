@@ -361,13 +361,22 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['issue', 'cancel'],
     method: 'POST',
     path: '/issues/{id}/cancel',
-    summary: 'the owner ends an Issue; its lead, worktree and claim are finalized',
+    summary:
+      'the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released',
     pathParams: ['id'],
     queryParams: [],
     body: true,
     queryFlags: [],
     bodyFields: [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: true, untyped: false },
+      {
+        name: 'shippedElsewhere',
+        flag: 'shipped-elsewhere',
+        kind: 'boolean',
+        repeatable: false,
+        required: false,
+        untyped: false,
+      },
       { name: 'call', flag: 'call', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],

@@ -55,6 +55,15 @@ export type IssueSize = (typeof ISSUE_SIZES)[number]
 export const ISSUE_OUTCOMES = ['done', 'dropped', 'healed', 'cancelled'] as const
 export type IssueOutcome = (typeof ISSUE_OUTCOMES)[number]
 
+/**
+ * What a plan row's `after_needs: shipped` sees of an Issue the owner cancelled with `--shipped-elsewhere`: the work
+ * shipped outside the factory. Only the plan reads it; the Issue's stored outcome stays `cancelled`.
+ */
+export const SHIPPED_ELSEWHERE = 'shipped_elsewhere'
+
+/** The outcomes that count as shipped for an `after_needs: shipped` row. */
+export const PLAN_SHIPPED_OUTCOMES: readonly string[] = ['done', 'healed', SHIPPED_ELSEWHERE]
+
 /** Where an Issue or a signal came from, in the words a person uses (`docs/language.md`, Origin). */
 export const ISSUE_ORIGINS = ['you', 'application', 'infrastructure', 'github', 'feedback', 'factory'] as const
 export type IssueOrigin = (typeof ISSUE_ORIGINS)[number]
