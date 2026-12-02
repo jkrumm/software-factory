@@ -1,0 +1,91 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { markerProblems, marksOf, sourceProblems } from '../pictures.ts'
+
+const read = (name: string): string =>
+  readFileSync(join(import.meta.dir, '..', '..', 'docs', 'pictures', `${name}.svg`), 'utf8')
+const states = read('states')
+const limits = read('limits')
+const loops = read('loops')
+
+describe('the marked labels of the pictures', () => {
+  test('the sources hold what the contract lists', () => {
+    for (const [name, source] of [
+      ['states', states],
+      ['limits', limits],
+      ['loops', loops],
+    ] as const) {
+      expect(markerProblems(name, source)).toEqual([])
+      expect(sourceProblems(name, source)).toEqual([])
+    }
+  })
+
+  test('reads a marker, its text and its band', () => {
+    expect(marksOf('<g data-band="ask"><text data-loop="triage" x="1">triage</text></g>')).toEqual([
+      { marker: 'data-loop', value: 'triage', text: 'triage', band: 'ask' },
+    ])
+  })
+
+  test('fails on a marked state the contract lacks', () => {
+    const bad = states.replace('data-state="queued"', 'data-state="paused"')
+    const problems = markerProblems('states', bad)
+    expect(problems).toContain('states.svg marks data-state "paused", which is no state of the contract')
+    expect(problems).toContain('states.svg leaves out data-state "queued"')
+  })
+
+  test('fails on a marked loop, outcome and reason the contract lacks', () => {
+    expect(markerProblems('loops', loops.replace('data-loop="triage"', 'data-loop="queue"'))).toContain(
+      'loops.svg marks data-loop "queue", which is no loop of the contract',
+    )
+    expect(markerProblems('states', states.replace('data-outcome="healed"', 'data-outcome="abandoned"'))).toContain(
+      'states.svg marks data-outcome "abandoned", which is no outcome of the contract',
+    )
+    expect(markerProblems('limits', limits.replace('data-reason="tests"', 'data-reason="queue"'))).toContain(
+      'limits.svg marks data-reason "queue", which is no queue reason of the contract',
+    )
+  })
+
+  test('fails on a label that is not the words a screen shows', () => {
+    expect(markerProblems('limits', limits.replace('>red line<', '>stopped<'))).toContain(
+      'limits.svg labels data-reason "line" "stopped", not "red line"',
+    )
+    expect(markerProblems('states', states.replace('>Checking<', '>Verifying<'))).toContain(
+      'states.svg labels count "checking" "Verifying", not "checking"',
+    )
+  })
+
+  test('fails on a part a picture leaves out', () => {
+    const without = loops.replace(/\s*<text class="name" data-loop="reaper"[^>]*>reaper<\/text>/, '')
+    expect(markerProblems('loops', without)).toContain('loops.svg leaves out data-loop "reaper"')
+  })
+
+  test('puts a loop in the Ask band exactly when it asks a workflow', () => {
+    expect(markerProblems('loops', loops.replace('<g data-band="ask">', '<g data-band="drive">'))).toContainEqual(
+      expect.stringContaining('draws loop "triage" in the band "drive", but it asks an agw workflow'),
+    )
+  })
+
+  test('holds the admission rules in the order admission checks them', () => {
+    const swapped = limits
+      .replace('data-reason="load"', 'data-reason="TMP"')
+      .replace('data-reason="memory"', 'data-reason="load"')
+      .replace('data-reason="TMP"', 'data-reason="memory"')
+    expect(markerProblems('limits', swapped)).toContainEqual(expect.stringContaining('draws the admission rules as'))
+  })
+
+  test('names a part that is no loop by a file that holds it', () => {
+    expect(markerProblems('loops', loops.replace('>drill<', '>drilling<'))).toContainEqual(
+      expect.stringContaining('labels "drilling", which Makefile does not hold'),
+    )
+    expect(markerProblems('loops', loops.replace('data-in="Makefile"', 'data-in="Nothing"'))).toContainEqual(
+      expect.stringContaining('names the file Nothing'),
+    )
+  })
+
+  test('refuses a marker it does not know', () => {
+    expect(markerProblems('states', states.replace('data-state="closed"', 'data-stage="closed"'))).toContainEqual(
+      expect.stringContaining('uses the attribute data-stage'),
+    )
+  })
+})

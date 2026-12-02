@@ -3,6 +3,7 @@
 text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
 .title { font-size: 15px; font-weight: 600; fill: #e5e5e9 }
 .sub { font-size: 13px; fill: #d4d4d8 }
+.name { font-size: 13px; font-weight: 600; fill: #e5e5e9 }
 .cap { font-size: 13px; font-weight: 600; fill: #a7a7aa }
 .on-accent { fill: #ffffff }
 .step { fill: #38383b; stroke: #444447 }

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 524" width="960" height="524" role="img" aria-labelledby="t d">
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+.title { font-size: 15px; font-weight: 600; fill: #262629 }
+.sub { font-size: 13px; fill: #525255 }
+.name { font-size: 13px; font-weight: 600; fill: #262629 }
+.cap { font-size: 13px; font-weight: 600; fill: #69696c }
+.on-accent { fill: #ffffff }
+.step { fill: #ffffff; stroke: #e2e2e5 }
+.card { fill: #fafafd; stroke: #e2e2e5 }
+.zone { fill: #f4f4f8; stroke: #71717a; stroke-dasharray: 5 4 }
+.edge { fill: #4374a6 }
+.bar { fill: #4374a6 }
+.flow { fill: none; stroke: #71717a; stroke-width: 1.5 }
+.head { fill: #71717a }
+.loop { fill: none; stroke: #4374a6; stroke-width: 1.5; stroke-dasharray: 6 4 }
+.loop-head { fill: #4374a6 }
+</style>
+  <title id="t">Who supervises</title>
+  <desc id="d">The path of work: a signal arrives, becomes an Issue that is settling, meets the queue (the rules, then room), is built by a lead, shipped (merged and deployed) and verified (watch, then close). Four bands of loops run under it, each under the step it acts on: Drive is plain code on a timer, Ask a model asks only what no lead can answer, Improve finds waste and files it as work, Heal restarts and repairs: a hung server is ended by the watchdog, started again by KeepAlive, and proved by the drill.</desc>
+  <defs>
+    <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
+    <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
+  </defs>
+
+  <text class="cap" x="30" y="28">The path of work</text>
+
+  <rect class="edge" x="160" y="40" width="118" height="60" rx="8"/>
+  <text class="title on-accent" x="219" y="66" text-anchor="middle">Signal</text>
+  <text class="sub on-accent" x="219" y="86" text-anchor="middle">arrives</text>
+  <path class="flow" d="M279 70 H289" marker-end="url(#flow-head)"/>
+  <rect class="edge" x="290" y="40" width="118" height="60" rx="8"/>
+  <text class="title on-accent" x="349" y="66" text-anchor="middle">Issue</text>
+  <text class="sub on-accent" x="349" y="86" text-anchor="middle">settling</text>
+  <path class="flow" d="M409 70 H419" marker-end="url(#flow-head)"/>
+  <rect class="edge" x="420" y="40" width="118" height="60" rx="8"/>
+  <text class="title on-accent" x="479" y="66" text-anchor="middle">Queue</text>
+  <text class="sub on-accent" x="479" y="86" text-anchor="middle">rules, then room</text>
+  <path class="flow" d="M539 70 H549" marker-end="url(#flow-head)"/>
+  <rect class="edge" x="550" y="40" width="118" height="60" rx="8"/>
+  <text class="title on-accent" x="609" y="66" text-anchor="middle">Lead</text>
+  <text class="sub on-accent" x="609" y="86" text-anchor="middle">builds</text>
+  <path class="flow" d="M669 70 H679" marker-end="url(#flow-head)"/>
+  <rect class="edge" x="680" y="40" width="118" height="60" rx="8"/>
+  <text class="title on-accent" x="739" y="66" text-anchor="middle">Ship</text>
+  <text class="sub on-accent" x="739" y="86" text-anchor="middle">merge and deploy</text>
+  <path class="flow" d="M799 70 H809" marker-end="url(#flow-head)"/>
+  <rect class="edge" x="810" y="40" width="118" height="60" rx="8"/>
+  <text class="title on-accent" x="869" y="66" text-anchor="middle">Verified</text>
+  <text class="sub on-accent" x="869" y="86" text-anchor="middle">watch, then close</text>
+  <g data-band="drive">
+  <rect class="card" x="30" y="124" width="900" height="85" rx="8"/>
+  <rect class="bar" x="30" y="124" width="5" height="85" rx="2"/>
+  <text class="title" x="50" y="150">Drive</text>
+  <text class="sub" x="50" y="170">plain code</text>
+  <text class="sub" x="50" y="187">on a timer</text>
+  <text class="name" data-loop="planning" x="479" y="150" text-anchor="middle">planning</text>
+  <text class="name" data-loop="host" x="479" y="167" text-anchor="middle">host</text>
+  <text class="name" data-loop="leads" x="609" y="150" text-anchor="middle">leads</text>
+  <text class="name" data-loop="send" x="609" y="167" text-anchor="middle">send</text>
+  <text class="name" data-loop="reviews" x="609" y="184" text-anchor="middle">reviews</text>
+  <text class="name" data-loop="ci-ledger" x="739" y="150" text-anchor="middle">ci-ledger</text>
+  <text class="name" data-loop="watch" x="869" y="150" text-anchor="middle">watch</text>
+  <text class="name" data-loop="digest" x="869" y="167" text-anchor="middle">digest</text>
+  </g>
+
+  <g data-band="ask">
+  <rect class="card" x="30" y="219" width="900" height="102" rx="8"/>
+  <rect class="bar" x="30" y="219" width="5" height="102" rx="2"/>
+  <text class="title" x="50" y="245">Ask a model</text>
+  <text class="sub" x="50" y="265">only what no lead</text>
+  <text class="sub" x="50" y="282">can answer</text>
+  <text class="name" data-loop="screen" x="219" y="245" text-anchor="middle">screen</text>
+  <text class="name" data-loop="hygiene" x="219" y="262" text-anchor="middle">hygiene</text>
+  <text class="name" data-loop="triage" x="349" y="245" text-anchor="middle">triage</text>
+  <text class="name" data-loop="plan-steward" x="479" y="245" text-anchor="middle">plan-steward</text>
+  <text class="name" data-loop="steward" x="609" y="245" text-anchor="middle">steward</text>
+  <text class="name" data-loop="checkpoints" x="609" y="262" text-anchor="middle">checkpoints</text>
+  <text class="name" data-loop="errands" x="609" y="279" text-anchor="middle">errands</text>
+  <text class="name" data-loop="desk" x="609" y="296" text-anchor="middle">desk</text>
+  </g>
+
+  <g data-band="improve">
+  <rect class="card" x="30" y="331" width="900" height="85" rx="8"/>
+  <rect class="bar" x="30" y="331" width="5" height="85" rx="2"/>
+  <text class="title" x="50" y="357">Improve</text>
+  <text class="sub" x="50" y="377">finds waste and</text>
+  <text class="sub" x="50" y="394">files it as work</text>
+  <text class="name" data-loop="friction" x="219" y="357" text-anchor="middle">friction</text>
+  <text class="name" data-loop="fix-causes" x="219" y="374" text-anchor="middle">fix-causes</text>
+  <text class="name" data-loop="throughput" x="219" y="391" text-anchor="middle">throughput</text>
+  </g>
+
+  <g data-band="heal">
+  <rect class="card" x="30" y="426" width="900" height="84" rx="8"/>
+  <rect class="bar" x="30" y="426" width="5" height="84" rx="2"/>
+  <text class="title" x="50" y="452">Heal</text>
+  <text class="sub" x="50" y="472">restarts and</text>
+  <text class="sub" x="50" y="489">repairs</text>
+  <text class="name" data-loop="selfwatch" x="219" y="452" text-anchor="middle">selfwatch</text>
+  <text class="name" data-loop="reaper" x="869" y="452" text-anchor="middle">reaper</text>
+  <text class="sub" x="219" y="470" text-anchor="middle">a red line files</text>
+  <text class="sub" x="219" y="487" text-anchor="middle">its own fix</text>
+  <rect class="step" x="290" y="438" width="508" height="60" rx="8"/>
+  <text class="name" data-in="apps/server/src/app/loops/runner.ts" x="374.6666666666667" y="462" text-anchor="middle">watchdog</text>
+  <text class="sub" x="374.6666666666667" y="480" text-anchor="middle">ends a hung server</text>
+  <text class="name" data-in="deploy/com.jkrumm.software-factory.plist.template" x="544" y="462" text-anchor="middle">KeepAlive</text>
+  <text class="sub" x="544" y="480" text-anchor="middle">starts it again</text>
+  <text class="name" data-in="Makefile" x="713.3333333333333" y="462" text-anchor="middle">drill</text>
+  <text class="sub" x="713.3333333333333" y="480" text-anchor="middle">proves both each week</text>
+  </g>
+</svg>

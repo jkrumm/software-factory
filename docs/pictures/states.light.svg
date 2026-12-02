@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-labelledby="t d">
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+.title { font-size: 15px; font-weight: 600; fill: #262629 }
+.sub { font-size: 13px; fill: #525255 }
+.name { font-size: 13px; font-weight: 600; fill: #262629 }
+.cap { font-size: 13px; font-weight: 600; fill: #69696c }
+.on-accent { fill: #ffffff }
+.step { fill: #ffffff; stroke: #e2e2e5 }
+.card { fill: #fafafd; stroke: #e2e2e5 }
+.zone { fill: #f4f4f8; stroke: #71717a; stroke-dasharray: 5 4 }
+.edge { fill: #4374a6 }
+.bar { fill: #4374a6 }
+.flow { fill: none; stroke: #71717a; stroke-width: 1.5 }
+.head { fill: #71717a }
+.loop { fill: none; stroke: #4374a6; stroke-width: 1.5; stroke-dasharray: 6 4 }
+.loop-head { fill: #4374a6 }
+</style>
+  <title id="t">The states of an Issue</title>
+  <desc id="d">A line of five stored states: settling, queued, working, watching and closed, with the events triage done, a lead starts, shipped and verified on the arrows. Working can pause in waiting, on a named wait: a timer, another Issue, you. A regression sends watching back to working. Below, what a screen says: Not started for settling and queued, In work for working and waiting with its running share, Checking for watching. Closed ends as done, dropped, healed or cancelled.</desc>
+  <defs>
+    <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
+    <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
+  </defs>
+
+  <text class="cap" x="30" y="28">The stored state</text>
+
+  <path class="loop" d="M675 90 V50 H480 V88" marker-end="url(#loop-head)"/>
+  <text class="sub" x="577" y="42" text-anchor="middle">regression: back to its lead</text>
+
+  <rect class="zone" x="18" y="80" width="339" height="66" rx="10"/>
+  <rect class="zone" x="408" y="80" width="144" height="170" rx="10"/>
+  <rect class="zone" x="603" y="80" width="144" height="66" rx="10"/>
+
+  <rect class="step" x="30" y="90" width="120" height="48" rx="8"/>
+  <text class="title" data-state="settling" x="90" y="119" text-anchor="middle">settling</text>
+  <rect class="step" x="225" y="90" width="120" height="48" rx="8"/>
+  <text class="title" data-state="queued" x="285" y="119" text-anchor="middle">queued</text>
+  <rect class="step" x="420" y="90" width="120" height="48" rx="8"/>
+  <text class="title" data-state="working" x="480" y="119" text-anchor="middle">working</text>
+  <rect class="step" x="615" y="90" width="120" height="48" rx="8"/>
+  <text class="title" data-state="watching" x="675" y="119" text-anchor="middle">watching</text>
+  <rect class="step" x="810" y="90" width="120" height="48" rx="8"/>
+  <text class="title" data-state="closed" x="870" y="119" text-anchor="middle">closed</text>
+
+  <path class="flow" d="M152 114 H223" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M347 114 H418" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M542 114 H613" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M737 114 H808" marker-end="url(#flow-head)"/>
+  <text class="sub" x="187" y="72" text-anchor="middle">triage done</text>
+  <text class="sub" x="382" y="72" text-anchor="middle">a lead starts</text>
+  <text class="sub" x="577" y="72" text-anchor="middle">shipped</text>
+  <text class="sub" x="772" y="72" text-anchor="middle">verified</text>
+
+  <rect class="step" x="420" y="190" width="120" height="48" rx="8"/>
+  <text class="title" data-state="waiting" x="480" y="219" text-anchor="middle">waiting</text>
+  <path class="flow" d="M455 140 V188" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M505 188 V142" marker-end="url(#flow-head)"/>
+  <text class="sub" x="396" y="212" text-anchor="end">pauses on a named wait:</text>
+  <text class="sub" x="396" y="230" text-anchor="end">a timer, another Issue, you</text>
+
+  <path class="flow" d="M870 140 V168" marker-end="url(#flow-head)"/>
+  <rect class="card" x="790" y="170" width="140" height="114" rx="8"/>
+  <text class="cap" x="806" y="194">Closed ends as</text>
+  <text class="sub" data-outcome="done" x="806" y="216">done</text>
+  <text class="sub" data-outcome="dropped" x="806" y="234">dropped</text>
+  <text class="sub" data-outcome="healed" x="806" y="252">healed</text>
+  <text class="sub" data-outcome="cancelled" x="806" y="270">cancelled</text>
+
+  <text class="cap" x="30" y="292">What a screen says</text>
+  <path class="flow" d="M187 148 V310" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M480 252 V310" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M675 148 V310" marker-end="url(#flow-head)"/>
+
+  <rect class="card" x="30" y="312" width="330" height="88" rx="8"/>
+  <rect class="bar" x="30" y="312" width="5" height="88" rx="2"/>
+  <text class="title" data-count="notStarted" x="52" y="342">Not started</text>
+  <text class="sub" x="52" y="364">settling and queued</text>
+
+  <rect class="card" x="385" y="312" width="265" height="88" rx="8"/>
+  <rect class="bar" x="385" y="312" width="5" height="88" rx="2"/>
+  <text class="title" data-count="inWork" x="407" y="342">In work</text>
+  <text class="sub" x="407" y="364">working and waiting,</text>
+  <text class="sub" x="407" y="382">with its running share</text>
+
+  <rect class="card" x="665" y="312" width="265" height="88" rx="8"/>
+  <rect class="bar" x="665" y="312" width="5" height="88" rx="2"/>
+  <text class="title" data-count="checking" x="687" y="342">Checking</text>
+  <text class="sub" x="687" y="364">watching</text>
+</svg>

@@ -42,6 +42,9 @@ const REFUSALS = [
 ] as const
 export type RefusalKind = (typeof REFUSALS)[number]
 
+/** The refusals in the order `checkAdmission` looks at them: `docs/pictures/limits.svg` is held to it (`scripts/pictures.ts`). */
+export const ADMISSION_ORDER: readonly RefusalKind[] = REFUSALS
+
 export interface Refusal {
   kind: RefusalKind
   /** names the reason and its numbers: "memory: swapouts 3100 MiB/300s (ceiling 2048), …" */
