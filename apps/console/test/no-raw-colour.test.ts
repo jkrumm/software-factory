@@ -21,6 +21,13 @@ function sources(dir: string): string[] {
   })
 }
 
+test('no 2.x --vx-* token is left in src', () => {
+  const found = sources(join(root, 'src'))
+    .map((file) => relative(root, file))
+    .filter((file) => /--vx-/.test(readFileSync(join(root, file), 'utf8')))
+  expect(found).toEqual([])
+})
+
 test('no colour literal outside the generated tokens', () => {
   const files = [...sources(join(root, 'src')), join(root, 'index.html'), join(root, 'vite.config.ts')]
   const found = files
