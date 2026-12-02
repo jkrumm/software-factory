@@ -1,6 +1,6 @@
 # Software Factory
 
-Signals become Issues. A lead, an interactive Claude Code session, owns each Issue from root cause to verified production. One person decides only what a person must.
+Signals become Issues. A lead, an interactive session of a lead program, owns each Issue from root cause to verified production. One person decides only what a person must.
 
 This guide goes through one implementation chapter by chapter: a lifecycle server on Bun and Postgres, built and run by one developer on one always-on machine, shown through its own code and its own Issues. Why a factory is needed, the domain model one concept at a time and the design principles are in the [README](https://github.com/jkrumm/software-factory#readme); this is the code and the story of one Issue.
 
@@ -53,7 +53,7 @@ Six nouns carry the design. Every chapter is about one of them.
 | **Signal** | Anything that arrives and may become work | Nobody files around triage; text from outside is held until it is let through |
 | **Issue** | One unit of work: one repo, one branch, one ship | Its state is derived from its stored events, by one total table |
 | **Event** | A fact recorded on an Issue, one of 26 kinds | Only an event moves a state, and each kind has a list of who may send it |
-| **Lead** | The Claude Code session that owns an Issue; an attempt is its *n*th try | One Issue, one lead, from root cause to verified production |
+| **Lead** | The session of a lead program that owns an Issue; an attempt is its *n*th try | One Issue, one lead, from root cause to verified production |
 | **Checkpoint** | Where the factory stops for a person: a Decision, a Concept or Spec, an Errand | Code decides first, then the owner; only an Errand passes a workflow on the way. Never a merge |
 | **Loop** | A named recurring pass with one way to act | Claim, commit, call, record: a replayed pass acts once |
 

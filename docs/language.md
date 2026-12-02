@@ -128,13 +128,13 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 
 | Word | Means | Retires |
 |-|-|-|
-| **Lead** | The Claude Code session that owns one attempt of one Issue: understand, build, review, ship, verify | Mother, worker |
+| **Lead** | The session of a lead program that owns one attempt of one Issue: understand, build, review, ship, verify | Mother, worker |
 | **Attempt** | Lead number *n* of an Issue | |
 | **Session state** | What a lead's session is, derived from its hook events: `starting` (no hook yet), `working` (a turn is running), `idle` (its last turn ended), `compacted` (its context was just compacted, no turn since), `walled` (its account hit a limit), `gone` (its session ended or its terminal is gone) | |
 | **Delivery** | What was typed into a lead: its brief, or a note. Keyed, so a replay types nothing twice | |
 | **Defer** | The lead's verb for a wait it can name: until a time, until other Issues close, or on the review of its pull request (`--review`, which is the `external` wait) (`factory issue defer`). An `--until` more than 24 hours ahead is taken as 24 hours (longer is dated work, a plan row's `not_before`), and `--reason` says why, shown as the wait's words. The event is `deferred` | The old verb `wait` |
 | **Plan steward** | Planned: the agent that keeps one project's plan in shape: it frees what waits behind a blocked, stalled or waiting head, and adds what it can prove to an Issue that still waits. It never holds an Issue. Said alone, "the steward" is the loop below | |
-| **Program** | The agent program a lead runs in its terminal. Claude Code is the only one today; a second is planned | |
+| **Program** | The agent program a lead runs in its terminal. Claude Code and OpenCode are the two profiles; see [Leads](./guide/leads.md) | |
 | **Steward** | The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision | "Never a model" |
 | **Judge** | The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of `judge` are from when one did | Ask judge |
 | **Backoff** | The steward's "wait for it" about a stall: a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (`kernel/backoff.ts`). Past the five rungs, with the cause unchanged, nothing from a person and nothing but stalls from the lead, it is a drop | Hold, for this answer (judge hold) |
