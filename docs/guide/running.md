@@ -29,7 +29,6 @@ The `…` and `<owner-token>` are placeholders: substitute your own values. The 
 
 **Example files:**
 
-- [`README.md`](https://github.com/jkrumm/software-factory/blob/master/README.md): "Run it", the minimum to start a server.
 - [`AGENTS.md`](https://github.com/jkrumm/software-factory/blob/master/AGENTS.md): the rule that the factory never calls a model.
 - [`AGENTS.md`](https://github.com/jkrumm/software-factory/blob/master/AGENTS.md): interactive Claude Code in herdr-core only.
 
@@ -160,4 +159,3 @@ Each of these is one wiring of a part you can replace.
 
 - [`docs/operations.md`](https://github.com/jkrumm/software-factory/blob/master/docs/operations.md): the listener, the CLI, the gate, the merge window and the deploy.
 - [`docs/architecture.md`](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#loops-and-agw): loops and agw, the clock and the call record.
-- [`README.md`](https://github.com/jkrumm/software-factory/blob/master/README.md): the minimum to run a server.

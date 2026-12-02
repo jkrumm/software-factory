@@ -24,4 +24,4 @@ steps:
   docs-check: { make: docs-check, remote: true, bun: 1.4.2 } # the mini's bun: package.json names no packageManager
   unit: { make: test-unit, remote: true, bun: 1.4.2 } # make test-unit directly (inside check-fast it is the lead's own slot and stays home)
   check-fast: { make: check-fast-steps, remote: true, bun: 1.4.2 } # `make check-fast` formats and quick-checks at home, then runs this step
-hygiene: { probes: [{ name: readme, target: docs-check }] } # the README's counts and lists against the code (scripts/readme-check.ts)
+hygiene: { probes: [{ name: readme, target: docs-check }] } # the README's shape and result numbers (scripts/readme-check.ts)

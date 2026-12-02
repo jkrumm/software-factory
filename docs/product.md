@@ -8,7 +8,7 @@ build in `docs/architecture.md`.
 ## The position
 
 **Dark for code, lit for decisions.** The README states the position, what reaches the owner and why
-([README.md](../README.md#dark-for-code-lit-for-decisions)); this page does not repeat it. What this page adds is that the
+([README.md](../README.md#where-you-come-in)); this page does not repeat it. What this page adds is that the
 owner's taste is set once per project, in a Concept.
 
 ## For whom

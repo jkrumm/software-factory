@@ -2,7 +2,7 @@
 
 Signals become Issues. A lead, an interactive session of a lead program, owns each Issue from root cause to verified production. One person decides only what a person must.
 
-This guide goes through one implementation chapter by chapter: a lifecycle server on Bun and Postgres, built and run by one developer on one always-on machine, shown through its own code and its own Issues. Why a factory is needed, the domain model one concept at a time and the design principles are in the [README](https://github.com/jkrumm/software-factory#readme); this is the code and the story of one Issue.
+This guide goes through one implementation chapter by chapter: a lifecycle server on Bun and Postgres, built and run by one developer on one always-on machine, shown through its own code and its own Issues. The concept, six pictures with a paragraph each, is the [README](https://github.com/jkrumm/software-factory#readme); this is the code and the story of one Issue.
 
 ## The result
 
@@ -27,7 +27,7 @@ No person read a diff in this window. A kind of owner touch that repeats becomes
 
 ## Position
 
-**Dark for code, lit for decisions:** no person reviews a change before production, and only what a person must decide reaches the owner. The README states the position and what it rests on: [dark for code, lit for decisions](https://github.com/jkrumm/software-factory#dark-for-code-lit-for-decisions).
+**Dark for code, lit for decisions:** no person reviews a change before production, and only what a person must decide reaches the owner. The README states the position and what it rests on: [where you come in](https://github.com/jkrumm/software-factory#where-you-come-in).
 
 ## The loop
 

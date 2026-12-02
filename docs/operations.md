@@ -101,7 +101,7 @@ fails on any raw colour.
 
 `make check` runs install (frozen), the tool pin compare against `basalt-config`, oxfmt check, oxlint (type-aware, zero warnings), shellcheck, `tsc --noEmit`, the Console's
 typecheck and token, template and InfoHint freshness, `fallow audit --only dead-code` against the merge base (fails only on dead code the branch introduces; `.fallowrc.json` names the entry points and the accepted exceptions, and `fallow` is a pinned devDependency so CI runs it), the boundary script, the retired-word check, the vocabulary check,
-`make docs-check` (the README against the code), the public-hygiene scan, the generated blocks of docs/language.md and generated-CLI freshness
+`make docs-check` (the README's shape), the public-hygiene scan, the generated blocks of docs/language.md and generated-CLI freshness
 checks, `bun test`, the scenarios (`tests/scenarios`: a real server and Postgres with fake `hc` and `agw`), then builds
 the Console and runs its Playwright suite (`make e2e`, `tests/e2e`) against a seeded server. `make fmt` formats. The tests
 start a private Postgres cluster (`initdb` on `PATH`, or `PG_BIN_DIR`); nothing touches a real database. The `initdb` ran once per host and server version: each cluster is a copy of that data dir (`/tmp/factory-pgt-*`), and the server tests copy one with the migrations already applied (`startMigratedCluster`, `resetMigrated` between tests), so a file's setup is a copy and a start, not an `initdb` and 127 migrations.
@@ -388,8 +388,8 @@ there with the script; its failure message says what to do.
 - **State words.** The Console, the Herdr bar and `read/describe.ts` show Not started, In work (Running), Checking and Planned,
   never `queued`, `working`, `waiting`, `watching` or `settling`. `scripts/vocabulary.ts` and `scripts/retired-words.ts` fail
   the same way, and `vocabulary.ts` also reads the CLI's plain output and the Hermes skill and fails on a count label that is not the reason table's; an exception is a line with its reason in the script's `.allow` file.
-- **The README** states counts and lists (event kinds, callers, tokens, screens, domains, states, the Console's port and
-  writes); `make docs-check` fails on a mismatch.
+- **The README** is six pictures with a paragraph each, under 1,500 words and with no fenced block; `make docs-check`
+  fails on a picture left out, a fenced block or a word count over the limit.
 - **Hygiene probes** are one catalogue (`packages/contract/src/hygiene-catalogue.ts`): add a probe there, with its default,
   cadence and silence; `docs/hygiene.md` is generated from it.
 

@@ -12,7 +12,6 @@
  *   bun scripts/pictures.ts           write every pair
  *   bun scripts/pictures.ts --check   fail on a stale file, a source without both files, a source with a colour or a font,
  *                                     a marked label the code does not have, and a Mermaid fence in tracked Markdown
- *                                     (README.md until its row lands; docs/archive is history)
  *
  * A label that names a state, an outcome, a count, a reason or a loop carries a marker attribute (`data-state`, `data-outcome`,
  * `data-count`, `data-reason`, `data-loop`), and `--check` holds it against the contract's list: the value is in the list and the
@@ -232,14 +231,13 @@ function themed(source: string, theme: 'light' | 'dark'): string {
   return `${source.slice(0, at)}\n<style>\n${styleOf(theme)}\n</style>${source.slice(at)}`
 }
 
-/** Fenced `mermaid` blocks are for the pages whose rows have not landed; GitHub shows pictures. */
+/** A fenced `mermaid` block in any tracked Markdown: GitHub shows pictures. */
 function mermaidFences(): string[] {
   const files = spawnSync('git', ['ls-files', '*.md'], { cwd: ROOT, encoding: 'utf8' })
     .stdout.split('\n')
     .filter(Boolean)
-  const allowed = (file: string) => file === 'README.md' || file.startsWith('docs/archive/')
   return files
-    .filter((file) => !allowed(file) && /^\s*(`{3,}|~{3,})\s*mermaid/m.test(readFileSync(join(ROOT, file), 'utf8')))
+    .filter((file) => /^\s*(`{3,}|~{3,})\s*mermaid/m.test(readFileSync(join(ROOT, file), 'utf8')))
     .map((file) => `${file} holds a Mermaid fence: draw it as a picture in docs/pictures`)
 }
 
