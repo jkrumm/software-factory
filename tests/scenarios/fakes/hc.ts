@@ -60,6 +60,11 @@ async function handle(request: Request): Promise<unknown> {
           screen: '',
           sent: [],
         }
+        if (state.runDialogs?.length) {
+          const [screen = '', ...rest] = state.runDialogs
+          Object.assign(made, { status: { state: 'blocked' }, screen, dialogs: rest })
+          state.runDialogs = undefined
+        }
         if (state.runEnds) {
           state.runEnds = false
           Object.assign(made, { state: 'finished', status: null, reported: false, exit_code: 1 })
@@ -90,6 +95,12 @@ async function handle(request: Request): Promise<unknown> {
       case 'terminal.keys': {
         if (terminal?.state !== 'live') throw new Refusal('not_found', `no live terminal ${address}`)
         ;(terminal.keys ??= []).push((p.keys ?? []) as string[])
+        if (terminal.dialogs) {
+          const next = terminal.dialogs.shift()
+          if (next === undefined)
+            Object.assign(terminal, { status: { state: 'working' }, screen: '', dialogs: undefined })
+          else terminal.screen = next
+        }
         return {}
       }
       case 'terminal.kill':
