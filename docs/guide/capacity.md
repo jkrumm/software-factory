@@ -1,6 +1,6 @@
 # Capacity
 
-Capacity decides when a Ready Issue gets a lead. Admission reads measured resources: the host's memory and load, the learned worktree size of each repo, the test slots and every account's windows. It decides again at every claim. No count of leads per account is set by hand: an account's window closes it, and the lead aim is the count the host takes. The sections below cover the refusal order, the queue reasons, test-slot grants and one slot Issue diagnosed from production.
+Capacity decides when a Not started Issue gets a lead. Admission reads measured resources: the host's memory and load, the learned worktree size of each repo, the test slots and every account's windows. It decides again at every claim. No count of leads per account is set by hand: an account's window closes it, and the lead aim is the count the host takes. The sections below cover the refusal order, the queue reasons, test-slot grants and one slot Issue diagnosed from production.
 
 ## Admission
 
@@ -38,9 +38,9 @@ const REFUSALS = [
 
 ## Queue reasons
 
-A queue reason is the one plain sentence that says why a Ready Issue has no lead yet, with the numbers of the reading that refused it.
+A queue reason is the one plain sentence that says why a Not started Issue has no lead yet, with the numbers of the reading that refused it.
 
-Two groups share the field. The chain answers first with `chain`, `line`, `finalizing`, `spec`, `date` and `unknown_project`: the Issue is Held, whatever the host has free. The eleven refusals above are the second group: the Issue is Ready and capacity alone keeps it out.
+Two groups share the field. The chain answers first with `chain`, `line`, `finalizing`, `spec`, `date` and `unknown_project`: the Issue is Not started whatever the host has free. The eleven refusals above are the second group: the Issue is Not started and capacity alone keeps it out.
 
 | Kind | The sentence says |
 |-|-|

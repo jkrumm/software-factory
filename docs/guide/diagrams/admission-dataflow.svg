@@ -540,7 +540,7 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="530" y="68" class="t-dim" font-size="9" font-weight="600" text-anchor="middle">03 / Answer</text>
 
         <!-- Flow paths -->
-        <path data-edge-from="chain" data-edge-to="admission" data-edge-label="Ready Issue" data-edge-key="0" data-edge-id="chain-admission" data-composition-points="156,157;207.5,157;207.5,258;259,258" d="M 156 157 L 207.5 157 L 207.5 258 L 259 258" class="a-default" data-animate="edge" style="--step: 0;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="chain" data-edge-to="admission" data-edge-label="Not started Issue" data-edge-key="0" data-edge-id="chain-admission" data-composition-points="156,157;207.5,157;207.5,258;259,258" d="M 156 157 L 207.5 157 L 207.5 258 L 259 258" class="a-default" data-animate="edge" style="--step: 0;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="host" data-edge-to="admission" data-edge-label="readings" data-edge-key="1" data-edge-id="host-admission" data-composition-points="156,271;259,271" d="M 156 271 L 259 271" class="a-default" data-animate="edge" style="--step: 1;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="claims" data-edge-to="admission" data-edge-label="room, windows" data-edge-key="2" data-edge-id="claims-admission" data-composition-points="156,385;207.5,385;207.5,284;259,284" d="M 156 385 L 207.5 385 L 207.5 284 L 259 284" class="a-default" data-animate="edge" style="--step: 2;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="admission" data-edge-to="lead" data-edge-label="no refusal" data-edge-key="3" data-edge-id="admission-lead" data-composition-points="371,262;422.5,262;422.5,157;474,157" d="M 371 262 L 422.5 262 L 422.5 157 L 474 157" class="a-emphasis" data-animate="edge" style="--step: 3;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
@@ -623,9 +623,9 @@ rect.c-bg-rect { fill: var(--bg); }
         </g>
 
         <!-- Flow labels -->
-        <g data-edge-from="chain" data-edge-to="admission" data-edge-label="Ready Issue" data-edge-key="0" data-edge-id="chain-admission">
+        <g data-edge-from="chain" data-edge-to="admission" data-edge-label="Not started Issue" data-edge-key="0" data-edge-id="chain-admission">
           <rect x="174.55" y="186.5" width="65.9" height="27" rx="4" class="c-mask"/>
-          <text x="207.5" y="197.5" class="t-edge-default" font-size="8" text-anchor="middle">Ready Issue</text>
+          <text x="207.5" y="197.5" class="t-edge-default" font-size="8" text-anchor="middle">Not started Issue</text>
         <text x="207.5" y="208.5" class="t-dim" font-size="7" text-anchor="middle">Issue</text>
         </g>
         <g data-edge-from="host" data-edge-to="admission" data-edge-label="readings" data-edge-key="1" data-edge-id="host-admission">
