@@ -50,3 +50,21 @@ export function rootedRepos(roots: readonly string[], allow: readonly string[] =
     },
   }
 }
+
+/**
+ * Whether a located repo is admitted by `allow` alone: inside an allowed repo and strictly inside no root. A repo under a
+ * root is the owner's own; one that only the allowlist admits belongs to somebody else's organisation.
+ */
+export function allowOnly(roots: readonly string[], allow: readonly string[]): (real: string) => Promise<boolean> {
+  return async (real) => {
+    for (const root of roots) {
+      const realRoot = await realpath(root).catch(() => undefined)
+      if (realRoot && real.startsWith(withSeparator(realRoot)) && real !== realRoot) return false
+    }
+    for (const entry of allow) {
+      const realEntry = await realpath(entry).catch(() => undefined)
+      if (realEntry && (real === realEntry || real.startsWith(withSeparator(realEntry)))) return true
+    }
+    return false
+  }
+}

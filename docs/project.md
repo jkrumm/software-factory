@@ -65,6 +65,12 @@ factory (it reads the default branch). For such a repo the owner keeps the same 
 - **A local project is always a work project:** the read token never sees its words and it hears the owner and the lead of an Issue only, whatever
   `work` says. It is the one class of repo the owner does not alone own, so the safe reading is fixed. The weekly hygiene
   sweep, the digests and the fix-causes loop, which read committed documents, skip it.
+- **The first Issue files its setup.** When an Issue is filed for a repo that only `FACTORY_REPO_ALLOW` admits (a repo of
+  another organisation, not under a source root) and whose project is in force from the defaults, the server first files
+  one setup Issue in that repo (once per repo, key `setup:<repo>`) and puts the filed Issue after it. The setup lead reads
+  the repo and writes the host file (`work: true`, ship by pull request, deploy `none`, the rules found; practice-only
+  rules in `<repo>.rules.md`), never `merge` or `accounts`, and closes `done` with no commit. It refuses nothing: a setup
+  closed without a file releases the edge and the Issue runs on the defaults. An Issue filed `--alone`, or an incident, files none.
 - **A lead may write it, never commit it.** It is a host file outside every repo. `merge: factory` in it is the owner's standing entry that the factory merges there (the admin-merge list of the dotfiles hook `review-bypass-guard` names the same repos).
 
 ## The editor

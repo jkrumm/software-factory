@@ -19,7 +19,7 @@ import {
   summarize,
   parseSummary,
 } from '@software-factory/contract/spool'
-import { rootedRepos } from '../../src/adapters/git/repos.ts'
+import { allowOnly, rootedRepos } from '../../src/adapters/git/repos.ts'
 import { gitWorktrees } from '../../src/adapters/git/worktrees.ts'
 import { runProcess, withStderr } from '../../src/adapters/process.ts'
 import { terminalName, tabId } from '../../src/adapters/hc/terminals.ts'
@@ -92,6 +92,15 @@ describe('the repo allowlist', () => {
     ]) {
       expect((await locate(refused)).ok).toBe(false)
     }
+  })
+
+  test('allowOnly is true for the listed repo and its worktrees, false for a repo under a root', async () => {
+    mkdirSync(join(base, 'root', 'rooted'), { recursive: true })
+    const only = allowOnly([join(base, 'root')], [join(work(), 'workrepo')])
+    expect(await only(join(work(), 'workrepo'))).toBe(true)
+    expect(await only(join(work(), 'workrepo', '.claude', 'worktrees', 'x'))).toBe(true)
+    expect(await only(join(base, 'root', 'rooted'))).toBe(false)
+    expect(await only(join(work(), 'product'))).toBe(false)
   })
 
   test('the settings read it as absolute paths', () => {
