@@ -12,7 +12,6 @@ import {
   REASON_COUNTS,
   REASON_ENDERS,
   REASONS,
-  type ReasonCount,
   type ReasonEnder,
   type ReasonKind,
 } from '../packages/contract/src/reasons.ts'
@@ -71,7 +70,7 @@ export function renderSkillBlock(): string {
   return out.join('\n')
 }
 
-const cap = (text: ReasonCount | string): string => text.slice(0, 1).toUpperCase() + text.slice(1)
+const cap = (text: string): string => text.slice(0, 1).toUpperCase() + text.slice(1)
 
 export const TARGETS: Target[] = [
   {
