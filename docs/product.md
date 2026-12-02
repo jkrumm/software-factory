@@ -87,7 +87,7 @@ of waste with a rule from the same threshold table that files a signal (`domains
 cheap-reviewer gates read their own figures (`factory read seats`). What no table holds (seconds by tool category, idle gaps, tool errors, `make check` runs)
 is the transcript pass of `factory retro`. The friction loop's weekly pass files one Issue whose lead reads that bundle,
 writes a Report (the numbers against last week, the patterns in a sample of transcripts, the ledger of earlier retro
-signals with what each number did) and files one marked signal per change (`docs/architecture.md`, the `friction` loop).
+signals with what each number did) and files one marked signal per change (`docs/architecture.md`, the `friction` loop). The bundle's `workers` hold each model worker's answers over 30 days (`read/retro-workers.ts`): the weekly retro files one signal on agent-workflows for the prompt whose decided answers stood least, from at least ten decided, with its newest five cases.
 
 ### Fix commits
 

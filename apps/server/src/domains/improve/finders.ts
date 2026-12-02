@@ -3,6 +3,7 @@
 // The outcomes of a finder's Issues are the evidence: a finder whose Issues are mostly dropped, cancelled or flat stops filing.
 
 import type { IssueOutcome } from '@software-factory/contract'
+import { isNoiseFinding } from '../../kernel/workers.ts'
 import type { Verdict } from './ledger.ts'
 
 export type FindingLoop = 'friction' | 'hygiene' | 'selfwatch' | 'throughput' | 'retro'
@@ -69,9 +70,7 @@ export function finderOf(loop: FindingLoop, key: string): string {
   return parts[0] ?? key
 }
 
-/** Dropped or cancelled, or closed with its figure read again and flat or worse: a flat reading counts like a drop. */
-const isNoise = (issue: FinderIssue): boolean =>
-  issue.outcome === 'dropped' || issue.outcome === 'cancelled' || issue.verdict === 'flat' || issue.verdict === 'worse'
+const isNoise = isNoiseFinding
 
 const noiseShare = (window: readonly FinderIssue[]): number | null => {
   const judged = window.slice(-FINDER_WINDOW)

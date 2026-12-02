@@ -10,6 +10,7 @@ import {
   type RetroSample,
   type RetroSession,
   type RetroThroughput,
+  THRESHOLDS,
 } from '@software-factory/contract'
 import { isFlat } from '../kernel/flat.ts'
 import type { CiTimes } from '../domains/improve/ports.ts'
@@ -25,6 +26,7 @@ import { readRetroBuild } from './retro-build.ts'
 import { readRetroSettings } from './retro-settings.ts'
 import { readWaste } from './retro-waste.ts'
 import { readTaste } from './retro-taste.ts'
+import { readWorkers } from './retro-workers.ts'
 import { REGRESSION_CAUSES, regressionCause } from './kpis-flow.ts'
 import { windowOf } from './stats.ts'
 import { plain } from './words.ts'
@@ -363,6 +365,9 @@ export async function readRetro(
     throughput: await throughputOf(sql, { now, days, epoch: options.epoch ?? null, queue: options.queue ?? null }),
     settings: await readRetroSettings(sql, w, options.epoch ?? null),
     waste: await readWaste(sql, options.epoch && options.epoch > w.from ? { from: options.epoch, to: w.to } : w),
+    workers: await readWorkers(sql, { now, epoch: options.epoch ?? null, ...(options.redact ? { redact: true } : {}) }),
+    workersMinAnswers: THRESHOLDS.judges.minAnswers,
+    workersDays: THRESHOLDS.judges.windowDays,
   }
   if (!options.redact) return model
   const bare = (list: RetroSample[]): RetroSample[] => list.map((s) => ({ ...s, why: '' }))
