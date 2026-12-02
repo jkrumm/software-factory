@@ -37,15 +37,15 @@ function stripInlineCode(line: string): string {
   return line.replace(CODE_SPAN, '')
 }
 
-/** The path a link into this repo on GitHub names, or 'unpinned' when it names a ref other than master; null for any other URL. */
-export function repoPath(url: string): string | 'unpinned' | null {
+/** What a link into this repo on GitHub names: its path at master, or 'unpinned' for a ref other than master. */
+export function repoPath(url: string): { path: string } | 'unpinned' | null {
   const base = [`${REPO_URL}/blob/`, `${REPO_URL}/tree/`].find((prefix) => url.startsWith(prefix))
   if (base === undefined) return null
   const [pathPart = ''] = url.slice(base.length).split('#')
   const slash = pathPart.indexOf('/')
   const ref = slash === -1 ? pathPart : pathPart.slice(0, slash)
   if (ref !== 'master') return 'unpinned'
-  return slash === -1 ? '' : decodeURIComponent(pathPart.slice(slash + 1))
+  return { path: slash === -1 ? '' : decodeURIComponent(pathPart.slice(slash + 1)) }
 }
 
 /** Every finding of one page. `file` is relative to the repo root; `exists` answers for a path relative to it. */
@@ -97,10 +97,10 @@ export function checkPage(file: string, text: string, exists: (path: string) => 
   return findings
 
   function checkRepoLink(url: string, n: number): void {
-    const path = repoPath(url)
-    if (path === null) return
-    if (path === 'unpinned') return add(n, `${url}: link master, a commit goes stale`)
-    if (!exists(path)) add(n, `${url}: ${path} does not exist`)
+    const link = repoPath(url)
+    if (link === null) return
+    if (link === 'unpinned') return add(n, `${url}: link master, a commit goes stale`)
+    if (!exists(link.path)) add(n, `${url}: ${link.path} does not exist`)
   }
 }
 

@@ -9,8 +9,8 @@ const check = (body: string) => checkPage(FILE, `# Issues\n\n${body}\n`, exists)
 
 describe('repoPath', () => {
   test('a master blob or tree names its path', () => {
-    expect(repoPath(`${REPO_URL}/blob/master/scripts/x.ts`)).toBe('scripts/x.ts')
-    expect(repoPath(`${REPO_URL}/tree/master/apps`)).toBe('apps')
+    expect(repoPath(`${REPO_URL}/blob/master/scripts/x.ts`)).toEqual({ path: 'scripts/x.ts' })
+    expect(repoPath(`${REPO_URL}/tree/master/apps`)).toEqual({ path: 'apps' })
   })
   test('a commit is unpinned from master, another URL is not a repo link', () => {
     expect(repoPath(`${REPO_URL}/blob/a36e5f0105b71add9c685cb4838b0baa7e46e1a8/a.ts`)).toBe('unpinned')
