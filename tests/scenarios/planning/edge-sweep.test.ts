@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { PlanningPassAnswer } from '@software-factory/contract'
 import { fileIssue, settle } from '../flow.ts'
+import { refoldRows } from '../harness.ts'
 import { type Lab, startLab } from './lab.ts'
 
 /**
@@ -116,6 +117,7 @@ test('an edge the owner or a filer stated is never taken back, whatever the file
   await shipped(b, ['apps/web/b.ts'])
   await sql()`UPDATE factory.issues SET state = 'waiting', wait_reason = 'decision' WHERE id = ${a}`
   await sql()`UPDATE factory.issue_events SET at = at - interval '48 hours' WHERE issue_id = ${a}`
+  await refoldRows(sql())
 
   await pass()
   expect(await edges()).toContain(`${b}>${a}`)
@@ -131,6 +133,7 @@ test('an edge behind a blocker that has waited on the owner for hours is taken b
   await inferred(d, c)
   await sql()`UPDATE factory.issues SET state = 'waiting', wait_reason = 'decision' WHERE id IN (${a}, ${c})`
   await sql()`UPDATE factory.issue_events SET at = at - interval '8 hours' WHERE issue_id = ${a}`
+  await refoldRows(sql())
 
   await pass()
   const left = await edges()
