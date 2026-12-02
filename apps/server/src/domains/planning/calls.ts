@@ -1,4 +1,4 @@
-export type CallLoop = 'steward' | 'triage' | 'queue' | 'plan-steward'
+export type CallLoop = 'steward' | 'triage' | 'plan-steward'
 export type CallOutcome = 'answered' | 'rejected' | 'failed'
 
 /** One ask of an agw workflow about one subject, as stored: the claim, then how it ended. A round is the nth try. */
@@ -6,9 +6,9 @@ export interface CallRow {
   /** the idempotency key of the agw run */
   key: string
   loop: CallLoop
-  /** what the loop asks about: an Issue id (steward, triage), a repo (queue) or a project (plan-steward) */
+  /** what the loop asks about: an Issue id (steward, triage) or a project (plan-steward) */
   scope: string
-  /** what it is about: `wait:<version>` for a stall, `settle` for an Issue settling, the queue's shape for the queue loop */
+  /** what it is about: `wait:<version>` for a stall, `settle` for an Issue settling */
   subject: string
   round: number
   claimedAt: Date
@@ -18,7 +18,7 @@ export interface CallRow {
   answer: unknown
   detail: string | null
   finishedAt: Date | null
-  /** what was done with the answer (the queue loop's edges); null until then, and for loops that need no second step */
+  /** what was done with the answer (the plan steward's); null until then, and for loops that need no second step */
   applied: unknown
 }
 

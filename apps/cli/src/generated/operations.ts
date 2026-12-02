@@ -2259,7 +2259,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/judgments',
     summary:
-      "what became of each judge's answers over the last days (1 to 90, default 30, as an answer needs up to 14 to count as stood): the steward, triage, the queue loop, the screen and the two Errand checks, each with its answers, how many were decided, how many stood, were overruled or came back, the share that did not stand and the three newest that did not; a repeated alert counts once",
+      "what became of each judge's answers over the last days (1 to 90, default 30, as an answer needs up to 14 to count as stood): the steward, triage, the screen and the two Errand checks, each with its answers, how many were decided, how many stood, were overruled or came back, the share that did not stand and the three newest that did not; a repeated alert counts once",
     pathParams: [],
     queryParams: ['days'],
     body: false,
@@ -2322,7 +2322,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/loops/{name}/run',
     summary:
-      'one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, queue, plan-steward, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput); a pass already running is waited for, not started again',
+      'one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, plan-steward, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput); a pass already running is waited for, not started again',
     pathParams: ['name'],
     queryParams: [],
     body: false,

@@ -16,7 +16,7 @@ const NeedRow = z.object({
 /**
  * Whether the edges the factory added were needed, per source (`triage`, `queue`: the word before the first colon of
  * `planning_edges.inferred_by`), over the edges added in `[from, to)`. An edge is one the factory added: a stored edge with
- * `inferred_by`, or one the queue loop took back (`queue_edge_removals`, which keeps what the edge carried). It is
+ * `inferred_by`, or one the sweep took back (`queue_edge_removals`, which keeps what the edge carried). It is
  * measured when both Issues shipped (an accepted ship's `commits` evidence, whose paths were not cut at `EVIDENCE_SAMPLE_CAP`): `needed` when the paths their commits touched
  * share one (the shared aggregator and the lockfiles left out), `not_needed` when they share none, `unknown` otherwise.
  */
@@ -120,16 +120,5 @@ export async function readHeldEdges(tx: SQL): Promise<HeldEdge[]> {
       issuePaths: row.issue_paths,
       blockerPaths: row.blocker_paths,
     }
-  })
-}
-
-const RemovedRow = z.object({ issue_id: z.string(), after_issue: z.string() })
-
-/** The edges the queue loop took back: the pairs it must not add again. */
-export async function readRemovedEdges(tx: SQL): Promise<{ issue: IssueId; after: IssueId }[]> {
-  const rows: unknown[] = await tx`SELECT DISTINCT issue_id, after_issue FROM factory.queue_edge_removals`
-  return rows.map((raw) => {
-    const row = RemovedRow.parse(raw)
-    return { issue: row.issue_id as IssueId, after: row.after_issue as IssueId }
   })
 }

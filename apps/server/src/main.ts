@@ -120,7 +120,7 @@ const TELEMETRY_BOOT_FLUSH_MS = 2_000
 /** A door source refused within this long is a health line; an older refusal has passed. */
 const DOOR_LINES_RECENT_MS = 24 * 3_600_000
 
-/** The queue view the read routes share is reused this long (`queueReasons`): the queue loop moves it every 10 s. */
+/** The queue view the read routes share is reused this long (`queueReasons`): the admission pass moves it every tick. */
 const QUEUE_REASONS_FRESH_MS = 5_000
 
 /** A hang guard on reading a repo's AGENTS.md for a case file, never a budget. */

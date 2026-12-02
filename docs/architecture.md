@@ -38,7 +38,7 @@ apps/server/src/
   kernel/        Result, ids, clock, keys, the event envelope, agw call types, WORKFLOWS. Imports nothing else
   domains/       pure: types, rules, state machines, ports (interfaces). No I/O, no SQL, no Elysia
     intake/        signal envelope, trust and routing rules, fingerprints, incidents, correlation
-    planning/      projects, plans, the chain, queue order; the steward's stall rules, settling, queue edges
+    planning/      projects, plans, the chain, queue order; the steward's stall rules, settling, the edge sweep
     capacity/      accounts and windows, memory, load, repo claims, queue state, test slots, admission
     work/          the Issue: events, the total transition table, effects, the review wait
     leads/         attempts, the brief, notes, session state from hook events, the stop rule, the reaper
@@ -88,8 +88,8 @@ cell fails `tsc`. The state, wait, event, queue reason and outcome tables in `do
   changed-facts notes), each carrying them as data (`sheet`, `kernel/sheet.ts`; an older note is read back from its
   text, where a line starting `lowercase_name: ` begins a fact). `factory issue amend` (`POST /v1/issues/:id/amend`, the
   owner's row of the policy; `app/issue-amend.ts`) records `amended` with the whole result, so every later reader (the
-  brief, triage's and the queue's words, the light rule, the Judge's case, `chain --paths`, `issue show`'s notes) takes
-  the latest; in triage's and the queue's words and the Judge's list of open Issues, an Issue made from a signal keeps the
+  brief, triage's words, the light rule, the Judge's case, `chain --paths`, `issue show`'s notes) takes
+  the latest; in triage's words and the Judge's list of open Issues, an Issue made from a signal keeps the
   signal's text first. A caller inside the server writes the one key `steward` through `amendStewardKey`, which the brief
   shows under its own heading. A note that carries an amend is cut at 24,000 characters, not 4,000. An amend by the owner
   or his delegate counts as their word wherever a note does (the steward's spent-ladder check `ladderSpent`, the Judge's `overruled`).
@@ -371,7 +371,7 @@ starts "<name> unavailable:"; the port turns that into a failed call (`gone`), s
 asked, settled or paged on it. Each entry has an example in `packages/contract/fixtures/loops.json`, parsed by
 `apps/server/test/loops/wire.test.ts`.
 
-**The case file** (`casedAgw`, `app/case-agw.ts`, `read/case-file.ts`). Every request of the six judges carries `case` (`JudgeCase`,
+**The case file** (`casedAgw`, `app/case-agw.ts`, `read/case-file.ts`). Every request of the five judges carries `case` (`JudgeCase`,
 `packages/contract/src/case-file.ts`): the Issue as filed and its notes, the owner's notes, the repo's brief (stored `project.yaml` and the head of AGENTS.md,
 `adapters/git/agents-head.ts`), its open Issues and edges, the plan rows around it, this judge's earlier answers in the repo, and for the steward the lead's last
 words. The database's parts are one bounded read made when the call is, never inside a transaction; every text is scrubbed, and a case over
@@ -392,7 +392,6 @@ docs-check` fails when it is stale):
 | `send` | 10 s | none |
 | `steward` | 10 s | `factory-steward` |
 | `triage` | 10 s | `factory-triage` |
-| `queue` | 10 s | `factory-queue` |
 | `plan-steward` | 1 min | `factory-plan` |
 | `friction` | 15 min | none |
 | `hygiene` | 15 min | `factory-hygiene` |
@@ -420,8 +419,6 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   `dropped` only when an Issue keeps that work; else it stays open on the ladder's top rung with intake's reason. A quiet lead is not idle while a merge-line call from its worktree waits (`adapters/selfwatch/merge-line.ts`). The main checkout of a
   project with a live lead is read from local refs (`domains/leads/checkout.ts`).
 - `triage` (`app/loops/triage.ts`): fingerprint, routes, correlation; `factory-triage` gives a new Issue its kind, size and Spec flag, or names the Issue a signal belongs to. It adds no edge.
-- `queue` (`app/loops/queue.ts`, `domains/planning/queue-edges.ts`): cycles, queued Issues that wait for nothing, the edges the factory added. `factory-queue`
-  answers `after` edges and a tie-break order; one ask per repo per `FACTORY_QUEUE_GAP_MS`; never against the owner's `prio`.
 - `plan-steward` (`app/loops/plan-steward.ts`, `domains/planning/plan-steward.ts`): a head that stopped or waits two hours, a row held behind one that closed without shipping, an Issue that has waited ten minutes without a lead. `factory-plan`
   answers typed ops with a proof; `edge_remove`, `prio` and, on a waiting Issue, `amend`, `seat` and `join` are applied, the rest stored; at most 3 asks a pass. See "The plan steward".
 - `friction` (`app/loops/friction.ts`, `domains/improve/friction.ts`): the week's counts (`read/friction.ts`) against rules: a rate per Issue closed with a
@@ -489,13 +486,12 @@ its figure, `READ_AFTER_DAYS`, the Issues `measured` (`moved`, `flat`, `worse`),
 against what followed, from `issue_events` and the tables the judges already write: no column of its own. Each answer is
 `stood`, `overruled`, `raised_again` or `unknown` (its horizon has not passed and nothing contradicted it, or it is no judge's to decide, an old `judge` dismissal; left out of the
 share). A steward answer may carry `checked`, what it looked at; it is stored with the call (`loop_calls.answer`) and
-shown on the newest answers that did not stand. One SQL expression per judge says it (`outcomeOf`; an edge's is `edgeOutcomes`), and the case file's precedents use the same ones, a triage or queue call by the edges it added:
+shown on the newest answers that did not stand. One SQL expression per judge says it (`outcomeOf`; an edge's is `edgeOutcomes`), and the case file's precedents use the same ones, a triage call by the edges it added:
 
 | Judge | Did not stand |
 |-|-|
 | The steward (wake, requeue) | the Issue did not move within 30 minutes, or stalled again on the cause of the stall it answered (`unreported` for an idle lead) within a day |
 | Triage | an amend whose words came back as an Issue of their own within 14 days, or an ask it found covered that came back as work within 14 days; an edge whose Issues touched no common file (`read/edge-need.ts`) |
-| The queue loop | an edge needed or not, as above, or one the loop took back because the Issues share no file (a removal for `owner_wait` says nothing of the edge) |
 | The screen | a dismissed fingerprint came back within 14 days as an Issue of its own or was promoted (a repeat that only noted an open Issue is the alert firing again) |
 | The Errand screen and check | the same need (match key or one-line ask, same repo) was raised again within 14 days |
 
@@ -564,10 +560,10 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
 
 - **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line, then candidates by `prio`, the project's priority (`factory queue
   prio`; owed leads never enter the order), then by number. Inside one project and `prio`, an Issue a loop's finding filed (`loop` on its `filed` event) stands behind
-  for `LOOP_BEHIND_MS` unless it is a bug or incident, then by size, aged one size per `AGEING_STEP_MS`, then the `factory-queue` order. Blockers and `prio` are
+  for `LOOP_BEHIND_MS` unless it is a bug or incident, then by size, aged one size per `AGEING_STEP_MS`, then the lower Issue number. Blockers and `prio` are
   never changed by a loop. `PUT /queue/prio` is owner only and not on the Console's `WRITES` list.
 - **Edges come back out** when both Issues shipped with no shared path, or the blocker waited on the owner past `OWNER_WAIT_MS`
-  (`domains/planning/edge-need.ts`). A kind of edge stops on the measure `readEdgeNeed` (`EDGE_STOP_MIN`, `EDGE_STOP_SHARE`, `kernel/edge-need.ts`); a shared
+  (`domains/planning/edge-need.ts`), swept by the planning pass (`sweepInferredEdges`, `app/planning-pass.ts`); an edge stored with `inferred_by` `queue: …` is swept the same way. A kind of edge stops on the measure `readEdgeNeed` (`EDGE_STOP_MIN`, `EDGE_STOP_SHARE`, `kernel/edge-need.ts`); a shared
   file is a proxy for need. Each removal is kept in `factory.queue_edge_removals`.
 - **Lead wall time** (`read/throughput-account.ts`): seven places, each taking only the time the earlier ones did not: owner, step, slot, merge lock,
   CI, turn, idle.

@@ -133,8 +133,8 @@ export async function settleIssue(
 }
 
 /**
- * Adds edges to an Issue that is settling or queued: a later `after`, from the owner or the queue loop (whose snapshot
- * may be stale, so an Issue admitted meanwhile is refused). `running: true`, which only the owner's route passes, also
+ * Adds edges to an Issue that is settling or queued: a later `after`, from the owner or triage (whose snapshot
+ * may be stale, so an Issue admitted meanwhile is refused). `running: true`, which only the owner's route and a Replan pass, also
  * takes a working or watching Issue: the edge is what lets the steward see a claim deadlock (it holds the repo's claim
  * while it is after an Issue that waits for one).
  */
@@ -260,7 +260,7 @@ export async function removeInferredEdge(
       event: {
         kind: 'noted',
         payload: {
-          text: `the queue loop took back the edge after Issue ${issueNumber(input.after)} (${stored.inferredBy}): ${input.reason}`,
+          text: `the planning pass took back the edge after Issue ${issueNumber(input.after)} (${stored.inferredBy}): ${input.reason}`,
         },
         actor: 'factory',
       },

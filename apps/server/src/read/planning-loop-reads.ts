@@ -1,7 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { ISSUE_KINDS, ISSUE_SIZES, LEAD_ACTIVE_ISSUE_STATES, OPEN_ISSUE_STATES } from '@software-factory/contract'
-import { readEdgeNeed, readHeldEdges, readRemovedEdges } from './edge-need.ts'
+import { ISSUE_KINDS, LEAD_ACTIVE_ISSUE_STATES } from '@software-factory/contract'
+import { readEdgeNeed } from './edge-need.ts'
 import { readStoppedHeads } from './stopped-heads.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import type { PlanningLoopReads } from '../domains/planning/ports.ts'
@@ -23,19 +23,6 @@ const Settling = z.object({
 })
 
 const Candidate = z.object({ id: z.string(), title: z.string(), kind: z.string(), state: z.string() })
-
-const QueueRowSchema = z.object({
-  id: z.string(),
-  repo: z.string(),
-  state: z.string(),
-  title: z.string(),
-  kind: z.string(),
-  filed_at: z.date(),
-  summary: z.string(),
-  prio: z.number().int(),
-  blockers: z.string(),
-  size: z.enum(ISSUE_SIZES).nullable(),
-})
 
 const Holder = z.object({ id: z.string(), state: z.enum(LEAD_ACTIVE_ISSUE_STATES), blockers: z.array(z.string()) })
 
@@ -59,7 +46,7 @@ const Waiting = z.object({
 
 const Refusal = z.object({ id: z.string(), repo: z.string(), since: z.date(), refusals: z.number().int() })
 
-/** What the steward, triage and queue loops read across the work and planning tables: which Issues stall, which still settle, what is open beside an Issue. Read-only SQL on the caller's transaction. */
+/** What the steward and triage loops read across the work and planning tables: which Issues stall, which still settle, what is open beside an Issue. Read-only SQL on the caller's transaction. */
 export function planningLoopReads(tx: SQL): PlanningLoopReads {
   return {
     async stalled(limit) {
@@ -116,38 +103,6 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
       return rows.map((raw) => Candidate.parse(raw)).map((row) => ({ ...row, id: row.id as IssueId }))
     },
 
-    // The summary is the words it was filed with, as `settling` reads them: the first signal's text, else its first note.
-    async queueIssues(now) {
-      const rows: unknown[] = await tx`
-        SELECT i.id, i.repo, i.state, f.payload->>'title' AS title, COALESCE((SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1), f.payload->>'kind') AS kind, f.at AS filed_at,
-          COALESCE((SELECT s.text FROM factory.intake_signals s WHERE s.issue_id = i.id ORDER BY s.received_at LIMIT 1), (SELECT n.payload->>'text' FROM factory.issue_events n WHERE n.issue_id = i.id AND n.kind IN ('noted', 'amended') AND n.result = 'applied' ORDER BY n.kind = 'amended' DESC, CASE WHEN n.kind = 'amended' THEN -n.version ELSE n.version END LIMIT 1), '') AS summary,
-          COALESCE((SELECT p.value FROM factory.planning_prios p WHERE p.issue_id = i.id ORDER BY p.at DESC, p.id DESC LIMIT 1), 0) AS prio,
-          (SELECT z.payload->>'size' FROM factory.issue_events z WHERE z.issue_id = i.id AND z.kind = 'settled' AND z.result = 'applied' AND z.payload->>'size' IS NOT NULL ORDER BY z.version DESC LIMIT 1) AS size,
-          COALESCE((SELECT string_agg(e.after_issue, ',' ORDER BY e.after_issue) FROM factory.planning_edges e JOIN factory.issues b ON b.id = e.after_issue WHERE e.issue_id = i.id AND e.satisfied_at IS NULL AND b.state <> 'closed'), '') AS blockers
-        FROM factory.issues i
-        JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
-        WHERE i.state = ANY(${tx.array(
-          OPEN_ISSUE_STATES.filter((state) => state !== 'settling'),
-          'TEXT',
-        )}) AND ${undated(tx, 'f', now)}
-        ORDER BY i.repo, i.id`
-      return rows.map((raw) => {
-        const row = QueueRowSchema.parse(raw)
-        return {
-          id: row.id as IssueId,
-          repo: row.repo,
-          title: row.title,
-          kind: row.kind,
-          state: row.state,
-          prio: row.prio,
-          size: row.size,
-          filedAt: row.filed_at,
-          summary: row.summary,
-          blockers: row.blockers === '' ? [] : (row.blockers.split(',') as IssueId[]),
-        }
-      })
-    },
-
     // The plan steward's `issue_waiting`: an Issue no lead has started that was filed at least `waitedMs` ago, not an incident, not
     // dated work, not the steward's own plan edit. Its version is the newest fact, note or amend of someone else, so what the
     // steward itself writes (its key, a seat, a note) is no new version of the same Issue.
@@ -187,9 +142,6 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
         }
       })
     },
-
-    heldEdges: () => readHeldEdges(tx),
-    removedEdges: () => readRemovedEdges(tx),
     edgeNeed: (window) => readEdgeNeed(tx, window),
     stoppedHeads: (now) => readStoppedHeads(tx, now),
 

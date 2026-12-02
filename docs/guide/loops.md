@@ -35,7 +35,7 @@ export interface LoopSpec {
 }
 ```
 
-The rules of each loop live in the domain that owns what it decides, as pure functions over counts and facts: `domains/hygiene/` (probes, findings, lifecycle, fixes, dependency refresh), `domains/improve/` (the loops that watch the factory itself), `domains/planning/` (stall, settle, the queue's edges) and `domains/leads/` (the reaper, the main checkout). The I/O sits in `app/loops/` and `adapters/`.
+The rules of each loop live in the domain that owns what it decides, as pure functions over counts and facts: `domains/hygiene/` (probes, findings, lifecycle, fixes, dependency refresh), `domains/improve/` (the loops that watch the factory itself), `domains/planning/` (stall, settle, the edge sweep) and `domains/leads/` (the reaper, the main checkout). The I/O sits in `app/loops/` and `adapters/`.
 
 **Example files:**
 

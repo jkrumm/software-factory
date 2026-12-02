@@ -66,7 +66,6 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_PROJECT_GROUPS_FILE` | unset | the owner's Herdr groups file; unset, the one the Herdr app reads | `apps/server/src/settings.ts` |
 | `FACTORY_PROJECTS_DIR` | unset | the directory of host-local project files (`<repo-name>.yaml`), read for a repo whose default branch has no project.yaml; default `$HOME/.config/software-factory/projects` | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_PS_BIN` | `'/bin/ps'` | the ps binary the host probe calls | `apps/server/src/app/planning-settings.ts` |
-| `FACTORY_QUEUE_GAP_MS` | `30 * 60_000` | a repo is asked about a new queue shape at most once in this long | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_QUIESCE_AFTER_MS` | `QUIESCE_AFTER_MS` | a waiting lead is dormant (its `claude` ended) after this long | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_READ_TOKEN` | unset | a read-only token for the read API | `apps/server/src/settings.ts` |
 | `FACTORY_REPO_ALLOW` | `''` | colon-separated single repos a lead may work in, outside the roots; the one reader of it: planning takes `repoAllow` from these settings | `apps/server/src/adapters/leads/settings.ts` |

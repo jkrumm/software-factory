@@ -167,7 +167,6 @@ function requests(repo: string, w: World): Record<WorkflowName, unknown> {
     steward: { ...unplaced(fixture.steward.input), issue: w.subject, repo, attempt: 1 },
     settle: { ...fixture.triage.settleInput, repo, issue: { ...fixture.triage.settleInput.issue, id: w.subject } },
     amend: { ...fixture.triage.amendInput, repo },
-    queue: { ...fixture.queue.input, repo },
     plan: fixture.plan.input,
     screen: { ...fixture.screen.input, signal: { ...fixture.screen.input.signal, repo } },
     errandScreen: { ...unplaced(fixture.errand.input), issue: { ...fixture.errand.input.issue, id: w.subject, repo } },
@@ -192,7 +191,7 @@ async function sendAll(repo: string, w: World) {
 }
 
 const ISSUE_SCOPED: WorkflowName[] = ['steward', 'settle', 'errandScreen', 'errandNeeded']
-const REPO_SCOPED: WorkflowName[] = ['amend', 'queue', 'screen']
+const REPO_SCOPED: WorkflowName[] = ['amend', 'screen']
 
 describe('the case file', () => {
   test('every judge request carries the case parts of a fixture Issue, in the shape its workflow takes', async () => {
@@ -229,7 +228,7 @@ describe('the case file', () => {
       ])
     }
     // the repo-level judges see every open Issue with its summary and edges
-    expect(caseOf(sent, 'queue').open?.map((o) => [o.id, o.summary, o.after])).toEqual([
+    expect(caseOf(sent, 'amend').open?.map((o) => [o.id, o.summary, o.after])).toEqual([
       [w.subject, 'why: the server logs nothing\nacceptance: every request is one line', [w.other]],
       [w.other, 'JSON lines, one object per request', []],
     ])
@@ -237,7 +236,7 @@ describe('the case file', () => {
     expect(caseOf(sent, 'steward').precedents?.[0]?.answer).toContain('the CI run is green now')
     // only the steward reads the lead's pane
     expect(caseOf(sent, 'steward').pane).toBe('Waiting on the CI run of pull request 12.')
-    for (const name of ['settle', 'queue'] as const) expect(caseOf(sent, name).pane).toBeUndefined()
+    for (const name of ['settle', 'amend'] as const) expect(caseOf(sent, name).pane).toBeUndefined()
     // the hygiene judge takes no case
     expect(sent.get('hygiene')).not.toHaveProperty('case')
   })
@@ -292,8 +291,8 @@ describe('the case file', () => {
         directoryThere,
       },
     )
-    await port.run('queue', fixture.queue.input, 'test:queue' as Key)
-    expect(sent).toEqual([fixture.queue.input])
+    await port.run('amend', fixture.triage.amendInput, 'test:amend' as Key)
+    expect(sent).toEqual([fixture.triage.amendInput])
   })
 
   test('a case over the cap leaves out the oldest open Issues first, never the Issue itself', () => {

@@ -110,22 +110,6 @@ describe('the queue order within a priority and a project, for throughput', () =
     )
   })
 
-  test("the model's order breaks a tie of equal size and never moves a larger Issue ahead of a smaller one", () => {
-    const open = [
-      issue(1, { size: 'medium' }),
-      issue(2, { size: 'medium' }),
-      issue(3, { size: 'large' }),
-      issue(4, { size: 'small' }),
-    ]
-    const modelOrder = new Map([
-      [id(3), 0],
-      [id(2), 1],
-      [id(1), 2],
-    ])
-    expect(sorted(open, { modelOrder })).toEqual([4, 2, 1, 3])
-    expect(sorted(open)).toEqual([4, 1, 2, 3])
-  })
-
   test('only the places inside one project and prio are exchanged: other projects keep their places, a blocked Issue stays behind', () => {
     const open = [
       issue(1, { project: 'a', size: 'large' }),

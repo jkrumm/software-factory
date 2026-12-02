@@ -5,7 +5,6 @@ import type { OpenIssue } from './queue.ts'
 import type { OwnerWaitKind, ReplanTrigger } from './replan.ts'
 import type { RepoRead, StoredProject } from './sync.ts'
 import type { CallLoop, CallOutcome, CallRow } from './calls.ts'
-import type { QueueApplied, QueueIssue } from './queue-edges.ts'
 import type { IssueKind, TriageCandidate } from '@software-factory/contract'
 import type { HeldEdge } from './edge-need.ts'
 import type { EdgeNeed } from '../../kernel/edge-need.ts'
@@ -68,8 +67,6 @@ export interface PlanningStore {
 
   /** the owner's latest `prio` of each Issue that has one */
   prios(): Promise<Map<IssueId, number>>
-  /** the place of each Issue in the newest order the queue model answered for its repo (0 first); an Issue it did not place is absent */
-  queueOrder(): Promise<Map<IssueId, number>>
   /** false when the key is stored already */
   recordPrio(prio: { key: string; issue: IssueId; value: number; actor: string; at: Date }): Promise<boolean>
 
@@ -154,6 +151,8 @@ export interface OwnerWaitRow {
 export interface IssueReads {
   /** the Issues self-watch filed to fix a project's red doctor (`doctor_red`): that doctor does not refuse their start */
   doctorFixIssues(): Promise<IssueId[]>
+  /** the edges the factory added that still hold a queued Issue behind an open blocker (never a stated edge), for the sweep */
+  heldEdges(): Promise<HeldEdge[]>
   /** every Issue that is not closed, with the repo text it was filed for */
   open(): Promise<OpenIssueRow[]>
   /** of these Issues, which exist and which are closed */
@@ -229,9 +228,9 @@ export interface ClaimRefusal {
   refusals: number
 }
 
-/** The agw calls the steward, triage and queue loops made, inside one transaction, so none is made twice, and what the queue loop did with an answer. */
+/** The agw calls the steward and triage loops made, inside one transaction, so none is made twice. */
 export interface CallStore {
-  /** the rounds of one subject of a scope (an Issue, or a repo for the queue loop), oldest first; every subject's rounds when `subject` is left out */
+  /** the rounds of one subject of a scope (an Issue), oldest first; every subject's rounds when `subject` is left out */
   calls(loop: CallLoop, scope: string, subject?: string): Promise<CallRow[]>
   /** false when the round is claimed already (another pass came first) */
   claimCall(
@@ -245,13 +244,11 @@ export interface CallStore {
     key: string,
     result: { outcome: CallOutcome; answer: unknown; detail: string | null; at: Date },
   ): Promise<void>
-  /** what was done with a queue call's answer: the edges applied and refused, and the queue's shape after them */
-  recordQueueApplied(key: string, result: QueueApplied): Promise<void>
   /** what the plan steward did with an answer, once: kept so a replayed pass applies nothing twice */
   recordApplied(key: string, result: unknown): Promise<void>
 }
 
-/** Read-only SQL on other domains' tables for the steward, triage and queue loops (`docs/architecture.md`: cross-domain SQL lives in `read/`). */
+/** Read-only SQL on other domains' tables for the steward and triage loops (`docs/architecture.md`: cross-domain SQL lives in `read/`). */
 export interface PlanningLoopReads {
   /** open `note_lead` effects whose runs were refused for a claim (`waits for a claim in`), oldest first */
   claimRefusals(limit: number): Promise<ClaimRefusal[]>
@@ -264,12 +261,6 @@ export interface PlanningLoopReads {
   /** the Issues of the repo that are not closed, other than `excluding` */
   /** the open Issues of the repo an edge may name: not one still waiting at `now` for its filed date */
   openIssues(repo: string, excluding: IssueId, limit: number, now: Date): Promise<TriageCandidate[]>
-  /** every open Issue that is not settling, with its priority and open blockers, for the queue loop */
-  queueIssues(now: Date): Promise<QueueIssue[]>
-  /** the edges the factory added that still hold a queued Issue behind an open blocker (never a stated edge), for the sweep */
-  heldEdges(): Promise<HeldEdge[]>
-  /** the edges the queue loop took back: pairs it must not add again */
-  removedEdges(): Promise<{ issue: IssueId; after: IssueId }[]>
   /** whether the edges the factory added were needed, per source, over the edges added in the window */
   edgeNeed(window: { from: Date; to: Date }): Promise<EdgeNeed[]>
   /** working or watching Issues with an open edge to one of `queued` (still queued, same repo): the claim deadlock */

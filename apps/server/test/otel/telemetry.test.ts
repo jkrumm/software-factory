@@ -507,14 +507,14 @@ describe('the wiring', () => {
             return ok('did something')
           },
         },
-        { name: 'queue', intervalMs: 0, onChange: false, run: async () => ok('nothing') },
+        { name: 'screen', intervalMs: 0, onChange: false, run: async () => ok('nothing') },
       ],
       clock: fixedClock('2026-11-22T10:00:00Z'),
       log: () => {},
     })
     await runner.runNow('host')
     await runner.runNow('leads')
-    await runner.runNow('queue')
+    await runner.runNow('screen')
     expect(spans.map((s) => [s.name, s.failed])).toEqual([
       ['loop.host', true],
       ['loop.leads', false],

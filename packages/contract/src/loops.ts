@@ -130,48 +130,6 @@ export const TriageAnswer = z.object({
 })
 export type TriageAnswer = z.infer<typeof TriageAnswer>
 
-// ---- factory-queue -------------------------------------------------------------------------------------------------------
-
-/** An id as the workflow's schema takes it; the factory supplies `issue_<n>`, the answer is checked against what was shown. */
-const WireId = z
-  .string()
-  .regex(/^[A-Za-z0-9._-]+$/, 'letters, digits, dot, underscore, hyphen')
-  .min(1)
-  .max(64)
-
-export const QueueIssue = z.object({
-  id: IssueId,
-  title: z.string().min(1).max(500),
-  kind: z.string().min(1).max(40),
-  /** `queued` is to be ordered; any other state is chain context */
-  state: z.string().min(1).max(40),
-  prio: z.number().int().min(-1000).max(1000),
-  ageMinutes: z.number().int().min(0),
-  size: z.enum(ISSUE_SIZES).nullable(),
-  summary: z.string().max(600),
-  /** the Issue's open blockers; may name an Issue that is not shown */
-  after: z.array(IssueId).max(20),
-})
-
-export const QueueRequest = z.object({
-  repo: z
-    .string()
-    .regex(/^[A-Za-z0-9._/-]+$/)
-    .min(1)
-    .max(200),
-  issues: z.array(QueueIssue).min(1).max(40),
-  case: JudgeCase.optional(),
-})
-export type QueueRequest = z.infer<typeof QueueRequest>
-
-export const QueueAnswer = z.object({
-  edges: z.array(z.object({ issue: WireId, after: WireId, reason: Line })).max(10),
-  /** every queued Issue once, the one to start first at the front; empty when the factory order stands */
-  order: z.array(WireId).max(40),
-  reason: Line,
-})
-export type QueueAnswer = z.infer<typeof QueueAnswer>
-
 // ---- factory-plan (the plan steward) --------------------------------------------------------------------------------------
 
 /** What the factory saw that makes it ask the plan steward: a head that is blocked, stalled or waits, a row held, an Issue closed without shipping. */
@@ -342,7 +300,6 @@ export const LOOP_NAMES = [
   'send',
   'steward',
   'triage',
-  'queue',
   'plan-steward',
   'friction',
   'hygiene',

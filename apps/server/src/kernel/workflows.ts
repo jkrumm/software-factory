@@ -7,8 +7,6 @@ import {
   HygieneRequest,
   PlanAnswer,
   PlanRequest,
-  QueueAnswer,
-  QueueRequest,
   ScreenAnswer,
   ScreenRequest,
   StewardAnswer,
@@ -116,15 +114,6 @@ export const WORKFLOWS = {
     keyed: ['triage', 'amend'],
     failsWhenUnavailable: false,
     retry: ONCE,
-  }),
-  /** edges and an order for a repo's queued Issues */
-  queue: workflow({
-    agw: 'factory-queue',
-    request: QueueRequest,
-    answer: QueueAnswer,
-    keyed: ['queue'],
-    failsWhenUnavailable: true,
-    retry: LOOP_RETRY,
   }),
   /** typed plan changes (edge_remove, prio, ...) for the work stopped behind one head, or nothing */
   plan: workflow({

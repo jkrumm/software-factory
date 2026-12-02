@@ -16,7 +16,6 @@ const answers: Partial<Record<WorkflowName, { reason: string }>> = {
   steward: fixture.steward.output,
   settle: fixture.triage.settleOutput,
   amend: fixture.triage.amendOutput,
-  queue: fixture.queue.output,
   hygiene: fixture.hygiene.output,
 }
 
@@ -43,7 +42,6 @@ test('the reasons the workflows give when their model failed are unavailable; a 
     'judge unavailable: model_error',
     'triage unavailable: timeout',
     'steward unavailable: error',
-    'queue unavailable: invalid_output',
     'hygiene unavailable: a link leaves the checkout',
   ])
     expect(isUnavailable({ reason })).toBe(true)
@@ -56,13 +54,13 @@ test('the reasons the workflows give when their model failed are unavailable; a 
     expect(isUnavailable({ reason })).toBe(false)
 })
 
-test('the table marks the steward, settle, queue and hygiene as failing on an unavailable answer', () => {
+test('the table marks the steward, settle and hygiene as failing on an unavailable answer', () => {
   const failing = (Object.keys(WORKFLOWS) as WorkflowName[]).filter((name) => WORKFLOWS[name].failsWhenUnavailable)
-  expect(failing).toEqual(['steward', 'settle', 'queue', 'hygiene'])
+  expect(failing).toEqual(['steward', 'settle', 'hygiene'])
 })
 
 test('an unavailable answer is a failed call (gone) for each of them, carrying the reason; amend takes it as an answer', async () => {
-  for (const name of ['steward', 'settle', 'queue', 'hygiene', 'amend'] as const) {
+  for (const name of ['steward', 'settle', 'hygiene', 'amend'] as const) {
     const reason = `${name === 'settle' || name === 'amend' ? 'triage' : name} unavailable: timeout`
     const bin = await binAnswering(name, { ...answers[name], reason })
     const result = await agwPort({ bin }).run(name, {} as never, key('test', name))
@@ -76,8 +74,8 @@ test('an unavailable answer is a failed call (gone) for each of them, carrying t
 })
 
 test('an answer with a reason of its own passes through as it is', async () => {
-  const bin = await binAnswering('real', { ...answers.queue, reason: 'the same files' })
-  expect(await agwPort({ bin }).run('queue', {} as never, key('test', 'real'))).toMatchObject({
+  const bin = await binAnswering('real', { ...answers.steward, reason: 'the same files' })
+  expect(await agwPort({ bin }).run('steward', {} as never, key('test', 'real'))).toMatchObject({
     ok: true,
     value: { reason: 'the same files' },
   })

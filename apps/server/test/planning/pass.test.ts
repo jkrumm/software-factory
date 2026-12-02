@@ -450,7 +450,7 @@ describe('the chain', () => {
     expect(n).toBe(0)
   })
 
-  test('by default a working Issue takes no edge (the queue loop may hold a stale snapshot); the owner’s flag allows it', async () => {
+  test('by default a working Issue takes no edge (a loop may hold a stale snapshot); the owner’s flag allows it', async () => {
     const a = await world.queued({ repo: 'x' })
     const b = await world.queued({ repo: 'x' })
     await world.send(a, 'admitted', 'admitted', {})

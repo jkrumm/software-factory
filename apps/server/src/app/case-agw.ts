@@ -32,8 +32,6 @@ function subjectOf<N extends WorkflowName>(name: N, request: WorkflowRequest<N>)
       return { judge: 'triage', issue: (request as WorkflowRequest<'settle'>).issue.id }
     case 'amend':
       return { judge: 'triage', repo: (request as WorkflowRequest<'amend'>).repo }
-    case 'queue':
-      return { judge: 'queue', repo: (request as WorkflowRequest<'queue'>).repo }
     case 'screen': {
       const repo = (request as WorkflowRequest<'screen'>).signal.repo
       return repo ? { judge: 'screen', repo } : null

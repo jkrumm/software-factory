@@ -125,8 +125,6 @@ interface Snapshot {
   issues: (OpenIssueRow & { project: string | null })[]
   edges: Edge[]
   prio: Map<IssueId, number>
-  /** the place of each Issue in the queue model's newest order: the tie-break of the queue order */
-  queueOrder: Map<IssueId, number>
   claims: Claim[]
   readings: AccountReading[]
   states: QueueStates
@@ -281,7 +279,6 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     issues: rows.map((row) => ({ ...row, project: projectOf(projects, row.repo)?.name ?? null })),
     edges: await stores.planning.edges(),
     prio: await stores.planning.prios(),
-    queueOrder: await stores.planning.queueOrder(),
     claims,
     readings: await stores.capacity.latestReadings(),
     states: await stores.capacity.queueStates(),
@@ -414,7 +411,6 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     prio: snap.prio,
     projectPrio: snap.states.prios,
     now: snap.now,
-    modelOrder: snap.queueOrder,
   })
   const claims = [...snap.claims]
   const taken = new Set(claims.map((s) => s.issue))

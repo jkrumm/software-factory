@@ -22,9 +22,9 @@ describe('the loops table of docs/architecture.md', () => {
   })
 
   test('reads an agw name from a WORKFLOWS use', () => {
-    expect(asked('agw.run(WORKFLOWS.queue.agw, req, WORKFLOWS.queue.key(a))')).toEqual([
-      'factory-queue',
-      'factory-queue',
+    expect(asked('agw.run(WORKFLOWS.steward.agw, req, WORKFLOWS.steward.key(a))')).toEqual([
+      'factory-steward',
+      'factory-steward',
     ])
     expect(asked('WORKFLOWS.nothing.key()')).toEqual([])
   })

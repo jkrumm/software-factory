@@ -184,46 +184,20 @@ async function planPart(tx: SQL, issue: string): Promise<string | undefined> {
   return cut(parts.join('\n'), CUT.plan)
 }
 
-const CallRow = z.object({ call_issue: z.string().nullable(), claimed_at: z.date(), finished_at: z.date() })
-
-/** A queue call's edges are the ones added while it ran, and this long after: the loop applies an answer once it has it. */
-const QUEUE_APPLY_MS = 5 * 60_000
+const CallRow = z.object({ call_issue: z.string().nullable() })
 
 /**
- * Sets the outcome of triage and queue precedents from the edges the call added (`read/judgments.ts`: the ledger's own
- * expression): triage's are the edges of its Issue, the queue's are the repo's added while the call ran.
+ * Sets the outcome of triage precedents from the edges its call added to the Issue (`read/judgments.ts`: the ledger's own
+ * expression).
  */
-async function withEdgeOutcomes(
-  tx: SQL,
-  judge: 'triage' | 'queue',
-  rows: unknown[],
-  repo: string,
-  now: Date,
-): Promise<unknown[]> {
+async function withEdgeOutcomes(tx: SQL, rows: unknown[], now: Date): Promise<unknown[]> {
   const calls = rows.map((raw) => ({ raw: raw as Record<string, unknown>, call: CallRow.parse(raw) }))
   if (calls.length === 0) return rows
-  const issues =
-    judge === 'triage'
-      ? [...new Set(calls.flatMap(({ call }) => (call.call_issue ? [call.call_issue] : [])))]
-      : undefined
-  const from =
-    judge === 'triage' ? new Date(0) : new Date(Math.min(...calls.map(({ call }) => call.claimed_at.getTime())))
-  const edges = await edgeOutcomes(tx, {
-    source: judge,
-    from,
-    to: now,
-    issues,
-    repo: judge === 'queue' ? repo : undefined,
-  })
+  const issues = [...new Set(calls.flatMap(({ call }) => (call.call_issue ? [call.call_issue] : [])))]
+  const edges = await edgeOutcomes(tx, { source: 'triage', from: new Date(0), to: now, issues })
   return calls.map(({ raw, call }) => ({
     ...raw,
-    outcome: callOutcome(
-      edges.filter((edge) =>
-        judge === 'triage'
-          ? edge.issue === call.call_issue
-          : edge.at >= call.claimed_at && edge.at.getTime() <= call.finished_at.getTime() + QUEUE_APPLY_MS,
-      ),
-    ),
+    outcome: callOutcome(edges.filter((edge) => edge.issue === call.call_issue)),
   }))
 }
 
@@ -233,9 +207,8 @@ async function precedentsPart(tx: SQL, subject: CaseSubject, repo: string, issue
   let rows: unknown[] = []
   switch (subject.judge) {
     case 'steward':
-    case 'triage':
-    case 'queue': {
-      // a steward call is judged by the stall it ended; a triage or queue call by the edges it added (set below)
+    case 'triage': {
+      // a steward call is judged by the stall it ended; a triage call by the edges it added (set below)
       const outcome = subject.judge === 'steward' ? outcomeOf(tx, 'steward', now) : tx`'unknown'`
       // a steward answer in the order that survives the cut; a jsonb object's own text puts its note first
       const answer =
@@ -245,13 +218,13 @@ async function precedentsPart(tx: SQL, subject: CaseSubject, repo: string, issue
       rows = await tx`
         SELECT c.finished_at AS at,
           COALESCE((SELECT f.payload->>'title' FROM factory.issue_events f WHERE f.issue_id = c.issue_id AND f.kind = 'filed' AND f.version = 1) || ' (' || c.subject || ')', c.subject) AS subject,
-          ${answer} AS answer, ${outcome} AS outcome, c.issue_id AS call_issue, c.claimed_at, c.finished_at
+          ${answer} AS answer, ${outcome} AS outcome, c.issue_id AS call_issue
         FROM factory.loop_calls c
         LEFT JOIN factory.issues i ON i.id = c.issue_id
         WHERE c.loop = ${subject.judge} AND c.outcome = 'answered' AND COALESCE(i.repo, c.repo) = ${repo}
           AND COALESCE(c.issue_id, '') <> ${issue ?? '-'}
         ORDER BY c.finished_at DESC LIMIT ${limit}`
-      if (subject.judge !== 'steward') rows = await withEdgeOutcomes(tx, subject.judge, rows, repo, now)
+      if (subject.judge !== 'steward') rows = await withEdgeOutcomes(tx, rows, now)
       break
     }
     case 'screen':
