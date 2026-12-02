@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, unlinkSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { HookEventBody, StopCheckBody, type HookEventAnswer, type StopCheck } from '@software-factory/contract'
+import { isRetiredKind } from '@software-factory/contract/spool'
 import type { PortError, Result } from '../../kernel/result.ts'
 
 /** What the hook socket does for the two calls a session's hooks make. */
@@ -62,6 +63,9 @@ export async function listenOnSocket(path: string, handlers: HookHandlers): Prom
           return failure(400, 'the body is not valid JSON', 'unparseable')
         }
         if (url.pathname === '/events') {
+          // A hook of an earlier release may still send a kind that was removed: nothing to store, nothing to fail.
+          if (isRetiredKind((raw as { kind?: unknown } | null)?.kind))
+            return json(200, { recorded: false, reacted: null })
           const body = HookEventBody.safeParse(raw)
           if (!body.success) return failure(400, 'the body does not match the contract', 'invalid_request')
           const result = await handlers.event(body.data)

@@ -109,21 +109,13 @@ export function toEvent(
               message: text(input.last_assistant_message, 400),
             }),
           }
-    case 'notification':
-      return fromNotification(input)
     case 'session-end':
       return { kind: 'session_ended', payload: pick({ reason: text(input.reason, 64) }) }
+    // `notification` is no event: nothing reads what a permission, idle or quota prompt says. A host that still carries the entry
+    // runs this and gets nothing, which is also what keeps a session started before the removal working.
     default:
       return undefined
   }
-}
-
-function fromNotification(input: Input): { kind: EventKind; payload?: Record<string, unknown> } | undefined {
-  const type = input.notification_type
-  if (type === 'permission_prompt') return { kind: 'prompt_blocked', payload: pick({ message: text(input.message) }) }
-  if (type === 'idle_prompt') return { kind: 'prompt_idle' }
-  const resume = typeof type === 'string' ? /^quota_auto_resume_(fired|stale|disabled)$/.exec(type) : null
-  return resume ? { kind: 'quota_resume', payload: { state: resume[1] } } : undefined
 }
 
 export interface HookIo {

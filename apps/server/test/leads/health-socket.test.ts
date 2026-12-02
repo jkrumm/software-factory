@@ -93,6 +93,31 @@ describe('the hook socket', () => {
     expect(existsSync(path)).toBe(false)
   })
 
+  test('a line of a kind a release removed is answered 200 and never reaches the handler', async () => {
+    dir = mkdtempSync('/tmp/factory-sock-')
+    const path = join(dir, 'hook.sock')
+    let reached = 0
+    listener = await listenOnSocket(path, {
+      ...handlers,
+      event: async () => {
+        reached++
+        return ok({ recorded: true, reacted: null })
+      },
+    })
+    const post = (kind: string) =>
+      fetch('http://localhost/events', {
+        unix: path,
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ key: 'k', session: 'lead-1-1', kind, at: '2026-11-07T12:00:00Z' }),
+      })
+    const retired = await post('prompt_idle')
+    expect(retired.status).toBe(200)
+    expect(await retired.json()).toEqual({ recorded: false, reacted: null })
+    expect((await post('not_a_kind')).status).toBe(400)
+    expect(reached).toBe(0)
+  })
+
   test('a socket file nothing answers on is replaced; one that answers is never taken over', async () => {
     dir = mkdtempSync('/tmp/factory-sock-')
     const path = join(dir, 'hook.sock')

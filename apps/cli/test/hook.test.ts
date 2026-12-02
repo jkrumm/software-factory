@@ -128,27 +128,6 @@ describe('the payload becomes the §3 event', () => {
       { kind: 'limit_stop', payload: { error: 'rate_limit', details: '429 Too Many Requests' } },
     ],
     [
-      'notification',
-      { notification_type: 'permission_prompt', message: 'Claude needs your permission' },
-      { kind: 'prompt_blocked', payload: { message: 'Claude needs your permission' } },
-    ],
-    ['notification', { notification_type: 'idle_prompt', message: 'waiting' }, { kind: 'prompt_idle' }],
-    [
-      'notification',
-      { notification_type: 'quota_auto_resume_fired' },
-      { kind: 'quota_resume', payload: { state: 'fired' } },
-    ],
-    [
-      'notification',
-      { notification_type: 'quota_auto_resume_stale' },
-      { kind: 'quota_resume', payload: { state: 'stale' } },
-    ],
-    [
-      'notification',
-      { notification_type: 'quota_auto_resume_disabled' },
-      { kind: 'quota_resume', payload: { state: 'disabled' } },
-    ],
-    [
       'session-end',
       { reason: 'prompt_input_exit' },
       { kind: 'session_ended', payload: { reason: 'prompt_input_exit' } },
@@ -177,6 +156,9 @@ describe('the payload becomes the §3 event', () => {
   })
 
   test.each([
+    ['notification', { notification_type: 'permission_prompt', message: 'Claude needs your permission' }],
+    ['notification', { notification_type: 'idle_prompt' }],
+    ['notification', { notification_type: 'quota_auto_resume_fired' }],
     ['notification', { notification_type: 'agent_completed' }],
     ['notification', { notification_type: 'auth_success' }],
     ['notification', { notification_type: 'quota_auto_resume_other' }],
@@ -187,18 +169,22 @@ describe('the payload becomes the §3 event', () => {
   })
 
   test('nothing large or private goes into the payload', () => {
-    const event = toEvent('notification', { notification_type: 'permission_prompt', message: 'x'.repeat(5000) })
-    expect(JSON.stringify(event).length).toBeLessThan(700)
+    const event = toEvent('stop-failure', {
+      error: 'overloaded',
+      error_details: 'x'.repeat(5000),
+      last_assistant_message: 'x'.repeat(5000),
+    })
+    expect(JSON.stringify(event).length).toBeLessThan(900)
   })
 
   test('a cut through an emoji or a NUL never reaches the payload', () => {
-    const message = `${'a'.repeat(499)}\u{1F600}tail`
-    const event = toEvent('notification', { notification_type: 'permission_prompt', message })
+    const message = `${'a'.repeat(399)}\u{1F600}tail`
+    const event = toEvent('stop-failure', { error: 'overloaded', last_assistant_message: message })
     const out = String(event?.payload?.message)
     expect(out.isWellFormed()).toBe(true)
-    expect(out).toBe('a'.repeat(499))
-    const nul = toEvent('notification', { notification_type: 'permission_prompt', message: 'a\0b\0' })
-    expect(nul?.payload).toEqual({ message: 'ab' })
+    expect(out).toBe('a'.repeat(399))
+    const nul = toEvent('stop-failure', { error: 'overloaded', last_assistant_message: 'a\0b\0' })
+    expect(nul?.payload).toEqual({ error: 'overloaded', message: 'ab' })
     expect(toEvent('session-end', { reason: '\0' })?.payload).toBeUndefined()
   })
 })
@@ -233,8 +219,8 @@ describe('factory hook', () => {
     await fire('user-prompt-submit', {})
     await fire('stop', {})
     await fire('user-prompt-submit', {})
-    await fire('notification', { notification_type: 'idle_prompt' })
-    await fire('notification', { notification_type: 'idle_prompt' })
+    await fire('session-start', { source: 'compact' })
+    await fire('session-start', { source: 'compact' })
     await fire('stop', {})
     await fire('session-end', { reason: 'other' })
     expect(lines('s').map((l) => l.key)).toEqual([
@@ -242,8 +228,8 @@ describe('factory hook', () => {
       's:turn_started:1',
       's:turn_ended:1',
       's:turn_started:2',
-      's:prompt_idle:2',
-      's:prompt_idle:2:2',
+      's:session_started:2',
+      's:session_started:2:2',
       's:turn_ended:2',
       's:session_ended:2',
     ])
@@ -300,17 +286,24 @@ describe('factory hook', () => {
     expect(lines('s')).toHaveLength(2)
   })
 
+  test('a notification records nothing and prints nothing, whatever it says', async () => {
+    for (const type of ['permission_prompt', 'idle_prompt', 'quota_auto_resume_fired']) {
+      await fire('notification', { notification_type: type, message: 'waiting' })
+    }
+    expect(lines('s')).toHaveLength(0)
+  })
+
   test('numbering carries on after a rotation, from the sums it left', async () => {
     const base = join(spoolDir(), `${spoolFileName('s')}.base`)
     await fire('stop', {})
     rmSync(join(spoolDir(), spoolFileName('s')))
     writeFileSync(
       base,
-      JSON.stringify({ turns: 40, lastAt: '2026-10-30T11:59:00.000Z', current: { turn_started: 1, prompt_idle: 1 } }),
+      JSON.stringify({ turns: 40, lastAt: '2026-10-30T11:59:00.000Z', current: { turn_started: 1, turn_ended: 1 } }),
     )
-    await fire('notification', { notification_type: 'idle_prompt' })
+    await fire('stop', {})
     await fire('user-prompt-submit', {})
-    expect(lines('s').map((l) => l.key)).toEqual(['s:prompt_idle:40:2', 's:turn_started:41'])
+    expect(lines('s').map((l) => l.key)).toEqual(['s:turn_ended:40:2', 's:turn_started:41'])
   })
 
   test('hookMain returns 0 whatever happens', async () => {

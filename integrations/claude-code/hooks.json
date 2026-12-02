@@ -44,18 +44,6 @@
         ]
       }
     ],
-    "Notification": [
-      {
-        "matcher": "permission_prompt|idle_prompt|quota_auto_resume_fired|quota_auto_resume_stale|quota_auto_resume_disabled",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ -n \"$FACTORY_SESSION\" ] && command -v factory >/dev/null && factory hook notification; exit 0",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
     "SessionEnd": [
       {
         "hooks": [

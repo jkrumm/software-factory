@@ -164,6 +164,25 @@ describe('the spool replay', () => {
     expect(seen).toEqual(['lead-1-1:session_started:0'])
   })
 
+  test('a line of a kind a release removed is dropped without a fault; the lines around it are stored', async () => {
+    const dir = dirOf()
+    const seen: string[] = []
+    const replayer = new SpoolReplayer({
+      dir,
+      now: () => new Date(),
+      sink: async (lines) => void seen.push(...lines.map((l) => l.key)),
+    })
+    const file = join(dir, spoolFileName('lead-1-1'))
+    append(dir, 'lead-1-1', 'session_started')
+    for (const kind of ['prompt_idle', 'prompt_blocked', 'quota_resume', 'wait_declared', 'wait_cleared']) {
+      const at = new Date().toISOString()
+      appendFileSync(file, `${JSON.stringify({ key: `lead-1-1:${kind}:0`, session: 'lead-1-1', kind, at })}\n`)
+    }
+    append(dir, 'lead-1-1', 'turn_started')
+    expect(await replayer.replay()).toMatchObject({ lines: 2, rejected: 0 })
+    expect(seen).toEqual(['lead-1-1:session_started:0', 'lead-1-1:turn_started:1'])
+  })
+
   test('a poison line is skipped and counted; the lines around it are stored and the offset moves on', async () => {
     const dir = dirOf()
     const seen: string[] = []
@@ -181,10 +200,10 @@ describe('the spool replay', () => {
     append(dir, 'lead-1-1', 'session_started')
     append(dir, 'lead-1-1', 'turn_ended')
     appendFileSync(file, '{"key":"x","session":"lead-1-1","kind":"turn_started","at":"nope"}\n')
-    append(dir, 'lead-1-1', 'prompt_idle')
+    append(dir, 'lead-1-1', 'api_error')
     const first = await replayer.replay()
     expect(first.rejected).toBe(2)
-    expect(seen).toEqual(['lead-1-1:session_started:0', 'lead-1-1:prompt_idle:1'])
+    expect(seen).toEqual(['lead-1-1:session_started:0', 'lead-1-1:api_error:1'])
     expect(await replayer.replay()).toMatchObject({ lines: 0, rejected: 0 })
   })
 
