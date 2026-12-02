@@ -127,17 +127,9 @@ const passes = async (): Promise<Pass[]> => {
 
 const backdate = () => sql()`UPDATE factory.friction_passes SET at = at - interval '8 days'`
 
-/** What an Issue was told after it was filed: the notes on it, oldest first. */
-const notesOn = async (issue: string): Promise<string[]> => {
-  const rows: { payload: unknown }[] = await sql()`
-    SELECT payload FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'noted' AND result = 'applied'
-    ORDER BY version`
-  return rows.map((row) => (json(row.payload) as { text: string }).text)
-}
-
 let issue: string
 
-test('the first pass counts only the new core, files each pattern over its rate and none under it, with the evidence', async () => {
+test('the first pass counts only the new core and files no pattern: what is over its rate is on the retro reading list, with the evidence', async () => {
   issue = await fileIssue(lab, { repo: 'app', title: 'a change that was refused' })
   // history from before the epoch: a day ago. Every pattern here is far over any threshold.
   await close(issue, 30, OLD)
@@ -156,81 +148,63 @@ test('the first pass counts only the new core, files each pattern over its rate 
 
   const ran = await runLoop(lab, 'friction')
   expect(ran.error).toBeNull()
-  expect(ran.summary).toContain('filed 2 signal(s)')
+  expect(ran.summary).toContain('filed 0 Errand signal(s)')
+  expect(ran.summary).toContain('(reading list: 2)')
 
+  // the one signal of the pass is the retro, and the reading list is in its text
   const signals = await filedSignals()
-  expect(signals.map((s) => s.title)).toEqual([
-    'Friction: An event was refused: not allowed here',
-    'Friction: Watches that ended in a regression',
-    RETRO_TITLE,
-  ])
-  const refusal = signals[0]
-  if (!refusal) throw new Error('no signal for the refusals')
-  expect(refusal.text).toContain('Count: 5 (0.13 per Issue closed)')
-  expect(refusal.text).toContain('closed: 40')
-  expect(refusal.text).toContain('Threshold: 3 in the window and 0.05 per Issue closed (judged from 10 closed)')
-  expect(refusal.text).toContain('cut at the counting epoch')
-  expect(refusal.text).toContain(`Evidence (the most recent Issues, up to 5): ${issue}`)
-  expect(refusal.text).toContain('factory read friction --days 7')
-  // nothing of the old core got through
-  for (const signal of signals) {
-    expect(signal.text).not.toContain('an old reason')
-    expect(signal.text).not.toContain('Count: 22')
-  }
-  expect(signals[1]?.text).toContain('Count: 3 ')
+  expect(signals.map((s) => s.title)).toEqual([RETRO_TITLE])
+  const text = signals[0]?.text ?? ''
+  expect(text).toContain('Reading list: the friction pass counts and files nothing of its own')
+  expect(text).toContain('An event was refused: not allowed here [')
+  expect(text).toContain(
+    '5 in the window (0.13 per Issue closed), line 3 in the window and 0.05 per Issue closed (judged from 10 closed)',
+  )
+  expect(text).toContain(`Issues: ${issue}`)
+  expect(text).toContain('Watches that ended in a regression [regression]: 3 in the window')
+  // nothing of the old core got through, and nothing under its line
+  expect(text).not.toContain('an old reason')
+  expect(text).not.toContain('too early')
+  expect(text).not.toContain('A held complaint')
 
   const [pass] = await passes()
-  expect(pass?.filed.map((f) => f.count).sort()).toEqual([3, 5])
+  expect(pass?.filed).toEqual([])
   expect(pass?.over_budget).toEqual([])
   expect(pass?.failed).toEqual([])
-  // the two patterns and the weekly retro
-  expect(await frictionIssues()).toBe(3)
+  // the weekly retro is the only Issue
+  expect(await frictionIssues()).toBe(1)
   expect(ran.summary).toContain('retro filed (new)')
 })
 
 test('a second run in the same day is not due and files nothing', async () => {
   const ran = await runLoop(lab, 'friction')
   expect(ran.summary).toContain('not due (last pass ')
-  expect(await filedSignals()).toHaveLength(3)
+  expect(await filedSignals()).toHaveLength(1)
   expect(await passes()).toHaveLength(1)
 })
 
-test('a pass a day later amends the open Issue of a pattern with what it counted now, and files no second', async () => {
-  const [first] = await filedSignals().then((all) => all.filter((s) => s.title.includes('regression')))
-  if (!first?.issue_id) throw new Error('the regression signal has no Issue')
-  expect(await notesOn(first.issue_id)).toEqual([])
-
+test('a pass a day later files nothing: no pattern is filed, and the retro waits for its week', async () => {
   await regress(issue)
   await backdate()
   const ran = await runLoop(lab, 'friction')
   expect(ran.error).toBeNull()
-  expect(ran.summary).toContain('filed 2 signal(s)')
+  expect(ran.summary).toContain('filed 0 Errand signal(s)')
   expect(await passes()).toHaveLength(2)
-  // the retro was filed in the first pass: a day later none is due, so it neither files nor amends
-  expect(await frictionIssues()).toBe(3)
+  expect(await filedSignals()).toHaveLength(1)
+  expect(await frictionIssues()).toBe(1)
   expect(ran.summary).toContain('retro not due (filed ')
-
-  const notes = await notesOn(first.issue_id)
-  expect(notes).toHaveLength(1)
-  expect(notes[0]).toContain('Count: 4 ')
 })
 
-test('more than five patterns: five are filed, the rest are named in the pass record and its line', async () => {
+test('every count over its line is on the reading list: there is no budget of five', async () => {
   for (const source of ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot']) await hold(source, 9) // 0.225 against 0.2
   await backdate()
   const ran = await runLoop(lab, 'friction')
   expect(ran.error).toBeNull()
   const last = (await passes()).at(-1)
   if (!last) throw new Error('no pass recorded')
-  expect(last.filed).toHaveLength(5)
-  expect(last.over_budget).toHaveLength(3)
-  expect(
-    last.over_budget.every(
-      (p) => p.key.startsWith('signal_held:') || p.key.startsWith('refusal:') || p.key === 'regression',
-    ),
-  ).toBe(true)
-  expect(ran.summary).toContain('over budget, not filed: ')
-  for (const left of last.over_budget) expect(ran.summary).toContain(left.key)
+  expect(last.filed).toEqual([])
+  expect(last.over_budget).toEqual([])
+  expect(ran.summary).toMatch(/\(reading list: [6-9]\)/)
 })
 
 test('under the minimum sample no rate is judged; the patterns that need no rate still are', async () => {
@@ -243,8 +217,9 @@ test('under the minimum sample no rate is judged; the patterns that need no rate
   expect(ran.error).toBeNull()
   const last = (await passes()).at(-1)
   if (!last) throw new Error('no pass recorded')
-  expect(last.filed.map((f) => f.key)).toEqual(['lead_gone'])
+  expect(last.filed).toEqual([])
   expect(last.over_budget).toEqual([])
+  expect(ran.summary).toContain('(reading list: 1)')
 })
 
 test('a window with nothing over a threshold still records its pass', async () => {
@@ -256,7 +231,8 @@ test('a window with nothing over a threshold still records its pass', async () =
   const before = (await passes()).length
   const ran = await runLoop(lab, 'friction')
   expect(ran.error).toBeNull()
-  expect(ran.summary).toContain('filed 0 signal(s)')
+  expect(ran.summary).toContain('filed 0 Errand signal(s)')
+  expect(ran.summary).toContain('(reading list: 0)')
   const all = await passes()
   expect(all).toHaveLength(before + 1)
   expect(all.at(-1)).toMatchObject({ filed: [], over_budget: [], failed: [] })
@@ -279,8 +255,8 @@ test('200 Issues closed within an hour make a pass due before the day is out, an
   expect(ran.summary).toContain('volume pass: filed ')
   const all = await passes()
   expect(all).toHaveLength(before + 1)
-  // the budget holds: no pass files more than five, and the retro is the one signal of the repo besides them
-  expect(all.at(-1)?.filed.length).toBeLessThanOrEqual(5)
+  // a pass files no pattern
+  expect(all.at(-1)?.filed).toEqual([])
   // the pass restarts the count: the next run is quiet again
   expect((await runLoop(lab, 'friction')).summary).toContain('not due (last pass ')
 })

@@ -28,10 +28,6 @@ async function issue(filedAgo: number, closedAfter: number | null, outcome?: str
   return id
 }
 
-const signal = (id: string, issueId: string, text = 'words') =>
-  db.sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
-    VALUES (${id}, 'agent:app', 'request', 'factory', 'agent', 'app', ${`fp-${id}`}, 'T', ${text}, ${ago(2)}, 'filed', ${issueId})`
-
 beforeAll(async () => {
   db = await startTestCluster()
   await migrate(db.sql, await loadMigrations())

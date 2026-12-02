@@ -51,6 +51,8 @@ export function figureName(loop: LedgerLoop, finder: string): string {
       return 'the number the condition was filed against (MiB, percent, ms or a count)'
     case 'throughput':
       return `${finder} over the days after the ship`
+    case 'retro':
+      return `${finder}, the figure its subject names, read again 7 days after the close`
   }
 }
 
