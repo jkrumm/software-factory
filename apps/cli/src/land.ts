@@ -265,7 +265,7 @@ interface Project {
  * The `merge` that the default branch's committed project.yaml names. A committed file is read from the base, never from
  * the lead's own branch: a branch that wrote `merge: factory` into it would grant itself the admin merge.
  */
-async function mergeOnBase(sh: Shell, base: string): Promise<{ merge?: Merger; stale: boolean } | null> {
+async function mergeOnBase(sh: Shell, base: string): Promise<{ file: boolean; merge?: Merger; stale: boolean }> {
   const fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
   // a base that cannot be read must not read as a file that grants nothing (the default would be the looser one); the
   // last fetched copy of it stands in for a fetch that failed, and a copy that may be old never grants the admin merge
@@ -277,11 +277,11 @@ async function mergeOnBase(sh: Shell, base: string): Promise<{ merge?: Merger; s
       'factory land again',
     )
   const ref = `origin/${base}:project.yaml`
-  if ((await sh.run(['git', 'cat-file', '-e', ref])).code !== 0) return null
+  if ((await sh.run(['git', 'cat-file', '-e', ref])).code !== 0) return { file: false, stale }
   const text = await sh.read(['git', 'show', ref])
   if (text === null) throw new Refused('setup', `${ref} cannot be read`, 'factory land again')
   const merge = mergeOf((parse(text) as { merge?: unknown } | null)?.merge, ref)
-  return { ...(merge ? { merge } : {}), stale }
+  return { file: true, ...(merge ? { merge } : {}), stale }
 }
 
 /** The `merge` of the repo's host-local project file, where there is one. */
@@ -395,13 +395,13 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   // who merges is the default branch's committed file, whatever this branch holds (it could write itself a grant, or
   // delete the file that withholds one); where the base has none, the host-local file is the owner's own answer
   const onBase = await mergeOnBase(sh, base)
-  const hostFile = onBase ? null : hostLocalPath(repoName)
+  const hostFile = onBase.file ? null : hostLocalPath(repoName)
   const hasHostFile = hostFile !== null && existsSync(hostFile)
-  const stated = onBase ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
+  const stated = onBase.file ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
   // a base read from a copy that may be old fails safe: the approval a person gives is asked for, and no admin merge is granted
-  const merger = onBase?.stale
+  const merger = onBase.stale
     ? 'person'
-    : projectMerger({ merge: stated }, onBase ? 'file' : hasHostFile ? 'local' : 'defaults')
+    : projectMerger({ merge: stated }, onBase.file ? 'file' : hasHostFile ? 'local' : 'defaults')
   // a person's approval merges, and only a pull request holds one; `--pr` names a pull request, so an unstated mode is
   // that; a remote that is a local path has no rules to ask
   const mode =
@@ -427,7 +427,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     project: options.project ?? project.name ?? basename(url).replace(/\.git$/, ''),
     mode,
     merger,
-    mergeStated: stated !== undefined && !onBase?.stale,
+    mergeStated: stated !== undefined && !onBase.stale,
     ...(project.ship ? { shipFile: project.ship.file } : {}),
     ciWorkflow: project.ciWorkflow,
     base,
