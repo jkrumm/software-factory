@@ -83,6 +83,8 @@ check-quick:
 	@bun apps/cli/scripts/generate.ts --check
 	@echo "==> KPI table of docs/product.md is the catalog (scripts/kpi-table.ts --check)"
 	@bun scripts/kpi-table.ts --check
+	@echo "==> the Herdr glance mod and the Hermes skill hold the reason table (scripts/reason-clients.ts --check)"
+	@bun scripts/reason-clients.ts --check
 
 # Everything that is not a test run: CI's `static` job runs these through check-fast.
 check-static:

@@ -4,9 +4,10 @@ The factory at a glance for the Herdr app: short items in the bottom status bar,
 nothing to operate. Every popover row is a link into the Console (no button, no control). No ticket words anywhere (no
 title, summary or text, tooltips included): an item that waits on the owner shows as its kind, repo and age, a project as
 its name and a count. **No list of leads anywhere**: the number of running leads is the figure, by project in a popover.
-The words and figures are the Console strip's (`docs/language.md` "Where work stands"): Running, Paused, Ready, Held,
-Checking, taken from the overview's `counts.work` (the Console reads the same counts from the flow's `work`; one server
-function builds both). The owner reads the rest in the Console.
+The words and figures are the factory's three counts and the reason table's words (`packages/contract/src/reasons.ts`):
+Not started, In work (with how many of them run) and Checking, taken from the overview's `counts.work` (the flow's `work`
+is the same counts; one server function builds both). The mod imports nothing, so it holds a generated copy of the table
+(see "The reason table" below). The owner reads the rest in the Console.
 
 One mod, three roles, chosen by the block's props (`props()` in the mod):
 
@@ -18,15 +19,16 @@ One mod, three roles, chosen by the block's props (`props()` in the mod):
 
 ## Layout
 
-**The bar block: at least 608 px wide (`BAR_W`), 28 px high (`BAR_H`, the status row's height).** The widest it can get, with
-every figure at its longest, is estimated at 608 px (`barWidth`, held within `BAR_W` by a test). It was 440 before the bar
-carried Running, Paused, Ready, Held and Checking in place of Work, Wait and Queue, and 780 while it carried CPU, RAM, Load and the uptime.
+**The bar block: at least 735 px wide (`BAR_W`), 28 px high (`BAR_H`, the status row's height).** The widest it can get, with
+every figure at its longest (Not started names its largest reason, up to `not before a date`), is estimated at 735 px
+(`barWidth`, held within `BAR_W` by a test). It was 608 while the bar carried five words, 440 before that, and 780 while it
+carried CPU, RAM, Load and the uptime. A usual bar is far narrower than the worst case.
 The layout (dotfiles, `config/herdr-app/layouts/jk.json`) puts it in the status row of the `work` column as a block beside
 `jk-status`, never inside it (a mod cannot add items to another mod's block):
 
 ```json
 { "id": "status", "type": "row", "size": { "px": 28 }, "children": [
-  { "id": "glance-bar", "type": "block", "size": { "px": 608 }, "content": { "mod": "jk-glance", "props": { "bar": true } } },
+  { "id": "glance-bar", "type": "block", "size": { "px": 735 }, "content": { "mod": "jk-glance", "props": { "bar": true } } },
   { "id": "status-bar", "type": "block", "content": { "mod": "jk-status" } }
 ] }
 ```
@@ -42,7 +44,7 @@ from the window's left and top edge:
 |Item|Shows|Popover|
 |-|-|-|
 |**Needs you N**|the overview's `counts.yours` (Decisions, artifacts awaiting a verdict, Errands; the same number as the Console's), the `read needs` `counts.yours` standing in when the overview is missing; red above 0|three groups: what is his, newest first, `review · shutterflow  4h` (kind, repo, age), each opening that item (`/needs-you?item=<id>`); then `intake N` (quarantined signals and long waits, not in the number); then up to three `set by you` rows (a switch that is not run or an Issue he paused, with since when). The title opens `/needs-you`|
-|**Running N**, **Paused N**, **Ready N**, **Held N**, **Checking N** (Checking last and quiet)|the overview's `counts.work` (the flow's own `work` when the overview is missing)|**Paused**, **Ready** and **Held** open with one row per split of the word, the largest first, from `counts.work.split` (the contract's `workOf`, whose kind tables the mod copies for the flow fallback): Paused `on you`, `on a timer`, `on another Issue`, `stalled`; Ready by the limit that binds it, `its turn`, `the host`, `the repo's claims`, `the account's window`; Held `behind another Issue` (opens `/chain`), `the line is red`, `drained`, `an open Spec`, `being settled`. Then one row per project with its count, the busiest first (the card's `work.word`; cut to leave the eight rows their room), opening the Console's `/projects/<name>`. Last row: the change against 7 days ago, coloured as the Flow page does (direction times whether more is better); Ready and Held show the sum of the stored queued and settling samples as `Not started, change in 7 days`. The title opens `/flow?state=<running\|paused\|ready\|held\|checking>`|
+|**Not started N · reason**, **In work N · M running**, **Checking N** (Checking last and quiet)|the overview's `counts.work` (the flow's own `work` when the overview is missing); Not started names its largest reason, In work how many of its Issues run|one row per reason under the count, the largest first, at most five (`+N more` ends a longer list): from the board's columns when the flow read is fresh, which split a word that stands under two counts (`on another Issue` is a chain hold before a lead has the Issue and a dependency wait after), else from `counts.work.reasons` for the words that stand under this count only (then the bar names no reason when a word that stands under two counts could be the largest). An Issue the owner paused reads `on you`, as in the Console. Then one row per project with its count, the busiest first (the card's `stands.count`, else its stored state; cut to leave the eight rows their room), opening the Console's `/projects/<name>`. Last row: the change against 7 days ago, coloured as the Flow page does (direction times whether more is better; In work is the working and waiting samples added, Not started the queued and settling ones). The title and the reason rows open `/flow`|
 |**Ship N**|shipped in the last day: the last of the Flow page's 7 daily bars|three bar charts, all of Issues that closed `done` or `healed`: the last 24 hours and the last 7 days **by the hour**, the last 30 days by the day (`trend.shippedHourly` and `trend.shippedDaily30` of `read flow`; no daily bars for 7 days), then the projects that shipped in the last day with their count, each opening `/projects/<name>`. Title: `/flow`|
 |**Prod**, a dot, `N` when red|green, red with the number of red projects, grey while the board's read has not answered (an unknown production is not a green one)|one row per red project, each opening its incident Issue (`/issues/<n>`). A project is red by the server's own rule (`stoppedProjects`, `domains/planning/queue.ts`): an incident Issue queued or working that nothing blocks|
 |**Health N**, a dot|only while there are health lines (hidden at 0 and while unknown); amber when every line is of kind `door` (an alert nobody routed), red for any other kind|the lines by kind. The Console has no health page yet, so the title is inert; `HEALTH_PATH` in `main.js` makes it a link once there is one|
@@ -92,10 +94,10 @@ but does not link, and the tooltips say so.
 
 What dotfiles renders from this mod (the layout, `config/herdr-app/layouts/jk.json`, and `jk-status`):
 
-1. **The bar block**: `{ "mod": "jk-glance", "props": { "bar": true } }`, at least `BAR_W` (608) px wide and 28 px high, in
+1. **The bar block**: `{ "mod": "jk-glance", "props": { "bar": true } }`, at least `BAR_W` (735) px wide and 28 px high, in
    the status row beside `jk-status` (the layout JSON above). `jk-status` keeps the machines (with the load below), the
    quota, the branch, the one Uptime Kuma item and the palette hint, and may drop its own `N needs you` chip (the bar's
-   first item). The bar block is 608 px: the layout's `glance-bar` `size.px` follows (it was 780, then 440).
+   first item). The bar block is 735 px: the layout's `glance-bar` `size.px` follows (it was 780, 440, then 608).
 2. **The popovers are this mod**, opened by the bar through `openOverlay({ mod: "jk-glance", kind: "popup", frame: "none",
    width: 340, height, at, props: { kind: "detail", item } })`. Nothing for dotfiles to add: `mod.json` stays
    `{ "place": "none" }`, the same as `jk-details`.
@@ -111,15 +113,15 @@ instead of polling:
   "empty": false,
   "stale": false,
   "items": [{ "group": 0, "key": "needs", "label": "Needs you", "value": "3", "tone": "bad", "dot": null, "dim": false, "tip": "…" }],
-  "details": { "ready": { "title": "Ready · 7", "tone": "neutral", "link": "https://factory.<dev domain>/flow?state=ready",
-    "rows": [{ "text": "its turn", "right": "2", "link": "https://factory.<dev domain>/flow?state=ready" }, { "text": "weatherorb", "right": "2", "link": "https://factory.<dev domain>/projects/weatherorb" }], "height": 138 } },
+  "details": { "notStarted": { "title": "Not started · 7", "tone": "neutral", "link": "https://factory.<dev domain>/flow",
+    "rows": [{ "text": "the host", "right": "2", "link": "https://factory.<dev domain>/flow" }, { "text": "weatherorb", "right": "2", "link": "https://factory.<dev domain>/projects/weatherorb" }], "height": 138 } },
   "host": { "load": 14.8, "loadCeiling": 36, "loadPct": 41, "swapPct": 3, "swapCeiling": 75, "tone": "neutral" },
   "side": { "text": "Needs you · 3 · 4 leads", "tone": "bad", "link": "…", "tip": "…" }
 }
 ```
 
-`items` are in bar order (`group` changes where a separator goes; `key` is one of `needs`, `running`, `paused`, `ready`,
-`held`, `checking`, `shipped`, `production`, `health`, the last only while there are health lines); `details` is keyed by the same keys (`health`
+`items` are in bar order (`group` changes where a separator goes; `key` is one of `needs`, `notStarted`, `inWork`,
+`checking`, `shipped`, `production`, `health`, the last only while there are health lines); `details` is keyed by the same keys (`health`
 is always present); `tone` is `good`, `bad`, `warn`, `dim` or `neutral`; `link` is `null` without a Console URL. A detail
 may carry `chart` (the Shipped popover: `[{ caption, right, values }]`) and a row `note`. Before the first good poll it is
 `{ "empty": true, "text": "Factory: no data" }`. No Issue title, summary or phase is in it; the one number is a red
@@ -173,11 +175,19 @@ both sides: `shasum -a 256 main.js mod.json` of this directory against the copy 
 
 The old `jk-board` mod is gone from this repo and from dotfiles; `make herdr-app-setup` removes a stale `jk-board` link.
 
+## The reason table
+
+`main.js` imports nothing, so the table of `packages/contract/src/reasons.ts` (every stored kind with its count and the word a
+screen shows) sits in it as a generated block between `// <reasons>` and `// </reasons>`; the Hermes skill
+(`../hermes/fleet/SKILL.md`) holds its word table the same way. `bun scripts/reason-clients.ts` rewrites both blocks and
+`--check` (a step of `make check-quick`, so of `check-fast` and `check-static`) fails naming the file when either is not the
+table. A reason added to the contract fails there until the clients are regenerated; never edit the blocks by hand.
+
 ## Test
 
 `jk-glance.test.ts` runs the pure-helper block of `main.js` (between `// <glance>` and `// </glance>`) on its own,
-because the mod imports gpui and herdr and cannot load under Bun: the parsers, the row builders (needs, projects, the Paused,
-Ready and Held splits, production, health), the one set of figures from the overview and the flow, the strip's words and
+because the mod imports gpui and herdr and cannot load under Bun: the parsers, the row builders (needs, projects, the reasons under each count,
+production, health), the one set of figures from the overview and the flow, the strip's words and
 order, no retired state word in anything drawn, the Shipped charts, the popover placement and the view model (`glanceModel`, every word the
 bar and a popover draw). It holds the placement rule (every popover's bottom edge `POPUP_GAP` px over its item, never
 covering it, at each end of the bar and for every height up to the tallest, clamped to the window's edges), the heights and
@@ -190,4 +200,4 @@ The app check, on a copy, because `herdr-app check` writes a generated `gpui-kit
 props (the sidebar line) and no data. To exercise the other roles seed the copy: in `init`, set `this.at`, `this.flowAt`,
 `this.overview`, `this.needs`, `this.flow`, and `this.machine` (parse real output with the block's own
 `parse*` functions) and force `this.role` to `'bar'`; for the popover `'popup'`, `setShared('jk.factory.glance', …)` with
-`glanceModel(…)` and `this.props = () => ({ item: 'ready' })`. All three pass on herdr-app 0.1.15 (gpui-shell 0.7.1).
+`glanceModel(…)` and `this.props = () => ({ item: 'notStarted' })`. All three pass on herdr-app 0.1.15 (gpui-shell 0.7.1).
