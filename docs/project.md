@@ -149,7 +149,7 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`merge`**: who merges a change of the repo: `factory` (the lead lands it, by an admin merge where the forge wants a
   review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a
   committed one (`projectMerger` in the contract). Set it in a host file once the owner's standing entry says the factory
-  may merge there. `factory land` reads it (`docs/operations.md` "Merging"): `person` always lands by pull request and, once the head is green, waits for the request's approval without holding a merge window; `factory` merges, and with `merge: factory` written in the file (not the unset default) as an admin where the forge wants a review (`REVIEW_REQUIRED`). The lead's brief names it.
+  may merge there. `factory land` reads it (`docs/operations.md` "Merging"): `person` always lands by pull request and, once the head is green, waits for the request's approval without holding a merge window; `factory` merges, and with `merge: factory` written in the file (not the unset default; a committed file counts as the default branch has it) as an admin where the forge wants a review (`REVIEW_REQUIRED`). The lead's brief names it.
 - **`accounts`**: the Claude accounts (`me2`) that may work in the repo, up to 8. Unset: every account. Admission picks
   only among them, and a lead whose account ran out moves only to another listed one. With no listed account free the
   Issue waits (`window`) until the first listed one opens; it is never moved off the list and nobody is paged. A name no
