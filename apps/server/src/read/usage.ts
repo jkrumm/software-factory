@@ -12,6 +12,12 @@ import { boundedRead } from './bounded.ts'
 
 export const USAGE_TIMEOUT_MS = 20_000
 
+/**
+ * The session ids a lead's attempt carries on the gateway's usage rows besides Claude's own: an OpenCode lead's requests
+ * bind to its spawn key (`x-agw-session`, the key or its OpenCode session id `ses_<key>`), a Claude Code lead's never do.
+ */
+export const spawnSessionIds = (key: string): string[] => [key, `ses_${key}`]
+
 export interface UsageFigures {
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
   cost: number
@@ -101,7 +107,11 @@ export async function loadUsage(
 ): Promise<Map<number, IssueUsage> | null> {
   const timeoutMs = input.timeoutMs ?? USAGE_TIMEOUT_MS
   const numbers = input.issues.map((issue) => String(issue.number))
-  const claude = [...new Set(input.issues.flatMap((issue) => issue.attempts.flatMap((a) => a.claudeSessions)))]
+  const claude = [
+    ...new Set(
+      input.issues.flatMap((issue) => issue.attempts.flatMap((a) => [...a.claudeSessions, ...spawnSessionIds(a.key)])),
+    ),
+  ]
   if (numbers.length === 0) return new Map()
   let found: { sessions: SessionRow[]; sums: Map<string, SessionSums>; shares: boolean } | null
   try {
@@ -178,7 +188,9 @@ export async function loadUsage(
     const attempts = new Map<string, UsageFigures>()
     const own = new Map<string, SessionRow>()
     for (const attempt of issue.attempts) {
-      const mine = [...new Set(attempt.claudeSessions)].flatMap((id) => byClaude.get(id) ?? [])
+      const mine = [...new Set([...attempt.claudeSessions, ...spawnSessionIds(attempt.key)])].flatMap(
+        (id) => byClaude.get(id) ?? [],
+      )
       const figures = figuresOf(mine, sums, points)
       if (figures) attempts.set(attempt.key, figures)
       for (const session of mine) own.set(session.id, session)

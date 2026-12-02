@@ -73,6 +73,37 @@ export function lightRule(facts: LightFacts): string | null {
   return null
 }
 
+/** The role table's row of the open seat: an OpenCode lead on an open model, started by the light rule while the metered credit lasts. */
+export const OPEN_ROLE = 'open'
+/** OpenCode leads that may run at once: each runs a private server. */
+export const OPEN_MAX_LEADS = 2
+/**
+ * The metered key's rolling 30-day spend, in dollars, from which a light Issue starts on the light row again. The key's cap
+ * is 500 dollars (the gateway's wallet line); the rest is for the factory's agw workflows. Constants, not settings.
+ */
+export const OPEN_SPEND_CEILING_USD = 400
+/** A spend snapshot older than this says nothing of the current spend (the gateway's wallet gate reads the same age). */
+export const OPEN_SNAPSHOT_MAX_AGE_MS = 48 * 3_600_000
+
+/** What decides whether an Issue the light rule names starts on the open seat instead. */
+export interface OpenFacts {
+  /** the Issue's project is a work project: its text never goes to an open model */
+  work: boolean
+  /** the open seat is shown worse than the light row (`readOpenGate`); unmeasured is not */
+  gateWorse: boolean
+  /** OpenCode leads running now */
+  running: number
+  /** the metered key's rolling 30-day spend; null: no snapshot, or a stale one, which reads as no credit */
+  spendUsd: number | null
+}
+
+/** Whether a light Issue starts on the open seat: every condition holds, else it starts light and nothing waits. */
+export function startsOpen(facts: OpenFacts): boolean {
+  if (facts.work || facts.gateWorse) return false
+  if (facts.running >= OPEN_MAX_LEADS) return false
+  return facts.spendUsd !== null && facts.spendUsd < OPEN_SPEND_CEILING_USD
+}
+
 /** A light lead's second stall, or its second refused ship, moves it up. */
 const MOVE_UP_AFTER = 2
 

@@ -1,0 +1,80 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
+import type { SQL } from 'bun'
+import { costOfIssues } from '../../src/read/kpis.ts'
+import { readOpenGate, readSeatKpis } from '../../src/read/kpis-seats.ts'
+
+/**
+ * The open seat over a real Postgres: ten Issues the light rule seated on the open row and ten on the light row, all
+ * passed on their first watch. The open seat's gateway rows bind to the spawn key (`lead-<n>-<attempt>`, or its OpenCode
+ * session `ses_lead-<n>-<attempt>`), never to a Claude session a hook reported.
+ */
+let db: TestCluster
+let sql: SQL
+const NOW = new Date('2026-11-17T12:00:00Z')
+const ago = (hours: number): Date => new Date(NOW.getTime() - hours * 3_600_000)
+const W = { from: ago(7 * 24), to: NOW }
+
+let events = 0
+async function event(issue: string, version: number, kind: string, at: Date, payload: Record<string, unknown>) {
+  events += 1
+  await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+    VALUES (${`event_${events}`}, ${issue}, ${`key_${events}`}, ${kind}, ${payload}, 'factory', ${at}, 'applied', ${version},
+      ${kind === 'filed' ? null : 'working'}, ${kind === 'filed' ? 'settling' : 'working'})`
+}
+
+async function lead(n: number, role: 'open' | 'light') {
+  const issue = `issue_${n}`
+  await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, 'app', 'working', 3)`
+  await event(issue, 1, 'filed', ago(10), {})
+  const seat =
+    role === 'open'
+      ? { tier: 'open', effort: 'high', role, rule: 'kind:docs', program: 'opencode' }
+      : { tier: 'haiku', effort: 'high', role, rule: 'kind:docs' }
+  await event(issue, 2, 'lead_started', ago(9), { attempt: 1, terminal: 't', seat })
+  await sql`INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at, started_at, tier, effort, program)
+    VALUES (${issue}, 1, ${`b-${n}`}, ${ago(9)}, ${ago(9)}, ${seat.tier}, 'high', ${role === 'open' ? 'opencode' : null})`
+  await sql`INSERT INTO factory.quality_watches (key, issue_id, attempt, watch, started_at, window_ms, answer, answered_at)
+    VALUES (${`w:${issue}`}, ${issue}, 1, 1, ${ago(2)}, 0, 'passed', ${ago(1)})`
+}
+
+beforeAll(async () => {
+  db = await startMigratedCluster()
+  sql = db.sql
+  for (let n = 1; n <= 10; n += 1) await lead(n, 'open')
+  for (let n = 11; n <= 20; n += 1) await lead(n, 'light')
+  await sql`CREATE SCHEMA usage`
+  await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
+  await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`
+  // the gateway's rows of two open leads: one under the spawn key, one under the OpenCode session of the key
+  await sql`INSERT INTO usage.sessions VALUES (1, 'lead-1-1', NULL), (2, 'ses_lead-2-1', NULL)`
+  await sql`INSERT INTO usage.records_unique VALUES (1, 2.5), (2, 1.5)`
+})
+
+afterAll(async () => {
+  await db.stop()
+})
+
+const cost = (issues: readonly string[]) => costOfIssues(sql, issues, 5_000)
+
+describe('the open seat', () => {
+  test('is its own row with dollars per Issue from the gateway rows of its spawn keys; its Issues leave the light row', async () => {
+    const { rows, delivery } = await readSeatKpis(sql, W, { now: NOW, cost })
+    expect(rows.map((row) => row.seat)).toEqual(['light', 'open', 'lead'])
+    const open = rows.find((row) => row.seat === 'open')
+    expect(open).toMatchObject({ tier: null, issues: 10, firstWatches: 10, firstPassRate: 1, movedUp: 0 })
+    expect(open?.costPerIssue).toBeCloseTo(0.4)
+    expect(rows.find((row) => row.seat === 'light')).toMatchObject({ issues: 10 })
+    expect(delivery.light.issues).toBe(10)
+  })
+
+  test("the gate is open while unmeasured or not shown worse, closed once a measured pass rate is far under light's", async () => {
+    expect(await readOpenGate(sql, { now: NOW, cost })).toBe(true)
+    await sql`UPDATE factory.quality_watches SET answer = 'regressed' WHERE issue_id IN ('issue_1', 'issue_2', 'issue_3', 'issue_4', 'issue_5')`
+    expect(await readOpenGate(sql, { now: NOW, cost })).toBe(false)
+    // too few finished first watches on the open seat is no reading
+    await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ('issue_6', 'issue_7')`
+    expect(await readOpenGate(sql, { now: NOW, cost })).toBe(true)
+  })
+})

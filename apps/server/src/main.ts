@@ -73,7 +73,7 @@ import { shipIssue } from './app/quality-ship.ts'
 import { startWatchPort } from './app/quality-watch.ts'
 import { factoryDataDir, loadCheckpointSettings } from './checkpoint-settings.ts'
 import { storedChecks } from './app/leads-checks.ts'
-import { composeLeads, lightReaders } from './compose-leads.ts'
+import { composeLeads, lightReaders, openReaders } from './compose-leads.ts'
 import { heldSlotCwds } from './app/leads-quiesce.ts'
 import { plannedSeatTable } from './app/leads-seat-table.ts'
 import { loginErrands } from './app/login-errands.ts'
@@ -231,6 +231,7 @@ async function main(env: Environment): Promise<void> {
     leadPrograms(leadSettings).map((program) => program.id),
   )
   const light = lightReaders(sql, systemClock)
+  const open = openReaders(sql, systemClock)
   // The planned seat is what the lead's start would choose now: the `lead` row, or the `light` row when the light rule names the Issue.
   const seatTable = plannedSeatTable({ roles, light })
   // The two reviewer rows as the table stands: the seat a review's record names, and the words beside the Improve numbers.
@@ -313,6 +314,7 @@ async function main(env: Environment): Promise<void> {
     (await reaperProcessTable.read())?.map(({ pid, ppid, session }) => ({ pid, ppid, session })) ?? null
   const leads = composeLeads({
     light,
+    open,
     sql,
     uow,
     clock: systemClock,

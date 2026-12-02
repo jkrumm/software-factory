@@ -477,8 +477,8 @@ export const Kpi = z
   .meta({ id: 'Kpi' })
 export type Kpi = z.infer<typeof Kpi>
 
-/** The seats a lead starts on, as the seat table groups them: the light row, the lead row, a seat the filer named. */
-export const KPI_SEATS = ['light', 'lead', 'filed'] as const
+/** The seats a lead starts on, as the seat table groups them: the light row, the open seat (the light rule's Issues of an open project on the OpenCode seat), the lead row, a seat the filer named. */
+export const KPI_SEATS = ['light', 'open', 'lead', 'filed'] as const
 
 /**
  * The Issues whose first lead started in the window, grouped by the seat that first lead ran on: an Issue counts for the

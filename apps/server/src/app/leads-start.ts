@@ -1,6 +1,13 @@
 import { type Effort, REVIEWER_CHEAP_ROLE, type Tier } from '@software-factory/contract'
 import { type BriefInput, buildBrief, fitNotes, MAX_BRIEF_SIGNALS } from '../domains/leads/brief.ts'
-import { HANDOVER_TURN_GRACE_MS, LEAD_ROLE, LIGHT_ROLE, lightRule } from '../domains/leads/light.ts'
+import {
+  HANDOVER_TURN_GRACE_MS,
+  LEAD_ROLE,
+  LIGHT_ROLE,
+  lightRule,
+  OPEN_ROLE,
+  startsOpen,
+} from '../domains/leads/light.ts'
 import { reviewerBrief, reviewerRoleFor } from '../domains/leads/reviewer.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
@@ -212,7 +219,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       })
       if (!saved.ok) return err(stepError(START_STEPS.record, saved.error))
     }
-    const role = await seatFor(deps, current, origin, repoPath)
+    const role = await seatFor(deps, current, origin, { repo: repoPath, attempt })
     if (!role.ok) return fail(role.error, START_STEPS.roles)
     const movedUp = movedFrom && (await movedUpOf(deps, issue, movedFrom))
 
@@ -312,7 +319,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
   // reviewer row is not decided again: the brief was typed under a decision this path cannot read back, and a row that
   // differs from the brief would be measured as a seat the lead was never told to use. None is recorded: the reviews of
   // that lead are left out of the reviewer table.
-  const decided = await seatFor(deps, current, origin, row.repoPath ?? current.repo)
+  const decided = await seatFor(deps, current, origin, { repo: row.repoPath ?? current.repo, attempt })
   const seat = decided.ok ? decided.value : current.seat
   const recorded = await deps.uow.run(async ({ work }) => {
     const first = await recordStarted(work, deps, issue, attempt, row.terminal ?? name, seat, null)
@@ -337,11 +344,44 @@ export interface LeadSeat {
   moveUp?: true | undefined
 }
 
+/** Where the lead starts: its project's repo and the attempt, which the open seat's cap does not count against itself. */
+export interface SeatPlace {
+  repo: string
+  attempt: number
+}
+
+/**
+ * Whether an Issue the light rule names starts on the open seat: its project is no work project, the open seat is not
+ * shown worse, fewer than `OPEN_MAX_LEADS` OpenCode leads run and the metered credit lasts (`startsOpen`). A reading that
+ * fails is a no: the Issue starts light and nothing waits.
+ */
+async function opensSeat(deps: LeadDeps, issue: Issue, place: SeatPlace, program: string): Promise<boolean> {
+  const open = deps.openSeat
+  if (!open) return false
+  const work = await deps.checks.work(place.repo).catch(() => null)
+  if (!work?.ok || work.value) return false
+  const running = await deps.uow
+    .run(async ({ leads }) => ok(await leads.runningOn(program, { issue: issue.id, attempt: place.attempt })))
+    .catch(() => null)
+  if (!running?.ok) return false
+  const spendUsd = await open.spend(deps.clock.now()).catch(() => null)
+  if (spendUsd === null) return false
+  const gateWorse = !(await open.gate().catch(() => false))
+  return startsOpen({ work: false, gateWorse, running: running.value, spendUsd })
+}
+
 /**
  * The seat the lead starts on: the Issue's seat as filed always wins; with none, the table's `light` row when the light
- * rule names the Issue (and the table has the row), else its `lead` row.
+ * rule names the Issue (and the table has the row), else its `lead` row. With a `place` the light rule's Issue of an open
+ * project starts on the `open` row instead while the credit lasts; the seat keeps the rule's name, so a struggling lead
+ * moves up to the lead row once.
  */
-export async function seatOf(deps: LeadDeps, issue: Issue, origin: SeatOrigin): Promise<Result<LeadSeat, PortError>> {
+export async function seatOf(
+  deps: LeadDeps,
+  issue: Issue,
+  origin: SeatOrigin,
+  place?: SeatPlace,
+): Promise<Result<LeadSeat, PortError>> {
   // A move-up that named its row (the lead row's step: `strong`): the next lead starts there; a table without the row is the
   // lead row as before.
   if (issue.movedTo) {
@@ -397,6 +437,11 @@ export async function seatOf(deps: LeadDeps, issue: Issue, origin: SeatOrigin): 
     triageSmall: issue.size === 'small' && (await (deps.lightGate?.().catch(() => false) ?? false)),
   })
   if (rule) {
+    const open = place && deps.openSeat ? await deps.roles.role(OPEN_ROLE) : null
+    if (open && !open.ok && open.error.kind !== 'refused') return open
+    if (place && open?.ok && open.value.program && (await opensSeat(deps, issue, place, open.value.program))) {
+      return ok({ ...open.value, role: OPEN_ROLE, rule })
+    }
     const light = await deps.roles.role(LIGHT_ROLE)
     if (light.ok) return ok({ ...light.value, role: LIGHT_ROLE, rule })
     if (light.error.kind !== 'refused') return light
@@ -414,11 +459,11 @@ async function seatFor(
   deps: LeadDeps,
   issue: Issue,
   origin: SeatOrigin,
-  repo: string,
+  place: SeatPlace,
 ): Promise<Result<LeadSeat & { note?: string }, PortError>> {
-  const seat = await seatOf(deps, issue, origin)
+  const seat = await seatOf(deps, issue, origin, place)
   if (!seat.ok || !seat.value.program || seat.value.program === DEFAULT_PROGRAM) return seat
-  const work = await deps.checks.work(repo)
+  const work = await deps.checks.work(place.repo)
   if (!work.ok) return work
   if (!work.value) return seat
   const lead = await deps.roles.lead()
