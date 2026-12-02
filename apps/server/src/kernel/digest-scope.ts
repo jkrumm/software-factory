@@ -62,7 +62,7 @@ export const shipped = (issue: DigestIssue): boolean =>
 
 /**
  * What the project has, counted from the Issues: never from the model. `queueKind` says why a queued Issue stays queued
- * (the capacity read); without it a queued Issue is Ready, as on every other surface.
+ * (the capacity read); without it a queued Issue is Not started for the accounts' turn, as on every other surface.
  */
 export function countsOf(
   issues: readonly DigestIssue[],

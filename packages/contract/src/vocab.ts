@@ -13,7 +13,7 @@ export type OpenIssueState = (typeof OPEN_ISSUE_STATES)[number]
 export const ISSUE_STATES = [...OPEN_ISSUE_STATES, 'closed'] as const
 export type IssueState = (typeof ISSUE_STATES)[number]
 
-/** Before a lead has it: triage or the queue still holds the Issue back (`WORK_GROUPS.notStarted` counts these as words). */
+/** Before a lead has it: triage or the queue still holds the Issue back (Not started). */
 export const UNSTARTED_ISSUE_STATES = ['settling', 'queued'] as const satisfies readonly OpenIssueState[]
 
 /** A lead is running it, or the watch after the ship is on. */

@@ -178,7 +178,7 @@ export async function readProjectIndex(
   options: {
     now: Date
     groups: ProjectGroups
-    /** why each queued Issue stays queued: Ready or Held */ queue?: QueueReasons
+    /** why each queued Issue stays queued */ queue?: QueueReasons
   },
 ): Promise<ProjectIndexModel> {
   const { now, groups } = options
