@@ -665,7 +665,7 @@ class Lander {
       throw new Refused(
         'approval',
         `#${pr.number} has no approval and the wait could not be recorded: ${lastLines(deferred.err || deferred.out) || `exit ${deferred.code}`}`,
-        `${defer.join(' ')}`,
+        defer.join(' '),
       )
     this.out(
       `approval: #${pr.number} waits for a person's approval; recorded as ${defer.join(' ')}; no merge window is held`,

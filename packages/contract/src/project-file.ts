@@ -744,7 +744,6 @@ const MAX_ACCOUNTS = 8
 const MAX_RULES = 8
 const MERGE_CONSUMER =
   'factory land (apps/cli/src/land.ts) and the lead brief (apps/server/src/domains/leads/brief.ts), through projectMerger'
-const NOT_READ_YET = 'nothing yet: read by a later release'
 const ACCOUNTS_CONSUMER = 'admission and the account move (apps/server/src/domains/capacity/accounts.ts, pickAccount)'
 const RULES_CONSUMER = 'the lead brief (apps/server/src/domains/leads/brief.ts, apps/server/src/app/leads-checks.ts)'
 
