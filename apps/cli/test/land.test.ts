@@ -42,7 +42,7 @@ S="$LAND_STATE"
 echo "gh $*" >> "$S/calls"
 case "$1 $2" in
   "pr view")
-    case "$*" in *reviewDecision*) printf '{"reviewDecision":"%s"}' "$(cat "$S/review-decision" 2>/dev/null)"; exit 0 ;; esac
+    case "$*" in *reviewDecision*) [ -f "$S/decision-fails" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; printf '{"reviewDecision":"%s"}' "$(cat "$S/review-decision" 2>/dev/null)"; exit 0 ;; esac
     [ -f "$S/no-pr" ] && { echo "no pull requests found" >&2; exit 1; }
     [ -f "$S/blip" ] && [ "$(grep -c '^gh pr view' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }
     [ -f "$S/blip-twice" ] && case "$(grep -c '^gh pr view' "$S/calls")" in 2|4) echo "dial tcp: i/o timeout" >&2; exit 1 ;; esac
@@ -1513,6 +1513,7 @@ describe("factory land follows the project's merge setting", () => {
     await setMerge('merge: factory\n')
     await writeFile(join(state, 'merge-refused'), '')
     await writeFile(join(state, 'admin-ok'), '')
+    await writeFile(join(state, 'decision-fails'), '')
     const result = await land().done
     expect(result.code).toBe(1)
     expect(await calls()).not.toContain('--admin')
