@@ -18,7 +18,7 @@
   says; write for them instead of against them:
     - Theme: the Console sets data-theme="light" or "dark" on <html> (and its own color-scheme) from its toggle, which wins
       over the system. The token block below follows it: :root[data-theme=dark] as well as prefers-color-scheme. Colour
-      everything from the tokens (var(--vx-*)), never a hex, and the page follows the theme and re-themes without a reload.
+      everything from the tokens (var(--basalt-*)), never a hex, and the page follows the theme and re-themes without a reload.
       An SVG is drawn with the tokens too (see .svg-box), never a fixed fill. A screenshot (img) is never recoloured.
     - Body text is 18 px (the reader's control makes it 16 or 20): html and body font-size and line-height are the Console's.
       Size everything else in rem or em, never in px, so it scales with the reader's choice.
@@ -58,85 +58,82 @@
     <style>
       /* tokens:begin - generated from src/styles/tokens.css by scripts/templates.ts; do not edit */
       :root {
-        --vx-surface-bg: #f2f2f5;
-        --vx-surface-panel: #fafafd;
-        --vx-surface-subtle: #f4f4f8;
-        --vx-surface-border: #e2e2e5;
-        --vx-ink: #262629;
-        --vx-ink2: #404043;
-        --vx-faint: #69696c;
-        --vx-accent: #4374a6;
-        --vx-accent-fill: #4374a6;
-        --vx-on-accent: #ffffff;
-        --vx-good-solid: #2f774b;
-        --vx-warn-solid: #935f00;
-        --vx-bad-solid: #b5403d;
-        --vx-good-soft: color-mix(in srgb, var(--vx-good-solid) 8%, transparent);
-        --vx-warn: color-mix(in srgb, var(--vx-warn-solid) 8%, transparent);
-        --vx-bad: color-mix(in srgb, var(--vx-bad-solid) 18%, transparent);
-        --vx-radius-card: 10px;
-        --vx-radius-ctrl: 6px;
-        --vx-radius-fine: 4px;
-        --vx-prose-measure: 72ch;
-        --vx-space-stack-sm: 8px;
-        --vx-space-stack-md: 12px;
-        --vx-space-stack-lg: 16px;
-        --vx-space-stack-xl: 24px;
+        --basalt-canvas: #efeff3;
+        --basalt-card: #f6f6fa;
+        --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
+        --basalt-ink: #262629;
+        --basalt-ink-muted: #525255;
+        --basalt-ink-faint: #656569;
+        --basalt-brand: #3d6fa1;
+        --basalt-brand-fill: #4374a6;
+        --basalt-on-brand: #ffffff;
+        --basalt-good: #266f43;
+        --basalt-warn: #895700;
+        --basalt-bad: #ac3837;
+        --basalt-radius-card: 14px;
+        --basalt-radius-ctrl: 8px;
+        --basalt-radius-chip: 5px;
+        --basalt-measure: 72ch;
+        --soft-good: color-mix(in srgb, var(--basalt-good) 8%, transparent);
+        --soft-warn: color-mix(in srgb, var(--basalt-warn) 8%, transparent);
+        --soft-bad: color-mix(in srgb, var(--basalt-bad) 18%, transparent);
+        --space-stack-sm: 8px;
+        --space-stack-md: 12px;
+        --space-stack-lg: 16px;
+        --space-stack-xl: 24px;
         color-scheme: light dark;
       }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme='light']) {
-          --vx-surface-bg: #27272a;
-          --vx-surface-panel: #2b2b2e;
-          --vx-surface-subtle: #323235;
-          --vx-surface-border: #444447;
-          --vx-ink: #e5e5e9;
-          --vx-ink2: #dddde1;
-          --vx-faint: #a7a7aa;
-          --vx-accent: #a2c3f0;
-          --vx-accent-fill: #4374a6;
-          --vx-on-accent: #ffffff;
-          --vx-good-solid: #52c07c;
-          --vx-warn-solid: #e6a53d;
-          --vx-bad-solid: #fe8178;
-          --vx-good-soft: color-mix(in srgb, var(--vx-good-solid) 8%, transparent);
-          --vx-warn: color-mix(in srgb, var(--vx-warn-solid) 8%, transparent);
-          --vx-bad: color-mix(in srgb, var(--vx-bad-solid) 18%, transparent);
-          --vx-radius-card: 10px;
-          --vx-radius-ctrl: 6px;
-          --vx-radius-fine: 4px;
-          --vx-prose-measure: 72ch;
-          --vx-space-stack-sm: 8px;
-          --vx-space-stack-md: 12px;
-          --vx-space-stack-lg: 16px;
-          --vx-space-stack-xl: 24px;
+          --basalt-canvas: #27272a;
+          --basalt-card: #323235;
+          --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
+          --basalt-ink: #e5e5e9;
+          --basalt-ink-muted: #d4d4d8;
+          --basalt-ink-faint: #a7a7aa;
+          --basalt-brand: #a2c3f0;
+          --basalt-brand-fill: #4374a6;
+          --basalt-on-brand: #ffffff;
+          --basalt-good: #65d38d;
+          --basalt-warn: #f3b148;
+          --basalt-bad: #ffa59c;
+          --basalt-radius-card: 14px;
+          --basalt-radius-ctrl: 8px;
+          --basalt-radius-chip: 5px;
+          --basalt-measure: 72ch;
+          --soft-good: color-mix(in srgb, var(--basalt-good) 8%, transparent);
+          --soft-warn: color-mix(in srgb, var(--basalt-warn) 8%, transparent);
+          --soft-bad: color-mix(in srgb, var(--basalt-bad) 18%, transparent);
+          --space-stack-sm: 8px;
+          --space-stack-md: 12px;
+          --space-stack-lg: 16px;
+          --space-stack-xl: 24px;
         }
       }
       :root[data-theme='dark'] {
-        --vx-surface-bg: #27272a;
-        --vx-surface-panel: #2b2b2e;
-        --vx-surface-subtle: #323235;
-        --vx-surface-border: #444447;
-        --vx-ink: #e5e5e9;
-        --vx-ink2: #dddde1;
-        --vx-faint: #a7a7aa;
-        --vx-accent: #a2c3f0;
-        --vx-accent-fill: #4374a6;
-        --vx-on-accent: #ffffff;
-        --vx-good-solid: #52c07c;
-        --vx-warn-solid: #e6a53d;
-        --vx-bad-solid: #fe8178;
-        --vx-good-soft: color-mix(in srgb, var(--vx-good-solid) 8%, transparent);
-        --vx-warn: color-mix(in srgb, var(--vx-warn-solid) 8%, transparent);
-        --vx-bad: color-mix(in srgb, var(--vx-bad-solid) 18%, transparent);
-        --vx-radius-card: 10px;
-        --vx-radius-ctrl: 6px;
-        --vx-radius-fine: 4px;
-        --vx-prose-measure: 72ch;
-        --vx-space-stack-sm: 8px;
-        --vx-space-stack-md: 12px;
-        --vx-space-stack-lg: 16px;
-        --vx-space-stack-xl: 24px;
+        --basalt-canvas: #27272a;
+        --basalt-card: #323235;
+        --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
+        --basalt-ink: #e5e5e9;
+        --basalt-ink-muted: #d4d4d8;
+        --basalt-ink-faint: #a7a7aa;
+        --basalt-brand: #a2c3f0;
+        --basalt-brand-fill: #4374a6;
+        --basalt-on-brand: #ffffff;
+        --basalt-good: #65d38d;
+        --basalt-warn: #f3b148;
+        --basalt-bad: #ffa59c;
+        --basalt-radius-card: 14px;
+        --basalt-radius-ctrl: 8px;
+        --basalt-radius-chip: 5px;
+        --basalt-measure: 72ch;
+        --soft-good: color-mix(in srgb, var(--basalt-good) 8%, transparent);
+        --soft-warn: color-mix(in srgb, var(--basalt-warn) 8%, transparent);
+        --soft-bad: color-mix(in srgb, var(--basalt-bad) 18%, transparent);
+        --space-stack-sm: 8px;
+        --space-stack-md: 12px;
+        --space-stack-lg: 16px;
+        --space-stack-xl: 24px;
       }
       /* tokens:end */
 
@@ -144,18 +141,18 @@
         --font-sans:
           'Nunito Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
         --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-        --factory-highlight: color-mix(in srgb, var(--vx-accent) 22%, transparent);
-        --factory-highlight-active: color-mix(in srgb, var(--vx-accent) 48%, transparent);
-        --factory-highlight-ink: var(--vx-ink);
+        --factory-highlight: color-mix(in srgb, var(--basalt-brand) 22%, transparent);
+        --factory-highlight-active: color-mix(in srgb, var(--basalt-brand) 48%, transparent);
+        --factory-highlight-ink: var(--basalt-ink);
       }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        padding: var(--vx-space-stack-xl) 32px;
-        background: var(--vx-surface-bg);
-        color: var(--vx-ink);
+        padding: var(--space-stack-xl) 32px;
+        background: var(--basalt-canvas);
+        color: var(--basalt-ink);
         font: 18px/1.65 var(--font-sans);
       }
       main {
@@ -170,15 +167,15 @@
       }
       h1 {
         font-size: 1.75rem;
-        margin: 0 0 var(--vx-space-stack-sm);
+        margin: 0 0 var(--space-stack-sm);
       }
       h2 {
         font-size: 1.3rem;
-        margin: var(--vx-space-stack-xl) 0 var(--vx-space-stack-sm);
+        margin: var(--space-stack-xl) 0 var(--space-stack-sm);
       }
       h3 {
         font-size: 1.1rem;
-        margin: var(--vx-space-stack-lg) 0 var(--vx-space-stack-sm);
+        margin: var(--space-stack-lg) 0 var(--space-stack-sm);
       }
       p,
       ul,
@@ -187,20 +184,20 @@
       pre,
       figure,
       .callout {
-        margin: var(--vx-space-stack-md) 0;
+        margin: var(--space-stack-md) 0;
       }
       .meta {
-        color: var(--vx-faint);
+        color: var(--basalt-ink-faint);
         font-size: 0.9rem;
         margin: 0;
       }
       a {
-        color: var(--vx-accent);
+        color: var(--basalt-brand);
       }
       .callout {
-        padding: var(--vx-space-stack-md) var(--vx-space-stack-lg);
-        background: var(--vx-surface-panel);
-        border-radius: var(--vx-radius-card);
+        padding: var(--space-stack-md) var(--space-stack-lg);
+        background: var(--basalt-card);
+        border-radius: var(--basalt-radius-card);
       }
       .callout > :first-child {
         margin-top: 0;
@@ -209,17 +206,17 @@
         margin-bottom: 0;
       }
       .callout.good {
-        background: var(--vx-good-soft);
+        background: var(--soft-good);
       }
       .callout.warn {
-        background: var(--vx-warn);
+        background: var(--soft-warn);
       }
       .callout.bad {
-        background: var(--vx-bad);
+        background: var(--soft-bad);
       }
       .callout-title {
         font-weight: 700;
-        margin-bottom: var(--vx-space-stack-sm);
+        margin-bottom: var(--space-stack-sm);
       }
       .table-wrap {
         overflow-x: auto;
@@ -231,13 +228,13 @@
       }
       th,
       td {
-        border-bottom: 1px solid var(--vx-surface-border);
+        border-bottom: 1px solid var(--basalt-hairline);
         padding: 6px 10px;
         text-align: left;
         vertical-align: top;
       }
       th {
-        background: var(--vx-surface-subtle);
+        background: var(--basalt-canvas);
         font-weight: 700;
       }
       code,
@@ -246,24 +243,24 @@
         font-size: 0.88em;
       }
       code {
-        background: var(--vx-surface-subtle);
+        background: var(--basalt-canvas);
         padding: 1px 5px;
-        border-radius: var(--vx-radius-fine);
+        border-radius: var(--basalt-radius-chip);
       }
       pre {
         overflow-x: auto;
-        padding: var(--vx-space-stack-md);
-        background: var(--vx-surface-subtle);
-        border-radius: var(--vx-radius-ctrl);
+        padding: var(--space-stack-md);
+        background: var(--basalt-canvas);
+        border-radius: var(--basalt-radius-ctrl);
       }
       pre code {
         background: none;
         padding: 0;
       }
       figure {
-        padding: var(--vx-space-stack-md);
-        background: var(--vx-surface-panel);
-        border-radius: var(--vx-radius-card);
+        padding: var(--space-stack-md);
+        background: var(--basalt-card);
+        border-radius: var(--basalt-radius-card);
       }
       figure svg,
       figure img {
@@ -273,38 +270,38 @@
         margin: 0 auto;
       }
       figcaption {
-        color: var(--vx-faint);
+        color: var(--basalt-ink-faint);
         font-size: 0.88rem;
-        margin-top: var(--vx-space-stack-sm);
+        margin-top: var(--space-stack-sm);
         text-align: center;
       }
       .svg-line {
-        stroke: var(--vx-surface-border);
+        stroke: var(--basalt-hairline);
         fill: none;
         stroke-width: 2;
       }
       .svg-box {
-        fill: var(--vx-surface-subtle);
-        stroke: var(--vx-accent);
+        fill: var(--basalt-canvas);
+        stroke: var(--basalt-brand);
         stroke-width: 2;
       }
       .svg-text {
-        fill: var(--vx-ink);
+        fill: var(--basalt-ink);
         font: 14px var(--font-sans);
       }
       /* a diagram from scripts/diagram.ts (Pele): its variables follow the tokens, so the theme re-colours it */
       .pele {
-        --pele-bg: var(--vx-surface-panel);
-        --pele-fg: var(--vx-ink);
-        --pele-muted: var(--vx-faint);
-        --pele-line: var(--vx-ink2);
-        --pele-surface: var(--vx-surface-subtle);
-        --pele-surface-alt: var(--vx-surface-bg);
-        --pele-border: var(--vx-surface-border);
-        --pele-accent: var(--vx-accent);
+        --pele-bg: var(--basalt-card);
+        --pele-fg: var(--basalt-ink);
+        --pele-muted: var(--basalt-ink-faint);
+        --pele-line: var(--basalt-ink);
+        --pele-surface: var(--basalt-canvas);
+        --pele-surface-alt: var(--basalt-canvas);
+        --pele-border: var(--basalt-hairline);
+        --pele-accent: var(--basalt-brand);
         --pele-font: var(--font-sans);
         --pele-font-mono: var(--font-mono);
-        --pele-radius: var(--vx-radius-ctrl);
+        --pele-radius: var(--basalt-radius-ctrl);
       }
     </style>
   </head>

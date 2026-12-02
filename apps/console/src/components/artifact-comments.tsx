@@ -168,7 +168,7 @@ function AnnotationItem({
       >
         {mine ? 'Y' : 'L'}
       </span>
-      <span className="text-[length:var(--vx-text-sm)] font-semibold">{mine ? 'You' : 'The lead'}</span>
+      <span className="text-[length:var(--basalt-text-sm)] font-semibold">{mine ? 'You' : 'The lead'}</span>
       <Ago iso={item.at} now={now} className="font-mono text-xs whitespace-nowrap text-muted-foreground" />
       {item.editedAt ? (
         <span
@@ -202,7 +202,7 @@ function AnnotationItem({
             autoFocus
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            className="text-[length:var(--vx-text-sm)]"
+            className="text-[length:var(--basalt-text-sm)]"
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setMode('view')}>
@@ -226,7 +226,7 @@ function AnnotationItem({
           “{item.quote}”
         </span>
       )}
-      <span className="text-[length:var(--vx-text-sm)] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <span className="text-[length:var(--basalt-text-sm)] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
         {item.comment}
       </span>
       {item.disposition ? (
@@ -238,7 +238,7 @@ function AnnotationItem({
             <Ago iso={item.disposition.at} now={now} className="font-mono text-xs text-muted-foreground" />
           </span>
           {item.disposition.note ? (
-            <span className="text-[length:var(--vx-text-sm)] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <span className="text-[length:var(--basalt-text-sm)] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
               {item.disposition.note}
             </span>
           ) : null}
@@ -404,7 +404,7 @@ function GeneralComment({ detail, review }: { detail: ArtifactDetail; review: Re
         value={comment}
         onChange={(event) => setComment(event.target.value)}
         placeholder="A comment on the whole artifact"
-        className="min-h-12 bg-background text-[length:var(--vx-text-sm)] dark:bg-background"
+        className="min-h-12 bg-background text-[length:var(--basalt-text-sm)] dark:bg-background"
       />
       <Button type="submit" variant="outline" size="sm" className="self-end" disabled={comment.trim() === ''}>
         Add general comment

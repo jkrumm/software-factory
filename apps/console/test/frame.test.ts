@@ -130,21 +130,23 @@ describe('the theme of an artifact in the frame (public/frame/frame.js)', () => 
 
   test('the base uses the dark values of src/styles/tokens.css and inverts nothing', () => {
     const tokens = read('src/styles/tokens.css')
-    const dark = tokens.slice(tokens.indexOf(":root,\n:root[data-theme='dark'] {"))
+    const dark = tokens.slice(tokens.indexOf(":root[data-theme='dark'] {"))
     const value = (name: string) => new RegExp(`${name}:\\s*([^;]+);`).exec(dark)?.[1]?.trim()
     const base = frame.DARK_BASE_CSS
     for (const [local, token] of [
-      ['--fd-bg', '--vx-surface-bg'],
-      ['--fd-panel', '--vx-surface-panel'],
-      ['--fd-subtle', '--vx-surface-subtle'],
-      ['--fd-border', '--vx-surface-border'],
-      ['--fd-ink', '--vx-ink'],
-      ['--fd-faint', '--vx-faint'],
-      ['--fd-accent', '--vx-accent'],
+      ['--fd-bg', '--basalt-canvas'],
+      ['--fd-panel', '--basalt-card'],
+      ['--fd-subtle', '--basalt-raised'],
+      ['--fd-ink', '--basalt-ink'],
+      ['--fd-faint', '--basalt-ink-faint'],
+      ['--fd-accent', '--basalt-brand'],
     ] as const) {
       expect(value(token)).toBeDefined()
       expect(base).toContain(`${local}: ${value(token)};`)
     }
+    // the hairline is the ink at 9 %, which the frame writes over its own ink
+    expect(value('--basalt-hairline')).toBe('color-mix(in srgb, var(--basalt-ink) 9%, transparent)')
+    expect(base).toContain('--fd-border: color-mix(in srgb, #e5e5e9 9%, transparent);')
     expect(base).not.toMatch(/invert|filter/)
     expect(loader).not.toMatch(/filter\s*:/)
   })
@@ -259,7 +261,7 @@ describe('templates/artifact.html', () => {
 
   test('carries light and dark tokens and the semantic classes', () => {
     expect(template).toContain('prefers-color-scheme: dark')
-    expect(template).toContain('--vx-surface-bg')
+    expect(template).toContain('--basalt-canvas')
     for (const cls of ['.callout', 'table', 'pre', 'figure']) expect(template).toContain(cls)
     expect(template).toContain('<svg')
   })

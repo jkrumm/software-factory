@@ -384,7 +384,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
       <div
         hidden={!wide}
         className="max-h-[calc(100dvh-12.5rem)] overflow-auto rounded-xl bg-card"
-        style={{ boxShadow: 'var(--vx-shadow-card)' }}
+        style={{ boxShadow: 'var(--basalt-shadow-card)' }}
         onPointerLeave={() => {
           clearTimer()
           setPreview(null)
@@ -410,7 +410,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                       aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
                       className={cn(
                         'sticky top-0 z-10 h-8 bg-card px-2 text-xs last:pr-4 font-medium whitespace-nowrap text-muted-foreground',
-                        'shadow-[inset_0_-1px_0_var(--vx-grid)]',
+                        'shadow-[inset_0_-1px_0_var(--basalt-grid)]',
                         id === 'name' && 'left-0 z-20 pl-4',
                         head.align === 'right' ? 'text-right' : 'text-left',
                       )}
@@ -470,7 +470,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                     data-keynav=""
                     aria-label={project.name}
                     className={cn(
-                      'group/row cursor-pointer text-[length:var(--vx-text-sm)] outline-none',
+                      'group/row cursor-pointer text-[length:var(--basalt-text-sm)] outline-none',
                       ROW_HEIGHT[prefs.density],
                       'hover:bg-accent focus-visible:bg-accent data-[preview=true]:bg-accent',
                     )}
@@ -497,7 +497,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                         <td
                           key={c.id}
                           className={cn(
-                            'px-2 shadow-[inset_0_-1px_0_var(--vx-grid)] last:pr-4',
+                            'px-2 shadow-[inset_0_-1px_0_var(--basalt-grid)] last:pr-4',
                             id === 'name' &&
                               'sticky left-0 z-[1] bg-card pl-4 group-hover/row:bg-accent group-focus-visible/row:bg-accent group-data-[preview=true]/row:bg-accent',
                             HEADS[id].align === 'right' && 'text-right',
@@ -559,7 +559,7 @@ function ColumnsMenu({ columns }: { columns: { id: ColumnId; label: string; show
         <Popover.Positioner sideOffset={6} align="end" className="isolate z-50">
           <Popover.Popup
             className="w-52 rounded-lg bg-popover p-1.5 text-popover-foreground outline-none"
-            style={{ boxShadow: 'var(--vx-shadow-overlay)' }}
+            style={{ boxShadow: 'var(--basalt-shadow-overlay)' }}
           >
             <Popover.Title className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
               Show columns
@@ -567,13 +567,13 @@ function ColumnsMenu({ columns }: { columns: { id: ColumnId; label: string; show
             <ul className="grid">
               {columns.map((column) => (
                 <li key={column.id}>
-                  <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[length:var(--vx-text-sm)] hover:bg-accent">
+                  <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[length:var(--basalt-text-sm)] hover:bg-accent">
                     <input
                       type="checkbox"
                       name={`column-${column.id}`}
                       checked={column.shown}
                       onChange={column.toggle}
-                      className="size-3.5 accent-[var(--vx-accent)]"
+                      className="size-3.5 accent-[var(--basalt-brand)]"
                     />
                     {column.label}
                   </label>
@@ -628,8 +628,8 @@ function DigestPreview({
           <Popover.Popup
             initialFocus={false}
             finalFocus={false}
-            className="w-96 max-w-[calc(100vw-1rem)] rounded-lg bg-popover p-3 text-[length:var(--vx-text-sm)] text-popover-foreground outline-none"
-            style={{ boxShadow: 'var(--vx-shadow-overlay)' }}
+            className="w-96 max-w-[calc(100vw-1rem)] rounded-lg bg-popover p-3 text-[length:var(--basalt-text-sm)] text-popover-foreground outline-none"
+            style={{ boxShadow: 'var(--basalt-shadow-overlay)' }}
           >
             {project ? (
               <>

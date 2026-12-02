@@ -124,9 +124,9 @@ const tokensOf = (insights: Issue['sessions'][number]['insights'], value: number
 
 function Attempts({ issue, now }: { issue: Issue; now: number }) {
   if (issue.sessions.length === 0)
-    return <p className="text-[length:var(--vx-text-sm)] text-muted-foreground">No attempt has started yet.</p>
+    return <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">No attempt has started yet.</p>
   return (
-    <ol className="flex flex-col text-[length:var(--vx-text-sm)]">
+    <ol className="flex flex-col text-[length:var(--basalt-text-sm)]">
       {issue.sessions.map((session, index) => (
         <li key={session.id} className="flex items-start gap-6 py-3 not-first:border-t">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -204,9 +204,11 @@ function SignalText({ parts, now }: { parts: SignalPart[]; now: number }) {
 
 function Triage({ issue, now }: { issue: Issue; now: number }) {
   if (issue.triage.length === 0)
-    return <p className="text-[length:var(--vx-text-sm)] text-muted-foreground">Filed directly, not from a signal.</p>
+    return (
+      <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">Filed directly, not from a signal.</p>
+    )
   return (
-    <ol className="flex flex-col text-[length:var(--vx-text-sm)]">
+    <ol className="flex flex-col text-[length:var(--basalt-text-sm)]">
       {issue.triage.map((line, index) => {
         const source = sourceLabel(line.source)
         const title = signalParts(line.title)
@@ -244,7 +246,7 @@ export function Overview({ issue, now, narrow }: { issue: Issue; now: number; na
     <div className="flex flex-col gap-8">
       {about ? (
         <Section title="What it is">
-          <p className="max-w-[75ch] text-[length:var(--vx-text-sm)]">{about}</p>
+          <p className="max-w-[75ch] text-[length:var(--basalt-text-sm)]">{about}</p>
         </Section>
       ) : null}
       <Figures issue={issue} narrow={narrow} />

@@ -16,11 +16,11 @@ const CHAR_PX = 8
 const NOW_LABEL_PX = 3 * CHAR_PX
 
 /** Secondary text on the band: one step stronger than the muted token, at 12 px. */
-const TEXT2 = 'text-xs text-[color:var(--vx-ink2)]'
+const TEXT2 = 'text-xs text-[color:var(--basalt-ink)]'
 
-const GRID = mix('var(--vx-ink)', 14)
-const AXIS = mix('var(--vx-ink)', 60)
-const STEM = mix('var(--vx-ink)', 45)
+const GRID = mix('var(--basalt-ink)', 14)
+const AXIS = mix('var(--basalt-ink)', 60)
+const STEM = mix('var(--basalt-ink)', 45)
 
 const iso = (item: ScheduleItem): string => item.node.notBefore ?? ''
 
@@ -43,9 +43,9 @@ function Chip({
         'chain-card flex flex-col gap-0.5 rounded-lg bg-card px-2.5 py-1.5 text-xs text-card-foreground',
         className,
       )}
-      style={{ boxShadow: 'var(--vx-shadow-raised)', ...style }}
+      style={{ boxShadow: 'var(--basalt-shadow-raised)', ...style }}
     >
-      <span className="truncate text-[length:var(--vx-text-sm)] font-medium" title={node.title}>
+      <span className="truncate text-[length:var(--basalt-text-sm)] font-medium" title={node.title}>
         {node.title}
       </span>
       <time dateTime={iso(item)} title={utcWords(iso(item))} className="font-mono tabular-nums">
@@ -68,8 +68,8 @@ function BreakMark() {
       aria-hidden="true"
     >
       <rect x="0" y="5" width="14" height="6" style={{ fill: 'var(--chain-canvas)' }} />
-      <line x1="2" y1="12" x2="6" y2="4" stroke="var(--vx-ink)" strokeWidth="1.5" />
-      <line x1="8" y1="12" x2="12" y2="4" stroke="var(--vx-ink)" strokeWidth="1.5" />
+      <line x1="2" y1="12" x2="6" y2="4" stroke="var(--basalt-ink)" strokeWidth="1.5" />
+      <line x1="8" y1="12" x2="12" y2="4" stroke="var(--basalt-ink)" strokeWidth="1.5" />
     </svg>
   )
 }
@@ -108,8 +108,8 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
   return (
     <section role="region" aria-label="Schedule" className="mt-6 flex min-w-0 shrink-0 flex-col gap-2">
       <div className="flex items-baseline gap-3">
-        <h2 className="text-[length:var(--vx-text-md)] font-semibold tracking-tight">Schedule</h2>
-        <p className="text-sm text-[color:var(--vx-ink2)]">
+        <h2 className="text-[length:var(--basalt-text-md)] font-semibold tracking-tight">Schedule</h2>
+        <p className="text-sm text-[color:var(--basalt-ink)]">
           {schedule.items.length} {schedule.items.length === 1 ? 'waits' : 'wait'} for a date
         </p>
       </div>

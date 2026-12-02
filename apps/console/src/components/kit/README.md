@@ -1,6 +1,6 @@
 # Kit
 
-The Console's components, each depending only on Basalt tokens (`--vx-*` through the bridge in `src/styles/index.css`),
+The Console's components, each depending only on Basalt tokens (`--basalt-*` through the bridge in `src/styles/index.css`),
 `cn()`, Phosphor icons and Base UI or `components/ui/` primitives, so they can move to basalt-ui. One file per component;
 `index.ts` is the barrel; `fixtures.ts` is the data `/kit` shows them on. The anatomy and the rules are `DESIGN.md`.
 
@@ -14,8 +14,8 @@ The Console's components, each depending only on Basalt tokens (`--vx-*` through
 - **`Sparkline`** takes `(number | null)[]` (a `null` breaks the line, never a zero; the tooltip says `emptyText`) and a `target`
   that is a number (one dashed line) or `{min, max}` (two dashed lines and a faint band). **`StackedBars`** stacks one
   segment per series in the series' fixed order, a 2 px surface gap between them, with a legend of totals, a tooltip per bar
-  that lists the series (`ChartRow.lines`) and the hidden table. Its series colours are `--vx-series-1` to `-9` from
-  `src/styles/series.css` (the dataviz skill's palette, validated in dark and light; slot 9 is the quiet "Other"): a series
+  that lists the series (`ChartRow.lines`) and the hidden table. Its series colours are `--basalt-console-s1` to `-s8` (and `--basalt-ink-muted` for 9) from
+  `src/basalt.tokens.ts` (the dataviz skill's palette, validated in dark and light; slot 9 is the quiet "Other"): a series
   keeps its `slot` whatever else is shown. `no-raw-colour.test.ts` lets that one file hold literals.
 - **In a table row** a chart is `Sparkline compact` (no gridlines, a thinner line, no Tab stop and no hidden table: the
   figure beside it and the row carry it) and **`SegmentBar`**, one thin horizontal bar of parts in their states' tones

@@ -54,10 +54,10 @@ export function MenuPopover({ label, title, children, className }: MenuPopoverPr
         <Popover.Positioner sideOffset={6} align="end" className="isolate z-50">
           <Popover.Popup
             className="max-w-xs rounded-lg bg-popover p-3 text-popover-foreground outline-none"
-            style={{ boxShadow: 'var(--vx-shadow-overlay)' }}
+            style={{ boxShadow: 'var(--basalt-shadow-overlay)' }}
           >
-            <Popover.Title className="text-[length:var(--vx-text-sm)] font-semibold">{title}</Popover.Title>
-            <Popover.Description className="mt-1 text-[length:var(--vx-text-sm)] text-muted-foreground">
+            <Popover.Title className="text-[length:var(--basalt-text-sm)] font-semibold">{title}</Popover.Title>
+            <Popover.Description className="mt-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
               {children}
             </Popover.Description>
           </Popover.Popup>

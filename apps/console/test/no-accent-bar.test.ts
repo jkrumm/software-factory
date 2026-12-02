@@ -41,11 +41,11 @@ test('the detector catches the usual stripes', () => {
     '.callout { border-inline-start: 3px solid blue }',
     '@apply border-l-4 border-primary;',
     'class="border-l-2 pl-3"',
-    '.x { box-shadow: inset 4px 0 0 var(--vx-accent); }',
+    '.x { box-shadow: inset 4px 0 0 var(--basalt-brand); }',
   ])
     expect(ACCENT_BAR.some((pattern) => pattern.test(line))).toBe(true)
   for (const line of [
-    'border-bottom: 1px solid var(--vx-surface-border);',
+    'border-bottom: 1px solid var(--basalt-hairline);',
     '@apply border-b px-3;',
     'border-collapse: collapse;',
   ])

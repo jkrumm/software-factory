@@ -33,7 +33,7 @@ function IssueCrumb({ issueId, peek }: { issueId: string; peek?: boolean }) {
   const { data: issue } = useIssue(String(number ?? issueId))
   if (number === null) return null
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--vx-text-sm)]">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--basalt-text-sm)]">
       <Link
         to="/issues/$id"
         params={{ id: String(number) }}
@@ -65,13 +65,13 @@ function ArtifactCrumb({ artifact, peek }: { artifact: ArtifactDetail['artifact'
       {artifact.issueId ? (
         <IssueCrumb issueId={artifact.issueId} peek={peek} />
       ) : (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--vx-text-sm)] text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
           <span>No Issue owns this {KIND_WORDS[artifact.kind].toLowerCase()}</span>
           {artifact.repo ? <ProjectChip name={artifact.repo} /> : null}
         </div>
       )}
       {linked.length > 0 ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--vx-text-sm)] text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
           <span>{artifact.issueId ? 'Also concerns' : 'Concerns'}</span>
           {linked.map((number) => (
             <Link

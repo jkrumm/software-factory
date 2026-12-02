@@ -1,50 +1,68 @@
-@import 'tailwindcss';
+@import 'basalt-ui/tailwind.css';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/nunito-sans/wght.css';
-@import '@fontsource-variable/jetbrains-mono/wght.css';
 @import './tokens.css';
-@import './series.css';
+@import './basalt.tokens.css';
+@import '../../.basalt/sources.css';
+
+/* stylelint-disable at-rule-disallowed-list, property-disallowed-list, selector-disallowed-list, declaration-property-value-disallowed-list, declaration-property-value-allowed-list, media-feature-name-disallowed-list -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802) */
 
 /* The theme is the `data-theme` attribute main.tsx sets before first render. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
- * The only bridge from Basalt's tokens to the classes shadcn's components use. Every value is a `var()` of a `--vx-*`
+ * The only bridge from Basalt's tokens to the classes shadcn's components use. Every value is a `var()` of a `--basalt-*`
  * token: no colour literal lives outside tokens.css (test/no-raw-colour.test.ts).
  */
+/* The scales basalt-ui/tailwind.css clears (--breakpoint-*, --radius-*, --shadow-*, --text-*) that the Console's classes still use. */
+@theme {
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --breakpoint-2xl: 96rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.3;
+}
+
 @theme inline {
-  --color-background: var(--vx-surface-bg);
-  --color-foreground: var(--vx-ink);
-  --color-card: var(--vx-surface-panel);
-  --color-card-foreground: var(--vx-ink);
-  --color-popover: var(--vx-surface-overlay);
-  --color-popover-foreground: var(--vx-ink);
-  --color-primary: var(--vx-accent-fill);
-  --color-primary-foreground: var(--vx-on-accent);
-  --color-secondary: var(--vx-surface-subtle);
-  --color-secondary-foreground: var(--vx-ink);
-  --color-muted: var(--vx-surface-subtle);
-  --color-muted-foreground: var(--vx-faint);
-  --color-accent: var(--vx-surface-row-hover);
-  --color-accent-foreground: var(--vx-ink);
-  --color-destructive: var(--vx-bad-solid);
-  --color-destructive-foreground: var(--vx-surface-bg);
-  --color-border: var(--vx-surface-border);
-  --color-input: var(--vx-surface-border);
-  --color-ring: var(--vx-accent);
-  --color-scrim: color-mix(in srgb, var(--vx-surface-bg) 70%, transparent);
-  --color-good: var(--vx-good-solid);
-  --color-warn: var(--vx-warn-solid);
+  --shadow-xs: var(--basalt-shadow-raised);
+  --shadow-sm: var(--basalt-shadow-raised);
+  --shadow: var(--basalt-shadow-raised);
+  --radius-xs: var(--basalt-radius-chip);
+  --color-background: var(--basalt-canvas);
+  --color-foreground: var(--basalt-ink);
+  --color-card: var(--basalt-card);
+  --color-card-foreground: var(--basalt-ink);
+  --color-popover: var(--basalt-raised);
+  --color-popover-foreground: var(--basalt-ink);
+  --color-primary: var(--basalt-brand-fill);
+  --color-primary-foreground: var(--basalt-on-brand);
+  --color-secondary: var(--basalt-canvas);
+  --color-secondary-foreground: var(--basalt-ink);
+  --color-muted: var(--basalt-canvas);
+  --color-muted-foreground: var(--basalt-ink-faint);
+  --color-accent: var(--basalt-hover);
+  --color-accent-foreground: var(--basalt-ink);
+  --color-destructive: var(--basalt-bad);
+  --color-destructive-foreground: var(--basalt-canvas);
+  --color-border: var(--basalt-hairline);
+  --color-input: var(--basalt-hairline);
+  --color-ring: var(--basalt-brand);
+  --color-scrim: color-mix(in srgb, var(--basalt-canvas) 70%, transparent);
+  --color-good: var(--basalt-good);
+  --color-warn: var(--basalt-warn);
 
-  --radius-sm: var(--vx-radius-fine);
-  --radius-md: var(--vx-radius-tight);
-  --radius-lg: var(--vx-radius-ctrl);
-  --radius-xl: var(--vx-radius-card);
-  --radius-2xl: var(--vx-radius-floating);
-  --radius-4xl: var(--vx-radius-pill);
+  --radius-sm: var(--basalt-radius-chip);
+  --radius-md: var(--basalt-radius-chip);
+  --radius-lg: var(--basalt-radius-ctrl);
+  --radius-xl: var(--basalt-radius-card);
+  --radius-2xl: var(--basalt-radius-inset);
+  --radius-4xl: calc(infinity * 1px);
 
-  /* Basalt's families (its fonts:css stacks); the faces are self-hosted from @fontsource-variable. */
+  /* The Console keeps Nunito Sans for headings too; the faces ship with basalt-ui/fonts.css (inside tailwind.css). */
   --font-sans:
     'Nunito Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-heading: var(--font-sans);
@@ -57,25 +75,6 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-}
-
-/*
- * Text in a tone (`kit/tone.ts` TONE_TEXT). Dark takes the mark colour as is; light pulls it toward the ink so the text
- * holds AA (4.5:1) on its own 12 % tint over the page, card and selected row. Derived from tokens: no colour literal here.
- */
-:root,
-:root[data-theme='dark'] {
-  --vx-good-text: var(--vx-good-solid);
-  --vx-warn-text: var(--vx-warn-solid);
-  --vx-bad-text: var(--vx-bad-solid);
-  --vx-accent-text: var(--vx-accent);
-}
-
-:root[data-theme='light'] {
-  --vx-good-text: color-mix(in srgb, var(--vx-ink) 25%, var(--vx-good-solid));
-  --vx-warn-text: color-mix(in srgb, var(--vx-ink) 25%, var(--vx-warn-solid));
-  --vx-bad-text: color-mix(in srgb, var(--vx-ink) 25%, var(--vx-bad-solid));
-  --vx-accent-text: color-mix(in srgb, var(--vx-ink) 25%, var(--vx-accent));
 }
 
 @layer base {
@@ -110,15 +109,15 @@
 
 /* Marked text in an artifact: the CSS Custom Highlight API, so the page's DOM is not touched. */
 ::highlight(annotation) {
-  background-color: color-mix(in srgb, var(--vx-accent) 22%, transparent);
+  background-color: color-mix(in srgb, var(--basalt-brand) 22%, transparent);
 }
 /* The passage a comment box is open on: stronger than the commented ones, so it is the one the box belongs to. */
 ::highlight(annotation-pending) {
-  background-color: color-mix(in srgb, var(--vx-accent) 40%, transparent);
+  background-color: color-mix(in srgb, var(--basalt-brand) 40%, transparent);
 }
 /* The passage of the comment the owner is on: stronger, and underlined so it is not only a step in tint. */
 ::highlight(annotation-active) {
-  background-color: color-mix(in srgb, var(--vx-accent) 48%, transparent);
+  background-color: color-mix(in srgb, var(--basalt-brand) 48%, transparent);
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
@@ -224,41 +223,41 @@
 
 /* The chain's canvas and the schedule's band: a step off the page in light and dark, under the bg-card cards. */
 .chain-canvas {
-  --chain-canvas: color-mix(in srgb, var(--vx-ink) 9%, var(--vx-surface-bg));
+  --chain-canvas: color-mix(in srgb, var(--basalt-ink) 9%, var(--basalt-canvas));
   background: var(--chain-canvas);
 }
 
 /* In dark the cards are a step lighter than the canvas, so they read raised. */
 :root[data-theme='dark'] .chain-canvas {
-  --chain-canvas: color-mix(in srgb, var(--vx-ink) 5%, var(--vx-surface-bg));
+  --chain-canvas: color-mix(in srgb, var(--basalt-ink) 5%, var(--basalt-canvas));
 }
 :root[data-theme='dark'] .chain-card {
-  background: var(--vx-surface-elevated);
+  background: var(--basalt-raised);
 }
 
 /* xyflow's own variables, pointed at the semantic tokens: no colour literal of its stylesheet reaches the chain screen. */
 .react-flow.chain-graph {
-  --xy-edge-stroke-default: var(--vx-faint);
+  --xy-edge-stroke-default: var(--basalt-ink-faint);
   --xy-edge-stroke-width-default: 1.5;
-  --xy-edge-label-background-color-default: var(--vx-surface-subtle);
-  --xy-edge-label-color-default: var(--vx-ink);
-  --xy-handle-background-color-default: var(--vx-faint);
-  --xy-handle-border-color-default: var(--vx-surface-panel);
-  --xy-controls-button-background-color-default: var(--vx-surface-panel);
-  --xy-controls-button-background-color-hover-default: var(--vx-surface-row-hover);
-  --xy-controls-button-color-default: var(--vx-ink);
-  --xy-controls-button-color-hover-default: var(--vx-ink);
-  --xy-controls-button-border-color-default: var(--vx-surface-border);
+  --xy-edge-label-background-color-default: var(--basalt-canvas);
+  --xy-edge-label-color-default: var(--basalt-ink);
+  --xy-handle-background-color-default: var(--basalt-ink-faint);
+  --xy-handle-border-color-default: var(--basalt-card);
+  --xy-controls-button-background-color-default: var(--basalt-card);
+  --xy-controls-button-background-color-hover-default: var(--basalt-hover);
+  --xy-controls-button-color-default: var(--basalt-ink);
+  --xy-controls-button-color-hover-default: var(--basalt-ink);
+  --xy-controls-button-border-color-default: var(--basalt-hairline);
   --xy-controls-box-shadow-default: none;
 }
 
 /* Blocked: solid and strong. Done: dashed and quiet. The label says which, so colour is not the only cue. */
 .chain-graph .chain-edge-blocked .react-flow__edge-path {
-  stroke: var(--vx-warn-solid);
+  stroke: var(--basalt-warn);
   stroke-width: 2.5;
 }
 .chain-graph .chain-edge-done .react-flow__edge-path {
-  stroke: var(--vx-faint);
+  stroke: var(--basalt-ink-faint);
   stroke-dasharray: 6 5;
 }
 .chain-graph .react-flow__edge-text {
@@ -274,14 +273,14 @@
 /* a Decision's diagram, drawn by Pele: its variables follow the tokens, so the theme re-colours it (the artifact template's .pele rule) */
 .pele {
   --pele-bg: transparent;
-  --pele-fg: var(--vx-ink);
-  --pele-muted: var(--vx-faint);
-  --pele-line: var(--vx-ink2);
-  --pele-surface: var(--vx-surface-subtle);
-  --pele-surface-alt: var(--vx-surface-bg);
-  --pele-border: var(--vx-surface-border);
-  --pele-accent: var(--vx-accent);
+  --pele-fg: var(--basalt-ink);
+  --pele-muted: var(--basalt-ink-faint);
+  --pele-line: var(--basalt-ink);
+  --pele-surface: var(--basalt-canvas);
+  --pele-surface-alt: var(--basalt-canvas);
+  --pele-border: var(--basalt-hairline);
+  --pele-accent: var(--basalt-brand);
   --pele-font: var(--font-sans);
   --pele-font-mono: var(--font-mono);
-  --pele-radius: var(--vx-radius-ctrl);
+  --pele-radius: var(--basalt-radius-ctrl);
 }

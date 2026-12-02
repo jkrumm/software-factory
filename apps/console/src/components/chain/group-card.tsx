@@ -36,7 +36,7 @@ export function GroupCard({ group, onOpen }: { group: ChainGroup; onOpen: (id: s
         'cursor-pointer transition-colors hover:bg-accent has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-offset-2 has-[button:focus-visible]:outline-ring/60',
         !done && 'border border-dashed border-muted-foreground/50',
       )}
-      style={{ boxShadow: 'var(--vx-shadow-raised)' }}
+      style={{ boxShadow: 'var(--basalt-shadow-raised)' }}
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 pt-2 pb-1">
         <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -49,7 +49,7 @@ export function GroupCard({ group, onOpen }: { group: ChainGroup; onOpen: (id: s
         <span className="text-xs text-muted-foreground">{done ? 'Closed' : 'Not filed yet'}</span>
       </header>
       <div className="flex min-h-0 flex-1 flex-col justify-center gap-0.5 rounded-lg bg-background px-2.5 py-2.5">
-        <h3 className="min-w-0 text-[length:var(--vx-text-sm)] leading-snug font-medium">
+        <h3 className="min-w-0 text-[length:var(--basalt-text-sm)] leading-snug font-medium">
           <button
             type="button"
             data-testid="chain-group-open"
@@ -70,7 +70,7 @@ export function GroupCard({ group, onOpen }: { group: ChainGroup; onOpen: (id: s
         ) : null}
       </div>
       <footer className="flex items-center gap-3 px-2.5 pt-1.5 pb-2">
-        <p className="flex min-w-0 flex-1 items-start gap-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground">
+        <p className="flex min-w-0 flex-1 items-start gap-1.5 text-[length:var(--basalt-text-sm)] text-muted-foreground">
           <ClockIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 line-clamp-1" title={groupReason(group)}>
             {groupReason(group)}

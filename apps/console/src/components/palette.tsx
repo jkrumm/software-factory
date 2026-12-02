@@ -66,7 +66,7 @@ function Marked({ text, query }: { text: string; query: string }) {
         run.match ? (
           <mark
             key={i}
-            className="rounded-xs bg-[color-mix(in_srgb,var(--vx-accent)_22%,transparent)] font-semibold text-inherit"
+            className="rounded-xs bg-[color-mix(in_srgb,var(--basalt-brand)_22%,transparent)] font-semibold text-inherit"
           >
             {run.text}
           </mark>

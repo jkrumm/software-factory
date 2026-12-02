@@ -57,7 +57,7 @@ function CollectionPage() {
     <Page>
       <Link
         to="/artifacts"
-        className="mb-4 inline-flex items-center gap-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="mb-4 inline-flex items-center gap-1.5 text-[length:var(--basalt-text-sm)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <ArrowLeftIcon className="size-3.5" aria-hidden="true" />
         Artifacts
@@ -83,7 +83,7 @@ function CollectionPage() {
       {ordered.length === 0 ? (
         <EmptyState title="No page yet">Add pages with `factory artifact collection-edit`.</EmptyState>
       ) : (
-        <ul aria-label="Pages" className="flex flex-col text-[length:var(--vx-text-sm)]">
+        <ul aria-label="Pages" className="flex flex-col text-[length:var(--basalt-text-sm)]">
           {ordered.map((row) => (
             <li key={row.artifact.id} className="not-first:border-t">
               <ArtifactRowLink

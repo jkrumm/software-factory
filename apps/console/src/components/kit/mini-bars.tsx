@@ -54,10 +54,10 @@ export function MiniBars({
         const thick = Math.min(MAX_BAR, slot(width) - GAP)
         return (
           <svg width={width} height={height} className="block overflow-visible" aria-hidden="true">
-            <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--vx-grid)" strokeWidth={1} />
+            <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--basalt-grid)" strokeWidth={1} />
             {values.map((value, i) => {
               const barHeight = Math.max(2, (value / max) * (height - 2))
-              const fill = i === accent ? 'var(--vx-accent)' : mix('var(--vx-faint)', i === active ? 55 : 35)
+              const fill = i === accent ? 'var(--basalt-brand)' : mix('var(--basalt-ink-faint)', i === active ? 55 : 35)
               return (
                 <path
                   key={i}

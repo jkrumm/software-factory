@@ -156,7 +156,7 @@ export function StatCard({
         linked && LINKED_CARD,
         className,
       )}
-      style={{ boxShadow: 'var(--vx-shadow-card)' }}
+      style={{ boxShadow: 'var(--basalt-shadow-card)' }}
     >
       <header className="flex items-start gap-3 px-2.5 pt-2 pb-1">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
@@ -165,7 +165,7 @@ export function StatCard({
         <div className="min-w-0 flex-1">
           <h3
             title={title}
-            className="min-w-0 line-clamp-2 text-[length:var(--vx-text-md)] leading-tight font-semibold tracking-tight"
+            className="min-w-0 line-clamp-2 text-[length:var(--basalt-text-md)] leading-tight font-semibold tracking-tight"
           >
             <CardLink href={href} as={as}>
               {title}
@@ -180,7 +180,7 @@ export function StatCard({
         <div className="flex items-center gap-3">
           <span
             title={uncounted ? valueNote : undefined}
-            className="text-[length:var(--vx-text-display)] leading-none font-semibold tracking-tight tabular-nums"
+            className="text-[length:var(--basalt-text-display)] leading-none font-semibold tracking-tight tabular-nums"
           >
             {uncounted ? (
               <>
@@ -198,9 +198,11 @@ export function StatCard({
           {delta && !uncounted ? <DeltaPill delta={delta} /> : null}
         </div>
         {subLine ? (
-          <p className="text-[length:var(--vx-text-sm)] [overflow-wrap:anywhere] text-muted-foreground">{subLine}</p>
+          <p className="text-[length:var(--basalt-text-sm)] [overflow-wrap:anywhere] text-muted-foreground">
+            {subLine}
+          </p>
         ) : null}
-        {meaning ? <p className="text-[length:var(--vx-text-sm)] [overflow-wrap:anywhere]">{meaning}</p> : null}
+        {meaning ? <p className="text-[length:var(--basalt-text-sm)] [overflow-wrap:anywhere]">{meaning}</p> : null}
         {extra}
         {picture || xLabels ? (
           <div className="mt-auto flex flex-col gap-2">
@@ -223,13 +225,13 @@ export function StatCard({
         ) : null}
       </div>
       {footer ? (
-        <dl className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-2.5 pt-1.5 pb-2 text-[length:var(--vx-text-sm)]">
+        <dl className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-2.5 pt-1.5 pb-2 text-[length:var(--basalt-text-sm)]">
           {footer.map((pair) => (
             <div key={pair.label} className="flex min-w-0 items-baseline gap-2">
               <dt className="truncate text-muted-foreground">{pair.label}</dt>
               <dd
                 title={pair.value === null ? pair.note : undefined}
-                className="min-w-0 text-[length:var(--vx-text-md)] font-semibold tabular-nums"
+                className="min-w-0 text-[length:var(--basalt-text-md)] font-semibold tabular-nums"
               >
                 {pair.value === null ? (
                   <>

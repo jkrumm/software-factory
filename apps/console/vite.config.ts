@@ -2,15 +2,16 @@ import { readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
+import { basalt } from 'basalt-ui/vite'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const tokensCss = readFileSync(new URL('./src/styles/tokens.css', import.meta.url), 'utf8')
 
-/** The value of a `--vx-*` token inside the generated block of one theme; the dark block is the one with the `:root` default. */
+/** The value of a `--basalt-*` token inside the generated block of one theme. */
 function tokenValue(theme: 'dark' | 'light', name: string): string {
-  const selector = theme === 'dark' ? ":root,\n:root[data-theme='dark']" : ":root[data-theme='light']"
+  const selector = theme === 'dark' ? ":root[data-theme='dark']" : ":root,\n:root[data-theme='light']"
   const start = tokensCss.indexOf(`${selector} {`)
   if (start === -1) throw new Error(`tokens.css has no ${theme} block: run \`bun run tokens\``)
   const end = tokensCss.indexOf('\n}', start)
@@ -19,8 +20,8 @@ function tokenValue(theme: 'dark' | 'light', name: string): string {
   return match[1].trim()
 }
 
-const darkSurface = tokenValue('dark', '--vx-surface-bg')
-const lightSurface = tokenValue('light', '--vx-surface-bg')
+const darkSurface = tokenValue('dark', '--basalt-canvas')
+const lightSurface = tokenValue('light', '--basalt-canvas')
 
 /** `<meta name="theme-color">` for each colour scheme, from the tokens. */
 const themeColorMeta = (): Plugin => ({
@@ -56,6 +57,7 @@ export default defineConfig({
     }),
     react(),
     tailwindcss(),
+    basalt(),
     themeColorMeta(),
     VitePWA({
       registerType: 'autoUpdate',

@@ -25,7 +25,7 @@ export function PageHeader({
     <header className={compact ? 'mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5' : 'mb-6 flex flex-col gap-1'}>
       <h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>
       {purpose ? (
-        <p data-testid="page-purpose" className="text-[length:var(--vx-text-sm)] text-foreground/75">
+        <p data-testid="page-purpose" className="text-[length:var(--basalt-text-sm)] text-foreground/75">
           {purpose}
         </p>
       ) : null}

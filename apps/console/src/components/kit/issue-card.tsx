@@ -69,7 +69,7 @@ export function IssueCard({
         selected && 'bg-accent',
         className,
       )}
-      style={{ boxShadow: raised ? 'var(--vx-shadow-raised)' : 'var(--vx-shadow-card)' }}
+      style={{ boxShadow: raised ? 'var(--basalt-shadow-raised)' : 'var(--basalt-shadow-card)' }}
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 pt-2 pb-1">
         <KindIcon kind={kind} />
@@ -103,7 +103,7 @@ export function IssueCard({
         <h3
           title={title}
           className={cn(
-            'min-w-0 text-[length:var(--vx-text-sm)] leading-snug font-medium wrap-anywhere',
+            'min-w-0 text-[length:var(--basalt-text-sm)] leading-snug font-medium wrap-anywhere',
             compact ? 'line-clamp-2' : 'line-clamp-3',
           )}
         >

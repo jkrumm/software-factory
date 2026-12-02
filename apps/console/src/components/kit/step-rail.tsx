@@ -39,7 +39,7 @@ export function StepRail({ steps, className, wrap }: StepRailProps) {
           <li key={step.id} className="not-first:border-t py-2">
             <div
               className={cn(
-                'flex items-center gap-3 text-[length:var(--vx-text-sm)]',
+                'flex items-center gap-3 text-[length:var(--basalt-text-sm)]',
                 step.failed && 'text-destructive',
               )}
             >
@@ -66,7 +66,7 @@ export function StepRail({ steps, className, wrap }: StepRailProps) {
               <span className="w-[5.5rem] shrink-0 text-right font-mono text-xs tabular-nums">{step.at}</span>
             </div>
             {step.failed && step.detail ? (
-              <p className="mt-1 pl-7 text-[length:var(--vx-text-sm)] text-destructive">{step.detail}</p>
+              <p className="mt-1 pl-7 text-[length:var(--basalt-text-sm)] text-destructive">{step.detail}</p>
             ) : null}
           </li>
         )

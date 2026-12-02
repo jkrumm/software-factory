@@ -31,7 +31,7 @@ export function Fold({ title, count, open, onOpenChange, defaultOpen = false, ch
         aria-expanded={isOpen}
         aria-controls={panel}
         onClick={toggle}
-        className="flex w-full items-center gap-2 rounded-md border-b py-2 text-left text-[length:var(--vx-text-md)] font-semibold tracking-tight transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex w-full items-center gap-2 rounded-md border-b py-2 text-left text-[length:var(--basalt-text-md)] font-semibold tracking-tight transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <CaretRightIcon
           weight="bold"
@@ -43,7 +43,7 @@ export function Fold({ title, count, open, onOpenChange, defaultOpen = false, ch
         />
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {count === undefined ? null : (
-          <span className="shrink-0 text-[length:var(--vx-text-sm)] font-normal text-muted-foreground tabular-nums">
+          <span className="shrink-0 text-[length:var(--basalt-text-sm)] font-normal text-muted-foreground tabular-nums">
             {count}
           </span>
         )}

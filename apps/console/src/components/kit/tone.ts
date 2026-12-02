@@ -3,29 +3,29 @@ export type Tone = 'good' | 'warn' | 'bad' | 'accent' | 'neutral'
 
 /** Text in a tone: used on a tint of the same tone, never as a series colour. The `-text` tokens (styles/index.css) are darker than the mark colour in the light scheme so it holds AA. */
 export const TONE_TEXT: Record<Tone, string> = {
-  good: 'text-[color:var(--vx-good-text)]',
-  warn: 'text-[color:var(--vx-warn-text)]',
-  bad: 'text-[color:var(--vx-bad-text)]',
-  accent: 'text-[color:var(--vx-accent-text)]',
-  neutral: 'text-[color:var(--vx-ink2)]',
+  good: 'text-[color:var(--basalt-good)]',
+  warn: 'text-[color:var(--basalt-warn)]',
+  bad: 'text-[color:var(--basalt-bad)]',
+  accent: 'text-[color:var(--basalt-brand)]',
+  neutral: 'text-[color:var(--basalt-ink)]',
 }
 
 /** The 12 % tint a tone's text sits on. */
 export const TONE_TINT: Record<Tone, string> = {
-  good: 'bg-[color-mix(in_srgb,var(--vx-good-solid)_12%,transparent)]',
-  warn: 'bg-[color-mix(in_srgb,var(--vx-warn-solid)_12%,transparent)]',
-  bad: 'bg-[color-mix(in_srgb,var(--vx-bad-solid)_12%,transparent)]',
-  accent: 'bg-[color-mix(in_srgb,var(--vx-accent)_12%,transparent)]',
-  neutral: 'bg-[color-mix(in_srgb,var(--vx-faint)_12%,transparent)]',
+  good: 'bg-[color-mix(in_srgb,var(--basalt-good)_12%,transparent)]',
+  warn: 'bg-[color-mix(in_srgb,var(--basalt-warn)_12%,transparent)]',
+  bad: 'bg-[color-mix(in_srgb,var(--basalt-bad)_12%,transparent)]',
+  accent: 'bg-[color-mix(in_srgb,var(--basalt-brand)_12%,transparent)]',
+  neutral: 'bg-[color-mix(in_srgb,var(--basalt-ink-faint)_12%,transparent)]',
 }
 
 /** The colour of a mark (a line, a fill) in a tone, as a CSS value. */
 export const TONE_MARK: Record<Tone, string> = {
-  good: 'var(--vx-good-solid)',
-  warn: 'var(--vx-warn-solid)',
-  bad: 'var(--vx-bad-solid)',
-  accent: 'var(--vx-accent)',
-  neutral: 'var(--vx-line2)',
+  good: 'var(--basalt-good)',
+  warn: 'var(--basalt-warn)',
+  bad: 'var(--basalt-bad)',
+  accent: 'var(--basalt-brand)',
+  neutral: 'var(--basalt-ink-muted)',
 }
 
 /** A mark colour at a share of its strength, over whatever sits behind. */

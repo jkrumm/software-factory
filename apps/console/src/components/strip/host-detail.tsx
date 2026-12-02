@@ -9,8 +9,8 @@ import { cn } from '@/lib/utils'
 
 const PROCESS_ROWS = 5
 /** The charts are graphite: memory and load in ink, swap one step lighter. */
-const INK_MARK = 'var(--vx-ink2)'
-const SWAP_MARK = 'var(--vx-faint)'
+const INK_MARK = 'var(--basalt-ink)'
+const SWAP_MARK = 'var(--basalt-ink-faint)'
 
 const clock = (ms: number): string => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 const oneDecimal = (value: number): string => String(Math.round(value * 10) / 10)

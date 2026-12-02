@@ -25,7 +25,7 @@ export interface SegmentBarProps {
 
 /** A neutral part is a step of ink, as a graphite meter is: the hairline step vanishes on the track. */
 const markOf = (tone: Tone, faint = false): string =>
-  tone === 'neutral' ? mix('var(--vx-ink2)', faint ? 22 : 45) : faint ? mix(TONE_MARK[tone], 45) : TONE_MARK[tone]
+  tone === 'neutral' ? mix('var(--basalt-ink)', faint ? 22 : 45) : faint ? mix(TONE_MARK[tone], 45) : TONE_MARK[tone]
 
 /**
  * A thin horizontal bar split into parts, each in its state's tone, with a 1 px surface gap between parts, on a faint
@@ -48,7 +48,7 @@ export function SegmentBar({ segments, scale, name, className }: SegmentBarProps
       <div
         aria-hidden="true"
         className="flex h-2 w-full gap-px overflow-hidden rounded-full"
-        style={{ background: mix('var(--vx-ink2)', 10) }}
+        style={{ background: mix('var(--basalt-ink)', 10) }}
       >
         {parts.map((s) => (
           <div

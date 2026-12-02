@@ -45,7 +45,7 @@ const SINCE_ICON: Record<SinceKey, Icon> = {
 const HAS_EVIDENCE: ReadonlySet<SinceKey> = new Set(['shipped', 'failed'])
 
 const POPOVER_LINK =
-  'inline-flex items-center gap-1 rounded-sm text-[length:var(--vx-text-sm)] underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+  'inline-flex items-center gap-1 rounded-sm text-[length:var(--basalt-text-sm)] underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** One compact row per item; the popover beside it holds the full title, the facts and the links. */
 function Items({ row, items, now }: { row: SinceRow; items: SinceItem[]; now: number }) {

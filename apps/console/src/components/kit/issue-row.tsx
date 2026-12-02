@@ -28,7 +28,7 @@ export function IssueRow({
   return (
     <div
       className={cn(
-        'group relative flex min-h-9 flex-wrap items-center gap-3 px-3 py-1.5 text-[length:var(--vx-text-sm)] not-first:border-t',
+        'group relative flex min-h-9 flex-wrap items-center gap-3 px-3 py-1.5 text-[length:var(--basalt-text-sm)] not-first:border-t',
         linked && LINKED_CARD,
         className,
       )}

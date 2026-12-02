@@ -52,7 +52,7 @@ function Panel({
       aria-label={title}
       data-testid={testId}
       className="flex min-w-0 flex-col gap-1 rounded-xl bg-card p-1 text-card-foreground"
-      style={{ boxShadow: 'var(--vx-shadow-card)' }}
+      style={{ boxShadow: 'var(--basalt-shadow-card)' }}
     >
       <header className="flex items-center gap-2 px-2.5 pt-2 pb-1">
         <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">

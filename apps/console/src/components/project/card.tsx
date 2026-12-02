@@ -38,10 +38,10 @@ export function ProjectCard({
       aria-label={project.name}
       onPointerEnter={() => prefetchProject(project.name)}
       className={cn('relative flex min-w-0 flex-col gap-1 rounded-xl bg-card p-1 text-card-foreground', LINKED_CARD)}
-      style={{ boxShadow: 'var(--vx-shadow-card)' }}
+      style={{ boxShadow: 'var(--basalt-shadow-card)' }}
     >
       <header className="flex items-center gap-2 px-2.5 pt-2 pb-1">
-        <h2 className="min-w-0 truncate text-[length:var(--vx-text-md)] font-semibold tracking-tight">
+        <h2 className="min-w-0 truncate text-[length:var(--basalt-text-md)] font-semibold tracking-tight">
           <CardLink
             as={(props) => <Link to="/projects/$name" params={{ name: project.name }} data-keynav="" {...props} />}
           >
@@ -53,7 +53,7 @@ export function ProjectCard({
           <ProductionCell row={project} now={now} />
         </span>
       </header>
-      <dl className="grid gap-1.5 rounded-lg bg-background px-2.5 py-2 text-[length:var(--vx-text-sm)]">
+      <dl className="grid gap-1.5 rounded-lg bg-background px-2.5 py-2 text-[length:var(--basalt-text-sm)]">
         <Line label="Now">
           <NowCell row={project} scale={scale} />
         </Line>

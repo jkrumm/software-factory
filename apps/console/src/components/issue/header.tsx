@@ -33,9 +33,9 @@ export function Header({ issue, now, narrow }: { issue: ReadIssueDetail; now: nu
       </div>
       <h1 className="font-heading text-xl font-semibold tracking-tight">{issue.title}</h1>
       {issue.summary ? (
-        <p className="max-w-[75ch] text-[length:var(--vx-text-sm)] text-muted-foreground">{issue.summary}</p>
+        <p className="max-w-[75ch] text-[length:var(--basalt-text-sm)] text-muted-foreground">{issue.summary}</p>
       ) : null}
-      <nav aria-label="Next moves" className="flex flex-wrap gap-x-5 gap-y-1 text-[length:var(--vx-text-sm)]">
+      <nav aria-label="Next moves" className="flex flex-wrap gap-x-5 gap-y-1 text-[length:var(--basalt-text-sm)]">
         {decisionId ? (
           <Link to="/needs-you" search={{ item: decisionId }} className={LINK_CLASS}>
             Answer on Needs you

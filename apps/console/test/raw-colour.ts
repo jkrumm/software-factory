@@ -1,5 +1,5 @@
 /**
- * The rule behind `no-raw-colour.test.ts`: colour comes from Basalt's tokens (`tokens.css`, `--vx-*`), never a literal.
+ * The rule behind `no-raw-colour.test.ts`: colour comes from Basalt's tokens (`tokens.css`, `--basalt-*`), never a literal.
  * `rawColours(source)` returns every literal colour in a source text, comments aside.
  */
 

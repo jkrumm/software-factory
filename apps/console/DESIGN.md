@@ -29,13 +29,7 @@ Set here once, so no lead stops to ask for it.
 
 ## How a screen is built
 
-With basalt-ui's design loop, the one procedure for the owner's UIs: the `basalt-design` skill shipped in
-`node_modules/basalt-ui/agent/skills/basalt-design/`. Its method applies as written (a concept per screen before code,
-`data-shot` anchors with their states, `basalt-ui shot --dist dist` each round into a fresh `--out`, review by a subagent
-reading the boards plus `basalt-ui shot detect`, at least three rounds, at most five before showing the owner); its build
-laws do not (they are Mantine's; the Console is Base UI and Tailwind on Basalt's tokens). Its `references/anti-defaults.md`,
-`stat-tile.md` and `states.md` are read as they stand. The reviewer is not installed here: hand a subagent
-`node_modules/basalt-ui/agent/agents/basalt-design-reviewer.md` as its brief, with the round's out dir. Two additions:
+With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/basalt-design` skill (with `/basalt-charts` for a chart and `/basalt-app` for the install), the `basalt-*` rules and the `basalt-design-reviewer` subagent, all placed by `basalt-ui init` in `.claude/` and listed in the managed block of `AGENTS.md`. The repo-level record (identity, series, reasoned deviations) is `DESIGN.md` at the repo root; this file is the Console's screen-by-screen brief, and where the two meet the root file wins on the shipped law and this one on the screens. The method applies as written: a concept per screen before code, `data-shot` anchors with their states, `basalt-ui shot --dist dist` each round into a fresh `--out`, review by the reviewer subagent over the boards plus `basalt-ui shot detect`, at least three rounds, at most five before showing the owner. The build laws apply to code that uses shipped parts (`basalt-ui/ui`, `cards`, `charts`, `table`, `page`); the Console's own components (`components/ui`, `components/kit`) are built on Base UI and Tailwind over the same tokens and move onto the shipped parts screen by screen. `basalt-ui lint` holds the stylesheets today, and its record is `.basalt/record.txt`; the `basalt/*` rules for the code are not extended into the repo's lint yet, since they would flag 1,674 places in the components that predate them. Two additions:
 
 - **Score against references, not in a vacuum.** The reviewer sees the round's shots beside the owner's reference images
   and the previous round, ranks each screen against them, and is not told a target score.

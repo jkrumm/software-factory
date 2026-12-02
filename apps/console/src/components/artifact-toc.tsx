@@ -29,7 +29,7 @@ function TocList({
             onClick={() => onJump(item.id)}
             style={{ paddingInlineStart: `${0.5 + (item.level - top) * 1}rem` }}
             className={cn(
-              'block w-full cursor-pointer rounded-md py-1 pe-2 text-left text-[length:var(--vx-text-sm)] leading-5 text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+              'block w-full cursor-pointer rounded-md py-1 pe-2 text-left text-[length:var(--basalt-text-sm)] leading-5 text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
               item.id === section && 'bg-muted font-semibold text-foreground',
             )}
           >

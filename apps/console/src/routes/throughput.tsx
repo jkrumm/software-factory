@@ -13,7 +13,7 @@ import {
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useWindowKeys } from '@/components/shortcuts'
 import { type ReactNode, useState } from 'react'
-import { Fold, InfoHint, MeterBar, Section, Sparkline, StatCard, TimeChart } from '@/components/kit'
+import { Fold, InfoHint, MeterBar, Section, seriesColour, Sparkline, StatCard, TimeChart } from '@/components/kit'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
 import { buttonVariants } from '@/components/ui/button'
 import { EmptyState, Page, PageHeader } from '@/components/page'
@@ -122,7 +122,7 @@ function Table({
 }) {
   return (
     <div className="overflow-x-auto rounded-xl bg-card">
-      <table aria-label={label} className={cn('w-full text-[length:var(--vx-text-sm)]', !narrow && 'min-w-max')}>
+      <table aria-label={label} className={cn('w-full text-[length:var(--basalt-text-sm)]', !narrow && 'min-w-max')}>
         <thead>
           <tr className="border-b">{head}</tr>
         </thead>
@@ -548,7 +548,7 @@ function FindingProgress({ finding }: { finding: NonNullable<Model['answers']['c
   const done = progress(finding)
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-x-2 text-[length:var(--vx-text-sm)] tabular-nums">
+      <div className="flex flex-wrap items-center gap-x-2 text-[length:var(--basalt-text-sm)] tabular-nums">
         <span>{kpiValue(finding.kpi, finding.before)}</span>
         <ArrowRightIcon aria-hidden="true" className="size-3 text-muted-foreground" />
         <span className="text-muted-foreground">target {kpiValue(finding.kpi, finding.target)}</span>
@@ -628,7 +628,7 @@ function Ranked({
   const top = Math.max(1, ...rows.map((r) => r.peak))
   return (
     <div className="min-w-0">
-      <h3 className="mb-2 text-[length:var(--vx-text-sm)] font-medium text-muted-foreground">{head}</h3>
+      <h3 className="mb-2 text-[length:var(--basalt-text-sm)] font-medium text-muted-foreground">{head}</h3>
       {rows.length === 0 ? (
         <Nothing>{empty}</Nothing>
       ) : (
@@ -781,7 +781,9 @@ function Timeline({ model }: { model: Model }) {
               key={chart.name}
               className={cn('min-w-0 rounded-xl bg-card p-4', i < 3 ? 'lg:col-span-2' : 'lg:col-span-3')}
             >
-              <h3 className="mb-2 text-[length:var(--vx-text-sm)] font-medium text-muted-foreground">{chart.name}</h3>
+              <h3 className="mb-2 text-[length:var(--basalt-text-sm)] font-medium text-muted-foreground">
+                {chart.name}
+              </h3>
               <TimeChart
                 name={chart.name}
                 times={times}
@@ -857,17 +859,17 @@ function LeadTime({ model }: { model: Model }) {
                   key={r.key}
                   title={`${r.label}: ${secondsWords(r.seconds)}, ${percentWords(r.share)}`}
                   className="h-full min-w-0.5"
-                  style={{ width: `${r.share * 100}%`, background: `var(--vx-series-${r.slot})` }}
+                  style={{ width: `${r.share * 100}%`, background: seriesColour(r.slot) }}
                 />
               ))}
           </div>
           <ul className="mt-4 grid gap-2 lg:grid-cols-2">
             {rows.map((r) => (
-              <li key={r.key} className="flex items-center gap-2 text-[length:var(--vx-text-sm)]">
+              <li key={r.key} className="flex items-center gap-2 text-[length:var(--basalt-text-sm)]">
                 <span
                   aria-hidden="true"
                   className="size-2.5 shrink-0 rounded-full"
-                  style={{ background: `var(--vx-series-${r.slot})` }}
+                  style={{ background: seriesColour(r.slot) }}
                 />
                 <span className="min-w-0 flex-1 truncate">{r.label}</span>
                 <span className="tabular-nums">{secondsWords(r.seconds)}</span>
@@ -946,7 +948,7 @@ function RemoteSteps({ model }: { model: Model }) {
   const baseline = pressure.baseline
   return (
     <div className="mt-6 grid gap-3">
-      <p className="text-[length:var(--vx-text-sm)] text-muted-foreground">
+      <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">
         {`Production pressure line: memory ${pressure.memoryPct} %, io ${pressure.ioPct} % of the last 10 s, `}
         {pressure.from === 'baseline' && baseline
           ? `from ${baseline.samples} samples over ${baseline.spanHours} h with no step running (p99 memory ${baseline.memoryP99} %, io ${baseline.ioP99} %).`

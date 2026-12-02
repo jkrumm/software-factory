@@ -112,7 +112,7 @@ export function Sparkline({
                 x2={width}
                 y1={gridLine}
                 y2={gridLine}
-                stroke="var(--vx-grid)"
+                stroke="var(--basalt-grid)"
                 strokeWidth={1}
               />
             ))}
@@ -122,7 +122,7 @@ export function Sparkline({
                 width={width}
                 y={y(target.max)}
                 height={Math.max(0, y(target.min) - y(target.max))}
-                fill={mix('var(--vx-faint)', 10)}
+                fill={mix('var(--basalt-ink-faint)', 10)}
               />
             ) : null}
             {targets.map((value) => (
@@ -132,7 +132,7 @@ export function Sparkline({
                 x2={width}
                 y1={y(value)}
                 y2={y(value)}
-                stroke="var(--vx-faint)"
+                stroke="var(--basalt-ink-faint)"
                 strokeWidth={1}
                 strokeDasharray="4 4"
               />
@@ -160,7 +160,7 @@ export function Sparkline({
                 x2={xOf(active, width)}
                 y1={0}
                 y2={height}
-                stroke="var(--vx-crosshair)"
+                stroke="var(--basalt-crosshair)"
                 strokeWidth={1}
               />
             )}
@@ -170,7 +170,7 @@ export function Sparkline({
                 cy={y(dotValue)}
                 r={dotRadius}
                 fill={mark}
-                stroke="var(--vx-dot-stroke)"
+                stroke="var(--basalt-surface)"
                 strokeWidth={2}
               />
             )}

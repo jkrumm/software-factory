@@ -60,7 +60,7 @@ export function ReasonLine({
   return (
     <p
       className={cn(
-        'flex min-w-0 items-start gap-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground',
+        'flex min-w-0 items-start gap-1.5 text-[length:var(--basalt-text-sm)] text-muted-foreground',
         className,
       )}
     >
