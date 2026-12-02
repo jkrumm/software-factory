@@ -1,6 +1,6 @@
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
-import { countLabel } from '@/lib/standing'
+import { capital, countLabel } from '@/lib/standing'
 
 export const NODE_WIDTH = 320
 export const NODE_HEIGHT = 144
@@ -245,9 +245,12 @@ export interface NodeReason {
 
 const CLOSED_REASON = 'Closed, no longer blocks'
 
-/** The reason of an open Issue in the table's words ("The host", "On you"): the table row of what the read says it stands under. */
+/**
+ * The reason of an open Issue in the table's words ("The host", "On you"): the table row of what the read says it stands
+ * under. A running Issue has none: its chip says Running already.
+ */
 const standsWords = (node: ChainNode): string | null =>
-  node.stands ? `${node.stands.reason.charAt(0).toUpperCase()}${node.stands.reason.slice(1)}` : null
+  node.stands && node.work?.word !== 'running' ? capital(node.stands.reason) : null
 
 /**
  * The one factual line under a node's chips: a plan row's or a dated Issue's date, then a `dependency` wait as who it waits for, an Issue's other wait reason as Flow shows it, then who it waits for,

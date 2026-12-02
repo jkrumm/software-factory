@@ -55,6 +55,8 @@ test.describe('the counts', () => {
     expect(work.notStarted).toBeGreaterThan(0)
     // the largest reason of Not started stands beside the number, with how many it holds
     await expect(links.nth(0).locator('[data-part="reasons"]')).toContainText(/\S.* \d+/)
+    // running is In work's share, not one of its reasons
+    await expect(links.nth(1).locator('[data-part="reasons"]')).not.toContainText(/running/)
     expect(await flowLinks(page).innerText()).not.toMatch(/\b(ready|held|paused)\b/i)
   })
 

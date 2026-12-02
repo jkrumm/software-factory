@@ -109,7 +109,7 @@ describe('queueBindingOf', () => {
     expect(result.notStarted).toBe(5)
     expect(result.binding).toEqual({
       kind: 'memory',
-      words: 'the host',
+      words: 'The host',
       count: 2,
       message: 'the host is short of memory',
     })
@@ -138,7 +138,7 @@ describe('queueBindingOf', () => {
     })
     expect(projectDrain.binding).toEqual({
       kind: 'drain:weatherorb',
-      words: 'your switch: weatherorb set to drain',
+      words: 'Your switch: weatherorb set to drain',
       count: 2,
       message: weather,
     })
@@ -157,7 +157,7 @@ describe('queueBindingOf', () => {
     })
     expect(drained.binding).toEqual({
       kind: 'drain',
-      words: 'your switch: the whole queue set to drain',
+      words: 'Your switch: the whole queue set to drain',
       count: 2,
       message: wholeQueue,
     })

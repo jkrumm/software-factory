@@ -7,7 +7,7 @@ import {
   type WorkInput,
 } from '@software-factory/contract'
 
-const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
+export const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 /** A count as the table words it, with a capital: Not started, In work, Checking. */
 export const countLabel = (count: ReasonCount): string => capital(REASON_COUNT_WORDS[count])
@@ -32,7 +32,7 @@ export const drainWords = (scope: string): string => `your switch: ${scope} set 
 
 /**
  * The open Issues of the flow read by the count they are in and the table's reason they stand under, the largest first. A
- * drain names its project (or the whole queue) as the owner's switch. `own` limits it to the repos a page owns.
+ * drain names its project (or the whole queue) as the owner's switch. Running is no reason: it is In work's share. `own` limits it to the repos a page owns.
  */
 export function reasonsOf(
   data: Pick<FlowModel, 'states' | 'queueStates'>,
@@ -47,7 +47,8 @@ export function reasonsOf(
     for (const issue of data.states[state].issues) {
       if (!own(issue.repo)) continue
       const row = reasonOf({ state, waitReason: issue.waitReason, queueKind: issue.queue?.kind ?? null })
-      if (!row) continue
+      // running is In work's own share, shown beside the count: the reasons are what the rest waits on
+      if (!row || row.kind === 'working') continue
       const word =
         row.kind === 'drain'
           ? drainWords(data.queueStates.global === 'drain' ? 'the whole queue' : issue.repo)

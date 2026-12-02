@@ -298,7 +298,7 @@ export function Overview({ name }: { name: string }) {
                 name={name}
                 title={LIST_LABEL.inWork}
                 cards={inWork}
-                beside={`${running} running${reasons && inWork.length > running ? `, ${reasonWords(reasons.inWork.filter((reason) => reason.word !== 'running'))}` : ''}`}
+                beside={`${running} running${reasons && reasons.inWork.length > 0 ? `, ${reasonWords(reasons.inWork)}` : ''}`}
                 empty="Nothing is in work."
                 now={now}
               />

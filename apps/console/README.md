@@ -71,7 +71,7 @@ heading and one line until a filter is set: `?state=`, `?project=` or `?origin=`
 title (a link to `/issues/<n>`, opening the peek; a wait's reason or the queue's message under it), the project (a link to its
 page), the origin, the state (a Closed Issue shows its outcome) and the age since it entered it. Every header sorts (`aria-sort`);
 it opens on what has been in its state longest first (Closed recently: newest first), and the sort is the list's own state, not the
-URL's. The heading is the label and count ("Running 3"); "See how these depend" opens the Chain, filtered to the project when
+URL's. The heading is the label and count ("In work 3"); "See how these depend" opens the Chain, filtered to the project when
 every row is one project's. No state shows every open Issue, then what closed in the last day. The table is not virtualised: a
 filter leaves a few dozen rows.
 

@@ -179,7 +179,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
   production (the projects with an open incident Issue, red; how many ships are Checking), what shipped in the last 24
   hours by project, and the host in one line (load, memory, swap on the strip's meter rule) with the queue's binding
   reason (the reason kind keeping the most not-started Issues out, its count and the first one's message, and the queue's
-  state when it drains). Then the stat row (running, paused, not started, shipped this week, each a StatCard
+  state when it drains). Then the stat row (not started, in work, checking, shipped this week, each a StatCard
   with its sparkline), the trend chart (its window control is 24 h, 7 d, 30 d, opening on 7 d by the hour; 24 h and 7 d
   are by the hour, 30 d by the day), the project digests, and under them the list of Issues a filter opens: a sortable
   table, collapsed until a word, project or origin is picked, with a link to the Chain. There are no state columns; the

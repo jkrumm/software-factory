@@ -366,14 +366,7 @@ export function statsOf(data: FlowModel, now: number): FlowStat[] {
       sub:
         work.inWork === 0
           ? 'Nothing in work'
-          : `${work.running} running${
-              work.inWork > work.running
-                ? `, ${reasonWords(
-                    reasons.inWork.filter((reason) => reason.word !== 'running'),
-                    3,
-                  )}`
-                : ''
-            }`,
+          : `${work.running} running${reasons.inWork.length > 0 ? `, ${reasonWords(reasons.inWork, 3)}` : ''}`,
       footer: [
         { label: 'Oldest', value: oldest('inWork') },
         { label: 'Projects', value: projects('inWork') },

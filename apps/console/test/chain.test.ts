@@ -209,7 +209,7 @@ test("every node has one factual reason line, in the reason table's words", () =
   expect(reasonOf(issue('settling'), null)?.text).toBe('Cannot run here')
   expect(reasonOf(issue('queued'), null)?.text).toBe('The accounts')
   expect(reasonOf(issue('queued'), 'Waits for A')).toEqual({ text: 'Waits for A', icon: 'hourglass' })
-  expect(reasonOf(issue('working'), null)?.text).toBe('Running')
+  expect(reasonOf(issue('working'), null)).toBeNull()
   expect(reasonOf(issue('watching'), null)?.text).toBe('The watch')
   expect(reasonOf(issue('odd'), null)).toBeNull()
   const dated = { ...node('row:q:x', 'quartz', 'X', 'row', 'waiting'), notBefore: '2026-11-16T09:00:00.000Z' }

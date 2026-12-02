@@ -8,7 +8,7 @@ import {
 } from '@software-factory/contract'
 import { queueReasonWords } from './improve.ts'
 import { yoursOf } from './needs.ts'
-import { drainWords } from './standing.ts'
+import { capital, drainWords } from './standing.ts'
 
 /** How many needs the Overview names; the rest are the count. */
 const TOP_NEEDS = 3
@@ -89,11 +89,13 @@ const DRAIN_PREFIX = 'drain:'
 
 /** A reason in the table's words: a project's drain is the owner's switch and names the project; the whole queue's names the queue. */
 const reasonWordsOf = (key: string): string =>
-  key.startsWith(DRAIN_PREFIX)
-    ? drainWords(key.slice(DRAIN_PREFIX.length))
-    : key === 'drain'
-      ? drainWords('the whole queue')
-      : queueReasonWords(key)
+  capital(
+    key.startsWith(DRAIN_PREFIX)
+      ? drainWords(key.slice(DRAIN_PREFIX.length))
+      : key === 'drain'
+        ? drainWords('the whole queue')
+        : queueReasonWords(key),
+  )
 
 /** Why the queue does not move now: the reason holding the most Issues out, and the message of its first one. A project's drain is its own reason. */
 export function queueBindingOf(data: Pick<FlowModel, 'states' | 'queueStates'>): QueueBinding {

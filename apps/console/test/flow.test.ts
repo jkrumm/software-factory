@@ -25,6 +25,7 @@ import {
   TREND_RANGES,
   xLabelsOf,
 } from '../src/lib/flow.ts'
+import { reasonsOf } from '../src/lib/standing.ts'
 
 const SINCE = '2026-11-08T10:00:00.000Z'
 const issue = (id: string, repo: string, origin: Origin, extra: Record<string, unknown> = {}) => ({
@@ -212,6 +213,8 @@ test('Checking is its own word; the sidebar, the strip and the cards count alike
   const [notStarted, inWork, checking] = statsOf(model, Date.parse(SINCE))
   expect([notStarted?.value, inWork?.value, checking?.value]).toEqual([3, 3, 1])
   expect(inWork?.sub).toBe('2 running, on you 1')
+  // running is In work's own share, never one of its reasons
+  expect(reasonsOf(model).inWork).toEqual([{ word: 'on you', count: 1 }])
   const splits = Object.values(openSplits(model, 'repo'))
   expect(splits.reduce((n, split) => n + split.running, 0)).toBe(model.work.running)
   expect(splits.reduce((n, split) => n + split.checking, 0)).toBe(model.work.checking)
