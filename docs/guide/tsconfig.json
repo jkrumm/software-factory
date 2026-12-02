@@ -1,0 +1,4 @@
+{
+  // The pages workflow installs only docs/guide, where the root tsconfig's `extends: basalt-config` cannot resolve and fails the VitePress build; the nearest tsconfig ends that lookup here.
+  "compilerOptions": { "module": "ESNext", "moduleResolution": "Bundler", "target": "ESNext" }
+}
