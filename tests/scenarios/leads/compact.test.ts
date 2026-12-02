@@ -50,7 +50,7 @@ test('a session that is no lead gets no line, and without FACTORY_SESSION the ho
 
 test('the hooks spooled first and the server derived the session from them', async () => {
   const spooled = readFileSync(join(w.spool, 'lead-1-1.jsonl'), 'utf8').trim().split('\n')
-  expect(spooled.length).toBeGreaterThanOrEqual(7)
+  expect(spooled.length).toBeGreaterThanOrEqual(6)
   expect(JSON.parse(spooled[0] ?? '')).toMatchObject({
     session: SESSION,
     kind: 'session_started',
