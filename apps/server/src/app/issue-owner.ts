@@ -23,19 +23,30 @@ type Deps = WriteDeps & { uow: IssueWrites }
 
 /**
  * The owner ends an Issue. The machine records `cancelled`, and its effects finalize the lead, the worktree and the
- * claim; a closed Issue refuses with the machine's reason. The call id (or one made now) is in the key, so a repeated
+ * claim (`shippedElsewhere`: the work shipped outside the factory, so plan rows that need it shipped are released); a closed Issue refuses with the machine's reason. The call id (or one made now) is in the key, so a repeated
  * call is one event.
  */
 export function cancelIssue(
   deps: Deps,
-  input: { issueId: IssueId; reason: string; actor: OwnerActor; call?: string | undefined; filer?: Filer | undefined },
+  input: {
+    issueId: IssueId
+    reason: string
+    actor: OwnerActor
+    shippedElsewhere?: boolean | undefined
+    call?: string | undefined
+    filer?: Filer | undefined
+  },
 ): Promise<Result<Recorded, IssueWriteError | PortError>> {
   return recordIssueEvent(deps, {
     issueId: input.issueId,
     key: key('cancelled', input.issueId, input.call ?? deps.ids.next('call')),
     event: {
       kind: 'cancelled',
-      payload: { reason: input.reason, ...(input.filer ? { filer: input.filer } : {}) },
+      payload: {
+        reason: input.reason,
+        ...(input.shippedElsewhere ? { shippedElsewhere: true as const } : {}),
+        ...(input.filer ? { filer: input.filer } : {}),
+      },
       actor: input.actor,
     },
   })

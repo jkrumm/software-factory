@@ -5,6 +5,7 @@ import type { DependencyWait, IssueReads, OpenIssueRow, TimerWait } from '../dom
 import { type IssueId, issueId } from '../kernel/ids.ts'
 import { readHeldEdges } from './edge-need.ts'
 import { readLongWaits } from './long-waits.ts'
+import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { readOwnerWaits } from './owner-waits.ts'
 
 const idOf = (text: string): IssueId => issueId(Number(text.slice('issue_'.length)))
@@ -98,7 +99,8 @@ export function readIssues(tx: SQL): IssueReads {
     async outcomesOf(ids) {
       if (ids.length === 0) return new Map()
       const rows: unknown[] = await tx`
-        SELECT id, outcome FROM factory.issues WHERE state = 'closed' AND outcome IS NOT NULL AND id IN ${tx([...ids])}`
+        SELECT i.id, ${tx.unsafe(PLAN_OUTCOME_SQL)} AS outcome FROM factory.issues i
+        WHERE i.state = 'closed' AND i.outcome IS NOT NULL AND i.id IN ${tx([...ids])}`
       return new Map(
         rows.map((raw) => {
           const row = z.object({ id: z.string(), outcome: z.string() }).parse(raw)

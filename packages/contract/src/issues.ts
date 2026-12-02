@@ -107,7 +107,12 @@ export const PauseBody = z
 
 /** `issue cancel`: the owner ends an Issue; the machine finalizes its lead, worktree and claim. */
 export const CancelBody = z
-  .strictObject({ reason: z.string().trim().min(1).max(4_000), call: Call.optional() })
+  .strictObject({
+    reason: z.string().trim().min(1).max(4_000),
+    /** the work shipped outside the factory (the reason says where): an `after_needs: shipped` row that waited for it is released */
+    shippedElsewhere: z.boolean().optional(),
+    call: Call.optional(),
+  })
   .meta({ id: 'CancelBody' })
 
 /**

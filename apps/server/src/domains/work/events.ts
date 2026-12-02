@@ -217,7 +217,13 @@ export const PAYLOADS = {
   /** a closed Issue opens again: its own verb, the only way out of `closed` */
   reopened: z.object({ reason: text }),
   /** the owner's stop, or the filer's withdrawal (`by`: the signal source that filed it, set only then) */
-  cancelled: z.object({ reason: text, by: text.optional(), filer: Filer.optional() }),
+  cancelled: z.object({
+    reason: text,
+    by: text.optional(),
+    filer: Filer.optional(),
+    /** the work shipped outside the factory: the outcome stays `cancelled`, but a plan row that needs it shipped is released */
+    shippedElsewhere: z.literal(true).optional(),
+  }),
   /** ended without a watch: done or dropped by its lead, or healed before one started */
   closed: z.object({
     attempt: attempt.nullable(),
