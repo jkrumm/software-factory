@@ -14,27 +14,10 @@ Admission is the pure function that answers, for one Issue the chain lets throug
 
 ![Admission as a data flow: the chain, the host and test line, and the repo and accounts feed checkAdmission, whose first refusal becomes a queue reason and whose clear answer starts a lead.](./diagrams/admission-dataflow.svg)
 
-<!-- snippet: apps/server/src/domains/capacity/admission.ts REFUSALS -->
-```ts
-const REFUSALS = [
-  'drain',
-  'doctor',
-  'boot',
-  'load',
-  'memory',
-  'disk',
-  'tests',
-  'lane',
-  'claim',
-  'window',
-  'aim',
-] as const
-```
-
 **Example files:**
 
-- [`admission.ts` L31-L43](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L31-L43): the refusals in the order they are looked at.
-- [`admission.ts` L127-L183](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L127-L183): `checkAdmission`, one `if` per refusal, then the account pick.
+- [`admission.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts): the refusals in the order they are looked at.
+- [`admission.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts): `checkAdmission`, one `if` per refusal, then the account pick.
 
 ## Queue reasons
 
@@ -56,19 +39,11 @@ Two groups share the field. The chain answers first with `chain`, `line`, `final
 | `window` | every account is closed; the sentence names when the first opens |
 | `aim` | as many leads run as the lead aim allows by the host's test line and load, or neither is read |
 
-Each sentence names the figures it compared where there are any. The `tests` sentence is built from two measured sides, the line now and the median step of the last day:
-
-<!-- snippet: apps/server/src/domains/capacity/admission.ts lineRefusal -->
-```ts
-  return (
-    `the test line is long: ${line.waiters} steps wait for a slot beside ${line.holders} running, half of them for over ` +
-    `${minutes(line.medianWaitMs)}, longer than the ${minutes(line.stepMs)} a step takes (median of the last day)`
-  )
-```
+Each sentence names the figures it compared where there are any. The `tests` sentence is built from two measured sides, the line now and the median step of the last day. `lineRefusal` builds it.
 
 **Example files:**
 
-- [`admission.ts` L202-L208](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts#L202-L208): `lineRefusal`, the `tests` reason.
+- [`admission.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts): `lineRefusal`, the `tests` reason.
 - [`queue-state.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/queue-state.ts): the two queue states, `run` and `drain`.
 
 ## Host
@@ -77,11 +52,6 @@ The host is the machine the leads run on, read once a minute: swapouts, swap in 
 
 - **Memory is two numbers.** `memory_pressure` and the free-page share mislead (65 % free with swap nearly full). Admission reads the swapout rate over 300 seconds (ceiling 2048 MiB) and swap in use as a share of RAM (ceiling 75 %). Nothing is reserved on top for a repo or a lane: a heavy step is fitted against free memory when it asks for a test slot.
 - **Load is a tripwire.** The ceiling is 3 per core. A lead is refused only when the load is over the ceiling now and was over it in each of the last five minute samples. On 2026-11-14 to 16, against a ceiling of 36 on 12 cores, the load went over it for one minute 174 times, for two minutes 27 times, for five minutes never. Once tripped, it lets go only when the newest three samples are at three quarters of the ceiling or under: on 2026-11-21 the gate reopened 42 times on a dip to 31 to 35, and 26 of those were followed within ten minutes by a load over 47.
-
-<!-- snippet: apps/server/src/domains/capacity/host.ts SUSTAINED_LOAD_SAMPLES -->
-```ts
-export const SUSTAINED_LOAD_SAMPLES = 5
-```
 
 `factory capacity get --format json`, 2026-11-17, trimmed (other repos renamed):
 
@@ -102,9 +72,9 @@ A load of 61.6 against a ceiling of 36 refuses nothing by itself. A reading back
 
 **Example files:**
 
-- [`host.ts` L24-L46](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L24-L46): `overMemory` and the measured basis of the tripwire.
-- [`host.ts` L38-L113](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L38-L113): the release line and `loadTrip`.
-- [`host.ts` L121-L124](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts#L121-L124): the per-core ceiling.
+- [`host.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts): `overMemory` and the measured basis of the tripwire.
+- [`host.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts): the release line and `loadTrip`.
+- [`host.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts): the per-core ceiling.
 
 ## Lead aim
 
@@ -132,7 +102,7 @@ An account is a Claude login with a 5-hour window and a weekly window.
 
 **Example files:**
 
-- [`accounts.ts` L146-L178](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts#L146-L178): `pickAccount`.
+- [`accounts.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts): `pickAccount`.
 
 ## Claims and lanes
 
@@ -144,24 +114,11 @@ A claim is a lead's place in its repo. A lane is a resource inside a repo with i
 - **A stall keeps the claim.** A wall, an unreported stop or a block leaves the lead alive, so it keeps its place and the steward ends the stall.
 - **Lanes cap a class.** `lanes: {apple: 1}` lets one Apple lead run in the repo at once, within `leads`. An undeclared lane is unlimited.
 
-<!-- snippet: apps/server/src/domains/capacity/claims.ts CLAIM_FREEING_WAITS -->
-```ts
-const CLAIM_FREEING_WAITS: ReadonlySet<string> = new Set([
-  'timer',
-  'dependency',
-  'decision',
-  'review',
-  'errand',
-  'external',
-  'paused',
-])
-```
-
 **Example files:**
 
-- [`claims.ts` L22-L75](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/claims.ts#L22-L75): `claimOrder` and `claimRoom`, the total order and the room.
-- [`claims.ts` L76-L96](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/claims.ts#L76-L96): which waits free a claim.
-- [`lanes.ts` L12-L26](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/lanes.ts#L12-L26): `laneRoom`.
+- [`claims.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/claims.ts): `claimOrder` and `claimRoom`, the total order and the room.
+- [`claims.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/claims.ts): which waits free a claim.
+- [`lanes.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/lanes.ts): `laneRoom`.
 
 ## Test slots
 
@@ -173,13 +130,7 @@ A test slot is a lease on the host's test capacity that `factory slot run` takes
 - **A step is sized by its past.** The grant reads the learned peak of the step by name. A step with none gets a guess from the same project, and says so in its wait line.
 - **The line is not first come, first served.** Slots go in the order of asking plus the step's learned run time, so a short step passes a long one. A waiter passed for ten minutes has its memory reserved: a step passes it only when it fits now and is learned to end before the memory is free for the waiter (the running steps' learned remaining runtime), or when the head still fits beside the step (see "A capacity Issue").
 
-Every step named `<repo>-apple` takes one slot at a time across all repos, because the simulators and the signing keychain belong to the host. The wait reasons are `slots`, `memory`, `swap`, `load`, `unsized`, `line`, `cores` and `class`. A memory refusal is arithmetic. A base slot keeps no headroom, a slot beyond the base keeps `headroomMib` free:
-
-<!-- snippet: apps/server/src/domains/capacity/slots.ts decide -->
-```ts
-  const room = holders < base ? 0 : fit.headroomMib
-  const fits = known && peakMib + fit.growthMib <= freeMib - room
-```
+Every step named `<repo>-apple` takes one slot at a time across all repos, because the simulators and the signing keychain belong to the host. The wait reasons are `slots`, `memory`, `swap`, `load`, `unsized`, `line`, `cores` and `class`. A memory refusal is arithmetic. A base slot keeps no headroom, a slot beyond the base keeps `headroomMib` free.
 
 From the same reading as above, 2026-11-17 (other repos renamed):
 
@@ -191,8 +142,8 @@ The step needs 4.9 GiB and 2.4 GiB are free after headroom, so it waits. The pas
 
 **Example files:**
 
-- [`slots.ts` L170-L231](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts#L170-L231): `decide`, the grant rules for one step.
-- [`slots.ts` L426-L457](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts#L426-L457): the line: who passes whom, and the freeze.
+- [`slots.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts): `decide`, the grant rules for one step.
+- [`slots.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts): the line: who passes whom, and the freeze.
 - [`slot-aim.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slot-aim.ts): the aim that adds a slot when the host has been quiet for five minutes with a waiter, with no static ceiling: the load tripwire is the bound.
 
 ### A capacity Issue
@@ -209,29 +160,6 @@ The head had been passed for ten minutes, so nothing passed it. The freeze exist
 
 The fix, `headFitsBeside`, computes it: a frozen head is passed anyway when the head and the step still fit together once the earlier holders have released their memory.
 
-<!-- snippet: apps/server/src/domains/capacity/slots.ts headFitsBeside -->
-```ts
-function headFitsBeside(
-  head: SlotRow,
-  step: SlotRow,
-  held: readonly SlotRow[],
-  fit: SlotFit,
-  headroomMib: number,
-): boolean {
-  const headMib = fit.peaksByName?.get(head.name) ?? null
-  const stepMib = fit.peaksByName?.get(step.name) ?? fit.peakMib
-  if (headMib === null || stepMib === null || fit.freeMib === null || head.passedAt === null) return false
-  const passedAt = head.passedAt.getTime()
-  const before = (row: SlotRow): boolean => row.grantedAt !== null && row.grantedAt.getTime() < passedAt
-  const released = held.filter(before).reduce((sum, row) => sum + (row.rssMib ?? 0), 0)
-  // what the holders that stay (the passers) will still take on, as the head's own fit counts the growth of every holder
-  const staying = held
-    .filter((row) => !before(row))
-    .reduce((sum, row) => sum + Math.max(0, (fit.heldPeakById?.get(row.id) ?? 0) - (row.rssMib ?? 0)), 0)
-  return headMib + stepMib + staying + headroomMib <= fit.freeMib + released
-}
-```
-
 `factory issue show issue_1809`, 2026-11-17:
 
 - Settled at 01:03:07, admitted at 02:13:33 (70 minutes in the queue), a lead on sonnet at high effort at 02:14:28.
@@ -241,13 +169,13 @@ function headFitsBeside(
 
 **Example files:**
 
-- [`slots.ts` L233-L258](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts#L233-L258): `headFitsBeside`.
-- [`slots.ts` L440-L445](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts#L440-L445): where the freeze consults it.
+- [`slots.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts): `headFitsBeside`.
+- [`slots.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts): where the freeze consults it.
 
 **Read more:**
 
 - [Capacity and leads](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#capacity-and-leads) in `docs/architecture.md`.
-- [Work](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L7-L46) and [The host](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L151-L162) in `docs/language.md`.
-- [Lanes](https://github.com/jkrumm/software-factory/blob/master/docs/project.md#L116-L159) in `docs/project.md`.
+- [Work](https://github.com/jkrumm/software-factory/blob/master/docs/language.md) and [The host](https://github.com/jkrumm/software-factory/blob/master/docs/language.md) in `docs/language.md`.
+- [Lanes](https://github.com/jkrumm/software-factory/blob/master/docs/project.md) in `docs/project.md`.
 
 Next: [Chains and Plans](./chains.md)

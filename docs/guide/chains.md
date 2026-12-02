@@ -14,17 +14,6 @@ The chain is the dependency graph of Issues and plan rows, across projects. It d
 - **Edges cross repos.** A plan row names a row of another project as `other-project:key`, and an Issue is filed `--after` any Issue.
 - **Independent work has no edge.** The server runs unrelated rows side by side when the repo's `leads` allow it. An `after` is for a row that needs what the first one shipped.
 
-<!-- snippet: apps/server/src/domains/planning/chain.ts Edge -->
-```ts
-export interface Edge {
-  issue: IssueId
-  after: IssueId
-  satisfied: boolean
-  /** who inferred the edge and why (`triage: <reason>`); absent for an edge somebody stated */
-  inferredBy?: string | undefined
-}
-```
-
 `factory issue show issue_1797`, 2026-11-17, trimmed. This guide's own Issue stands after the docs truth pass, which closed:
 
 ```json
@@ -43,8 +32,8 @@ An inferred edge is one the factory added, not the filer.
 
 **Example files:**
 
-- [`chain.ts` L3-L17](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/chain.ts#L3-L17): `Edge`, the one shape of a dependency.
-- [`chain.ts` L19-L42](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/chain.ts#L19-L42): the cycle check and the edges a close satisfies.
+- [`chain.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/chain.ts): `Edge`, the one shape of a dependency.
+- [`chain.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/chain.ts): the cycle check and the edges a close satisfies.
 - [`docs/architecture.md` Loops and agw](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#loops-and-agw): the evidence rule and the readiness measure.
 
 ## Plans
@@ -83,9 +72,9 @@ burn-in-day-7	done	issue_1384	-	Burn-in report, day 7
 
 **Example files:**
 
-- [`plan.yaml` L201-L217](https://github.com/jkrumm/software-factory/blob/master/docs/plan.yaml#L201-L217): the two burn-in rows, one after the other.
-- [`plan.ts` L11-L44](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/plan.ts#L11-L44): the four row states and what a status carries.
-- [`plan.md` L8-L105](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L8-L105): the file, a row's keys, and when a row is filed.
+- [`plan.yaml`](https://github.com/jkrumm/software-factory/blob/master/docs/plan.yaml): the two burn-in rows, one after the other.
+- [`plan.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/plan.ts): the four row states and what a status carries.
+- [`plan.md`](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md): the file, a row's keys, and when a row is filed.
 
 ## The plan merge driver
 
@@ -106,9 +95,9 @@ docs/plan.yaml merge=plan
 
 **Example files:**
 
-- [`.gitattributes`](https://github.com/jkrumm/software-factory/blob/master/.gitattributes#L1-L4): the declaration.
-- [`plan-merge.ts` L14-L24](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/plan-merge.ts#L14-L24): `mergeAppends`, the whole rule.
-- [`plan-merge.ts` L32-L53](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/plan-merge.ts#L32-L53): the verb, with the fallback to a line merge.
+- [`.gitattributes`](https://github.com/jkrumm/software-factory/blob/master/.gitattributes): the declaration.
+- [`plan-merge.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/plan-merge.ts): `mergeAppends`, the whole rule.
+- [`plan-merge.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/plan-merge.ts): the verb, with the fallback to a line merge.
 
 ## Replan
 
@@ -120,19 +109,14 @@ A Replan is an Issue whose lead rereads a project's plan against its open and re
 - **A verdict allows the edit.** On Looks good the lead edits `docs/plan.yaml` through the project's ship path and applies edge changes and cancellations with `factory issue replan`.
 - **The server gates that verb.** The Issue must be a Replan its lead works on, its latest Spec must carry one of those verdicts, and every Issue it re-edges or cancels must belong to the Replan's own project. Otherwise nothing is applied.
 
-<!-- snippet: apps/server/src/domains/planning/replan.ts REPLAN_TRIGGERS -->
-```ts
-export const REPLAN_TRIGGERS = ['owner', 'stalled', 'held'] as const
-```
-
 issue_1197, `factory issue show issue_1197`, 2026-11-17: filed on 2026-11-14 at 16:11:33 with trigger `stalled`. The head was issue_1178, shipped and waiting only on a measurement timer, with issue_1196 behind it. A lead was admitted at 16:21:42 and started on sonnet at high effort at 16:21:59. It handed over a Spec at 16:22:19, "Replan: free issue_1196 from the shipped issue_1178". The owner did not read it. The Spec's path settled it by rule: a Replan that changes no plan row and cancels nothing only reorders open Issues. The verdict was Looks good at 16:22:26. The Issue closed at 16:23:18, twelve minutes after it was filed, with:
 
 "Replan applied: edge an Issue after an Issue removed (1178 shipped, waits only on a measurement timer); no plan row or code change, nothing to deploy".
 
 **Example files:**
 
-- [`replan.ts` L1-L50](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/replan.ts#L1-L50): triggers, inputs and the lead's playbook.
-- [`spec-path.ts` L89-L138](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts#L89-L138): the rule that settles a Replan which only frees Issues.
+- [`replan.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/replan.ts): triggers, inputs and the lead's playbook.
+- [`spec-path.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/checkpoints/spec-path.ts): the rule that settles a Replan which only frees Issues.
 
 ## Defer
 
@@ -153,13 +137,13 @@ This guide's Spec shows a wait behind another repo's Issue. On 2026-11-17 the ow
 
 **Example files:**
 
-- [`language.md` L262-L278](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L262-L278): every wait, who it needs and what ends it.
-- [`claims.ts` L76-L96](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/claims.ts#L76-L96): the waits that free a claim.
+- [`language.md`](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): every wait, who it needs and what ends it.
+- [`claims.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/claims.ts): the waits that free a claim.
 
 **Read more:**
 
-- [The plan file](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L1-L105) and [Changing an edge](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md#L157-L168) in `docs/plan.md`, and [Replan](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#L227-L252) in `docs/architecture.md`.
+- [The plan file](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md) and [Changing an edge](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md) in `docs/plan.md`, and [Replan](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md) in `docs/architecture.md`.
 - [Inferred edges and edge readiness](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#loops-and-agw) in `docs/architecture.md`.
-- [Defer](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L71) in `docs/language.md`.
+- [Defer](https://github.com/jkrumm/software-factory/blob/master/docs/language.md) in `docs/language.md`.
 
 Next: [Checkpoints](./checkpoints.md)

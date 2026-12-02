@@ -71,6 +71,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **State words stay off screens:** `scripts/vocabulary.ts` and `scripts/retired-words.ts` fail on them.
 - **The README states counts and lists;** `make docs-check` fails on a mismatch.
 - **Pictures are hand-written SVG in `docs/pictures/<name>.svg`** on class names, no colour and no font. `bun scripts/pictures.ts` writes the `.light.svg` and `.dark.svg` files (never edit those); a page shows the pair as `<picture>`; `docs-check` fails on a stale file and on a Mermaid fence outside the README and `docs/archive/`.
+- **A guide page names a file,** never a line or a quoted block of code: `scripts/guide-links.ts` fails a line anchor.
 
 ## Validate and ship
 
