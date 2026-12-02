@@ -20,7 +20,7 @@ const DigestRow = z.object({
 })
 
 const ClassRow = z.object({
-  loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput']),
+  loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro']),
   repo: z.string(),
   class: z.string(),
   issue: z.string(),
@@ -106,10 +106,11 @@ const ImprovementRow = z.object({ repo: z.string(), issue: z.string() })
 
 const ClosedRow = z.object({
   issue: z.string(),
-  loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput']),
+  loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro']),
   repo: z.string(),
   key: z.string(),
   figure: z.coerce.number().nullable(),
+  direction: z.enum(['up', 'down']).nullable(),
   verdict: z.enum(['moved', 'flat', 'worse', 'unmeasured']).nullable(),
   outcome: z.enum(ISSUE_OUTCOMES),
   filed_at: z.date(),
@@ -147,7 +148,7 @@ export function improveReads(tx: SQL): ImproveReads {
       FROM factory.loop_findings lf
       JOIN factory.issues i ON i.id = lf.issue_id
       JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
-      WHERE ${filter === null ? tx`lf.loop IN ('friction', 'hygiene', 'selfwatch', 'throughput')` : tx`lf.loop = ${filter.loop}`}
+      WHERE ${filter === null ? tx`lf.loop IN ('friction', 'hygiene', 'selfwatch', 'throughput', 'retro')` : tx`lf.loop = ${filter.loop}`}
       GROUP BY lf.loop, lf.repo, lf.class, i.id, f.at, i.outcome
       ORDER BY lf.loop, lf.class, i.id`
     return classRows(rows)
@@ -354,7 +355,7 @@ export function improveReads(tx: SQL): ImproveReads {
       // a closed Issue's closing is its applied event into `closed`; the newest closed Issue of each key is what a signal says "last time" of
       const rows: unknown[] = await tx`
         WITH closed AS (
-          SELECT lf.issue_id AS issue, lf.loop, lf.repo, lf.key, lf.figure, lf.verdict, i.outcome, lf.filed_at,
+          SELECT lf.issue_id AS issue, lf.loop, lf.repo, lf.key, lf.figure, lf.direction, lf.verdict, i.outcome, lf.filed_at,
             (SELECT c.at FROM factory.issue_events c WHERE c.issue_id = i.id AND c.result = 'applied' AND c.to_state = 'closed'
               ORDER BY c.version DESC LIMIT 1) AS closed_at
           FROM factory.loop_findings lf JOIN factory.issues i ON i.id = lf.issue_id
@@ -371,6 +372,7 @@ export function improveReads(tx: SQL): ImproveReads {
           repo: row.repo,
           key: row.key,
           figure: row.figure,
+          direction: row.direction,
           verdict: row.verdict,
           outcome: row.outcome,
           filedAt: row.filed_at,

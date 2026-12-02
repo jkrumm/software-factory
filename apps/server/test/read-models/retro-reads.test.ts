@@ -28,10 +28,6 @@ async function issue(filedAgo: number, closedAfter: number | null, outcome?: str
   return id
 }
 
-const signal = (id: string, issueId: string, text = 'words') =>
-  db.sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
-    VALUES (${id}, 'agent:app', 'request', 'factory', 'agent', 'app', ${`fp-${id}`}, 'T', ${text}, ${ago(2)}, 'filed', ${issueId})`
-
 beforeAll(async () => {
   db = await startTestCluster()
   await migrate(db.sql, await loadMigrations())
@@ -117,23 +113,24 @@ test('wasteOf names the part with most hours and rounds to a tenth', () => {
   expect(wasteOf('stalls', [])).toEqual({ source: 'stalls', hours: 0, events: 0, largest: null })
 })
 
-test('the retro’s outcomes count each signal once; Issues closed since a pass count applied closes only', async () => {
-  const mark = 'Retro: 2026-11-16 kpi=cycle_p50 before=10 direction=down'
+test('the retro’s outcomes count each finding once; Issues closed since a pass count applied closes only', async () => {
+  const retro = (id: string, key: string, filedAgo = 2) =>
+    db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, figure, direction, filed_at)
+      VALUES (${id}, 'retro', 'app', ${key}, ${key}, 10, 'down', ${ago(filedAgo)})`
   const shipped = await issue(30, 5, 'done')
   await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
     VALUES ('ev_ship', ${shipped}, 'k_ship', 'shipped', '{}'::jsonb, 'factory', ${ago(26)}, 'applied', 3, 'watching')`
-  await signal('signal_r1', shipped, mark)
-  await signal('signal_r2', await issue(30, 5, 'done'), mark)
-  await signal('signal_r3', await issue(30, 5, 'dropped'), mark)
-  await signal('signal_r4', await issue(30, null), mark)
-  // shipped and still being watched: one signal, counted as shipped only
+  await retro(shipped, 'cycle_p50')
+  await retro(await issue(30, 5, 'done'), 'cycle_p50')
+  await retro(await issue(30, 5, 'dropped'), 'cycle_p50')
+  await retro(await issue(30, null), 'cycle_p50')
+  // shipped and still being watched: one finding, counted as shipped only
   const watched = await issue(30, null)
   await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
     VALUES ('ev_ship2', ${watched}, 'k_ship2', 'shipped', '{}'::jsonb, 'factory', ${ago(26)}, 'applied', 3, 'watching')`
-  await signal('signal_r6', watched, mark)
-  // a throughput improvement ends in the same marker and is not a retro signal
+  await retro(watched, 'cycle_p50')
+  // a throughput improvement is no retro finding, and one filed before the window is not counted
   const improvement = await issue(30, null)
-  await signal('signal_t1', improvement, mark)
   await seedFinding(db.sql, {
     id: improvement,
     project: 'app',
@@ -144,13 +141,11 @@ test('the retro’s outcomes count each signal once; Issues closed since a pass 
     costMinutes: 60,
     filedAt: ago(30),
     status: 'open',
-    signalId: 'signal_t1',
   })
-  await db.sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state)
-    VALUES ('signal_r5', 'agent:app', 'request', 'factory', 'agent', 'app', 'fp-r5', 'T', ${mark}, ${ago(2)}, 'held')`
+  await retro(await issue(400, null), 'cycle_p50', 400)
   expect(await readRetroOutcomes(db.sql, { now: NOW, days: 7 })).toEqual({
     days: 7,
-    signals: 6,
+    signals: 5,
     shipped: 2,
     done: 1,
     dropped: 1,

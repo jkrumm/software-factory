@@ -94,6 +94,7 @@ export const TRIAGE_DETAILS = [
   'settling',
   'healed',
   'quiet',
+  'finder_held',
   'unrouted',
   'quarantined',
   'promoted',
@@ -139,6 +140,24 @@ export const SignalRequest = z
     probe: z.boolean().default(false),
     /** the Issue whose lead files this: filled by the CLI from a lead's session; its own Issue is never amended by it */
     filer: IssueRefInput.optional(),
+    /**
+     * The retro lead's finding: the figure key it moves (`cycle_p50`, `unreviewed_ship`) or a label for a fix with no figure.
+     * The factory stores it as a finding of the finder this names, through the finder gate and the ledger. Only the retro
+     * Issue's lead may send it.
+     */
+    subject: z
+      .string()
+      .max(160)
+      .regex(/^[a-z0-9_]+(:[A-Za-z0-9_./-]+)?$/, 'a figure key or a short label: cycle_p50, regression:stalls')
+      .optional(),
+    /** the figure's value now: what the ledger reads again a week after the Issue closes */
+    figure: z.number().finite().optional(),
+    /** where the figure should go; down when absent */
+    direction: z.enum(['up', 'down']).optional(),
+  })
+  .refine((body) => body.subject !== undefined || (body.figure === undefined && body.direction === undefined), {
+    message: 'a figure or direction belongs to a subject',
+    path: ['subject'],
   })
   .refine((body) => !body.from.startsWith('agent') || body.from.startsWith('agent:'), {
     message: 'an agent names its repo: agent:<repo>',

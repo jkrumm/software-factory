@@ -603,7 +603,7 @@ export const improvementTitle = (c: Pick<Candidate, 'project' | 'kpi' | 'subject
 
 /**
  * The improvement's text: the measured before, the target, the query, the earlier attempt when this finding comes back,
- * and the marker the weekly retro's ledger reads (`kpi= before= direction=`, on one line at the end).
+ * and the figure the ledger stores with the finding.
  */
 export function improvementText(c: Candidate, input: { date: string; reopens: FindingRow | null }): string {
   const window = c.since
@@ -635,7 +635,6 @@ export function improvementText(c: Candidate, input: { date: string; reopens: Fi
   }
   lines.push(
     `Change only what moves this figure and keep the same coverage of what ships. Three days after the ship the loop reads the figure again over those days and says whether it moved; if it did not, this comes back.`,
-    `Retro: ${input.date} kpi=${c.kpi} before=${num(c.value)} direction=down`,
   )
   return lines.join('\n')
 }

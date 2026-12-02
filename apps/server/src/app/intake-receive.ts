@@ -13,7 +13,6 @@ import {
   drillCaseOf,
   gate,
   groupOf,
-  isRetroSignal,
   matchOpen,
   overlap,
   type Topology,
@@ -179,11 +178,9 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     // A drill's failure joins only an open Issue of its own case, and the workflow is never asked about it: with none, it files its own.
     const drill = drillCaseOf(signal.title)
     const open = drill === null ? kept.value : kept.value.filter((issue) => drillCaseOf(issue.title) === drill)
-    // A retro recommendation files its own Issue: only its own fingerprint (the same ask again) folds into an open one.
-    const retro = isRetroSignal(signal.text)
-    const match = retro ? ({ kind: 'none' } as const) : matchOpen(signal.title, open)
+    const match = matchOpen(signal.title, open)
     let decision: Decision = { amend: match.kind === 'match' ? match.issue.id : null }
-    if (!retro && drill === null && match.kind !== 'match') {
+    if (drill === null && match.kind !== 'match') {
       const known = await uow.run(async (s) => ok(await fingerprintKnown(s, r)))
       if (!known.ok) return known
       if (!known.value) {

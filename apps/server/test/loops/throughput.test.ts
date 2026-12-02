@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { RETRO_MARKER } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
@@ -539,9 +538,8 @@ describe('the daily pass', () => {
     expect(alpha?.text).toContain('Measured before: 11.4 slot-minutes/day')
     expect(alpha?.text).toContain('Target: 5.7 slot-minutes/day')
     expect(alpha?.text).toContain('Query: ')
-    // the retro's ledger reads the marker the text ends with
-    const marker = RETRO_MARKER.exec(alpha?.text ?? '')
-    expect(marker?.slice(1)).toEqual(['2026-11-14', 'failed_run_minutes', '11.4', 'down'])
+    // the ledger row carries the figure and no marker is in the text
+    expect(alpha?.text).not.toContain('Retro:')
   })
 
   test('a cost the newest days already left behind is not filed, though it sits in the 7-day total', async () => {
@@ -864,7 +862,6 @@ describe('standing memory of the tenant class', () => {
       const body = filed.find((f) => f.repo === 'dotfiles')
       expect(body?.text).toContain('vm:colima 5.7 GiB, vm:docker 3.9 GiB, homebrew.mxcl.postgresql 2.3 GiB')
       expect(body?.text).toContain('Measured before: 12660 MiB')
-      expect(RETRO_MARKER.exec(body?.text ?? '')?.slice(2, 5)).toEqual(['tenant_class_mib', '12660', 'down'])
       const again = await throughputPass(deps('dotfiles', 6144))
       expect(again.ok && again.value.filed).toEqual([])
       expect(again.ok && again.value.held).toEqual(['dotfiles'])

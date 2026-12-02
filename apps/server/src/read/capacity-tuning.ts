@@ -8,7 +8,7 @@ export const WAIT_HIGH_MS = 10 * 60_000
 type Totals = Pick<CapacityLoopModel, 'days' | 'throughput' | 'minutesOverCeiling' | 'slotWait'>
 
 /**
- * The capacity figures a retro signal can be filed against (`kpi=<key>` in its marker): per day, so a window of any length
+ * The capacity figures a retro finding can be filed against (its `--subject`): per day, so a window of any length
  * compares with another. A figure with nothing behind it is null, never 0.
  */
 export function capacityFigures(model: Totals): RetroCapacityFigure[] {

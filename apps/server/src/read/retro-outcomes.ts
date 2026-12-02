@@ -21,6 +21,17 @@ export async function readLastFiled(sql: SQL, options: { source: string; subject
   return z.object({ at: z.date().nullable() }).parse(row).at
 }
 
+/** Whether `issue` is an Issue intake filed under the subject: the retro Issue, whose lead alone may file a finding (`app/retro-findings.ts`). */
+export async function readIsFiledUnder(
+  sql: SQL,
+  options: { source: string; subject: string; issue: string },
+): Promise<boolean> {
+  const [row] = await sql`
+    SELECT count(*) AS n FROM factory.intake_subjects
+    WHERE source = ${options.source} AND subject = ${options.subject} AND issue_id = ${options.issue}`
+  return Count.parse(row).n > 0
+}
+
 const Row = z.object({
   signals: z.coerce.number().int(),
   shipped: z.coerce.number().int(),
@@ -30,10 +41,8 @@ const Row = z.object({
 })
 
 /**
- * What the retro signals of the last `days` days (those ending in a `Retro:` marker, as the ledger finds them) led to: the
- * Issue each opened, shipped or closed, and the signals that reached none (the throughput loop's improvements end in the same
- * marker and are left out: they have a row in its own ledger). Each signal is counted once, in the first of
- * shipped, done, dropped, open that fits.
+ * What the retro's findings of the last `days` days (the rows of loop `retro` in `loop_findings`) led to: shipped, closed done
+ * without a ship, dropped or cancelled, still open. Each finding is counted once, in the first of shipped, done, dropped, open that fits.
  */
 export async function readRetroOutcomes(sql: SQL, options: { now: Date; days: number }): Promise<RetroOutcomes> {
   const w = windowOf(options.now, options.days)
@@ -45,10 +54,9 @@ export async function readRetroOutcomes(sql: SQL, options: { now: Date; days: nu
       count(*) FILTER (WHERE NOT shipped AND state IS NOT NULL AND state <> 'closed') AS open
     FROM (
       SELECT i.state, i.outcome, EXISTS (
-        SELECT 1 FROM factory.issue_events e WHERE e.issue_id = s.issue_id AND e.kind = 'shipped' AND e.result = 'applied') AS shipped
-      FROM factory.intake_signals s LEFT JOIN factory.issues i ON i.id = s.issue_id
-      WHERE NOT EXISTS (SELECT 1 FROM factory.loop_findings t WHERE t.loop = 'throughput' AND t.signal_id = s.id)
-        AND s.text ~ 'Retro: [0-9]{4}-[0-9]{2}-[0-9]{2} kpi=[a-z0-9_]+ before=' AND s.received_at >= ${w.from} AND s.received_at < ${w.to}
+        SELECT 1 FROM factory.issue_events e WHERE e.issue_id = f.issue_id AND e.kind = 'shipped' AND e.result = 'applied') AS shipped
+      FROM factory.loop_findings f JOIN factory.issues i ON i.id = f.issue_id
+      WHERE f.loop = 'retro' AND f.filed_at >= ${w.from} AND f.filed_at < ${w.to}
     ) r`
   return { days: options.days, ...Row.parse(row) }
 }

@@ -7,17 +7,21 @@ import { isFlat } from '../../kernel/flat.ts'
  * pass reads and writes through `LoopStore` and `LoopReads`.
  */
 
-const LEDGER_LOOPS = ['friction', 'hygiene', 'selfwatch', 'throughput'] as const
+const LEDGER_LOOPS = ['friction', 'hygiene', 'selfwatch', 'throughput', 'retro'] as const
 export type LedgerLoop = (typeof LEDGER_LOOPS)[number]
 
 /** What the figure did after the Issue closed; a finding with no verdict yet has not been read again. */
 export type Verdict = 'moved' | 'flat' | 'worse' | 'unmeasured'
 
-/** Better, flat or worse against `before`, down being better. */
-export function movedDown(before: number, after: number): 'moved' | 'flat' | 'worse' {
+/** Better, flat or worse against `before`, in the direction the figure should go (down unless said otherwise). */
+export function movedDown(
+  before: number,
+  after: number,
+  direction: 'up' | 'down' = 'down',
+): 'moved' | 'flat' | 'worse' {
   const change = before === 0 ? (after === 0 ? 0 : 1) : (after - before) / Math.abs(before)
   if (isFlat(change)) return 'flat'
-  return change < 0 ? 'moved' : 'worse'
+  return change < 0 === (direction === 'down') ? 'moved' : 'worse'
 }
 
 const DAY_MS = 86_400_000
@@ -28,6 +32,7 @@ const DAY_MS = 86_400_000
  */
 export const READ_AFTER_DAYS: Readonly<Record<LedgerLoop, number>> = {
   friction: 7,
+  retro: 7,
   hygiene: 3,
   selfwatch: 3,
   throughput: 3,
@@ -46,6 +51,8 @@ export function figureName(loop: LedgerLoop, finder: string): string {
       return 'the number the condition was filed against (MiB, percent, ms or a count)'
     case 'throughput':
       return `${finder} over the days after the ship`
+    case 'retro':
+      return `${finder}, the figure its subject names, read again 7 days after the close`
   }
 }
 
@@ -56,6 +63,8 @@ export interface ClosedFinding {
   repo: string
   key: string
   figure: number | null
+  /** where the figure should go; null reads as down */
+  direction?: 'up' | 'down' | null
   verdict: Verdict | null
   outcome: IssueOutcome
   filedAt: Date
@@ -107,7 +116,12 @@ export function judgeClosed(
     judged.push(
       now === null
         ? { issue: row.issue, key: row.key, verdict: 'unmeasured', measured: null }
-        : { issue: row.issue, key: row.key, verdict: movedDown(row.figure, now), measured: now },
+        : {
+            issue: row.issue,
+            key: row.key,
+            verdict: movedDown(row.figure, now, row.direction ?? 'down'),
+            measured: now,
+          },
     )
   }
   return judged

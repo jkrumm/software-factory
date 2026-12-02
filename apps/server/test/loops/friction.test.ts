@@ -289,6 +289,8 @@ function frictionWorld(
     outcomes?: RetroOutcomes
     retroFiled?: Date | null
     closedFindings?: ClosedFinding[]
+    retroFindings?: ClosedFinding[]
+    retroFigures?: (key: string) => number | null
     counts?: FrictionCount[]
     kpis?: () => Promise<KpiReading[]>
     judgments?: () => Promise<JudgmentsModel>
@@ -310,7 +312,8 @@ function frictionWorld(
   } as unknown as LoopStore
   const loopReads = {
     classIssues: async () => classes,
-    closedFindings: async () => extra.closedFindings ?? [],
+    closedFindings: async (loop: string) =>
+      loop === 'retro' ? (extra.retroFindings ?? []) : (extra.closedFindings ?? []),
   } as unknown as LoopReads
   let filed = 0
   const bodies: SignalRequest[] = []
@@ -336,6 +339,7 @@ function frictionWorld(
     closedSince: async () => extra.closed ?? 0,
     retroFiledAt: async () => extra.retroFiled ?? null,
     retroOutcomes: async () => extra.outcomes ?? { days: 7, signals: 0, shipped: 0, done: 0, dropped: 0, open: 0 },
+    retroFigures: async () => extra.retroFigures ?? (() => null),
     file: async (body, finding) => {
       bodies.push(body)
       finds.push(finding)
@@ -357,12 +361,19 @@ const noisyFriction = (): FinderIssue[] =>
     outcome: 'dropped' as const,
   }))
 
-test('a held friction class is named in overBudget and not filed; the others are filed and recorded', async () => {
+/** The text of the retro signal a pass filed: the reading list is in it. */
+const retroTextOf = (w: { bodies: SignalRequest[] }): string =>
+  w.bodies.find((b) => b.title === RETRO_TITLE)?.text ?? ''
+
+test('a pass files no signal for a pattern, a muted finder included: the counts over their line are the retro reading list', async () => {
   const w = frictionWorld({ lead_gone: noisyFriction() })
   expect((await frictionPass(w.deps)).ok).toBe(true)
-  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['regression'])
-  expect(w.records[0]?.overBudget.map((f) => f.key)).toEqual(['lead_gone'])
-  expect(w.recorded.map((r) => [r.class, r.key])).toEqual([['regression', 'regression']])
+  expect(w.records[0]?.filed).toEqual([])
+  expect(w.records[0]?.overBudget).toEqual([])
+  expect(w.recorded).toEqual([])
+  expect(w.bodies.filter((b) => b.title !== RETRO_TITLE)).toEqual([])
+  expect(retroTextOf(w)).toContain('[lead_gone]')
+  expect(retroTextOf(w)).toContain('[regression]')
 })
 
 test('an API refusal pattern over its threshold files only while its newest refusal is recent', () => {
@@ -392,13 +403,14 @@ test('a refusal pattern whose newest refusal is older than the bound files no si
   expect((await frictionPass(stale.deps)).ok).toBe(true)
   expect(stale.records[0]?.filed).toEqual([])
   expect(stale.bodies.filter((b) => b.title !== RETRO_TITLE)).toEqual([])
+  expect(retroTextOf(stale)).not.toContain(key)
 
   const live = frictionWorld({}, false, {
     counts,
     refusalsNewest: new Map([[key, new Date(passNow.getTime() - 3_600_000)]]),
   })
   expect((await frictionPass(live.deps)).ok).toBe(true)
-  expect(live.records[0]?.filed.map((f) => f.key)).toEqual([key])
+  expect(retroTextOf(live)).toContain(`[${key}]`)
 })
 
 test('a failed refusal-time read files every other pattern, no API refusal pattern, and names the failure', async () => {
@@ -408,7 +420,8 @@ test('a failed refusal-time read files every other pattern, no API refusal patte
     throw new Error('database is down')
   }
   expect((await frictionPass(w.deps)).ok).toBe(true)
-  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['regression'])
+  expect(retroTextOf(w)).toContain('[regression]')
+  expect(retroTextOf(w)).not.toContain(key)
   expect(w.records[0]?.failed.map((f) => f.key)).toEqual(['refusals'])
 })
 
@@ -442,12 +455,13 @@ test('a closed API refusal finding is judged on its count while a refusal is rec
   expect(live.verdicts).toMatchObject([{ issue: 'issue_9', key, verdict: 'flat' }])
 })
 
-test('with no history every class files', async () => {
+test('with no history nothing is filed but the retro, and every count over its line is on its reading list', async () => {
   const w = frictionWorld({})
-  await frictionPass(w.deps)
-  expect(w.records[0]?.filed).toHaveLength(2)
-  expect(w.records[0]?.overBudget).toEqual([])
-  expect(w.recorded).toHaveLength(2)
+  const pass = await frictionPass(w.deps)
+  expect(w.records[0]?.filed).toEqual([])
+  expect(w.recorded).toEqual([])
+  expect(pass.ok && pass.value.due && pass.value.reading).toBe(2)
+  expect(retroTextOf(w)).toContain('Reading list: the friction pass counts and files nothing of its own')
 })
 
 test('every pass files the weekly retro signal once, and a failure to file it never stops the pass', async () => {
@@ -457,13 +471,14 @@ test('every pass files the weekly retro signal once, and a failure to file it ne
   expect(retro).toHaveLength(1)
   expect(retro[0]).toMatchObject({ from: 'agent:software-factory', repo: 'software-factory', kind: 'request' })
   expect(retro[0]?.text).toContain('factory retro --days 7')
-  expect(retro[0]?.text).toContain('Retro: 2026-11-20 kpi=<KPI, part or beside-figure, or capacity figure key>')
+  expect(retro[0]?.text).toContain('--subject <figure key> --figure <its value now> --direction <up|down>')
+  expect(retro[0]?.text).not.toContain('Retro:')
   // part 2c, after 2b and before the ledger: the build speed, its two figures and the guard that keeps the coverage
   const text = retro[0]?.text ?? ''
   expect(text.indexOf('2b. Capacity')).toBeLessThan(text.indexOf('2c. Build speed'))
   expect(text.indexOf('2c. Build speed')).toBeLessThan(text.indexOf('3. The ledger'))
-  expect(text).toContain('kpi=check_minutes_per_issue')
-  expect(text).toContain('kpi=ci_p50_minutes')
+  expect(text).toContain('--subject check_minutes_per_issue')
+  expect(text).toContain('--subject ci_p50_minutes')
   expect(text).toContain('`build.repos`')
   expect(text).toContain('same coverage of what ships')
   expect(pass.ok && pass.value.due && frictionSummary(pass.value)).toContain('retro filed (new)')
@@ -472,7 +487,7 @@ test('every pass files the weekly retro signal once, and a failure to file it ne
   const failed = await frictionPass(down.deps)
   expect(failed.ok).toBe(true)
   expect(down.records).toHaveLength(1)
-  expect(down.records[0]?.filed).toHaveLength(2)
+  expect(down.records[0]?.filed).toEqual([])
   expect(failed.ok && failed.value.due && frictionSummary(failed.value)).toContain(
     'retro not filed: unreadable: intake is down',
   )
@@ -496,7 +511,7 @@ test('200 Issues closed since the last pass make one due within the day, and the
   expect(pass).toMatchObject({ ok: true, value: { due: true, trigger: 'volume' } })
   expect(w.records).toHaveLength(1)
   expect(w.records[0]?.filed.length).toBeLessThanOrEqual(MAX_SIGNALS_PER_PASS)
-  expect(pass.ok && pass.value.due && frictionSummary(pass.value)).toContain('volume pass: filed 2 signal(s)')
+  expect(pass.ok && pass.value.due && frictionSummary(pass.value)).toContain('volume pass: filed 0 Errand signal(s)')
 })
 
 test('a day since the last pass makes one due on the clock, however few Issues closed', async () => {
@@ -511,7 +526,7 @@ test('the retro signal says what the earlier retros’ signals led to', async ()
   await frictionPass(w.deps)
   const text = w.bodies.find((b) => b.title === RETRO_TITLE)?.text ?? ''
   expect(text).toContain(
-    'Verified: the retros of the last 7 days filed 6 signal(s): 3 shipped, 1 closed done without a ship, 1 dropped or cancelled, 0 still open, 1 reached no Issue.',
+    'Verified: the retros of the last 7 days filed 6 finding(s): 3 shipped, 1 closed done without a ship, 1 dropped or cancelled, 0 still open, 1 reached no Issue.',
   )
   const quiet = frictionWorld({})
   await frictionPass(quiet.deps)
@@ -528,19 +543,41 @@ test('the retro asks the Report to open with the three largest sources of waste,
 
 // ---- the week: a pattern and the retro are filed once per window ------------------------------------------------------------
 
-test('every pattern asks intake for a week counted from its Issue closing; the retro asks for none', async () => {
+test('only the retro asks intake for anything when no Errand repeats: it asks for no window of its own', async () => {
   const w = frictionWorld({})
   await frictionPass(w.deps)
-  expect(w.finds).toHaveLength(3)
-  expect(w.finds.filter((f) => f.class !== 'retro').map((f) => f.repeatWindowMs)).toEqual([7 * DAY, 7 * DAY])
-  expect(w.finds.find((f) => f.class === 'retro')?.repeatWindowMs).toBeUndefined()
+  expect(w.finds).toHaveLength(1)
+  expect(w.finds[0]).toMatchObject({ loop: 'friction', class: 'retro', subject: 'retro' })
+  expect(w.finds[0]?.repeatWindowMs).toBeUndefined()
+})
+
+test('two passes a day apart file no signal of a pattern, and the retro is filed once in 7 days', async () => {
+  // the first pass files the retro; the intake record of it is what `retroFiledAt` reads
+  const first = frictionWorld({})
+  await frictionPass(first.deps)
+  expect(first.bodies.map((b) => b.title)).toEqual([RETRO_TITLE])
+
+  const second = frictionWorld({}, false, {
+    last: new Date(passNow.getTime() - 25 * HOUR),
+    retroFiled: new Date(passNow.getTime() - 25 * HOUR),
+  })
+  await frictionPass(second.deps)
+  expect(second.bodies).toEqual([])
+  expect(second.records[0]?.filed).toEqual([])
+
+  const week = frictionWorld({}, false, {
+    last: new Date(passNow.getTime() - 25 * HOUR),
+    retroFiled: new Date(passNow.getTime() - 7 * DAY),
+  })
+  await frictionPass(week.deps)
+  expect(week.bodies.map((b) => b.title)).toEqual([RETRO_TITLE])
 })
 
 test('the retro is filed when none was filed in the last 7 days, and not before', async () => {
   const recent = frictionWorld({}, false, { retroFiled: new Date(passNow.getTime() - 6 * DAY) })
   const pass = await frictionPass(recent.deps)
   expect(recent.bodies.filter((b) => b.title === RETRO_TITLE)).toHaveLength(0)
-  expect(recent.records[0]?.filed).toHaveLength(2)
+  expect(recent.records[0]?.filed).toEqual([])
   expect(pass.ok && pass.value.due && frictionSummary(pass.value)).toContain('retro not due (filed 2026-11-14')
 
   const old = frictionWorld({}, false, { retroFiled: new Date(passNow.getTime() - 7 * DAY) })
@@ -576,20 +613,14 @@ const closedFinding = (over: Partial<ClosedFinding> = {}): ClosedFinding => ({
   ...over,
 })
 
-test('a pattern is filed against its count; the next pass at 9 after a count of 12 records moved and says so in its signal', async () => {
-  const first = frictionWorld({}, false, { counts: [count('regression', 'regression', 12)] })
-  expect((await frictionPass(first.deps)).ok).toBe(true)
-  expect(first.recorded.map((r) => [r.key, r.figure])).toEqual([['regression', 12]])
-  expect(first.bodies.find((b) => b.text.includes('(regression)'))?.text).not.toContain('Last time')
-
+test('a closed friction finding of an earlier pass is still judged: 9 after a count of 12 is moved', async () => {
   const next = frictionWorld({}, false, {
     counts: [count('regression', 'regression', 9)],
     closedFindings: [closedFinding()],
   })
   expect((await frictionPass(next.deps)).ok).toBe(true)
   expect(next.verdicts).toEqual([{ issue: 'issue_7', key: 'regression', verdict: 'moved', measured: 9 }])
-  const text = next.bodies.find((b) => b.text.includes('(regression)'))?.text
-  expect(text).toContain('Last time: Issue issue_7 at figure 12, now 9 (moved).')
+  expect(next.recorded).toEqual([])
 })
 
 test('a pattern no longer counted is at 0, a count that did not fall is flat or worse, noise is unmeasured, and a read verdict is kept', async () => {
@@ -610,9 +641,65 @@ test('a pattern no longer counted is at 0, a count that did not fall is flat or 
     { issue: 'issue_3', key: 'worse', verdict: 'moved', measured: 0 },
     { issue: 'issue_4', key: 'noise', verdict: 'unmeasured', measured: null },
   ])
-  expect(w.bodies.find((b) => b.text.includes('(regression)'))?.text).toContain(
-    'Last time: Issue issue_2 at figure 9, now 9 (flat).',
-  )
+})
+
+test('a closed retro finding is read again 7 days after it closed, by the figure its subject names, in its direction', async () => {
+  const retro = (issue: string, key: string, over: Partial<ClosedFinding> = {}): ClosedFinding => ({
+    issue,
+    loop: 'retro',
+    repo: 'software-factory',
+    key,
+    figure: 10,
+    direction: 'down',
+    verdict: null,
+    outcome: 'done',
+    filedAt: new Date(passNow.getTime() - 20 * DAY),
+    closedAt: new Date(passNow.getTime() - 8 * DAY),
+    ...over,
+  })
+  const w = frictionWorld({}, false, {
+    retroFindings: [
+      retro('issue_1', 'cycle_p50'),
+      retro('issue_2', 'check_minutes_per_issue', { figure: 20 }),
+      retro('issue_3', 'closed_per_day', { figure: 4, direction: 'up' }),
+      retro('issue_4', 'regression:stalls', { figure: null }),
+      retro('issue_5', 'cycle_p50', { closedAt: new Date(passNow.getTime() - 3 * DAY) }),
+      retro('issue_6', 'act:needs_him', { figure: 2 }),
+    ],
+    retroFigures: (key) =>
+      ({ cycle_p50: 7, check_minutes_per_issue: 19, closed_per_day: 6, 'act:needs_him': 1 })[key] ?? null,
+  })
+  expect((await frictionPass(w.deps)).ok).toBe(true)
+  expect(w.verdicts).toEqual([
+    { issue: 'issue_1', key: 'cycle_p50', verdict: 'moved', measured: 7 },
+    { issue: 'issue_2', key: 'check_minutes_per_issue', verdict: 'flat', measured: 19 },
+    { issue: 'issue_3', key: 'closed_per_day', verdict: 'moved', measured: 6 },
+    { issue: 'issue_4', key: 'regression:stalls', verdict: 'unmeasured', measured: null },
+    { issue: 'issue_6', key: 'act:needs_him', verdict: 'moved', measured: 1 },
+  ])
+})
+
+test('a closed retro finding waits for the next pass when the figures could not be read', async () => {
+  const w = frictionWorld({}, false, {
+    retroFindings: [
+      {
+        issue: 'issue_1',
+        loop: 'retro',
+        repo: 'software-factory',
+        key: 'cycle_p50',
+        figure: 10,
+        verdict: null,
+        outcome: 'done',
+        filedAt: new Date(passNow.getTime() - 20 * DAY),
+        closedAt: new Date(passNow.getTime() - 8 * DAY),
+      },
+    ],
+  })
+  w.deps.retroFigures = async () => {
+    throw new Error('statement timeout')
+  }
+  expect((await frictionPass(w.deps)).ok).toBe(true)
+  expect(w.verdicts).toEqual([])
 })
 
 const TOUCH_TARGET = { kind: 'at_most', min: null, max: 0.07 } as const
@@ -727,18 +814,18 @@ test('a higher-is-better KPI under its target is a finding judged by its shortfa
   expect(pattern?.count).toBeCloseTo(0.2)
 })
 
-test('with the owner’s acts above their target for a whole window the pass files a finding naming the largest touch kind', async () => {
+test('with the owner’s acts above their target for a whole window the reading list names the largest touch kind', async () => {
   const w = frictionWorld({}, false, { counts: [], kpis: async () => [touchesOver()] })
   expect((await frictionPass(w.deps)).ok).toBe(true)
-  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['kpi:owner_acts'])
-  const body = w.bodies.find((b) => b.title !== RETRO_TITLE)
-  expect(body?.title).toContain('Notes the owner sent to a lead')
-  expect(body?.text).toContain('Largest part: Notes the owner sent to a lead (touch:noted, 0.08)')
-  expect(body?.text).toContain('target at most 0.07')
-  expect(w.finds.find((f) => f.subject === 'kpi:owner_acts')?.class).toBe('kpi')
+  expect(w.records[0]?.filed).toEqual([])
+  expect(w.bodies.filter((b) => b.title !== RETRO_TITLE)).toEqual([])
+  const text = retroTextOf(w)
+  expect(text).toContain('[kpi:owner_acts]')
+  expect(text).toContain('largest part: Notes the owner sent to a lead (touch:noted)')
+  expect(text).toContain('target at most 0.07')
 })
 
-test('a judge whose answers did not stand over 0.2 of ten decided ones is filed once, with its newest misses', async () => {
+test('a judge whose answers did not stand over 0.2 of ten decided ones is on the reading list once', async () => {
   const w = frictionWorld({}, false, {
     counts: [],
     judgments: async () => ({
@@ -747,30 +834,31 @@ test('a judge whose answers did not stand over 0.2 of ten decided ones is filed 
     }),
   })
   expect((await frictionPass(w.deps)).ok).toBe(true)
-  // 0.3 over ten files; 0.2 exactly and seven decided answers do not
-  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['judge:screen'])
-  const body = w.bodies.find((b) => b.title !== RETRO_TITLE)
-  expect(body?.title).toContain('The screen (quarantined signals)')
-  expect(body?.text).toContain('10 decided: 7 stood, 3 did not (30%)')
-  expect(body?.text).toContain('Newest that did not (overruled, 2026-11-15, issue_7): Which logger? -> Use pino')
-  expect(body?.text).toContain('factory read judgments --days 30')
-  expect(w.finds.find((f) => f.subject === 'judge:screen')?.class).toBeDefined()
+  // 0.3 over ten is on the list; 0.2 exactly and seven decided answers are not
+  expect(w.records[0]?.filed).toEqual([])
+  const text = retroTextOf(w)
+  expect(text).toContain('The screen (quarantined signals)')
+  expect(text).toContain('[judge:screen]')
+  expect(text).not.toContain('[judge:steward]')
+  expect(text).not.toContain('[judge:triage]')
+  expect(text).toContain('3 of 10 decided answers did not stand (30%)')
 })
 
-test('a failed ledger read is named while the counts still file', async () => {
+test('a failed ledger read is named while the counts stay on the reading list', async () => {
   const w = frictionWorld({}, false, {
     judgments: async () => {
       throw new Error('statement timeout')
     },
   })
   expect((await frictionPass(w.deps)).ok).toBe(true)
-  expect(w.records[0]?.filed.map((f) => f.key)).toEqual(['lead_gone', 'regression'])
+  expect(retroTextOf(w)).toContain('[lead_gone]')
+  expect(retroTextOf(w)).toContain('[regression]')
   expect(w.records[0]?.failed).toEqual([
     { key: 'judge', reason: 'the judge ledger could not be read: Error: statement timeout' },
   ])
 })
 
-test('a window the epoch cut judges no KPI, and a failed KPI read is named while the counts still file', async () => {
+test('a window the epoch cut judges no KPI, and a failed KPI read is named while the counts stay on the reading list', async () => {
   const cut = frictionWorld({}, false, {
     counts: [],
     kpis: async () => [touchesOver()],
@@ -778,6 +866,7 @@ test('a window the epoch cut judges no KPI, and a failed KPI read is named while
   })
   await frictionPass(cut.deps)
   expect(cut.records[0]?.filed).toEqual([])
+  expect(retroTextOf(cut)).not.toContain('[kpi:owner_acts]')
 
   const failing = frictionWorld({}, false, {
     kpis: async () => {
@@ -785,7 +874,8 @@ test('a window the epoch cut judges no KPI, and a failed KPI read is named while
     },
   })
   expect((await frictionPass(failing.deps)).ok).toBe(true)
-  expect(failing.records[0]?.filed.map((f) => f.key)).toEqual(['lead_gone', 'regression'])
+  expect(retroTextOf(failing)).toContain('[lead_gone]')
+  expect(retroTextOf(failing)).toContain('[regression]')
   expect(failing.records[0]?.failed).toEqual([
     { key: 'kpi', reason: 'the KPIs could not be read: Error: statement timeout' },
   ])
@@ -1009,7 +1099,7 @@ test('an unreadable Errand table is named in the record and the rest of the pass
   })
   expect((await frictionPass(w.deps)).ok).toBe(true)
   expect(w.records[0]?.failed.map((f) => f.key)).toContain('errand')
-  expect(w.records[0]?.filed.map((f) => f.key)).toContain('regression')
+  expect(retroTextOf(w)).toContain('[regression]')
 })
 
 test('a closed errand finding is unmeasured: its rolling window cannot say what reached the owner since its Issue closed', async () => {

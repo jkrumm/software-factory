@@ -69,7 +69,7 @@ export function originOf(source: string): IssueOrigin {
 
 - [`contract/src/intake.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/intake.ts#L52-L80): the envelope: kinds, origins, trusts, and the fields the receiver sets
 - [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L10-L18): `originOf`, source name to origin
-- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L129-L140): `fingerprintOf`
+- [`domains/intake/rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts#L128-L139): `fingerprintOf`
 - [`kernel/keys.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/keys.ts#L12-L23): `key`, the one way to build a deterministic key
 
 ## Triage
@@ -82,12 +82,12 @@ Triage is deciding what a signal becomes. It answers with one of five outcomes a
 | `amended` | a note on an open Issue |
 | `incident` | joined to the Issue of one root cause |
 | `held` | quarantined, or a `down` waiting out its grace |
-| `dropped` | nothing filed: `work_repo`, `no_project`, `not_listened`, `no_repo`, `probe`, `settled`, `quiet` |
+| `dropped` | nothing filed: `work_repo`, `no_project`, `not_listened`, `no_repo`, `probe`, `settled`, `quiet`, `finder_held` (a retro finding whose finder is muted, held for the subject or on probation) |
 
 The rules decide first and in this order:
 
 - **The gate.** An unknown repo hears no one, a work repo hears the owner and the lead of an Issue, who speaks for him, and a project hears the automatic sources its `signals:` list names.
-- **A match on an open Issue.** A title that clearly names an open Issue amends it. A retro recommendation (its text carries the `Retro: <date> kpi=…` marker) is the exception: it files its own Issue, since it asks for a change of its own. A `Drill: <case> failed` signal matches only an open Issue of its own case, and the workflow is never asked about it.
+- **A match on an open Issue.** A title that clearly names an open Issue amends it. A retro lead's finding (`--subject`) is matched by its key alone, like every loop finding. A `Drill: <case> failed` signal matches only an open Issue of its own case, and the workflow is never asked about it.
 - **The fingerprint.** A signal an open Issue already carries, or one closed in the last 24 hours, is a `repeat`, not a second Issue. An amend by title or by the workflow keeps the fingerprint too. A drill signal skips this rule: its case alone decides, so a case closed inside the window files its own Issue.
 - **A loop's finding key.** Friction, hygiene, selfwatch, throughput and a steward's drop file with a key (loop, class, repo, subject) and skip the title match and the workflow: an open Issue of the key takes a note, one closed in the last 24 hours makes a `repeat`, else a new Issue. An agent's own signal is never folded into an open Issue a finding filed.
 
@@ -210,7 +210,7 @@ export const AlertRequest = z
 **Example files:**
 
 - [`apps/door`](https://github.com/jkrumm/software-factory/tree/master/apps/door): the whole door, small enough to read in one sitting
-- [`packages/contract/src/intake.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/intake.ts#L156-L171): `AlertRequest`, the strict body
+- [`packages/contract/src/intake.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/intake.ts#L183-L198): `AlertRequest`, the strict body
 - [`app/intake-entry.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-entry.ts#L93-L149): `alert`, the route lookup and the envelope the server builds
 
 ## Work repos

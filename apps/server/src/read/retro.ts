@@ -3,7 +3,6 @@ import * as z from 'zod'
 import {
   type FrictionModel,
   type KpiModel,
-  RETRO_MARKER,
   type RetroCapacity,
   type RetroCapacityFigure,
   type RetroLedgerEntry,
@@ -141,9 +140,9 @@ export function movedOf(before: number, now: number, direction: 'up' | 'down'): 
 }
 
 /**
- * Marker keys that name a friction count, not a KPI or capacity figure, and the count each one reads: a retro signal
- * writes `kpi=unreviewed_ship` for the ships with no review and `kpi=regression_cause` for the regressed Watches. The
- * figure is the count per closed Issue (`perIssue`), so a 7-day and a 30-day window compare; a `before=` of that kind is
+ * Subjects that name a friction count, not a KPI or capacity figure, and the count each one reads: a retro finding
+ * names `unreviewed_ship` for the ships with no review and `regression_cause` for the regressed Watches. The
+ * figure is the count per closed Issue (`perIssue`), so a 7-day and a 30-day window compare; a `--figure` of that kind is
  * the same rate.
  */
 export const FRICTION_MARKER_KEYS: Readonly<Record<string, string>> = {
@@ -155,7 +154,7 @@ export const FRICTION_MARKER_KEYS: Readonly<Record<string, string>> = {
 }
 
 /**
- * The figure a marker's `kpi=` key reads now: a KPI, a part of one or a figure beside one (a figure that was a KPI of its own
+ * The figure a finding's subject reads now: a KPI, a part of one or a figure beside one (a figure that was a KPI of its own
  * keeps its key there), a capacity figure, or a friction count per closed Issue; null when none holds it.
  */
 export function figureOf(
@@ -172,7 +171,10 @@ export function figureOf(
   return counted === undefined ? null : (sources.friction?.counts.find((c) => c.key === counted)?.perIssue ?? null)
 }
 
-/** The retro signals the factory has seen (`RETRO_MARKER` in their text), against the KPIs as they are now. */
+/**
+ * The findings of the retro and of the throughput loop (rows of `loop_findings`), against the figures as they are now: the
+ * figure each was filed against, whether its Issue shipped, and what the figure did.
+ */
 async function ledgerOf(
   sql: SQL,
   kpis: KpiModel,
@@ -180,59 +182,64 @@ async function ledgerOf(
   friction: FrictionModel | null = null,
 ): Promise<RetroLedgerEntry[]> {
   const rows: unknown[] = await sql`
-    SELECT s.id, s.title, s.text, s.received_at, s.issue_id, i.state, i.outcome,
+    SELECT lf.issue_id, lf.loop, lf.class, lf.key, lf.figure, lf.direction, lf.filed_at, lf.signal_id,
+      CASE WHEN lf.loop = 'throughput' THEN lf.measured END AS loop_after,
+      s.title, i.state, i.outcome,
       (SELECT max(e.at) FROM factory.issue_events e
-        WHERE e.issue_id = s.issue_id AND e.kind = 'shipped' AND e.result = 'applied') AS shipped_at,
-      f.measured AS loop_after
-    FROM factory.intake_signals s LEFT JOIN factory.issues i ON i.id = s.issue_id
-      LEFT JOIN factory.loop_findings f ON f.signal_id = s.id AND f.loop = 'throughput'
-    WHERE s.text ~ 'Retro: [0-9]{4}-[0-9]{2}-[0-9]{2} kpi=[a-z0-9_]+ before=' ORDER BY s.received_at`
+        WHERE e.issue_id = lf.issue_id AND e.kind = 'shipped' AND e.result = 'applied') AS shipped_at
+    FROM factory.loop_findings lf LEFT JOIN factory.issues i ON i.id = lf.issue_id
+      LEFT JOIN factory.intake_signals s ON s.id = lf.signal_id
+    WHERE lf.loop IN ('retro', 'throughput') AND lf.signal_id IS NOT NULL ORDER BY lf.filed_at, lf.issue_id`
   const windowFrom = new Date(kpis.window.from).getTime()
   const entries: RetroLedgerEntry[] = []
   for (const raw of rows) {
     const row = z
       .object({
-        id: z.string(),
-        title: z.string(),
-        text: z.string(),
-        received_at: z.coerce.date(),
-        issue_id: z.string().nullable(),
+        issue_id: z.string(),
+        loop: z.string(),
+        class: z.string(),
+        key: z.string(),
+        figure: z.coerce.number().nullable(),
+        direction: z.enum(['up', 'down']).nullable(),
+        filed_at: z.coerce.date(),
+        signal_id: z.string().nullable(),
+        loop_after: z.coerce.number().nullable(),
+        title: z.string().nullable(),
         state: z.string().nullable(),
         outcome: z.string().nullable(),
         shipped_at: z.coerce.date().nullable(),
-        loop_after: z.coerce.number().nullable(),
       })
       .parse(raw)
-    const marker = RETRO_MARKER.exec(row.text)
-    if (!marker) continue
-    const [, , key, rawBefore, direction] = marker
-    const before = rawBefore === 'none' ? null : Number(rawBefore)
+    const direction = row.direction ?? 'down'
     // A throughput finding carries its own after, read over the 3 days past its ship: that is a clean window, the KPI table has no such figure.
-    const now = row.loop_after ?? figureOf(key ?? '', { kpis, capacity, friction })
+    const now =
+      row.loop_after ??
+      figureOf(row.key, { kpis, capacity, friction }) ??
+      figureOf(row.class, { kpis, capacity, friction })
     const measured =
       row.shipped_at === null
         ? 'not_shipped'
-        : before === null || now === null
+        : row.figure === null || now === null
           ? 'unknown'
           : row.loop_after !== null || row.shipped_at.getTime() <= windowFrom
             ? 'after'
             : 'partial'
     entries.push({
-      signal: row.id,
-      title: row.title,
-      filedAt: row.received_at.toISOString(),
+      signal: row.signal_id ?? row.issue_id,
+      title: row.title ?? '',
+      filedAt: row.filed_at.toISOString(),
       issue: row.issue_id,
       state: row.state,
       outcome: row.outcome,
       shippedAt: row.shipped_at?.toISOString() ?? null,
-      kpi: key ?? '',
-      before,
-      direction: direction === 'up' ? 'up' : 'down',
+      kpi: row.class,
+      before: row.figure,
+      direction,
       now,
       measured,
       moved:
-        (measured === 'after' || measured === 'partial') && before !== null && now !== null
-          ? movedOf(before, now, direction === 'up' ? 'up' : 'down')
+        (measured === 'after' || measured === 'partial') && row.figure !== null && now !== null
+          ? movedOf(row.figure, now, direction)
           : null,
     })
   }

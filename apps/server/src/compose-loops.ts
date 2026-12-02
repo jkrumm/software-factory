@@ -93,6 +93,8 @@ import type { leadCheckoutOf } from './app/quality-checkout.ts'
 
 /** What the loops are composed from: the server's stores, ports and settings, built once in `main.ts`. */
 export interface LoopContext {
+  /** the figures a retro finding names, read again (`readRetro`): built only when a closed retro finding is due */
+  retroFigures: Parameters<typeof frictionLoop>[1]['retroFigures']
   sql: SQL
   uow: ServerUow
   clock: Clock
@@ -309,6 +311,7 @@ export function composeLoops(ctx: LoopContext) {
       closedSince: (since, now) => readClosedSince(sql, { since, now }),
       retroFiledAt: () => readLastFiled(sql, RETRO_SUBJECT),
       retroOutcomes: (now, days) => readRetroOutcomes(sql, { now, days }),
+      retroFigures: ctx.retroFigures,
       file,
     }),
     hygieneLoop(wiring(HYGIENE_LOOP), {
