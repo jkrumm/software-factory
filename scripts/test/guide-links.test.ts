@@ -61,6 +61,14 @@ describe('checkPage', () => {
     expect(check('[a](#L12)')[0]).toContain('line anchor')
   })
 
+  test('a picture comes from the guide or from docs/pictures and exists', () => {
+    const shows = (body: string) =>
+      checkPage(FILE, `# Issues\n\n${body}\n`, (path) => path === 'docs/pictures/a.dark.svg').map((f) => f.message)
+    expect(shows('<source media="(prefers-color-scheme: dark)" srcset="../pictures/a.dark.svg">')).toEqual([])
+    expect(shows('<img src="../pictures/gone.light.svg" alt="x">')[0]).toContain('no such file')
+    expect(shows('<img src="../../apps/a.svg" alt="x">')[0]).toContain('a picture comes from')
+  })
+
   test('links inside fenced and inline code are not links', () => {
     expect(check('```md\n[a](/root)\n::: tip\n```\n`[b](/root)`')).toEqual([])
   })

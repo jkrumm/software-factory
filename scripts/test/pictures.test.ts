@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { markerProblems, marksOf, sourceProblems } from '../pictures.ts'
+import { inlined } from '../../docs/guide/.vitepress/pictures.ts'
+import { markerProblems, marksOf, siteCss, sourceProblems, targetProblems } from '../pictures.ts'
 
 const read = (name: string): string =>
   readFileSync(join(import.meta.dir, '..', '..', 'docs', 'pictures', `${name}.svg`), 'utf8')
@@ -95,5 +96,33 @@ describe('the marked labels of the pictures', () => {
     expect(markerProblems('states', states.replace('data-state="closed"', 'data-stage="closed"'))).toContainEqual(
       expect.stringContaining('uses the attribute data-stage'),
     )
+  })
+})
+
+describe('a picture on the site', () => {
+  const page = (name: string): string | null =>
+    name === 'states' ? '# The states\n\n## Waiting\n\n## Merge, deploy, verify\n' : null
+
+  test('a box leads to a page or to a section the page has', () => {
+    const source =
+      '<a data-to="states"></a><a data-to="states#waiting"></a><a data-to="states#merge-deploy-verify"></a>'
+    expect(targetProblems('x', source, page)).toEqual([])
+    expect(targetProblems('x', '<a data-to="states#gone"></a>', page)[0]).toContain('no such section')
+    expect(targetProblems('x', '<a data-to="gone"></a>', page)[0]).toContain('does not exist')
+  })
+
+  test('the inlined source links its boxes and keeps its ids apart from the other pictures of the page', () => {
+    const svg = inlined('states', states)
+    expect(svg).toContain('<a href="/states#waiting">')
+    expect(svg).toContain('id="states-flow-head"')
+    expect(svg).toContain('url(#states-flow-head)')
+    expect(svg).toContain('aria-labelledby="states-t states-d"')
+    expect(svg).toContain('role="group"')
+    expect(svg).not.toContain('data-to=')
+  })
+
+  test('the site styles it by the token variables, never a value', () => {
+    expect(siteCss()).toContain('.sf-picture .title {\n  font-size: var(--vx-text-md);')
+    expect(siteCss()).not.toMatch(/#[0-9a-f]{6}/)
   })
 })

@@ -139,6 +139,9 @@ const generatedEntries = (operations: readonly Operation[]): Entry[] =>
     summary: firstSentence(op.summary),
   }))
 
+/** Every verb of the CLI, hand-written and generated: what the guide's command reference is written from. */
+export const commandList = (): { group: string; usage: string; summary: string }[] => entriesOf(OPERATIONS, false)
+
 /** The verbs a help lists: every verb, or only those the agent caller may call (the generated ones carry `agent`). */
 function entriesOf(operations: readonly Operation[], agentOnly: boolean): Entry[] {
   const generated = generatedEntries(agentOnly ? operations.filter((op) => op.agent === true) : operations)

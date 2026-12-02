@@ -81,7 +81,7 @@ The last two lines are the owner's part: every act of his is counted as waste th
 
 ## Read on and run it
 
-- [The guide](docs/guide/README.md) ([software-factory.jkrumm.com](https://software-factory.jkrumm.com)): the implementation chapter by chapter, following one Issue.
+- [The guide](docs/guide/README.md) ([software-factory.jkrumm.com](https://software-factory.jkrumm.com)): one page behind each picture, and a reference generated from the code.
 - [Running a factory](docs/guide/running.md): what a host needs and how to start the server, the Console and the leads.
 - [The language](docs/language.md): every word, and what it retires.
 - [The architecture](docs/architecture.md) and [the decisions](docs/decisions.md): what is where, and why.

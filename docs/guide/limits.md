@@ -1,0 +1,67 @@
+# What limits throughput
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../pictures/limits.dark.svg">
+  <img src="../pictures/limits.light.svg" alt="The rules in the order the code checks them, each with the reason a screen names, then room: an account, the host, a place in its repo.">
+</picture>
+
+Select a box to jump to its section.
+
+**Admission** is a pure function over the host's readings and the Issue. It decides again at every claim, takes them as arguments and records the outcome in one transaction. No count of leads per account is set by hand. A fix for a red production passes the test line and the lane cap, and takes one place beyond the repo's. A **drain** may be set on the queue or one project; it starts nothing new, though an incident still starts in a drained project.
+
+The figures of each reading appear in the reason's sentence. Every reason, and who ends it, is in the [waits and reasons reference](reference/waits.md#queue-reasons); every number tuned by a setting is in the [settings reference](reference/settings.md).
+
+Code: [`admission.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/admission.ts), [`queue.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/queue.ts).
+
+## On another Issue
+
+An edge to an Issue that is still open. [What runs when](plan-to-work.md#what-runs-when).
+
+## Not before a date
+
+The Issue was filed for a date still ahead. It queues like any other until the instant passes.
+
+## Cannot run here
+
+No project describes the repo, the last attempt is still finishing, or the project's `doctor:` command reports a missing prerequisite. The Issue the factory filed to fix a red doctor is admitted despite it.
+
+## Red line
+
+The repo has an unsolved incident: a monitor alert, a red check on its default branch, or an Issue you filed as one. While that incident is queued or working, only fixes start in the repo.
+
+## Your switch
+
+The queue or the project drains, set by you or your delegate, with who set it and why.
+
+## The host
+
+The machine the leads run on, read once a minute.
+
+- **Boot.** The host started recently and has not been calm for five minutes yet.
+- **Memory** is two numbers, swapouts over five minutes and swap in use. Free-page counts mislead: 65 % free with swap nearly full.
+- **Load** is a tripwire, per core. It refuses only when over the ceiling now and in each of the last five minute samples. It lets go only when the newest samples are well under, because a gate that reopens on one dip reopens into the next peak.
+- **Disk.** A worktree of the repo, with its build output, must fit.
+- **Tests.** More steps wait for a test slot than run, for longer than a step takes.
+- **Lead aim.** The count of leads the host takes, moved once a minute: down once when the test line turns long or the tripwire trips, up one after two clear minutes. Looked at last.
+
+Code: [`host.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts), [`slot-aim.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slot-aim.ts).
+
+### Test slots
+
+A **test slot** is a lease on the host's test capacity that `factory slot run` takes for a check, a test or an end-to-end step. A step is sized by what its name used before. The first two start on memory alone; more need the load under its ceiling and room in the cores. A short step may pass a long one in the line, and a step passed for ten minutes has its memory reserved. A run of a few test files (`--quick`) takes no slot.
+
+Code: [`slots.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts).
+
+## The repo
+
+- **Places.** `leads: N` in `project.yaml` caps the repo's leads, plus one place only a fix may use. Unset, the maximum applies and the host decides.
+- **Lanes** cap a class of work inside a repo (`lanes: {apple: 1}`), within `leads`.
+- **Owed first.** A lead that waits on a person, a clock or another Issue gives its claim back. When the wait ends it is served before any new lead. A stalled lead keeps its claim.
+
+Code: [`claims.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/claims.ts), [`lanes.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/lanes.ts).
+
+## The accounts
+
+An account takes a lead or not by the rules of [`packages/accounts`](https://github.com/jkrumm/software-factory/blob/master/packages/accounts): its windows, reset timing, drain and pause modes and weekly pace. Among the open ones the first in that order wins. A reading that was not renewed for ten minutes admits nothing, and a project may limit its leads to named accounts. With every account closed the Issue waits for the first opening. It **never** spills to a metered key.
+
+Code: [`accounts.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts).

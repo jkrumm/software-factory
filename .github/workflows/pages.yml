@@ -1,6 +1,6 @@
 name: pages
 
-# Deploys the guide (docs/guide) to GitHub Pages from master. ci.yml's `guide` job builds and checks it on every pull
+# Deploys the guide (docs/guide, with the pictures of docs/pictures it inlines) to GitHub Pages from master. ci.yml's `guide` job builds and checks it on every pull
 # request; this one only publishes what landed. Public repo: a hosted runner. The custom domain is a Pages setting of the
 # repo, not a CNAME file here.
 on:
@@ -8,6 +8,7 @@ on:
     branches: [master]
     paths:
       - 'docs/guide/**'
+      - 'docs/pictures/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

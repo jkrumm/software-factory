@@ -12,52 +12,84 @@
   <text class="cap" x="510" y="96">Then room: an account, the host, a place in its repo</text>
   <path class="flow" d="M456 129 H506" marker-end="url(#flow-head)"/>
 
+  <a data-to="limits#on-another-issue">
   <rect class="step" x="30" y="112" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="134">an Issue it is after is still open</text>
   <text class="title" data-reason="chain" x="436" y="134" text-anchor="end">on another Issue</text>
+  </a>
+  <a data-to="limits#not-before-a-date">
   <rect class="step" x="30" y="154" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="176">filed for a date still ahead</text>
   <text class="title" data-reason="date" x="436" y="176" text-anchor="end">not before a date</text>
+  </a>
+  <a data-to="limits#cannot-run-here">
   <rect class="step" x="30" y="196" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="218">no project describes its repo</text>
   <text class="title" data-reason="unknown_project" x="436" y="218" text-anchor="end">cannot run here</text>
+  </a>
+  <a data-to="limits#cannot-run-here">
   <rect class="step" x="30" y="238" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="260">its last attempt is still finishing</text>
   <text class="title" data-reason="finalizing" x="436" y="260" text-anchor="end">cannot run here</text>
+  </a>
+  <a data-to="limits#red-line">
   <rect class="step" x="30" y="280" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="302">the repo's line is stopped</text>
   <text class="title" data-reason="line" x="436" y="302" text-anchor="end">red line</text>
+  </a>
+  <a data-to="limits#your-switch">
   <rect class="step" x="30" y="322" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="344">the queue or its project drains</text>
   <text class="title" data-reason="drain" x="436" y="344" text-anchor="end">your switch</text>
+  </a>
+  <a data-to="limits#cannot-run-here">
   <rect class="step" x="30" y="364" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="386">the project's doctor is red</text>
   <text class="title" data-reason="doctor" x="436" y="386" text-anchor="end">cannot run here</text>
+  </a>
+  <a data-to="limits#the-host">
   <rect class="step" x="510" y="112" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="134">the host has just started</text>
   <text class="title" data-reason="boot" x="916" y="134" text-anchor="end">the host</text>
+  </a>
+  <a data-to="limits#the-host">
   <rect class="step" x="510" y="154" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="176">the load is over its ceiling</text>
   <text class="title" data-reason="load" x="916" y="176" text-anchor="end">the host</text>
+  </a>
+  <a data-to="limits#the-host">
   <rect class="step" x="510" y="196" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="218">the host is short of memory</text>
   <text class="title" data-reason="memory" x="916" y="218" text-anchor="end">the host</text>
+  </a>
+  <a data-to="limits#the-host">
   <rect class="step" x="510" y="238" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="260">the worktree would not fit the disk</text>
   <text class="title" data-reason="disk" x="916" y="260" text-anchor="end">the host</text>
+  </a>
+  <a data-to="limits#the-host">
   <rect class="step" x="510" y="280" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="302">the test line is long</text>
   <text class="title" data-reason="tests" x="916" y="302" text-anchor="end">the host</text>
+  </a>
+  <a data-to="limits#the-repo">
   <rect class="step" x="510" y="322" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="344">its lane has all its leads running</text>
   <text class="title" data-reason="lane" x="916" y="344" text-anchor="end">the repo</text>
+  </a>
+  <a data-to="limits#the-repo">
   <rect class="step" x="510" y="364" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="386">all the repo's places are taken</text>
   <text class="title" data-reason="claim" x="916" y="386" text-anchor="end">the repo</text>
+  </a>
+  <a data-to="limits#the-accounts">
   <rect class="step" x="510" y="406" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="428">every account's window is used up</text>
   <text class="title" data-reason="window" x="916" y="428" text-anchor="end">the accounts</text>
+  </a>
+  <a data-to="limits#the-host">
   <rect class="step" x="510" y="448" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="470">as many leads run as the host takes</text>
   <text class="title" data-reason="aim" x="916" y="470" text-anchor="end">the host</text>
+  </a>
 </svg>
