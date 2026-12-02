@@ -57,6 +57,8 @@ export interface LeadsComposition {
   routes: LeadRoutes
   /** one pass of the lead tick: spool, lost leads, outbox; with `signal` a drain ends it before its next step */
   tick(signal?: AbortSignal): Promise<Result<TickAnswer, PortError>>
+  /** whether a lead's terminal holds text in its input box that was never submitted (the steward's idle rule) */
+  holdsDraft(lead: string): Promise<Result<boolean, PortError>>
   /** one pass over the transcript archive (retention, compression, finished projects); null: one was already running */
   tidyArchive(): Promise<Result<ArchiveTidy | null, PortError>>
   /** the hook socket, bound; stopping it removes the file */
@@ -181,6 +183,7 @@ export function composeLeads(input: {
       session: (issue) => leadSession(deps, issue),
     },
     tick,
+    holdsDraft: (lead) => deps.terminals.holdsDraft(lead),
     /** One pass over the transcript archive (retention, compression, finished projects), for the boot: finalize runs its own. */
     tidyArchive: () => deps.transcripts.tidy(),
     listen: () =>

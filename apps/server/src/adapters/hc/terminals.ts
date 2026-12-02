@@ -37,6 +37,8 @@ const DEFAULT_START_BUDGET_MS = 180_000
 /** How long a started agent may take to report before the start is called silent. */
 const DEFAULT_DELIVER_WAIT_MS = 30_000
 const DELIVER_POLL_MS = 1_000
+/** Enter presses after a send whose text still sits in the input box, before the delivery is called uncertain. */
+const MAX_SUBMIT_PRESSES = 3
 /** Claude Code's resume under another account asks two questions; the rest of the answers is room for a screen that redraws between them. */
 const MAX_START_ANSWERS = 4
 
@@ -284,6 +286,11 @@ export class HcTerminals implements Terminals {
           Empty,
           budget,
         )
+        // A program that reads its box back (OpenCode) has the text submitted, or the delivery is not made: a paste left in the
+        // box is no note heard (the lead sat 1 h 36 min over its wake, issue 4365).
+        if (!(await this.submitted(program, input.terminal, budget))) {
+          return err(portError('timeout', `uncertain: the text typed into ${input.terminal} is still in its input box`))
+        }
         return ok('typed')
       } catch (error) {
         if (!(error instanceof HcError)) throw error
@@ -336,6 +343,21 @@ export class HcTerminals implements Terminals {
           ),
         )
       }
+    } catch (error) {
+      return err(asPortError(error))
+    }
+  }
+
+  async holdsDraft(key: string): Promise<Result<boolean>> {
+    const budget = this.budget()
+    try {
+      const live = (await this.findAll(key, budget)).find(
+        (terminal) => terminal.state === 'live' && this.isAgent(terminal),
+      )
+      const program = live ? this.programOf(live) : undefined
+      if (!live || !program?.inputText) return ok(false)
+      const { text } = await this.rpc('terminal.read', { terminal: live.address }, Screen, budget)
+      return ok(program.inputText(text).trim() !== '')
     } catch (error) {
       return err(asPortError(error))
     }
@@ -482,6 +504,22 @@ export class HcTerminals implements Terminals {
     } catch (error) {
       if (error instanceof HcError) return 'none'
       throw error
+    }
+  }
+
+  /**
+   * Whether text just sent has left the input box, for a program that has one to read: the box is read after a poll, and while
+   * it holds text the program's submit keys are pressed again, up to `MAX_SUBMIT_PRESSES`. True at once for a program that does not read it.
+   */
+  private async submitted(program: LeadProgram, terminal: string, budget: Budget): Promise<boolean> {
+    if (!program.inputText) return true
+    const pollMs = this.options.pollMs ?? DELIVER_POLL_MS
+    for (let presses = 0; ; presses++) {
+      await Bun.sleep(pollMs)
+      const { text } = await this.rpc('terminal.read', { terminal }, Screen, budget)
+      if (program.inputText(text).trim() === '') return true
+      if (presses >= MAX_SUBMIT_PRESSES) return false
+      await this.rpc('terminal.keys', { terminal, keys: [...program.submitKeys] }, Empty, budget)
     }
   }
 

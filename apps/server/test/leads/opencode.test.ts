@@ -4,11 +4,17 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { HcTerminals } from '../../src/adapters/hc/terminals.ts'
 import { claudeCode } from '../../src/adapters/programs/claude-code.ts'
-import { openCode, sessionIdOf } from '../../src/adapters/programs/opencode.ts'
+import { inputTextOf, openCode, sessionIdOf } from '../../src/adapters/programs/opencode.ts'
 import { loadLeadSettings } from '../../src/adapters/leads/settings.ts'
 import { leadPrograms } from '../../src/adapters/programs/programs.ts'
 import type { StartTerminal } from '../../src/domains/leads/ports.ts'
-import { readState, statePathOf, type FakeTerminal } from '../../../../tests/scenarios/fakes/hc-state.ts'
+import {
+  openCodeScreen,
+  readState,
+  statePathOf,
+  withState,
+  type FakeTerminal,
+} from '../../../../tests/scenarios/fakes/hc-state.ts'
 
 const profile = openCode({ bin: '/opt/oc-lead', pluginDir: '/release/integrations/opencode/factory-lead' })
 
@@ -85,6 +91,16 @@ describe('the opencode profile', () => {
     expect(profile.apiErrorPrompt('')).toBe('none')
     expect(profile.startAnswer('anything')).toBeNull()
     expect(profile.submitKeys).toEqual(['enter'])
+  })
+
+  test('the input box is read off the screen: the lines of the box, never the sidebar, the placeholder or the model line', () => {
+    expect(inputTextOf(openCodeScreen(''))).toBe('')
+    expect(inputTextOf(openCodeScreen('your wait is over: its time has come'))).toBe(
+      'your wait is over: its time has come',
+    )
+    expect(inputTextOf(openCodeScreen('one\ntwo'))).toBe('one\ntwo')
+    expect(inputTextOf('no box on this screen')).toBe('')
+    expect(inputTextOf(openCodeScreen('Ask anything... "Fix broken tests"'))).toBe('')
   })
 
   test('it reports the events its plugin sends, and has no limit wall and no transcript', async () => {
@@ -186,5 +202,72 @@ describe('through herdr-core', () => {
     })
     expect(terminal.env.CLAUDE_ACCOUNT_PICKED).toBeUndefined()
     expect(terminal.env.CLAUDE_CONFIG_DIR).toBeUndefined()
+  })
+
+  /** A live OpenCode lead whose box is drawn as the real one is. */
+  const openLead = async (key: string): Promise<string> => {
+    const started = await terminals().start(input(key))
+    const address = started.ok ? started.value.address : ''
+    await withState(statePathOf(join(dir, 'calls.jsonl')), (state) => {
+      const terminal = state.terminals[address]
+      if (terminal) Object.assign(terminal, { openCodeBox: {}, screen: openCodeScreen('') })
+    })
+    return address
+  }
+
+  test('a wake to an idle lead is submitted: its input ends empty and a turn started', async () => {
+    const address = await openLead('lead-8-1')
+    const typed = await terminals().type({
+      terminal: address,
+      text: 'your wait is over: its time has come',
+      force: false,
+    })
+    expect(typed).toEqual({ ok: true, value: 'typed' })
+    const terminal = only('lead-8-1')
+    expect(terminal.sent).toEqual(['your wait is over: its time has come'])
+    expect(inputTextOf(terminal.screen)).toBe('')
+    expect(terminal.keys).toEqual([['enter']])
+    expect(terminal.turn).toBe(1)
+  })
+
+  test('a paste that no Enter submits is not a delivery: the keys are pressed again, then the send is uncertain', async () => {
+    const address = await openLead('lead-8-2')
+    await withState(statePathOf(join(dir, 'calls.jsonl')), (state) => {
+      const terminal = state.terminals[address]
+      if (terminal) terminal.openCodeBox = { keysIgnored: true }
+    })
+    const typed = await terminals().type({ terminal: address, text: 'a wake', force: false })
+    expect(typed.ok).toBe(false)
+    expect(!typed.ok && typed.error.kind).toBe('timeout')
+    const terminal = only('lead-8-2')
+    expect(terminal.keys).toHaveLength(3)
+    expect(inputTextOf(terminal.screen)).toBe('a wake')
+  })
+
+  test('Claude Code is delivered as before: the send is the delivery, no key is pressed after it', async () => {
+    const started = await terminals().start(input('lead-8-3'))
+    const address = started.ok ? started.value.address : ''
+    await withState(statePathOf(join(dir, 'calls.jsonl')), (state) => {
+      const terminal = state.terminals[address]
+      if (terminal) {
+        terminal.labels['factory.program'] = 'claude-code'
+        terminal.argv = ['claude']
+      }
+    })
+    const typed = await terminals().type({ terminal: address, text: 'a note', force: false })
+    expect(typed).toEqual({ ok: true, value: 'typed' })
+    expect(only('lead-8-3').keys ?? []).toEqual([])
+  })
+
+  test('holdsDraft: text in the box is a draft, an empty box and a program that is not read back are not', async () => {
+    const address = await openLead('lead-8-4')
+    expect(await terminals().holdsDraft('lead-8-4')).toEqual({ ok: true, value: false })
+    await withState(statePathOf(join(dir, 'calls.jsonl')), (state) => {
+      const terminal = state.terminals[address]
+      if (terminal) terminal.screen = openCodeScreen('your wait is over')
+    })
+    expect(await terminals().holdsDraft('lead-8-4')).toEqual({ ok: true, value: true })
+    expect(await terminals().holdsDraft('lead-8-3')).toEqual({ ok: true, value: false })
+    expect(await terminals().holdsDraft('lead-9-9')).toEqual({ ok: true, value: false })
   })
 })

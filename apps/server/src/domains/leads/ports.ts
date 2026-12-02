@@ -90,6 +90,12 @@ export interface LeadProgram {
   apiErrorPrompt(screen: string): 'empty' | 'draft' | 'none'
   /** the keys that submit what sits in the input box */
   submitKeys: readonly string[]
+  /**
+   * The text sitting in the input box, read off the screen. A program that has it is one whose paste may stay unsubmitted (a
+   * send's Enter lost to the redraw): a delivery is counted only once the box is empty, and presses `submitKeys` until it is.
+   * Absent: the program's send submits (Claude Code), and no delivery is read back.
+   */
+  inputText?(screen: string): string
   /** the keys that answer a question the screen shows before the program runs (Claude Code's on a resume under another account); null: none, or none placed for sure */
   startAnswer(screen: string): string[] | null
   /**
@@ -125,6 +131,11 @@ export interface Terminals {
    * is `busy` and nothing is typed.
    */
   resume(input: { terminal: string; text: string }): Promise<Result<'continued' | 'draft' | 'busy'>>
+  /**
+   * Whether the key's live agent shows text waiting in its input box, for a program that reads its box (`LeadProgram.inputText`):
+   * the factory's own note typed and never submitted. False for a program that does not, and for a terminal that is gone.
+   */
+  holdsDraft(key: string): Promise<Result<boolean>>
   /**
    * The names of the owner's own plan sessions (live terminals named `plan-*`) whose screen shows an API error above the
    * prompt. Read only: they are counted in an edge incident's friction row, never resumed.

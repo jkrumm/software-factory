@@ -96,6 +96,10 @@ class FakeTerminals implements Terminals {
     this.resumed.push(input)
     return this.resumeAnswers.shift() ?? ok('continued' as const)
   }
+  drafts = new Set<string>()
+  async holdsDraft(k: string) {
+    return ok(this.drafts.has(k))
+  }
   planErrored: string[] = []
   async planErrors() {
     return ok(this.planErrored)
