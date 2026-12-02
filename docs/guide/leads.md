@@ -1,15 +1,15 @@
 # Leads
 
-A lead is an interactive Claude Code session in a herdr-core terminal. It owns one attempt of one Issue from root cause to verified production and acts only through the factory's verbs.
+A lead is an interactive session of a lead program in a herdr-core terminal. It owns one attempt of one Issue from root cause to verified production and acts only through the factory's verbs. Claude Code is the first lead program; OpenCode on an open model is the second. Both are described by a profile ([Lead programs](#lead-programs)).
 
 The factory never takes the lead's word that the work is done. Code reads git, CI and the watch. The lead's report is a claim next to that evidence.
 
 ## Leads and attempts
 
-A lead is the Claude Code session that owns one attempt of one Issue.
+A lead is the session of a lead program that owns one attempt of one Issue.
 
 - **One lead, one attempt.** An attempt is lead number *n* of an Issue. The session is named `lead-<issue>-<attempt>`, the branch `factory/<issue>-<attempt>`. The hook parses the name with no server call, so the name never changes.
-- **Interactive, never headless.** The lead is a real Claude Code session in a herdr-core terminal. The factory types the brief and every later note into it.
+- **Interactive, never headless.** The lead is a real session of a lead program in a herdr-core terminal. The factory types the brief and every later note into it.
 - **Session state is derived.** `starting`, `working`, `idle`, `compacted`, `walled` and `gone` come from hook events when read, never from a stored column.
 - **The factory calls no model.** A lead is the one place model judgment enters a change. Every other judgment is an agw workflow.
 
@@ -38,6 +38,29 @@ The drawing follows one attempt in order, as issue_1809 took it, plus the note a
 - [`names.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/names.ts#L3-L19): the session key and the branch name, one per attempt
 - [`docs/language.md`](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L63-L77): Lead, Attempt, Session state and Delivery as the factory defines them
 
+## Lead programs
+
+A lead program is described by a profile, `LeadProgram` in `apps/server/src/domains/leads/ports.ts`: how it is started with a brief, how a note reaches it, how its session is resumed and which events it reports. herdr-core places, runs, reads and types into the terminal for every program alike; the profile answers only what the program itself knows. Stop is the core's `terminal.kill` for every program, so no profile names one.
+
+| Point | Claude Code | OpenCode |
+|-|-|-|
+| Start | `claude` with its permission prompts skipped, the tier and effort as flags and `--strict-mcp-config` so no repo's MCP servers reach the lead; a prepare step accepts the folder-trust dialog first. The brief is the last argument | the launcher `oc-lead` with a tier word, an effort, a session id derived from the spawn key and the brief last. The launcher maps the tier word to a model and reads the gateway token: the profile holds no model id and no credential |
+| A note | typed into the terminal once the screen shows the input box (an empty one, or Enter when text is in it); a dialog or a running turn is not | typed into the terminal; its turns are told by its plugin, not read off the screen, so a drawn screen is taken as ready and a note sent into a working turn steers it |
+| Resume | `claude --resume <session>` with the model and effort read from the finished terminal's own arguments, so a changed role table never switches a resumed lead | the launcher with the same session id (the one its plugin reported when that is a valid id, else the one the spawn key derives) and the arguments the session ran on |
+| Events | `session_started`, `turn_started`, `turn_ended`, `limit_stop`, `api_error`, `quota_resume`, `prompt_blocked`, `prompt_idle`, `session_ended` | `session_started`, `turn_started`, `turn_ended`, `api_error`, `session_ended`: no `limit_stop`, because a gateway wall is no Claude Code account's, and no notification hook |
+| Stop | herdr-core's `terminal.kill` | the same |
+
+- **Claude Code is the first profile.** A terminal without the label `factory.program` ran it, and a role row that names no `program` seats a Claude Code lead.
+- **OpenCode is the second.** It starts through `oc-lead` (`FACTORY_OPENCODE_BIN`), derives the session id from the spawn key so a restart finds the same history, and needs no account: its environment adds only the plugin directory (`OC_LEAD_PLUGINS`) to the factory's own variables. It keeps its history in its own database, which the factory reads no transcript from.
+- **A resume keeps the program too,** not only the model: a session resumes on the program it started on, never the role table's current row.
+
+**Example files:**
+
+- [`ports.ts`, `LeadProgram`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/ports.ts#L58-L104): what a profile answers, apart from the terminal
+- [`claude-code.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/programs/claude-code.ts#L29-L139): `claudeCode` starts, resumes and reads Claude Code's screen
+- [`opencode.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/programs/opencode.ts#L46-L94): `openCode` starts and resumes through the launcher, and adds its `## Your program` section to the brief
+- [`integrations/opencode/README.md`](https://github.com/jkrumm/software-factory/blob/master/integrations/opencode/README.md): the plugin's event table, OpenCode's events to `factory hook`
+
 ## The brief
 
 The brief is what the factory types into a lead first: the operating contract, then the Issue as filed.
@@ -53,6 +76,8 @@ Two orders carry the shipping rules. Order 6 on review, as the lead reads it:
 ```text
 Review your own change once per ship range, standard or deep, before you land it: `/review <merge-base>..HEAD --thread factory-<issue number>` (after a land: `-ship2`, `-ship3`). `factory land` refuses an uncovered range and prints the /review command …
 ```
+
+That is the shared order 6. An OpenCode lead's brief carries one more section, `## Your program` (the profile's `brief`): OpenCode has no subagents and no slash commands, so `/review` does not exist and the lead prepares, submits and disposes the agw review job itself; a factory or owner note arrives as new input, also while a turn runs.
 
 Order 7 on shipping:
 
@@ -78,6 +103,7 @@ A seat is the tier and effort a lead starts on, read from the role table.
 - **Roles, not model ids.** `config/roles.json` names a tier (`haiku`, `sonnet`, `opus`, or `open` for a row that names another program) and an effort per role, and optionally the `program` that runs the lead (absent: Claude Code). A change to it needs measured data.
 - **The lead row** is sonnet at high effort. issue_1809's lead ran there.
 - **The light row** is haiku at high effort, a fifth of the cost. It starts mechanical, well-specified work that a check proves.
+- **The open row** is tier `open` at high effort with program `opencode`, the second profile: the tier word `open` is below `haiku` and the launcher maps it to a model.
 - **A rule names the light start.** `lightRule` returns why an Issue starts light (`hygiene:<class>`, `kind:docs`, `alert:route`, `triage:small`) or null. An Issue with a design choice (`checkpoint: spec`) never starts light on size alone. A hygiene finding starts light whatever its size.
 - **Stated edges do not cost the size.** An Issue filed with `--after`, `--alone` or as a plan row has its edges final, but triage is still asked for its size and kind (with no Issue to wait for, so it names no edge; triage names none for any Issue). Before the planned lead starts, `factory issue show` reports the seat the rule gives it now, with the rule's name, or says the size is not known yet.
 - **A struggling light lead moves up once.** Its second stall or second refused ship, an out-of-depth block, or a regression on its first watch gives the next lead the lead row. After that, never light again. A filed seat with `moveUp: true` is moved up and spent the same way; any other filed seat is not.
@@ -148,12 +174,12 @@ A lead's token is the `agent` caller. It reads Errands (`factory errand list`), 
 
 ## Hooks
 
-A hook is the Claude Code event handler `factory hook <event>` that tells the factory what a lead's session does.
+A hook is the event handler `factory hook <event>` that tells the factory what a lead's session does. Claude Code runs it from its six hook entries (`integrations/claude-code/hooks.json`); an OpenCode lead's plugin (`integrations/opencode/factory-lead`) calls it with the same payloads.
 
 - **Spool first, then post.** The hook appends one line to the session's spool file, then posts it to a unix socket within 300 ms. The spool holds the fact when the server is down, and the server replays it with idempotent keys.
 - **It never fails the session.** Without `FACTORY_SESSION` it does nothing. Every path ends in exit 0 except one, below.
 - **Stdout stays empty,** because Claude Code injects a hook's stdout into the session.
-- **One exit-2 path.** A Stop with nothing reported is sent back to the lead once, on stderr, exit 2.
+- **One exit-2 path.** A Stop with nothing reported is sent back to the lead once, on stderr, exit 2; OpenCode's plugin puts that line back in as input.
 - **It imports only `node:fs`** and the spool half of the contract, so it starts fast.
 
 <!-- snippet: apps/cli/src/hook.ts LOCK_BUDGET_MS -->
