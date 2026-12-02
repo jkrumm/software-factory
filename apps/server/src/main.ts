@@ -21,6 +21,7 @@ import { fileBlobStore } from './adapters/blobs/filesystem.ts'
 import { makeNotifier } from './adapters/ntfy/ntfy.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
 import { askHumanVerbs } from './adapters/shell/ask-human.ts'
+import { issueRowsLine, passIssueRows } from './adapters/postgres/issue-rows.ts'
 import { aheadLine, loadMigrations, migrate } from './adapters/postgres/migrate.ts'
 import { acquireProcessLock } from './adapters/postgres/process-lock.ts'
 import { loadLeadSettings } from './adapters/leads/settings.ts'
@@ -186,6 +187,18 @@ async function main(env: Environment): Promise<void> {
       `boot: released the claims of an earlier process: effects ${effects}, watches ${watches}, pages ${pages}`,
     )
   }
+  // The Issue rows a release before the folded columns wrote, or one rolled back to left behind, are written from their
+  // replay; seconds of reads beside the serving process, so nothing waits for it.
+  const rowsStarted = performance.now()
+  void passIssueRows(sql, { repair: true, kept: false }).then(
+    (pass) => {
+      if (pass.written + pass.mismatches.length + pass.unreplayable.length > 0)
+        console.log(issueRowsLine(pass, performance.now() - rowsStarted))
+      for (const line of pass.unreplayable) console.error(`issue rows: ${line.id} does not replay: ${line.detail}`)
+    },
+    (error: unknown) =>
+      console.error(`issue rows: the pass failed: ${error instanceof Error ? error.message : String(error)}`),
+  )
   const startedAt = new Date()
   /** Times the server's own routes: the heartbeat's `routeP95Ms` reads the figure. */
   const routes = routeTimer()

@@ -2,6 +2,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import * as z from 'zod'
+import { passIssueRows } from '../../apps/server/src/adapters/postgres/issue-rows.ts'
 import { startTestCluster, type TestCluster } from '../support/pg.ts'
 import { hostEnv, installHost } from './host.ts'
 import { patient } from './patience.ts'
@@ -36,6 +37,11 @@ export interface World {
   bin: string
   /** every call a fake received, in order */
   calls(): Promise<{ tool: string; args: string[] }[]>
+  /**
+   * `stop` replays every Issue against its row (`rowDrift`). A scenario that stores facts the machine never could (a
+   * version gap) turns it off and says why.
+   */
+  checkRows: boolean
   stop(): Promise<void>
 }
 
@@ -77,19 +83,50 @@ export async function startWorldOn(db: TestCluster): Promise<World> {
   }
   await writeFile(log, '')
   await installHost(bin)
-  return {
+  const world: World = {
     db,
     bin,
+    checkRows: true,
     calls: async () =>
       (await readFile(log, 'utf8'))
         .split('\n')
         .filter(Boolean)
         .map((line) => FakeCall.parse(JSON.parse(line))),
     stop: async () => {
+      const drift = world.checkRows ? await rowDrift(db) : null
       await db.stop()
       await rm(bin, { recursive: true, force: true })
+      if (drift) throw new Error(drift)
     },
   }
+  return world
+}
+
+/**
+ * A scenario that rewrote stored events (moved their times back, ended a wait early) folds the rows again, as a server's
+ * boot does: the row is the fold of the events as they now are.
+ */
+export async function refoldRows(sql: TestCluster['sql']): Promise<void> {
+  await passIssueRows(sql, { repair: true, kept: false })
+}
+
+/**
+ * Every Issue of the world replayed against its row `factory.issues` (`adapters/postgres/issue-rows.ts`): the folded
+ * columns the server wrote must be the fold of the events it stored, and its log must still replay. A row a scenario seeded
+ * by hand has none and is not compared, nor are the columns a scenario sets by hand (state, wait reason, version). Null
+ * when they agree.
+ */
+async function rowDrift(db: TestCluster): Promise<string | null> {
+  const [schema]: { issues: string | null }[] = await db.sql`SELECT to_regclass('factory.issues')::text AS issues`
+  if (!schema?.issues) return null
+  const pass = await passIssueRows(db.sql, { repair: false, kept: false })
+  const broken = pass.unreplayable.filter((line) => line.filled)
+  if (pass.mismatches.length + broken.length === 0) return null
+  const lines = [
+    ...pass.mismatches.map((line) => `${line.id}: ${line.columns.join(', ')}`),
+    ...broken.map((line) => `${line.id}: ${line.detail}`),
+  ]
+  return `the Issue rows differ from their replay:\n${lines.join('\n')}`
 }
 
 /** The environment of a process in the world: the fakes first on PATH, nothing of the host's factory settings. */

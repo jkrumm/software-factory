@@ -239,7 +239,7 @@ An event is a fact recorded on an Issue. The log of events is the truth; the Iss
 
 Events:
 
-- Are **stored, never derived**. A count or a timer the log can answer is never a column.
+- Are **stored, never derived**. The Issue's row is their fold: a column of it is one its events rebuild, proven by replaying every Issue against its row. A count or a timer of anything else is never a column.
 - Have a fixed list of **senders**. A lead may send `shipped`; only the factory may send `watch_passed`.
 - Are applied by one **pure function**: the same Issue, event and time give the same answer, which is a move with its effects, a refusal with a reason, or an ignore with a reason.
 - Are written with an **optimistic version guard**: a writer that lost a race is refused, not merged.
@@ -259,7 +259,7 @@ export function apply(issue: Issue, event: AnyIssueEvent, ctx: { now: Date }): D
 
 **Why.** Twenty agents, twenty loops and the owner write to the same Issues. A stored event stays what it was; a derived column has to be kept right by every writer. And every question about an Issue ("why did it wait?", "who answered?") is a read of its log.
 
-**Note:** this is event sourcing kept small. There is no event bus and no projection framework: one table of events, one function, and the current state kept on the row because its version guards the next write.
+**Note:** this is event sourcing kept small. There is no event bus and no projection framework: one table of events, one function, and the Issue kept on its row, written in the event's transaction, so a read takes a column and the version guards the next write.
 
 **Example files:**
 

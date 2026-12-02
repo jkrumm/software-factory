@@ -52,7 +52,7 @@ function play(seed: number, seen: Seen, extra?: (issue: Issue) => string | null)
   }
   const id = 'issue_model' as IssueId
   let now = new Date('2026-01-01T00:00:00Z')
-  let issue: Issue = filedIssue(id)
+  let issue: Issue = filedIssue(id, now)
   const records: AppliedRecord[] = [
     {
       kind: 'filed',

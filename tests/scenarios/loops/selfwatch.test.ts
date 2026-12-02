@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { bearer } from '../harness.ts'
+import { bearer, refoldRows } from '../harness.ts'
 import { hook, must, sessionOf } from '../flow.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 import { establishFinders, runLoop, working } from './support.ts'
@@ -228,6 +228,7 @@ async function regressed(title: string, ship: { paths: string[]; deploys: boolea
     VALUES (${`evt-${key}`}, ${issue}, ${key}, 'regressed', ${{ watch: null, detail: 'verify went red' }}::jsonb, 'factory', now(),
       'applied', ${version}, 'watching', 'waiting', ${{ since: version, reason: 'regressed', detail: 'regressed 3 times: verify went red' }}::jsonb)`
   await sql()`UPDATE factory.issues SET state = 'waiting', wait_reason = 'regressed', version = ${version} WHERE id = ${issue}`
+  await refoldRows(sql())
   await sql()`
     INSERT INTO factory.quality_ships (id, issue_id, attempt, event_key, at, result, reported)
     VALUES (${`ship-${key}`}, ${issue}, 1, ${key}, now(), 'accepted', '[]'::jsonb)`

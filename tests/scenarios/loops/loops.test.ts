@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AdmitAnswer, SignalAck } from '@software-factory/contract'
 import { admit, block, hitWall, loseLead, must, tick } from '../flow.ts'
+import { refoldRows } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 import { blocked, callsOf, eventsOf, loops, runLoop, script, state, working } from './support.ts'
 
@@ -162,6 +163,7 @@ const askedEvents = async (issue: string) => (await eventsOf(lab, issue)).filter
 const expire = async (issue: string) => {
   await lab.world.db.sql`UPDATE factory.issue_events SET wait = jsonb_set(wait, '{until}', '"2020-01-01T00:00:00.000Z"')
     WHERE issue_id = ${issue} AND version = (SELECT version FROM factory.issues WHERE id = ${issue})`
+  await refoldRows(lab.world.db.sql)
   await runLoop(lab, 'planning')
 }
 

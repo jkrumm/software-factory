@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ArtifactReply, PassReply } from '@software-factory/contract'
 import { admitted, tick } from '../flow.ts'
-import { factory, mustRoute, type ServerProcess, type World } from '../harness.ts'
+import { factory, mustRoute, refoldRows, type ServerProcess, type World } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
@@ -140,6 +140,7 @@ async function backdate(issueId: string, hours: number): Promise<void> {
   const { sql } = world.db
   const ago = `${hours} hours`
   await sql`UPDATE factory.issue_events SET at = at - ${ago}::interval WHERE issue_id = ${issueId}`
+  await refoldRows(sql)
   await sql`
     UPDATE factory.artifact_revisions SET created_at = created_at - ${ago}::interval
     WHERE artifact_id IN (SELECT id FROM factory.artifacts WHERE issue_id = ${issueId})`
