@@ -1,4 +1,5 @@
 import type { Effort, Tier } from '@software-factory/contract'
+import type { EventKind } from '@software-factory/contract/spool'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { ArchiveTidy } from '../../kernel/transcript-archive.ts'
 import type { Result, PortError } from '../../kernel/result.ts'
@@ -42,6 +43,58 @@ export interface StartTerminal {
   env?: Readonly<Record<string, string>>
   /** the name the lead's tab gets in the app, once the app has adopted the tab */
   tabName: string
+  /** the `LeadProgram` that runs the session (its `id`); unset is `DEFAULT_PROGRAM` */
+  program?: string
+}
+
+/** The program a lead runs when nothing names another, and the one a terminal without the label `factory.program` ran. */
+export const DEFAULT_PROGRAM = 'claude-code'
+
+/**
+ * The program a lead runs in its terminal, apart from the terminal itself: herdr-core places, runs, reads and types into
+ * terminals for every program alike, and asks the profile for what only the program knows. Stop is the core's
+ * `terminal.kill` for every program, so the profile names none.
+ */
+export interface LeadProgram {
+  /** the terminal's label `factory.program` */
+  id: string
+  /** the program and its arguments for a new session; the brief is the last argument */
+  start(input: { tier: Tier; effort: Effort; prompt: string }): string[]
+  /**
+   * The arguments that go on with `session`, the prompt its first message. `earlier` holds the arguments the key's earlier
+   * terminals ran with: the model a session ran on is read from them, so a changed role table never switches a resumed lead.
+   */
+  resume(input: {
+    tier: Tier
+    effort: Effort
+    prompt: string
+    session: string
+    earlier: readonly (readonly string[])[]
+  }): string[]
+  /** the variables of a session on `account`; `refused` is an account it cannot run on, which no retry fixes */
+  environment(account: string): Promise<Result<Record<string, string>>>
+  /** runs before a start in `cwd` (Claude Code accepts the folder-trust dialog there); `refused` is a step no retry fixes */
+  prepare(input: { cwd: string; timeoutMs: number }): Promise<Result<void>>
+  /** whether a terminal's arguments run this program, not the shell the core put in its place */
+  runs(argv: readonly string[]): boolean
+  /**
+   * Whether the screen shows the program at its input box, ready to take text (an empty box) or Enter (`pressOnly`: text
+   * already in it). A dialog, a running turn and no box are not: when in doubt nothing is typed.
+   */
+  atPrompt(screen: string, options?: { pressOnly?: boolean }): boolean
+  /**
+   * How a turn that ended on an API error shows: `empty` (the error line above an empty prompt: a forced send continues it),
+   * `draft` (the same with text in the box: `submitKeys` sends it), `none` (anything else).
+   */
+  apiErrorPrompt(screen: string): 'empty' | 'draft' | 'none'
+  /** the keys that submit what sits in the input box */
+  submitKeys: readonly string[]
+  /** the keys that answer a question the screen shows before the program runs (Claude Code's on a resume under another account); null: none, or none placed for sure */
+  startAnswer(screen: string): string[] | null
+  /** the event kinds its hooks report */
+  events: readonly EventKind[]
+  /** the directories its transcripts lie in */
+  transcriptDirs(): Promise<string[]>
 }
 
 /** herdr-core. Every call has a process timeout; `start` looks before it acts, so a replay never starts a second terminal. */

@@ -5,7 +5,8 @@ import { gitBranches } from './adapters/git/branches.ts'
 import { gitWorktrees } from './adapters/git/worktrees.ts'
 import { makefileMergeGuard } from './adapters/git/merge-guard.ts'
 import { rootedRepos } from './adapters/git/repos.ts'
-import { HcTerminals, claudeProjectsDirs } from './adapters/hc/terminals.ts'
+import { HcTerminals } from './adapters/hc/terminals.ts'
+import { claudeCode } from './adapters/programs/claude-code.ts'
 import { SpoolReplayer } from './adapters/leads/spool.ts'
 import { fileRoles } from './adapters/leads/roles.ts'
 import type { LeadSettings } from './adapters/leads/settings.ts'
@@ -78,6 +79,12 @@ export function composeLeads(input: {
   }
 }): LeadsComposition {
   const { settings: s } = input
+  const program = claudeCode({
+    ...(s.claudeBin ? { bin: s.claudeBin } : {}),
+    ...(s.pretrustBin ? { pretrustBin: s.pretrustBin } : {}),
+    accountsFile: s.accountsFile,
+    home: s.home,
+  })
   if (!s.agentToken)
     console.error(
       'leads: FACTORY_AGENT_TOKEN is not set; a lead starts without a token and its factory calls answer 401',
@@ -90,10 +97,7 @@ export function composeLeads(input: {
     terminals: new HcTerminals({
       bin: s.hcBin,
       ...(s.hcSession ? { session: s.hcSession } : {}),
-      ...(s.claudeBin ? { claudeBin: s.claudeBin } : {}),
-      ...(s.pretrustBin ? { pretrustBin: s.pretrustBin } : {}),
-      accountsFile: s.accountsFile,
-      home: s.home,
+      programs: [program],
       ...(s.agentToken ? { agentToken: s.agentToken } : {}),
       ...(s.apiUrl ? { apiUrl: s.apiUrl } : {}),
     }),
@@ -109,7 +113,7 @@ export function composeLeads(input: {
     transcripts: fileTranscripts({
       archiveDir: s.archiveDir,
       retentionDays: s.archiveRetentionDays,
-      projectsDirs: () => claudeProjectsDirs({ accountsFile: s.accountsFile, home: s.home }),
+      projectsDirs: () => program.transcriptDirs(),
     }),
     forceNoteAfterMs: s.forceNoteAfterMs,
     graceMs: s.graceMs,
@@ -126,7 +130,7 @@ export function composeLeads(input: {
     apiErrors: apiErrorPorts({
       tails: fileTranscriptTails({
         archiveDir: s.archiveDir,
-        projectsDirs: () => claudeProjectsDirs({ accountsFile: s.accountsFile, home: s.home }),
+        projectsDirs: () => program.transcriptDirs(),
       }),
       errands: input.loginErrands,
       delaysMs: s.resumeDelaysMs,

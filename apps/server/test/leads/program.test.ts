@@ -1,0 +1,171 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { HcTerminals } from '../../src/adapters/hc/terminals.ts'
+import { claudeCode } from '../../src/adapters/programs/claude-code.ts'
+import type { LeadProgram, StartTerminal } from '../../src/domains/leads/ports.ts'
+import { ok } from '../../src/kernel/result.ts'
+import { readState, statePathOf, withState, type FakeTerminal } from '../../../../tests/scenarios/fakes/hc-state.ts'
+
+// The herdr-core adapter against the scenarios' fake `hc`: what a terminal runs comes from its program's profile.
+
+let dir: string
+let statePath: string
+const prepared: string[] = []
+
+/** A profile that is not Claude Code: every part the adapter asks for is its own. */
+const stub: LeadProgram = {
+  id: 'stub',
+  start: ({ tier, prompt }) => ['stub-agent', 'go', tier, prompt],
+  resume: ({ session, prompt }) => ['stub-agent', 'again', session, prompt],
+  environment: async (account) => ok({ STUB_ACCOUNT: account }),
+  prepare: async ({ cwd }) => {
+    prepared.push(cwd)
+    return ok(undefined)
+  },
+  runs: (argv) => argv[0] === 'stub-agent',
+  atPrompt: () => true,
+  apiErrorPrompt: () => 'none',
+  submitKeys: ['enter'],
+  startAnswer: () => null,
+  events: ['turn_started', 'turn_ended'],
+  transcriptDirs: async () => [],
+}
+
+const terminals = () =>
+  new HcTerminals({
+    bin: join(dir, 'hc'),
+    programs: [claudeCode({ accountsFile: join(dir, 'no-accounts.json'), home: dir }), stub],
+    deliverWaitMs: 50,
+    pollMs: 10,
+  })
+
+const input = (key: string, extra: Partial<StartTerminal> = {}): StartTerminal => ({
+  key,
+  cwd: dir,
+  space: dir,
+  prompt: 'Factory, Issue 7: the brief',
+  tier: 'sonnet',
+  effort: 'high',
+  account: 'default',
+  tabName: 'Issue 7',
+  ...extra,
+})
+
+const only = (key: string): FakeTerminal => {
+  const found = Object.values(readState(statePath).terminals).filter((t) => t.labels['factory.key'] === key)
+  expect(found).toHaveLength(1)
+  return found[0] as FakeTerminal
+}
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'program-'))
+  statePath = statePathOf(join(dir, 'calls.jsonl'))
+  const fake = resolve(import.meta.dir, '../../../../tests/scenarios/fakes/hc.ts')
+  writeFileSync(
+    join(dir, 'hc'),
+    `#!/bin/sh\nFACTORY_FAKE_LOG='${join(dir, 'calls.jsonl')}' exec '${process.execPath}' '${fake}' "$@"\n`,
+  )
+  chmodSync(join(dir, 'hc'), 0o755)
+})
+
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+beforeEach(() => {
+  prepared.length = 0
+})
+
+describe('a lead program', () => {
+  test('a stub profile gives the argv, the environment and the label; its step runs before the start', async () => {
+    const started = await terminals().start(input('lead-7-1', { program: 'stub', env: { PROJECT_FLAG: '1' } }))
+    expect(started.ok && started.value.agent).toBe(true)
+    const terminal = only('lead-7-1')
+    expect(terminal.argv).toEqual(['stub-agent', 'go', 'sonnet', 'Factory, Issue 7: the brief'])
+    expect(terminal.labels['factory.program']).toBe('stub')
+    expect(terminal.env).toMatchObject({ PROJECT_FLAG: '1', STUB_ACCOUNT: 'default', FACTORY_SESSION: 'lead-7-1' })
+    expect(terminal.env.CLAUDE_ACCOUNT_PICKED).toBeUndefined()
+    expect(prepared).toEqual([dir])
+  })
+
+  test('with no program named, Claude Code starts as before and the terminal is labelled claude-code', async () => {
+    await terminals().start(input('lead-8-1'))
+    const terminal = only('lead-8-1')
+    expect(terminal.argv).toEqual([
+      'claude',
+      '--dangerously-skip-permissions',
+      '--model',
+      'sonnet',
+      '--effort',
+      'high',
+      '--strict-mcp-config',
+      'Factory, Issue 7: the brief',
+    ])
+    expect(terminal.labels['factory.program']).toBe('claude-code')
+    expect(terminal.env.CLAUDE_ACCOUNT_PICKED).toBe('default')
+  })
+
+  test('a terminal of the previous release carries no label: it is Claude Code, and resumes as Claude Code on what it ran', async () => {
+    await withState(statePath, (state) => {
+      state.terminals.t900 = {
+        address: 't900',
+        labels: { 'factory.key': 'lead-9-1' },
+        state: 'finished',
+        status: null,
+        reported: true,
+        turn: 3,
+        exit_code: 137,
+        argv: ['claude', '--dangerously-skip-permissions', '--model', 'opus', '--effort', 'xhigh', 'old brief'],
+        cwd: dir,
+        env: {},
+        name: 'lead-9-1',
+        screen: '',
+        sent: [],
+      }
+    })
+    const found = await terminals().find('lead-9-1')
+    expect(found.ok && found.value.map((t) => t.agent)).toEqual([true])
+    // A role table that names another program does not hand the session over: the program it ran on resumes it.
+    const revived = await terminals().revive({ ...input('lead-9-1', { program: 'stub' }), session: 's-9' })
+    expect(revived.ok).toBe(true)
+    const terminal = only('lead-9-1')
+    expect(terminal.argv).toEqual([
+      'claude',
+      '--dangerously-skip-permissions',
+      '--model',
+      'opus',
+      '--effort',
+      'xhigh',
+      '--strict-mcp-config',
+      '--resume',
+      's-9',
+      'Factory, Issue 7: the brief',
+    ])
+    expect(terminal.labels['factory.program']).toBe('claude-code')
+  })
+
+  test('a session a program of a later release ran is never resumed by another', async () => {
+    await withState(statePath, (state) => {
+      state.terminals.t901 = {
+        address: 't901',
+        labels: { 'factory.key': 'lead-10-1', 'factory.program': 'later' },
+        state: 'finished',
+        status: null,
+        reported: true,
+        turn: 1,
+        exit_code: 137,
+        argv: ['later-agent'],
+        cwd: dir,
+        env: {},
+        name: 'lead-10-1',
+        screen: '',
+        sent: [],
+      }
+    })
+    const found = await terminals().find('lead-10-1')
+    expect(found.ok && found.value.map((t) => t.agent)).toEqual([false])
+    const revived = await terminals().revive({ ...input('lead-10-1'), session: 's-10' })
+    expect(revived.ok ? 'started' : revived.error.kind).toBe('refused')
+    expect(only('lead-10-1').address).toBe('t901')
+  })
+})

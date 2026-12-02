@@ -7,7 +7,7 @@ import { agwPort } from './adapters/agw/port.ts'
 import { gitAgentsHead } from './adapters/git/agents-head.ts'
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { directoryThere } from './adapters/git/directory-there.ts'
-import { claudeProjectsDirs } from './adapters/hc/terminals.ts'
+import { claudeCode } from './adapters/programs/claude-code.ts'
 import { fileTranscriptTails } from './adapters/leads/transcripts.ts'
 import { casedAgw } from './app/case-agw.ts'
 import { isWorkRepo, loadOpenProjects } from './read/work.ts'
@@ -190,7 +190,8 @@ async function main(env: Environment): Promise<void> {
   // Every judgment request carries the case file: what the factory holds about it, read when the call is made.
   const tails = fileTranscriptTails({
     archiveDir: leadSettings.archiveDir,
-    projectsDirs: () => claudeProjectsDirs({ accountsFile: leadSettings.accountsFile, home: leadSettings.home }),
+    projectsDirs: () =>
+      claudeCode({ accountsFile: leadSettings.accountsFile, home: leadSettings.home }).transcriptDirs(),
   })
   const agw = casedAgw(agwPort({ bin: settings.agwBin }), {
     read: (subject) => readCaseFile(sql, subject, undefined, undefined, leadSettings.archiveDir),

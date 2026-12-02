@@ -189,10 +189,15 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
 
 - **Start** (`app/leads-start.ts`): claim, worktree `factory/<issue>-<attempt>`, terminal, then the brief (`domains/leads/brief.ts`). A start the host
   fails is retried by the outbox at most 5 minutes apart, the attempt keeping its number and claim. Only a refusal is a lost lead.
+- **Program** (`LeadProgram` in `domains/leads/ports.ts`): a lead is a program in a herdr-core terminal. `adapters/hc/terminals.ts` speaks only to the
+  core and asks the program's profile for its arguments (start and resume), environment, the step before a start, whether an argv is the program,
+  the screen (a note's prompt, a turn ended on an API error, a question before it runs), its event kinds and transcript directories. Claude Code
+  (`adapters/programs/claude-code.ts`) is the one profile. A terminal carries `factory.program`; one without it is `claude-code`, and a resume keeps
+  the program the session ran on. Stop is the core's `terminal.kill` for every program.
 - **Hooks** (`factory hook`): the spool and the socket; the server replays the spool with idempotent keys. Session state is derived, never stored.
 - **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. A note from the owner binds the lead; the factory's, the steward's and the Judge's are data.
 - **Quiescing** (`domains/leads/quiesce.ts`): a lead quiet in a wait is ended and marked dormant; worktree, branch and session id stay. Never quiesced:
-  a stall, a turn in progress or with background work, a process under it, a slot in its worktree. The wake is `claude --resume` (`HcTerminals.revive`).
+  a stall, a turn in progress or with background work, a process under it, a slot in its worktree. The wake resumes the session (`HcTerminals.revive`, Claude Code's `--resume`).
   A live terminal that runs no agent after a restart is a lost lead (`lead_losses`).
 - **Stop rule** (`domains/leads/stop.ts`): a lead that stops with nothing reported is sent back once; the next stop is let through.
 - **Finalize** (`app/leads-finalize.ts`): transcripts archived (zstd, kept `FACTORY_ARCHIVE_RETENTION_DAYS` days). The worktree and branch go when their
@@ -603,7 +608,7 @@ last 7 days measured: windows, merges, the median hold, and the median and p90 w
 - **A lead on another agent program** (examined 2026-11-22; the owner deferred it). Leads run on Claude Code only. The three subscriptions did about 9,270
   dollars of work at API prices in 7 days (leads 7,020). The free metered budget is about 300 dollars a month, which buys under 100 lead-row Issues at
   Sonnet prices, or an estimated 400 to 600 on the cheaper GPT tiers (third-party ratios, not measured on leads). The gateway serves those GPT tiers on
-  its OpenAI side only, and the Claude credit pools refuse Claude-Code-shaped requests, so either source needs another program. Claude Code is assumed by
-  the start command and resume (`apps/server/src/adapters/hc/terminals.ts`), the six hook events (`apps/cli/src/hook.ts`), the screen reader
-  (`apps/server/src/adapters/hc/screen.ts`) and the account environment; outside this repo, the guard hooks (one of seven shell guards runs under OpenCode)
+  its OpenAI side only, and the Claude credit pools refuse Claude-Code-shaped requests, so either source needs another program. The server's start,
+  resume, account environment and screen reader sit behind one profile (`apps/server/src/adapters/programs/claude-code.ts`); Claude Code is still
+  assumed by the hook events (`apps/cli/src/hook.ts`), the transcript parsers, `packages/accounts` and the brief; outside this repo, the guard hooks (one of seven shell guards runs under OpenCode)
   and `rd`. It would reopen with a metered budget several times larger, or a need to run without the one vendor.

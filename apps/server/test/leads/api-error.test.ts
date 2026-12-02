@@ -15,7 +15,7 @@ import {
 } from '../../src/domains/leads/apierror.ts'
 import { deriveSession, type HookFact } from '../../src/domains/leads/session.ts'
 import { issueId } from '../../src/kernel/ids.ts'
-import { apiErrorAbove, atPrompt } from '../../src/adapters/hc/screen.ts'
+import { apiErrorAbove, atPrompt } from '../../src/adapters/programs/claude-code-screen.ts'
 
 const CLOUDFLARE = 'Please run /login · API Error: 403 Attention Required! | Cloudflare'
 
