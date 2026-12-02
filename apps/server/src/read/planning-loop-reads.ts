@@ -151,7 +151,7 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
     // The plan steward's `issue_waiting`: an Issue no lead has started that was filed at least `waitedMs` ago, not an incident, not
     // dated work, not the steward's own plan edit. Its version is the newest fact, note or amend of someone else, so what the
     // steward itself writes (its key, a seat, a note) is no new version of the same Issue.
-    async waitingIssues(now, waitedMs, limit, after) {
+    async waitingIssues(now, waitedMs, limit, after, maxRounds) {
       const before = new Date(now.getTime() - waitedMs)
       const rows: unknown[] = await tx`
         SELECT * FROM (SELECT i.id, i.repo, i.state, f.payload->>'title' AS title, f.at AS since,
@@ -170,6 +170,8 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
           AND substring(i.id from 7)::int > ${after}) w
         WHERE NOT EXISTS (SELECT 1 FROM factory.loop_calls c
           WHERE c.loop = 'plan-steward' AND c.applied IS NOT NULL AND c.subject = 'issue_waiting:' || w.id || ':v' || w.version)
+          AND (SELECT count(*) FROM factory.loop_calls c
+            WHERE c.loop = 'plan-steward' AND c.outcome IN ('failed', 'rejected') AND c.subject = 'issue_waiting:' || w.id || ':v' || w.version) < ${maxRounds}
         ORDER BY substring(w.id from 7)::int LIMIT ${limit}`
       return rows.map((raw) => {
         const row = Waiting.parse(raw)

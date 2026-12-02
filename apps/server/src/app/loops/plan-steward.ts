@@ -125,7 +125,7 @@ async function candidatesOf(deps: PlanStewardDeps, now: Date): Out<Candidate[]> 
   let after = 0
   for (let page = 0; page < WAITING_PAGES && waiting.length < WAITING_LIMIT; page++) {
     const found = await deps.uow.run(async ({ loopReads }) =>
-      ok(await loopReads.waitingIssues(now, PLAN_STEWARD_ISSUE_WAIT_MS, WAITING_PAGE, after)),
+      ok(await loopReads.waitingIssues(now, PLAN_STEWARD_ISSUE_WAIT_MS, WAITING_PAGE, after, policyOf(deps).maxRounds)),
     )
     if (!found.ok) return found
     waiting.push(...found.value.filter((wait) => projectOf(plan.projects, wait.repo)))

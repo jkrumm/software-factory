@@ -278,9 +278,10 @@ export interface PlanningLoopReads {
   stoppedHeads(now: Date): Promise<StoppedHead[]>
   /**
    * the Issues no lead has started that were filed at least `waitedMs` ago, oldest first, whose call is not answered and applied
-   * already: the plan steward's `issue_waiting`. `after` is the number of the last Issue of the page before, 0 for the first.
+   * already or have used up their `maxRounds` (nothing more is asked for them): the plan steward's `issue_waiting`. `after` is the
+   * number of the last Issue of the page before, 0 for the first.
    */
-  waitingIssues(now: Date, waitedMs: number, limit: number, after: number): Promise<WaitingIssue[]>
+  waitingIssues(now: Date, waitedMs: number, limit: number, after: number, maxRounds: number): Promise<WaitingIssue[]>
 }
 
 /** An Issue that has waited for a lead, for the plan steward. */

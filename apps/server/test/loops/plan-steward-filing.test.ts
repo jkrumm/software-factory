@@ -11,6 +11,7 @@ import { addAfter } from '../../src/app/planning-chain.ts'
 import { planningPass } from '../../src/app/planning-pass.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { WORKFLOWS } from '../../src/kernel/workflows.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import { loopReads } from '../../src/read/loops.ts'
 import { readIssues } from '../../src/read/planning.ts'
@@ -114,6 +115,7 @@ const ROLES = {
 
 const later = (ms: number) => world.clock.set(new Date(world.clock.now().getTime() + ms))
 const MINUTES = 60_000
+const stewardRounds = WORKFLOWS.plan.retry.tries
 
 /** The repo text of the project the plan sync made: an Issue of it is the project's. */
 async function projectRepo(): Promise<string> {
@@ -347,6 +349,36 @@ describe('an Issue that still waits', () => {
     later(11 * MINUTES)
     expect(await run()).toMatchObject({ joined: 0, refused: 1 })
     expect(await stateOf('issue_1' as IssueId)).not.toBe('closed')
+  })
+
+  test('an Issue whose call was applied, or ran out of rounds, leaves the window; a later one stays in it', async () => {
+    const repo = await projectRepo()
+    const answered = await filedIssue(repo)
+    const broken = await filedIssue(repo)
+    const fresh = await filedIssue(repo)
+    later(11 * MINUTES)
+    const reads = loopReads(world.db.sql)
+    const windowOf = async () =>
+      (await reads.waitingIssues(world.clock.now(), 10 * MINUTES, 100, 0, stewardRounds)).map((w) => w.issue)
+    expect(await windowOf()).toEqual(expect.arrayContaining([answered, broken, fresh]))
+
+    // the first is answered and applied; the second's every round fails
+    const deps = stewardDeps()
+    const model = deps.agw
+    deps.agw = {
+      run: async (name, request, callKey) =>
+        name === 'plan' && (request as PlanRequest).event.subject === broken
+          ? err(portError('timeout', 'agw is down'))
+          : model.run(name, request, callKey),
+    }
+    for (let i = 0; i < stewardRounds + 2; i++) value(await planStewardPass(deps))
+    const left = await windowOf()
+    expect(left).not.toContain(answered)
+    expect(left).not.toContain(broken)
+    // a page that starts after the first Issue skips it, and the cursor is the Issue's number
+    const page = await reads.waitingIssues(world.clock.now(), 10 * MINUTES, 1, 1, stewardRounds)
+    expect(page.length).toBeLessThanOrEqual(1)
+    expect(page.every((w) => Number(w.issue.slice(6)) > 1)).toBe(true)
   })
 
   test('only an inferred edge is removed; a stated edge is freed on a replan event alone', async () => {
