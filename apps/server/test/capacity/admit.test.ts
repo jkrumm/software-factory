@@ -1043,9 +1043,9 @@ describe('the ports other packages take', () => {
     world.accounts.rows = [
       account('both', {
         fiveHourUsed: 55,
-        fiveHourResetsAt: new Date('2026-11-07T15:00:00Z'),
+        fiveHourResetsAt: new Date('2026-11-09T16:00:00Z'),
         weeklyUsed: 60,
-        weeklyResetsAt: new Date('2026-11-09T16:00:00Z'),
+        weeklyResetsAt: new Date('2026-11-07T15:00:00Z'),
       }),
     ]
     nextSample()

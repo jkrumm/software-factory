@@ -277,7 +277,8 @@ export interface Windows {
   spent(account: string): Promise<Result<boolean>>
   /**
    * a session of the account hit its limit: the account is marked limit-hit until the reset of the window it ran into, and
-   * that is the answer. Null: no window to blame (a throttle), nothing is marked.
+   * that is the answer. `at` is when the stop happened: one older than ten minutes when it is recorded (a spool replay, a
+   * server that was down) marks nothing. Null: no window to blame (a throttle) or a stale stop, nothing is marked.
    */
   hit(account: string, at: Date): Promise<Result<{ until: Date | null }>>
 }
