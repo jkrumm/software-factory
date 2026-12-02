@@ -172,6 +172,11 @@ export async function setAccounts(bin: string, rows: AccountRow[]): Promise<void
   )
 }
 
+/** The reset of a limit-hit account passes: its mark (`claude-account exhausted`, set when a lead was refused) ends, whatever the samples say. */
+export async function endExhaustion(bin: string, account: string): Promise<void> {
+  await rm(join(dir(bin), 'cache', `${account}.exhausted.json`), { force: true })
+}
+
 /** What the host's 1-minute load reads; a world starts at an idle 0.5 whatever the real machine is doing. */
 export async function setLoad(bin: string, load: number): Promise<void> {
   await writeFile(join(dir(bin), 'load'), String(load))

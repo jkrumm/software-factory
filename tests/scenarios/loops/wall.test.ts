@@ -69,8 +69,14 @@ test('a lead whose account is exhausted waits for the reset: no lead_idle, no nu
   expect(await noteCount(issue)).toBe(0)
   expect(await idleSignals()).toBe(0)
 
-  // the window resets: the next sample shows the account open, and the lead continues
+  // the lead's refusal marked the account limit-hit until the reset: a sample that shows it open does not lift that
   await lab.accounts([{ id: 'me', five_hour: 5, seven_day: 40 }])
+  expect((await lab.cli(['capacity', 'refresh'])).code).toBe(0)
+  expect((await runLoop(lab, 'steward')).summary).toContain('woken 0')
+  expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'wall' })
+
+  // the window resets: the mark ends, the next sample shows the account open, and the lead continues
+  await lab.endExhaustion('me')
   expect((await lab.cli(['capacity', 'refresh'])).code).toBe(0)
   expect((await runLoop(lab, 'steward')).summary).toContain('woken 1')
   expect(await state(lab, issue)).toMatchObject({ state: 'working', wait: null })
