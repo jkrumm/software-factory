@@ -6,6 +6,7 @@ import { SHARED_NUMBERS as MIGRATOR_SHARED } from '../../apps/server/src/adapter
 import {
   awaitHead,
   evaluate,
+  headRunsOf,
   masterRed,
   nextFree,
   SHARED_NUMBERS as GUARD_SHARED,
@@ -236,6 +237,95 @@ describe('the head needs green CI', () => {
 test('the next free number is past master and the working tree', async () => {
   const dir = await leadAdding('one', '0009_far.sql')
   expect(nextFree(portsFor(dir, null))).toBe('0010')
+})
+
+describe('the head runs when the list misses them', () => {
+  const HEAD = 'a'.repeat(40)
+  const ci = (extra: Record<string, unknown> = {}) => ({
+    head_sha: HEAD,
+    path: '.github/workflows/ci.yml',
+    status: 'completed',
+    conclusion: 'success',
+    html_url: 'https://github.com/o/app/actions/runs/46936293090',
+    ...extra,
+  })
+  const ok = (out: unknown) => ({ out: JSON.stringify(out), missing: false })
+  /** gh answers by endpoint: the commit list, the head's checks, then each run it links to. */
+  const gh =
+    (answers: {
+      listed?: unknown
+      checks?: unknown
+      runs?: Record<string, { out: string | null; missing: boolean }>
+    }) =>
+    (args: string[]) => {
+      // a list the caller does not answer for is one gh could not read
+      if (args[0] === 'run') return answers.listed === undefined ? { out: null, missing: false } : ok(answers.listed)
+      if (args[1]?.includes('/check-runs'))
+        return answers.checks === undefined ? { out: null, missing: false } : ok(answers.checks)
+      const id = args[1]?.split('/').pop() ?? ''
+      return answers.runs?.[id] ?? { out: null, missing: true }
+    }
+
+  test('a run the commit list misses reads by id from the run the head check links to', () => {
+    const read = gh({
+      listed: [],
+      checks: { check_runs: [{ details_url: 'https://github.com/o/app/actions/runs/46936293090/job/1' }] },
+      runs: { '46936293090': ok(ci()) },
+    })
+    expect(headRunsOf(HEAD, read)).toEqual([
+      { status: 'completed', conclusion: 'success', url: 'https://github.com/o/app/actions/runs/46936293090' },
+    ])
+  })
+
+  test('a list that could not be read is answered by the run a head check links to', () => {
+    const read = gh({
+      checks: { check_runs: [{ details_url: 'https://github.com/o/app/actions/runs/46936293090/job/1' }] },
+      runs: { '46936293090': ok(ci()) },
+    })
+    expect(headRunsOf(HEAD, read)).toEqual([
+      { status: 'completed', conclusion: 'success', url: 'https://github.com/o/app/actions/runs/46936293090' },
+    ])
+  })
+
+  test('a listed run is the answer alone: the checks are not read', () => {
+    const read = gh({ listed: [{ status: 'completed', conclusion: 'success', url: 'https://ci/green' }], checks: null })
+    expect(headRunsOf(HEAD, read)).toEqual([{ status: 'completed', conclusion: 'success', url: 'https://ci/green' }])
+  })
+
+  test("another workflow's run on the head, another head, and no run at all are no CI of this head", () => {
+    const linked = (path: string, sha = HEAD) =>
+      gh({
+        listed: [],
+        checks: { check_runs: [{ details_url: 'https://github.com/o/app/actions/runs/7/job/1' }] },
+        runs: { '7': ok(ci({ path, head_sha: sha })) },
+      })
+    expect(headRunsOf(HEAD, linked('.github/workflows/other.yml'))).toEqual([])
+    expect(headRunsOf(HEAD, linked('.github/workflows/ci.yml', 'b'.repeat(40)))).toEqual([])
+    expect(headRunsOf(HEAD, gh({ listed: [], checks: { check_runs: [] } }))).toEqual([])
+  })
+
+  test('a read that fails is unreadable, not a head without a run; a 404 is a check of another repo', () => {
+    const broken = gh({
+      listed: [],
+      checks: { check_runs: [{ details_url: 'https://github.com/o/app/actions/runs/7/job/1' }] },
+      runs: { '7': { out: null, missing: false } },
+    })
+    expect(headRunsOf(HEAD, broken)).toBeNull()
+    expect(headRunsOf(HEAD, gh({ listed: [], checks: undefined }))).toBeNull()
+    const foreign = gh({
+      listed: [],
+      checks: {
+        check_runs: [
+          { details_url: 'https://github.com/o/app/actions/runs/7/job/1' },
+          { details_url: 'https://github.com/other/app/actions/runs/8/job/1' },
+        ],
+      },
+      runs: { '7': ok(ci({ html_url: 'https://github.com/o/app/actions/runs/7' })) },
+    })
+    expect(headRunsOf(HEAD, foreign)).toEqual([
+      { status: 'completed', conclusion: 'success', url: 'https://github.com/o/app/actions/runs/7' },
+    ])
+  })
 })
 
 test('the guard shares its shared migration numbers with the migrator', () => {

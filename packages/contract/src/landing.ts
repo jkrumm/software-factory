@@ -102,6 +102,44 @@ export interface BranchRun {
   url?: string
 }
 
+/** A workflow run read by id (`gh api repos/{owner}/{repo}/actions/runs/<id>`): the fields that say whether it is a head's CI run. */
+export interface RunById {
+  head_sha?: string
+  path?: string
+  status?: string
+  conclusion?: string
+  html_url?: string
+}
+
+/** The run id a check's details link names (`<host>/<owner>/<repo>/actions/runs/<id>/job/<id>`): every job of one run links to it. */
+export const runIdIn = (link: string | null | undefined): string | undefined =>
+  /\/actions\/runs\/(\d+)/.exec(link ?? '')?.[1]
+
+/**
+ * The distinct run ids the checks of a head link to, in the order given. `gh run list --commit` answers empty for a head
+ * whose run exists during a GitHub Actions outage, while the head's own checks still name the run.
+ */
+export function runIdsIn(links: readonly (string | null | undefined)[]): string[] {
+  return [...new Set(links.map(runIdIn).filter((id): id is string => id !== undefined))]
+}
+
+/**
+ * The runs among those read by id that are the CI workflow's runs of exactly this head, as `gh run list --workflow
+ * --commit` would list them: a run's workflow is its file path in `.github/workflows`, and its name may be any.
+ */
+export function ciRunsReadById(
+  runs: readonly (RunById | null | undefined)[],
+  head: string,
+  workflow: string,
+): BranchRun[] {
+  const file = `.github/workflows/${workflow}`
+  return runs.flatMap((run) =>
+    run?.head_sha === head && run.path === file
+      ? [{ status: run.status, conclusion: run.conclusion, url: run.html_url }]
+      : [],
+  )
+}
+
 /**
  * The run that says whether a branch is red: the newest finished one. A cancelled run was superseded and a skipped one
  * judged nothing, so neither counts; a run still running does not either. Undefined when no run says anything.

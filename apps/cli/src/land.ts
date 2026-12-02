@@ -11,8 +11,10 @@ import {
   MERGE_METHODS,
   METHOD_FIELDS,
   type MergeMethod,
+  type RunById,
   allowedMethod,
   attemptOfBranch,
+  ciRunsReadById,
   issueOfBranch,
   reviewDecisionOf,
   makefileIn,
@@ -20,6 +22,7 @@ import {
   probeGuard,
   readChecks,
   redRun,
+  runIdsIn,
   scanGuard,
 } from '@software-factory/contract'
 import { type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
@@ -561,8 +564,20 @@ async function checksOf(sh: Shell, ref: string, head: string): Promise<{ checks:
   }
 }
 
-/** The newest CI run (the repo's `ciWorkflow`) of the head, as `make merge-guard` reads it: a cancelled one was superseded. `run` is undefined while none is registered. */
-async function headCiRun(sh: Shell, workflow: string, head: string): Promise<{ run?: BranchRun } | { blip: string }> {
+/** gh's words for a thing this repo does not hold: a check that links another repo's run names no run of this head. */
+const NO_SUCH_RUN = /HTTP 404|HTTP 410|Not Found/i
+
+/**
+ * The newest CI run (the repo's `ciWorkflow`) of the head, as `make merge-guard` reads it: a cancelled one was superseded.
+ * `run` is undefined while none is registered. `links` are the head's check links, which name their runs when the list misses
+ * them: during a GitHub Actions outage `gh run list --commit` answers empty for a head whose run reads fine by id.
+ */
+async function headCiRun(
+  sh: Shell,
+  workflow: string,
+  head: string,
+  links: readonly (string | null | undefined)[] = [],
+): Promise<{ run?: BranchRun } | { blip: string }> {
   const ran = await sh.run([
     'gh',
     'run',
@@ -577,11 +592,45 @@ async function headCiRun(sh: Shell, workflow: string, head: string): Promise<{ r
     'status,conclusion,url',
   ])
   const runs = ran.code === 0 ? json<BranchRun[]>(ran.out) : null
+  const listed = runs?.find((run) => run.conclusion !== 'cancelled')
+  if (listed) return { run: listed }
+  // a list that is empty, or that could not be read, is no proof on its own: the head's checks name their runs
+  const named = await ciRunsNamedBy(sh, links, head, workflow)
+  const found = 'runs' in named ? named.runs.find((candidate) => candidate.conclusion !== 'cancelled') : undefined
+  if (found) return { run: found }
+  // an unreadable list keeps the clock as it is; a readable one with no run starts it
   if (runs === null)
     return {
       blip: `gh could not read the CI runs on ${short(head)}: ${lastLines(ran.err) || `gh exited ${ran.code} with no output`}`,
     }
-  return { run: runs.find((run) => run.conclusion !== 'cancelled') }
+  if ('blip' in named) return named
+  return { run: undefined }
+}
+
+/**
+ * The CI runs of the head among the run ids its checks link to, read one by one. An id this repo does not hold is no run;
+ * any other failed read is a blip, so the clock that refuses a missing run is not started by it.
+ */
+async function ciRunsNamedBy(
+  sh: Shell,
+  links: readonly (string | null | undefined)[],
+  head: string,
+  workflow: string,
+): Promise<{ runs: BranchRun[] } | { blip: string }> {
+  const runs: RunById[] = []
+  for (const id of runIdsIn(links)) {
+    const ran = await sh.run(['gh', 'api', `repos/{owner}/{repo}/actions/runs/${id}`])
+    const run = ran.code === 0 ? json<RunById>(ran.out) : null
+    const said = ran.err.trim() || ran.out.trim()
+    if (run === null) {
+      if (NO_SUCH_RUN.test(said)) continue
+      return {
+        blip: `gh could not read the run ${id} a check on ${short(head)} names: ${lastLines(said) || `gh exited ${ran.code} with no output`}`,
+      }
+    }
+    runs.push(run)
+  }
+  return { runs: ciRunsReadById(runs, head, workflow) }
 }
 
 /** The gap before the next CI read: the base for the first reads, growing by a quarter of it per read up to `POLL_CAP` times it; the cap at once when this round's failed reads (`said`) name a rate limit. */
@@ -1186,7 +1235,12 @@ class Lander {
               .join('; ')}`,
             'fix it and commit (a flake: gh run rerun --failed <run id>), then factory land again',
           )
-        const runRead = await headCiRun(this.sh, this.repo.ciWorkflow, head)
+        const runRead = await headCiRun(
+          this.sh,
+          this.repo.ciWorkflow,
+          head,
+          checks.map((check) => check.link),
+        )
         if ('blip' in runRead) blipped(runRead.blip)
         const run = 'run' in runRead ? runRead.run : undefined
         // a failed read says nothing about the run, so it keeps the clock as it is
