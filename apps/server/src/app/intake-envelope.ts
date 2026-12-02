@@ -42,7 +42,6 @@ export function envelopeOfRequest(body: SignalRequest, caller: RequestCaller): R
     title: cleanText(body.title).slice(0, MAX_TITLE_CHARS) || 'untitled',
     text: cleanText(body.text),
     link: body.link ? cleanText(body.link) : null,
-    madeBy: null,
     probe: body.probe,
   })
 }

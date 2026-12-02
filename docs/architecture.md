@@ -18,7 +18,7 @@ apps/
   console/    the Console: a Vite and React PWA; the server's second listener serves its build
 packages/
   contract/   zod schemas: every request, response and event; the OpenAPI source; the spool format the hook shares
-  client/     typed client (Eden) and the CLI's transport, including the change-stream follower
+  client/     the CLI's transport, including the change-stream follower
   accounts/   the Claude Code subscription picker and `claude-account` (`packages/accounts/docs/accounts.md`): a pure
               rule over ports; the server reads it in-process (`adapters/planning/accounts-source.ts`)
 tests/
@@ -150,7 +150,6 @@ triage outcome (`docs/language.md`).
   characters (`dismissed_by`: `owner`, `orchestrator`, `triage` for an ask the workflow found covered, `screen`, `probe`, or `judge` on rows stored before the two were told apart, which the screen's line lists as unknown). A **probe** (`probe: true`) files nothing and never reaches triage.
 - **Screen** (`domains/intake/screen.ts`): the Judge's verdict on a quarantined signal can only promote, dismiss, or join the one open Issue it
   was shown. The first look decides; a `leave` becomes an Issue with the screen's recommendation as the lead's steer.
-- **Loop guard.** A change a loop made never fires that loop again.
 
 ## Capacity and leads
 

@@ -120,10 +120,6 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
 
   async function receive(r: Received, filer: IssueId | null = null, finding: KeyedFinding | null = null): Out<Triaged> {
     const { signal, alert } = r
-    // The loop guard: a change a loop made never fires an automatic sender again.
-    if (signal.madeBy !== null && (signal.trust === 'machine' || signal.trust === 'agent')) {
-      return ok(dropped('loop_guard', `${signal.madeBy} made the change this reports; it does not fire again`))
-    }
     if (signal.trust === 'outside') {
       const where = signal.repo ? await deps.projects.find(signal.repo) : ok(null)
       if (!where.ok) return where

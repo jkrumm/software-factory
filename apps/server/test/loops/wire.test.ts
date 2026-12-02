@@ -160,7 +160,6 @@ const signal = {
   title: 'Checkout total is still wrong for coupons',
   text: 'token=abcdef123456 also happens with coupons',
   link: null,
-  madeBy: null,
   probe: false,
 } as const
 

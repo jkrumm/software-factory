@@ -73,8 +73,6 @@ export const Signal = z
     title: z.string(),
     text: z.string(),
     link: z.string().nullable(),
-    /** the loop whose change this signal reports, if a loop made it: receive refuses it for an automatic sender (the loop guard) */
-    madeBy: z.string().nullable(),
     /** a lead's own test signal: stored dismissed, never held, never work (an older stored row has none) */
     probe: z.boolean().default(false),
   })
@@ -102,7 +100,6 @@ export const TRIAGE_DETAILS = [
   'work_repo',
   'no_project',
   'not_listened',
-  'loop_guard',
   'no_repo',
   'probe',
   'settled',

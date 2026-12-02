@@ -176,7 +176,6 @@ describe('the GitHub label source', () => {
       title: 'Crash on start',
       text: 'it crashes',
       link: 'https://github.com/o/r/issues/7',
-      madeBy: null,
       probe: false,
     })
     expect(first?.alert).toEqual({
@@ -453,25 +452,6 @@ describe('the backlog sweep', () => {
     expect(gh.logged).toContain('github backlog: o/r 1 open')
     await gh.poller.pass()
     expect(gh.calls.filter((call) => call.url.includes('&page=')).length).toBe(2)
-  })
-})
-
-describe('the loop guard marker', () => {
-  test('a body with the marker sets madeBy; a body without it does not', async () => {
-    const gh = setup()
-    gh.world.labelled = [
-      item(1, 'Loop made', { body: 'text\n<!-- factory-loop:deps-weekly -->' }),
-      item(2, 'Person made', { body: 'text <!-- factory-loop: -->' }),
-    ]
-    await gh.poller.pass()
-    expect(gh.received.map((r) => r.signal.madeBy)).toEqual(['deps-weekly', null])
-  })
-
-  test('an outside issue with the marker carries it too', async () => {
-    const gh = setup()
-    gh.world.everyone = [stranger(1, 'Sneaky', { body: '<!-- factory-loop:x -->' })]
-    await gh.poller.pass()
-    expect(gh.received[0]?.signal).toMatchObject({ trust: 'outside', madeBy: 'x' })
   })
 })
 

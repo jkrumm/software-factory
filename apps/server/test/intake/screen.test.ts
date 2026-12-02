@@ -94,7 +94,6 @@ const row = (over: Partial<SignalRow> = {}): SignalRow => ({
       title: 'Title token=abcdef123456',
       text: 'text',
       link: null,
-      madeBy: null,
       probe: false,
     },
     alert: null,

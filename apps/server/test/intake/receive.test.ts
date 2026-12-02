@@ -152,7 +152,6 @@ const alertSignal = (over: Partial<Signal>): Signal => ({
   title: 'x',
   text: '',
   link: null,
-  madeBy: null,
   probe: false,
   ...over,
 })
@@ -1415,7 +1414,7 @@ describe("a person's or an agent's signal", () => {
   })
 })
 
-describe('quarantine and the loop guard', () => {
+describe('quarantine', () => {
   const outside = (title: string): Received => ({
     signal: alertSignal({
       source: 'feedback:argo',
@@ -1589,14 +1588,6 @@ describe('quarantine and the loop guard', () => {
     expect(await issues()).toEqual([])
     const listed = await intake.list('held')
     expect(listed.ok && listed.value).toEqual([])
-  })
-
-  test('a change a loop made never fires an automatic sender again, but the owner may still say it', async () => {
-    const machine = down('checks', 'o/r:ci', 'down@1', 'vps')
-    machine.signal.madeBy = 'hygiene'
-    projects[0] = project('vps', { sources: ['checks'] })
-    expect(done(await intake.receive(machine))).toMatchObject({ outcome: 'dropped', detail: 'loop_guard' })
-    expect(await issues()).toEqual([])
   })
 })
 
