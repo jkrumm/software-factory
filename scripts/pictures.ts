@@ -150,6 +150,13 @@ function askingLoops(): Set<string> {
   return new Set(rows.filter((row) => !row.endsWith('| none |')).map((row) => /^\| `([\w-]+)`/.exec(row)?.[1] ?? ''))
 }
 
+/** The queue-chain reasons in the order `reasonOf` of `domains/planning/queue.ts` answers them, read from its source. */
+function chainOrder(): string[] {
+  const src = readFileSync(join(ROOT, 'apps/server/src/domains/planning/queue.ts'), 'utf8')
+  const kinds = [...src.slice(src.indexOf('function reasonOf(')).matchAll(/kind: '([a-z_]+)'/g)].map((m) => m[1] ?? '')
+  return [...new Set(kinds)].filter((kind) => (QUEUE_REASONS as readonly string[]).includes(kind))
+}
+
 /** What a marked label says the code does not: a value outside its list, a text that is not what a screen shows, a part a picture leaves out. */
 export function markerProblems(name: string, source: string): string[] {
   const marks = marksOf(source)
@@ -204,6 +211,14 @@ export function markerProblems(name: string, source: string): string[] {
     const first = drawn.findIndex((kind) => (ADMISSION_ORDER as readonly string[]).includes(kind))
     if (admission.join() !== ADMISSION_ORDER.filter((kind) => drawn.includes(kind)).join())
       wrong(`draws the admission rules as ${admission.join(', ')}, but admission checks ${ADMISSION_ORDER.join(', ')}`)
+    const chain = drawn.filter((kind) => !(ADMISSION_ORDER as readonly string[]).includes(kind))
+    if (
+      chain.join() !==
+      chainOrder()
+        .filter((kind) => drawn.includes(kind))
+        .join()
+    )
+      wrong(`draws the queue chain as ${chain.join(', ')}, but the queue looks at ${chainOrder().join(', ')}`)
     if (drawn.slice(first).some((kind) => !(ADMISSION_ORDER as readonly string[]).includes(kind)))
       wrong('draws a reason of the queue chain after the first rule of admission')
   }

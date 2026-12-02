@@ -74,6 +74,14 @@ describe('the marked labels of the pictures', () => {
     expect(markerProblems('limits', swapped)).toContainEqual(expect.stringContaining('draws the admission rules as'))
   })
 
+  test('holds the queue chain in the order the queue looks at it', () => {
+    const swapped = limits
+      .replace('data-reason="chain"', 'data-reason="TMP"')
+      .replace('data-reason="date"', 'data-reason="chain"')
+      .replace('data-reason="TMP"', 'data-reason="date"')
+    expect(markerProblems('limits', swapped)).toContainEqual(expect.stringContaining('draws the queue chain as'))
+  })
+
   test('names a part that is no loop by a file that holds it', () => {
     expect(markerProblems('loops', loops.replace('>drill<', '>drilling<'))).toContainEqual(
       expect.stringContaining('labels "drilling", which Makefile does not hold'),
