@@ -1779,7 +1779,7 @@ rows:
 
   - key: ren-opencode-profile
     prio: -10
-    after: [ren-program-profile-seat, ren-open-seat-launcher, ren-open-seat-launcher-again]
+    after: [ren-program-profile-seat, ren-open-seat-launcher-again]
     after_needs: shipped
     seat: { role: lead, moveUp: true }
     title: "The OpenCode profile: a lead on an open model starts, reports its turns, takes notes and resumes like any lead"
