@@ -11,6 +11,7 @@ import { countsOf, DIGEST_WINDOW_MS, shipped as isShipped, type DigestIssue } fr
 import { issueId } from '../kernel/ids.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
+import { SHIPPED_OUTCOMES } from './kpis-cycle.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { readProjectQueues } from './project-queue.ts'
 import { admissionWaits } from './queue-time.ts'
@@ -234,7 +235,8 @@ export async function readProjectIndex(
       FROM factory.issue_events c
       JOIN factory.issue_events f ON f.issue_id = c.issue_id AND f.kind = 'filed' AND f.version = 1
       JOIN factory.issues i ON i.id = c.issue_id
-      WHERE c.result = 'applied' AND c.to_state = 'closed' AND c.at >= ${twoWeeks} AND c.at < ${now}`) as unknown[]
+      WHERE c.result = 'applied' AND c.to_state = 'closed' AND c.outcome IN ${sql([...SHIPPED_OUTCOMES])}
+        AND c.at >= ${twoWeeks} AND c.at < ${now}`) as unknown[]
     ).map((raw) => RepoMs.parse(raw)),
   )
   const waits = byProject(projects, await admissionWaits(sql, { from: twoWeeks, to: now }))

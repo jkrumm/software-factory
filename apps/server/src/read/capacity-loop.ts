@@ -44,7 +44,7 @@ async function edgesOf(tx: SQL, window: { from: Date; to: Date }): Promise<Capac
  * What the capacity loop did over the last `days` days, all computed in SQL over the window `[now - days, now)`. A day is
  * a UTC date. Percentiles are `percentile_cont` (linear interpolation, the same rule as `stats.ts`'s `percentile`, which
  * the KPIs use in memory), so the figures are the database's own and the test restates each one in plain SQL.
- * Reuses the closed-Issue definition of the cycle KPI: an applied event into `closed`.
+ * Counts every applied event into `closed`, whatever the outcome; the cycle KPI times only the done and healed ones.
  */
 export async function readCapacityLoop(
   sql: SQL,

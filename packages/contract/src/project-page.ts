@@ -84,7 +84,7 @@ export const ProjectIndexRow = z
       hours: z.array(z.number().int().min(0)).length(PROJECT_SHIPPED_HOURS),
       lastAt: at.nullable(),
     }),
-    /** filed to closed, over the Issues closed in the window */
+    /** filed to closed, over the Issues closed done or healed in the window */
     cycle: ProjectMedian,
     /** filed or reopened (no earlier than a filed date) to admitted, over the admissions in the window */
     queueWait: ProjectMedian,
