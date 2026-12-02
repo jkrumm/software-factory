@@ -508,7 +508,7 @@ export const ErrandBody = z
     host: z.enum(['macbook', 'iphone', 'portal', 'any']).optional(),
     /**
      * your own name for the need (a short lowercase name, e.g. `census-ua-contact`): another open Errand raised under
-     * the same name, of this repo or of another it may join, is the same Errand, and you wait on that one. Without it the same command or the same one-line ask joins.
+     * the same name, of this repo or of another it may join, is the same Errand, and you wait on that one. Without it the same command, the same one-line ask or, for a step done by hand, the same URL (one with a path or a query) in the detail joins.
      */
     needKey: z.string().optional(),
     /**
@@ -721,7 +721,7 @@ export const SPEC_BUILD_LINES = 8
 
 export const ErrandReply = z
   .object({
-    /** `joined`: an open Errand is the same need (command, check, need key or ask), and the Issue waits on that one */
+    /** `joined`: an open Errand is the same need (command, check, need key, ask or the same step URL in the detail), and the Issue waits on that one */
     result: z.enum(['applied', 'replayed', 'joined']),
     errand: ErrandView,
     issue: IssueMove.nullable(),

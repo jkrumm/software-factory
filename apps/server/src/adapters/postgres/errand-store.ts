@@ -3,6 +3,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { RUN_STATUSES, SCREEN_WAITS } from '../../kernel/run.ts'
 import type { ErrandId } from '../../domains/errands/errand.ts'
+import { STEP_URL_SOURCE } from '../../domains/errands/match.ts'
 import { NEEDS } from '../../domains/errands/need.ts'
 import { HOSTS } from '../../domains/errands/request.ts'
 import type { IssueId } from '../../kernel/ids.ts'
@@ -247,8 +248,10 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.length === 1
     },
 
-    async openMatching({ command, check, matchKey, anyRepoKey, joinerRepo }) {
-      if (command === null && check === null && matchKey === null && anyRepoKey === null) return null
+    async openMatching({ command, check, matchKey, anyRepoKey, joinerRepo, urls = [] }) {
+      if (command === null && check === null && matchKey === null && anyRepoKey === null && urls.length === 0)
+        return null
+      const urlArray = tx.array(urls, 'TEXT')
       // `shown`: the repos whose words may be read, a known project that is not a work repo (`read/work.ts` `isWorkRepo`).
       // An Errand's words (its summary and the note on each Issue that joins it) reach the joiner, so an open repo joins an
       // open repo's Errand only, whatever the match; a work repo's joiner joins any.
@@ -262,7 +265,11 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
           AND ((${command}::text IS NOT NULL AND command = ${command}) OR (${check}::text IS NOT NULL AND check_command = ${check})
             OR (${matchKey}::text IS NOT NULL AND match_key = ${matchKey})
             -- another repo's need or ask
-            OR (${anyRepoKey}::text IS NOT NULL AND regexp_replace(match_key, '^(need|ask):[^:]*:', '\\1:') = ${anyRepoKey}))
+            OR (${anyRepoKey}::text IS NOT NULL AND regexp_replace(match_key, '^(need|ask):[^:]*:', '\\1:') = ${anyRepoKey})
+            -- the same URL in the detail of an Errand that runs no command: a step done by hand (stepUrlsOf)
+            OR (cardinality(${urlArray}) > 0 AND command IS NULL AND EXISTS (
+                SELECT 1 FROM regexp_matches(COALESCE(detail, ''), ${STEP_URL_SOURCE}::text, 'g') AS found(m)
+                WHERE regexp_replace((found.m)[1], '[.,;:!?''"]+$', '') = ANY(${urlArray}))))
           AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
                 OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
               OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(

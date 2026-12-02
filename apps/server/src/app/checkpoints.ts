@@ -35,7 +35,7 @@ import {
   refuseVaultSecret,
   refuseQueuedAsk,
 } from '../domains/errands/errand.ts'
-import { anyRepoKeyOf, matchKeyOf } from '../domains/errands/match.ts'
+import { anyRepoKeyOf, matchKeyOf, stepUrlsOf } from '../domains/errands/match.ts'
 import { failedTwiceNote, MAX_RUN_TRIES, needOf } from '../domains/errands/need.ts'
 import {
   DECLINE_HOLD_MS,
@@ -1383,7 +1383,7 @@ async function declinedRefusal(
 }
 
 export interface ErrandWritten {
-  /** `joined`: an open Errand is the same need (command, check, need key or ask), and the Issue waits on it instead of raising its own */
+  /** `joined`: an open Errand is the same need (command, check, need key, ask or step URL), and the Issue waits on it instead of raising its own */
   result: 'applied' | 'replayed' | 'joined'
   errand: ErrandRecord
   issue: IssueMove | null
@@ -1446,7 +1446,7 @@ async function raiseChecked(
     }
     const actor = input.stall ? 'steward' : 'lead'
 
-    // the same command, check, need key or ask as an open Errand: the Issue waits on that one, and the owner is paged once
+    // the same command, check, need key, ask or step URL as an open Errand: the Issue waits on that one, and the owner is paged once
     const matchKey = matchKeyOf({ repo: issue.repo, needKey: read.needKey, command: read.command, summary })
     const same = await errands.openMatching({
       command: read.command,
@@ -1454,6 +1454,7 @@ async function raiseChecked(
       matchKey,
       anyRepoKey: anyRepoKeyOf(matchKey),
       joinerRepo: issue.repo,
+      urls: read.command === null ? stepUrlsOf(detail) : [],
     })
     if (same) {
       if (same.issueId === input.issueId)

@@ -1048,6 +1048,51 @@ describe('an Errand that needs only his yes', () => {
     expect(raised.errand.matchKey).toMatch(/^need:.+:unlock-service$/)
   })
 
+  test('the same step URL in the detail joins an open Errand with no command: one Errand, both Issues wait, both wake', async () => {
+    const link = 'https://mail.example.com/connect/google?account=work'
+    const first = await workingIssue('/w/work-repo-1')
+    const second = await workingIssue('/w/work-repo-2')
+    const raised = await raise(first, { summary: 'Grant the mail consent', detail: `Open ${link} and accept.` })
+    value(await screenErrands(deps))
+    const joined = await raise(second, {
+      summary: 'Google consent for the gateway',
+      detail: `Visit the connect link (${link}), then confirm.`,
+    })
+    expect(joined).toMatchObject({ result: 'joined', errand: { id: raised.errand.id } })
+    expect(await issueRow(second)).toMatchObject({ state: 'waiting', wait_reason: 'errand' })
+    expect((await db.sql`SELECT count(*)::int AS n FROM factory.errands`)[0]?.n).toBe(1)
+    expect((await readNeeds(db.sql, clock.now())).items).toMatchObject([{ id: raised.errand.id, joined: 1 }])
+
+    // another URL, a bare host, or an Errand that runs a command is another step
+    const other = await raise(await workingIssue('/w/work-repo-1'), {
+      summary: 'Grant the calendar consent',
+      detail: 'Open https://mail.example.com/connect/calendar',
+    })
+    expect(other.result).toBe('applied')
+    const bare = await raise(await workingIssue('/w/work-repo-1'), {
+      summary: 'Look at the portal home',
+      detail: 'Open https://mail.example.com/ and read it',
+    })
+    expect(bare.result).toBe('applied')
+    const again = await raise(await workingIssue('/w/work-repo-1'), {
+      summary: 'Look at the portal home page',
+      detail: 'Open https://mail.example.com and read it',
+    })
+    expect(again.result).toBe('applied')
+    const command = await raise(await workingIssue('/w/work-repo-1'), {
+      summary: 'Run the connect helper',
+      detail: `It opens ${link}`,
+      cmd: 'make connect-mail',
+    })
+    expect(command.result).toBe('applied')
+
+    // one done wakes every Issue that waits on it
+    const done = value(await finishErrand(deps, { errandId: raised.errand.id, note: null }))
+    expect(done.errand.id).toBe(raised.errand.id)
+    expect(await issueRow(first)).toMatchObject({ state: 'working' })
+    expect(await issueRow(second)).toMatchObject({ state: 'working' })
+  })
+
   const openProject = (name: string) => db.sql`
     INSERT INTO factory.planning_projects (name, repo, source, project) VALUES (${name}, ${`/w/${name}`}, 'file', '{}'::jsonb)`
 
