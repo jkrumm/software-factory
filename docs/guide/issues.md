@@ -189,7 +189,7 @@ export const startLead = (issue: IssueId, attempt: number): Effect => ({
 
 ## Facts are stored, state is derived
 
-An Issue's state is the result of its applied events. The row keeps it, because the `version` guards the write. A count or a timer that the event log can answer is never a column.
+An Issue is the result of its applied events. The row `factory.issues` keeps that result, written in the event's transaction from the Issue the machine returned, so a read takes a column instead of folding the events again; the `version` guards the write. A column of the row is one its events rebuild, and the replay test proves it: every Issue replayed against its row, in the unit tests and after every scenario (`make issue-rows-check` does the same on the live database). A count or a timer of anything else is never a column.
 
 - **One writer.** `app/` stores the event, the new state and the effects in one transaction. The update is `WHERE id = … AND version = …`; a second writer that read the same version matches no row and loses.
 - **Counts and durations come from events.** `evolve` counts attempts, watches, restarts and regressions as events apply. A duration is a difference of two event times.
@@ -203,7 +203,8 @@ The version-guarded update:
     async updateIssue(issue, expected) {
       const rows: unknown[] = await tx`
         UPDATE factory.issues
-        SET state = ${issue.state}, wait_reason = ${issue.wait?.reason ?? null}, outcome = ${issue.outcome}, version = ${issue.version}
+        SET state = ${issue.state}, wait_reason = ${issue.wait?.reason ?? null}, outcome = ${issue.outcome}, version = ${issue.version},
+          ${foldedSet(tx, issue)}
         WHERE id = ${issue.id} AND version = ${expected}
         RETURNING id`
       return rows.length === 1
@@ -212,8 +213,8 @@ The version-guarded update:
 
 **Example files:**
 
-- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts#L108-L115): the version-guarded update
-- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts#L150-L162): `replay`, the Issue from its applied events
+- [`adapters/postgres/work-store.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/postgres/work-store.ts#L168-L176): the version-guarded update
+- [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts#L163-L174): `replay`, the Issue from its applied events
 
 ## issue_1809, end to end
 

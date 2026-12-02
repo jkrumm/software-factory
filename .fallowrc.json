@@ -3,6 +3,7 @@
   "entry": [
     "apps/server/src/main.ts",
     "apps/server/src/migrate-check.ts",
+    "apps/server/src/issue-rows-check.ts",
     "apps/server/scripts/*.ts",
     "apps/cli/scripts/*.ts",
     "apps/door/src/main.ts",

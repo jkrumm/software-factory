@@ -72,10 +72,11 @@ function evolve(
     restarts: kind === 'lead_gone' && transition.to === 'queued' ? issue.restarts + 1 : issue.restarts,
     regressions: kind === 'regressed' ? issue.regressions + 1 : issue.regressions,
     closedAt: transition.to === 'closed' ? at : kind === 'reopened' ? null : issue.closedAt,
+    updatedAt: at,
   }
 }
 
-function opened(id: IssueId, event: IssueEvent<'filed'>): Issue {
+function opened(id: IssueId, event: IssueEvent<'filed'>, at: Date): Issue {
   return {
     id,
     version: 1,
@@ -89,14 +90,16 @@ function opened(id: IssueId, event: IssueEvent<'filed'>): Issue {
     restarts: 0,
     regressions: 0,
     closedAt: null,
+    filedAt: at,
+    updatedAt: at,
   }
 }
 
 /** A new Issue from its `filed` event: version 1, `settling`. */
-export function file(id: IssueId, event: IssueEvent<'filed'>): Decided {
+export function file(id: IssueId, event: IssueEvent<'filed'>, ctx: { now: Date }): Decided {
   const refusal = senderRefusal(event)
   if (refusal) return { result: 'refused', detail: refusal }
-  const issue = opened(id, event)
+  const issue = opened(id, event, ctx.now)
   return {
     result: 'applied',
     issue,
@@ -160,7 +163,7 @@ export function apply(issue: Issue, event: AnyIssueEvent, ctx: { now: Date }): D
 export function replay(id: IssueId, records: readonly AppliedRecord[]): Issue {
   const [first, ...rest] = records
   if (first?.kind !== 'filed' || first.version !== 1) throw new Error(`issue ${id}: its log does not begin with filed`)
-  let issue = opened(id, { kind: 'filed', payload: PAYLOADS.filed.parse(first.payload), actor: 'factory' })
+  let issue = opened(id, { kind: 'filed', payload: PAYLOADS.filed.parse(first.payload), actor: 'factory' }, first.at)
   for (const record of rest) {
     if (record.version !== issue.version + 1) {
       throw new Error(`issue ${id}: version ${record.version} follows ${issue.version}`)

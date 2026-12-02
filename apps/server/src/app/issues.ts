@@ -141,14 +141,15 @@ export async function fileIn(
     return replayed(work, existing)
   }
   const id = await work.nextIssueId()
-  const decided = file(id, input.event)
+  const at = deps.clock.now()
+  const decided = file(id, input.event, { now: at })
   if (decided.result !== 'applied') return err({ kind: 'filing_refused', detail: decided.detail })
   const event = stored({
     id: deps.ids.next('event'),
     issueId: id,
     key: input.key,
     event: input.event,
-    at: deps.clock.now(),
+    at,
     causation: input.causation ?? null,
     from: null,
     decided,

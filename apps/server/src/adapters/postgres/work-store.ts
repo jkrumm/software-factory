@@ -3,7 +3,7 @@ import * as z from 'zod'
 import { EFFECT_KINDS, type Effect } from '../../domains/work/effects.ts'
 import { EVENT_KINDS } from '../../domains/work/events.ts'
 import { ISSUE_OUTCOMES, ISSUE_STATES } from '@software-factory/contract'
-import type { Wait } from '../../domains/work/issue.ts'
+import type { Issue, Wait } from '../../domains/work/issue.ts'
 import type { AppliedRecord, Transition } from '../../domains/work/machine.ts'
 import type { ClaimedEffect, EffectRun, StoredEvent, WorkStore } from '../../domains/work/ports.ts'
 import { ACTORS } from '../../kernel/events.ts'
@@ -45,6 +45,58 @@ const EffectRow = z.object({
   failures: z.number().int(),
 })
 
+/**
+ * The row `factory.issues` as the Issue says it, besides the id: every column is the fold of its applied events, so a read
+ * takes it instead of folding them again. `adapters/postgres/issue-rows.ts` proves and repairs it by replay.
+ */
+export function issueColumnsOf(issue: Issue) {
+  return {
+    repo: issue.repo,
+    state: issue.state,
+    wait_reason: issue.wait?.reason ?? null,
+    outcome: issue.outcome,
+    version: issue.version,
+    title: issue.title,
+    kind: issue.kind,
+    origin: issue.origin,
+    seat: issue.seat ?? null,
+    size: issue.size ?? null,
+    checkpoint: issue.checkpoint ?? null,
+    attempt: issue.attempt,
+    watch: issue.watch,
+    filed_at: issue.filedAt,
+    updated_at: issue.updatedAt,
+    closed_at: issue.closedAt,
+    wait: issue.wait,
+  }
+}
+export type IssueColumns = ReturnType<typeof issueColumnsOf>
+
+/** The columns a read takes instead of folding events (migration 1098), as an UPDATE sets them. */
+export const FOLDED_COLUMNS = [
+  'title',
+  'kind',
+  'origin',
+  'seat',
+  'size',
+  'checkpoint',
+  'attempt',
+  'watch',
+  'filed_at',
+  'updated_at',
+  'closed_at',
+  'wait',
+] as const satisfies readonly (keyof IssueColumns)[]
+
+/** The folded columns as an UPDATE sets them; the version guard is the caller's. */
+export const foldedSet = (tx: SQL, issue: Issue) => {
+  const c = issueColumnsOf(issue)
+  return tx`
+    title = ${c.title}, kind = ${c.kind}, origin = ${c.origin}, seat = ${c.seat}, size = ${c.size},
+    checkpoint = ${c.checkpoint}, attempt = ${c.attempt}, watch = ${c.watch}, filed_at = ${c.filed_at},
+    updated_at = ${c.updated_at}, closed_at = ${c.closed_at}, wait = ${c.wait}`
+}
+
 const transitionOf = (row: EventRow): Transition | null =>
   row.to_state ? { from: row.from_state, to: row.to_state, wait: row.wait, outcome: row.outcome } : null
 
@@ -67,6 +119,21 @@ function eventOf(raw: unknown): StoredEvent {
   }
 }
 
+/** An applied event row of `factory.issue_events` as `replay` takes it. */
+export function appliedOf(raw: unknown): AppliedRecord {
+  const event = eventOf(raw)
+  if (!event.transition || event.version === null) throw new Error(`event ${event.id} is applied without a transition`)
+  return {
+    kind: event.kind,
+    payload: event.payload,
+    actor: event.actor,
+    at: event.at,
+    version: event.version,
+    key: event.key,
+    transition: event.transition,
+  }
+}
+
 /** The work domain's tables on one transaction's connection. */
 export function postgresWorkStore(tx: SQL): WorkStore {
   return {
@@ -84,32 +151,25 @@ export function postgresWorkStore(tx: SQL): WorkStore {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.issue_events WHERE issue_id = ${id} AND result = 'applied' ORDER BY version`
       if (rows.length === 0) return null
-      return rows.map((raw): AppliedRecord => {
-        const event = eventOf(raw)
-        if (!event.transition || event.version === null)
-          throw new Error(`event ${event.id} is applied without a transition`)
-        return {
-          kind: event.kind,
-          payload: event.payload,
-          actor: event.actor,
-          at: event.at,
-          version: event.version,
-          key: event.key,
-          transition: event.transition,
-        }
-      })
+      return rows.map(appliedOf)
     },
 
     async insertIssue(issue) {
+      const c = issueColumnsOf(issue)
       await tx`
-        INSERT INTO factory.issues (id, repo, state, wait_reason, outcome, version)
-        VALUES (${issue.id}, ${issue.repo}, ${issue.state}, ${issue.wait?.reason ?? null}, ${issue.outcome}, ${issue.version})`
+        INSERT INTO factory.issues (id, repo, state, wait_reason, outcome, version, title, kind, origin, seat, size,
+          checkpoint, attempt, watch, filed_at, updated_at, closed_at, wait)
+        VALUES (${issue.id}, ${c.repo}, ${c.state}, ${c.wait_reason}, ${c.outcome}, ${c.version}, ${c.title}, ${c.kind},
+          ${c.origin}, ${c.seat}, ${c.size}, ${c.checkpoint}, ${c.attempt}, ${c.watch}, ${c.filed_at}, ${c.updated_at},
+          ${c.closed_at}, ${c.wait})`
     },
 
+    // every column, an unchanged one too: a row an earlier release wrote, or left behind after a rollback, is whole again
     async updateIssue(issue, expected) {
       const rows: unknown[] = await tx`
         UPDATE factory.issues
-        SET state = ${issue.state}, wait_reason = ${issue.wait?.reason ?? null}, outcome = ${issue.outcome}, version = ${issue.version}
+        SET state = ${issue.state}, wait_reason = ${issue.wait?.reason ?? null}, outcome = ${issue.outcome}, version = ${issue.version},
+          ${foldedSet(tx, issue)}
         WHERE id = ${issue.id} AND version = ${expected}
         RETURNING id`
       return rows.length === 1

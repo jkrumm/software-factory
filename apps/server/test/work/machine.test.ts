@@ -374,7 +374,11 @@ describe('the paths', () => {
       'ignored: lead_gone is for attempt 2; the Issue is on attempt 1',
     )
     expect(
-      file(ID, { kind: 'filed', payload: { repo: 'r', title: 't', kind: 'bug', origin: 'you' }, actor: 'lead' }).result,
+      file(
+        ID,
+        { kind: 'filed', payload: { repo: 'r', title: 't', kind: 'bug', origin: 'you' }, actor: 'lead' },
+        { now: NOW },
+      ).result,
     ).toBe('refused')
   })
 

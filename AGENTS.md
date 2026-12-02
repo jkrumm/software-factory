@@ -19,8 +19,10 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **Layers:** `scripts/boundaries.ts` enforces them. `domains/*` import only `kernel` and their own folder and do no I/O;
   a domain reaches another through `app/`; only `adapters/postgres/unit-of-work.ts`, `migrate.ts` and `read/bounded.ts`
   open a transaction.
-- **Facts are stored, state is derived.** An Issue's state is the result of its applied events, kept on the row because its
-  `version` guards the write. A count or timer that `issue_events` can answer is never a column. `domains/work/table.ts` is
+- **Facts are stored, state is derived.** The row `factory.issues` is the fold of an Issue's applied events, written from
+  the Issue the machine returned in the event's transaction; its `version` guards the write. A column of the row is one its
+  events rebuild, proven by the replay test (`adapters/postgres/issue-rows.ts`; `make issue-rows-check` on the live
+  database); a count or timer of anything else is never a column. `domains/work/table.ts` is
   total; `make check` fails when a generated block of `docs/language.md` (states, waits, events, queue reasons, outcomes) is stale.
 - **Dependencies point one way:** factory → agw, herdr-core, GitHub; nothing here is imported by agent-workflows.
 - **One schema (`factory`), one process:** a session-level advisory lock first; keys live in `adapters/postgres/locks.ts`.

@@ -2,6 +2,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import * as z from 'zod'
+import { passIssueRows } from '../../apps/server/src/adapters/postgres/issue-rows.ts'
 import { startTestCluster, type TestCluster } from '../support/pg.ts'
 import { hostEnv, installHost } from './host.ts'
 import { patient } from './patience.ts'
@@ -86,10 +87,26 @@ export async function startWorldOn(db: TestCluster): Promise<World> {
         .filter(Boolean)
         .map((line) => FakeCall.parse(JSON.parse(line))),
     stop: async () => {
+      const drift = await rowDrift(db)
       await db.stop()
       await rm(bin, { recursive: true, force: true })
+      if (drift) throw new Error(drift)
     },
   }
+}
+
+/**
+ * Every Issue of the world replayed against its row `factory.issues` (`adapters/postgres/issue-rows.ts`): the folded
+ * columns the server wrote must be the fold of the events it stored. A row a scenario seeded by hand has none and is not
+ * compared, nor are the columns a scenario sets by hand (state, wait reason, version). Null when they agree.
+ */
+async function rowDrift(db: TestCluster): Promise<string | null> {
+  const [schema]: { issues: string | null }[] = await db.sql`SELECT to_regclass('factory.issues')::text AS issues`
+  if (!schema?.issues) return null
+  const pass = await passIssueRows(db.sql, { repair: false, kept: false })
+  if (pass.mismatches.length === 0) return null
+  const lines = pass.mismatches.map((line) => `${line.id}: ${line.columns.join(', ')}`)
+  return `the Issue rows differ from their replay:\n${lines.join('\n')}`
 }
 
 /** The environment of a process in the world: the fakes first on PATH, nothing of the host's factory settings. */

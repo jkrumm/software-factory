@@ -119,13 +119,17 @@ export function candidates(issue: Issue, now: Date): AnyIssueEvent[] {
   ]
 }
 
-/** A fresh Issue, as `filed` makes it. */
-export function filedIssue(id: IssueId): Issue {
-  const decided = file(id, {
-    kind: 'filed',
-    payload: { repo: 'r', title: 't', kind: 'bug', origin: 'you' },
-    actor: 'factory',
-  })
+/** A fresh Issue, as `filed` makes it at `at`. */
+export function filedIssue(id: IssueId, at: Date = new Date(0)): Issue {
+  const decided = file(
+    id,
+    {
+      kind: 'filed',
+      payload: { repo: 'r', title: 't', kind: 'bug', origin: 'you' },
+      actor: 'factory',
+    },
+    { now: at },
+  )
   if (decided.result !== 'applied') throw new Error('a filed event from the factory is applied')
   return decided.issue
 }

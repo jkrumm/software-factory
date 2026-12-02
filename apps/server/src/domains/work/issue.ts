@@ -90,7 +90,11 @@ export type Wait = WaitSpec & { since: number; told: number }
 export const outstandingDecisions = (wait: Wait): boolean =>
   wait.reason === 'review' && (wait.decisions?.length ?? 0) > 0
 
-/** The Issue as its events made it. Counts live here, derived on load; none is a column. */
+/**
+ * The Issue as its events made it. The row `factory.issues` holds every field but `ranOn`, `movedUp`, `movedTo`,
+ * `restarts` and `regressions`, written from this value in the event's transaction; the replay check proves the row is
+ * the fold (`adapters/postgres/issue-rows.ts`).
+ */
 export interface Issue {
   id: IssueId
   /** rises by one with every applied event; the write path's guard */
@@ -125,6 +129,10 @@ export interface Issue {
   /** regressions the lead was sent back for */
   regressions: number
   closedAt: Date | null
+  /** the time of its `filed` event */
+  filedAt: Date
+  /** the time of its newest applied event */
+  updatedAt: Date
 }
 
 /** A lead that is gone starts the next attempt this many times; the next time is a stall. */

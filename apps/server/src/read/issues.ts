@@ -47,21 +47,18 @@ interface IssueRow {
   wait_reason: string | null
   /** a timed wait's words from its lead; selected while the Issue waits on a timer */
   wait_detail: string | null
-  seated: unknown
   outcome: string | null
-  filed: {
-    title?: unknown
-    kind?: unknown
-    seat?: unknown
-    lane?: unknown
-    checkpoint?: unknown
-    filer?: unknown
-  } | null
+  title: string | null
+  kind: string | null
+  size: string | null
+  /** the seat asked for at filing or by a later `seated` */
+  seat: unknown
+  checkpoint: string | null
+  /** the `filed` payload, for what the Issue row does not hold */
+  filed: { seat?: unknown; lane?: unknown; filer?: unknown } | null
   created_at: Date
   updated_at: Date
   closed_at: Date | null
-  settled_kind: string | null
-  settled_size: string | null
   work: boolean
 }
 
@@ -80,23 +77,38 @@ function seatOf(value: unknown): ReadIssueCard['seat'] {
     : null
 }
 
+// The row holds the fold of its events (`issueColumnsOf`, proven by the replay pass of adapters/postgres/issue-rows.ts). A
+// row written before those columns (`filed_at` null) is folded here as it always was, until the boot's pass fills it; each
+// fold is a branch of a CASE, so a filled row runs none of its subqueries.
+const UPDATED_AT = (sql: SQL) => sql`CASE WHEN i.filed_at IS NOT NULL THEN i.updated_at ELSE
+  (SELECT max(e.at) FROM factory.issue_events e WHERE e.issue_id = i.id AND e.result = 'applied') END`
+
 const ISSUE_COLUMNS = (sql: SQL) => sql`
   i.id, i.repo, i.state, i.wait_reason, i.outcome, f.payload AS filed,
   CASE WHEN i.state = 'waiting' AND i.wait_reason = 'timer' THEN
-    (SELECT w.wait->>'detail' FROM factory.issue_events w WHERE w.issue_id = i.id AND w.result = 'applied' ORDER BY w.version DESC LIMIT 1) END AS wait_detail,
-  (SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1) AS settled_kind,
-  (SELECT s.payload->>'size' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1) AS settled_size,
-  (SELECT s.payload FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'seated' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1) AS seated,
-  f.at AS created_at, u.updated_at,
-  CASE WHEN i.state = 'closed' THEN u.closed_at END AS closed_at,
+    CASE WHEN i.filed_at IS NOT NULL THEN i.wait->>'detail' ELSE
+      (SELECT w.wait->>'detail' FROM factory.issue_events w WHERE w.issue_id = i.id AND w.result = 'applied' ORDER BY w.version DESC LIMIT 1) END
+  END AS wait_detail,
+  CASE WHEN i.filed_at IS NOT NULL THEN i.title ELSE f.payload->>'title' END AS title,
+  CASE WHEN i.filed_at IS NOT NULL THEN i.kind ELSE COALESCE(
+    (SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1),
+    f.payload->>'kind') END AS kind,
+  CASE WHEN i.filed_at IS NOT NULL THEN i.size ELSE
+    (SELECT s.payload->>'size' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1) END AS size,
+  CASE WHEN i.filed_at IS NOT NULL THEN i.seat ELSE
+    (SELECT s.payload FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'seated' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1) END AS seat,
+  CASE WHEN i.filed_at IS NOT NULL THEN i.checkpoint ELSE f.payload->>'checkpoint' END AS checkpoint,
+  COALESCE(i.filed_at, f.at) AS created_at, ${UPDATED_AT(sql)} AS updated_at,
+  CASE WHEN i.state = 'closed' THEN
+    CASE WHEN i.filed_at IS NOT NULL THEN i.closed_at ELSE
+      (SELECT max(e.at) FROM factory.issue_events e WHERE e.issue_id = i.id AND e.result = 'applied' AND e.to_state = 'closed') END
+  END AS closed_at,
   NOT EXISTS (SELECT 1 FROM factory.planning_projects p WHERE p.source = 'file' AND COALESCE(p.project->>'work', 'false') <> 'true' AND (p.name = i.repo OR p.repo = i.repo OR left(i.repo, length(p.repo) + 1) = p.repo || '/')) AS work`
 
+// The `filed` event stays joined for what the row does not hold: the lane and the filer.
 const ISSUE_JOINS = (sql: SQL) => sql`
   FROM factory.issues i
-  JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
-  JOIN LATERAL (
-    SELECT max(e.at) AS updated_at, max(e.at) FILTER (WHERE e.to_state = 'closed') AS closed_at
-    FROM factory.issue_events e WHERE e.issue_id = i.id AND e.result = 'applied') u ON true`
+  JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1`
 
 interface ListFilter {
   scope: IssueScope
@@ -118,7 +130,7 @@ async function listRows(sql: SQL, input: ListFilter): Promise<IssueRow[]> {
     input.filerSession === undefined ? sql`true` : sql`f.payload->'filer'->>'session' = ${input.filerSession}::text`
   const rows: IssueRow[] = await sql`
     SELECT ${ISSUE_COLUMNS(sql)} ${ISSUE_JOINS(sql)} WHERE ${scope} AND ${repo} AND ${filer}
-    ORDER BY u.updated_at DESC, i.id DESC LIMIT ${input.limit}`
+    ORDER BY ${UPDATED_AT(sql)} DESC, i.id DESC LIMIT ${input.limit}`
   return rows
 }
 
@@ -196,7 +208,7 @@ function cardOf(input: {
 }): ReadIssueCard {
   const { row, leads, extras, now, usage } = input
   const open = row.state !== 'closed'
-  const filedTitle = text(row.filed?.title) ?? row.id
+  const filedTitle = text(row.title) ?? row.id
   const latest = leads.at(-1)
   const live = open && latest?.alive ? latest : undefined
   const account = latest?.card.account ?? null
@@ -242,9 +254,9 @@ function cardOf(input: {
     // an Issue filed by path stores the path; a card names the directory
     repoName: basename(row.repo),
     visible: row.work,
-    kind: text(row.settled_kind) ?? text(row.filed?.kind),
-    size: text(row.settled_size),
-    gate: row.filed?.checkpoint === 'gate',
+    kind: text(row.kind),
+    size: text(row.size),
+    gate: row.checkpoint === 'gate',
     lead: live?.card.id ?? null,
     account,
     quota: account ? (input.quota.get(account) ?? null) : null,
@@ -255,7 +267,7 @@ function cardOf(input: {
     heldBy: extras.heldBy.get(row.id) ?? null,
     waitingOnOwner:
       open && ((row.state === 'waiting' && OWNER_WAITS.has(row.wait_reason ?? '')) || extras.asking.has(row.id)),
-    seat: seatOf(row.seated) ?? seatOf(row.filed?.seat),
+    seat: seatOf(row.seat) ?? seatOf(row.filed?.seat),
     leadSeat: input.leadSeat,
     lane: text(row.filed?.lane),
   }
