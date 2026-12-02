@@ -1491,8 +1491,13 @@ describe("factory land follows the project's merge setting", () => {
   })
 
   test('person: a host-local file with no merge key is person too, and a push rule is lifted to a pull request', async () => {
+    await git(work, 'checkout', '--quiet', 'master')
+    await git(work, 'pull', '--quiet', '--ff-only', 'origin', 'master')
     await git(work, 'rm', '--quiet', 'project.yaml')
     await git(work, 'commit', '--quiet', '-m', 'chore: host-local')
+    await git(work, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'checkout', '--quiet', BRANCH)
+    await git(work, 'rebase', '--quiet', 'master')
     await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: push }\n')
     await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
     const result = await land().done
@@ -1533,6 +1538,27 @@ describe("factory land follows the project's merge setting", () => {
     expect(result.code).toBe(1)
     expect(result.err).toContain("it waits on another person's review")
     expect(await calls()).not.toContain('--admin')
+  })
+
+  test('a base whose project file cannot be read (no fetch, no origin ref) is refused, never read as no grant', async () => {
+    await git(work, 'remote', 'set-url', 'origin', join(dir, 'nowhere.git'))
+    await git(work, 'update-ref', '-d', 'refs/remotes/origin/master')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('cannot be fetched to read who merges')
+    expect(await calls()).not.toContain('gh pr merge')
+    expect(await lockFiles()).toEqual([])
+  })
+
+  test("a branch that deletes the default branch's project.yaml does not drop its merge: person", async () => {
+    await setMerge('merge: person\n')
+    await git(work, 'rm', '--quiet', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: the branch deletes the project file')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('factory issue defer issue_7')
+    expect(await calls()).not.toContain('gh pr merge')
   })
 
   test("a project.yaml the branch adds where the default branch has none grants nothing: the host-local file's person holds", async () => {

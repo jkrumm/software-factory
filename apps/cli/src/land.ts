@@ -258,10 +258,6 @@ interface Project {
   name?: string
   /** what the file's `ship:` says; absent with no file or no `ship:`, so the default branch's own rules decide */
   ship?: { mode: 'pr' | 'push'; file: string }
-  /** what the file's own `merge:` says, if it names one; where the grant comes from is `readRepo`'s to settle */
-  merge?: Merger
-  /** which file was read: the checkout's committed one, the host-local one, or none */
-  source: 'file' | 'local' | 'defaults'
   ciWorkflow: string
 }
 
@@ -309,19 +305,11 @@ function mergeOf(value: unknown, path: string): Merger | undefined {
 function readProject(root: string, repo: string): Project {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
-  if (!path || !existsSync(path)) return { source: 'defaults', ciWorkflow: DEFAULT_CI_WORKFLOW }
-  const doc = parse(readFileSync(path, 'utf8')) as {
-    name?: unknown
-    ship?: unknown
-    ciWorkflow?: unknown
-    merge?: unknown
-  } | null
+  if (!path || !existsSync(path)) return { ciWorkflow: DEFAULT_CI_WORKFLOW }
+  const doc = parse(readFileSync(path, 'utf8')) as { name?: unknown; ship?: unknown; ciWorkflow?: unknown } | null
   const rules = Array.isArray(doc?.ship) ? (doc.ship as { via?: unknown }[]) : null
-  const merge = mergeOf(doc?.merge, path)
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
-    ...(merge ? { merge } : {}),
-    source: path === committed ? 'file' : 'local',
     ...(rules ? { ship: { mode: rules.some((rule) => rule?.via === 'pr') ? 'pr' : 'push', file: path } } : {}),
     ciWorkflow: ciWorkflowOf(doc?.ciWorkflow, path),
   }
@@ -403,17 +391,15 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     )
   const branch = await sh.read(['git', 'symbolic-ref', '--short', 'HEAD'])
   if (!branch) throw new Refused('setup', 'HEAD is detached', 'git switch <your branch>, then factory land again')
-  // `--pr` names a pull request, so an unstated mode is that; a remote that is a local path has no rules to ask
-  // the grant of a committed file is the default branch's, not this branch's; a host-local file is the owner's own, and so
-  // is the answer where the default branch has no committed file (one this branch adds grants nothing)
-  const onBase = project.source === 'file' ? await mergeOnBase(sh, base) : null
-  const local = project.source === 'file' && onBase === null ? hostLocalPath(repoName) : null
-  const hasLocal = local !== null && existsSync(local)
-  const source = project.source === 'file' && onBase === null ? (hasLocal ? 'local' : 'defaults') : project.source
-  const stated =
-    project.source !== 'file' ? project.merge : onBase ? onBase.merge : hasLocal ? hostLocalMerge(repoName) : undefined
-  const merger = projectMerger({ merge: stated }, source)
-  // a person's approval merges, and only a pull request holds one
+  // who merges is the default branch's committed file, whatever this branch holds (it could write itself a grant, or
+  // delete the file that withholds one); where the base has none, the host-local file is the owner's own answer
+  const onBase = await mergeOnBase(sh, base)
+  const hostFile = hostLocalPath(repoName)
+  const hasHostFile = hostFile !== null && existsSync(hostFile)
+  const stated = onBase ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
+  const merger = projectMerger({ merge: stated }, onBase ? 'file' : hasHostFile ? 'local' : 'defaults')
+  // a person's approval merges, and only a pull request holds one; `--pr` names a pull request, so an unstated mode is
+  // that; a remote that is a local path has no rules to ask
   const mode =
     merger === 'person'
       ? 'pr'
