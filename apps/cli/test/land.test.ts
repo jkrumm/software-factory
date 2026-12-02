@@ -1559,6 +1559,7 @@ describe("factory land follows the project's merge setting", () => {
     const result = await land(['--pr', '7']).done
     expect(result.code).toBe(1)
     expect(await calls()).not.toContain('--admin')
+    expect(await calls()).not.toContain('gh pr merge')
   })
 
   test("a branch that deletes the default branch's project.yaml does not drop its merge: person", async () => {

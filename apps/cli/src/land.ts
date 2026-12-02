@@ -398,7 +398,10 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const hostFile = onBase ? null : hostLocalPath(repoName)
   const hasHostFile = hostFile !== null && existsSync(hostFile)
   const stated = onBase ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
-  const merger = projectMerger({ merge: stated }, onBase ? 'file' : hasHostFile ? 'local' : 'defaults')
+  // a base read from a copy that may be old fails safe: the approval a person gives is asked for, and no admin merge is granted
+  const merger = onBase?.stale
+    ? 'person'
+    : projectMerger({ merge: stated }, onBase ? 'file' : hasHostFile ? 'local' : 'defaults')
   // a person's approval merges, and only a pull request holds one; `--pr` names a pull request, so an unstated mode is
   // that; a remote that is a local path has no rules to ask
   const mode =
