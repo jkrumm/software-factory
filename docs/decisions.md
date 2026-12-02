@@ -1,10 +1,10 @@
 # Decisions
 
-What was decided and why, from the owner's definition of 2026-11-07 on (NL1 onward). The decisions before it, the re-plan of 2026-10-30 and the reset of 2026-11-05 (SF, A and RS labels, among them RS13 and RS14 that code comments cite), are in [`archive/decisions-2026-10.md`](archive/decisions-2026-10.md).
+What was decided and why, from the owner's definition of 2026-11-07 on (NL1 onward). The decisions before it, the re-plan of 2026-10-30 and the reset of 2026-11-05 (SF, A and RS labels, among them RS13 and RS14 that code comments cite), and the research (`docs/research/`) and the archive (`docs/archive/`) of the cycles up to November 2026, are in git history at commit `785a3a900`, the last commit that has them: `git show 785a3a900:docs/archive/decisions-2026-10.md`.
 
 ## The next level (owner, 2026-11-07)
 
-Report `docs/archive/strategy/2026-11-next/report.html`, definition `docs/archive/strategy/2026-11-next/definition.html`. These replace the Surfaces table of the archived page where they disagree.
+Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/definition.html` (in the history named above). These replace the Surfaces table of the archived page where they disagree.
 
 - **NL1 One web Console, in this repo.** A PWA, served by the factory's own Bun server, React and Vite, reached over the tailnet. Herdr shrinks to a glance that links to it. Replaces "software-factory: a UI: Argo and iris are its faces".
 - **NL2 Iris is a Hermes interface, nothing else.** Simple and public at some point. It may later render UI components, so an artifact view can appear inside it, and may take notifications back. It holds no factory state.
