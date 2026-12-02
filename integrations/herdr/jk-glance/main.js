@@ -748,9 +748,13 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
     item(1, key, label, typeof value === 'string' ? value : fig(value), 'neutral', tip)
   const work = workOf(overview, trend)
   // Not started names its largest reason on the bar's one line; In work its running share.
+  // Without the board's columns a word under two counts cannot be placed: when one of them could be the largest, no reason is named.
   const largest = reasonsOf('notStarted', work, trend)[0]
+  const unplaced = trend?.byCount ? 0 : Math.max(0, ...[...SHARED_WORDS].map((w) => work?.reasons?.[w] ?? 0))
   const notStartedFigure =
-    cells.notStarted.value > 0 && largest ? `${cells.notStarted.value} · ${largest[0]}` : fig(cells.notStarted.value)
+    cells.notStarted.value > 0 && largest && largest[1] > unplaced
+      ? `${cells.notStarted.value} · ${largest[0]}`
+      : fig(cells.notStarted.value)
   const inWorkFigure =
     cells.inWork.value > 0 && work ? `${cells.inWork.value} · ${work.running} running` : fig(cells.inWork.value)
   const items = [

@@ -953,7 +953,16 @@ test('the model degrades per part', () => {
     'dotfiles',
     '+2 more',
   ])
-  expect(itemOf(noFlow, 'notStarted').value).toBe('7 · red line')
+  // 'on another Issue' (2) could be the largest reason under Not started: the bar names none rather than a smaller one
+  expect(itemOf(noFlow, 'notStarted').value).toBe('7')
+  const clear = lib.parseOverview(
+    JSON.stringify({
+      counts: { work: workBody({ notStarted: 5, reasons: { 'the host': 3, 'on another Issue': 2 } }) },
+    }),
+  )
+  expect(itemOf(lib.glanceModel({ ...essentials(), overview: clear, flow: null }), 'notStarted').value).toBe(
+    '5 · the host',
+  )
   // a trend older than 10 min is dropped with the board
   expect(itemOf(lib.glanceModel({ ...essentials(), flowAt: NOW - 11 * 60000 }), 'production').dot).toBe('dim')
   // no overview: the board's own work counts stand in, health is unknown
