@@ -210,7 +210,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.flow',
           summary:
-            'the Issues by stored state (settling, queued, working, waiting, watching), what closed in the last day, the three counts (not started, in work, checking) each with its reasons, and the five words (running, paused, ready, held, checking) they are made of, per project and in all, and the queue state per scope',
+            'the Issues by stored state (settling, queued, working, waiting, watching), what closed in the last day, the three counts (not started, in work, checking) each with its reasons and how many in work run, per project and in all, and the queue state per scope',
         },
       },
     )
@@ -228,7 +228,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.flow-trend',
           summary:
-            'the Issues counted as running, paused, not started (ready and held), in work (running and paused) and checking over a window (24h by hour, 7d by hour, 30d by day; default 7d by hour), per bucket the peak and the average, computed from the applied events; counts only',
+            'the Issues counted as running, not started, in work (running and the waits) and checking over a window (24h by hour, 7d by hour, 30d by day; default 7d by hour), per bucket the peak and the average, computed from the applied events; counts only',
         },
       },
     )
@@ -249,7 +249,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.project-digests',
           summary:
-            "each project's newest digest (headline, shipped, next and risks bullets citing Issues, themes) built in code every few hours from the Issues' titles, states and outcomes, for projects with an Issue open or closed in the last 7 days, with counts (done in 7 days and the three counts not started, in work, checking with their reasons, beside the five words running, paused, ready, held, checking) read from the Issues now; the read token gets the counts of a work project and no words",
+            "each project's newest digest (headline, shipped, next and risks bullets citing Issues, themes) built in code every few hours from the Issues' titles, states and outcomes, for projects with an Issue open or closed in the last 7 days, with counts (done in 7 days and the three counts not started, in work, checking with their reasons, and how many in work run) read from the Issues now; the read token gets the counts of a work project and no words",
         },
       },
     )
@@ -273,7 +273,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.project-index',
           summary:
-            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and the five words running, paused, ready, held, checking), shipped per hour over 7 days, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, its newest hygiene pass and digest; the read token gets no work project",
+            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), shipped per hour over 7 days, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, its newest hygiene pass and digest; the read token gets no work project",
         },
       },
     )

@@ -1,4 +1,4 @@
-import { reasonOf, type WaitKind } from '@software-factory/contract'
+import { REASON_COUNT_WORDS, reasonOf, type WaitKind } from '@software-factory/contract'
 import { cut, plainText } from './plain.ts'
 import { plain } from './words.ts'
 
@@ -134,7 +134,7 @@ export function stateSentence(input: {
 }): string {
   switch (input.state) {
     case 'settling':
-      return 'Held: being settled.'
+      return 'Not started: being settled.'
     case 'queued':
       return queueSentence(input.queue ?? null)
     case 'working':
@@ -144,10 +144,13 @@ export function stateSentence(input: {
     case 'waiting':
       if (input.reason === 'timer' && input.waitDetail) {
         const words = plain(input.waitDetail, 240)
-        return `Paused: ${words}${/[.!?…]$/.test(words) ? '' : '.'}`
+        return `${inWorkLead('timer')}: ${words}${/[.!?…]$/.test(words) ? '' : '.'}`
       }
       // an unknown wait throws: the table has a row for every stored kind and no default
-      return WAIT_SENTENCE[reasonOf({ state: 'waiting', waitReason: input.reason })?.kind as WaitKind]
+      {
+        const kind = reasonOf({ state: 'waiting', waitReason: input.reason })?.kind as WaitKind
+        return `${inWorkLead(kind)}: ${WAIT_SENTENCE[kind]}`
+      }
     default:
       return input.outcome === 'dropped'
         ? 'Dropped.'
@@ -160,15 +163,15 @@ export function stateSentence(input: {
 }
 
 /**
- * One sentence for a not-started Issue, opening with its word: Held when nothing but another Issue, a line, a drain or a
- * Spec keeps it out, else Ready with the limit that binds it (the queue order's own words, or its turn).
+ * One sentence for a not-started Issue, opening with its count and the reason from the table (`reasons.ts`), then the queue
+ * order's own words, or its turn.
  */
 function queueSentence(
   queue: { kind: string; message: string; repoName?: string; heldBy?: number | null } | null,
 ): string {
-  if (!queue) return 'Ready: waits only for its turn.'
+  if (!queue) return 'Not started: waits only for its turn.'
   const reason = reasonOf({ state: 'queued', queueKind: queue.kind })
-  const lead = `${reason?.work.word === 'held' ? 'Held' : 'Ready'} (${reason?.word})`
+  const lead = `${capital(REASON_COUNT_WORDS.notStarted)} (${reason?.word})`
   switch (queue.kind) {
     case 'drain': {
       // since when, who and why: the reason is free text, so its ids go as everywhere
@@ -190,17 +193,24 @@ function queueSentence(
   }
 }
 
+const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
+
+/** The opening of a wait's sentence: the count a started Issue is in and the table's reason for the wait. */
+const inWorkLead = (kind: WaitKind): string =>
+  `${capital(REASON_COUNT_WORDS.inWork)} (${reasonOf({ state: 'waiting', waitReason: kind })?.word})`
+
+/** What each wait means, after its lead. */
 const WAIT_SENTENCE: Record<WaitKind, string> = {
-  timer: 'Paused: until a set time.',
-  dependency: 'Paused: for another Issue to land.',
-  wall: "Paused: at the account's usage limit.",
-  unreported: 'Paused: the lead stopped without reporting.',
-  blocked: 'Paused: blocked, the steward looks again.',
-  lead_gone: 'Paused: the lead ended, a new attempt is due.',
-  regressed: 'Paused: the change broke something, the steward is looking.',
-  decision: 'Paused: on the owner to decide.',
-  review: 'Paused: on the owner to review.',
-  errand: "Paused: on the owner's hands.",
-  external: "Paused: on someone else's review of its pull request.",
-  paused: 'Paused: you paused it; it resumes on your word, or at the time you gave.',
+  timer: 'until a set time.',
+  dependency: 'for another Issue to land.',
+  wall: "at the account's usage limit.",
+  unreported: 'the lead stopped without reporting.',
+  blocked: 'blocked, the steward looks again.',
+  lead_gone: 'the lead ended, a new attempt is due.',
+  regressed: 'the change broke something, the steward is looking.',
+  decision: 'on the owner to decide.',
+  review: 'on the owner to review.',
+  errand: "on the owner's hands.",
+  external: "on someone else's review of its pull request.",
+  paused: 'you paused it; it resumes on your word, or at the time you gave.',
 }

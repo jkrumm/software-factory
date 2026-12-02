@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { REASONS, type ReasonKind, workOf } from '@software-factory/contract'
+import { REASONS, type ReasonCount, type ReasonKind, reasonOf } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { expectHint } from './hints.ts'
 import { api } from './seed.ts'
@@ -11,8 +11,8 @@ import { api } from './seed.ts'
  */
 const STATES = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
 type State = (typeof STATES)[number]
-const WORDS = ['running', 'paused', 'ready', 'held', 'checking'] as const
-type Word = (typeof WORDS)[number]
+/** A count, or Running, the share of In work a lead works on now. */
+type Word = ReasonCount | 'running'
 const ORIGIN_WORD: Record<string, string> = {
   you: 'You',
   application: 'Application',
@@ -42,13 +42,13 @@ const flowOf = (apiUrl: string) => api<Flow>(apiUrl, '/v1/flow')
 const open = (flow: Flow, keep: (item: Item) => boolean = () => true): Item[] =>
   STATES.flatMap((state) => flow.states[state].issues).filter(keep)
 
-/** The Issues under one word, as the strip and the stat cards count them (`workOf`), in the order the server sent them. */
+/** The Issues under one count (or Running), as the strip and the stat cards count them (`reasonOf`), in the order the server sent them. */
 const issuesOf = (flow: Flow, word: Word): Item[] =>
   STATES.flatMap((state) =>
-    flow.states[state].issues.filter(
-      (item) =>
-        workOf({ state, waitReason: item.waitReason ?? null, queueKind: item.queue?.kind ?? null })?.word === word,
-    ),
+    flow.states[state].issues.filter((item) => {
+      const row = reasonOf({ state, waitReason: item.waitReason ?? null, queueKind: item.queue?.kind ?? null })
+      return word === 'running' ? row?.kind === 'working' : row?.count === word
+    }),
   )
 
 /** The Flow page's list of Issues: collapsed until a filter is set, then one row per Issue. */
@@ -82,14 +82,14 @@ test('Flow is the numbers and their charts: no state columns, and the list is co
 
 test('a row shows the number, kind, title, project, origin, state, a reason and an age', async ({ page, apiUrl }) => {
   const flow = await flowOf(apiUrl)
-  const waiting = issuesOf(flow, 'paused').find((i) => i.waitReason)
-  if (!waiting) throw new Error('the seed has no paused Issue')
+  const waiting = issuesOf(flow, 'inWork').find((i) => i.waitReason)
+  if (!waiting) throw new Error('the seed has no Issue waiting on a wait')
   await page.goto('/?state=inWork')
   const card = row(page, waiting.title)
   await expect(card).toBeVisible()
   await expect(card).toContainText(waiting.repo)
   await expect(card).toContainText(ORIGIN_WORD[waiting.origin] ?? waiting.origin)
-  await expect(card).toContainText('Paused')
+  await expect(card).toContainText('In work')
   await expect(card).toContainText(REASONS[waiting.waitReason as ReasonKind].word, { ignoreCase: true })
   await expect(card).toContainText(/just now|\d+ (min|h|d) ago/)
   await expect(card).toContainText(`#${waiting.id.replace('issue_', '')}`)
@@ -160,10 +160,10 @@ test('the strip, the stat cards and the sidebar count the same Issues, each card
   await expectHint(cards.nth(2), 'checking')
 })
 
-for (const [count, label, words] of [
-  ['notStarted', 'not started', ['ready', 'held']],
-  ['inWork', 'in work', ['running', 'paused']],
-  ['checking', 'checking', ['checking']],
+for (const [count, label] of [
+  ['notStarted', 'not started'],
+  ['inWork', 'in work'],
+  ['checking', 'checking'],
 ] as const) {
   test(`the header strip's ${label} count opens a list of exactly those Issues`, async ({ page, apiUrl }) => {
     const flow = await flowOf(apiUrl)
@@ -173,7 +173,7 @@ for (const [count, label, words] of [
       .getByRole('link', { name: new RegExp(label) })
       .click()
     await expect(page).toHaveURL(new RegExp(`/\\?state=${count}$`))
-    const issues = words.flatMap((word) => issuesOf(flow, word))
+    const issues = issuesOf(flow, count)
     await expect(list(page)).not.toHaveAttribute('data-collapsed', 'true')
     await expect(rows(page)).toHaveCount(issues.length)
     for (const issue of issues) await expect(row(page, issue.title)).toBeVisible()
@@ -291,7 +291,7 @@ test('a state in the URL names the list, an unknown one is dropped, and "Show al
   // the names of an old link read as the count that replaced them
   await page.goto('/?state=waiting')
   await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^In work \d+$/)
-  await page.goto('/?state=held')
+  await page.goto('/?state=queued')
   await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^Not started \d+$/)
   await page.goto('/?state=nonsense')
   await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
@@ -375,7 +375,7 @@ for (const viewport of [
   })
 }
 
-test('the sidebar counts each project by the five words, and a project with nothing open shows no figure', async ({
+test('the sidebar counts each project by the three counts, and a project with nothing open shows no figure', async ({
   page,
   apiUrl,
 }) => {
@@ -387,12 +387,11 @@ test('the sidebar counts each project by the five words, and a project with noth
     const row = projects.getByRole('link', {
       name: new RegExp(`^${repo}( \\d+ (not started|in work|checking).*)?$`),
     })
-    const mine = (...words: Word[]) =>
-      words.flatMap((word) => issuesOf(flow, word)).filter((i) => i.repo === repo).length
+    const mine = (word: Word) => issuesOf(flow, word).filter((i) => i.repo === repo).length
     const running = mine('running')
     const words = [
-      [mine('ready', 'held'), 'not started'],
-      [mine('running', 'paused'), `in work (${running} running)`],
+      [mine('notStarted'), 'not started'],
+      [mine('inWork'), `in work (${running} running)`],
       [mine('checking'), 'checking'],
     ].flatMap(([n, word]) => (n ? [`${n} ${word}`] : []))
     if (words.length > 0) await expect(row.getByLabel(words.join(', '))).toBeVisible()

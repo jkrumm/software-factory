@@ -1,4 +1,4 @@
-import { workOf } from '@software-factory/contract'
+import { type ReasonCount, reasonOf } from '@software-factory/contract'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { expectHint } from './hints.ts'
@@ -133,24 +133,23 @@ test('Overview: projects and origins toggle the URL and the list, All clears', a
   const all = [...STATES.flatMap((s) => flow.states[s].issues), ...flow.closedRecently]
   const repo = all[0]?.repo
   if (!repo) throw new Error('the seeded flow is empty')
-  const inRepo = (word: 'running' | 'paused' | 'ready' | 'held' | 'checking') =>
+  const inRepo = (word: ReasonCount | 'running') =>
     STATES.flatMap((state) =>
-      flow.states[state].issues.filter(
-        (i) =>
-          i.repo === repo &&
-          workOf({ state, waitReason: i.waitReason ?? null, queueKind: i.queue?.kind ?? null })?.word === word,
-      ),
+      flow.states[state].issues.filter((i) => {
+        if (i.repo !== repo) return false
+        const row = reasonOf({ state, waitReason: i.waitReason ?? null, queueKind: i.queue?.kind ?? null })
+        return word === 'running' ? row?.kind === 'working' : row?.count === word
+      }),
     ).length
 
   await page.goto('/')
   const link = toggle(page, 'Projects', new RegExp(`^${repo}( \\d+ (not started|in work|checking).*)?$`))
   await expect(link).toHaveAttribute('aria-pressed', 'false')
   // the row counts what is open, by the three counts (In work with how many run), and never a closed Issue
-  const count = (...words: Parameters<typeof inRepo>[0][]) => words.reduce((sum, word) => sum + inRepo(word), 0)
   const words = [
-    [count('ready', 'held'), 'not started'],
-    [count('running', 'paused'), `in work (${inRepo('running')} running)`],
-    [count('checking'), 'checking'],
+    [inRepo('notStarted'), 'not started'],
+    [inRepo('inWork'), `in work (${inRepo('running')} running)`],
+    [inRepo('checking'), 'checking'],
   ].flatMap(([n, word]) => (n ? [`${n} ${word}`] : []))
   if (words.length > 0) await expect(link.getByLabel(words.join(', '))).toBeVisible()
   else await expect(link.getByLabel(/\d+ (not started|in work|checking)/)).toHaveCount(0)

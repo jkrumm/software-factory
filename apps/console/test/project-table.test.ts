@@ -17,7 +17,7 @@ import {
 const NOW = Date.parse('2026-11-17T12:00:00Z')
 const H = 3_600_000
 const ago = (hours: number) => new Date(NOW - hours * H).toISOString()
-const work = (over: Partial<Pick<WorkCounts, 'running' | 'paused' | 'ready' | 'held' | 'checking'>>) => ({
+const work = (over: Partial<Pick<WorkCounts, 'running' | 'inWork' | 'notStarted' | 'checking'>>) => ({
   ...emptyWorkCounts(),
   ...over,
 })
@@ -86,7 +86,7 @@ test('the quick filters: red, hygiene gaps, moving and idle', () => {
     hygiene: { lastPassAt: ago(2), outcome: 'answered', findings: 1, clean: 7, run: 7, oldestFindingAt: ago(24 * 9) },
   })
   const moving = row('moving', { shipped: { hours, lastAt: ago(8) } })
-  const busy = row('busy', { counts: { done7d: 0, work: work({ running: 1 }) } })
+  const busy = row('busy', { counts: { done7d: 0, work: work({ running: 1, inWork: 1 }) } })
   const idle = row('idle')
   const all = [red, gap, stale, moving, busy, idle]
   const names = (filter: Parameters<typeof matchesQuick>[1]) =>
@@ -101,8 +101,8 @@ test('the quick filters: red, hygiene gaps, moving and idle', () => {
 })
 
 test('with no sort chosen, the busiest come first', () => {
-  const a = row('a', { counts: { done7d: 0, work: work({ ready: 2, held: 1 }) } })
-  const b = row('b', { counts: { done7d: 0, work: work({ running: 2 }) } })
+  const a = row('a', { counts: { done7d: 0, work: work({ notStarted: 3 }) } })
+  const b = row('b', { counts: { done7d: 0, work: work({ running: 2, inWork: 2 }) } })
   const c = row('c')
   expect([c, a, b].sort(busiest).map((r) => r.name)).toEqual(['b', 'a', 'c'])
 })

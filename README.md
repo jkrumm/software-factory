@@ -166,7 +166,7 @@ flowchart LR
 One word per thing, in code, CLI, events, screens and docs. This is the ubiquitous language of domain-driven design taken literally: a retired word in the source fails the build. The words to learn first are its [core tier](docs/language.md#core-tier); the full table, with what each word retires, is the rest of [`docs/language.md`](docs/language.md). Two lists the build checks against the code are kept here:
 
 - An **Event** is a fact recorded on an Issue: **26 kinds**, among them `filed`, `admitted`, `shipped`, `watch_passed`.
-- An Issue's **State** is `settling`, `queued`, `working`, `waiting`, `watching` or `closed`, and only an event moves it. Screens say Running, Paused, Ready, Held, Checking and Planned instead.
+- An Issue's **State** is `settling`, `queued`, `working`, `waiting`, `watching` or `closed`, and only an event moves it. Screens say Not started, In work (Running is its share) and Checking, and Planned for a plan row, instead.
 
 Each concept below has the same shape: what it is, its rules, why, example files in this repo, and where to read more.
 
@@ -287,7 +287,7 @@ export type Table = { [S in IssueState]: { [E in EventKind]: (ctx: Ctx<E>) => Ce
 - The table is **total**: a new state or a new event fills every cell before the build passes.
 - A **refusal is an answer** the caller reads, so it says why: `admitted` on a settling Issue answers "triage is not done: it is not queued".
 - The state diagram in the docs is **generated from the table**; a stale diagram fails the build.
-- The stored states are for machines. A screen shows where work stands in six other words (Running, Paused, Ready, Held, Checking, Planned), because "queued" does not tell a person whether anything is wrong. They are not a rename: Ready and Held split the Issues no lead has begun by whether anything but capacity keeps them out, and Planned is a plan row that is not an Issue yet.
+- The stored states are for machines. A screen shows where work stands in three counts (Not started, In work, Checking) with the reason beside each (the host, on you, on a timer, a red line), because "queued" does not tell a person whether anything is wrong. Running is the share of In work a lead works on now, and Planned is a plan row that is not an Issue yet.
 
 ![An Issue's states: settling, queued, working, waiting, watching and closed, with the events that move between them.](docs/guide/diagrams/issue-lifecycle.svg)
 

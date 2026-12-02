@@ -74,7 +74,7 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
                 {isRecommended || !option.reversible || index === silent ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {isRecommended ? <Lozenge tone="accent">Recommended</Lozenge> : null}
-                    {!option.reversible ? <Lozenge state="paused">Cannot be undone</Lozenge> : null}
+                    {!option.reversible ? <Lozenge tone="warn">Cannot be undone</Lozenge> : null}
                     {index === silent && data.defaultAt ? (
                       <span className="text-xs text-muted-foreground">{silenceWords(data.defaultAt, now)}</span>
                     ) : null}

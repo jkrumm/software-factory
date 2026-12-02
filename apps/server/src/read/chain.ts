@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { ISSUE_KINDS, namedPaths, standingOf, workOf } from '@software-factory/contract'
+import { ISSUE_KINDS, namedPaths, standingOf } from '@software-factory/contract'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import { overlapsOf } from './chain-paths.ts'
 import type { QueueReasons } from './flow.ts'
@@ -226,8 +226,8 @@ export async function readChain(
         repo: repoOf(row.repo),
         title: titleOf(row.repo, row.title),
         state: row.state,
-        work: workOf(standing),
         stands: standingOf(standing),
+        planned: null,
         issueKind: kindOf(row.kind),
         since: row.since?.toISOString() ?? null,
         waitReason: row.wait_reason,
@@ -261,7 +261,8 @@ export async function readChain(
       repo: repoOf(row.repo ?? project),
       title: titleOf(row.repo ?? project, row.title ?? row.key),
       state: waiting ? 'waiting' : 'filable',
-      work: { word: 'planned', split: !waiting ? 'due' : mine.some((edge) => !edge.closed) || held ? 'issue' : 'date' },
+      stands: null,
+      planned: !waiting ? 'due' : mine.some((edge) => !edge.closed) || held ? 'issue' : 'date',
       issueKind: kindOf(row.kind ?? 'feature'),
       since: null,
       waitReason: null,

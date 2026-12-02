@@ -84,7 +84,8 @@ const node = (id: string, title: string): ChainNode => ({
   repo: null,
   title,
   state: 'queued',
-  work: { word: 'ready', split: 'seat' },
+  stands: { count: 'notStarted', reason: 'the accounts' },
+  planned: null,
   issueKind: 'feature',
   since: null,
   waitReason: null,
@@ -103,13 +104,20 @@ test('a tab value is one of the four, else the overview', () => {
   expect(Object.keys(TAB_LABEL)).toEqual([...TAB_KEYS])
 })
 
-test('a closed Issue shows a known outcome, otherwise Closed; an open one the word its work stands under', () => {
-  expect(lozengeStateOf({ state: 'closed', outcome: 'done', work: null })).toBe('done')
-  expect(lozengeStateOf({ state: 'closed', outcome: 'healed', work: null })).toBe('healed')
-  expect(lozengeStateOf({ state: 'closed', outcome: 'weird', work: null })).toBe('closed')
-  expect(lozengeStateOf({ state: 'closed', outcome: null, work: null })).toBe('closed')
-  expect(lozengeStateOf({ state: 'working', outcome: 'done', work: { word: 'running', split: null } })).toBe('running')
-  expect(lozengeStateOf({ state: 'queued', outcome: null, work: { word: 'held', split: 'line' } })).toBe('held')
+test('a closed Issue shows a known outcome, otherwise Closed; an open one the count it stands in', () => {
+  expect(lozengeStateOf({ state: 'closed', outcome: 'done', stands: null })).toBe('done')
+  expect(lozengeStateOf({ state: 'closed', outcome: 'healed', stands: null })).toBe('healed')
+  expect(lozengeStateOf({ state: 'closed', outcome: 'weird', stands: null })).toBe('closed')
+  expect(lozengeStateOf({ state: 'closed', outcome: null, stands: null })).toBe('closed')
+  expect(lozengeStateOf({ state: 'working', outcome: 'done', stands: { count: 'inWork', reason: 'running' } })).toBe(
+    'running',
+  )
+  expect(lozengeStateOf({ state: 'waiting', outcome: null, stands: { count: 'inWork', reason: 'on you' } })).toBe(
+    'inWork',
+  )
+  expect(lozengeStateOf({ state: 'queued', outcome: null, stands: { count: 'notStarted', reason: 'red line' } })).toBe(
+    'notStarted',
+  )
 })
 
 test('only the five kinds are kinds', () => {

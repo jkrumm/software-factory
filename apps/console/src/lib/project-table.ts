@@ -1,5 +1,5 @@
 import { drainWords } from '@/lib/standing'
-import { openOfWork, type ProjectIndexRow, type ProjectMedian, queueSwitchWords } from '@software-factory/contract'
+import { openOfCounts, type ProjectIndexRow, type ProjectMedian, queueSwitchWords } from '@software-factory/contract'
 import type { Tone } from '@/components/kit/tone'
 
 /**
@@ -104,7 +104,7 @@ export function productionRank(row: ProjectIndexRow): number {
 
 // -- the row's figures ---------------------------------------------------------------------------------------------------
 
-export const openOf = (row: ProjectIndexRow): number => openOfWork(row.counts.work)
+export const openOf = (row: ProjectIndexRow): number => openOfCounts(row.counts.work)
 export const shippedOf = (row: ProjectIndexRow): number => row.shipped.hours.reduce((a, b) => a + b, 0)
 /** done of all, 0 to 1; null with no plan */
 export const planShare = (row: ProjectIndexRow): number | null =>

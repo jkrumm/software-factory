@@ -68,7 +68,7 @@ test('a pass stores a digest for each project with work, and for none without', 
     shipped: [{ text: 'Ship the checkout page', ids: [shipped] }],
     next: [{ text: 'Add a wishlist', ids: [appQueued] }],
     risks: [],
-    counts: { done7d: 1, work: expect.objectContaining({ running: 0, ready: 1, paused: 0 }) },
+    counts: { done7d: 1, work: expect.objectContaining({ running: 0, notStarted: 1, inWork: 0 }) },
   })
   expect((await digests()).map((p) => p.project)).toEqual(['app', 'bank', 'shop'])
 })
@@ -107,7 +107,7 @@ test('the read token gets the counts of a work project and no words, and nothing
     next: [],
     risks: [],
     themes: [],
-    counts: { done7d: 0, work: expect.objectContaining({ running: 0, ready: 1, paused: 0 }) },
+    counts: { done7d: 0, work: expect.objectContaining({ running: 0, notStarted: 1, inWork: 0 }) },
   })
   expect(JSON.stringify(hidden)).not.toContain('bank')
   expect(JSON.stringify(hidden)).not.toContain('ledger')

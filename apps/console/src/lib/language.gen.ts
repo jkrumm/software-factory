@@ -37,7 +37,7 @@ export const LANGUAGE = {
   check:
     'A shell command a request carries that exits 0 while the request is still needed. The errands loop runs it every hour (30 s, no model): exit 1 to 125 closes the request as not_needed with the output, anything that could not answer (missing command, timeout, signal) keeps it open with a note',
   checking:
-    'Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other word',
+    'Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other',
   checkpoint:
     'Where the factory stops for a person: a Decision, a review of a Concept or of a Spec that waits, an Errand. Never a merge',
   'ci not read':
@@ -53,7 +53,7 @@ export const LANGUAGE = {
     "A direction for a whole product, UX or architecture, before building. Three or four per project, ever. Its result goes into the project's DESIGN.md",
   cost: "Dollars the usage schema priced for an Issue's sessions, joined at read, never copied",
   'cpu busy':
-    "The share of all the host's cores that were working (user plus system time), percent, from top. 100 % is every core fully used, the rest is idle. It says how much of the machine is in use, where Load says how many threads wanted it. What to do: near 100 % for many minutes while Issues are Ready means the host is the limit; read Load next, and wait rather than start more",
+    "The share of all the host's cores that were working (user plus system time), percent, from top. 100 % is every core fully used, the rest is idle. It says how much of the machine is in use, where Load says how many threads wanted it. What to do: near 100 % for many minutes while Issues wait on the host means the host is the limit; read Load next, and wait rather than start more",
   cycle: 'The time from an Issue filed to closed',
   decision:
     'One question with its case: a class (six reasons it reaches the owner: spend, direction, irreversible, people, security, look; a look is a choice of taste on what he will see, with two built variants or a described pair), one line on why it is his, the question (one sentence ending in a question mark), two to four options each with what it leads to, what changing it costs and whether it is reversible, the recommendation, what was checked (three lines), what happens with no answer, one optional exhibit (before and after, pictures, a diagram, a table or numbers: the change shown, never prose) and the Spec it belongs to. No model stands between it and him: with a default a revert undoes it is listed, pages no one and takes the default after its wait (at most a day); with none it pages him and waits. An ask with no class, or with own_surface or owner_fact, is the lead\'s: nothing is stored, nothing waits, and the answer is "decide it yourself" (stored Decisions of those two classes still read). Refused when it breaks a limit, every violation named at once; a second ask on the open one amends it. On the card: the question, why it is his, the exhibit, the options as buttons, then what was checked, the Spec and what waits behind the answer, closed. Raised while its Concept or Spec waits for review, it is about that artifact and waits together with the review. The screens say "why it is yours" for the class',
@@ -91,18 +91,18 @@ export const LANGUAGE = {
   handover:
     "What a lead that is moved up from the lead row leaves its successor, in its brief: what the Issue needs, what was tried, what failed and why, the state of the branch, what it would do next. An out-of-depth block's --reason is it; for any other sign the leaving lead is asked once and writes it as its last message; a lead that is gone or does not answer leaves its last words",
   healed: 'Outcome: an incident that went away before a lead started',
-  held: "No lead has begun it and it cannot start whatever the capacity: it waits for another Issue to close, its project's line is red, the queue or its project is draining (an incident passes a project's drain), a Spec it was filed with waits for the owner's verdict, the date it was filed to wait for is still ahead, or it is still being settled (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal",
   idle: 'Session state: its last turn ended',
-  'in work': 'The Issues a lead began and has not shipped: Running and Paused',
+  'in work':
+    "The Issues a lead began and has not shipped: one a lead works on now (Running), or one waiting on a named wait. Its reasons: on you (a Decision, a review, an Errand, or your own pause), on a timer, on another Issue (a dependency), on a reviewer (someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression)",
   incident:
     "One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue. Only a monitor or the owner makes an Issue an incident: issue new --source alert is an incident under the owner's token and a bug from the orchestrator, and a signal of agent trust is never one",
   intake:
     'The second group of Needs you: quarantined signals and long waits, with a count of its own (counts.intake). Nothing in it is yours to answer today',
   issue: "One unit of work: one repo, one branch, one ship. Warp's work item",
   'issues closed':
-    'How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Ready means something holds them; read Binding reason next.',
+    'How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Not started means something holds them; read Binding reason next.',
   'issues per hour':
-    'How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Ready or Held may mean something holds them; open Work and read the reason on each',
+    'How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Not started may mean something holds them; open Work and read the reason on each',
   judge:
     'The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of judge are from when one did',
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",
@@ -113,7 +113,7 @@ export const LANGUAGE = {
   line: "Stop the line: while a repo's incident is unsolved, only its fix is admitted. Only a monitor or the owner opens one",
   load: "The number of threads that wanted a core, averaged over the last minute (the 1-minute load average). It is a count, not a percentage, and it is not CPU busy: on 12 cores load 4 is a third of the cores' worth of threads, load 12 is one thread for every core, and above that threads wait. It also counts threads waiting on the disk, so it can be high with the CPU quiet. Admission uses load because a storm of waiting processes (git, tests) starves everything on the host whatever the CPU percent says. What to do: above the load ceiling nothing new starts, so wait it out; read CPU busy to tell real work from threads stuck on the disk",
   'load ceiling':
-    'The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Ready Issues waited; a ceiling that is crossed every day is the next improvement to file',
+    'The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Not started Issues waited; a ceiling that is crossed every day is the next improvement to file',
   'long wait':
     'An Issue in a timed wait of an hour or more with other open Issues waiting behind it. It appears in Needs you, under intake, until the wait ends',
   loop: 'A named recurring job with a trigger, a budget and one way to act. Its judgment is an agw workflow with its own prompt, tools and skills',
@@ -125,7 +125,8 @@ export const LANGUAGE = {
     'What waits on the owner right now: open Decisions, artifacts awaiting a verdict and open Errands. They are one count (counts.yours), the same on every surface, and age takes none off. Needs you shows two more groups beside them, never in that count: intake and what is set by you',
   'not measured':
     'A KPI with no figure: nothing was counted in the window, fewer samples than the floor of three stand under a share or a duration, or the source is not there (the usage schema). It never reads as zero, and its card says which. A friction count is read against the window of the same length just before it',
-  'not started': 'The Issues no lead has begun: Ready and Held. The trend shows them as one line',
+  'not started':
+    "The Issues no lead has begun. Its reasons: the host (load, memory, disk, the test line, the lead aim, boot), the repo (its claims or its lane), the accounts (their window, or only its turn), on another Issue, a red line, your switch (the queue or its project is draining; an incident passes a project's drain), not before a date, cannot run here (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal. The trend shows it as one line",
   origin: 'Where it came from, in words a person uses: you, application, infrastructure, GitHub, feedback, factory',
   outcome:
     "How a closed Issue ended: done, dropped (its lead gave it up, with a reason), healed (an incident that went away before a lead started), cancelled (the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it)",
@@ -140,8 +141,6 @@ export const LANGUAGE = {
   pass: 'One run of a loop. A pass claims, commits, calls, records: a replayed pass acts on what the first stored',
   pause:
     'The owner\'s verb for a started Issue that is to wait: the paused wait, which only his word (factory issue note <id> --wake) or the time he gave (factory issue pause <id> --reason "..." [--until <iso>]) ends. The steward, the Judge and the lead leave it alone; the lead hears it once. A stall or a timer is replaced by it; a dependency, a review of its pull request or a person\'s wait is not, and an Issue no lead has started cannot be paused. Shown as Paused, on you, and not as a need. The event is paused',
-  paused:
-    "A lead began it and it waits on a named wait, no session running. Its split: on you (a Decision, a review, an Errand, or your own pause), on a timer, on another Issue (a dependency, or someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression)",
   place: 'One of the leads a repo may run at once: leads: in its project file, plus one for a fix; claim in code',
   plan: "A project's docs/plan.yaml: rows not yet filed (the format: docs/plan.md). A row may target another repo",
   'plan row':
@@ -149,7 +148,7 @@ export const LANGUAGE = {
   'plan steward':
     'Planned: the agent that keeps one project\'s plan in shape: it frees what waits behind a blocked, stalled or waiting head, and adds what it can prove to an Issue that still waits. It never holds an Issue. Said alone, "the steward" is the loop below',
   planned:
-    'A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the five',
+    'A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts',
   probe:
     'A test signal a lead marks (probe: true) so it is stored dismissed and never held; its ack is dropped, detail probe',
   program: 'The agent program a lead runs in its terminal. Claude Code is the only one today; a second is planned',
@@ -167,11 +166,9 @@ export const LANGUAGE = {
     "run (admission decides), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. The switch keeps who set it (the owner or the orchestrator), when and, optionally, why; a drain stays until somebody turns it",
   'queue wait':
     'The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it, the time up to a date it was filed to wait for is not',
-  queued: 'State: no lead has started it; shown as Ready or Held by its queue reason',
+  queued: 'State: no lead has started it; shown as Not started with its queue reason',
   'quota used at reset':
     'The capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, per week, from the reset ledger. What the accounts left unused shows as the rest',
-  ready:
-    "No lead has begun it and nothing but capacity keeps it out: it starts when its turn comes. Its limit names what binds it: its turn (nothing else keeps it out), the host (load, memory, disk, the test line, the lead aim, boot), the repo's claims or the lane, or the account's window",
   reaper: 'The loop that ends, by session key and worktree path, the processes a closed lead attempt left behind',
   refusal: 'An Issue event the state machine refused, or a ship the gate refused. Counted as friction',
   regressed:
@@ -191,7 +188,7 @@ export const LANGUAGE = {
   room: 'What an Issue past the rules waits for: an account, the host, or a place in its repo. The generated queue reasons name each one',
   round: 'The nth ask of a workflow about one subject. A subject has a limited number of rounds',
   running:
-    "A lead works on it now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here",
+    "In work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here",
   screen:
     "The Judge looks at a quarantined signal (the screen loop, factory-screen; it first releases a lead's finding held for a work repo, which the lead speaks for the owner on) and decides it at the first look: it promotes it, joins it to the open Issue it duplicates as a note, or dismisses it with a reason (a leave answer is promoted with the recommendation as the lead's steer in a known project, else dismissed). A failed call is retried with a backoff, with no end",
   seat: "The tier, effort and role a lead runs on: the role table's row, or the one a filer or the owner set (factory issue seat, the event seated)",
@@ -201,14 +198,14 @@ export const LANGUAGE = {
     'The third group of Needs you: each project whose queue switch is not run (with who set it and why) and each Issue you paused, with since when. Shown, never counted and never paged',
   settle:
     "Triage and the chain finishing for an Issue: it leaves settling (the event settled, factory plan settle). The word's one sense",
-  settling: 'State: triage is not done; shown as Held',
+  settling: 'State: triage is not done; shown as Not started, cannot run here',
   'shadow project':
     'Planned: a project whose file is kept on the host, for a repo whose team does not use the factory. It hears only the owner. An open project is the other kind',
   ship: 'Land and deploy',
   'ship refused':
     "The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
   'shipped this week':
-    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Ready means something holds them; open Throughput and read what keeps Issues from starting',
+    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Throughput and read what keeps Issues from starting',
   signal: 'Anything that arrives and may become work. Has a kind, an origin and a trust level',
   size: "Triage's judgment of how much work an Issue is: small, medium, large. Kept on the Issue when triage settles it; none for an Issue the rules settled",
   spec: "The lead's plan, written before the code it governs: Build, then Decided, and it fits a page (at most 4000 characters outside details blocks, fenced code and images; submit refuses more, and a Build over eight lines). It does not wait and pages no one; the owner may comment at any time, and the lead hears it as a note. Four wait for his verdict: an owner gate's, one its filer attached, a revision after his Changes, and a Replan that changes a plan row or cancels an Issue; a Replan that does neither is answered by the factory's looks_good and its reason, both stored as the outcome settled",
@@ -216,7 +213,7 @@ export const LANGUAGE = {
   stall: "A wait with a machine cause, the steward's to end",
   starting: 'Session state: no hook yet',
   state:
-    'The stored name of where an Issue is, never a word a screen shows (screens show the words of "Where work stands" below): settling (triage is not done; shown as Held), queued (no lead has started it; shown as Ready or Held by its queue reason), working (a lead is running now; shown as Running), waiting (a lead started and the Issue is paused on a named wait; shown as Paused), watching (shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as Checking), closed. Every count is of Issues, never sessions',
+    'The stored name of where an Issue is, never a word a screen shows (screens show the words of "Where work stands" below): settling (triage is not done; shown as Not started, cannot run here), queued (no lead has started it; shown as Not started with its queue reason), working (a lead is running now; shown as In work, Running), waiting (a lead started and the Issue waits on a named wait; shown as In work with the wait\'s reason), watching (shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as Checking), closed. Every count is of Issues, never sessions',
   'step host':
     'A second machine that takes a test step declared for it (remote: true on a step in project.yaml): the step runs there in a container and its output reads as on the mini. The Bench keeps a step off it after a run that differed',
   steward:
@@ -260,7 +257,7 @@ export const LANGUAGE = {
   visit:
     'The owner\'s run of Console reads with no gap of 30 minutes. The "Since you were here" band counts what happened since the visit before it ended (the first ever looks back 24 hours), so a page reload inside a visit shows the same band',
   wait: 'A pause with a named exit',
-  waiting: 'State: a lead started and the Issue is paused on a named wait; shown as Paused',
+  waiting: "State: a lead started and the Issue waits on a named wait; shown as In work with the wait's reason",
   walled: 'Session state: its account hit a limit',
   watch: 'The window after a ship (its length is the project.yaml key deploy.hold, a name kept)',
   watching:
@@ -269,5 +266,5 @@ export const LANGUAGE = {
   'window point': "A point of the five-hour Max window that an Issue's sessions used, per Issue",
   'work repo':
     'A repo no project.yaml describes, or whose project.yaml says work: true. The read token never sees its words',
-  working: 'State: a lead is running now; shown as Running',
+  working: 'State: a lead is running now; shown as In work, Running',
 } as const satisfies Record<string, string>

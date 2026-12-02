@@ -1,6 +1,6 @@
 import { CaretUpDownIcon, CheckIcon } from '@phosphor-icons/react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { CI_AFTER_PUSH, type ProjectPageModel } from '@software-factory/contract'
+import { CI_AFTER_PUSH, openOfCounts, type ProjectPageModel } from '@software-factory/contract'
 import { useState } from 'react'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -67,7 +67,7 @@ const TAB =
 
 /** The tabs: each is an address, so a reload or a shared link lands on it. The counts are the page's own, never another read. */
 function ProjectTabs({ name, counts }: { name: string; counts: ProjectPageModel['counts'] }) {
-  const open = counts.work.running + counts.work.paused + counts.work.ready + counts.work.held + counts.work.checking
+  const open = openOfCounts(counts.work)
   const tabs: { screen: ProjectScreen; count?: number }[] = [
     { screen: 'overview' },
     { screen: 'work', count: open },

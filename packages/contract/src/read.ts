@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { Filer } from './filer.ts'
 import { LeadSeat } from './roles.ts'
 import { ISSUE_STATES } from './vocab.ts'
-import { Standing, WORK_WORDS, WorkCounts } from './work-words.ts'
+import { Standing, WorkCounts } from './work-words.ts'
 
 /**
  * The read API (`/v1`): a projection of what the factory holds, shaped for people, and the change stream. Existing clients
@@ -105,8 +105,6 @@ export const ReadIssueCard = z
     /** one plain sentence on what the Issue is for */
     about: z.string().nullable(),
     state: z.enum(ISSUE_STATES),
-    /** the word the Issue stands under (`workOf`): running, paused, ready, held or checking; null once closed */
-    work: z.strictObject({ word: z.enum(WORK_WORDS), split: z.string().nullable() }).nullable(),
     /** the count the Issue is in (not started, in work, checking) and its reason (`reasonOf`); null once closed */
     stands: Standing.nullable().optional(),
     /** the wait's name while `waiting` (timer, dependency, decision, review ...) */
@@ -406,7 +404,7 @@ export type ReadSessionCards = z.infer<typeof ReadSessionCards>
 
 export const ReadOverviewCounts = z
   .object({
-    /** the open Issues by the three counts with their reasons, and by the five words (`workOf`) with their splits: both add up to the open Issues */
+    /** the open Issues by the three counts with their reasons: they add up to the open Issues */
     work: WorkCounts,
     /** what is the owner's to act on, the same number as `read needs` `counts.yours`: Decisions, artifacts awaiting a verdict, Errands; every surface shows this one */
     yours: z.number().int(),

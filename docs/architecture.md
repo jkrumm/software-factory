@@ -73,8 +73,8 @@ apps/server/src/
 
 ## The Issue machine
 
-States (stored; screens show the five words of `docs/language.md` "Where work stands", `workOf` in
-`packages/contract/src/work-words.ts`; `scripts/vocabulary.ts` fails `make check` on a state word in a screen's text):
+States (stored; screens show the three counts and the reasons of `docs/language.md` "Where work stands", `reasonOf` in
+`packages/contract/src/reasons.ts`; `scripts/vocabulary.ts` fails `make check` on a state word or a count label that is not the table's in a screen's text):
 `settling`, `queued`, `working`, `waiting`, `watching`, `closed`. `apply(state, event)` is a total table in
 `domains/work/table.ts`: every cell is a transition with its effects, a named refusal or a named ignore, and a missing
 cell fails `tsc`. The state, wait, event, queue reason and outcome tables in `docs/language.md` are generated from it and the contract.
@@ -592,7 +592,7 @@ verbs (Perimeter) and can never spawn a session. The screens are those of `apps/
 pages an Issue, a project, an artifact and a collection each have; `/checkpoints/<id>`, the link of the owner's pages,
 lands on its item. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.
 
-The flow trend (`GET /v1/flow/trend`, `read/flow-trend.ts`) counts running, paused, not started (ready plus held) and
+The flow trend (`GET /v1/flow/trend`, `read/flow-trend.ts`) counts running, not started, in work (running and the waits) and
 checking per bucket, with the peak and the time-weighted average, from the applied events' `to_state` intervals, never
 from samples: 24 hours by the hour, 7 days by the hour (default), 30 days by the day, on UTC buckets.
 

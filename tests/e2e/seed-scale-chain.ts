@@ -1,4 +1,4 @@
-import { type ChainEdge, type ChainModel, type ChainNode, workOf } from '@software-factory/contract'
+import { type ChainEdge, type ChainModel, type ChainNode, standingOf } from '@software-factory/contract'
 
 export const SCALE_PROJECT = 'basalt-ui'
 
@@ -9,12 +9,12 @@ const titleOf = (id: string): string => {
   return `Plan row ${id.slice(id.lastIndexOf(':') + 1)}`
 }
 
-/** The word the server gives a node: an Issue's by `workOf`, a plan row's Planned with its split. */
-const workFor = (kind: 'issue' | 'row', state: string): ChainNode['work'] => {
-  if (kind === 'row') return { word: 'planned', split: state === 'filable' ? 'due' : 'issue' }
-  const work = workOf({ state, waitReason: state === 'waiting' ? 'timer' : null })
-  return work ? { word: work.word, split: work.split } : null
-}
+/** What the server gives a node: an Issue's count and reason, a plan row's Planned with why. */
+const standsFor = (kind: 'issue' | 'row', state: string): ChainNode['stands'] =>
+  kind === 'row' ? null : standingOf({ state, waitReason: state === 'waiting' ? 'timer' : null })
+
+const plannedFor = (kind: 'issue' | 'row', state: string): ChainNode['planned'] =>
+  kind === 'row' ? (state === 'filable' ? 'due' : 'issue') : null
 
 const node = (
   id: string,
@@ -28,7 +28,8 @@ const node = (
   repo,
   title: titleOf(id),
   state,
-  work: workFor(kind, state),
+  stands: standsFor(kind, state),
+  planned: plannedFor(kind, state),
   issueKind: 'feature',
   since: kind === 'issue' ? '2026-11-08T00:00:00.000Z' : null,
   waitReason: null,

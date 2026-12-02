@@ -16,7 +16,7 @@ export const ProjectCounts = z
   .strictObject({
     /** closed done or healed in the last 7 days */
     done7d: z.number().int().min(0),
-    /** the open Issues by the five words (`workOf`) */
+    /** the open Issues by the three counts with their reasons */
     work: WorkCounts,
   })
   .meta({ id: 'ProjectCounts' })

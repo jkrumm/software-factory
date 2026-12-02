@@ -10,6 +10,7 @@ import type { LozengeState } from '@/components/kit/lozenge'
 import type { Tone } from '@/components/kit/tone'
 import type { Step } from '@/components/kit/step-rail'
 import { attemptOf } from './issue.ts'
+import { standingState } from './standing.ts'
 import { plainLine } from './plain.ts'
 
 /** The pure data of the Issue page's tabs and charts: shapes the API's detail for the screen, adds no figure of its own. */
@@ -29,9 +30,10 @@ export const TAB_LABEL: Record<TabKey, string> = {
 /** The tab a URL value names; anything unknown or missing is the overview. */
 export const tabOf = (value: unknown): TabKey => TAB_KEYS.find((key) => key === value) ?? 'overview'
 
-/** What the lozenge shows: the outcome once the Issue closed with a known one, else the word its work stands under. */
-export function lozengeStateOf(issue: Pick<ReadIssueDetail, 'state' | 'outcome' | 'work'>): LozengeState {
-  if (issue.work) return issue.work.word
+/** What the lozenge shows: the outcome once the Issue closed with a known one, else the count it stands in. */
+export function lozengeStateOf(issue: Pick<ReadIssueDetail, 'state' | 'outcome' | 'stands'>): LozengeState {
+  const standing = standingState(issue.stands)
+  if (standing) return standing
   return ISSUE_OUTCOMES.find((outcome) => outcome === issue.outcome) ?? 'closed'
 }
 

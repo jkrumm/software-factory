@@ -36,7 +36,7 @@ export function bucketStarts(
 const round2 = (value: number): number => Math.round(value * 100) / 100
 
 /**
- * The five series per bucket (running, paused, not started, checking and In work, which running and paused make up) from the
+ * The four series per bucket (running, not started, checking and In work, which running and the waits make up) from the
  * Issues' state intervals. An instant counts an Issue once in each series its state belongs to (`trendSeriesOfState`), however many events put it there; the peak is the most at any instant of the
  * bucket, the average the mean over the part of the bucket that has passed. Pure.
  */
@@ -53,7 +53,6 @@ export function trendOf(
   // per count: the change of the count at each instant, an interval of any of its states adding one from its start to its end
   const changes: Record<TrendSeriesKey, Map<number, number>> = {
     running: new Map(),
-    paused: new Map(),
     notStarted: new Map(),
     checking: new Map(),
     inWork: new Map(),
@@ -103,7 +102,6 @@ export function trendOf(
     buckets: starts.map((start, i) => ({
       at: new Date(start).toISOString(),
       running: points.running[i] ?? { peak: 0, avg: 0 },
-      paused: points.paused[i] ?? { peak: 0, avg: 0 },
       notStarted: points.notStarted[i] ?? { peak: 0, avg: 0 },
       checking: points.checking[i] ?? { peak: 0, avg: 0 },
       inWork: points.inWork[i] ?? { peak: 0, avg: 0 },

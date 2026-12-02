@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { type ChainEdge, type ChainModel, type ChainNode, workOf } from '@software-factory/contract'
+import { type ChainEdge, type ChainModel, type ChainNode, standingOf } from '@software-factory/contract'
 import {
   chainCounts,
   chainOf,
@@ -18,12 +18,12 @@ import {
 } from '../src/lib/chain.ts'
 import { layoutOf } from '../src/lib/chain-layout.ts'
 
-/** The `work` the server attaches: an Issue's word by `workOf`, a plan row's Planned with its split; null for a closed Issue. */
-const workFor = (kind: 'issue' | 'row', state: string): ChainNode['work'] => {
-  if (kind === 'row') return { word: 'planned', split: state === 'filable' ? 'due' : 'issue' }
-  const work = workOf({ state, waitReason: state === 'waiting' ? 'timer' : null })
-  return work ? { word: work.word, split: work.split } : null
-}
+/** What the server attaches: an Issue's count and reason, a plan row's Planned with why; a closed Issue has none. */
+const standsFor = (kind: 'issue' | 'row', state: string): ChainNode['stands'] =>
+  kind === 'row' ? null : standingOf({ state, waitReason: state === 'waiting' ? 'timer' : null })
+
+const plannedFor = (kind: 'issue' | 'row', state: string): ChainNode['planned'] =>
+  kind === 'row' ? (state === 'filable' ? 'due' : 'issue') : null
 
 const node = (id: string, repo: string, title = id, kind: 'issue' | 'row' = 'issue', state = 'queued') => ({
   id,
@@ -31,7 +31,8 @@ const node = (id: string, repo: string, title = id, kind: 'issue' | 'row' = 'iss
   repo,
   title,
   state,
-  work: workFor(kind, state),
+  stands: standsFor(kind, state),
+  planned: plannedFor(kind, state),
   issueKind: 'feature' as const,
   since: kind === 'issue' ? '2026-11-08T00:00:00.000Z' : null,
   waitReason: null,
@@ -99,6 +100,8 @@ test('words and links: no ids, a number for an Issue only', () => {
   expect(stateWord(node('row:argo:y', 'argo', 'Y', 'row', 'waiting'))).toBe('Planned, after another Issue')
   expect(stateWord(node('issue_1', 'argo'))).toBe('Not started')
   expect(stateWord(node('issue_4', 'argo', 'S', 'issue', 'settling'))).toBe('Not started')
+  expect(stateWord(node('issue_5', 'argo', 'T', 'issue', 'waiting'))).toBe('In work')
+  expect(stateWord(node('issue_6', 'argo', 'U', 'issue', 'working'))).toBe('Running')
   expect(stateWord(node('issue_9', 'argo', 'Z', 'issue', 'closed'))).toBe('Closed')
   const byId = new Map(model.nodes.map((n) => [n.id, n]))
   expect(edgeText(model.edges[0] as ChainEdge, byId)).toBe('A blocks B')
@@ -175,8 +178,8 @@ test('words for a date, a distance and a state the kit does not know', () => {
   expect(dateWords('2027-01-05T09:00:00.000Z', Date.parse('2027-02-01T00:00:00.000Z'))).not.toMatch(/2027/)
   expect(lozengeOf(node('row:q:x', 'quartz', 'X', 'row', 'filable'))).toEqual({ state: 'planned' })
   expect(lozengeOf(node('row:q:y', 'quartz', 'Y', 'row', 'waiting'))).toEqual({ state: 'planned' })
-  expect(lozengeOf(node('issue_1', 'argo'))).toEqual({ state: 'ready' })
-  expect(lozengeOf(node('issue_2', 'argo', 'W', 'issue', 'waiting'))).toEqual({ state: 'paused' })
+  expect(lozengeOf(node('issue_1', 'argo'))).toEqual({ state: 'notStarted' })
+  expect(lozengeOf(node('issue_2', 'argo', 'W', 'issue', 'waiting'))).toEqual({ state: 'inWork' })
   expect(lozengeOf(node('issue_3', 'argo', 'C', 'issue', 'closed'))).toEqual({ state: 'closed' })
 })
 
@@ -221,7 +224,12 @@ test("every node has one factual reason line, in the reason table's words", () =
 })
 
 test('a paused Issue is worded by its wait reason; a dependency wait names the open blocker', () => {
-  const waiting = (waitReason: string) => ({ ...node('issue_7', 'argo', 'T', 'issue', 'waiting'), waitReason })
+  const waiting = (waitReason: string) => ({
+    ...node('issue_7', 'argo', 'T', 'issue', 'waiting'),
+    waitReason,
+    // a read from a server that gives no `stands`: the wait reason is shown as it is
+    stands: null,
+  })
   // dependency with an open blocker: who it waits for, never the raw enum
   expect(reasonOf(waiting('dependency'), 'Waits for A')).toEqual({ text: 'Waits for A', icon: 'hourglass' })
   expect(reasonOf(waiting('dependency'), 'Waits for A and 1 more')?.text).toBe('Waits for A and 1 more')

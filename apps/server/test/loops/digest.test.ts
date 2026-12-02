@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DigestAnswer, openOfWork } from '@software-factory/contract'
+import { DigestAnswer, openOfCounts } from '@software-factory/contract'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import {
   countsOf,
@@ -57,7 +57,7 @@ describe('project of a repo', () => {
 })
 
 describe('counts', () => {
-  test('done in 7 days counts done and healed only; the open Issues land under one of the five words', () => {
+  test('done in 7 days counts done and healed only; the open Issues land under one of the three counts', () => {
     const counts = countsOf(
       [
         issue(1, { state: 'closed', outcome: 'done', at: hours(2) }),
@@ -73,9 +73,9 @@ describe('counts', () => {
       NOW,
     )
     expect(counts.done7d).toBe(2)
-    // settling is Held, a queued Issue with no reason is Ready
-    expect(counts.work).toMatchObject({ running: 1, checking: 1, held: 1, ready: 1, paused: 1 })
-    expect(openOfWork(counts.work)).toBe(5)
+    // settling and a queued Issue with no reason are Not started, a wait is In work
+    expect(counts.work).toMatchObject({ running: 1, checking: 1, notStarted: 2, inWork: 2 })
+    expect(openOfCounts(counts.work)).toBe(5)
   })
 })
 

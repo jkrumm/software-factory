@@ -57,7 +57,7 @@ Six nouns carry the design. Every chapter is about one of them.
 | **Checkpoint** | Where the factory stops for a person: a Decision, a Concept or Spec, an Errand | Code decides first, then the owner; only an Errand passes a workflow on the way. Never a merge |
 | **Loop** | A named recurring pass with one way to act | Claim, commit, call, record: a replayed pass acts once |
 
-**The six states.** An Issue is settling (triage is not done), queued, working, waiting, watching (shipped, the watch is on) or closed. A screen never shows these words: it says Not started, In work or Checking, and Planned for a plan row that is not an Issue yet (one Issue's own chip may say Running or Paused).
+**The six states.** An Issue is settling (triage is not done), queued, working, waiting, watching (shipped, the watch is on) or closed. A screen never shows these words: it says Not started, In work or Checking, and Planned for a plan row that is not an Issue yet (one Issue's own chip may say Running).
 
 ![An Issue's states and the events that move between them.](./diagrams/issue-lifecycle.svg)
 

@@ -137,8 +137,8 @@ function Kit() {
             as={(p) => <Link to="/" {...p} />}
             onMenu={() => undefined}
           />
-          <StatCard icon={HourglassIcon} {...KIT_STATS.paused} hint="paused" onMenu={() => undefined} />
-          <StatCard icon={QueueIcon} {...KIT_STATS.notStarted} hint="ready" onMenu={() => undefined} />
+          <StatCard icon={HourglassIcon} {...KIT_STATS.inWork} hint="in work" onMenu={() => undefined} />
+          <StatCard icon={QueueIcon} {...KIT_STATS.notStarted} hint="not started" onMenu={() => undefined} />
           <StatCard icon={CheckCircleIcon} {...KIT_STATS.shipped} hint="issues per hour" onMenu={() => undefined} />
         </div>
       </Section>
@@ -232,7 +232,7 @@ function Kit() {
             project="argo"
             kind="bug"
             number={642}
-            state="paused"
+            state="inWork"
             since={KIT_ISSUES[1]?.since ?? null}
             now={KIT_NOW}
             title="Compact: a title that runs to a second line to show where the clamp falls and what it cuts off"
@@ -310,7 +310,7 @@ function Kit() {
               name={`Project ${i + 1}`}
               scale={8}
               segments={[
-                { key: 'notStarted', label: 'Not started', value: notStarted, tone: LOZENGE_TONES.ready },
+                { key: 'notStarted', label: 'Not started', value: notStarted, tone: LOZENGE_TONES.notStarted },
                 { key: 'inWork', label: 'In work', value: inWork, tone: LOZENGE_TONES.running },
                 { key: 'checking', label: 'Checking', value: checking, tone: LOZENGE_TONES.checking, faint: true },
               ]}

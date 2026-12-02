@@ -64,7 +64,7 @@ binding reason, the queue reason kind that keeps the most not-started Issues out
 **Stat row.** Four kit `StatCard`s: Not started, In work, Checking (each a line of the Issues at eight daily samples,
 `trend` in the model, summed over the stored states a series takes in) and Shipped this week (bars of the done and healed closes per day, against the 7 days before). They
 are factory-wide, never narrowed by the filters; each opens `/?state=<count>` (`notStarted`, `inWork`, `checking`; Shipped: `closed`), and its line under the figure names the largest reasons of the count, the same list the
-header strip's counts open. All count Issues, never sessions, by the one definition `workOf` in the contract (`docs/language.md` "Where work stands"), the same as the strip, the sidebar and the project digests; each card carries an InfoHint with that definition in its top right corner. Below `lg` the row scrolls sideways inside itself, snapping per card.
+header strip's counts open. All count Issues, never sessions, by the one reason table (`reasonOf`) in the contract (`docs/language.md` "Where work stands"), the same as the strip, the sidebar and the project digests; each card carries an InfoHint with that definition in its top right corner. Below `lg` the row scrolls sideways inside itself, snapping per card.
 
 **The list** (`components/flow/issue-table.tsx`, `FlowList` in `routes/index.tsx`). A plain table of Issues under the charts, collapsed to its
 heading and one line until a filter is set: `?state=`, `?project=` or `?origin=`. Columns: the number with the kind as an icon, the

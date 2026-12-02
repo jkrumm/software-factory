@@ -81,7 +81,7 @@ test('the header shows title, kind, state, project, regressions and the facts', 
       page.getByText(issue.kind.charAt(0).toUpperCase() + issue.kind.slice(1), { exact: true }).first(),
     ).toBeVisible()
   const header = page.locator('main header').first()
-  await expect(header.getByText(/^(Running|Paused|Not started|Checking|Done|Closed)/).first()).toBeVisible()
+  await expect(header.getByText(/^(Running|In work|Not started|Checking|Done|Closed)/).first()).toBeVisible()
   const project = page.getByRole('link', { name: issue.repoName, exact: true }).first()
   await expect(project).toHaveAttribute('href', `/projects/${issue.repoName}`)
   await project.click()

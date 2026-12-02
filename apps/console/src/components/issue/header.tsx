@@ -26,7 +26,7 @@ export function Header({ issue, now, narrow }: { issue: ReadIssueDetail; now: nu
       <div className="flex flex-wrap items-center gap-2">
         {kind ? <KindBadge kind={kind} /> : null}
         <Lozenge state={lozengeStateOf(issue)} />
-        {issue.waitingOnOwner ? <Lozenge state="paused">On you</Lozenge> : null}
+        {issue.waitingOnOwner ? <Lozenge tone="warn">On you</Lozenge> : null}
         {issue.gate ? <Lozenge tone="accent">Owner gate</Lozenge> : null}
         {regressions > 0 ? <Lozenge tone="bad">{`Regressed ${regressions}×`}</Lozenge> : null}
         <ProjectChip name={issue.repoName} />

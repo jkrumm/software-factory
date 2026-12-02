@@ -1,7 +1,18 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { ALLOW_FILE, checkVocabulary, findingsIn, parseExceptions, ROOT, STATE_WORDS, SURFACES } from '../vocabulary.ts'
+import {
+  ALLOW_FILE,
+  checkVocabulary,
+  countLabelIn,
+  findingsIn,
+  markdownFindingsIn,
+  parseExceptions,
+  RETIRED_COUNT_WORDS,
+  ROOT,
+  STATE_WORDS,
+  SURFACES,
+} from '../vocabulary.ts'
 
 let root: string | undefined
 
@@ -40,9 +51,72 @@ describe('what counts as text a person reads', () => {
     expect(findingsIn('a.tsx', source).map((f) => [f.line, f.word])).toEqual([[2, 'settling']])
   })
 
-  test('the five words of the language are not state words', () => {
-    expect(findingsIn('a.tsx', `<p>Running, Paused, Ready, Held and Checking</p>`)).toEqual([])
+  test('the words of the three counts are not state words', () => {
+    expect(findingsIn('a.tsx', `<p>Not started, In work (3 running) and Checking</p>`)).toEqual([])
     expect([...STATE_WORDS].sort()).toEqual(['queued', 'settling', 'waiting', 'watching', 'working'])
+  })
+})
+
+describe('a count label that is not the contract table', () => {
+  test('a retired word as a bare label, beside a number or among the counts is a finding', () => {
+    expect(RETIRED_COUNT_WORDS).toEqual(['ready', 'held', 'paused'])
+    for (const text of [
+      'Paused',
+      '**Held**',
+      '3 ready',
+      'held 4',
+      'Ready: 2',
+      'running, paused, checking',
+      'Ready and Held',
+    ])
+      expect(countLabelIn(text)).not.toBeNull()
+    expect(countLabelIn(' paused', true)).toBe('paused')
+  })
+
+  test("the words as ordinary language, and the table's own labels, are not", () => {
+    for (const text of [
+      'Not started',
+      'In work (2 running)',
+      'Checking 1',
+      'the lock is held until the deploy',
+      'ready to file',
+    ])
+      expect(countLabelIn(text)).toBeNull()
+    expect(countLabelIn(' held until', true)).toBeNull()
+  })
+
+  test('code and JSX: a label is read as text a person reads, with its line', () => {
+    const source = `const a = \`\${n} paused\`\nconst b = <p>Ready</p>\nconst c = 'ready'\nconst d = '2 held'`
+    expect(
+      findingsIn('a.tsx', source)
+        .map((f) => [f.line, f.word, f.kind])
+        .sort((a, b) => Number(a[0]) - Number(b[0])),
+    ).toEqual([
+      [1, 'paused', 'count'],
+      [2, 'ready', 'count'],
+      [4, 'held', 'count'],
+    ])
+  })
+
+  test('markdown: outside code spans, and not in the column that lists the retired words', () => {
+    const source = [
+      '| Say | Means | Not |',
+      '|-|-|-|',
+      '| **State** | three counts | queued, paused, ready, held |',
+      '',
+      'Report what moved (running, paused, checking). A `paused` wait is a kind.',
+      '| **Ready** | the old count | |',
+    ].join('\n')
+    expect(markdownFindingsIn('SKILL.md', source).map((f) => [f.line, f.word])).toEqual([
+      [5, 'paused'],
+      [6, 'ready'],
+    ])
+  })
+
+  test('the surfaces name the contract table in the message', async () => {
+    const out = await check({ 'src/a.ts': `export const s = '4 held'\n` })
+    expect(out).toHaveLength(1)
+    expect(out[0]).toContain('Not started, In work, Checking')
   })
 })
 
@@ -51,13 +125,15 @@ describe('the allow file', () => {
     expect(parseExceptions('src/a.ts working  # a session state\n').exceptions).toHaveLength(1)
     expect(parseExceptions('src/a.ts working\n').problems).toHaveLength(1)
     expect(parseExceptions('src/a.ts running  # not a state word\n').problems).toHaveLength(1)
+    expect(parseExceptions('src/a.ts paused  # an account mode\n').exceptions).toHaveLength(1)
   })
 
   test('a finding is reported, an exception silences it, and an unused exception fails', async () => {
     const files = { 'src/a.ts': `export const s = 'Waiting for you'\n` }
     expect(await check(files)).toHaveLength(1)
     expect(await check(files, 'src/a.ts waiting  # a session word')).toEqual([])
-    expect(await check({ 'src/a.ts': `export const s = 'Paused'\n` }, 'src/a.ts waiting  # stale')).toHaveLength(1)
+    expect(await check({ 'src/a.ts': `export const s = 'Nothing yet'\n` }, 'src/a.ts waiting  # stale')).toHaveLength(1)
+    expect(await check({ 'src/a.ts': `export const s = 'Paused'\n` }, 'src/a.ts paused  # an account mode')).toEqual([])
   })
 
   test('a generated file and a test are not read', async () => {

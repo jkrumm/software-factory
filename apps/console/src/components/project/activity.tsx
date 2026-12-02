@@ -21,8 +21,8 @@ import { cn } from '@/lib/utils'
 import { useState } from 'react'
 import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
 
-/** The open words in the order the owner reads them: what runs, what waits for something, what has not started. */
-const OPEN_ORDER: readonly StateKey[] = ['running', 'checking', 'paused', 'ready', 'held']
+/** The open counts in the order the owner reads them: what a lead has, what is being checked, what has not started. */
+const OPEN_ORDER: readonly StateKey[] = ['inWork', 'checking', 'notStarted']
 
 const POPOVER_LINK =
   'inline-flex items-center gap-1 rounded-sm text-[length:var(--vx-text-sm)] underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
