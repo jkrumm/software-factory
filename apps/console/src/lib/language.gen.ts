@@ -151,8 +151,7 @@ export const LANGUAGE = {
     'A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts',
   probe:
     'A test signal a lead marks (probe: true) so it is stored dismissed and never held; its ack is dropped, detail probe',
-  program:
-    'The agent program a lead runs in its terminal. Claude Code and OpenCode are the two profiles; see [Leads](./guide/leads.md)',
+  program: 'The agent program a lead runs in its terminal. Claude Code and OpenCode are the two profiles',
   project:
     "A repo the factory knows, described by its project.yaml (every key: docs/project.md). signals: says which automatic sources it listens to; a work repo listens to the owner and to the lead of an Issue, who speaks for him. host: names the host its alerts sit on (a key of config/infra.json's hosts), so its Kuma and HyperDX alerts join that host's incident. doctor: make doctor is the project saying whether this host can run it: a read-only command of seconds that exits non-zero with one line per missing prerequisite and its fix; while it is red the project's Issues stay queued (kind doctor, with those lines; not the Issue self-watch filed to fix it) and hygiene skips its check probe",
   'project priority':
