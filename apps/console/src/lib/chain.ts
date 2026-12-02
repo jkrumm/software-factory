@@ -71,9 +71,9 @@ const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${t
 /** A node's place as the word the owner reads: an Issue's count (Not started, Running, Paused, Checking), a plan row's Planned with why. */
 export function stateWord(node: Pick<ChainNode, 'state' | 'work'>): string {
   const { work } = node
-  if (!work) return node.state === 'closed' ? 'Closed' : `${node.state.charAt(0).toUpperCase()}${node.state.slice(1)}`
+  if (!work) return node.state === 'closed' ? 'Closed' : capital(node.state)
   if (work.word === 'ready' || work.word === 'held') return countLabel('notStarted')
-  const word = `${work.word.charAt(0).toUpperCase()}${work.word.slice(1)}`
+  const word = capital(work.word)
   return work.word === 'planned' && work.split ? `${word}, ${lowerFirst(PLANNED_WORD[work.split] ?? work.split)}` : word
 }
 
