@@ -56,6 +56,7 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_MEMORY_SAMPLE_MS` | `30_000` | a swapout rate is the delta between two readings; readings closer than this return the last one | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_NTFY_TOPIC` | `'factory'` | the ntfy topic the owner's line posts to (letters, digits, - and _) | `apps/server/src/adapters/ntfy/ntfy.ts` |
 | `FACTORY_NTFY_URL` | unset | the ntfy server the owner's line posts to; unset, nothing is pushed | `apps/server/src/adapters/ntfy/ntfy.ts` |
+| `FACTORY_OPENCODE_BIN` | `$HOME/SourceRoot/dotfiles/scripts/oc-lead` | the launcher that starts an OpenCode lead (the open seat's one setting); unset, dotfiles' `scripts/oc-lead` | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_ORCHESTRATOR_TOKEN` | unset | the token the orchestrator calls the API with | `apps/server/src/settings.ts` |
 | `FACTORY_OTEL_ENDPOINT` | unset | a ref of `.env.server.tpl`: the ClickStack ingest URL; unset, the export is off | `apps/server/src/adapters/otel/settings.ts` |
 | `FACTORY_OTEL_EVERY_MS` | `60_000` | how often the metrics export runs, at least 5 s | `apps/server/src/adapters/otel/settings.ts` |

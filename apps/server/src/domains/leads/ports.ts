@@ -58,13 +58,14 @@ export { DEFAULT_PROGRAM }
 export interface LeadProgram {
   /** the terminal's label `factory.program` */
   id: string
-  /** the program and its arguments for a new session; the brief is the last argument */
-  start(input: { tier: Tier; effort: Effort; prompt: string }): string[]
+  /** the program and its arguments for a new session; the brief is the last argument. `key` is the spawn key: a program that names its own session derives the id from it */
+  start(input: { key: string; tier: Tier; effort: Effort; prompt: string }): string[]
   /**
    * The arguments that go on with `session`, the prompt its first message. `earlier` holds the arguments the key's earlier
    * terminals ran with: the model a session ran on is read from them, so a changed role table never switches a resumed lead.
    */
   resume(input: {
+    key: string
     tier: Tier
     effort: Effort
     prompt: string
@@ -91,6 +92,11 @@ export interface LeadProgram {
   submitKeys: readonly string[]
   /** the keys that answer a question the screen shows before the program runs (Claude Code's on a resume under another account); null: none, or none placed for sure */
   startAnswer(screen: string): string[] | null
+  /**
+   * The section of a lead's brief that says what this program lacks and how the orders read on it (a program with no
+   * subagents, say); absent: the orders hold as written, as for Claude Code.
+   */
+  brief?(input: { issue: number; worktree: string }): string
   /** the event kinds its hooks report */
   events: readonly EventKind[]
   /** the directories its transcripts lie in */
@@ -225,6 +231,8 @@ export interface Checks {
   env(repo: string): Promise<Result<Readonly<Record<string, string>>>>
   /** who merges the repo's changes and where its rules are; `null` where the project file states neither a `merge` nor `rules` */
   merge(repo: string): Promise<Result<MergePolicy | null>>
+  /** whether the repo is a work project (no `project.yaml` of its own, or `work: true`); a repo no project names is one: it fails closed */
+  work(repo: string): Promise<Result<boolean>>
 }
 
 /** The project's `merge` (as the contract resolves it) and `rules` paths, for the brief. */

@@ -387,6 +387,39 @@ describe('start_lead seats', () => {
     expect(attempt?.program).toBe('stub')
   })
 
+  test('a seat on the open row starts OpenCode with its own brief section and no reviewer row', async () => {
+    w.reviewerCheap = true
+    const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'open' })
+    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
+    expect(w.terminals.started[0]).toMatchObject({ tier: 'open', effort: 'high', program: 'opencode' })
+    const prompt = w.terminals.started[0]?.prompt ?? ''
+    expect(prompt).toContain('PROGRAM-SECTION opencode issue')
+    expect(prompt).not.toContain('## Your reviewer seat')
+    const [started] = await events(issue, 'lead_started')
+    expect(started?.payload).toMatchObject({ seat: { tier: 'open', effort: 'high', role: 'open', program: 'opencode' } })
+    expect(started?.payload).not.toHaveProperty('reviewer')
+    expect(await events(issue, 'noted')).toHaveLength(0)
+  })
+
+  test('a work project’s Issue seated on the open row starts on the lead row, with a note', async () => {
+    w.workProject = true
+    w.reviewerCheap = true
+    const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'open' })
+    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
+    expect(w.terminals.started[0]).toMatchObject({ tier: 'sonnet', effort: 'high' })
+    expect(w.terminals.started[0]?.program).toBeUndefined()
+    expect(w.terminals.started[0]?.prompt).not.toContain('PROGRAM-SECTION')
+    const [started] = await events(issue, 'lead_started')
+    expect((started?.payload as { seat: object }).seat).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead' })
+    const notes = await events(issue, 'noted')
+    expect(notes).toHaveLength(1)
+    expect(JSON.stringify(notes[0]?.payload)).toContain('work project')
+    expect(JSON.stringify(notes[0]?.payload)).toContain('lead row')
+    // a replay of the start records no second note
+    await startLead(w.deps, effect(issue))
+    expect(await events(issue, 'noted')).toHaveLength(1)
+  })
+
   test('a filed seat of tier open whose row names no program any more is refused, not started on Claude Code', async () => {
     const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'stub' })
     w.stubGone = true

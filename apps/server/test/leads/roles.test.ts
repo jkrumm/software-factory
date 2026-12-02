@@ -38,6 +38,17 @@ test('a row naming a program no profile has is refused, naming the row; the othe
   expect((await roles.role('lead')).ok).toBe(true)
 })
 
+test('the tracked table has the open row: tier open, the opencode program, and role get prints no program', async () => {
+  const { entryOf, parseRoleTable } = await import('@software-factory/contract')
+  const table = parseRoleTable(await Bun.file(new URL('../../../../config/roles.json', import.meta.url)).text(), [
+    'claude-code',
+    'opencode',
+  ])
+  const open = table.get('open')
+  expect(open).toEqual({ role: 'open', tier: 'open', effort: 'high', program: 'opencode' })
+  expect(JSON.stringify(entryOf(open as NonNullable<typeof open>))).toBe('{"role":"open","tier":"open","effort":"high"}')
+})
+
 test('a row of tier open with no program is refused: open is no Claude Code word', async () => {
   const bare = await fileRoles(file, ['claude-code', 'stub']).role('bare')
   expect(bare.ok ? null : bare.error.kind).toBe('refused')

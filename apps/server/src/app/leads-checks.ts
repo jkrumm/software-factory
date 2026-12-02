@@ -17,6 +17,11 @@ export function storedChecks(
   return {
     of: (repo) =>
       uow.run(async ({ planning }) => ok(projectOf(await planning.projects(), repo)?.project.checks ?? null)),
+    work: (repo) =>
+      uow.run(async ({ planning }) => {
+        const project = projectOf(await planning.projects(), repo)
+        return ok(project ? project.source !== 'file' || project.project.work : true)
+      }),
     env: (repo) =>
       uow.run(async ({ planning }) => {
         const project = projectOf(await planning.projects(), repo)

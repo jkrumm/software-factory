@@ -1,0 +1,27 @@
+# OpenCode lead plugin
+
+`factory-lead` is the plugin an OpenCode lead loads (the launcher's `OC_LEAD_PLUGINS`; the server sets it to this directory in the live release). It does for OpenCode what
+`integrations/claude-code/hooks.json` does for Claude Code: it reports a factory session's turns through `factory hook`, with the payload `apps/cli/src/hook.ts` reads, so the server
+derives the lead's state the same way.
+
+| OpenCode | `factory hook` | Notes |
+|-|-|-|
+| the first prompt of the root session | `session-start` (source `startup`), then `user-prompt-submit` | the root is the first session that takes a prompt; a session a tool opens later reports nothing |
+| a later prompt (a note sent into the terminal, a slash command) | `user-prompt-submit` | |
+| `session.execution.succeeded`, `.interrupted` | `stop` | exit 2 (the server sends the stop back): its line becomes the next input, once; the next stop carries `stop_hook_active` |
+| `session.execution.failed` | `stop-failure` | always an `api_error`: a provider's quota error is no Claude Code account's wall, so the word `rate_limit` is never sent |
+| `session.compaction.ended` | `session-start` (source `compact`) | the server's one re-read line is put back in as input |
+| the process exits | `session-end` | OpenCode has no session-end event; a process killed by a signal says nothing, and the factory finds the lost terminal itself |
+
+## Behaviour
+
+Inert without `FACTORY_SESSION`. A hook that fails, times out or is not installed never fails a turn. Calls go out one at a time, in order.
+
+## Unproven until the first real attempt
+
+The re-prompt (`ctx.session.prompt`) on a sent-back stop and after a compaction was not exercised by the spike that found the events (Issue 4226): where the plugin context has no such function, the line is dropped and the
+turn goes on. The shared `gh` (`integrations/claude-code/bin`) is not on an OpenCode lead's PATH.
+
+## Test
+
+`factory-lead/server.test.ts` drives the reporter with a recording `factory hook`.

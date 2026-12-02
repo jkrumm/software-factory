@@ -143,7 +143,7 @@ nothing, and the planning pass reports `<project>:<row>: seat.role: ...` until i
 sets the same on a hand-filed Issue (422 naming the field when refused). `factory issue show` reports the asked-for `seat`
 (null for the default, with its `why` and `moveUp`) and `ranOn`, the tier, effort and program the latest lead started on.
 
-A row of `config/roles.json` may carry `program`, the id of a lead program profile (absent: `claude-code`); a row naming an id no profile has is refused like a missing role, naming the row. The seat carries the program to the start, `lead_started.seat.program` records it (only when it is not `claude-code`), and a revived lead resumes on the program it started on, never the table's current row. A filed `{tier, effort}` seat names no program. The tier word `open` is the weakest, below `haiku`; no row uses it yet, and only a `{role}` seat can carry it (a bare `{tier: open, effort}` is refused at filing: it names no program). `factory role get` prints `role`, `tier` and `effort` only.
+A row of `config/roles.json` may carry `program`, the id of a lead program profile (absent: `claude-code`); a row naming an id no profile has is refused like a missing role, naming the row. The seat carries the program to the start, `lead_started.seat.program` records it (only when it is not `claude-code`), and a revived lead resumes on the program it started on, never the table's current row. A filed `{tier, effort}` seat names no program. The tier word `open` is the weakest, below `haiku`; only the row `open` (program `opencode`) uses it, and only a `{role}` seat can carry it (a bare `{tier: open, effort}` is refused at filing: it names no program). `factory role get` prints `role`, `tier` and `effort` only.
 
 ## Lanes and check tiers
 

@@ -1,0 +1,159 @@
+// OpenCode plugin of a factory lead: OpenCode's events become the `factory hook` calls Claude Code's hooks make, with the
+// payload `apps/cli/src/hook.ts` reads, so the server derives a lead's turns the same way for both programs. Loaded by
+// `oc-lead` from OC_LEAD_PLUGINS (dotfiles scripts/oc-lead). Inert outside a factory session (no FACTORY_SESSION), and a hook
+// that fails never fails a turn: every call ends in a result, never a throw.
+import { spawn, spawnSync } from 'node:child_process'
+
+/** How long one `factory hook` call may take before it is given up (the hook itself waits 300 ms for the server). */
+const HOOK_TIMEOUT_MS = 10_000
+
+/** What `factory hook <event>` answered: its exit code (2: a stop sent back), stdout and stderr; code -1: it did not run. */
+export function runHook(name, input, env = process.env) {
+  return new Promise((resolve) => {
+    let out = ''
+    let err = ''
+    let child
+    try {
+      child = spawn('factory', ['hook', name], { stdio: ['pipe', 'pipe', 'pipe'], env })
+    } catch {
+      resolve({ code: -1, out, err })
+      return
+    }
+    const timer = setTimeout(() => child.kill(), HOOK_TIMEOUT_MS)
+    child.stdout.on('data', (chunk) => (out += chunk))
+    child.stderr.on('data', (chunk) => (err += chunk))
+    child.on('error', () => {
+      clearTimeout(timer)
+      resolve({ code: -1, out, err })
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      resolve({ code: code ?? -1, out, err })
+    })
+    child.stdin.on('error', () => {})
+    child.stdin.end(JSON.stringify(input))
+  })
+}
+
+/** The error of a failed turn as `stop-failure` reads it: its type and a clipped message. Never `rate_limit`: that word is a Claude Code account's wall. */
+export function failureOf(data) {
+  const error = data?.error ?? {}
+  const type = String(error.type ?? error.name ?? 'error')
+  const message = String(error.message ?? error.data?.message ?? '') || JSON.stringify(error)
+  return { error: (type === 'rate_limit' ? 'provider_rate_limit' : type).slice(0, 64), error_details: message.slice(0, 300) }
+}
+
+/** The event's type and its data, whichever way the stream wraps it. */
+const partsOf = (event) => ({ type: String(event?.type ?? event?.event?.type ?? ''), data: event?.data ?? event?.properties ?? event })
+
+/**
+ * The reporter of one OpenCode process: the root session is the first one that takes a prompt (the `--prompt` of the
+ * start); a session a tool opens later (a subagent) is none of the factory's. Calls go out in order, one at a time.
+ *
+ * - `run(name, input)`: `factory hook <name>` with the JSON on stdin, resolving `{ code, out, err }`.
+ * - `reprompt(sessionID, text)`: puts text into the session as a new turn; may be absent.
+ */
+export function createReporter({ cwd, run, reprompt }) {
+  let root = null
+  let started = false
+  let queue = Promise.resolve()
+  /** the next stop follows a send-back: the server's loop guard (`stop_hook_active`) */
+  let afterSendBack = false
+
+  const later = (step) => {
+    queue = queue.then(step).catch(() => {})
+    return queue
+  }
+  const call = (name, input) => run(name, { cwd, ...input }).catch(() => ({ code: -1, out: '', err: '' }))
+
+  const start = async (sessionID, source) => {
+    started = true
+    await call('session-start', { hook_event_name: 'SessionStart', session_id: sessionID, source })
+  }
+
+  return {
+    /** the `prompt` hook: `--prompt`, a note sent into the terminal and a slash command arrive alike */
+    prompt: (event) =>
+      later(async () => {
+        const sessionID = event?.sessionID
+        if (!sessionID) return
+        root ??= sessionID
+        if (sessionID !== root) return
+        if (!started) await start(sessionID, 'startup')
+        await call('user-prompt-submit', { hook_event_name: 'UserPromptSubmit', session_id: sessionID })
+      }),
+
+    /** one event of OpenCode's stream */
+    event: (event) =>
+      later(async () => {
+        const { type, data } = partsOf(event)
+        const sessionID = data?.sessionID
+        if (!sessionID || sessionID !== root) return
+        if (type === 'session.execution.succeeded' || type === 'session.execution.interrupted') {
+          const active = afterSendBack
+          afterSendBack = false
+          const answer = await call('stop', {
+            hook_event_name: 'Stop',
+            session_id: sessionID,
+            stop_hook_active: active,
+          })
+          // The server turned the stop back (exit 2, its line on stderr): the line is the session's next input, once.
+          const line = answer.err.trim()
+          if (answer.code === 2 && line && reprompt) {
+            afterSendBack = true
+            await Promise.resolve(reprompt(sessionID, line)).catch(() => {
+              afterSendBack = false
+            })
+          }
+        } else if (type === 'session.execution.failed') {
+          afterSendBack = false
+          await call('stop-failure', { hook_event_name: 'StopFailure', session_id: sessionID, ...failureOf(data) })
+        } else if (type === 'session.compaction.ended') {
+          // The context was summarized: the server's one line tells the lead to read its Issue again.
+          const answer = await call('session-start', {
+            hook_event_name: 'SessionStart',
+            session_id: sessionID,
+            source: 'compact',
+          })
+          const line = answer.out.trim()
+          if (line && reprompt) await Promise.resolve(reprompt(sessionID, line)).catch(() => {})
+        }
+      }),
+
+    /** the process ends: OpenCode has no session-end event, so the reporter says it, once */
+    ended: () => (root && started ? { session_id: root, cwd, hook_event_name: 'SessionEnd', reason: 'other' } : null),
+  }
+}
+
+export default {
+  id: 'factory-lead',
+  setup: async (ctx) => {
+    if (!process.env.FACTORY_SESSION) return
+    const reporter = createReporter({
+      cwd: ctx.location?.directory ?? process.cwd(),
+      run: runHook,
+      reprompt:
+        typeof ctx.session?.prompt === 'function'
+          ? (sessionID, text) => ctx.session.prompt({ sessionID, text })
+          : undefined,
+    })
+    await ctx.session.hook('prompt', reporter.prompt)
+    process.once('exit', () => {
+      const input = reporter.ended()
+      if (!input) return
+      try {
+        spawnSync('factory', ['hook', 'session-end'], { input: JSON.stringify(input), timeout: 3_000, stdio: ['pipe', 'ignore', 'ignore'] })
+      } catch {
+        // the process is ending anyway
+      }
+    })
+    const consume = async () => {
+      try {
+        for await (const event of await ctx.event.subscribe({})) await reporter.event(event)
+      } catch {
+        // a stream that ends or breaks stops the reports; the turn it was reporting is not touched
+      }
+    }
+    consume()
+  },
+}

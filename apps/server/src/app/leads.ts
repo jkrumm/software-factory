@@ -60,6 +60,8 @@ export interface LeadDeps {
   lightGate?: () => Promise<boolean>
   /** whether the cheap reviewer row takes every non-deep review (`domains/leads/reviewer.ts`'s tripwire); unset: the starting share */
   reviewerTakesAll?: () => Promise<boolean>
+  /** the section of the brief a program adds (`LeadProgram.brief`); unset or null: none */
+  programBrief?: (program: string, input: { issue: number; worktree: string }) => string | null
   /** waits its turn before a note or nudge is typed into a lead: after a server start, one per 10 s; unset, no wait */
   typePace?: () => Promise<void>
 }
