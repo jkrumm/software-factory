@@ -17,7 +17,7 @@
  * A label that names a state, an outcome, a count, a reason or a loop carries a marker attribute (`data-state`, `data-outcome`,
  * `data-count`, `data-reason`, `data-loop`), and `--check` holds it against the contract's list: the value is in the list and the
  * text is what a screen shows. `data-in="<path>"` names a part that is no loop: the file exists and holds the text. A picture in
- * `COVERS` must also draw every item of its lists, `limits` in the order admission checks them, and `loops` puts a loop in the
+ * `COVERS` must also draw every item of its lists, `limits` in the order the queue chain and then admission check them, and `loops` puts a loop in the
  * band `Ask a model` exactly when it asks an agw workflow (the loops table).
  *
  * Token values are never typed here: they are read from `docs/guide/.vitepress/theme/tokens.css`, which `basalt-ui` (pinned in
