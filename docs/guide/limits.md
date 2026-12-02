@@ -27,7 +27,7 @@ No project describes the repo, the last attempt is still finishing, or the proje
 
 ## Red line
 
-The repo's default branch is red. Only a fix starts in it.
+The repo has an unsolved incident: a monitor alert, a red check on its default branch, or an Issue you filed as one. While that incident is queued or working, only fixes start in the repo.
 
 ## Your switch
 

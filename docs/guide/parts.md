@@ -23,7 +23,7 @@ Anything that may become work arrives as a **signal**: a monitor's `down`, a Git
 
 Only when the rules cannot say does a workflow, `factory-triage`, choose among the Issues it was shown. An unanswered workflow files a new Issue: a duplicate costs a note, a lost request costs the work.
 
-- **Incidents.** Alerts of one host join one Issue, so a server that is down opens one, not three. A `down` waits out a grace first, and an `up` inside it files nothing.
+- **Incidents.** Alerts of one host join one Issue, so a server that is down opens one, not three. The failing checks of one CI workflow on a default branch are one Issue too. A `down` waits out a grace first, and an `up` inside it files nothing.
 - **Outside text is quarantined.** It reaches a lead only after you or the **Judge** promote it, and the Judge decides it at the first look.
 - **The door** is a separate process for alerts and feedback from outside. It holds only its own token, picks the repo from its own route registry and never from the payload, and writes to no database.
 
@@ -58,7 +58,7 @@ A **seat** is the tier and effort a lead starts on, read from [`config/roles.jso
 
 ### Verbs
 
-A verb is a plain `factory` command that reports one outcome of an attempt: ship, defer, block, close or ask. Every stop reports one. A stop with nothing reported is sent back once, then the Issue stalls. The [command reference](reference/cli.md) has every verb.
+A verb is a plain `factory` command that reports one outcome of an attempt: ship, defer, block, close or ask. Every stop reports one. A stop with nothing reported is sent back once, and a lead that stays quiet gets a note from the steward. The [command reference](reference/cli.md) has every verb.
 
 ### Hooks and notes
 

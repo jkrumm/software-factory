@@ -3,7 +3,6 @@
 // scripts/pictures.ts) and a box marked `data-to` is a link into its part. The generated pair is not used here.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { MarkdownRenderer } from 'vitepress'
 
 const SOURCES = join(import.meta.dirname, '../../pictures')
 
@@ -24,12 +23,19 @@ export function inlined(name: string, source: string): string {
   return `<div class="sf-picture" v-pre>\n${svg}\n</div>\n`
 }
 
-export function pictures(md: MarkdownRenderer): void {
+/** What this rule needs of VitePress's markdown-it. Typed here: a test imports this file, where vitepress is not installed. */
+interface Markdown {
+  renderer: { rules: { html_block?: Rule } }
+}
+// oxlint-disable-next-line typescript/no-explicit-any -- the rest of markdown-it's arguments, passed through unread
+type Rule = (tokens: { content: string }[], index: number, ...rest: any[]) => string
+
+export function pictures(md: Markdown): void {
   const html = md.renderer.rules.html_block
-  md.renderer.rules.html_block = (tokens, index, options, env, self) => {
+  md.renderer.rules.html_block = (tokens, index, ...rest) => {
     const content = tokens[index]?.content ?? ''
     const name = PICTURE.exec(content)?.[1]
     if (name !== undefined) return inlined(name, readFileSync(join(SOURCES, `${name}.svg`), 'utf8'))
-    return html ? html(tokens, index, options, env, self) : content
+    return html ? html(tokens, index, ...rest) : content
   }
 }
