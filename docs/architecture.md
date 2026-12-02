@@ -169,8 +169,8 @@ every setting a loader reads, with its default, is in [settings](settings.md). E
   (10 GiB or 10 % of the volume, so about 90 % used, under the disk alert's 93 %). Kind `disk`. Disk is no cap.
 - **Lanes and claims**: `lanes` caps a resource inside a repo (`domains/capacity/lanes.ts`); `leads` caps the repo's claims. A fix is never held.
 - **Test line and lead aim**: `lineRefusal` (kind `tests`) and `aimRefusal` (kind `aim`, last) hold new leads; see Test slots.
-- **Account**: `packages/accounts` alone decides which accounts are open and in what order (`adapters/planning/accounts-source.ts`); no count of leads
-  closes one (NL61). A reading not renewed for ten minutes admits nothing. An account a turn ended on a 401 stays closed until its login Errand closes (`account_auth_marks`).
+- **Account**: `packages/accounts` decides which accounts are open and in what order (`adapters/planning/accounts-source.ts`); no count of leads
+  closes one (NL61). The picker still skips an account at its own limit (a window at 100 % or a rate limit, `isSpent`) whatever the verdict says. A reading not renewed for ten minutes admits nothing. An account a turn ended on a 401 stays closed until its login Errand closes (`account_auth_marks`).
 
 **Walls and moves.** A lead that hits an account's limit stalls as `wall` until the window resets (`wallResetAt`, `windowOf`). A quiet turn on an
 account the factory closed below its own limit is a lead working, not a wall; `holdWalledLeads` stalls it only when the account is `spentOf`.

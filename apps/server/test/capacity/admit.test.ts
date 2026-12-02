@@ -890,6 +890,59 @@ describe('the ports other packages take', () => {
     expect(value(await port.windows.wall('nobody'))).toEqual({ resetAt: null })
   })
 
+  test('no lead is admitted while every account is walled or spent: me and me2 at their 5-hour ceiling, iu at 100 % weekly with no 5-hour window', async () => {
+    const one = await world.queued({ repo: 'solo' })
+    const walled = (name: string) =>
+      closedAccount(name, { fiveHourUsed: 94, closedWhy: 'its 5 h window is at 94 % (limit 90)' })
+    const iu = (extra: Parameters<typeof account>[1] = {}) =>
+      account('iu', { fiveHourUsed: null, fiveHourResetsAt: null, weeklyUsed: 100, ...extra })
+    world.accounts.rows = [
+      walled('me'),
+      walled('me2'),
+      iu({
+        open: false,
+        closedWhy: 'weekly at 100 %, at its ceiling of 98 %',
+        opensAt: new Date('2026-11-09T00:00:00Z'),
+      }),
+    ]
+    expect((await pass()).admitted).toEqual([])
+    expect(reasons(await pass())[one]).toBe('window')
+    // the verdict lags the weekly figure: iu still reads open at 100 %, and still takes nothing
+    nextSample()
+    world.accounts.rows = [walled('me'), walled('me2'), iu()]
+    expect((await pass()).admitted).toEqual([])
+    expect(await state(issueNumber(one))).not.toBe('working')
+    const [held] = await world.db.sql`SELECT account FROM factory.capacity_claims WHERE issue_id = ${one}`
+    expect(held).toBeUndefined()
+  })
+
+  test('a lead walled on an account at 100 % weekly with no 5-hour window is moved to an open account, never woken on it', async () => {
+    const spentIu = (extra: Parameters<typeof account>[1] = {}) =>
+      account('iu', { fiveHourUsed: null, fiveHourResetsAt: null, weeklyUsed: 100, open: false, ...extra })
+    world.accounts.rows = [account('iu'), closedAccount('me')]
+    const one = await world.queued({ repo: 'solo' })
+    expect((await pass()).admitted).toEqual([{ issue: one, attempt: 1, account: 'iu', repo: 'solo' }])
+    await world.send(one, 'wall', 'stalled', { attempt: 1, cause: 'wall', detail: 'the account ran out' }, 'factory')
+    const claimOf = async (issue: typeof one) =>
+      (await world.db.sql`SELECT account FROM factory.capacity_claims WHERE issue_id = ${issue}`)[0]?.account
+    const port = capacityForLeads(world.deps)
+    // no reset on the reading, no other account open: the window is not open, the lead is not woken on it
+    world.accounts.rows = [spentIu(), closedAccount('me')]
+    nextSample()
+    await pass()
+    const reset = value(await port.windows.wall('iu', new Date(world.clock.now().getTime() - 120_000)))
+    expect(reset.resetAt).not.toBeNull()
+    expect(reset.resetAt?.getTime() ?? 0).toBeGreaterThan(world.clock.now().getTime())
+    expect(value(await moveWalled(world.deps, { issue: one, attempt: 1 }))).toBeNull()
+    expect(await claimOf(one)).toBe('iu')
+    // another account opens: the lead moves there
+    world.accounts.rows = [spentIu(), account('me', { weeklyUsed: 60 })]
+    nextSample()
+    await pass()
+    expect(value(await moveWalled(world.deps, { issue: one, attempt: 1 }))).toEqual({ from: 'iu', to: 'me' })
+    expect(await claimOf(one)).toBe('me')
+  })
+
   test('an account is spent only at its own limit: a closed one below it is not', async () => {
     const port = capacityForLeads(world.deps)
     world.accounts.rows = [

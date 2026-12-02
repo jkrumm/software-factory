@@ -1,4 +1,4 @@
-import { type AccountReading, pickAccount, POLL_EVERY_MS } from '../domains/capacity/accounts.ts'
+import { type AccountReading, isSpent, pickAccount, POLL_EVERY_MS, spentOpensAt } from '../domains/capacity/accounts.ts'
 import type { BootSample } from '../domains/capacity/boot.ts'
 import { checkAdmission, DRILL_PROJECT, type RefusalKind, type TestLine } from '../domains/capacity/admission.ts'
 import { type DoctorReader, doctorMessage } from '../domains/capacity/doctor.ts'
@@ -850,6 +850,8 @@ export async function accountOf(
  * wall has not caught up with it: it names the window nearest its ceiling (`wallResetAt`, from the package), the one the lead
  * ran into, so a lead is never woken into a wall the reading does not show yet. A reading that takes work and was sampled
  * after the wall (or with no `since`) says the account is open. Null when no reset is known, and then the lead is woken at once.
+ * A spent account (`isSpent`) is never open: with no reset on the reading it is read again after one poll, so the lead
+ * is moved (`moveWalled`) or left waiting, never woken on it.
  */
 export async function windowOf(
   deps: PlanningDeps,
@@ -860,11 +862,17 @@ export async function windowOf(
     const reading = (await capacity.latestReadings()).find((r) => r.account === account)
     if (!reading) return ok({ resetAt: null })
     const now = deps.clock.now()
+    if (isSpent(reading, now)) return ok({ resetAt: spentUntil(reading, now) })
     if (!reading.open) return ok({ resetAt: reading.opensAt && reading.opensAt > now ? reading.opensAt : null })
     const behind = since !== undefined && reading.sampledAt !== null && reading.sampledAt < since
     const wall = reading.wallResetAt
     return ok({ resetAt: behind && wall && wall > now ? wall : null })
   })
+}
+
+/** When a spent account's window opens, as far as its reading says; with none known, after the next poll. */
+function spentUntil(reading: AccountReading, now: Date): Date {
+  return spentOpensAt(reading, now) ?? new Date(now.getTime() + POLL_EVERY_MS)
 }
 
 /**
@@ -877,11 +885,6 @@ export async function spentOf(deps: PlanningDeps, account: string): Promise<Resu
     const reading = (await capacity.latestReadings()).find((r) => r.account === account)
     return ok(reading !== undefined && isSpent(reading, deps.clock.now()))
   })
-}
-
-function isSpent(reading: AccountReading, now: Date): boolean {
-  const hit = reading.exhaustedUntil !== null && reading.exhaustedUntil > now
-  return hit || (reading.fiveHourUsed ?? 0) >= 100 || (reading.weeklyUsed ?? 0) >= 100
 }
 
 export interface AccountMove {

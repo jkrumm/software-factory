@@ -57,6 +57,32 @@ export interface AccountReading {
 const pacedBySample = (reading: AccountReading): boolean =>
   reading.fiveHourUsed !== null && reading.fiveHourUsed > SAMPLE_PACE_ABOVE
 
+/**
+ * Whether the account's own limit is reached by its reading: a rate limit it hit (`exhaustedUntil`) or a window at 100 %.
+ * The package closes an account earlier than that (the weekly ceiling, the 5-hour maximum) and Claude Code still takes
+ * prompts there; a spent account refuses them, so no lead starts, wakes or resumes on it whatever the verdict says.
+ */
+export function isSpent(reading: AccountReading, now: Date): boolean {
+  const hit = reading.exhaustedUntil !== null && reading.exhaustedUntil > now
+  return hit || (reading.fiveHourUsed ?? 0) >= 100 || (reading.weeklyUsed ?? 0) >= 100
+}
+
+/** The earliest reset ahead that ends what spends the account: the reading's own opening, a rate limit, a full window. Null: none known. */
+export function spentOpensAt(reading: AccountReading, now: Date): Date | null {
+  const weekly = (reading.weeklyUsed ?? 0) >= 100 ? reading.weeklyResetsAt : null
+  const session = (reading.fiveHourUsed ?? 0) >= 100 ? reading.fiveHourResetsAt : null
+  const times = [reading.opensAt, reading.exhaustedUntil, weekly, session]
+    .filter((t): t is Date => t !== null && t > now)
+    .sort((a, b) => a.getTime() - b.getTime())
+  return times[0] ?? null
+}
+
+/** Why the package's open verdict does not hold for a spent account, in words. */
+const spentWhy = (reading: AccountReading, now: Date): string => {
+  if (reading.exhaustedUntil !== null && reading.exhaustedUntil > now) return 'hit its rate limit'
+  return (reading.weeklyUsed ?? 0) >= 100 ? 'weekly at 100 %' : '5 h window at 100 %'
+}
+
 export const isFresh = (reading: AccountReading, now: Date): boolean =>
   now.getTime() - reading.readAt.getTime() <= READING_MAX_AGE_MS
 
@@ -84,7 +110,7 @@ export function pickAccount(input: PickInput): Pick {
   if (fresh.length === 0) {
     return { picked: null, why: 'no fresh usage reading of any account', opensAt: null }
   }
-  const open = fresh.filter((r) => r.open)
+  const open = fresh.filter((r) => r.open && !isSpent(r, now))
   const free = open.filter((r) => !(input.loaded.has(r.account) && pacedBySample(r)))
   const heldBy = (account: string) => input.leads.get(account) ?? 0
   const place = (r: AccountReading) => r.position ?? Number.MAX_SAFE_INTEGER
@@ -95,8 +121,12 @@ export function pickAccount(input: PickInput): Pick {
   if (open.length > 0) {
     return { picked: null, why: 'the open accounts took a lead since their last sample', opensAt: null }
   }
-  const times = fresh.flatMap((r) => (r.opensAt ? [r.opensAt] : [])).sort((a, b) => a.getTime() - b.getTime())
-  const why = `every account is closed: ${fresh.map((r) => `${r.account} ${r.closedWhy ?? 'closed'}`).join('; ')}`
+  // An account the package calls open but its own limit spent is closed here: its figures say why and when it opens.
+  const reasonOf = (r: AccountReading) =>
+    r.open && isSpent(r, now) ? `spent: ${spentWhy(r, now)}` : (r.closedWhy ?? 'closed')
+  const opensOf = (r: AccountReading) => (r.open && isSpent(r, now) ? spentOpensAt(r, now) : r.opensAt)
+  const times = fresh.flatMap((r) => opensOf(r) ?? []).sort((a, b) => a.getTime() - b.getTime())
+  const why = `every account is closed: ${fresh.map((r) => `${r.account} ${reasonOf(r)}`).join('; ')}`
   return { picked: null, why, opensAt: times[0] ?? null }
 }
 

@@ -163,7 +163,7 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    `runRefresh` (keepalive `--all` and the detached pick-time refresh) first fetches the peer's `claude-account usage
    --json` once (ssh, 20 s cap; §The host block) and turns each row of a locally registered, enabled account into a sample (`src: peer`).
    Each window's timestamp is rebuilt from the row's age (now minus `*_age_s`; null age, null timestamp), so an old
-   number is never laundered into a fresh one, and `mergeSample` keeps the newer window. A full endpoint answer (`src: oauth`) with a weekly window but no `five_hour` drops the stored session half instead of keeping it frozen; the other feeds only omit. A future `exhausted_until`
+   number is never laundered into a fresh one, and `mergeSample` keeps the newer window, except that a lower weekly figure of the stored window (same reset time) is held out for an hour unless it fell by `RESET_DROP`: idle sessions feed the statusline an old figure under a fresh timestamp (iu read 100 %, then 59 and 73 %). A full endpoint answer (`src: oauth`) with a weekly window but no `five_hour` drops the stored session half instead of keeping it frozen; the other feeds only omit. A future `exhausted_until`
    is imported as a mark. **Auth state is never imported** (logins are per machine): an account served from the peer still
    gets its own `claude auth status` verdict. An account whose merged sample is now younger than 10 min skips the
    endpoint GET for that run and counts as `fresh` only when this machine's verdict says logged in (no verdict:
