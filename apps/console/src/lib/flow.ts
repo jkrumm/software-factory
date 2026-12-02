@@ -9,90 +9,59 @@ import {
   type FlowIssue,
   type FlowModel,
   type FlowTrendSeries,
-  type HeldSplit,
-  type PausedSplit,
-  type ReadyLimit,
+  IN_WORK_TREND_STATES,
+  REASON_COUNTS,
+  type ReasonCount,
   WORK_TREND_STATES,
   WORK_WORDS,
   type WorkCounts,
-  type WorkTrendKey,
   type WorkWord,
   workOf,
 } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
 import { ageWords } from '@/lib/age'
-import { pausedReason } from '@/lib/paused-reason'
+import { countLabel, type Reasons, reasonSentence, reasonsOf, reasonWords } from '@/lib/standing'
 
 /** An Issue's place under the five words, or `closed` for one that is done, dropped, healed or cancelled lately: the key of `cardsOf`. */
 export type StateKey = WorkWord | 'closed'
 export const STATE_KEYS: readonly StateKey[] = [...WORK_WORDS, 'closed']
 
-/** What the list can be opened on: one of the five words or what closed lately. */
-const LIST_STATES = STATE_KEYS
-export type ListState = StateKey
+/** What the list can be opened on: one of the three counts, or what closed lately. */
+const LIST_STATES = [...REASON_COUNTS, 'closed'] as const
+export type ListState = (typeof LIST_STATES)[number]
 
 export const LIST_LABEL: Record<ListState, string> = {
-  running: 'Running',
-  paused: 'Paused',
-  ready: 'Ready',
-  held: 'Held',
-  checking: 'Checking',
+  notStarted: countLabel('notStarted'),
+  inWork: countLabel('inWork'),
+  checking: countLabel('checking'),
   closed: 'Closed recently',
 }
 
-/** Paused, by who or what it waits for (`PausedSplit`), as the words after the count. */
-const PAUSED_LABEL: Record<PausedSplit, string> = {
-  you: 'on you',
-  timer: 'on a timer',
-  issue: 'on another Issue',
-  stalled: 'stalled',
+/** The cards of the five words each list holds: a count spans the words that add up to it. */
+const LIST_WORDS: Record<ListState, readonly StateKey[]> = {
+  notStarted: ['ready', 'held'],
+  inWork: ['running', 'paused'],
+  checking: ['checking'],
+  closed: ['closed'],
 }
 
-/** Ready, by the one limit that holds it (`ReadyLimit`). */
-const READY_LABEL: Record<ReadyLimit, string> = {
-  seat: 'its turn',
-  host: 'the host',
-  repo: "the repo's claims",
-  account: "the account's window",
-}
-
-/** Held, by what keeps it from starting (`HeldSplit`). */
-const HELD_LABEL: Record<HeldSplit, string> = {
-  issue: 'behind another Issue',
-  line: 'the line is red',
-  drain: 'drained',
-  spec: 'an open Spec',
-  date: 'not before a date',
-  settling: 'being settled',
-}
-
-/** "on you 1, on a timer 4": the non-zero parts of a split, in the order of its labels. */
-function splitWords(counts: Readonly<Record<string, number>>, labels: Readonly<Record<string, string>>): string {
-  return Object.keys(labels)
-    .flatMap((key) => (counts[key] ? [`${labels[key]} ${counts[key]}`] : []))
-    .join(', ')
-}
-
-/** What each word holds and why, for a title: "4 Paused. <definition>" follows with this ("on you 1, stalled 1"). */
-export function workSplitWords(work: WorkCounts, word: WorkWord): string {
-  if (word === 'paused') return splitWords(work.split.paused, PAUSED_LABEL)
-  if (word === 'ready') return splitWords(work.split.ready, READY_LABEL)
-  if (word === 'held') return splitWords(work.split.held, HELD_LABEL)
-  return ''
-}
-
-const LEGACY_STATE: Readonly<Record<OpenIssueState, ListState>> = {
-  working: 'running',
-  waiting: 'paused',
-  queued: 'ready',
-  settling: 'held',
+/** The list a stored state, or a word an old link carries, opens. */
+const LEGACY_STATE: Readonly<Record<string, ListState>> = {
+  working: 'inWork',
+  waiting: 'inWork',
+  queued: 'notStarted',
+  settling: 'notStarted',
   watching: 'checking',
+  running: 'inWork',
+  paused: 'inWork',
+  ready: 'notStarted',
+  held: 'notStarted',
 }
 
-/** A `state` search value that names a list, or undefined; the stored names of an old link read as the word that replaced them. */
+/** A `state` search value that names a list, or undefined; the names of an old link read as the count that replaced them. */
 export const listStateOf = (value: unknown): ListState | undefined =>
   LIST_STATES.find((key) => key === value) ??
-  (typeof value === 'string' && Object.hasOwn(LEGACY_STATE, value) ? LEGACY_STATE[value as OpenIssueState] : undefined)
+  (typeof value === 'string' && Object.hasOwn(LEGACY_STATE, value) ? LEGACY_STATE[value] : undefined)
 
 /** An Issue's origin as the word the owner reads. */
 const ORIGIN_LABEL: Readonly<Record<IssueOrigin, string>> = {
@@ -178,9 +147,9 @@ export function cardsOf(data: FlowModel, filters: FlowFilters = {}): Cards {
         split: work.split,
         reason:
           work.word === 'paused'
-            ? pausedReason(issue.waitReason)
+            ? reasonSentence({ state, waitReason: issue.waitReason })
             : work.word === 'ready' || work.word === 'held'
-              ? (issue.queue?.message ?? (state === 'settling' ? 'Being settled' : null))
+              ? (issue.queue?.message ?? reasonSentence({ state, queueKind: issue.queue?.kind ?? null }))
               : null,
         seat: issue.seat,
         since: issue.since,
@@ -240,8 +209,7 @@ export function flowNote(counts: Record<StateKey, number>): string {
  * lately. The project and origin filters are already in `cards`.
  */
 export function listOf(cards: Cards, state?: ListState): FlowCard[] {
-  if (state) return cards[state]
-  return STATE_KEYS.flatMap((key) => cards[key])
+  return (state ? LIST_WORDS[state] : STATE_KEYS).flatMap((key) => cards[key])
 }
 
 export type SortKey = 'number' | 'title' | 'project' | 'origin' | 'state' | 'since'
@@ -285,23 +253,18 @@ export function singleProject(cards: readonly FlowCard[]): string | null {
   return repos.size === 1 ? ([...repos][0] ?? null) : null
 }
 
-/** The cards above the list, each counting one trend series (Not started is Ready and Held together). */
-const STAT_KEYS = ['running', 'paused', 'notStarted'] as const satisfies readonly WorkTrendKey[]
-
-/** The list a stat card opens on the Overview. */
-const STAT_COLUMN: Record<(typeof STAT_KEYS)[number], ListState | undefined> = {
-  running: 'running',
-  paused: 'paused',
-  // Ready and Held together have no list of their own: the card opens the whole list
-  notStarted: undefined,
+/** The stored states each count takes in, for its daily samples and its Issues. */
+const STAT_STATES: Record<ReasonCount, readonly OpenIssueState[]> = {
+  notStarted: WORK_TREND_STATES.notStarted,
+  inWork: IN_WORK_TREND_STATES,
+  checking: WORK_TREND_STATES.checking,
 }
 
-/** Issues in the stored states a trend series counts, in the order the server sent them. */
-const issuesOf = (data: FlowModel, key: WorkTrendKey) =>
-  WORK_TREND_STATES[key].flatMap((state) => data.states[state].issues)
+/** Issues in the stored states a count takes in, in the order the server sent them. */
+const issuesOf = (data: FlowModel, key: ReasonCount) => STAT_STATES[key].flatMap((state) => data.states[state].issues)
 
 export interface FlowStat {
-  key: (typeof STAT_KEYS)[number] | 'shipped'
+  key: ReasonCount | 'shipped'
   title: string
   subtitle: string
   value: number
@@ -317,8 +280,7 @@ export interface FlowStat {
   sub: string
   footer: [{ label: string; value: string }, { label: string; value: string }]
   /** the list the card opens on the Overview */
-  /** the list the card opens; none: the whole list */
-  state: ListState | undefined
+  state: ListState
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, n) => total + n, 0)
@@ -358,67 +320,75 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 /** The four stat cards above the list: factory-wide, so never from the filtered cards. */
 export function statsOf(data: FlowModel, now: number): FlowStat[] {
   const { trend, work } = data
-  const issues = (key: WorkTrendKey) => issuesOf(data, key)
+  const issues = (key: ReasonCount) => issuesOf(data, key)
+  const reasons: Reasons = reasonsOf(data)
   const labels = trend.at.map(shortDate)
   const xLabels = xLabelsOf(trend.at)
-  const values = { running: work.running, paused: work.paused, notStarted: work.ready + work.held }
-  const line = (key: (typeof STAT_KEYS)[number]) => {
-    // the daily samples: the sum of the stored states the series takes in, as the figure above them is
+  const line = (key: ReasonCount) => {
+    // the daily samples: the sum of the stored states the count takes in, as the figure above them is
     const series = trend.at.map((_, i) =>
-      WORK_TREND_STATES[key].reduce((total, state) => total + (trend.states[state][i] ?? 0), 0),
+      STAT_STATES[key].reduce((total, state) => total + (trend.states[state][i] ?? 0), 0),
     )
     return {
       key,
-      value: values[key],
+      value: work[key],
       delta: (series.at(-1) ?? 0) - (series[0] ?? 0),
       series,
       labels,
       xLabels,
       subtitle: 'Issues, vs 7 days ago',
-      state: STAT_COLUMN[key],
+      state: key,
+      title: countLabel(key),
     } as const
   }
   const shipped = sum(trend.shipped)
   const queue = data.queueStates.global
   const queueWord = `${queue.charAt(0).toUpperCase()}${queue.slice(1)}`
-  const oldest = (key: WorkTrendKey) =>
+  const oldest = (key: ReasonCount) =>
     longestWords(
       issues(key).map((i) => i.since),
       now,
     )
-  const projects = (key: WorkTrendKey) => String(distinct(issues(key).map((i) => i.repo)))
+  const projects = (key: ReasonCount) => String(distinct(issues(key).map((i) => i.repo)))
   return [
     {
-      ...line('running'),
-      title: 'Running',
-      higherIsBetter: true,
-      sub:
-        work.running === 0
-          ? 'Nothing running'
-          : `in ${plural(distinct(issues('running').map((i) => i.repo)), 'project')}${work.checking > 0 ? `, ${work.checking} more checking` : ''}`,
+      ...line('notStarted'),
+      higherIsBetter: false,
+      sub: work.notStarted === 0 ? 'Nothing to start' : reasonWords(reasons.notStarted, 3),
       footer: [
-        { label: 'Oldest', value: oldest('running') },
+        { label: 'Oldest', value: oldest('notStarted') },
         { label: 'Queue', value: queueWord },
       ],
     },
     {
-      ...line('paused'),
-      title: 'Paused',
-      higherIsBetter: false,
-      sub: work.paused === 0 ? 'Nothing paused' : splitWords(work.split.paused, PAUSED_LABEL),
+      ...line('inWork'),
+      higherIsBetter: true,
+      sub:
+        work.inWork === 0
+          ? 'Nothing in work'
+          : `${work.running} running${
+              work.inWork > work.running
+                ? `, ${reasonWords(
+                    reasons.inWork.filter((reason) => reason.word !== 'running'),
+                    3,
+                  )}`
+                : ''
+            }`,
       footer: [
-        { label: 'Oldest', value: oldest('paused') },
-        { label: 'Projects', value: projects('paused') },
+        { label: 'Oldest', value: oldest('inWork') },
+        { label: 'Projects', value: projects('inWork') },
       ],
     },
     {
-      ...line('notStarted'),
-      title: 'Not started',
+      ...line('checking'),
       higherIsBetter: false,
-      sub: work.ready + work.held === 0 ? 'Nothing to start' : `${work.ready} ready, ${work.held} held`,
+      sub:
+        work.checking === 0
+          ? 'Nothing checking'
+          : `in ${plural(distinct(issues('checking').map((i) => i.repo)), 'project')}`,
       footer: [
-        { label: 'Oldest', value: oldest('notStarted') },
-        { label: 'Projects', value: projects('notStarted') },
+        { label: 'Oldest', value: oldest('checking') },
+        { label: 'Projects', value: projects('checking') },
       ],
     },
     {
@@ -466,7 +436,7 @@ export function bucketWords(at: number, bucket: FlowTrendSeries['bucket']): stri
 }
 
 /** One count of the trend as the chart plots it: the bucket starts, and the peak and the average of each bucket. */
-export function trendLines(series: FlowTrendSeries, count: WorkTrendKey) {
+export function trendLines(series: FlowTrendSeries, count: ReasonCount) {
   return {
     times: series.buckets.map((b) => Date.parse(b.at)),
     peak: series.buckets.map((b) => b[count].peak),

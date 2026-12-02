@@ -123,7 +123,7 @@ for (const path of [
   '/accounts',
   '/needs-you',
   '/',
-  '/?state=running',
+  '/?state=inWork',
   '/artifacts',
   '/projects',
   '/projects/argo',

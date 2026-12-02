@@ -12,6 +12,8 @@ import {
   type SeatKpis,
   judgeOverTheLine,
   meetsTarget,
+  REASONS,
+  type ReasonKind,
   shareText,
 } from '@software-factory/contract'
 import type { Tone } from '../components/kit/tone'
@@ -500,30 +502,9 @@ export const PARTS_ON_CARD: ReadonlySet<KpiKey> = new Set(['owner_acts', 'errand
 const msWords = (ms: number | null): string =>
   ms === null ? '–' : ms < 1000 ? `${Math.round(ms)} ms` : formatValue('ms', ms)
 
-const QUEUE_REASON_WORDS: Record<string, string> = {
-  memory: 'Host memory',
-  memory_fit: 'Memory: the lead does not fit',
-  claim: "The repo's claim",
-  lane: "A lane's cap",
-  window: "An account's window",
-  cap: "An account's lead cap",
-  load: 'Host load',
-  aim: "The host's lead count",
-  tests: 'The test line',
-  boot: 'Host boot grace',
-  drain: 'The whole queue is draining',
-  chain: 'An after edge',
-  line: 'A stopped line',
-  finalizing: 'Another Issue finalizing',
-  spec: 'A Spec at the owner',
-  date: 'Not before a date',
-  unknown_project: 'An unknown project',
-  doctor: "The project's doctor check",
-  unrecorded: 'No reason recorded',
-}
-
-/** A queue reason kind in words; a kind the Console does not know reads as itself. */
-export const queueReasonWords = (kind: string): string => QUEUE_REASON_WORDS[kind] ?? kind
+/** A queue reason kind as the contract's reason table words it; a kind the table has no row for reads as itself. */
+export const queueReasonWords = (kind: string): string =>
+  Object.hasOwn(REASONS, kind) ? REASONS[kind as ReasonKind].word : kind
 
 /** The seat rows of the "By seat" table, in the words the Console shows. */
 export const SEAT_LABEL: Record<SeatKpiRow['seat'], string> = { light: 'Light', lead: 'Lead', filed: 'Filed seat' }

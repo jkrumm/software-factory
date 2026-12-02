@@ -1,36 +1,40 @@
 import { Link } from '@tanstack/react-router'
-import type { WorkWord } from '@software-factory/contract'
-import { workSplitWords } from '@/lib/flow'
-import { LANGUAGE } from '@/lib/language.gen'
+import { REASON_COUNTS, type ReasonCount } from '@software-factory/contract'
 import { useFlow } from '@/lib/queries'
+import { countLabel, reasonsOf, reasonWords } from '@/lib/standing'
 import { cn } from '@/lib/utils'
 
-const COUNTS = [
-  { key: 'running', label: 'Running' },
-  { key: 'paused', label: 'Paused' },
-  { key: 'ready', label: 'Ready' },
-  { key: 'held', label: 'Held' },
-  { key: 'checking', label: 'Checking' },
-] as const satisfies readonly { key: WorkWord; label: string }[]
+/** What each count means, for the hover. */
+const DEFINITION = {
+  notStarted: 'No lead has begun the Issue.',
+  inWork: 'A lead has the Issue: it runs, or waits on a named reason.',
+  checking: 'Shipped and deployed; the watch is on.',
+} as const satisfies Record<ReasonCount, string>
 
 /**
- * Running, Paused, Ready, Held and Checking Issues, counted once for the whole console (`FlowModel.work`): each a link to the Overview
- * filtered to that word. The lamp is lit on Running only, steady, while a lead runs. Checking comes last and quieter.
+ * Not started, In work and Checking Issues, counted once for the whole console (`FlowModel.work`): each a link to the Overview
+ * filtered to that count. In work says how many of them run, and Not started and In work name their largest reasons beside
+ * the number. The lamp is lit on In work while a lead runs. Checking comes last and quieter.
  */
 export function Counts() {
-  const work = useFlow().data?.work
+  const flow = useFlow().data
+  const work = flow?.work
+  const reasons = flow ? reasonsOf(flow) : null
   return (
     <nav
       aria-label="Issues in flight"
       className="no-scrollbar flex min-w-0 flex-1 basis-0 items-center gap-x-0.5 overflow-x-auto sm:gap-x-1 min-[1280px]:flex-none min-[1280px]:basis-auto min-[1280px]:overflow-visible"
     >
-      {COUNTS.map(({ key, label }) => {
+      {REASON_COUNTS.map((key) => {
         const count = work?.[key]
-        const split = work ? workSplitWords(work, key) : ''
+        const label = countLabel(key)
+        const share = key === 'inWork' && work ? `${work.running} running` : null
+        const why = reasons && key !== 'checking' && count ? reasonWords(reasons[key], 1) : ''
+        const all = reasons && key !== 'checking' ? reasonWords(reasons[key], Number.POSITIVE_INFINITY) : ''
         return (
           <Link
             key={key}
-            title={`${count ?? '-'} ${label}. ${LANGUAGE[key]}${split ? ` ${label} by what holds it: ${split}.` : ''}`}
+            title={`${count ?? '-'} ${label}. ${DEFINITION[key]}${share ? ` ${share}.` : ''}${all ? ` By reason: ${all}.` : ''}`}
             to="/"
             search={{ state: key } as never}
             className={cn(
@@ -38,16 +42,25 @@ export function Counts() {
               key === 'checking' && 'opacity-70',
             )}
           >
-            {/* only Running has a lamp; the slot is kept on all five so the figures line up */}
+            {/* only In work has a lamp, lit while a lead runs; the slot is kept on all three so the figures line up */}
             <span
               aria-hidden="true"
               className={cn(
                 'size-2 rounded-full max-sm:hidden',
-                key === 'running' && count ? 'bg-good' : 'bg-transparent',
+                key === 'inWork' && work?.running ? 'bg-good' : 'bg-transparent',
               )}
             />
             <span className="min-w-[1ch] text-right text-[13px] font-semibold text-foreground">{count ?? '-'}</span>{' '}
-            {label.toLowerCase()}
+            <span>
+              {label.toLowerCase()}
+              {share ? <span data-part="share"> ({share})</span> : null}
+              {why ? <span className="max-[1499px]:hidden">:</span> : null}
+            </span>
+            {why ? (
+              <span data-part="reasons" className="max-w-[24ch] truncate max-[1499px]:hidden">
+                {why}
+              </span>
+            ) : null}
           </Link>
         )
       })}

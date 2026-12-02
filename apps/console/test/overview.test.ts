@@ -105,11 +105,11 @@ describe('queueBindingOf', () => {
       }),
       queueStates: { global: 'run', projects: {}, prios: {}, switches: { queue: null, projects: {} } },
     })
-    // Not started is Ready plus Held: the settling Issue counts, though no queue reason holds it
+    // Not started counts the settling Issue too, though no queue reason holds it
     expect(result.notStarted).toBe(5)
     expect(result.binding).toEqual({
       kind: 'memory',
-      words: 'Host memory',
+      words: 'the host',
       count: 2,
       message: 'the host is short of memory',
     })
@@ -138,7 +138,7 @@ describe('queueBindingOf', () => {
     })
     expect(projectDrain.binding).toEqual({
       kind: 'drain:weatherorb',
-      words: 'weatherorb is draining',
+      words: 'your switch: weatherorb set to drain',
       count: 2,
       message: weather,
     })
@@ -157,7 +157,7 @@ describe('queueBindingOf', () => {
     })
     expect(drained.binding).toEqual({
       kind: 'drain',
-      words: 'The whole queue is draining',
+      words: 'your switch: the whole queue set to drain',
       count: 2,
       message: wholeQueue,
     })

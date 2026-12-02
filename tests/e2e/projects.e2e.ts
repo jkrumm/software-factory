@@ -23,7 +23,7 @@ interface Index {
     digest: { headline: string } | null
   }[]
 }
-type Work = Record<'running' | 'paused' | 'ready' | 'held' | 'checking', number>
+type Work = Record<'running' | 'paused' | 'ready' | 'held' | 'checking' | 'notStarted' | 'inWork', number>
 interface Flow {
   states: Record<string, { issues: { id: string; repo: string }[] }>
 }
@@ -128,9 +128,9 @@ test("a row shows the API's figures: the state bar, the shipped count, the lamp,
   if (!argo) throw new Error('argo is not a project')
   await page.goto('/projects')
   const row = rows(page).and(page.locator(`[data-project="${PROJECT}"]`))
-  const { running, paused, ready, held, checking } = argo.counts.work
+  const { running, paused, ready, held, checking, notStarted, inWork } = argo.counts.work
   await expect(row.getByRole('img', { name: `Open Issues of ${PROJECT}` })).toHaveAccessibleName(
-    `Open Issues of ${PROJECT}: ${running} running, ${paused} paused, ${ready} ready, ${held} held, ${checking} checking`,
+    `Open Issues of ${PROJECT}: ${notStarted} not started, ${inWork} in work (${running} running), ${checking} checking`,
   )
   const cells = row.locator('td')
   const heads = await table(page)
@@ -268,7 +268,7 @@ test('the first screen answers health, now, next and shipped in 1800 by 1200 wit
   await expect(page.getByRole('heading', { level: 2, name: 'Moving now' })).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: 'Next' })).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: 'Shipped' })).toBeVisible()
-  for (const list of ['Running', 'Paused', 'Ready', 'Held', 'Next plan rows', 'Newest shipped']) {
+  for (const list of ['In work', 'Not started', 'Next plan rows', 'Newest shipped']) {
     const items = page.getByRole('list', { name: list }).getByRole('listitem')
     expect(await items.count()).toBeLessThanOrEqual(5)
   }

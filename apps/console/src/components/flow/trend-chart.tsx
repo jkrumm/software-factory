@@ -1,31 +1,28 @@
-import { WORK_TREND_KEYS, type WorkTrendKey } from '@software-factory/contract'
+import { REASON_COUNTS, type ReasonCount } from '@software-factory/contract'
 import { useState } from 'react'
 import { InfoHint, Segments, TimeChart } from '@/components/kit'
 import { useWindowKeys } from '@/components/shortcuts'
 import { bucketWords, DEFAULT_TREND_RANGE, TREND_RANGES, type TrendRange, trendLines } from '@/lib/flow'
 import { useFlowTrend } from '@/lib/queries'
+import { countLabel } from '@/lib/standing'
 
-const COUNT_LABEL: Record<WorkTrendKey, string> = {
-  running: 'Running',
-  paused: 'Paused',
-  notStarted: 'Not started',
-  checking: 'Checking',
-}
-
-/** The word each series is defined under in `docs/language.md`. */
-const COUNT_WORD = { running: 'running', paused: 'paused', notStarted: 'not started', checking: 'checking' } as const
+/** The word each series is defined under in `docs/language.md`; In work has none of its own yet. */
+const COUNT_WORD = { notStarted: 'not started', inWork: undefined, checking: 'checking' } as const satisfies Record<
+  ReasonCount,
+  'not started' | 'checking' | undefined
+>
 
 /** The windows from shorter to longer: `[` and `]` step through them. */
 const RANGE_KEYS = TREND_RANGES.map((choice) => choice.key)
 
 /**
- * Issues over time: the peak and the average of one count (running, paused, not started or checking) in every bucket of a window,
+ * Issues over time: the peak and the average of one count (not started, in work or checking) in every bucket of a window,
  * from the server's applied events, so a daytime peak between two instants still shows. The window and the bucket are
  * chosen in the chart's own frame; both lines are plotted from zero.
  */
 export function TrendChart() {
   const [rangeKey, setRangeKey] = useState<TrendRange['key']>(DEFAULT_TREND_RANGE.key)
-  const [count, setCount] = useState<WorkTrendKey>('running')
+  const [count, setCount] = useState<ReasonCount>('inWork')
   useWindowKeys(RANGE_KEYS, rangeKey, setRangeKey)
   const range = TREND_RANGES.find((choice) => choice.key === rangeKey) ?? DEFAULT_TREND_RANGE
   const { data, error, isPending } = useFlowTrend(range.window, range.bucket)
@@ -44,7 +41,7 @@ export function TrendChart() {
         <div className="mr-auto min-w-0">
           <h2 className="flex items-center gap-0.5 text-[length:var(--vx-text-md)] leading-tight font-semibold tracking-tight">
             Issues over time
-            <InfoHint word={COUNT_WORD[count]} className="-my-1" />
+            {COUNT_WORD[count] ? <InfoHint word={COUNT_WORD[count]} className="-my-1" /> : null}
           </h2>
           <p className="text-xs text-muted-foreground">
             Issues, never sessions: the most at any instant of {range.bucket === 'hour' ? 'an hour' : 'a day'} and the
@@ -53,7 +50,7 @@ export function TrendChart() {
         </div>
         <Segments
           label="Count"
-          choices={WORK_TREND_KEYS.map((key) => ({ key, label: COUNT_LABEL[key] }))}
+          choices={REASON_COUNTS.map((key) => ({ key, label: countLabel(key) }))}
           value={count}
           onChange={setCount}
         />
@@ -70,7 +67,7 @@ export function TrendChart() {
                 >
                   {peak}
                 </span>{' '}
-                peak {COUNT_LABEL[count].toLowerCase()} in the window
+                peak {countLabel(count).toLowerCase()} in the window
               </span>
               <span className="ml-auto flex items-center gap-4 text-xs">
                 <span className="inline-flex items-center gap-1.5">
@@ -92,7 +89,7 @@ export function TrendChart() {
               </span>
             </div>
             <TimeChart
-              name={`${COUNT_LABEL[count]} Issues`}
+              name={`${countLabel(count)} Issues`}
               times={lines.times}
               timeLabel={word}
               series={[

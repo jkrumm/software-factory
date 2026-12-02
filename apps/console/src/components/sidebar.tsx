@@ -1,4 +1,4 @@
-import { HourglassIcon, LockSimpleIcon, QueueIcon, SidebarSimpleIcon, XIcon } from '@phosphor-icons/react'
+import { MagnifyingGlassIcon, QueueIcon, SidebarSimpleIcon, XIcon } from '@phosphor-icons/react'
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
 import { Link } from '@tanstack/react-router'
 import { createContext, type ReactElement, type ReactNode, use, useCallback, useMemo, useState } from 'react'
@@ -6,8 +6,9 @@ import { createPortal } from 'react-dom'
 import { InfoHint, type InfoWord } from '@/components/kit'
 import { Logo } from '@/components/logo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { openOfWork, WORK_WORDS, type WorkCounts } from '@software-factory/contract'
-import { cardsOf, countsOf, LIST_LABEL, openCount } from '@/lib/flow'
+import { openOfCounts, REASON_COUNTS, type WorkCounts } from '@software-factory/contract'
+import { cardsOf, countsOf, openCount } from '@/lib/flow'
+import { countLabel } from '@/lib/standing'
 import { NAV_GROUPS, type NavItem } from '@/lib/nav'
 import { useFlow } from '@/lib/queries'
 import { cn } from '@/lib/utils'
@@ -112,14 +113,16 @@ export function ActiveFilters({ chips }: { chips: FilterChip[] }) {
 }
 
 /**
- * The open Issues of a row by the five words, as small figures: a lit lamp (Running), an hourglass (Paused), a queue
- * (Ready) and a lock (Held); Checking is in the hover only. A zero keeps its slot empty so the figures of every row line
- * up; with all five at zero nothing shows.
+ * The open Issues of a row by the three counts, as small figures: a queue (Not started), a lit lamp (In work, lit while a
+ * lead runs) and a lens (Checking). A zero keeps its slot empty so the figures of every row line up; with all three at zero
+ * nothing shows. The hover names the counts and how many of In work run.
  */
 function OpenFigures({ work }: { work: WorkCounts }) {
-  if (openOfWork(work) === 0) return null
-  const words = WORK_WORDS.flatMap((word) =>
-    work[word] ? [`${work[word]} ${LIST_LABEL[word].toLowerCase()}`] : [],
+  if (openOfCounts(work) === 0) return null
+  const words = REASON_COUNTS.flatMap((count) =>
+    work[count]
+      ? [`${work[count]} ${countLabel(count).toLowerCase()}${count === 'inWork' ? ` (${work.running} running)` : ''}`]
+      : [],
   ).join(', ')
   const slot = 'flex w-7 shrink-0 items-center gap-0.5'
   const figure = (count: number, mark: ReactNode, strong?: boolean) => (
@@ -138,10 +141,15 @@ function OpenFigures({ work }: { work: WorkCounts }) {
       title={`${words} (Issues, not sessions)`}
       className="flex shrink-0 items-center gap-0.5 text-xs font-normal tabular-nums"
     >
-      {figure(work.running, <span className="mx-[3px] size-1.5 shrink-0 rounded-full bg-good" />, true)}
-      {figure(work.paused, <HourglassIcon className="size-3 shrink-0" />)}
-      {figure(work.ready, <QueueIcon className="size-3 shrink-0" />)}
-      {figure(work.held, <LockSimpleIcon className="size-3 shrink-0" />)}
+      {figure(work.notStarted, <QueueIcon className="size-3 shrink-0" />)}
+      {figure(
+        work.inWork,
+        <span
+          className={cn('mx-[3px] size-1.5 shrink-0 rounded-full', work.running ? 'bg-good' : 'bg-muted-foreground')}
+        />,
+        true,
+      )}
+      {figure(work.checking, <MagnifyingGlassIcon className="size-3 shrink-0" />)}
     </span>
   )
 }
@@ -167,7 +175,7 @@ export function SidebarEntry({
   countLabel?: string
   /** The sentence for the count's hover, saying what exactly is counted. */
   countTitle?: string
-  /** The open Issues behind this row, by the five words; a row with none shows no figure. */
+  /** The open Issues behind this row, by the three counts; a row with none shows no figure. */
   open?: WorkCounts
   pressed?: boolean
   current?: boolean

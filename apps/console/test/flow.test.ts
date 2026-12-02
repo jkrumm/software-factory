@@ -106,9 +106,9 @@ test('origins are words', () => {
 
 test('the reason line: wait reason, queue message only when present; a closed card carries the outcome as its state', () => {
   const cards = cardsOf(data)
-  expect(cards.paused[0]?.reason).toBe('On you: a Decision')
-  expect(cards.held.map((card) => card.reason)).toEqual(['Being settled', 'waits for another change'])
-  expect(cards.ready[0]?.reason).toBeNull()
+  expect(cards.paused[0]?.reason).toBe('On you')
+  expect(cards.held.map((card) => card.reason)).toEqual(['Cannot run here', 'waits for another change'])
+  expect(cards.ready[0]?.reason).toBe('The accounts')
   expect(cards.closed[0]).toMatchObject({ reason: null, state: 'healed', since: SINCE })
 })
 
@@ -129,25 +129,29 @@ test('the note counts open and closed', () => {
   expect(flowNote(countsOf(cardsOf(data)))).toBe('4 open, 1 closed in the last day')
 })
 
-test('a state value names a list or is dropped; the stored names of an old link read as their word', () => {
-  expect(listStateOf('running')).toBe('running')
+test('a state value names a list or is dropped; the names of an old link read as the count that replaced them', () => {
+  expect(listStateOf('notStarted')).toBe('notStarted')
+  expect(listStateOf('inWork')).toBe('inWork')
   expect(listStateOf('closed')).toBe('closed')
-  expect(listStateOf('working')).toBe('running')
-  expect(listStateOf('waiting')).toBe('paused')
-  expect(listStateOf('queued')).toBe('ready')
-  expect(listStateOf('settling')).toBe('held')
+  expect(listStateOf('running')).toBe('inWork')
+  expect(listStateOf('paused')).toBe('inWork')
+  expect(listStateOf('ready')).toBe('notStarted')
+  expect(listStateOf('held')).toBe('notStarted')
+  expect(listStateOf('working')).toBe('inWork')
+  expect(listStateOf('waiting')).toBe('inWork')
+  expect(listStateOf('queued')).toBe('notStarted')
+  expect(listStateOf('settling')).toBe('notStarted')
   expect(listStateOf('watching')).toBe('checking')
   expect(listStateOf('nope')).toBeUndefined()
   expect(listStateOf(undefined)).toBeUndefined()
 })
 
-test('a state leaves the cards alone and picks what the list shows: one word, or what closed lately', () => {
-  expect(countsOf(cardsOf(data, { state: 'paused' }))).toEqual(countsOf(cardsOf(data)))
+test('a state leaves the cards alone and picks what the list shows: one count, or what closed lately', () => {
+  expect(countsOf(cardsOf(data, { state: 'inWork' }))).toEqual(countsOf(cardsOf(data)))
   const cards = cardsOf(data)
-  expect(listOf(cards, 'paused').map((c) => c.number)).toEqual([4])
-  expect(listOf(cards, 'held').map((c) => c.number)).toEqual([1, 2])
-  expect(listOf(cards, 'ready').map((c) => c.number)).toEqual([3])
-  expect(listOf(cards, 'running')).toEqual([])
+  expect(listOf(cards, 'inWork').map((c) => c.number)).toEqual([4])
+  expect(listOf(cards, 'notStarted').map((c) => c.number)).toEqual([3, 1, 2])
+  expect(listOf(cards, 'checking')).toEqual([])
   expect(listOf(cards, 'closed').map((c) => c.number)).toEqual([5])
   // no state: every open Issue, then what closed lately
   expect(listOf(cards).map((c) => c.number)).toEqual([4, 3, 1, 2, 5])
@@ -166,7 +170,7 @@ test('the list sorts by the pressed column and keeps the order of ties', () => {
   // every card has the same `since`: a sort by it leaves the order alone, either way
   expect(sortedCards(cards, { key: 'since', direction: 'desc' }).map((c) => c.number)).toEqual([4, 3, 1, 2, 5])
   expect(sortedCards(cards, { key: 'title', direction: 'desc' }).map((c) => c.number)).toEqual([4, 3, 2, 1, 5])
-  expect(defaultSort('running')).toEqual({ key: 'since', direction: 'asc' })
+  expect(defaultSort('inWork')).toEqual({ key: 'since', direction: 'asc' })
   expect(defaultSort('closed')).toEqual({ key: 'since', direction: 'desc' })
 })
 
@@ -204,10 +208,10 @@ test('Checking is its own word; the sidebar, the strip and the cards count alike
   const model = withWork({ ...data, states })
   expect(model.work).toMatchObject({ running: 2, paused: 1, ready: 1, held: 2, checking: 1 })
   expect(openSplits(model, 'repo').argo).toMatchObject({ running: 1, held: 2, checking: 1 })
-  // the stat cards show the figures of the strip, Not started being Ready and Held together
-  const [running, paused, notStarted] = statsOf(model, Date.parse(SINCE))
-  expect([running?.value, paused?.value, notStarted?.value]).toEqual([2, 1, 3])
-  expect(running?.sub).toBe('in 2 projects, 1 more checking')
+  // the stat cards show the figures of the strip: the three counts
+  const [notStarted, inWork, checking] = statsOf(model, Date.parse(SINCE))
+  expect([notStarted?.value, inWork?.value, checking?.value]).toEqual([3, 3, 1])
+  expect(inWork?.sub).toBe('2 running, on you 1')
   const splits = Object.values(openSplits(model, 'repo'))
   expect(splits.reduce((n, split) => n + split.running, 0)).toBe(model.work.running)
   expect(splits.reduce((n, split) => n + split.checking, 0)).toBe(model.work.checking)
@@ -244,32 +248,35 @@ test('the longest time in a state', () => {
 
 test('the stat row: live counts, trend deltas, subs, footers and the 7-day sums', () => {
   const now = Date.parse(SINCE) + 2 * 3_600_000
-  const [running, paused, notStarted, shipped] = statsOf(withWork(data), now)
-  expect(running).toMatchObject({
-    title: 'Running',
-    value: 0,
-    delta: 1,
-    higherIsBetter: true,
-    sub: 'Nothing running',
-    state: 'running',
-  })
-  expect(running?.series).toEqual([1, 2, 2, 3, 3, 2, 1, 2])
-  expect(running?.footer).toEqual([
-    { label: 'Oldest', value: 'None' },
-    { label: 'Queue', value: 'Run' },
-  ])
-  expect(paused).toMatchObject({ value: 1, delta: 1, higherIsBetter: false, sub: 'on you 1', state: 'paused' })
-  expect(paused?.footer[0]).toEqual({ label: 'Oldest', value: '2 h' })
-  // not started is Ready and Held: its sample is the sum of both stored states
+  const [notStarted, inWork, checking, shipped] = statsOf(withWork(data), now)
+  // the three counts, each with the table's reasons beside it: its sample is the sum of the stored states it takes in
   expect(notStarted).toMatchObject({
     title: 'Not started',
     value: 3,
     delta: 0,
-    sub: '1 ready, 2 held',
-    state: undefined,
+    higherIsBetter: false,
+    sub: 'cannot run here 1, on another Issue 1, the accounts 1',
+    state: 'notStarted',
   })
   expect(notStarted?.series).toEqual([3, 3, 2, 2, 2, 2, 3, 3])
-  expect(notStarted?.footer[1]).toEqual({ label: 'Projects', value: '2' })
+  expect(notStarted?.footer).toEqual([
+    { label: 'Oldest', value: '2 h' },
+    { label: 'Queue', value: 'Run' },
+  ])
+  expect(inWork).toMatchObject({
+    title: 'In work',
+    value: 1,
+    delta: 2,
+    higherIsBetter: true,
+    sub: '0 running, on you 1',
+    state: 'inWork',
+  })
+  expect(inWork?.series).toEqual([1, 2, 3, 4, 4, 3, 2, 3])
+  expect(inWork?.footer).toEqual([
+    { label: 'Oldest', value: '2 h' },
+    { label: 'Projects', value: '1' },
+  ])
+  expect(checking).toMatchObject({ title: 'Checking', value: 0, sub: 'Nothing checking', state: 'checking' })
   expect(shipped).toMatchObject({
     title: 'Shipped this week',
     value: 8,

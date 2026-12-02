@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test'
-import { workOf } from '@software-factory/contract'
-import { pausedReason } from '../../apps/console/src/lib/paused-reason.ts'
+import { REASONS, type ReasonKind, workOf } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { expectHint } from './hints.ts'
 import { api } from './seed.ts'
@@ -34,7 +33,7 @@ interface Item {
 }
 interface Flow {
   states: Record<State, { count: number; issues: Item[] }>
-  work: Record<Word, number>
+  work: Record<Word | 'notStarted' | 'inWork', number>
   closedRecently: Item[]
   trend: { states: Record<State, number[]>; shipped: number[]; shippedBefore: number }
 }
@@ -61,7 +60,7 @@ const row = (page: Page, title: string) => rows(page).filter({ hasText: title })
 const pick = (page: Page, group: 'Projects' | 'Origin', label: string) =>
   page
     .getByRole('group', { name: group })
-    .getByRole('link', { name: new RegExp(`^${label}( \\d+ (running|paused|ready|held|checking).*)?$`) })
+    .getByRole('link', { name: new RegExp(`^${label}( \\d+ (not started|in work|checking).*)?$`) })
     .click()
 
 test('Flow is the numbers and their charts: no state columns, and the list is collapsed until a filter is set', async ({
@@ -74,9 +73,7 @@ test('Flow is the numbers and their charts: no state columns, and the list is co
   await expect(page.getByTestId('flow-trend')).toBeVisible()
   await expect(page.getByTestId('flow-columns')).toHaveCount(0)
   await expect(page.getByRole('tablist')).toHaveCount(0)
-  await expect(page.getByRole('region', { name: /^(Running|Paused|Ready|Held|Checking|Closed recently)/ })).toHaveCount(
-    0,
-  )
+  await expect(page.getByRole('region', { name: /^(Not started|In work|Checking|Closed recently)/ })).toHaveCount(0)
   await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
   await expect(rows(page)).toHaveCount(0)
   const openCount = open(flow).length
@@ -87,13 +84,13 @@ test('a row shows the number, kind, title, project, origin, state, a reason and 
   const flow = await flowOf(apiUrl)
   const waiting = issuesOf(flow, 'paused').find((i) => i.waitReason)
   if (!waiting) throw new Error('the seed has no paused Issue')
-  await page.goto('/?state=paused')
+  await page.goto('/?state=inWork')
   const card = row(page, waiting.title)
   await expect(card).toBeVisible()
   await expect(card).toContainText(waiting.repo)
   await expect(card).toContainText(ORIGIN_WORD[waiting.origin] ?? waiting.origin)
   await expect(card).toContainText('Paused')
-  await expect(card).toContainText(pausedReason(waiting.waitReason ?? null) ?? '')
+  await expect(card).toContainText(REASONS[waiting.waitReason as ReasonKind].word, { ignoreCase: true })
   await expect(card).toContainText(/just now|\d+ (min|h|d) ago/)
   await expect(card).toContainText(`#${waiting.id.replace('issue_', '')}`)
   await expect(
@@ -106,7 +103,7 @@ test('a row is a link to its Issue page (a plain click opens the peek, peek.e2e.
   const flow = await flowOf(apiUrl)
   const working = issuesOf(flow, 'running')[0]
   if (!working) throw new Error('the seed has no running Issue')
-  await page.goto('/?state=running')
+  await page.goto('/?state=inWork')
   await expect(row(page, working.title).getByRole('link', { name: working.title })).toHaveAttribute(
     'href',
     /\/issues\/\d+$/,
@@ -126,19 +123,19 @@ test('the stat row shows the API figures and a card opens the list of the Issues
   await expect(cards).toHaveCount(4)
   const shipped = flow.trend.shipped.reduce((a, b) => a + b, 0)
   const expected: [string, number][] = [
-    ['Running', flow.work.running],
-    ['Paused', flow.work.paused],
-    ['Not started', flow.work.ready + flow.work.held],
+    ['Not started', flow.work.notStarted],
+    ['In work', flow.work.inWork],
+    ['Checking', flow.work.checking],
     ['Shipped this week', shipped],
   ]
   for (const [i, [title, value]] of expected.entries()) {
     await expect(cards.nth(i).getByRole('heading', { name: title })).toBeVisible()
     await expect(cards.nth(i).getByText(String(value), { exact: true }).first()).toBeVisible()
   }
-  await totals.getByRole('link', { name: 'Running' }).click()
-  await expect(page).toHaveURL(/\/\?state=running$/)
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(`Running ${flow.work.running}`)
-  await expect(rows(page)).toHaveCount(flow.work.running)
+  await totals.getByRole('link', { name: 'In work' }).click()
+  await expect(page).toHaveURL(/\/\?state=inWork$/)
+  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(`In work ${flow.work.inWork}`)
+  await expect(rows(page)).toHaveCount(flow.work.inWork)
   await page.goto('/')
   await totals.getByRole('link', { name: 'Shipped this week' }).click()
   await expect(page).toHaveURL(/\/\?state=closed$/)
@@ -153,22 +150,30 @@ test('the strip, the stat cards and the sidebar count the same Issues, each card
   await page.goto('/')
   const strip = page.getByRole('navigation', { name: 'Issues in flight' })
   const cards = page.getByRole('group', { name: 'Totals' }).locator('article')
-  for (const key of WORDS)
-    await expect(strip.getByRole('link', { name: new RegExp(`^${flow.work[key]} ${key}`) })).toBeVisible()
-  for (const [i, word] of (['running', 'paused', 'not started'] as const).entries())
-    await expectHint(cards.nth(i), word)
+  for (const [key, label] of [
+    ['notStarted', 'not started'],
+    ['inWork', 'in work'],
+    ['checking', 'checking'],
+  ] as const)
+    await expect(strip.getByRole('link', { name: new RegExp(`^${flow.work[key]} ${label}`) })).toBeVisible()
+  await expectHint(cards.nth(0), 'not started')
+  await expectHint(cards.nth(2), 'checking')
 })
 
-for (const count of WORDS) {
-  test(`the header strip's ${count} count opens a list of exactly those Issues`, async ({ page, apiUrl }) => {
+for (const [count, label, words] of [
+  ['notStarted', 'not started', ['ready', 'held']],
+  ['inWork', 'in work', ['running', 'paused']],
+  ['checking', 'checking', ['checking']],
+] as const) {
+  test(`the header strip's ${label} count opens a list of exactly those Issues`, async ({ page, apiUrl }) => {
     const flow = await flowOf(apiUrl)
     await page.goto('/')
     await page
       .getByRole('navigation', { name: 'Issues in flight' })
-      .getByRole('link', { name: new RegExp(`${count}$`) })
+      .getByRole('link', { name: new RegExp(`${label}`) })
       .click()
     await expect(page).toHaveURL(new RegExp(`/\\?state=${count}$`))
-    const issues = issuesOf(flow, count)
+    const issues = words.flatMap((word) => issuesOf(flow, word))
     await expect(list(page)).not.toHaveAttribute('data-collapsed', 'true')
     await expect(rows(page)).toHaveCount(issues.length)
     for (const issue of issues) await expect(row(page, issue.title)).toBeVisible()
@@ -176,7 +181,7 @@ for (const count of WORDS) {
 }
 
 test('the list sorts by a pressed column, and pressing it again reverses it', async ({ page }) => {
-  await page.goto('/?state=running')
+  await page.goto('/?state=inWork')
   const number = page.getByRole('columnheader', { name: 'Issue' })
   const numbers = async () =>
     (await rows(page).evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''))).map((text) =>
@@ -195,7 +200,7 @@ test('the list sorts by a pressed column, and pressing it again reverses it', as
 })
 
 test("the list links to the Chain, for the project when the rows are one project's", async ({ page, apiUrl }) => {
-  await page.goto('/?state=running')
+  await page.goto('/?state=inWork')
   await expect(list(page).getByRole('link', { name: 'See how these depend' })).toHaveAttribute('href', '/chain')
   const flow = await flowOf(apiUrl)
   const repo = open(flow)[0]?.repo
@@ -281,29 +286,31 @@ test('the filters narrow the list, write the URL, and clearing collapses it agai
 test('a state in the URL names the list, an unknown one is dropped, and "Show all states" clears it', async ({
   page,
 }) => {
-  await page.goto('/?state=paused&project=argo')
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^Paused \d+$/)
-  // the stored names of an old link read as the word that replaced them
+  await page.goto('/?state=inWork&project=argo')
+  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^In work \d+$/)
+  // the names of an old link read as the count that replaced them
   await page.goto('/?state=waiting')
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^Paused \d+$/)
+  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^In work \d+$/)
+  await page.goto('/?state=held')
+  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^Not started \d+$/)
   await page.goto('/?state=nonsense')
   await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
-  await page.goto('/?state=running')
+  await page.goto('/?state=inWork')
   await list(page).getByRole('link', { name: 'Show all states' }).click()
   await expect(page).not.toHaveURL(/state=/)
   await expect(list(page).getByRole('heading', { level: 2 })).toHaveText('Issues')
 })
 
 test('a new Issue appears in its list without a reload', async ({ page, apiUrl }) => {
-  await page.goto('/?state=held')
-  const before = (await flowOf(apiUrl)).work.held
+  await page.goto('/?state=notStarted')
+  const before = (await flowOf(apiUrl)).work.notStarted
   await expect(rows(page)).toHaveCount(before)
   await page.evaluate('window.__kept = true')
 
   const title = `Live list row ${Date.now()}`
   await api(apiUrl, '/signals', { from: 'owner:hermes', repo: 'argo', title })
   await expect(row(page, title)).toBeVisible()
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(`Held ${before + 1}`)
+  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(`Not started ${before + 1}`)
   expect(await page.evaluate('window.__kept')).toBe(true)
 })
 
@@ -315,9 +322,9 @@ test.describe('phone', () => {
     apiUrl,
   }) => {
     const flow = await flowOf(apiUrl)
-    await page.goto('/?state=running')
+    await page.goto('/?state=inWork')
     await expect(page.getByRole('tablist')).toHaveCount(0)
-    await expect(rows(page)).toHaveCount(flow.work.running)
+    await expect(rows(page)).toHaveCount(flow.work.inWork)
     const overflow = await page.evaluate<number>(
       'document.documentElement.scrollWidth - document.documentElement.clientWidth',
     )
@@ -358,7 +365,7 @@ for (const viewport of [
     test('document.scrollWidth equals the viewport width on Flow, and main does not scroll sideways', async ({
       page,
     }) => {
-      await page.goto('/?state=running')
+      await page.goto('/?state=inWork')
       await expect(rows(page).first()).toBeVisible()
       await page.waitForLoadState('networkidle')
       const measured = await reach(page)
@@ -378,14 +385,18 @@ test('the sidebar counts each project by the five words, and a project with noth
   const repos = new Set([...open(flow), ...flow.closedRecently].map((i) => i.repo))
   for (const repo of repos) {
     const row = projects.getByRole('link', {
-      name: new RegExp(`^${repo}( \\d+ (running|paused|ready|held|checking).*)?$`),
+      name: new RegExp(`^${repo}( \\d+ (not started|in work|checking).*)?$`),
     })
-    const words = WORDS.flatMap((word) => {
-      const n = issuesOf(flow, word).filter((i) => i.repo === repo).length
-      return n ? [`${n} ${word}`] : []
-    })
+    const mine = (...words: Word[]) =>
+      words.flatMap((word) => issuesOf(flow, word)).filter((i) => i.repo === repo).length
+    const running = mine('running')
+    const words = [
+      [mine('ready', 'held'), 'not started'],
+      [mine('running', 'paused'), `in work (${running} running)`],
+      [mine('checking'), 'checking'],
+    ].flatMap(([n, word]) => (n ? [`${n} ${word}`] : []))
     if (words.length > 0) await expect(row.getByLabel(words.join(', '))).toBeVisible()
-    else await expect(row.getByLabel(/\d+ (running|paused|ready|held|checking)/)).toHaveCount(0)
+    else await expect(row.getByLabel(/\d+ (not started|in work|checking)/)).toHaveCount(0)
   }
 })
 
@@ -408,7 +419,7 @@ test.describe('content as long as the live data', () => {
         for (const item of body.closedRecently) item.title = LONG
         await route.fulfill({ response, json: body })
       })
-      await page.goto('/?state=ready')
+      await page.goto('/?state=notStarted')
       await expect(rows(page).first()).toBeVisible()
       await page.waitForLoadState('networkidle')
       const measured = await reach(page)
@@ -421,7 +432,7 @@ test.describe('content as long as the live data', () => {
 interface Trend {
   window: string
   bucket: string
-  buckets: { at: string; running: { peak: number; avg: number } }[]
+  buckets: { at: string; inWork: { peak: number; avg: number } }[]
 }
 
 test('the trend chart opens on 7 days by the hour, and its control offers 24 h, 7 d and 30 d only', async ({
@@ -431,7 +442,6 @@ test('the trend chart opens on 7 days by the hour, and its control offers 24 h, 
   await page.goto('/')
   const chart = page.getByTestId('flow-trend')
   await expect(chart.getByRole('heading', { name: 'Issues over time' })).toBeVisible()
-  await expectHint(chart, 'running')
   const ranges = chart.getByRole('group', { name: 'Window' })
   await expect(ranges.getByRole('button')).toHaveText(['24 h', '7 d', '30 d'])
   await expect(ranges.getByRole('button', { name: '7 d' })).toHaveAttribute('aria-pressed', 'true')
@@ -448,12 +458,13 @@ test('the trend chart opens on 7 days by the hour, and its control offers 24 h, 
     await expect(ranges.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true')
     const trend = await api<Trend>(apiUrl, `/v1/flow/trend?window=${window}&bucket=${bucket}`)
     expect(trend.buckets).toHaveLength(length)
-    const peak = Math.max(0, ...trend.buckets.map((b) => b.running.peak))
-    await expect(chart.getByText(`peak running in the window`)).toBeVisible()
+    const peak = Math.max(0, ...trend.buckets.map((b) => b.inWork.peak))
+    await expect(chart.getByText('peak in work in the window')).toBeVisible()
     await expect(chart.getByTestId('trend-peak')).toHaveText(String(peak))
   }
   await chart.getByRole('group', { name: 'Count' }).getByRole('button', { name: 'Not started' }).click()
   await expect(chart.getByText('peak not started in the window')).toBeVisible()
+  await expectHint(chart, 'not started')
 })
 
 test('7 days by the day is no range of the read', async ({ apiUrl }) => {

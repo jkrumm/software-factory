@@ -18,6 +18,7 @@ import {
   shippedOf,
   trendOf,
 } from '@/lib/project-table'
+import { countLabel } from '@/lib/standing'
 import { cn } from '@/lib/utils'
 
 /**
@@ -54,9 +55,9 @@ function Dash({ why }: { why: string }) {
   )
 }
 
-/** The five words (`docs/language.md` "Where work stands") as one bar on the table's shared scale, and the open count. */
+/** The three counts (Not started, In work, Checking) as one bar on the table's shared scale, and the open count. */
 export function NowCell({ row, scale }: { row: ProjectIndexRow; scale: number }) {
-  const { running, paused, ready, held, checking } = row.counts.work
+  const { notStarted, inWork, running, checking } = row.counts.work
   return (
     <div className="flex min-w-0 items-center gap-2">
       <SegmentBar
@@ -64,11 +65,20 @@ export function NowCell({ row, scale }: { row: ProjectIndexRow; scale: number })
         scale={scale}
         className="flex-1"
         segments={[
-          { key: 'running', label: 'Running', value: running, tone: LOZENGE_TONES.running },
-          { key: 'paused', label: 'Paused', value: paused, tone: LOZENGE_TONES.paused },
-          { key: 'ready', label: 'Ready', value: ready, tone: LOZENGE_TONES.ready },
-          { key: 'held', label: 'Held', value: held, tone: LOZENGE_TONES.held, faint: true },
-          { key: 'checking', label: 'Checking', value: checking, tone: LOZENGE_TONES.checking, faint: true },
+          { key: 'notStarted', label: countLabel('notStarted'), value: notStarted, tone: LOZENGE_TONES.ready },
+          {
+            key: 'inWork',
+            label: `${countLabel('inWork')} (${running} running)`,
+            value: inWork,
+            tone: LOZENGE_TONES.running,
+          },
+          {
+            key: 'checking',
+            label: countLabel('checking'),
+            value: checking,
+            tone: LOZENGE_TONES.checking,
+            faint: true,
+          },
         ]}
       />
       <Figure className="w-6">{openOf(row) || <span className="text-muted-foreground">0</span>}</Figure>

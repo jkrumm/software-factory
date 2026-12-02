@@ -143,14 +143,17 @@ test('Overview: projects and origins toggle the URL and the list, All clears', a
     ).length
 
   await page.goto('/')
-  const link = toggle(page, 'Projects', new RegExp(`^${repo}( \\d+ (running|paused|ready|held|checking).*)?$`))
+  const link = toggle(page, 'Projects', new RegExp(`^${repo}( \\d+ (not started|in work|checking).*)?$`))
   await expect(link).toHaveAttribute('aria-pressed', 'false')
-  // the row counts what is open, by the five words, and never a closed Issue
-  const words = (['running', 'paused', 'ready', 'held', 'checking'] as const).flatMap((word) =>
-    inRepo(word) ? [`${inRepo(word)} ${word}`] : [],
-  )
+  // the row counts what is open, by the three counts (In work with how many run), and never a closed Issue
+  const count = (...words: Parameters<typeof inRepo>[0][]) => words.reduce((sum, word) => sum + inRepo(word), 0)
+  const words = [
+    [count('ready', 'held'), 'not started'],
+    [count('running', 'paused'), `in work (${inRepo('running')} running)`],
+    [count('checking'), 'checking'],
+  ].flatMap(([n, word]) => (n ? [`${n} ${word}`] : []))
   if (words.length > 0) await expect(link.getByLabel(words.join(', '))).toBeVisible()
-  else await expect(link.getByLabel(/\d+ (running|paused|ready|held|checking)/)).toHaveCount(0)
+  else await expect(link.getByLabel(/\d+ (not started|in work|checking)/)).toHaveCount(0)
   await link.click()
   await expect(page).toHaveURL(new RegExp(`project=${repo}`))
   await expect(link).toHaveAttribute('aria-pressed', 'true')
@@ -176,19 +179,20 @@ test('Overview: projects and origins toggle the URL and the list, All clears', a
   await expect(page.locator('main select').first()).toBeHidden()
 })
 
-test('Overview: ?state lists the Issues of that word with a link back to all', async ({ page, apiUrl }) => {
+test('Overview: ?state lists the Issues of that count with a link back to all', async ({ page, apiUrl }) => {
   const flow = await api<Flow>(apiUrl, '/v1/flow')
+  const inWork = flow.states.working.count + flow.states.waiting.count
   const list = page.getByTestId('flow-list')
-  await page.goto('/?state=paused')
-  await expect(list.getByRole('heading', { level: 2 })).toHaveText(`Paused ${flow.states.waiting.count}`)
-  await expect(list.getByTestId('flow-row')).toHaveCount(flow.states.waiting.count)
+  await page.goto('/?state=inWork')
+  await expect(list.getByRole('heading', { level: 2 })).toHaveText(`In work ${inWork}`)
+  await expect(list.getByTestId('flow-row')).toHaveCount(inWork)
   await expect(page.getByTestId('flow-list')).toHaveCount(1)
 
   // an unknown state is dropped: the list stays collapsed
   await page.goto('/?state=nope')
   await expect(list).toHaveAttribute('data-collapsed', 'true')
 
-  await page.goto('/?state=paused&project=argo')
+  await page.goto('/?state=inWork&project=argo')
   await page.getByRole('link', { name: 'Show all states' }).click()
   await expect(page).toHaveURL(/\/\?project=argo$/)
   await expect(list.getByRole('heading', { level: 2 })).toHaveText(/^Issues \d+$/)
@@ -263,7 +267,7 @@ test.describe('phone', () => {
     await page.goto('/')
     await expect(aside(page)).toBeHidden()
     await expect(page.locator('main select').first()).toBeVisible()
-    await page.goto('/?state=paused')
-    await expect(page.getByTestId('flow-list').getByRole('heading', { level: 2 })).toHaveText(/^Paused \d+$/)
+    await page.goto('/?state=inWork')
+    await expect(page.getByTestId('flow-list').getByRole('heading', { level: 2 })).toHaveText(/^In work \d+$/)
   })
 })

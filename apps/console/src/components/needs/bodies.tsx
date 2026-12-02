@@ -536,10 +536,10 @@ function LongWaitBody({ item, issueTitle }: BodyProps) {
           { label: 'Issue', value: issueLink(item, issueTitle) },
           { label: 'Deferred until', value: wait ? <Until iso={wait.until} /> : null },
           {
-            label: 'Held behind it',
+            label: 'Pending behind it',
             value: wait ? `${wait.held} open Issue${wait.held === 1 ? '' : 's'} wait behind it` : null,
           },
-          { label: 'Held since', value: <When item={item} /> },
+          { label: 'Pending since', value: <When item={item} /> },
         ]}
       />
     </div>

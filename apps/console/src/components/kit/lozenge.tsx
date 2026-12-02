@@ -1,3 +1,4 @@
+import { countLabel } from '@/lib/standing'
 import { cn } from '@/lib/utils'
 import { TONE_TEXT, TONE_TINT, type Tone } from './tone'
 
@@ -33,6 +34,12 @@ export const LOZENGE_TONES: Record<LozengeState, Tone> = {
   cancelled: 'neutral',
 }
 
+/** The words a state shows when they are not the state with a capital: both ways of not having started read as the count. */
+const LOZENGE_WORDS: Partial<Record<LozengeState, string>> = {
+  ready: countLabel('notStarted'),
+  held: countLabel('notStarted'),
+}
+
 interface LozengeBase {
   className?: string
 }
@@ -58,7 +65,10 @@ export function Lozenge(props: LozengeProps) {
   const { className } = props
   const tone = props.tone === undefined ? LOZENGE_TONES[props.state] : props.tone
   const words =
-    props.children ?? (props.tone === undefined ? `${props.state.charAt(0).toUpperCase()}${props.state.slice(1)}` : '')
+    props.children ??
+    (props.tone === undefined
+      ? (LOZENGE_WORDS[props.state] ?? `${props.state.charAt(0).toUpperCase()}${props.state.slice(1)}`)
+      : '')
   return (
     <span
       data-tone={tone}
