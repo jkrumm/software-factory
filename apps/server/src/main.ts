@@ -90,6 +90,11 @@ import { queueReasonMap } from './api/read-models.ts'
 import { loadEpoch } from './adapters/throughput-epoch.ts'
 import { loadSettings } from './settings.ts'
 import { composeLoops } from './compose-loops.ts'
+import { retroFiling } from './app/retro-findings.ts'
+import { RETRO_SUBJECT } from './app/loops/friction.ts'
+import { RETRO_WINDOW_DAYS } from './domains/improve/retro.ts'
+import { figureOf, readRetro } from './read/retro.ts'
+import { readIsFiledUnder } from './read/retro-outcomes.ts'
 import { composeUow } from './compose-store.ts'
 import { createShutdown, drainServer, REQUEST_GRACE_MS, SHUTDOWN_DEADLINE_MS } from './shutdown.ts'
 
@@ -368,7 +373,38 @@ async function main(env: Environment): Promise<void> {
     macbookProbe: loopSettings.askHumanHost !== null,
     maxRunTries: MAX_RUN_TRIES,
   }
+  const ciTimes = githubCiTimes({
+    locate: (repo) => repos.locate(repo),
+    token: intakeEnv.github.token,
+    apiUrl: intakeEnv.github.apiUrl,
+    fetch: githubSpend.fetchFor('ci-times'),
+  })
+  const capacityConstants = {
+    loadCeiling: hostRule(planningEnv).loadCeiling,
+    loadPerCore: planningEnv.loadPerCore,
+    cores: planningEnv.cores,
+    slots: planningEnv.slots,
+    slotExtraLoad: planningEnv.slotExtraLoad,
+    reaperGraceMs: loopSettings.reaperGraceMs,
+    swapoutCeilingMb: planningEnv.memoryCeilings.swapoutMbPer300s,
+    swapCeilingPct: planningEnv.memoryCeilings.swapUsedPct,
+  }
+  // What a closed retro finding is read against a week after it closes: the retro model's figures, read when one is due.
+  const retroFigures = async (now: Date) => {
+    const model = await readRetro(sql, {
+      now,
+      days: RETRO_WINDOW_DAYS,
+      redact: true,
+      capacityConstants,
+      epoch,
+      archiveDir: leadSettings.archiveDir,
+      ciTimes,
+    })
+    const capacity = model.capacity?.figures ?? model.build.figures
+    return (key: string) => figureOf(key, { kpis: model.kpis, capacity, friction: model.friction })
+  }
   const { runner, pushDesk, deskOnReturn, hostTop } = composeLoops({
+    retroFigures,
     sql,
     uow,
     clock,
@@ -466,7 +502,16 @@ async function main(env: Environment): Promise<void> {
   const app = createApp({
     tokens: settings.tokens,
     draining: draining.signal,
-    intake: intake.api,
+    intake: {
+      ...intake.api,
+      // a signal with a subject is the retro lead's finding: it passes the finder gate before intake
+      file: retroFiling({
+        uow,
+        clock,
+        isRetroIssue: (issue) => readIsFiledUnder(sql, { ...RETRO_SUBJECT, issue }),
+        file: intake.api.file,
+      }),
+    },
     health: { read: readHealth },
     routes,
     refusals: postgresRefusalSink(sql, (message) => console.error(message)),
@@ -525,22 +570,8 @@ async function main(env: Environment): Promise<void> {
       reviewerRows,
       quotaAtReset: ledgerQuotaReader(),
       machine,
-      ciTimes: githubCiTimes({
-        locate: (repo) => repos.locate(repo),
-        token: intakeEnv.github.token,
-        apiUrl: intakeEnv.github.apiUrl,
-        fetch: githubSpend.fetchFor('ci-times'),
-      }),
-      capacityConstants: {
-        loadCeiling: hostRule(planningEnv).loadCeiling,
-        loadPerCore: planningEnv.loadPerCore,
-        cores: planningEnv.cores,
-        slots: planningEnv.slots,
-        slotExtraLoad: planningEnv.slotExtraLoad,
-        reaperGraceMs: loopSettings.reaperGraceMs,
-        swapoutCeilingMb: planningEnv.memoryCeilings.swapoutMbPer300s,
-        swapCeilingPct: planningEnv.memoryCeilings.swapUsedPct,
-      },
+      ciTimes,
+      capacityConstants,
       visits: uow,
       onReturn: deskOnReturn,
       longWaitMs: needsSettings.longWaitMs,

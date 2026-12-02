@@ -116,7 +116,7 @@ describe('the weekly retro and the owner’s settings', () => {
   test('the text has the lead write them in the Report and forbids a signal against the four settings', () => {
     const text = retroText({ to: NOW.toISOString(), days: 7 })
     expect(text).toContain('"Owner\'s settings"')
-    expect(text).toContain('Never file a signal that changes any of these four')
+    expect(text).toContain('Never file a finding or commit a row that changes any of these four')
     for (const setting of ['`leads:`', 'a lane’s cap', 'the switch (`factory queue set`)', 'a priority'])
       expect(text).toContain(setting)
   })

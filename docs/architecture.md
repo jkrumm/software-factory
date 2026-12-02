@@ -138,7 +138,7 @@ triage outcome (`docs/language.md`).
 - **Amend or new.** A loop finding is matched by its key alone (`findingKeyOf`): an open Issue of that key takes it as a note; one closed
   within its repeat window (24 h, or `LoopFinding.repeatWindowMs`) counts a repeat; else it files anew. Other signals that clearly overlap an
   open Issue's title amend it. Otherwise `factory-triage` sees the open and day-recent Issues and answers amend, "already settled", or
-  neither. `POST /signals` waits for it at most `triageWaitMs` (8 s). The retro marker (`Retro: <date> kpi=…`) files its own Issue;
+  neither. `POST /signals` waits for it at most `triageWaitMs` (8 s). A retro lead's finding (`--subject`) is a loop finding of loop `retro`: it passes the finder gate before intake and is matched by its key;
   `Drill: <case> failed` joins only an open Issue of its case.
 - **Grace**: a `down` waits out its door route's grace (10 min unless `factory door route-set --grace-ms`), or a project's heal rule,
   which runs `make restart` in its repo first (`adapters/intake/runbook.ts`). An `up` inside the grace files nothing. A repeat raises the
@@ -415,8 +415,10 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   answers typed ops with a proof; `edge_remove` and `prio` are applied, the rest stored; at most 3 asks a pass. See "The plan steward".
 - `friction` (`app/loops/friction.ts`, `domains/improve/friction.ts`): the week's counts (`read/friction.ts`) against rules: a rate per Issue closed with a
   minimum sample of 10, or a bare count for the serious patterns (a lead that stopped reporting, a lost lead, an undelivered note); a regression is 0.05 per
-  Issue closed from 3. Every 4xx is a row of `api_refusals` (`api/refusals.ts`). One signal per pattern, 5 a pass (`kernel/signal-budget.ts`). The retro signal
-  (`domains/improve/retro.ts`) goes out when none went in 7 days; its Report names the three largest sources of waste (`read/retro-waste.ts`).
+  Issue closed from 3. Every 4xx is a row of `api_refusals` (`api/refusals.ts`). The pass files no signal for a pattern, a KPI off target or a judge over its line: they are the retro's reading list. It files only the Errand repeats
+  (their own finder, 5 a pass: `kernel/signal-budget.ts`) and the retro signal (`domains/improve/retro.ts`) when none went in 7 days, with the reading list in its text; the
+  retro's Report names the three largest sources of waste (`read/retro-waste.ts`). The retro lead files each fix as a finding (`signal file --subject <figure key> --figure <n> --direction`,
+  `app/retro-findings.ts`): a finder named for the subject, the same gate and ledger as every finder, read again 7 days after its Issue closes (`READ_AFTER_DAYS.retro`).
 - `hygiene` (`app/loops/hygiene.ts`, `domains/hygiene/`): one project a tick, a throwaway checkout of its default branch swept by the probes of
   `packages/contract/src/hygiene-catalogue.ts` (rendered as `docs/hygiene.md`; no probe calls a model). `factory-hygiene` judges stale documents against the
   code. A probe with a `fix` is fixed by script first (`adapters/hygiene/fixes/`); for a pull-request repo the bump lands inside the merge window and nothing
@@ -604,7 +606,7 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
 `failed_run_minutes` and `step_peak_mib` count single runs. After a fix shipped (`lastFixOf`) only the runs since then count, and a step tier needs 3
 (`countedSince`). A cost under 30 minutes is not a finding, nor one the newest 3 days already left behind; at most 5 a pass (`kernel/signal-budget.ts`);
 a project holds one open improvement. The signal carries the measured before, a target (half a time figure; the median for the per-Issue ratio; the
-peak budget for a step), the query that reads it again, and the retro marker `Retro: <date> kpi=<kpi> before=<n> direction=down` as its last words.
+peak budget for a step), and the query that reads it again.
 
 **The ledger.** A filing is `open`, then `shipped` or `dropped`. `READ_AFTER_DAYS.throughput` (3) days after the ship the loop reads the figure again (`figureOf`): `moved` when it fell by
 10 % of the before, else `flat` or `worse`, `unmeasured` when the window is empty. A moved finding leaves the ranking until the window has left the days

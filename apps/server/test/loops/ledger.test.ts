@@ -37,6 +37,16 @@ test('one threshold says flat: a change of under FLAT_WITHIN is flat, for a coun
   expect(movedDown(100, 110)).toBe('worse')
 })
 
+test('a figure that should rise is moved when it rises, worse when it falls', () => {
+  expect(movedDown(10, 14, 'up')).toBe('moved')
+  expect(movedDown(10, 6, 'up')).toBe('worse')
+  expect(movedDown(10, 10.5, 'up')).toBe('flat')
+  expect(movedDown(0, 0, 'up')).toBe('flat')
+  const rows = [closed({ direction: 'up', figure: 10 })]
+  expect(judgeClosed(rows, () => 14, { now: at(20) })).toMatchObject([{ verdict: 'moved', measured: 14 }])
+  expect(judgeClosed(rows, () => 6, { now: at(20) })).toMatchObject([{ verdict: 'worse', measured: 6 }])
+})
+
 const LATER = at(20)
 
 test('judgeClosed: noise and a finding with no figure are unmeasured, a source that cannot be read waits, a verdict is kept', () => {
@@ -175,6 +185,31 @@ test('the ledger on Postgres: a figure is stored once, a closed Issue is judged 
     (await db.sql`SELECT measured::float8 FROM factory.loop_findings WHERE issue_id = 'issue_10'`)[0]?.measured,
   ).toBe(6)
   void ok
+})
+
+test('a retro finding stores its direction, and is read again with it', async () => {
+  const loops = postgresLoopStore(db.sql)
+  const uow = {
+    run: async (work: (s: never) => Promise<unknown>) => work({ loops, loopReads: loopReads(db.sql) } as never),
+    inTransaction: () => false,
+  }
+  await issue(80, 'closed', 'done')
+  await loops.recordFinding({
+    issue: 'issue_80',
+    loop: 'retro',
+    repo: 'software-factory',
+    class: 'closed_per_day',
+    key: 'closed_per_day',
+    signal: null,
+    filedAt: at(1),
+    figure: 4,
+    direction: 'up',
+  })
+  const settled = await settleClosed({ uow: uow as never }, { loop: 'retro', now: at(20), read: () => 6 })
+  expect(settled.ok).toBe(true)
+  const [row] =
+    await db.sql`SELECT direction, verdict, measured::float8 FROM factory.loop_findings WHERE issue_id = 'issue_80'`
+  expect(row).toMatchObject({ direction: 'up', verdict: 'moved', measured: 6 })
 })
 
 test('one Issue may carry several findings: a row and a verdict per key, the class read once per Issue, the newest Issue per key', async () => {

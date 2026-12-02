@@ -20,6 +20,7 @@ import {
   type Pattern,
   type PassTrigger,
   patternsOver,
+  readingLine,
   refusedRecently,
   type RefusalRecency,
   signalText,
@@ -39,9 +40,12 @@ import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { findingKeyOf } from '../../domains/intake/rules.ts'
 import { finderOf } from '../../domains/improve/finders.ts'
+import { READ_AFTER_DAYS } from '../../domains/improve/ledger.ts'
 import { readGate, type FinderGate } from './gate.ts'
 import { settleClosed, type Ledger } from './ledger.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+
+const DAY_MS = 86_400_000
 
 /** The repo that carries the factory's own findings, and who files them. */
 const FRICTION_REPO = 'software-factory'
@@ -71,26 +75,29 @@ export interface FrictionDeps {
   closedSince(since: Date, now: Date): Promise<number>
   /** when the retro signal was last filed as a new Issue (`read/retro-outcomes.ts`), null when never */
   retroFiledAt(): Promise<Date | null>
-  /** what the retro signals of the last `days` days led to (`read/retro-outcomes.ts`) */
+  /** what the retro's findings of the last `days` days led to (`read/retro-outcomes.ts`) */
   retroOutcomes(now: Date, days: number): Promise<RetroOutcomes>
+  /** the figures a retro finding names, read again now (`readRetro` and `figureOf`); a key with no number gives null. Built only when a closed retro finding is due. */
+  retroFigures(now: Date): Promise<(key: string) => number | null>
   /** intake's entry for a loop (`intake.api.file` with the finding): the finding's key decides a repeat, never its words */
   file(body: SignalRequest, finding: LoopFinding): Promise<Result<Triaged, IntakeError>>
 }
 
-/** `retro`: what filing the retro signal came to, in words (it is not a friction pattern and has no row in the record). */
+/** `retro`: what filing the retro Issue came to, in words; `reading`: the findings that wait for it (they have no row in the record). */
 export type FrictionPass =
   | { due: false; lastAt: Date }
-  | { due: true; trigger: PassTrigger; record: FrictionPassRecord; retro: string }
+  | { due: true; trigger: PassTrigger; record: FrictionPassRecord; retro: string; reading: number }
 
 const reasonOf = (error: IntakeError): string => ('detail' in error ? `${error.kind}: ${error.detail}` : error.kind)
 
 /**
  * One tick of the friction loop (no model): when no pass was recorded in the last day, or 200 Issues closed since the last
- * one (whichever comes first), count the last week's waste, file one
- * signal for each pattern over its threshold (at most `MAX_SIGNALS_PER_PASS`, the rest are named in the record) and
- * record the pass. A pattern is filed again only once a week has passed since its last Issue closed: intake's finding key
- * turns a repeat into a note on the open Issue, or drops it inside that week, which also makes a crash between filing
- * and recording replay safely.
+ * one (whichever comes first), count the last week's waste and record the pass. The pass files one signal for each Errand
+ * group over its line (their own finder, at most `MAX_SIGNALS_PER_PASS`, the rest are named in the record) and nothing else:
+ * the patterns, KPIs off target and judges over their line are the retro's reading list, and the retro Issue is filed once in
+ * 7 days with that list. An Errand group is filed again only once a week has passed since its last Issue closed: intake's
+ * finding key turns a repeat into a note on the open Issue, or drops it inside that week, which also makes a crash between
+ * filing and recording replay safely.
  */
 export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionPass, PortError>> {
   const now = deps.clock.now()
@@ -122,6 +129,8 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
   let refusalFailure: string | null = null
   let recency: RefusalRecency = { now, newest: new Map() }
   const held: Pattern[] = []
+  let reading: Pattern[] = []
+  let retroStatus: RetroDue = { due: false, line: '' }
   try {
     model = await deps.friction(now)
     try {
@@ -149,19 +158,21 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
     } catch (error) {
       refusalFailure = `the refusal times could not be read: ${String(error).slice(0, 250)}`
     }
-    const found = [
+    // A KPI off its target leads the reading list, then the judges, then the counts: the retro lead reads all of them.
+    reading = [
       ...kpisOffTarget(kpis, { whole: model.since === null }),
       ...(judgments ? judgesOverruled(judgments) : []),
-      ...errandsRepeated(errandGroups(reached, now, groupKeyOf)),
       ...patternsOver(model.counts, model.closed, recency),
     ]
-    const allowed = found.filter((pattern) => {
+    // A muted finder is named before the budget counts: it does not use up a slot.
+    const allowed = errandsRepeated(errandGroups(reached, now, groupKeyOf)).filter((pattern) => {
       if (gate.allows(pattern.key, pattern.errands?.repo ?? FRICTION_REPO)) return true
       held.push(pattern)
       return false
     })
     over = withinBudget(allowed)
-    const wanted = over.file.filter(hasIssueRefs).map((pattern) => pattern.key)
+    retroStatus = await retroDue(deps, now)
+    const wanted = retroStatus.due ? reading.filter(hasIssueRefs).map((pattern) => pattern.key) : []
     evidence = wanted.length > 0 ? await deps.evidence(now, wanted) : {}
   } catch (error) {
     return err(portError('unreadable', `the friction counts could not be read: ${String(error).slice(0, 300)}`))
@@ -201,6 +212,8 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
   const settled = await settleClosed(deps, { loop: 'friction', now, read: (row) => readNow(row.key) })
   if (!settled.ok) return settled
   const ledger = settled.value
+  const judged = await settleRetro(deps, now)
+  if (!judged.ok) return judged
   const record: FrictionPassRecord = {
     id: deps.ids.next('friction'),
     at: now,
@@ -218,33 +231,46 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
   }
   for (const pattern of over.file)
     await fileOne(deps, { gate, ledger, now }, pattern, facts, evidence[pattern.key] ?? [], record)
-  const retro = await fileRetro(deps, model.window.to, now)
+  const retro = retroStatus.due
+    ? await fileRetro(deps, { to: model.window.to, now, reading, evidence })
+    : retroStatus.line
 
   const recorded = await deps.uow.run(async ({ loops }) => {
     await loops.recordFrictionPass(record)
     return ok(undefined)
   })
   if (!recorded.ok) return recorded
-  return ok({ due: true, trigger, record, retro })
+  return ok({ due: true, trigger, record, retro, reading: reading.length })
 }
 
-/**
- * The retro: one signal on this repo whose lead reviews the week (`domains/improve/retro.ts`). Filed after the patterns,
- * so a pattern is never held back by it; a failure is named in the pass line and never stops the pass. A replay is intake's
- * finding key: an amend of the open retro Issue, or a drop while one closed lately.
- */
-async function fileRetro(deps: FrictionDeps, to: string, now: Date): Promise<string> {
+/** \`line\`: the pass line when no retro is filed this pass. */
+type RetroDue = { due: true } | { due: false; line: string }
+
+/** The retro is due when none was filed in the last 7 days; a last filing that cannot be read is named and nothing is filed. */
+async function retroDue(deps: FrictionDeps, now: Date): Promise<RetroDue> {
   let lastFiled: Date | null
   try {
     lastFiled = await deps.retroFiledAt()
   } catch (error) {
-    return `not filed: the last retro could not be read: ${String(error).slice(0, 200)}`
+    return { due: false, line: `not filed: the last retro could not be read: ${String(error).slice(0, 200)}` }
   }
   if (lastFiled && now.getTime() - lastFiled.getTime() < RETRO_EVERY_MS)
-    return `not due (filed ${lastFiled.toISOString()})`
+    return { due: false, line: `not due (filed ${lastFiled.toISOString()})` }
+  return { due: true }
+}
+
+/**
+ * The retro: one signal on this repo whose lead reviews the week (`domains/improve/retro.ts`) and files what the reading
+ * list calls for. A failure is named in the pass line and never stops the pass. A replay is intake's finding key: an amend of
+ * the open retro Issue, or a drop while one closed lately.
+ */
+async function fileRetro(
+  deps: FrictionDeps,
+  input: { to: string; now: Date; reading: readonly Pattern[]; evidence: Record<string, string[]> },
+): Promise<string> {
   let previous: RetroOutcomes | null = null
   try {
-    previous = await deps.retroOutcomes(now, RETRO_WINDOW_DAYS)
+    previous = await deps.retroOutcomes(input.now, RETRO_WINDOW_DAYS)
   } catch {
     // the line about the earlier retros is a convenience: a failed read never keeps the retro from being filed
   }
@@ -253,7 +279,12 @@ async function fileRetro(deps: FrictionDeps, to: string, now: Date): Promise<str
       from: FRICTION_SOURCE,
       kind: 'request',
       title: RETRO_TITLE,
-      text: retroText({ to, days: RETRO_WINDOW_DAYS, previous }),
+      text: retroText({
+        to: input.to,
+        days: RETRO_WINDOW_DAYS,
+        previous,
+        reading: input.reading.map((pattern) => readingLine(pattern, input.evidence[pattern.key] ?? [])),
+      }),
       repo: FRICTION_REPO,
       probe: false,
     },
@@ -261,6 +292,37 @@ async function fileRetro(deps: FrictionDeps, to: string, now: Date): Promise<str
   )
   if (!filed.ok) return `not filed: ${reasonOf(filed.error).slice(0, 200)}`
   return `${filed.value.outcome} (${filed.value.detail})`
+}
+
+/**
+ * Judges the retro's closed findings that have no verdict yet against the figure each names now. The figures are read only
+ * when one is due (the read is the whole retro model); one that cannot be read leaves the findings waiting for the next pass.
+ */
+async function settleRetro(deps: FrictionDeps, now: Date): Promise<Result<unknown, PortError>> {
+  const rows = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.closedFindings('retro')))
+  if (!rows.ok) return rows
+  const waiting = rows.value.some(
+    (row) =>
+      row.verdict === null &&
+      row.figure !== null &&
+      row.outcome !== 'dropped' &&
+      row.outcome !== 'cancelled' &&
+      now.getTime() >= row.closedAt.getTime() + READ_AFTER_DAYS.retro * DAY_MS,
+  )
+  let figures: ((key: string) => number | null) | null = null
+  if (waiting) {
+    try {
+      figures = await deps.retroFigures(now)
+    } catch {
+      figures = null
+    }
+  }
+  return settleClosed(deps, {
+    loop: 'retro',
+    now,
+    // the figure's key is the finder (the subject's first segment); a failed read waits for the next pass
+    read: (row) => (figures === null ? undefined : figures(finderOf('retro', row.key))),
+  })
 }
 
 async function fileOne(
@@ -311,8 +373,10 @@ async function fileOne(
 export const frictionSummary = (pass: FrictionPass): string => {
   if (!pass.due) return `not due (last pass ${pass.lastAt.toISOString()})`
   const { record } = pass
-  const parts = [`${pass.trigger} pass: filed ${record.filed.length} signal(s) for ${FRICTION_WINDOW_DAYS} days`]
-  parts.push(`retro ${pass.retro}`)
+  const parts = [
+    `${pass.trigger} pass: filed ${record.filed.length} Errand signal(s) over ${FRICTION_WINDOW_DAYS} days`,
+  ]
+  parts.push(`retro ${pass.retro} (reading list: ${pass.reading})`)
   if (record.overBudget.length > 0) parts.push(`over budget, not filed: ${named(record.overBudget)}`)
   if (record.failed.length > 0) {
     parts.push(`failed: ${record.failed.map((f) => `${f.key} (${f.reason})`).join('; ')}`)

@@ -51,14 +51,13 @@ beforeAll(async () => {
   for (let m = 0; m < 30; m++)
     await sql`INSERT INTO factory.host_samples (at, load, leads, queued, seats, load_ceiling)
       VALUES (${new Date(ago(10).getTime() + m * 60_000)}, ${m < 12 ? 9 : 3}, 1, 2, 3, 8)`
-  await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
-    VALUES ('signal_c1', 'agent:software-factory', 'request', 'factory', 'agent', 'app', 'c1', 'Fewer minutes over the ceiling',
-      ${'Retro: 2026-10-20 kpi=minutes_over_ceiling_per_day before=9 direction=down'}, ${ago(400)}, 'filed', 'issue_9')`
+  await sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, signal_id, figure, direction)
+    VALUES ('issue_9', 'retro', 'app', 'minutes_over_ceiling_per_day', 'minutes_over_ceiling_per_day', ${ago(400)}, 'signal_c1', 9, 'down')`
 })
 afterAll(() => db.stop())
 
 describe('the retro bundle carries the capacity loop', () => {
-  test('without settings the capacity is null and a capacity marker has no number', async () => {
+  test('without settings the capacity is null and a capacity finding has no number', async () => {
     const model = RetroModel.parse(await readRetro(sql, { now: NOW, days: DAYS }))
     expect(model.capacity).toBeNull()
     expect(model.ledger[0]).toMatchObject({ kpi: 'minutes_over_ceiling_per_day', now: null, moved: null })

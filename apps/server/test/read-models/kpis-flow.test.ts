@@ -408,11 +408,10 @@ describe('the retro model', () => {
     expect(movedOf(0, 0, 'up')).toBe('flat')
   })
 
-  test('the bundle holds the sessions, the samples and the ledger of the earlier retro signals', async () => {
-    await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id) VALUES
-      ('signal_r1', 'agent:software-factory', 'request', 'factory', 'agent', 'app', 'r1', 'Shorter queue', ${'why Retro: 2026-10-30 kpi=dropped_after_lead before=0.2 direction=down'}, ${ago(300)}, 'filed', 'issue_9'),
-      ('signal_r2', 'agent:software-factory', 'request', 'factory', 'agent', 'app', 'r2', 'Not shipped yet', ${'Retro: 2026-10-30 kpi=queue_capacity_share before=none direction=down'}, ${ago(300)}, 'filed', 'issue_2'),
-      ('signal_r3', 'agent:software-factory', 'request', 'factory', 'agent', 'app', 'r3', 'Not a marker', 'Retro: soon', ${ago(300)}, 'filed', 'issue_2')`
+  test('the bundle holds the sessions, the samples and the ledger of the earlier retro findings', async () => {
+    await sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, signal_id, figure, direction) VALUES
+      ('issue_9', 'retro', 'app', 'dropped_after_lead', 'dropped_after_lead', ${ago(301)}, 'signal_r1', 0.2, 'down'),
+      ('issue_2', 'retro', 'app', 'queue_capacity_share', 'queue_capacity_share', ${ago(300)}, 'signal_r2', NULL, 'down')`
     const model = RetroModel.parse(await readRetro(sql, { now: NOW, days: 7 }))
     expect(model.sessions).toEqual([
       { issue: 'issue_1', attempt: 1, model: 'claude-sonnet-5-5', account: 'me', transcriptPath: '/x/t.jsonl' },
@@ -440,10 +439,10 @@ describe('the retro model', () => {
     expect(model.ledger.map((e) => e.signal)).toEqual(['signal_r1', 'signal_r2'])
   })
 
-  test('a friction-count marker key reads its rate per closed Issue, so no shipped entry stays unreadable', async () => {
-    await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id) VALUES
-      ('signal_f1', 'agent:software-factory', 'request', 'factory', 'agent', 'app', 'f1', 'Review every ship', ${'Retro: 2026-10-30 kpi=unreviewed_ship before=360 direction=down'}, ${ago(300)}, 'filed', 'issue_9'),
-      ('signal_f2', 'agent:software-factory', 'request', 'factory', 'agent', 'app', 'f2', 'Fewer regressions', ${'Retro: 2026-10-30 kpi=regression_cause before=66 direction=down'}, ${ago(300)}, 'filed', 'issue_9')`
+  test('a friction-count key reads its rate per closed Issue, so no shipped entry stays unreadable', async () => {
+    await sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, signal_id, figure, direction) VALUES
+      ('issue_9', 'retro', 'app', 'unreviewed_ship', 'unreviewed_ship', ${ago(300)}, 'signal_f1', 360, 'down'),
+      ('issue_9', 'retro', 'app', 'regression_cause', 'regression_cause', ${ago(300)}, 'signal_f2', 66, 'down')`
     const model = RetroModel.parse(await readRetro(sql, { now: NOW, days: 7 }))
     for (const id of ['signal_f1', 'signal_f2']) {
       const entry = model.ledger.find((e) => e.signal === id)

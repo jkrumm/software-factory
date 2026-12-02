@@ -91,7 +91,6 @@ describe('the retro text', () => {
     expect(text).toContain('2d. The owner')
     expect(text).toContain('taste.verdicts')
     expect(text).toContain('seen twice or more')
-    expect(text).toContain('kpi=verdict_changes_share')
-    expect(text).toContain('direction=down')
+    expect(text).toContain('--subject verdict_changes_share --direction down')
   })
 })

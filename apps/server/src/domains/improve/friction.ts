@@ -322,6 +322,25 @@ export function signalText(
   ].join('\n')
 }
 
+/**
+ * One line of the retro's reading list: a pattern, KPI or judge over its line, with its figure, the line it crossed and the
+ * Issues behind it. The retro lead judges it, and files a finding or a plan row, or none.
+ */
+export function readingLine(pattern: Pattern, refs: readonly string[]): string {
+  const { kpi, judge } = pattern
+  let figure: string
+  if (kpi) {
+    const target = targetPhrase(kpi.target, kpi.unit === 'share' ? 'share' : kpi.unit === 'ms' ? 'ms' : 'raw')
+    figure = `${valueWords(kpi.unit, kpi.value)} over ${kpi.n}, target ${target}${kpi.largest ? `; largest part: ${kpi.largest.label} (${kpi.largest.key})` : ''}`
+  } else if (judge) {
+    figure = `${judge.didNotStand} of ${judge.stood + judge.didNotStand} decided answers did not stand (${((judge.share ?? 0) * 100).toFixed(0)}%), line ${THRESHOLDS.judges.share * 100}%`
+  } else {
+    figure = `${pattern.count} in the window (${rate(pattern)}), line ${thresholdOf(pattern)}`
+  }
+  const seen = refs.length > 0 ? ` Issues: ${refs.slice(0, MAX_EVIDENCE).join(', ')}.` : ''
+  return `- ${pattern.label} [${pattern.key}]: ${figure}. ${pattern.why}.${seen}`
+}
+
 /** A KPI finding's text: the figure, its target, its largest part, and how to look again. */
 function kpiSignalText(
   pattern: Pattern,

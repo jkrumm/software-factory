@@ -923,8 +923,8 @@ export const RetroSample = z
 export type RetroSample = z.infer<typeof RetroSample>
 
 /**
- * An earlier retro signal against the number it was filed to move: its marker line (`Retro: <date> kpi=<key>
- * before=<value> direction=<up|down>`), the Issue it became and when that shipped, and the KPI now.
+ * An earlier retro finding (or a throughput improvement) against the number it was filed to move: the figure it was filed
+ * against and the way it should go, the Issue it became and when that shipped, and the figure now.
  */
 export const RetroLedgerEntry = z
   .strictObject({
@@ -1007,7 +1007,7 @@ export type RetroTaste = z.infer<typeof RetroTaste>
 
 export const Finder = z
   .strictObject({
-    loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput']),
+    loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro']),
     /** the kind of finding (stored as `loop_findings.class`) */
     finder: z.string(),
     status: z.enum(['open', 'probation', 'muted']),
@@ -2385,12 +2385,3 @@ export const RetroModel = z
   })
   .meta({ id: 'RetroModel' })
 export type RetroModel = z.infer<typeof RetroModel>
-
-/**
- * The marker a retro signal ends with so the next retro can find it: `Retro: 2026-11-17 kpi=cycle_p50 before=4273327645
- * direction=down` (`before=none` when the KPI had no number). The date is the retro's day, `kpi` a `KPI_KEYS` or `CAPACITY_FIGURE_KEYS` entry,
- * `direction` where the number should go. Intake keeps a signal's text on one line (newlines become spaces), so the marker
- * is found anywhere in the text, never by a line start.
- */
-export const RETRO_MARKER =
-  /Retro: (\d{4}-\d{2}-\d{2}) kpi=([a-z0-9_]+) before=(none|-?\d+(?:\.\d+)?) direction=(up|down)(?![a-z])/

@@ -1,4 +1,4 @@
-import { type IssueKind, type IssueOrigin, RETRO_MARKER, type Signal } from '@software-factory/contract'
+import { type IssueKind, type IssueOrigin, type Signal } from '@software-factory/contract'
 import { key, type Key } from '../../kernel/keys.ts'
 import type { Alert, LoopFinding, OpenIssue, Received, RepoSignals } from './model.ts'
 
@@ -106,15 +106,6 @@ export function matchOpen(title: string, open: readonly OpenIssue[]): Match {
   // A clear match is both high and well ahead of the next candidate.
   if (best.score >= MATCH_AT && (!second || second.score < MATCH_AT)) return { kind: 'match', issue: best.issue }
   return { kind: 'unsure', candidates: scored.slice(0, 5).map((entry) => entry.issue) }
-}
-
-/**
- * A signal that carries the retro marker (it ends with it, but a stray full stop must not lose the guard) is one recommendation with its own number to move: it files its own Issue and
- * is never folded into another by title or by the triage workflow (an amended signal rides on an Issue that asked for
- * other work and is counted shipped with it).
- */
-export function isRetroSignal(text: string): boolean {
-  return RETRO_MARKER.test(text)
 }
 
 /**

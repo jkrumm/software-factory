@@ -197,11 +197,9 @@ describe('GET /v1/retro `build`', () => {
   })
 
   test('the ledger resolves both keys to their value now', async () => {
-    await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
-      VALUES ('signal_b1', 'agent:software-factory', 'request', 'factory', 'agent', 'app', 'b1', 'Cache installs in CI',
-        ${'Retro: 2026-10-20 kpi=ci_p50_minutes before=30 direction=down'}, ${ago(400)}, 'filed', 'issue_1'),
-        ('signal_b2', 'agent:software-factory', 'request', 'factory', 'agent', 'app', 'b2', 'Run affected tests',
-        ${'Retro: 2026-10-20 kpi=check_minutes_per_issue before=20 direction=down'}, ${ago(400)}, 'filed', 'issue_2')`
+    await sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, signal_id, figure, direction)
+      VALUES ('issue_1', 'retro', 'app', 'ci_p50_minutes', 'ci_p50_minutes', ${ago(400)}, 'signal_b1', 30, 'down'),
+        ('issue_2', 'retro', 'app', 'check_minutes_per_issue', 'check_minutes_per_issue', ${ago(400)}, 'signal_b2', 20, 'down')`
     const model = RetroModel.parse(await readRetro(sql, { ...WIDE_READ, now: NOW, days: DAYS, ciTimes: github() }))
     const entry = (kpi: string) => model.ledger.find((e) => e.kpi === kpi)
     expect(entry('ci_p50_minutes')).toMatchObject({ before: 30, now: 25 })

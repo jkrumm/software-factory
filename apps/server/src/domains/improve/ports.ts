@@ -303,6 +303,8 @@ export interface ImproveStore {
     signal: string | null
     filedAt: Date
     figure: number | null
+    /** where the figure should go; absent: down */
+    direction?: 'up' | 'down'
   }): Promise<void>
   /** the verdicts of closed findings: the figure read again and what it did; an Issue that has one is left */
   recordVerdicts(rows: readonly Judged[], at: Date): Promise<void>

@@ -5,7 +5,7 @@
 import type { IssueOutcome } from '@software-factory/contract'
 import type { Verdict } from './ledger.ts'
 
-export type FindingLoop = 'friction' | 'hygiene' | 'selfwatch' | 'throughput'
+export type FindingLoop = 'friction' | 'hygiene' | 'selfwatch' | 'throughput' | 'retro'
 
 /** The ten newest decided Issues of the current epoch are judged: old history ages out, a long record does not mute a finder forever. */
 export const FINDER_WINDOW = 10

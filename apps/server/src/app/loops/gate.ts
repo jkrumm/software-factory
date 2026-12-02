@@ -20,7 +20,7 @@ export interface FinderGate {
     issue: string | null,
     key: string,
     repo: string,
-    filed: { figure: number | null; signal: string | null; at: Date },
+    filed: { figure: number | null; signal: string | null; at: Date; direction?: 'up' | 'down' },
   ): Promise<string | null>
 }
 
@@ -51,6 +51,7 @@ export async function readGate(
           signal: filed.signal,
           filedAt: filed.at,
           figure: filed.figure,
+          ...(filed.direction ? { direction: filed.direction } : {}),
         })
         return ok(undefined)
       })

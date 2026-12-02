@@ -635,7 +635,6 @@ export function improvementText(c: Candidate, input: { date: string; reopens: Fi
   }
   lines.push(
     `Change only what moves this figure and keep the same coverage of what ships. Three days after the ship the loop reads the figure again over those days and says whether it moved; if it did not, this comes back.`,
-    `Retro: ${input.date} kpi=${c.kpi} before=${num(c.value)} direction=down`,
   )
   return lines.join('\n')
 }
