@@ -109,17 +109,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     // A lead moved to another of the owner's accounts copies its session there and goes on.
     startAnswer: accountDialogKeys,
     // The hook (`apps/cli/src/hook.ts`) maps Claude Code's hook events onto these.
-    events: [
-      'session_started',
-      'turn_started',
-      'turn_ended',
-      'limit_stop',
-      'api_error',
-      'quota_resume',
-      'prompt_blocked',
-      'prompt_idle',
-      'session_ended',
-    ],
+    events: ['session_started', 'turn_started', 'turn_ended', 'limit_stop', 'api_error', 'session_ended'],
 
     /** Each account's `projects` directory, from the registry; the default account's is `~/.claude`. */
     async transcriptDirs() {

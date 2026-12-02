@@ -161,7 +161,7 @@ describe('session state, derived from the hook events', () => {
       fact('session_started', 0),
       fact('turn_started', 1),
       fact('turn_ended', 2),
-      fact('prompt_idle', 9),
+      fact('api_error', 9),
     ])
     expect(quiet).toMatchObject({ state: 'idle', idleSince: new Date(T0 + 2000) })
     expect(deriveSession([fact('session_started', 0), fact('turn_started', 1)]).idleSince).toBeNull()

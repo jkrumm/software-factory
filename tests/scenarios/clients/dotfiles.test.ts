@@ -364,13 +364,12 @@ describe('hooks', () => {
   })
 
   // integrations/claude-code/hooks.json: `[ -n "$FACTORY_SESSION" ] && command -v factory >/dev/null && factory hook <event>; exit 0`
-  const EVENTS = ['session-start', 'user-prompt-submit', 'stop', 'stop-failure', 'notification', 'session-end'] as const
+  const EVENTS = ['session-start', 'user-prompt-submit', 'stop', 'stop-failure', 'session-end'] as const
   const INPUT: Record<(typeof EVENTS)[number], Record<string, unknown>> = {
     'session-start': { source: 'startup', session_id: 'dot-1' },
     'user-prompt-submit': { session_id: 'dot-1', prompt: 'go' },
     stop: { stop_hook_active: false },
     'stop-failure': { error: 'rate_limit' },
-    notification: { notification_type: 'idle_prompt' },
     'session-end': { reason: 'other' },
   }
 
@@ -408,7 +407,7 @@ describe('hooks', () => {
         .split('\n')
       const kinds = spooled.map((line) => (JSON.parse(line) as { kind: string }).kind)
       // the Stop of a lead that still has work is answered as a send-back and is not spooled
-      expect(kinds).toEqual(['session_started', 'turn_started', 'limit_stop', 'prompt_idle', 'session_ended'])
+      expect(kinds).toEqual(['session_started', 'turn_started', 'limit_stop', 'session_ended'])
       await v.w.tick()
       const read = await call(v, ['read', 'session', session])
       expect(read.code).toBe(0)

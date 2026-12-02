@@ -57,7 +57,7 @@ describe('hook events', () => {
       const file = join(dir, spoolFileName('lead-1-1'))
       const put = (l: SpoolLine) => appendFileSync(file, `${JSON.stringify(l)}\n`)
       put(line('session_started', 1))
-      put(line('prompt_blocked', 2, { message: 'bad\0nul' }))
+      put(line('api_error', 2, { message: 'bad\0nul' }))
       put(line('turn_started', 3, { message: 'bad\uD83D' }))
       put(line('turn_ended', 4))
       const replayer = new SpoolReplayer({

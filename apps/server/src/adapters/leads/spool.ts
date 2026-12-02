@@ -1,7 +1,14 @@
 import { readdir, rename, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { HookEventBody } from '@software-factory/contract'
-import { parseSpool, parseSummary, type SpoolLine, summarize, tryLock } from '@software-factory/contract/spool'
+import {
+  isRetiredKind,
+  parseSpool,
+  parseSummary,
+  type SpoolLine,
+  summarize,
+  tryLock,
+} from '@software-factory/contract/spool'
 
 /** An acknowledged spool larger than this is rotated once its session has been quiet for `QUIET_MS`. */
 const ROTATE_BYTES = 64 * 1024
@@ -94,6 +101,8 @@ export class SpoolReplayer {
     for (const [index, raw] of raws.entries()) {
       if (!raw) continue
       const [event] = parseSpool(raw)
+      // A kind a release removed, written by a session that started before it: nothing to store, and no fault to log.
+      if (event && isRetiredKind(event.kind)) continue
       if (!event || !HookEventBody.safeParse(event).success) {
         await this.reject(path, from, index, 'not a valid event', result)
         continue

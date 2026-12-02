@@ -11,16 +11,24 @@ export const EVENT_KINDS = [
   'turn_ended',
   'limit_stop',
   'api_error',
-  'quota_resume',
-  'prompt_blocked',
-  'prompt_idle',
   'session_ended',
-  'wait_declared',
-  'wait_cleared',
   'runner_restarted',
   'pane_gone',
 ] as const
 export type EventKind = (typeof EVENT_KINDS)[number]
+
+/**
+ * Kinds an earlier release sent or declared and nothing reads any more. A session that started before the release that
+ * removed them (its hook, or a spool it wrote) may still carry one: the server drops such a line without an error.
+ */
+const RETIRED_EVENT_KINDS: ReadonlySet<string> = new Set([
+  'prompt_idle',
+  'prompt_blocked',
+  'quota_resume',
+  'wait_declared',
+  'wait_cleared',
+])
+export const isRetiredKind = (kind: unknown): boolean => typeof kind === 'string' && RETIRED_EVENT_KINDS.has(kind)
 
 /** One line of a session's spool file, and the body `POST /events` takes. */
 export interface SpoolLine {
@@ -74,7 +82,7 @@ export function parseSummary(text: string): SpoolSummary {
 
 /**
  * The key of the next event of `kind`: session, event name, turn number. A kind that repeats inside one turn (a second
- * `prompt_idle`, a `session_started` after `/compact`) gets `:2`, `:3`, so it is never taken for a replay of the first.
+ * `turn_ended`, a `session_started` after `/compact`) gets `:2`, `:3`, so it is never taken for a replay of the first.
  * The key is written into the spool line, so a replay carries the key it was born with.
  */
 export function nextKey(summary: SpoolSummary, session: string, kind: EventKind): string {

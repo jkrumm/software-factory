@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const EVENTS = ['Notification', 'SessionEnd', 'SessionStart', 'Stop', 'StopFailure', 'UserPromptSubmit']
+const EVENTS = ['SessionEnd', 'SessionStart', 'Stop', 'StopFailure', 'UserPromptSubmit']
 
 interface Hook {
   type: string
@@ -17,7 +17,7 @@ interface Entry {
 const file = join(import.meta.dir, '../../integrations/claude-code/hooks.json')
 const hooks = (JSON.parse(readFileSync(file, 'utf8')) as { hooks: Record<string, Entry[]> }).hooks
 
-test('hooks.json covers exactly the six factory events', () => {
+test('hooks.json covers exactly the five factory events', () => {
   expect(Object.keys(hooks).sort()).toEqual(EVENTS)
 })
 

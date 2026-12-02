@@ -47,7 +47,7 @@ A lead program is described by a profile, `LeadProgram` in `apps/server/src/doma
 | Start | `claude` with its permission prompts skipped, the tier and effort as flags and `--strict-mcp-config` so no repo's MCP servers reach the lead; a prepare step accepts the folder-trust dialog first. The brief is the last argument | the launcher `oc-lead` with a tier word, an effort, a session id derived from the spawn key and the brief last. The launcher maps the tier word to a model and reads the gateway token: the profile holds no model id and no credential |
 | A note | typed into the terminal once the screen shows the input box (an empty one, or Enter when text is in it); a dialog or a running turn is not | typed into the terminal; its turns are told by its plugin, not read off the screen, so a drawn screen is taken as ready and a note sent into a working turn steers it |
 | Resume | `claude --resume <session>` with the model and effort read from the finished terminal's own arguments, so a changed role table never switches a resumed lead | the launcher with the same session id (the one its plugin reported when that is a valid id, else the one the spawn key derives) and the arguments the session ran on |
-| Events | `session_started`, `turn_started`, `turn_ended`, `limit_stop`, `api_error`, `quota_resume`, `prompt_blocked`, `prompt_idle`, `session_ended` | `session_started`, `turn_started`, `turn_ended`, `api_error`, `session_ended`: no `limit_stop`, because a gateway wall is no Claude Code account's, and no notification hook |
+| Events | `session_started`, `turn_started`, `turn_ended`, `limit_stop`, `api_error`, `session_ended` | `session_started`, `turn_started`, `turn_ended`, `api_error`, `session_ended`: no `limit_stop`, because a gateway wall is no Claude Code account's, and no notification hook |
 | Stop | herdr-core's `terminal.kill` | the same |
 
 - **Claude Code is the first profile.** A terminal without the label `factory.program` ran it, and a role row that names no `program` seats a Claude Code lead.
@@ -57,7 +57,7 @@ A lead program is described by a profile, `LeadProgram` in `apps/server/src/doma
 **Example files:**
 
 - [`ports.ts`, `LeadProgram`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/ports.ts#L58-L104): what a profile answers, apart from the terminal
-- [`claude-code.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/programs/claude-code.ts#L29-L139): `claudeCode` starts, resumes and reads Claude Code's screen
+- [`claude-code.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/programs/claude-code.ts#L29-L130): `claudeCode` starts, resumes and reads Claude Code's screen
 - [`opencode.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/programs/opencode.ts#L46-L94): `openCode` starts and resumes through the launcher, and adds its `## Your program` section to the brief
 - [`integrations/opencode/README.md`](https://github.com/jkrumm/software-factory/blob/master/integrations/opencode/README.md): the plugin's event table, OpenCode's events to `factory hook`
 
@@ -175,7 +175,7 @@ A lead's token is the `agent` caller. It reads Errands (`factory errand list`), 
 
 ## Hooks
 
-A hook is the event handler `factory hook <event>` that tells the factory what a lead's session does. Claude Code runs it from its six hook entries (`integrations/claude-code/hooks.json`); an OpenCode lead's plugin (`integrations/opencode/factory-lead`) calls it with the same payloads.
+A hook is the event handler `factory hook <event>` that tells the factory what a lead's session does. Claude Code runs it from its five hook entries (`integrations/claude-code/hooks.json`); an OpenCode lead's plugin (`integrations/opencode/factory-lead`) calls it with the same payloads.
 
 - **Spool first, then post.** The hook appends one line to the session's spool file, then posts it to a unix socket within 300 ms. The spool holds the fact when the server is down, and the server replays it with idempotent keys.
 - **It never fails the session.** Without `FACTORY_SESSION` it does nothing. Every path ends in exit 0 except one, below.
@@ -198,8 +198,8 @@ const POST_TIMEOUT_MS = 300
 **Example files:**
 
 - [`hook.ts`, the budgets](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts#L21-L25): the 200 ms lock and the 300 ms post
-- [`hook.ts`, `toEvent`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts#L64-L119): the six hook events and the factory event each one stands for
-- [`hook.ts`, `runHook`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts#L249-L301): stop check, spool, then post
+- [`hook.ts`, `toEvent`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts#L64-L119): the hook events and the factory event each one stands for
+- [`hook.ts`, `runHook`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts#L258-L314): stop check, spool, then post
 
 ## Deliveries and notes
 

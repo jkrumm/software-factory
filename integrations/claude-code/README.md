@@ -1,6 +1,6 @@
 # Claude Code hooks
 
-`hooks.json` is the source of the six factory hook entries. A factory session reports its life through them; the server
+`hooks.json` is the source of the five factory hook entries. A factory session reports its life through them; the server
 derives the lead's state from the events.
 
 | Event | Command | What it reports |
@@ -9,8 +9,12 @@ derives the lead's state from the events.
 | `UserPromptSubmit` | `factory hook user-prompt-submit` | a prompt arrived |
 | `Stop` | `factory hook stop` | the turn ended; the one hook that can answer |
 | `StopFailure` (every error type) | `factory hook stop-failure` | the turn ended on an API error: a rate limit is the account's wall, any other error (a Cloudflare 403, overloaded, a 401) is an `api_error` the server reads and answers |
-| `Notification` (permission, idle and quota prompts) | `factory hook notification` | the session waits for someone |
 | `SessionEnd` | `factory hook session-end` | the session ended |
+
+`Notification` has no entry: nothing reads a permission, idle or quota prompt. A host that merged an earlier `hooks.json` still
+carries one; `factory hook notification` does nothing and exits 0, so it is harmless, and
+`jq '.hooks.Notification |= (. // [] | map(select(any(.hooks[]; .command | contains("factory hook notification")) | not)))' settings.json`
+takes it out (drop an empty `Notification` array by hand).
 
 ## Behaviour
 
@@ -37,5 +41,5 @@ Check the result, then replace `settings.json`.
 
 ## Test
 
-`scripts/test/integrations-hooks.test.ts` checks that the file is valid JSON, covers exactly these six events, and that
+`scripts/test/integrations-hooks.test.ts` checks that the file is valid JSON, covers exactly these five events, and that
 every command is guarded by `$FACTORY_SESSION`.
