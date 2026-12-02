@@ -10,7 +10,7 @@ export const EVENT_MEANS: Record<EventKind, string> = {
     "Triage and the chain are done; it may be queued. Carries the refined Kind when triage corrected an owner's or agent's request, and `checkpoint: spec` when triage flagged it, and the size triage judged (`small`, `medium`, `large`)",
   admitted: 'Capacity lets a lead start: the next attempt',
   lead_started:
-    "The attempt's lead runs in its terminal, on the seat it records (tier, effort and the role row: `lead`, `light`, or the filed seat's), and the reviewer row its reviews were assigned (`reviewer` or `reviewer-cheap`; none on the attached path of a crash replay)",
+    "The attempt's lead runs in its terminal, on the seat it records (tier, effort, the role row: `lead`, `light`, or the filed seat's, and the program when it is not Claude Code), and the reviewer row its reviews were assigned (`reviewer` or `reviewer-cheap`; none on the attached path of a crash replay)",
   lead_gone:
     "The attempt's lead was refused at its start (any other failed start is tried again, uncapped) or ended; twice a new attempt, the third time a stall, which the steward requeues at once with a note, else an hour after it stalled",
   seated:
