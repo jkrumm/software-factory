@@ -16,7 +16,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 .loop-head { fill: #a2c3f0 }
 </style>
   <title id="t">What the factory is made of</title>
-  <desc id="d">On the host sits the factory server, which holds every Issue as a list of events, the queue and the loops. It starts and supervises leads, one agent session per Issue, each a program in its own terminal, and asks workflows, each one model call with one narrow question; the plan steward is the one workflow with tools. You and signals feed the server. Accounts give leads quota. Leads push to GitHub and deploy to production; the server verifies and watches production. A step host beside the host takes a test step declared for it.</desc>
+  <desc id="d">On the host sits the factory server, which holds every Issue as a list of events, the queue and the loops. It starts and supervises leads, one agent session per Issue, each a program in its own terminal, and asks workflows, each one model call with one narrow question; the plan steward is drawn apart: it asks for typed plan changes. You and signals feed the server. Accounts give leads quota. Leads push to GitHub and deploy to production; the server verifies and watches production. A step host beside the host takes a test step declared for it.</desc>
   <defs>
     <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
     <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
@@ -66,7 +66,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <rect class="card" x="500" y="358" width="190" height="54" rx="8"/>
   <rect class="bar" x="500" y="358" width="5" height="54" rx="2"/>
   <text class="title" x="518" y="381">Plan steward</text>
-  <text class="sub" x="518" y="400">the one workflow with tools</text>
+  <text class="sub" x="518" y="400">typed plan changes</text>
 
   <text class="cap" x="750" y="84">Beside the host</text>
   <rect class="card" x="750" y="100" width="180" height="80" rx="8"/>
