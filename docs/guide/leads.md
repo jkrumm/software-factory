@@ -49,9 +49,9 @@ A lead program is described by a profile, `LeadProgram` in `apps/server/src/doma
 
 **Example files:**
 
-- [`ports.ts`, `LeadProgram`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/ports.ts#L58-L104): what a profile answers, apart from the terminal
-- [`claude-code.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/programs/claude-code.ts#L29-L130): `claudeCode` starts, resumes and reads Claude Code's screen
-- [`opencode.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/programs/opencode.ts#L46-L94): `openCode` starts and resumes through the launcher, and adds its `## Your program` section to the brief
+- [`ports.ts`, `LeadProgram`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/ports.ts): what a profile answers, apart from the terminal
+- [`claude-code.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/programs/claude-code.ts): `claudeCode` starts, resumes and reads Claude Code's screen
+- [`opencode.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/adapters/programs/opencode.ts): `openCode` starts and resumes through the launcher, and adds its `## Your program` section to the brief
 - [`integrations/opencode/README.md`](https://github.com/jkrumm/software-factory/blob/master/integrations/opencode/README.md): the plugin's event table, OpenCode's events to `factory hook`
 
 ## The brief

@@ -19,7 +19,7 @@ A loop is a named recurring job with a trigger, a budget and one way to act. A p
 - **The factory never calls a model.** A loop's judgment, where it has one, is an agw workflow called through a port. The counting comes first and is deterministic.
 - **Loop guard:** a change a loop made never kicks that loop again.
 
-The rules of each loop live in the domain that owns what it decides, as pure functions over counts and facts: `domains/hygiene/` (probes, findings, lifecycle, fixes, dependency refresh), `domains/improve/` (the loops that watch the factory itself), `domains/planning/` (stall, settle, the queue's edges) and `domains/leads/` (the reaper, the main checkout). The I/O sits in `app/loops/` and `adapters/`.
+The rules of each loop live in the domain that owns what it decides, as pure functions over counts and facts: `domains/hygiene/` (probes, findings, lifecycle, fixes, dependency refresh), `domains/improve/` (the loops that watch the factory itself), `domains/planning/` (stall, settle, the edge sweep) and `domains/leads/` (the reaper, the main checkout). The I/O sits in `app/loops/` and `adapters/`.
 
 **Example files:**
 
