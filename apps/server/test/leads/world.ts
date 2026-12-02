@@ -215,6 +215,8 @@ export interface World {
   mergeGuard: boolean | null
   /** whether the role table has the cheap reviewer row, and whether the tripwire has handed it every review */
   reviewerCheap: boolean
+  /** the `stub` role row is gone from the table (refused) */
+  stubGone: boolean
   reviewerTakesAll: boolean
   seatError: PortError | null
   /** the account the fake capacity gives every attempt */
@@ -289,6 +291,7 @@ export async function startWorld(): Promise<World> {
     projectEnv: {},
     mergeGuard: null,
     reviewerCheap: false,
+    stubGone: false,
     reviewerTakesAll: false,
     seatError: null,
     seatAccount: 'default',
@@ -327,7 +330,9 @@ export async function startWorld(): Promise<World> {
               ? ok({ tier: 'opus' as const, effort: 'high' as const })
               : name === 'deep'
                 ? ok({ tier: 'opus' as const, effort: 'max' as const })
-                : err(portError('refused', `no role "${name}"`)),
+                : name === 'stub' && !world.stubGone
+                  ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'stub' })
+                  : err(portError('refused', `no role "${name}"`)),
   }
   const seats: Seats = {
     seat: async () => (world.seatError ? err(world.seatError) : ok({ account: world.seatAccount })),
@@ -411,6 +416,7 @@ export async function startWorld(): Promise<World> {
     world.projectEnv = {}
     world.mergeGuard = null
     world.reviewerCheap = false
+    world.stubGone = false
     world.reviewerTakesAll = false
     world.seatError = null
     world.seatAccount = 'default'

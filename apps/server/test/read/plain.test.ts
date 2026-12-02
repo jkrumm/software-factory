@@ -148,6 +148,7 @@ const session = (visible: boolean): ReadSessionCard => ({
   account: 'max1',
   quota: null,
   model: null,
+  program: 'claude-code',
   turn: 3,
   terminal: { id: 't1', name: 'lead-12-1', space: '/x/chat', tab: 'tab', workspace: null },
   address: 't1',

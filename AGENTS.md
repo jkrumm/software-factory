@@ -32,8 +32,9 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **Deploy locks fail closed:** an unreadable or uncreatable lock refuses the deploy (exit 75 / 1).
 - **CLI contract = agw's:** `--format json|plain`, data on stdout, messages on stderr, exit codes of `apps/cli/src/exit.ts`,
   never prompts. `apps/cli/src/generated/operations.ts` is generated; never edit it by hand. `rd --role` depends on
-  `factory role get <role> --format json` printing exactly `{"role","tier","effort"}`; a role is a tier (`haiku|sonnet|opus`,
-  never a model id) and an effort, in `config/roles.json`, changed only on measured data.
+  `factory role get <role> --format json` printing exactly `{"role","tier","effort"}`; a role is a tier (`open|haiku|sonnet|opus`,
+  never a model id) and an effort, and may name its `program` (a lead profile id; `role get` never prints it), in
+  `config/roles.json`, changed only on measured data.
 - **Tooling:** Bun, TypeScript strict, zod at boundaries, exact pins (no `^`/`~`; a 3-day release-age cooldown; only the owner's own `basalt-config` and `basalt-ui` are excluded in `bunfig.toml`).
   Lint, format and tsconfig extend `basalt-config` (`.oxlintrc.json`, `oxfmt.config.ts` with `printWidth` 120, `sortPackageJson` off and the repo's ignore list as its only keys beyond the base, `tsconfig.json`);
   oxlint, oxfmt, oxlint-tsgolint and typescript sit at the base's exact versions (`make check` runs its pin compare). oxlint and oxfmt, no Biome. No Effect (NL11).

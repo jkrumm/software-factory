@@ -6,7 +6,7 @@ import { gitWorktrees } from './adapters/git/worktrees.ts'
 import { makefileMergeGuard } from './adapters/git/merge-guard.ts'
 import { rootedRepos } from './adapters/git/repos.ts'
 import { HcTerminals } from './adapters/hc/terminals.ts'
-import { claudeCode } from './adapters/programs/claude-code.ts'
+import { leadPrograms } from './adapters/programs/programs.ts'
 import { SpoolReplayer } from './adapters/leads/spool.ts'
 import { fileRoles } from './adapters/leads/roles.ts'
 import type { LeadSettings } from './adapters/leads/settings.ts'
@@ -79,12 +79,7 @@ export function composeLeads(input: {
   }
 }): LeadsComposition {
   const { settings: s } = input
-  const program = claudeCode({
-    ...(s.claudeBin ? { bin: s.claudeBin } : {}),
-    ...(s.pretrustBin ? { pretrustBin: s.pretrustBin } : {}),
-    accountsFile: s.accountsFile,
-    home: s.home,
-  })
+  const programs = leadPrograms(s)
   if (!s.agentToken)
     console.error(
       'leads: FACTORY_AGENT_TOKEN is not set; a lead starts without a token and its factory calls answer 401',
@@ -97,7 +92,7 @@ export function composeLeads(input: {
     terminals: new HcTerminals({
       bin: s.hcBin,
       ...(s.hcSession ? { session: s.hcSession } : {}),
-      programs: [program],
+      programs,
       ...(s.agentToken ? { agentToken: s.agentToken } : {}),
       ...(s.apiUrl ? { apiUrl: s.apiUrl } : {}),
     }),
@@ -106,14 +101,17 @@ export function composeLeads(input: {
     repos: rootedRepos(s.repoRoots, s.repoAllow),
     checks: input.checks,
     mergeGuard: makefileMergeGuard(),
-    roles: fileRoles(s.rolesFile),
+    roles: fileRoles(
+      s.rolesFile,
+      programs.map((program) => program.id),
+    ),
     seats: input.capacity.seats,
     claims: input.capacity.claims,
     windows: input.capacity.windows,
     transcripts: fileTranscripts({
       archiveDir: s.archiveDir,
       retentionDays: s.archiveRetentionDays,
-      projectsDirs: () => program.transcriptDirs(),
+      projectsDirs: async () => (await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
     }),
     forceNoteAfterMs: s.forceNoteAfterMs,
     graceMs: s.graceMs,
@@ -130,7 +128,7 @@ export function composeLeads(input: {
     apiErrors: apiErrorPorts({
       tails: fileTranscriptTails({
         archiveDir: s.archiveDir,
-        projectsDirs: () => program.transcriptDirs(),
+        projectsDirs: async () => (await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
       }),
       errands: input.loginErrands,
       delaysMs: s.resumeDelaysMs,

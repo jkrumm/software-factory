@@ -51,7 +51,8 @@ export async function resolveSeat(
           : found.error,
       )
     }
-    resolved = { ...found.value, role: seat.role, ...keep }
+    // the row's program is read again at the start (`seatOf`): a filed seat stores tier, effort and role only
+    resolved = { tier: found.value.tier, effort: found.value.effort, role: seat.role, ...keep }
   } else {
     resolved = { tier: seat.tier, effort: seat.effort, ...keep }
   }

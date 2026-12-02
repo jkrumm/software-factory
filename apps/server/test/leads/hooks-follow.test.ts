@@ -236,6 +236,24 @@ describe('following the leads', () => {
     )
   })
 
+  test('a lead that started on a row naming a program resumes on that program, whatever the table says later', async () => {
+    w.seatAccount = 'me'
+    const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'stub' })
+    await startLead(w.deps, { ...startEffect(issue, 1), issueId: issue } as never)
+    await recordHook(w.deps, line('session_started', 1, { claudeSessionId: 'c-1', transcriptPath: '/x/c-1.jsonl' }))
+    const found = await w.terminals.find('lead-1-1')
+    const terminal = found.ok ? found.value[0] : undefined
+    if (!terminal) throw new Error('the lead has no terminal')
+    w.terminals.terminals.set('lead-1-1', [{ ...terminal, agent: false }])
+    w.spentMovesTo = 'other'
+    // the table lost the row after the start
+    w.stubGone = true
+    w.clock.advance(60_000)
+    await followLeads(w.deps)
+    expect(w.terminals.revived).toHaveLength(1)
+    expect(w.terminals.revived[0]).toMatchObject({ tier: 'open', program: 'stub', session: 'c-1' })
+  })
+
   test('within the grace a missing terminal is not yet gone; a core that does not answer says nothing', async () => {
     const issue = await running()
     const graced = { ...w.deps, graceMs: 120_000 }

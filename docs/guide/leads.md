@@ -75,7 +75,7 @@ The brief changes when a failure repeats. issue_1807 counted 12 of Issues 1640 t
 
 A seat is the tier and effort a lead starts on, read from the role table.
 
-- **Roles, not model ids.** `config/roles.json` names a tier (`haiku`, `sonnet`, `opus`) and an effort per role. A change to it needs measured data.
+- **Roles, not model ids.** `config/roles.json` names a tier (`haiku`, `sonnet`, `opus`, or `open` for a row that names another program) and an effort per role, and optionally the `program` that runs the lead (absent: Claude Code). A change to it needs measured data.
 - **The lead row** is sonnet at high effort. issue_1809's lead ran there.
 - **The light row** is haiku at high effort, a fifth of the cost. It starts mechanical, well-specified work that a check proves.
 - **A rule names the light start.** `lightRule` returns why an Issue starts light (`hygiene:<class>`, `kind:docs`, `alert:route`, `triage:small`) or null. An Issue with a design choice (`checkpoint: spec`) never starts light on size alone. A hygiene finding starts light whatever its size.

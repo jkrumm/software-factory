@@ -221,7 +221,7 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       await tx`
         UPDATE factory.lead_attempts
         SET terminal = ${input.terminal}, tab = ${input.tab}, space = ${input.space}, started_at = ${input.at},
-            tier = ${input.seat.tier}, effort = ${input.seat.effort}
+            tier = ${input.seat.tier}, effort = ${input.seat.effort}, program = ${input.seat.program ?? null}
         WHERE issue_id = ${issue} AND attempt = ${attempt}`
     },
 

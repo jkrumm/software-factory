@@ -10,7 +10,7 @@ import type {
   ReadSessionCard,
   ReadTimelineLine,
 } from '@software-factory/contract'
-import { Filer, standingOf, workOf } from '@software-factory/contract'
+import { DEFAULT_PROGRAM, Filer, standingOf, workOf } from '@software-factory/contract'
 import { basename } from 'node:path'
 import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import type { SQL } from 'bun'
@@ -482,7 +482,15 @@ export async function issueDetail(
   return {
     ...card,
     filer: filer.success ? filer.data : null,
-    ranOn: ranOn && { tier: ranOn.tier, effort: ranOn.effort, role: ranOn.role },
+    ranOn: ranOn && {
+      tier: ranOn.tier,
+      effort: ranOn.effort,
+      role: ranOn.role,
+      program:
+        isRecord(started?.payload) && isRecord(started.payload.seat)
+          ? (text(started.payload.seat.program) ?? DEFAULT_PROGRAM)
+          : DEFAULT_PROGRAM,
+    },
     triage,
     notes,
     timeline,

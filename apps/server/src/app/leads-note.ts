@@ -305,6 +305,7 @@ export async function reviveAndTell(
         prompt,
         tier: seat.value.tier,
         effort: seat.value.effort,
+        ...(seat.value.program ? { program: seat.value.program } : {}),
         account,
         ...(projectEnv.ok && Object.keys(projectEnv.value).length > 0 ? { env: projectEnv.value } : {}),
         tabName: tabName(dormant.issue.title),

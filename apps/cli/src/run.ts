@@ -1,5 +1,5 @@
 import { type ParseArgsOptionsConfig, parseArgs } from 'node:util'
-import type { RoleEntry } from '@software-factory/contract'
+import { entryOf, type RoleEntry } from '@software-factory/contract'
 import pkg from '../package.json' with { type: 'json' }
 import { bodyJsonSchema, fieldNotes, KIND_HINT } from './body-schema.ts'
 import { deployLockVerb } from './deploy-lock.ts'
@@ -246,7 +246,7 @@ async function roleVerb(words: string[], format: Format, io: Io): Promise<void> 
     throw new FactoryError('general', error instanceof Error ? error.message : String(error))
   })
   if (words.length === 2 && words[1] === 'list') {
-    const roles = [...table.values()]
+    const roles = [...table.values()].map(entryOf)
     return io.out(render(format, { roles }, roles.map(roleLine).join('\n')))
   }
   if (words.length === 3 && words[1] === 'get') {
@@ -256,7 +256,7 @@ async function roleVerb(words: string[], format: Format, io: Io): Promise<void> 
         hint: `one of ${[...table.keys()].join(', ')}`,
       })
     }
-    return io.out(render(format, entry, roleLine(entry)))
+    return io.out(render(format, entryOf(entry), roleLine(entry)))
   }
   throw usage('usage: role list | role get <role>')
 }
