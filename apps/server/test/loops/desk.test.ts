@@ -1093,6 +1093,21 @@ describe('an Errand that needs only his yes', () => {
     expect(await issueRow(second)).toMatchObject({ state: 'working' })
   })
 
+  test('a command-less raise does not join an Errand that has a command, whatever URL its detail holds', async () => {
+    const link = 'https://mail.example.com/connect/outlook'
+    const withCommand = await raise(await workingIssue('/w/work-repo-1'), {
+      summary: 'Run the connect helper',
+      detail: `It opens ${link}`,
+      cmd: 'make connect-outlook',
+    })
+    const byHand = await raise(await workingIssue('/w/work-repo-1'), {
+      summary: 'Grant the outlook consent',
+      detail: `Open ${link}`,
+    })
+    expect(byHand.result).toBe('applied')
+    expect(byHand.errand.id).not.toBe(withCommand.errand.id)
+  })
+
   const openProject = (name: string) => db.sql`
     INSERT INTO factory.planning_projects (name, repo, source, project) VALUES (${name}, ${`/w/${name}`}, 'file', '{}'::jsonb)`
 
