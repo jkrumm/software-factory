@@ -52,7 +52,10 @@ export * from './merge-line.ts'
 export { Health, HealthLine, HealthLoop, Heartbeat } from './health.ts'
 export {
   EFFORTS,
+  BARE_TIERS,
+  DEFAULT_PROGRAM,
   Effort,
+  entryOf,
   LeadSeat,
   parseRoleTable,
   ROLE_NAME,
@@ -66,6 +69,7 @@ export {
   REVIEWER_TRIPWIRE_REVIEWS,
   REVIEWER_WINDOW_MIN_ISSUES,
   RoleName,
+  type RoleRow,
   type RoleTable,
   STRONG_ROLE,
   TIERS,
@@ -73,6 +77,7 @@ export {
   TRIPWIRE_CONFIDENCE,
   TRIPWIRE_DAYS,
   TRIPWIRE_MAX_DAYS,
+  unknownProgram,
   TRIPWIRE_MIN_WATCHES,
   TRIPWIRE_POINTS,
   TRIPWIRE_TARGET_WATCHES,

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { EFFORTS, type Effort, RoleName, TIERS, type Tier } from './roles.ts'
+import { BARE_TIERS, EFFORTS, type Effort, RoleName, TIERS, type Tier } from './roles.ts'
 
 /**
  * What an Issue or a plan row asks for: the lead's tier and effort, or a role of the table that names both. `moveUp: true`
@@ -70,7 +70,10 @@ export function parseSeat(raw: unknown): SeatParse {
   }
   if (tier === undefined && effort === undefined) return refuse('seat', 'give a role, or tier and effort')
   if (tier === undefined) return refuse('seat.tier', 'required with effort')
-  if (!TIERS.includes(tier as Tier)) return refuse('seat.tier', `must be one of ${words(TIERS)}`)
+  // `open` is the tier of a program that is not Claude Code: only a role row names one, so a bare tier of it has none to run on
+  if (tier === 'open') return refuse('seat.tier', "open is a role row's tier (the row names its program): file {role}")
+  if (!(BARE_TIERS as readonly unknown[]).includes(tier))
+    return refuse('seat.tier', `must be one of ${words(BARE_TIERS)}`)
   if (effort === undefined) return refuse('seat.effort', 'required with tier')
   if (!EFFORTS.includes(effort as Effort)) return refuse('seat.effort', `must be one of ${words(EFFORTS)}`)
   return { ok: true, seat: { tier: tier as Tier, effort: effort as Effort, ...keep } }

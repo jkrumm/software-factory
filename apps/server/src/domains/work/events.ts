@@ -90,6 +90,8 @@ export const PAYLOADS = {
         tier: z.enum(TIERS),
         effort: z.enum(EFFORTS),
         role: text.optional(),
+        /** the profile id of the program the lead ran, set only when it is not `claude-code`; an event without it ran Claude Code */
+        program: text.optional(),
         rule: text.optional(),
         moveUp: z.literal(true).optional(),
       })

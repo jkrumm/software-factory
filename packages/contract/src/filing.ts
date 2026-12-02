@@ -2,7 +2,7 @@ import { NEW_ISSUE_TEXT_MAX } from './issues.ts'
 import { SPEC_BUILD_LINES, SPEC_VISIBLE_MAX } from './checkpoints.ts'
 import { SPEC_WAIT_HOURS } from './lane.ts'
 import { bareWords, namedPaths } from './paths.ts'
-import { EFFORTS, TIERS } from './roles.ts'
+import { BARE_TIERS, EFFORTS } from './roles.ts'
 
 /**
  * The filing contract: what a caller of `issue new` puts in an Issue so its lead can build from it alone. The one copy
@@ -107,13 +107,13 @@ export const FILING = {
   seat: {
     shape:
       'optional, and omitted is the default: file no seat. One JSON object, one of two forms, {"tier", "effort"} or {"role"}, either with "moveUp": true and "why": "<one sentence>". Omitted, the lead starts on the role table\'s light row when the light rule names the Issue (a hygiene finding, kind docs, an unrouted monitor alert, or triage\'s size small with no design checkpoint and none of the words that keep it off), else on the lead row',
-    tiers: TIERS,
+    tiers: BARE_TIERS,
     efforts: EFFORTS,
     notes: [
       'Never a model id: the tier is a word, the launcher maps it to a model.',
       'Three choices, in this order. 1. No seat (the default): the light rule decides at the lead\'s start, and `factory issue show` reports it before then (leadSeat, planned, with the rule\'s name). 2. In doubt whether the lead row is enough: `{"role": "lead", "moveUp": true}` starts on the lead row, and if its lead struggles (a second stall, a second refused ship, a regression of its first watch, or `issue block --out-of-depth`) a new lead takes over on the `strong` row (opus, high) from the first lead\'s handover. 3. Work that needs the strongest lead from the first minute (novel hard logic, a design that must hold): `{"tier": "opus", "effort": "high", "why": "<one sentence>"}`; only a stated reason starts an Issue above the lead row: without the why such a seat is stored as choice 2, nothing is refused, and the answer says so in one line (`seatNotice`) beside the seat the Issue got (`seat`). An Issue moved up already gets the lead row without moveUp. Opus costs several times the lead row per Issue: the answer of `issue new` and `issue seat` carries one line (`seatCost`) with what Issues on the stored tier cost over the last 7 days beside the lead row\'s.',
       'Any other filed seat always wins and is never moved up. `{"role": "light", "moveUp": true}` starts light, and a lead that struggles there is moved up to the lead row as the light rule\'s seat is; a light step ends on the lead row and takes no second step.',
-      'A role is looked up in the role table when the Issue is filed and the result is kept; an unknown role is refused (422, seat.role).',
+      "A role is looked up in the role table when the Issue is filed and the result is kept (tier and effort; a row that names a program is read again at the start, and a seat on a row whose tier changed since is refused then); an unknown role is refused (422, seat.role). The tier `open` is a role row's, never filed bare.",
       'Not both forms at once; `moveUp` and `why` are the keys either form may add, any other key is refused by name. `why` is one line of at most 300 characters.',
     ],
     example: { tier: 'opus', effort: 'high', why: 'a schema the next Issues build on' } as const,

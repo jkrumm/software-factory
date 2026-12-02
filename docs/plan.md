@@ -137,11 +137,13 @@ Three choices, in this order. Most rows need none.
 
 A filed seat otherwise always wins and is never moved up. Two forms, never mixed: `{tier, effort}` (tier `haiku|sonnet|opus`, effort
 `low|medium|high|xhigh|max`; never a model id) or `{role}`, a row of the role table; `moveUp` and `why` are the keys either may add.
-A role is looked up when the Issue is filed and the result is kept, so a later table change does not move a filed Issue. A tier
+A role is looked up when the Issue is filed and the result is kept, so a later table change does not move a filed Issue (tier and effort; a row that names a program is read again at the start, and a seat filed on another tier than that row's now is refused then). A tier
 or effort outside the lists fails the plan's parse and the last valid plan stays; a role the table lacks at filing time files
 nothing, and the planning pass reports `<project>:<row>: seat.role: ...` until it is fixed. `factory issue new --seat '{"role":"lead","moveUp":true}'`
 sets the same on a hand-filed Issue (422 naming the field when refused). `factory issue show` reports the asked-for `seat`
-(null for the default, with its `why` and `moveUp`) and `ranOn`, the tier and effort the latest lead started on.
+(null for the default, with its `why` and `moveUp`) and `ranOn`, the tier, effort and program the latest lead started on.
+
+A row of `config/roles.json` may carry `program`, the id of a lead program profile (absent: `claude-code`); a row naming an id no profile has is refused like a missing role, naming the row. The seat carries the program to the start, `lead_started.seat.program` records it (only when it is not `claude-code`), and a revived lead resumes on the program it started on, never the table's current row. A filed `{tier, effort}` seat names no program. The tier word `open` is the weakest, below `haiku`; no row uses it yet, and only a `{role}` seat can carry it (a bare `{tier: open, effort}` is refused at filing: it names no program). `factory role get` prints `role`, `tier` and `effort` only.
 
 ## Lanes and check tiers
 

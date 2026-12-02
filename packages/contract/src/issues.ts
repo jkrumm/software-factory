@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { CheckpointName, LaneName } from './lane.ts'
 import { NotBefore } from './not-before.ts'
 import { QualityIssue } from './quality.ts'
-import { EFFORTS, RoleName, TIERS } from './roles.ts'
+import { BARE_TIERS, EFFORTS, RoleName } from './roles.ts'
 import { ResolvedSeat, SeatInput } from './seat.ts'
 
 /** The most Issues one request (issue new, settle, after, defer) or one plan row may wait for; the plan check and the API share it. */
@@ -128,7 +128,7 @@ export const WithdrawBody = z
  */
 export const SeatBody = z
   .strictObject({
-    tier: z.enum(TIERS).optional(),
+    tier: z.enum(BARE_TIERS).optional(),
     effort: z.enum(EFFORTS).optional(),
     role: RoleName.optional(),
     /** a lead that struggles on this seat is moved up: from the light row to the lead row, from the lead row to the strong row */

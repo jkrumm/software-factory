@@ -1,7 +1,17 @@
 import { describe, expect, test } from 'bun:test'
+import { SeatBody } from '../src/issues.ts'
 import { parseSeat } from '../src/seat.ts'
 
 describe('parseSeat', () => {
+  test("the tier open is a role row's: a bare tier of it is refused naming seat.tier", () => {
+    const bad = parseSeat({ tier: 'open', effort: 'high' })
+    expect(bad.ok ? null : bad.field).toBe('seat.tier')
+    expect(parseSeat({ role: 'open-row' }).ok).toBe(true)
+    // one list of bare tiers: the `issue seat` body refuses it too
+    expect(SeatBody.safeParse({ tier: 'open', effort: 'high' }).success).toBe(false)
+    expect(SeatBody.safeParse({ tier: 'haiku', effort: 'high' }).success).toBe(true)
+  })
+
   test('takes tier and effort, or a role', () => {
     expect(parseSeat({ tier: 'opus', effort: 'high' })).toEqual({ ok: true, seat: { tier: 'opus', effort: 'high' } })
     expect(parseSeat({ role: 'lead' })).toEqual({ ok: true, seat: { role: 'lead' } })

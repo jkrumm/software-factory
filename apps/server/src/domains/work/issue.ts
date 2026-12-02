@@ -111,7 +111,7 @@ export interface Issue {
   /** triage's size, when it judged one */
   size?: IssueSize
   /** the seat the current attempt's lead started on; absent before its `lead_started` (and on old events) */
-  ranOn?: { tier: Tier; effort: Effort; role?: string; rule?: string; moveUp?: true }
+  ranOn?: { tier: Tier; effort: Effort; role?: string; program?: string; rule?: string; moveUp?: true }
   /** times a light lead was moved up: the next lead starts on the lead row, a filed seat that asked for the move-up included */
   movedUp: number
   /** the role table's row the next lead starts on after a move-up that did not go to the lead row (`strong`); absent: the lead row */

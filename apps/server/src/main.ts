@@ -8,6 +8,7 @@ import { gitAgentsHead } from './adapters/git/agents-head.ts'
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { directoryThere } from './adapters/git/directory-there.ts'
 import { claudeCode } from './adapters/programs/claude-code.ts'
+import { leadPrograms } from './adapters/programs/programs.ts'
 import { fileTranscriptTails } from './adapters/leads/transcripts.ts'
 import { casedAgw } from './app/case-agw.ts'
 import { isWorkRepo, loadOpenProjects } from './read/work.ts'
@@ -212,7 +213,10 @@ async function main(env: Environment): Promise<void> {
   })
   const reaperProcessTable = reaperProcesses({ psBin: planningEnv.psBin, lsofBin: planningEnv.lsofBin })
   // Planning and capacity own the projects and the claims; the leads, intake and the checkpoints take their ports.
-  const roles = fileRoles(leadSettings.rolesFile)
+  const roles = fileRoles(
+    leadSettings.rolesFile,
+    leadPrograms(leadSettings).map((program) => program.id),
+  )
   const light = lightReaders(sql, systemClock)
   // The planned seat is what the lead's start would choose now: the `lead` row, or the `light` row when the light rule names the Issue.
   const seatTable = plannedSeatTable({ roles, light })

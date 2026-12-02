@@ -353,6 +353,50 @@ describe('the seat badge (leadSeat)', () => {
 })
 
 describe('start_lead seats', () => {
+  test('a filed seat whose role row names a program starts through it; lead_started, the attempt row and the reads carry it', async () => {
+    const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'stub' })
+    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
+    expect(w.terminals.started[0]).toMatchObject({ tier: 'open', effort: 'high', program: 'stub' })
+    expect(await events(issue, 'lead_started')).toEqual([
+      {
+        payload: {
+          attempt: 1,
+          terminal: expect.stringMatching(/^t\d+$/),
+          seat: { tier: 'open', effort: 'high', role: 'stub', program: 'stub' },
+        },
+        version: 4,
+      },
+    ])
+    // the attempt row takes the tier word `open`
+    expect(await attemptSeat(issue, 1)).toEqual({ tier: 'open', effort: 'high' })
+    expect((await detail(issue))?.ranOn).toEqual({ tier: 'open', effort: 'high', role: 'stub', program: 'stub' })
+    const [attempt] = await w.db.sql`SELECT program FROM factory.lead_attempts WHERE issue_id = ${issue}`
+    expect(attempt?.program).toBe('stub')
+  })
+
+  test('a filed seat of tier open whose row names no program any more is refused, not started on Claude Code', async () => {
+    const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'stub' })
+    w.stubGone = true
+    await startLead(w.deps, effect(issue))
+    expect(w.terminals.started).toHaveLength(0)
+    expect(await events(issue, 'lead_gone')).toHaveLength(1)
+  })
+
+  test('a seat filed on another tier than its row names now, once the row names a program, is refused', async () => {
+    const issue = await w.admitted([], { tier: 'sonnet', effort: 'high', role: 'stub' })
+    await startLead(w.deps, effect(issue))
+    expect(w.terminals.started).toHaveLength(0)
+    expect(await events(issue, 'lead_gone')).toHaveLength(1)
+  })
+
+  test('a seat of tier and effort alone, and a Claude Code row, start with no program and record none', async () => {
+    const issue = await w.admitted([], { tier: 'opus', effort: 'high' })
+    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
+    expect(w.terminals.started[0]?.program).toBeUndefined()
+    const [started] = await events(issue, 'lead_started')
+    expect((started?.payload as { seat: object } | undefined)?.seat ?? {}).not.toHaveProperty('program')
+  })
+
   test('an Issue filed with a seat starts its lead on it, records it, and reads it back as seat and ranOn', async () => {
     const issue = await w.admitted([], { tier: 'opus', effort: 'high' })
     expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
@@ -365,7 +409,7 @@ describe('start_lead seats', () => {
     ])
     const shown = await detail(issue)
     expect(shown?.seat).toEqual({ tier: 'opus', effort: 'high', role: null, why: null, moveUp: false })
-    expect(shown?.ranOn).toEqual({ tier: 'opus', effort: 'high', role: null })
+    expect(shown?.ranOn).toEqual({ tier: 'opus', effort: 'high', role: null, program: 'claude-code' })
     expect(await attemptSeat(issue, 1)).toEqual({ tier: 'opus', effort: 'high' })
     expect(shown?.timeline.find((line) => line.kind === 'lead_started')?.text).toBe(
       'A lead started on opus at high effort.',
@@ -378,7 +422,7 @@ describe('start_lead seats', () => {
     expect(w.terminals.started[0]).toMatchObject({ tier: 'sonnet', effort: 'high' })
     const shown = await detail(issue)
     expect(shown?.seat).toBeNull()
-    expect(shown?.ranOn).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead' })
+    expect(shown?.ranOn).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead', program: 'claude-code' })
     // the attempt's row holds what the role table said at the start
     expect(await attemptSeat(issue, 1)).toEqual({ tier: 'sonnet', effort: 'high' })
     expect(w.terminals.started[0]?.prompt).not.toContain('## Your seat')
@@ -458,7 +502,12 @@ describe('start_lead seats', () => {
     expect(w.terminals.started[0]).toMatchObject({ tier: 'haiku', effort: 'high' })
     expect(w.terminals.started[0]?.prompt).toContain('You run on the light seat (rule `kind:docs`)')
     expect(w.terminals.started[0]?.prompt).toContain('--out-of-depth')
-    expect((await detail(issue))?.ranOn).toEqual({ tier: 'haiku', effort: 'high', role: 'light' })
+    expect((await detail(issue))?.ranOn).toEqual({
+      tier: 'haiku',
+      effort: 'high',
+      role: 'light',
+      program: 'claude-code',
+    })
     expect(await attemptSeat(issue, 1)).toEqual({ tier: 'haiku', effort: 'high' })
 
     await w.event(issue, 'moved_up:1', {
@@ -473,7 +522,12 @@ describe('start_lead seats', () => {
     expect(second?.prompt).toContain('## Moved up from the light seat')
     expect(second?.prompt).toContain('the light lead stalled 2 times')
     expect(second?.prompt).not.toContain('## Your seat')
-    expect((await detail(issue))?.ranOn).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead' })
+    expect((await detail(issue))?.ranOn).toEqual({
+      tier: 'sonnet',
+      effort: 'high',
+      role: 'lead',
+      program: 'claude-code',
+    })
     // the second attempt's row holds the seat it moved up to
     expect(await attemptSeat(issue, 2)).toEqual({ tier: 'sonnet', effort: 'high' })
   })

@@ -1,7 +1,7 @@
 import type { LeadSeat } from '@software-factory/contract'
 import { cn } from '@/lib/utils'
 
-const TIER_LETTER: Record<LeadSeat['tier'], string> = { haiku: 'H', sonnet: 'S', opus: 'O' }
+const TIER_LETTER: Record<LeadSeat['tier'], string> = { open: 'OM', haiku: 'H', sonnet: 'S', opus: 'O' }
 const EFFORT_LETTER: Record<LeadSeat['effort'], string> = { low: 'L', medium: 'M', high: 'H', xhigh: 'X', max: 'XX' }
 const EFFORT_WORDS: Record<LeadSeat['effort'], string> = {
   low: 'low',
@@ -13,7 +13,7 @@ const EFFORT_WORDS: Record<LeadSeat['effort'], string> = {
 
 const capital = (word: string): string => `${word.charAt(0).toUpperCase()}${word.slice(1)}`
 
-/** The badge's letters: the tier (H, S, O) and the effort (L, M, H, X, XX for max): `SH` is Sonnet at high effort. */
+/** The badge's letters: the tier (OM open model, H, S, O) and the effort (L, M, H, X, XX for max): `SH` is Sonnet at high effort. */
 export const seatCode = ({ tier, effort }: Pick<LeadSeat, 'tier' | 'effort'>): string =>
   `${TIER_LETTER[tier]}${EFFORT_LETTER[effort]}`
 

@@ -169,6 +169,8 @@ export const ReadSessionCard = z
     account: z.string().nullable(),
     quota: ReadAccountQuota.nullable(),
     model: z.string().nullable(),
+    /** the profile id of the program the session runs on (`claude-code` when none was recorded) */
+    program: z.string(),
     turn: z.number().int(),
     terminal: ReadTerminal.nullable(),
     /** the terminal's address and tab, flat, as the board reads them */
@@ -367,7 +369,15 @@ export const ReadIssueDetail = ReadIssueCard.extend({
   /** who filed it: the calling session and its folder, the plan row or the signal's source; null when the filing said none, and always for the read token */
   filer: Filer.nullable().default(null),
   /** the tier and effort the latest lead actually started on, and the table row it came from (`lead`, `light`, or the filed seat's role; null when unknown); null before one started (or for an older lead) */
-  ranOn: z.object({ tier: z.string(), effort: z.string(), role: z.string().nullable() }).nullable(),
+  ranOn: z
+    .object({
+      tier: z.string(),
+      effort: z.string(),
+      role: z.string().nullable(),
+      /** the profile id of the program the lead ran on; `claude-code` for a lead whose start recorded none */
+      program: z.string(),
+    })
+    .nullable(),
   /** how the Issue came to be: the signals routed to it, oldest first; empty for an Issue filed another way */
   triage: z.array(ReadTriageLine),
   /** the owner's notes to the lead, oldest first */

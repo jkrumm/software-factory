@@ -4,7 +4,13 @@ import { HANDOVER_TURN_GRACE_MS, LEAD_ROLE, LIGHT_ROLE, lightRule } from '../dom
 import { reviewerBrief, reviewerRoleFor } from '../domains/leads/reviewer.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
-import type { BriefSignal, BriefSpec, LeadAttempt, SeatOrigin } from '../domains/leads/ports.ts'
+import {
+  type BriefSignal,
+  type BriefSpec,
+  DEFAULT_PROGRAM,
+  type LeadAttempt,
+  type SeatOrigin,
+} from '../domains/leads/ports.ts'
 import type { EffectOf } from '../domains/work/effects.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import type { AppliedRecord } from '../domains/work/machine.ts'
@@ -252,6 +258,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       prompt,
       tier: role.value.tier,
       effort: role.value.effort,
+      ...(role.value.program ? { program: role.value.program } : {}),
       account,
       ...(projectEnv.ok && Object.keys(projectEnv.value).length > 0 ? { env: projectEnv.value } : {}),
       tabName: tabName(current.title),
@@ -265,7 +272,11 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
         tab: started.value.tab,
         space: started.value.space,
         at,
-        seat: { tier: role.value.tier, effort: role.value.effort },
+        seat: {
+          tier: role.value.tier,
+          effort: role.value.effort,
+          ...(role.value.program && role.value.program !== DEFAULT_PROGRAM ? { program: role.value.program } : {}),
+        },
       })
       // The brief is the program's argument: delivered with the start, never typed a second time.
       const brief = key('brief', issue, attempt)
@@ -300,6 +311,8 @@ export interface LeadSeat {
   tier: Tier
   effort: Effort
   role?: string | undefined
+  /** the profile id of the program that runs the lead; absent: `DEFAULT_PROGRAM` */
+  program?: string | undefined
   /** the light seat's rule (`domains/leads/light.ts`); null on any other seat */
   rule: string | null
   /** a filed seat that asked to be moved up when its lead struggles */
@@ -320,10 +333,37 @@ export async function seatOf(deps: LeadDeps, issue: Issue, origin: SeatOrigin): 
   }
   // A filed seat that asked for the move-up is a start, not a verdict: once it was moved up, the next lead takes the lead row.
   if (issue.seat && !(issue.seat.moveUp && issue.movedUp > 0)) {
+    // The filed seat names no program: only the row it was resolved from does. A row the table lost or no longer has a
+    // profile for starts on the default program; a table that cannot be read is tried again.
+    const row = issue.seat.role ? await deps.roles.role(issue.seat.role) : null
+    if (row && !row.ok && row.error.kind !== 'refused') return row
+    const program = row?.ok ? row.value.program : undefined
+    // The tier `open` is no Claude Code word: a seat of it whose row is gone is refused, never started on the default program.
+    if (issue.seat.tier === 'open' && !program) {
+      return err(
+        portError(
+          'refused',
+          issue.seat.role
+            ? `the seat's tier is open but role "${issue.seat.role}" no longer names a program`
+            : "the seat's tier is open and no role row names its program",
+        ),
+      )
+    }
+    // A tier is the vocabulary of its program: a seat filed on one row and met by a row that now names a program on another
+    // tier is refused, never handed a tier word the program does not know.
+    if (row?.ok && program && row.value.tier !== issue.seat.tier) {
+      return err(
+        portError(
+          'refused',
+          `role "${issue.seat.role}" names program "${program}" on tier ${row.value.tier} now, and the seat was filed on tier ${issue.seat.tier}`,
+        ),
+      )
+    }
     return ok({
       tier: issue.seat.tier,
       effort: issue.seat.effort,
       role: issue.seat.role,
+      ...(program ? { program } : {}),
       rule: null,
       ...(issue.seat.moveUp ? { moveUp: true as const } : {}),
     })
@@ -418,6 +458,7 @@ async function recordStarted(
         tier: Tier
         effort: Effort
         role?: string | undefined
+        program?: string | undefined
         rule?: string | null | undefined
         moveUp?: true | undefined
       }
@@ -463,17 +504,19 @@ export async function leadGone(
   return recorded.ok ? ok(undefined) : err(toPortError(recorded.error))
 }
 
-/** The seat as `lead_started` stores it: the role row, and the light rule only when the rule chose the seat. */
+/** The seat as `lead_started` stores it: the role row, the program unless it is Claude Code, and the light rule only when the rule chose the seat. */
 const seatPayload = (seat: {
   tier: Tier
   effort: Effort
   role?: string | undefined
+  program?: string | undefined
   rule?: string | null | undefined
   moveUp?: true | undefined
 }) => ({
   tier: seat.tier,
   effort: seat.effort,
   ...(seat.role ? { role: seat.role } : {}),
+  ...(seat.program && seat.program !== DEFAULT_PROGRAM ? { program: seat.program } : {}),
   ...(seat.rule ? { rule: seat.rule } : {}),
   ...(seat.moveUp ? { moveUp: true as const } : {}),
 })

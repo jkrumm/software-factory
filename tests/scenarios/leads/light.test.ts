@@ -77,7 +77,7 @@ test('a links finding starts a light lead; its second stall requeues it, and the
   expect(modelOf(light?.argv ?? [])).toEqual(['haiku', 'high'])
   expect(light?.argv.at(-1)).toContain('You run on the light seat (rule `hygiene:links`)')
   const shown = (await must(flow(), ['issue', 'show', issue])).json as { ranOn: unknown }
-  expect(shown.ranOn).toEqual({ tier: 'haiku', effort: 'high', role: 'light' })
+  expect(shown.ranOn).toEqual({ tier: 'haiku', effort: 'high', role: 'light', program: 'claude-code' })
 
   // The first stall is the steward's to end, as any other; the owner's wake stands in for it here.
   await block(flow(), issue, 'the link target moved and I cannot find where')
@@ -107,7 +107,7 @@ test('a links finding starts a light lead; its second stall requeues it, and the
     ranOn: unknown
     timeline: { kind: string; text: string }[]
   }
-  expect(after.ranOn).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead' })
+  expect(after.ranOn).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead', program: 'claude-code' })
   expect(after.timeline.find((line) => line.kind === 'moved_up')?.text).toBe(
     'Moved up from the light seat to the lead seat: The light lead stalled 2 times',
   )

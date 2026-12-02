@@ -87,6 +87,20 @@ describe('hand-written verbs', () => {
     expect((await cli(['role', 'list', '--format', 'plain'], env)).out).toBe('lead\topus\tmax\n')
   })
 
+  test('a row that names a program still prints exactly role, tier and effort', async () => {
+    const file = join(dir, 'roles-program.json')
+    await writeFile(file, JSON.stringify({ roles: { open: { tier: 'open', effort: 'high', program: 'opencode' } } }))
+    const env = { FACTORY_ROLES_FILE: file }
+    expect(await cli(['role', 'get', 'open', '--format', 'json'], env)).toEqual({
+      code: 0,
+      out: '{"role":"open","tier":"open","effort":"high"}\n',
+      err: '',
+    })
+    expect(JSON.parse((await cli(['role', 'list'], env)).out)).toEqual({
+      roles: [{ role: 'open', tier: 'open', effort: 'high' }],
+    })
+  })
+
   test("the tracked table's lead is read without FACTORY_ROLES_FILE", async () => {
     const result = await cli(['role', 'get', 'lead'])
     expect(result.code).toBe(0)

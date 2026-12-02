@@ -1,4 +1,9 @@
-import type { ReadAccountQuota, ReadInsights, ReadSessionCard } from '@software-factory/contract'
+import {
+  DEFAULT_PROGRAM,
+  type ReadAccountQuota,
+  type ReadInsights,
+  type ReadSessionCard,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { HookFact, SessionView } from '../domains/leads/session.ts'
 import type { Clock } from '../kernel/clock.ts'
@@ -44,6 +49,7 @@ interface AttemptRow {
   terminal: string | null
   tab: string | null
   space: string | null
+  program: string | null
   first_try_at: Date
   started_at: Date | null
   gone_at: Date | null
@@ -112,10 +118,10 @@ export async function loadAttempts(
   if (issueIds?.length === 0) return []
   const rows: unknown[] = issueIds
     ? await sql`
-        SELECT issue_id, attempt, account, terminal, tab, space, first_try_at, started_at, gone_at
+        SELECT issue_id, attempt, account, terminal, tab, space, program, first_try_at, started_at, gone_at
         FROM factory.lead_attempts WHERE issue_id IN ${sql(issueIds)} ORDER BY issue_id, attempt`
     : await sql`
-        SELECT issue_id, attempt, account, terminal, tab, space, first_try_at, started_at, gone_at
+        SELECT issue_id, attempt, account, terminal, tab, space, program, first_try_at, started_at, gone_at
         FROM factory.lead_attempts
         WHERE ${liveOnly ? sql`gone_at IS NULL` : sql`true`} AND ${before ? sql`first_try_at < ${before}` : sql`true`}
         ORDER BY first_try_at DESC, issue_id, attempt DESC LIMIT ${limit}`
@@ -288,6 +294,7 @@ export async function deriveLeads(
           account: attempt.account,
           quota: attempt.account ? (input.quota.get(attempt.account) ?? null) : null,
           model: null,
+          program: attempt.program ?? DEFAULT_PROGRAM,
           turn: view.turns,
           terminal: terminal
             ? {

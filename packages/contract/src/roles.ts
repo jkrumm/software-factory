@@ -1,7 +1,12 @@
 import * as z from 'zod'
 
-/** Tier names, never model ids: the ids live in agw's and dotfiles' route tables, the launcher maps a tier to one. */
-export const TIERS = ['haiku', 'sonnet', 'opus'] as const
+/**
+ * Tier names, never model ids: the ids live in agw's and dotfiles' route tables, the launcher maps a tier to one. Weakest
+ * first: `open` is the open model's word, which no row of `config/roles.json` uses yet.
+ */
+export const TIERS = ['open', 'haiku', 'sonnet', 'opus'] as const
+/** The tiers a seat may name bare, as `{tier, effort}`: `open` is a role row's word, because only a row names its program. */
+export const BARE_TIERS = ['haiku', 'sonnet', 'opus'] as const
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 export const Tier = z.enum(TIERS)
@@ -22,10 +27,29 @@ export type RoleEntry = z.infer<typeof RoleEntry>
 
 export const RoleList = z.object({ roles: z.array(RoleEntry) }).meta({ id: 'RoleList' })
 
-/** `config/roles.json`: role name to tier and effort. */
-const RoleFile = z.object({ roles: z.record(RoleName, z.object({ tier: Tier, effort: Effort })) })
+/** The program a lead runs when its row names none: the id of Claude Code's `LeadProgram` profile. */
+export const DEFAULT_PROGRAM = 'claude-code'
 
-export type RoleTable = ReadonlyMap<string, RoleEntry>
+/** A row of the table: what `role get` prints, and the profile id of the program a lead on it runs (absent: `DEFAULT_PROGRAM`). */
+export type RoleRow = RoleEntry & { program?: string }
+
+/** `config/roles.json`: role name to tier and effort, and optionally the program. */
+const RoleFile = z.object({
+  roles: z.record(RoleName, z.object({ tier: Tier, effort: Effort, program: z.string().min(1).optional() })),
+})
+
+export type RoleTable = ReadonlyMap<string, RoleRow>
+
+/**
+ * Why a row's program is refused, naming the row; null when it names none or a known one. A row of tier `open` must name
+ * one: `open` is no Claude Code word, so it would reach Claude Code as `--model open`.
+ */
+export function unknownProgram(row: RoleRow, programs: readonly string[]): string | null {
+  if (row.tier === 'open' && row.program === undefined)
+    return `role "${row.role}" has the tier open and names no program`
+  if (row.program === undefined || programs.includes(row.program)) return null
+  return `role "${row.role}" names program "${row.program}", which no profile has (known: ${programs.join(', ')})`
+}
 
 /**
  * The seat an Issue's lead runs on, for the badge beside the Issue's number: the tier and effort the current attempt
@@ -66,11 +90,24 @@ export const TRIPWIRE_MAX_DAYS = 14
 export const TRIPWIRE_CONFIDENCE = 0.95
 export const TRIPWIRE_Z = 1.6449
 
-/** Parses the role table's text; throws with zod's message when it is not one. */
-export function parseRoleTable(text: string): RoleTable {
+/**
+ * Parses the role table's text; throws with zod's message when it is not one. With `programs` (the profile ids the server
+ * has) a row that names another is refused, naming the row.
+ */
+export function parseRoleTable(text: string, programs?: readonly string[]): RoleTable {
   const file = RoleFile.parse(JSON.parse(text))
-  return new Map(Object.entries(file.roles).map(([role, entry]) => [role, { role, ...entry }]))
+  const table = new Map<string, RoleRow>(Object.entries(file.roles).map(([role, entry]) => [role, { role, ...entry }]))
+  if (programs) {
+    for (const row of table.values()) {
+      const refused = unknownProgram(row, programs)
+      if (refused) throw new Error(refused)
+    }
+  }
+  return table
 }
+
+/** What `role get` and `role list` print for a row: its role, tier and effort, never its program (`rd --role` reads exactly these). */
+export const entryOf = ({ role, tier, effort }: RoleRow): RoleEntry => ({ role, tier, effort })
 
 /**
  * The reviewer seats (Issue 2027). `reviewer` is the current seat, `reviewer-cheap` the cheap tier at high effort. A

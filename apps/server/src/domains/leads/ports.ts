@@ -1,4 +1,4 @@
-import type { Effort, Tier } from '@software-factory/contract'
+import { DEFAULT_PROGRAM, type Effort, type Tier } from '@software-factory/contract'
 import type { EventKind } from '@software-factory/contract/spool'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { ArchiveTidy } from '../../kernel/transcript-archive.ts'
@@ -48,7 +48,7 @@ export interface StartTerminal {
 }
 
 /** The program a lead runs when nothing names another, and the one a terminal without the label `factory.program` ran. */
-export const DEFAULT_PROGRAM = 'claude-code'
+export { DEFAULT_PROGRAM }
 
 /**
  * The program a lead runs in its terminal, apart from the terminal itself: herdr-core places, runs, reads and types into
@@ -232,9 +232,12 @@ export interface MergeGuard {
 
 /** The role table, as it is when asked: the `lead` row when a lead starts, any row when an Issue is filed with a seat. */
 export interface Roles {
-  lead(): Promise<Result<{ tier: Tier; effort: Effort }>>
-  /** a named row; `refused` for a role the table lacks, `unreadable` for a table that cannot be read */
-  role(name: string): Promise<Result<{ tier: Tier; effort: Effort }>>
+  lead(): Promise<Result<{ tier: Tier; effort: Effort; program?: string }>>
+  /**
+   * A named row, with the profile id of its program when it names one; `refused` for a role the table lacks or one whose
+   * program no profile has, `unreadable` for a table that cannot be read
+   */
+  role(name: string): Promise<Result<{ tier: Tier; effort: Effort; program?: string }>>
 }
 
 /** Capacity's: the account a lead runs on, the repo claim it holds, the window that can run out. Package 3 brings the real ones. */
@@ -485,7 +488,8 @@ export interface LeadStore {
       tab: string | null
       space: string | null
       at: Date
-      seat: { tier: Tier; effort: Effort }
+      /** `program`: the profile id the lead runs on, absent for Claude Code */
+      seat: { tier: Tier; effort: Effort; program?: string }
     },
   ): Promise<void>
   markGone(issue: IssueId, attempt: number, at: Date): Promise<void>
