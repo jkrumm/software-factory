@@ -1283,8 +1283,7 @@ describe('factory land', () => {
   })
 
   test('a range after a landed one is reviewed on a thread of its own', async () => {
-    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
-    await git(work, 'commit', '--quiet', '-am', 'chore: ship by push')
+    await onMaster('name: app\nship:\n  - { via: push }\n')
     expect((await land().done).code).toBe(0)
     await writeFile(join(work, 'fix.txt'), 'fix\n')
     await git(work, 'add', '.')
@@ -1707,6 +1706,14 @@ describe('factory land with no stated ship rule', () => {
     expect(result.err).toContain('land: setup: refused: no project file states how this repo ships')
     expect(result.err).toContain('dial tcp: i/o timeout')
     expect(await masterOf()).toBe(before)
+  })
+
+  test("a default branch whose project.yaml states no ship: leaves the host-local file's ship: unread", async () => {
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: pr }\n')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('to origin master')
+    expect(result.err).not.toContain('land: pr: opened')
   })
 
   test('a push rejected for want of a pull request names the way through, and --pr takes it', async () => {
