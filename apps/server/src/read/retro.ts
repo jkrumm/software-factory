@@ -140,9 +140,9 @@ export function movedOf(before: number, now: number, direction: 'up' | 'down'): 
 }
 
 /**
- * Marker keys that name a friction count, not a KPI or capacity figure, and the count each one reads: a retro signal
- * writes `kpi=unreviewed_ship` for the ships with no review and `kpi=regression_cause` for the regressed Watches. The
- * figure is the count per closed Issue (`perIssue`), so a 7-day and a 30-day window compare; a `before=` of that kind is
+ * Subjects that name a friction count, not a KPI or capacity figure, and the count each one reads: a retro finding
+ * names `unreviewed_ship` for the ships with no review and `regression_cause` for the regressed Watches. The
+ * figure is the count per closed Issue (`perIssue`), so a 7-day and a 30-day window compare; a `--figure` of that kind is
  * the same rate.
  */
 export const FRICTION_MARKER_KEYS: Readonly<Record<string, string>> = {
@@ -154,7 +154,7 @@ export const FRICTION_MARKER_KEYS: Readonly<Record<string, string>> = {
 }
 
 /**
- * The figure a marker's `kpi=` key reads now: a KPI, a part of one or a figure beside one (a figure that was a KPI of its own
+ * The figure a finding's subject reads now: a KPI, a part of one or a figure beside one (a figure that was a KPI of its own
  * keeps its key there), a capacity figure, or a friction count per closed Issue; null when none holds it.
  */
 export function figureOf(

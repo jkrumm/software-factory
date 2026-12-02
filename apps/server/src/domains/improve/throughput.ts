@@ -603,7 +603,7 @@ export const improvementTitle = (c: Pick<Candidate, 'project' | 'kpi' | 'subject
 
 /**
  * The improvement's text: the measured before, the target, the query, the earlier attempt when this finding comes back,
- * and the marker the weekly retro's ledger reads (`kpi= before= direction=`, on one line at the end).
+ * and the figure the ledger stores with the finding.
  */
 export function improvementText(c: Candidate, input: { date: string; reopens: FindingRow | null }): string {
   const window = c.since

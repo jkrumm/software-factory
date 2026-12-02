@@ -92,7 +92,6 @@ import { loadSettings } from './settings.ts'
 import { composeLoops } from './compose-loops.ts'
 import { retroFiling } from './app/retro-findings.ts'
 import { RETRO_SUBJECT } from './app/loops/friction.ts'
-import { RETRO_WINDOW_DAYS } from './domains/improve/retro.ts'
 import { figureOf, readRetro } from './read/retro.ts'
 import { readIsFiledUnder } from './read/retro-outcomes.ts'
 import { composeUow } from './compose-store.ts'
@@ -390,10 +389,10 @@ async function main(env: Environment): Promise<void> {
     swapCeilingPct: planningEnv.memoryCeilings.swapUsedPct,
   }
   // What a closed retro finding is read against a week after it closes: the retro model's figures, read when one is due.
-  const retroFigures = async (now: Date) => {
+  const retroFigures = async (now: Date, days: number) => {
     const model = await readRetro(sql, {
       now,
-      days: RETRO_WINDOW_DAYS,
+      days,
       redact: true,
       capacityConstants,
       epoch,
@@ -508,6 +507,7 @@ async function main(env: Environment): Promise<void> {
       file: retroFiling({
         uow,
         clock,
+        projects: planning.signals,
         isRetroIssue: (issue) => readIsFiledUnder(sql, { ...RETRO_SUBJECT, issue }),
         file: intake.api.file,
       }),

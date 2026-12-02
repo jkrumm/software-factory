@@ -2184,7 +2184,7 @@ export const ThroughputModel = z
   .meta({ id: 'ThroughputModel' })
 export type ThroughputModel = z.infer<typeof ThroughputModel>
 
-/** The capacity figures a retro signal can name in its marker (`kpi=<key>`), besides the `KPI_KEYS`; all per day or p90. */
+/** The capacity figures a retro finding can name as its subject, besides the `KPI_KEYS`; all per day or p90. */
 export const CAPACITY_FIGURE_KEYS = [
   'closed_per_day',
   'minutes_over_ceiling_per_day',

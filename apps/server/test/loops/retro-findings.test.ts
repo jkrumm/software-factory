@@ -53,6 +53,7 @@ function world(classes: Record<string, FinderIssue[]> = {}, retroIssue = 'issue_
       inTransaction: () => false,
     },
     clock: { now: () => NOW },
+    projects: { find: async () => ok(null) },
     isRetroIssue: async (issue: string) => issue === retroIssue,
     file: async (body: SignalRequest, _caller: string, finding?: LoopFinding) => {
       filed.push({ body, finding })
@@ -141,6 +142,7 @@ test('an intake refusal is returned and nothing is recorded', async () => {
       inTransaction: () => false,
     },
     clock: { now: () => NOW },
+    projects: { find: async () => ok(null) },
     isRetroIssue: async () => true,
     file: async () => err({ kind: 'invalid', detail: 'no' }),
   } as never)

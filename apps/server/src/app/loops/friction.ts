@@ -78,7 +78,7 @@ export interface FrictionDeps {
   /** what the retro's findings of the last `days` days led to (`read/retro-outcomes.ts`) */
   retroOutcomes(now: Date, days: number): Promise<RetroOutcomes>
   /** the figures a retro finding names, read again now (`readRetro` and `figureOf`); a key with no number gives null. Built only when a closed retro finding is due. */
-  retroFigures(now: Date): Promise<(key: string) => number | null>
+  retroFigures(now: Date, days: number): Promise<(key: string) => number | null>
   /** intake's entry for a loop (`intake.api.file` with the finding): the finding's key decides a repeat, never its words */
   file(body: SignalRequest, finding: LoopFinding): Promise<Result<Triaged, IntakeError>>
 }
@@ -312,7 +312,7 @@ async function settleRetro(deps: FrictionDeps, now: Date): Promise<Result<unknow
   let figures: ((key: string) => number | null) | null = null
   if (waiting) {
     try {
-      figures = await deps.retroFigures(now)
+      figures = await deps.retroFigures(now, RETRO_WINDOW_DAYS)
     } catch {
       figures = null
     }
@@ -391,9 +391,9 @@ export const FRICTION_LOOP = declareLoop({
 })
 
 /**
- * Deterministic: the week's counts, one signal per pattern over its threshold. Due once a day or after 200 closed Issues,
- * read from the table; asked every 15 minutes. A pattern whose Issue closed within the week is not filed again, the retro is
- * filed once a week.
+ * Deterministic: the week's counts, the Errand repeats filed as signals and the rest handed to the retro as its reading list. Due
+ * once a day or after 200 closed Issues, read from the table; asked every 15 minutes. An Errand group whose Issue closed
+ * within the week is not filed again, the retro is filed once a week.
  */
 export const frictionLoop = (wiring: LoopWiring, deps: FrictionDeps): LoopSpec =>
   passLoop(wiring, {

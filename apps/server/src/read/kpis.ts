@@ -820,7 +820,7 @@ async function detailOf(
     }),
     queueParts: await queueWaitParts(sql, w),
     actParts: actPartsOf(head.acts),
-    // the keys of the figures beside a KPI are the keys they had as KPIs of their own: a retro marker naming one still reads it
+    // the keys of the figures beside a KPI are the keys they had as KPIs of their own: a retro finding naming one still reads it
     actBeside: [
       ...partOf(
         'loop_filed',

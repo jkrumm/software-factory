@@ -1,6 +1,8 @@
 import type { SignalRequest } from '@software-factory/contract'
 import { finderOf } from '../domains/improve/finders.ts'
 import type { LoopFinding, Triaged } from '../domains/intake/model.ts'
+import type { ProjectSignals } from '../domains/intake/ports.ts'
+import { repoNameOf } from '../domains/planning/sync.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { err, ok, portError } from '../kernel/result.ts'
 import { dropped, type Out, refuse, type RequestCaller } from './intake-kit.ts'
@@ -11,6 +13,8 @@ import type { UnitOfWork } from './unit-of-work.ts'
 export interface RetroFilingDeps {
   uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }>
   clock: Clock
+  /** the projects the factory knows: a repo text is stored as the project's name, as intake does */
+  projects: ProjectSignals
   /** whether this Issue is the retro Issue (the one the friction pass filed): the lead of any other may not file a finding */
   isRetroIssue(issue: string): Promise<boolean>
   /** intake's entry (`intake.api.file`): the finding's key decides a repeat, never its words */
@@ -32,7 +36,10 @@ export function retroFiling(deps: RetroFilingDeps) {
     const filer = body.filer.replace(/^(\d)/, 'issue_$1')
     if (!(await deps.isRetroIssue(filer)))
       return refuse('trust_refused', `${filer} is not the retro Issue: only its lead files a finding`)
-    const repo = body.repo ?? body.from.replace(/^agent:/, '')
+    const named = body.repo ?? body.from.replace(/^agent:/, '')
+    const known = await deps.projects.find(named)
+    if (!known.ok) return known
+    const repo = known.value?.repo ?? repoNameOf(named)
     const now = deps.clock.now()
     const gated = await readGate(deps, { loop: 'retro', now })
     if (!gated.ok) return gated

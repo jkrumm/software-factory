@@ -292,7 +292,7 @@ const sharePart = (key: string, label: string, count: number, n: number): KpiPar
   return value === null ? [] : [part(key, label, value, 'share')]
 }
 
-/** The flow figures of one window. The keys of the beside-figures are the KPI keys they had, so a retro marker naming one still reads it. */
+/** The flow figures of one window. The keys of the beside-figures are the KPI keys they had, so a retro finding naming one still reads it. */
 export async function flowFigures(sql: SQL, w: Window): Promise<FlowFigures> {
   const idle = await idleHours(sql, w)
   const time = await stateTime(sql, w)
