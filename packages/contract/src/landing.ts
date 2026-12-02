@@ -13,7 +13,7 @@ export const issueOfBranch = (branch: string): string | undefined => /(?:^|\/)(\
 /** The attempt number a lead branch names (`factory/<issue>-<attempt>`), undefined for any other branch. */
 export const attemptOfBranch = (branch: string): string | undefined => /(?:^|\/)\d+-(\d+)$/.exec(branch)?.[1]
 
-/** A person on a forge: GitHub names them `login`, GitLab `username`. */
+/** A person on a forge: one forge names them `login`, another `username`. */
 export interface ForgePerson {
   login?: string | null | undefined
   username?: string | null | undefined
