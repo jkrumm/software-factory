@@ -1282,6 +1282,36 @@ rows:
         - A lead that started on the previous release finishes on this one without a hand, and after `make rollback` a lead started on this release finishes on the previous one: a test or one stated reason proves each direction.
         - After the deploy `factory read flow --format json` showed one other Issue that started and one that shipped.
         - `make check-fast` passes.
+
+  # Filed again 2026-12-01: 4218 started on account iu while its weekly window was spent and could not be moved (4241); cancelled with no work done.
+  - key: ren-contract-cli-removed-hooks-again
+    not_before: 2026-12-01T21:00:00Z
+    kind: chore
+    lane: spine
+    prio: -10
+    title: "Five hook event kinds nobody reads leave the hook and the contract"
+    facts:
+      why: |-
+        `EVENT_KINDS` in `packages/contract/src/spool.ts` has 13 kinds. Three are sent by `apps/cli/src/hook.ts` and read by nothing in the server: `prompt_idle` (8,736 rows in the 30 days to 27 November), `quota_resume` (25) and `prompt_blocked` (8). Two are never sent: `wait_declared` and `wait_cleared`. Each `prompt_idle` is a spool line, a post and a stored row for no reader, written from inside a lead's session.
+      what: |-
+        `packages/contract/src/spool.ts`, `apps/cli/src/hook.ts` (where the three kinds are built), `apps/server/src/app/leads-hooks.ts` (what a posted line does), the table `factory.lead_hook_events`, the hook entries under `integrations/` that a host installs, and what `docs/operations.md` says of the hooks.
+      change: |-
+        1. The hook stops sending the three kinds. For those Claude Code events it does nothing, exits 0 and prints nothing.
+        2. The five kinds leave `EVENT_KINDS`.
+        3. The server and the spool replay drop a line of a removed kind without an error, so a session that started before the deploy keeps working.
+      decided: |-
+        - The stored rows stay (this plan's).
+        - A hook entry that fed only these kinds is taken out of `integrations/`; the Report says how an installed host follows (this plan's).
+        - The Stop send-back and the line a lead gets after a compaction are untouched.
+      not: |-
+        Which events a second program reports is row `ren-program-profile`.
+      acceptance: |-
+        - A unit test: a spool that holds a `prompt_idle` line replays without a failure.
+        - `rg -n "prompt_idle|quota_resume|prompt_blocked|wait_declared|wait_cleared" apps packages` finds only that test and the tolerance it tests.
+        - The branch holds no pending migration and was proven on the mini with `FACTORY_REF=<branch> make deploy` and `make verify` before the merge.
+        - A lead that started on the previous release finishes on this one without a hand, and after `make rollback` a lead started on this release finishes on the previous one: a test or one stated reason proves each direction.
+        - After the deploy `factory read flow --format json` showed one other Issue that started and one that shipped.
+        - `make check-fast` passes.
   - key: ren-contract-cli-removed-unused
     not_before: 2026-12-01T21:00:00Z
     kind: chore
@@ -1716,9 +1746,40 @@ rows:
         On the mini a session started through it under FACTORY_SESSION=probe prints probe from a shell tool, and the gateway's usage record has a row bound to probe.
         docs/opencode.md has a section "A factory lead". make check passes.
 
+  # Filed again 2026-12-01: 4236 started on account iu while its weekly window was spent and could not be moved (4241); cancelled with no work done.
+  - key: ren-open-seat-launcher-again
+    prio: -10
+    repo: dotfiles
+    after: [ren-opencode-by-hand]
+    after_needs: shipped
+    title: "One executable starts a factory OpenCode lead: a tier word maps to the open model, the session keeps its environment"
+    facts:
+      why: |-
+        The software factory will start OpenCode as a second lead program on an open model (its plan of 27 November 2026). Gaps: oc is a zsh function and herdr-core starts a program by argv; the interactive start has no --model flag; under the shared service a tool does not see the terminal's environment; concurrent starts can hit "database is locked".
+      what: |-
+        New scripts/oc-lead with a test; config/opencode; docs/opencode.md, docs/agent-platform.md, config/global.CLAUDE.md.
+        Untouched: oc, rd (it keeps refusing the kind), the hooks.
+        The spike's Report: factory project plan software-factory names the Issue of row ren-opencode-by-hand.
+      change: |-
+        1. scripts/oc-lead, no zsh: oc-lead --tier <word> --effort <word> --session <id> <prompt>. It resolves the gateway environment as _oc_env does (no token on argv), then execs OpenCode with a private server, auto-approved permissions, the session id (created or continued) and the prompt.
+        2. The word open maps to one model in one place under config/opencode: the one modelpick's decision for unattended implementation names. An unknown word exits 64.
+        3. Each session gets its own database file, named by its id.
+        4. Every model request carries x-agw-session (FACTORY_SESSION) and x-agw-project (the repo).
+        5. Each directory in OC_LEAD_PLUGINS (colon-separated) is loaded as a plugin.
+        6. The three documents say: a factory lead may run on OpenCode on an open model through the gateway; every other agent session stays on the subscriptions.
+      decided: |-
+        Part 1's command line is fixed: the factory's profile calls it; the rest follows the spike's Report. It runs as the gateway caller oc: no new token (this plan's).
+      not: |-
+        No gateway change and no budget read.
+      acceptance: |-
+        scripts/oc-lead --tier nope --effort high --session s x exits 64 and names open.
+        A test with a stub opencode on PATH asserts the argv, the gateway variables, the database path, and no token on argv.
+        On the mini a session started through it under FACTORY_SESSION=probe prints probe from a shell tool, and the gateway's usage record has a row bound to probe.
+        docs/opencode.md has a section "A factory lead". make check passes.
+
   - key: ren-opencode-profile
     prio: -10
-    after: [ren-program-profile-seat, ren-open-seat-launcher]
+    after: [ren-program-profile-seat, ren-open-seat-launcher, ren-open-seat-launcher-again]
     after_needs: shipped
     seat: { role: lead, moveUp: true }
     title: "The OpenCode profile: a lead on an open model starts, reports its turns, takes notes and resumes like any lead"
