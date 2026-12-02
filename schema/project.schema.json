@@ -207,7 +207,7 @@
     },
     "rules": {
       "description": "where the repo's own rules are, up to 8 files: a path inside the repo (`docs/rules.md`) or an absolute one on the host. The lead's brief points at them",
-      "consumer": "nothing yet: read by a later release",
+      "consumer": "the lead brief (apps/server/src/domains/leads/brief.ts, apps/server/src/app/leads-checks.ts)",
       "maxItems": 8,
       "type": "array",
       "items": {

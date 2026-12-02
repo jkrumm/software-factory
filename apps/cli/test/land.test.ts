@@ -1499,7 +1499,18 @@ describe("factory land follows the project's merge setting", () => {
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
+  test('an unstated merge (committed file, no key) is never merged past a missing review: refused as before', async () => {
+    await writeFile(join(state, 'merge-refused'), '')
+    await writeFile(join(state, 'admin-ok'), '')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain("it waits on another person's review")
+    expect(await calls()).not.toContain('--admin')
+  })
+
   test('factory: requested changes are no missing review: refused, never admin', async () => {
+    await setMerge('merge: factory\n')
     await writeFile(join(state, 'merge-refused'), '')
     await writeFile(join(state, 'admin-ok'), '')
     await writeFile(join(state, 'review-decision'), 'CHANGES_REQUESTED')

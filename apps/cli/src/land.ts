@@ -77,6 +77,8 @@ interface Repo {
   mode: 'pr' | 'push'
   /** who merges: `factory` (the verb merges, as an admin where the forge wants a review) or `person` (a person's approval merges) */
   merger: Merger
+  /** the file states `merge` itself (see Project) */
+  mergeStated: boolean
   /** the project file whose `ship:` chose the mode; absent when none states one */
   shipFile?: string
   /** the branch the change lands on: `--base`, else the pull request's base, else origin's default branch */
@@ -257,6 +259,8 @@ interface Project {
   ship?: { mode: 'pr' | 'push'; file: string }
   /** the file's `merge:`, as the contract reads it, with where the file sits (a host-local file defaults to `person`) */
   merger: Merger
+  /** the file names `merge` itself: only then may a missing review be merged past with `--admin` */
+  mergeStated: boolean
   ciWorkflow: string
 }
 
@@ -275,7 +279,8 @@ function mergeOf(value: unknown, path: string): Merger | undefined {
 function readProject(root: string, repo: string): Project {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
-  if (!path || !existsSync(path)) return { merger: projectMerger({}, 'defaults'), ciWorkflow: DEFAULT_CI_WORKFLOW }
+  if (!path || !existsSync(path))
+    return { merger: projectMerger({}, 'defaults'), mergeStated: false, ciWorkflow: DEFAULT_CI_WORKFLOW }
   const doc = parse(readFileSync(path, 'utf8')) as {
     name?: unknown
     ship?: unknown
@@ -283,10 +288,12 @@ function readProject(root: string, repo: string): Project {
     merge?: unknown
   } | null
   const rules = Array.isArray(doc?.ship) ? (doc.ship as { via?: unknown }[]) : null
+  const merge = mergeOf(doc?.merge, path)
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
+    mergeStated: merge !== undefined,
     ...(rules ? { ship: { mode: rules.some((rule) => rule?.via === 'pr') ? 'pr' : 'push', file: path } } : {}),
-    merger: projectMerger({ merge: mergeOf(doc?.merge, path) }, path === committed ? 'file' : 'local'),
+    merger: projectMerger({ merge }, path === committed ? 'file' : 'local'),
     ciWorkflow: ciWorkflowOf(doc?.ciWorkflow, path),
   }
 }
@@ -391,6 +398,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     project: options.project ?? project.name ?? basename(url).replace(/\.git$/, ''),
     mode,
     merger: project.merger,
+    mergeStated: project.mergeStated,
     ...(project.ship ? { shipFile: project.ship.file } : {}),
     ciWorkflow: project.ciWorkflow,
     base,
@@ -1197,11 +1205,8 @@ class Lander {
       let text = lastLines(ran.err || ran.out)
       // gh words a missing approval as "the base branch policy prohibits the merge", so the review decision is asked too
       const decision = await this.reviewDecision(pr)
-      // `merge: factory`: the project's own rule is that the factory merges, so a missing review is the one refusal it merges past
-      if (
-        this.repo.merger === 'factory' &&
-        (decision === 'REVIEW_REQUIRED' || (decision === null && /review|approv/i.test(text)))
-      ) {
+      // `merge: factory` written in the project file: the factory merges, so a missing review is the one refusal it merges past
+      if (this.repo.merger === 'factory' && this.repo.mergeStated && decision === 'REVIEW_REQUIRED') {
         this.out(`merge: #${pr.number} needs a review the forge wants; merging as admin (merge: factory)`)
         ran = await this.sh.run([...merge, '--admin'])
         if (ran.code === 0) {
