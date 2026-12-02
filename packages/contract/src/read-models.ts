@@ -1117,6 +1117,36 @@ export const JudgmentsModel = z
   .meta({ id: 'JudgmentsModel' })
 export type JudgmentsModel = z.infer<typeof JudgmentsModel>
 
+/**
+ * One worker of the factory whose answers are read afterwards: a judge of the ledger (a model prompt in agent-workflows) or
+ * hygiene's document judgment (the finder's verdicts stand in for a judge line). The weekly retro ranks them by how often
+ * a decided answer did not stand and files one signal for the prompt of the weakest.
+ */
+export const RetroWorker = z
+  .strictObject({
+    /** the ledger judge, or `hygiene` for the document judgment */
+    worker: z.enum([...LEDGER_JUDGES, 'hygiene']),
+    label: z.string(),
+    /** the agw workflow that answers */
+    workflow: z.string(),
+    /** the path of its prompt in the agent-workflows repo */
+    prompt: z.string(),
+    answers: z.number().int(),
+    decided: z.number().int(),
+    stood: z.number().int(),
+    didNotStand: z.number().int(),
+    /** didNotStand / decided; null when none was decided */
+    share: z.number().nullable(),
+    /** fewer decided answers than `minAnswers`: too few to say anything of the prompt */
+    tooFew: z.boolean(),
+    /** the newest answers that did not stand, each with its subject and answer */
+    cases: z.array(JudgmentAnswer),
+    /** hygiene only: what became of the findings the finder filed (dropped counts dropped and cancelled Issues; flat, a figure read again as flat or worse) */
+    verdicts: z.strictObject({ filed: z.number().int(), dropped: z.number().int(), flat: z.number().int() }).nullable(),
+  })
+  .meta({ id: 'RetroWorker' })
+export type RetroWorker = z.infer<typeof RetroWorker>
+
 // -- fix-follow ----------------------------------------------------------------------------------------------------------
 
 const figure = {
@@ -2382,6 +2412,12 @@ export const RetroModel = z
     settings: z.array(RetroSetting),
     /** the five sources of waste in hours, largest first: the first three are what the Report leads with */
     waste: z.array(RetroWasteSource),
+    /** each model worker's answers over the judges' window, with the newest five that did not stand and the path of its prompt */
+    workers: z.array(RetroWorker),
+    /** the fewest decided answers a worker needs to be ranked (`THRESHOLDS.judges.minAnswers`) */
+    workersMinAnswers: z.number().int(),
+    /** the days of answers `workers` reads (`THRESHOLDS.judges.windowDays`) */
+    workersDays: z.number().int(),
   })
   .meta({ id: 'RetroModel' })
 export type RetroModel = z.infer<typeof RetroModel>

@@ -63,8 +63,8 @@ function shareOf(stood: number, didNotStand: number): number | null {
 
 const NEWEST = 3
 
-/** One judge's ledger from its answers (any order): counts by outcome, the share and the three newest that did not stand. */
-export function foldAnswers(judge: LedgerJudge, rows: readonly JudgmentAnswer[]): JudgmentLedger {
+/** One judge's ledger from its answers (any order): counts by outcome, the share and the `newest` (three) that did not stand. */
+export function foldAnswers(judge: LedgerJudge, rows: readonly JudgmentAnswer[], newest = NEWEST): JudgmentLedger {
   const stood = rows.filter((row) => row.outcome === 'stood').length
   const failed = rows.filter((row) => DID_NOT_STAND.has(row.outcome))
   return {
@@ -77,7 +77,7 @@ export function foldAnswers(judge: LedgerJudge, rows: readonly JudgmentAnswer[])
     didNotStand: failed.length,
     unknown: rows.length - stood - failed.length,
     share: shareOf(stood, failed.length),
-    newest: failed.toSorted((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, NEWEST),
+    newest: failed.toSorted((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, newest),
   }
 }
 

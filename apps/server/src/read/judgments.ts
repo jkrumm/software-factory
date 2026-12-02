@@ -318,11 +318,11 @@ export function callOutcome(edges: readonly { outcome: AnswerOutcome }[]): Answe
 
 /**
  * The ledger of every judge over the last `days` days (cut at the counting epoch): its answers by what became of them, the
- * share that did not stand, and the three newest that did not. `redact` hides the words of a work repo's answers.
+ * share that did not stand, and the newest that did not (three, or `newest`). `redact` hides the words of a work repo's answers.
  */
 export function readJudgments(
   sql: SQL,
-  options: { now: Date; days: number; epoch?: Date | null; redact?: boolean },
+  options: { now: Date; days: number; epoch?: Date | null; redact?: boolean; newest?: number },
 ): Promise<JudgmentsModel> {
   const { now, days } = options
   const w = windowOf(now, days)
@@ -336,7 +336,7 @@ export function readJudgments(
         if (options.redact && isWorkRepo(repo, open)) return { ...row, subject: REDACTED_SUMMARY, answer: '' }
         return checked ? { ...row, checked } : row
       })
-      judges.push(foldAnswers(judge, rows))
+      judges.push(foldAnswers(judge, rows, options.newest))
     }
     return {
       at: now.toISOString(),

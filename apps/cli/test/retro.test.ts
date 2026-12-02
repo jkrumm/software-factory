@@ -130,6 +130,9 @@ beforeAll(() => {
     },
     settings: [],
     waste: [],
+    workers: [],
+    workersMinAnswers: 10,
+    workersDays: 30,
   }
 })
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
