@@ -1550,6 +1550,17 @@ describe("factory land follows the project's merge setting", () => {
     expect(await lockFiles()).toEqual([])
   })
 
+  test('a base fetched stale (the fetch fails, an old origin ref stands) is read but never grants the admin merge', async () => {
+    await setMerge('merge: factory\n')
+    await git(work, 'remote', 'set-url', 'origin', join(dir, 'nowhere.git'))
+    await writeFile(join(state, 'merge-refused'), '')
+    await writeFile(join(state, 'admin-ok'), '')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land(['--pr', '7']).done
+    expect(result.code).toBe(1)
+    expect(await calls()).not.toContain('--admin')
+  })
+
   test("a branch that deletes the default branch's project.yaml does not drop its merge: person", async () => {
     await setMerge('merge: person\n')
     await git(work, 'rm', '--quiet', 'project.yaml')
