@@ -66,7 +66,7 @@ export const REASON_WORDS: readonly string[] = [
 /**
  * The counts of a set of open Issues. Three counts add up to the Issues, each with its reasons: `notStarted`, `inWork`
  * and `checking`, and `reasons` is a number per reason word (`REASON_WORDS`) that adds up to `notStarted` plus `inWork`.
- * The five words and their split stay beside them until the surfaces that read them have moved: they add up to the Issues too.
+ * A reason word can span both counts ("on you" is a Decision's wait and a Spec's), so a screen shows a word beside its count, never files it under one. The five words and their split stay beside them until the surfaces that read them have moved: they add up to the Issues too.
  */
 export const WorkCounts = z
   .strictObject({
