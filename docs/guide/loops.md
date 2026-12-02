@@ -7,7 +7,7 @@ A loop is a recurring job inside the factory server. Four loops file Issues agai
 - **Selfwatch** alerts on the factory's own symptoms.
 - **Throughput** reads where the host's memory and the leads' hours go, and looks again after its own ships.
 
-The steward ends stalls. Yield reports what each loop's signals became. Triggers, budgets and the yield figures are below.
+The steward ends stalls. Yield is read per finder: what its Issues became (`factory read finders`). Triggers, budgets and the yield figures are below.
 
 ## Loops and passes
 
@@ -228,7 +228,7 @@ A finder's yield is what its Issues became: how many had a figure read again, ho
 | `figure`, `readAfterDays` | the number the finder files against, and the days after the Issue closes that it is read again |
 | `measured` | Issues whose figure was read again: `moved` + `flat` + `worse` |
 | `unmeasured` | Issues that ended with no figure to read, counted apart and never as moved |
-| `dollars` | list dollars of the lead sessions of the finder's Issues; null while the usage schema cannot be read |
+| `dollars` | list dollars of the usage sessions (lead and reviewer) of the finder's Issues; null while the usage schema cannot be read |
 
 - **Moved is counted over measured,** never over all done Issues: most of those were never measured.
 - **A test restates every figure** in plain rows, so a drifting read model fails.

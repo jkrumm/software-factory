@@ -1039,7 +1039,7 @@ export const Finder = z
     worse: z.number().int(),
     /** Issues that ended with no figure to read (dropped, cancelled, no source): counted apart, never as moved */
     unmeasured: z.number().int(),
-    /** list-price dollars of the lead sessions of every Issue the finder filed; null while the usage schema cannot be read */
+    /** list-price dollars of the usage sessions (lead and reviewer) of every Issue the finder filed; null while the usage schema cannot be read */
     dollars: z.number().nullable(),
   })
   .meta({ id: 'Finder' })
