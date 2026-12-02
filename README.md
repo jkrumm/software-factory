@@ -50,7 +50,7 @@ The last two lines are the owner's part: every act of his is counted as waste th
   <img src="docs/pictures/plan-to-work.light.svg" alt="A plan row becomes an Issue, meets the rules, waits for room, gets a lead, ships and closes, which makes the next rows eligible. Four rows on a time axis: A and B start together, C after A, D after B and C.">
 </picture>
 
-**A row is a brief.** A plan is a file of rows. Each row holds what a lead needs to start alone: why, what to touch, the change, what is decided and how to tell it is done. **A row waits only for what it needs.** An edge names the rows whose output it uses and nothing else holds it back, so rows with no edge between them run side by side. When an Issue closes, the rows after it become eligible. **Eligible is not running:** an eligible row still meets the rules and waits for room, as the picture after next shows.
+**A row is a brief.** A plan is a file of rows. Each row holds what a lead needs to start alone: why, what to touch, the change, what is decided and how to tell it is done. **A row waits only for what it needs.** An edge names the rows whose output it uses, so rows with no edge between them run side by side. An edge the factory infers between two Issues goes again once their files prove disjoint. When an Issue closes, the rows after it become eligible. **Eligible is not running:** an eligible row still meets the rules and waits for room, as the picture after next shows.
 
 ## The states of an Issue
 
