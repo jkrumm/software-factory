@@ -744,6 +744,7 @@ const MAX_ACCOUNTS = 8
 const MAX_RULES = 8
 const MERGE_CONSUMER = 'nothing yet: projectMerger (packages/contract/src/project-file.ts) answers it, no verb reads it'
 const NOT_READ_YET = 'nothing yet: read by a later release'
+const ACCOUNTS_CONSUMER = 'admission and the account move (apps/server/src/domains/capacity/accounts.ts, pickAccount)'
 
 /** A Claude account's name in the accounts registry. */
 const AccountName = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'an account name: lowercase letters, digits and dash')
@@ -816,7 +817,7 @@ const projectObject = () =>
         .meta(
           about(
             "the Claude accounts (names in the factory's accounts registry, `me2`) that may work in this repo; unset: every account",
-            NOT_READ_YET,
+            ACCOUNTS_CONSUMER,
           ),
         ),
       rules: z
