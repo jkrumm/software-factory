@@ -1,26 +1,18 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { LoopYieldModel, type RetroWasteSource } from '@software-factory/contract'
+import type { RetroWasteSource } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
-import { createApp } from '../../src/api/app.ts'
 import { seedFinding } from '../seed-ledger.ts'
-import { readLoopYield } from '../../src/read/loop-yield.ts'
 import { readClosedSince, readRetroOutcomes } from '../../src/read/retro-outcomes.ts'
 import { WAITS } from '../../src/domains/work/issue.ts'
 import { admissionWaits } from '../../src/read/queue-time.ts'
 import { OWNER_REASONS, readWaste, STALL_REASONS, wasteOf } from '../../src/read/retro-waste.ts'
 
-/** What the loops yielded, the sources of waste and the retro's outcomes, over a real Postgres, restated in plain rows. */
+/** The sources of waste and the retro's outcomes over a real Postgres, restated in plain rows. */
 let db: TestCluster
 const NOW = new Date('2026-11-17T12:00:00Z')
 const HOUR = 3_600_000
 const ago = (hours: number): Date => new Date(NOW.getTime() - hours * HOUR)
-const TOKENS = {
-  owner: 'owner-token-0123456789',
-  agent: 'agent-token-0123456789',
-  machine: 'door-token-0123456789',
-  read: 'read-token-0123456789',
-}
 
 let n = 0
 /** An Issue filed `filedAgo` hours ago, closed `closedAfter` hours later (null: open) with an outcome. Returns its id. */
@@ -36,15 +28,6 @@ async function issue(filedAgo: number, closedAfter: number | null, outcome?: str
   return id
 }
 
-const finding = (
-  id: string,
-  loop: string,
-  cls: string,
-  over: { figure?: number; verdict?: string; filedAgo?: number } = {},
-) =>
-  db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, figure, verdict, filed_at)
-    VALUES (${id}, ${loop}, 'app', ${cls}, ${`${cls}:${id}`}, ${over.figure ?? null}, ${over.verdict ?? null}, ${ago(over.filedAgo ?? 0)})`
-
 const signal = (id: string, issueId: string, text = 'words') =>
   db.sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
     VALUES (${id}, 'agent:app', 'request', 'factory', 'agent', 'app', ${`fp-${id}`}, 'T', ${text}, ${ago(2)}, 'filed', ${issueId})`
@@ -52,128 +35,8 @@ const signal = (id: string, issueId: string, text = 'words') =>
 beforeAll(async () => {
   db = await startTestCluster()
   await migrate(db.sql, await loadMigrations())
-  // friction: three Issues in the last week (done after 2 h, dropped after 4 h, open), one 10 days ago, done after 6 h
-  await finding(await issue(24, 2, 'done'), 'friction', 'stall', { figure: 12, verdict: 'moved' })
-  await finding(await issue(30, 4, 'dropped'), 'friction', 'stall')
-  await finding(await issue(5, null), 'friction', 'touch')
-  await finding(await issue(240, 6, 'done'), 'friction', 'refusal')
-  await db.sql`INSERT INTO factory.friction_passes (id, at, window_from, window_to, issues, filed, over_budget, failed) VALUES
-    ('fp1', ${ago(30)}, ${ago(198)}, ${ago(30)}, 10, '[{"key":"stall","count":2,"title":"t"},{"key":"touch","count":3,"title":"t"}]', '[]', '[]'),
-    ('fp2', ${ago(5)}, ${ago(173)}, ${ago(5)}, 10, '[{"key":"touch","count":3,"title":"t"}]', '[]', '[]'),
-    ('fp3', ${ago(300)}, ${ago(468)}, ${ago(300)}, 10, '[{"key":"x","count":3,"title":"t"}]', '[]', '[]')`
-  // the store writes its arrays as a jsonb string: a pass recorded that way counts as well
-  await db.sql`INSERT INTO factory.friction_passes (id, at, window_from, window_to, issues, filed, over_budget, failed)
-    VALUES ('fp4', ${ago(2)}, ${ago(170)}, ${ago(2)}, 10, ${JSON.stringify([{ key: 'a', count: 3, title: 't' }])}::jsonb, '[]', '[]')`
-  // hygiene: one healed Issue
-  await finding(await issue(48, 1, 'healed'), 'hygiene', 'links')
-  await db.sql`INSERT INTO factory.hygiene_passes (id, repo, at, ref, report, judgment, filed, over_budget, failed)
-    VALUES ('hp1', 'app', ${ago(48)}, 'abc', '{}', '{}', '[{"key":"links:a","title":"t"}]', '[]', '[]')`
-  // selfwatch: one Issue, done, its figure not moved
-  await finding(await issue(10, 3, 'done'), 'selfwatch', 'migration_clash', {
-    figure: 3,
-    verdict: 'flat',
-    filedAgo: 10,
-  })
-  // throughput: one finding whose Issue is open
-  const th = await issue(20, null)
-  await seedFinding(db.sql, {
-    id: th,
-    project: 'app',
-    kpi: 'slot_minutes_per_issue',
-    before: 10,
-    target: 5,
-    unit: 'min',
-    costMinutes: 60,
-    filedAt: ago(20),
-    status: 'open',
-  })
 })
 afterAll(() => db.stop())
-
-const byLoop = (model: LoopYieldModel, loop: string) => model.loops.find((l) => l.loop === loop)?.windows
-
-test('friction over 7 and 30 days: passes, signals, Issues by outcome, median time to close, top finders', async () => {
-  const model = LoopYieldModel.parse(await readLoopYield(db.sql, { now: NOW }))
-  const [week, month] = byLoop(model, 'friction') ?? []
-  expect(week).toEqual({
-    days: 7,
-    passes: 3,
-    signals: 4,
-    issues: 3,
-    done: 1,
-    moved: 1,
-    movedShare: 1,
-    healed: 0,
-    dropped: 1,
-    cancelled: 0,
-    open: 1,
-    medianCloseSeconds: 3 * 3600,
-    finders: [
-      { finder: 'stall', issues: 2, noise: 1 },
-      { finder: 'touch', issues: 1, noise: 0 },
-    ],
-  })
-  expect(month).toMatchObject({
-    days: 30,
-    passes: 4,
-    signals: 5,
-    issues: 4,
-    done: 2,
-    moved: 1,
-    movedShare: 0.5,
-    open: 1,
-    medianCloseSeconds: 4 * 3600,
-  })
-  expect(month?.finders.map((c) => c.finder)).toEqual(['stall', 'refusal', 'touch'])
-})
-
-test('hygiene counts a healed Issue; selfwatch and throughput read the same ledger; the moved share counts done Issues only', async () => {
-  const model = LoopYieldModel.parse(await readLoopYield(db.sql, { now: NOW }))
-  expect(byLoop(model, 'hygiene')?.[0]).toMatchObject({ passes: 1, signals: 1, issues: 1, healed: 1, done: 0 })
-  expect(byLoop(model, 'selfwatch')?.[0]).toMatchObject({
-    passes: null,
-    signals: 1,
-    issues: 1,
-    done: 1,
-    moved: 0,
-    movedShare: 0,
-    finders: [{ finder: 'migration_clash', issues: 1, noise: 0 }],
-  })
-  expect(byLoop(model, 'throughput')?.[0]).toMatchObject({
-    passes: null,
-    signals: 1,
-    issues: 1,
-    open: 1,
-    movedShare: null,
-    medianCloseSeconds: null,
-    finders: [{ finder: 'slot_minutes_per_issue', issues: 1, noise: 0 }],
-  })
-})
-
-test('GET /v1/loop-yield answers the owner, the agent and the read token, and nobody without a token', async () => {
-  const app = createApp({
-    tokens: TOKENS,
-    health: { read: () => Promise.reject(new Error('unused')) },
-    log: () => {},
-    readModels: { sql: db.sql, now: () => NOW },
-  })
-  const get = (token?: string) =>
-    app.handle(
-      new Request('http://localhost/v1/loop-yield', { headers: token ? { authorization: `Bearer ${token}` } : {} }),
-    )
-  expect((await get()).status).toBe(401)
-  expect((await get(TOKENS.machine)).status).toBe(403)
-  for (const token of [TOKENS.owner, TOKENS.agent, TOKENS.read]) {
-    const response = await get(token)
-    expect(response.status).toBe(200)
-    expect(LoopYieldModel.parse(await response.json()).loops.map((l) => l.loop)).toEqual([
-      'friction',
-      'hygiene',
-      'selfwatch',
-      'throughput',
-    ])
-  }
-})
 
 test('the sources of waste in hours, largest first, each restated from its rows', async () => {
   const w = { from: ago(24), to: NOW }
@@ -306,23 +169,4 @@ test('the stall and owner reasons the waste read uses are the work domain’s', 
   expect(OWNER_REASONS).toEqual(
     entries.filter(([reason, w]) => w.exit === 'person' && reason !== 'paused').map(([reason]) => reason),
   )
-})
-
-test('an Issue with several keys of one class counts once, and moved only when every key moved', async () => {
-  const hygiene = async () =>
-    (await readLoopYield(db.sql, { now: NOW })).loops.find((l) => l.loop === 'hygiene')?.windows[0]
-  const before = await hygiene()
-  const keyed = (id: string, key: string, verdict: string) =>
-    db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, figure, verdict, filed_at)
-      VALUES (${id}, 'hygiene', 'app', 'multi', ${key}, 3, ${verdict}, ${ago(3)})`
-  const mixed = await issue(3, 1, 'done')
-  await keyed(mixed, 'multi:a', 'moved')
-  await keyed(mixed, 'multi:b', 'worse')
-  const allMoved = await issue(3, 1, 'done')
-  await keyed(allMoved, 'multi:a', 'moved')
-  await keyed(allMoved, 'multi:b', 'moved')
-  const after = await hygiene()
-  expect((after?.issues ?? 0) - (before?.issues ?? 0)).toBe(2)
-  expect((after?.moved ?? 0) - (before?.moved ?? 0)).toBe(1)
-  expect(after?.finders.find((c) => c.finder === 'multi')?.issues).toBe(2)
 })

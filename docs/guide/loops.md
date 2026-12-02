@@ -7,7 +7,7 @@ A loop is a recurring job inside the factory server. Four loops file Issues agai
 - **Selfwatch** alerts on the factory's own symptoms.
 - **Throughput** reads where the host's memory and the leads' hours go, and looks again after its own ships.
 
-The steward ends stalls. Yield reports what each loop's signals became. Triggers, budgets and the yield figures are below.
+The steward ends stalls. Yield is read per finder: what its Issues became (`factory read finders`). Triggers, budgets and the yield figures are below.
 
 ## Loops and passes
 
@@ -221,26 +221,23 @@ function outcomesLine(outcomes: RetroOutcomes | null): string | null {
 
 ## Yield and pace
 
-A loop's yield is what its signals became: the passes it ran, the signals it filed, the Issues those reached and how they ended. The factory reads it per loop over 7 and 30 days, so a loop that files noise shows up as dropped Issues.
+A finder's yield is what its Issues became: how many had a figure read again, how many of those moved, and what they cost. `factory read finders` gives it per finder, because one loop holds finders from nearly all moved to never measured.
 
-`factory read loop-yield`, 7-day window, 2026-11-17:
+| Column | Meaning |
+|-|-|
+| `figure`, `readAfterDays` | the number the finder files against, and the days after the Issue closes that it is read again |
+| `measured` | Issues whose figure was read again: `moved` + `flat` + `worse` |
+| `unmeasured` | Issues that ended with no figure to read, counted apart and never as moved |
+| `dollars` | list dollars of the usage sessions (lead and reviewer) of the finder's Issues; null while the usage schema cannot be read |
 
-| Loop | Passes | Signals | Issues | Done | Dropped | Open | Median to close |
-|-|-|-|-|-|-|-|-|
-| friction | 2 | 10 | 8 | 8 | 0 | 0 | 53 min |
-| hygiene | 33 | 52 | 50 | 34 | 2 | 11 | 32 min |
-| selfwatch | none | 37 | 26 | 21 | 4 | 1 | 54 min |
-| throughput | none | 10 | 10 | 5 | 4 | 1 | 57 min |
-
-- **Selfwatch and throughput keep no row per pass,** so their passes are null.
-- **Friction shows 2 passes** because its pace was weekly until #420 made it daily, on 2026-11-17.
+- **Moved is counted over measured,** never over all done Issues: most of those were never measured.
 - **A test restates every figure** in plain rows, so a drifting read model fails.
 
 **Example files:**
 
 - [`architecture.md`](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#loops-and-agw): the loops and what each does deterministically and what it asks agw.
-- [`architecture.md`](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#loops-and-agw): the ledger, finders and `GET /v1/loop-yield`, the read model of what each loop yielded.
-- [`loop-yield.test.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/test/read-models/loop-yield.test.ts): every figure restated in plain rows.
+- [`architecture.md`](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#loops-and-agw): the ledger, finders and `GET /v1/finders`, the read model of what each finder yielded.
+- [`finders.test.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/test/read-models/finders.test.ts): every figure restated in plain rows.
 
 **Read more:**
 

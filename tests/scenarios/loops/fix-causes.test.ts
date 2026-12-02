@@ -67,6 +67,12 @@ test('a commit made after a pass is stored by the next one', async () => {
   expect(Object.keys(await stored())).toHaveLength(6)
 })
 
+test('factory read loop-yield is retired and points to finders', async () => {
+  const result = await lab.cli(['read', 'loop-yield'])
+  expect(result.code).toBe(2)
+  expect(result.err).toContain('factory read finders')
+})
+
 test('factory read fix-commits is retired and points to fix-follow', async () => {
   const result = await lab.cli(['read', 'fix-commits'])
   expect(result.code).toBe(2)

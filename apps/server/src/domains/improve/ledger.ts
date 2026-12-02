@@ -33,6 +33,22 @@ export const READ_AFTER_DAYS: Readonly<Record<LedgerLoop, number>> = {
   throughput: 3,
 }
 
+/** What a finder's figure is, in words, per loop; a hygiene judgment has none (a full pass raising its key again reads as flat). */
+export function figureName(loop: LedgerLoop, finder: string): string {
+  switch (loop) {
+    case 'friction':
+      return 'occurrences in the rolling week'
+    case 'hygiene':
+      return finder.startsWith('judgment:')
+        ? 'none: a full pass raising the key again reads as flat'
+        : 'items the probe still finds'
+    case 'selfwatch':
+      return 'the number the condition was filed against (MiB, percent, ms or a count)'
+    case 'throughput':
+      return `${finder} over the days after the ship`
+  }
+}
+
 /** One Issue a loop's finding opened that has closed, with the figure it was filed against and its verdict (null: not read yet). */
 export interface ClosedFinding {
   issue: string

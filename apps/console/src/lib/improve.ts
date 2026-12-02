@@ -5,7 +5,6 @@ import {
   type FrictionCount,
   type Kpi,
   type KpiKey,
-  type LoopYieldWindow,
   type SeatDelivery,
   type SeatKpiRow,
   type ReviewerKpiRow,
@@ -226,23 +225,19 @@ export function finderWords(finder: Finder): string {
   return [own, ...held].filter((part) => part !== null).join('; ')
 }
 
-/** A span of seconds as the owner reads it: minutes under two hours, hours under two days, else days; a dash for none. */
-export function closeWords(seconds: number | null): string {
-  if (seconds === null) return '–'
-  if (seconds < 7_200) return `${Math.max(1, Math.round(seconds / 60))} min`
-  if (seconds < 172_800) return `${Math.round(seconds / 3_600)} h`
-  return `${Math.round(seconds / 86_400)} d`
-}
-
-/** What a loop's signals led to over one window, in one line: done, dropped or cancelled, still open. */
-export function yieldWords(window: LoopYieldWindow): string {
-  if (window.issues === 0) return 'no Issue'
-  const parts = [
-    `${window.done + window.healed} done`,
-    `${window.dropped + window.cancelled} dropped or cancelled`,
-    `${window.open} open`,
-  ]
-  return parts.join(', ')
+/** One finder's row of the Finders table; moved is counted over the Issues whose figure was read, unmeasured apart. */
+export function finderRow(finder: Finder): {
+  status: string
+  readAfter: string
+  moved: string
+  dollars: string
+} {
+  return {
+    status: finder.status === 'muted' ? 'muted' : finder.status === 'probation' ? 'on probation' : 'open',
+    readAfter: `${finder.readAfterDays} d`,
+    moved: finder.measured === 0 ? '–' : `${finder.moved} of ${finder.measured}`,
+    dollars: finder.dollars === null ? '–' : formatValue('usd', finder.dollars),
+  }
 }
 
 /** A judge's share of answers that did not stand, in whole percent; a dash while none was decided. */

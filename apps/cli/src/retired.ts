@@ -28,6 +28,7 @@ const RETIRED: Readonly<Record<string, string>> = {
   'quota get': 'factory capacity get',
   'quota refresh': 'factory capacity refresh',
   'read fix-commits': 'factory read fix-follow',
+  'read loop-yield': 'factory read finders',
   'decision worth-asking':
     'nothing marks a Decision: factory read friction counts an answer that took the recommendation with no note',
   'door unrouted': 'factory door routes',
