@@ -49,6 +49,12 @@ export interface HygieneFinding {
   }
 }
 
+const isDropped = ({ issue }: HygieneFinding): boolean => issue.outcome === 'dropped' || issue.outcome === 'cancelled'
+
+/** Dropped, or closed with its figure read again: a closed finding whose figure is not read yet is too young to say (the ledger's `unknown`). */
+const isDecided = (finding: HygieneFinding): boolean =>
+  isDropped(finding) || (finding.issue.outcome !== null && finding.issue.verdict !== null)
+
 const isNoise = ({ issue }: HygieneFinding): boolean =>
   issue.outcome === 'dropped' || issue.outcome === 'cancelled' || issue.verdict === 'flat' || issue.verdict === 'worse'
 
@@ -60,11 +66,11 @@ export function hygieneWorker(
   findings: readonly HygieneFinding[],
   options: { redacted?: (repo: string) => boolean } = {},
 ): RetroWorker {
-  const decided = findings.filter(({ issue }) => issue.outcome !== null)
+  const decided = findings.filter(isDecided)
   const failed = decided.filter(isNoise)
   const caseOf = ({ finder, issue }: HygieneFinding): JudgmentAnswer => {
     const hidden = options.redacted?.(issue.repo) ?? false
-    const dropped = issue.outcome === 'dropped' || issue.outcome === 'cancelled'
+    const dropped = isDropped({ finder, issue })
     return {
       at: (issue.closedAt ?? issue.filedAt).toISOString(),
       issue: issue.issue,
@@ -88,7 +94,7 @@ export function hygieneWorker(
       .map(caseOf),
     verdicts: {
       filed: findings.length,
-      dropped: findings.filter(({ issue }) => issue.outcome === 'dropped' || issue.outcome === 'cancelled').length,
+      dropped: findings.filter(isDropped).length,
       flat: findings.filter(({ issue }) => issue.verdict === 'flat' || issue.verdict === 'worse').length,
     },
   })

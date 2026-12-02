@@ -35,6 +35,20 @@ beforeAll(async () => {
     await dismissed(`signal_s${n}`, `fp-${n}`, days(29 - n))
     if (n <= 5) await filedAgain(`signal_s${n}b`, `fp-${n}`, days(27 - n))
   }
+  // hygiene: a judgment finding dropped, one closed flat, one closed with its figure not read yet, and a probe finding that is no judgment
+  const hygieneFinding = async (id: string, cls: string, outcome: string, verdict: string | null) => {
+    await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'app', 'closed', ${outcome}, 2)`
+    await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES (${`ev_f_${id}`}, ${id}, ${`kf_${id}`}, 'filed', '{}'::jsonb, 'factory', ${days(6)}, 'applied', 1, 'settling')`
+    await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+      VALUES (${`ev_c_${id}`}, ${id}, ${`kc_${id}`}, 'closed', '{}'::jsonb, 'factory', ${days(5)}, 'applied', 2, 'working', 'closed')`
+    await sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, verdict)
+      VALUES (${id}, 'hygiene', 'app', ${cls}, ${`${cls}:${id}`}, ${days(6)}, ${verdict})`
+  }
+  await hygieneFinding('issue_81', 'judgment:stale', 'dropped', null)
+  await hygieneFinding('issue_82', 'judgment:stale', 'done', 'flat')
+  await hygieneFinding('issue_83', 'judgment:stale', 'done', null)
+  await hygieneFinding('issue_84', 'links', 'dropped', null)
   // the Errand screen: four turned away, none raised again
   for (let n = 1; n <= 4; n++) await turnedAway(`errand_${n}`, days(20))
 })
@@ -57,6 +71,20 @@ test('a worker with twelve decided answers, five of which did not stand, lists i
   expect(screen?.share).toBeCloseTo(5 / 12)
   expect(screen?.cases).toHaveLength(5)
   expect(screen?.cases.every((c) => c.outcome === 'raised_again' && c.subject.startsWith('Signal signal_s'))).toBe(true)
+})
+
+test('hygiene reads the document judgments only, and a finding whose figure is not read yet is undecided', async () => {
+  const { workers } = RetroModel.parse(await readRetro(sql, { now: NOW, days: 7 }))
+  const hygiene = workers.find((w) => w.worker === 'hygiene')
+  expect(hygiene).toMatchObject({
+    answers: 3,
+    decided: 2,
+    stood: 0,
+    didNotStand: 2,
+    tooFew: true,
+    verdicts: { filed: 3, dropped: 1, flat: 1 },
+  })
+  expect(hygiene?.cases.map((c) => c.issue).toSorted()).toEqual(['issue_81', 'issue_82'])
 })
 
 test('a worker with four decided answers is listed as too few, after the ranked ones', async () => {
@@ -100,23 +128,24 @@ const finding = (
   } satisfies FinderIssue,
 })
 
-test("hygiene's document judgment gives the finder's verdicts: filed, dropped, flat", () => {
+test("hygiene's document judgment gives the finder's verdicts: filed, dropped, flat; a figure not read yet is undecided", () => {
   const hygiene = hygieneWorker([
     finding('issue_1', 'done', 'moved', 5),
     finding('issue_2', 'dropped', null, 4),
     finding('issue_3', 'done', 'flat', 3),
     finding('issue_4', 'done', 'unmeasured', 2),
     finding('issue_5', null, null, 0),
+    finding('issue_6', 'done', null, 1),
   ])
   expect(hygiene).toMatchObject({
     worker: 'hygiene',
     prompt: 'agents/factory-hygiene/AGENTS.md',
-    answers: 5,
+    answers: 6,
     decided: 4,
     stood: 2,
     didNotStand: 2,
     tooFew: true,
-    verdicts: { filed: 5, dropped: 1, flat: 1 },
+    verdicts: { filed: 6, dropped: 1, flat: 1 },
   })
   expect(hygiene.cases.map((c) => c.issue)).toEqual(['issue_3', 'issue_2'])
 })
