@@ -1,1 +1,4 @@
-# <path> <state word or *>  # <reason>: a stored state word that a screen may show, and why (scripts/vocabulary.ts)
+# <path> <state word, retired count label or *>  # <reason>: a stored state word or a retired count label that a screen may show, and why (scripts/vocabulary.ts)
+apps/console/src/lib/accounts.ts paused  # an account's mode, not a count of Issues
+apps/console/src/lib/issue.ts paused  # a session's state ("Paused" for a waiting session), not a count of Issues
+apps/console/src/lib/needs.ts paused  # "Paused 2 days ago": the owner's own pause of an Issue, shown as set by him, not a count

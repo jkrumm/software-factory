@@ -1,6 +1,6 @@
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
-import { capital, countLabel } from '@/lib/standing'
+import { capital, countLabel, standingState } from '@/lib/standing'
 
 export const NODE_WIDTH = 320
 export const NODE_HEIGHT = 144
@@ -68,13 +68,12 @@ const PLANNED_WORD: Record<string, string> = {
 
 const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
 
-/** A node's place as the word the owner reads: an Issue's count (Not started, Running, Paused, Checking), a plan row's Planned with why. */
-export function stateWord(node: Pick<ChainNode, 'state' | 'work'>): string {
-  const { work } = node
-  if (!work) return node.state === 'closed' ? 'Closed' : capital(node.state)
-  if (work.word === 'ready' || work.word === 'held') return countLabel('notStarted')
-  const word = capital(work.word)
-  return work.word === 'planned' && work.split ? `${word}, ${lowerFirst(PLANNED_WORD[work.split] ?? work.split)}` : word
+/** A node's place as the word the owner reads: an Issue's count (Not started, In work, Checking) or Running, a plan row's Planned with why. */
+export function stateWord(node: Pick<ChainNode, 'state' | 'stands' | 'planned'>): string {
+  if (node.planned) return `Planned, ${lowerFirst(PLANNED_WORD[node.planned] ?? node.planned)}`
+  const standing = standingState(node.stands)
+  if (!standing) return node.state === 'closed' ? 'Closed' : capital(node.state)
+  return standing === 'running' ? 'Running' : countLabel(standing)
 }
 
 /** The Issue's number for its page (`issue_12` is `12`); a plan row has no page. */
@@ -91,9 +90,9 @@ export const edgeText = (edge: ChainEdge, byId: Map<string, Pick<ChainNode, 'tit
 export const isolatedNote = (count: number): string =>
   `${count} more ${count === 1 ? 'Issue has' : 'Issues have'} no dependencies, so ${count === 1 ? 'it is' : 'they are'} not drawn`
 
-/** The Lozenge of a node: the word its work stands under, Planned for a plan row, Closed for a closed Issue. */
-export function lozengeOf(node: Pick<ChainNode, 'work'>): { state: LozengeState; label?: string } {
-  return { state: node.work?.word ?? 'closed' }
+/** The Lozenge of a node: the count it stands in (Running for a lead at work), Planned for a plan row, Closed for a closed Issue. */
+export function lozengeOf(node: Pick<ChainNode, 'stands' | 'planned'>): { state: LozengeState; label?: string } {
+  return { state: node.planned ? 'planned' : (standingState(node.stands) ?? 'closed') }
 }
 
 const DAY = 86_400_000
@@ -250,7 +249,7 @@ const CLOSED_REASON = 'Closed, no longer blocks'
  * under. A running Issue has none: its chip says Running already.
  */
 const standsWords = (node: ChainNode): string | null =>
-  node.stands && node.work?.word !== 'running' ? capital(node.stands.reason) : null
+  node.stands && standingState(node.stands) !== 'running' ? capital(node.stands.reason) : null
 
 /**
  * The one factual line under a node's chips: a plan row's or a dated Issue's date, then a `dependency` wait as who it waits for, an Issue's other wait reason as Flow shows it, then who it waits for,
@@ -267,7 +266,7 @@ export function reasonOf(node: ChainNode, waitsFor: string | null, now: number =
   if (node.waitReason) return { text: standsWords(node) ?? node.waitReason, icon: 'state' }
   if (waitsFor) return { text: waitsFor, icon: 'hourglass' }
   if (node.kind === 'row') {
-    const text = PLANNED_WORD[node.work?.split ?? '']
+    const text = PLANNED_WORD[node.planned ?? '']
     return text ? { text, icon: 'state' } : null
   }
   const text = standsWords(node)

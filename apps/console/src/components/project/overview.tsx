@@ -283,9 +283,9 @@ export function Overview({ name }: { name: string }) {
   const open = flow.data ? cardsOf(flow.data) : null
   const mine = (cards: FlowCard[] | undefined) => (cards ?? []).filter((card) => ownsCard(model, card.repo))
   const reasons = flow.data ? reasonsOf(flow.data, (repo) => ownsCard(model, repo)) : null
-  const inWork = open ? [...mine(open.running), ...mine(open.paused)] : []
-  const notStarted = open ? [...mine(open.ready), ...mine(open.held)] : []
-  const running = open ? mine(open.running).length : 0
+  const inWork = open ? mine(open.inWork) : []
+  const notStarted = open ? mine(open.notStarted) : []
+  const running = inWork.filter((card) => card.state === 'running').length
   const upcoming = plan.data ? upcomingRows(plan.data.rows) : null
   return (
     <div className="grid gap-8">

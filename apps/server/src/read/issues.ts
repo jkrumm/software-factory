@@ -10,7 +10,7 @@ import type {
   ReadSessionCard,
   ReadTimelineLine,
 } from '@software-factory/contract'
-import { DEFAULT_PROGRAM, Filer, standingOf, workOf } from '@software-factory/contract'
+import { DEFAULT_PROGRAM, Filer, standingOf } from '@software-factory/contract'
 import { basename } from 'node:path'
 import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import type { SQL } from 'bun'
@@ -235,7 +235,6 @@ function cardOf(input: {
     summary,
     about: aboutOf(filedTitle, extras.goals.get(row.id) ?? null),
     state: row.state,
-    work: workOf({ state: row.state, waitReason: row.wait_reason, queueKind: queued?.kind ?? null }),
     stands: standingOf({ state: row.state, waitReason: row.wait_reason, queueKind: queued?.kind ?? null }),
     reason: row.wait_reason,
     outcome: row.outcome,

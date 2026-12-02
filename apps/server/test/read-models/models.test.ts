@@ -9,7 +9,6 @@ import {
   KpiModel,
   NeedsModel,
   openOfCounts,
-  openOfWork,
   type QUEUE_REASONS,
   REASONS,
   type ReasonKind,
@@ -393,13 +392,13 @@ describe('the fixture', () => {
     expect(flow.states.waiting.issues.find((i) => i.id === 'issue_4')?.kind).toBe('feature')
     // origin is a shape: a work repo's Issue keeps it
     expect(flow.states.waiting.issues.find((i) => i.id === 'issue_4')?.origin).toBe('you')
-    // the five words add up to the open Issues, per project and in all
-    expect(flow.perProject.map((p) => [p.repo, p.open, openOfWork(p.work)])).toEqual([
+    // the three counts add up to the open Issues, per project and in all
+    expect(flow.perProject.map((p) => [p.repo, p.open, openOfCounts(p.work)])).toEqual([
       ['app', 4, 4],
       ['work-app', 3, 3],
     ])
-    expect(openOfWork(flow.work)).toBe(7)
-    expect(flow.work).toMatchObject({ running: 1, paused: 4, held: 2 })
+    expect(openOfCounts(flow.work)).toBe(7)
+    expect(flow.work).toMatchObject({ running: 1, inWork: 5, notStarted: 2 })
     const setAt = ago(1).toISOString()
     expect(flow.queueStates).toEqual({
       global: 'drain',
@@ -908,15 +907,15 @@ describe('one definition of running, paused, ready, held and checking', () => {
       await event(id, 1, 'filed', ago(5), { payload: { repo, title: id, kind: 'feature', origin: 'you' }, to: state })
     }
     const flow = FlowModel.parse(await readFlow(sql, { now: NOW }))
-    // the strip and the cards: watching is Checking, settling is Held, a queued Issue with no reason is Ready
-    expect(flow.work).toMatchObject({ running: 3, checking: 1, paused: 1, ready: 2, held: 1 })
-    expect(openOfWork(flow.work)).toBe(8)
+    // the strip and the cards: watching is Checking, settling and a queued Issue are Not started, a wait is In work
+    expect(flow.work).toMatchObject({ running: 3, checking: 1, inWork: 4, notStarted: 3 })
+    expect(openOfCounts(flow.work)).toBe(8)
     // the per-project figures add up to the whole and to open
     const app = flow.perProject.find((p) => p.repo === 'app')
     expect(app).toMatchObject({ repo: 'app', open: 7 })
-    expect(app?.work).toMatchObject({ running: 2, checking: 1, paused: 1, ready: 2, held: 1 })
+    expect(app?.work).toMatchObject({ running: 2, checking: 1, inWork: 3, notStarted: 3 })
     expect(flow.perProject.reduce((n, p) => n + p.work.running, 0)).toBe(3)
-    for (const p of flow.perProject) expect(openOfWork(p.work)).toBe(p.open)
+    for (const p of flow.perProject) expect(openOfCounts(p.work)).toBe(p.open)
     // the digest of the project counts the same Issues the same way
     const digestIssues = await loopReads(sql).digestIssues(new Date(NOW.getTime() - DIGEST_WINDOW_MS))
     const digest = countsOf(
@@ -950,7 +949,6 @@ describe('the three counts with their reasons', () => {
     const { work } = flow
     const open = kinds.length
     expect(openOfCounts(work)).toBe(open)
-    expect(openOfWork(work)).toBe(open)
     expect(work.notStarted + work.inWork + work.checking).toBe(open)
     expect(Object.values(work.reasons).reduce((a, b) => a + b, 0)).toBe(work.notStarted + work.inWork)
     // each reason word holds exactly the Issues whose row names it

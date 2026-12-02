@@ -1,6 +1,6 @@
 import { QUEUE_REASONS } from './capacity.ts'
 import { type WaitKind, WAIT_KINDS } from './vocab.ts'
-import type { Work, WorkInput } from './work-words.ts'
+import type { WorkInput } from './work-words.ts'
 
 /**
  * The one table that says why an open Issue stands where it does (`docs/language.md` "Where work stands"). Every stored
@@ -36,62 +36,49 @@ export interface ReasonRow {
   word: string
   /** who ends it; `external` is a reviewer's, whatever the poll that wakes it (`WAITS.external.exit`) */
   ends: ReasonEnder
-  /** the five words the count of work still shows (`workOf`), until the surfaces that read them move to the three counts */
-  work: Work
 }
 
-const running: Work = { word: 'running', split: null }
-const checking: Work = { word: 'checking', split: null }
-const paused = (split: Extract<Work, { word: 'paused' }>['split']): Work => ({ word: 'paused', split })
-const ready = (split: Extract<Work, { word: 'ready' }>['split']): Work => ({ word: 'ready', split })
-const held = (split: Extract<Work, { word: 'held' }>['split']): Work => ({ word: 'held', split })
-
-const row = (count: ReasonCount, word: string, ends: ReasonEnder, work: Work): ReasonRow => ({
-  count,
-  word,
-  ends,
-  work,
-})
+const row = (count: ReasonCount, word: string, ends: ReasonEnder): ReasonRow => ({ count, word, ends })
 
 export const REASONS: Record<ReasonKind, ReasonRow> = {
   // Not started
-  settling: row('notStarted', 'cannot run here', 'machine', held('settling')),
-  finalizing: row('notStarted', 'cannot run here', 'machine', held('settling')),
-  unknown_project: row('notStarted', 'cannot run here', 'machine', held('settling')),
-  doctor: row('notStarted', 'cannot run here', 'machine', held('settling')),
-  drain: row('notStarted', 'your switch', 'you', held('drain')),
-  chain: row('notStarted', 'on another Issue', 'machine', held('issue')),
-  line: row('notStarted', 'red line', 'machine', held('line')),
-  load: row('notStarted', 'the host', 'machine', ready('host')),
-  memory: row('notStarted', 'the host', 'machine', ready('host')),
-  boot: row('notStarted', 'the host', 'machine', ready('host')),
-  disk: row('notStarted', 'the host', 'machine', ready('host')),
-  tests: row('notStarted', 'the host', 'machine', ready('host')),
-  aim: row('notStarted', 'the host', 'machine', ready('host')),
-  claim: row('notStarted', 'the repo', 'machine', ready('repo')),
-  lane: row('notStarted', 'the repo', 'machine', ready('repo')),
-  window: row('notStarted', 'the accounts', 'clock', ready('account')),
-  none: row('notStarted', 'the accounts', 'machine', ready('seat')),
-  date: row('notStarted', 'not before a date', 'clock', held('date')),
+  settling: row('notStarted', 'cannot run here', 'machine'),
+  finalizing: row('notStarted', 'cannot run here', 'machine'),
+  unknown_project: row('notStarted', 'cannot run here', 'machine'),
+  doctor: row('notStarted', 'cannot run here', 'machine'),
+  drain: row('notStarted', 'your switch', 'you'),
+  chain: row('notStarted', 'on another Issue', 'machine'),
+  line: row('notStarted', 'red line', 'machine'),
+  load: row('notStarted', 'the host', 'machine'),
+  memory: row('notStarted', 'the host', 'machine'),
+  boot: row('notStarted', 'the host', 'machine'),
+  disk: row('notStarted', 'the host', 'machine'),
+  tests: row('notStarted', 'the host', 'machine'),
+  aim: row('notStarted', 'the host', 'machine'),
+  claim: row('notStarted', 'the repo', 'machine'),
+  lane: row('notStarted', 'the repo', 'machine'),
+  window: row('notStarted', 'the accounts', 'clock'),
+  none: row('notStarted', 'the accounts', 'machine'),
+  date: row('notStarted', 'not before a date', 'clock'),
   // history: no admission answers these any more, stored intervals and older reads still carry them
-  spec: row('notStarted', 'on you', 'you', held('spec')),
-  cap: row('notStarted', 'the accounts', 'machine', ready('account')),
+  spec: row('notStarted', 'on you', 'you'),
+  cap: row('notStarted', 'the accounts', 'machine'),
   // In work
-  working: row('inWork', 'running', 'machine', running),
-  timer: row('inWork', 'on a timer', 'clock', paused('timer')),
-  decision: row('inWork', 'on you', 'you', paused('you')),
-  review: row('inWork', 'on you', 'you', paused('you')),
-  errand: row('inWork', 'on you', 'you', paused('you')),
-  paused: row('inWork', 'on you', 'you', paused('you')),
-  dependency: row('inWork', 'on another Issue', 'machine', paused('issue')),
-  external: row('inWork', 'on a reviewer', 'person', paused('issue')),
-  wall: row('inWork', 'stalled', 'clock', paused('stalled')),
-  unreported: row('inWork', 'stalled', 'machine', paused('stalled')),
-  blocked: row('inWork', 'stalled', 'machine', paused('stalled')),
-  lead_gone: row('inWork', 'stalled', 'machine', paused('stalled')),
-  regressed: row('inWork', 'stalled', 'machine', paused('stalled')),
+  working: row('inWork', 'running', 'machine'),
+  timer: row('inWork', 'on a timer', 'clock'),
+  decision: row('inWork', 'on you', 'you'),
+  review: row('inWork', 'on you', 'you'),
+  errand: row('inWork', 'on you', 'you'),
+  paused: row('inWork', 'on you', 'you'),
+  dependency: row('inWork', 'on another Issue', 'machine'),
+  external: row('inWork', 'on a reviewer', 'person'),
+  wall: row('inWork', 'stalled', 'clock'),
+  unreported: row('inWork', 'stalled', 'machine'),
+  blocked: row('inWork', 'stalled', 'machine'),
+  lead_gone: row('inWork', 'stalled', 'machine'),
+  regressed: row('inWork', 'stalled', 'machine'),
   // Checking
-  watching: row('checking', 'the watch', 'machine', checking),
+  watching: row('checking', 'the watch', 'machine'),
 }
 
 export const isQueueKind = (kind: string): kind is QueueKind => (QUEUE_REASONS as readonly string[]).includes(kind)

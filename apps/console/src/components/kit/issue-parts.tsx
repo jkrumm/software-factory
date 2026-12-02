@@ -32,9 +32,8 @@ export interface IssueViewProps extends CardLinkProps {
 
 const REASON_ICON: Record<LozengeState, Icon> = {
   running: ClockIcon,
-  paused: HourglassIcon,
-  ready: QueueIcon,
-  held: QueueIcon,
+  inWork: HourglassIcon,
+  notStarted: QueueIcon,
   checking: ClockIcon,
   planned: QueueIcon,
   closed: CheckCircleIcon,

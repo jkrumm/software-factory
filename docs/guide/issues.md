@@ -111,31 +111,31 @@ Six states times 26 events is 156 cells. A queued Issue shows what most of them 
 
 ## States and where work stands
 
-A state is the stored name of where an Issue is. A screen never shows it. It shows one of five words, defined once and derived by `workOf`.
+A state is the stored name of where an Issue is. A screen never shows it. It shows one of three counts with a reason beside it, defined once in the reason table and read by `reasonOf`.
 
 | Stored state | Screen word |
 |-|-|
-| `settling` | Held (triage is not done) |
-| `queued` | Ready, or Held by its queue reason |
-| `working` | Running |
-| `waiting` | Paused |
+| `settling` | Not started (cannot run here: triage is not done) |
+| `queued` | Not started, with its queue reason |
+| `working` | In work, Running |
+| `waiting` | In work, with the reason of its wait |
 | `watching` | Checking |
 | `closed` | nothing: it is no longer open |
 
-A plan row not yet filed is Planned. It is never an Issue, so it is never part of the five.
+A plan row not yet filed is Planned. It is never an Issue, so it is never part of the three counts.
 
-- **A word is a view.** `workOf` reads the stored state, the wait and the queue reason. `Running + Paused + Ready + Held + Checking` is the number of open Issues on every surface.
+- **A count is a view.** `reasonOf` reads the stored state, the wait and the queue reason. `Not started + In work + Checking` is the number of open Issues on every surface; Running is the share of In work a lead works on now.
 - **A wait has a reason, and each reason has a named exit.** The reasons are `timer`, `dependency`, `wall`, `unreported`, `blocked`, `lead_gone`, `regressed`, `decision`, `review`, `errand`, `external` and `paused`; `WAITS` holds each exit. A machine wait ends without a person. A stall is a wait with a machine cause, and the steward ends it. `paused` is the owner's own wait (`factory issue pause`): his word or the time he gave ends it, and nothing else does.
 - **Screens do not name states.** `scripts/vocabulary.ts` fails `make check` when a screen's text says `queued` or `working`.
 
-<!-- snippet: packages/contract/src/work-words.ts WORK_WORDS -->
+<!-- snippet: packages/contract/src/reasons.ts REASON_COUNTS -->
 ```ts
-export const WORK_WORDS = ['running', 'paused', 'ready', 'held', 'checking'] as const
+export const REASON_COUNTS = ['notStarted', 'inWork', 'checking'] as const
 ```
 
 **Example files:**
 
-- [`contract/src/reasons.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/reasons.ts#L48-L87): `REASONS`, each stored kind with its count, its word and who ends it
+- [`contract/src/reasons.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/reasons.ts#L43-L82): `REASONS`, each stored kind with its count, its word and who ends it
 - [`domains/work/issue.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/issue.ts#L24-L57): `WAITS`, each wait with its exit and how it ends
 
 ## Outcomes
@@ -258,6 +258,6 @@ The Issue's insights, from the same read: 2 h 8 min from filed to closed, 12.7 m
 
 - [`docs/architecture.md` The Issue machine](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#the-issue-machine): one writer, the review wait, the model test
 - [`docs/language.md` Events](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L180-L211): every event, what it means and who sends it
-- [`docs/language.md` Where work stands](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L48-L62): the five words and Planned
+- [`docs/language.md` Where work stands](https://github.com/jkrumm/software-factory/blob/master/docs/language.md#L88-L98): the three counts, their reasons and Planned
 
 Next: [Leads](./leads.md)

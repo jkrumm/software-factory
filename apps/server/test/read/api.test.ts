@@ -260,9 +260,6 @@ describe('as the owner', () => {
       counts: {
         work: {
           running: 1,
-          paused: 1,
-          ready: 0,
-          held: 0,
           checking: 0,
           notStarted: 0,
           inWork: 2,

@@ -132,7 +132,7 @@ factory read issues --state all --limit 40 --format json | jq -r --arg c "$CUT" 
   '.issues[] | select(.updatedAt > $c) | "\(.state)\t\(.outcome // "-")\t\(.repoName)\t\(.title) — \(.summary)"'
 ```
 
-`updatedAt` and `closedAt` are ISO UTC strings, so they compare as text. Report closed ones first (with outcome), then the ones that moved (running, paused, checking). Say so when nothing did.
+`updatedAt` and `closedAt` are ISO UTC strings, so they compare as text. Report closed ones first (with outcome), then the ones that moved (running, in work, checking). Say so when nothing did.
 
 ### Any alerts
 

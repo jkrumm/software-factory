@@ -65,7 +65,7 @@ export function NowCell({ row, scale }: { row: ProjectIndexRow; scale: number })
         scale={scale}
         className="flex-1"
         segments={[
-          { key: 'notStarted', label: countLabel('notStarted'), value: notStarted, tone: LOZENGE_TONES.ready },
+          { key: 'notStarted', label: countLabel('notStarted'), value: notStarted, tone: LOZENGE_TONES.notStarted },
           {
             key: 'inWork',
             label: `${countLabel('inWork')} (${running} running)`,

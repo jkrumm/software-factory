@@ -1,10 +1,13 @@
 #!/usr/bin/env bun
 /**
- * The state words on a screen (`docs/language.md` "Where work stands"): the stored states are `settling`, `queued`,
- * `working`, `waiting` and `watching`, and no surface shows them as words. The owner reads Running, Paused, Ready, Held,
- * Checking and Planned; one definition lives in `packages/contract/src/work-words.ts`. This script finds a stored state word
- * in text a person reads: the Console (`apps/console/src`), the Herdr bar (`integrations/herdr/jk-glance/main.js`) and the
- * sentences the server writes (`apps/server/src/read/describe.ts`).
+ * The words on a screen (`docs/language.md` "Where work stands"): the stored states are `settling`, `queued`,
+ * `working`, `waiting` and `watching`, and no surface shows them as words. The owner reads three counts (Not started, In
+ * work, Checking, with Running as In work's share) and the reason beside each, from the contract's one table
+ * (`packages/contract/src/reasons.ts`). This script finds, in text a person reads, a stored state word and a count label that
+ * is not the table's (the retired Ready, Held and Paused, as a bare label, beside a number or in a list of counts). It reads
+ * the Console (`apps/console/src`), the Herdr bar (`integrations/herdr/jk-glance/main.js`), the sentences the server writes
+ * (`apps/server/src/read/describe.ts`), the CLI's plain output (`apps/cli/src/plain-forms.ts`) and the Hermes skill
+ * (`integrations/hermes`, markdown: count labels only, outside code spans).
  *
  * What counts as text a person reads: a JSX text node, and a string literal that has a space in it or starts with a capital
  * (a lone lower-case word such as `'queued'` is a stored value, a key or a route). Comments are not read. An exception is a
@@ -12,16 +15,44 @@
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { REASON_COUNT_WORDS } from '../packages/contract/src/reasons.ts'
 
 /** The stored state words no screen shows. */
 export const STATE_WORDS = ['queued', 'waiting', 'working', 'watching', 'settling'] as const
 const BANNED = new RegExp(`\\b(${STATE_WORDS.join('|')})\\b`, 'i')
+
+/** The retired labels of a count: each was a count of its own before the three counts of the reason table. */
+export const RETIRED_COUNT_WORDS = ['ready', 'held', 'paused'] as const
+const RETIRED = RETIRED_COUNT_WORDS.join('|')
+const COUNTED = `running|${RETIRED}|checking`
+/** How a retired word reads as a count label: beside a number, between the other counts' words, or standing alone. */
+const COUNT_LABEL_PATTERNS = [
+  new RegExp(`(?:\\d|\\bN\\b)\\s+(${RETIRED})\\b`, 'i'),
+  new RegExp(`\\b(${RETIRED})\\s*[:·=]?\\s*(?:\\d|N\\b)`, 'i'),
+  new RegExp(`\\b(?:${COUNTED})\\b\\s*(?:,|/|·|\\band\\b|\\bor\\b)\\s*(${RETIRED})\\b`, 'i'),
+  new RegExp(`\\b(${RETIRED})\\b\\s*(?:,|/|·|\\band\\b|\\bor\\b)\\s*(?:${COUNTED})\\b`, 'i'),
+  new RegExp(`^[\\s*_]*(${RETIRED})[\\s*_]*$`, 'i'),
+]
+/** A template part that opens with the word after a `${count}`: `${n} paused`. */
+const AFTER_INTERPOLATION = new RegExp(`^\\s+(${RETIRED})\\s*(?:$|[,.;:·)])`, 'i')
+
+/** The retired count label in a piece of text, or null. */
+export function countLabelIn(text: string, template = false): string | null {
+  for (const pattern of COUNT_LABEL_PATTERNS) {
+    const found = pattern.exec(text)
+    if (found?.[1]) return found[1].toLowerCase()
+  }
+  const after = template ? AFTER_INTERPOLATION.exec(text) : null
+  return after?.[1] ? after[1].toLowerCase() : null
+}
 
 /** The files that draw text for the owner: a directory is every .ts and .tsx file under it that is not generated or a test. */
 export const SURFACES = [
   'apps/console/src',
   'integrations/herdr/jk-glance/main.js',
   'apps/server/src/read/describe.ts',
+  'apps/cli/src/plain-forms.ts',
+  'integrations/hermes',
 ] as const
 
 export interface Finding {
@@ -29,11 +60,13 @@ export interface Finding {
   line: number
   word: string
   text: string
+  /** a stored state word, or a retired count label */
+  kind: 'state' | 'count'
 }
 
 export interface Exception {
   file: string
-  /** a state word, or `*` */
+  /** a state word or a retired count label, or `*` */
   word: string
   reason: string
   /** the line in the allow file */
@@ -152,16 +185,47 @@ export function findingsIn(file: string, source: string): Finding[] {
   for (const piece of pieces) {
     const read = piece.jsx || /\s/.test(piece.text) || /^[A-Z]/.test(piece.text.trim())
     if (!read) continue
+    const text = piece.text.trim().replace(/\s+/g, ' ').slice(0, 80)
     const found = BANNED.exec(piece.text)
-    if (!found) continue
-    findings.push({
-      file,
+    if (found) {
       // the line of the word itself, not of the start of a long text
-      line: lineOf(source, piece.at + found.index),
-      word: found[1]?.toLowerCase() ?? '',
-      text: piece.text.trim().replace(/\s+/g, ' ').slice(0, 80),
-    })
+      findings.push({
+        file,
+        line: lineOf(source, piece.at + found.index),
+        word: found[1]?.toLowerCase() ?? '',
+        text,
+        kind: 'state',
+      })
+    }
+    const retired = countLabelIn(piece.text, !piece.jsx)
+    if (retired) {
+      const at = piece.text.toLowerCase().indexOf(retired)
+      findings.push({ file, line: lineOf(source, piece.at + Math.max(at, 0)), word: retired, text, kind: 'count' })
+    }
   }
+  return findings
+}
+
+/** The retired count labels in a markdown file: each line outside its code spans, and each cell of a table row. */
+export function markdownFindingsIn(file: string, source: string): Finding[] {
+  const findings: Finding[] = []
+  // the column that lists the retired words (`Not`, `Retires`) names them on purpose: it is not read
+  let retiredColumn = -1
+  source.split('\n').forEach((raw, i) => {
+    const line = raw.replace(/`[^`]*`/g, '')
+    if (!line.startsWith('|')) {
+      retiredColumn = -1
+    }
+    const cells = line.startsWith('|') ? line.split('|').slice(1, -1) : []
+    if (cells.length > 0 && retiredColumn === -1 && /^\s*(Not|Retires)\s*$/.test(cells.at(-1) ?? ''))
+      retiredColumn = cells.length - 1
+    const read =
+      retiredColumn >= 0 && cells.length > retiredColumn ? cells.filter((_, n) => n !== retiredColumn) : cells
+    const parts = cells.length > 0 ? [read.join('|'), ...read] : [line]
+    const word = parts.map((part) => countLabelIn(part)).find(Boolean)
+    if (word)
+      findings.push({ file, line: i + 1, word, text: line.trim().replace(/\s+/g, ' ').slice(0, 80), kind: 'count' })
+  })
   return findings
 }
 
@@ -169,7 +233,7 @@ export function findingsIn(file: string, source: string): Finding[] {
 export function parseExceptions(text: string): { exceptions: Exception[]; problems: string[] } {
   const exceptions: Exception[] = []
   const problems: string[] = []
-  const words = new Set<string>(STATE_WORDS)
+  const words = new Set<string>([...STATE_WORDS, ...RETIRED_COUNT_WORDS])
   text.split('\n').forEach((raw, i) => {
     const line = raw.trim()
     if (!line || line.startsWith('#')) return
@@ -177,11 +241,11 @@ export function parseExceptions(text: string): { exceptions: Exception[]; proble
     const reason = rest.join('#').trim()
     const match = /^(\S+)\s+(\S+)\s*$/.exec(spec.trim())
     if (!match?.[1] || !match[2] || !reason) {
-      problems.push(`vocabulary.allow:${i + 1}: needs "<path> <state word or *>  # <reason>"`)
+      problems.push(`vocabulary.allow:${i + 1}: needs "<path> <state word, retired count label or *>  # <reason>"`)
       return
     }
     if (match[2] !== '*' && !words.has(match[2])) {
-      problems.push(`vocabulary.allow:${i + 1}: "${match[2]}" is not a state word`)
+      problems.push(`vocabulary.allow:${i + 1}: "${match[2]}" is not a state word or a retired count label`)
       return
     }
     exceptions.push({ file: match[1], word: match[2], reason, at: i + 1 })
@@ -193,7 +257,7 @@ const SKIPPED = /(^|\/)(node_modules|dist|test|tests)(\/|$)|\.gen\.ts$|\.test\.t
 
 async function filesUnder(root: string, path: string): Promise<string[]> {
   if (SKIPPED.test(path)) return []
-  if (/\.(tsx?|js)$/.test(path)) return [path]
+  if (/\.(tsx?|js|md)$/.test(path)) return [path]
   const entries = await readdir(join(root, path), { withFileTypes: true }).catch(() => [])
   const nested = await Promise.all(entries.map((entry) => filesUnder(root, join(path, entry.name))))
   return nested.flat()
@@ -207,14 +271,17 @@ export async function checkVocabulary(root: string, allowText: string, surfaces:
   const files = (await Promise.all(surfaces.map((surface) => filesUnder(root, surface)))).flat().sort()
   for (const file of files) {
     const name = relative(root, join(root, file))
-    for (const f of findingsIn(name, await readFile(join(root, file), 'utf8'))) {
+    const source = await readFile(join(root, file), 'utf8')
+    for (const f of file.endsWith('.md') ? markdownFindingsIn(name, source) : findingsIn(name, source)) {
       const exception = exceptions.find((e) => e.file === f.file && (e.word === '*' || e.word === f.word))
       if (exception) {
         used.add(exception)
         continue
       }
       out.push(
-        `${f.file}:${f.line}: "${f.word}" is a stored state, not a word a screen shows (docs/language.md "Where work stands"): say Running, Paused, Ready, Held, Checking or Planned; in: ${f.text}`,
+        f.kind === 'state'
+          ? `${f.file}:${f.line}: "${f.word}" is a stored state, not a word a screen shows (docs/language.md "Where work stands"): say ${COUNT_WORDS}, or Planned; in: ${f.text}`
+          : `${f.file}:${f.line}: "${f.word}" is a count label the reason table does not have (docs/language.md "Where work stands"): the counts are ${COUNT_WORDS}; in: ${f.text}`,
       )
     }
   }
@@ -223,6 +290,11 @@ export async function checkVocabulary(root: string, allowText: string, surfaces:
   }
   return out
 }
+
+/** The counts as the contract's table words them, for the messages: "Not started, In work or Checking". */
+const COUNT_WORDS = Object.values(REASON_COUNT_WORDS)
+  .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+  .join(', ')
 
 export const ROOT = join(import.meta.dir, '..')
 export const ALLOW_FILE = join(import.meta.dir, 'vocabulary.allow')

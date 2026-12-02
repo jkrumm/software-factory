@@ -52,7 +52,7 @@ export function groupByProject(
 
 export interface DigestCounts {
   done7d: number
-  /** the open Issues by the three counts with their reasons, and by the five words */
+  /** the open Issues by the three counts with their reasons */
   work: WorkCounts
 }
 

@@ -73,8 +73,8 @@ apps/server/src/
 
 ## The Issue machine
 
-States (stored; screens show the five words of `docs/language.md` "Where work stands", `workOf` in
-`packages/contract/src/work-words.ts`; `scripts/vocabulary.ts` fails `make check` on a state word in a screen's text):
+States (stored; screens show the three counts and the reasons of `docs/language.md` "Where work stands", `reasonOf` in
+`packages/contract/src/reasons.ts`; `scripts/vocabulary.ts` fails `make check` on a state word or a count label that is not the table's in a screen's text):
 `settling`, `queued`, `working`, `waiting`, `watching`, `closed`. `apply(state, event)` is a total table in
 `domains/work/table.ts`: every cell is a transition with its effects, a named refusal or a named ignore, and a missing
 cell fails `tsc`. The state, wait, event, queue reason and outcome tables in `docs/language.md` are generated from it and the contract.

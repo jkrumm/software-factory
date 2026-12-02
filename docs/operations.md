@@ -383,9 +383,9 @@ there with the script; its failure message says what to do.
   removes the file and self-watch files one `pass_hung` finding per loop (none for a pass the drill's stall switch held). It acts on a hung pass, never on a failing one,
   and runs on the main thread: a blocked event loop is not its case. After one: `grep watchdog
   ~/Library/Logs/software-factory.err.log`.
-- **State words.** The Console, the Herdr bar and `read/describe.ts` show Running, Paused, Ready, Held, Checking and Planned,
+- **State words.** The Console, the Herdr bar and `read/describe.ts` show Not started, In work (Running), Checking and Planned,
   never `queued`, `working`, `waiting`, `watching` or `settling`. `scripts/vocabulary.ts` and `scripts/retired-words.ts` fail
-  the same way; an exception is a line with its reason in the script's `.allow` file.
+  the same way, and `vocabulary.ts` also reads the CLI's plain output and the Hermes skill and fails on a count label that is not the reason table's; an exception is a line with its reason in the script's `.allow` file.
 - **The README** states counts and lists (event kinds, callers, tokens, screens, domains, states, the Console's port and
   writes); `make docs-check` fails on a mismatch.
 - **Hygiene probes** are one catalogue (`packages/contract/src/hygiene-catalogue.ts`): add a probe there, with its default,

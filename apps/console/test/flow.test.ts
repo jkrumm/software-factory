@@ -88,7 +88,7 @@ const data = {
   },
 } as unknown as FlowModel
 
-/** The model as the server sends it: `work` is the five words of the open Issues. */
+/** The model as the server sends it: `work` is the three counts of the open Issues. */
 const withWork = (model: FlowModel): FlowModel => ({
   ...model,
   work: workCountsOf(
@@ -107,16 +107,19 @@ test('origins are words', () => {
 
 test('the reason line: wait reason, queue message only when present; a closed card carries the outcome as its state', () => {
   const cards = cardsOf(data)
-  expect(cards.paused[0]?.reason).toBe('On you')
-  expect(cards.held.map((card) => card.reason)).toEqual(['Cannot run here', 'waits for another change'])
-  expect(cards.ready[0]?.reason).toBe('The accounts')
+  expect(cards.inWork[0]?.reason).toBe('On you')
+  expect(cards.notStarted.map((card) => card.reason).sort()).toEqual([
+    'Cannot run here',
+    'The accounts',
+    'waits for another change',
+  ])
   expect(cards.closed[0]).toMatchObject({ reason: null, state: 'healed', since: SINCE })
 })
 
 test('filters narrow every state; an unknown value gives none', () => {
-  expect(countsOf(cardsOf(data, { project: 'chat' }))).toMatchObject({ held: 0, ready: 1, paused: 1, closed: 0 })
-  expect(countsOf(cardsOf(data, { origin: 'you' }))).toMatchObject({ held: 1, ready: 1, paused: 0, closed: 0 })
-  expect(countsOf(cardsOf(data, { project: 'chat', origin: 'you' }))).toMatchObject({ ready: 1, paused: 0 })
+  expect(countsOf(cardsOf(data, { project: 'chat' }))).toMatchObject({ notStarted: 1, inWork: 1, closed: 0 })
+  expect(countsOf(cardsOf(data, { origin: 'you' }))).toMatchObject({ notStarted: 2, inWork: 0, closed: 0 })
+  expect(countsOf(cardsOf(data, { project: 'chat', origin: 'you' }))).toMatchObject({ notStarted: 1, inWork: 0 })
   const none = countsOf(cardsOf(data, { project: 'nope' }))
   expect(Object.values(none).every((n) => n === 0)).toBe(true)
 })
@@ -135,9 +138,8 @@ test('a state value names a list or is dropped; the names of an old link read as
   expect(listStateOf('inWork')).toBe('inWork')
   expect(listStateOf('closed')).toBe('closed')
   expect(listStateOf('running')).toBe('inWork')
-  expect(listStateOf('paused')).toBe('inWork')
-  expect(listStateOf('ready')).toBe('notStarted')
-  expect(listStateOf('held')).toBe('notStarted')
+  // the five words are gone: a link that carries one opens the whole list
+  for (const word of ['paused', 'ready', 'held']) expect(listStateOf(word)).toBeUndefined()
   expect(listStateOf('working')).toBe('inWork')
   expect(listStateOf('waiting')).toBe('inWork')
   expect(listStateOf('queued')).toBe('notStarted')
@@ -151,11 +153,11 @@ test('a state leaves the cards alone and picks what the list shows: one count, o
   expect(countsOf(cardsOf(data, { state: 'inWork' }))).toEqual(countsOf(cardsOf(data)))
   const cards = cardsOf(data)
   expect(listOf(cards, 'inWork').map((c) => c.number)).toEqual([4])
-  expect(listOf(cards, 'notStarted').map((c) => c.number)).toEqual([3, 1, 2])
+  expect(listOf(cards, 'notStarted').map((c) => c.number)).toEqual([1, 2, 3])
   expect(listOf(cards, 'checking')).toEqual([])
   expect(listOf(cards, 'closed').map((c) => c.number)).toEqual([5])
   // no state: every open Issue, then what closed lately
-  expect(listOf(cards).map((c) => c.number)).toEqual([4, 3, 1, 2, 5])
+  expect(listOf(cards).map((c) => c.number)).toEqual([1, 2, 3, 4, 5])
 })
 
 test('the list sorts by the pressed column and keeps the order of ties', () => {
@@ -169,7 +171,7 @@ test('the list sorts by the pressed column and keeps the order of ties', () => {
     'harbor',
   ])
   // every card has the same `since`: a sort by it leaves the order alone, either way
-  expect(sortedCards(cards, { key: 'since', direction: 'desc' }).map((c) => c.number)).toEqual([4, 3, 1, 2, 5])
+  expect(sortedCards(cards, { key: 'since', direction: 'desc' }).map((c) => c.number)).toEqual([1, 2, 3, 4, 5])
   expect(sortedCards(cards, { key: 'title', direction: 'desc' }).map((c) => c.number)).toEqual([4, 3, 2, 1, 5])
   expect(defaultSort('inWork')).toEqual({ key: 'since', direction: 'asc' })
   expect(defaultSort('closed')).toEqual({ key: 'since', direction: 'desc' })
@@ -190,14 +192,14 @@ test('the trend control: 24 hours and 7 days by the hour, 30 days by the day, op
   expect(DEFAULT_TREND_RANGE.key).toBe('7d')
 })
 
-test('the sidebar counts open Issues by the five words, never a closed one', () => {
-  // harbor has only a closed Issue: no entry, so its row shows no figure; argo's settling Issue is held, as is its chained one
+test('the sidebar counts open Issues by the three counts, never a closed one', () => {
+  // harbor has only a closed Issue: no entry, so its row shows no figure; argo's settling Issue is not started, as is its chained one
   const argo = openSplits(data, 'repo').argo
-  expect(argo).toMatchObject({ running: 0, paused: 0, ready: 0, held: 2, checking: 0 })
-  expect(argo?.split.held).toEqual({ issue: 1, line: 0, drain: 0, spec: 0, date: 0, settling: 1 })
-  expect(openSplits(data, 'repo').chat).toMatchObject({ paused: 1, ready: 1, held: 0 })
+  expect(argo).toMatchObject({ running: 0, inWork: 0, notStarted: 2, checking: 0 })
+  expect(argo?.reasons).toMatchObject({ 'on another Issue': 1, 'cannot run here': 1 })
+  expect(openSplits(data, 'repo').chat).toMatchObject({ inWork: 1, notStarted: 1 })
   expect(openSplits(data, 'repo').harbor).toBeUndefined()
-  expect(openSplits(data, 'origin').github).toMatchObject({ paused: 1 })
+  expect(openSplits(data, 'origin').github).toMatchObject({ inWork: 1 })
 })
 
 test('Checking is its own word; the sidebar, the strip and the cards count alike', () => {
@@ -207,8 +209,8 @@ test('Checking is its own word; the sidebar, the strip and the cards count alike
     watching: { count: 1, issues: [issue('issue_8', 'argo', 'you')] },
   }
   const model = withWork({ ...data, states })
-  expect(model.work).toMatchObject({ running: 2, paused: 1, ready: 1, held: 2, checking: 1 })
-  expect(openSplits(model, 'repo').argo).toMatchObject({ running: 1, held: 2, checking: 1 })
+  expect(model.work).toMatchObject({ running: 2, inWork: 3, notStarted: 3, checking: 1 })
+  expect(openSplits(model, 'repo').argo).toMatchObject({ running: 1, inWork: 1, notStarted: 2, checking: 1 })
   // the stat cards show the figures of the strip: the three counts
   const [notStarted, inWork, checking] = statsOf(model, Date.parse(SINCE))
   expect([notStarted?.value, inWork?.value, checking?.value]).toEqual([3, 3, 1])
@@ -223,9 +225,9 @@ test('Checking is its own word; the sidebar, the strip and the cards count alike
 test('a card has its number, kind and state (the state, or the outcome when closed)', () => {
   const cards = cardsOf(data)
   expect(numberOf('issue_12')).toBe(12)
-  expect(cards.paused[0]).toMatchObject({ number: 4, kind: 'feature', state: 'paused', split: 'you' })
-  expect(cards.ready[0]).toMatchObject({ number: 3, state: 'ready', split: 'seat' })
-  expect(cards.held[1]).toMatchObject({ number: 2, state: 'held', split: 'issue' })
+  expect(cards.inWork[0]).toMatchObject({ number: 4, kind: 'feature', state: 'inWork' })
+  expect(cards.notStarted.find((card) => card.number === 3)).toMatchObject({ state: 'notStarted' })
+  expect(cards.notStarted.find((card) => card.number === 2)).toMatchObject({ state: 'notStarted' })
   expect(cards.closed[0]).toMatchObject({ number: 5, kind: 'incident', state: 'healed' })
 })
 
@@ -300,5 +302,5 @@ test('the sidebar count and the Flow note share one open count, which is not the
   const sidebar = openCount(counts)
   expect(sidebar).toBe(4)
   expect(flowNote(counts)).toBe(`${sidebar} open, 1 closed in the last day`)
-  expect(sidebar).not.toBe(counts.running)
+  expect(sidebar).not.toBe(counts.inWork)
 })

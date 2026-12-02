@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   emptyWorkCounts,
-  openOfWork,
+  openOfCounts,
   ProjectHygieneModel,
   ProjectIndexModel,
   ProjectPageModel,
@@ -190,8 +190,8 @@ test('the list counts the Issues and names the newest hygiene pass', async () =>
   const model = ProjectIndexModel.parse(await get('/v1/projects'))
   const open = model.projects.find((p) => p.name === 'open-app')
   expect(open?.counts.done7d).toBe(2)
-  expect(open?.counts.work).toMatchObject({ running: 1, checking: 1, paused: 1 })
-  expect(openOfWork(open?.counts.work ?? emptyWorkCounts())).toBe(4)
+  expect(open?.counts.work).toMatchObject({ running: 1, checking: 1, inWork: 2 })
+  expect(openOfCounts(open?.counts.work ?? emptyWorkCounts())).toBe(4)
   expect(open?.work).toBe(false)
   // three probes ran, one clean; `deps` was already raised by the pass 8 days ago
   expect(open?.hygiene).toEqual({

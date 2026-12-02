@@ -23,7 +23,7 @@ interface Index {
     digest: { headline: string } | null
   }[]
 }
-type Work = Record<'running' | 'paused' | 'ready' | 'held' | 'checking' | 'notStarted' | 'inWork', number>
+type Work = Record<'running' | 'checking' | 'notStarted' | 'inWork', number>
 interface Flow {
   states: Record<string, { issues: { id: string; repo: string }[] }>
 }
@@ -128,7 +128,7 @@ test("a row shows the API's figures: the state bar, the shipped count, the lamp,
   if (!argo) throw new Error('argo is not a project')
   await page.goto('/projects')
   const row = rows(page).and(page.locator(`[data-project="${PROJECT}"]`))
-  const { running, paused, ready, held, checking, notStarted, inWork } = argo.counts.work
+  const { running, checking, notStarted, inWork } = argo.counts.work
   await expect(row.getByRole('img', { name: `Open Issues of ${PROJECT}` })).toHaveAccessibleName(
     `Open Issues of ${PROJECT}: ${notStarted} not started, ${inWork} in work (${running} running), ${checking} checking`,
   )
@@ -137,7 +137,7 @@ test("a row shows the API's figures: the state bar, the shipped count, the lamp,
     .locator('thead th')
     .evaluateAll((els) => els.map((el) => el.textContent?.trim()))
   const cellOf = (head: string) => cells.nth(heads.findIndex((h) => h?.startsWith(head)))
-  await expect(cellOf('Now')).toContainText(String(running + paused + ready + held + checking))
+  await expect(cellOf('Now')).toContainText(String(notStarted + inWork + checking))
   await expect(cellOf('Shipped 7 d')).toContainText(String(shippedOf(argo)))
   expect(shippedOf(argo)).toBe(argo.counts.done7d)
   if (argo.plan.total > 0) await expect(cellOf('Plan')).toContainText(`${argo.plan.done}/${argo.plan.total}`)
@@ -296,15 +296,13 @@ test("the tabs are addresses, the Work tab lists Flow's open Issues of the proje
   const flow = await api<Flow>(apiUrl, '/v1/flow')
   const open = OPEN.flatMap((state) => flow.states[state]?.issues ?? []).filter((issue) => issue.repo === PROJECT)
   const model = await api<Page_>(apiUrl, `/v1/projects/${PROJECT}`)
-  const { running, paused, ready, held, checking } = model.counts.work
-  expect(running + paused + ready + held + checking).toBeGreaterThan(0)
+  const { notStarted, inWork, checking } = model.counts.work
+  expect(notStarted + inWork + checking).toBeGreaterThan(0)
   await page.goto(`/projects/${PROJECT}`)
   await settle(page)
   const nav = sections(page)
   await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
-  await expect(nav.getByRole('link', { name: /^Work/ })).toContainText(
-    String(running + paused + ready + held + checking),
-  )
+  await expect(nav.getByRole('link', { name: /^Work/ })).toContainText(String(notStarted + inWork + checking))
   await expect(nav.getByRole('link', { name: /^Shipped/ })).toContainText(String(model.counts.done7d))
   for (const tab of TABS) {
     await nav.getByRole('link', { name: new RegExp(`^${tab}`) }).click()

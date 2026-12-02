@@ -144,7 +144,7 @@ A defer is a lead's named wait: until a time, until other Issues close, or on th
 | `dependency` | `factory issue defer` after other Issues | the chain finds every one closed |
 | `external` | `factory issue defer --review` | the review poll sees an approval, a request for changes, a new comment, a merge or a close |
 
-- **No person, no stall.** None of the three waits on the owner by itself, and none is a stall. The Issue is Paused, split by what it waits for.
+- **No person, no stall.** None of the three waits on the owner by itself, and none is a stall. The Issue is In work, with the reason it waits for.
 - **A deferred lead gives its claim back.** A lead that waits for another Issue of the same repo then cannot hold the one place that Issue needs. The lead takes a claim again before it is told its wait is over.
 - **The steward defers too.** It defers a working Issue behind a queued Issue of its repo that waits for the claim it holds, and writes why in the event.
 - **A defer is not a Decision.** A wait the lead can name needs no answer. What a person must do is an Errand, and a choice is a Decision (see [Checkpoints](./checkpoints.md)).

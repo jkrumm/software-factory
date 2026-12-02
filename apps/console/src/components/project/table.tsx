@@ -123,7 +123,7 @@ const columns = helper.columns([
 const HEADS: Record<ColumnId, { title: string; hint?: InfoWord; width: string; align: 'left' | 'right' }> = {
   name: { title: 'The project; a click opens its page', width: '13rem', align: 'left' },
   now: {
-    title: 'Open Issues now: running, paused, ready, held, checking (Flow’s words)',
+    title: 'Open Issues now: not started, in work (how many run), checking',
     hint: 'running',
     width: '12rem',
     align: 'left',

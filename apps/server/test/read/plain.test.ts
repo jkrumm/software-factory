@@ -52,13 +52,13 @@ describe('plain words', () => {
 
   test('state and wait have sentences', () => {
     expect(stateSentence({ state: 'waiting', reason: 'decision', outcome: null })).toBe(
-      'Paused: on the owner to decide.',
+      'In work (on you): on the owner to decide.',
     )
   })
 
   test('a queued Issue names the reason the queue order gives', () => {
     const queued = { state: 'queued', reason: null, outcome: null }
-    expect(stateSentence(queued)).toBe('Ready: waits only for its turn.')
+    expect(stateSentence(queued)).toBe('Not started: waits only for its turn.')
     expect(
       stateSentence({
         ...queued,
@@ -67,25 +67,25 @@ describe('plain words', () => {
           message: 'weatherorb is draining since 2026-11-22, set by the owner: see issue_12',
         },
       }),
-    ).toBe('Held (your switch): weatherorb is draining since 2026-11-22, set by the owner: see an Issue.')
+    ).toBe('Not started (your switch): weatherorb is draining since 2026-11-22, set by the owner: see an Issue.')
     expect(
       stateSentence({
         ...queued,
         queue: { kind: 'claim', message: 'no claim free in the repo', repoName: 'argo', heldBy: 7 },
       }),
-    ).toBe('Ready (the repo): another Issue holds argo, it starts when that claim frees.')
+    ).toBe('Not started (the repo): another Issue holds argo, it starts when that claim frees.')
     expect(
       stateSentence({ ...queued, queue: { kind: 'claim', message: 'no claim free in the repo', repoName: 'argo' } }),
-    ).toBe('Ready (the repo): the claims on argo are full, so it starts when one frees.')
+    ).toBe('Not started (the repo): the claims on argo are full, so it starts when one frees.')
     expect(stateSentence({ ...queued, queue: { kind: 'chain', message: 'waits for Issue 3 to close' } })).toBe(
-      'Held (on another Issue): waits for an Issue to close.',
+      'Not started (on another Issue): waits for an Issue to close.',
     )
     expect(
       stateSentence({
         ...queued,
         queue: { kind: 'tests', message: 'the test line is long: more steps wait than run' },
       }),
-    ).toBe('Ready (the host): the test line is long: more steps wait than run.')
+    ).toBe('Not started (the host): the test line is long: more steps wait than run.')
   })
 })
 
@@ -97,7 +97,6 @@ const card = (visible: boolean): ReadIssueCard => ({
   summary: 'secret summary',
   about: 'secret about',
   state: 'waiting',
-  work: { word: 'paused', split: 'you' },
   reason: 'decision',
   outcome: null,
   repo: 'chat',

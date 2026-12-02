@@ -1,5 +1,5 @@
 import {
-  addWork,
+  addIssue,
   emptyWorkCounts,
   ISSUE_ORIGINS,
   type IssueKind,
@@ -13,36 +13,25 @@ import {
   REASON_COUNTS,
   type ReasonCount,
   WORK_TREND_STATES,
-  WORK_WORDS,
   type WorkCounts,
-  type WorkWord,
-  workOf,
+  reasonOf,
 } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
 import { ageWords } from '@/lib/age'
 import { countLabel, type Reasons, reasonSentence, reasonsOf, reasonWords } from '@/lib/standing'
 
-/** An Issue's place under the five words, or `closed` for one that is done, dropped, healed or cancelled lately: the key of `cardsOf`. */
-export type StateKey = WorkWord | 'closed'
-export const STATE_KEYS: readonly StateKey[] = [...WORK_WORDS, 'closed']
+/** An Issue's place in the three counts, or `closed` for one that is done, dropped, healed or cancelled lately: the key of `cardsOf`. */
+export const STATE_KEYS = [...REASON_COUNTS, 'closed'] as const
+export type StateKey = (typeof STATE_KEYS)[number]
 
 /** What the list can be opened on: one of the three counts, or what closed lately. */
-const LIST_STATES = [...REASON_COUNTS, 'closed'] as const
-export type ListState = (typeof LIST_STATES)[number]
+export type ListState = StateKey
 
 export const LIST_LABEL: Record<ListState, string> = {
   notStarted: countLabel('notStarted'),
   inWork: countLabel('inWork'),
   checking: countLabel('checking'),
   closed: 'Closed recently',
-}
-
-/** The cards of the five words each list holds: a count spans the words that add up to it. */
-const LIST_WORDS: Record<ListState, readonly StateKey[]> = {
-  notStarted: ['ready', 'held'],
-  inWork: ['running', 'paused'],
-  checking: ['checking'],
-  closed: ['closed'],
 }
 
 /** The list a stored state, or a word an old link carries, opens. */
@@ -53,14 +42,11 @@ const LEGACY_STATE: Readonly<Record<string, ListState>> = {
   settling: 'notStarted',
   watching: 'checking',
   running: 'inWork',
-  paused: 'inWork',
-  ready: 'notStarted',
-  held: 'notStarted',
 }
 
 /** A `state` search value that names a list, or undefined; the names of an old link read as the count that replaced them. */
 export const listStateOf = (value: unknown): ListState | undefined =>
-  LIST_STATES.find((key) => key === value) ??
+  STATE_KEYS.find((key) => key === value) ??
   (typeof value === 'string' && Object.hasOwn(LEGACY_STATE, value) ? LEGACY_STATE[value] : undefined)
 
 /** An Issue's origin as the word the owner reads. */
@@ -86,10 +72,8 @@ export interface FlowCard {
   repo: string
   origin: string
   kind: IssueKind
-  /** the word the Issue stands under, or a closed Issue's outcome */
+  /** Running for an Issue a lead works on now, else the count it is in; a closed Issue's outcome */
   state: LozengeState
-  /** the split of the word (who it is paused on, what holds it); null: running, checking or closed */
-  split: string | null
   /** the queue or wait reason, or the outcome of a closed one; null: no line */
   reason: string | null
   /** the seat of its lead for the badge (planned: not started yet); null: none known */
@@ -106,18 +90,22 @@ export interface FlowFilters {
 
 type OpenIssue = FlowModel['states'][OpenIssueState]['issues'][number]
 
-const workOfIssue = (issue: OpenIssue, state: OpenIssueState) =>
-  workOf({ state, waitReason: issue.waitReason, queueKind: issue.queue?.kind ?? null })
+const reasonOfIssue = (issue: OpenIssue, state: OpenIssueState) =>
+  reasonOf({ state, waitReason: issue.waitReason, queueKind: issue.queue?.kind ?? null })
 
 /**
- * The open Issues of each project or origin by the five words, before any filter. A closed Issue is never counted, so a
+ * The open Issues of each project or origin by the three counts, before any filter. A closed Issue is never counted, so a
  * value whose Issues all closed has no entry at all.
  */
 export function openSplits(data: FlowModel, field: 'repo' | 'origin'): Record<string, WorkCounts> {
   const splits: Record<string, WorkCounts> = {}
   for (const state of OPEN_ISSUE_STATES) {
     for (const issue of data.states[state].issues) {
-      addWork((splits[issue[field]] ??= emptyWorkCounts()), workOfIssue(issue, state))
+      addIssue((splits[issue[field]] ??= emptyWorkCounts()), {
+        state,
+        waitReason: issue.waitReason,
+        queueKind: issue.queue?.kind ?? null,
+      })
     }
   }
   return splits
@@ -130,26 +118,25 @@ const keep = (filters: FlowFilters, card: { repo: string; origin: string }): boo
 
 /** The cards of every state under the project and origin filters, in the order the server sent them. */
 export function cardsOf(data: FlowModel, filters: FlowFilters = {}): Cards {
-  const cards: Cards = { running: [], paused: [], ready: [], held: [], checking: [], closed: [] }
+  const cards: Cards = { notStarted: [], inWork: [], checking: [], closed: [] }
   for (const state of OPEN_ISSUE_STATES) {
     for (const issue of data.states[state].issues) {
       if (!keep(filters, issue)) continue
-      const work = workOfIssue(issue, state)
-      if (!work) continue
-      cards[work.word].push({
+      const row = reasonOfIssue(issue, state)
+      if (!row) continue
+      cards[row.count].push({
         key: issue.id,
         number: numberOf(issue.id),
         title: issue.title,
         repo: issue.repo,
         origin: issue.origin,
         kind: issue.kind,
-        state: work.word,
-        split: work.split,
+        state: row.kind === 'working' ? 'running' : row.count,
         reason:
-          work.word === 'paused'
-            ? reasonSentence({ state, waitReason: issue.waitReason })
-            : work.word === 'ready' || work.word === 'held'
-              ? (issue.queue?.message ?? reasonSentence({ state, queueKind: issue.queue?.kind ?? null }))
+          row.count === 'notStarted'
+            ? (issue.queue?.message ?? reasonSentence({ state, queueKind: issue.queue?.kind ?? null }))
+            : row.count === 'inWork' && row.kind !== 'working'
+              ? reasonSentence({ state, waitReason: issue.waitReason })
               : null,
         seat: issue.seat,
         since: issue.since,
@@ -166,7 +153,6 @@ export function cardsOf(data: FlowModel, filters: FlowFilters = {}): Cards {
       origin: issue.origin,
       kind: issue.kind,
       state: issue.outcome,
-      split: null,
       reason: null,
       seat: issue.seat,
       since: issue.closedAt,
@@ -195,9 +181,9 @@ export function originsOf(data: FlowModel): Origin[] {
 export const countsOf = (cards: Cards): Record<StateKey, number> =>
   Object.fromEntries(STATE_KEYS.map((key) => [key, cards[key].length])) as Record<StateKey, number>
 
-/** The Issues under one of the five words: the one "open" figure of the sidebar and the Flow page's note. */
+/** The Issues under the three counts: the one "open" figure of the sidebar and the Flow page's note. */
 export const openCount = (counts: Record<StateKey, number>): number =>
-  WORK_WORDS.reduce((sum, word) => sum + counts[word], 0)
+  REASON_COUNTS.reduce((sum, count) => sum + counts[count], 0)
 
 /** "12 open, 3 closed in the last day" */
 export function flowNote(counts: Record<StateKey, number>): string {
@@ -209,7 +195,7 @@ export function flowNote(counts: Record<StateKey, number>): string {
  * lately. The project and origin filters are already in `cards`.
  */
 export function listOf(cards: Cards, state?: ListState): FlowCard[] {
-  return (state ? LIST_WORDS[state] : STATE_KEYS).flatMap((key) => cards[key])
+  return (state ? [state] : STATE_KEYS).flatMap((key) => cards[key])
 }
 
 export type SortKey = 'number' | 'title' | 'project' | 'origin' | 'state' | 'since'

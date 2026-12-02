@@ -4,9 +4,8 @@ import { TONE_TEXT, TONE_TINT, type Tone } from './tone'
 
 export const LOZENGE_STATES = [
   'running',
-  'paused',
-  'ready',
-  'held',
+  'inWork',
+  'notStarted',
   'checking',
   'planned',
   'closed',
@@ -16,15 +15,14 @@ export const LOZENGE_STATES = [
   'cancelled',
 ] as const
 
-/** Where an Issue's work stands (`docs/language.md` "Where work stands"; Planned is a plan row) or, once closed, its outcome (Outcome). */
+/** Where an Issue stands (`docs/language.md` "Where work stands": Running is In work's share a lead works on now; Planned is a plan row) or, once closed, its outcome (Outcome). */
 export type LozengeState = (typeof LOZENGE_STATES)[number]
 
 /** The tone of each state, decided here and nowhere else: never derived from the word. */
 export const LOZENGE_TONES: Record<LozengeState, Tone> = {
   running: 'accent',
-  paused: 'warn',
-  ready: 'neutral',
-  held: 'neutral',
+  inWork: 'warn',
+  notStarted: 'neutral',
   checking: 'accent',
   planned: 'neutral',
   closed: 'neutral',
@@ -34,10 +32,10 @@ export const LOZENGE_TONES: Record<LozengeState, Tone> = {
   cancelled: 'neutral',
 }
 
-/** The words a state shows when they are not the state with a capital: both ways of not having started read as the count. */
+/** The words a state shows when they are not the state with a capital: a count reads as the table words it. */
 const LOZENGE_WORDS: Partial<Record<LozengeState, string>> = {
-  ready: countLabel('notStarted'),
-  held: countLabel('notStarted'),
+  inWork: countLabel('inWork'),
+  notStarted: countLabel('notStarted'),
 }
 
 interface LozengeBase {

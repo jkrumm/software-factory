@@ -3,7 +3,9 @@ import {
   REASON_COUNT_WORDS,
   type FlowModel,
   type ReasonCount,
+  REASONS,
   reasonOf,
+  type Standing,
   type WorkInput,
 } from '@software-factory/contract'
 
@@ -11,6 +13,10 @@ export const capital = (text: string): string => `${text.charAt(0).toUpperCase()
 
 /** A count as the table words it, with a capital: Not started, In work, Checking. */
 export const countLabel = (count: ReasonCount): string => capital(REASON_COUNT_WORDS[count])
+
+/** What a lozenge shows of an open Issue: Running when a lead works on it now, else the count it is in; null for a closed one (no `stands`). */
+export const standingState = (stands: Standing | null | undefined): 'running' | ReasonCount | null =>
+  !stands ? null : stands.count === 'inWork' && stands.reason === REASONS.working.word ? 'running' : stands.count
 
 /** The reason an open Issue shows, from the contract's table ("On you", "The host"); null for a closed one. */
 export function reasonSentence(input: WorkInput): string | null {

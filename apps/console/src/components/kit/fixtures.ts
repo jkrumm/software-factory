@@ -42,7 +42,7 @@ export const KIT_ISSUES: KitIssue[] = [
     title: 'The login page crashes on submit',
     project: 'argo',
     kind: 'bug',
-    state: 'paused',
+    state: 'inWork',
     reason: 'On you: a Decision about which session store to keep',
     since: ago(190),
   },
@@ -52,7 +52,7 @@ export const KIT_ISSUES: KitIssue[] = [
     title: 'Pick a database',
     project: 'argo',
     kind: 'chore',
-    state: 'held',
+    state: 'notStarted',
     reason: 'Behind Choose the export format: the chain is not done',
     since: ago(7),
     seat: { tier: 'sonnet', effort: 'high', role: 'lead', planned: true, rule: null, sizeKnown: true },
@@ -73,7 +73,7 @@ export const KIT_ISSUES: KitIssue[] = [
     title: 'The host stopped answering and three alerts fired',
     project: 'orion',
     kind: 'incident',
-    state: 'held',
+    state: 'notStarted',
     reason: null,
     since: ago(0.4),
   },
@@ -104,7 +104,7 @@ export const KIT_ISSUES: KitIssue[] = [
     title: 'Remove the feature flags that shipped last quarter',
     project: 'orion',
     kind: 'chore',
-    state: 'held',
+    state: 'notStarted',
     reason: 'Behind Move the export job to the new queue: the chain is not done',
     since: ago(30),
   },
@@ -144,7 +144,7 @@ export const KIT_ORIGIN: Record<string, string> = {
   'plan-row': 'Not filed yet',
 }
 
-export const KIT_STATS: Record<'running' | 'paused' | 'notStarted' | 'shipped', Omit<StatCardProps, 'icon'>> = {
+export const KIT_STATS: Record<'running' | 'inWork' | 'notStarted' | 'shipped', Omit<StatCardProps, 'icon'>> = {
   running: {
     title: 'Running',
     subtitle: 'Against the target of 6 leads',
@@ -173,8 +173,8 @@ export const KIT_STATS: Record<'running' | 'paused' | 'notStarted' | 'shipped', 
       { label: 'Idle slots', value: '2' },
     ],
   },
-  paused: {
-    title: 'Paused',
+  inWork: {
+    title: 'In work',
     subtitle: 'Against the last 7 days',
     value: 3,
     delta: { value: -2, higherIsBetter: false },

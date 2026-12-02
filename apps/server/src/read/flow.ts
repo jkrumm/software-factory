@@ -19,7 +19,7 @@ import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_TITLE } from './w
 /** Why each queued Issue stays queued, by Issue id; the capacity use case knows (it reads the host), so the caller passes it. */
 export type QueueReasons = ReadonlyMap<string, z.infer<typeof QueueReasonSchema>>
 
-/** The queue kind of an Issue for `workOf`: null when the capacity read gave none (nothing keeps it out, or it is unknown). */
+/** The queue kind of an Issue for `reasonOf`: null when the capacity read gave none (nothing keeps it out, or it is unknown). */
 export const queueKindOf =
   (queue: QueueReasons | undefined) =>
   (id: string): string | null =>
@@ -206,7 +206,7 @@ export async function readFlow(
     column.issues.push(issue)
     const counts = perProject.get(repoOf(row.repo)) ?? { open: 0, work: emptyWorkCounts() }
     counts.open++
-    // the one definition of the three counts, their reasons and the five words (`reasonOf`): they add up to `open`; a hidden repo still counts by its real queue reason
+    // the one definition of the three counts, their reasons (`reasonOf`): they add up to `open`; a hidden repo still counts by its real queue reason
     const placed = { state: row.state, waitReason: row.wait_reason, queueKind: options.queue?.get(row.id)?.kind }
     addIssue(counts.work, placed)
     addIssue(work, placed)

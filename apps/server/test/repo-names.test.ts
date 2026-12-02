@@ -61,6 +61,6 @@ describe('the migration that rewrites stored paths to names', () => {
 
     await migrate(db.sql, all) // the read is today's: it needs the columns of the later migrations
     const flow = FlowModel.parse(await readFlow(db.sql, { now: NOW }))
-    expect(flow.perProject.map((p) => [p.repo, p.open, p.work.ready])).toEqual([['software-factory', 3, 3]])
+    expect(flow.perProject.map((p) => [p.repo, p.open, p.work.notStarted])).toEqual([['software-factory', 3, 3]])
   })
 })

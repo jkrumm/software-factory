@@ -60,7 +60,7 @@ test('In work is running and paused together, and an Issue moving from one to th
   expect(bucket('08')?.inWork).toEqual({ peak: 2, avg: 1.5 })
   expect(bucket('09')?.inWork).toEqual({ peak: 1, avg: 1 })
   expect(bucket('10')?.inWork).toEqual({ peak: 0, avg: 0 })
-  expect(bucket('09')?.paused).toEqual({ peak: 1, avg: 1 })
+  expect(bucket('09')?.inWork).toEqual({ peak: 1, avg: 1 })
   expect(bucket('10')?.checking).toEqual({ peak: 1, avg: 1 })
 })
 
@@ -70,8 +70,8 @@ test('the last bucket covers only the time that has passed; an open interval run
     window: '24h',
     bucket: 'hour',
   })
-  // paused 15 of the 30 minutes that have passed in the 12:00 bucket
-  expect(trend.buckets.at(-1)?.paused).toEqual({ peak: 1, avg: 0.5 })
+  // in work 15 of the 30 minutes that have passed in the 12:00 bucket
+  expect(trend.buckets.at(-1)?.inWork).toEqual({ peak: 1, avg: 0.5 })
   expect(trend.at).toBe(NOW.toISOString())
 })
 
