@@ -197,7 +197,7 @@
     },
     "accounts": {
       "description": "the Claude accounts (names in the factory's accounts registry, `me2`) that may work in this repo; unset: every account",
-      "consumer": "nothing yet: read by a later release",
+      "consumer": "admission and the account move (apps/server/src/domains/capacity/accounts.ts, pickAccount)",
       "maxItems": 8,
       "type": "array",
       "items": {
