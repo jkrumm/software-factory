@@ -22,7 +22,7 @@ Fifteen words to learn first; every other word in this file builds on them. Each
 | [Ship](#shipping) | Land and deploy; the **watch** follows, and **Verify** ends it |
 | [Loop](#who-works) | A named recurring job; one run of it is a pass |
 | [Plan steward](#who-works) | The agent that keeps one project's plan in shape (planned) |
-| [Not started](#where-work-stands) | The Issues no lead has begun: Ready and Held |
+| [Not started](#where-work-stands) | The Issues no lead has begun, each with the reason that keeps it (the host, a red line, your switch, and more) |
 | [In work](#where-work-stands) | The Issues a lead began and has not shipped: Running, or waiting on a named wait |
 | [Checking](#where-work-stands) | Shipped and deployed, the watch on |
 
@@ -224,12 +224,12 @@ The figures Throughput leads with, read once a minute from the host (`top`, `vm_
 
 | Word | Means | Retires |
 |-|-|-|
-| **CPU busy** | The share of all the host's cores that were working (user plus system time), percent, from `top`. 100 % is every core fully used, the rest is idle. It says how much of the machine is in use, where **Load** says how many threads wanted it. What to do: near 100 % for many minutes while Issues are Ready means the host is the limit; read Load next, and wait rather than start more | |
+| **CPU busy** | The share of all the host's cores that were working (user plus system time), percent, from `top`. 100 % is every core fully used, the rest is idle. It says how much of the machine is in use, where **Load** says how many threads wanted it. What to do: near 100 % for many minutes while Issues wait on the host means the host is the limit; read Load next, and wait rather than start more | |
 | **Memory used** | The RAM in use, in GB of the RAM installed, as Activity Monitor's Memory Used counts it: app memory plus wired plus compressed. Cached files are not in it, so a high figure is real use, not a full cache. GB here is 1024 x 1024 x 1024 bytes. What to do: nothing at normal pressure; read Memory pressure before acting on a high figure | |
 | **Swap used** | The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on Throughput to find what writes memory out; a full but steady swap needs nothing | |
 | **Memory pressure** | The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on Throughput to see what holds the memory; new test slots are held back until it is normal again | |
 | **Load** | The number of threads that wanted a core, averaged over the last minute (the 1-minute load average). It is a count, not a percentage, and it is not CPU busy: on 12 cores load 4 is a third of the cores' worth of threads, load 12 is one thread for every core, and above that threads wait. It also counts threads waiting on the disk, so it can be high with the CPU quiet. Admission uses load because a storm of waiting processes (git, tests) starves everything on the host whatever the CPU percent says. What to do: above the load ceiling nothing new starts, so wait it out; read CPU busy to tell real work from threads stuck on the disk | |
-| **Load ceiling** | The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Ready Issues waited; a ceiling that is crossed every day is the next improvement to file | |
+| **Load ceiling** | The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Not started Issues waited; a ceiling that is crossed every day is the next improvement to file | |
 
 ## The figures on a card
 
@@ -241,10 +241,10 @@ Every number on a Console card has a word here or in a table above, and its defi
 | **Turns** | How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in Activity | |
 | **Tokens out** | The tokens a lead's sessions wrote, from the usage data, summed over the attempts; the tokens read in and the cache are beneath it. What to do: a high figure on a small Issue is a lead that rewrote a lot; compare the attempts | |
 | **Cache read share** | The share of prompt tokens a lead read from the cache instead of fresh. What to do: higher is cheaper; a low share on a long attempt means the context was rebuilt, so look in Activity for a restart or a compaction | |
-| **Issues per hour** | How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Ready or Held may mean something holds them; open Work and read the reason on each | |
-| **Shipped this week** | How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Ready means something holds them; open Throughput and read what keeps Issues from starting | |
+| **Issues per hour** | How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Not started may mean something holds them; open Work and read the reason on each | |
+| **Shipped this week** | How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Throughput and read what keeps Issues from starting | |
 | **Binding reason** | The queue reason that kept Issues waiting for the most hours in the window, with how many Issues it held. What to do: it is the limit worth lifting; open the Issues it names and read their reason | |
-| **Issues closed** | How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Ready means something holds them; read Binding reason next. | |
+| **Issues closed** | How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Not started means something holds them; read Binding reason next. | |
 | **Test slot wait** | How long a step waited for a test slot before it ran: the median over the window and its 90th percentile. What to do: a 90th percentile past 10 minutes with the load low means the base slots are too few; raise them in the settings in force. | |
 | **Avoidable cost** | The open improvement that costs the factory most, in minutes of queue wait or MiB over the memory budget; without one, the standing tenants' memory against its budget. What to do: it is the next thing worth fixing; open the improvement's Issue | |
 

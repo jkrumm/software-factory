@@ -53,7 +53,7 @@ export const LANGUAGE = {
     "A direction for a whole product, UX or architecture, before building. Three or four per project, ever. Its result goes into the project's DESIGN.md",
   cost: "Dollars the usage schema priced for an Issue's sessions, joined at read, never copied",
   'cpu busy':
-    "The share of all the host's cores that were working (user plus system time), percent, from top. 100 % is every core fully used, the rest is idle. It says how much of the machine is in use, where Load says how many threads wanted it. What to do: near 100 % for many minutes while Issues are Ready means the host is the limit; read Load next, and wait rather than start more",
+    "The share of all the host's cores that were working (user plus system time), percent, from top. 100 % is every core fully used, the rest is idle. It says how much of the machine is in use, where Load says how many threads wanted it. What to do: near 100 % for many minutes while Issues wait on the host means the host is the limit; read Load next, and wait rather than start more",
   cycle: 'The time from an Issue filed to closed',
   decision:
     'One question with its case: a class (six reasons it reaches the owner: spend, direction, irreversible, people, security, look; a look is a choice of taste on what he will see, with two built variants or a described pair), one line on why it is his, the question (one sentence ending in a question mark), two to four options each with what it leads to, what changing it costs and whether it is reversible, the recommendation, what was checked (three lines), what happens with no answer, one optional exhibit (before and after, pictures, a diagram, a table or numbers: the change shown, never prose) and the Spec it belongs to. No model stands between it and him: with a default a revert undoes it is listed, pages no one and takes the default after its wait (at most a day); with none it pages him and waits. An ask with no class, or with own_surface or owner_fact, is the lead\'s: nothing is stored, nothing waits, and the answer is "decide it yourself" (stored Decisions of those two classes still read). Refused when it breaks a limit, every violation named at once; a second ask on the open one amends it. On the card: the question, why it is his, the exhibit, the options as buttons, then what was checked, the Spec and what waits behind the answer, closed. Raised while its Concept or Spec waits for review, it is about that artifact and waits together with the review. The screens say "why it is yours" for the class',
@@ -100,9 +100,9 @@ export const LANGUAGE = {
     'The second group of Needs you: quarantined signals and long waits, with a count of its own (counts.intake). Nothing in it is yours to answer today',
   issue: "One unit of work: one repo, one branch, one ship. Warp's work item",
   'issues closed':
-    'How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Ready means something holds them; read Binding reason next.',
+    'How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Not started means something holds them; read Binding reason next.',
   'issues per hour':
-    'How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Ready or Held may mean something holds them; open Work and read the reason on each',
+    'How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Not started may mean something holds them; open Work and read the reason on each',
   judge:
     'The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of judge are from when one did',
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",
@@ -113,7 +113,7 @@ export const LANGUAGE = {
   line: "Stop the line: while a repo's incident is unsolved, only its fix is admitted. Only a monitor or the owner opens one",
   load: "The number of threads that wanted a core, averaged over the last minute (the 1-minute load average). It is a count, not a percentage, and it is not CPU busy: on 12 cores load 4 is a third of the cores' worth of threads, load 12 is one thread for every core, and above that threads wait. It also counts threads waiting on the disk, so it can be high with the CPU quiet. Admission uses load because a storm of waiting processes (git, tests) starves everything on the host whatever the CPU percent says. What to do: above the load ceiling nothing new starts, so wait it out; read CPU busy to tell real work from threads stuck on the disk",
   'load ceiling':
-    'The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Ready Issues waited; a ceiling that is crossed every day is the next improvement to file',
+    'The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Not started Issues waited; a ceiling that is crossed every day is the next improvement to file',
   'long wait':
     'An Issue in a timed wait of an hour or more with other open Issues waiting behind it. It appears in Needs you, under intake, until the wait ends',
   loop: 'A named recurring job with a trigger, a budget and one way to act. Its judgment is an agw workflow with its own prompt, tools and skills',
@@ -205,7 +205,7 @@ export const LANGUAGE = {
   'ship refused':
     "The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
   'shipped this week':
-    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Ready means something holds them; open Throughput and read what keeps Issues from starting',
+    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Throughput and read what keeps Issues from starting',
   signal: 'Anything that arrives and may become work. Has a kind, an origin and a trust level',
   size: "Triage's judgment of how much work an Issue is: small, medium, large. Kept on the Issue when triage settles it; none for an Issue the rules settled",
   spec: "The lead's plan, written before the code it governs: Build, then Decided, and it fits a page (at most 4000 characters outside details blocks, fenced code and images; submit refuses more, and a Build over eight lines). It does not wait and pages no one; the owner may comment at any time, and the lead hears it as a note. Four wait for his verdict: an owner gate's, one its filer attached, a revision after his Changes, and a Replan that changes a plan row or cancels an Issue; a Replan that does neither is answered by the factory's looks_good and its reason, both stored as the outcome settled",

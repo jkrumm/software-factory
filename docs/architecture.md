@@ -592,7 +592,7 @@ verbs (Perimeter) and can never spawn a session. The screens are those of `apps/
 pages an Issue, a project, an artifact and a collection each have; `/checkpoints/<id>`, the link of the owner's pages,
 lands on its item. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.
 
-The flow trend (`GET /v1/flow/trend`, `read/flow-trend.ts`) counts running, paused, not started (ready plus held) and
+The flow trend (`GET /v1/flow/trend`, `read/flow-trend.ts`) counts running, not started, in work (running and the waits) and
 checking per bucket, with the peak and the time-weighted average, from the applied events' `to_state` intervals, never
 from samples: 24 hours by the hour, 7 days by the hour (default), 30 days by the day, on UTC buckets.
 
