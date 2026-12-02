@@ -16,15 +16,23 @@ export async function startMigratedCluster(): Promise<TestCluster> {
       key: key.digest('hex'),
       apply: async (sql) => {
         await migrate(sql, migrations)
+        const seeded = await sql`
+          SELECT tablename FROM pg_tables
+          WHERE schemaname = 'factory' AND tablename <> 'schema_migrations'
+            AND (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', schemaname, tablename), false, true, '')))[1]::text::int > 0`
+        if (seeded.length > 0)
+          throw new Error(
+            `a migration seeds rows into ${seeded.map((r: { tablename: string }) => r.tablename).join(', ')}: resetMigrated empties every table, so it must put them back`,
+          )
       },
     },
   })
 }
 
 /**
- * The migrated schema with no rows, as a test's `beforeEach` wants it: every table emptied (the migrations insert into
- * none; `schema_migrations` keeps its record) and every sequence back at its start, in the 10 ms that dropping the schema
- * and applying the migrations again took 0.7 s.
+ * The migrated schema with no rows, as a test's `beforeEach` wants it: every table emptied (`schema_migrations` keeps its
+ * record; the template of `startMigratedCluster` refuses a migration that seeds a row, which this would remove) and
+ * every sequence back at its start, in the 10 ms that dropping the schema and applying the migrations again took 0.7 s.
  */
 export async function resetMigrated(sql: SQL): Promise<void> {
   await sql`DO $$
