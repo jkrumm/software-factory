@@ -7,6 +7,7 @@ import { spoolFileName } from '@software-factory/contract/spool'
 import { SpoolReplayer } from '../../src/adapters/leads/spool.ts'
 import { recordHook, replayLines, stopCheck } from '../../src/app/leads-hooks.ts'
 import { startLead } from '../../src/app/leads-start.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { startLead as startEffect } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { BASE, startWorld, type World } from './world.ts'
@@ -85,6 +86,17 @@ describe('hook events', () => {
     })
     const [count] = await w.db.sql`SELECT count(*)::int AS n FROM factory.lead_hook_events`
     expect(count?.n).toBe(1)
+  })
+
+  test('a stored row of a removed kind stays and is left out when the session is read', async () => {
+    await running()
+    await recordHook(w.deps, line('session_started', 1))
+    await recordHook(w.deps, line('turn_started', 2))
+    await w.db.sql`UPDATE factory.lead_hook_events SET kind = 'prompt_idle' WHERE kind = 'turn_started'`
+    const facts = await w.deps.uow.run(async ({ leads }) => ok(await leads.hookFacts('lead-1-1')))
+    expect(facts.ok && facts.value.map((fact) => fact.kind)).toEqual(['session_started'])
+    const [count] = await w.db.sql`SELECT count(*)::int AS n FROM factory.lead_hook_events`
+    expect(count?.n).toBe(2)
   })
 
   test("the factory's own findings are never a session's to report", async () => {

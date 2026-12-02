@@ -1,5 +1,5 @@
 import { EFFORTS, TIERS } from '@software-factory/contract'
-import { EVENT_KINDS } from '@software-factory/contract/spool'
+import { EVENT_KINDS, isRetiredKind } from '@software-factory/contract/spool'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
@@ -315,7 +315,10 @@ export function postgresLeadStore(tx: SQL): LeadStore {
     async hookFacts(session) {
       const rows: unknown[] = await tx`
         SELECT key, kind, at, seq, payload FROM factory.lead_hook_events WHERE session = ${session} ORDER BY at, seq`
-      return rows.map((raw): HookFact => HookRow.parse(raw))
+      // Rows of a kind a release removed stay stored; nothing reads them.
+      return rows
+        .filter((raw) => !isRetiredKind((raw as { kind?: unknown }).kind))
+        .map((raw): HookFact => HookRow.parse(raw))
     },
 
     async delivery(key) {
