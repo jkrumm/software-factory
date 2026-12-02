@@ -5,12 +5,21 @@ import {
   normalizeAsk,
   normalizeCommand,
   groupKeyOf,
+  stepUrlsOf,
 } from '../../src/domains/errands/match.ts'
 import { readErrand } from '../../src/domains/errands/errand.ts'
 
 test('a command is the same through whitespace and a trailing separator', () => {
   expect(normalizeCommand('  make   -C ~/x  keys ;\n')).toBe('make -C ~/x keys')
   expect(normalizeCommand('make keys &&')).toBe('make keys')
+})
+
+test('the step URLs of a detail: a path or a query, no bare host, no sentence punctuation', () => {
+  expect(
+    stepUrlsOf('Open https://a.example.com/connect?x=1, then (https://a.example.com/b). Home: https://a.example.com/'),
+  ).toEqual(['https://a.example.com/connect?x=1', 'https://a.example.com/b'])
+  expect(stepUrlsOf(null)).toEqual([])
+  expect(stepUrlsOf('no link here')).toEqual([])
 })
 
 test('an ask is the same through case and punctuation', () => {
