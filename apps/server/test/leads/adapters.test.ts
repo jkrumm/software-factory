@@ -10,6 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
   nextKey,
@@ -20,7 +21,7 @@ import {
   parseSummary,
 } from '@software-factory/contract/spool'
 import { allowOnly, rootedRepos } from '../../src/adapters/git/repos.ts'
-import { gitWorktrees } from '../../src/adapters/git/worktrees.ts'
+import { gitWorktrees, installCommandOf } from '../../src/adapters/git/worktrees.ts'
 import { runProcess, withStderr } from '../../src/adapters/process.ts'
 import { terminalName, tabId } from '../../src/adapters/hc/terminals.ts'
 import { SpoolReplayer } from '../../src/adapters/leads/spool.ts'
@@ -290,6 +291,69 @@ describe('git worktrees', () => {
     writeFileSync(exclude, '**/.claude/worktrees/\n')
     await value(trees.create({ repo: work, branch: 'factory/12-1' }))
     expect(readFileSync(exclude, 'utf8')).toBe('**/.claude/worktrees/\n')
+  })
+
+  test('the install is chosen by the lockfile, and never rewrites it', () => {
+    expect(installCommandOf(['a.txt'])).toBeUndefined()
+    expect(installCommandOf(['package.json'])).toEqual(['bun', 'install', '--no-save'])
+    expect(installCommandOf(['package.json', 'bun.lock'])).toEqual(['bun', 'install', '--frozen-lockfile'])
+    expect(installCommandOf(['package.json', 'bun.lockb'])).toEqual(['bun', 'install', '--frozen-lockfile'])
+    expect(installCommandOf(['package.json', 'pnpm-lock.yaml'])).toEqual(['pnpm', 'install', '--frozen-lockfile'])
+    expect(installCommandOf(['package.json', 'package-lock.json'])).toEqual(['npm', 'ci'])
+    expect(installCommandOf(['package.json', 'yarn.lock'])).toEqual(['yarn', 'install', '--frozen-lockfile'])
+  })
+
+  test("a checkout never installed is installed, so the worktree's tsconfig resolves through it", async () => {
+    const work = await repo()
+    mkdirSync(join(work, 'shared'))
+    writeFileSync(
+      join(work, 'package.json'),
+      JSON.stringify({ name: 'x', private: true, dependencies: { shared: 'file:./shared' } }),
+    )
+    writeFileSync(join(work, 'shared', 'package.json'), JSON.stringify({ name: 'shared', version: '1.0.0' }))
+    writeFileSync(join(work, 'shared', 'base.json'), '{"compilerOptions":{"strict":true}}')
+    writeFileSync(join(work, 'tsconfig.json'), '{"extends":"shared/base.json"}')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '-q', '-m', 'a tsconfig that extends a package')
+    await git(work, 'push', '-q', 'origin', 'master')
+    expect(existsSync(join(work, 'node_modules'))).toBe(false)
+
+    const tree = await value(trees.create({ repo: work, branch: 'factory/40-1' }))
+
+    // the worktree installs nothing of its own: the resolution walks up into the checkout the setup installed
+    expect(existsSync(join(tree.path, 'node_modules'))).toBe(false)
+    expect(existsSync(join(work, 'node_modules', 'shared', 'base.json'))).toBe(true)
+    const resolve = createRequire(join(tree.path, 'tsconfig.json'))
+    expect(resolve.resolve('shared/base.json')).toBe(join(work, 'node_modules', 'shared', 'base.json'))
+    // an install with no lockfile writes none into the checkout somebody else deploys
+    expect(existsSync(join(work, 'bun.lock'))).toBe(false)
+  })
+
+  test('a checkout already installed is not installed again', async () => {
+    const work = await repo()
+    writeFileSync(join(work, 'package.json'), JSON.stringify({ name: 'x', private: true }))
+    // a lockfile bun refuses: read, it would fail the create
+    writeFileSync(join(work, 'bun.lock'), 'not a lockfile\n')
+    mkdirSync(join(work, 'node_modules'))
+    await git(work, 'add', '.')
+    await git(work, 'commit', '-q', '-m', 'installed')
+    await git(work, 'push', '-q', 'origin', 'master')
+
+    await value(trees.create({ repo: work, branch: 'factory/41-1' }))
+  })
+
+  test('an install that fails stops the create with the command named, and leaves no worktree', async () => {
+    const work = await repo()
+    writeFileSync(join(work, 'package.json'), JSON.stringify({ name: 'x', private: true }))
+    writeFileSync(join(work, 'bun.lock'), 'not a lockfile\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '-q', '-m', 'a lockfile bun refuses')
+    await git(work, 'push', '-q', 'origin', 'master')
+
+    const result = await trees.create({ repo: work, branch: 'factory/42-1' })
+    if (result.ok) throw new Error('the install did not fail')
+    expect(result.error.detail).toStartWith('bun install --frozen-lockfile failed (exit 1)')
+    expect(await git(work, 'worktree', 'list', '--porcelain')).not.toContain('factory-42-1')
   })
 
   test('restore leaves a worktree that is there, and makes one that was removed again on its branch, commits kept', async () => {

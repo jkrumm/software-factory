@@ -12,6 +12,8 @@ const GIT_TIMEOUT_MS = 30_000
 const REMOVE_TIMEOUT_MS = 600_000
 /** The repo's own `wtp` hooks install dependencies and copy env files. */
 const WTP_TIMEOUT_MS = 300_000
+/** A checkout's first install (a fresh clone): the dependencies of a larger JS repo can take minutes. */
+const INSTALL_TIMEOUT_MS = 600_000
 /** In the worktree's git directory, not its files, so it never reads as a change: written last, it says the setup finished. */
 const READY_MARKER = 'factory-ready'
 
@@ -68,6 +70,23 @@ export async function refOnBase(gitIn: GitProbe, repo: string, ref: string, base
 
 /** More untracked bytes than this are no scratch: the worktree is kept and says so. */
 const MAX_SCRATCH_BYTES = 50 * 1024 * 1024
+
+/** The files that say how a checkout installs its dependencies; `node_modules` says whether it ever did. */
+const INSTALL_MARKERS = ['package.json', 'bun.lock', 'bun.lockb', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
+
+/**
+ * The command that installs a checkout's dependencies, chosen by the lockfile it holds, or nothing when it holds no
+ * `package.json`. The lockfile is never rewritten (`--frozen-lockfile`, `npm ci`) and none is written when there is
+ * none: the checkout is somebody else's, deployed from as it is.
+ */
+export function installCommandOf(files: readonly string[]): string[] | undefined {
+  if (!files.includes('package.json')) return undefined
+  if (files.includes('bun.lock') || files.includes('bun.lockb')) return ['bun', 'install', '--frozen-lockfile']
+  if (files.includes('pnpm-lock.yaml')) return ['pnpm', 'install', '--frozen-lockfile']
+  if (files.includes('package-lock.json')) return ['npm', 'ci']
+  if (files.includes('yarn.lock')) return ['yarn', 'install', '--frozen-lockfile']
+  return ['bun', 'install', '--no-save']
+}
 
 export interface GitWorktreesOptions {
   git?: string
@@ -173,6 +192,19 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   }
 
   /**
+   * Installs the checkout's dependencies when it was never installed. A worktree nests inside the checkout, so a tool
+   * that walks up from it (Vite reading a `tsconfig.json` whose `extends` names a package) reads the checkout's
+   * `node_modules`: one never installed fails the worktree's build where the same tree outside the checkout builds
+   * (issue 4302). A checkout that is installed, or holds no `package.json`, is left alone.
+   */
+  async function installCheckout(repo: string): Promise<void> {
+    if (existsSync(join(repo, 'node_modules'))) return
+    const command = installCommandOf(INSTALL_MARKERS.filter((name) => existsSync(join(repo, name))))
+    if (!command) return
+    await run(command, INSTALL_TIMEOUT_MS, command.join(' '), repo)
+  }
+
+  /**
    * `cut`: a new branch from the base. `local` and `pushed` are a restored tree's: the branch as it is here, or as the
    * remote has it (checked out and tracking it).
    */
@@ -188,6 +220,8 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     // Plain git would skip the repo's setup hooks (dependencies, env files): a lead in such a tree is worse than none.
     if (wantsWtp && !wtp) throw new Failed(`${repo} has a .wtp.yml and wtp is not on PATH: install wtp`, 'refused')
     await excludeWorktrees(repo)
+    // Before the tree is made: one that cannot be installed is no tree this setup leaves behind.
+    await installCheckout(repo)
     let path: string
     if (wtp && wantsWtp) {
       const args = mode === 'cut' ? ['add', '-b', branch, base, '--quiet'] : ['add', branch, '--quiet']

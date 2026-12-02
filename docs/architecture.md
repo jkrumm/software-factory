@@ -188,6 +188,9 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
 
 - **Start** (`app/leads-start.ts`): claim, worktree `factory/<issue>-<attempt>`, terminal, then the brief (`domains/leads/brief.ts`). A start the host
   fails is retried by the outbox at most 5 minutes apart, the attempt keeping its number and claim. Only a refusal is a lost lead.
+  A worktree nests inside its checkout, so the setup installs that checkout's dependencies first when it holds a `package.json`
+  and was never installed (`adapters/git/worktrees.ts`): a tool walking up from the worktree reads the checkout's `node_modules`,
+  and one that is missing fails a build the same tree outside the checkout would finish.
 - **Program** (`LeadProgram` in `domains/leads/ports.ts`): a lead is a program in a herdr-core terminal. `adapters/hc/terminals.ts` speaks only to the
   core and asks the program's profile for its arguments (start and resume), environment, the step before a start, whether an argv is the program,
   the screen (a note's prompt, a turn ended on an API error, a question before it runs), its event kinds, transcript directories and the section it adds to the brief. Two profiles:
