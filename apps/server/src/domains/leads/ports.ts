@@ -528,6 +528,8 @@ export interface LeadStore {
   markAgentFound(issue: IssueId, attempt: number, at: Date): Promise<void>
   /** the attempts whose loss is open */
   openLosses(): Promise<{ issueId: IssueId; attempt: number }[]>
+  /** leads running on a program now (started, not gone, not dormant, Issue open), apart from the attempt asked for: the open seat's cap */
+  runningOn(program: string, apart: { issue: IssueId; attempt: number } | null): Promise<number>
 
   /** false when the key is stored already: a replay */
   appendHook(input: {

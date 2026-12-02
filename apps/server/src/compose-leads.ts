@@ -25,7 +25,8 @@ import { typePacer } from './app/type-pace.ts'
 import type { Clock } from './kernel/clock.ts'
 import { freshFor } from './kernel/fresh-for.ts'
 import { costOfIssues } from './read/kpis.ts'
-import { readTripwire } from './read/kpis-seats.ts'
+import { readOpenGate, readTripwire } from './read/kpis-seats.ts'
+import { readSpend } from './adapters/leads/spend.ts'
 import type { IdSource } from './kernel/ids.ts'
 import type { ArchiveTidy } from './kernel/transcript-archive.ts'
 import type { PortError, Result } from './kernel/result.ts'
@@ -36,6 +37,17 @@ export function lightReaders(sql: SQL, clock: Clock): Pick<LeadDeps, 'lightGate'
     readTripwire(sql, { now: clock.now(), cost: (issues) => costOfIssues(sql, issues) }),
   )
   return { lightGate: async () => (await tripwire()).met === true }
+}
+
+/**
+ * The open seat's readers: the metered key's rolling 30-day spend from the snapshot the gateway's wallet gate reads, and the
+ * open seat's gate over one reading of its figures against the light row's.
+ */
+export function openReaders(sql: SQL, clock: Clock): Pick<LeadDeps, 'openSeat'> {
+  const gate = freshFor(LIGHT_GATE_FRESH_MS, () =>
+    readOpenGate(sql, { now: clock.now(), cost: (issues) => costOfIssues(sql, issues) }),
+  )
+  return { openSeat: { spend: (now) => readSpend(now), gate } }
 }
 
 /** How long one reading of the light seat's tripwire serves the starts. */
@@ -63,6 +75,8 @@ export function composeLeads(input: {
   settings: LeadSettings
   /** the light seat's gate, one reading shared with the badge's planned seat (`lightReaders`) */
   light: Pick<LeadDeps, 'lightGate'>
+  /** the open seat's readers (`openReaders`) */
+  open: Pick<LeadDeps, 'openSeat'>
   capacity: Pick<LeadDeps, 'seats' | 'claims' | 'windows'>
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
@@ -120,6 +134,7 @@ export function composeLeads(input: {
     processTable: input.host.processTable,
     // The tripwire over the last days is a heavy read (it prices attempts): one answer serves every start of the next minutes.
     ...input.light,
+    ...input.open,
     quiesce: {
       afterMs: s.quiesceAfterMs,
       maxReviveTries: s.maxReviveTries,

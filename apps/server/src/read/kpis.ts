@@ -18,7 +18,7 @@ import { QUEUE_GROUPS, admissionWaits, hoursByKind, isWait, queuedHours } from '
 import { cycleBesideFigures, SHIPPED_OUTCOMES } from './kpis-cycle.ts'
 import { firstWatches, flowFigures, passedWithCiRead, verificationParts } from './kpis-flow.ts'
 import { FOLLOW_MS, followFigures, followGroups, readFollowShips } from './fix-follow.ts'
-import { costBySeat, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
+import { costBySeat, spawnSessionIds, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
 
 /** The owner's actions on an Issue that the factory should have settled; the events that count are these kinds. */
 export const TOUCH_EVENTS = ['noted', 'woken', 'cancelled', 'reopened'] as const
@@ -371,6 +371,14 @@ async function sessionsOfIssues(tx: SQL, filed: readonly string[]): Promise<Arra
   const byNumber = Ids.parse(
     await tx`SELECT s.id FROM usage.sessions s WHERE s.issue_id = ANY(${tx.array(numbers, 'TEXT')})`,
   )
+  // An OpenCode lead's gateway rows bind to its spawn key, not to a Claude session its hooks reported.
+  const spawned = Texts.parse(
+    await tx`
+      SELECT DISTINCT 'lead-' || substr(issue_id, 7) || '-' || (payload->>'attempt') AS v FROM factory.issue_events
+      WHERE kind = 'lead_started' AND result = 'applied' AND payload->>'attempt' IS NOT NULL
+        AND issue_id = ANY(${tx.array([...filed], 'TEXT')})`,
+  ).flatMap((r) => spawnSessionIds(r.v))
+  claude.push(...spawned)
   const byClaude =
     claude.length === 0
       ? []

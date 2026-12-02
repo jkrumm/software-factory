@@ -23,7 +23,7 @@ import {
 import { boundedRead } from './bounded.ts'
 import { followFigures, type FollowShip, readFollowShips } from './fix-follow.ts'
 import { percentile, per, windowOf } from './stats.ts'
-import { USAGE_TIMEOUT_MS } from './usage.ts'
+import { spawnSessionIds, USAGE_TIMEOUT_MS } from './usage.ts'
 
 type Seat = (typeof KPI_SEATS)[number]
 type CostOf = ((issues: readonly string[]) => Promise<number | null>) | null
@@ -79,6 +79,8 @@ interface Pair {
 const NO_PAIR: Pair = { tier: null, effort: null }
 
 const onLightSeat = (fact: Fact): boolean => fact.first_watch_light === true
+/** The seats the light rule names: light and open both move up to the lead row. */
+const ruleSeat = (seat: Seat): boolean => seat === 'light' || seat === 'open'
 const anySeat = (): boolean => true
 const stepOf = (move: MoveFact): Step => (move.move_to === 'strong' ? 'lead' : 'light')
 
@@ -89,7 +91,7 @@ const stepOf = (move: MoveFact): Step => (move.move_to === 'strong' ? 'lead' : '
 export async function factsOf(sql: SQL, w: Window, now: Date): Promise<Fact[]> {
   const rows: unknown[] = await sql`
     WITH first AS (
-      SELECT DISTINCT ON (e.issue_id) e.issue_id, e.at, e.payload->'seat'->>'rule' AS rule,
+      SELECT DISTINCT ON (e.issue_id) e.issue_id, e.at, e.payload->'seat'->>'rule' AS rule, e.payload->'seat'->>'role' AS role,
         e.payload->'seat'->>'tier' AS tier, e.payload->'seat'->>'effort' AS effort,
         coalesce((e.payload->'seat'->>'role') = 'lead' AND (e.payload->'seat'->>'moveUp') = 'true', false) AS lead_move_up
       FROM factory.issue_events e
@@ -100,6 +102,7 @@ export async function factsOf(sql: SQL, w: Window, now: Date): Promise<Fact[]> {
     cohort AS (
       SELECT f.issue_id,
         CASE
+          WHEN f.rule IS NOT NULL AND f.role = 'open' THEN 'open'
           WHEN f.rule IS NOT NULL THEN 'light'
           WHEN fl.payload ? 'seat' OR EXISTS (
             SELECT 1 FROM factory.issue_events x
@@ -215,7 +218,7 @@ async function rowOf(
   ships: readonly FollowShip[],
   now: Date,
 ): Promise<SeatKpiRow> {
-  const pass = firstPass(facts, seat === 'light' ? onLightSeat : anySeat)
+  const pass = firstPass(facts, ruleSeat(seat) ? onLightSeat : anySeat)
   const priced = cost ? await cost(facts.map((fact) => fact.issue_id)) : null
   return {
     seat,
@@ -223,7 +226,7 @@ async function rowOf(
     effort,
     issues: facts.length,
     share: per(facts.length, total),
-    movedUp: seat === 'light' ? facts.filter((fact) => fact.moved_up).length : 0,
+    movedUp: ruleSeat(seat) ? facts.filter((fact) => fact.moved_up).length : 0,
     firstWatches: pass.watches,
     firstPassRate: pass.rate,
     regressions: regressionsOf(facts),
@@ -496,6 +499,32 @@ export async function readTripwire(
 }
 
 /**
+ * Whether the open seat is not shown worse than the light row: `judgeLightGate` on the open seat's figures against light's,
+ * over the window the open seat's finished first watches set (`tripwireFrom`). Unmeasured (too few watches, no cost) is not
+ * worse: only a measured break closes it.
+ */
+export async function readOpenGate(
+  sql: SQL,
+  options: { now: Date; cost: CostOf; usageTimeoutMs?: number },
+): Promise<boolean> {
+  const usageTimeoutMs = options.usageTimeoutMs ?? USAGE_TIMEOUT_MS
+  const longest = await factsOf(sql, windowOf(options.now, TRIPWIRE_MAX_DAYS), options.now)
+  const from = tripwireFrom({
+    now: options.now,
+    watchAts: longest
+      .filter((fact) => fact.seat === 'open' && fact.first_watch_light === true && fact.first_watch !== null)
+      .map((fact) => fact.started_at),
+  })
+  const recent = longest.filter((fact) => fact.started_at >= from)
+  const { light, bound } = await readDelivery(sql, recent, { cost: options.cost, usageTimeoutMs })
+  const open = deliveryOf(
+    recent.filter((fact) => fact.seat === 'open'),
+    { onSeat: onLightSeat, movedUp: (fact) => fact.moved_up, priced: null, moved: { cost: null, ms: null } },
+  )
+  return judgeLightGate({ light: open, lead: light, bound: bound?.share ?? null }).met !== false
+}
+
+/**
  * The seat table of the Improve screen: the window's Issues by the seat their first lead ran on (a filed seat one row per tier
  * and effort), the light seat's four figures beside the lead row's and the move-up seat's, the move-up steps, and the tripwire
  * for triage's `small` (`domains/leads/light.ts`) over the last window above, whatever window the page shows.
@@ -562,6 +591,12 @@ async function costOfAttempts(
       for (const r of reported) {
         const key = keyOf(r.issue_id, r.attempt)
         if (wanted.has(key) && !attemptOf.has(r.claude)) attemptOf.set(r.claude, key)
+      }
+      // an OpenCode lead's gateway rows carry its spawn key, never a Claude session its hooks reported
+      for (const a of attempts) {
+        const key = keyOf(a.issue_id, a.attempt)
+        for (const id of spawnSessionIds(`lead-${a.issue_id.slice('issue_'.length)}-${a.attempt}`))
+          attemptOf.set(id, key)
       }
       const cost = new Map<string, number>([...wanted].map((key) => [key, 0]))
       if (attemptOf.size === 0) return cost

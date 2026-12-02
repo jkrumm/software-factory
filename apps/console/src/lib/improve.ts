@@ -507,7 +507,12 @@ export const queueReasonWords = (kind: string): string =>
   Object.hasOwn(REASONS, kind) ? REASONS[kind as ReasonKind].word : kind
 
 /** The seat rows of the "By seat" table, in the words the Console shows. */
-export const SEAT_LABEL: Record<SeatKpiRow['seat'], string> = { light: 'Light', lead: 'Lead', filed: 'Filed seat' }
+export const SEAT_LABEL: Record<SeatKpiRow['seat'], string> = {
+  light: 'Light',
+  open: 'Open',
+  lead: 'Lead',
+  filed: 'Filed seat',
+}
 
 /** A seat row's label: a filed row names its tier and effort. */
 export const seatLabelOf = (row: SeatKpiRow): string =>
@@ -525,7 +530,7 @@ export function seatCells(row: SeatKpiRow) {
     cycle: msWords(row.cycleP50Ms),
     working: msWords(row.workingP50Ms),
     cost: row.costPerIssue === null ? '–' : formatValue('usd', row.costPerIssue),
-    movedUp: row.seat === 'light' ? `${row.movedUp}` : '–',
+    movedUp: row.seat === 'light' || row.seat === 'open' ? `${row.movedUp}` : '–',
   }
 }
 

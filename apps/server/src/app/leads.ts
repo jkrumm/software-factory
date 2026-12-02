@@ -58,6 +58,13 @@ export interface LeadDeps {
   processTable?: QuiescePorts['processes']
   /** whether triage's `small` starts on the light seat now (the tripwire, `read/kpis-seats.ts`); unset or failing, it does not */
   lightGate?: () => Promise<boolean>
+  /** the open seat's readers (`startsOpen`); unset, no Issue starts on it */
+  openSeat?: {
+    /** the metered key's rolling 30-day spend in dollars; null: no snapshot, or a stale one */
+    spend(now: Date): Promise<number | null>
+    /** false only while the open seat is shown worse than the light row; unmeasured is true */
+    gate(): Promise<boolean>
+  }
   /** whether the cheap reviewer row takes every non-deep review (`domains/leads/reviewer.ts`'s tripwire); unset: the starting share */
   reviewerTakesAll?: () => Promise<boolean>
   /** the section of the brief a program adds (`LeadProgram.brief`); unset or null: none */

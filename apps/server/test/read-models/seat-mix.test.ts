@@ -115,6 +115,7 @@ describe('the seat mix over time', () => {
     const { seats } = await read(EPOCH)
     expect(seats.rows.map((row) => [row.seat, row.fixFollow])).toEqual([
       ['light', null],
+      ['open', null],
       ['lead', 1],
     ])
   })
