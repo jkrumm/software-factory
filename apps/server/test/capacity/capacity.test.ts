@@ -131,6 +131,55 @@ describe('accounts: the package decides, the server seats', () => {
     })
   })
 
+  test("a project's list: an open account outside it is never picked, even when it is the only one open", () => {
+    const readings = [reading('a', { position: 1 }), reading('b', { position: 2 })]
+    expect(pickAccount({ ...base, readings, allowed: ['b'] })).toMatchObject({ picked: { account: 'b' } })
+    const outside = [reading('a'), reading('b', { open: false, position: null, closedWhy: 'paused by its mode' })]
+    expect(pickAccount({ ...base, readings: outside, allowed: ['b'] })).toMatchObject({ picked: null })
+  })
+
+  test('no list, null or an empty one is today: every account is a candidate', () => {
+    const readings = [reading('a', { position: 2 }), reading('b', { position: 1 })]
+    const today = pickAccount({ ...base, readings })
+    expect(pickAccount({ ...base, readings, allowed: null })).toEqual(today)
+    expect(pickAccount({ ...base, readings, allowed: [] })).toEqual(today)
+    expect(today).toMatchObject({ picked: { account: 'b' } })
+  })
+
+  test('with no listed account free the wait names the list, each reason, a missing name and the first to open', () => {
+    const readings = [
+      reading('a', { open: false, position: null, closedWhy: 'its 5 h window is at 91 %', opensAt: at(7_200_000) }),
+      reading('b', { open: false, position: null, closedWhy: 'paused by its mode', opensAt: at(3_600_000) }),
+      reading('c'),
+    ]
+    const pick = pickAccount({ ...base, readings, allowed: ['a', 'b', 'ghost'] })
+    expect(pick).toMatchObject({ picked: null, opensAt: at(3_600_000) })
+    const why = pick.picked === null ? pick.why : ''
+    expect(why).toContain("the project's list (a, b, ghost)")
+    expect(why).toContain('a its 5 h window is at 91 %')
+    expect(why).toContain('b paused by its mode')
+    expect(why).toContain('no reading carries ghost')
+    expect(why).toContain(`b, which opens at ${at(3_600_000).toISOString()}`)
+    // full rather than closed is a window wait too, and a list of unread accounts only still names itself
+    const full = pickAccount({
+      ...base,
+      readings: [reading('a', { fiveHourUsed: 80 })],
+      loaded: new Set(['a']),
+      allowed: ['a'],
+    })
+    expect(full.picked === null && full.why).toContain('a took a lead since its last sample')
+    // an account the package calls open but its own limit spent is no free account of the list
+    const spent = pickAccount({
+      ...base,
+      readings: [reading('a', { weeklyUsed: 100, weeklyResetsAt: at(HOUR) })],
+      allowed: ['a'],
+    })
+    expect(spent).toMatchObject({ picked: null, opensAt: at(HOUR) })
+    expect(spent.picked === null && spent.why).toContain('a spent: weekly at 100 %')
+    const unread = pickAccount({ ...base, readings: [reading('c')], allowed: ['ghost'] })
+    expect(unread.picked === null && unread.why).toContain('no reading carries ghost')
+  })
+
   test('never spills: with every account closed it says why and when the first one opens; stale readings admit nothing', () => {
     const closed = [
       reading('a', { open: false, position: null, closedWhy: 'its 5 h window is at 91 %', opensAt: at(3_600_000) }),

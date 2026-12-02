@@ -469,6 +469,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       diskFit,
       leadAim: host.leadAim ? { ...host.leadAim, running: claims.length } : null,
       accounts: snap.readings,
+      allowed: project.project.accounts ?? null,
       loaded,
       leadsByAccount,
     })
@@ -900,7 +901,8 @@ export interface AccountMove {
  * The lead's session follows when its wake is delivered (`noteLead` starts the same session again under the new account;
  * the transcripts of every account lie in one `projects/` directory, so nothing is copied). The prompt cache is per account,
  * so the resumed session reads its whole context uncached once: cheaper than hours of waiting for a window, which is why
- * nothing else but a spent account (`moveSpent`) moves a lead. Null when the Issue no longer waits on a wall of this attempt, or no other account is open.
+ * nothing else but a spent account (`moveSpent`) moves a lead. A project that lists its accounts keeps its lead inside the list.
+ * Null when the Issue no longer waits on a wall of this attempt, or no other (listed) account is open.
  * The caller wakes the Issue afterwards; a pass that dies between the two is found by the next, which sees the new account open.
  */
 export async function moveWalled(
@@ -948,8 +950,11 @@ async function reassignElsewhere(
 ): Promise<AccountMove | null> {
   const taken = new Set(snap.claims.map((c) => c.issue))
   const owed = snap.issues.filter((i) => holdsClaim(i.state, i.waitReason) && !taken.has(i.id))
+  const projectName = snap.issues.find((i) => i.id === latest.issue)?.project
+  const project = snap.projects.find((p) => p.name === projectName)
   const pick = pickAccount({
     readings: snap.readings.filter((r) => r.account !== latest.account),
+    allowed: project?.project.accounts ?? null,
     loaded: loadedAccounts(snap),
     leads: leadsOnAccounts(snap.claims, owed, snap.owedAccounts),
     now: snap.now,

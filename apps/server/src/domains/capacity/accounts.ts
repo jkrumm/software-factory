@@ -93,21 +93,70 @@ export interface PickInput {
   /** leads that hold a claim on each account now */
   leads: ReadonlyMap<string, number>
   now: Date
+  /**
+   * The accounts the candidate's project allows (`accounts` of its `project.yaml`): only their readings are candidates. Null,
+   * absent or empty: every account, as before.
+   */
+  allowed?: readonly string[] | null
 }
 
 export type Pick = { picked: AccountReading } | { picked: null; why: string; opensAt: Date | null }
 
+/** Why a reading takes no work: the package's reason, or its own limit when the package says open but the account is spent. */
+const reasonOf = (r: AccountReading, now: Date): string =>
+  r.open && isSpent(r, now) ? `spent: ${spentWhy(r, now)}` : (r.closedWhy ?? 'closed')
+const opensOf = (r: AccountReading, now: Date): Date | null =>
+  r.open && isSpent(r, now) ? spentOpensAt(r, now) : r.opensAt
+
+/** The listed names no reading carries: an account that left the registry, or a misspelt one. */
+export const unknownAccounts = (allowed: readonly string[], readings: readonly AccountReading[]): string[] =>
+  allowed.filter((name) => !readings.some((r) => r.account === name))
+
+/**
+ * The wait of a project that lists its accounts, when none of them is free, whatever kept each out: it names the list,
+ * each listed account's reason, a name no reading carries, and who ends the wait: the first listed account that opens.
+ */
+function listedWait(allowed: readonly string[], readings: readonly AccountReading[], now: Date): Pick {
+  const listed = allowed.flatMap((name) => readings.find((r) => r.account === name) ?? [])
+  const reasons = listed.map((r) =>
+    !isFresh(r, now)
+      ? `${r.account} has no fresh reading`
+      : r.open && !isSpent(r, now)
+        ? `${r.account} took a lead since its last sample`
+        : `${r.account} ${reasonOf(r, now)}`,
+  )
+  const missing = unknownAccounts(allowed, readings)
+  if (missing.length > 0) reasons.push(`no reading carries ${missing.join(', ')}`)
+  const opening = listed
+    .flatMap((r) => {
+      const at = isFresh(r, now) ? opensOf(r, now) : null
+      return at ? [{ account: r.account, at }] : []
+    })
+    .toSorted((a, b) => a.at.getTime() - b.at.getTime())[0]
+  const ends = opening
+    ? `${opening.account}, which opens at ${opening.at.toISOString()}`
+    : 'whichever of them opens first'
+  return {
+    picked: null,
+    why: `no account of the project's list (${allowed.join(', ')}) is free: ${reasons.join('; ')}; it waits for the first listed account to open: ${ends}`,
+    opensAt: opening?.at ?? null,
+  }
+}
+
 /**
  * The first open account of the package's order for the lane, among the fresh readings; of two in one place, the one that
- * carries fewer leads. An account with a 5-hour window above `SAMPLE_PACE_ABOVE` takes one new lead per sample: while a
+ * carries fewer leads. With `allowed`, only those accounts are looked at, and with none of them free the wait is theirs
+ * (`listedWait`): the lead never leaves the list. An account with a 5-hour window above `SAMPLE_PACE_ABOVE` takes one new lead per sample: while a
  * lead started after the latest sample is not in it yet, it is not offered again; any other open account takes a lead
  * whatever number it runs.
  * Never spills: with nothing open the answer names why and, when a reading says so, when the first account opens.
  */
 export function pickAccount(input: PickInput): Pick {
-  const { readings, now } = input
+  const { now } = input
+  const allowed = input.allowed && input.allowed.length > 0 ? input.allowed : null
+  const readings = allowed ? input.readings.filter((r) => allowed.includes(r.account)) : input.readings
   const fresh = readings.filter((r) => isFresh(r, now))
-  if (fresh.length === 0) {
+  if (fresh.length === 0 && !allowed) {
     return { picked: null, why: 'no fresh usage reading of any account', opensAt: null }
   }
   const open = fresh.filter((r) => r.open && !isSpent(r, now))
@@ -118,15 +167,13 @@ export function pickAccount(input: PickInput): Pick {
     (a, b) => place(a) - place(b) || heldBy(a.account) - heldBy(b.account) || a.account.localeCompare(b.account),
   )[0]
   if (best) return { picked: best }
+  if (allowed) return listedWait(allowed, readings, now)
   if (open.length > 0) {
     return { picked: null, why: 'the open accounts took a lead since their last sample', opensAt: null }
   }
   // An account the package calls open but its own limit spent is closed here: its figures say why and when it opens.
-  const reasonOf = (r: AccountReading) =>
-    r.open && isSpent(r, now) ? `spent: ${spentWhy(r, now)}` : (r.closedWhy ?? 'closed')
-  const opensOf = (r: AccountReading) => (r.open && isSpent(r, now) ? spentOpensAt(r, now) : r.opensAt)
-  const times = fresh.flatMap((r) => opensOf(r) ?? []).sort((a, b) => a.getTime() - b.getTime())
-  const why = `every account is closed: ${fresh.map((r) => `${r.account} ${reasonOf(r)}`).join('; ')}`
+  const times = fresh.flatMap((r) => opensOf(r, now) ?? []).sort((a, b) => a.getTime() - b.getTime())
+  const why = `every account is closed: ${fresh.map((r) => `${r.account} ${reasonOf(r, now)}`).join('; ')}`
   return { picked: null, why, opensAt: times[0] ?? null }
 }
 

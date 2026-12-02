@@ -91,6 +91,8 @@ export interface AdmissionInputs {
    */
   leadAim?: LeadAimGate | null
   accounts: readonly AccountReading[]
+  /** `accounts` of the candidate's project: only these take its lead; null or absent: any account */
+  allowed?: readonly string[] | null
   /** accounts that took a lead after their latest sample */
   loaded: ReadonlySet<string>
   /** leads that hold a claim on each account */
@@ -163,6 +165,7 @@ export function checkAdmission(input: AdmissionInputs): Admission {
     loaded: input.loaded,
     leads: input.leadsByAccount,
     now: input.now,
+    allowed: input.allowed,
   })
   if (!pick.picked) return no('window', pick.why, pick.opensAt)
   // Last: the aim holds back only a lead every other rule lets in, so its reason is the true one and what it holds back is

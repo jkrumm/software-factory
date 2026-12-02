@@ -10,6 +10,7 @@ import {
   releaseClaim,
   resumeClaim,
 } from '../../src/app/capacity-admit.ts'
+import { projectStates } from '../../src/app/planning-views.ts'
 import { capacityForLeads } from '../../src/app/capacity-leads.ts'
 import { loopReads } from '../../src/read/loops.ts'
 import { queueMovedAt } from '../../src/read/queue.ts'
@@ -42,6 +43,13 @@ beforeEach(async () => {
   world.source.add('app', { project: PROJECT('app', 2) })
   world.source.add('solo', { project: PROJECT('solo', 1) })
   world.source.add('lab', { project: PROJECT('lab', 2, { apple: 1 }) })
+  world.source.add('listed', {
+    project: {
+      state: 'text' as const,
+      sha: 'sha-listed',
+      value: { apiVersion: 'factory/v2', name: 'listed', leads: 2, accounts: ['me', 'third'] },
+    },
+  })
   value(await syncProjects(world.deps, { fetch: false }))
 })
 
@@ -796,6 +804,48 @@ describe('claims and the claim on resume', () => {
   })
 })
 
+describe("a project's accounts list", () => {
+  test('each candidate gets an account its project allows; a listed project never takes the best account outside its list', async () => {
+    world.accounts.rows = [
+      account('best', { position: 1 }),
+      account('me', { position: 2 }),
+      account('third', { position: 3 }),
+    ]
+    const [listed, free] = [await world.queued({ repo: 'listed' }), await world.queued({ repo: 'solo' })]
+    const result = await pass()
+    expect(result.admitted).toEqual([
+      { issue: listed, attempt: 1, account: 'me', repo: 'listed' },
+      { issue: free, attempt: 1, account: 'best', repo: 'solo' },
+    ])
+  })
+
+  test('with every listed account closed the Issue waits on window naming the list, while an open account outside it stays unused', async () => {
+    world.accounts.rows = [closedAccount('me'), closedAccount('third'), account('best')]
+    const one = await world.queued({ repo: 'listed' })
+    const result = await pass()
+    expect(result.admitted).toEqual([])
+    const entry = result.queue.find((e) => e.issue === one)
+    expect(entry?.reason?.kind).toBe('window')
+    expect(entry?.reason?.message).toContain("the project's list (me, third)")
+    expect(entry?.reason?.opensAt).not.toBeNull()
+  })
+})
+
+describe("a project's accounts list: warnings", () => {
+  test('a listed name no reading carries is a warning of the project, read at view time and not stored', async () => {
+    world.accounts.rows = [account('me')]
+    await pass()
+    const warnings = async (name: string) =>
+      value(await projectStates(world.deps)).find((s) => s.project.name === name)?.project.projectWarnings ?? []
+    expect(await warnings('listed')).toEqual([expect.stringContaining('no reading carries third')])
+    expect(await warnings('app')).toEqual([])
+    world.accounts.rows = [account('me'), account('third')]
+    nextSample()
+    await pass()
+    expect(await warnings('listed')).toEqual([])
+  })
+})
+
 describe('a walled lead moves to another account', () => {
   const wall = (issue: ReturnType<typeof issueId>) =>
     world.send(issue, 'wall', 'stalled', { attempt: 1, cause: 'wall', detail: 'the account ran out' }, 'factory')
@@ -835,6 +885,24 @@ describe('a walled lead moves to another account', () => {
     expect(value(await accountOf(world.deps, one, 1))).toBe('other')
     expect(await claimOf(one)).toBe('other')
     expect(value(await move())).toBeNull()
+  })
+
+  test('a lead of a project with a list moves only to a listed account, else it stays', async () => {
+    world.accounts.rows = [account('me', { position: 1 }), account('best', { position: 2 }), closedAccount('third')]
+    const one = await world.queued({ repo: 'listed' })
+    expect((await pass()).admitted).toEqual([{ issue: one, attempt: 1, account: 'me', repo: 'listed' }])
+    await wall(one)
+    world.accounts.rows = [closedAccount('me'), account('best', { position: 2 }), closedAccount('third')]
+    nextSample()
+    await pass()
+    // 'best' is open but not listed: the lead stays on its wall
+    expect(value(await moveWalled(world.deps, { issue: one, attempt: 1 }))).toBeNull()
+    expect(await claimOf(one)).toBe('me')
+    world.accounts.rows = [closedAccount('me'), account('best', { position: 1 }), account('third', { position: 2 })]
+    nextSample()
+    await pass()
+    expect(value(await moveWalled(world.deps, { issue: one, attempt: 1 }))).toEqual({ from: 'me', to: 'third' })
+    expect(await claimOf(one)).toBe('third')
   })
 
   test('no other open account, or an Issue that is not on a wall: it stays where it is', async () => {
