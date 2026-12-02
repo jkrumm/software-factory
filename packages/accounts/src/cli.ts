@@ -246,7 +246,7 @@ function expiry(reg: Registry, json: boolean, ids?: string[]): void {
   if (unknown?.length)
     throw new Error(`--ids: unknown account ${unknown.join(', ')} (one of ${Object.keys(reg.accounts).join(', ')})`)
   const rows = loginExpiry(reg, Date.now(), ids)
-  if (json) return void console.log(JSON.stringify({ accounts: rows }, null, 2))
+  if (json) return console.log(JSON.stringify({ accounts: rows }, null, 2))
   for (const r of rows) console.log(`${r.id}  ${r.grade}  ${r.detail}`)
 }
 
@@ -308,7 +308,7 @@ function usage(reg0: Registry, json: boolean): void {
       weekly_scoped_shares: withAge(x?.scoped_shares, x?.limits_ts, now),
     }
   })
-  if (json) return void console.log(JSON.stringify({ default_account: defaultAccountId(reg), accounts: rows }, null, 2))
+  if (json) return console.log(JSON.stringify({ default_account: defaultAccountId(reg), accounts: rows }, null, 2))
   const reset = (e: number | null) => (e ? new Date(e * 1000).toISOString().slice(5, 16).replace('T', ' ') : '-')
   for (const r of rows) {
     console.log(

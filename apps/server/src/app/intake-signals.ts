@@ -1,6 +1,6 @@
 import { type Signal } from '@software-factory/contract'
 import { type Alert, type KeyedFinding, type OpenIssue, type Received, type Triaged } from '../domains/intake/model.ts'
-import { FINDING_PREFIX } from '../domains/intake/rules.ts'
+import { FINDING_PREFIX, drillCaseOf } from '../domains/intake/rules.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key, key as keyOf } from '../kernel/keys.ts'
 import { ok, type Result } from '../kernel/result.ts'
@@ -18,7 +18,6 @@ import {
   type IntakeDeps,
   type Ledger,
 } from './intake-kit.ts'
-import { drillCaseOf } from '../domains/intake/rules.ts'
 import { type Alerts } from './intake-alerts.ts'
 
 /** What a signal that is no monitor does: a GitHub issue, a person's request, a loop's finding. */

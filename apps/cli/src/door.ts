@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util'
 import { newToken, TokenExists, TokensError, tokensFileFrom } from '@software-factory/door/tokens'
 import { EXIT, FactoryError, usage } from './exit.ts'
 import type { Io } from './operation.ts'
-import { type Format, render } from './output.ts'
+import { render } from './output.ts'
 
 const USAGE = 'usage: door token new <source> [--rotate] [--format json|plain]'
 
@@ -20,7 +20,7 @@ export function doorTokenVerb(argv: readonly string[], io: Io): number {
   }
   const [verb, source, ...extra] = parsed.positionals
   if (verb !== 'new' || !source || extra.length) throw usage(USAGE)
-  const format: Format | string = parsed.values.format ?? 'json'
+  const format: string = parsed.values.format ?? 'json'
   if (format !== 'json' && format !== 'plain') throw usage(`--format must be json or plain, got: ${format}`)
   try {
     const token = newToken(tokensFileFrom(io.env), source, { rotate: parsed.values.rotate === true })

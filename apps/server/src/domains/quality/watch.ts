@@ -314,6 +314,7 @@ export function reachesRuntime(ships: readonly Pick<QualityView['ships'][number]
   const accepted = ships.filter((ship) => ship.result === 'accepted')
   const inert = accepted.every((ship) =>
     ship.evidence.some((one) => {
+      // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- the payload is stored JSON: a missing flag must not read as false
       if (one.kind !== 'commits' || one.payload.deploys !== false) return false
       const paths = one.payload.paths ?? []
       // A full sample may have been cut: what it left out is not known.

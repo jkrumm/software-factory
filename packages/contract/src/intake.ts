@@ -140,11 +140,11 @@ export const SignalRequest = z
     /** the Issue whose lead files this: filled by the CLI from a lead's session; its own Issue is never amended by it */
     filer: IssueRefInput.optional(),
   })
-  .refine((body) => !body.from.startsWith('agent') || /^agent:/.test(body.from), {
+  .refine((body) => !body.from.startsWith('agent') || body.from.startsWith('agent:'), {
     message: 'an agent names its repo: agent:<repo>',
     path: ['from'],
   })
-  .refine((body) => !body.from.startsWith('feedback') || /^feedback:/.test(body.from), {
+  .refine((body) => !body.from.startsWith('feedback') || body.from.startsWith('feedback:'), {
     message: 'feedback names its app: feedback:<app>',
     path: ['from'],
   })

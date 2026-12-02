@@ -149,7 +149,7 @@ test('one card per KPI in the order the Console shows, each the figures the API 
     else await expect(item.getByLabel('Change')).toHaveCount(0)
   }
   const counts = await top.getByLabel('Count').allTextContents()
-  expect(counts.map(Number)).toEqual([...counts.map(Number)].toSorted((x, y) => y - x))
+  expect(counts.map(Number)).toEqual(counts.map(Number).toSorted((x, y) => y - x))
   if (ranking.tail.length > 0) {
     // this fold arrives with the friction answer, which can be after the folds were opened above
     await openFolds(page)

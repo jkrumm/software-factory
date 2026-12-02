@@ -123,6 +123,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const short = (sha: string) => sha.slice(0, 7)
 const lastLines = (text: string, n = 8) => text.trim().split('\n').slice(-n).join('\n')
 
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- callers name the parsed shape per call site: json<Shape>(text)
 function json<T>(text: string): T | null {
   try {
     return JSON.parse(text) as T

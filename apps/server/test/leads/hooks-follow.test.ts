@@ -237,6 +237,7 @@ describe('following the leads', () => {
     const silent = {
       ...w.deps,
       terminals: {
+        // oxlint-disable-next-line typescript/no-misused-spread -- test stub: copies the fake's fields and overrides find
         ...w.terminals,
         find: async () => ({ ok: false as const, error: { kind: 'timeout' as const, detail: 'x' } }),
       },

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { type AccountReading, pickAccount, READING_MAX_AGE_MS } from '../../src/domains/capacity/accounts.ts'
 import { type AdmissionInputs, checkAdmission } from '../../src/domains/capacity/admission.ts'
 import { effectiveScope } from '../../src/domains/capacity/queue-state.ts'
-import { type Claimant, claimRoom } from '../../src/domains/capacity/claims.ts'
+import { type Claimant, claimRoom, holdsClaim } from '../../src/domains/capacity/claims.ts'
 import {
   describeMemory,
   loadCeilingOf,
@@ -13,7 +13,6 @@ import {
   swapUsedBytes,
 } from '../../src/domains/capacity/host.ts'
 import { hostRule, planningSettings } from '../../src/app/planning-settings.ts'
-import { holdsClaim } from '../../src/domains/capacity/claims.ts'
 import { laneRoom } from '../../src/domains/capacity/lanes.ts'
 import { growthMib, learnedPeakMib } from '../../src/domains/capacity/costs.ts'
 import {
@@ -280,7 +279,7 @@ describe('claims in a repo', () => {
     const holders = [claimant(1), claimant(2)]
     const third = claimRoom({ leads: 2, holders, owed: [], candidate: claimant(3) })
     expect(third).toMatchObject({ granted: false, heldBy: [id(1), id(2)] })
-    expect(third.granted === false && third.message).toBe('the repo runs 2 of 2 leads (Issue 1, Issue 2)')
+    expect(!third.granted && third.message).toBe('the repo runs 2 of 2 leads (Issue 1, Issue 2)')
     expect(claimRoom({ leads: 2, holders: [claimant(1)], owed: [], candidate: claimant(3) }).granted).toBe(true)
   })
 
@@ -326,7 +325,7 @@ describe('claims in a repo', () => {
       owed: owed.filter((o) => o.issue !== id(495)),
       candidate: owedAt(494, 45),
     })
-    expect(behind.granted === false && behind.message).toContain('1 resumed lead(s) are served first')
+    expect(!behind.granted && behind.message).toContain('1 resumed lead(s) are served first')
     // the same wait end: the lower Issue number first
     const tied = [owedAt(7, 5), owedAt(3, 5)]
     expect(claimRoom({ leads: 1, holders: [], owed: tied, candidate: tied[1] as Claimant }).granted).toBe(true)

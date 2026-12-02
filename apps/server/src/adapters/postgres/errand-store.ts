@@ -1,4 +1,4 @@
-import type { ErrandStore } from '../../domains/errands/ports.ts'
+import type { ErrandStore, ErrandRecord } from '../../domains/errands/ports.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { RUN_STATUSES, SCREEN_WAITS } from '../../kernel/run.ts'
@@ -7,7 +7,6 @@ import { NEEDS } from '../../domains/errands/need.ts'
 import { HOSTS } from '../../domains/errands/request.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
-import type { ErrandRecord } from '../../domains/errands/ports.ts'
 
 const ErrandRow = z.object({
   id: z.string(),

@@ -3,8 +3,8 @@ import {
   HYGIENE_CATALOGUE,
   HYGIENE_DEFAULTS,
   type HygieneCandidate,
+  type DepsThresholds,
 } from '@software-factory/contract'
-import type { DepsThresholds } from '@software-factory/contract'
 import type { DependencyEcosystem, DependencyHold } from '@software-factory/contract/project'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { Comparison } from './finding-lines.ts'

@@ -145,7 +145,12 @@ test('a red on the same failing check as the parent’s is inherited and the wat
   expect(stepOf([], [same])).toEqual({ kind: 'pass' })
   const fresh = ciCheck(red, { ...when(minutesAfter(1)), parent: { status: 'green', url: null, reason: null } })
   expect(fresh.inherited).toBeUndefined()
-  expect(stepOf(Array(MAX_RETRIES).fill({ at: MERGED, outcome: 'red' }), [fresh]).kind).toBe('regress')
+  expect(
+    stepOf(
+      Array.from({ length: MAX_RETRIES }, () => ({ at: MERGED, outcome: 'red' })),
+      [fresh],
+    ).kind,
+  ).toBe('regress')
   // another check red on the parent, or a parent that has not finished, is no inheritance
   for (const parent of [
     { status: 'red' as const, url: null, reason: 'build failure' },
@@ -323,7 +328,12 @@ make: *** [verify] Error 1`,
     detail: 'ssh: connect to host <host> port 2222: Operation timed out',
   }
   expect(markReachability([probe], open)).toEqual([probe])
-  expect(stepOf(Array(MAX_RETRIES).fill({ at: at(0), outcome: 'red' }), markReachability([mixed], open))).toEqual({
+  expect(
+    stepOf(
+      Array.from({ length: MAX_RETRIES }, () => ({ at: at(0), outcome: 'red' })),
+      markReachability([mixed], open),
+    ),
+  ).toEqual({
     kind: 'regress',
     detail: expect.any(String),
   })

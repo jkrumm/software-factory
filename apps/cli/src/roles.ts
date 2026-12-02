@@ -10,11 +10,13 @@ export async function loadRoleTable(path: string): Promise<RoleTable> {
   try {
     text = await readFile(path, 'utf8')
   } catch (cause) {
-    throw new Error(`the role table ${path} cannot be read: ${String(cause)}`)
+    throw new Error(`the role table ${path} cannot be read: ${String(cause)}`, { cause: cause })
   }
   try {
     return parseRoleTable(text)
   } catch (cause) {
-    throw new Error(`the role table ${path} is unusable: ${cause instanceof Error ? cause.message : String(cause)}`)
+    throw new Error(`the role table ${path} is unusable: ${cause instanceof Error ? cause.message : String(cause)}`, {
+      cause: cause,
+    })
   }
 }

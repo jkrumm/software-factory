@@ -211,7 +211,7 @@ describe('the lightbox (public/frame/lightbox.js)', () => {
   test('steps through the pictures with arrows, buttons and an n / N counter, and shows the caption', () => {
     expect(lightbox).toContain("event.key === 'ArrowLeft'")
     expect(lightbox).toContain("event.key === 'ArrowRight'")
-    expect(lightbox).toContain('$' + '{at + 1} / $' + '{items.length}')
+    expect(lightbox).toContain(`\${at + 1} / \${items.length}`)
     expect(lightbox).toContain("querySelector('figcaption')")
   })
 

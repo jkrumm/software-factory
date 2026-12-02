@@ -461,7 +461,7 @@ export const DEFAULT_TREND_RANGE: TrendRange = TREND_RANGES[1]
 export function bucketWords(at: number, bucket: FlowTrendSeries['bucket']): string {
   const date = new Date(at)
   if (bucket === 'day')
-    return `${date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}`
+    return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
   return `${date.toLocaleDateString('en-GB', { weekday: 'short' })} ${date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
 }
 

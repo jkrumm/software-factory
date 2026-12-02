@@ -130,14 +130,14 @@ export function startLive(queryClient: QueryClient): () => void {
         note(parseChange(event.data))
       })
     }
-    es.onerror = () => {
+    es.addEventListener('error', () => {
       // A dropped stream is a restart only if the server does not answer either: the probe's network error marks it, an answer clears it.
       if (greeted) void fetchMachine().catch(() => undefined)
       close()
       if (!greeted) cursor = undefined
       delay = nextBackoff(delay)
       timer = setTimeout(open, delay)
-    }
+    })
   }
 
   const reconnectNow = () => {

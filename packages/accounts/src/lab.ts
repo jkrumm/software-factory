@@ -143,7 +143,7 @@ export function compareText(
     '',
   ]
   for (const p of policies) {
-    out.push(`${p}`, `  accounts ${demands.map((d) => pad(`demand ${d}`, CELL)).join('')}`)
+    out.push(p, `  accounts ${demands.map((d) => pad(`demand ${d}`, CELL)).join('')}`)
     for (const n of pools) {
       const row = demands.map((d) => {
         const x = c.cells.find((y) => y.policy === p && y.accounts === n && y.demand === d)!

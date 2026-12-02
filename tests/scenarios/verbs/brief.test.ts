@@ -111,7 +111,7 @@ test('the lead calls its verbs in the forms the brief lists, with the agent toke
     'agent',
   )
   expect(submitted.code).toBe(0)
-  const artifact = String((submitted.json as { artifact: { id: string } }).artifact.id)
+  const artifact = (submitted.json as { artifact: { id: string } }).artifact.id
 
   const verdict = await v.run(['artifact', 'verdict', artifact, '--verdict', 'changes', '--note', 'shorter'])
   expect(verdict.code).toBe(0)
@@ -141,7 +141,7 @@ test('the lead calls its verbs in the forms the brief lists, with the agent toke
     'agent',
   )
   expect(errand.code).toBe(0)
-  const id = String((errand.json as { errand: { id: string } }).errand.id)
+  const id = (errand.json as { errand: { id: string } }).errand.id
   expect((await v.run(['errand', 'done', id, '--note', 'done'])).code).toBe(0)
 
   const shown = await v.run(['artifact', 'show', artifact], 'agent')

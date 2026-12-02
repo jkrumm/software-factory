@@ -95,6 +95,7 @@ const call = (path: string, token: string | null = OWNER, init: RequestInit = {}
   app.handle(
     new Request(`http://localhost${path}`, {
       ...init,
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment, typescript/no-misused-spread -- callers pass plain header records; spreading keeps them
       headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
     }),
   )

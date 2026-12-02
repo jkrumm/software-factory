@@ -102,7 +102,7 @@ export function report(verdict: Verdict): { output: string; summary: string } {
   }
 }
 
-function gh(args: string[]): unknown | null {
+function gh(args: string[]): unknown {
   const out = spawnSync('gh', args, { encoding: 'utf8' })
   if (out.status !== 0) return null
   try {

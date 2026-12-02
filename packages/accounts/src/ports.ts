@@ -23,4 +23,4 @@ export interface HttpResponse {
 export type HttpGet = (url: string, headers: Record<string, string>, timeoutMs: number) => Promise<HttpResponse>
 
 /** The peer machine's `usage --json` body, parsed; throws or answers null when unreachable. */
-export type PeerUsage = () => unknown | Promise<unknown>
+export type PeerUsage = () => unknown

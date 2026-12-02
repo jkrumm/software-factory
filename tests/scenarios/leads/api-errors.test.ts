@@ -401,7 +401,7 @@ test('a 401 marks the account once, raises one Errand, stops admissions on it an
   const next = await lab.file('app3', 'one more Issue while the login is broken')
   await lab.cli(['capacity', 'refresh'])
   const admit = AdmitAnswer.parse((await lab.cli(['capacity', 'admit'])).json)
-  expect(admit.admitted.map((a) => String(a.issue))).not.toContain(next)
+  expect(admit.admitted.map((a) => a.issue)).not.toContain(next)
   const account = (
     (await lab.cli(['capacity', 'get'])).json as { accounts: { account: string; authOk: boolean }[] }
   ).accounts.find((a) => a.account === 'me')

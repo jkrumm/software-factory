@@ -93,7 +93,7 @@ const sweep = async (repo: string) => {
   return runLoop(lab, 'hygiene')
 }
 
-const json = <T>(value: unknown): T => (typeof value === 'string' ? (JSON.parse(value) as T) : (value as T))
+const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
 interface Pass {
   id: string
@@ -116,12 +116,12 @@ const passes = async (repo: string): Promise<Pass[]> => {
     repo: row.repo as string,
     at: row.at as Date,
     ref: row.ref as string,
-    report: json(row.report),
-    judgment: json(row.judgment),
-    filed: json(row.filed),
-    over_budget: json(row.over_budget),
-    failed: json(row.failed),
-    lifecycle: json(row.lifecycle),
+    report: json(row.report) as Pass['report'],
+    judgment: json(row.judgment) as Pass['judgment'],
+    filed: json(row.filed) as Pass['filed'],
+    over_budget: json(row.over_budget) as Pass['over_budget'],
+    failed: json(row.failed) as Pass['failed'],
+    lifecycle: json(row.lifecycle) as Pass['lifecycle'],
   }))
 }
 

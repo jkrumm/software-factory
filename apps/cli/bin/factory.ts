@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+// A module marker: top-level await needs one, and the file has no import or export.
+// oxlint-disable-next-line unicorn/require-module-specifiers
 export {}
 
 // `factory hook` runs inside every hook of a session, so it gets the lean path: nothing but the hook module is loaded.

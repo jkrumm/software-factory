@@ -61,9 +61,11 @@ const send = (path: string, init: RequestInit & { token?: string | null; type?: 
   return fetch(new URL(path, server.url), {
     method: 'POST',
     ...rest,
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- the header record is plain; RequestInit's headers type includes Headers
     headers: {
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(type ? { 'content-type': type } : {}),
+      // oxlint-disable-next-line typescript/no-misused-spread -- caller headers are a plain record in this helper, not a Headers instance
       ...headers,
     },
   })

@@ -175,7 +175,7 @@ export function selectionIn(
   const path = pathBefore([...root.querySelectorAll('h1,h2,h3,h4,h5,h6')], range.startContainer)
   const { nodes, index } = textIndex(root)
   const around = anchorAround(index.flat, quote, startOf(nodes, index, range))
-  return { quote, path, ...(around ?? {}), rect: rectOf(range), range }
+  return { quote, path, ...around, rect: rectOf(range), range }
 }
 
 /** The words of a search: lower-cased, split on spaces, a leading `#` dropped ("#534" is the number 534). */

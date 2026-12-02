@@ -4,9 +4,8 @@ import type { Result } from '../../kernel/result.ts'
 import type { RunStatus, ScreenWait } from '../../kernel/run.ts'
 import type { ScreenState } from './desk.ts'
 import type { ErrandId } from './errand.ts'
-import type { Need } from './need.ts'
+import type { Need, MacbookVerb } from './need.ts'
 import type { CheckRun, Host } from './request.ts'
-import type { MacbookVerb } from './need.ts'
 
 export interface ErrandRecord {
   id: ErrandId

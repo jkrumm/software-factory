@@ -1,5 +1,5 @@
 import { movedNote, noteText } from '../domains/leads/note.ts'
-import { leadBranch, leadKey } from '../domains/leads/names.ts'
+import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import type { Delivery } from '../domains/leads/ports.ts'
 import type { Issue } from '../domains/work/issue.ts'
@@ -7,7 +7,6 @@ import type { EffectOf } from '../domains/work/effects.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { leadGone, NO_ORIGIN, seatOf } from './leads-start.ts'
-import { tabName } from '../domains/leads/names.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
 
 type NoteEffect = EffectOf<'note_lead'> & { issueId: IssueId }

@@ -148,7 +148,7 @@ export async function openOfWorkflow(
   workflowKey: string,
 ): Promise<Issue | null> {
   const rows = await s.intake.latestOfGroup(source, workflowKey, WORKFLOW_ROWS)
-  for (const issueId of [...new Set(rows.toReversed().map((row) => row.issueId))]) {
+  for (const issueId of new Set(rows.toReversed().map((row) => row.issueId))) {
     const issue = await loadIssue(s.work, issueId)
     if (isOpen(issue)) return issue
   }

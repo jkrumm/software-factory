@@ -1,7 +1,10 @@
 [install]
-# Exact pins, and no package version published less than 3 days ago (seconds). Never exclude a package from the cooldown.
+# Exact pins, and no package version published less than 3 days ago (seconds).
 exact = true
 minimumReleaseAge = 259200
+# Only the owner's own packages, published by the owner's own pipeline, skip the cooldown. A key here replaces the global list
+# (~/.bunfig.toml), so basalt-ui is repeated. Never add a third-party package.
+minimumReleaseAgeExcludes = ["basalt-config", "basalt-ui"]
 
 [test]
 # The load-scaled test timeout and the guard of the live account state, for a bare `bun test` too.

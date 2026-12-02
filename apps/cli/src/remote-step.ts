@@ -484,7 +484,7 @@ function failureTail(output: readonly string[]): string {
   if (at !== -1)
     for (let i = Math.max(0, at - FAILURE_LINES_BEFORE); i < Math.min(output.length, at + FAILURE_LINES_AFTER); i++)
       around.add(i)
-  const kept = new Set<number>([...around])
+  const kept = new Set<number>(around)
   for (let i = from; i < output.length; i++) kept.add(i)
   const shown: { text: string; around: boolean }[] = []
   let previous = -1
@@ -727,8 +727,7 @@ export async function runRemoteStep(input: {
       viaSh(
         `${dockerHost(grant)
           .map((line) => `${line}; `)
-          .join('')}` +
-          `if docker info >/dev/null 2>&1; then up=1; else up=0; fi; ` +
+          .join('')}if docker info >/dev/null 2>&1; then up=1; else up=0; fi; ` +
           `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
           `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
           `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)"); printf '%s' "$up"`,

@@ -82,7 +82,7 @@ export async function seed(lab: Lab): Promise<void> {
     const issue = await fileIssue(lab, {
       repo,
       title,
-      ...(/ spec$/.test(title) ? { checkpoint: 'gate' as const } : {}),
+      ...(title.endsWith(' spec') ? { checkpoint: 'gate' as const } : {}),
     })
     await admitted(lab, issue)
     await tick(lab)

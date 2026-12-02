@@ -81,7 +81,7 @@ export async function readCapacityLoop(
       const found = new Map(rows.map((raw) => Day.parse(raw)).map((r) => [r.day, r.v]))
       return dates.map((day) => ({ day, value: found.get(day) ?? empty }))
     }
-    const total = async (rows: Promise<unknown[]>) => Number(Total.parse((await rows)[0]).v ?? 0)
+    const total = async (rows: Promise<unknown[]>) => Total.parse((await rows)[0]).v ?? 0
 
     const closedDay: unknown[] = await tx`
       SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*) AS v

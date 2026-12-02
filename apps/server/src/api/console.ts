@@ -90,6 +90,8 @@ export function apiForward(options: {
 }): (request: Request) => Promise<Response> {
   return async (request) => {
     const headers = new Headers(request.headers)
+    // The spread is a snapshot: deleting while iterating the live key list skips headers.
+    // oxlint-disable-next-line unicorn/no-useless-spread
     for (const name of [...headers.keys()]) {
       if (name === 'cookie' || name.startsWith('tailscale-')) headers.delete(name)
     }

@@ -1,19 +1,37 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // The shared base (lint rules, type-aware, correctness + suspicious at error); this file holds only what the repo adds.
+  "extends": ["./node_modules/basalt-config/oxlint.json"],
   "plugins": ["typescript", "unicorn", "oxc"],
-  "categories": {
-    "correctness": "off"
-  },
   "rules": {
-    "typescript/no-floating-promises": "error",
+    // Rules the base's `suspicious` category brings that fire too often to fix in the adoption change.
+    // 1314 findings on 2026-12-01; the fix is a repo-wide rewrite (basalt-server signal)
+    "typescript/no-unsafe-type-assertion": "off",
+    // 618 findings on 2026-12-01; the fix is a repo-wide rewrite (basalt-server signal)
+    "unicorn/consistent-function-scoping": "off",
+    // 354 findings on 2026-12-01; the fix is a repo-wide rewrite (basalt-server signal)
+    "unicorn/no-array-sort": "off",
+    // 160 findings on 2026-12-01; the fix is a repo-wide rewrite (basalt-server signal)
+    "typescript/no-unnecessary-type-arguments": "off",
+    // 146 findings on 2026-12-01; the fix is a repo-wide rewrite (basalt-server signal)
+    "eslint/no-shadow": "off",
+    // 36 findings on 2026-12-01; the fix is a repo-wide rewrite (basalt-server signal)
+    "typescript/consistent-return": "off",
+    // 26 findings on 2026-12-01; the fix changes behaviour (basalt-server signal)
+    "typescript/no-base-to-string": "off",
+    // 21 findings on 2026-12-01; the fix changes behaviour (basalt-server signal)
+    "unicorn/no-array-reverse": "off",
+    // 21 findings on 2026-12-01; the fix changes behaviour (basalt-server signal)
+    "eslint/no-underscore-dangle": "off",
+    // 16 findings on 2026-12-01; the fix changes behaviour (basalt-server signal)
+    "typescript/require-array-sort-compare": "off",
+    // 9 findings on 2026-12-01; the fix changes behaviour (basalt-server signal)
+    "promise/always-return": "off",
+    // The repo's own rules, kept from before the base.
     "typescript/no-misused-promises": "error",
-    "typescript/await-thenable": "error",
-    "typescript/no-for-in-array": "error",
-    "typescript/no-implied-eval": "error",
     "typescript/no-unnecessary-type-assertion": "error",
     "typescript/restrict-template-expressions": "error",
     "typescript/unbound-method": "error",
-    "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/no-non-null-asserted-optional-chain": "error",
     "typescript/no-extra-non-null-assertion": "error",
@@ -41,22 +59,13 @@
     "typescript/no-this-alias": "error",
     "typescript/no-array-constructor": "error",
     "typescript/prefer-function-type": "error",
-    "no-unused-vars": "error",
     "prefer-const": "error",
     "prefer-template": "error",
     "prefer-exponentiation-operator": "error",
     "prefer-numeric-literals": "error",
     "prefer-regex-literals": "error",
-    "eqeqeq": [
-      "error",
-      "always",
-      {
-        "null": "ignore"
-      }
-    ],
     "no-debugger": "error",
     "no-empty": "error",
-    "no-var": "error",
     "no-sparse-arrays": "error",
     "no-extra-boolean-cast": "error",
     "no-useless-catch": "error",
@@ -67,7 +76,6 @@
     "no-lone-blocks": "error",
     "no-sequences": "error",
     "no-proto": "error",
-    "no-eval": "error",
     "no-script-url": "error",
     "no-with": "error",
     "no-shadow-restricted-names": "error",
@@ -149,20 +157,10 @@
     "apps/console/dist/**"
   ],
   "overrides": [
-    {
-      "files": ["packages/accounts/**"],
-      "rules": { "typescript/no-non-null-assertion": "off" }
-    },
+    { "files": ["packages/accounts/**"], "rules": { "typescript/no-non-null-assertion": "off" } },
     {
       "files": ["apps/server/test/work/table-types.test.ts"],
-      "rules": {
-        "typescript/ban-ts-comment": [
-          "error",
-          {
-            "ts-expect-error": "allow-with-description"
-          }
-        ]
-      }
+      "rules": { "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description" }] }
     }
   ]
 }

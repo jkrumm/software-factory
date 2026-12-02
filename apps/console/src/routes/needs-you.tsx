@@ -222,7 +222,7 @@ function NeedsYou() {
         <SidebarEntry
           label="All"
           pressed={!only}
-          render={(props) => <Link to="/needs-you" search={{ ...(project ? { project } : {}) }} {...props} />}
+          render={(props) => <Link to="/needs-you" search={project ? { project } : {}} {...props} />}
         />
         {NEED_KINDS.map((kind) => (
           <SidebarEntry
@@ -245,7 +245,7 @@ function NeedsYou() {
         <SidebarEntry
           label="All"
           pressed={!project}
-          render={(props) => <Link to="/needs-you" search={{ ...(only ? { kind: only } : {}) }} {...props} />}
+          render={(props) => <Link to="/needs-you" search={only ? { kind: only } : {}} {...props} />}
         />
         {projectNames.map((name) => (
           <SidebarEntry

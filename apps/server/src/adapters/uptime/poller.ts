@@ -71,11 +71,11 @@ export function uptimePoller(deps: UptimePollerDeps): {
         },
         signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
       })
-      if (!response.ok) return void log(`uptime feed: HTTP ${response.status}`)
+      if (!response.ok) return log(`uptime feed: HTTP ${response.status}`)
       const body = Snapshot.safeParse(await response.json())
-      if (!body.success) return void log('uptime feed: the body is not a snapshot')
+      if (!body.success) return log('uptime feed: the body is not a snapshot')
       if (body.data.status !== 'ready')
-        return void log(`uptime feed: status is not ready (${body.data.status.slice(0, 40)})`)
+        return log(`uptime feed: status is not ready (${body.data.status.slice(0, 40)})`)
       const now = deps.clock.now()
       last = { read: { ...count(body.data.monitors), at: now.toISOString() }, atMs: now.getTime() }
     } catch (error) {

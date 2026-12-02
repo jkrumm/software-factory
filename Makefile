@@ -89,10 +89,12 @@ check-static:
 	@echo "==> install (bun install --frozen-lockfile)"
 	@bun install --frozen-lockfile
 	@$(MAKE) --no-print-directory check-quick
+	@echo "==> tool pins equal the basalt-config base (pins.ts)"
+	@bun node_modules/basalt-config/src/pins.ts
 	@echo "==> format (oxfmt --check)"
 	@bunx --no-install oxfmt --check .
-	@echo "==> lint (oxlint --type-aware)"
-	@bunx --no-install oxlint -c .oxlintrc.json --type-aware apps packages tests scripts
+	@echo "==> lint (oxlint --type-aware, zero warnings)"
+	@bunx --no-install oxlint -c .oxlintrc.json --type-aware --deny-warnings apps packages tests scripts
 	@echo "==> shellcheck"
 	@shellcheck $$(git ls-files "scripts/*.sh")
 	@echo "==> typecheck (tsc --noEmit)"

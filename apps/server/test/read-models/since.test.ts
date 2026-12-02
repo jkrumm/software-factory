@@ -141,7 +141,12 @@ test('counts equal the stored facts, items are newest first and capped at 8', as
   expect(redacted.categories.shipped.items[0]?.title).toBe('Work in a private repository')
   expect(redacted.categories.shipped.items[1]?.title).toBe('Ship the thing')
   expect(redacted.categories.shipped.count).toBe(12)
-  expect(c.shipped.items.map((i) => i.at)).toEqual([...c.shipped.items.map((i) => i.at)].sort().reverse())
+  expect(c.shipped.items.map((i) => i.at)).toEqual(
+    c.shipped.items
+      .map((i) => i.at)
+      .sort()
+      .reverse(),
+  )
   expect(c.failed.count).toBe(failed)
   expect(c.failed.count).toBe(1)
   expect(c.dropped).toMatchObject({ count: dropped, items: [{ issue: 'issue_4' }] })

@@ -1,9 +1,8 @@
 import { CheckCircleIcon, ClockIcon, HourglassIcon, type Icon, QueueIcon } from '@phosphor-icons/react'
-import type { LeadSeat } from '@software-factory/contract'
+import type { LeadSeat, IssueKind } from '@software-factory/contract'
 import { ageWords } from '@/lib/age'
 import { cn } from '@/lib/utils'
 import type { CardLinkProps, LinkRender } from './card-link'
-import type { IssueKind } from '@software-factory/contract'
 import type { LozengeState } from './lozenge'
 import { MenuButton } from './menu-button'
 

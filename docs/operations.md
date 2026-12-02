@@ -99,7 +99,7 @@ fails on any raw colour.
 
 ## Check tiers
 
-`make check` runs install (frozen), oxfmt check, oxlint (type-aware), shellcheck, `tsc --noEmit`, the Console's
+`make check` runs install (frozen), the tool pin compare against `basalt-config`, oxfmt check, oxlint (type-aware, zero warnings), shellcheck, `tsc --noEmit`, the Console's
 typecheck and token, template and InfoHint freshness, `fallow audit --only dead-code` against the merge base (fails only on dead code the branch introduces; `.fallowrc.json` names the entry points and the accepted exceptions, and `fallow` is a pinned devDependency so CI runs it), the boundary script, the retired-word check, the vocabulary check,
 `make docs-check` (the README against the code), the public-hygiene scan, the Issue diagram and generated-CLI freshness
 checks, `bun test`, the scenarios (`tests/scenarios`: a real server and Postgres with fake `hc` and `agw`), then builds
@@ -345,7 +345,7 @@ there with the script; its failure message says what to do.
 - **Deploy locks.** `factory deploy-lock --project <name> -- <cmd>` holds a host-local symlink to the holder's pid and start time (a pid alive under another start time is a dead holder; a bare pid written before start times is still read, by the pid alone), and has no queue. The factory's own deploy (`scripts/deploy.sh`, `$DATA_DIR/deploy.lock`) still holds a bare pid and is judged by the pid alone. For both, an unreadable or uncreatable lock refuses the deploy (exit 75 / 1) and only a dead holder is reclaimed. A CLI from before the start time reads the new target as unreadable and exits 75 (its lead lands again), and the lock files it leaves behind stay readable by this one.
 - **CLI contract.** Commands are generated from the OpenAPI document (`apps/cli/src/generated/operations.ts`); `make check`
   fails when it is stale. The hand-written verbs and the credential rules: "The CLI" above.
-- **Tooling.** `bunfig.toml` sets `exact` and a 3-day release-age cooldown; never exclude a package from it.
+- **Tooling.** `bunfig.toml` sets `exact` and a 3-day release-age cooldown; only the owner's own `basalt-config` and `basalt-ui` are excluded from it, never a third-party package.
 - **Who may call what.** The orchestrator has the owner's rights bar the six owner-only routes of `policy.ts`'s header.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only.

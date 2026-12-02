@@ -37,7 +37,7 @@ const SUBJECT = { repo: 'app', key: 'x:1' }
 
 /** `pattern` is one letter per Issue closed a day apart: d done, h healed, x dropped, c cancelled */
 const history = (pattern: string): FinderIssue[] =>
-  [...pattern].map((ch, i) =>
+  Array.from(pattern, (ch, i) =>
     issue(i + 1, { d: 'done', h: 'healed', x: 'dropped', c: 'cancelled' }[ch] as IssueOutcome, i + 1),
   )
 

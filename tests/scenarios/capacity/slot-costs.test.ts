@@ -46,6 +46,7 @@ async function race(first: string, second: string) {
   void Promise.all(results).then(() => {
     done = true
   })
+  // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- done is set by the promise callback above; the loop reads it after each await
   while (!done) {
     most = Math.max(most, await granted())
     await Bun.sleep(40)
