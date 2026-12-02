@@ -48,6 +48,22 @@ test('watching is its own count and settling is not started; consecutive interva
   expect(bucket('09')?.notStarted).toEqual({ peak: 1, avg: 0.5 })
 })
 
+test('In work is running and paused together, and an Issue moving from one to the other is counted once', () => {
+  const intervals = [
+    { state: 'working', from: at('08:00'), to: at('09:00') },
+    { state: 'waiting', from: at('09:00'), to: at('10:00') },
+    { state: 'working', from: at('08:00'), to: at('08:30') },
+    { state: 'watching', from: at('10:00'), to: null },
+  ]
+  const trend = trendOf(intervals, { now: NOW, window: '24h', bucket: 'hour' })
+  const bucket = (hh: string) => trend.buckets.find((b) => b.at === `2026-11-07T${hh}:00:00.000Z`)
+  expect(bucket('08')?.inWork).toEqual({ peak: 2, avg: 1.5 })
+  expect(bucket('09')?.inWork).toEqual({ peak: 1, avg: 1 })
+  expect(bucket('10')?.inWork).toEqual({ peak: 0, avg: 0 })
+  expect(bucket('09')?.paused).toEqual({ peak: 1, avg: 1 })
+  expect(bucket('10')?.checking).toEqual({ peak: 1, avg: 1 })
+})
+
 test('the last bucket covers only the time that has passed; an open interval runs to now', () => {
   const trend = trendOf([{ state: 'waiting', from: at('12:15'), to: null }], {
     now: NOW,

@@ -222,9 +222,24 @@ describe('factory plan schema', () => {
 
 describe('plain forms', () => {
   test('issue list is one tab-separated line per Issue, and nothing for none', () => {
-    const card = (ref: string, state: string, repoName: string, title: string) => ({ ref, state, repoName, title })
-    const data = { issues: [card('issue_2', 'working', 'argo', 'Fix it'), card('issue_1', 'open', 'chat', 'Other')] }
-    expect(issueListPlain(data)).toBe('issue_2\tworking\targo\tFix it\nissue_1\topen\tchat\tOther')
+    const card = (
+      ref: string,
+      state: string,
+      repoName: string,
+      title: string,
+      stands: { count: 'notStarted' | 'inWork' | 'checking'; reason: string } | null,
+      outcome: string | null = null,
+    ) => ({ ref, state, repoName, title, stands, outcome })
+    const data = {
+      issues: [
+        card('issue_3', 'queued', 'argo', 'Wait', { count: 'notStarted', reason: 'the host' }),
+        card('issue_2', 'working', 'argo', 'Fix it', { count: 'inWork', reason: 'running' }),
+        card('issue_1', 'closed', 'chat', 'Other', null, 'done'),
+      ],
+    }
+    expect(issueListPlain(data)).toBe(
+      'issue_3\tnot started\tthe host\targo\tWait\nissue_2\tin work\trunning\targo\tFix it\nissue_1\tclosed\tdone\tchat\tOther',
+    )
     expect(issueListPlain({ issues: [] })).toBe('')
   })
 

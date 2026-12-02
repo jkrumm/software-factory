@@ -1,9 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  addIssue,
+  emptyWorkCounts,
   HELD_SPLITS,
+  openOfCounts,
   openOfWork,
   PAUSED_SPLITS,
   READY_LIMITS,
+  REASON_WORDS,
+  standingOf,
+  trendSeriesOfState,
   sumWorkCounts,
   workCountsOf,
   WORK_TREND_STATES,
@@ -11,6 +17,16 @@ import {
   workTrendOfState,
 } from '../src/work-words.ts'
 import { QUEUE_REASONS } from '../src/capacity.ts'
+import { type ReasonKind, REASONS } from '../src/reasons.ts'
+import { type WorkInput } from '../src/work-words.ts'
+
+/** The stored facts that put an Issue under one row of the reason table. */
+function inputOfKind(kind: ReasonKind): WorkInput {
+  if (kind === 'settling' || kind === 'working' || kind === 'watching') return { state: kind }
+  if (kind === 'none') return { state: 'queued' }
+  if ((QUEUE_REASONS as readonly string[]).includes(kind)) return { state: 'queued', queueKind: kind }
+  return { state: 'waiting', waitReason: kind }
+}
 
 describe('workOf', () => {
   test('a started Issue is Running or Paused, a shipped one is Checking', () => {
@@ -87,10 +103,36 @@ describe('the counts', () => {
     expect(Object.values(counts.split.held).reduce((a, b) => a + b)).toBe(counts.held)
   })
 
+  test('three counts add up to the open Issues, and the reasons to Not started plus In work', () => {
+    const counts = workCountsOf(issues)
+    expect(counts).toMatchObject({ notStarted: 4, inWork: 4, checking: 1 })
+    expect(openOfCounts(counts)).toBe(9)
+    expect(openOfCounts(counts)).toBe(openOfWork(counts))
+    expect(Object.values(counts.reasons).reduce((a, b) => a + b, 0)).toBe(counts.notStarted + counts.inWork)
+    expect(counts.reasons).toMatchObject({ running: 2, 'on a timer': 1, 'on you': 1, 'the host': 1, 'red line': 1 })
+  })
+
+  test('every row of the reason table lands under its word and its count', () => {
+    for (const [kind, row] of Object.entries(REASONS) as [ReasonKind, (typeof REASONS)[ReasonKind]][]) {
+      const counts = emptyWorkCounts()
+      addIssue(counts, inputOfKind(kind))
+      expect(standingOf(inputOfKind(kind))).toEqual({ count: row.count, reason: row.word })
+      expect(counts[row.count]).toBe(1)
+      expect(openOfCounts(counts)).toBe(1)
+      if (row.count === 'checking') expect(Object.values(counts.reasons).reduce((a, b) => a + b, 0)).toBe(0)
+      else expect(counts.reasons[row.word]).toBe(1)
+    }
+    expect(Object.keys(emptyWorkCounts().reasons)).toEqual([...REASON_WORDS])
+    expect(REASON_WORDS).not.toContain('the watch')
+    expect(standingOf({ state: 'closed' })).toBeNull()
+  })
+
   test('two counts add up', () => {
     const sum = sumWorkCounts(workCountsOf(issues), workCountsOf(issues))
     expect(openOfWork(sum)).toBe(18)
     expect(sum.split.paused.you).toBe(2)
+    expect(sum).toMatchObject({ notStarted: 8, inWork: 8, checking: 2 })
+    expect(sum.reasons['the host']).toBe(2)
   })
 
   test('the trend counts each stored state in one series, settling with queued', () => {
@@ -99,6 +141,11 @@ describe('the counts', () => {
     expect(workTrendOfState('queued')).toBe('notStarted')
     expect(workTrendOfState('watching')).toBe('checking')
     expect(workTrendOfState('closed')).toBeNull()
+    // In work is a series of its own over working and waiting
+    expect(trendSeriesOfState('working')).toEqual(['running', 'inWork'])
+    expect(trendSeriesOfState('waiting')).toEqual(['paused', 'inWork'])
+    expect(trendSeriesOfState('queued')).toEqual(['notStarted'])
+    expect(trendSeriesOfState('closed')).toEqual([])
     expect(Object.values(WORK_TREND_STATES).flat().sort()).toEqual([
       'queued',
       'settling',

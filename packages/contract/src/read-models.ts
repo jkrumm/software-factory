@@ -10,7 +10,7 @@ import {
   OPEN_ISSUE_STATES,
   type OpenIssueState,
 } from './vocab.ts'
-import { WORK_WORDS, WorkCounts } from './work-words.ts'
+import { Standing, WORK_WORDS, WorkCounts } from './work-words.ts'
 
 /**
  * The Console's computed screens: what waits on the owner, the Issues by state, the chain, the KPIs and the friction. Each
@@ -208,7 +208,7 @@ export const FlowProject = z
     repo: z.string(),
     /** every open Issue of the repo */
     open: z.number().int(),
-    /** the five words (`workOf`): they add up to `open` */
+    /** the three counts with their reasons and the five words (`workOf`): both add up to `open` */
     work: WorkCounts,
   })
   .meta({ id: 'FlowProject' })
@@ -239,7 +239,7 @@ export const FlowModel = z
     /** closed in the last 24 hours, newest first */
     closedRecently: z.array(FlowClosed),
     perProject: z.array(FlowProject),
-    /** every open Issue by the five words (`workOf`): the strip's and the Herdr bar's figures */
+    /** every open Issue by the three counts with their reasons and by the five words (`workOf`): the strip's and the Herdr bar's figures */
     work: WorkCounts,
     queueStates: QueueStatesView,
     /** the last 7 days in daily samples; counts only */
@@ -286,6 +286,8 @@ export const FlowTrendSeries = z
         paused: FlowTrendPoint,
         notStarted: FlowTrendPoint,
         checking: FlowTrendPoint,
+        /** a lead has it, running or waiting: the three counts' second, beside Not started and Checking */
+        inWork: FlowTrendPoint,
       }),
     ),
   })
@@ -319,6 +321,8 @@ export const ChainNode = z
     state: z.string(),
     /** the word it stands under (`workOf`): an open Issue's five, a row's `planned` with its split `due` (to file now), `issue` (after another Issue) or `date` (not before a time); null for a closed Issue */
     work: z.strictObject({ word: z.enum([...WORK_WORDS, 'planned']), split: z.string().nullable() }).nullable(),
+    /** an open Issue's count and reason (`reasonOf`); null for a closed Issue and for a row */
+    stands: Standing.nullable().optional(),
     /** an Issue's settled kind, else its filed one (`chore` when unknown); a row's `kind` (default `feature`) */
     issueKind: z.enum(ISSUE_KINDS),
     /** when the Issue entered the state it is in; null for a row */
@@ -1301,7 +1305,7 @@ export const ProjectDigestCounts = z
   .strictObject({
     /** closed done or healed in the last 7 days */
     done7d: z.number().int().min(0),
-    /** the open Issues by the five words (`workOf`) */
+    /** the open Issues by the three counts with their reasons and by the five words (`workOf`) */
     work: WorkCounts,
   })
   .meta({ id: 'ProjectDigestCounts' })

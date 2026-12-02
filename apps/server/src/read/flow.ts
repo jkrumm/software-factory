@@ -1,13 +1,12 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
-  addWork,
+  addIssue,
   emptyWorkCounts,
   ISSUE_KINDS,
   ISSUE_ORIGINS,
   ISSUE_OUTCOMES,
   OPEN_ISSUE_STATES,
-  workOf,
   type WorkCounts,
   type FlowIssue,
   type FlowModel,
@@ -207,14 +206,10 @@ export async function readFlow(
     column.issues.push(issue)
     const counts = perProject.get(repoOf(row.repo)) ?? { open: 0, work: emptyWorkCounts() }
     counts.open++
-    // the one definition of the five words (`workOf`): they add up to `open`; a hidden repo still counts by its real queue reason
-    const placed = workOf({
-      state: row.state,
-      waitReason: row.wait_reason,
-      queueKind: options.queue?.get(row.id)?.kind,
-    })
-    addWork(counts.work, placed)
-    addWork(work, placed)
+    // the one definition of the three counts, their reasons and the five words (`reasonOf`): they add up to `open`; a hidden repo still counts by its real queue reason
+    const placed = { state: row.state, waitReason: row.wait_reason, queueKind: options.queue?.get(row.id)?.kind }
+    addIssue(counts.work, placed)
+    addIssue(work, placed)
     perProject.set(repoOf(row.repo), counts)
   }
 
