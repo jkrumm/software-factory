@@ -46,7 +46,7 @@ export function capacityForLeads(
     windows: {
       wall: (account, since) => windowOf(deps, account, since),
       spent: (account) => spentOf(deps, account),
-      hit: (account) => windowHit(deps, account, exhaust),
+      hit: (account, at) => windowHit(deps, account, at, exhaust),
     },
   }
 }

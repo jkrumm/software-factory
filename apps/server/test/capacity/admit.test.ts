@@ -1033,13 +1033,34 @@ describe('the ports other packages take', () => {
       account('near', { fiveHourUsed: 95, wallResetAt: new Date('2026-11-07T15:00:00Z') }),
     ]
     value(await admissionPass(world.deps))
-    expect(value(await port.windows.hit('iu'))).toEqual({ until: new Date('2026-11-09T16:00:00Z') })
-    expect(value(await port.windows.hit('near'))).toEqual({ until: new Date('2026-11-07T15:00:00Z') })
-    expect(value(await port.windows.hit('calm'))).toEqual({ until: null })
-    expect(value(await port.windows.hit('nobody'))).toEqual({ until: null })
+    expect(value(await port.windows.hit('iu', world.clock.now()))).toEqual({ until: new Date('2026-11-09T16:00:00Z') })
+    expect(value(await port.windows.hit('near', world.clock.now()))).toEqual({
+      until: new Date('2026-11-07T15:00:00Z'),
+    })
+    expect(value(await port.windows.hit('calm', world.clock.now()))).toEqual({ until: null })
+    expect(value(await port.windows.hit('nobody', world.clock.now()))).toEqual({ until: null })
+    // both windows look used and neither is near: the sooner reset is marked
+    world.accounts.rows = [
+      account('both', {
+        fiveHourUsed: 55,
+        fiveHourResetsAt: new Date('2026-11-07T15:00:00Z'),
+        weeklyUsed: 60,
+        weeklyResetsAt: new Date('2026-11-09T16:00:00Z'),
+      }),
+    ]
+    nextSample()
+    value(await admissionPass(world.deps))
+    expect(value(await port.windows.hit('both', world.clock.now()))).toEqual({
+      until: new Date('2026-11-07T15:00:00Z'),
+    })
+    // a stop recorded long after it happened (a spool replay) marks nothing
+    expect(value(await port.windows.hit('both', new Date(world.clock.now().getTime() - 11 * 60_000)))).toEqual({
+      until: null,
+    })
     expect(exhausted).toEqual([
       { account: 'iu', until: new Date('2026-11-09T16:00:00Z') },
       { account: 'near', until: new Date('2026-11-07T15:00:00Z') },
+      { account: 'both', until: new Date('2026-11-07T15:00:00Z') },
     ])
   })
 

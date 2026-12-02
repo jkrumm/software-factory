@@ -34,7 +34,7 @@ export async function recordHook(deps: LeadDeps, line: SpoolLine): Promise<Resul
     )
     if (account.ok && account.value) {
       // The wall is marked on the account first: the picker then leaves it out until the window resets, whatever a sample says.
-      const hit = await deps.windows.hit(account.value)
+      const hit = await deps.windows.hit(account.value, at)
       const window = hit.ok && hit.value.until ? null : await deps.windows.wall(account.value, new Date(line.at))
       const opens = hit.ok && hit.value.until ? hit.value.until : window?.ok ? window.value.resetAt : null
       if (opens) wall = `the account's window opens again at ${opens.toISOString()}`

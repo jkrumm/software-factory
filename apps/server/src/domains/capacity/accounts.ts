@@ -88,7 +88,8 @@ const WALL_EVIDENCE_PERCENT = 50
 
 /**
  * Until when an account is spent after a session hit its limit on it: the reset of the window nearest its ceiling when the
- * reading has one (`wallResetAt`), else of the fullest window that is at least `WALL_EVIDENCE_PERCENT` used and resets ahead.
+ * reading has one (`wallResetAt`), else the earliest reset among the windows that are at least `WALL_EVIDENCE_PERCENT` used (when
+ * the wall could be either, the shorter mark is the cheaper mistake: a lead refused again marks the next window).
  * The wall is the evidence, not the sample: a reading that shows the account at 59 % (a lagging session's figure) does not
  * argue with a lead that was refused. Null: no window to blame, or none resets ahead (a throttle is no window).
  */
@@ -98,10 +99,10 @@ export function hitUntil(reading: AccountReading, now: Date): Date | null {
     { used: reading.fiveHourUsed, reset: reading.fiveHourResetsAt },
     { used: reading.weeklyUsed, reset: reading.weeklyResetsAt },
   ]
-  const blamed = windows
-    .filter((w) => (w.used ?? 0) >= WALL_EVIDENCE_PERCENT && w.reset !== null && w.reset > now)
-    .toSorted((a, b) => (b.used ?? 0) - (a.used ?? 0))[0]
-  return blamed?.reset ?? null
+  const resets = windows.flatMap((w) =>
+    (w.used ?? 0) >= WALL_EVIDENCE_PERCENT && w.reset !== null && w.reset > now ? [w.reset] : [],
+  )
+  return resets.toSorted((a, b) => a.getTime() - b.getTime())[0] ?? null
 }
 
 export const isFresh = (reading: AccountReading, now: Date): boolean =>

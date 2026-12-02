@@ -896,17 +896,23 @@ export async function spentOf(deps: PlanningDeps, account: string): Promise<Resu
   })
 }
 
+/** A limit stop older than this when it is recorded (a spool replay after a restart) marks nothing. */
+const STALE_STOP_MS = 10 * 60_000
+
 /**
  * **A wall is marked on the account.** A session of the account was refused (a `limit_stop`): the account is limit-hit until
  * the reset of the window it ran into (`hitUntil`), through `exhaust` (`claude-account exhausted`), which the picker honours
  * over any sample that disagrees. Without it a lagging session's low figure reopened an account at 100 % and the next lead
- * started there. Null until: no window to blame, nothing is marked.
+ * started there. Null until: no window to blame, or a stop older than `STALE_STOP_MS` (a replay says nothing of the account
+ * now), and nothing is marked.
  */
 export async function windowHit(
   deps: PlanningDeps,
   account: string,
+  at: Date,
   exhaust: (account: string, until: Date) => Result<void, PortError>,
 ): Promise<Result<{ until: Date | null }, PortError>> {
+  if (deps.clock.now().getTime() - at.getTime() > STALE_STOP_MS) return ok({ until: null })
   const read = await deps.uow.run(async ({ capacity }) =>
     ok((await capacity.latestReadings()).find((r) => r.account === account) ?? null),
   )
