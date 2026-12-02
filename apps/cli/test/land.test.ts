@@ -1531,7 +1531,27 @@ describe("factory land follows the project's merge setting", () => {
     await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
     const result = await land().done
     expect(result.code).toBe(1)
+    expect(result.err).toContain("it waits on another person's review")
     expect(await calls()).not.toContain('--admin')
+  })
+
+  test("a project.yaml the branch adds where the default branch has none grants nothing: the host-local file's person holds", async () => {
+    await git(work, 'checkout', '--quiet', 'master')
+    await git(work, 'pull', '--quiet', '--ff-only', 'origin', 'master')
+    await git(work, 'rm', '--quiet', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: no committed project file')
+    await git(work, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'checkout', '--quiet', BRANCH)
+    await git(work, 'rebase', '--quiet', 'master')
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: pr }\n')
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\n')
+    await git(work, 'add', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: the branch adds a project file')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('factory issue defer issue_7')
+    expect(await calls()).not.toContain('gh pr merge')
   })
 
   test('an unstated merge (committed file, no key) is never merged past a missing review: refused as before', async () => {

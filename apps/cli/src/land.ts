@@ -269,12 +269,29 @@ interface Project {
  * The `merge` that the default branch's committed project.yaml names. A committed file is read from the base, never from
  * the lead's own branch: a branch that wrote `merge: factory` into it would grant itself the admin merge.
  */
-async function mergeOnBase(sh: Shell, base: string): Promise<Merger | undefined> {
-  await sh.run(['git', 'fetch', '--quiet', 'origin', base])
-  const text = await sh.read(['git', 'show', `origin/${base}:project.yaml`])
-  if (text === null) return undefined
-  const doc = parse(text) as { merge?: unknown } | null
-  return mergeOf(doc?.merge, `origin/${base}:project.yaml`)
+async function mergeOnBase(sh: Shell, base: string): Promise<{ merge?: Merger } | null> {
+  const fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
+  // a base that cannot be read must not read as a file that grants nothing (the default would be the looser one); the
+  // last fetched copy of it stands in for a fetch that failed
+  if (fetched.code !== 0 && (await sh.run(['git', 'rev-parse', '--verify', '--quiet', `origin/${base}`])).code !== 0)
+    throw new Refused(
+      'setup',
+      `origin/${base} cannot be fetched to read who merges: ${lastLines(fetched.err || fetched.out) || `exit ${fetched.code}`}`,
+      'factory land again',
+    )
+  const ref = `origin/${base}:project.yaml`
+  if ((await sh.run(['git', 'cat-file', '-e', ref])).code !== 0) return null
+  const text = await sh.read(['git', 'show', ref])
+  if (text === null) throw new Refused('setup', `${ref} cannot be read`, 'factory land again')
+  const merge = mergeOf((parse(text) as { merge?: unknown } | null)?.merge, ref)
+  return merge ? { merge } : {}
+}
+
+/** The `merge` of the repo's host-local project file, where there is one. */
+function hostLocalMerge(repo: string): Merger | undefined {
+  const path = hostLocalPath(repo)
+  if (!path || !existsSync(path)) return undefined
+  return mergeOf((parse(readFileSync(path, 'utf8')) as { merge?: unknown } | null)?.merge, path)
 }
 
 /** The `merge` a project file names; a value the schema refuses is refused here too. */
@@ -356,7 +373,8 @@ const notGitHub = (url: string): boolean =>
 
 async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const root = sh.cwd
-  const project = readProject(root, await repoNameOf(sh))
+  const repoName = await repoNameOf(sh)
+  const project = readProject(root, repoName)
   const url = await sh.read(['git', 'remote', 'get-url', 'origin'])
   if (url === null)
     throw new Refused('setup', 'the repo has no origin remote', 'git remote add origin <url>, then factory land again')
@@ -386,9 +404,15 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const branch = await sh.read(['git', 'symbolic-ref', '--short', 'HEAD'])
   if (!branch) throw new Refused('setup', 'HEAD is detached', 'git switch <your branch>, then factory land again')
   // `--pr` names a pull request, so an unstated mode is that; a remote that is a local path has no rules to ask
-  // the grant of a committed file is the default branch's, not this branch's; a host-local file is the owner's own
-  const stated = project.source === 'file' ? await mergeOnBase(sh, base) : project.merge
-  const merger = projectMerger({ merge: stated }, project.source)
+  // the grant of a committed file is the default branch's, not this branch's; a host-local file is the owner's own, and so
+  // is the answer where the default branch has no committed file (one this branch adds grants nothing)
+  const onBase = project.source === 'file' ? await mergeOnBase(sh, base) : null
+  const local = project.source === 'file' && onBase === null ? hostLocalPath(repoName) : null
+  const hasLocal = local !== null && existsSync(local)
+  const source = project.source === 'file' && onBase === null ? (hasLocal ? 'local' : 'defaults') : project.source
+  const stated =
+    project.source !== 'file' ? project.merge : onBase ? onBase.merge : hasLocal ? hostLocalMerge(repoName) : undefined
+  const merger = projectMerger({ merge: stated }, source)
   // a person's approval merges, and only a pull request holds one
   const mode =
     merger === 'person'
