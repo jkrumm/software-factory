@@ -639,6 +639,6 @@ last 7 days measured: windows, merges, the median hold, and the median and p90 w
   dollars of work at API prices in 7 days (leads 7,020). The free metered budget is about 300 dollars a month, which buys under 100 lead-row Issues at
   Sonnet prices, or an estimated 400 to 600 on the cheaper GPT tiers (third-party ratios, not measured on leads). The gateway serves those GPT tiers on
   its OpenAI side only, and the Claude credit pools refuse Claude-Code-shaped requests, so either source needs another program. The server's start,
-  resume, account environment and screen reader sit behind one profile (`apps/server/src/adapters/programs/claude-code.ts`); Claude Code is still
-  assumed by the hook events (`apps/cli/src/hook.ts`), the transcript parsers, `packages/accounts` and the brief; outside this repo, the guard hooks (one of seven shell guards runs under OpenCode)
+  resume, account environment and screen reader sit behind one profile each (`apps/server/src/adapters/programs/claude-code.ts`, `opencode.ts`); Claude Code is still
+  assumed by the hook events (`apps/cli/src/hook.ts`, which the OpenCode plugin feeds with the same payloads), the transcript parsers and `packages/accounts`; outside this repo, the guard hooks (one of seven shell guards runs under OpenCode)
   and `rd`. It would reopen with a metered budget several times larger, or a need to run without the one vendor.
