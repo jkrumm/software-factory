@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ReadSessionCards, ThroughputModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { readHostSamples } from '../../src/read/host.ts'
@@ -18,9 +18,8 @@ const NOW = new Date('2026-11-07T12:00:00Z')
 const t = (hhmm: string): Date => new Date(`2026-11-07T${hhmm}:00Z`)
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   const { sql } = db
-  await migrate(sql, await loadMigrations())
   await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('app', '/src/app', 'file', '{}')`
   for (const [n, repo] of [
     [1, 'app'],

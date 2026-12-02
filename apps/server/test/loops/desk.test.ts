@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ErrandScreenAnswer } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { fakeAgw } from '../support/agw.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
 import { postgresDeskStore } from '../../src/adapters/postgres/desk-store.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresReviewStore } from '../../src/adapters/postgres/review-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
@@ -85,7 +85,7 @@ const push: PushPort = {
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
 })
 afterAll(() => db.stop())
 
@@ -101,8 +101,7 @@ const stores = (tx: Parameters<Parameters<typeof postgresUnitOfWork>[1]>[0]) => 
 const uow = () => postgresUnitOfWork(db.sql, stores)
 
 beforeEach(async () => {
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  await resetMigrated(db.sql)
   clock.set(new Date('2026-11-13T08:00:00Z'))
   checks = {}
   ran = []
@@ -270,8 +269,7 @@ describe('an Errand that asks the owner to approve a pull request', () => {
       [{ state: 'MERGED', reviewDecision: 'APPROVED' }, 'the pull request was merged'],
     ]
     for (const [body, reason] of cases) {
-      await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-      await migrate(db.sql, await loadMigrations())
+      await resetMigrated(db.sql)
       const issueId = await workingIssue()
       await raise(issueId, { summary: 'Approve PR #7' })
       value(await screenErrands(deps))

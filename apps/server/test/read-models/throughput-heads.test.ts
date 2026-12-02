@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ThroughputModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { windowsOf } from '../../src/read/throughput-heads.ts'
 import { readThroughput } from '../../src/read/throughput.ts'
 
@@ -15,9 +15,8 @@ const t = (hhmm: string, day = '11-07'): Date => new Date(`2026-${day}T${hhmm}Z`
 const MIN = 60_000
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   await seed()
 })
 afterAll(() => db.stop())

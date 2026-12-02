@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { RetroModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
 import { githubCiTimes } from '../../src/adapters/selfwatch/github.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { readRetro } from '../../src/read/retro.ts'
 import { readRetroBuild } from '../../src/read/retro-build.ts'
@@ -29,9 +29,8 @@ const step = (repo: string | null, name: string, minutes: number, waitMs: number
   VALUES (${at}, ${name}, ${repo}, ${minutes * MIN}, ${waitMs})`
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   // two Issues closed in `app`, one in `lib`, one before the window
   await closed('issue_1', 'app', ago(48))
   await closed('issue_2', 'app', ago(24))

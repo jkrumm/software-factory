@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { KPI_CATALOG, KpiModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readKpis } from '../../src/read/kpis.ts'
 import { FINDING_PREFIX } from '../../src/domains/intake/rules.ts'
 
@@ -13,9 +13,8 @@ const NOW = new Date('2026-11-17T12:00:00Z')
 const ago = (hours: number): Date => new Date(NOW.getTime() - hours * 3_600_000)
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
 
   // three Decisions the owner answered (the floor of a share is three): two with the recommended option (in other case and with spaces), one with the other
   await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_5', 'app', 'working', 1)`

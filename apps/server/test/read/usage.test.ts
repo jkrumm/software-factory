@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { createReader, type ReadApi } from '../../src/read/reader.ts'
@@ -21,9 +21,7 @@ const RECORDS = `CREATE TABLE usage.records_unique (
   cache_write_5m_tokens bigint, cache_write_1h_tokens bigint, cost_usd numeric)`
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
   const { sql } = db
   await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('argo', '/src/argo', 'file', '{}')`
   for (const n of [1, 2]) {

@@ -104,7 +104,7 @@ typecheck and token, template and InfoHint freshness, `fallow audit --only dead-
 `make docs-check` (the README against the code), the public-hygiene scan, the generated blocks of docs/language.md and generated-CLI freshness
 checks, `bun test`, the scenarios (`tests/scenarios`: a real server and Postgres with fake `hc` and `agw`), then builds
 the Console and runs its Playwright suite (`make e2e`, `tests/e2e`) against a seeded server. `make fmt` formats. The tests
-start a private Postgres cluster with `initdb` (on `PATH`, or `PG_BIN_DIR`); nothing touches a real database.
+start a private Postgres cluster (`initdb` on `PATH`, or `PG_BIN_DIR`); nothing touches a real database. The `initdb` ran once per host and server version: each cluster is a copy of that data dir (`/tmp/factory-pgt-*`), and the server tests copy one with the migrations already applied (`startMigratedCluster`, `resetMigrated` between tests), so a file's setup is a copy and a start, not an `initdb` and 127 migrations.
 
 `make check` (and `make test`, `make e2e` alone) goes through `factory slot run` when `factory` is installed: one lease on
 the host's test slots for the whole check, "queued for a test slot" on stderr while it waits, a wait past 45 min exits 75

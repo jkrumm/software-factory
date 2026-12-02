@@ -1,6 +1,6 @@
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresCapacityStore } from '../../src/adapters/postgres/capacity-store.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
@@ -207,7 +207,7 @@ export interface World {
 }
 
 export async function startWorld(): Promise<World> {
-  const db = await startTestCluster()
+  const db = await startMigratedCluster()
   const clock = fixedClock('2026-11-07T12:00:00Z')
   const source = new FakeSource()
   const host = new FakeHost()
@@ -236,8 +236,7 @@ export async function startWorld(): Promise<World> {
       limits: { loadCeiling: 60, memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 75 } },
     },
     async reset() {
-      await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-      await migrate(db.sql, await loadMigrations())
+      await resetMigrated(db.sql)
       source.repos.clear()
       source.reads = []
       host.loadValue = ok(1)

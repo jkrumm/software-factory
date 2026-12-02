@@ -15,9 +15,9 @@ import {
   type ReasonKind,
   type WorkCounts,
 } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readChain } from '../../src/read/chain.ts'
 import { DIGEST_WINDOW_MS, countsOf } from '../../src/kernel/digest-scope.ts'
 import { readFlow } from '../../src/read/flow.ts'
@@ -37,9 +37,8 @@ const ago = (hours: number): Date => new Date(NOW.getTime() - hours * 3_600_000)
 const json = (value: unknown): string => JSON.stringify(value)
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
 })
 afterAll(() => db.stop())
 

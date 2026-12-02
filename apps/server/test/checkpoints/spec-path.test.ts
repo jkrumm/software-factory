@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { fakeAgw } from '../support/agw.ts'
 import { fileBlobStore } from '../../src/adapters/blobs/filesystem.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
@@ -130,7 +130,7 @@ let db: TestCluster
 let blobDir: string
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   blobDir = await mkdtemp('/tmp/factory-blobs-')
 })
 
@@ -143,8 +143,7 @@ const clock: FixedClock = fixedClock('2026-11-14T08:00:00Z')
 let deps: CheckpointLoopDeps & PageDeps
 
 beforeEach(async () => {
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  await resetMigrated(db.sql)
   clock.set(new Date('2026-11-14T08:00:00Z'))
   const uow = postgresUnitOfWork(db.sql, (tx) => ({
     work: postgresWorkStore(tx),

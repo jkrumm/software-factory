@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { CapacityLoopModel, ThroughputModel } from '@software-factory/contract'
 import { seedFinding } from '../seed-ledger.ts'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { loadEpoch } from '../../src/adapters/throughput-epoch.ts'
 import { throughputPass } from '../../src/app/loops/throughput.ts'
@@ -52,8 +52,7 @@ async function closed(id: string, at: Date, repo = 'app') {
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
   const { sql } = db
 
   // host minutes: one before the epoch (critical, swap 90), two after (warning, then normal)

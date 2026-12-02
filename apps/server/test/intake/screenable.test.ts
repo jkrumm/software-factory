@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { SCREEN_BATCH } from '../../src/domains/intake/screen.ts'
 import { readNeeds } from '../../src/read/needs.ts'
 
@@ -12,12 +12,11 @@ const HOUR = 3_600_000
 const ago = (hours: number): Date => new Date(NOW.getTime() - hours * HOUR)
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
 })
 afterAll(() => db.stop())
 beforeEach(async () => {
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  await resetMigrated(db.sql)
 })
 
 async function hold(

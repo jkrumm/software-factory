@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { RetroWasteSource } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { seedFinding } from '../seed-ledger.ts'
 import { readClosedSince, readRetroOutcomes } from '../../src/read/retro-outcomes.ts'
 import { WAITS } from '../../src/domains/work/issue.ts'
@@ -29,8 +29,7 @@ async function issue(filedAgo: number, closedAfter: number | null, outcome?: str
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
 })
 afterAll(() => db.stop())
 

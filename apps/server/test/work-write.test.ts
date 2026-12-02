@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../src/adapters/postgres/migrate.ts'
 import { postgresUnitOfWork } from '../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../src/adapters/postgres/work-store.ts'
 import { fileIssue, type IssueWrites, recordIssueEvent } from '../src/app/issues.ts'
@@ -20,7 +20,7 @@ import { err, ok, portError, type Result } from '../src/kernel/result.ts'
 let db: TestCluster
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
 })
 
 afterAll(async () => {
@@ -33,8 +33,7 @@ let uow: IssueWrites
 let deps: { uow: IssueWrites; clock: typeof clock; ids: typeof ids }
 
 beforeEach(async () => {
-  await db.sql`DROP SCHEMA IF EXISTS factory CASCADE`
-  await migrate(db.sql, await loadMigrations())
+  await resetMigrated(db.sql)
   ids = sequentialIds()
   uow = postgresUnitOfWork(db.sql, (tx) => ({ work: postgresWorkStore(tx) }))
   deps = { uow, clock, ids }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { readThroughput } from '../../src/read/throughput.ts'
 import { redactThroughput } from '../../src/read/throughput-redact.ts'
 
@@ -15,9 +15,8 @@ const NOW = new Date('2026-11-07T12:00:00Z')
 const at = (hhmm: string, day = '11-07'): Date => new Date(`2026-${day}T${hhmm}:00Z`)
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   await seed()
 })
 afterAll(() => db.stop())

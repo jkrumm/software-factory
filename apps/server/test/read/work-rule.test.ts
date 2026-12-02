@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { createApp } from '../../src/api/app.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
@@ -38,8 +38,7 @@ let db: TestCluster
 let app: ReturnType<typeof createApp>
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
   const { sql } = db
   for (const [name, repo, source] of [
     ['argo', '/src/argo', 'file'],

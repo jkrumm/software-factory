@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { RetroModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { retroText } from '../../src/domains/improve/retro.ts'
 import { readRetro } from '../../src/read/retro.ts'
 
@@ -27,9 +27,8 @@ const verdict = async (id: string, verdict: string, note: string | null, at: Dat
 }
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  db = await startMigratedCluster()
   sql = db.sql
-  await migrate(sql, await loadMigrations())
   await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES ('issue_1', 'app', 'working', NULL, 1)`
   for (const [id, kind, title] of [
     ['artifact_a', 'spec', 'Spec A'],

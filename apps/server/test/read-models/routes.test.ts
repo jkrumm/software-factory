@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { ChainModel, FlowModel, MachineModel, NeedsModel, SeatsModel } from '@software-factory/contract'
-import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
-import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 
 /** The routes behind the real auth plugin: who may read, the redaction by caller, the days query, the unbound 503. */
 const TOKENS = {
@@ -19,8 +19,7 @@ const get = (target: ReturnType<typeof createApp>, path: string, token?: string)
   target.handle(new Request(`http://localhost${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} }))
 
 beforeAll(async () => {
-  db = await startTestCluster()
-  await migrate(db.sql, await loadMigrations())
+  db = await startMigratedCluster()
   await db.sql`INSERT INTO factory.issues (id, repo, state, wait_reason, version) VALUES ('issue_1', 'work-app', 'waiting', 'errand', 2)`
   await db.sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at)
     VALUES ('errand_1', 'k1', 'issue_1', 1, 'Rotate the key in the portal', now(), now())`

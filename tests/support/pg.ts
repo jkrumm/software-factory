@@ -1,8 +1,19 @@
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { SQL } from 'bun'
+
+/** What every cluster of one caller starts with, applied once to a started cluster: the key names it (a changed key is a new template). */
+export interface TemplatePrepare {
+  key: string
+  apply(sql: SQL): Promise<void>
+}
+
+interface Template {
+  data: string
+  password: string
+}
 
 /** A private Postgres cluster for one test file: nothing it does touches a real database. */
 export interface TestCluster {
@@ -52,6 +63,22 @@ async function pgBinDir(): Promise<string> {
 }
 
 const CLUSTER_PREFIX = 'factory-pg-'
+/** A template (an initdb'd data dir kept for the next cluster to copy) lives under this prefix, which the stale sweep leaves alone. */
+const TEMPLATE_PREFIX = 'factory-pgt-'
+/** A template of another server version or initdb setup is removed once it is this old (a build that died, likewise). */
+const STALE_TEMPLATE_MS = 24 * 60 * 60 * 1000
+/** Names the initdb setup in the template's key: change it with the `initdb` arguments below. */
+const TEMPLATE_SETUP = 'factory/C/UTF8/scram-sha-256/v1'
+
+/** Removes the templates and unfinished builds that are not `keep` and have not been touched for a day. */
+async function sweepStaleTemplates(keep: string): Promise<void> {
+  const now = Date.now()
+  for (const name of await readdir('/tmp').catch(() => [] as string[])) {
+    if (!name.startsWith(TEMPLATE_PREFIX) || `/tmp/${name}` === keep) continue
+    const info = await stat(join('/tmp', name)).catch(() => null)
+    if (info && now - info.mtimeMs > STALE_TEMPLATE_MS) await rm(join('/tmp', name), { recursive: true, force: true })
+  }
+}
 /** A test file's cluster lives for minutes; one this old belongs to a run that was killed before its teardown. */
 const STALE_CLUSTER_MS = 2 * 60 * 60 * 1000
 
@@ -88,6 +115,68 @@ async function startOnFreePort(bin: string, root: string, data: string): Promise
   }
 }
 
+/**
+ * The initdb'd data dir every cluster starts from, made once per server version and host: `initdb` took 0.7 s of the
+ * ~1 s a cluster cost each of the ~65 test files that start one. Built beside its place and renamed into it, so
+ * parallel test workers that find none each build one and the first rename wins; the others discard theirs. The
+ * password is the template's, kept in its 0700 directory like the per-cluster pwfile was.
+ */
+async function templateFor(bin: string, prepare?: TemplatePrepare): Promise<Template> {
+  const version = await new Response(Bun.spawn([join(bin, 'initdb'), '--version'], { stdout: 'pipe' }).stdout).text()
+  const setup = `${bin}\n${version}\n${TEMPLATE_SETUP}\n${prepare?.key ?? ''}`
+  const key = new Bun.CryptoHasher('sha256').update(setup).digest('hex').slice(0, 16)
+  const root = `/tmp/${TEMPLATE_PREFIX}${key}`
+  const read = async () => ({ data: join(root, 'data'), password: (await readFile(join(root, 'pw'), 'utf8')).trim() })
+  if (await Bun.file(join(root, 'pw')).exists()) return read()
+  await sweepStaleTemplates(root)
+
+  const build = await mkdtemp(`/tmp/${TEMPLATE_PREFIX}build-`)
+  try {
+    if (prepare) {
+      // the plain template, then what the caller keeps in every cluster of its own (a schema), applied once
+      const plain = await templateFor(bin)
+      await writeFile(join(build, 'pw'), plain.password, { mode: 0o600 })
+      await copyData(plain.data, join(build, 'data'))
+      const port = await startOnFreePort(bin, build, join(build, 'data'))
+      const sql = new SQL(`postgres://factory:${plain.password}@127.0.0.1:${port}/postgres`, { max: 1 })
+      try {
+        await prepare.apply(sql)
+      } finally {
+        await sql.close()
+        await run([join(bin, 'pg_ctl'), '-D', join(build, 'data'), '-m', 'fast', '-w', 'stop'])
+      }
+    } else {
+      const password = randomBytes(18).toString('hex')
+      await writeFile(join(build, 'pw'), password, { mode: 0o600 })
+      await run([
+        join(bin, 'initdb'),
+        '-U',
+        'factory',
+        '--locale=C',
+        '-E',
+        'UTF8',
+        '--auth=scram-sha-256',
+        `--pwfile=${join(build, 'pw')}`,
+        '-D',
+        join(build, 'data'),
+      ])
+    }
+    await rename(build, root).catch(async (error) => {
+      if (!(await Bun.file(join(root, 'pw')).exists())) throw error
+      await rm(build, { recursive: true, force: true })
+    })
+  } catch (error) {
+    await rm(build, { recursive: true, force: true })
+    throw error
+  }
+  return read()
+}
+
+/** Copies the template's data dir (a clone where the file system has them: no bytes are written on APFS). */
+async function copyData(from: string, to: string): Promise<void> {
+  await run(process.platform === 'darwin' ? ['cp', '-cR', from, to] : ['cp', '-R', '--reflink=auto', from, to])
+}
+
 let swept = false
 
 /**
@@ -110,16 +199,15 @@ async function sweepStaleClusters(bin: string): Promise<void> {
 
 /**
  * Starts a cluster in a temp dir. It listens on 127.0.0.1 because Bun's SQL client takes no unix socket from a URL, and
- * a server process gets its database as `DATABASE_URL`; the random password keeps other local users out.
+ * a server process gets its database as `DATABASE_URL`; the password (the template's, in a 0700 directory) keeps other local
+ * users out. With `prepare`, the cluster starts from the template with that applied, not from an empty one.
  */
-export async function startTestCluster(): Promise<TestCluster> {
+export async function startTestCluster(options: { prepare?: TemplatePrepare } = {}): Promise<TestCluster> {
   // /tmp, not os.tmpdir(): macOS temp paths can push the socket path past its length limit.
   const root = await mkdtemp(`/tmp/${CLUSTER_PREFIX}`)
   const data = join(root, 'data')
-  const pwfile = join(root, 'pw')
-  const password = randomBytes(18).toString('hex')
-  await writeFile(pwfile, password, { mode: 0o600 })
   const bin = await pgBinDir()
+  let password = ''
 
   // `pg_ctl stop` is attempted whenever a postmaster.pid exists, not only after a `start` that returned: a `start -w`
   // that timed out on a loaded host leaves a running postmaster behind.
@@ -130,18 +218,9 @@ export async function startTestCluster(): Promise<TestCluster> {
   let port: number
   try {
     await sweepStaleClusters(bin)
-    await run([
-      join(bin, 'initdb'),
-      '-U',
-      'factory',
-      '--locale=C',
-      '-E',
-      'UTF8',
-      '--auth=scram-sha-256',
-      `--pwfile=${pwfile}`,
-      '-D',
-      data,
-    ])
+    const template = await templateFor(bin, options.prepare)
+    password = template.password
+    await copyData(template.data, data)
     port = await startOnFreePort(bin, root, data)
   } catch (error) {
     await stopCluster()
