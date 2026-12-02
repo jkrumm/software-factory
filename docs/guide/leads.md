@@ -159,7 +159,7 @@ A hook is the event handler `factory hook <event>` that tells the factory what a
 **Example files:**
 
 - [`hook.ts`, the budgets](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts): the 200 ms lock and the 300 ms post
-- [`hook.ts`, `toEvent`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts): the six hook events and the factory event each one stands for
+- [`hook.ts`, `toEvent`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts): the hook events and the factory event each one stands for
 - [`hook.ts`, `runHook`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/hook.ts): stop check, spool, then post
 
 ## Deliveries and notes
