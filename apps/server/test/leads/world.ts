@@ -220,6 +220,9 @@ export interface World {
   /** the account the fake capacity gives every attempt */
   seatAccount: string
   windowReset: Date | null
+  /** the accounts a limit stop marked limit-hit, and until when the fake says */
+  hits: string[]
+  hitUntil: Date | null
   /** the account's own limit is reached, not only the factory's ceiling */
   windowSpent: boolean
   /** the account `seats.moveSpent` moves a lead to, once; null: its account is not spent */
@@ -290,6 +293,8 @@ export async function startWorld(): Promise<World> {
     seatError: null,
     seatAccount: 'default',
     windowReset: null,
+    hits: [],
+    hitUntil: null,
     windowSpent: true,
     spentMovesTo: null,
     deps: undefined as unknown as LeadDeps,
@@ -337,6 +342,10 @@ export async function startWorld(): Promise<World> {
   }
   const windows: Windows = {
     wall: async () => ok({ resetAt: world.windowReset }),
+    hit: async (account) => {
+      world.hits.push(account)
+      return ok({ until: world.hitUntil })
+    },
     spent: async () => ok(world.windowSpent),
   }
   world.deps = {
@@ -406,6 +415,8 @@ export async function startWorld(): Promise<World> {
     world.seatError = null
     world.seatAccount = 'default'
     world.windowReset = null
+    world.hits = []
+    world.hitUntil = null
     world.windowSpent = true
     world.spentMovesTo = null
     world.deps.ids = sequentialIds()

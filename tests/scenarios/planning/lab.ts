@@ -2,7 +2,13 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { calmAim, calmHost, fileIncident, fileIssue } from '../flow.ts'
 import { factory, type ServerProcess, startServer, startWorld, type World } from '../harness.ts'
-import { type AccountRow, renewSamples, setAccounts, setMemory } from '../host.ts'
+import {
+  type AccountRow,
+  endExhaustion as endAccountExhaustion,
+  renewSamples,
+  setAccounts,
+  setMemory,
+} from '../host.ts'
 
 /** What a repo of the lab has on its default branch. */
 export interface RepoFiles {
@@ -60,6 +66,8 @@ export interface Lab {
   file(repo: string, title: string, kind?: 'feature' | 'incident'): Promise<string>
   /** replaces the picker's accounts (read at the next poll: `factory capacity refresh`) */
   accounts(rows: AccountRow[]): Promise<void>
+  /** the reset of a limit-hit account passes: the mark a refused lead left on it ends (the samples never lift it) */
+  endExhaustion(account: string): Promise<void>
   /** sets what the host's memory reads */
   memory(input: { swapUsedMb: number; swapouts?: number }): Promise<void>
   /** commits files to a repo's default branch; `message` and `date` (author and committer) default to "update" and now */
@@ -103,6 +111,7 @@ export async function startLab(options: {
   }
 
   const accounts = (rows: AccountRow[]) => setAccounts(world.bin, rows)
+  const endExhaustion = (account: string) => endAccountExhaustion(world.bin, account)
   const memory = (input: { swapUsedMb: number; swapouts?: number }) => setMemory(world.bin, input)
   await accounts(options.accounts ?? [{ id: 'me' }])
   await memory({ swapUsedMb: 1024 })
@@ -144,6 +153,7 @@ export async function startLab(options: {
     file: (repo, title, kind = 'feature') =>
       kind === 'incident' ? fileIncident(flow, { repo, title }) : fileIssue(flow, { repo, title }),
     accounts,
+    endExhaustion,
     memory,
     commit: async (repo, files, commitOptions = {}) => {
       const path = join(root, repo)

@@ -113,6 +113,7 @@ const unusedDesk: AccountDesk = {
   status: () => err(portError('gone', 'no desk in this world')),
   setMode: () => err(portError('gone', 'no desk in this world')),
   clearMode: () => err(portError('gone', 'no desk in this world')),
+  exhaust: () => err(portError('gone', 'no desk in this world')),
 }
 
 class FakeAccounts implements AccountSource {

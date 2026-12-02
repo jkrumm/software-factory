@@ -84,6 +84,20 @@ describe("the server admits on the package's verdict, in process", () => {
     expect(cleared).toMatchObject({ kind: 'normal', source: 'registry' })
   })
 
+  test('an account marked limit-hit through the desk is closed until then, whatever its samples say', () => {
+    world({ a: { w: 20 }, b: { w: 20 }, c: { w: 20 }, d: { w: 20 } })
+    const desk = packageAccountDesk({ paths })
+    const until = new Date(NOW.getTime() + 3_600_000)
+    expect(desk.exhaust('a', until)).toEqual({ ok: true, value: undefined })
+    const a = value(desk.status(NOW)).accounts.find((x) => x.id === 'a')
+    expect(a?.lanes.bulk).toMatchObject({ open: false, closed: 'exhausted' })
+    expect(a?.exhausted_until).toBe(until.toISOString())
+    // past the mark the account is open again
+    expect(
+      value(desk.status(new Date(until.getTime() + 1000))).accounts.find((x) => x.id === 'a')?.lanes.bulk,
+    ).toMatchObject({ open: true })
+  })
+
   test('a refused request is a port error that says what is wrong', () => {
     world({ a: { w: 20 }, b: { w: 20 }, c: { w: 20 }, d: { w: 20 } })
     const desk = packageAccountDesk({ paths })

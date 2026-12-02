@@ -171,7 +171,7 @@ every setting a loader reads, with its default, is in [settings](settings.md). E
 - **Account**: `packages/accounts` decides which accounts are open and in what order (`adapters/planning/accounts-source.ts`); no count of leads
   closes one (NL61). The picker still skips an account at its own limit (a window at 100 % or a rate limit, `isSpent`) whatever the verdict says. A reading not renewed for ten minutes admits nothing. An account a turn ended on a 401 stays closed until its login Errand closes (`account_auth_marks`).
 
-**Walls and moves.** A lead that hits an account's limit stalls as `wall` until the window resets (`wallResetAt`, `windowOf`). A quiet turn on an
+**Walls and moves.** A lead that hits an account's limit stalls as `wall` until the window resets (`wallResetAt`, `windowOf`), and the account is marked limit-hit until then (`windowHit`, `hitUntil`: the package's `exhausted` mark, which the picker honours over any sample). A quiet turn on an
 account the factory closed below its own limit is a lead working, not a wall; `holdWalledLeads` stalls it only when the account is `spentOf`.
 While its account is closed and another is open, the steward moves the lead (`moveWalled`): the same session resumes under the other
 account's `CLAUDE_CONFIG_DIR`. A woken lead takes its admitted account, which never refuses its resume; owed places go oldest first.

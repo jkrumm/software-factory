@@ -14,7 +14,7 @@ import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
  * event. A line of a session that is no lead's is dropped.
  *
  * Reactions: a turn that starts ends an `unreported` or `wall` stall of that attempt (`woken`), and a `limit_stop` is
- * a `wall` stall. Nothing else the hooks say moves the Issue; the session's state is derived when read.
+ * a `wall` stall and marks its account limit-hit until the window it ran into resets (`windows.hit`). Nothing else the hooks say moves the Issue; the session's state is derived when read.
  */
 export async function recordHook(deps: LeadDeps, line: SpoolLine): Promise<Result<HookEventAnswer, PortError>> {
   // The socket checks a line with this schema; a spool line gets the same check, so a row of a kind the reads cannot parse is never stored.
@@ -33,9 +33,11 @@ export async function recordHook(deps: LeadDeps, line: SpoolLine): Promise<Resul
       ok((await leads.attempt(lead.issue, lead.attempt))?.account ?? null),
     )
     if (account.ok && account.value) {
-      const window = await deps.windows.wall(account.value, new Date(line.at))
-      if (window.ok && window.value.resetAt)
-        wall = `the account's window opens again at ${window.value.resetAt.toISOString()}`
+      // The wall is marked on the account first: the picker then leaves it out until the window resets, whatever a sample says.
+      const hit = await deps.windows.hit(account.value, at)
+      const window = hit.ok && hit.value.until ? null : await deps.windows.wall(account.value, new Date(line.at))
+      const opens = hit.ok && hit.value.until ? hit.value.until : window?.ok ? window.value.resetAt : null
+      if (opens) wall = `the account's window opens again at ${opens.toISOString()}`
     }
   }
 
