@@ -32,6 +32,8 @@ beforeAll(async () => {
     },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
+  // The seeds store applied events past an Issue's version (`close`, `leadGone`): facts for the rates, never a log that replays.
+  lab.world.checkRows = false
   await establishFinders(lab, 'friction', [
     'regression',
     'refusal',

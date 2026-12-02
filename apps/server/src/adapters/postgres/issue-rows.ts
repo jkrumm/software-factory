@@ -18,8 +18,8 @@ export interface IssueRowsPass {
   mismatches: { id: string; columns: string[] }[]
   /** rows whose folded columns were written from their replay (`repair` only) */
   written: number
-  /** Issues whose log does not replay, and why */
-  unreplayable: { id: string; detail: string }[]
+  /** Issues whose log does not replay, and why; `filled`: the write path wrote the row, so its log once replayed */
+  unreplayable: { id: string; detail: string; filled: boolean }[]
 }
 
 /** One value as a comparison sees it: a time by its instant, JSON whatever its key order. */
@@ -84,7 +84,11 @@ export async function passIssueRows(sql: SQL, opts: { repair: boolean; kept: boo
         issue = replay(id as IssueId, records)
         columns = issueColumnsOf(issue)
       } catch (error) {
-        pass.unreplayable.push({ id, detail: error instanceof Error ? error.message : String(error) })
+        pass.unreplayable.push({
+          id,
+          detail: error instanceof Error ? error.message : String(error),
+          filled: !unfilled,
+        })
         continue
       }
       const differ = compared.filter((column) => !same(head[`r_${column}`], columns[column]))

@@ -182,7 +182,9 @@ describe('the Issue row is the fold of its events', () => {
     await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_99', 'example', 'settling', 1)`
     const pass = await passIssueRows(db.sql, { repair: true, kept: true })
     expect(pass.issues).toBe(2)
-    expect(pass.unreplayable).toEqual([{ id: 'issue_99', detail: 'issue issue_99: its log does not begin with filed' }])
+    expect(pass.unreplayable).toEqual([
+      { id: 'issue_99', detail: 'issue issue_99: its log does not begin with filed', filled: false },
+    ])
   })
 })
 
