@@ -101,7 +101,7 @@ fails on any raw colour.
 
 `make check` runs install (frozen), the tool pin compare against `basalt-config`, oxfmt check, oxlint (type-aware, zero warnings), shellcheck, `tsc --noEmit`, the Console's
 typecheck and token, template and InfoHint freshness, `fallow audit --only dead-code` against the merge base (fails only on dead code the branch introduces; `.fallowrc.json` names the entry points and the accepted exceptions, and `fallow` is a pinned devDependency so CI runs it), the boundary script, the retired-word check, the vocabulary check,
-`make docs-check` (the README against the code), the public-hygiene scan, the Issue diagram and generated-CLI freshness
+`make docs-check` (the README against the code), the public-hygiene scan, the generated blocks of docs/language.md and generated-CLI freshness
 checks, `bun test`, the scenarios (`tests/scenarios`: a real server and Postgres with fake `hc` and `agw`), then builds
 the Console and runs its Playwright suite (`make e2e`, `tests/e2e`) against a seeded server. `make fmt` formats. The tests
 start a private Postgres cluster with `initdb` (on `PATH`, or `PG_BIN_DIR`); nothing touches a real database.
@@ -120,7 +120,7 @@ check` that is not a test run, then the unit tests of the files the branch chang
 base with `origin/master`; `CHECK_FAST_ALL=1` runs all of them; the run stops at the first failing test, `UNIT_BAIL=` lists every failure, and a Playwright run in a slot stops at its first failure, `--max-failures=0` runs all: failed-run slot minutes, Issue 2375). The unit files run in four worker processes (`--parallel=4`, `UNIT_PARALLEL=` for serial): the whole suite took 419 s serial and 124 s parallel on the mini, a slot's minutes being wall time (Issue 3190). Outside CI it first applies `oxfmt --write` to the tree,
 outside the slot, so a format-only red never costs a slot wait: commit what it reformats. The home part starts with `bun install --frozen-lockfile` (printed only when it fails), and after the format it runs `make check-quick`
 there too (token, template, InfoHint, copy and shard-weight freshness, `make docs-check`, the screen and README words, the
-guide links, the Issue diagram, project schema, hygiene doc, generated CLI and KPI table: about 2 s), so a red one asks for
+guide links, the generated blocks of docs/language.md, project schema, hygiene doc, generated CLI and KPI table: about 2 s), so a red one asks for
 no slot; `check-static` runs the same target first, for CI and `make check` (Issue 3958). A new check of a second or less
 that needs only the tree goes into `check-quick`.
 

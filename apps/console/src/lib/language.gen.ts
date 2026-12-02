@@ -93,6 +93,7 @@ export const LANGUAGE = {
   healed: 'Outcome: an incident that went away before a lead started',
   held: "No lead has begun it and it cannot start whatever the capacity: it waits for another Issue to close, its project's line is red, the queue or its project is draining (an incident passes a project's drain), a Spec it was filed with waits for the owner's verdict, the date it was filed to wait for is still ahead, or it is still being settled (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal",
   idle: 'Session state: its last turn ended',
+  'in work': 'The Issues a lead began and has not shipped: Running and Paused',
   incident:
     "One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue. Only a monitor or the owner makes an Issue an incident: issue new --source alert is an incident under the owner's token and a bug from the orchestrator, and a signal of agent trust is never one",
   intake:
@@ -141,11 +142,17 @@ export const LANGUAGE = {
     'The owner\'s verb for a started Issue that is to wait: the paused wait, which only his word (factory issue note <id> --wake) or the time he gave (factory issue pause <id> --reason "..." [--until <iso>]) ends. The steward, the Judge and the lead leave it alone; the lead hears it once. A stall or a timer is replaced by it; a dependency, a review of its pull request or a person\'s wait is not, and an Issue no lead has started cannot be paused. Shown as Paused, on you, and not as a need. The event is paused',
   paused:
     "A lead began it and it waits on a named wait, no session running. Its split: on you (a Decision, a review, an Errand, or your own pause), on a timer, on another Issue (a dependency, or someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression)",
+  place: 'One of the leads a repo may run at once: leads: in its project file, plus one for a fix; claim in code',
   plan: "A project's docs/plan.yaml: rows not yet filed (the format: docs/plan.md). A row may target another repo",
+  'plan row':
+    "One row of a project's plan: an Issue not yet filed, with its key, its facts and its edges. Shown as Planned while it waits to be filed",
+  'plan steward':
+    'Planned: the agent that keeps one project\'s plan in shape: it frees what waits behind a blocked, stalled or waiting head, and adds what it can prove to an Issue that still waits. It never holds an Issue. Said alone, "the steward" is the loop below',
   planned:
     'A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the five',
   probe:
     'A test signal a lead marks (probe: true) so it is stored dismissed and never held; its ack is dropped, detail probe',
+  program: 'The agent program a lead runs in its terminal. Claude Code is the only one today; a second is planned',
   project:
     "A repo the factory knows, described by its project.yaml (every key: docs/project.md). signals: says which automatic sources it listens to; a work repo listens to the owner and to the lead of an Issue, who speaks for him. host: names the host its alerts sit on (a key of config/infra.json's hosts), so its Kuma and HyperDX alerts join that host's incident. doctor: make doctor is the project saying whether this host can run it: a read-only command of seconds that exits non-zero with one line per missing prerequisite and its fix; while it is red the project's Issues stay queued (kind doctor, with those lines; not the Issue self-watch filed to fix it) and hygiene skips its check probe",
   'project priority':
@@ -155,7 +162,7 @@ export const LANGUAGE = {
   'quarantined signal':
     "Outside text the factory did not trust enough to turn into work. The Judge decides it at the first look (Screen); the owner may promote or dismiss it first. One quarantined signal is not outside text: a monitor that stayed down with no route and no home repo to place it in: its card says what fired, and promoting it with a repo sets the monitor's route and files the alert there",
   'queue reason':
-    "Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Its kind: chain, line, finalizing, spec, date (filed with a date still ahead, issue new --not-before: the clock ends it, nobody acts), unknown_project, drain, doctor, boot, load, memory, disk (the repo's worktree, build output included, is learned to take more than the free disk less the headroom), tests (the test line is long: more steps wait for a slot than run, for longer than a step takes), lane, claim, window, cap (retired: only intervals stored before 2026-12-01 carry it), aim (as many leads run as the lead aim allows by the test line and the load)",
+    'Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Each kind, the word a screen shows for it and who ends it are in the generated table under "Where work stands"',
   'queue state':
     "run (admission decides), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. The switch keeps who set it (the owner or the orchestrator), when and, optionally, why; a drain stays until somebody turns it",
   'queue wait':
@@ -181,6 +188,7 @@ export const LANGUAGE = {
   'review wait':
     "The external wait: the Issue's pull request waits on a required review by someone else (a lead's defer --review, or an Errand that asks the owner to approve or merge a pull request, which the screen turns away). The reviews loop reads it every 15 minutes through gh or glab and wakes the lead on an approval, a request for changes, a new review comment, a merge or a close. It is never in Needs you",
   revision: "One version of an artifact's content. A Decision has one; a Concept or Spec gains one with each revise",
+  room: 'What an Issue past the rules waits for: an account, the host, or a place in its repo. The generated queue reasons name each one',
   round: 'The nth ask of a workflow about one subject. A subject has a limited number of rounds',
   running:
     "A lead works on it now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here",
@@ -194,6 +202,8 @@ export const LANGUAGE = {
   settle:
     "Triage and the chain finishing for an Issue: it leaves settling (the event settled, factory plan settle). The word's one sense",
   settling: 'State: triage is not done; shown as Held',
+  'shadow project':
+    'Planned: a project whose file is kept on the host, for a repo whose team does not use the factory. It hears only the owner. An open project is the other kind',
   ship: 'Land and deploy',
   'ship refused':
     "The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
@@ -204,10 +214,11 @@ export const LANGUAGE = {
   spec: "The lead's plan, written before the code it governs: Build, then Decided, and it fits a page (at most 4000 characters outside details blocks, fenced code and images; submit refuses more, and a Build over eight lines). It does not wait and pages no one; the owner may comment at any time, and the lead hears it as a note. Four wait for his verdict: an owner gate's, one its filer attached, a revision after his Changes, and a Replan that changes a plan row or cancels an Issue; a Replan that does neither is answered by the factory's looks_good and its reason, both stored as the outcome settled",
   stale: 'A Needs you item that has waited more than 24 hours',
   stall: "A wait with a machine cause, the steward's to end",
-  started: 'The Issues a lead began: Running and Paused',
   starting: 'Session state: no hook yet',
   state:
     'The stored name of where an Issue is, never a word a screen shows (screens show the words of "Where work stands" below): settling (triage is not done; shown as Held), queued (no lead has started it; shown as Ready or Held by its queue reason), working (a lead is running now; shown as Running), waiting (a lead started and the Issue is paused on a named wait; shown as Paused), watching (shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as Checking), closed. Every count is of Issues, never sessions',
+  'step host':
+    'A second machine that takes a test step declared for it (remote: true on a step in project.yaml): the step runs there in a container and its output reads as on the mini. The Bench keeps a step off it after a run that differed',
   steward:
     'The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision',
   'still-needed look':
@@ -217,6 +228,8 @@ export const LANGUAGE = {
   surface: 'Console, Herdr, Iris, Argo, ntfy',
   'swap used':
     "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on Throughput to find what writes memory out; a full but steady swap needs nothing",
+  switch:
+    "The owner's setting of the queue or of one project: run or drain (see Queue state). It keeps who set it and when",
   'take the default':
     "The lead's verb that answers its own open Decision with the default it named, once it went on with that option (factory decision take-default <id> --attempt <n>). Recorded as answered by default, the source saying the lead took it; the Decision no longer holds the Issue, so a ship is not refused for the rest of its wait (a review wait or another open Decision still holds it). A default, taken by the lead or by the wait running out, is no ruling by the owner: where the work files its own next round (a row that files its successor is spend), the lead asks again with no default and says what a round costs (NL54)",
   'taste pass':

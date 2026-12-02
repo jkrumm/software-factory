@@ -21,7 +21,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   open a transaction.
 - **Facts are stored, state is derived.** An Issue's state is the result of its applied events, kept on the row because its
   `version` guards the write. A count or timer that `issue_events` can answer is never a column. `domains/work/table.ts` is
-  total; `make check` fails when `docs/language.md`'s diagram is stale.
+  total; `make check` fails when a generated block of `docs/language.md` (states, waits, events, queue reasons, outcomes) is stale.
 - **Dependencies point one way:** factory → agw, herdr-core, GitHub; nothing here is imported by agent-workflows.
 - **One schema (`factory`), one process:** a session-level advisory lock first; keys live in `adapters/postgres/locks.ts`.
 - **A repo is stored as its project name, never a path** (`repoNameOf`, `projectOf`).
@@ -67,7 +67,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   do not rename them.
 - **State words stay off screens:** `scripts/vocabulary.ts` and `scripts/retired-words.ts` fail on them.
 - **The README states counts and lists;** `make docs-check` fails on a mismatch.
-- **Pictures are hand-written SVG in `docs/pictures/<name>.svg`** on class names, no colour and no font. `bun scripts/pictures.ts` writes the `.light.svg` and `.dark.svg` files (never edit those); a page shows the pair as `<picture>`; `docs-check` fails on a stale file and on a Mermaid fence outside the README, `docs/language.md` and `docs/archive/`.
+- **Pictures are hand-written SVG in `docs/pictures/<name>.svg`** on class names, no colour and no font. `bun scripts/pictures.ts` writes the `.light.svg` and `.dark.svg` files (never edit those); a page shows the pair as `<picture>`; `docs-check` fails on a stale file and on a Mermaid fence outside the README and `docs/archive/`.
 
 ## Validate and ship
 

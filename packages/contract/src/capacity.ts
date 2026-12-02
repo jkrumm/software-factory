@@ -27,6 +27,28 @@ export const QUEUE_REASONS = [
   'aim',
 ] as const
 
+/** What each queue reason means, for the generated table of `docs/language.md`: a `Record` over every reason, so a new one fails `tsc` until it has its line. */
+export const QUEUE_REASON_MEANS: Record<(typeof QUEUE_REASONS)[number], string> = {
+  chain: 'an Issue it is after has not closed yet',
+  line: "the repo's line is stopped by an unsolved incident: only its fix is admitted",
+  finalizing: 'the previous attempt is still being finalized',
+  spec: 'history: a Spec filed with the Issue waited for the owner; no admission answers it any more',
+  date: 'filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts',
+  unknown_project: 'no project describes its repo',
+  drain: 'the queue or its project is draining; an incident passes a project drain',
+  doctor: "the project's `doctor` is red: this host cannot run it yet",
+  boot: 'the host has just started and is not yet read',
+  load: 'the host load is over its ceiling',
+  memory: 'the host is short of memory: swapouts or swap in use are over their ceiling',
+  disk: "the repo's worktree, build output included, is learned to take more than the free disk less the headroom",
+  tests: 'the test line is long: more steps wait for a slot than run, for longer than a step takes',
+  lane: "the repo's lane (a resource in `lanes:`) has its leads running",
+  claim: 'the repo has all the places its `leads:` allows',
+  window: "every account's 5-hour or weekly window is used up until its reset",
+  cap: 'retired: only intervals stored before 2026-12-01 carry it',
+  aim: 'as many leads run as the lead aim allows by the test line and the load',
+}
+
 export const QueueReason = z.object({
   kind: z.enum(QUEUE_REASONS),
   /** names the reason and its numbers: "the host is short of memory: swapouts 3100 MiB/300s (ceiling 2048), …" */

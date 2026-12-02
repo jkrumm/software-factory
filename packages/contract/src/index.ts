@@ -210,6 +210,7 @@ export {
   CapacityView,
   DEFAULT_SLOT_RUN_MS,
   QUEUE_REASONS,
+  QUEUE_REASON_MEANS,
   QueueEntry,
   QueueOrder,
   QueueReason,

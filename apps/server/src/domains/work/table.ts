@@ -625,8 +625,8 @@ const reopen = (ctx: Ctx<'reopened'>): Cell => {
 }
 
 /**
- * `docs/architecture.md` §The Issue state machine: every state, every event. The diagram in `docs/language.md` is
- * generated from this table (`apps/server/scripts/issue-diagram.ts`).
+ * `docs/architecture.md` §The Issue state machine: every state, every event. The state table in `docs/language.md` is
+ * generated from this table (`apps/server/scripts/language-reference.ts`).
  */
 export const TABLE: Table = {
   settling: {

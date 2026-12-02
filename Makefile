@@ -2,7 +2,7 @@
 .PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard e2e fmt deploy rollback verify version drill drill-setup hygiene-tools
 
 help:
-	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, Issue diagram, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
+	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
 	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
 	@echo "make check-quick  the checks of a second or less each (generated files, docs, screen words): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (MERGE_GUARD_ARGS=--wait waits for the head's CI; --allow-red only for the change that fixes a red master)"
@@ -73,8 +73,8 @@ check-quick:
 	@bun scripts/vocabulary.ts
 	@echo "==> guide pages, links into master and quoted code (scripts/guide-links.ts)"
 	@bun scripts/guide-links.ts
-	@echo "==> Issue diagram is current (apps/server/scripts/issue-diagram.ts --check)"
-	@bun apps/server/scripts/issue-diagram.ts --check
+	@echo "==> generated blocks of docs/language.md are current (apps/server/scripts/language-reference.ts --check)"
+	@bun apps/server/scripts/language-reference.ts --check
 	@echo "==> project.yaml schema and key reference are current (scripts/project-schema.ts --check)"
 	@bun scripts/project-schema.ts --check
 	@echo "==> docs/hygiene.md is current (scripts/hygiene-doc.ts --check)"
@@ -224,7 +224,7 @@ hygiene-tools:
 # from the code and fails on a README that disagrees; the result numbers of the README and the guide's start page must be docs/results.json
 # (scripts/readme-results.ts --refresh reads the factory again). docs/settings.md is generated from the settings loaders (scripts/settings-table.ts) and fails
 # when it is not what they say; so is the loops table of docs/architecture.md (scripts/loops-table.ts). The pictures of docs/pictures: each source has a current light and
-# dark file, and no tracked Markdown holds a Mermaid fence bar the README and docs/language.md (scripts/pictures.ts). A step of check-static and this repo's hygiene probe `readme` (project.yaml `hygiene.probes`).
+# dark file, and no tracked Markdown holds a Mermaid fence bar the README and docs/archive (scripts/pictures.ts). A step of check-static and this repo's hygiene probe `readme` (project.yaml `hygiene.probes`).
 docs-check:
 	@bun scripts/readme-check.ts
 	@bun scripts/settings-table.ts --check

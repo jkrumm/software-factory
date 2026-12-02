@@ -1,0 +1,50 @@
+import type { EventKind } from './events.ts'
+
+/**
+ * What each event means, in the words of `docs/language.md`'s generated event table (`reference.ts`). A `Record` over
+ * every kind with no default: an event added to `PAYLOADS` fails `tsc` until it has its line here.
+ */
+export const EVENT_MEANS: Record<EventKind, string> = {
+  filed: 'Triage made it an Issue; it begins `settling`',
+  settled:
+    "Triage and the chain are done; it may be queued. Carries the refined Kind when triage corrected an owner's or agent's request, and `checkpoint: spec` when triage flagged it, and the size triage judged (`small`, `medium`, `large`)",
+  admitted: 'Capacity lets a lead start: the next attempt',
+  lead_started:
+    "The attempt's lead runs in its terminal, on the seat it records (tier, effort and the role row: `lead`, `light`, or the filed seat's), and the reviewer row its reviews were assigned (`reviewer` or `reviewer-cheap`; none on the attached path of a crash replay)",
+  lead_gone:
+    "The attempt's lead was refused at its start (any other failed start is tried again, uncapped) or ended; twice a new attempt, the third time a stall, which the steward requeues at once with a note, else an hour after it stalled",
+  seated:
+    'The owner set the seat (tier and effort, or a role of the table, resolved now) the next lead starts on; taken while the Issue is `settling` or `queued`, refused once a lead has started, and a seat that asks to move up is refused once the Issue was moved up; it ends the strong row a move-up named',
+  noted: 'An amend or a note reaches the lead; while it waits, when the wait ends',
+  amended:
+    'What the Issue was filed with changed (`issue amend`): the whole facts and the free text as they stand, each changed key with its new text, the reason and the filer; the earlier text stays in the log. A brief built afterwards quotes the latest only; a working or watching lead hears the changed keys as a note, a waiting one when the wait ends. The state does not move; one that changes nothing is ignored, a closed Issue refuses it. `steward` is the one key a caller inside the server writes (`amendStewardKey`), shown apart; a filer may only remove it',
+  asked:
+    "A Decision is raised and the Issue waits for its answer; during a review wait the lead's ask is added to that wait (same `since`, same `told`)",
+  answered:
+    "A Decision got its answer; one raised during a review wait leaves the wait's list, and the wait ends with the last item. Stored answers from before the steward stopped asking may carry a time under the key `hold`",
+  submitted: 'A Concept or Spec is handed over for review',
+  verdict_given:
+    "The owner's Verdict on it; with Decisions still open the wait goes on until the last answer, and the lead hears verdict and answers in one note. The factory sends it for a Concept or Spec nobody answered in 24 hours, flagged Issue or not (the lead goes on with its defaults) and to withdraw a review its Issue moved past; his delegate sends it for a Spec that is no owner gate",
+  errand_raised: "The lead needs the owner's hands, or a stall only a person's hands end",
+  errand_done:
+    "The owner did the Errand (or his delegate, the orchestrator, closed it on its operator's confirmation: `confirmedBy`, never an approval Errand), or something ended its wait without his hands: the screen turned it away (`turnedAway`: the reason; with `awaits` the Issue then waits on that pull request's review), or the desk pass found its check no longer needed (`resolved`). A lead may close an Errand its own Issue raised or joined as not needed, with a note: the Errand stores `closed_by: lead` and the event is sent as `factory`",
+  errand_turned_back:
+    'The owner or the orchestrator turned the Errand back: not done, and `note` says what to do instead; the lead hears it as its next turn',
+  paused:
+    'The owner paused a started Issue: the `paused` wait, which only his word or the time he gave ends; the steward and the lead leave it alone',
+  deferred:
+    'The lead waits until a time, or until other Issues close; the steward defers a working or watching Issue behind a queued Issue of its repo that waits for the claim it holds, and says why',
+  stalled:
+    "A machine cause stopped the work: `wall`, `unreported`, `blocked`; a lead's block may say it is out of its depth (`depth`)",
+  moved_up:
+    "A light lead, or a lead on a lead-row seat filed with `moveUp`, struggled (a second stall, a block out of its depth, a second refused ship, a regression of its first watch): its attempt ends and the Issue queues again for a lead on the `lead` row, or, from the lead row, on the `strong` row (`to`) with the lead's handover (`handover`, or `ask` when the factory asks the leaving lead for it); one step each, never twice",
+  woken: 'A wait that needs no person ended; it names the wait',
+  shipped: 'The lead landed and deployed: the watch begins',
+  watch_passed: 'Verify ended the watch green',
+  regressed: 'The change broke something; the lead goes back to work twice, the third time it is a stall',
+  reopened: 'A closed Issue opens again within 30 days',
+  cancelled:
+    "The owner's stop; or the filer's withdrawal (`issue withdraw`), sent by the factory with `by` naming the source",
+  closed:
+    'Ended without a watch: done or dropped by its lead, dropped by the steward from a stall, healed before a lead started',
+}
