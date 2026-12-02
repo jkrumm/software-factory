@@ -571,6 +571,7 @@ The factory hears an agent through hooks: small programs the agent's harness run
 
 - [`apps/cli/src/hook.ts`](apps/cli/src/hook.ts), which imports `node:fs` and the spool contract and nothing else
 - [`integrations/claude-code`](integrations/claude-code): the hook entries a machine installs
+- [`integrations/opencode`](integrations/opencode): the plugin that reports an OpenCode lead's turns
 
 **Read more:** [Hooks reference](https://code.claude.com/docs/en/hooks) (Claude Code docs)
 

@@ -1,0 +1,6 @@
+{
+  "name": "factory-lead",
+  "private": true,
+  "type": "module",
+  "main": "server.js"
+}

@@ -16,6 +16,8 @@ const Env = z.object({
   HC_SESSION: z.string().min(1).optional(),
   /** the claude binary a lead runs; unset, the one on PATH */
   FACTORY_CLAUDE_BIN: z.string().min(1).optional(),
+  /** the launcher that starts an OpenCode lead (the open seat's one setting); unset, dotfiles' `scripts/oc-lead` */
+  FACTORY_OPENCODE_BIN: z.string().min(1).optional(),
   /** colon-separated directories a lead repo must be inside; the one reader of it: planning takes `repoRoots` from these settings */
   FACTORY_REPO_ROOTS: z.string().min(1).optional(),
   /** colon-separated single repos a lead may work in, outside the roots; the one reader of it: planning takes `repoAllow` from these settings */
@@ -51,6 +53,11 @@ const Env = z.object({
   FACTORY_QUIESCE_AFTER_MS: z.coerce.number().int().min(0).optional(),
 })
 
+/** The plugin that reports an OpenCode lead's turns, in this checkout or release. */
+const CHECKOUT_OPENCODE_PLUGIN = fileURLToPath(
+  new URL('../../../../../integrations/opencode/factory-lead', import.meta.url),
+)
+
 /** The tracked table of this checkout or release: `config/roles.json`. */
 const DEFAULT_ROLES_FILE = fileURLToPath(new URL('../../../../../config/roles.json', import.meta.url))
 
@@ -58,6 +65,10 @@ export interface LeadSettings {
   hcBin: string
   hcSession: string | undefined
   claudeBin: string | undefined
+  /** the launcher of an OpenCode lead */
+  openCodeBin: string
+  /** the plugin directory the launcher loads into an OpenCode lead: the live release's, else this checkout's */
+  openCodePlugin: string
   /** the directories a lead's repo must be inside */
   repoRoots: string[]
   /** single repos admitted outside the roots: absolute paths of the repos themselves */
@@ -112,11 +123,15 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
   if (allow.some((repo) => !repo.startsWith('/'))) {
     throw new Error(`FACTORY_REPO_ALLOW must be colon-separated absolute paths, got: ${e.FACTORY_REPO_ALLOW}`)
   }
+  // The live release follows a deploy; a lead started on it loads the plugin of the release that runs.
+  const livePlugin = `${e.HOME}/.software-factory/current/integrations/opencode/factory-lead`
   const pretrust = e.FACTORY_PRETRUST_BIN ?? `${e.HOME}/SourceRoot/dotfiles/scripts/claude-pretrust.sh`
   return {
     hcBin: e.HC_BIN ?? 'hc',
     hcSession: e.HC_SESSION,
     claudeBin: e.FACTORY_CLAUDE_BIN,
+    openCodeBin: e.FACTORY_OPENCODE_BIN ?? `${e.HOME}/SourceRoot/dotfiles/scripts/oc-lead`,
+    openCodePlugin: existsSync(livePlugin) ? livePlugin : CHECKOUT_OPENCODE_PLUGIN,
     repoRoots: roots,
     repoAllow: allow,
     rolesFile: e.FACTORY_ROLES_FILE ?? DEFAULT_ROLES_FILE,

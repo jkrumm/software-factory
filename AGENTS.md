@@ -33,8 +33,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **CLI contract = agw's:** `--format json|plain`, data on stdout, messages on stderr, exit codes of `apps/cli/src/exit.ts`,
   never prompts. `apps/cli/src/generated/operations.ts` is generated; never edit it by hand. `rd --role` depends on
   `factory role get <role> --format json` printing exactly `{"role","tier","effort"}`; a role is a tier (`open|haiku|sonnet|opus`,
-  never a model id) and an effort, and may name its `program` (a lead profile id; `role get` never prints it), in
-  `config/roles.json`, changed only on measured data.
+  never a model id) and an effort, and may name its `program` (a lead profile id, `claude-code` or `opencode`; `role get` never prints it), in
+  `config/roles.json`, changed only on measured data. Only the row `open` names the open model's tier word; the launcher (`FACTORY_OPENCODE_BIN`) maps it, no id lives here.
 - **Tooling:** Bun, TypeScript strict, zod at boundaries, exact pins (no `^`/`~`; a 3-day release-age cooldown; only the owner's own `basalt-config` and `basalt-ui` are excluded in `bunfig.toml`).
   Lint, format and tsconfig extend `basalt-config` (`.oxlintrc.json`, `oxfmt.config.ts` with `printWidth` 120, `sortPackageJson` off and the repo's ignore list as its only keys beyond the base, `tsconfig.json`);
   oxlint, oxfmt, oxlint-tsgolint and typescript sit at the base's exact versions (`make check` runs its pin compare). oxlint and oxfmt, no Biome. No Effect (NL11).
@@ -93,6 +93,6 @@ that fixes a red master. `make deploy`, `make rollback` and `make verify` act on
   (the server files its rows as Issues). Writing a plan file: `docs/plan.md`; a `project.yaml`: `docs/project.md`.
 - Before changing the Console listener, the CLI's credentials, the merge window, a deploy variable or a CI job, read `docs/operations.md`.
 - Why a lead is briefed as it is: `apps/server/src/domains/leads/brief.ts`. What a reviewer treats as failure: `REVIEW.md`.
-- Client pieces (Herdr glance mod, hook entries, `rd`'s contract, Hermes `fleet` skill): `integrations/`.
+- Client pieces (Herdr glance mod, hook entries, the OpenCode lead plugin, `rd`'s contract, Hermes `fleet` skill): `integrations/`.
 
 Update this file with the code it describes; a detail that is in the code or in `docs/` is deleted here.

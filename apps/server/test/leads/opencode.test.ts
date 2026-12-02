@@ -1,0 +1,190 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { HcTerminals } from '../../src/adapters/hc/terminals.ts'
+import { claudeCode } from '../../src/adapters/programs/claude-code.ts'
+import { openCode, sessionIdOf } from '../../src/adapters/programs/opencode.ts'
+import { loadLeadSettings } from '../../src/adapters/leads/settings.ts'
+import { leadPrograms } from '../../src/adapters/programs/programs.ts'
+import type { StartTerminal } from '../../src/domains/leads/ports.ts'
+import { readState, statePathOf, type FakeTerminal } from '../../../../tests/scenarios/fakes/hc-state.ts'
+
+const profile = openCode({ bin: '/opt/oc-lead', pluginDir: '/release/integrations/opencode/factory-lead' })
+
+describe('the opencode profile', () => {
+  test('a start is the launcher, the tier and effort words, the session of the key and the brief last', () => {
+    expect(profile.start({ key: 'lead-4279-1', tier: 'open', effort: 'high', prompt: 'the brief' })).toEqual([
+      '/opt/oc-lead',
+      '--tier',
+      'open',
+      '--effort',
+      'high',
+      '--session',
+      'ses_lead-4279-1',
+      'the brief',
+    ])
+  })
+
+  test('the session id is OpenCode-valid whatever the key holds', () => {
+    expect(sessionIdOf('lead-12-3')).toBe('ses_lead-12-3')
+    expect(sessionIdOf('weird key/with:chars')).toBe('ses_weird-key-with-chars')
+  })
+
+  test('a resume goes on with the session and the tier the earlier terminal ran on, never the table now', () => {
+    const argv = profile.resume({
+      key: 'lead-4279-1',
+      tier: 'haiku',
+      effort: 'low',
+      prompt: 'a note',
+      session: 'ses_lead-4279-1',
+      earlier: [['/opt/oc-lead', '--tier', 'open', '--effort', 'high', '--session', 'ses_lead-4279-1', 'the brief']],
+    })
+    expect(argv).toEqual([
+      '/opt/oc-lead',
+      '--tier',
+      'open',
+      '--effort',
+      'high',
+      '--session',
+      'ses_lead-4279-1',
+      'a note',
+    ])
+  })
+
+  test('a session that is no OpenCode id is replaced by the key’s own', () => {
+    const argv = profile.resume({
+      key: 'lead-5-1',
+      tier: 'open',
+      effort: 'high',
+      prompt: 'x',
+      session: 'c-1 --evil',
+      earlier: [],
+    })
+    expect(argv.slice(5, 7)).toEqual(['--session', 'ses_lead-5-1'])
+  })
+
+  test('the environment names the plugin, takes any account and sets nothing of Claude Code', async () => {
+    for (const account of ['default', 'me', 'not-in-any-registry']) {
+      const env = await profile.environment(account)
+      expect(env).toEqual({ ok: true, value: { OC_LEAD_PLUGINS: '/release/integrations/opencode/factory-lead' } })
+    }
+  })
+
+  test('only the launcher is the agent, never the shell the core put in its place', () => {
+    expect(profile.runs(['/opt/oc-lead', '--tier', 'open'])).toBe(true)
+    expect(profile.runs(['/bin/zsh', '-l'])).toBe(false)
+    expect(profile.runs([])).toBe(false)
+  })
+
+  test('a drawn screen takes text and shows no draft; an empty one takes nothing; a failed turn is continued', () => {
+    expect(profile.atPrompt('  OpenCode  \n  ask anything', {})).toBe(true)
+    expect(profile.atPrompt('  OpenCode  ', { pressOnly: true })).toBe(false)
+    expect(profile.atPrompt('  \n ')).toBe(false)
+    expect(profile.apiErrorPrompt('OpenCode')).toBe('empty')
+    expect(profile.apiErrorPrompt('')).toBe('none')
+    expect(profile.startAnswer('anything')).toBeNull()
+    expect(profile.submitKeys).toEqual(['enter'])
+  })
+
+  test('it reports the events its plugin sends, and has no limit wall and no transcript', async () => {
+    expect(profile.events).toEqual(['session_started', 'turn_started', 'turn_ended', 'api_error', 'session_ended'])
+    expect(await profile.transcriptDirs()).toEqual([])
+  })
+
+  test('the brief section: no subagents, the review by the lead itself, no model id', () => {
+    const section = profile.brief?.({ issue: 4279, worktree: '/trees/a' }) ?? ''
+    expect(section).toContain('@implementer')
+    expect(section).toContain('agw review prepare --cwd /trees/a')
+    expect(section).toContain('--thread factory-4279')
+    expect(section).toContain('agw review covered')
+    expect(section).not.toMatch(/claude-|gpt-|deepseek|opus|sonnet|haiku/i)
+  })
+})
+
+describe('the settings and the profile list', () => {
+  test('FACTORY_OPENCODE_BIN is the one setting; the default is the dotfiles launcher', () => {
+    const home = join(tmpdir(), 'oc-home')
+    const base = { HOME: home }
+    expect(loadLeadSettings(base).openCodeBin).toBe(`${home}/SourceRoot/dotfiles/scripts/oc-lead`)
+    expect(loadLeadSettings({ ...base, FACTORY_OPENCODE_BIN: '/x/oc' }).openCodeBin).toBe('/x/oc')
+    expect(loadLeadSettings(base).openCodePlugin).toMatch(/integrations\/opencode\/factory-lead$/)
+  })
+
+  test('this release has the claude-code and the opencode profile', () => {
+    const ids = leadPrograms(loadLeadSettings({ HOME: join(tmpdir(), 'oc-home') })).map((p) => p.id)
+    expect(ids).toEqual(['claude-code', 'opencode'])
+  })
+})
+
+describe('through herdr-core', () => {
+  let dir: string
+  let statePath: string
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'opencode-'))
+    statePath = statePathOf(join(dir, 'calls.jsonl'))
+    const fake = resolve(import.meta.dir, '../../../../tests/scenarios/fakes/hc.ts')
+    writeFileSync(
+      join(dir, 'hc'),
+      `#!/bin/sh\nFACTORY_FAKE_LOG='${join(dir, 'calls.jsonl')}' exec '${process.execPath}' '${fake}' "$@"\n`,
+    )
+    chmodSync(join(dir, 'hc'), 0o755)
+  })
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  const terminals = () =>
+    new HcTerminals({
+      bin: join(dir, 'hc'),
+      programs: [claudeCode({ accountsFile: join(dir, 'none.json'), home: dir }), profile],
+      agentToken: 'agent-token',
+      apiUrl: 'http://127.0.0.1:1',
+      deliverWaitMs: 50,
+      pollMs: 10,
+    })
+
+  const input = (key: string): StartTerminal => ({
+    key,
+    cwd: dir,
+    space: dir,
+    prompt: 'Factory, Issue 7: the brief',
+    tier: 'open',
+    effort: 'high',
+    account: 'me',
+    env: { PROJECT_FLAG: '1' },
+    tabName: 'Issue 7',
+    program: 'opencode',
+  })
+
+  const only = (key: string): FakeTerminal => {
+    const found = Object.values(readState(statePath).terminals).filter((t) => t.labels['factory.key'] === key)
+    expect(found).toHaveLength(1)
+    return found[0] as FakeTerminal
+  }
+
+  test('the terminal runs the launcher, carries the label, and its environment has the factory variables, the project env and the plugin', async () => {
+    const started = await terminals().start(input('lead-7-1'))
+    expect(started.ok && started.value.agent).toBe(true)
+    const terminal = only('lead-7-1')
+    expect(terminal.argv[0]).toBe('/opt/oc-lead')
+    expect(terminal.argv.slice(1)).toEqual([
+      '--tier',
+      'open',
+      '--effort',
+      'high',
+      '--session',
+      'ses_lead-7-1',
+      'Factory, Issue 7: the brief',
+    ])
+    expect(terminal.labels['factory.program']).toBe('opencode')
+    expect(terminal.env).toMatchObject({
+      FACTORY_SESSION: 'lead-7-1',
+      FACTORY_ROLE: 'lead',
+      FACTORY_TOKEN: 'agent-token',
+      FACTORY_URL: 'http://127.0.0.1:1',
+      PROJECT_FLAG: '1',
+      OC_LEAD_PLUGINS: '/release/integrations/opencode/factory-lead',
+    })
+    expect(terminal.env.CLAUDE_ACCOUNT_PICKED).toBeUndefined()
+    expect(terminal.env.CLAUDE_CONFIG_DIR).toBeUndefined()
+  })
+})

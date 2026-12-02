@@ -212,6 +212,8 @@ export interface World {
   checkTiers: CheckTiers | null
   /** the project's `env` the stored project answers with */
   projectEnv: Record<string, string>
+  /** whether the fake project is a work project (`Checks.work`) */
+  workProject: boolean
   /** whether the fake repo has a merge-guard target; null: unreadable */
   mergeGuard: boolean | null
   /** who merges and the rules paths the stored project answers with; null: it states neither */
@@ -292,6 +294,7 @@ export async function startWorld(): Promise<World> {
     repoError: null,
     checkTiers: null,
     projectEnv: {},
+    workProject: false,
     mergeGuard: null,
     mergePolicy: null,
     reviewerCheap: false,
@@ -334,9 +337,11 @@ export async function startWorld(): Promise<World> {
               ? ok({ tier: 'opus' as const, effort: 'high' as const })
               : name === 'deep'
                 ? ok({ tier: 'opus' as const, effort: 'max' as const })
-                : name === 'stub' && !world.stubGone
-                  ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'stub' })
-                  : err(portError('refused', `no role "${name}"`)),
+                : name === 'open'
+                  ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'opencode' })
+                  : name === 'stub' && !world.stubGone
+                    ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'stub' })
+                    : err(portError('refused', `no role "${name}"`)),
   }
   const seats: Seats = {
     seat: async () => (world.seatError ? err(world.seatError) : ok({ account: world.seatAccount })),
@@ -358,6 +363,7 @@ export async function startWorld(): Promise<World> {
     spent: async () => ok(world.windowSpent),
   }
   world.deps = {
+    programBrief: (program, input) => `PROGRAM-SECTION ${program} issue ${input.issue}`,
     uow,
     clock,
     ids: sequentialIds(),
@@ -369,6 +375,7 @@ export async function startWorld(): Promise<World> {
       of: async () => ok(world.checkTiers),
       env: async () => ok(world.projectEnv),
       merge: async () => ok(world.mergePolicy),
+      work: async () => ok(world.workProject),
     },
     mergeGuard: { has: async () => world.mergeGuard },
     reviewerTakesAll: async () => world.reviewerTakesAll,
@@ -422,6 +429,7 @@ export async function startWorld(): Promise<World> {
     world.repoError = null
     world.checkTiers = null
     world.projectEnv = {}
+    world.workProject = false
     world.mergeGuard = null
     world.mergePolicy = null
     world.reviewerCheap = false

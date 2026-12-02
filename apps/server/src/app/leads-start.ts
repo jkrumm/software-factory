@@ -212,11 +212,13 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       })
       if (!saved.ok) return err(stepError(START_STEPS.record, saved.error))
     }
-    const role = await seatOf(deps, current, origin)
+    const role = await seatFor(deps, current, origin, repoPath)
     if (!role.ok) return fail(role.error, START_STEPS.roles)
     const movedUp = movedFrom && (await movedUpOf(deps, issue, movedFrom))
 
-    const reviewer = await reviewerOf(deps, issue, role.value.rule !== null)
+    // A program with no reviewer agent (OpenCode) reviews its own ranges: no reviewer row is assigned and none is told.
+    const otherProgram = role.value.program && role.value.program !== DEFAULT_PROGRAM ? role.value.program : null
+    const reviewer = otherProgram ? null : await reviewerOf(deps, issue, role.value.rule !== null)
     const amended = amendedBrief(history)
     const notes = notesBefore(history, attempt, amended?.replaced)
     // A project's check tiers change what the brief tells the lead to run; a read that fails is the brief of today.
@@ -252,6 +254,9 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       // a lead-row seat filed with the move-up: its handover goes to the strong row
       handoverTo: role.value.moveUp === true && role.value.role === LEAD_ROLE,
       reviewer: reviewer ? reviewerBrief(reviewer.role, reviewer.cheap) : null,
+      program: otherProgram
+        ? (deps.programBrief?.(otherProgram, { issue: issueNumber(issue), worktree }) ?? null)
+        : null,
       movedUp,
     })
     const started = await deps.terminals.start({
@@ -288,7 +293,16 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       ) {
         await leads.markTyped(brief, at, false)
       }
-      return recordStarted(work, deps, issue, attempt, started.value.address, role.value, reviewer?.role ?? null)
+      const first = await recordStarted(
+        work,
+        deps,
+        issue,
+        attempt,
+        started.value.address,
+        role.value,
+        reviewer?.role ?? null,
+      )
+      return first.ok ? recordSeatNote(work, deps, issue, attempt, role.value.note) : first
     })
     return recorded.ok ? ok(undefined) : err(stepError(START_STEPS.record, toPortError(recorded.error)))
   }
@@ -298,11 +312,12 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
   // reviewer row is not decided again: the brief was typed under a decision this path cannot read back, and a row that
   // differs from the brief would be measured as a seat the lead was never told to use. None is recorded: the reviews of
   // that lead are left out of the reviewer table.
-  const decided = await seatOf(deps, current, origin)
+  const decided = await seatFor(deps, current, origin, row.repoPath ?? current.repo)
   const seat = decided.ok ? decided.value : current.seat
-  const recorded = await deps.uow.run(({ work }) =>
-    recordStarted(work, deps, issue, attempt, row.terminal ?? name, seat, null),
-  )
+  const recorded = await deps.uow.run(async ({ work }) => {
+    const first = await recordStarted(work, deps, issue, attempt, row.terminal ?? name, seat, null)
+    return first.ok ? recordSeatNote(work, deps, issue, attempt, decided.ok ? decided.value.note : undefined) : first
+  })
   return recorded.ok ? ok(undefined) : err(stepError(START_STEPS.record, toPortError(recorded.error)))
 }
 
@@ -388,6 +403,49 @@ export async function seatOf(deps: LeadDeps, issue: Issue, origin: SeatOrigin): 
   }
   const lead = await deps.roles.lead()
   return lead.ok ? ok({ ...lead.value, role: LEAD_ROLE, rule: null }) : lead
+}
+
+/**
+ * The seat the lead starts on: `seatOf`, except that a work project's Issue never starts on another program than Claude Code
+ * (the open seat sends its text through the gateway to an open model: the work repos' text stays on the subscriptions). It starts on
+ * the lead row instead, and `note` says why, for the Issue's notes. A repo no project names counts as a work project.
+ */
+async function seatFor(
+  deps: LeadDeps,
+  issue: Issue,
+  origin: SeatOrigin,
+  repo: string,
+): Promise<Result<LeadSeat & { note?: string }, PortError>> {
+  const seat = await seatOf(deps, issue, origin)
+  if (!seat.ok || !seat.value.program || seat.value.program === DEFAULT_PROGRAM) return seat
+  const work = await deps.checks.work(repo)
+  if (!work.ok) return work
+  if (!work.value) return seat
+  const lead = await deps.roles.lead()
+  if (!lead.ok) return lead
+  return ok({
+    ...lead.value,
+    role: LEAD_ROLE,
+    rule: null,
+    note: `Seat: this Issue was seated on role "${seat.value.role ?? 'unknown'}" (program ${seat.value.program}), but its repo is a work project and its text does not go to that program: the lead runs on the lead row.`,
+  })
+}
+
+/** The note that says why the lead is not on the seat the Issue was filed with; the same key twice is one note. */
+async function recordSeatNote(
+  work: Parameters<Parameters<LeadDeps['uow']['run']>[0]>[0]['work'],
+  deps: LeadDeps,
+  issue: IssueId,
+  attempt: number,
+  text: string | undefined,
+) {
+  if (!text) return ok(undefined)
+  const result = await recordIn(work, deps, {
+    issueId: issue,
+    key: key('noted', 'seat', issue, attempt),
+    event: { kind: 'noted', payload: { text }, actor: 'factory' },
+  })
+  return result.ok ? ok(undefined) : result
 }
 
 /**
