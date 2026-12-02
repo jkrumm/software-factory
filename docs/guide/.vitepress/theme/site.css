@@ -1,0 +1,41 @@
+/* A picture inlined by ../pictures.ts. Its classes are in pictures.css; this is how it sits in a page. */
+.sf-picture {
+  margin: 24px 0;
+}
+
+.sf-picture svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* A box that leads into its part: the page's link style stays off the drawing. */
+.vp-doc .sf-picture a {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sf-picture a:hover rect,
+.sf-picture a:focus-visible rect {
+  stroke: var(--vx-accent);
+  stroke-width: 1.5;
+}
+
+/* A picture is drawn 960 wide: on a wide screen the page gives it the room, and prose keeps its measure. `#app` outranks
+   the default theme's scoped widths. */
+@media (min-width: 1440px) {
+  #app .VPDoc.has-aside .content-container,
+  #app .vp-doc {
+    max-width: 960px;
+  }
+
+  #app .VPDoc.has-aside .container {
+    max-width: 1280px;
+  }
+
+  #app .vp-doc > div > :where(p, ul, ol, h1, h2, h3, blockquote) {
+    max-width: var(--vx-prose-measure);
+  }
+}

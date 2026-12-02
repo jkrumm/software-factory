@@ -8,66 +8,86 @@
 
   <text class="cap" x="30" y="44">Outside the host</text>
 
+  <a data-to="parts#you">
   <rect class="card" x="30" y="60" width="180" height="80" rx="8"/>
   <rect class="bar" x="30" y="60" width="5" height="80" rx="2"/>
   <text class="title" x="52" y="88">You</text>
   <text class="sub" x="52" y="110">plan, prioritise, answer</text>
+  </a>
 
+  <a data-to="parts#signals">
   <rect class="card" x="30" y="156" width="180" height="80" rx="8"/>
   <rect class="bar" x="30" y="156" width="5" height="80" rx="2"/>
   <text class="title" x="52" y="184">Signals</text>
   <text class="sub" x="52" y="206">monitors, GitHub,</text>
   <text class="sub" x="52" y="222">leads' findings</text>
+  </a>
 
+  <a data-to="parts#accounts">
   <rect class="card" x="30" y="300" width="180" height="80" rx="8"/>
   <rect class="bar" x="30" y="300" width="5" height="80" rx="2"/>
   <text class="title" x="52" y="328">Accounts</text>
   <text class="sub" x="52" y="350">the quota leads run on</text>
+  </a>
 
   <rect class="zone" x="250" y="60" width="460" height="364" rx="10"/>
   <text class="cap" x="262" y="84">On the host</text>
 
+  <a data-to="parts#factory-server">
   <rect class="edge" x="270" y="100" width="420" height="96" rx="8"/>
   <text class="title on-accent" x="290" y="128">Factory server</text>
   <text class="sub on-accent" x="290" y="150">every Issue as a list of events</text>
   <text class="sub on-accent" x="290" y="166">the queue</text>
   <text class="sub on-accent" x="290" y="182">the loops</text>
+  </a>
 
+  <a data-to="parts#leads">
   <rect class="step" x="270" y="240" width="200" height="150" rx="8"/>
   <text class="title" x="290" y="268">Leads</text>
   <text class="sub" x="290" y="290">one agent session per Issue,</text>
   <text class="sub" x="290" y="306">each a program in its own</text>
   <text class="sub" x="290" y="322">terminal: Claude Code or</text>
   <text class="sub" x="290" y="338">OpenCode</text>
+  </a>
 
+  <a data-to="parts#workflows">
   <rect class="step" x="500" y="240" width="190" height="106" rx="8"/>
   <text class="title" x="518" y="268">Workflows</text>
   <text class="sub" x="518" y="290">one model call, one narrow</text>
   <text class="sub" x="518" y="306">question; run outside the</text>
   <text class="sub" x="518" y="322">server, answer checked</text>
   <text class="sub" x="518" y="338">then recorded</text>
+  </a>
 
+  <a data-to="parts#plan-steward">
   <rect class="card" x="500" y="358" width="190" height="54" rx="8"/>
   <rect class="bar" x="500" y="358" width="5" height="54" rx="2"/>
   <text class="title" x="518" y="381">Plan steward</text>
   <text class="sub" x="518" y="400">typed plan changes</text>
+  </a>
 
   <text class="cap" x="750" y="84">Beside the host</text>
+  <a data-to="parts#step-host">
   <rect class="card" x="750" y="100" width="180" height="80" rx="8"/>
   <rect class="bar" x="750" y="100" width="5" height="80" rx="2"/>
   <text class="title" x="772" y="128">Step host</text>
   <text class="sub" x="772" y="150">takes a test step</text>
   <text class="sub" x="772" y="166">declared for it</text>
+  </a>
 
   <text class="cap" x="270" y="466">Outside the host</text>
+  <a data-to="parts#github">
   <rect class="card" x="270" y="480" width="200" height="70" rx="8"/>
   <rect class="bar" x="270" y="480" width="5" height="70" rx="2"/>
   <text class="title" x="292" y="508">GitHub</text>
   <text class="sub" x="292" y="530">pull request and CI</text>
+  </a>
 
+  <a data-to="parts#production">
   <rect class="card" x="510" y="480" width="200" height="70" rx="8"/>
   <rect class="bar" x="510" y="480" width="5" height="70" rx="2"/>
   <text class="title" x="532" y="508">Production</text>
+  </a>
 
   <path class="flow" d="M212 100 H268" marker-end="url(#flow-head)"/>
   <path class="flow" d="M212 190 H268" marker-end="url(#flow-head)"/>

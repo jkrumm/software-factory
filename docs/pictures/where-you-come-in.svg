@@ -12,27 +12,41 @@
   <rect class="zone" x="168" y="64" width="624" height="120" rx="10"/>
   <text class="cap" x="180" y="88">No person in here</text>
 
+  <a data-to="where-you-come-in#plan">
   <rect class="edge" x="30" y="108" width="110" height="48" rx="8"/>
   <text class="title on-accent" x="85" y="138" text-anchor="middle">Plan</text>
   <text class="sub" x="85" y="178" text-anchor="middle">you and a planning</text>
   <text class="sub" x="85" y="194" text-anchor="middle">session settle</text>
   <text class="sub" x="85" y="210" text-anchor="middle">the product</text>
+  </a>
 
+  <a data-to="where-you-come-in#build">
   <rect class="step" x="180" y="108" width="96" height="48" rx="8"/>
   <text class="title" x="228" y="138" text-anchor="middle">Build</text>
+  </a>
+  <a data-to="where-you-come-in#review">
   <rect class="step" x="306" y="108" width="96" height="48" rx="8"/>
   <text class="title" x="354" y="138" text-anchor="middle">Review</text>
+  </a>
+  <a data-to="where-you-come-in#merge">
   <rect class="step" x="432" y="108" width="96" height="48" rx="8"/>
   <text class="title" x="480" y="138" text-anchor="middle">Merge</text>
+  </a>
+  <a data-to="where-you-come-in#deploy">
   <rect class="step" x="558" y="108" width="96" height="48" rx="8"/>
   <text class="title" x="606" y="138" text-anchor="middle">Deploy</text>
+  </a>
+  <a data-to="where-you-come-in#verify">
   <rect class="step" x="684" y="108" width="96" height="48" rx="8"/>
   <text class="title" x="732" y="138" text-anchor="middle">Verify</text>
+  </a>
 
+  <a data-to="where-you-come-in#report">
   <rect class="edge" x="820" y="108" width="110" height="48" rx="8"/>
   <text class="title on-accent" x="875" y="138" text-anchor="middle">Report</text>
   <text class="sub" x="875" y="178" text-anchor="middle">what shipped,</text>
   <text class="sub" x="875" y="194" text-anchor="middle">what it found</text>
+  </a>
 
   <path class="flow" d="M142 132 H166" marker-end="url(#flow-head)"/>
   <path class="flow" d="M278 132 H304" marker-end="url(#flow-head)"/>
@@ -43,20 +57,26 @@
 
   <text class="title" x="30" y="248">In between, only these three reach you</text>
 
+  <a data-to="where-you-come-in#decision">
   <rect class="card" x="30" y="266" width="286" height="68" rx="8"/>
   <rect class="bar" x="30" y="266" width="5" height="68" rx="2"/>
   <text class="title" x="52" y="294">Decision</text>
   <text class="sub" x="52" y="316">one question, options, a default</text>
+  </a>
 
+  <a data-to="where-you-come-in#owner-gate">
   <rect class="card" x="337" y="266" width="286" height="68" rx="8"/>
   <rect class="bar" x="337" y="266" width="5" height="68" rx="2"/>
   <text class="title" x="359" y="294">Owner gate</text>
   <text class="sub" x="359" y="316">a stop you placed in the plan</text>
+  </a>
 
+  <a data-to="where-you-come-in#errand">
   <rect class="card" x="644" y="266" width="286" height="68" rx="8"/>
   <rect class="bar" x="644" y="266" width="5" height="68" rx="2"/>
   <text class="title" x="666" y="294">Errand</text>
   <text class="sub" x="666" y="316">something only your hands can do</text>
+  </a>
 
   <text class="cap" x="30" y="372">Not a diff, not a merge, not a lead's plan</text>
 </svg>

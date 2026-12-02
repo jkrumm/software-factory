@@ -1,20 +1,29 @@
 import { defineConfig } from 'vitepress'
+import { pictures as inlinePictures } from './pictures.ts'
 
-// The chapters are plain GitHub-flavoured Markdown that reads the same on github.com: no frontmatter, no Vue, no `:::`
+// The pages are plain GitHub-flavoured Markdown that reads the same on github.com: no frontmatter, no Vue, no `:::`
 // containers (scripts/guide-links.ts holds that). Everything site-only lives here and in the theme.
 const repo = 'https://github.com/jkrumm/software-factory'
 
-const chapters = [
-  { text: 'Signals and Triage', link: '/signals' },
-  { text: 'Issues', link: '/issues' },
-  { text: 'Leads', link: '/leads' },
-  { text: 'Gates', link: '/gates' },
-  { text: 'Capacity', link: '/capacity' },
-  { text: 'Chains and Plans', link: '/chains' },
-  { text: 'Checkpoints', link: '/checkpoints' },
-  { text: 'Loops', link: '/loops' },
-  { text: 'Learnings', link: '/learnings' },
-  { text: 'Running a Factory', link: '/running' },
+// The whole, then one page per picture, then the generated reference: no page lies deeper.
+const pages = [
+  { text: 'Where you come in', link: '/where-you-come-in' },
+  { text: 'What it is made of', link: '/parts' },
+  { text: 'From a plan to parallel work', link: '/plan-to-work' },
+  { text: 'The states of an Issue', link: '/states' },
+  { text: 'What limits throughput', link: '/limits' },
+  { text: 'Who supervises', link: '/loops' },
+  { text: 'Running a factory', link: '/running' },
+]
+
+const reference = [
+  { text: 'Words', link: '/reference/words' },
+  { text: 'Events', link: '/reference/events' },
+  { text: 'Waits and reasons', link: '/reference/waits' },
+  { text: 'Loops', link: '/reference/loops' },
+  { text: 'Settings', link: '/reference/settings' },
+  { text: 'Project file keys', link: '/reference/project-file' },
+  { text: 'CLI commands', link: '/reference/cli' },
 ]
 
 export default defineConfig({
@@ -26,16 +35,23 @@ export default defineConfig({
   lastUpdated: false,
   // README.md is the folder's page on GitHub and the site's home.
   rewrites: { 'README.md': 'index.md' },
-  srcExclude: ['diagrams/**', 'node_modules/**'],
+  srcExclude: ['node_modules/**'],
   head: [['link', { rel: 'icon', href: '/glyph.svg', type: 'image/svg+xml' }]],
-  markdown: { theme: { light: 'github-light', dark: 'github-dark' } },
+  markdown: { theme: { light: 'github-light', dark: 'github-dark' }, config: inlinePictures },
   themeConfig: {
     logo: '/glyph.svg',
     nav: [
-      { text: 'Guide', link: '/signals' },
+      { text: 'Guide', link: '/where-you-come-in' },
+      { text: 'Reference', link: '/reference/words' },
       { text: 'Source', link: repo },
     ],
-    sidebar: [{ text: 'Software Factory', link: '/' }, { text: 'Chapters', items: chapters }],
+    sidebar: [
+      {
+        text: 'Software Factory',
+        link: '/',
+        items: [...pages, { text: 'Reference', collapsed: false, items: reference }],
+      },
+    ],
     outline: { level: [2, 3] },
     search: { provider: 'local' },
     socialLinks: [{ icon: 'github', link: repo }],

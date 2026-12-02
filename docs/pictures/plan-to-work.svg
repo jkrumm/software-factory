@@ -13,20 +13,34 @@
   <text class="cap" x="270" y="88">Rules, then room</text>
   <text class="sub" x="371" y="204" text-anchor="middle">an eligible row is not yet running</text>
 
+  <a data-to="plan-to-work#plan-row">
   <rect class="edge" x="30" y="108" width="96" height="48" rx="8"/>
   <text class="title on-accent" x="78" y="138" text-anchor="middle">Plan row</text>
+  </a>
+  <a data-to="plan-to-work#issue">
   <rect class="step" x="152" y="108" width="80" height="48" rx="8"/>
   <text class="title" x="192" y="138" text-anchor="middle">Issue</text>
+  </a>
+  <a data-to="plan-to-work#rules">
   <rect class="step" x="270" y="108" width="88" height="48" rx="8"/>
   <text class="title" x="314" y="138" text-anchor="middle">Rules</text>
+  </a>
+  <a data-to="plan-to-work#room">
   <rect class="step" x="384" y="108" width="88" height="48" rx="8"/>
   <text class="title" x="428" y="138" text-anchor="middle">Room</text>
+  </a>
+  <a data-to="plan-to-work#lead">
   <rect class="step" x="498" y="108" width="80" height="48" rx="8"/>
   <text class="title" x="538" y="138" text-anchor="middle">Lead</text>
+  </a>
+  <a data-to="plan-to-work#merge-deploy-verify">
   <rect class="step" x="604" y="108" width="220" height="48" rx="8"/>
   <text class="title" x="714" y="138" text-anchor="middle">Merge, deploy, verify</text>
+  </a>
+  <a data-to="plan-to-work#close">
   <rect class="edge" x="850" y="108" width="80" height="48" rx="8"/>
   <text class="title on-accent" x="890" y="138" text-anchor="middle">Close</text>
+  </a>
 
   <path class="flow" d="M128 132 H150" marker-end="url(#flow-head)"/>
   <path class="flow" d="M234 132 H268" marker-end="url(#flow-head)"/>
@@ -38,38 +52,46 @@
   <text class="title" x="30" y="248">The plan</text>
   <text class="title" x="300" y="248">What runs when</text>
 
+  <a data-to="plan-to-work#what-runs-when">
   <rect class="card" x="30" y="264" width="150" height="48" rx="8"/>
   <rect class="bar" x="30" y="264" width="5" height="48" rx="2"/>
   <text class="title" x="52" y="293">Row A</text>
+  </a>
   <rect class="step" x="300" y="264" width="100" height="48" rx="8"/>
   <text class="sub" x="350" y="293" text-anchor="middle">lead works</text>
   <rect class="edge" x="404" y="264" width="90" height="48" rx="8"/>
   <text class="sub on-accent" x="449" y="285" text-anchor="middle">merge and</text>
   <text class="sub on-accent" x="449" y="302" text-anchor="middle">deploy</text>
 
+  <a data-to="plan-to-work#what-runs-when">
   <rect class="card" x="30" y="326" width="150" height="48" rx="8"/>
   <rect class="bar" x="30" y="326" width="5" height="48" rx="2"/>
   <text class="title" x="52" y="355">Row B</text>
+  </a>
   <rect class="step" x="300" y="326" width="190" height="48" rx="8"/>
   <text class="sub" x="395" y="355" text-anchor="middle">lead works</text>
   <rect class="edge" x="494" y="326" width="90" height="48" rx="8"/>
   <text class="sub on-accent" x="539" y="347" text-anchor="middle">merge and</text>
   <text class="sub on-accent" x="539" y="364" text-anchor="middle">deploy</text>
 
+  <a data-to="plan-to-work#what-runs-when">
   <rect class="card" x="30" y="388" width="150" height="48" rx="8"/>
   <rect class="bar" x="30" y="388" width="5" height="48" rx="2"/>
   <text class="title" x="52" y="409">Row C</text>
   <text class="sub" x="52" y="426">after A</text>
+  </a>
   <rect class="step" x="494" y="388" width="100" height="48" rx="8"/>
   <text class="sub" x="544" y="417" text-anchor="middle">lead works</text>
   <rect class="edge" x="598" y="388" width="90" height="48" rx="8"/>
   <text class="sub on-accent" x="643" y="409" text-anchor="middle">merge and</text>
   <text class="sub on-accent" x="643" y="426" text-anchor="middle">deploy</text>
 
+  <a data-to="plan-to-work#what-runs-when">
   <rect class="card" x="30" y="450" width="150" height="48" rx="8"/>
   <rect class="bar" x="30" y="450" width="5" height="48" rx="2"/>
   <text class="title" x="52" y="471">Row D</text>
   <text class="sub" x="52" y="488">after B and C</text>
+  </a>
   <rect class="step" x="688" y="450" width="100" height="48" rx="8"/>
   <text class="sub" x="738" y="479" text-anchor="middle">lead works</text>
   <rect class="edge" x="792" y="450" width="90" height="48" rx="8"/>

@@ -1,8 +1,76 @@
 # Software Factory
 
-Signals become Issues. A lead, an interactive session of a lead program, owns each Issue from root cause to verified production. One person decides only what a person must.
+Signals and plans become Issues, and a lead owns each one from root cause to verified production. This guide goes from the whole into each part of one working factory: six pictures below, one page behind each, then the [reference](reference/words.md) for every list. It is one implementation, not a product, MIT licensed: take the parts you want.
 
-This guide goes through one implementation chapter by chapter: a lifecycle server on Bun and Postgres, built and run by one developer on one always-on machine, shown through its own code and its own Issues. The concept, six pictures with a paragraph each, is the [README](https://github.com/jkrumm/software-factory#readme); this is the code and the story of one Issue.
+<!-- sections:start (the README's, written by scripts/guide-reference.ts: edit README.md) -->
+
+## Where you come in
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../pictures/where-you-come-in.dark.svg">
+  <img src="../pictures/where-you-come-in.light.svg" alt="Plan, then Build, Review, Merge, Deploy and Verify in a box with no person in it, then Report, which feeds the next plan. In between only a Decision, an owner gate or an Errand reaches you.">
+</picture>
+
+**You come in before the work and after it.** Before, you and a planning session settle what the product does and write it down as a plan. After, a Report says what shipped and what it found, and that feeds the next plan. In between no person reads a diff or presses merge: dark for code, lit for decisions. Only three things reach you there. A Decision is one question with options and the default the lead takes if you do not answer. An owner gate is a stop you placed in the plan yourself. An Errand is something only your hands can do. A lead answers its own questions: what the repo, the plan or an earlier answer settles is settled.
+
+[Into where you come in →](where-you-come-in.md)
+
+## What it is made of
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../pictures/parts.dark.svg">
+  <img src="../pictures/parts.light.svg" alt="On the host: the factory server with the Issues, the queue and the loops; the leads it starts; the workflows it asks, with the plan steward drawn apart. Outside: you, signals, accounts, GitHub and production. Beside the host: a step host.">
+</picture>
+
+**The server owns the state and who may start.** It holds every Issue as a list of events, keeps the queue and runs the loops; nothing else decides whether work may begin. **A lead owns one Issue until it is verified in production.** It is one agent session, Claude Code or OpenCode in a terminal of its own: it finds the cause, builds, reviews its change, merges, deploys and stays through the watch. **A workflow answers one bounded question.** It is one model call made outside the server, and the server checks the answer before it records it. The plan steward is drawn apart because it answers with typed changes to the plan instead of a verdict. Accounts give the leads their quota; a step host beside the host takes the test steps declared for it.
+
+[Into what it is made of →](parts.md)
+
+## From a plan to parallel work
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../pictures/plan-to-work.dark.svg">
+  <img src="../pictures/plan-to-work.light.svg" alt="A plan row becomes an Issue, meets the rules, waits for room, gets a lead, ships and closes, which makes the next rows eligible. Four rows on a time axis: A and B start together, C after A, D after B and C.">
+</picture>
+
+**A row is a brief.** A plan is a file of rows. Each row holds what a lead needs to start alone: why, what to touch, the change, what is decided and how to tell it is done. **A row waits only for what it needs.** An edge names the rows whose output it uses, so rows with no edge between them run side by side. An edge the factory infers between two Issues goes again once their files prove disjoint. When an Issue closes, the rows after it become eligible. **Eligible is not running:** an eligible row still meets the rules and waits for room, as the picture after next shows.
+
+[Into from a plan to parallel work →](plan-to-work.md)
+
+## The states of an Issue
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../pictures/states.dark.svg">
+  <img src="../pictures/states.light.svg" alt="Settling, queued, working, watching and closed, moved by triage done, a lead starts, shipped and verified. Working pauses in waiting; a regression sends watching back to working. A screen says Not started, In work and Checking.">
+</picture>
+
+**Only a recorded event moves an Issue.** One table derives its state from its events and covers every pair of state and event. An Issue is settling until triage is done, queued until a lead starts, then working, watching once shipped and closed once verified. A working Issue may wait on something named: a timer, another Issue, you. A regression in the watch sends it back to its lead. A screen does not show these words; it says Not started, In work and Checking. **A count never stands without its reason.** Every Issue in a count carries why it stands there and who ends that reason. So a number on a screen says what would move it.
+
+[Into the states of an Issue →](states.md)
+
+## What limits throughput
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../pictures/limits.dark.svg">
+  <img src="../pictures/limits.light.svg" alt="The rules in the order the code checks them, each with the reason a screen names, then room: an account, the host, a place in its repo.">
+</picture>
+
+**Rules first, then room.** An Issue that has not started meets the rules in a fixed order. It may wait for another Issue, for a date, for a repo it can run in, for a repo whose line is stopped, or for your switch that drains a project. Then it waits for room: an account with quota left, a host with memory and load to spare, and one of the places its repo has for leads. **The first that says no is the reason shown.** A waiting Issue names one cause, and the cause says what to change.
+
+[Into what limits throughput →](limits.md)
+
+## Who supervises
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../pictures/loops.dark.svg">
+  <img src="../pictures/loops.light.svg" alt="The path of work from signal to verified, with four bands of loops under the steps they act on: Drive, Ask a model, Improve and Heal.">
+</picture>
+
+**A loop moves work, asks a model only what no lead can answer, turns outcomes into new work, or repairs what is red.** Each runs on a timer or when something it watches changes, and has one way to act. Drive is plain code that moves work along. Ask a model calls a workflow, and only for a question no lead is placed to answer, such as triage or the plan. Improve reads outcomes, finds waste and files it as Issues. Heal restarts what hung and files a fix for what is red. A finder is one kind of finding a loop files as work. **A finder pays for what it files, or it goes.** Its Issues' outcomes are its evidence, and a finder whose Issues are mostly dropped or change nothing stops filing.
+
+[Into who supervises →](loops.md)
+
+<!-- sections:end -->
 
 ## The result
 
@@ -23,92 +91,10 @@ From 2026-11-22 09:45 UTC to 2026-11-29 09:45 UTC, all projects. Read on 2026-11
 | Errands that took the owner | 12.6 a day (88; the target is at most 1) |
 <!-- results:end -->
 
-No person read a diff in this window. A kind of owner touch that repeats becomes an Issue the friction loop files.
+No person read a diff in this window.
 
-## Position
+## Go further
 
-**Dark for code, lit for decisions:** no person reviews a change before production, and only what a person must decide reaches the owner. The README states the position and what it rests on: [where you come in](https://github.com/jkrumm/software-factory#where-you-come-in).
-
-## The loop
-
-![The loop: a signal is triaged into an Issue, admitted, built by a lead, gated, shipped and deployed, then verified and watched; a regression returns to the lead, and loops beside the path file signals.](./diagrams/loop.svg)
-
-1. **Signal.** A monitor, a GitHub issue, a lead's follow-up or the owner's words arrives as a signal with a kind, an origin and a trust level ([Signals and Triage](./signals.md)).
-2. **Triage.** Rules decide first. An `agw` workflow decides where the rules are unsure. The outcome is one of five: a new Issue, a note on an open one, part of an incident, held, or dropped ([Signals and Triage](./signals.md)).
-3. **Issue.** One repo, one branch, one ship. Its state is derived from stored events, and a total table decides every transition ([Issues](./issues.md)).
-4. **Admission.** Accounts, windows, memory, load and per-repo claims decide when a lead may start. An Issue that waits says why. An edge to another Issue holds it ([Capacity](./capacity.md), [Chains and Plans](./chains.md)).
-5. **Lead.** A lead program's session in a herdr-core terminal builds the change, reviews its own work and asks the owner only through a checkpoint ([Leads](./leads.md), [Checkpoints](./checkpoints.md)).
-6. **Review and merge guard.** The ship is refused unless the evidence holds: commits, review coverage, acceptance, green checks ([Gates](./gates.md)).
-7. **Ship and deploy.** The lead lands the change and deploys it under a lock that fails closed ([Gates](./gates.md)).
-8. **Verify and watch.** `make verify` and the probes end the watch. A change that breaks something goes back to its lead ([Gates](./gates.md)).
-
-Loops run beside this path: friction, hygiene, selfwatch and the steward file signals and end stalls ([Loops](./loops.md)).
-
-## The concepts on one page
-
-Six nouns carry the design. Every chapter is about one of them.
-
-| Noun | What it is | The rule that makes it work |
-|-|-|-|
-| **Signal** | Anything that arrives and may become work | Nobody files around triage; text from outside is held until it is let through |
-| **Issue** | One unit of work: one repo, one branch, one ship | Its state is derived from its stored events, by one total table |
-| **Event** | A fact recorded on an Issue, one of 26 kinds | Only an event moves a state, and each kind has a list of who may send it |
-| **Lead** | The session of a lead program that owns an Issue; an attempt is its *n*th try | One Issue, one lead, from root cause to verified production |
-| **Checkpoint** | Where the factory stops for a person: a Decision, a Concept or Spec, an Errand | Code decides first, then the owner; only an Errand passes a workflow on the way. Never a merge |
-| **Loop** | A named recurring pass with one way to act | Claim, commit, call, record: a replayed pass acts once |
-
-**The six states.** An Issue is settling (triage is not done), queued, working, waiting, watching (shipped, the watch is on) or closed. A screen never shows these words: it says Not started, In work or Checking, and Planned for a plan row that is not an Issue yet (one Issue's own chip may say Running).
-
-![An Issue's states and the events that move between them.](./diagrams/issue-lifecycle.svg)
-
-**The 26 events,** by where in an Issue's life they fall ([`events.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/events.ts) holds the kinds and `SENDERS`, who may send each):
-
-| Phase | Events | Sent by |
-|-|-|-|
-| Arrive | `filed`, `settled` | the factory; the owner or his delegate can file directly |
-| Start | `admitted`, `lead_started`, `seated`, `moved_up`, `lead_gone` | the factory; the owner or his delegate sets a seat |
-| Work | `noted`, `amended`, `paused`, `deferred`, `stalled`, `woken` | the lead defers or reports a stall; the owner or his delegate pauses and amends the facts (the factory's plan steward its own key); the owner, the steward and the factory note and wake |
-| Ask a person | `asked`, `answered`, `submitted`, `verdict_given`, `errand_raised`, `errand_done`, `errand_turned_back` | the lead asks (the steward raises an Errand for a stall only a person's hands end); a default or the owner answers |
-| Finish | `shipped`, `watch_passed`, `regressed`, `closed`, `reopened`, `cancelled` | the lead ships or closes, the factory watches, the owner or the factory reopens or cancels |
-
-**A wait names its exit.** A waiting Issue says why it waits and what ends the wait ([`WAITS`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/issue.ts)). Eight of the twelve waits end by a machine: a timer, a dependency, an outside review, and the five stalls the steward ends. Four need a person: a Decision, a review, an Errand, and the owner's own pause.
-
-**The three checkpoints,** and who settles each before the owner is asked:
-
-![The routes of a Decision, a Spec and an Errand to whoever settles them.](./diagrams/checkpoint-routes.svg)
-
-## How to read this guide
-
-| If you want | Read |
-|-|-|
-| the idea in an hour | [Issues](./issues.md), [Leads](./leads.md), [Checkpoints](./checkpoints.md) |
-| why it is safe without a person at the merge | [Gates](./gates.md), [Signals and Triage](./signals.md), [Capacity](./capacity.md) |
-| how it runs many Issues across repos | [Capacity](./capacity.md), [Chains and Plans](./chains.md), [Loops](./loops.md) |
-| to build your own | [Running a Factory](./running.md), then [Learnings](./learnings.md) |
-
-## One Issue through the chapters
-
-`issue_1809` runs through five chapters. The factory's own selfwatch loop filed it at 01:03:01 UTC on 2026-11-17 and triage settled it six seconds later ([Signals and Triage](./signals.md)). It stood 1 h 10 min in the queue ([Capacity](./capacity.md)), then `lead-1809-1` worked 12.7 minutes over 8 turns ([Leads](./leads.md)). The lead shipped 3 commits with a review that covered them, and the watch passed at 03:11:00 ([Gates](./gates.md)). Two hours and eight minutes, 2.19 dollars, no Decision, no Errand, no note. Its events are in [Issues](./issues.md#issue_1809-end-to-end).
-
-## Chapters
-
-| Chapter | Claim |
-|-|-|
-| [Signals and Triage](./signals.md) | Anything that may become work arrives as a signal, and triage decides what it becomes before a lead spends a token. |
-| [Issues](./issues.md) | An Issue is one row with one total transition table, and its state is derived from stored events. |
-| [Leads](./leads.md) | A lead owns one attempt of one Issue and works from a brief that is a contract. |
-| [Gates](./gates.md) | A gate is a machine check a lead cannot talk past, and a ship holds only on evidence. |
-| [Capacity](./capacity.md) | Admission is a decision with numbers, and a waiting Issue always says why it waits. |
-| [Chains and Plans](./chains.md) | What waits on what is a graph across repos, and a plan is rows not yet filed as Issues. |
-| [Checkpoints](./checkpoints.md) | The factory stops for a person at a Decision, a Spec or an Errand, never at a merge. |
-| [Loops](./loops.md) | A loop is a named recurring job with one way to act, and a replayed pass acts once. |
-| [Learnings](./learnings.md) | What the factory measured about itself, and what changed because of it. |
-| [Running a Factory](./running.md) | One host, one database, one deploy lock: what it takes to run this. |
-
-## What this is not
-
-- It is not a product. It is one implementation for one host, set up for its place. It shows the language, the patterns and how far the automation reaches.
-- It is MIT licensed. Take the parts you want.
-- Every claim in the guide links the code or the Issue that holds it.
-
-Next: [Signals and Triage](./signals.md)
+- [Running a factory](running.md): what a host needs and how to start it.
+- The reference: [words](reference/words.md), [events](reference/events.md), [waits and reasons](reference/waits.md), [loops](reference/loops.md), [settings](reference/settings.md), [project file keys](reference/project-file.md), [CLI commands](reference/cli.md).
+- [The architecture](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md) and [the decisions](https://github.com/jkrumm/software-factory/blob/master/docs/decisions.md): what is where, and why.

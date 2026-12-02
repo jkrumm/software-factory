@@ -118,7 +118,7 @@ triage outcome (`docs/language.md`).
   (`adapters/intake/github.ts`) and launchd. `repo` comes from the route, the door registry or the caller, never from an outside
   payload. A failing check is an `incident`: its fix goes past the repo's `leads` cap, and while it is unsolved only its fix is admitted.
 - **A red Actions job** starts its Issue with its failed steps and the end of the first log (`adapters/intake/github-job.ts`). One
-  workflow's checks are one open Issue (`openOfWorkflow`; `docs/guide/signals.md`).
+  workflow's checks are one open Issue (`openOfWorkflow`; `docs/guide/parts.md`).
 - **App feedback** (`POST /feedback/<app>`) is trust `outside`; its fingerprint is the repo or app and the title, never version or route.
 - **No route**: a monitor with no route is placed by the heal pass (`domains/intake/place.ts`). Down past 10 min and unplaced, it is
   filed in `FACTORY_HOME_REPO` when set, else held after 6 h (`unroutedHeldMs`).
@@ -153,7 +153,7 @@ triage outcome (`docs/language.md`).
 
 ## Capacity and leads
 
-What runs on this host, and why an Issue waits. The reasons are in [the capacity guide](guide/capacity.md) and [the leads guide](guide/leads.md);
+What runs on this host, and why an Issue waits. The reasons are in [the limits page](guide/limits.md) and [the leads section](guide/parts.md#leads);
 every setting a loader reads, with its default, is in [settings](settings.md). Each rule names the symbol that holds it.
 
 **Admission** (`domains/capacity/admission.ts`) is pure and decided again at every claim, in this order:
@@ -312,7 +312,7 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
 ## Checkpoints
 
 A lead's wait ends at a checkpoint: a Decision, an Errand (a person's hands), a Spec or Concept (a verdict), or a pull request's review by someone
-else. The reasoning is in `docs/guide/checkpoints.md`. Paths are under `apps/server/src/` unless shown. The waits are in `domains/work/table.ts`
+else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `apps/server/src/` unless shown. The waits are in `domains/work/table.ts`
 (`waitHint`); the verbs in `app/checkpoints.ts`, each sub-machine in its `app/checkpoints-*.ts` sibling.
 
 **Decisions** (`domains/checkpoints/decision.ts`)

@@ -6,7 +6,7 @@ help:
 	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
 	@echo "make check-quick  the checks of a second or less each (generated files, docs, screen words): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (MERGE_GUARD_ARGS=--wait waits for the head's CI; --allow-red only for the change that fixes a red master)"
-	@echo "make docs-check  the README's shape (its six pictures, no fenced block, under 1,500 words, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code; also this repo's hygiene probe \`readme\`"
+	@echo "make docs-check  the README's shape (its six pictures, no fenced block, under 1,500 words, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
 	@echo "make hygiene-tools  install the host tools of the hygiene probes that Homebrew provides (osv-scanner, for the advisories probe)"
 	@echo "make accounts-bundle  build packages/accounts into one file (packages/accounts/dist/claude-account, ACCOUNTS_OUT=<path>) that runs with bun alone: the claude-account for a machine without the factory"
 	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages and links into master (scripts/guide-links.ts), the VitePress build"
@@ -231,9 +231,10 @@ hygiene-tools:
 # or more, or a local link that does not resolve; the result numbers of the README and the guide's start page must be docs/results.json
 # (scripts/readme-results.ts --refresh reads the factory again). docs/settings.md is generated from the settings loaders (scripts/settings-table.ts) and fails
 # when it is not what they say; so is the loops table of docs/architecture.md (scripts/loops-table.ts). The pictures of docs/pictures: each source has a current light and
-# dark file, no tracked Markdown holds a Mermaid fence, and a marked label of a picture is one the contract has (scripts/pictures.ts). A step of check-static and this repo's hygiene probe `readme` (project.yaml `hygiene.probes`).
+# dark file, no tracked Markdown holds a Mermaid fence, and a marked label of a picture is one the contract has (scripts/pictures.ts). The guide's reference pages and the start page's six sections are current (scripts/guide-reference.ts). A step of check-static and this repo's hygiene probe `readme` (project.yaml `hygiene.probes`).
 docs-check:
 	@bun scripts/readme-check.ts
 	@bun scripts/settings-table.ts --check
 	@bun scripts/loops-table.ts --check
 	@bun scripts/pictures.ts --check
+	@bun scripts/guide-reference.ts --check

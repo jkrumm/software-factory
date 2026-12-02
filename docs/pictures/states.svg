@@ -15,16 +15,26 @@
   <rect class="zone" x="408" y="80" width="144" height="170" rx="10"/>
   <rect class="zone" x="603" y="80" width="144" height="66" rx="10"/>
 
+  <a data-to="states#settling">
   <rect class="step" x="30" y="90" width="120" height="48" rx="8"/>
   <text class="title" data-state="settling" x="90" y="119" text-anchor="middle">settling</text>
+  </a>
+  <a data-to="states#queued">
   <rect class="step" x="225" y="90" width="120" height="48" rx="8"/>
   <text class="title" data-state="queued" x="285" y="119" text-anchor="middle">queued</text>
+  </a>
+  <a data-to="states#working">
   <rect class="step" x="420" y="90" width="120" height="48" rx="8"/>
   <text class="title" data-state="working" x="480" y="119" text-anchor="middle">working</text>
+  </a>
+  <a data-to="states#watching">
   <rect class="step" x="615" y="90" width="120" height="48" rx="8"/>
   <text class="title" data-state="watching" x="675" y="119" text-anchor="middle">watching</text>
+  </a>
+  <a data-to="states#closed">
   <rect class="step" x="810" y="90" width="120" height="48" rx="8"/>
   <text class="title" data-state="closed" x="870" y="119" text-anchor="middle">closed</text>
+  </a>
 
   <path class="flow" d="M152 114 H223" marker-end="url(#flow-head)"/>
   <path class="flow" d="M347 114 H418" marker-end="url(#flow-head)"/>
@@ -35,39 +45,49 @@
   <text class="sub" x="577" y="72" text-anchor="middle">shipped</text>
   <text class="sub" x="772" y="72" text-anchor="middle">verified</text>
 
+  <a data-to="states#waiting">
   <rect class="step" x="420" y="190" width="120" height="48" rx="8"/>
   <text class="title" data-state="waiting" x="480" y="219" text-anchor="middle">waiting</text>
+  </a>
   <path class="flow" d="M455 140 V188" marker-end="url(#flow-head)"/>
   <path class="flow" d="M505 188 V142" marker-end="url(#flow-head)"/>
   <text class="sub" x="396" y="212" text-anchor="end">pauses on a named wait:</text>
   <text class="sub" x="396" y="230" text-anchor="end">a timer, another Issue, you</text>
 
   <path class="flow" d="M870 140 V168" marker-end="url(#flow-head)"/>
+  <a data-to="states#closed">
   <rect class="card" x="790" y="170" width="140" height="114" rx="8"/>
   <text class="cap" x="806" y="194">Closed ends as</text>
   <text class="sub" data-outcome="done" x="806" y="216">done</text>
   <text class="sub" data-outcome="dropped" x="806" y="234">dropped</text>
   <text class="sub" data-outcome="healed" x="806" y="252">healed</text>
   <text class="sub" data-outcome="cancelled" x="806" y="270">cancelled</text>
+  </a>
 
   <text class="cap" x="30" y="292">What a screen says</text>
   <path class="flow" d="M187 148 V310" marker-end="url(#flow-head)"/>
   <path class="flow" d="M480 252 V310" marker-end="url(#flow-head)"/>
   <path class="flow" d="M675 148 V310" marker-end="url(#flow-head)"/>
 
+  <a data-to="states#what-a-screen-says">
   <rect class="card" x="30" y="312" width="330" height="88" rx="8"/>
   <rect class="bar" x="30" y="312" width="5" height="88" rx="2"/>
   <text class="title" data-count="notStarted" x="52" y="342">Not started</text>
   <text class="sub" x="52" y="364">settling and queued</text>
+  </a>
 
+  <a data-to="states#what-a-screen-says">
   <rect class="card" x="385" y="312" width="265" height="88" rx="8"/>
   <rect class="bar" x="385" y="312" width="5" height="88" rx="2"/>
   <text class="title" data-count="inWork" x="407" y="342">In work</text>
   <text class="sub" x="407" y="364">working and waiting,</text>
   <text class="sub" x="407" y="382">with its running share</text>
+  </a>
 
+  <a data-to="states#what-a-screen-says">
   <rect class="card" x="665" y="312" width="265" height="88" rx="8"/>
   <rect class="bar" x="665" y="312" width="5" height="88" rx="2"/>
   <text class="title" data-count="checking" x="687" y="342">Checking</text>
   <text class="sub" x="687" y="364">watching</text>
+  </a>
 </svg>

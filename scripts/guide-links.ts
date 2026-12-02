@@ -8,6 +8,7 @@
  *   them as raw text);
  * - a relative link or image resolves to a file inside `docs/guide/`; a root-absolute link (`/x`) is refused, it
  *   breaks on GitHub;
+ * - the `src` and `srcset` of a `<picture>` resolve to a file inside `docs/guide/` or `docs/pictures/`;
  * - a link into this repo on GitHub (`blob/` or `tree/`) points at `master`, never a commit, and the path exists;
  * - no link carries a line anchor (`#L12`, `#L3-L9`): it names the file.
  *
@@ -18,6 +19,8 @@ import { dirname, join, relative, resolve } from 'node:path'
 
 export const REPO_URL = 'https://github.com/jkrumm/software-factory'
 const GUIDE = 'docs/guide'
+/** The pictures the README shows too: a page may show them, a link may not lead there. */
+const PICTURES = 'docs/pictures'
 const SKIP_DIRS = new Set(['node_modules', '.vitepress'])
 
 export interface Finding {
@@ -28,6 +31,7 @@ export interface Finding {
 
 const LINK = /(!?)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g
 const LINE_ANCHOR = /#L\d+/
+const IMAGE_SOURCE = /<(?:img|source)\b[^>]*?\bsrc(?:set)?="([^"]+)"/g
 
 /** A code span: a backtick run, the text up to the same run. */
 const CODE_SPAN = /(`+)[\s\S]*?\1/g
@@ -73,6 +77,14 @@ export function checkPage(file: string, text: string, exists: (path: string) => 
     if (/^\s*:::/.test(raw)) add(n, '`:::` container: GitHub shows it as text; use a GitHub alert (> [!NOTE])')
     if (/^\s*<[A-Z][\w.]*[\s/>]/.test(raw) || /^\s*<script\b/.test(raw))
       add(n, 'component tag: GitHub shows it as text')
+
+    for (const [, target = ''] of stripInlineCode(raw).matchAll(IMAGE_SOURCE)) {
+      if (/^[a-z]+:/i.test(target)) continue
+      const path = relative('.', resolve(dirname(file), decodeURIComponent(target)))
+      if (!path.startsWith(`${GUIDE}/`) && !path.startsWith(`${PICTURES}/`))
+        add(n, `${target}: a picture comes from ${GUIDE}/ or ${PICTURES}/`)
+      else if (!exists(path)) add(n, `${target}: no such file (${path})`)
+    }
 
     for (const m of stripInlineCode(raw).matchAll(LINK)) {
       const target = m[2] ?? ''
