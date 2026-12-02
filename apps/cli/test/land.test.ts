@@ -81,7 +81,18 @@ case "$1 $2" in
     [ -f "$S/merged" ] && { rm "$S/merged"; echo 8 > "$S/number"; }
     rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
   "api -i") printf 'HTTP/2.0 200 OK\r\n'; if [ -f "$S/rate-limit-headers" ]; then cat "$S/rate-limit-headers"; fi; printf '\r\n'; if [ -f "$S/rate-limit" ]; then cat "$S/rate-limit"; else echo '{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1}}}'; fi ;;
-  "api "*) [ -f "$S/rules-error" ] && { cat "$S/rules-error" >&2; exit 1; }; cat "$S/rules" ;;
+  "api "*)
+    case "$*" in
+      *actions/runs/*)
+        # a run read by id: the head as the branch has it now, so the answer is always this head's
+        id=""
+        for a in "$@"; do case "$a" in *actions/runs/*) id="\${a##*/actions/runs/}" ;; esac; done
+        [ -f "$S/run-$id" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+        head=$(git --git-dir="$LAND_ORIGIN" rev-parse "refs/heads/$LAND_BRANCH" 2>/dev/null)
+        sed "s/@head@/$head/" "$S/run-$id"
+        exit 0 ;;
+    esac
+    [ -f "$S/rules-error" ] && { cat "$S/rules-error" >&2; exit 1; }; cat "$S/rules" ;;
   "repo view") [ -f "$S/repo-view-fails" ] && { cat "$S/repo-view-fails" >&2; exit 1; }; echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
   "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
@@ -630,6 +641,44 @@ describe('factory land', () => {
     expect(result.code).toBe(1)
     expect(result.err).toContain('after every check passed; .github/workflows on this head has: ci.yml')
     expect(result.err).toContain('factory land --no-ci')
+  })
+
+  test('a CI run the commit list misses during a GitHub Actions outage is found by the run its check links to', async () => {
+    await writeFile(join(state, 'head-runs'), '[]')
+    await writeFile(
+      join(state, 'run-1'),
+      JSON.stringify({
+        head_sha: '@head@',
+        path: '.github/workflows/ci.yml',
+        status: 'completed',
+        conclusion: 'success',
+        html_url: 'https://github.com/o/app/actions/runs/1',
+      }),
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('ci: green')
+    expect(result.err).not.toContain('after every check passed')
+    expect(await calls()).toContain('gh api repos/{owner}/{repo}/actions/runs/1')
+    expect(await calls()).toContain('gh pr merge')
+  })
+
+  test('a run list that cannot be read is answered by the run its check links to', async () => {
+    await writeFile(join(state, 'head-runs-blip'), '')
+    await writeFile(
+      join(state, 'run-1'),
+      JSON.stringify({
+        head_sha: '@head@',
+        path: '.github/workflows/ci.yml',
+        status: 'completed',
+        conclusion: 'success',
+        html_url: 'https://github.com/o/app/actions/runs/1',
+      }),
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('ci: green')
+    expect(await calls()).toContain('gh pr merge')
   })
 
   test('a check still pending holds the missing CI run open: no early refusal', async () => {

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   METHOD_FIELDS,
   allowedMethod,
+  ciRunsReadById,
   lastJudgedRun,
   makefileIn,
   nextGreens,
@@ -9,6 +10,8 @@ import {
   readChecks,
   redRun,
   reviewDecisionOf,
+  runIdIn,
+  runIdsIn,
   scanGuard,
 } from '../src/landing.ts'
 
@@ -47,6 +50,32 @@ test('a branch is red when its newest judged run is not a success; cancelled, sk
   expect(redRun([done('cancelled'), done('failure')])?.conclusion).toBe('failure')
   expect(redRun([done('cancelled'), done('success')])).toBeUndefined()
   expect(lastJudgedRun([done('skipped'), done('success')])?.conclusion).toBe('success')
+})
+
+test('a check links to the run it belongs to, and a run is the CI of the head only by its workflow file and sha', () => {
+  expect(runIdIn('https://github.com/o/app/actions/runs/46936293090/job/1')).toBe('46936293090')
+  expect(runIdIn('https://vercel.com/o/app')).toBeUndefined()
+  expect(runIdIn(undefined)).toBeUndefined()
+  expect(
+    runIdsIn([
+      'https://github.com/o/app/actions/runs/4/job/1',
+      'https://github.com/o/app/actions/runs/4/job/2',
+      'https://vercel.com/o/app',
+    ]),
+  ).toEqual(['4'])
+  const run = {
+    head_sha: 'abc',
+    path: '.github/workflows/ci.yml',
+    status: 'completed',
+    conclusion: 'success',
+    html_url: 'https://github.com/o/app/actions/runs/4',
+  }
+  expect(ciRunsReadById([run], 'abc', 'ci.yml')).toEqual([
+    { status: 'completed', conclusion: 'success', url: 'https://github.com/o/app/actions/runs/4' },
+  ])
+  expect(ciRunsReadById([run], 'def', 'ci.yml')).toEqual([])
+  expect(ciRunsReadById([{ ...run, path: '.github/workflows/other.yml' }], 'abc', 'ci.yml')).toEqual([])
+  expect(ciRunsReadById([null, undefined], 'abc', 'ci.yml')).toEqual([])
 })
 
 test('make reads GNUmakefile, then makefile, then Makefile', () => {

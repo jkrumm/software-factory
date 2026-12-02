@@ -11,13 +11,22 @@
  *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master). A master run
  *     still running is no refusal: the head contains origin/master and its green CI proved that exact combination.
  * The CI is the runs of the workflow `MERGE_GUARD_WORKFLOW` names (`factory land` sets it from `project.yaml` `ciWorkflow`; default ci.yml).
+ * A head's runs are `gh run list --workflow --commit`, and where that answers empty the runs the head's own checks link
+ * to, read by id: a GitHub Actions outage empties the list for a head whose run exists (`headRunsOf`).
  * `--wait` polls the head's CI every 30 s until its newest non-cancelled run is completed, then judges;
  * `--wait-minutes <n>` (default 45) bounds it, and on timeout the run is refused as still running.
  * `--next-migration` prints the next free migration number and nothing else; `make check` prints it too.
  * Exit 0 when clear, 1 on a refusal (the reasons on stderr), 2 on a usage error.
  */
 import { spawnSync } from 'node:child_process'
-import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW, redRun } from '../packages/contract/src/landing.ts'
+import {
+  CI_WORKFLOW,
+  DEFAULT_CI_WORKFLOW,
+  ciRunsReadById,
+  redRun,
+  runIdsIn,
+  type RunById,
+} from '../packages/contract/src/landing.ts'
 
 const MIGRATIONS_PATH = 'apps/server/migrations'
 const MIGRATION_FILE = /^(\d{4})_[a-z0-9_]+\.sql$/
@@ -173,18 +182,64 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}
   return { refusals, nextMigration: next }
 }
 
-function ghRuns(filter: string[]): CiRun[] | null {
-  const out = spawnSync(
-    'gh',
-    ['run', 'list', ...filter, '--workflow', WORKFLOW, '--limit', '10', '--json', 'status,conclusion,url'],
-    { encoding: 'utf8' },
-  )
-  if (out.status !== 0) return null
+/** gh's words for a thing this repo does not hold: a check that links another repo's run names no run of this head. */
+const NOT_HELD = /HTTP 404|HTTP 410|Not Found/i
+
+/** One `gh <args>`: its stdout, or null with whether the failure was only "this repo has no such thing". */
+function ghRead(args: string[]): { out: string | null; missing: boolean } {
+  const ran = spawnSync('gh', args, { encoding: 'utf8' })
+  if (ran.status === 0) return { out: ran.stdout, missing: false }
+  return { out: null, missing: NOT_HELD.test(`${ran.stderr ?? ''}${ran.stdout ?? ''}`) }
+}
+
+/** The JSON one gh read printed, or null when it failed or printed none. */
+function jsonOf(read: { out: string | null }): unknown {
+  if (read.out === null) return null
   try {
-    return JSON.parse(out.stdout) as CiRun[]
+    return JSON.parse(read.out) as unknown
   } catch {
     return null
   }
+}
+
+function ghRuns(filter: string[], read: typeof ghRead = ghRead): CiRun[] | null {
+  return jsonOf(
+    read(['run', 'list', ...filter, '--workflow', WORKFLOW, '--limit', '10', '--json', 'status,conclusion,url']),
+  ) as CiRun[] | null
+}
+
+/**
+ * The CI workflow's runs for exactly this commit, newest first: `gh run list --commit`, and — when that answers empty — the
+ * runs the head's own checks link to, read by id. A GitHub Actions outage empties the list for a head whose run exists
+ * (`actions/runs?head_sha=<sha>` answered nothing while `actions/runs/<id>` read the finished success).
+ */
+export function headRunsOf(sha: string, read: typeof ghRead = ghRead): CiRun[] | null {
+  const listed = ghRuns(['--commit', sha], read)
+  if (listed !== null && listed.length > 0) return listed
+  // an empty or unreadable list is no proof on its own: the head's own checks name the runs they belong to (the largest page,
+  // so a head with many checks still names its CI run)
+  const checks = jsonOf(read(['api', `repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=100`])) as {
+    check_runs?: { details_url?: string }[]
+  } | null
+  if (checks === null) return null
+  const ids = runIdsIn((checks.check_runs ?? []).map((run) => run.details_url))
+  if (ids.length === 0) return listed
+  const runs: RunById[] = []
+  for (const id of ids) {
+    const byId = read(['api', `repos/{owner}/{repo}/actions/runs/${id}`])
+    if (byId.out === null) {
+      if (byId.missing) continue
+      return null
+    }
+    const run = jsonOf(byId) as RunById | null
+    if (run === null) return null
+    runs.push(run)
+  }
+  return ciRunsReadById(runs, sha, WORKFLOW).map((run) => ({
+    status: run.status ?? '',
+    conclusion: run.conclusion ?? '',
+    url: run.url ?? '',
+  }))
 }
 
 function realPorts(): GuardPorts {
@@ -194,7 +249,7 @@ function realPorts(): GuardPorts {
       return out.status === 0 ? out.stdout.trim() : null
     },
     ciRuns: () => ghRuns(['--branch', BASE]),
-    headRuns: (sha) => ghRuns(['--commit', sha]),
+    headRuns: (sha) => headRunsOf(sha),
   }
 }
 
