@@ -82,7 +82,7 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
         if (!issueRefOf(params.id))
           return failure(
             400,
-            `${params.id} is not an Issue (issue_12 or 12); a plan row's key (ren-...) is no Issue id: \`factory project plan <project>\` lists each row with its Issue`,
+            `${params.id} is not an Issue (issue_12 or 12); a plan row's key (ren-...) is no Issue id: \`factory plan show <project>\` lists each row with its Issue`,
             'invalid_request',
           )
         const detail = await read.issue({ ...surfaceOf(request), id: params.id })

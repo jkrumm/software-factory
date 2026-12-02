@@ -82,7 +82,7 @@ async function main(): Promise<void> {
 
     await commit(lw, 'docs/plan.yaml', PLAN, 'plan: a greeting')
     await must(flow, ['project', 'sync'])
-    const pass = (await must(flow, ['planning', 'pass'])).json as { filed?: { issue?: unknown }[] } | null
+    const pass = (await must(flow, ['plan', 'pass'])).json as { filed?: { issue?: unknown }[] } | null
     const issue = pass?.filed?.[0]?.issue
     if (typeof issue !== 'string') throw new Error(`the plan row was not filed: ${JSON.stringify(pass)}`)
     say(`filed from the plan row hello-demo: ${issue}`)
