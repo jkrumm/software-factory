@@ -3,9 +3,9 @@ import * as z from 'zod'
 import {
   type FlowTrendSeries,
   OPEN_ISSUE_STATES,
-  WORK_TREND_KEYS,
-  type WorkTrendKey,
-  workTrendOfState,
+  TREND_SERIES_KEYS,
+  type TrendSeriesKey,
+  trendSeriesOfState,
 } from '@software-factory/contract'
 
 const HOUR_MS = 3_600_000
@@ -36,8 +36,8 @@ export function bucketStarts(
 const round2 = (value: number): number => Math.round(value * 100) / 100
 
 /**
- * The four counts per bucket (running, paused, not started, checking) from the Issues' state intervals. An instant counts
- * an Issue once in the count its state belongs to (`WORK_TREND_STATES`), however many events put it there; the peak is the most at any instant of the
+ * The five series per bucket (running, paused, not started, checking and In work, which running and paused make up) from the
+ * Issues' state intervals. An instant counts an Issue once in each series its state belongs to (`trendSeriesOfState`), however many events put it there; the peak is the most at any instant of the
  * bucket, the average the mean over the part of the bucket that has passed. Pure.
  */
 export function trendOf(
@@ -51,25 +51,26 @@ export function trendOf(
   const origin = starts[0] ?? nowMs
 
   // per count: the change of the count at each instant, an interval of any of its states adding one from its start to its end
-  const changes: Record<WorkTrendKey, Map<number, number>> = {
+  const changes: Record<TrendSeriesKey, Map<number, number>> = {
     running: new Map(),
     paused: new Map(),
     notStarted: new Map(),
     checking: new Map(),
+    inWork: new Map(),
   }
   for (const interval of intervals) {
-    const count = workTrendOfState(interval.state)
-    if (!count) continue
     const from = Math.max(interval.from.getTime(), origin)
     const to = Math.min(interval.to?.getTime() ?? nowMs, nowMs)
     if (to <= from) continue
-    const map = changes[count]
-    map.set(from, (map.get(from) ?? 0) + 1)
-    map.set(to, (map.get(to) ?? 0) - 1)
+    for (const series of trendSeriesOfState(interval.state)) {
+      const map = changes[series]
+      map.set(from, (map.get(from) ?? 0) + 1)
+      map.set(to, (map.get(to) ?? 0) - 1)
+    }
   }
 
   const points = Object.fromEntries(
-    WORK_TREND_KEYS.map((count) => {
+    TREND_SERIES_KEYS.map((count) => {
       const steps = [...changes[count]].sort((a, b) => a[0] - b[0])
       let next = 0
       let level = 0
@@ -93,7 +94,7 @@ export function trendOf(
       })
       return [count, perBucket]
     }),
-  ) as Record<WorkTrendKey, { peak: number; avg: number }[]>
+  ) as Record<TrendSeriesKey, { peak: number; avg: number }[]>
 
   return {
     at: now.toISOString(),
@@ -105,6 +106,7 @@ export function trendOf(
       paused: points.paused[i] ?? { peak: 0, avg: 0 },
       notStarted: points.notStarted[i] ?? { peak: 0, avg: 0 },
       checking: points.checking[i] ?? { peak: 0, avg: 0 },
+      inWork: points.inWork[i] ?? { peak: 0, avg: 0 },
     })),
   }
 }

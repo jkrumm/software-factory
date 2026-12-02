@@ -1,4 +1,4 @@
-import { addWork, emptyWorkCounts, type IssueState, workOf, type WorkCounts } from '@software-factory/contract'
+import { addIssue, emptyWorkCounts, type IssueState, type WorkCounts } from '@software-factory/contract'
 import type { IssueId } from './ids.ts'
 import { projectOf } from './project-of.ts'
 
@@ -52,7 +52,7 @@ export function groupByProject(
 
 export interface DigestCounts {
   done7d: number
-  /** the open Issues by the five words (`workOf`) */
+  /** the open Issues by the three counts with their reasons, and by the five words */
   work: WorkCounts
 }
 
@@ -75,15 +75,12 @@ export function countsOf(
     if (shipped(issue)) {
       if (issue.at.getTime() >= since) counts.done7d++
     } else {
-      // the one definition of the five words, the strip's and Flow's (`workOf`)
-      addWork(
-        counts.work,
-        workOf({
-          state: issue.state,
-          waitReason: issue.waitReason,
-          queueKind: queueKind?.(issue.id) ?? null,
-        }),
-      )
+      // the one definition of the three counts and their reasons, the strip's and Flow's (`reasonOf`)
+      addIssue(counts.work, {
+        state: issue.state,
+        waitReason: issue.waitReason,
+        queueKind: queueKind?.(issue.id) ?? null,
+      })
     }
   }
   return counts

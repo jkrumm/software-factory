@@ -13,6 +13,13 @@ import type { Work, WorkInput } from './work-words.ts'
 export const REASON_COUNTS = ['notStarted', 'inWork', 'checking'] as const
 export type ReasonCount = (typeof REASON_COUNTS)[number]
 
+/** The count in the words a screen shows. */
+export const REASON_COUNT_WORDS: Record<ReasonCount, string> = {
+  notStarted: 'not started',
+  inWork: 'in work',
+  checking: 'checking',
+}
+
 /** Who ends a reason: the owner, a machine, the clock, another person. */
 export const REASON_ENDERS = ['you', 'machine', 'clock', 'person'] as const
 export type ReasonEnder = (typeof REASON_ENDERS)[number]

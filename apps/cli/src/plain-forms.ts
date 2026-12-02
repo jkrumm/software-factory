@@ -1,4 +1,4 @@
-import { CI_AFTER_PUSH } from '@software-factory/contract'
+import { CI_AFTER_PUSH, REASON_COUNT_WORDS } from '@software-factory/contract'
 import type {
   ArtifactList,
   ChainModel,
@@ -15,10 +15,22 @@ import { plain } from './output.ts'
 
 // `data` is the answer runOperation already parsed with the operation's response schema.
 
-/** `issue list --format plain`: one line per Issue, `<ref>\t<state>\t<repoName>\t<title>`; no Issue, no output. */
+/**
+ * `issue list --format plain`: one line per Issue, `<ref>\t<count>\t<reason>\t<repoName>\t<title>`; no Issue, no output.
+ * An open Issue shows its count (not started, in work, checking) and the reason word beside it ("the host", "your switch");
+ * a closed one shows `closed` and how it ended. The JSON keeps the stored state.
+ */
 export function issueListPlain(data: unknown): string {
   return (data as ReadIssueCards).issues
-    .map((card) => [card.ref, card.state, card.repoName, card.title].join('\t'))
+    .map((card) =>
+      [
+        card.ref,
+        card.stands ? REASON_COUNT_WORDS[card.stands.count] : card.state,
+        card.stands ? card.stands.reason : (card.outcome ?? '-'),
+        card.repoName,
+        card.title,
+      ].join('\t'),
+    )
     .join('\n')
 }
 

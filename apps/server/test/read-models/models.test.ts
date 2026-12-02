@@ -8,7 +8,11 @@ import {
   KPI_KEYS,
   KpiModel,
   NeedsModel,
+  openOfCounts,
   openOfWork,
+  type QUEUE_REASONS,
+  REASONS,
+  type ReasonKind,
   type WorkCounts,
 } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
@@ -922,6 +926,45 @@ describe('one definition of running, paused, ready, held and checking', () => {
     )
     expect(digest.done7d).toBe(0)
     expect(digest.work).toEqual(app?.work as WorkCounts)
+  })
+})
+
+describe('the three counts with their reasons', () => {
+  test('one Issue per reason lands under its word and its count, and the counts add up to the open Issues', async () => {
+    await sql`TRUNCATE factory.issues CASCADE`
+    const kinds = Object.keys(REASONS) as ReasonKind[]
+    const queue = new Map<string, { kind: (typeof QUEUE_REASONS)[number]; message: string; opensAt: null }>()
+    for (const [i, kind] of kinds.entries()) {
+      const id = `issue_${i + 1}`
+      const waiting = REASONS[kind].count === 'inWork' && kind !== 'working'
+      const state =
+        kind === 'working' || kind === 'watching' || kind === 'settling' ? kind : waiting ? 'waiting' : 'queued'
+      await issue(id, 'app', state, 1, waiting ? kind : undefined)
+      await event(id, 1, 'filed', ago(5), {
+        payload: { repo: 'app', title: id, kind: 'feature', origin: 'you' },
+        to: state,
+      })
+      if (state === 'queued' && kind !== 'none')
+        queue.set(id, { kind: kind as (typeof QUEUE_REASONS)[number], message: kind, opensAt: null })
+    }
+    const flow = FlowModel.parse(await readFlow(sql, { now: NOW, queue }))
+    const { work } = flow
+    const open = kinds.length
+    expect(openOfCounts(work)).toBe(open)
+    expect(openOfWork(work)).toBe(open)
+    expect(work.notStarted + work.inWork + work.checking).toBe(open)
+    expect(Object.values(work.reasons).reduce((a, b) => a + b, 0)).toBe(work.notStarted + work.inWork)
+    // each reason word holds exactly the Issues whose row names it
+    for (const word of new Set(kinds.filter((k) => REASONS[k].count !== 'checking').map((k) => REASONS[k].word))) {
+      expect(work.reasons[word]).toBe(
+        kinds.filter((k) => REASONS[k].word === word && REASONS[k].count !== 'checking').length,
+      )
+    }
+    for (const count of ['notStarted', 'inWork', 'checking'] as const) {
+      expect(work[count]).toBe(kinds.filter((k) => REASONS[k].count === count).length)
+    }
+    // one repo: its figures are the whole
+    expect(flow.perProject[0]?.work).toEqual(work)
   })
 })
 

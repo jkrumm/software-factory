@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { ISSUE_KINDS, namedPaths, workOf } from '@software-factory/contract'
+import { ISSUE_KINDS, namedPaths, standingOf, workOf } from '@software-factory/contract'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import { overlapsOf } from './chain-paths.ts'
 import type { QueueReasons } from './flow.ts'
@@ -214,25 +214,31 @@ export async function readChain(
   const usedClosed = new Set(unique.flatMap((edge) => [edge.from, edge.to]))
   const issueNodes = [...issues.values()]
     .filter((row) => row.state !== 'closed' || usedClosed.has(row.id))
-    .map((row): ChainNode => ({
-      id: row.id,
-      kind: 'issue',
-      repo: repoOf(row.repo),
-      title: titleOf(row.repo, row.title),
-      state: row.state,
-      work: workOf({
+    .map((row): ChainNode => {
+      const standing = {
         state: row.state,
         waitReason: row.wait_reason,
         queueKind: options.queue?.get(row.id)?.kind ?? null,
-      }),
-      issueKind: kindOf(row.kind),
-      since: row.since?.toISOString() ?? null,
-      waitReason: row.wait_reason,
-      // a queued Issue's date while it is ahead: past it, nothing about it is dated
-      notBefore:
-        row.state === 'queued' && row.not_before && Date.parse(row.not_before) > now.getTime() ? row.not_before : null,
-      seat: seats.get(row.id) ?? null,
-    }))
+      }
+      return {
+        id: row.id,
+        kind: 'issue',
+        repo: repoOf(row.repo),
+        title: titleOf(row.repo, row.title),
+        state: row.state,
+        work: workOf(standing),
+        stands: standingOf(standing),
+        issueKind: kindOf(row.kind),
+        since: row.since?.toISOString() ?? null,
+        waitReason: row.wait_reason,
+        // a queued Issue's date while it is ahead: past it, nothing about it is dated
+        notBefore:
+          row.state === 'queued' && row.not_before && Date.parse(row.not_before) > now.getTime()
+            ? row.not_before
+            : null,
+        seat: seats.get(row.id) ?? null,
+      }
+    })
   const rowNodes = unfiled.map(({ project, row }): ChainNode => {
     // the `after_days` window ends that many days after the latest close among the row's blockers (once all are closed)
     const mine = unique.filter((edge) => edge.from === rowId(project, row.key))
