@@ -361,6 +361,18 @@ describe('an Issue that still waits', () => {
     const windowOf = async () =>
       (await reads.waitingIssues(world.clock.now(), 10 * MINUTES, 100, 0, stewardRounds)).map((w) => w.issue)
     expect(await windowOf()).toEqual(expect.arrayContaining([answered, broken, fresh]))
+    // pages follow the Issue number: the next page starts after the last Issue of the page before
+    const first = await reads.waitingIssues(world.clock.now(), 10 * MINUTES, 2, 0, stewardRounds)
+    const next = await reads.waitingIssues(
+      world.clock.now(),
+      10 * MINUTES,
+      2,
+      Number(first[1]?.issue.slice(6)),
+      stewardRounds,
+    )
+    expect(first).toHaveLength(2)
+    expect(next.length).toBeGreaterThan(0)
+    expect(next.every((w) => Number(w.issue.slice(6)) > Number(first[1]?.issue.slice(6)))).toBe(true)
 
     // the first is answered and applied; the second's every round fails
     const deps = stewardDeps()
@@ -375,10 +387,6 @@ describe('an Issue that still waits', () => {
     const left = await windowOf()
     expect(left).not.toContain(answered)
     expect(left).not.toContain(broken)
-    // a page that starts after the first Issue skips it, and the cursor is the Issue's number
-    const page = await reads.waitingIssues(world.clock.now(), 10 * MINUTES, 1, 1, stewardRounds)
-    expect(page.length).toBeLessThanOrEqual(1)
-    expect(page.every((w) => Number(w.issue.slice(6)) > 1)).toBe(true)
   })
 
   test('only an inferred edge is removed; a stated edge is freed on a replan event alone', async () => {
