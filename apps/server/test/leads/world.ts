@@ -340,8 +340,8 @@ export async function startWorld(): Promise<World> {
                 : name === 'open'
                   ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'opencode' })
                   : name === 'stub' && !world.stubGone
-                  ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'stub' })
-                  : err(portError('refused', `no role "${name}"`)),
+                    ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'stub' })
+                    : err(portError('refused', `no role "${name}"`)),
   }
   const seats: Seats = {
     seat: async () => (world.seatError ? err(world.seatError) : ok({ account: world.seatAccount })),

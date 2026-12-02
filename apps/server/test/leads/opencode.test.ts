@@ -40,7 +40,16 @@ describe('the opencode profile', () => {
       session: 'ses_lead-4279-1',
       earlier: [['/opt/oc-lead', '--tier', 'open', '--effort', 'high', '--session', 'ses_lead-4279-1', 'the brief']],
     })
-    expect(argv).toEqual(['/opt/oc-lead', '--tier', 'open', '--effort', 'high', '--session', 'ses_lead-4279-1', 'a note'])
+    expect(argv).toEqual([
+      '/opt/oc-lead',
+      '--tier',
+      'open',
+      '--effort',
+      'high',
+      '--session',
+      'ses_lead-4279-1',
+      'a note',
+    ])
   })
 
   test('a session that is no OpenCode id is replaced by the key’s own', () => {
@@ -95,14 +104,15 @@ describe('the opencode profile', () => {
 
 describe('the settings and the profile list', () => {
   test('FACTORY_OPENCODE_BIN is the one setting; the default is the dotfiles launcher', () => {
-    const base = { HOME: '/home/u' }
-    expect(loadLeadSettings(base).openCodeBin).toBe('/home/u/SourceRoot/dotfiles/scripts/oc-lead')
+    const home = join(tmpdir(), 'oc-home')
+    const base = { HOME: home }
+    expect(loadLeadSettings(base).openCodeBin).toBe(`${home}/SourceRoot/dotfiles/scripts/oc-lead`)
     expect(loadLeadSettings({ ...base, FACTORY_OPENCODE_BIN: '/x/oc' }).openCodeBin).toBe('/x/oc')
     expect(loadLeadSettings(base).openCodePlugin).toMatch(/integrations\/opencode\/factory-lead$/)
   })
 
   test('this release has the claude-code and the opencode profile', () => {
-    const ids = leadPrograms(loadLeadSettings({ HOME: '/home/u' })).map((p) => p.id)
+    const ids = leadPrograms(loadLeadSettings({ HOME: join(tmpdir(), 'oc-home') })).map((p) => p.id)
     expect(ids).toEqual(['claude-code', 'opencode'])
   })
 })

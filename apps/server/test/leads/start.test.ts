@@ -396,7 +396,9 @@ describe('start_lead seats', () => {
     expect(prompt).toContain('PROGRAM-SECTION opencode issue')
     expect(prompt).not.toContain('## Your reviewer seat')
     const [started] = await events(issue, 'lead_started')
-    expect(started?.payload).toMatchObject({ seat: { tier: 'open', effort: 'high', role: 'open', program: 'opencode' } })
+    expect(started?.payload).toMatchObject({
+      seat: { tier: 'open', effort: 'high', role: 'open', program: 'opencode' },
+    })
     expect(started?.payload).not.toHaveProperty('reviewer')
     expect(await events(issue, 'noted')).toHaveLength(0)
   })
@@ -410,7 +412,11 @@ describe('start_lead seats', () => {
     expect(w.terminals.started[0]?.program).toBeUndefined()
     expect(w.terminals.started[0]?.prompt).not.toContain('PROGRAM-SECTION')
     const [started] = await events(issue, 'lead_started')
-    expect((started?.payload as { seat: object }).seat).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead' })
+    expect((started?.payload as { seat: object } | undefined)?.seat).toEqual({
+      tier: 'sonnet',
+      effort: 'high',
+      role: 'lead',
+    })
     const notes = await events(issue, 'noted')
     expect(notes).toHaveLength(1)
     expect(JSON.stringify(notes[0]?.payload)).toContain('work project')

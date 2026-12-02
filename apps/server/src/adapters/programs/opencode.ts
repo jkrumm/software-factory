@@ -1,7 +1,7 @@
 import { ok } from '../../kernel/result.ts'
 import type { LeadProgram } from '../../domains/leads/ports.ts'
 
-export const OPENCODE_PROGRAM = 'opencode'
+const OPENCODE_PROGRAM = 'opencode'
 
 export interface OpenCodeOptions {
   /** the launcher that starts OpenCode as a factory lead (dotfiles `scripts/oc-lead`); `FACTORY_OPENCODE_BIN` */

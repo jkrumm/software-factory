@@ -293,7 +293,15 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       ) {
         await leads.markTyped(brief, at, false)
       }
-      const first = await recordStarted(work, deps, issue, attempt, started.value.address, role.value, reviewer?.role ?? null)
+      const first = await recordStarted(
+        work,
+        deps,
+        issue,
+        attempt,
+        started.value.address,
+        role.value,
+        reviewer?.role ?? null,
+      )
       return first.ok ? recordSeatNote(work, deps, issue, attempt, role.value.note) : first
     })
     return recorded.ok ? ok(undefined) : err(stepError(START_STEPS.record, toPortError(recorded.error)))

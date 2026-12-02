@@ -8,7 +8,7 @@ import { spawn, spawnSync } from 'node:child_process'
 const HOOK_TIMEOUT_MS = 10_000
 
 /** What `factory hook <event>` answered: its exit code (2: a stop sent back), stdout and stderr; code -1: it did not run. */
-export function runHook(name, input, env = process.env) {
+function runHook(name, input, env = process.env) {
   return new Promise((resolve) => {
     let out = ''
     let err = ''
@@ -40,11 +40,17 @@ export function failureOf(data) {
   const error = data?.error ?? {}
   const type = String(error.type ?? error.name ?? 'error')
   const message = String(error.message ?? error.data?.message ?? '') || JSON.stringify(error)
-  return { error: (type === 'rate_limit' ? 'provider_rate_limit' : type).slice(0, 64), error_details: message.slice(0, 300) }
+  return {
+    error: (type === 'rate_limit' ? 'provider_rate_limit' : type).slice(0, 64),
+    error_details: message.slice(0, 300),
+  }
 }
 
 /** The event's type and its data, whichever way the stream wraps it. */
-const partsOf = (event) => ({ type: String(event?.type ?? event?.event?.type ?? ''), data: event?.data ?? event?.properties ?? event })
+const partsOf = (event) => ({
+  type: String(event?.type ?? event?.event?.type ?? ''),
+  data: event?.data ?? event?.properties ?? event,
+})
 
 /**
  * The reporter of one OpenCode process: the root session is the first one that takes a prompt (the `--prompt` of the
@@ -142,7 +148,11 @@ export default {
       const input = reporter.ended()
       if (!input) return
       try {
-        spawnSync('factory', ['hook', 'session-end'], { input: JSON.stringify(input), timeout: 3_000, stdio: ['pipe', 'ignore', 'ignore'] })
+        spawnSync('factory', ['hook', 'session-end'], {
+          input: JSON.stringify(input),
+          timeout: 3_000,
+          stdio: ['pipe', 'ignore', 'ignore'],
+        })
       } catch {
         // the process is ending anyway
       }

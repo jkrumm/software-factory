@@ -46,8 +46,14 @@ test('a turn that succeeded or was interrupted is a stop; one that failed is a s
     event('session.execution.failed', { sessionID: 'ses_a', error: { type: 'provider.quota', message: 'HTTP 429' } }),
   )
   expect(calls).toEqual([
-    { name: 'stop', input: { cwd: '/work/tree', hook_event_name: 'Stop', session_id: 'ses_a', stop_hook_active: false } },
-    { name: 'stop', input: { cwd: '/work/tree', hook_event_name: 'Stop', session_id: 'ses_a', stop_hook_active: false } },
+    {
+      name: 'stop',
+      input: { cwd: '/work/tree', hook_event_name: 'Stop', session_id: 'ses_a', stop_hook_active: false },
+    },
+    {
+      name: 'stop',
+      input: { cwd: '/work/tree', hook_event_name: 'Stop', session_id: 'ses_a', stop_hook_active: false },
+    },
     {
       name: 'stop-failure',
       input: {
@@ -102,7 +108,9 @@ test('a hook that does not run (exit -1) or throws never fails a turn', async ()
 })
 
 test('a compaction is a session-start of source compact; the line the server prints goes back in', async () => {
-  const { r, calls, prompts } = reporter({ 'session-start': { code: 0, out: 'Context was compacted. Re-read Issue 7.\n' } })
+  const { r, calls, prompts } = reporter({
+    'session-start': { code: 0, out: 'Context was compacted. Re-read Issue 7.\n' },
+  })
   await r.prompt({ sessionID: 'ses_a' })
   prompts.length = 0
   calls.length = 0

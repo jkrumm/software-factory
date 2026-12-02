@@ -46,7 +46,9 @@ test('the tracked table has the open row: tier open, the opencode program, and r
   ])
   const open = table.get('open')
   expect(open).toEqual({ role: 'open', tier: 'open', effort: 'high', program: 'opencode' })
-  expect(JSON.stringify(entryOf(open as NonNullable<typeof open>))).toBe('{"role":"open","tier":"open","effort":"high"}')
+  expect(JSON.stringify(entryOf(open as NonNullable<typeof open>))).toBe(
+    '{"role":"open","tier":"open","effort":"high"}',
+  )
 })
 
 test('a row of tier open with no program is refused: open is no Claude Code word', async () => {
