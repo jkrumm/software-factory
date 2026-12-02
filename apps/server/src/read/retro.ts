@@ -182,7 +182,7 @@ async function ledgerOf(
   friction: FrictionModel | null = null,
 ): Promise<RetroLedgerEntry[]> {
   const rows: unknown[] = await sql`
-    SELECT lf.issue_id, lf.loop, lf.class, lf.figure, lf.direction, lf.filed_at, lf.signal_id,
+    SELECT lf.issue_id, lf.loop, lf.class, lf.key, lf.figure, lf.direction, lf.filed_at, lf.signal_id,
       CASE WHEN lf.loop = 'throughput' THEN lf.measured END AS loop_after,
       s.title, i.state, i.outcome,
       (SELECT max(e.at) FROM factory.issue_events e
@@ -198,6 +198,7 @@ async function ledgerOf(
         issue_id: z.string(),
         loop: z.string(),
         class: z.string(),
+        key: z.string(),
         figure: z.coerce.number().nullable(),
         direction: z.enum(['up', 'down']).nullable(),
         filed_at: z.coerce.date(),
@@ -211,7 +212,10 @@ async function ledgerOf(
       .parse(raw)
     const direction = row.direction ?? 'down'
     // A throughput finding carries its own after, read over the 3 days past its ship: that is a clean window, the KPI table has no such figure.
-    const now = row.loop_after ?? figureOf(row.class, { kpis, capacity, friction })
+    const now =
+      row.loop_after ??
+      figureOf(row.key, { kpis, capacity, friction }) ??
+      figureOf(row.class, { kpis, capacity, friction })
     const measured =
       row.shipped_at === null
         ? 'not_shipped'

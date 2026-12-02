@@ -664,8 +664,10 @@ test('a closed retro finding is read again 7 days after it closed, by the figure
       retro('issue_3', 'closed_per_day', { figure: 4, direction: 'up' }),
       retro('issue_4', 'regression:stalls', { figure: null }),
       retro('issue_5', 'cycle_p50', { closedAt: new Date(passNow.getTime() - 3 * DAY) }),
+      retro('issue_6', 'act:needs_him', { figure: 2 }),
     ],
-    retroFigures: (key) => ({ cycle_p50: 7, check_minutes_per_issue: 19, closed_per_day: 6 })[key] ?? null,
+    retroFigures: (key) =>
+      ({ cycle_p50: 7, check_minutes_per_issue: 19, closed_per_day: 6, 'act:needs_him': 1 })[key] ?? null,
   })
   expect((await frictionPass(w.deps)).ok).toBe(true)
   expect(w.verdicts).toEqual([
@@ -673,6 +675,7 @@ test('a closed retro finding is read again 7 days after it closed, by the figure
     { issue: 'issue_2', key: 'check_minutes_per_issue', verdict: 'flat', measured: 19 },
     { issue: 'issue_3', key: 'closed_per_day', verdict: 'moved', measured: 6 },
     { issue: 'issue_4', key: 'regression:stalls', verdict: 'unmeasured', measured: null },
+    { issue: 'issue_6', key: 'act:needs_him', verdict: 'moved', measured: 1 },
   ])
 })
 

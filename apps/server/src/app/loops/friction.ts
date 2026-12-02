@@ -320,8 +320,8 @@ async function settleRetro(deps: FrictionDeps, now: Date): Promise<Result<unknow
   return settleClosed(deps, {
     loop: 'retro',
     now,
-    // the figure's key is the finder (the subject's first segment); a failed read waits for the next pass
-    read: (row) => (figures === null ? undefined : figures(finderOf('retro', row.key))),
+    // the figure's key is the whole subject (`act:needs_him`), else its first segment, the finder; a failed read waits for the next pass
+    read: (row) => (figures === null ? undefined : (figures(row.key) ?? figures(finderOf('retro', row.key)))),
   })
 }
 
