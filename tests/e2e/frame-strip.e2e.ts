@@ -68,7 +68,7 @@ test.describe('the counts', () => {
     test(`${label} links to the Overview filtered to it`, async ({ page }) => {
       await page.goto('/needs-you')
       await flowLinks(page)
-        .getByRole('link', { name: new RegExp(`${label}`) })
+        .getByRole('link', { name: new RegExp(label) })
         .click()
       await expect(page).toHaveURL(new RegExp(`/\\?state=${state}$`))
     })

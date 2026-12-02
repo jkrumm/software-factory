@@ -170,7 +170,7 @@ for (const [count, label, words] of [
     await page.goto('/')
     await page
       .getByRole('navigation', { name: 'Issues in flight' })
-      .getByRole('link', { name: new RegExp(`${label}`) })
+      .getByRole('link', { name: new RegExp(label) })
       .click()
     await expect(page).toHaveURL(new RegExp(`/\\?state=${count}$`))
     const issues = words.flatMap((word) => issuesOf(flow, word))
