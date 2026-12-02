@@ -187,6 +187,6 @@ The Issue's insights, from the same read: 2 h 8 min from filed to closed, 12.7 m
 
 - [`docs/architecture.md` The Issue machine](https://github.com/jkrumm/software-factory/blob/master/docs/architecture.md#the-issue-machine): one writer, the review wait, the model test
 - [`docs/language.md` Events](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): every event, what it means and who sends it
-- [`docs/language.md` Where work stands](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): the five words and Planned
+- [`docs/language.md` Where work stands](https://github.com/jkrumm/software-factory/blob/master/docs/language.md): the three counts, their reasons and Planned
 
 Next: [Leads](./leads.md)
