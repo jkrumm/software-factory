@@ -259,7 +259,7 @@ test('what the loops yielded reads the API: a row per loop and window with its s
     }
 })
 
-test('the judge ledger reads the API: a row per judge with its answers, what stood and the share that did not', async ({
+test('the judge ledger reads the API: a row per judge with its answers, how many were decided, what stood and the share that did not', async ({
   page,
   apiUrl,
 }) => {
@@ -268,11 +268,12 @@ test('the judge ledger reads the API: a row per judge with its answers, what sto
       judge: string
       label: string
       answers: number
+      decided: number
       stood: number
       didNotStand: number
       share: number | null
     }[]
-  }>(apiUrl, '/v1/judgments?days=7')
+  }>(apiUrl, '/v1/judgments?days=30')
   await page.goto('/improve')
   const table = page.getByRole('table', { name: "What became of each judge's answers" })
   const rows = table.locator('tr[data-judge]')
@@ -282,9 +283,10 @@ test('the judge ledger reads the API: a row per judge with its answers, what sto
     await expect(row.getByRole('rowheader')).toHaveText(judge.label)
     const cells = row.getByRole('cell')
     await expect(cells.nth(0)).toHaveText(String(judge.answers))
-    await expect(cells.nth(1)).toHaveText(String(judge.stood))
-    await expect(cells.nth(3)).toHaveText(String(judge.didNotStand))
-    await expect(cells.nth(4)).toHaveText(judge.share === null ? '–' : `${Math.round(judge.share * 100)}%`)
+    await expect(cells.nth(1)).toHaveText(String(judge.decided))
+    await expect(cells.nth(2)).toHaveText(String(judge.stood))
+    await expect(cells.nth(4)).toHaveText(String(judge.didNotStand))
+    await expect(cells.nth(5)).toHaveText(judge.share === null ? '–' : `${Math.round(judge.share * 100)}%`)
   }
 })
 

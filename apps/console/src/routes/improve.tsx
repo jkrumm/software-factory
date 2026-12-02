@@ -8,6 +8,7 @@ import type {
   LoopYieldModel,
   SeatsModel,
 } from '@software-factory/contract'
+import { THRESHOLDS } from '@software-factory/contract'
 import { HandPointingIcon, HourglassIcon, type Icon, SealCheckIcon, TimerIcon, WrenchIcon } from '@phosphor-icons/react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -352,7 +353,7 @@ function JudgmentsSection({ model }: { model: JudgmentsModel | undefined }) {
         ) : (
           <PanelTable
             caption="What became of each judge's answers"
-            heads={['Judge', 'Answers', 'Stood', 'Too early to say', 'Did not stand', 'Share']}
+            heads={['Judge', 'Answers', 'Decided', 'Stood', 'Too early to say', 'Did not stand', 'Share']}
           >
             {model.judges.flatMap((ledger) => {
               const over = overTheLine(ledger, model)
@@ -362,6 +363,7 @@ function JudgmentsSection({ model }: { model: JudgmentsModel | undefined }) {
                     {ledger.label}
                   </th>
                   <td className={CELL}>{ledger.answers}</td>
+                  <td className={CELL}>{ledger.decided}</td>
                   <td className={CELL}>{ledger.stood}</td>
                   <td className={CELL}>{ledger.unknown}</td>
                   <td className={CELL}>{ledger.didNotStand}</td>
@@ -374,7 +376,7 @@ function JudgmentsSection({ model }: { model: JudgmentsModel | undefined }) {
                 </tr>,
                 ...ledger.newest.map((answer) => (
                   <tr key={`${ledger.judge}/${answer.at}/${answer.subject}`} className="text-muted-foreground">
-                    <td colSpan={6} className="px-4 pb-2 pl-8 text-xs">
+                    <td colSpan={7} className="px-4 pb-2 pl-8 text-xs">
                       {answer.at.slice(0, 10)} · {missWords(answer)}
                     </td>
                   </tr>
@@ -614,7 +616,7 @@ function Improve() {
   const note = useScreenNote(screen, kpis.error)
   const friction = useFriction(days)
   const finders = useFinders()
-  const judgments = useJudgments(days)
+  const judgments = useJudgments(THRESHOLDS.judges.windowDays)
   const yields = useLoopYield()
   const seats = useSeats(days)
 

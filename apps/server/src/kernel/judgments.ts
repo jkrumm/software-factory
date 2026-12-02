@@ -28,8 +28,8 @@ const LEDGER: Readonly<Record<LedgerJudge, { label: string; rule: string }>> = {
     rule: 'after a wake or requeue the Issue did not move within 30 minutes, or stalled again on the same cause within a day; other actions are not judged',
   },
   triage: {
-    label: 'Triage (amends and edges)',
-    rule: 'an amend whose words came back as their own Issue within 14 days, or an edge whose Issues touched no file in common',
+    label: 'Triage (amends, covered asks and edges)',
+    rule: 'an amend whose words came back as their own Issue within 14 days, an ask it found covered that came back as work within 14 days, or an edge whose Issues touched no file in common',
   },
   queue: {
     label: 'The queue loop (edges)',
@@ -68,6 +68,7 @@ export function foldAnswers(judge: LedgerJudge, rows: readonly JudgmentAnswer[])
     label: LEDGER[judge].label,
     rule: LEDGER[judge].rule,
     answers: rows.length,
+    decided: stood + failed.length,
     stood,
     didNotStand: failed.length,
     unknown: rows.length - stood - failed.length,

@@ -101,7 +101,7 @@ test('a pass dismisses the probe, joins the duplicate to its open Issue, files t
 
   expect(await row(probe)).toMatchObject({
     state: 'dismissed',
-    dismissed_by: 'judge',
+    dismissed_by: 'screen',
     dismissed_reason: 'a test signal',
   })
   expect(await row(dup)).toMatchObject({ state: 'amended', issue_id: existing })
@@ -151,7 +151,7 @@ test('a promote verdict files an Issue in the repo the signal names; one that na
   const issues = await sql()`SELECT repo FROM factory.issues WHERE id IN (${first}, ${second}) ORDER BY repo`
   expect(issues.map((i: { repo: string }) => i.repo)).toEqual(['app', 'shop'])
   const refused = await row(bogus)
-  expect(refused).toMatchObject({ state: 'dismissed', dismissed_by: 'judge' })
+  expect(refused).toMatchObject({ state: 'dismissed', dismissed_by: 'screen' })
   expect(String(refused.dismissed_reason)).toContain('screen named an unknown repo')
 }, 30000)
 

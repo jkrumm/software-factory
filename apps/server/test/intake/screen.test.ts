@@ -168,8 +168,8 @@ test('a lead finding held for a work repo is released first, oldest first, and n
   })
   // which rows are a lead's finding is the store's: its own test reads them over Postgres
   expect(promoted).toEqual([
-    ['signal_old', { repo: 'chat' }, 'judge'],
-    ['signal_w', { repo: 'chat' }, 'judge'],
+    ['signal_old', { repo: 'chat' }, 'screen'],
+    ['signal_w', { repo: 'chat' }, 'screen'],
   ])
   expect(pass).toMatchObject({ ok: true, value: { looked: 0, promoted: 2, failed: 0, problems: [] } })
   expect(screenSummary((pass as { value: ScreenPass }).value)).toContain('released 2')
@@ -285,7 +285,7 @@ test('a first screening that answers leave files an Issue in a known project, wi
   )
   expect(pass).toMatchObject({ ok: true, value: { looked: 1, promoted: 1, problems: [] } })
   expect(promoted).toEqual([
-    { id: 'signal_1', body: { repo: 'app' }, by: 'judge', steer: expect.stringContaining('check the log') },
+    { id: 'signal_1', body: { repo: 'app' }, by: 'screen', steer: expect.stringContaining('check the log') },
   ])
   // the decision is kept on the signal for the case file's screen history
   expect(stamped).toEqual([expect.objectContaining({ note: 'check the log', at: new Date('2026-11-13T08:00:00Z') })])
@@ -306,7 +306,7 @@ test('a leave in no known project is dismissed with a reason', async () => {
     }) as never,
   )
   expect(pass).toMatchObject({ ok: true, value: { looked: 1, dismissed: 1, promoted: 0 } })
-  expect(dismissed).toEqual([{ id: 'signal_1', body: { reason: expect.stringContaining('unclear') }, by: 'judge' }])
+  expect(dismissed).toEqual([{ id: 'signal_1', body: { reason: expect.stringContaining('unclear') }, by: 'screen' }])
 })
 
 test('a duplicate of an open Issue it was shown joins that Issue as a note', async () => {
@@ -329,7 +329,7 @@ test('a duplicate of an open Issue it was shown joins that Issue as a note', asy
     }) as never,
   )
   expect(pass).toMatchObject({ ok: true, value: { looked: 1, joined: 1, dismissed: 0 } })
-  expect(joined).toEqual([{ id: 'signal_1', body: { issue: 'issue_7', reason: 'same ask' }, by: 'judge' }])
+  expect(joined).toEqual([{ id: 'signal_1', body: { issue: 'issue_7', reason: 'same ask' }, by: 'screen' }])
 })
 
 test('a screen that cannot be reached is tried again with the backoff, whatever the attempt count', async () => {

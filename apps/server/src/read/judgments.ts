@@ -58,31 +58,41 @@ export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
         WHEN c.finished_at + make_interval(secs => ${secs(HORIZON_MS.stewardMoved)}::float8) <= ${now} THEN 'overruled'
         ELSE 'unknown' END`
     case 'triage':
-      // an amend of a signal: it stood unless the same words came back as an Issue of their own
+      // an amend of a signal stood unless the same words came back as an Issue of their own; an ask it found covered stood unless
+      // the same alert came back as work (the dismissal rule of the screen)
       return sql`CASE
-        WHEN s.state IS DISTINCT FROM 'amended' THEN 'unknown'
-        WHEN EXISTS (SELECT 1 FROM factory.intake_signals t
-          WHERE t.source = s.source AND t.fingerprint = s.fingerprint AND t.state = 'filed'
-            AND t.received_at > s.received_at AND t.received_at <= s.received_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8)) THEN 'raised_again'
-        WHEN s.received_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8) <= ${now} THEN 'stood'
-        ELSE 'unknown' END`
+        WHEN s.state = 'amended' THEN CASE
+          WHEN EXISTS (SELECT 1 FROM factory.intake_signals t
+            WHERE t.source = s.source AND t.fingerprint = s.fingerprint AND t.state = 'filed'
+              AND t.received_at > s.received_at AND t.received_at <= s.received_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8)) THEN 'raised_again'
+          WHEN s.received_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8) <= ${now} THEN 'stood'
+          ELSE 'unknown' END
+        ELSE ${dismissalOutcome(sql, now, 'triage')} END`
     case 'queue':
       return sql`'unknown'`
     case 'screen':
       // came back as work: its own Issue, or a promotion (by whoever). A repeat that only noted an open Issue (`amended`, `incident`) is
       // the alert firing again, which a dismissal does not say is wrong (on the first live read every repeat of one dismissed alert counted)
-      return sql`CASE
-        WHEN s.dismissed_by IS DISTINCT FROM 'judge' THEN 'unknown'
-        WHEN EXISTS (SELECT 1 FROM factory.intake_signals t
-          WHERE t.source = s.source AND t.fingerprint = s.fingerprint AND t.state IN ('filed', 'promoted')
-            AND t.received_at > s.dismissed_at AND t.received_at <= s.dismissed_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8)) THEN 'raised_again'
-        WHEN s.dismissed_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8) <= ${now} THEN 'stood'
-        ELSE 'unknown' END`
+      return dismissalOutcome(sql, now, 'screen')
     case 'errand':
       return raisedAgain(sql, now, 'errand')
     case 'errandNeeded':
       return raisedAgain(sql, now, 'errandNeeded')
   }
+}
+
+/**
+ * A signal dismissed by `by` (`triage` or `screen`): it stood unless the same fingerprint came back as an Issue or a promotion. A
+ * dismissal by anyone else, an old `judge` row included, is not this judge's to say: unknown.
+ */
+function dismissalOutcome(sql: SQL, now: Date, by: 'triage' | 'screen') {
+  return sql`CASE
+    WHEN s.state IS DISTINCT FROM 'dismissed' OR s.dismissed_by IS DISTINCT FROM ${by}::text THEN 'unknown'
+    WHEN EXISTS (SELECT 1 FROM factory.intake_signals t
+      WHERE t.source = s.source AND t.fingerprint = s.fingerprint AND t.state IN ('filed', 'promoted')
+        AND t.received_at > s.dismissed_at AND t.received_at <= s.dismissed_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8)) THEN 'raised_again'
+    WHEN s.dismissed_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8) <= ${now} THEN 'stood'
+    ELSE 'unknown' END`
 }
 
 /**
@@ -162,26 +172,35 @@ async function answersOf(
         ORDER BY c.finished_at DESC LIMIT ${CAP}`
       break
     case 'triage': {
-      const amends: unknown[] = await tx`
-        SELECT s.received_at AS at, s.issue_id AS issue, s.repo, s.title AS subject,
-          'amended into ' || s.issue_id AS answer, ${outcome} AS outcome
-        FROM factory.intake_signals s
-        WHERE s.state = 'amended' AND s.key IS NULL AND s.issue_id IS NOT NULL
-          AND s.received_at >= ${from} AND s.received_at < ${to}
-        ORDER BY s.received_at DESC LIMIT ${CAP}`
-      rows = [...amends, ...(await edgeAnswers(tx, 'triage', span))]
+      // an amend of a signal and an ask found covered: a subject (source and fingerprint) is one answer in the window, its first
+      const signals: unknown[] = await tx`
+        SELECT * FROM (
+          SELECT DISTINCT ON (s.source, COALESCE(s.fingerprint, s.id))
+            CASE WHEN s.state = 'amended' THEN s.received_at ELSE s.dismissed_at END AS at, s.issue_id AS issue, s.repo, s.title AS subject,
+            CASE WHEN s.state = 'amended' THEN 'amended into ' || s.issue_id ELSE 'dismissed: ' || COALESCE(s.dismissed_reason, '') END AS answer,
+            ${outcome} AS outcome
+          FROM factory.intake_signals s
+          WHERE (s.state = 'amended' AND s.key IS NULL AND s.issue_id IS NOT NULL AND s.received_at >= ${from} AND s.received_at < ${to})
+            OR (s.state = 'dismissed' AND s.dismissed_by = 'triage' AND s.dismissed_at >= ${from} AND s.dismissed_at < ${to})
+          ORDER BY s.source, COALESCE(s.fingerprint, s.id), CASE WHEN s.state = 'amended' THEN s.received_at ELSE s.dismissed_at END) first
+        ORDER BY first.at DESC LIMIT ${CAP}`
+      rows = [...signals, ...(await edgeAnswers(tx, 'triage', span))]
       break
     }
     case 'queue':
       rows = await edgeAnswers(tx, 'queue', span)
       break
     case 'screen':
+      // one answer per subject (source and fingerprint) in the window, its first dismissal; an old `judge` row is listed here as unknown (it is neither judge's to decide)
       rows = await tx`
-        SELECT s.dismissed_at AS at, s.issue_id AS issue, s.repo, s.title AS subject,
-          'dismissed: ' || COALESCE(s.dismissed_reason, '') AS answer, ${outcome} AS outcome
-        FROM factory.intake_signals s
-        WHERE s.dismissed_by = 'judge' AND s.dismissed_at >= ${from} AND s.dismissed_at < ${to}
-        ORDER BY s.dismissed_at DESC LIMIT ${CAP}`
+        SELECT * FROM (
+          SELECT DISTINCT ON (s.source, COALESCE(s.fingerprint, s.id))
+            s.dismissed_at AS at, s.issue_id AS issue, s.repo, s.title AS subject,
+            'dismissed: ' || COALESCE(s.dismissed_reason, '') AS answer, ${outcome} AS outcome
+          FROM factory.intake_signals s
+          WHERE s.state = 'dismissed' AND s.dismissed_by IN ('screen', 'judge') AND s.dismissed_at >= ${from} AND s.dismissed_at < ${to}
+          ORDER BY s.source, COALESCE(s.fingerprint, s.id), s.dismissed_by = 'screen' DESC, s.dismissed_at) first
+        ORDER BY first.at DESC LIMIT ${CAP}`
       break
     case 'errand':
       rows = await tx`

@@ -261,6 +261,7 @@ const ledgerOf = (judge: JudgmentLedger['judge'], stood: number, didNotStand: nu
   label: 'The screen (quarantined signals)',
   rule: 'a dismissed signal came back within 14 days',
   answers: stood + didNotStand,
+  decided: stood + didNotStand,
   stood,
   didNotStand,
   unknown: 0,

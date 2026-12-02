@@ -243,7 +243,7 @@ export function errandsRepeated(groups: readonly ErrandGroup[]): Pattern[] {
 
 /** A judge finding's text: its counts, the rule that says an answer did not stand, the newest that did not, and how to look again. */
 function judgeSignalText(pattern: Pattern, ledger: JudgmentLedger, facts: PassFacts, last: string | null): string {
-  const decided = ledger.stood + ledger.didNotStand
+  const { decided } = ledger
   return [
     `Pattern: ${pattern.label} (${pattern.key})`,
     `Window: ${facts.from} to ${facts.to} (${THRESHOLDS.judges.windowDays} days of answers)`,

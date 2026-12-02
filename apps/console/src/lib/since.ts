@@ -38,7 +38,7 @@ export const SINCE_HAPPENED: Record<SinceKey, string> = {
   shipped: 'It was deployed and the watch after the deploy passed.',
   failed: 'Production regressed while it was watched after the deploy.',
   dropped: 'Its lead gave it up, with a reason; nothing shipped.',
-  screen: 'The screen turned it away before it reached you.',
+  screen: 'The screen or triage turned it away before it reached you.',
   errands:
     'Its check said it was no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, the factory ran its MacBook command through a fixed verb, or your MacBook ran it by itself from a class you granted.',
   filed: 'It was filed as a new Issue.',

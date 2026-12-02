@@ -1123,10 +1123,12 @@ export const JudgmentLedger = z
     rule: z.string(),
     /** every answer the judge gave in the window */
     answers: z.number().int(),
+    /** stood plus didNotStand: the answers whose outcome is known, the base of `share` */
+    decided: z.number().int(),
     stood: z.number().int(),
     /** overruled or raised again */
     didNotStand: z.number().int(),
-    /** too early to say: its horizon has not passed and nothing has contradicted it */
+    /** no outcome yet: its horizon has not passed and nothing has contradicted it, or it is no judge's to decide (an old `judge` dismissal) */
     unknown: z.number().int(),
     /** didNotStand / (stood + didNotStand); null when none was decided */
     share: z.number().nullable(),

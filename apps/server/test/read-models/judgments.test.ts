@@ -58,12 +58,12 @@ const signal = (
   fingerprint: string,
   at: Date,
   state: string,
-  extra: { dismissed?: Date; key?: string | null; issue?: string } = {},
+  extra: { dismissed?: Date; by?: string; key?: string | null; issue?: string } = {},
 ) =>
   sql`INSERT INTO factory.intake_signals
     (id, key, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id, dismissed_reason, dismissed_by, dismissed_at)
     VALUES (${id}, ${extra.key === undefined ? `k_${id}` : extra.key}, 'outside', 'feedback', 'feedback', 'outside', 'app', ${fingerprint}, ${`Signal ${id}`}, '', ${at}, ${state},
-      ${state === 'dismissed' ? null : (extra.issue ?? null)}, ${extra.dismissed ? 'noise' : null}, ${extra.dismissed ? 'judge' : null}, ${extra.dismissed ?? null})`
+      ${state === 'dismissed' ? null : (extra.issue ?? null)}, ${extra.dismissed ? 'noise' : null}, ${extra.dismissed ? (extra.by ?? 'screen') : null}, ${extra.dismissed ?? null})`
 
 const errand = (id: string, summary: string, raised: Date, extra: { turned?: Date; closed?: Date } = {}) =>
   sql`INSERT INTO factory.errands
@@ -147,7 +147,24 @@ beforeAll(async () => {
   // dismissed, then the same alert fired again and only noted an open Issue: the dismissal stands
   await signal('signal_s4', 'fp-s4', days(21), 'dismissed', { dismissed: days(20) })
   await signal('signal_s4b', 'fp-s4', days(15), 'amended', { issue: 'issue_34' })
-  await sql`UPDATE factory.intake_signals SET screened_at = dismissed_at WHERE dismissed_by = 'judge'`
+  await sql`UPDATE factory.intake_signals SET screened_at = dismissed_at WHERE dismissed_by = 'screen'`
+
+  // triage found an ask covered: five dismissals of one fingerprint are one answer (it never came back); one covered ask came back as work
+  for (const [n, ago] of [
+    [1, 25],
+    [2, 24],
+    [3, 23],
+    [4, 22],
+    [5, 21],
+  ] as const) {
+    await signal(`signal_d${n}`, 'fp-d1', days(ago + 1), 'dismissed', { dismissed: days(ago), by: 'triage' })
+  }
+  await signal('signal_d6', 'fp-d6', days(25), 'dismissed', { dismissed: days(24), by: 'triage' })
+  await signal('signal_d6b', 'fp-d6', days(15), 'filed', { issue: 'issue_34' })
+  // the same subject amended into an open Issue earlier: with its covered dismissal one answer, the first
+  await signal('signal_d6a', 'fp-d6', days(26), 'amended', { key: null, issue: 'issue_31' })
+  // an old row, stored before the two were told apart: neither judge's to count
+  await signal('signal_old', 'fp-old', days(25), 'dismissed', { dismissed: days(24), by: 'judge' })
 
   // the Errand screen: turned away and never again, and the same ask raised 4 days later; then the not-needed check
   await errand('errand_1', 'Approve the log retention', days(25), { turned: days(20) })
@@ -207,8 +224,9 @@ test("the read token's steward ledger of a work repo carries no checked lines", 
 test('triage: an amend whose words came back as their own Issue, and an edge touching no common file, did not stand', async () => {
   const triage = await ledger('triage')
   // two amends (one came back); two edges (the plan file and the lockfiles do not count as a file in common)
-  expect(triage).toMatchObject({ answers: 4, stood: 2, didNotStand: 2, unknown: 0 })
-  expect(triage.newest.map((a) => a.outcome).toSorted()).toEqual(['overruled', 'raised_again'])
+  // plus two covered asks (five repeats of one are one answer): one stood, one came back as work
+  expect(triage).toMatchObject({ answers: 6, decided: 6, stood: 3, didNotStand: 3, unknown: 0 })
+  expect(triage.newest.map((a) => a.outcome).toSorted()).toEqual(['overruled', 'raised_again', 'raised_again'])
 })
 
 test('the queue loop: an edge needed stood, one touching no common file did not', async () => {
@@ -223,8 +241,19 @@ test('the queue loop: an edge needed stood, one touching no common file did not'
 
 test('the screen: a dismissed signal that came back as work did not stand', async () => {
   const screen = await ledger('screen')
-  expect(screen).toMatchObject({ answers: 4, stood: 2, didNotStand: 1, unknown: 1 })
+  // plus the old `judge` row, listed as unknown
+  expect(screen).toMatchObject({ answers: 5, decided: 3, stood: 2, didNotStand: 1, unknown: 2 })
   expect(screen.newest[0]?.subject).toBe('Signal signal_s2')
+})
+
+test('a repeated alert counts once per window on both lines, and only the answers decided are in decided', async () => {
+  await signal('signal_r1', 'fp-r', days(9), 'dismissed', { dismissed: days(8) })
+  await signal('signal_r2', 'fp-r', days(8), 'dismissed', { dismissed: days(7) })
+  await signal('signal_r3', 'fp-r', days(7), 'dismissed', { dismissed: days(6) })
+  const screen = await ledger('screen')
+  expect(screen).toMatchObject({ answers: 6, decided: 3, unknown: 3 })
+  for (const judge of (await model()).judges) expect(judge.decided).toBe(judge.stood + judge.didNotStand)
+  await sql`DELETE FROM factory.intake_signals WHERE id IN ('signal_r1', 'signal_r2', 'signal_r3')`
 })
 
 test('the Errand screen and the not-needed check: a need raised again did not stand', async () => {

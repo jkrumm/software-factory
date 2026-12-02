@@ -147,7 +147,7 @@ triage outcome (`docs/language.md`).
   (`workflowSubject`), and while it is open each further one adds a note (`botIn`).
 - **Quarantine**: an outside signal is held and reaches a lead only when the owner, his orchestrator or the Judge promotes it, fenced as
   data. A later one with a promoted signal's fingerprint notes the open Issue, else is held anew. Dismiss takes a reason of 1 to 500
-  characters (`dismissed_by`: `owner`, `orchestrator`, `judge` or `probe`). A **probe** (`probe: true`) files nothing and never reaches triage.
+  characters (`dismissed_by`: `owner`, `orchestrator`, `triage` for an ask the workflow found covered, `screen`, `probe`, or `judge` on rows stored before the two were told apart, which the screen's line lists as unknown). A **probe** (`probe: true`) files nothing and never reaches triage.
 - **Screen** (`domains/intake/screen.ts`): the Judge's verdict on a quarantined signal can only promote, dismiss, or join the one open Issue it
   was shown. The first look decides; a `leave` becomes an Issue with the screen's recommendation as the lead's steer.
 - **Loop guard.** A change a loop made never fires that loop again.
@@ -452,19 +452,19 @@ answers per loop over 7 and 30 days.
 
 **The judge ledger.** `GET /v1/judgments` (`factory read judgments`, `read/judgments.ts`) checks each judge's answers
 against what followed, from `issue_events` and the tables the judges already write: no column of its own. Each answer is
-`stood`, `overruled`, `raised_again` or `unknown` (its horizon has not passed and nothing contradicted it; left out of the
+`stood`, `overruled`, `raised_again` or `unknown` (its horizon has not passed and nothing contradicted it, or it is no judge's to decide, an old `judge` dismissal; left out of the
 share). A steward answer may carry `checked`, what it looked at; it is stored with the call (`loop_calls.answer`) and
 shown on the newest answers that did not stand. One SQL expression per judge says it (`outcomeOf`; an edge's is `edgeOutcomes`), and the case file's precedents use the same ones, a triage or queue call by the edges it added:
 
 | Judge | Did not stand |
 |-|-|
 | The steward (wake, requeue) | the Issue did not move within 30 minutes, or stalled again on the cause of the stall it answered (`unreported` for an idle lead) within a day |
-| Triage | an amend whose words came back as an Issue of their own within 14 days; an edge whose Issues touched no common file (`read/edge-need.ts`) |
+| Triage | an amend whose words came back as an Issue of their own within 14 days, or an ask it found covered that came back as work within 14 days; an edge whose Issues touched no common file (`read/edge-need.ts`) |
 | The queue loop | an edge needed or not, as above, or one the loop took back because the Issues share no file (a removal for `owner_wait` says nothing of the edge) |
 | The screen | a dismissed fingerprint came back within 14 days as an Issue of its own or was promoted (a repeat that only noted an open Issue is the alert firing again) |
 | The Errand screen and check | the same need (match key or one-line ask, same repo) was raised again within 14 days |
 
-The Improve screen shows per judge the answers of the window, the share that did not stand and the three newest that did not.
+A repeated alert is one answer: the screen's and triage's lines count a subject (source and fingerprint) once per window. Each line shows its answers and, beside them, how many were decided (stood plus did not stand, the base of the share). The window is 30 days by default, as an answer needs up to 14 to count as stood; the Improve screen shows the three newest that did not stand.
 The friction loop reads 30 days of it (`THRESHOLDS.judges`) and files `judge:<judge>` when more than 0.2 of at least ten
 decided answers did not stand; the finding's figure is the share, judged by the loop ledger like a KPI's. A work repo's
 words are blanked for the read token.

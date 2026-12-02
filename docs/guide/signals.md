@@ -15,7 +15,8 @@ A signal has a kind, an origin and a trust level. The receiving side sets all th
 <!-- snippet: packages/contract/src/intake.ts SIGNAL_STATES -->
 ```ts
 export const SIGNAL_STATES = ['held', 'filed', 'amended', 'incident', 'promoted', 'dismissed'] as const
-export const DISMISSERS = ['owner', 'orchestrator', 'judge', 'probe'] as const
+/** Who turned a signal away. `triage` and `screen` are the two judges; `judge` is what both stored before they were told apart (read as unknown). */
+export const DISMISSERS = ['owner', 'orchestrator', 'triage', 'screen', 'judge', 'probe'] as const
 export const SIGNAL_KINDS = ['alert', 'request', 'feedback', 'remark'] as const
 export const SIGNAL_TRUSTS = ['owner', 'machine', 'agent', 'outside'] as const
 ```
