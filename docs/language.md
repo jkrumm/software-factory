@@ -100,7 +100,7 @@ Five words and a sixth for what is not an Issue yet, defined once here and used 
 | **Checking** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other word | |
 | **Planned** | A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the five | |
 
-The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`): why a queued Issue stays queued, the words a screen shows for it, the count it falls under and who ends it. A reason is a **room** the Issue waits for.
+The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`): why a queued Issue stays queued, the words a screen shows for it, the count it falls under and who ends it. A reason that names the host, the repo or the accounts is a **room**.
 
 <!-- generated:reasons:start (apps/server/scripts/language-reference.ts: do not edit) -->
 

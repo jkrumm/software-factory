@@ -224,7 +224,7 @@ hygiene-tools:
 # from the code and fails on a README that disagrees; the result numbers of the README and the guide's start page must be docs/results.json
 # (scripts/readme-results.ts --refresh reads the factory again). docs/settings.md is generated from the settings loaders (scripts/settings-table.ts) and fails
 # when it is not what they say; so is the loops table of docs/architecture.md (scripts/loops-table.ts). The pictures of docs/pictures: each source has a current light and
-# dark file, and no tracked Markdown holds a Mermaid fence bar the README and docs/language.md (scripts/pictures.ts). A step of check-static and this repo's hygiene probe `readme` (project.yaml `hygiene.probes`).
+# dark file, and no tracked Markdown holds a Mermaid fence bar the README and docs/archive (scripts/pictures.ts). A step of check-static and this repo's hygiene probe `readme` (project.yaml `hygiene.probes`).
 docs-check:
 	@bun scripts/readme-check.ts
 	@bun scripts/settings-table.ts --check
