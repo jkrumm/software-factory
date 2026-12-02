@@ -114,6 +114,19 @@ describe('hook events', () => {
     expect(event?.detail).toContain('2026-11-07T15:00:00.000Z')
   })
 
+  test('a limit stop marks its account limit-hit, and the stall waits for that reset', async () => {
+    const issue = await running()
+    w.hitUntil = new Date('2026-11-08T16:00:00Z')
+    expect(await recordHook(w.deps, line('limit_stop', 1))).toEqual({
+      ok: true,
+      value: { recorded: true, reacted: 'stalled' },
+    })
+    expect(w.hits).toHaveLength(1)
+    const [event] = await w.db
+      .sql`SELECT payload->>'detail' AS detail FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'stalled'`
+    expect(event?.detail).toContain('2026-11-08T16:00:00.000Z')
+  })
+
   test('a turn that starts ends a wall or an unreported stall; one replayed from before the stall does not', async () => {
     const issue = await running()
     w.clock.at_(5)

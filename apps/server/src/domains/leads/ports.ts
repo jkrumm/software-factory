@@ -275,6 +275,11 @@ export interface Windows {
    * keeps below it: Claude Code accepts a prompt up to the first, so a closed account that is not spent still works.
    */
   spent(account: string): Promise<Result<boolean>>
+  /**
+   * a session of the account hit its limit: the account is marked limit-hit until the reset of the window it ran into, and
+   * that is the answer. Null: no window to blame (a throttle), nothing is marked.
+   */
+  hit(account: string): Promise<Result<{ until: Date | null }>>
 }
 
 /** What the end of a session's transcript says of its last turn when that turn ended on an API error. */

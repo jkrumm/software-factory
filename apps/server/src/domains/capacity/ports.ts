@@ -352,6 +352,8 @@ export interface AccountDesk {
   setMode(account: string, body: AccountModeBody, at: Date): Result<AccountMode>
   /** clears the override; the registry's mode applies again */
   clearMode(account: string, at: Date): Result<AccountMode>
+  /** marks the account limit-hit until `until`: the picker leaves it out whatever its samples say (`claude-account exhausted`) */
+  exhaust(account: string, until: Date): Result<void>
 }
 
 /** The accounts and their windows with the package's verdict for the bulk lane, read in-process (`packages/accounts`). */

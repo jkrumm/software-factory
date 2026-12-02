@@ -1,6 +1,7 @@
 import {
   type AccountPaths,
   clearModeOverride,
+  markExhausted,
   readQuotaAtResetIn,
   readStatus,
   setModeOverride,
@@ -82,6 +83,11 @@ export function packageAccountDesk(options: { paths?: AccountPaths } = {}): Acco
           { nowMs: at.getTime(), ...paths },
         )
         return modeOf(account, at)
+      }),
+    exhaust: (account, until) =>
+      guarded('refused', 'exhausted', () => {
+        markExhausted(account, Math.ceil(until.getTime() / 1000), options.paths?.cacheDir)
+        return ok(undefined)
       }),
     clearMode: (account, at) =>
       guarded('refused', 'mode', () => {

@@ -132,8 +132,10 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
 1. **Statusline (live, free):** every render gets native `rate_limits` for the
    session's own account; a hook feeds them in with `claude-account record`. While any session runs on an account,
    its numbers are seconds old.
-2. **Limit events (instant):** a hook marks the account exhausted until `resets_at` with `claude-account exhausted`
-   the moment a wall is hit. No poll needed to learn about a wall.
+2. **Limit events (instant):** the factory server marks the account exhausted (`markExhausted`, what `claude-account exhausted`
+   does) until the reset of the window nearest its ceiling, or else of the fullest window at 50 % or more, the moment a lead is
+   refused at its limit (a `limit_stop` hook line). The mark beats any sample that disagrees, so a lagging session's low figure
+   cannot reopen the account. No poll needed to learn about a wall.
 3. **Idle accounts:** `GET https://api.anthropic.com/api/oauth/usage` (headers `Authorization: Bearer`, `anthropic-beta:
    oauth-2025-04-20`, as in `fetch_usage.py`) with that account's own Keychain token: service `Claude Code-credentials`
    (default dir) or `Claude Code-credentials-<sha256(abs dir)[:8]>`, read with `security find-generic-password -s <svc> -w`

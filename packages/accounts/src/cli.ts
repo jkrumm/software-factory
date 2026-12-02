@@ -832,7 +832,8 @@ export const VERBS: Verb[] = [
     usage: 'exhausted --account <id> --until <epoch>',
     summary: 'mark an account limit-hit, honoured by pick until then',
     detail: ['--account <id>   the account that hit its limit', '--until <epoch>   epoch seconds; required'],
-    caller: 'none yet (reserved for a limit-event hook; packages/accounts/docs/accounts.md)',
+    caller:
+      'the factory server, when a lead is refused at its limit (a limit_stop); packages/accounts/docs/accounts.md',
   },
 ]
 

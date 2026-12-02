@@ -236,7 +236,7 @@ export function composePlanning(input: {
         ),
       recordMergeWindow: (window) => recordMergeWindow(writes, window),
     },
-    leads: capacityForLeads(writes),
+    leads: capacityForLeads(writes, (account, until) => desk.exhaust(account, until)),
     capacityFacts: () => capacityFacts(capacity),
     claimQueued: () => claimQueued(capacity),
     claimStalled: (issues) => claimStalled(capacity, issues),

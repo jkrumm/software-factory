@@ -83,6 +83,27 @@ const spentWhy = (reading: AccountReading, now: Date): string => {
   return (reading.weeklyUsed ?? 0) >= 100 ? 'weekly at 100 %' : '5 h window at 100 %'
 }
 
+/** A window at least this used, when a session hit its limit, is the one it ran into; below it the limit is a throttle, not a window. */
+const WALL_EVIDENCE_PERCENT = 50
+
+/**
+ * Until when an account is spent after a session hit its limit on it: the reset of the window nearest its ceiling when the
+ * reading has one (`wallResetAt`), else of the fullest window that is at least `WALL_EVIDENCE_PERCENT` used and resets ahead.
+ * The wall is the evidence, not the sample: a reading that shows the account at 59 % (a lagging session's figure) does not
+ * argue with a lead that was refused. Null: no window to blame, or none resets ahead (a throttle is no window).
+ */
+export function hitUntil(reading: AccountReading, now: Date): Date | null {
+  if (reading.wallResetAt && reading.wallResetAt > now) return reading.wallResetAt
+  const windows = [
+    { used: reading.fiveHourUsed, reset: reading.fiveHourResetsAt },
+    { used: reading.weeklyUsed, reset: reading.weeklyResetsAt },
+  ]
+  const blamed = windows
+    .filter((w) => (w.used ?? 0) >= WALL_EVIDENCE_PERCENT && w.reset !== null && w.reset > now)
+    .toSorted((a, b) => (b.used ?? 0) - (a.used ?? 0))[0]
+  return blamed?.reset ?? null
+}
+
 export const isFresh = (reading: AccountReading, now: Date): boolean =>
   now.getTime() - reading.readAt.getTime() <= READING_MAX_AGE_MS
 

@@ -53,6 +53,13 @@ beforeEach(async () => {
   value(await syncProjects(world.deps, { fetch: false }))
 })
 
+/** what a wall marked limit-hit: the account and until when */
+const exhausted: { account: string; until: Date }[] = []
+const exhaust = (account: string, until: Date) => {
+  exhausted.push({ account, until })
+  return ok(undefined)
+}
+
 const pass = async () => value(await admissionPass(world.deps))
 /** The picker is polled once a minute and an account takes one new lead per sample: a later pass sees a later sample. */
 const nextSample = () => world.clock.advance(61_000)
@@ -871,7 +878,7 @@ describe('a walled lead moves to another account', () => {
     world.accounts.rows = [account('me'), account('other', { weeklyUsed: 60 })]
     const one = await world.queued({ repo: 'solo' })
     await pass()
-    const port = capacityForLeads(world.deps)
+    const port = capacityForLeads(world.deps, exhaust)
     const move = () => port.seats.moveSpent({ issue: one, attempt: 1 })
     const read = async (me: ReturnType<typeof account>) => {
       world.accounts.rows = [me, account('other', { weeklyUsed: 60 })]
@@ -925,7 +932,7 @@ describe('a walled lead moves to another account', () => {
 
 describe('the ports other packages take', () => {
   test('the leads get the account an attempt was admitted on, default when it was admitted outside capacity, and give a claim back once', async () => {
-    const port = capacityForLeads(world.deps)
+    const port = capacityForLeads(world.deps, exhaust)
     const admitted = await world.queued({ repo: 'solo' })
     await pass()
     expect(value(await port.seats.seat({ issue: admitted, attempt: 1 }))).toEqual({ account: 'me' })
@@ -937,7 +944,7 @@ describe('the ports other packages take', () => {
   })
 
   test('the window of an account is when its newest reading says it opens again; an unknown account or reset has none', async () => {
-    const port = capacityForLeads(world.deps)
+    const port = capacityForLeads(world.deps, exhaust)
     world.accounts.rows = [
       closedAccount('me'),
       // the wall came before the sample: the window nearest its limit is the one that closes
@@ -993,7 +1000,7 @@ describe('the ports other packages take', () => {
     await world.send(one, 'wall', 'stalled', { attempt: 1, cause: 'wall', detail: 'the account ran out' }, 'factory')
     const claimOf = async (issue: typeof one) =>
       (await world.db.sql`SELECT account FROM factory.capacity_claims WHERE issue_id = ${issue}`)[0]?.account
-    const port = capacityForLeads(world.deps)
+    const port = capacityForLeads(world.deps, exhaust)
     // no reset on the reading, no other account open: the window is not open, the lead is not woken on it
     world.accounts.rows = [spentIu(), closedAccount('me')]
     nextSample()
@@ -1011,8 +1018,33 @@ describe('the ports other packages take', () => {
     expect(await claimOf(one)).toBe('me')
   })
 
+  test('a wall marks its account limit-hit until the window it ran into resets, whatever a lagging sample says; a throttle marks nothing', async () => {
+    exhausted.length = 0
+    const port = capacityForLeads(world.deps, exhaust)
+    // iu reads 59 % weekly (a lagging session's figure) while its lead was refused: the weekly window is the one it ran into
+    world.accounts.rows = [
+      account('iu', {
+        fiveHourUsed: null,
+        fiveHourResetsAt: null,
+        weeklyUsed: 59,
+        weeklyResetsAt: new Date('2026-11-09T16:00:00Z'),
+      }),
+      account('calm', { fiveHourUsed: 10, weeklyUsed: 20 }),
+      account('near', { fiveHourUsed: 95, wallResetAt: new Date('2026-11-07T15:00:00Z') }),
+    ]
+    value(await admissionPass(world.deps))
+    expect(value(await port.windows.hit('iu'))).toEqual({ until: new Date('2026-11-09T16:00:00Z') })
+    expect(value(await port.windows.hit('near'))).toEqual({ until: new Date('2026-11-07T15:00:00Z') })
+    expect(value(await port.windows.hit('calm'))).toEqual({ until: null })
+    expect(value(await port.windows.hit('nobody'))).toEqual({ until: null })
+    expect(exhausted).toEqual([
+      { account: 'iu', until: new Date('2026-11-09T16:00:00Z') },
+      { account: 'near', until: new Date('2026-11-07T15:00:00Z') },
+    ])
+  })
+
   test('an account is spent only at its own limit: a closed one below it is not', async () => {
-    const port = capacityForLeads(world.deps)
+    const port = capacityForLeads(world.deps, exhaust)
     world.accounts.rows = [
       // the factory's ceiling: closed at 99 %, the account still takes prompts
       account('ceiling', {
