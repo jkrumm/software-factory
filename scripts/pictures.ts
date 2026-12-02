@@ -11,8 +11,8 @@
  *
  *   bun scripts/pictures.ts           write every pair
  *   bun scripts/pictures.ts --check   fail on a stale file, a source without both files, a source with a colour or a font,
- *                                     and a Mermaid fence in tracked Markdown (README.md and docs/language.md until their
- *                                     rows land; docs/archive is history)
+ *                                     and a Mermaid fence in tracked Markdown (README.md until its row lands;
+ *                                     docs/archive is history)
  *
  * Token values are never typed here: they are read from `docs/guide/.vitepress/theme/tokens.css`, which `basalt-ui` (pinned in
  * docs/guide/package.json) generates and `make guide-check` holds current.
@@ -105,8 +105,7 @@ function mermaidFences(): string[] {
   const files = spawnSync('git', ['ls-files', '*.md'], { cwd: ROOT, encoding: 'utf8' })
     .stdout.split('\n')
     .filter(Boolean)
-  const allowed = (file: string) =>
-    file === 'README.md' || file === 'docs/language.md' || file.startsWith('docs/archive/')
+  const allowed = (file: string) => file === 'README.md' || file.startsWith('docs/archive/')
   return files
     .filter((file) => !allowed(file) && /^\s*(`{3,}|~{3,})\s*mermaid/m.test(readFileSync(join(ROOT, file), 'utf8')))
     .map((file) => `${file} holds a Mermaid fence: draw it as a picture in docs/pictures`)

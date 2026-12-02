@@ -6,24 +6,25 @@ check, `docs/architecture.md`).
 
 ## Core tier
 
-The words to learn first; every other word in this file builds on them. Each links to its full row below.
+Fifteen words to learn first; every other word in this file builds on them. Each links to its full row below.
 
 | Core word | In one line |
 |-|-|
-| [Signal](#work) | Anything that arrives and may become work |
+| [Plan row](#work) | One Issue not yet filed, in a project's `docs/plan.yaml` |
 | [Issue](#work) | One unit of work: one repo, one branch, one ship |
-| [Event](#events) | A fact recorded on an Issue; state is derived from events |
-| [State](#work) | The stored name of where an Issue is; screens say Running, Paused, Ready, Held, Checking |
-| [Settle](#work) | Triage and the chain finishing for an Issue, so it leaves `settling` |
-| [Lead](#who-works) | The Claude Code session that owns one attempt of one Issue |
+| [Lead](#who-works) | The agent program's session that owns one attempt of one Issue |
 | [Seat](#work) | The tier, effort and role a lead runs on |
-| [Wait](#shipping) | A pause with a named exit; a **stall** is one whose cause is a machine's to end |
-| [Checkpoint](#where-the-owner-comes-in) | Where the factory stops for a person: a Decision, a Concept or Spec, an Errand |
-| [Judge](#who-works) | The agw workflow that decides a quarantined signal at its first look |
-| [Steward](#who-works) | The supervisor loop over stalled Issues |
-| [Loop](#who-works) | A named recurring job; one run of it is a pass |
-| [Gate](#shipping) | A machine check a lead cannot talk past |
+| [Project](#work) | A repo the factory knows by its `project.yaml`: open, or a shadow project |
+| [Signal](#work) | Anything that arrives and may become work |
+| [Decision](#where-the-owner-comes-in) | One question only the owner can answer, with its options and a default |
+| [Owner gate](#where-the-owner-comes-in) | An Issue whose Spec waits for the owner's own verdict |
+| [Errand](#where-the-owner-comes-in) | Something only the owner's hands can do |
 | [Ship](#shipping) | Land and deploy; the **watch** follows, and **Verify** ends it |
+| [Loop](#who-works) | A named recurring job; one run of it is a pass |
+| [Plan steward](#who-works) | The agent that keeps one project's plan in shape (planned) |
+| [Not started](#where-work-stands) | The Issues no lead has begun: Ready and Held |
+| [In work](#where-work-stands) | The Issues a lead began and has not shipped: Running and Paused |
+| [Checking](#where-work-stands) | Shipped and deployed, the watch on |
 
 Four words are easy to stretch, and each keeps one sense: **seat** is what a lead runs on, **hold** is to keep a
 resource (a claim, a slot, a lock), **settle** is an Issue leaving `settling`, **class** is the group a host process
@@ -59,13 +60,19 @@ fail the build.
 | **Handover** | What a lead that is moved up from the lead row leaves its successor, in its brief: what the Issue needs, what was tried, what failed and why, the state of the branch, what it would do next. An out-of-depth block's `--reason` is it; for any other sign the leaving lead is asked once and writes it as its last message; a lead that is gone or does not answer leaves its last words | |
 | **Origin** | Where it came from, in words a person uses: you, application, infrastructure, GitHub, feedback, factory | Tool names on screen (never "HyperDX") |
 | **Project** | A repo the factory knows, described by its `project.yaml` (every key: `docs/project.md`). `signals:` says which automatic sources it listens to; a work repo listens to the owner and to the lead of an Issue, who speaks for him. `host:` names the host its alerts sit on (a key of `config/infra.json`'s hosts), so its Kuma and HyperDX alerts join that host's incident. `doctor: make doctor` is the project saying whether this host can run it: a read-only command of seconds that exits non-zero with one line per missing prerequisite and its fix; while it is red the project's Issues stay queued (kind `doctor`, with those lines; not the Issue self-watch filed to fix it) and hygiene skips its `check` probe | Manifest |
+| **Plan row** | One row of a project's plan: an Issue not yet filed, with its key, its facts and its edges. Shown as Planned while it waits to be filed | |
 | **Plan** | A project's `docs/plan.yaml`: rows not yet filed (the format: `docs/plan.md`). A row may target another repo | Wave, track, initiative |
 | **Chain** | The dependency graph of Issues and plan rows, across projects. What decides what can run at once | Linked Issues |
 | **Replan** | An Issue whose lead proposes changes to a project's plan as a Spec with Decisions, and applies them on the owner's verdict (`factory issue replan`, gated on the approved Spec and the project's own Issues). Filed by the owner (`factory plan replan <project>`); one open per project. What waits behind a stopped head is the plan steward loop's, which needs no Replan | |
 | **Queue state** | `run` (admission decides), `drain` (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. The switch keeps who set it (the owner or the orchestrator), when and, optionally, why; a drain stays until somebody turns it | |
 | **Project priority** | The owner's integer for a project, -1000 to 1000, default 0, set with `factory queue prio <n> --project <name>` and stored beside the project's queue state. Among queued Issues that may start, the Issue's own `prio` decides first and the project's priority next: of equal Issue `prio`, the Issues of the higher project start first. A fix of a stopped line and an owed lead stay ahead of it. `factory queue order` says when it decided a place | Share, weight |
-| **Queue reason** | Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Its kind: `chain`, `line`, `finalizing`, `spec`, `date` (filed with a date still ahead, `issue new --not-before`: the clock ends it, nobody acts), `unknown_project`, `drain`, `doctor`, `boot`, `load`, `memory`, `disk` (the repo's worktree, build output included, is learned to take more than the free disk less the headroom), `tests` (the test line is long: more steps wait for a slot than run, for longer than a step takes), `lane`, `claim`, `window`, `cap` (retired: only intervals stored before 2026-12-01 carry it), `aim` (as many leads run as the lead aim allows by the test line and the load) | Hold (the memory and load hold) |
+| **Queue reason** | Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Each kind, the word a screen shows for it and who ends it are in the generated table under "Where work stands" | Hold (the memory and load hold) |
 | **Claim** | A lead's place in its repo: `leads: N` (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over | |
+| **Place** | One of the leads a repo may run at once: `leads:` in its project file, plus one for a fix; `claim` in code | |
+| **Room** | What an Issue past the rules waits for: an account, the host, or a place in its repo. The generated queue reasons name each one | |
+| **Switch** | The owner's setting of the queue or of one project: run or drain (see Queue state). It keeps who set it and when | |
+| **Shadow project** | Planned: a project whose file is kept on the host, for a repo whose team does not use the factory. It hears only the owner. An **open** project is the other kind | |
+| **Step host** | A second machine that takes a test step declared for it (`remote: true` on a step in `project.yaml`): the step runs there in a container and its output reads as on the mini. The Bench keeps a step off it after a run that differed | |
 | **Lane** | A resource inside a repo (`apple`) that an Issue or plan row names; `lanes: {apple: 1}` in the repo's `project.yaml` caps how many leads of the lane run at once, within `leads`. An undeclared lane is unlimited (`docs/project.md` "Lanes") | |
 | **Owed** | Working in a repo without a claim, because the wait that gave it up has ended. Owed Issues are served first, so a new lead never takes the place a resumed one waits for. Among themselves they are served by the earliest wait end, then the Issue number; an owed lead is held up only by those ahead of it in that order, never by itself or one behind it. An owed lead counts in the leads of the account it resumes on, and its account never refuses its resume. A note refused for a claim for 15 minutes while a claim would be granted to that lead now is a steward stall; a herd waiting its turn is not | |
 | **Window** | An account's 5-hour or weekly reset | |
@@ -84,7 +91,7 @@ Five words and a sixth for what is not an Issue yet, defined once here and used 
 
 | Word | Means | Retires |
 |-|-|-|
-| **Started** | The Issues a lead began: Running and Paused | |
+| **In work** | The Issues a lead began and has not shipped: Running and Paused | |
 | **Not started** | The Issues no lead has begun: Ready and Held. The trend shows them as one line | |
 | **Running** | A lead works on it now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here | |
 | **Paused** | A lead began it and it waits on a named wait, no session running. Its split: on you (a Decision, a review, an Errand, or your own pause), on a timer, on another Issue (a dependency, or someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression) | |
@@ -92,6 +99,33 @@ Five words and a sixth for what is not an Issue yet, defined once here and used 
 | **Held** | No lead has begun it and it cannot start whatever the capacity: it waits for another Issue to close, its project's line is red, the queue or its project is draining (an incident passes a project's drain), a Spec it was filed with waits for the owner's verdict, the date it was filed to wait for is still ahead, or it is still being settled (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal | |
 | **Checking** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other word | |
 | **Planned** | A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the five | |
+
+The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`): why a queued Issue stays queued, the words a screen shows for it, the count it falls under and who ends it. A reason is a **room** the Issue waits for.
+
+<!-- generated:reasons:start (apps/server/scripts/language-reference.ts: do not edit) -->
+
+| Queue reason | Means | Shown as | Count | Ended by |
+|-|-|-|-|-|
+| `chain` | an Issue it is after has not closed yet | on another Issue | Not started | machine |
+| `line` | the repo's line is stopped by an unsolved incident: only its fix is admitted | red line | Not started | machine |
+| `finalizing` | the previous attempt is still being finalized | cannot run here | Not started | machine |
+| `spec` | history: a Spec filed with the Issue waited for the owner; no admission answers it any more | on you | Not started | you |
+| `date` | filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts | not before a date | Not started | clock |
+| `unknown_project` | no project describes its repo | cannot run here | Not started | machine |
+| `drain` | the queue or its project is draining; an incident passes a project drain | your switch | Not started | you |
+| `doctor` | the project's `doctor` is red: this host cannot run it yet | cannot run here | Not started | machine |
+| `boot` | the host has just started and is not yet read | the host | Not started | machine |
+| `load` | the host load is over its ceiling | the host | Not started | machine |
+| `memory` | the host is short of memory: swapouts or swap in use are over their ceiling | the host | Not started | machine |
+| `disk` | the repo's worktree, build output included, is learned to take more than the free disk less the headroom | the host | Not started | machine |
+| `tests` | the test line is long: more steps wait for a slot than run, for longer than a step takes | the host | Not started | machine |
+| `lane` | the repo's lane (a resource in `lanes:`) has its leads running | the repo | Not started | machine |
+| `claim` | the repo has all the places its `leads:` allows | the repo | Not started | machine |
+| `window` | every account's 5-hour or weekly window is used up until its reset | the accounts | Not started | clock |
+| `cap` | retired: only intervals stored before 2026-12-01 carry it | the accounts | Not started | machine |
+| `aim` | as many leads run as the lead aim allows by the test line and the load | the host | Not started | machine |
+
+<!-- generated:reasons:end -->
 
 ## Who works
 
@@ -102,6 +136,8 @@ Five words and a sixth for what is not an Issue yet, defined once here and used 
 | **Session state** | What a lead's session is, derived from its hook events: `starting` (no hook yet), `working` (a turn is running), `idle` (its last turn ended), `compacted` (its context was just compacted, no turn since), `walled` (its account hit a limit), `gone` (its session ended or its terminal is gone) | |
 | **Delivery** | What was typed into a lead: its brief, or a note. Keyed, so a replay types nothing twice | |
 | **Defer** | The lead's verb for a wait it can name: until a time, until other Issues close, or on the review of its pull request (`--review`, which is the `external` wait) (`factory issue defer`). An `--until` more than 24 hours ahead is taken as 24 hours (longer is dated work, a plan row's `not_before`), and `--reason` says why, shown as the wait's words. The event is `deferred` | The old verb `wait` |
+| **Plan steward** | Planned: the agent that keeps one project's plan in shape: it frees what waits behind a blocked, stalled or waiting head, and adds what it can prove to an Issue that still waits. It never holds an Issue. Said alone, "the steward" is the loop below | |
+| **Program** | The agent program a lead runs in its terminal. Claude Code is the only one today; a second is planned | |
 | **Steward** | The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision | "Never a model" |
 | **Judge** | The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of `judge` are from when one did | Ask judge |
 | **Backoff** | The steward's "wait for it" about a stall: a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (`kernel/backoff.ts`). Past the five rungs, with the cause unchanged, nothing from a person and nothing but stalls from the lead, it is a drop | Hold, for this answer (judge hold) |
@@ -220,33 +256,38 @@ Every number on a Console card has a word here or in a table above, and its defi
 Every event an Issue takes (`apps/server/src/domains/work/events.ts`). An event naming an attempt, a watch, a wait or a
 checkpoint is for that one only: a late one the factory sent is ignored, and a late one a lead sent is refused.
 
+<!-- generated:events:start (apps/server/scripts/language-reference.ts: do not edit) -->
+
 | Event | Means | Sent by |
 |-|-|-|
-| `filed` | Triage made it an Issue; it begins `settling` | factory, owner |
+| `filed` | Triage made it an Issue; it begins `settling` | owner, orchestrator, factory |
 | `settled` | Triage and the chain are done; it may be queued. Carries the refined Kind when triage corrected an owner's or agent's request, and `checkpoint: spec` when triage flagged it, and the size triage judged (`small`, `medium`, `large`) | factory |
 | `admitted` | Capacity lets a lead start: the next attempt | factory |
 | `lead_started` | The attempt's lead runs in its terminal, on the seat it records (tier, effort and the role row: `lead`, `light`, or the filed seat's), and the reviewer row its reviews were assigned (`reviewer` or `reviewer-cheap`; none on the attached path of a crash replay) | factory |
 | `lead_gone` | The attempt's lead was refused at its start (any other failed start is tried again, uncapped) or ended; twice a new attempt, the third time a stall, which the steward requeues at once with a note, else an hour after it stalled | factory |
 | `seated` | The owner set the seat (tier and effort, or a role of the table, resolved now) the next lead starts on; taken while the Issue is `settling` or `queued`, refused once a lead has started, and a seat that asks to move up is refused once the Issue was moved up; it ends the strong row a move-up named | owner, orchestrator |
-| `noted` | An amend or a note reaches the lead; while it waits, when the wait ends | owner, factory, steward, judge |
+| `noted` | An amend or a note reaches the lead; while it waits, when the wait ends | owner, orchestrator, factory, steward, judge |
 | `amended` | What the Issue was filed with changed (`issue amend`): the whole facts and the free text as they stand, each changed key with its new text, the reason and the filer; the earlier text stays in the log. A brief built afterwards quotes the latest only; a working or watching lead hears the changed keys as a note, a waiting one when the wait ends. The state does not move; one that changes nothing is ignored, a closed Issue refuses it. `steward` is the one key a caller inside the server writes (`amendStewardKey`), shown apart; a filer may only remove it | owner, orchestrator, steward |
 | `asked` | A Decision is raised and the Issue waits for its answer; during a review wait the lead's ask is added to that wait (same `since`, same `told`) | lead |
-| `answered` | A Decision got its answer; one raised during a review wait leaves the wait's list, and the wait ends with the last item. Stored answers from before the steward stopped asking may carry a time under the key `hold` | owner, judge, factory |
+| `answered` | A Decision got its answer; one raised during a review wait leaves the wait's list, and the wait ends with the last item. Stored answers from before the steward stopped asking may carry a time under the key `hold` | owner, orchestrator, factory, judge |
 | `submitted` | A Concept or Spec is handed over for review | lead |
 | `verdict_given` | The owner's Verdict on it; with Decisions still open the wait goes on until the last answer, and the lead hears verdict and answers in one note. The factory sends it for a Concept or Spec nobody answered in 24 hours, flagged Issue or not (the lead goes on with its defaults) and to withdraw a review its Issue moved past; his delegate sends it for a Spec that is no owner gate | owner, orchestrator, factory |
-| `errand_raised` | The lead needs the owner's hands, or a stall only a person's hands end | lead, steward (from a stall only) |
-| `errand_done` | The owner did the Errand (or his delegate, the orchestrator, closed it on its operator's confirmation: `confirmedBy`, never an approval Errand), or something ended its wait without his hands: the screen turned it away (`turnedAway`: the reason; with `awaits` the Issue then waits on that pull request's review), or the desk pass found its check no longer needed (`resolved`). A lead may close an Errand its own Issue raised or joined as not needed, with a note: the Errand stores `closed_by: lead` and the event is sent as `factory` | owner, orchestrator, judge, factory |
+| `errand_raised` | The lead needs the owner's hands, or a stall only a person's hands end | lead, steward |
+| `errand_done` | The owner did the Errand (or his delegate, the orchestrator, closed it on its operator's confirmation: `confirmedBy`, never an approval Errand), or something ended its wait without his hands: the screen turned it away (`turnedAway`: the reason; with `awaits` the Issue then waits on that pull request's review), or the desk pass found its check no longer needed (`resolved`). A lead may close an Errand its own Issue raised or joined as not needed, with a note: the Errand stores `closed_by: lead` and the event is sent as `factory` | owner, orchestrator, factory, judge |
+| `paused` | The owner paused a started Issue: the `paused` wait, which only his word or the time he gave ends; the steward and the lead leave it alone | owner, orchestrator |
 | `errand_turned_back` | The owner or the orchestrator turned the Errand back: not done, and `note` says what to do instead; the lead hears it as its next turn | owner, orchestrator |
-| `deferred` | The lead waits until a time, or until other Issues close; the steward defers a working or watching Issue behind a queued Issue of its repo that waits for the claim it holds, and says why | lead, steward (behind Issues; until a time as the backoff of a stall, never a lost lead's) |
-| `stalled` | A machine cause stopped the work: `wall`, `unreported`, `blocked`; a lead's block may say it is out of its depth (`depth`) | factory, lead (`blocked`) |
+| `deferred` | The lead waits until a time, or until other Issues close; the steward defers a working or watching Issue behind a queued Issue of its repo that waits for the claim it holds, and says why | lead, steward |
+| `stalled` | A machine cause stopped the work: `wall`, `unreported`, `blocked`; a lead's block may say it is out of its depth (`depth`) | lead, factory |
 | `moved_up` | A light lead, or a lead on a lead-row seat filed with `moveUp`, struggled (a second stall, a block out of its depth, a second refused ship, a regression of its first watch): its attempt ends and the Issue queues again for a lead on the `lead` row, or, from the lead row, on the `strong` row (`to`) with the lead's handover (`handover`, or `ask` when the factory asks the leaving lead for it); one step each, never twice | factory |
-| `woken` | A wait that needs no person ended; it names the wait | factory, steward, owner |
+| `woken` | A wait that needs no person ended; it names the wait | owner, orchestrator, factory, steward |
 | `shipped` | The lead landed and deployed: the watch begins | lead |
 | `watch_passed` | Verify ended the watch green | factory |
 | `regressed` | The change broke something; the lead goes back to work twice, the third time it is a stall | factory |
-| `reopened` | A closed Issue opens again within 30 days | owner, factory |
+| `reopened` | A closed Issue opens again within 30 days | owner, orchestrator, factory |
 | `cancelled` | The owner's stop; or the filer's withdrawal (`issue withdraw`), sent by the factory with `by` naming the source | owner, orchestrator, factory |
 | `closed` | Ended without a watch: done or dropped by its lead, dropped by the steward from a stall, healed before a lead started | lead, factory, steward |
+
+<!-- generated:events:end -->
 
 ## Also separated
 
@@ -273,31 +314,35 @@ checkpoint is for that one only: a late one the factory sent is ignored, and a l
 
 ## The Issue, as the code has it
 
-Generated from `TABLE` (`apps/server/src/domains/work/table.ts`); `make check` fails when it is stale.
+Generated from `TABLE` (`apps/server/src/domains/work/table.ts`) and the wait table (`apps/server/src/domains/work/issue.ts`); `make check` fails when a block is stale. The machine, as a state, the event that moves it and the state it reaches (a wait names the reasons the event enters or leaves):
 
-<!-- issue-machine:start (generated by apps/server/scripts/issue-diagram.ts from TABLE) -->
+<!-- generated:machine:start (apps/server/scripts/language-reference.ts: do not edit) -->
 
-```mermaid
-stateDiagram-v2
-  [*] --> settling: filed
-  settling --> queued: settled
-  settling --> closed: cancelled, closed
-  queued --> working: admitted
-  queued --> closed: cancelled, closed
-  working --> queued: lead_gone
-  working --> waiting: lead_gone (lead_gone), asked (decision), submitted (review), errand_raised (errand), paused (paused), deferred (timer, dependency, external), stalled (wall, unreported, blocked)
-  working --> watching: shipped
-  working --> closed: cancelled, closed
-  waiting --> queued: woken (lead_gone)
-  waiting --> working: answered (decision, review), verdict_given (review), errand_done (errand), errand_turned_back (errand), woken (timer, dependency, wall, unreported, blocked, regressed, external, paused)
-  waiting --> watching: woken (dependency), shipped (timer)
-  waiting --> closed: cancelled, closed (timer, wall, unreported, blocked, regressed)
-  watching --> working: regressed
-  watching --> waiting: deferred (dependency), regressed (regressed)
-  watching --> closed: watch_passed, cancelled
-  closed --> queued: reopened
-  closed --> [*]
-```
+| State | Event | Next state |
+|-|-|-|
+| (new) | `filed` | `settling` |
+| `settling` | `settled` | `queued` |
+| `settling` | `cancelled`, `closed` | `closed` |
+| `queued` | `admitted` | `working` |
+| `queued` | `cancelled`, `closed` | `closed` |
+| `working` | `lead_gone` | `queued` |
+| `working` | `lead_gone` (lead_gone), `asked` (decision), `submitted` (review), `errand_raised` (errand), `paused` (paused), `deferred` (timer, dependency, external), `stalled` (wall, unreported, blocked) | `waiting` |
+| `working` | `shipped` | `watching` |
+| `working` | `cancelled`, `closed` | `closed` |
+| `waiting` | `woken` (lead_gone) | `queued` |
+| `waiting` | `answered` (decision, review), `verdict_given` (review), `errand_done` (errand), `errand_turned_back` (errand), `woken` (timer, dependency, wall, unreported, blocked, regressed, external, paused) | `working` |
+| `waiting` | `woken` (dependency), `shipped` (timer) | `watching` |
+| `waiting` | `cancelled`, `closed` (timer, wall, unreported, blocked, regressed) | `closed` |
+| `watching` | `regressed` | `working` |
+| `watching` | `deferred` (dependency), `regressed` (regressed) | `waiting` |
+| `watching` | `watch_passed`, `cancelled` | `closed` |
+| `closed` | `reopened` | `queued` |
+
+<!-- generated:machine:end -->
+
+The waits:
+
+<!-- generated:waits:start (apps/server/scripts/language-reference.ts: do not edit) -->
 
 | Wait | Exit | Stall | Ends |
 |-|-|-|-|
@@ -314,6 +359,10 @@ stateDiagram-v2
 | `external` | no person | no | woken by the review poll when the pull request is approved, gets changes requested or a new review comment, merges or closes |
 | `paused` | a person | no | the owner's word (a note with wake), or the time it was paused until; the steward never ends it |
 
+<!-- generated:waits:end -->
+
+<!-- generated:outcomes:start (apps/server/scripts/language-reference.ts: do not edit) -->
+
 Outcomes of `closed`: `done`, `dropped`, `healed`, `cancelled`.
 
-<!-- issue-machine:end -->
+<!-- generated:outcomes:end -->

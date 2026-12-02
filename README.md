@@ -298,7 +298,7 @@ export type Table = { [S in IssueState]: { [E in EventKind]: (ctx: Ctx<E>) => Ce
 **Example files:**
 
 - [`domains/work/table.ts`](apps/server/src/domains/work/table.ts): `TABLE`, 6 states by 26 events
-- [`domains/work/diagram.ts`](apps/server/src/domains/work/diagram.ts): the diagram, generated
+- [`domains/work/reference.ts`](apps/server/src/domains/work/reference.ts): the state, wait, event, queue reason and outcome tables of `docs/language.md`, generated
 
 **Read more:** [The Issue, as the code has it](docs/language.md#the-issue-as-the-code-has-it), [Where work stands](docs/language.md#where-work-stands), [Effective ML Revisited](https://blog.janestreet.com/effective-ml-revisited/) (Yaron Minsky: make illegal states unrepresentable), [Parse, don't validate](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/) (Alexis King)
 
