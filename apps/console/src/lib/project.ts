@@ -91,7 +91,7 @@ export const FIX_WORDS: Record<HygieneFixRow['outcome'], string> = {
   fixed: 'Fixed by script',
   failed: 'Failed, a lead has it',
   skipped: 'Does not apply',
-  deferred: 'Held until the next pass',
+  deferred: 'Left for the next pass',
 }
 
 export const FIX_TONES: Record<HygieneFixRow['outcome'], Tone> = {

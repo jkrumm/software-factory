@@ -15,7 +15,7 @@ export function groupTitle(group: Pick<ChainGroup, 'bucket' | 'members'>): strin
 /** Where a group's members stand, as one line. */
 function groupReason(group: Pick<ChainGroup, 'bucket' | 'step'>): string {
   if (group.bucket === 'done') return 'Done, no longer block'
-  if (group.bucket === 'ready') return `Ready to file, past the first ${READY_BUDGET}`
+  if (group.bucket === 'ready') return `To file now, past the first ${READY_BUDGET}`
   const step = group.step ?? 1
   if (step === 1) return 'Wait for open Issues to close'
   return `${step >= STEP_CAP ? `${STEP_CAP} or more` : step} steps from filing`

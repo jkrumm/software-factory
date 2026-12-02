@@ -8,7 +8,7 @@ const OUT = join(import.meta.dir, 'out', 'screenshots')
 const SCREENS = [
   { name: 'needs-you', path: '/needs-you' },
   { name: 'overview', path: '/' },
-  { name: 'overview-working', path: '/?state=running' },
+  { name: 'overview-working', path: '/?state=inWork' },
   { name: 'overview-project', path: '/?project=argo' },
   { name: 'projects', path: '/projects' },
   { name: 'project-argo', path: '/projects/argo' },

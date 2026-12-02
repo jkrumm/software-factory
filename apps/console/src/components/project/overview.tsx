@@ -7,7 +7,8 @@ import { Age, IssueNumber, ReasonLine } from '@/components/kit/issue-parts'
 import { KindIcon } from '@/components/kit/kind-badge'
 import { TONE_MARK } from '@/components/kit/tone'
 import type { FlowCard } from '@/lib/flow'
-import { cardsOf } from '@/lib/flow'
+import { cardsOf, LIST_LABEL } from '@/lib/flow'
+import { reasonsOf, reasonWords } from '@/lib/standing'
 import { dayLabels, FIRST_SCREEN_ROWS, firstRows, healthOf, ownsCard, upcomingRows } from '@/lib/project'
 import { useMediaQuery } from '@/lib/media'
 import { useNow } from '@/lib/now'
@@ -84,13 +85,16 @@ function OpenList({
   title,
   hint,
   cards,
+  beside,
   empty,
   now,
 }: {
   name: string
   title: string
-  hint: InfoWord
+  hint?: InfoWord
   cards: readonly FlowCard[]
+  /** what stands beside the number: the running share, the largest reasons */
+  beside: string
   empty: string
   now: number
 }) {
@@ -99,8 +103,13 @@ function OpenList({
     <div className="min-w-0">
       <h3 className="mb-1 flex items-center gap-1 text-[length:var(--vx-text-sm)] font-medium text-muted-foreground">
         {title}
-        <InfoHint word={hint} />
+        {hint ? <InfoHint word={hint} /> : null}
         <span className="tabular-nums">{cards.length}</span>
+        {beside ? (
+          <span className="min-w-0 truncate text-xs font-normal" title={beside}>
+            {beside}
+          </span>
+        ) : null}
       </h3>
       {shown.length === 0 ? (
         <None>{empty}</None>
@@ -258,8 +267,8 @@ function ShippedPanel({
 
 /**
  * The first screen, read top-down at 1800 by 1200 with no scrolling: is it healthy (production, the checks, the project's
- * files), what moves now (Running and Paused with the reason, five each), what is next (Ready, Held and the plan's next
- * rows) and what shipped. Each list ends in a count that opens the tab with the rest, and nothing is told twice.
+ * files), what moves now (In work, how many run and the reasons of the rest, five rows), what is next (Not started with its
+ * largest reasons, and the plan's next rows) and what shipped. Each list ends in a count that opens the tab with the rest, and nothing is told twice.
  */
 export function Overview({ name }: { name: string }) {
   const page = useProjectPage(name)
@@ -273,6 +282,10 @@ export function Overview({ name }: { name: string }) {
   const cells = healthOf({ page: model, hygiene: hygiene.data, plan: plan.data, now })
   const open = flow.data ? cardsOf(flow.data) : null
   const mine = (cards: FlowCard[] | undefined) => (cards ?? []).filter((card) => ownsCard(model, card.repo))
+  const reasons = flow.data ? reasonsOf(flow.data, (repo) => ownsCard(model, repo)) : null
+  const inWork = open ? [...mine(open.running), ...mine(open.paused)] : []
+  const notStarted = open ? [...mine(open.ready), ...mine(open.held)] : []
+  const running = open ? mine(open.running).length : 0
   const upcoming = plan.data ? upcomingRows(plan.data.rows) : null
   return (
     <div className="grid gap-8">
@@ -283,18 +296,10 @@ export function Overview({ name }: { name: string }) {
             <div className="grid gap-5">
               <OpenList
                 name={name}
-                title="Running"
-                hint="running"
-                cards={mine(open.running)}
-                empty="Nothing runs."
-                now={now}
-              />
-              <OpenList
-                name={name}
-                title="Paused"
-                hint="paused"
-                cards={mine(open.paused)}
-                empty="Nothing is paused."
+                title={LIST_LABEL.inWork}
+                cards={inWork}
+                beside={`${running} running${reasons && reasons.inWork.length > 0 ? `, ${reasonWords(reasons.inWork)}` : ''}`}
+                empty="Nothing is in work."
                 now={now}
               />
             </div>
@@ -307,25 +312,18 @@ export function Overview({ name }: { name: string }) {
             <div className="grid gap-5">
               <OpenList
                 name={name}
-                title="Ready"
-                hint="ready"
-                cards={mine(open.ready)}
-                empty="Nothing waits for a seat."
-                now={now}
-              />
-              <OpenList
-                name={name}
-                title="Held"
-                hint="held"
-                cards={mine(open.held)}
-                empty="Nothing is held back."
+                title={LIST_LABEL.notStarted}
+                hint="not started"
+                cards={notStarted}
+                beside={reasons ? reasonWords(reasons.notStarted) : ''}
+                empty="Nothing waits to start."
                 now={now}
               />
               <UpcomingRows name={name} rows={upcoming} />
             </div>
           ) : open && plan.isError ? (
             <EmptyState title="The plan did not load">
-              Reload the page to try again. Ready and held Issues are in Work.
+              Reload the page to try again. Issues that have not started are in Work.
             </EmptyState>
           ) : (
             <Skeleton height={320} rounded="rounded-xl" />

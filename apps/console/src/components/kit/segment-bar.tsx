@@ -9,7 +9,7 @@ export interface Segment {
   value: number
   /** The state's tone from the caller's explicit map (`LOZENGE_TONES`), the same tone the state has everywhere. */
   tone: Tone
-  /** The tone at half strength: the second part of a tone in one bar (Held beside Ready, Checking beside Running) */
+  /** The tone at half strength: the second part of a tone in one bar (Checking beside In work) */
   faint?: boolean
 }
 

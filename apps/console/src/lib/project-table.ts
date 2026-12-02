@@ -1,3 +1,4 @@
+import { drainWords } from '@/lib/standing'
 import { openOfWork, type ProjectIndexRow, type ProjectMedian, queueSwitchWords } from '@software-factory/contract'
 import type { Tone } from '@/components/kit/tone'
 
@@ -29,8 +30,7 @@ export function ageShort(ms: number): string {
 export function projectSwitchWords(queue: ProjectIndexRow['queue']): string | null {
   const { state, whole, setAt, setBy, reason } = queue
   if (state === 'run' || setAt === null) return null
-  const scope = whole ? 'The whole queue' : 'This project'
-  return `${scope} is set to ${state} ${queueSwitchWords({ setAt, setBy, reason })}`
+  return `${drainWords(whole ? 'the whole queue' : 'this project')} ${queueSwitchWords({ setAt, setBy, reason })}`
 }
 
 // -- trend ---------------------------------------------------------------------------------------------------------------

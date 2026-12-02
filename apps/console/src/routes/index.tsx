@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { FlowModel, WorkCounts } from '@software-factory/contract'
-import { CheckCircleIcon, HourglassIcon, QueueIcon, RocketLaunchIcon } from '@phosphor-icons/react'
+import { CheckCircleIcon, MagnifyingGlassIcon, QueueIcon, RocketLaunchIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { DigestStrip } from '@/components/flow/digest-strip'
 import { OverviewBand } from '@/components/overview/band'
@@ -91,17 +91,17 @@ function FlowSidebar({ data, filters }: { data: FlowModel; filters: FlowFilters 
 }
 
 const STAT_ICON = {
-  running: RocketLaunchIcon,
-  paused: HourglassIcon,
   notStarted: QueueIcon,
+  inWork: RocketLaunchIcon,
+  checking: MagnifyingGlassIcon,
   shipped: CheckCircleIcon,
 } as const
 
-/** The domain word each card carries an InfoHint for. */
+/** The domain word each card carries an InfoHint for; In work has none of its own yet. */
 const STAT_HINT = {
-  running: 'running',
-  paused: 'paused',
   notStarted: 'not started',
+  inWork: undefined,
+  checking: 'checking',
   shipped: 'shipped this week',
 } as const
 

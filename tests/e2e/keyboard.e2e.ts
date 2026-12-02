@@ -61,8 +61,8 @@ test('the root is the Overview: the band shows its four panels from live data, t
   const top = async (id: string) => (await page.getByTestId(id).boundingBox())?.y ?? -1
   expect(await top('overview-band')).toBeLessThan(await top('flow-trend'))
   // the old address keeps its search
-  await page.goto('/flow?state=paused')
-  await expect(page).toHaveURL(/\/\?state=paused$/)
+  await page.goto('/flow?state=inWork')
+  await expect(page).toHaveURL(/\/\?state=inWork$/)
 })
 
 test('the navigation is in the order of nav.ts, in its two groups, and the open count sits on the Overview', async ({
@@ -173,7 +173,7 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
 
   // Enter opens the focused Issue in the peek; Escape closes it; the full page, then Escape goes back
   const { project } = await world(apiUrl)
-  await page.goto('/?state=running')
+  await page.goto('/?state=inWork')
   const rows = page.getByTestId('flow-list').getByTestId('flow-row')
   await expect(rows.first()).toBeVisible()
   const rowLink = rows.first().locator('[data-keynav]')

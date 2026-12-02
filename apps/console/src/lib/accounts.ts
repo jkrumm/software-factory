@@ -16,7 +16,7 @@ import { resetWords } from './strip.ts'
 const MODE_WORDS: Record<AccountMode['kind'], string> = {
   normal: 'Normal',
   drain: 'Fill first',
-  reserve: 'Held back',
+  reserve: 'Reserved',
   paused: 'Paused',
 }
 

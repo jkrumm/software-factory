@@ -9,7 +9,7 @@ interface Digests {
   projects: {
     project: string
     headline: string
-    counts: { done7d: number; work: { running: number; paused: number; ready: number; held: number } }
+    counts: { done7d: number; work: { notStarted: number; inWork: number; running: number; checking: number } }
   }[]
 }
 
@@ -33,12 +33,12 @@ test('Flow opens with one card per digested project: headline, counts from the A
     const { done7d, work } = project.counts
     for (const [key, value] of Object.entries({
       done7d,
-      running: work.running,
-      paused: work.paused,
-      ready: work.ready,
-      held: work.held,
+      notStarted: work.notStarted,
+      inWork: work.inWork,
+      checking: work.checking,
     }))
-      await expect(card.locator(`[data-count="${key}"]`)).toHaveText(String(value))
+      // In work carries how many of them run beside the figure
+      await expect(card.locator(`[data-count="${key}"]`)).toHaveText(new RegExp(`^${value}( \\d+ running)?$`))
     // collapsed by default: the bullets are there but hidden
     await expect(card.getByRole('group', { name: 'Shipped' })).toBeHidden()
     await expect(card.getByRole('button', { name: /Show shipped, next and risks/ })).toHaveAttribute(

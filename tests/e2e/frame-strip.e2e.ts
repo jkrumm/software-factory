@@ -35,15 +35,41 @@ async function world(apiUrl: string): Promise<World> {
   }
 }
 
+interface Counts {
+  work: { notStarted: number; inWork: number; running: number; checking: number }
+}
+
 test.describe('the counts', () => {
-  for (const state of ['running', 'paused', 'ready', 'held', 'checking'] as const) {
-    test(`${state} links to the Overview filtered to it`, async ({ page, apiUrl }) => {
-      const flow = await api<{ work: Record<typeof state, number> }>(apiUrl, '/v1/flow')
-      const count = flow.work[state]
+  test('the strip shows the three counts, the running share and a reason beside Not started', async ({
+    page,
+    apiUrl,
+  }) => {
+    const { work } = await api<Counts>(apiUrl, '/v1/flow')
+    await page.goto('/needs-you')
+    const links = flowLinks(page).getByRole('link')
+    await expect(links).toHaveCount(3)
+    await expect(links.nth(0)).toContainText(`${work.notStarted} not started`)
+    await expect(links.nth(1)).toContainText(`${work.inWork} in work`)
+    await expect(links.nth(1)).toContainText(`(${work.running} running)`)
+    await expect(links.nth(2)).toContainText(`${work.checking} checking`)
+    expect(work.notStarted).toBeGreaterThan(0)
+    // the largest reason of Not started stands beside the number, with how many it holds
+    await expect(links.nth(0).locator('[data-part="reasons"]')).toContainText(/\S.* \d+/)
+    // running is In work's share, not one of its reasons
+    await expect(links.nth(1).locator('[data-part="reasons"]')).not.toContainText(/running/)
+    expect(await flowLinks(page).innerText()).not.toMatch(/\b(ready|held|paused)\b/i)
+  })
+
+  for (const [state, label] of [
+    ['notStarted', 'not started'],
+    ['inWork', 'in work'],
+    ['checking', 'checking'],
+  ] as const) {
+    test(`${label} links to the Overview filtered to it`, async ({ page }) => {
       await page.goto('/needs-you')
-      const link = flowLinks(page).getByRole('link', { name: new RegExp(`${state}$`) })
-      await expect(link).toContainText(String(count))
-      await link.click()
+      await flowLinks(page)
+        .getByRole('link', { name: new RegExp(label) })
+        .click()
       await expect(page).toHaveURL(new RegExp(`/\\?state=${state}$`))
     })
   }

@@ -74,10 +74,10 @@ export function agoWords(ms: number): string {
 
 /** How long an item has been there, in the verb of its kind: "Open 2 hours", "Raised 2 hours ago", "Received just now". */
 export function metaParts(item: Pick<NeedItem, 'kind' | 'ageMs'>): {
-  lead: 'Open' | 'Raised' | 'Received' | 'Held'
+  lead: 'Open' | 'Raised' | 'Received' | 'Pending'
   age: string
 } {
-  if (item.kind === 'long_wait') return { lead: 'Held', age: spanWords(item.ageMs) }
+  if (item.kind === 'long_wait') return { lead: 'Pending', age: spanWords(item.ageMs) }
   if (item.kind === 'errand') return { lead: 'Raised', age: agoWords(item.ageMs) }
   if (item.kind === 'held_signal') return { lead: 'Received', age: agoWords(item.ageMs) }
   return { lead: 'Open', age: spanWords(item.ageMs) }

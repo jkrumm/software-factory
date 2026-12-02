@@ -1,5 +1,6 @@
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
+import { capital, countLabel } from '@/lib/standing'
 
 export const NODE_WIDTH = 320
 export const NODE_HEIGHT = 144
@@ -67,11 +68,12 @@ const PLANNED_WORD: Record<string, string> = {
 
 const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
 
-/** A node's place as the word the owner reads: an Issue's one of the five, a plan row's Planned with why. */
+/** A node's place as the word the owner reads: an Issue's count (Not started, Running, Paused, Checking), a plan row's Planned with why. */
 export function stateWord(node: Pick<ChainNode, 'state' | 'work'>): string {
   const { work } = node
-  if (!work) return node.state === 'closed' ? 'Closed' : `${node.state.charAt(0).toUpperCase()}${node.state.slice(1)}`
-  const word = `${work.word.charAt(0).toUpperCase()}${work.word.slice(1)}`
+  if (!work) return node.state === 'closed' ? 'Closed' : capital(node.state)
+  if (work.word === 'ready' || work.word === 'held') return countLabel('notStarted')
+  const word = capital(work.word)
   return work.word === 'planned' && work.split ? `${word}, ${lowerFirst(PLANNED_WORD[work.split] ?? work.split)}` : word
 }
 
@@ -241,14 +243,14 @@ export interface NodeReason {
   icon: 'clock' | 'hourglass' | 'state'
 }
 
-const STATE_REASON: Record<string, string> = {
-  running: 'A lead is on it',
-  paused: 'A named wait',
-  ready: 'Ready to start',
-  held: 'Cannot start yet',
-  checking: 'Shipped, the watch is on',
-  closed: 'Closed, no longer blocks',
-}
+const CLOSED_REASON = 'Closed, no longer blocks'
+
+/**
+ * The reason of an open Issue in the table's words ("The host", "On you"): the table row of what the read says it stands
+ * under. A running Issue has none: its chip says Running already.
+ */
+const standsWords = (node: ChainNode): string | null =>
+  node.stands && node.work?.word !== 'running' ? capital(node.stands.reason) : null
 
 /**
  * The one factual line under a node's chips: a plan row's or a dated Issue's date, then a `dependency` wait as who it waits for, an Issue's other wait reason as Flow shows it, then who it waits for,
@@ -259,15 +261,15 @@ export function reasonOf(node: ChainNode, waitsFor: string | null, now: number =
     const date = notBeforeReason(node.notBefore, now)
     return { text: date.text, title: date.title, icon: 'clock' }
   }
-  if (node.state === 'closed') return { text: STATE_REASON.closed ?? '', icon: 'state' }
+  if (node.state === 'closed') return { text: CLOSED_REASON, icon: 'state' }
   // a `dependency` wait is the chain itself: name the open blocker; any other wait reason is worded as Flow words it
   if (node.waitReason === 'dependency' && waitsFor) return { text: waitsFor, icon: 'hourglass' }
-  if (node.waitReason) return { text: node.waitReason, icon: 'state' }
+  if (node.waitReason) return { text: standsWords(node) ?? node.waitReason, icon: 'state' }
   if (waitsFor) return { text: waitsFor, icon: 'hourglass' }
   if (node.kind === 'row') {
     const text = PLANNED_WORD[node.work?.split ?? '']
     return text ? { text, icon: 'state' } : null
   }
-  const text = STATE_REASON[node.work?.word ?? '']
+  const text = standsWords(node)
   return text ? { text, icon: 'state' } : null
 }

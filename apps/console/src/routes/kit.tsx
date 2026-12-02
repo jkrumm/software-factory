@@ -301,19 +301,17 @@ function Kit() {
         </Note>
         <div className="grid max-w-md gap-1">
           {[
-            [2, 1, 2, 1, 1],
-            [0, 2, 1, 3, 0],
-            [1, 0, 0, 0, 2],
-          ].map(([running = 0, paused = 0, ready = 0, held = 0, checking = 0], i) => (
+            [3, 3, 1],
+            [4, 2, 0],
+            [0, 1, 2],
+          ].map(([notStarted = 0, inWork = 0, checking = 0], i) => (
             <SegmentBar
               key={i}
               name={`Project ${i + 1}`}
               scale={8}
               segments={[
-                { key: 'running', label: 'Running', value: running, tone: LOZENGE_TONES.running },
-                { key: 'paused', label: 'Paused', value: paused, tone: LOZENGE_TONES.paused },
-                { key: 'ready', label: 'Ready', value: ready, tone: LOZENGE_TONES.ready },
-                { key: 'held', label: 'Held', value: held, tone: LOZENGE_TONES.held, faint: true },
+                { key: 'notStarted', label: 'Not started', value: notStarted, tone: LOZENGE_TONES.ready },
+                { key: 'inWork', label: 'In work', value: inWork, tone: LOZENGE_TONES.running },
                 { key: 'checking', label: 'Checking', value: checking, tone: LOZENGE_TONES.checking, faint: true },
               ]}
             />

@@ -194,16 +194,17 @@ test.describe('layout', () => {
 })
 
 test('the strip shows the counts, each account weekly and the host, and opens the detail', async ({ page, apiUrl }) => {
-  const flow = await api<{ work: Record<'running' | 'paused' | 'ready' | 'held' | 'checking', number> }>(
-    apiUrl,
-    '/v1/flow',
-  )
+  const flow = await api<{ work: Record<'notStarted' | 'inWork' | 'checking', number> }>(apiUrl, '/v1/flow')
   const accounts = await accountsInService(apiUrl)
   expect(accounts.length).toBeGreaterThan(0)
   await page.goto('/needs-you')
   const counts = page.getByRole('navigation', { name: 'Issues in flight' })
-  for (const word of ['running', 'paused', 'ready', 'held', 'checking'] as const)
-    await expect(counts).toContainText(`${flow.work[word]} ${word}`)
+  for (const [key, word] of [
+    ['notStarted', 'not started'],
+    ['inWork', 'in work'],
+    ['checking', 'checking'],
+  ] as const)
+    await expect(counts).toContainText(`${flow.work[key]} ${word}`)
   for (const { account } of accounts)
     await expect(page.getByRole('button', { name: new RegExp(`^${account}, `) })).toContainText(/\d+/)
   const host = page.getByRole('button', { name: 'Host: load, memory and swap' })

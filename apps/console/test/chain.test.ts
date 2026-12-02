@@ -97,8 +97,8 @@ test('words and links: no ids, a number for an Issue only', () => {
   expect(issueNumber(node('row:argo:x', 'argo', 'X', 'row'))).toBeNull()
   expect(stateWord(node('row:argo:x', 'argo', 'X', 'row', 'filable'))).toBe('Planned, due to file')
   expect(stateWord(node('row:argo:y', 'argo', 'Y', 'row', 'waiting'))).toBe('Planned, after another Issue')
-  expect(stateWord(node('issue_1', 'argo'))).toBe('Ready')
-  expect(stateWord(node('issue_4', 'argo', 'S', 'issue', 'settling'))).toBe('Held')
+  expect(stateWord(node('issue_1', 'argo'))).toBe('Not started')
+  expect(stateWord(node('issue_4', 'argo', 'S', 'issue', 'settling'))).toBe('Not started')
   expect(stateWord(node('issue_9', 'argo', 'Z', 'issue', 'closed'))).toBe('Closed')
   const byId = new Map(model.nodes.map((n) => [n.id, n]))
   expect(edgeText(model.edges[0] as ChainEdge, byId)).toBe('A blocks B')
@@ -193,17 +193,24 @@ test('a node that waits on open blockers says for whom', () => {
   expect(waitsForWords('issue_3', two, byId)).toBe('Waits for A and 1 more')
 })
 
-test('every node has one factual reason line, in the words of docs/language.md', () => {
+test("every node has one factual reason line, in the reason table's words", () => {
+  const STANDS: Record<string, { count: 'notStarted' | 'inWork' | 'checking'; reason: string }> = {
+    settling: { count: 'notStarted', reason: 'cannot run here' },
+    queued: { count: 'notStarted', reason: 'the accounts' },
+    working: { count: 'inWork', reason: 'running' },
+    watching: { count: 'checking', reason: 'the watch' },
+  }
   const issue = (state: string, waitReason: string | null = null) => ({
     ...node('issue_7', 'argo', 'T', 'issue', state),
     waitReason,
+    stands: STANDS[state] ?? null,
   })
   expect(reasonOf(issue('closed'), null)).toEqual({ text: 'Closed, no longer blocks', icon: 'state' })
-  expect(reasonOf(issue('settling'), null)?.text).toBe('Cannot start yet')
-  expect(reasonOf(issue('queued'), null)?.text).toBe('Ready to start')
+  expect(reasonOf(issue('settling'), null)?.text).toBe('Cannot run here')
+  expect(reasonOf(issue('queued'), null)?.text).toBe('The accounts')
   expect(reasonOf(issue('queued'), 'Waits for A')).toEqual({ text: 'Waits for A', icon: 'hourglass' })
-  expect(reasonOf(issue('working'), null)?.text).toBe('A lead is on it')
-  expect(reasonOf(issue('watching'), null)?.text).toBe('Shipped, the watch is on')
+  expect(reasonOf(issue('working'), null)).toBeNull()
+  expect(reasonOf(issue('watching'), null)?.text).toBe('The watch')
   expect(reasonOf(issue('odd'), null)).toBeNull()
   const dated = { ...node('row:q:x', 'quartz', 'X', 'row', 'waiting'), notBefore: '2026-11-16T09:00:00.000Z' }
   expect(reasonOf(dated, 'Waits for A', NOW)).toMatchObject({ icon: 'clock', title: '2026-11-16 09:00 UTC' })

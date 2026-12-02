@@ -1,17 +1,17 @@
 import { Link } from '@tanstack/react-router'
-import { openOfWork, type ProjectDigest } from '@software-factory/contract'
+import { openOfCounts, type ProjectDigest } from '@software-factory/contract'
 import { CaretRightIcon } from '@phosphor-icons/react'
 import { useId, useState } from 'react'
 import { Age } from '@/components/kit/issue-parts'
+import { countLabel } from '@/lib/standing'
 import { cn } from '@/lib/utils'
 
-/** The counts in the order the owner reads a project: what is done, what runs, what is still to do, what is stuck. */
+/** The counts in the order the owner reads a project: what is done, what has not started, what a lead has, what is checked. */
 const COUNTS = [
   ['done7d', 'Done 7 d'],
-  ['running', 'Running'],
-  ['paused', 'Paused'],
-  ['ready', 'Ready'],
-  ['held', 'Held'],
+  ['notStarted', countLabel('notStarted')],
+  ['inWork', countLabel('inWork')],
+  ['checking', countLabel('checking')],
 ] as const
 
 const BULLETS = [
@@ -25,12 +25,18 @@ const numberOf = (id: string): string => id.replace(/^issue_/, '')
 
 function Counts({ counts }: { counts: ProjectDigest['counts'] }) {
   return (
-    <dl className="grid grid-cols-5 gap-2 px-2.5">
+    <dl className="grid grid-cols-4 gap-2 px-2.5">
       {COUNTS.map(([key, label]) => (
         <div key={key} className="min-w-0">
           <dt className="truncate text-xs text-muted-foreground">{label}</dt>
           <dd className="text-[length:var(--vx-text-md)] font-semibold tabular-nums" data-count={key}>
             {key === 'done7d' ? counts.done7d : counts.work[key]}
+            {key === 'inWork' ? (
+              <>
+                {' '}
+                <span className="ml-1 text-xs font-normal text-muted-foreground">{counts.work.running} running</span>
+              </>
+            ) : null}
           </dd>
         </div>
       ))}
@@ -148,8 +154,8 @@ function DigestCard({
   )
 }
 
-/** What a project has open now: the strip puts the projects with work in flight or ready first. */
-const openWork = (digest: ProjectDigest): number => openOfWork(digest.counts.work)
+/** What a project has open now: the strip puts the projects with open work first. */
+const openWork = (digest: ProjectDigest): number => openOfCounts(digest.counts.work)
 
 /**
  * The strip above the Flow numbers: one card per project with a digest, the projects with open work first (then the most
