@@ -1,6 +1,6 @@
 # Software Factory
 
-Signals become Issues. A lead, an interactive Claude Code session, owns each Issue from root cause to verified production. One person decides only what a person must.
+Signals become Issues. A lead, an interactive session of a lead program, owns each Issue from root cause to verified production. One person decides only what a person must.
 
 This guide goes through one implementation chapter by chapter: a lifecycle server on Bun and Postgres, built and run by one developer on one always-on machine, shown through its own code and its own Issues. Why a factory is needed, the domain model one concept at a time and the design principles are in the [README](https://github.com/jkrumm/software-factory#readme); this is the code and the story of one Issue.
 
@@ -37,7 +37,7 @@ No person read a diff in this window. A kind of owner touch that repeats becomes
 2. **Triage.** Rules decide first. An `agw` workflow decides where the rules are unsure. The outcome is one of five: a new Issue, a note on an open one, part of an incident, held, or dropped ([Signals and Triage](./signals.md)).
 3. **Issue.** One repo, one branch, one ship. Its state is derived from stored events, and a total table decides every transition ([Issues](./issues.md)).
 4. **Admission.** Accounts, windows, memory, load and per-repo claims decide when a lead may start. An Issue that waits says why. An edge to another Issue holds it ([Capacity](./capacity.md), [Chains and Plans](./chains.md)).
-5. **Lead.** A Claude Code session in a herdr-core terminal builds the change, reviews its own work and asks the owner only through a checkpoint ([Leads](./leads.md), [Checkpoints](./checkpoints.md)).
+5. **Lead.** A lead program's session in a herdr-core terminal builds the change, reviews its own work and asks the owner only through a checkpoint ([Leads](./leads.md), [Checkpoints](./checkpoints.md)).
 6. **Review and merge guard.** The ship is refused unless the evidence holds: commits, review coverage, acceptance, green checks ([Gates](./gates.md)).
 7. **Ship and deploy.** The lead lands the change and deploys it under a lock that fails closed ([Gates](./gates.md)).
 8. **Verify and watch.** `make verify` and the probes end the watch. A change that breaks something goes back to its lead ([Gates](./gates.md)).
@@ -53,7 +53,7 @@ Six nouns carry the design. Every chapter is about one of them.
 | **Signal** | Anything that arrives and may become work | Nobody files around triage; text from outside is held until it is let through |
 | **Issue** | One unit of work: one repo, one branch, one ship | Its state is derived from its stored events, by one total table |
 | **Event** | A fact recorded on an Issue, one of 26 kinds | Only an event moves a state, and each kind has a list of who may send it |
-| **Lead** | The Claude Code session that owns an Issue; an attempt is its *n*th try | One Issue, one lead, from root cause to verified production |
+| **Lead** | The session of a lead program that owns an Issue; an attempt is its *n*th try | One Issue, one lead, from root cause to verified production |
 | **Checkpoint** | Where the factory stops for a person: a Decision, a Concept or Spec, an Errand | Code decides first, then the owner; only an Errand passes a workflow on the way. Never a merge |
 | **Loop** | A named recurring pass with one way to act | Claim, commit, call, record: a replayed pass acts once |
 

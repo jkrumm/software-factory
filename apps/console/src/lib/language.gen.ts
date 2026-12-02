@@ -107,7 +107,7 @@ export const LANGUAGE = {
     'The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of judge are from when one did',
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",
   lane: 'A resource inside a repo (apple) that an Issue or plan row names; lanes: {apple: 1} in the repo\'s project.yaml caps how many leads of the lane run at once, within leads. An undeclared lane is unlimited (docs/project.md "Lanes")',
-  lead: 'The Claude Code session that owns one attempt of one Issue: understand, build, review, ship, verify',
+  lead: 'The session of a lead program that owns one attempt of one Issue: understand, build, review, ship, verify',
   'light seat':
     "The role table's light row, the cheap seat a lead starts on when the Issue is mechanical: every hygiene finding, kind docs, a monitor with no route, and while the delivery tripwire is met, triage's small with no design choice, migration, security word or new surface. The filer's seat always wins, and is moved up like a light lead's only when it says moveUp: true. A light lead that struggles is moved up: the next lead starts on the lead row (apps/server/src/domains/leads/light.ts)",
   line: "Stop the line: while a repo's incident is unsolved, only its fix is admitted. Only a monitor or the owner opens one",
@@ -151,7 +151,7 @@ export const LANGUAGE = {
     'A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts',
   probe:
     'A test signal a lead marks (probe: true) so it is stored dismissed and never held; its ack is dropped, detail probe',
-  program: 'The agent program a lead runs in its terminal. Claude Code is the only one today; a second is planned',
+  program: 'The agent program a lead runs in its terminal. Claude Code and OpenCode are the two profiles',
   project:
     "A repo the factory knows, described by its project.yaml (every key: docs/project.md). signals: says which automatic sources it listens to; a work repo listens to the owner and to the lead of an Issue, who speaks for him. host: names the host its alerts sit on (a key of config/infra.json's hosts), so its Kuma and HyperDX alerts join that host's incident. doctor: make doctor is the project saying whether this host can run it: a read-only command of seconds that exits non-zero with one line per missing prerequisite and its fix; while it is red the project's Issues stay queued (kind doctor, with those lines; not the Issue self-watch filed to fix it) and hygiene skips its check probe",
   'project priority':
