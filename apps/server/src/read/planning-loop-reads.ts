@@ -151,10 +151,10 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
     // The plan steward's `issue_waiting`: an Issue no lead has started that was filed at least `waitedMs` ago, not an incident, not
     // dated work, not the steward's own plan edit. Its version is the newest fact, note or amend of someone else, so what the
     // steward itself writes (its key, a seat, a note) is no new version of the same Issue.
-    async waitingIssues(now, waitedMs, limit) {
+    async waitingIssues(now, waitedMs, limit, after) {
       const before = new Date(now.getTime() - waitedMs)
       const rows: unknown[] = await tx`
-        SELECT i.id, i.repo, i.state, f.payload->>'title' AS title, f.at AS since,
+        SELECT * FROM (SELECT i.id, i.repo, i.state, f.payload->>'title' AS title, f.at AS since,
           COALESCE((SELECT max(v.version) FROM factory.issue_events v
             WHERE v.issue_id = i.id AND v.result = 'applied' AND v.actor <> 'plan-steward' AND v.kind IN ('filed', 'noted', 'amended', 'seated')), 1) AS version,
           (f.payload->'seat' IS NOT NULL OR EXISTS (SELECT 1 FROM factory.issue_events s
@@ -167,7 +167,10 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
         WHERE i.state IN ('settling', 'queued') AND f.at <= ${before}
           AND COALESCE((SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1), f.payload->>'kind') <> 'incident'
           AND f.payload->>'loop' IS DISTINCT FROM 'plan-steward' AND ${undated(tx, 'f', now)}
-        ORDER BY f.at, i.id LIMIT ${limit}`
+          AND substring(i.id from 7)::int > ${after}) w
+        WHERE NOT EXISTS (SELECT 1 FROM factory.loop_calls c
+          WHERE c.loop = 'plan-steward' AND c.applied IS NOT NULL AND c.subject = 'issue_waiting:' || w.id || ':v' || w.version)
+        ORDER BY substring(w.id from 7)::int LIMIT ${limit}`
       return rows.map((raw) => {
         const row = Waiting.parse(raw)
         return {

@@ -15,7 +15,7 @@ import { stalledReplanProjects } from '../../domains/planning/replan.ts'
 import { projectOf, type StoredProject } from '../../domains/planning/sync.ts'
 import { AGW_CALL_LEASE_MS, type AgwPort } from '../../kernel/agw.ts'
 import type { Clock } from '../../kernel/clock.ts'
-import type { IssueId } from '../../kernel/ids.ts'
+import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import { sheetText } from '../../kernel/sheet.ts'
@@ -69,8 +69,10 @@ export interface PlanStewardPass {
 
 /** Events asked about in one pass: a call is a model run with a shell. */
 const ASK_LIMIT = 3
-/** Issues that wait read in one pass: the oldest first; one answered stays answered, so they pass quickly */
+/** Issues that wait read in one pass: the oldest first, those answered already left out; pages of 100, ten at most */
 const WAITING_LIMIT = 100
+const WAITING_PAGE = 100
+const WAITING_PAGES = 10
 const LISTED = 20
 type Out<T> = Promise<Result<T, PortError>>
 
@@ -117,10 +119,20 @@ async function candidatesOf(deps: PlanStewardDeps, now: Date): Out<Candidate[]> 
   if (!read.ok) return read
   const heads = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.stoppedHeads(now)))
   if (!heads.ok) return heads
-  const waiting = await deps.uow.run(async ({ loopReads }) =>
-    ok(await loopReads.waitingIssues(now, PLAN_STEWARD_ISSUE_WAIT_MS, WAITING_LIMIT)),
-  )
-  if (!waiting.ok) return waiting
+  // An Issue of a repo no project claims is no candidate: pages of the oldest first, until enough that are.
+  const plan = read.value
+  const waiting: WaitingIssue[] = []
+  let after = 0
+  for (let page = 0; page < WAITING_PAGES && waiting.length < WAITING_LIMIT; page++) {
+    const found = await deps.uow.run(async ({ loopReads }) =>
+      ok(await loopReads.waitingIssues(now, PLAN_STEWARD_ISSUE_WAIT_MS, WAITING_PAGE, after)),
+    )
+    if (!found.ok) return found
+    waiting.push(...found.value.filter((wait) => projectOf(plan.projects, wait.repo)))
+    const last = found.value.at(-1)
+    if (!last || found.value.length < WAITING_PAGE) break
+    after = issueNumber(last.issue as IssueId)
+  }
   const { projects, views, owner, timers } = read.value
   const found: Candidate[] = []
   const issue = (project: StoredProject, id: string, kind: PlanEvent['kind'], version: string, detail: string) =>
@@ -171,7 +183,7 @@ async function candidatesOf(deps: PlanStewardDeps, now: Date): Out<Candidate[]> 
     }
   }
   // An Issue that waits is read last: a head that stopped is the more urgent look.
-  for (const wait of waiting.value) {
+  for (const wait of waiting) {
     const project = projectOf(projects, wait.repo)
     if (project) issue(project, wait.issue, 'issue_waiting', `v${wait.version}`, waitingText(wait, now))
   }
@@ -241,6 +253,20 @@ async function worldOf(
         inferred: new Set(edges.filter((e) => e.issue === open.id && e.inferredBy).map((e) => e.after)),
         dependents: edges.filter((e) => e.after === open.id).length,
       })
+    }
+    // an unfiled row that comes after an Issue's own row waits behind it as well
+    for (const status of rows) {
+      const own = status.issue === null ? undefined : members.get(status.issue)
+      if (!own) continue
+      own.dependents =
+        (own.dependents ?? 0) +
+        rows.filter(
+          (other) =>
+            other.issue === null &&
+            (plan.get(other.key)?.after ?? []).some(
+              (entry) => entry === status.key || entry.endsWith(`:${status.key}`),
+            ),
+        ).length
     }
     for (const status of rows) {
       const row = plan.get(status.key)

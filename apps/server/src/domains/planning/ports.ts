@@ -276,8 +276,11 @@ export interface PlanningLoopReads {
   claimHolders(queued: readonly IssueId[], limit: number): Promise<ClaimHolder[]>
   /** the Issues reported blocked, or stalled a second time in one attempt, with work behind them: the plan steward's heads */
   stoppedHeads(now: Date): Promise<StoppedHead[]>
-  /** the Issues no lead has started that were filed at least `waitedMs` ago, oldest first: the plan steward's `issue_waiting` */
-  waitingIssues(now: Date, waitedMs: number, limit: number): Promise<WaitingIssue[]>
+  /**
+   * the Issues no lead has started that were filed at least `waitedMs` ago, oldest first, whose call is not answered and applied
+   * already: the plan steward's `issue_waiting`. `after` is the number of the last Issue of the page before, 0 for the first.
+   */
+  waitingIssues(now: Date, waitedMs: number, limit: number, after: number): Promise<WaitingIssue[]>
 }
 
 /** An Issue that has waited for a lead, for the plan steward. */

@@ -151,7 +151,9 @@ export function checkPlanOps(input: {
   const prioTargets = new Set<string>()
   const waiting = input.event.kind === 'issue_waiting'
   const refuse = (op: PlanOp, why: string) => out.refused.push({ id: op.id, kind: op.kind, target: op.target, why })
-  for (const op of input.answer.ops) {
+  // a join first: a duplicate that is dropped takes no other change, whatever order the ops came in
+  const ops = input.answer.ops.toSorted((a, b) => Number(b.kind === 'join') - Number(a.kind === 'join'))
+  for (const op of ops) {
     if (waiting && (op.kind === 'amend' || op.kind === 'seat' || op.kind === 'join')) {
       checkOwn(op, input, out, refuse)
       continue

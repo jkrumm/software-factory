@@ -328,6 +328,27 @@ describe('an Issue that still waits', () => {
     expect(await stateOf(copy)).toBe('queued')
   })
 
+  test('the amend before a join is not applied either: a dropped duplicate takes no other change', async () => {
+    const repo = await projectRepo()
+    const original = await filedIssue(repo)
+    const copy = await filedIssue(repo)
+    say = (request) => (request.event.subject === copy ? [amend(copy, 'late hint'), join(copy, original)] : [])
+    later(11 * MINUTES)
+    expect(await run()).toMatchObject({ joined: 1, amended: 0, refused: 1 })
+    expect((await events(copy, 'amended')).length).toBe(0)
+  })
+
+  test('an Issue whose plan row has unfiled rows after it is no duplicate to drop', async () => {
+    const repo = await projectRepo()
+    world.source.set('app', { plan: plan('p2', [row('seed'), row('later', { after: ['seed'] })]) })
+    value(await planningPass(world.deps))
+    const original = await filedIssue(repo)
+    say = (request) => (request.event.subject === 'issue_1' ? [join('issue_1', original)] : [])
+    later(11 * MINUTES)
+    expect(await run()).toMatchObject({ joined: 0, refused: 1 })
+    expect(await stateOf('issue_1' as IssueId)).not.toBe('closed')
+  })
+
   test('only an inferred edge is removed; a stated edge is freed on a replan event alone', async () => {
     const repo = await projectRepo()
     const blocker = await filedIssue(repo)
