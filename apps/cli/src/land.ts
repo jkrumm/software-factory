@@ -82,6 +82,8 @@ interface Repo {
   mergeStated: boolean
   /** the project file whose `ship:` chose the mode; absent when none states one */
   shipFile?: string
+  /** the file is the default branch's (origin/<base>), never the lead's own branch: a branch cannot change it */
+  shipOnBase?: boolean
   /** the branch the change lands on: `--base`, else the pull request's base, else origin's default branch */
   base: string
   /** origin's default branch, when it is known: a base that differs is shipped with `factory issue ship --base` */
@@ -254,18 +256,23 @@ function ciWorkflowOf(value: unknown, path: string): string {
   )
 }
 
+/** What a project file's `ship:` says; absent with no `ship:`, so the default branch's own rules decide. */
+type Ship = { mode: 'pr' | 'push'; file: string }
+
 interface Project {
   name?: string
-  /** what the file's `ship:` says; absent with no file or no `ship:`, so the default branch's own rules decide */
-  ship?: { mode: 'pr' | 'push'; file: string }
   ciWorkflow: string
 }
 
 /**
- * The `merge` that the default branch's committed project.yaml names. A committed file is read from the base, never from
- * the lead's own branch: a branch that wrote `merge: factory` into it would grant itself the admin merge.
+ * The `merge` and `ship:` that the default branch's committed project.yaml names. A committed file is read from the base,
+ * never from the lead's own branch: a branch that wrote `merge: factory` into it would grant itself the admin merge, and one
+ * that wrote `ship: [{ via: push }]` would push straight to the default branch.
  */
-async function mergeOnBase(sh: Shell, base: string): Promise<{ file: boolean; merge?: Merger; stale: boolean }> {
+async function projectOnBase(
+  sh: Shell,
+  base: string,
+): Promise<{ file: boolean; merge?: Merger; ship?: Ship; stale: boolean }> {
   const fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
   // a base that cannot be read must not read as a file that grants nothing (the default would be the looser one); the
   // last fetched copy of it stands in for a fetch that failed, and a copy that may be old never grants the admin merge
@@ -280,8 +287,10 @@ async function mergeOnBase(sh: Shell, base: string): Promise<{ file: boolean; me
   if ((await sh.run(['git', 'cat-file', '-e', ref])).code !== 0) return { file: false, stale }
   const text = await sh.read(['git', 'show', ref])
   if (text === null) throw new Refused('setup', `${ref} cannot be read`, 'factory land again')
-  const merge = mergeOf((parse(text) as { merge?: unknown } | null)?.merge, ref)
-  return { file: true, ...(merge ? { merge } : {}), stale }
+  const doc = parse(text) as { merge?: unknown; ship?: unknown } | null
+  const merge = mergeOf(doc?.merge, ref)
+  const ship = shipOf(doc?.ship, ref)
+  return { file: true, ...(merge ? { merge } : {}), ...(ship ? { ship } : {}), stale }
 }
 
 /** The `merge` of the repo's host-local project file, where there is one. */
@@ -302,16 +311,28 @@ function mergeOf(value: unknown, path: string): Merger | undefined {
   )
 }
 
-/** `ship:` with any `via: pr` lands through a pull request, only `via: push` pushes. A committed project.yaml wins, else the host-local one. */
+/** `ship:` with any `via: pr` lands through a pull request, only `via: push` pushes; a value that is no list states none. */
+function shipOf(value: unknown, path: string): Ship | undefined {
+  if (!Array.isArray(value)) return undefined
+  const rules = value as { via?: unknown }[]
+  return { mode: rules.some((rule) => rule?.via === 'pr') ? 'pr' : 'push', file: path }
+}
+
+/** The `ship` of the repo's host-local project file, where there is one. */
+function hostLocalShip(repo: string): Ship | undefined {
+  const path = hostLocalPath(repo)
+  if (!path || !existsSync(path)) return undefined
+  return shipOf((parse(readFileSync(path, 'utf8')) as { ship?: unknown } | null)?.ship, path)
+}
+
+/** The name and CI workflow a checkout's project file states; a committed project.yaml wins, else the host-local one. */
 function readProject(root: string, repo: string): Project {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
   if (!path || !existsSync(path)) return { ciWorkflow: DEFAULT_CI_WORKFLOW }
-  const doc = parse(readFileSync(path, 'utf8')) as { name?: unknown; ship?: unknown; ciWorkflow?: unknown } | null
-  const rules = Array.isArray(doc?.ship) ? (doc.ship as { via?: unknown }[]) : null
+  const doc = parse(readFileSync(path, 'utf8')) as { name?: unknown; ciWorkflow?: unknown } | null
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
-    ...(rules ? { ship: { mode: rules.some((rule) => rule?.via === 'pr') ? 'pr' : 'push', file: path } } : {}),
     ciWorkflow: ciWorkflowOf(doc?.ciWorkflow, path),
   }
 }
@@ -394,10 +415,12 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   if (!branch) throw new Refused('setup', 'HEAD is detached', 'git switch <your branch>, then factory land again')
   // who merges is the default branch's committed file, whatever this branch holds (it could write itself a grant, or
   // delete the file that withholds one); where the base has none, the host-local file is the owner's own answer
-  const onBase = await mergeOnBase(sh, base)
+  const onBase = await projectOnBase(sh, base)
   const hostFile = onBase.file ? null : hostLocalPath(repoName)
   const hasHostFile = hostFile !== null && existsSync(hostFile)
   const stated = onBase.file ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
+  // `ship:` follows the same rule: the default branch's file, else the host-local one
+  const ship = onBase.file ? onBase.ship : hostLocalShip(repoName)
   // a base read from a copy that may be old fails safe: the approval a person gives is asked for, and no admin merge is granted
   const merger = onBase.stale
     ? 'person'
@@ -407,8 +430,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const mode =
     merger === 'person'
       ? 'pr'
-      : (project.ship?.mode ??
-        (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push'))
+      : (ship?.mode ?? (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push'))
   if (mode === 'pr' && branch === base)
     throw new Refused(
       'setup',
@@ -428,7 +450,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     mode,
     merger,
     mergeStated: stated !== undefined && !onBase.stale,
-    ...(project.ship ? { shipFile: project.ship.file } : {}),
+    ...(ship ? { shipFile: ship.file, shipOnBase: onBase.file } : {}),
     ciWorkflow: project.ciWorkflow,
     base,
     ...(defaultBase ? { defaultBase } : {}),
@@ -974,11 +996,11 @@ class Lander {
   private afterRejectedPush(ran: Ran): string {
     if (this.repo.mode === 'pr' || !NEEDS_PULL_REQUEST.test(ran.err + ran.out))
       return 'factory land again (it rebases and pushes again)'
-    const file = this.repo.shipFile
+    const { shipFile: file, shipOnBase } = this.repo
+    if (file && shipOnBase)
+      return `the branch takes pull requests only, and ${file} states ship: [{ via: push }]: a change to ship: lands on ${this.repo.base} first, then factory land again`
     if (file)
-      return file === join(this.repo.root, 'project.yaml')
-        ? `the branch takes pull requests only: set ship: [{ via: pr }] in ${file}, commit it, then factory land again`
-        : `the branch takes pull requests only, and ${file} is the owner's host file: raise an Errand for ship: [{ via: pr }] in it (factory errand raise --help), then factory land again`
+      return `the branch takes pull requests only, and ${file} is the owner's host file: raise an Errand for ship: [{ via: pr }] in it (factory errand raise --help), then factory land again`
     return `the branch takes pull requests only: git push -u origin HEAD && gh pr create --fill --base ${this.repo.base} --head ${this.repo.branch}, then factory land --pr <n>`
   }
 
