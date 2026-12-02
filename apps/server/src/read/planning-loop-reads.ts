@@ -46,6 +46,17 @@ const Holder = z.object({ id: z.string(), state: z.enum(LEAD_ACTIVE_ISSUE_STATES
 const undated = (tx: SQL, alias: 'e' | 'f', now: Date) =>
   tx`COALESCE((${tx(alias)}.payload->>'notBefore')::timestamptz <= ${now}, true)`
 
+const Waiting = z.object({
+  id: z.string(),
+  repo: z.string(),
+  state: z.string(),
+  title: z.string().nullable(),
+  since: z.date(),
+  version: z.coerce.number().int(),
+  stated_seat: z.boolean(),
+  blockers: z.array(z.object({ after: z.string(), inferred_by: z.string().nullable() })),
+})
+
 const Refusal = z.object({ id: z.string(), repo: z.string(), since: z.date(), refusals: z.number().int() })
 
 /** What the steward, triage and queue loops read across the work and planning tables: which Issues stall, which still settle, what is open beside an Issue. Read-only SQL on the caller's transaction. */
@@ -133,6 +144,46 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
           filedAt: row.filed_at,
           summary: row.summary,
           blockers: row.blockers === '' ? [] : (row.blockers.split(',') as IssueId[]),
+        }
+      })
+    },
+
+    // The plan steward's `issue_waiting`: an Issue no lead has started that was filed at least `waitedMs` ago, not an incident, not
+    // dated work, not the steward's own plan edit. Its version is the newest fact, note or amend of someone else, so what the
+    // steward itself writes (its key, a seat, a note) is no new version of the same Issue.
+    async waitingIssues(now, waitedMs, limit, after, maxRounds) {
+      const before = new Date(now.getTime() - waitedMs)
+      const rows: unknown[] = await tx`
+        SELECT * FROM (SELECT i.id, i.repo, i.state, f.payload->>'title' AS title, f.at AS since,
+          COALESCE((SELECT max(v.version) FROM factory.issue_events v
+            WHERE v.issue_id = i.id AND v.result = 'applied' AND v.actor <> 'plan-steward' AND v.kind IN ('filed', 'noted', 'amended', 'seated')), 1) AS version,
+          (f.payload->'seat' IS NOT NULL OR EXISTS (SELECT 1 FROM factory.issue_events s
+            WHERE s.issue_id = i.id AND s.kind = 'seated' AND s.result = 'applied' AND s.actor IN ('owner', 'orchestrator'))) AS stated_seat,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object('after', e.after_issue, 'inferred_by', e.inferred_by) ORDER BY e.after_issue)
+            FROM factory.planning_edges e JOIN factory.issues b ON b.id = e.after_issue AND b.state <> 'closed'
+            WHERE e.issue_id = i.id AND e.satisfied_at IS NULL), '[]'::jsonb) AS blockers
+        FROM factory.issues i
+        JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
+        WHERE i.state IN ('settling', 'queued') AND f.at <= ${before}
+          AND COALESCE((SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1), f.payload->>'kind') <> 'incident'
+          AND f.payload->>'loop' IS DISTINCT FROM 'plan-steward' AND ${undated(tx, 'f', now)}
+          AND substring(i.id from 7)::int > ${after}) w
+        WHERE NOT EXISTS (SELECT 1 FROM factory.loop_calls c
+          WHERE c.loop = 'plan-steward' AND c.applied IS NOT NULL AND c.subject = 'issue_waiting:' || w.id || ':v' || w.version)
+          AND (SELECT count(*) FROM factory.loop_calls c
+            WHERE c.loop = 'plan-steward' AND c.outcome IN ('failed', 'rejected') AND c.subject = 'issue_waiting:' || w.id || ':v' || w.version) < ${maxRounds}
+        ORDER BY substring(w.id from 7)::int LIMIT ${limit}`
+      return rows.map((raw) => {
+        const row = Waiting.parse(raw)
+        return {
+          issue: row.id,
+          repo: row.repo,
+          title: row.title ?? row.id,
+          state: row.state,
+          since: row.since,
+          version: row.version,
+          statedSeat: row.stated_seat,
+          blockers: row.blockers.map((b) => ({ issue: b.after, inferredBy: b.inferred_by })),
         }
       })
     },

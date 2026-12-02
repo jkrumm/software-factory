@@ -72,6 +72,7 @@ const stewardDeps = (): PlanStewardDeps => {
         return ok(answer)
       },
     }),
+    roles: { role: async () => ok({ tier: 'sonnet' as const, effort: 'high' as const }) },
     retryMs: 0,
     changed: () => {},
   }
@@ -94,6 +95,10 @@ const raise = (target: string, prio: number): PlanOp => ({
   prio,
   proof: proof('behind a head of priority 60'),
 })
+
+/** The events of the heads that wait: an Issue that merely waits is read as well (row ren-plan-steward-filing), and these tests are about the heads. */
+const headRequests = () => requests.filter((r) => r.event.kind === 'head_waits')
+const onHead = (ops: PlanOp[]) => (request: PlanRequest) => (request.event.kind === 'head_waits' ? ops : [])
 
 const later = (ms: number) => world.clock.set(new Date(world.clock.now().getTime() + ms))
 const HOURS_2 = 2 * 3_600_000
@@ -139,18 +144,20 @@ describe('a head that waits on the owner', () => {
 
   test('after two hours it loses the edges that do not need its output, each with a note, and no Replan is filed', async () => {
     const { head, one, two } = await waitingHead()
-    say = () => [removeEdge(one, head), removeEdge(two, head)]
+    say = onHead([removeEdge(one, head), removeEdge(two, head)])
 
     later(HOURS_2 - 60_000)
-    expect(value(await planStewardPass(stewardDeps()))).toMatchObject({ looked: 0, asked: 0 })
+    value(await planStewardPass(stewardDeps()))
+    expect(headRequests()).toEqual([])
 
     later(2 * 60_000)
     const pass = value(await planStewardPass(stewardDeps()))
-    expect(pass).toMatchObject({ looked: 1, asked: 1, freed: 2, problems: [] })
-    expect(requests[0]?.event).toMatchObject({ kind: 'head_waits', subject: head })
-    expect(requests[0]?.event.detail).toContain('the head waits on the owner: errand errand_1')
-    expect(requests[0]?.members).toEqual(expect.arrayContaining([one, two, 'next']))
-    expect(requests[0]?.prio).toBe(60)
+    expect(pass).toMatchObject({ freed: 2, problems: [] })
+    expect(headRequests()).toHaveLength(1)
+    expect(headRequests()[0]?.event).toMatchObject({ kind: 'head_waits', subject: head })
+    expect(headRequests()[0]?.event.detail).toContain('the head waits on the owner: errand errand_1')
+    expect(headRequests()[0]?.members).toEqual(expect.arrayContaining([one, two, 'next']))
+    expect(headRequests()[0]?.prio).toBe(60)
     expect([await edgesOf(one), await edgesOf(two)]).toEqual([0, 0])
     for (const dependent of [one, two]) {
       const [note] = await notesOf(dependent)
@@ -161,14 +168,16 @@ describe('a head that waits on the owner', () => {
     // the planning pass files no Replan for the wait, and a replayed pass asks nothing twice
     expect(value(await planningPass(world.deps)).errors).toEqual([])
     expect(await replans()).toEqual([])
-    expect(value(await planStewardPass(stewardDeps()))).toMatchObject({ asked: 0, freed: 0 })
-    expect(requests).toHaveLength(1)
-    expect([...(await calls())]).toMatchObject([{ outcome: 'answered', applied: { freed: [one, two] } }])
+    expect(value(await planStewardPass(stewardDeps()))).toMatchObject({ freed: 0 })
+    expect(headRequests()).toHaveLength(1)
+    expect([...(await calls())].filter((c) => c.applied?.freed?.length > 0)).toMatchObject([
+      { outcome: 'answered', applied: { freed: [one, two] } },
+    ])
   })
 
   test('a freed dependent behind a head of priority 60 is raised to 60 with a note; a priority above the head is not applied', async () => {
     const { one, two, head } = await waitingHead()
-    say = () => [removeEdge(one, head), removeEdge(two, head), raise(one, 60), raise(two, 90)]
+    say = onHead([removeEdge(one, head), removeEdge(two, head), raise(one, 60), raise(two, 90)])
     later(HOURS_2 + 60_000)
     const pass = value(await planStewardPass(stewardDeps()))
     expect(pass).toMatchObject({ freed: 2, raised: 1, refused: 1 })
@@ -181,7 +190,7 @@ describe('a head that waits on the owner', () => {
 
   test('the Needs you card shows the Issue went ahead without the answer', async () => {
     const { head, one, two } = await waitingHead()
-    say = () => [removeEdge(one, head)]
+    say = onHead([removeEdge(one, head)])
     later(HOURS_2 + 60_000)
     value(await planStewardPass(stewardDeps()))
     const card = (await readNeeds(world.db.sql, world.clock.now())).items.find((i) => i.id === 'errand_1')
@@ -195,7 +204,8 @@ describe('a head that waits on the owner', () => {
       INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at)
       VALUES ('errand_1', 'ek1', ${head}, 1, 'Sign in', ${at}, ${at})`
     later(3 * 3_600_000)
-    expect(value(await planStewardPass(stewardDeps()))).toMatchObject({ looked: 0, asked: 0 })
+    value(await planStewardPass(stewardDeps()))
+    expect(headRequests()).toEqual([])
   })
 })
 

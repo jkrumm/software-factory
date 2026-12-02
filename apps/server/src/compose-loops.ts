@@ -60,6 +60,7 @@ import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
 import { THROUGHPUT_LOOP, projectBudgets as readProjectBudgets, throughputLoop } from './app/loops/throughput.ts'
 import { TRIAGE_LOOP, triageLoop } from './app/loops/triage.ts'
 import type { planningSettings } from './app/planning-settings.ts'
+import type { SeatRoles } from './app/seat.ts'
 import { hostRule } from './app/planning-settings.ts'
 import type { projectFileProjects } from './app/quality-projects.ts'
 import { alertStatesOf } from './app/quality-alerts.ts'
@@ -96,6 +97,8 @@ export interface LoopContext {
   /** the figures a retro finding names, read again (`readRetro`): built only when a closed retro finding is due */
   retroFigures: Parameters<typeof frictionLoop>[1]['retroFigures']
   sql: SQL
+  /** the role table: the plan steward seats an Issue as the owner's seat verb does */
+  roles: SeatRoles
   uow: ServerUow
   clock: Clock
   /** the runner's own clock: the passes' last times are recorded on it */
@@ -296,6 +299,7 @@ export function composeLoops(ctx: LoopContext) {
       clock: writes.clock,
       agw: ctx.agw,
       planning: writes,
+      roles: ctx.roles,
       retryMs: loopSettings.planStewardRetryMs,
       changed: changedBy(PLAN_STEWARD_LOOP),
     }),

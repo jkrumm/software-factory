@@ -1,20 +1,28 @@
 import {
+  amendReason,
   type CheckedPlan,
   edgeNote,
   type IssuePrioOp,
+  joinNote,
+  joinReason,
   type PlanEvent,
   PLAN_STEWARD,
   planEditFacts,
   planEditTitle,
   prioNote,
+  proofText,
   type RowEdit,
   rowEditText,
 } from '../domains/planning/plan-steward.ts'
+import { SEAT_WHY_MAX } from '@software-factory/contract'
 import { repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
-import { fileIn, recordIn } from './issues.ts'
+import { amendStewardKey } from './issue-amend.ts'
+import { seatIssue } from './issue-owner.ts'
+import { fileIn, recordIn, recordIssueEvent } from './issues.ts'
+import type { SeatRoles } from './seat.ts'
 import { removeAfter, setPrio } from './planning-chain.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
@@ -26,6 +34,12 @@ export interface Applied {
   freedEdges: { issue: IssueId; after: IssueId }[]
   /** Issues whose priority was raised */
   raised: IssueId[]
+  /** Issues whose `steward` key the call wrote */
+  amended: IssueId[]
+  /** Issues the call seated */
+  seated: IssueId[]
+  /** duplicates the call closed, with the Issue each joined */
+  joined: { issue: IssueId; into: IssueId }[]
   /** edits of the plan file handed to the project's plan-edit Issue */
   edits: number
   /** the rows those edits are about, as `project:key`: what Needs you shows went ahead once the plan changes */
@@ -63,6 +77,99 @@ async function raise(deps: PlanningDeps, input: { call: string; event: PlanEvent
     prioNote({ event: input.event, op, reason: input.reason }),
   )
   return noted.ok ? ok(true) : noted
+}
+
+/** One line of what a seat's `why` takes: no line break, at most the length the seat allows. */
+const oneLine = (text: string): string => text.replaceAll(/\s+/g, ' ').trim().slice(0, SEAT_WHY_MAX)
+
+/** What the steward writes on the Issue the call is about: its own key, its seat, its being a duplicate. */
+async function changeSubject(
+  deps: PlanningDeps & { roles: SeatRoles },
+  input: {
+    call: string
+    event: PlanEvent
+    reason: string
+    checked: CheckedPlan
+    /** the subject's title and the words it was filed with, for the note a join leaves on the other Issue */
+    subject: { title: string; words: string }
+  },
+  applied: Applied,
+): Promise<void> {
+  const writes = { clock: deps.clock, ids: deps.ids, uow: deps.uow }
+  for (const op of input.checked.amends) {
+    const issueId = op.issue as IssueId
+    const amended = await amendStewardKey(writes, {
+      issueId,
+      value: op.text,
+      reason: amendReason({ reason: input.reason, proof: op.proof }),
+      call: input.call,
+      actor: PLAN_STEWARD,
+    })
+    if (!amended.ok) applied.failed.push(`${op.id} amend ${op.issue}: ${amended.error.kind}`)
+    else if (amended.value.result === 'applied') applied.amended.push(issueId)
+    else if (amended.value.result !== 'replayed')
+      applied.failed.push(`${op.id} amend ${op.issue}: ${amended.value.result}`)
+  }
+  for (const op of input.checked.seats) {
+    const issueId = op.issue as IssueId
+    const seated = await seatIssue(
+      { ...writes, roles: deps.roles },
+      {
+        issueId,
+        seat: { tier: op.tier, effort: op.effort, why: oneLine(op.why) },
+        actor: PLAN_STEWARD,
+        call: input.call,
+      },
+    )
+    if (!seated.ok) applied.failed.push(`${op.id} seat ${op.issue}: ${seated.error.kind}`)
+    else if (seated.value.result === 'applied') applied.seated.push(issueId)
+    else if (seated.value.result !== 'replayed')
+      applied.failed.push(`${op.id} seat ${op.issue}: ${seated.value.result}`)
+  }
+  for (const op of input.checked.joins) {
+    const issue = op.issue as IssueId
+    const into = op.into as IssueId
+    const reason = joinReason(into, input.reason)
+    // the duplicate says what it is first: a closed Issue takes no note
+    const named = await note(
+      deps,
+      issue,
+      key(PLAN_STEWARD, 'join', input.call, issue, 'duplicate'),
+      `the plan steward reads this as a duplicate of ${into} (issue_waiting): ${input.reason}\nproof: ${proofText(op.proof)}`,
+    )
+    if (!named.ok) {
+      applied.failed.push(`${op.id} join ${op.issue}: ${named.error.kind}`)
+      continue
+    }
+    const closed = await recordIssueEvent(writes, {
+      issueId: issue,
+      key: key(PLAN_STEWARD, 'join', input.call, issue),
+      event: { kind: 'closed', payload: { attempt: null, outcome: 'dropped', reason }, actor: PLAN_STEWARD },
+    })
+    if (!closed.ok) {
+      applied.failed.push(`${op.id} join ${op.issue}: ${closed.error.kind}`)
+      continue
+    }
+    if (closed.value.result !== 'applied' && closed.value.result !== 'replayed') {
+      applied.failed.push(`${op.id} join ${op.issue}: ${closed.value.result}`)
+      continue
+    }
+    const moved = await note(
+      deps,
+      into,
+      key(PLAN_STEWARD, 'join', input.call, issue, 'words'),
+      joinNote({
+        duplicate: issue,
+        title: input.subject.title,
+        words: input.subject.words,
+        reason: input.reason,
+        proof: op.proof,
+      }),
+    )
+    if (!moved.ok)
+      applied.failed.push(`${op.id} join ${op.issue}: the words did not reach ${into}: ${moved.error.kind}`)
+    if (closed.value.result === 'applied') applied.joined.push({ issue, into })
+  }
 }
 
 /**
@@ -128,15 +235,35 @@ async function filePlanEdit(
 
 /**
  * Applies what the check let through: each edge between Issues through `removeAfter`, with a note on the freed Issue that quotes
- * the proof; each priority through `setPrio`, with the same note; the edits of unfiled rows as one plan-edit Issue per project. An
+ * the proof; each priority through `setPrio`, with the same note; on an Issue that waits its own `steward` key, its seat and its
+ * being a duplicate (`changeSubject`); the edits of unfiled rows as one plan-edit Issue per project. An
  * op that cannot run (the edge was taken out already, the Issue closed since) is named in `failed` and stops no other.
  */
 export async function applyChecked(
   deps: PlanningDeps,
-  input: { project: StoredProject; call: string; event: PlanEvent; reason: string; checked: CheckedPlan },
+  input: {
+    project: StoredProject
+    call: string
+    event: PlanEvent
+    reason: string
+    checked: CheckedPlan
+    roles: SeatRoles
+    subject: { title: string; words: string }
+  },
 ): Promise<Result<Applied, PortError>> {
   const { checked, event } = input
-  const applied: Applied = { freed: [], freedEdges: [], raised: [], edits: 0, rows: [], planIssue: null, failed: [] }
+  const applied: Applied = {
+    freed: [],
+    freedEdges: [],
+    raised: [],
+    amended: [],
+    seated: [],
+    joined: [],
+    edits: 0,
+    rows: [],
+    planIssue: null,
+    failed: [],
+  }
   for (const edge of checked.edges) {
     const removed = await removeAfter(deps, {
       issue: edge.issue as IssueId,
@@ -154,6 +281,11 @@ export async function applyChecked(
     if (!raised.ok) applied.failed.push(`${op.id} prio ${op.issue}: ${raised.error.kind}`)
     else if (raised.value) applied.raised.push(op.issue as IssueId)
   }
+  await changeSubject(
+    { ...deps, roles: input.roles },
+    { call: input.call, event, reason: input.reason, checked, subject: input.subject },
+    applied,
+  )
   if (checked.rowEdits.length > 0) {
     const filed = await filePlanEdit(deps, { project: input.project, call: input.call, event, edits: checked.rowEdits })
     if (!filed.ok) return filed

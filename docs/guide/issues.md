@@ -44,7 +44,7 @@ An event is a fact recorded on an Issue, stored with who sent it and what it did
 | Shipping | `shipped`, `watch_passed`, `regressed` |
 | Ending | `reopened`, `cancelled`, `closed` |
 
-The senders are `factory`, `owner`, `orchestrator`, `lead`, `steward`, `judge` and `plan-steward` (which only notes). A lead cannot send `settled` or `watch_passed`; the factory alone does.
+The senders are `factory`, `owner`, `orchestrator`, `lead`, `steward`, `judge` and `plan-steward` (which notes, and on an Issue no lead has started writes its own `steward` key, seats it or closes a duplicate dropped). A lead cannot send `settled` or `watch_passed`; the factory alone does.
 
 The excerpt below is the start of `SENDERS`, not the whole map.
 
@@ -56,7 +56,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   admitted: ['factory'],
   lead_started: ['factory'],
   lead_gone: ['factory'],
-  seated: ['owner', 'orchestrator'],
+  seated: ['owner', 'orchestrator', 'plan-steward'],
   noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge', 'plan-steward'],
 ```
 
@@ -106,7 +106,7 @@ Six states times 26 events is 156 cells. A queued Issue shows what most of them 
 **Example files:**
 
 - [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L31-L39): `Cell` and `Table`, the type that makes it total
-- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L632-L687): `settling` and `queued`, every event of two states
+- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L640-L695): `settling` and `queued`, every event of two states
 - [`domains/work/machine.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/machine.ts#L139-L154): `apply`, the one decision
 
 ## States and where work stands
@@ -252,7 +252,7 @@ The Issue's insights, from the same read: 2 h 8 min from filed to closed, 12.7 m
 
 **Example files:**
 
-- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L631-L801): `TABLE`, the cells this timeline walked through
+- [`domains/work/table.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/work/table.ts#L639-L809): `TABLE`, the cells this timeline walked through
 
 **Read more:**
 

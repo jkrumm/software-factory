@@ -75,7 +75,7 @@ function record(
     issueId: IssueId
     change: SheetChange
     reason: string
-    actor: Extract<Actor, OwnerActor | 'steward'>
+    actor: Extract<Actor, OwnerActor | 'steward' | 'plan-steward'>
     call?: string | undefined
     filer?: Filer | undefined
   },
@@ -120,17 +120,23 @@ export async function amendIssue(
 
 /**
  * For a caller inside the server: writes the one key that is its own, `steward`, and never a filer's. An empty value
- * removes it, so one amend undoes what it added.
+ * removes it, so one amend undoes what it added. The actor is the steward's, or the plan steward loop's.
  */
 export function amendStewardKey(
   deps: Deps,
-  input: { issueId: IssueId; value: string; reason: string; call?: string | undefined },
+  input: {
+    issueId: IssueId
+    value: string
+    reason: string
+    call?: string | undefined
+    actor?: 'steward' | 'plan-steward' | undefined
+  },
 ): Promise<Result<Recorded, IssueWriteError | PortError>> {
   return record(deps, {
     issueId: input.issueId,
     change: { set: [{ name: STEWARD_KEY, value: input.value }] },
     reason: input.reason,
-    actor: 'steward',
+    actor: input.actor ?? 'steward',
     call: input.call,
   })
 }

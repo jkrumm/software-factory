@@ -451,6 +451,14 @@ const stewardDrop = byLead((ctx: Ctx<'closed'>): Cell => {
 
 /** Before a lead starts, only the factory closes it, and only as healed. */
 const heal = (ctx: Ctx<'closed'>): Cell => {
+  // The plan steward drops an Issue no lead has started when it is a duplicate of another open one (`join`).
+  if (ctx.event.actor === 'plan-steward') {
+    return ctx.event.payload.outcome === 'dropped'
+      ? { to: 'closed', outcome: 'dropped', effects: closing(ctx.issue) }
+      : refuse(
+          `the plan steward closes an Issue no lead has started as dropped only: ${show(ctx.issue)} says where it stands`,
+        )
+  }
   if (ctx.event.payload.outcome !== 'healed') {
     return refuse(
       `no lead works it yet: only healed closes it; the owner stops it with \`factory issue cancel ${ctx.issue.id} --reason "..."\``,

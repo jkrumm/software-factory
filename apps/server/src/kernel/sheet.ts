@@ -89,7 +89,7 @@ export function currentSheet(records: readonly SheetRecord[]): CurrentSheet {
       if (!stored?.sheet) continue
       current.sheet = stored.sheet
       current.amended = true
-      if (record.actor === 'steward') current.bySteward = true
+      if (record.actor === 'steward' || record.actor === 'plan-steward') current.bySteward = true
       else current.amendedAt = record.at
       continue
     }

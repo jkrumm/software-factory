@@ -5,20 +5,22 @@ import {
   checkPlanOps,
   type Member,
   PLAN_STEWARD,
+  PLAN_STEWARD_ISSUE_WAIT_MS,
   PLAN_STEWARD_WAIT_MS,
   type PlanEvent,
 } from '../../domains/planning/plan-steward.ts'
 import { rowSheet, type PlanRow } from '../../domains/planning/plan.ts'
-import type { StoppedHead } from '../../domains/planning/ports.ts'
+import type { StoppedHead, WaitingIssue } from '../../domains/planning/ports.ts'
 import { stalledReplanProjects } from '../../domains/planning/replan.ts'
 import { projectOf, type StoredProject } from '../../domains/planning/sync.ts'
 import { AGW_CALL_LEASE_MS, type AgwPort } from '../../kernel/agw.ts'
 import type { Clock } from '../../kernel/clock.ts'
-import type { IssueId } from '../../kernel/ids.ts'
+import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
-import { sheetText } from '../../kernel/sheet.ts'
+import { currentSheet, sheetText } from '../../kernel/sheet.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
+import type { SeatRoles } from '../seat.ts'
 import { applyChecked, type Applied } from '../planning-steward.ts'
 import type { PlanningDeps } from '../planning-deps.ts'
 import { planViews } from '../planning-pass.ts'
@@ -37,6 +39,8 @@ export interface PlanStewardDeps {
   planning: PlanningDeps
   /** a failed call of an event is asked again this long on */
   retryMs: number
+  /** the role table: a seat the steward sets is resolved as the owner's is */
+  roles: SeatRoles
   /** lets the runner know the loop changed an Issue (the loop guard keeps it from firing the loop again) */
   changed(): void
 }
@@ -49,9 +53,13 @@ export interface PlanStewardPass {
   freed: number
   /** priorities raised */
   raised: number
+  /** Issues whose `steward` key was written, Issues seated, duplicates closed */
+  amended: number
+  seated: number
+  joined: number
   /** edits of a plan file handed to a plan-edit Issue */
   edits: number
-  /** ops kept with the call, applied by no one: every op that is no `edge_remove` or `prio` */
+  /** ops kept with the call, applied by no one: every op the event's kind does not apply (`split`, `edge_add`, and on every event but `issue_waiting` `amend`, `seat`, `join`) */
   unapplied: number
   /** ops the check refused (a gate row, a target that is no member, a prio that does not raise) */
   refused: number
@@ -60,6 +68,10 @@ export interface PlanStewardPass {
 
 /** Events asked about in one pass: a call is a model run with a shell. */
 const ASK_LIMIT = 3
+/** Issues that wait read in one pass: the oldest first, those answered already left out; pages of 100, ten at most */
+const WAITING_LIMIT = 100
+const WAITING_PAGE = 100
+const WAITING_PAGES = 10
 const LISTED = 20
 type Out<T> = Promise<Result<T, PortError>>
 
@@ -106,6 +118,20 @@ async function candidatesOf(deps: PlanStewardDeps, now: Date): Out<Candidate[]> 
   if (!read.ok) return read
   const heads = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.stoppedHeads(now)))
   if (!heads.ok) return heads
+  // An Issue of a repo no project claims is no candidate: pages of the oldest first, until enough that are.
+  const plan = read.value
+  const waiting: WaitingIssue[] = []
+  let after = 0
+  for (let page = 0; page < WAITING_PAGES && waiting.length < WAITING_LIMIT; page++) {
+    const found = await deps.uow.run(async ({ loopReads }) =>
+      ok(await loopReads.waitingIssues(now, PLAN_STEWARD_ISSUE_WAIT_MS, WAITING_PAGE, after, policyOf(deps).maxRounds)),
+    )
+    if (!found.ok) return found
+    waiting.push(...found.value.filter((wait) => projectOf(plan.projects, wait.repo)))
+    const last = found.value.at(-1)
+    if (!last || found.value.length < WAITING_PAGE) break
+    after = issueNumber(last.issue as IssueId)
+  }
   const { projects, views, owner, timers } = read.value
   const found: Candidate[] = []
   const issue = (project: StoredProject, id: string, kind: PlanEvent['kind'], version: string, detail: string) =>
@@ -155,6 +181,11 @@ async function candidatesOf(deps: PlanStewardDeps, now: Date): Out<Candidate[]> 
       })
     }
   }
+  // An Issue that waits is read last: a head that stopped is the more urgent look.
+  for (const wait of waiting) {
+    const project = projectOf(projects, wait.repo)
+    if (project) issue(project, wait.issue, 'issue_waiting', `v${wait.version}`, waitingText(wait, now))
+  }
   const seen = new Set<string>()
   return ok(
     found.filter((c) => {
@@ -162,6 +193,20 @@ async function candidatesOf(deps: PlanStewardDeps, now: Date): Out<Candidate[]> 
       return seen.has(id) ? false : (seen.add(id), true)
     }),
   )
+}
+
+function waitingText(wait: WaitingIssue, now: Date): string {
+  const edges = wait.blockers.map(
+    (b) =>
+      `waits after ${b.issue}, ${b.inferredBy ? `an edge the factory inferred (${b.inferredBy.slice(0, 200)})` : 'an edge its filer stated'}`,
+  )
+  return [
+    `it is ${wait.state} and has waited ${Math.round((now.getTime() - wait.since.getTime()) / 60_000)} minutes without a lead, since ${wait.since.toISOString()}`,
+    wait.statedSeat
+      ? 'its seat was stated by its filer, the owner or the orchestrator: a seat op is refused'
+      : 'no seat was stated for it',
+    ...(edges.length > 0 ? edges : ['it waits after no Issue']),
+  ].join('\n')
 }
 
 function stoppedText(head: StoppedHead): string {
@@ -177,7 +222,14 @@ function stoppedText(head: StoppedHead): string {
 async function worldOf(
   deps: PlanStewardDeps,
   candidate: Candidate,
-): Out<{ members: Map<string, Member>; subjectPrio: number; facts: string; notes: PlanRequest['notes'] }> {
+): Out<{
+  members: Map<string, Member>
+  subjectPrio: number
+  facts: string
+  notes: PlanRequest['notes']
+  /** the subject's title and the words it was filed with: what a join carries to the other Issue */
+  subject: { title: string; words: string }
+}> {
   return deps.planning.uow.run(async (stores) => {
     const projects = await stores.planning.projects()
     const project = projects.find((p) => p.name === candidate.project.name) ?? candidate.project
@@ -188,6 +240,7 @@ async function worldOf(
       rows.flatMap((r) => (plan.get(r.key)?.checkpoint === 'gate' && r.issue ? [r.issue as string] : [])),
     )
     const prios = await stores.planning.prios()
+    const edges = (await stores.planning.edges()).filter((edge) => !edge.satisfied)
     const members = new Map<string, Member>()
     for (const open of await stores.reads.open()) {
       if (projectOf(projects, open.repo)?.name !== project.name) continue
@@ -196,7 +249,23 @@ async function worldOf(
         state: open.state,
         prio: prios.get(open.id) ?? 0,
         gate: gated.has(open.id),
+        inferred: new Set(edges.filter((e) => e.issue === open.id && e.inferredBy).map((e) => e.after)),
+        dependents: edges.filter((e) => e.after === open.id).length,
       })
+    }
+    // an unfiled row that comes after an Issue's own row waits behind it as well
+    for (const status of rows) {
+      const own = status.issue === null ? undefined : members.get(status.issue)
+      if (!own) continue
+      own.dependents =
+        (own.dependents ?? 0) +
+        rows.filter(
+          (other) =>
+            other.issue === null &&
+            (plan.get(other.key)?.after ?? []).some(
+              (entry) => entry === status.key || entry.endsWith(`:${status.key}`),
+            ),
+        ).length
     }
     for (const status of rows) {
       const row = plan.get(status.key)
@@ -216,6 +285,7 @@ async function worldOf(
         subjectPrio: row?.prio ?? 0,
         facts: row ? sheetText(rowSheet(row)) : '',
         notes: [],
+        subject: { title: '', words: '' },
       })
     }
     const history = await stores.work.history(candidate.subject.id)
@@ -226,11 +296,23 @@ async function worldOf(
       return record.kind === 'noted' && typeof text === 'string' ? [{ at: record.at.toISOString(), text }] : []
     })
     const [first, ...rest] = noted
+    // what the Issue says now: its facts as the log leaves them, an amend of the filer's included
+    const sheet = currentSheet(history ?? [])
+    const words = sheet.amended || sheet.notes.length > 0 ? sheetText(sheet.sheet) : (first?.text ?? '')
+    const subject = members.get(candidate.subject.id)
+    if (subject) {
+      subject.statedSeat =
+        (filed?.payload as { seat?: unknown } | undefined)?.seat !== undefined ||
+        (history ?? []).some(
+          (record) => record.kind === 'seated' && (record.actor === 'owner' || record.actor === 'orchestrator'),
+        )
+    }
     return ok({
       members,
       subjectPrio: prios.get(candidate.subject.id) ?? 0,
-      facts: [typeof title === 'string' ? title : '', first?.text ?? ''].filter(Boolean).join('\n\n'),
+      facts: [typeof title === 'string' ? title : '', words].filter(Boolean).join('\n\n'),
       notes: rest.slice(-100),
+      subject: { title: typeof title === 'string' ? title : candidate.subject.id, words },
     })
   })
 }
@@ -277,6 +359,8 @@ async function applyAnswer(
     event: candidate.event,
     reason: answer.reason,
     checked,
+    roles: deps.roles,
+    subject: world.value.subject,
   })
   if (!applied.ok) {
     pass.problems.push(`${candidate.event.subject}: ${applied.error.detail}`)
@@ -285,6 +369,9 @@ async function applyAnswer(
   const done: Applied = applied.value
   pass.freed += done.freed.length
   pass.raised += done.raised.length
+  pass.amended += done.amended.length
+  pass.seated += done.seated.length
+  pass.joined += done.joined.length
   pass.edits += done.edits
   pass.unapplied += checked.unapplied.length
   pass.refused += checked.refused.length
@@ -371,6 +458,9 @@ export async function planStewardPass(deps: PlanStewardDeps): Out<PlanStewardPas
     asked: 0,
     freed: 0,
     raised: 0,
+    amended: 0,
+    seated: 0,
+    joined: 0,
     edits: 0,
     unapplied: 0,
     refused: 0,
@@ -383,12 +473,12 @@ export async function planStewardPass(deps: PlanStewardDeps): Out<PlanStewardPas
     if (pass.asked >= ASK_LIMIT) break
     await stewardEvent(deps, candidate, pass)
   }
-  if (pass.freed + pass.raised + pass.edits > 0) deps.changed()
+  if (pass.freed + pass.raised + pass.amended + pass.seated + pass.joined + pass.edits > 0) deps.changed()
   return ok(pass)
 }
 
 const summary = (pass: PlanStewardPass): string =>
-  `looked at ${pass.looked} event(s); asked ${pass.asked}, freed ${pass.freed}, raised ${pass.raised}, plan edits ${pass.edits}, unapplied ${pass.unapplied}, refused ${pass.refused}${pass.problems.length ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).join(' | ')}` : ''}`
+  `looked at ${pass.looked} event(s); asked ${pass.asked}, freed ${pass.freed}, raised ${pass.raised}, amended ${pass.amended}, seated ${pass.seated}, joined ${pass.joined}, plan edits ${pass.edits}, unapplied ${pass.unapplied}, refused ${pass.refused}${pass.problems.length ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).join(' | ')}` : ''}`
 
 /** The plan steward loop: its cadence, and that a change kicks it. */
 export const PLAN_STEWARD_LOOP = declareLoop({ name: PLAN_STEWARD, onChange: true, leastMs: 60_000 })

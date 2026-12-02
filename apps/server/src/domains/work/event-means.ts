@@ -46,5 +46,5 @@ export const EVENT_MEANS: Record<EventKind, string> = {
   cancelled:
     "The owner's stop; or the filer's withdrawal (`issue withdraw`), sent by the factory with `by` naming the source",
   closed:
-    'Ended without a watch: done or dropped by its lead, dropped by the steward from a stall, healed before a lead started',
+    'Ended without a watch: done or dropped by its lead, dropped by the steward from a stall, healed before a lead started, dropped before a lead started by the plan steward as a duplicate of another open Issue',
 }

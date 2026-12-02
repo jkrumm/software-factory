@@ -276,4 +276,26 @@ export interface PlanningLoopReads {
   claimHolders(queued: readonly IssueId[], limit: number): Promise<ClaimHolder[]>
   /** the Issues reported blocked, or stalled a second time in one attempt, with work behind them: the plan steward's heads */
   stoppedHeads(now: Date): Promise<StoppedHead[]>
+  /**
+   * the Issues no lead has started that were filed at least `waitedMs` ago, oldest first, whose call is not answered and applied
+   * already or have used up their `maxRounds` (nothing more is asked for them): the plan steward's `issue_waiting`. `after` is the
+   * number of the last Issue of the page before, 0 for the first.
+   */
+  waitingIssues(now: Date, waitedMs: number, limit: number, after: number, maxRounds: number): Promise<WaitingIssue[]>
+}
+
+/** An Issue that has waited for a lead, for the plan steward. */
+export interface WaitingIssue {
+  issue: string
+  repo: string
+  title: string
+  /** `settling` or `queued` */
+  state: string
+  since: Date
+  /** the newest version of its facts that someone other than the plan steward wrote: a repeat of it is the same event */
+  version: number
+  /** its filer, the owner or the orchestrator stated its seat */
+  statedSeat: boolean
+  /** the open Issues it waits after; `inferredBy` is set on an edge the factory inferred, null on a stated one */
+  blockers: { issue: string; inferredBy: string | null }[]
 }
