@@ -49,14 +49,17 @@ export interface HygieneFinding {
   }
 }
 
+/** Dropped or cancelled, or closed with its figure read again and flat or worse: a flat reading counts like a drop. The one rule of the finders' gate (`domains/improve/finders.ts`) and of the retro's hygiene worker. */
+export const isNoiseFinding = (issue: Pick<HygieneFinding['issue'], 'outcome' | 'verdict'>): boolean =>
+  issue.outcome === 'dropped' || issue.outcome === 'cancelled' || issue.verdict === 'flat' || issue.verdict === 'worse'
+
 const isDropped = ({ issue }: HygieneFinding): boolean => issue.outcome === 'dropped' || issue.outcome === 'cancelled'
 
 /** Dropped, or closed with its figure read again: a closed finding whose figure is not read yet is too young to say (the ledger's `unknown`). */
 const isDecided = (finding: HygieneFinding): boolean =>
   isDropped(finding) || (finding.issue.outcome !== null && finding.issue.verdict !== null)
 
-const isNoise = ({ issue }: HygieneFinding): boolean =>
-  issue.outcome === 'dropped' || issue.outcome === 'cancelled' || issue.verdict === 'flat' || issue.verdict === 'worse'
+const isNoise = ({ issue }: HygieneFinding): boolean => isNoiseFinding(issue)
 
 /**
  * Hygiene's document judgment has no judge line: the finder's verdicts stand in for it. A finding did not stand when its Issue was
