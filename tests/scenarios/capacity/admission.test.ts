@@ -35,7 +35,7 @@ afterAll(async () => {
 })
 
 const settle = async (issue: string, after: string[] = []) => {
-  const result = await lab.cli(['planning', 'settle', '--body', JSON.stringify({ issue, after })])
+  const result = await lab.cli(['plan', 'settle', '--body', JSON.stringify({ issue, after })])
   expect(result.code).toBe(0)
 }
 /** The picker is polled once a minute, and an account takes one new lead per sample: every pass here follows a poll. */

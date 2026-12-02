@@ -27,7 +27,7 @@ afterAll(async () => {
 
 const queued = async (title: string) => {
   const issue = await lab.file('wide', title)
-  expect((await lab.cli(['planning', 'settle', '--body', JSON.stringify({ issue, after: [] })])).code).toBe(0)
+  expect((await lab.cli(['plan', 'settle', '--body', JSON.stringify({ issue, after: [] })])).code).toBe(0)
   return issue
 }
 /** The picker is polled once a minute: every pass follows a poll. */

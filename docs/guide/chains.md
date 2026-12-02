@@ -72,7 +72,7 @@ A real row of this repo, with a time and an edge:
     title: Burn-in report, day 7
 ```
 
-`factory project plan software-factory --format plain`, 2026-11-17:
+`factory plan show software-factory --format plain`, 2026-11-17:
 
 ```text
 burn-in-day-3	done	issue_756	-	Burn-in report, day 3
@@ -114,7 +114,7 @@ docs/plan.yaml merge=plan
 
 A Replan is an Issue whose lead rereads a project's plan against its open and recently closed Issues and proposes changes as a Spec.
 
-- **The owner files it.** `factory planning replan <project>`. The factory files none: what waits behind a blocked, stalled or waiting head, or a row held behind one that closed without shipping, is the plan steward loop's (`app/loops/plan-steward.ts`), which removes the edge or raises the priority itself and files one `Plan steward: <project>` Issue for an edit of the plan file. The `stalled` and `held` triggers below are what older Replans carry.
+- **The owner files it.** `factory plan replan <project>`. The factory files none: what waits behind a blocked, stalled or waiting head, or a row held behind one that closed without shipping, is the plan steward loop's (`app/loops/plan-steward.ts`), which removes the edge or raises the priority itself and files one `Plan steward: <project>` Issue for an edit of the plan file. The `stalled` and `held` triggers below are what older Replans carry.
 - **One at a time.** One Replan is open per project. Asking again adds the words to it as a note.
 - **Decisions before the Spec.** Every non-obvious choice is a Decision raised before the Spec is submitted. The Spec has one section per change, with the row key or Issue and the reason.
 - **A verdict allows the edit.** On Looks good the lead edits `docs/plan.yaml` through the project's ship path and applies edge changes and cancellations with `factory issue replan`.

@@ -97,7 +97,7 @@ A row is in one of four states, derived on every read and never stored:
 | `open` | It has an Issue that is not closed |
 | `done` | Its Issue is closed, whatever the outcome. A row whose Issue was dropped or cancelled still releases the rows that wait for it, unless such a row says `after_needs: shipped` |
 
-The planning loop runs on its own; `factory planning pass` runs one now. The Issue is filed with the row's `title`,
+The planning loop runs on its own; `factory plan pass` runs one now. The Issue is filed with the row's `title`,
 `facts`, `kind` and `repo`, and the lead sees `Plan row <key>.` before the facts. The owner or a planning session may
 change a filed Issue's facts with `factory issue amend` (`--set <key>=<value>`, or `--facts @file`); a later edit of the
 row still reaches the Issue as a note of the row's changed facts, over what was amended. A row is filed once: its Issue is
@@ -155,8 +155,8 @@ row is done when that Issue closes, so other rows can wait for it with `after`. 
 nothing else: `after`, `after_days`, `not_before`, `stable_days`, `repo`, `kind`, `seat` and `lane` are refused on it. Put the order on the Issue
 (`--after`), or on the rows that wait for it.
 
-`factory planning unafter --issue <id> --after <id>` (`--after` repeats) removes stored `after` edges (set by `planning after`,
-`issue new --after` or a settle) from an open Issue, the mirror of `planning after`. It refuses an edge the Issue does
+`factory plan unafter --issue <id> --after <id>` (`--after` repeats) removes stored `after` edges (set by `plan after`,
+`issue new --after` or a settle) from an open Issue, the mirror of `plan after`. It refuses an edge the Issue does
 not have (or one already satisfied), naming it, and then removes none of the set. Removing the last edge lets the next
 planning pass start a queued Issue. The removal is recorded as a note on the Issue. A lead's own `deferred --after`
 wait is its event, not an edge: it is not removed here, and a waiting Issue stays waiting until it ends.
@@ -169,7 +169,7 @@ state):
 | Row state | Change the edge by |
 |-|-|
 | `waiting` or `filable` (no Issue yet) | editing the row's `after` in `docs/plan.yaml`, `factory plan check`, push, `factory project sync --fetch true` (a lead may call it too) |
-| `open` (its Issue exists) | `factory planning after --issue <id> --after <id>` / `factory planning unafter --issue <id> --after <id>` on the Issue; editing the row's `after` changes nothing now |
+| `open` (its Issue exists) | `factory plan after --issue <id> --after <id>` / `factory plan unafter --issue <id> --after <id>` on the Issue; editing the row's `after` changes nothing now |
 
 The Issue's edges are not in `factory issue show`; `factory read chain --format plain` lists what blocks each Issue
 (`blocking.issue_<n>`).
@@ -188,7 +188,7 @@ The Issue's edges are not in `factory issue show`; `factory read chain --format 
   the lead can run (a scenario test, a read of the deployed read model).
 - A lead splits its own work into ordered follow-ups here, not by signal: a signal carries no `after`. It commits rows to
   its repo's plan (a row's `repo` may target another project) and lands them with its change; the server files them, and
-  the lead reads them back with `factory project plan <name>` (`project sync` and `show` are a lead's too). To order them
+  the lead reads them back with `factory plan show <name>` (`project sync` and `show` are a lead's too). To order them
   after an existing Issue, adopt it as a stub row (`key` and `issue`) and name that key in `after`.
 - The `facts` carry everything the lead needs. It cannot see this plan or the session that wrote it: exact paths, scope
   limits and any research already verified go in.
@@ -232,7 +232,7 @@ plan that does not parse shows `planError` with the file's message and its posit
 and the next read replaces it. `warnings` lists what is read but retired; the advice on thin facts is `factory plan check`'s alone.
 
 ```
-factory project plan <name> [--format plain]
+factory plan show <name> [--format plain]
 ```
 
 is the same rows for a lead: every caller of the read class (a lead's token too) may call it, and `project show` is a lead's too. A row carries its `state` (`open`: its Issue exists and is not closed; `done`: it closed, whatever the outcome;

@@ -38,7 +38,7 @@ const notes = async (issue: string): Promise<string[]> =>
   ).map((row: { text: string; actor: string }) => `${row.actor}: ${row.text}`)
 
 test('an approved Replan Spec lets its lead change the chain and cancel, inside its own project only', async () => {
-  const filed = ReplanAnswer.parse((await must(lab, ['planning', 'replan', 'app', '--ask', 'reshape the chain'])).json)
+  const filed = ReplanAnswer.parse((await must(lab, ['plan', 'replan', 'app', '--ask', 'reshape the chain'])).json)
   const replan = filed.issue
   await admitted(lab, replan)
   await tick(lab)
@@ -127,7 +127,7 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
   expect((await stateOf(lab.world, replan)).state).toBe('working')
 
   // The policy lets the agent call the verb, and still not the owner's edge and cancel routes.
-  expect((await run(lab, ['planning', 'after', ...replanBody({ issue: b, after: [c] })], 'agent')).code).toBe(3)
+  expect((await run(lab, ['plan', 'after', ...replanBody({ issue: b, after: [c] })], 'agent')).code).toBe(3)
   expect((await run(lab, ['issue', 'cancel', a, '--reason', 'x'], 'agent')).code).toBe(3)
 
   // The wrong attempt, a target of the other project, another Replan-less Issue, an empty call: refused whole.
@@ -235,7 +235,7 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
   await lab.commit('app', {
     'docs/plan.yaml': `version: 1\nrows:\n  - key: reshaped\n    title: The reshaped step\n    facts: { why: the Replan asked for it, acceptance: it works }\n`,
   })
-  const pass = PlanningPassAnswer.parse((await must(lab, ['planning', 'pass', '--fetch', 'true'])).json)
+  const pass = PlanningPassAnswer.parse((await must(lab, ['plan', 'pass', '--fetch', 'true'])).json)
   expect(pass.errors).toEqual([])
   expect(pass.filed).toMatchObject([{ project: 'app', row: 'reshaped' }])
 })

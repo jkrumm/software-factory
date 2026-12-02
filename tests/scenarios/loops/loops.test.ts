@@ -317,7 +317,7 @@ test('a triage answer naming an Issue it was not shown is refused: the signal is
   expect(rows[0].n).toBe(2)
 })
 
-test('nothing stays settling: an owner signal filed as a new Issue is admitted without anyone calling planning settle', async () => {
+test('nothing stays settling: an owner signal filed as a new Issue is admitted without anyone calling plan settle', async () => {
   const issue = (await signal('shop', 'Add a changelog page')).issue
   // 'shop' has other open Issues: hold them off with a title nothing else shares, and settle them first
   expect(issue).not.toBeNull()

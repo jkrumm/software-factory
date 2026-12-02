@@ -70,7 +70,7 @@ test('the same calls again are replays: nothing doubles', async () => {
     result: 'replayed',
     issue: { state: 'closed', version: 4 },
   })
-  const settled = await run(w, ['planning', 'settle', '--body', JSON.stringify({ issue: issueId, after: [] })])
+  const settled = await run(w, ['plan', 'settle', '--body', JSON.stringify({ issue: issueId, after: [] })])
   expect(settled.json).toMatchObject({ result: 'replayed' })
   expect((await admit(w)).admitted).toEqual([])
   expect(await snapshot()).toEqual(before)

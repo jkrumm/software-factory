@@ -126,7 +126,7 @@ export function projectShowPlain(data: unknown): string {
   return lines.join('\n')
 }
 
-/** `project plan --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`. */
+/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`. */
 export function projectPlanPlain(data: unknown): string {
   const plan = data as ProjectPlanModel
   const lines: string[] = []

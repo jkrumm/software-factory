@@ -93,8 +93,8 @@ fails on any raw colour.
     `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
     `capacity refresh`, `decision answer`, `decision take-default`,
     `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
-    `errand done`, `errand turn-back`, `planning after`, `planning pass`, `planning replan`, `planning settle`,
-    `planning unafter`, `project sync`, `queue prio`, `queue set`, `signal dismiss`,
+    `errand done`, `errand turn-back`, `plan after`, `plan pass`, `plan replan`, `plan settle`,
+    `plan unafter`, `project sync`, `queue prio`, `queue set`, `signal dismiss`,
     `signal file`, `signal promote`.
 
 ## Check tiers

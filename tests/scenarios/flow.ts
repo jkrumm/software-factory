@@ -6,7 +6,7 @@ import { patient } from './patience.ts'
 
 /**
  * How a scenario moves an Issue: only through the routes and the loops a client has. It files with `issue new`, a signal or
- * an alert, settles and admits with `planning settle` and `capacity admit`, starts a lead with `loop run leads` against the
+ * an alert, settles and admits with `plan settle` and `capacity admit`, starts a lead with `loop run leads` against the
  * fake `hc`, speaks as the lead with the agent token and the hook, and as the owner with the owner's verbs. Nothing records an
  * event by a back door; a scenario reads the database to assert, never to arrange.
  */
@@ -98,9 +98,9 @@ export async function fileIncident(flow: Flow, input: { repo: string; title: str
   return issueOf(await mustRoute(flow.server, 'POST', '/signals/alerts', 'machine', alert))
 }
 
-/** `planning settle`: the Issue is queued, waiting for the Issues in `after` to close. */
+/** `plan settle`: the Issue is queued, waiting for the Issues in `after` to close. */
 export async function settle(flow: Flow, issue: string, after: string[] = []): Promise<void> {
-  await must(flow, ['planning', 'settle', '--body', JSON.stringify({ issue, after })])
+  await must(flow, ['plan', 'settle', '--body', JSON.stringify({ issue, after })])
 }
 
 /**

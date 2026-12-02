@@ -34,7 +34,7 @@ afterAll(async () => {
 })
 
 const pass = async () => {
-  const result = await lab.cli(['planning', 'pass'])
+  const result = await lab.cli(['plan', 'pass'])
   expect(result.code).toBe(0)
   return PlanningPassAnswer.parse(result.json)
 }

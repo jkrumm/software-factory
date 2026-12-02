@@ -288,6 +288,6 @@ export function contextActions(view: PaletteView | null, facts: ViewFacts): Cont
     { id: 'context-chain', title: `Open ${name} in the Chain`, keywords: 'graph' },
     { id: 'context-overview', title: `Show ${name}'s Issues on the Overview`, keywords: 'flow filter' },
     link(`Copy link to ${name}`, `/projects/${encodeURIComponent(name)}`),
-    cli(`factory project plan ${name}`),
+    cli(`factory plan show ${name}`),
   ]
 }

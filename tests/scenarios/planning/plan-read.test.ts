@@ -39,7 +39,7 @@ beforeAll(async () => {
     },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
-  expect((await lab.cli(['planning', 'pass'])).code).toBe(0)
+  expect((await lab.cli(['plan', 'pass'])).code).toBe(0)
 })
 
 afterAll(async () => {
@@ -47,7 +47,7 @@ afterAll(async () => {
 })
 
 const plan = (name: string, as: 'owner' | 'agent' | 'read') =>
-  factory(lab.world, ['project', 'plan', name], { FACTORY_URL: lab.server.url }, { as })
+  factory(lab.world, ['plan', 'show', name], { FACTORY_URL: lab.server.url }, { as })
 
 test('a lead reads the rows of a project with their state, their words and their after keys', async () => {
   const result = await plan('app', 'agent')
@@ -93,7 +93,7 @@ test('an unknown project is exit 4 for every caller, and --format plain prints o
   expect((await plan('nothing', 'agent')).code).toBe(4)
   const plain = await factory(
     lab.world,
-    ['project', 'plan', 'app', '--format', 'plain'],
+    ['plan', 'show', 'app', '--format', 'plain'],
     { FACTORY_URL: lab.server.url },
     { as: 'agent' },
   )

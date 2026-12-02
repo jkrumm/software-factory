@@ -170,7 +170,7 @@ export const LANGUAGE = {
   regressed:
     'A shipped change that failed its watch: Verify or a probe found it broken after the ship. The lead goes back to work twice, the third time it is a stall',
   replan:
-    "An Issue whose lead proposes changes to a project's plan as a Spec with Decisions, and applies them on the owner's verdict (factory issue replan, gated on the approved Spec and the project's own Issues). Filed by the owner (factory planning replan <project>); one open per project. What waits behind a stopped head is the plan steward loop's, which needs no Replan",
+    "An Issue whose lead proposes changes to a project's plan as a Spec with Decisions, and applies them on the owner's verdict (factory issue replan, gated on the approved Spec and the project's own Issues). Filed by the owner (factory plan replan <project>); one open per project. What waits behind a stopped head is the plan steward loop's, which needs no Replan",
   report: 'For information, never waits. A spike is a Report with a verdict',
   request:
     'An Errand no Issue raised (factory errand request, what ask-human.sh posts): no lead; it reaches the owner at once, except a request from ask-human, which passes the Errand screen first (one an agent can do is closed with the reason). It carries the command to run, where the hands must be (macbook, iphone, portal, any), a check, an expiry (7 days when it has no check), and a key that replaces an older open request with the same key',
@@ -192,7 +192,7 @@ export const LANGUAGE = {
   'set by you':
     'The third group of Needs you: each project whose queue switch is not run (with who set it and why) and each Issue you paused, with since when. Shown, never counted and never paged',
   settle:
-    "Triage and the chain finishing for an Issue: it leaves settling (the event settled, factory planning settle). The word's one sense",
+    "Triage and the chain finishing for an Issue: it leaves settling (the event settled, factory plan settle). The word's one sense",
   settling: 'State: triage is not done; shown as Held',
   ship: 'Land and deploy',
   'ship refused':

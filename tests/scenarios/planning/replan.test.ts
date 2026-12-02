@@ -39,7 +39,7 @@ const notes = async (issue: string) => {
   return rows.map((r: { text: string }) => r.text)
 }
 const replan = async (...args: string[]) => {
-  const result = await lab.cli(['planning', 'replan', ...args])
+  const result = await lab.cli(['plan', 'replan', ...args])
   expect(result.code).toBe(0)
   return ReplanAnswer.parse(result.json)
 }
@@ -62,9 +62,9 @@ test('the owner files one Replan per project: the second call adds its ask as a 
   expect(await replanIssues('app')).toHaveLength(1)
   expect((await notes(first.issue)).at(-1)).toBe('ask: and split the importer')
 
-  const unknown = await lab.cli(['planning', 'replan', 'nothing'])
+  const unknown = await lab.cli(['plan', 'replan', 'nothing'])
   expect(unknown.code).toBe(4)
-  const work = await lab.cli(['planning', 'replan', 'bare'])
+  const work = await lab.cli(['plan', 'replan', 'bare'])
   expect(work.code).toBe(4)
 })
 
@@ -129,10 +129,10 @@ test('a long wait with an Issue behind it files no Replan: the plan steward loop
   await tick(lab)
   const behind = await fileIssue(lab, { repo: 'chain', title: 'Behind it' })
   await settle(lab, behind)
-  await must(lab, ['planning', 'after', '--body', JSON.stringify({ issue: behind, after: [head] })])
+  await must(lab, ['plan', 'after', '--body', JSON.stringify({ issue: behind, after: [head] })])
   await must(lab, ['issue', 'defer', head, '--attempt', '1', '--until', '2099-01-01T00:00:00Z'])
 
-  const pass = async () => PlanningPassAnswer.parse((await must(lab, ['planning', 'pass'])).json)
+  const pass = async () => PlanningPassAnswer.parse((await must(lab, ['plan', 'pass'])).json)
   expect((await pass()).errors).toEqual([])
   expect(await replanIssues('chain')).toEqual([])
   await pass()

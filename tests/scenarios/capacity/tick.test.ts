@@ -6,7 +6,7 @@ import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
  * The planning and admission passes run on the leads' tick (`FACTORY_TICK_MS`, one setting): nothing here calls
- * `planning pass` or `capacity admit`.
+ * `plan pass` or `capacity admit`.
  */
 let lab: Lab
 

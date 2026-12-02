@@ -171,7 +171,7 @@ export async function addAfter(
 const UNAFTER_STATES: readonly string[] = OPEN_ISSUE_STATES
 
 /**
- * Removes the stored edges `issue -> after` (from `planning after`, `issue new --after` or a settle). Refuses the whole set (nothing is removed) when one is not a stored,
+ * Removes the stored edges `issue -> after` (from `plan after`, `issue new --after` or a settle). Refuses the whole set (nothing is removed) when one is not a stored,
  * unsatisfied edge: a lead's own `deferred` wait is its event, not an edge. The removal is noted on the Issue, by
  * `actor` (the owner unless a caller says otherwise).
  */
