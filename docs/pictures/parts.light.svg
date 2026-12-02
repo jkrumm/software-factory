@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-labelledby="t d">
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+.title { font-size: 15px; font-weight: 600; fill: #262629 }
+.sub { font-size: 13px; fill: #525255 }
+.cap { font-size: 13px; font-weight: 600; fill: #69696c }
+.on-accent { fill: #ffffff }
+.step { fill: #ffffff; stroke: #e2e2e5 }
+.card { fill: #fafafd; stroke: #e2e2e5 }
+.zone { fill: #f4f4f8; stroke: #71717a; stroke-dasharray: 5 4 }
+.edge { fill: #4374a6 }
+.bar { fill: #4374a6 }
+.flow { fill: none; stroke: #71717a; stroke-width: 1.5 }
+.head { fill: #71717a }
+.loop { fill: none; stroke: #4374a6; stroke-width: 1.5; stroke-dasharray: 6 4 }
+.loop-head { fill: #4374a6 }
+</style>
+  <title id="t">What the factory is made of</title>
+  <desc id="d">On the host sits the factory server, which holds every Issue as a list of events, the queue and the loops. It starts and supervises leads, one agent session per Issue, each a program in its own terminal, and asks workflows, each one model call with one narrow question; the plan steward is the one workflow with tools. You and signals feed the server. Accounts give leads quota. Leads push to GitHub and deploy to production; the server verifies and watches production. A step host beside the host takes a test step declared for it.</desc>
+  <defs>
+    <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
+    <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
+  </defs>
+
+  <text class="cap" x="30" y="44">Outside the host</text>
+
+  <rect class="card" x="30" y="60" width="180" height="80" rx="8"/>
+  <rect class="bar" x="30" y="60" width="5" height="80" rx="2"/>
+  <text class="title" x="52" y="88">You</text>
+  <text class="sub" x="52" y="110">plan, prioritise, answer</text>
+
+  <rect class="card" x="30" y="156" width="180" height="80" rx="8"/>
+  <rect class="bar" x="30" y="156" width="5" height="80" rx="2"/>
+  <text class="title" x="52" y="184">Signals</text>
+  <text class="sub" x="52" y="206">monitors, GitHub,</text>
+  <text class="sub" x="52" y="222">leads' findings</text>
+
+  <rect class="card" x="30" y="300" width="180" height="80" rx="8"/>
+  <rect class="bar" x="30" y="300" width="5" height="80" rx="2"/>
+  <text class="title" x="52" y="328">Accounts</text>
+  <text class="sub" x="52" y="350">the quota leads run on</text>
+
+  <rect class="zone" x="250" y="60" width="460" height="364" rx="10"/>
+  <text class="cap" x="262" y="84">On the host</text>
+
+  <rect class="edge" x="270" y="100" width="420" height="96" rx="8"/>
+  <text class="title on-accent" x="290" y="128">Factory server</text>
+  <text class="sub on-accent" x="290" y="150">every Issue as a list of events</text>
+  <text class="sub on-accent" x="290" y="166">the queue</text>
+  <text class="sub on-accent" x="290" y="182">the loops</text>
+
+  <rect class="step" x="270" y="240" width="200" height="150" rx="8"/>
+  <text class="title" x="290" y="268">Leads</text>
+  <text class="sub" x="290" y="290">one agent session per Issue,</text>
+  <text class="sub" x="290" y="306">each a program in its own</text>
+  <text class="sub" x="290" y="322">terminal: Claude Code or</text>
+  <text class="sub" x="290" y="338">OpenCode</text>
+
+  <rect class="step" x="500" y="240" width="190" height="106" rx="8"/>
+  <text class="title" x="518" y="268">Workflows</text>
+  <text class="sub" x="518" y="290">one model call, one narrow</text>
+  <text class="sub" x="518" y="306">question; run outside the</text>
+  <text class="sub" x="518" y="322">server, answer checked</text>
+  <text class="sub" x="518" y="338">then recorded</text>
+
+  <rect class="card" x="500" y="358" width="190" height="54" rx="8"/>
+  <rect class="bar" x="500" y="358" width="5" height="54" rx="2"/>
+  <text class="title" x="518" y="381">Plan steward</text>
+  <text class="sub" x="518" y="400">the one workflow with tools</text>
+
+  <text class="cap" x="750" y="84">Beside the host</text>
+  <rect class="card" x="750" y="100" width="180" height="80" rx="8"/>
+  <rect class="bar" x="750" y="100" width="5" height="80" rx="2"/>
+  <text class="title" x="772" y="128">Step host</text>
+  <text class="sub" x="772" y="150">takes a test step</text>
+  <text class="sub" x="772" y="166">declared for it</text>
+
+  <text class="cap" x="270" y="466">Outside the host</text>
+  <rect class="card" x="270" y="480" width="200" height="70" rx="8"/>
+  <rect class="bar" x="270" y="480" width="5" height="70" rx="2"/>
+  <text class="title" x="292" y="508">GitHub</text>
+  <text class="sub" x="292" y="530">pull request and CI</text>
+
+  <rect class="card" x="510" y="480" width="200" height="70" rx="8"/>
+  <rect class="bar" x="510" y="480" width="5" height="70" rx="2"/>
+  <text class="title" x="532" y="508">Production</text>
+
+  <path class="flow" d="M212 100 H268" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M212 190 H268" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M212 340 H268" marker-end="url(#flow-head)"/>
+
+  <path class="flow" d="M370 198 V238" marker-end="url(#flow-head)"/>
+  <text class="sub" x="380" y="224">starts and supervises</text>
+  <path class="flow" d="M595 198 V238" marker-end="url(#flow-head)"/>
+  <text class="sub" x="605" y="224">asks</text>
+
+  <path class="flow" d="M692 140 H748" marker-end="url(#flow-head)"/>
+
+  <path class="flow" d="M420 392 V478" marker-end="url(#flow-head)"/>
+  <text class="sub" x="412" y="440" text-anchor="end">push</text>
+  <path class="flow" d="M455 392 V444 H610 V478" marker-end="url(#flow-head)"/>
+  <text class="sub" x="466" y="438">deploy</text>
+  <path class="flow" d="M692 170 H730 V515 H712" marker-end="url(#flow-head)"/>
+  <text class="sub" x="742" y="320">verifies and watches</text>
+  <text class="sub" x="742" y="338">Production</text>
+</svg>
