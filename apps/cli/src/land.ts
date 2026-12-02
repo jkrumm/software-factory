@@ -1,5 +1,5 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { constants } from 'node:os'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
   BRANCH_NAME,
@@ -26,6 +26,7 @@ import { type Merger, MERGERS, projectMerger } from '@software-factory/contract/
 import { parse } from 'yaml'
 import { type Held, type WindowFacts, withLock } from './deploy-lock.ts'
 import { usage } from './exit.ts'
+import { resolution } from './land-resolution.ts'
 import type { Io } from './operation.ts'
 import { exitCodeOf } from './slot.ts'
 
@@ -95,6 +96,8 @@ interface Repo {
   thread: string
   /** the file of the heads this Issue has landed, when the branch names an Issue */
   lands?: string
+  /** the file of the reviewed tip a hand-resolved conflict was accepted against, when the branch names an Issue */
+  tip?: string
   /** the CI workflow file whose run on the head is the CI: `project.yaml` `ciWorkflow`, else `ci.yml` */
   ciWorkflow: string
 }
@@ -351,6 +354,9 @@ function threadOf(issue: string | undefined, file: string | undefined): string {
   return landed === 0 ? first : `${first}-ship${landed + 1}`
 }
 
+/** Where, in the common git dir, a land keeps the reviewed tip of an accepted hand-resolved conflict, one file per Issue. */
+const REVIEWED_TIP_DIR = 'factory-reviewed-tip'
+
 /** The branch rules under which GitHub rejects a direct push of a new commit. */
 const PR_RULES = new Set(['pull_request', 'required_status_checks', 'merge_queue'])
 /** GitHub's answer for a private repo whose plan has no rulesets: no rule can hold there. */
@@ -444,6 +450,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   // the common git dir, so a later attempt in another worktree counts the same lands
   const common = await sh.read(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'])
   const lands = issue && common ? join(common, LANDED_HEADS_DIR, issue) : undefined
+  const tip = issue && common ? join(common, REVIEWED_TIP_DIR, issue) : undefined
   return {
     root,
     project: options.project ?? project.name ?? basename(url).replace(/\.git$/, ''),
@@ -458,6 +465,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     ...(issue ? { issue } : {}),
     thread: threadOf(issue, lands),
     ...(lands ? { lands } : {}),
+    ...(tip ? { tip } : {}),
   }
 }
 
@@ -592,6 +600,8 @@ class Lander {
   private lookedAt = 0
   /** the range as it stood before the first rebase of this run since a review check passed */
   private moved: { from: string; head: string } | undefined
+  /** the pushed, reviewed tip a hand-resolved conflict was accepted against: the push replaces it on origin */
+  private resolved: string | undefined
   /** the head the branch has now, and whether the window was held */
   private head = ''
   private entered = false
@@ -815,7 +825,7 @@ class Lander {
         throw new Refused(
           'rebase',
           `the rebase onto ${this.origin} stopped on a conflict, and was aborted: ${lastLines(ran.out + ran.err)}`,
-          `git rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again`,
+          `git rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
         )
       }
       if (from && old) this.moved ??= { from, head: old }
@@ -892,6 +902,16 @@ class Lander {
       this.out('review: every commit that needs a review has one')
       return
     }
+    if (uncovered.every((commit) => commit.reason === 'stale')) {
+      const resolved = await this.resolvedConflicts(base, readStep)
+      if (resolved) {
+        this.moved = undefined
+        this.out(
+          `review: a conflict-only resolution keeps the review of the pushed tip: it is the reviewed change replayed on the base, each conflict settled as one side or both (${resolved.files.join(', ')}); read it with git range-diff ${resolved.compare}`,
+        )
+        return
+      }
+    }
     const stale = uncovered.filter((commit) => commit.reason === 'stale')
     const cause = stale.length > 0 ? `. ${await this.staleCause(stale)}` : ''
     const blocked = uncovered.some((commit) => commit.reason === 'open-important')
@@ -906,6 +926,119 @@ class Lander {
         ? `${next}; if the thread answers needs-human, step back and review the whole range on /review ${base}..HEAD --thread ${this.repo.thread}-redesign`
         : next,
     )
+  }
+
+  /**
+   * The files a hand-resolved rebase conflict changed, when that is all that differs: agw matches a review by patch, so a
+   * resolution makes every commit it touched stale, though it adds nothing the resolved hunks do not show. The reviewed
+   * version is the tip last pushed to the pull request's branch (a push needs a review). The range counts as the reviewed one
+   * when that tip's range is covered, both ranges hold the same commit subjects in order, and every file of HEAD is the
+   * reviewed change replayed on the base with each conflict settled as one side or both (`resolvedFile`): any other text is
+   * a new change and needs its review. Null when the range is not that, or when no file needed a resolution (a clean rebase
+   * agw refused is agw's to say). A failed agw read on the tip's range refuses, as every review read does.
+   */
+  private async resolvedConflicts(
+    base: string,
+    readStep: string,
+  ): Promise<{ files: string[]; compare: string } | null> {
+    if (this.repo.mode !== 'pr') return null
+    // once accepted, the same tip stays the reviewed one: the push and a later rebase move the branch off it
+    // (an earlier run that accepted one left it in a file, for a land run again after a red CI or a refused merge)
+    const kept = this.resolved ?? this.keptTip()
+    const tip =
+      kept ?? (await this.sh.read(['git', 'ls-remote', 'origin', `refs/heads/${this.repo.branch}`]))?.split(/\s/)[0]
+    if (!tip || tip === this.head) return null
+    const known = () => this.sh.read(['git', 'rev-parse', '-q', '--verify', `${tip}^{commit}`])
+    if ((await known()) === null) {
+      await this.sh.run(['git', 'fetch', '--quiet', 'origin', `refs/heads/${this.repo.branch}`])
+      if ((await known()) === null) return null
+    }
+    const mb = await this.sh.read(['git', 'merge-base', tip, base])
+    if (!mb) return null
+    const subjects = async (range: string) => this.sh.read(['git', 'log', '--format=%s', range])
+    const [then, now] = [await subjects(`${mb}..${tip}`), await subjects(`${base}..HEAD`)]
+    if (!then || then !== now) return null
+    // only the final tree is compared: that is what a squash lands; a rebase or a merge lands each commit as it stands
+    if (now.includes('\n')) {
+      try {
+        if ((await this.method()) !== 'squash') return null
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error
+        return null
+      }
+    }
+    if (!kept && (await this.uncovered(`${mb}..${tip}`, readStep)).length > 0) return null
+    const names = async (a: string, b: string) =>
+      (await this.sh.read(['git', '-c', 'core.quotepath=off', 'diff', '--no-renames', '--name-only', a, b]))
+        ?.split('\n')
+        .filter(Boolean)
+    const [before, after] = [await names(mb, tip), await names(base, 'HEAD')]
+    if (!before || !after) return null
+    const dir = mkdtempSync(join(tmpdir(), 'land-merge-'))
+    try {
+      const differing: string[] = []
+      for (const file of new Set([...before, ...after])) {
+        const verdict = await this.resolvedFile(dir, file, { mb, base, tip })
+        if (verdict === null) return null
+        if (verdict) differing.push(file)
+      }
+      if (differing.length === 0) return null
+      this.resolved = tip
+      this.keepTip(tip)
+      return { files: differing, compare: `${mb}..${tip} ${base}..HEAD` }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  /**
+   * One file of a resolved range: the reviewed change (merge base to tip) replayed on the base, as `git merge-file` does
+   * it. HEAD's file must be that merge with each conflict taken as one side or both. True when it needed a resolution, false
+   * when HEAD has the replay with no conflict in it, null when HEAD's file is anything else: text added by the resolver, a
+   * settled hunk dropped, or a file that is binary, added, deleted or renamed and not simply the one side that changed it.
+   */
+  private async resolvedFile(
+    dir: string,
+    file: string,
+    at: { mb: string; base: string; tip: string },
+  ): Promise<boolean | null> {
+    const revs = [at.mb, at.base, at.tip, 'HEAD']
+    // the tree entry, mode and blob id: a mode-only change is a change
+    const ids: (string | null)[] = []
+    for (const rev of revs) {
+      const entry = await this.sh.read(['git', '--literal-pathspecs', 'ls-tree', rev, '--', file])
+      ids.push(entry ? (entry.split('\t')[0] ?? null) : null)
+    }
+    const [m, b, t, r] = ids
+    // a file one side did not change is the other side's: HEAD has it as it is
+    if (r === t && b === m) return false
+    if (r === b && t === m) return false
+    if (ids.some((id) => id === null)) return null
+    const texts: Ran[] = []
+    for (const rev of revs) texts.push(await this.sh.run(['git', '--literal-pathspecs', 'show', `${rev}:${file}`]))
+    // a byte that is no UTF-8 reads as U+FFFD, and two different ones would compare equal
+    if (
+      texts.some(
+        (ran) => ran.code !== 0 || ran.out.includes('\0') || ran.out.includes('\uFFFD') || ran.out.startsWith('\uFEFF'),
+      )
+    )
+      return null
+    // the replay's mode: the reviewed change's when it changed the mode, else the base's
+    const mode = (id: string | null | undefined) => id?.split(' ')[0]
+    if (mode(r) !== (mode(t) === mode(m) ? mode(b) : mode(t))) return null
+    const [mbText, baseText, tipText, head] = texts.map((ran) => ran.out) as [string, string, string, string]
+    // git merge-file <current> <common> <other>: the base takes the reviewed change
+    const paths = [baseText, mbText, tipText].map((text, i) => {
+      const path = join(dir, `${i}`)
+      writeFileSync(path, text)
+      return path
+    })
+    const size = 31
+    const merge = await this.sh.run(['git', 'merge-file', '-p', '--marker-size', String(size), ...paths])
+    // the exit code counts the conflicts; a negative one (255 and up) is an error
+    if (merge.code > 127) return null
+    const verdict = resolution(merge.out, head, size)
+    return verdict.ok ? verdict.conflicts > 0 : null
   }
 
   /**
@@ -1374,6 +1507,8 @@ class Lander {
       )
     if (this.repo.mode === 'push' || before === after) return
     if (await this.landedAsChecked(before, after, head)) return
+    // the window accepted these commits on the review of the tip they resolve; agw would call them stale again
+    if (this.resolved) return
     try {
       for (const commit of await this.uncovered(`${before}..${after}`, 'report'))
         this.out(
@@ -1385,8 +1520,27 @@ class Lander {
     }
   }
 
+  /** The reviewed tip an earlier run accepted a resolution against; a tip the repo no longer has is no tip. */
+  private keptTip(): string | undefined {
+    const file = this.repo.tip
+    if (!file || !existsSync(file)) return undefined
+    return readFileSync(file, 'utf8').trim() || undefined
+  }
+
+  private keepTip(tip: string): void {
+    const file = this.repo.tip
+    if (!file) return
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, `${tip}\n`)
+    } catch {
+      // a run again then asks for the review it would have been spared: fail closed
+    }
+  }
+
   /** Counts a landed head once; the merge is done, so a failed write warns and never refuses. */
   landed(head: string): void {
+    if (this.repo.tip) rmSync(this.repo.tip, { force: true })
     const file = this.repo.lands
     if (!file) return
     try {
