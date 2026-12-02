@@ -25,5 +25,15 @@ export function storedChecks(
           work && options.workGhConfigDir ? { GH_CONFIG_DIR: options.workGhConfigDir } : {}
         return ok({ ...account, ...project?.project.env })
       }),
+    merge: (repo) =>
+      uow.run(async ({ planning }) => {
+        const project = projectOf(await planning.projects(), repo)
+        if (!project) return ok(null)
+        const rules = project.project.rules ?? []
+        // a brief names only what the project file states: a `merge`, `rules`
+        const merger = project.project.merge
+        if (merger === undefined && rules.length === 0) return ok(null)
+        return ok({ ...(merger ? { merger } : {}), rules })
+      }),
   }
 }

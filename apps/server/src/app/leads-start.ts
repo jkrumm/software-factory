@@ -224,6 +224,8 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     // The project's `env` reaches the session; a read that fails starts the lead without it, as before the key existed.
     const projectEnv = await deps.checks.env(repoPath)
     const mergeGuard = await deps.mergeGuard.has(worktree)
+    // a read that fails is the brief of today: it says nothing of merging
+    const policy = await deps.checks.merge(repoPath)
     const prompt = buildBrief({
       issue: {
         id: issue,
@@ -241,6 +243,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       notesMore: notes.more,
       checks: tiers.ok ? tiers.value : null,
       mergeGuard,
+      merge: policy.ok ? policy.value : null,
       signals,
       filedSpec,
       ...(previous ? { previous } : {}),

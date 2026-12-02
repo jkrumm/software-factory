@@ -742,9 +742,10 @@ export type Merger = (typeof MERGERS)[number]
 
 const MAX_ACCOUNTS = 8
 const MAX_RULES = 8
-const MERGE_CONSUMER = 'nothing yet: projectMerger (packages/contract/src/project-file.ts) answers it, no verb reads it'
-const NOT_READ_YET = 'nothing yet: read by a later release'
+const MERGE_CONSUMER =
+  'factory land (apps/cli/src/land.ts) and the lead brief (apps/server/src/domains/leads/brief.ts), through projectMerger'
 const ACCOUNTS_CONSUMER = 'admission and the account move (apps/server/src/domains/capacity/accounts.ts, pickAccount)'
+const RULES_CONSUMER = 'the lead brief (apps/server/src/domains/leads/brief.ts, apps/server/src/app/leads-checks.ts)'
 
 /** A Claude account's name in the accounts registry. */
 const AccountName = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'an account name: lowercase letters, digits and dash')
@@ -806,7 +807,7 @@ const projectObject = () =>
         .optional()
         .meta(
           about(
-            'who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves and merges it). Unset: `person` for a host-local file, `factory` for a committed one',
+            'who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves it: `factory land` waits for the approval and holds no merge window). Unset: `person` for a host-local file, `factory` for a committed one',
             MERGE_CONSUMER,
           ),
         ),
@@ -827,7 +828,7 @@ const projectObject = () =>
         .meta(
           about(
             `where the repo's own rules are, up to ${MAX_RULES} files: a path inside the repo (\`docs/rules.md\`) or an absolute one on the host. The lead's brief points at them`,
-            NOT_READ_YET,
+            RULES_CONSUMER,
           ),
         ),
       leads: z

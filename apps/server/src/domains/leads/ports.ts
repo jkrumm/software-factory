@@ -223,6 +223,15 @@ export interface Checks {
   of(repo: string): Promise<Result<CheckTiers | null>>
   /** the project's `env`: variables exported into every lead of the repo; empty for a repo with no project */
   env(repo: string): Promise<Result<Readonly<Record<string, string>>>>
+  /** who merges the repo's changes and where its rules are; `null` where the project file states neither a `merge` nor `rules` */
+  merge(repo: string): Promise<Result<MergePolicy | null>>
+}
+
+/** The project's `merge` (as the contract resolves it) and `rules` paths, for the brief. */
+export interface MergePolicy {
+  /** what the project file's own `merge` says; absent where it names none, so the brief says nothing of who merges */
+  merger?: 'factory' | 'person'
+  rules: readonly string[]
 }
 
 /** Whether the lead's worktree has a `make merge-guard` target, so the brief says so and the lead does not look; null: unreadable. */
