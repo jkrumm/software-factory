@@ -16,7 +16,6 @@ import {
   fetchFlowTrend,
   fetchFinders,
   fetchJudgments,
-  fetchLoopYield,
   fetchFriction,
   fetchHost,
   fetchIssue,
@@ -290,7 +289,7 @@ export function useFriction(days: number) {
   })
 }
 
-/** The finders the friction and hygiene loops file for, muted ones first. */
+/** Every finder the loops file for with its figure, verdicts and cost, muted ones first. */
 export function useFinders() {
   const live = useLive()
   return useQuery({
@@ -306,16 +305,6 @@ export function useJudgments(days: number) {
   return useQuery({
     queryKey: ['judgments', days],
     queryFn: ({ signal }) => fetchJudgments(days, signal),
-    refetchInterval: pollEvery(live),
-  })
-}
-
-/** What each signal-filing loop yielded over the last 7 and 30 days. */
-export function useLoopYield() {
-  const live = useLive()
-  return useQuery({
-    queryKey: ['loop-yield'],
-    queryFn: ({ signal }) => fetchLoopYield(signal),
     refetchInterval: pollEvery(live),
   })
 }

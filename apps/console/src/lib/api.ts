@@ -20,7 +20,6 @@ import {
   FlowTrendSeries,
   FindersModel,
   JudgmentsModel,
-  LoopYieldModel,
   FrictionModel,
   HostHistoryModel,
   ProjectDigestsModel,
@@ -170,7 +169,6 @@ export const fetchFinders = (signal?: AbortSignal) => getJson('/v1/finders', Fin
 /** What became of each judge's answers over the last `days` days. */
 export const fetchJudgments = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/judgments?days=${days}`, JudgmentsModel, signal)
-export const fetchLoopYield = (signal?: AbortSignal) => getJson('/v1/loop-yield', LoopYieldModel, signal)
 /** Every account as the picker judges it, with its leads. One the registry switches off is in the list (`enabled: false`): the strip leaves it out, the Accounts screen names it. */
 export const fetchAccounts = (signal?: AbortSignal) => getJson('/v1/accounts', AccountsView, signal)
 export const fetchMachine = (signal?: AbortSignal) => getJson('/v1/machine', MachineModel, signal)

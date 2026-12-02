@@ -469,8 +469,9 @@ within 7 days is not filed: that subject is **held** (`factory read finders` lis
 **The ledger** (`domains/improve/ledger.ts`, `factory.loop_findings`): which Issue a loop's finding opened, and the figure it was filed against. The loop reads
 the figure again `READ_AFTER_DAYS` after the Issue closed (friction 7, the others 3; throughput counts from the ship) and stores a verdict: `moved`, `flat`
 (within `FLAT_WITHIN`, 10 %, for every loop and the retro), `worse` or `unmeasured`. A finding with no figure (hygiene's `judgment`) is `flat` when the next
-full pass raises the same key again, `moved` when it does not. `GET /v1/loop-yield` (`read/loop-yield.ts`)
-answers per loop over 7 and 30 days.
+full pass raises the same key again, `moved` when it does not. `GET /v1/finders` (`app/loops/finders.ts`) answers per finder:
+its figure, `READ_AFTER_DAYS`, the Issues `measured` (`moved`, `flat`, `worse`), those `unmeasured` and the list dollars of its Issues
+(null while the usage schema cannot be read).
 
 **The judge ledger.** `GET /v1/judgments` (`factory read judgments`, `read/judgments.ts`) checks each judge's answers
 against what followed, from `issue_events` and the tables the judges already write: no column of its own. Each answer is

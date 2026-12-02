@@ -6,12 +6,11 @@ import {
   chartTarget,
   drawsHistory,
   finderWords,
-  closeWords,
   judgmentsLineWords,
   missWords,
   overTheLine,
   shareWords,
-  yieldWords,
+  finderRow,
   comparisonWords,
   besideWords,
   distanceWords,
@@ -135,6 +134,14 @@ test('finderWords: a muted finder says when it is asked again, a probation finde
     open: 0,
     mutedUntil: '2026-11-15T10:00:00.000Z',
     held: [],
+    figure: 'items the probe still finds',
+    readAfterDays: 3,
+    measured: 0,
+    moved: 0,
+    flat: 0,
+    worse: 0,
+    unmeasured: 0,
+    dollars: null,
   }
   expect(finderWords(finder)).toBe('3 of 4 dropped, cancelled or flat, asked again 2026-11-15')
   expect(finderWords({ ...finder, status: 'probation' })).toBe(
@@ -379,32 +386,32 @@ test('frictionRanking: most first, the totals left out, the top five apart, the 
   expect(by.e).toMatchObject({ change: 'no earlier window', tone: 'neutral' })
 })
 
-test('closeWords: minutes under two hours, hours under two days, days after; a dash for none', () => {
-  expect(closeWords(null)).toBe('–')
-  expect(closeWords(20)).toBe('1 min')
-  expect(closeWords(5_400)).toBe('90 min')
-  expect(closeWords(3 * 3_600)).toBe('3 h')
-  expect(closeWords(3 * 86_400)).toBe('3 d')
-})
-
-test('yieldWords: what a loop’s Issues came to, healed counted as done', () => {
-  const base = {
-    days: 7,
-    passes: 1,
-    signals: 5,
-    issues: 5,
-    done: 2,
-    moved: 1,
-    movedShare: 0.5,
-    healed: 1,
-    dropped: 1,
-    cancelled: 0,
+test('finderRow: moved is counted over the measured ones, dollars are a dash while unpriced', () => {
+  const finder: Finder = {
+    loop: 'hygiene',
+    finder: 'links',
+    status: 'open',
+    issues: 9,
+    decided: 8,
+    noise: 1,
+    share: 0.125,
     open: 1,
-    medianCloseSeconds: 60,
-    finders: [],
+    mutedUntil: null,
+    held: [],
+    figure: 'items the probe still finds',
+    readAfterDays: 3,
+    measured: 14,
+    moved: 12,
+    flat: 1,
+    worse: 1,
+    unmeasured: 3,
+    dollars: 12.5,
   }
-  expect(yieldWords(base)).toBe('3 done, 1 dropped or cancelled, 1 open')
-  expect(yieldWords({ ...base, issues: 0 })).toBe('no Issue')
+  expect(finderRow(finder)).toEqual({ status: 'open', readAfter: '3 d', moved: '12 of 14', dollars: '$12.50' })
+  expect(finderRow({ ...finder, measured: 0, moved: 0, flat: 0, worse: 0, dollars: null })).toMatchObject({
+    moved: '–',
+    dollars: '–',
+  })
 })
 
 test('the judge ledger reads as a share, a line and the misses', () => {

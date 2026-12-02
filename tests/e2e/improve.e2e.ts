@@ -131,7 +131,7 @@ test('one card per KPI in the order the Console shows, each the figures the API 
     'What the light seat delivers',
     'Reviewers',
     'Friction',
-    'What the loops yielded',
+    'Finders',
     'Judges checked against what happened',
     'Muted finders',
   ])
@@ -236,27 +236,43 @@ test('a KPI the API does not measure says Not measured and why, and no id leaks 
   expect(await page.locator('body').innerText()).not.toMatch(/issue_\d+|lead-\d+|#\d+/)
 })
 
-test('what the loops yielded reads the API: a row per loop and window with its signals, Issues and passes', async ({
+test('the finders table reads the API: a row per finder with its figure, what became of it and what it cost', async ({
   page,
   apiUrl,
 }) => {
   const model = await api<{
-    loops: { loop: string; windows: { days: number; passes: number | null; signals: number; issues: number }[] }[]
-  }>(apiUrl, '/v1/loop-yield')
+    finders: {
+      loop: string
+      finder: string
+      figure: string
+      readAfterDays: number
+      issues: number
+      measured: number
+      moved: number
+      flat: number
+      worse: number
+      unmeasured: number
+      dollars: number | null
+    }[]
+  }>(apiUrl, '/v1/finders')
   await page.goto('/improve')
-  const table = page.getByRole('table', { name: 'What the loops yielded' })
-  const rows = table.getByRole('row')
-  await expect(rows).toHaveCount(1 + model.loops.length * 2)
-  // the header row, then each loop's windows in the order the API gives them
-  let at = 1
-  for (const loop of model.loops)
-    for (const window of loop.windows) {
-      const cells = rows.nth(at++).getByRole('cell')
-      await expect(cells.nth(0)).toHaveText(String(window.days))
-      await expect(cells.nth(1)).toHaveText(window.passes === null ? '–' : String(window.passes))
-      await expect(cells.nth(2)).toHaveText(String(window.signals))
-      await expect(cells.nth(3)).toHaveText(String(window.issues))
-    }
+  const table = page.getByRole('table', { name: 'Finders' })
+  await expect(table.locator('tr[data-finder]')).toHaveCount(model.finders.length)
+  for (const f of model.finders) {
+    const row = table
+      .locator('tr[data-finder]')
+      .filter({ hasText: `${f.loop} · ${f.finder}` })
+      .first()
+    const cells = row.getByRole('cell')
+    await expect(cells.nth(1)).toHaveText(f.figure)
+    await expect(cells.nth(2)).toHaveText(`${f.readAfterDays} d`)
+    await expect(cells.nth(3)).toHaveText(String(f.issues))
+    await expect(cells.nth(4)).toHaveText(f.measured === 0 ? '–' : `${f.moved} of ${f.measured}`)
+    await expect(cells.nth(5)).toHaveText(String(f.flat))
+    await expect(cells.nth(6)).toHaveText(String(f.worse))
+    await expect(cells.nth(7)).toHaveText(String(f.unmeasured))
+    await expect(cells.nth(8)).toHaveText(f.dollars === null ? '–' : `$${f.dollars.toFixed(2)}`)
+  }
 })
 
 test('the judge ledger reads the API: a row per judge with its answers, how many were decided, what stood and the share that did not', async ({

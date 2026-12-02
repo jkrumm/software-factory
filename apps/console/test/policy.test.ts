@@ -54,7 +54,6 @@ describe('affected', () => {
     kpis: ['kpis', 7],
     friction: ['friction', 7],
     classes: ['finders'],
-    yields: ['loop-yield'],
     accounts: ['accounts'],
     machine: ['machine'],
     issue12: ['issue', '12'],

@@ -5,7 +5,6 @@ import type {
   KpiKey,
   KpiModel,
   JudgmentsModel,
-  LoopYieldModel,
   SeatsModel,
 } from '@software-factory/contract'
 import { THRESHOLDS } from '@software-factory/contract'
@@ -21,13 +20,12 @@ import { buttonVariants } from '@/components/ui/button'
 import {
   chartTarget,
   finderIsQuiet,
+  finderRow,
   finderWords,
-  closeWords,
   judgmentsLineWords,
   missWords,
   overTheLine,
   shareWords,
-  yieldWords,
   comparisonWords,
   DEFAULT_WINDOW,
   besideWords,
@@ -63,7 +61,7 @@ import {
 } from '@/lib/improve'
 import { ImproveSkeleton } from '@/components/skeletons'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { useFinders, useFriction, useJudgments, useKpis, useLoopYield, useSeats } from '@/lib/queries'
+import { useFinders, useFriction, useJudgments, useKpis, useSeats } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/improve')({
@@ -390,37 +388,49 @@ function JudgmentsSection({ model }: { model: JudgmentsModel | undefined }) {
   )
 }
 
-/** What each loop that files signals led to: the Issues its signals opened and how those ended, the pace of a close, the kinds it files most. */
-function LoopYieldSection({ model }: { model: LoopYieldModel | undefined }) {
+/** Every finder with the figure it is judged by, when that figure is read again, what became of the figures and what its Issues cost. */
+function FindersTable({ model }: { model: FindersModel | undefined }) {
   return (
-    <div data-shot="improve-yield">
-      <Section title="What the loops yielded">
+    <div data-shot="improve-finders">
+      <Section title="Finders">
         {model === undefined ? (
           <p className="text-sm text-muted-foreground">Loading</p>
         ) : (
           <PanelTable
-            caption="What the loops yielded"
-            heads={['Loop', 'Days', 'Passes', 'Signals', 'Issues', 'How they ended', 'Median to close', 'Most filed']}
-            left={[1, 5, 7]}
+            caption="Finders"
+            heads={[
+              'Loop · finder',
+              'Status',
+              'Figure',
+              'Read again',
+              'Issues',
+              'Moved',
+              'Flat',
+              'Worse',
+              'Unmeasured',
+              'Cost',
+            ]}
+            left={[1, 2]}
           >
-            {model.loops.flatMap((loop) =>
-              loop.windows.map((window, index) => (
-                <tr key={`${loop.loop}/${window.days}`} className="border-t">
+            {model.finders.map((finder) => {
+              const row = finderRow(finder)
+              return (
+                <tr key={`${finder.loop}/${finder.finder}`} className="border-t" data-finder={finder.finder}>
                   <th scope="row" className={ROW_HEAD}>
-                    {index === 0 ? loop.loop : ''}
+                    {finder.loop} · {finder.finder}
                   </th>
-                  <td className="px-4 py-2 tabular-nums">{window.days}</td>
-                  <td className={CELL}>{window.passes ?? '–'}</td>
-                  <td className={CELL}>{window.signals}</td>
-                  <td className={CELL}>{window.issues}</td>
-                  <td className="px-4 py-2">{yieldWords(window)}</td>
-                  <td className={CELL}>{closeWords(window.medianCloseSeconds)}</td>
-                  <td className="px-4 py-2 text-muted-foreground">
-                    {window.finders.map((c) => `${c.finder} (${c.issues})`).join(', ') || '–'}
-                  </td>
+                  <td className="px-4 py-2">{row.status}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{finder.figure}</td>
+                  <td className={CELL}>{row.readAfter}</td>
+                  <td className={CELL}>{finder.issues}</td>
+                  <td className={CELL}>{row.moved}</td>
+                  <td className={CELL}>{finder.flat}</td>
+                  <td className={CELL}>{finder.worse}</td>
+                  <td className={CELL}>{finder.unmeasured}</td>
+                  <td className={CELL}>{row.dollars}</td>
                 </tr>
-              )),
-            )}
+              )
+            })}
           </PanelTable>
         )}
       </Section>
@@ -617,7 +627,6 @@ function Improve() {
   const friction = useFriction(days)
   const finders = useFinders()
   const judgments = useJudgments(THRESHOLDS.judges.windowDays)
-  const yields = useLoopYield()
   const seats = useSeats(days)
 
   if (!kpis.data) {
@@ -646,7 +655,7 @@ function Improve() {
             </>
           ) : null}
           <FrictionSection model={friction.data} pending={friction.isPending} />
-          <LoopYieldSection model={yields.data} />
+          <FindersTable model={finders.data} />
           <JudgmentsSection model={judgments.data} />
           <FindersSection model={finders.data} />
         </div>

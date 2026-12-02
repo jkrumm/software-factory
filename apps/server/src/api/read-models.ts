@@ -7,7 +7,6 @@ import {
   ErrorBody,
   FindersModel,
   JudgmentsModel,
-  LoopYieldModel,
   FixFollowModel,
   FlowModel,
   FLOW_TREND_DEFAULT_WINDOW,
@@ -57,14 +56,13 @@ import { readFixFollow } from '../read/fix-follow.ts'
 import { readFriction } from '../read/friction.ts'
 import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
-import { type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
+import { costOfIssues, type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
 import { readSeats } from '../read/seats-model.ts'
 import { readRetro } from '../read/retro.ts'
 import { readThroughput } from '../read/throughput.ts'
 import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.ts'
 import { loadOpenProjects } from '../read/work.ts'
 import { readJudgments } from '../read/judgments.ts'
-import { readLoopYield } from '../read/loop-yield.ts'
 import { loopReads } from '../read/loops.ts'
 import { needsModel, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
@@ -639,29 +637,18 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       async () => {
         if (!deps) return unavailable
         const at = now()
-        return Response.json(FindersModel.parse(await finders(loopReads(deps.sql), at)))
+        return Response.json(
+          FindersModel.parse(
+            await finders(loopReads(deps.sql), at, { cost: (issues) => costOfIssues(deps.sql, issues) }),
+          ),
+        )
       },
       {
         response: { 200: FindersModel, ...errorResponses(503) },
         detail: {
           operationId: 'read.finders',
           summary:
-            'the kinds of finding the friction, hygiene, self-watch and throughput loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds and when a muted finder is asked again',
-        },
-      },
-    )
-    .get(
-      '/loop-yield',
-      async () => {
-        if (!deps) return unavailable
-        return Response.json(LoopYieldModel.parse(await readLoopYield(deps.sql, { now: now() })))
-      },
-      {
-        response: { 200: LoopYieldModel, ...errorResponses(503) },
-        detail: {
-          operationId: 'read.loop-yield',
-          summary:
-            'what each loop that files signals (friction, hygiene, selfwatch, throughput) yielded over the last 7 and 30 days: passes, signals filed, the Issues they opened and how those ended (done, healed, dropped, cancelled, still open), the median time to close and the three kinds of finding with most Issues',
+            'the kinds of finding the friction, hygiene, self-watch and throughput loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds, when a muted finder is asked again, the figure it is judged by and the day it is read again, the Issues measured (moved, flat, worse) and unmeasured, and the list dollars of its Issues',
         },
       },
     )

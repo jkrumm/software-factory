@@ -63,8 +63,11 @@ beforeAll(async () => {
 })
 afterAll(() => db.stop())
 
+/** The usage schema is not readable: no finder is priced. */
+const unpriced = () => Promise.resolve(null)
+
 test('muted first, then probation, then open, with the counts the verdict stands on', async () => {
-  const model = FindersModel.parse(await finders(loopReads(db.sql), NOW))
+  const model = FindersModel.parse(await finders(loopReads(db.sql), NOW, { cost: unpriced }))
   expect(model.at).toBe(NOW.toISOString())
   expect(model.finders).toEqual([
     {
@@ -78,6 +81,14 @@ test('muted first, then probation, then open, with the counts the verdict stands
       open: 0,
       mutedUntil: day(11, 15).toISOString(),
       held: [],
+      figure: 'items the probe still finds',
+      readAfterDays: 3,
+      measured: 0,
+      moved: 0,
+      flat: 0,
+      worse: 0,
+      unmeasured: 0,
+      dollars: null,
     },
     {
       loop: 'friction',
@@ -90,6 +101,14 @@ test('muted first, then probation, then open, with the counts the verdict stands
       open: 0,
       mutedUntil: day(10, 11).toISOString(),
       held: [],
+      figure: 'occurrences in the rolling week',
+      readAfterDays: 7,
+      measured: 0,
+      moved: 0,
+      flat: 0,
+      worse: 0,
+      unmeasured: 0,
+      dollars: null,
     },
     {
       loop: 'hygiene',
@@ -102,6 +121,14 @@ test('muted first, then probation, then open, with the counts the verdict stands
       open: 1,
       mutedUntil: null,
       held: [],
+      figure: 'items the probe still finds',
+      readAfterDays: 3,
+      measured: 0,
+      moved: 0,
+      flat: 0,
+      worse: 0,
+      unmeasured: 0,
+      dollars: null,
     },
   ])
 })
@@ -140,7 +167,7 @@ test('throughput finders are listed; a flat verdict counts as a drop; two Issues
     key: 'step_peak_mib:web',
     verdict: 'worse',
   })
-  const model = FindersModel.parse(await finders(loopReads(db.sql), NOW))
+  const model = FindersModel.parse(await finders(loopReads(db.sql), NOW, { cost: unpriced }))
   expect(model.finders.find((f) => f.loop === 'throughput')).toEqual({
     loop: 'throughput',
     finder: 'step_peak_mib',
@@ -152,5 +179,48 @@ test('throughput finders are listed; a flat verdict counts as a drop; two Issues
     open: 0,
     mutedUntil: day(11, 20).toISOString(),
     held: [{ repo: 'app', subject: key, until: day(11, 8).toISOString() }],
+    figure: 'step_peak_mib over the days after the ship',
+    readAfterDays: 3,
+    measured: 3,
+    moved: 0,
+    flat: 2,
+    worse: 1,
+    unmeasured: 0,
+    dollars: null,
   })
+})
+
+test('a finder counts moved over the measured Issues, unmeasured apart, and sums the list dollars of its Issues', async () => {
+  const verdicts = ['moved', 'moved', 'moved', 'flat', 'unmeasured']
+  for (const [i, verdict] of verdicts.entries())
+    await finding('hygiene', 'app', 'deps', day(10, 1 + i), day(10, 2 + i), i === 4 ? 'dropped' : 'done', { verdict })
+  await finding('hygiene', 'app', 'deps', day(11, 6), null)
+  const asked: string[][] = []
+  const model = FindersModel.parse(
+    await finders(loopReads(db.sql), NOW, {
+      cost: (issues) => {
+        asked.push([...issues])
+        return Promise.resolve(issues.length * 1.5)
+      },
+    }),
+  )
+  const deps = model.finders.find((f) => f.finder === 'deps')
+  expect(deps).toMatchObject({ issues: 6, measured: 4, moved: 3, flat: 1, worse: 0, unmeasured: 1, dollars: 9 })
+  expect(asked.some((issues) => issues.length === 6)).toBe(true)
+  // 12 of 14 moved was the old reading of a finder whose Issues were mostly never measured: moved stays under measured
+  expect(deps ? deps.moved <= deps.measured : false).toBe(true)
+})
+
+test('once the usage schema answers null no further finder is priced, and the read still answers', async () => {
+  let calls = 0
+  const model = FindersModel.parse(
+    await finders(loopReads(db.sql), NOW, {
+      cost: () => {
+        calls += 1
+        return Promise.resolve(null)
+      },
+    }),
+  )
+  expect(calls).toBe(1)
+  expect(model.finders.every((f) => f.dollars === null)).toBe(true)
 })

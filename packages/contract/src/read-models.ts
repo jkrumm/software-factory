@@ -1025,6 +1025,22 @@ export const Finder = z
     mutedUntil: at.nullable(),
     /** subjects held: the finder filed two Issues for one finding key in one repo within a week, so it files no third until `until` */
     held: z.array(z.strictObject({ repo: z.string(), subject: z.string(), until: at })),
+    /** the number the finder files against and is judged by, in words */
+    figure: z.string(),
+    /** the days after an Issue closes (a throughput finding: after it ships) that its figure is read again */
+    readAfterDays: z.number().int(),
+    /** Issues whose figure was read again and gave a verdict: moved + flat + worse */
+    measured: z.number().int(),
+    /** of the measured ones, the figure fell */
+    moved: z.number().int(),
+    /** of the measured ones, the figure stayed within the flat line */
+    flat: z.number().int(),
+    /** of the measured ones, the figure rose */
+    worse: z.number().int(),
+    /** Issues that ended with no figure to read (dropped, cancelled, no source): counted apart, never as moved */
+    unmeasured: z.number().int(),
+    /** list-price dollars of the lead sessions of every Issue the finder filed; null while the usage schema cannot be read */
+    dollars: z.number().nullable(),
   })
   .meta({ id: 'Finder' })
 export type Finder = z.infer<typeof Finder>
@@ -1037,62 +1053,6 @@ export const FindersModel = z
   })
   .meta({ id: 'FindersModel' })
 export type FindersModel = z.infer<typeof FindersModel>
-
-// -- what the loops yield ----------------------------------------------------------------------------------------------
-
-/** The loops this read counts; the steward files only the signal of a drop, which is not counted, and the others file none. */
-export const YIELD_LOOPS = ['friction', 'hygiene', 'selfwatch', 'throughput'] as const
-
-export const LoopYieldFinder = z
-  .strictObject({
-    /** the finder: the pattern group, probe, finding kind or KPI the loop filed under */
-    finder: z.string(),
-    issues: z.number().int(),
-    /** of those, dropped or cancelled */
-    noise: z.number().int(),
-  })
-  .meta({ id: 'LoopYieldFinder' })
-export type LoopYieldFinder = z.infer<typeof LoopYieldFinder>
-
-/** One loop over one window: what it filed and how it ended. Issues are counted by the day they were filed. */
-export const LoopYieldWindow = z
-  .strictObject({
-    days: z.number().int(),
-    /** recorded passes (a pass that filed nothing too); null for a loop that keeps no record of its passes */
-    passes: z.number().int().nullable(),
-    /** signals the loop filed, as its own record counts them (a repeat that amended an Issue is one) */
-    signals: z.number().int(),
-    /** distinct Issues those signals opened or reached */
-    issues: z.number().int(),
-    done: z.number().int(),
-    /** of the done ones, those whose figure moved (the number the finding was filed against fell once its Issue closed) */
-    moved: z.number().int(),
-    /** moved / done; null with no Issue done: a done Issue whose figure was not read, or whose finding keeps none, is not moved */
-    movedShare: z.number().nullable(),
-    healed: z.number().int(),
-    dropped: z.number().int(),
-    cancelled: z.number().int(),
-    /** not closed yet */
-    open: z.number().int(),
-    /** median seconds from the Issue's filing to its close, over the closed ones; null with none */
-    medianCloseSeconds: z.number().nullable(),
-    /** the three finders with the most Issues, then by name */
-    finders: z.array(LoopYieldFinder),
-  })
-  .meta({ id: 'LoopYieldWindow' })
-export type LoopYieldWindow = z.infer<typeof LoopYieldWindow>
-
-export const LoopYield = z
-  .strictObject({
-    loop: z.enum(YIELD_LOOPS),
-    /** the last 7 days, then the last 30 */
-    windows: z.array(LoopYieldWindow),
-  })
-  .meta({ id: 'LoopYield' })
-export type LoopYield = z.infer<typeof LoopYield>
-
-export const LoopYieldModel = z.strictObject({ at, loops: z.array(LoopYield) }).meta({ id: 'LoopYieldModel' })
-export type LoopYieldModel = z.infer<typeof LoopYieldModel>
 
 // -- the judge ledger ----------------------------------------------------------------------------------------------------
 
