@@ -77,7 +77,7 @@ beforeAll(async () => {
   sql = db.sql
   await sql`CREATE SCHEMA usage`
   await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
-  await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`
+  await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric, source text, lane_detail jsonb)`
   await issue('issue_1', { at: daysAgo(2), seat: OPUS, filed: true, costs: [10, 5], minutes: 60 })
   await issue('issue_2', { at: daysAgo(3), seat: OPUS, filed: true, costs: [20], minutes: 120 })
   await issue('issue_3', { at: daysAgo(1), seat: LEAD, filed: false, costs: [2], minutes: 30 })

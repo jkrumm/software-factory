@@ -18,7 +18,7 @@ import { QUEUE_GROUPS, admissionWaits, hoursByKind, isWait, queuedHours } from '
 import { cycleBesideFigures, SHIPPED_OUTCOMES } from './kpis-cycle.ts'
 import { firstWatches, flowFigures, passedWithCiRead, verificationParts } from './kpis-flow.ts'
 import { FOLLOW_MS, followFigures, followGroups, readFollowShips } from './fix-follow.ts'
-import { costBySeat, spawnSessionIds, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
+import { costBySeat, recordsOf, spawnSessionIds, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
 
 /** The owner's actions on an Issue that the factory should have settled; the events that count are these kinds. */
 export const TOUCH_EVENTS = ['noted', 'woken', 'cancelled', 'reopened'] as const
@@ -359,6 +359,17 @@ async function sessionsOf(tx: SQL, w: Window): Promise<Array<string | number | b
   return sessionsOfIssues(tx, filed)
 }
 
+/** The spawn ids of these Issues' leads: an OpenCode lead's gateway rows bind to them, not to a Claude session its hooks reported. */
+async function spawnedOf(tx: SQL, filed: readonly string[]): Promise<string[]> {
+  if (filed.length === 0) return []
+  return Texts.parse(
+    await tx`
+      SELECT DISTINCT 'lead-' || substr(issue_id, 7) || '-' || (payload->>'attempt') AS v FROM factory.issue_events
+      WHERE kind = 'lead_started' AND result = 'applied' AND payload->>'attempt' IS NOT NULL
+        AND issue_id = ANY(${tx.array([...filed], 'TEXT')})`,
+  ).flatMap((r) => spawnSessionIds(r.v))
+}
+
 /** The usage sessions of these Issues, by the same two lookups as `sessionsOf`. */
 async function sessionsOfIssues(tx: SQL, filed: readonly string[]): Promise<Array<string | number | bigint>> {
   if (filed.length === 0) return []
@@ -371,14 +382,7 @@ async function sessionsOfIssues(tx: SQL, filed: readonly string[]): Promise<Arra
   const byNumber = Ids.parse(
     await tx`SELECT s.id FROM usage.sessions s WHERE s.issue_id = ANY(${tx.array(numbers, 'TEXT')})`,
   )
-  // An OpenCode lead's gateway rows bind to its spawn key, not to a Claude session its hooks reported.
-  const spawned = Texts.parse(
-    await tx`
-      SELECT DISTINCT 'lead-' || substr(issue_id, 7) || '-' || (payload->>'attempt') AS v FROM factory.issue_events
-      WHERE kind = 'lead_started' AND result = 'applied' AND payload->>'attempt' IS NOT NULL
-        AND issue_id = ANY(${tx.array([...filed], 'TEXT')})`,
-  ).flatMap((r) => spawnSessionIds(r.v))
-  claude.push(...spawned)
+  claude.push(...(await spawnedOf(tx, filed)))
   const byClaude =
     claude.length === 0
       ? []
@@ -474,10 +478,9 @@ export async function costOfIssues(sql: SQL, issues: readonly string[], timeoutM
         await tx`SELECT to_regclass('usage.sessions') IS NOT NULL AND to_regclass('usage.records_unique') IS NOT NULL AS present`
       if (!z.object({ present: z.boolean() }).parse(row).present) return null
       const ids = await sessionsOfIssues(tx, [...issues])
-      if (ids.length === 0) return 0
       const [sum] = await tx`
         SELECT coalesce(sum(r.cost_usd), 0)::float8 AS cost FROM usage.records_unique r
-        WHERE r.session_id = ANY(${tx.array(ids, 'BIGINT')})`
+        WHERE ${recordsOf(tx, ids, await spawnedOf(tx, issues))}`
       return z.object({ cost: z.coerce.number() }).parse(sum).cost
     })
   } catch {

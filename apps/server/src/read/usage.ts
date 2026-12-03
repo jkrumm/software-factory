@@ -8,6 +8,10 @@ import { boundedRead } from './bounded.ts'
  * the usage side tagged with its number. Everything is read from `usage.sessions` and `usage.records_unique`, the two
  * relations the `factory` role may read. Nothing is copied: a figure is joined at read, and one that cannot be read is
  * absent, never zero.
+ *
+ * The agw gateway writes its records with the caller's session id in `lane_detail` and no session: usage-tracker's hourly
+ * repair pass makes the `usage.sessions` row and links them. An OpenCode lead's records are therefore also read by that id
+ * while they are unlinked (`recordsOf`), or the lead reads zero, or short, for up to an hour.
  */
 
 export const USAGE_TIMEOUT_MS = 20_000
@@ -17,6 +21,17 @@ export const USAGE_TIMEOUT_MS = 20_000
  * bind to its spawn key (`x-agw-session`, the key or its OpenCode session id `ses_<key>`), a Claude Code lead's never do.
  */
 export const spawnSessionIds = (key: string): string[] => [key, `ses_${key}`]
+
+/**
+ * The `WHERE` of a read over `usage.records_unique r`: the records of these sessions, and the gateway's not yet linked
+ * records of these spawn ids. One statement, one snapshot: a record the repair links meanwhile is never counted twice.
+ */
+export const recordsOf = (tx: SQL, sessions: ReadonlyArray<string | number | bigint>, spawned: readonly string[]) =>
+  tx`(r.session_id = ANY(${tx.array([...sessions], 'BIGINT')}) OR (r.source = 'gateway' AND r.session_id IS NULL
+    AND r.lane_detail->>'session' = ANY(${tx.array([...spawned], 'TEXT')})))`
+
+/** The id an unlinked gateway record is summed under: its spawn id, marked so it is never taken for a session row's. */
+const UNLINKED = 'unlinked:'
 
 export interface UsageFigures {
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
@@ -107,13 +122,12 @@ export async function loadUsage(
 ): Promise<Map<number, IssueUsage> | null> {
   const timeoutMs = input.timeoutMs ?? USAGE_TIMEOUT_MS
   const numbers = input.issues.map((issue) => String(issue.number))
+  const spawned = input.issues.flatMap((issue) => issue.attempts.flatMap((a) => spawnSessionIds(a.key)))
   const claude = [
-    ...new Set(
-      input.issues.flatMap((issue) => issue.attempts.flatMap((a) => [...a.claudeSessions, ...spawnSessionIds(a.key)])),
-    ),
+    ...new Set([...input.issues.flatMap((issue) => issue.attempts.flatMap((a) => [...a.claudeSessions])), ...spawned]),
   ]
   if (numbers.length === 0) return new Map()
-  let found: { sessions: SessionRow[]; sums: Map<string, SessionSums>; shares: boolean } | null
+  let found: { sessions: SessionRow[]; unlinked: SessionRow[]; sums: Map<string, SessionSums>; shares: boolean } | null
   try {
     found = await boundedRead(sql, timeoutMs, async (tx) => {
       // inside the try: `to_regclass` raises "permission denied for schema usage" when the role has no USAGE on it
@@ -136,24 +150,29 @@ export async function loadUsage(
             )
       const sessions = [...new Map([...tagged, ...reported].map((s) => [s.id, s])).values()]
       const sums = new Map<string, SessionSums>()
-      if (sessions.length > 0) {
+      if (sessions.length > 0 || spawned.length > 0) {
         const rows = Sums.array().parse(
           await tx`
-            SELECT r.session_id AS session, sum(r.input_tokens)::float8 AS input, sum(r.output_tokens)::float8 AS output,
+            SELECT coalesce(r.session_id::text, ${UNLINKED}::text || (r.lane_detail->>'session')) AS session, sum(r.input_tokens)::float8 AS input, sum(r.output_tokens)::float8 AS output,
               sum(r.cache_read_tokens)::float8 AS cache_read,
               sum(r.cache_write_5m_tokens + r.cache_write_1h_tokens)::float8 AS cache_write,
               coalesce(sum(r.cost_usd), 0)::float8 AS cost,
               coalesce(array_agg(DISTINCT r.model) FILTER (WHERE r.model IS NOT NULL), '{}') AS models
             FROM usage.records_unique r
-            WHERE r.session_id = ANY(${tx.array(
+            WHERE ${recordsOf(
+              tx,
               sessions.map((s) => s.id),
-              'BIGINT',
-            )})
-            GROUP BY r.session_id`,
+              spawned,
+            )}
+            GROUP BY 1`,
         )
         for (const sum of rows) sums.set(sum.session, sum)
       }
-      return { sessions, sums, shares: present.shares }
+      // unlinked records stand in as one session each, so an attempt counts them like any other
+      const unlinked = [...sums.keys()]
+        .filter((id) => id.startsWith(UNLINKED))
+        .map((id): SessionRow => ({ id, claude: id.slice(UNLINKED.length), issue: null, sub: false }))
+      return { sessions, unlinked, sums, shares: present.shares }
     })
   } catch {
     return null
@@ -182,7 +201,8 @@ export async function loadUsage(
   }
 
   const byClaude = new Map<string, SessionRow[]>()
-  for (const session of sessions) byClaude.set(session.claude, [...(byClaude.get(session.claude) ?? []), session])
+  for (const session of [...sessions, ...found.unlinked])
+    byClaude.set(session.claude, [...(byClaude.get(session.claude) ?? []), session])
   const result = new Map<number, IssueUsage>()
   for (const issue of input.issues) {
     const attempts = new Map<string, UsageFigures>()

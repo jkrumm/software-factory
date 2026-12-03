@@ -698,7 +698,7 @@ describe('the fixture', () => {
   test('kpis: cost and window points join the usage schema, never copy it; a missing view leaves points unmeasured', async () => {
     await sql`CREATE SCHEMA usage`
     await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
-    await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`
+    await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric, source text, lane_detail jsonb)`
     await sql`INSERT INTO usage.sessions VALUES (1, 'claude-a', '2'), (2, 'abc:agent-x', NULL), (3, 'other', '999')`
     await sql`INSERT INTO usage.records_unique VALUES (1, 3.0), (1, 1.0), (2, 2.0), (3, 100.0)`
     await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
@@ -723,7 +723,7 @@ describe('the fixture', () => {
     await sql`CREATE SCHEMA usage`
     try {
       await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
-      await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`
+      await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric, source text, lane_detail jsonb)`
       await sql`INSERT INTO usage.sessions VALUES (1, 'claude-a', '2')`
       await sql`INSERT INTO usage.records_unique VALUES (1, 3.0)`
       await sql`CREATE TABLE usage.share_rows (account text, session_id bigint, five_hour_pct float8)`

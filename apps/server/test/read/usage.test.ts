@@ -18,7 +18,7 @@ let read: ReadApi
 const SESSIONS = `CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
 const RECORDS = `CREATE TABLE usage.records_unique (
   session_id bigint, model text, input_tokens bigint, output_tokens bigint, cache_read_tokens bigint,
-  cache_write_5m_tokens bigint, cache_write_1h_tokens bigint, cost_usd numeric)`
+  cache_write_5m_tokens bigint, cache_write_1h_tokens bigint, cost_usd numeric, source text, lane_detail jsonb)`
 
 beforeAll(async () => {
   db = await startMigratedCluster()
@@ -112,6 +112,29 @@ describe('insights from the usage schema', () => {
     const issue = await detail('issue_2')
     expect(issue.insights).toMatchObject({ partial: true, cost: 0 })
     expect(issue.insights.tokens).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
+  })
+
+  test("an OpenCode lead's gateway records count before and after the repair links them to a session", async () => {
+    const { sql } = db
+    const gateway = (session: number | null, key: string, input: number, cost: number) => sql`
+      INSERT INTO usage.records_unique VALUES (${session}, 'gpt', ${input}, 1, 2, 0, 0, ${cost}, 'gateway', ${{ session: key }})`
+    await gateway(null, 'lead-2-1', 10, 0.5)
+    await gateway(null, 'ses_lead-2-1', 20, 0.25)
+    await gateway(null, 'lead-99-1', 999, 99)
+    const before = await detail('issue_2')
+    expect(before.insights).toMatchObject({ partial: false, cost: 0.75, subagents: 0, models: ['gpt'] })
+    expect(before.insights.tokens).toEqual({ input: 30, output: 2, cacheRead: 4, cacheWrite: 0 })
+    expect(before.sessions[0]?.insights).toMatchObject({ partial: false, cost: 0.75 })
+
+    // the repair linked the first records; one that landed after it is still unlinked
+    await sql`INSERT INTO usage.sessions VALUES (7, 'lead-2-1', NULL)`
+    await sql`UPDATE usage.records_unique SET session_id = 7 WHERE lane_detail->>'session' = 'lead-2-1'`
+    await gateway(null, 'lead-2-1', 5, 0.125)
+    const after = await detail('issue_2')
+    expect(after.insights).toMatchObject({ cost: 0.875 })
+    expect(after.insights.tokens.input).toBe(35)
+    await sql`DELETE FROM usage.records_unique WHERE source = 'gateway'`
+    await sql`DELETE FROM usage.sessions WHERE id = 7`
   })
 
   test('window points come with the Issue read, not with the list', async () => {

@@ -652,7 +652,7 @@ test('the filing answer of a seated Issue carries the 7-day cost line from the u
   // Two opus Issues and one on the lead row, each with a lead attempt that cost dollars, started a day ago.
   await sql`CREATE SCHEMA usage`
   await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
-  await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`
+  await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric, source text, lane_detail jsonb)`
   const at = new Date(Date.now() - 24 * 3_600_000)
   let n = 0
   const issue = async (id: string, seat: Record<string, unknown>, cost: number, minutes: number) => {

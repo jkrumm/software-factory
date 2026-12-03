@@ -3,7 +3,7 @@ import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
 import { costOfIssues } from '../../src/read/kpis.ts'
-import { readOpenGate, readSeatKpis } from '../../src/read/kpis-seats.ts'
+import { costOfIssueAttempts, readOpenGate, readSeatKpis } from '../../src/read/kpis-seats.ts'
 
 /**
  * The open seat over a real Postgres: ten Issues the light rule seated on the open row and ten on the light row, all
@@ -66,7 +66,7 @@ beforeAll(async () => {
   for (let n = 51; n <= 60; n += 1) await lead(n, 'strong')
   await sql`CREATE SCHEMA usage`
   await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
-  await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`
+  await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric, source text, lane_detail jsonb)`
   // the gateway's rows of two open leads: one under the spawn key, one under the OpenCode session of the key
   await sql`INSERT INTO usage.sessions VALUES (1, 'lead-1-1', NULL), (2, 'ses_lead-2-1', NULL)`
   await sql`INSERT INTO usage.records_unique VALUES (1, 2.5), (2, 1.5)`
@@ -92,6 +92,23 @@ describe('the open seat', () => {
     expect(rows.find((row) => row.seat === 'lead')).toMatchObject({ issues: 10 })
     expect(delivery.light.issues).toBe(10)
     expect(delivery.lead.issues).toBe(10)
+  })
+
+  test("an open lead's records the usage side has not linked to a session yet count too", async () => {
+    await sql`INSERT INTO usage.records_unique VALUES
+      (NULL, 0.5, 'gateway', ${{ session: 'lead-1-1' }}), (NULL, 0.25, 'gateway', ${{ session: 'ses_lead-3-1' }}),
+      (NULL, 9, 'gateway', ${{ session: 'lead-99-1' }})`
+    try {
+      expect(await cost(['issue_1', 'issue_2', 'issue_3'])).toBeCloseTo(4.75)
+      const attempts = await costOfIssueAttempts(sql, ['issue_1', 'issue_2', 'issue_3'])
+      expect([...(attempts ?? [])].toSorted()).toEqual([
+        ['issue_1', 3],
+        ['issue_2', 1.5],
+        ['issue_3', 0.25],
+      ])
+    } finally {
+      await sql`DELETE FROM usage.records_unique WHERE source = 'gateway'`
+    }
   })
 
   test("the gate is open while unmeasured or not shown worse, closed once a measured pass rate is far under light's", async () => {
