@@ -269,8 +269,7 @@ one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "
 - **Order** (`lineOrder`): a small step passes a head that does not fit; a passed head's memory is reserved after ten minutes (`reservedStartMs`). An
   `apple` step (`exclusiveStepOf`) runs one at a time, whichever repo runs it.
 - **Aim** (`domains/capacity/slot-aim.ts`): once a minute the slot count moves AIMD on the kernel's pressure level and swap. Level 2 halves it once per
-  episode; growing swap halves it every minute. It has no static ceiling: five quiet minutes with a waiter add a slot while the load tripwire is clear. The lead aim (`leadAimStep`) gates lead admission by the test line and the load tripwire, never by
-  memory pressure, and fails closed with neither read.
+  episode; growing swap halves it every minute. It has no static ceiling: five quiet minutes with a waiter add a slot while the load tripwire is clear. The lead aim (`leadAimStep`) gates lead admission by the test line, the load tripwire and a sustained sign of memory trouble (swap growing, swapouts over the ceiling, level 4; a lone level 2 is no input, NL56 and NL67), and fails closed with neither line nor load read.
 - **Holds and results**: each grant is a row in `factory.slot_holds` (`saveSlots`); each wait counts its reason in `factory.slot_waits`; each step writes
   `factory.step_costs` and its JUnit results (`apps/cli/src/junit.ts`). Only a run inside a slot reports.
 

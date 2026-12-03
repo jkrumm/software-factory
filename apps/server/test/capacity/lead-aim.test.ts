@@ -14,6 +14,7 @@ import {
   type LeadAim,
   type LeadAimSignals,
   leadAimStep,
+  memoryTrouble,
 } from '../../src/domains/capacity/slot-aim.ts'
 
 const AT = new Date('2026-11-18T11:48:00Z')
@@ -90,8 +91,7 @@ describe('the lead aim in admission', () => {
     const refused = verdict({ leadAim: { target: 18, running: 18 } })
     if (refused.admit) throw new Error('expected a refusal')
     expect(refused.refusal.kind).toBe('aim')
-    expect(refused.refusal.message).toContain('the host takes 18 leads by its test line and load')
-    expect(refused.refusal.message).not.toContain('memory')
+    expect(refused.refusal.message).toContain('the host takes 18 leads by its test line, load and memory')
   })
 
   test('with neither signal read the aim admits nothing beyond what runs: it fails closed', () => {
@@ -153,7 +153,7 @@ describe('the lead aim', () => {
     expect(leadAimStep(clear(18), signals({ waiting: 0 })).state.target).toBe(18)
   })
 
-  test('three minutes at memory pressure level 2 with a short line and a clear tripwire leave the count', async () => {
+  test('three minutes at memory pressure level 2 alone, with swap flat, a short line and a clear tripwire leave the count', async () => {
     const world = await startWorld()
     try {
       await world.reset()
@@ -162,23 +162,76 @@ describe('the lead aim', () => {
       await world.db.sql`
         INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target, lead_since)
         VALUES (1, 4, NULL, ${AT}, 18, ${at(-1)})`
-      // swap growing and swapouts over the ceiling too: neither is an input of the lead aim
+      // a lone level 2 is no input of the lead aim (NL56): swap stays flat and the swapouts under the ceiling
       const sample = (minute: number) => world.db.sql`
         INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
-        VALUES (${at(minute)}, 4, 1000, 900, ${(30 + minute) * 10}, 5000, 2)`
+        VALUES (${at(minute)}, 4, 1000, 900, 300, 0, 2)`
       for (let minute = -5; minute < 0; minute++) await sample(minute)
       for (let minute = 0; minute < 3; minute++) {
         await sample(minute)
         world.clock.set(at(minute))
         const ran = value(await slotAimPass({ ...world.deps, slots: 2, loadCeiling: 36, swapoutCeilingMb: 2048 }))
-        // the slot aim answers level 2 in the episode's first minute; after it, the growing swap cuts it
-        expect(ran).toContain(minute === 0 ? 'pressure level 2: halved' : 'swap growing: halved')
+        // the slot aim halves once in the episode, then holds
+        expect(ran).toContain(minute === 0 ? 'pressure level 2: halved' : 'pressure level 2 again within 5 minutes')
         const [row] = await world.db.sql`SELECT lead_target FROM factory.slot_aim WHERE id = 1`
         expect(row?.lead_target).toBe(18)
       }
     } finally {
       await world.stop()
     }
+  })
+
+  test('swap that keeps growing or swapouts over the ceiling step the count down, and a clear minute ends the episode', async () => {
+    const world = await startWorld()
+    try {
+      await world.reset()
+      await world.db.sql`DELETE FROM factory.slot_aim`
+      await world.db.sql`DELETE FROM factory.host_samples`
+      await world.db.sql`
+        INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target, lead_since)
+        VALUES (1, 4, NULL, ${AT}, 18, ${at(-1)})`
+      const sample = (minute: number, swap: number) => world.db.sql`
+        INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+        VALUES (${at(minute)}, 4, 1000, 900, ${swap}, 0, 1)`
+      for (let minute = -5; minute < 0; minute++) await sample(minute, 300)
+      await sample(0, 400)
+      world.clock.set(at(0))
+      const ran = value(await slotAimPass({ ...world.deps, slots: 2, loadCeiling: 36, swapoutCeilingMb: 2048 }))
+      expect(ran).toContain('swap growing')
+      const [row] = await world.db.sql`SELECT lead_target FROM factory.slot_aim WHERE id = 1`
+      // no lead runs in the scratch world, so one less than running is the floor
+      expect(row?.lead_target).toBe(1)
+    } finally {
+      await world.stop()
+    }
+  })
+
+  test('memory trouble is words of its own, and counts only as a sustained sign', () => {
+    expect(memoryTrouble(undefined)).toBeNull()
+    expect(memoryTrouble({ pressureLevel: 2, swapGrowing: false, swapouts: false })).toBeNull()
+    expect(memoryTrouble({ pressureLevel: 4, swapGrowing: true, swapouts: true })).toBe(
+      'memory pressure level 4 and swap growing and swapouts over the ceiling',
+    )
+  })
+
+  test('swap growing steps the count to one less than runs, once per episode, with the test line short', () => {
+    const memory = { pressureLevel: 1, swapGrowing: true, swapouts: false }
+    const first = leadAimStep(clear(30), signals({ memory }))
+    expect(first.state).toEqual({ target: 17, since: null })
+    expect(first.reason).toContain('swap growing')
+    expect(after(30, [{ memory }, { memory, running: 12 }]).target).toBe(17)
+    // the episode ends when memory is quiet again with both other signals clear: the next trouble steps down again
+    expect(after(30, [{ memory }, {}, { memory, running: 10 }]).target).toBe(9)
+  })
+
+  test('swapouts over the ceiling and level 4 count as memory trouble, level 2 alone does not', () => {
+    for (const memory of [
+      { pressureLevel: 1, swapGrowing: false, swapouts: true },
+      { pressureLevel: 4, swapGrowing: false, swapouts: false },
+    ])
+      expect(leadAimStep(clear(30), signals({ memory })).state.target).toBe(17)
+    const level2 = { pressureLevel: 2, swapGrowing: false, swapouts: false }
+    expect(leadAimStep(clear(18), signals({ memory: level2 })).state.target).toBe(19)
   })
 
   test('a line that turns long sets the count to one less than runs, once', () => {
