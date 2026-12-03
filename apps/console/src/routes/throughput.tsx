@@ -12,11 +12,10 @@ import {
 } from '@phosphor-icons/react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useWindowKeys } from '@/components/shortcuts'
-import { type ReactNode, useState } from 'react'
-import { ChartCard } from 'basalt-ui/charts'
+import { lazy, type ReactNode, Suspense, useState } from 'react'
 import { Fold, InfoHint, MeterBar, Section, seriesColour, Sparkline, StatCard } from '@/components/kit'
 import { SERIES } from '@/components/kit/series'
-import { TimeChart } from '@/components/kit/time-chart'
+import { Skeleton } from '@/components/kit/skeleton'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
 import { buttonVariants } from '@/components/ui/button'
 import { EmptyState, Page, PageHeader } from '@/components/page'
@@ -727,6 +726,10 @@ function Processes({ model }: { model: Model }) {
 
 type Point = Model['host']['timeline']['points'][number]
 
+const HostChart = lazy(() => import('@/components/throughput/host-chart'))
+/** A short ChartCard's height, held while the chart code loads. */
+const HOST_CARD_HEIGHT = 228
+
 function Timeline({ model }: { model: Model }) {
   const { points, bucketMinutes } = model.host.timeline
   const { now } = model.host
@@ -784,22 +787,9 @@ function Timeline({ model }: { model: Model }) {
         <div className="grid gap-6 lg:grid-cols-6">
           {charts.map((chart, i) => (
             <div key={chart.name} className={cn('min-w-0', i < 3 ? 'lg:col-span-2' : 'lg:col-span-3')}>
-              <ChartCard
-                title={chart.name}
-                height="short"
-                chart={(box) => (
-                  <TimeChart
-                    name={chart.name}
-                    height={box.height}
-                    data={points}
-                    at={(p) => Date.parse(p.at)}
-                    series={[{ key: 'value', name: chart.label, color: chart.color, value: chart.value, area: true }]}
-                    format={chart.format}
-                    ticks={chart.ticks}
-                    reference={chart.reference}
-                  />
-                )}
-              />
+              <Suspense fallback={<Skeleton height={HOST_CARD_HEIGHT} />}>
+                <HostChart {...chart} points={points} />
+              </Suspense>
             </div>
           ))}
         </div>
