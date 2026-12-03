@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { FACTS_EXAMPLE, FACTS_KEYS, MAX_AFTER_IDS, PLAN_LIMITS } from '@software-factory/contract'
+import { FACTS_EXAMPLE, FACTS_KEYS, MAX_AFTER_IDS, notBeforeMs, PLAN_LIMITS } from '@software-factory/contract'
 import { parseProject } from '@software-factory/contract/project'
 import { parseYamlText } from '../../src/adapters/planning/git-projects.ts'
 import {
@@ -259,7 +259,12 @@ describe('row states', () => {
       row('nowhere', { repo: 'ghost' }),
     ])
     const statuses = rowStatuses(facts({ app: p }))
-    expect(stateOf(statuses, 'app', 'later')).toMatchObject({ state: 'waiting', reason: 'not before 2026-11-13' })
+    expect(stateOf(statuses, 'app', 'later')).toMatchObject({
+      state: 'waiting',
+      reason: 'not before 2026-11-13',
+      releaseAt: new Date(notBeforeMs('2026-11-13')),
+    })
+    expect(stateOf(statuses, 'app', 'past')?.releaseAt).toBeUndefined()
     expect(stateOf(statuses, 'app', 'past')?.state).toBe('filable')
     expect(stateOf(statuses, 'app', 'elsewhere')).toMatchObject({ state: 'filable', target: 'lib' })
     expect(stateOf(statuses, 'app', 'nowhere')).toMatchObject({
@@ -285,6 +290,7 @@ describe('row states', () => {
     expect(stateOf(within, 'app', 'c')).toMatchObject({
       state: 'waiting',
       reason: 'after_days 7: closed 2026-11-04T06:00:00.000Z, until 2026-11-11T06:00:00.000Z',
+      releaseAt: new Date('2026-11-11T06:00:00.000Z'),
     })
     const past = rowStatuses(
       facts({ app: p }, filed, closed, [

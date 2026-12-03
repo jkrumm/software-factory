@@ -43,6 +43,8 @@ export interface RowStatus {
   target: string | null
   /** the `after` rows that closed without shipping, for a row with `after_needs: shipped`: it waits, `held`, until the plan changes */
   heldBy: readonly HeldBy[]
+  /** when a time alone releases a `waiting` row (`after_days` or `not_before`); absent where a row, not the clock, holds it */
+  releaseAt?: Date
 }
 
 /** A project's plan as stored. */
@@ -147,7 +149,7 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
               : []
           })
         : []
-    const status = (state: RowState, reason: string | null = null): RowStatus => ({
+    const status = (state: RowState, reason: string | null = null, releaseAt?: Date): RowStatus => ({
       project,
       key: row.key,
       state,
@@ -155,6 +157,7 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
       reason,
       target: known ? target : null,
       heldBy: state === 'waiting' ? heldBy : [],
+      ...(releaseAt ? { releaseAt } : {}),
     })
     if (doneRows.has(ref)) {
       out.push(status('done'))
@@ -181,6 +184,7 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
     }
     const unmet = (row.after ?? []).map((on) => resolveRef(project, on)).filter((on) => !doneRows.has(on))
     let reason: string | null = null
+    let releaseAt: Date | undefined
     if (heldBy.length > 0) {
       reason = `held: ${heldBy.map((h) => `${h.row} (${h.issue} closed ${h.outcome})`).join(', ')}; after_needs shipped, so the row waits for a plan change`
     } else if (unmet.length > 0) {
@@ -190,13 +194,15 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
       afterDaysEnd(latestClose(row, project), row.after_days) > facts.now.getTime()
     ) {
       const closed = latestClose(row, project)
-      reason = `after_days ${row.after_days}: closed ${new Date(closed).toISOString()}, until ${new Date(afterDaysEnd(closed, row.after_days)).toISOString()}`
+      releaseAt = new Date(afterDaysEnd(closed, row.after_days))
+      reason = `after_days ${row.after_days}: closed ${new Date(closed).toISOString()}, until ${releaseAt.toISOString()}`
     } else if (row.not_before !== undefined && facts.now.getTime() < notBeforeMs(row.not_before)) {
+      releaseAt = new Date(notBeforeMs(row.not_before))
       reason = `not before ${row.not_before}`
     } else if (!known) {
       reason = `unknown project ${target}`
     }
-    out.push(reason === null ? status('filable') : status('waiting', reason))
+    out.push(reason === null ? status('filable') : status('waiting', reason, releaseAt))
   }
   return out
 }

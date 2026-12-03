@@ -122,13 +122,15 @@ async function buildCase(files: CaseFiles, subject: CaseSubject, own: JudgeCase 
  * look; the steward the stalled attempt's worktree too.
  */
 function withCase<N extends WorkflowName>(name: N, request: WorkflowRequest<N>, built: BuiltCase): WorkflowRequest<N> {
+  // a judgment request is an object; the one list (`endeavourWords`) takes no case and never reaches here (`subjectOf`)
+  const body = request as Record<string, unknown>
   const checkout = built.checkout ? { checkout: built.checkout } : {}
   if (name === 'steward') {
     const worktree = built.worktree ? { worktree: built.worktree } : {}
-    return { ...request, case: built.case, ...checkout, ...worktree }
+    return { ...body, case: built.case, ...checkout, ...worktree } as WorkflowRequest<N>
   }
-  if (name === 'errandScreen') return { ...request, case: built.case, ...checkout }
-  return { ...request, case: built.case }
+  if (name === 'errandScreen') return { ...body, case: built.case, ...checkout } as WorkflowRequest<N>
+  return { ...body, case: built.case } as WorkflowRequest<N>
 }
 
 /**
