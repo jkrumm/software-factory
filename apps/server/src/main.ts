@@ -139,7 +139,7 @@ const lifecycle = createLifecycle({
 /** Sends what the telemetry queued and ends it; set once it has started. */
 let shutdownTelemetry: () => Promise<void> = async () => {}
 
-/** A boot step whose failure is also a record, sent before the lifecycle ends the process. */
+/** A boot step whose failure is also a record, sent before the lifecycle drains and ends the process. */
 const boot = <T>(name: string, run: () => T | Promise<T>): Promise<T> =>
   lifecycle.boot(name, async () => {
     try {
