@@ -377,6 +377,7 @@ describe('the brief', () => {
       '--repo software-factory',
       '/review <merge-base>..HEAD --thread factory-<issue number>',
       'factory land',
+      'factory slot run',
       'factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy',
       'factory issue ship <id> --call ship-<attempt>',
       'make check',
@@ -471,7 +472,7 @@ describe('the brief', () => {
     const sharded = buildBrief({ ...input, checks: { fast: 'make check-fast', full: 'make check', ci: true } })
     expect(sharded).toContain('`make check-fast`')
     expect(sharded).toContain('`make merge-guard`')
-    expect(sharded).toContain('`factory slot run -- <command>`')
+    expect(sharded).toContain('never the whole gate')
     const local = buildBrief({ ...input, checks: { fast: 'make quick', full: 'make check', ci: false } })
     expect(local).toContain('`make quick`')
     expect(local).not.toContain('`make merge-guard`')

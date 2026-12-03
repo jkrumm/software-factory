@@ -609,3 +609,11 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   memory first. So the lane `memory` is retired in `project.yaml` (accepted and dropped), and the lead-cost learner,
   `factory capacity relearn` and its route leave. `factory.lead_relearn` stayed one release, so a rollback found it, and
   migration 1094 drops it. Revert: the one commit; the table's drop is not reverted.
+- **NL63 A heavy check is a step, whoever starts it; a repo gets no lead cap for it (Issue 4507, 2026-12-03).** 14 of 17
+  running leads were in one repo whose `check-fast` slots its unit step alone: typecheck, lint, budget and pack-test runs
+  of several leads ran side by side (a typecheck at 2.4 cores each), load reached 296 on 12 cores and a host job timed out.
+  The slots already pack steps by learned cores, hold the line at one under the load tripwire, and a long line lowers the
+  lead aim, so the fix is that those commands are steps: the brief says so for what a lead types, and a repo's
+  `checks.fast` slots its own heavy parts. Rejected: a cap on a repo's leads by the cost of its checks (NL32; a lead that
+  thinks costs little and the cap would hold it too), and wrapping `checks.fast` whole from the brief (a nested `slot run`
+  takes no step name or step host of its own). Revert: the one commit.
