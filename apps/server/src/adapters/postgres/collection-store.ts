@@ -3,6 +3,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { Key } from '../../kernel/keys.ts'
 import type { ArtifactId, CollectionId } from '../../domains/checkpoints/artifact.ts'
+import type { ChangeFact } from '../../domains/checkpoints/seen.ts'
 
 const CollectionRow = z.object({
   id: z.string(),
@@ -25,6 +26,65 @@ const collectionOf = (raw: unknown): CollectionRecord => {
     pinnedAt: row.pinned_at,
     createdAt: row.created_at,
   }
+}
+
+/**
+ * The owner's mark on each collection and what is newer than it: pages added since, and revisions and replies on pages
+ * that already stood at the mark (a page added since is one change, not several).
+ */
+async function addSeen(
+  tx: SQL,
+  stats: Map<CollectionId, CollectionStats>,
+  ids: readonly CollectionId[],
+): Promise<void> {
+  const marks: { subject_id: string; seen_at: Date }[] = await tx`
+    SELECT subject_id, seen_at FROM factory.artifact_seen WHERE subject_id IN ${tx([...ids] as string[])}`
+  if (marks.length === 0) return
+  const marked = tx(marks.map((m) => m.subject_id))
+  for (const mark of marks) {
+    const entry = stats.get(mark.subject_id as CollectionId)
+    if (entry) entry.seen = { revision: null, at: mark.seen_at }
+  }
+  const pages: { collection_id: string; title: string; at: Date }[] = await tx`
+    SELECT a.collection_id, a.title, a.created_at AS at
+    FROM factory.artifacts a JOIN factory.artifact_seen s ON s.subject_id = a.collection_id
+    WHERE a.collection_id IN ${marked} AND a.retired_at IS NULL AND a.created_at > s.seen_at`
+  const revised: { collection_id: string; title: string; n: number; note: string | null; at: Date }[] = await tx`
+    SELECT a.collection_id, a.title, r.n, r.note, r.created_at AS at
+    FROM factory.artifacts a
+    JOIN factory.artifact_seen s ON s.subject_id = a.collection_id
+    JOIN factory.artifact_revisions r ON r.artifact_id = a.id
+    WHERE a.collection_id IN ${marked} AND a.retired_at IS NULL AND a.created_at <= s.seen_at AND r.created_at > s.seen_at`
+  const replied: {
+    collection_id: string
+    title: string
+    quote: string
+    disposition: string
+    disposition_note: string | null
+    at: Date
+  }[] = await tx`
+    SELECT a.collection_id, a.title, n.quote, n.disposition, n.disposition_note, n.disposed_at AS at
+    FROM factory.artifacts a
+    JOIN factory.artifact_seen s ON s.subject_id = a.collection_id
+    JOIN factory.annotations n ON n.artifact_id = a.id
+    WHERE a.collection_id IN ${marked} AND a.retired_at IS NULL AND a.created_at <= s.seen_at
+      AND n.author = 'owner' AND n.disposition IS NOT NULL AND n.disposed_at > s.seen_at`
+  const push = (collection: string, fact: ChangeFact) => stats.get(collection as CollectionId)?.changes.push(fact)
+  for (const row of pages) push(row.collection_id, { kind: 'page', title: row.title, at: row.at })
+  for (const row of revised) {
+    push(row.collection_id, { kind: 'revised', n: row.n, note: row.note, at: row.at, title: row.title })
+  }
+  for (const row of replied) {
+    push(row.collection_id, {
+      kind: 'reply',
+      quote: row.quote,
+      disposition: row.disposition,
+      note: row.disposition_note,
+      at: row.at,
+      title: row.title,
+    })
+  }
+  for (const entry of stats.values()) entry.changes.sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0))
 }
 
 export function postgresCollectionStore(tx: SQL): CollectionStore {
@@ -80,7 +140,7 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
 
     async collectionStats(ids) {
       const stats = new Map<CollectionId, CollectionStats>(
-        ids.map((id) => [id, { members: [], lastChange: null, openComments: 0 }]),
+        ids.map((id) => [id, { members: [], lastChange: null, openComments: 0, seen: null, changes: [] }]),
       )
       if (ids.length === 0) return stats
       const rows: { collection_id: string; artifact_id: string; last_at: Date; open_comments: number }[] = await tx`
@@ -101,7 +161,24 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
         entry.openComments += row.open_comments
         if (!entry.lastChange || row.last_at > entry.lastChange) entry.lastChange = row.last_at
       }
+      await addSeen(tx, stats, ids)
       return stats
+    },
+
+    async markCollectionSeen(id, at) {
+      await tx`
+        INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at)
+        VALUES (${id}, 'collection', NULL, ${at})
+        ON CONFLICT (subject_id) DO UPDATE SET seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at)`
+      await tx`
+        INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at)
+        SELECT a.id, 'artifact', latest.n, ${at}
+        FROM factory.artifacts a
+        CROSS JOIN LATERAL (SELECT max(r.n) AS n FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) latest
+        WHERE a.collection_id = ${id} AND a.retired_at IS NULL AND latest.n IS NOT NULL
+        ON CONFLICT (subject_id) DO UPDATE SET
+          revision_seen = GREATEST(factory.artifact_seen.revision_seen, EXCLUDED.revision_seen),
+          seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at)`
     },
   }
 }

@@ -23,7 +23,8 @@ import { setReadingSize, useReadingSize } from '@/lib/reading'
 import { useNow } from '@/lib/now'
 import { useScreen } from '@/lib/screen'
 import { issueNumber } from '@/lib/policy'
-import { useArtifact, useIssue } from '@/lib/queries'
+import { markArtifactRead } from '@/lib/api'
+import { queryClient, useArtifact, useIssue } from '@/lib/queries'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
 import { cn } from '@/lib/utils'
 
@@ -110,6 +111,14 @@ export function ArtifactView(props: ArtifactViewProps) {
 function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewProps) {
   const primary = useArtifact(id, revision)
   const screen = useScreen(primary)
+  // opening an artifact is the owner's look at it (a peek is a glance): the revision shown is marked seen, and the lists refresh
+  const shown = peek ? undefined : primary.data?.revision
+  useEffect(() => {
+    if (shown === undefined) return
+    void markArtifactRead(id, shown)
+      .then(() => queryClient.invalidateQueries({ queryKey: ['artifact-list'] }))
+      .catch(() => undefined)
+  }, [id, shown])
   const other = useArtifact(id, compare, compare !== undefined)
   const now = useNow(30_000)
   const [selected, setSelected] = useState<Selected | null>(null)

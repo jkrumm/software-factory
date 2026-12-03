@@ -254,6 +254,16 @@ const RevisionView = z.object({
   createdAt: iso,
 })
 
+/** One change since the owner last looked, in words. `new`: never opened; `revised`: a later revision and its note; `reply`: the lead's answer to his comment; `page`: a page added to a collection. */
+export const SeenChange = z
+  .object({ kind: z.enum(['new', 'revised', 'reply', 'page']), text: z.string(), at: iso.nullable() })
+  .meta({ id: 'SeenChange' })
+
+/** What changed on an artifact or collection since the owner's last look: `seenAt` is null when he has not looked, `changes` is empty when it stands as he saw it. */
+const ChangedSinceSeen = z
+  .object({ seenAt: iso.nullable(), changes: z.array(SeenChange) })
+  .meta({ id: 'ChangedSinceSeen' })
+
 const ArtifactSummary = z.object({
   id: z.string(),
   /** the Issue that owns it; null for a standalone artifact (`artifact new`), which names its `repo` instead */
@@ -275,6 +285,8 @@ const ArtifactSummary = z.object({
   issueClosed: z.boolean().nullable().default(null),
   /** the owning Issue's project, for a list whose Issue cards do not reach that far back */
   issueRepo: z.string().nullable().default(null),
+  /** what changed since the owner last looked; only the list reads it, null on a single read */
+  changedSinceSeen: ChangedSinceSeen.nullable().default(null),
   revisions: z.array(RevisionView),
 })
 
@@ -444,6 +456,8 @@ export const CollectionView = z
     lastChange: iso.nullable(),
     /** the owner's comments on its members that the lead has not answered yet */
     openComments: z.number().int(),
+    /** what changed since the owner last looked: pages added, pages revised, replies to his comments */
+    changedSinceSeen: ChangedSinceSeen,
   })
   .meta({ id: 'CollectionView' })
 
@@ -479,6 +493,9 @@ export const EditCollectionBody = z
     remove: z.array(z.string()).max(200).optional(),
   })
   .meta({ id: 'EditCollectionBody' })
+
+/** `artifact read`: the owner's look at an artifact; `revision` is the one he saw (the latest when absent). */
+export const ReadBody = z.object({ revision: z.number().int().min(1).optional() }).meta({ id: 'ReadBody' })
 
 export const ArtifactList = z.object({ artifacts: z.array(ArtifactSummary) }).meta({ id: 'ArtifactList' })
 export type ArtifactList = z.infer<typeof ArtifactList>

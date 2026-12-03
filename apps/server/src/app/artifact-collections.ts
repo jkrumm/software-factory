@@ -23,7 +23,7 @@ export interface Collection {
 type CollectionDeps = Pick<StandaloneArtifactDeps, 'uow' | 'clock' | 'ids' | 'locate'>
 type CollectionResult = Result<Collection, StandaloneArtifactError | PortError>
 
-const EMPTY: CollectionStats = { members: [], lastChange: null, openComments: 0 }
+const EMPTY: CollectionStats = { members: [], lastChange: null, openComments: 0, seen: null, changes: [] }
 
 const read = async (collections: CollectionStore, collection: CollectionRecord) =>
   (await collections.collectionStats([collection.id])).get(collection.id) ?? EMPTY
@@ -213,6 +213,19 @@ export function editCollection(
       changed = true
     }
     return ok(await finish(collections, collection.id, changed ? 'applied' : 'replayed'))
+  })
+}
+
+/** The owner's look at a collection (opening its page, or a read mark): it and its pages stand as seen now. */
+export function readCollection(
+  deps: Pick<CollectionDeps, 'uow' | 'clock'>,
+  input: { id: CollectionId },
+): Promise<CollectionResult> {
+  return deps.uow.run<Collection, StandaloneArtifactError>(async ({ collections }) => {
+    const collection = await collections.collection(input.id)
+    if (!collection) return err({ kind: 'not_found', what: 'collection', id: input.id })
+    await collections.markCollectionSeen(collection.id, deps.clock.now())
+    return ok(await finish(collections, collection.id, 'applied'))
   })
 }
 

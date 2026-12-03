@@ -231,6 +231,9 @@ export const approveErrand = (id: string) =>
 export const pushDesk = () => postJson('/v1/desk/push', {}, DeskPushReply)
 export const turnBackErrand = (id: string, note: string) =>
   postJson(`/v1/errands/${encodeURIComponent(id)}/turn-back`, { note }, ErrandReply)
+/** The owner's look at an artifact revision: opening it marks it seen, and the lists stop saying it changed. */
+export const markArtifactRead = (id: string, revision?: number) =>
+  postJson(`/v1/artifacts/${encodeURIComponent(id)}/read`, revision === undefined ? {} : { revision }, ArtifactReply)
 /** The owner's pin or unpin of a collection: the page it leads, with the cards. */
 export const pinCollection = (id: string, pinned: boolean) =>
   postJson(`/v1/artifact-collections/${encodeURIComponent(id)}/${pinned ? 'pin' : 'unpin'}`, {}, CollectionReply)
