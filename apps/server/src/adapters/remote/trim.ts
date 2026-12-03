@@ -7,11 +7,18 @@
  *   file or directory changed for `EXP_IDLE_DAYS` is removed. This part needs neither the step directory nor docker; files a
  *   container left root-owned are removed by a container (the step image, else any local image) when docker answers.
  * - a slot copy (`<project>/<n>` and `<project>/<n>.run`) whose `.run` directory, rewritten by every step of the slot, has
- *   not changed for `COPY_IDLE_DAYS` is removed, then the project's bare repository prunes the worktree record. The bare
- *   repository (50 to 140 MB) stays, so the next snapshot pushes only what is new.
+ *   not changed for `COPY_IDLE_DAYS` (`PRESSURE_IDLE_DAYS` while the disk is over `DISK_TRIM_PCT` percent used) is removed,
+ *   then the project's bare repository prunes the worktree record. The bare repository (50 to 140 MB) stays, so the next
+ *   snapshot pushes only what is new.
+ * - last, while the step directory is still over `ROOT_CAP_GIB`, slot copies go least recently used first, never one whose
+ *   `.run` changed in the last `SETUP_MINUTES` (a step checking out has no container yet).
  * - a bun cache entry (a whole `<name>@<version>@@@1` directory, never a part of one: bun takes a half entry for a whole
  *   one) no install has read for `CACHE_IDLE_DAYS` is removed; while the cache is still over `CACHE_CAP_GIB` the age
  *   tightens to 7, 3 and then 1 day. The mount is `relatime`, so a read marks a file's access time within a day.
+ *
+ * On a host that keeps `node_modules` and the bun cache in docker volumes (`volumes`, the MacBook), the cache is trimmed
+ * inside a container, the volume of a removed copy is removed with it, and what the mounted folder held of either before
+ * is removed.
  *
  * The closed-Issue sweep (`scratchScript`, `sweepScript`) comes before this script: the host's `~/vps/scripts/exp-sweep.sh`
  * removes the `~/exp<issue>` and `~/agw<issue>` directories of the Issues the factory says are closed (any age, as root, so
@@ -21,9 +28,21 @@
  * an install is reading; the exp part runs regardless of a running step or an unanswering docker, and uses docker only for the
  * root-owned fallback. A step that starts mid-trim and meets a removed copy fails as a host failure and runs on the mini.
  */
-import { CACHE_CAP_GIB, CACHE_IDLE_DAYS, COPY_IDLE_DAYS, EXP_IDLE_DAYS } from '../../domains/capacity/remote.ts'
+import { STEP_CACHE_VOLUME, STEP_COPY_LABEL } from '@software-factory/contract'
+import {
+  CACHE_CAP_GIB,
+  CACHE_IDLE_DAYS,
+  COPY_IDLE_DAYS,
+  DISK_TRIM_PCT,
+  EXP_IDLE_DAYS,
+  PRESSURE_IDLE_DAYS,
+  ROOT_CAP_GIB,
+} from '../../domains/capacity/remote.ts'
 
 const KIB_PER_GIB = 1024 * 1024
+
+/** A copy a step is setting up has a `.run` written within this: the size rule leaves it. */
+const SETUP_MINUTES = 15
 
 /** The sweep script of the `vps` repo's checkout in the remote user's home. */
 const SWEEP_SCRIPT = 'vps/scripts/exp-sweep.sh'
@@ -65,6 +84,38 @@ export function sweepScript(closed: readonly number[]): string {
   ].join('\n')
 }
 
+/** One word for a POSIX shell: single-quoted, a quote inside closed and escaped. */
+export const shq = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
+
+/**
+ * The cache trim of a host with volumes, inside any step image there (none: no step ran yet, nothing to trim), and the
+ * removal of what the mounted folder holds from before the volumes: its cache, and files under a copy's mountpoint.
+ */
+function volumeCacheLines(cacheLoop: readonly string[], root: string): string[] {
+  const inside = ['entries=0', 'cache=/cache/bun', ...cacheLoop, 'echo "$entries"'].join('\n')
+  return [
+    `rm -rf ${root}/.cache`,
+    `for modules in ${root}/*/[0-9]*/node_modules; do`,
+    '  [ -d "$modules" ] && [ -n "$(ls -A "$modules")" ] && rm -rf "$modules"',
+    'done',
+    'img=$(docker images -q --filter label=factory.image=step 2>/dev/null | head -n 1)',
+    'if [ -n "$img" ]; then',
+    `  entries=$(docker run --rm --network none --user "$(id -u):$(id -g)" -v ${STEP_CACHE_VOLUME}:/cache --entrypoint sh "$img" -c ${shq(inside)}) || echo "trim: the bun cache volume was not trimmed"`,
+    '  [ -n "$entries" ] || entries=0',
+    'fi',
+  ]
+}
+
+/** A `node_modules` volume whose copy is gone (this pass's removals, or one an earlier pass could not remove) is removed. */
+function orphanVolumeLines(root: string): string[] {
+  return [
+    `for volume in $(docker volume ls -q --filter label=${STEP_COPY_LABEL}); do`,
+    `  copy=$(docker volume inspect -f '{{index .Labels "${STEP_COPY_LABEL}"}}' "$volume") || continue`,
+    `  [ -d "${root}/$copy.run" ] || docker volume rm "$volume" >/dev/null 2>&1 || echo "trim: volume $volume was not removed"`,
+    'done',
+  ]
+}
+
 /** The shell script the step host runs (POSIX sh, run from the remote user's home); it prints a `trim:` line per kind of removal, and the probe logs each one. */
 export function trimScript(input: {
   /** the label every step container carries: one running means nothing is removed */
@@ -72,6 +123,10 @@ export function trimScript(input: {
   copyDays?: number
   cacheDays?: number
   cacheCapGib?: number
+  rootCapGib?: number
+  diskPct?: number
+  /** the host keeps `node_modules` and the bun cache in docker volumes (a grant's `volumes`) */
+  volumes?: boolean
   expDays?: number
   root?: string
   /** false: leave the home's `exp<n>` directories alone (a personal machine's home is not the factory's to sweep) */
@@ -82,6 +137,9 @@ export function trimScript(input: {
   const cacheDays = input.cacheDays ?? CACHE_IDLE_DAYS
   const capKib = Math.round((input.cacheCapGib ?? CACHE_CAP_GIB) * KIB_PER_GIB)
   const root = input.root ?? 'factory-steps'
+  const rootCapKib = Math.round((input.rootCapGib ?? ROOT_CAP_GIB) * KIB_PER_GIB)
+  const diskPct = input.diskPct ?? DISK_TRIM_PCT
+  const volumes = input.volumes === true
   // the age the cache is trimmed at, then the tighter ones that apply only while it is over its ceiling
   const ages = [cacheDays, ...[7, 3, 1].filter((days) => days < cacheDays)]
   const scratch =
@@ -106,23 +164,8 @@ export function trimScript(input: {
           'done',
           '[ "$exps" -eq 0 ] || echo "trim: removed $exps idle exp dirs"',
         ]
-  return [
-    'cd "$HOME" || exit 0',
-    ...scratch,
-    `[ -d ${root} ] || exit 0`,
-    // docker not answering reads as "a step may be running": fail closed
-    `running=$(docker ps -q --filter label=${input.stepLabel}) || { echo "trim: docker did not answer, no slot copy or cache entry removed"; exit 0; }`,
-    '[ -z "$running" ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }',
-    'copies=0; entries=0',
-    `for run in ${root}/*/[0-9]*.run; do`,
-    '  [ -d "$run" ] || continue',
-    `  [ -z "$(find "$run" -maxdepth 0 -mtime -${copyDays})" ] || continue`,
-    '  proj=$(dirname "$run")',
-    '  rm -rf "$proj/$(basename "$run" .run)" "$run" && copies=$((copies + 1))',
-    '  git -C "$proj.git" worktree prune 2>/dev/null',
-    '  rmdir "$proj" 2>/dev/null',
-    'done',
-    `cache=${root}/.cache/bun`,
+  // `$cache` is the cache's directory, on the host or in the container that has its volume mounted
+  const cacheLoop = [
     'if [ -d "$cache" ]; then',
     `  for days in ${ages.join(' ')}; do`,
     `    [ "$days" = ${cacheDays} ] || [ "$(du -sk "$cache" | cut -f1)" -gt ${capKib} ] || break`,
@@ -134,6 +177,42 @@ export function trimScript(input: {
     '    rmdir "$cache"/@* 2>/dev/null',
     '  done',
     'fi',
+  ]
+  return [
+    'cd "$HOME" || exit 0',
+    ...scratch,
+    `[ -d ${root} ] || exit 0`,
+    // docker not answering reads as "a step may be running": fail closed
+    `running=$(docker ps -q --filter label=${input.stepLabel}) || { echo "trim: docker did not answer, no slot copy or cache entry removed"; exit 0; }`,
+    '[ -z "$running" ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }',
+    'copies=0; entries=0',
+    // the copy of a `.run` directory: the worktree beside it, then the bare repository's record of it
+    'drop() {',
+    '  proj=$(dirname "$1")',
+    '  rm -rf "$proj/$(basename "$1" .run)" "$1" && copies=$((copies + 1))',
+    '  git -C "$proj.git" worktree prune 2>/dev/null',
+    '  rmdir "$proj" 2>/dev/null',
+    '}',
+    `age=${copyDays}`,
+    `used=$(df -Pk . | awk 'NR==2 { sub("%", "", $5); print $5 }')`,
+    `[ -z "$used" ] || [ "$used" -le ${diskPct} ] || age=${Math.min(PRESSURE_IDLE_DAYS, copyDays)}`,
+    `for run in ${root}/*/[0-9]*.run; do`,
+    '  [ -d "$run" ] || continue',
+    '  [ -z "$(find "$run" -maxdepth 0 -mtime -"$age")" ] || continue',
+    '  drop "$run"',
+    'done',
+    ...(volumes ? volumeCacheLines(cacheLoop, root) : [`cache=${root}/.cache/bun`, ...cacheLoop]),
+    // sizes are summed once and each removed copy taken off: walking the whole tree again per copy takes minutes
+    `held=$(du -sk ${root} | cut -f1)`,
+    // oldest first; the paths are `<root>/<project>/<n>.run`, without a space
+    `for run in $(ls -dtr ${root}/*/[0-9]*.run 2>/dev/null); do`,
+    `  [ "$held" -gt ${rootCapKib} ] || break`,
+    `  [ -z "$(find "$run" -maxdepth 0 -mmin -${SETUP_MINUTES})" ] || continue`,
+    '  size=$(du -skc "$(dirname "$run")/$(basename "$run" .run)" "$run" 2>/dev/null | tail -n 1 | cut -f1)',
+    '  drop "$run"',
+    '  held=$((held - size))',
+    'done',
+    ...(volumes ? orphanVolumeLines(root) : []),
     `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $(du -sk ${root} 2>/dev/null | cut -f1) KiB"`,
   ].join('\n')
 }

@@ -54,7 +54,11 @@ function entry(name: string, days: number, kib = 1): string {
   return dir
 }
 
-function run(docker: string, script = trimScript({ stepLabel: 'factory.step' })): { code: number; out: string } {
+/** The script with the disk rule off: the real disk under the temporary home may be past its line. */
+const trim = (input: Partial<Parameters<typeof trimScript>[0]> = {}): string =>
+  trimScript({ stepLabel: 'factory.step', diskPct: 100, ...input })
+
+function run(docker: string, script = trim()): { code: number; out: string } {
   const bin = join(home, 'bin')
   mkdirSync(bin, { recursive: true })
   writeFileSync(join(bin, 'docker'), `#!/bin/sh\n${docker}\n`, { mode: 0o755 })
@@ -84,6 +88,59 @@ describe('the step host trim', () => {
     expect(result.out).toContain('removed 2 idle slot copies')
   })
 
+  test('over the disk line a copy idle a day goes, one used today stays', () => {
+    slot('basalt-ui', 1, 0.5)
+    slot('basalt-ui', 2, 2)
+    run('exit 0', trim({ diskPct: -1 }))
+    expect(existsSync(join(home, 'factory-steps/basalt-ui/1'))).toBe(true)
+    expect(existsSync(join(home, 'factory-steps/basalt-ui/2'))).toBe(false)
+  })
+
+  test('over the size ceiling copies go least recently used first until it fits, never one being set up', () => {
+    const copy = (n: number, days: number): string => {
+      slot('basalt-ui', n, days)
+      const dir = join(home, 'factory-steps/basalt-ui', String(n))
+      writeFileSync(join(dir, 'blob'), 'x'.repeat(1024 * 1024))
+      return dir
+    }
+    const newest = copy(1, 0.1)
+    const oldest = copy(2, 3)
+    const older = copy(3, 2)
+    // three copies of 1 MiB each: the ceiling of 2.5 MiB is met by removing one
+    const result = run('exit 0', trim({ rootCapGib: 2.5 / 1024 }))
+    expect(result.out).toContain('removed 1 idle slot copies')
+    expect([existsSync(newest), existsSync(oldest), existsSync(older)]).toEqual([true, false, true])
+    const setup = copy(4, 0)
+    run('exit 0', trim({ rootCapGib: 0 }))
+    expect([existsSync(newest), existsSync(older), existsSync(setup)]).toEqual([false, false, true])
+  })
+
+  test('with volumes the cache is trimmed in a container, a gone copy loses its volume and the old files go', () => {
+    slot('basalt-ui', 1, 1)
+    const stale = entry('left-pad@1.3.0@@@1', 1)
+    const modules = join(home, 'factory-steps/basalt-ui/1/node_modules')
+    mkdirSync(join(modules, 'left-pad'), { recursive: true })
+    const docker = [
+      `echo "$@" >> "$HOME/docker.log"`,
+      'case "$1 $2" in',
+      '  "images -q") echo img1 ;;',
+      '  "run --rm") echo 3 ;;',
+      '  "volume ls") echo kept; echo gone ;;',
+      '  "volume inspect") case "$5" in kept) echo basalt-ui/1 ;; *) echo basalt-ui/2 ;; esac ;;',
+      'esac',
+    ].join('\n')
+    const result = run(docker, trim({ volumes: true }))
+    expect(result.code).toBe(0)
+    expect(result.out).toContain('3 bun cache entries')
+    expect(existsSync(stale)).toBe(false)
+    expect(existsSync(modules)).toBe(false)
+    expect(existsSync(join(home, 'factory-steps/basalt-ui/1/package.json'))).toBe(true)
+    const calls = readFileSync(join(home, 'docker.log'), 'utf8')
+    expect(calls).toContain('-v factory-steps-bun:/cache')
+    expect(calls).toContain('volume rm gone')
+    expect(calls).not.toContain('volume rm kept')
+  })
+
   test('removes a cache entry no install read for the age, whole, and keeps a read one', () => {
     const fresh = entry('internmap@1.0.1@@@1', 2)
     const stale = entry('left-pad@1.3.0@@@1', 20)
@@ -104,7 +161,7 @@ describe('the step host trim', () => {
     const week = entry('week@1.0.0@@@1', 5, 400)
     const month = entry('month@1.0.0@@@1', 12, 400)
     // the ceiling is smaller than the three entries together (about 2.4 MiB with their directories) and holds one of them
-    run('exit 0', trimScript({ stepLabel: 'factory.step', cacheCapGib: 0.0015 }))
+    run('exit 0', trim({ cacheCapGib: 0.0015 }))
     expect(existsSync(recent)).toBe(true)
     expect(existsSync(week)).toBe(false)
     expect(existsSync(month)).toBe(false)

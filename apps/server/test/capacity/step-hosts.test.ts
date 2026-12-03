@@ -174,6 +174,7 @@ describe('a list of step hosts', () => {
           repo: '.factory-steps/p.git',
           dir: '.factory-steps/p/1',
           root: '.factory-steps',
+          volumes: true,
           platform: 'linux/amd64',
           docker: 'unix:///Users/me/.colima/steps/docker.sock',
         },

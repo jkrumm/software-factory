@@ -178,12 +178,18 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `ssh <target> runner-mode status --json --probe` (the contract of dotfiles `docs/macbook.md`, schema 2) and takes the VM's figures
   (`colima ssh -p steps`) only while `state` is `serving`. A host's own word wins over its reading: no new grant while it is not
   serving (`away`), and never more steps running there than `slots.offered` (`offered`; running steps go on while it drains). A
-  missing or failing reading ages out as for any host. Steps run in its colima `steps` VM, the same container path as the VPS, with the bare repositories, slot copies and bun cache in `~/.factory-steps` (the one folder the VM
-  mounts) and docker at the socket the status names. There is no production in the VM: its pressure line is the Mac's memory
-  pressure, tripped at critical only. Its retention (`trim.ts`) works on `~/.factory-steps` and leaves the home's `exp<n>`
-  directories alone. A MacBook that closes, leaves or stops its VM mid-step drops the ssh (255, with a keepalive of 30 s) or its
+  missing or failing reading ages out as for any host. Steps run in its colima `steps` VM, the same container path as the VPS, with the bare repositories and slot copies in `~/.factory-steps` (the one folder the VM
+  mounts) and docker at the socket the status names. That folder is the Mac's, so a file written in it is a file event there: each copy's
+  `node_modules` and the bun cache are docker volumes on the VM's own disk (a grant's `volumes`; `factory-steps-bun`, and one per
+  copy and platform labelled `factory.copy`); the worktree, its bare repository and `.run` stay in the folder, and so do a
+  workspace package's own `node_modules` (links into the root one under bun's isolated linker). There is no production in the VM: its pressure line is the Mac's memory
+  pressure, tripped at critical only. Its retention (`trim.ts`) works on `~/.factory-steps` and those volumes and leaves
+  the home's `exp<n>` directories alone. A MacBook that closes, leaves or stops its VM mid-step drops the ssh (255, with a keepalive of 30 s) or its
   docker, and a red step on a host that does not answer is a host failure: the step goes back to the line with the host in `notOn`.
   `factory read capacity-loop` shows each host's steps running now, and for this one whether it serves and what it offers.
+- **Retention** (`adapters/remote/trim.ts`, hourly at most, only with no step running): a slot copy idle 7 days goes, one idle a day
+  while the host's disk is over 75 %, and while the step directory is over 12 GiB copies go least recently used first; the bun
+  cache is kept under 3 GiB.
 - **Pressure line** (`kernel/remote-pressure.ts`): each host's own memory and io stall against its own p99 baseline. **Why** is recorded in
   `step_placements`.
 - **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot into a bare repository on the host. The image is built per content and

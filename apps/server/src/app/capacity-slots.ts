@@ -715,7 +715,7 @@ const grantView = (row: SlotRow, runMs: number): SlotView => ({
 /** How a step runs on one host: the grant's fields that the host and the declared step settle. */
 type RemoteStepSpec = Pick<
   RemoteGrant,
-  'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker' | 'root'
+  'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker' | 'root' | 'volumes'
 >
 
 /**
@@ -759,7 +759,7 @@ function declaredRemoteStep(input: {
     network: step.needs.includes('network'),
     ...(platform.platform ? { platform: platform.platform } : {}),
     ...(host.docker ? { docker: host.docker } : {}),
-    ...(host.kind === 'runner-mode' ? { root: rootOf(host) } : {}),
+    ...(host.kind === 'runner-mode' ? { root: rootOf(host), volumes: true } : {}),
   }
 }
 

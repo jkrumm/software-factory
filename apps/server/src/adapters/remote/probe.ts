@@ -9,7 +9,7 @@ import { TRIM_EVERY_MS } from '../../domains/capacity/remote.ts'
 import { hostLabel, LEGACY_HOST, type StepHostKind, STEP_ROOT, stepRootOf } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
 import { offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from './runner-mode.ts'
-import { parseScratch, scratchScript, sweepScript, trimScript } from './trim.ts'
+import { parseScratch, scratchScript, shq, sweepScript, trimScript } from './trim.ts'
 
 /** How often a host is asked at most. */
 const PROBE_EVERY_MS = 30_000
@@ -23,9 +23,6 @@ const TRIM_TIMEOUT_MS = 300_000
 /** The label every step container carries: its slot id (`factory.step`) and its start in epoch seconds (`factory.started`). */
 const STEP_LABEL = 'factory.step'
 const STARTED_LABEL = 'factory.started'
-
-/** One word for a POSIX shell: single-quoted, a quote inside closed and escaped. */
-const shq = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
 
 /** A script as one `sh -c` word: a MacBook's login shell is zsh, which reads a glob that matches nothing as an error. */
 const viaSh = (script: string): string => `sh -c ${shq(script)}`
@@ -171,7 +168,8 @@ export function sshProbe(input: {
   const trim = async (docker: string): Promise<void> => {
     // a failed sweep never holds back the idle rules below
     await sweep().catch((error: unknown) => input.log?.(`step host sweep failed: ${String(error)}`))
-    const script = docker + trimScript({ stepLabel: STEP_LABEL, root, scratch: kind === 'server' })
+    const script =
+      docker + trimScript({ stepLabel: STEP_LABEL, root, scratch: kind === 'server', volumes: kind === 'runner-mode' })
     const result = await run([...ssh, kind === 'server' ? script : viaSh(script)], TRIM_TIMEOUT_MS, helperEnv())
     // stdout and stderr arrive joined: the script's own lines are the ones that start with `trim:`
     const lines = result.stdout.trim().split('\n')

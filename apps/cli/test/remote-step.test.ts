@@ -113,6 +113,18 @@ describe('the MacBook as the step host', () => {
     expect(script()).toContain(`-v "$HOME"/'factory-steps/.cache':/cache`)
   })
 
+  test('with volumes node_modules and the cache are docker volumes, owned by the user before the install', () => {
+    const line = script({ ...mac, volumes: true, platform: 'linux/arm64' })
+    const modules = 'factory-modules.p.1.linux-arm64'
+    expect(line).toContain('-v factory-steps-bun:/cache')
+    expect(line).not.toContain('.factory-steps/.cache')
+    expect(line).toMatch(new RegExp(`-v ${modules}:'[^']+/node_modules'`))
+    expect(line).toContain(`docker volume create --label 'factory.copy=p/1' ${modules}`)
+    expect(line.indexOf('--entrypoint chown')).toBeGreaterThan(-1)
+    expect(line.indexOf('--entrypoint chown')).toBeLessThan(line.indexOf('--name factory-step-'))
+    expect(script(mac)).not.toContain('docker volume')
+  })
+
   test("a script goes to ssh as one sh -c word, so the login shell is never the script's", () => {
     expect(viaSh("echo 'a b'")).toBe(`sh -c 'echo '\\''a b'\\'''`)
     expect(viaSh('cd "$HOME"')).toBe(`sh -c 'cd "$HOME"'`)

@@ -232,6 +232,12 @@ export type StepHost = z.infer<typeof StepHost>
 /** The most hosts a caller can name as failed. */
 const MAX_FAILED_HOSTS = 32
 
+/** The docker volume of the bun cache on a host whose grant says `volumes`. */
+export const STEP_CACHE_VOLUME = 'factory-steps-bun'
+
+/** The label of a slot copy's `node_modules` volume, its value the copy as `<project>/<n>`: the retention reads it. */
+export const STEP_COPY_LABEL = 'factory.copy'
+
 /**
  * What a caller granted a slot off the mini needs to run its step there: the ssh target (an owner setting, never a
  * tracked file), the project's bare repository and the slot's worktree on that host, the image (the repo's Dockerfile or
@@ -264,6 +270,11 @@ export const RemoteGrant = z
     docker: z.string().min(1).max(300).optional(),
     /** the directory of the host's bare repositories, slot copies and caches, relative to the remote user's home; absent: `factory-steps` */
     root: z.string().min(1).max(100).optional(),
+    /**
+     * The step directory is mounted into the docker VM from the machine around it (the MacBook): each copy's `node_modules`
+     * and the bun cache are docker volumes on the VM's own disk, so an install writes no file of that machine.
+     */
+    volumes: z.boolean().optional(),
   })
   .meta({ id: 'RemoteGrant' })
 export type RemoteGrant = z.infer<typeof RemoteGrant>

@@ -56,6 +56,15 @@ const COPY_BYTES = 3.2 * 1024 ** 3
 export const COPY_IDLE_DAYS = 7
 
 /**
+ * Past either line the 7 days are too long (issue 4611, 2026-12-03: 24 GiB held with every copy used within the week). Over
+ * `DISK_TRIM_PCT` percent of the host's disk used, a copy idle `PRESSURE_IDLE_DAYS` goes; and while the whole step
+ * directory is over `ROOT_CAP_GIB` (the `factory-steps` row of the VPS's disk budget), copies go least recently used first.
+ */
+export const DISK_TRIM_PCT = 75
+export const PRESSURE_IDLE_DAYS = 1
+export const ROOT_CAP_GIB = 12
+
+/**
  * A scratch directory `~/exp<issue>` of the VPS's home (a lead's experiment for that Issue: bench logs, bundles, a clone with
  * its `node_modules`; 13 GB at 8 of them, 2026-11-20) in which no file or directory changed for this many days is removed.
  * A lead writes into its directory every few minutes while it works, and nothing in it is the only copy of anything. The
@@ -72,8 +81,8 @@ export const CACHE_IDLE_DAYS = 14
  */
 export const CACHE_CAP_GIB = 3
 
-/** How often the step host is trimmed at most. Idle ages are in days, so a few runs a day are plenty. */
-export const TRIM_EVERY_MS = 6 * 3_600_000
+/** How often the step host is trimmed at most: the copies a busy hour makes again can put it back over its ceiling. */
+export const TRIM_EVERY_MS = 3_600_000
 
 /** While queued Issues wait for the mini, a step host may end a step this many times later than the mini would. */
 const SHORT_TOLERANCE = 1.7
