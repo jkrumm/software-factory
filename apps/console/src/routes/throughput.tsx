@@ -280,7 +280,6 @@ function Answers({ model }: { model: Model }) {
                 : { tone: 'good', label: 'Not the limit' }
           }
           sub={host.sentence}
-          about={host.sentence}
           chart={null}
         />
         <StatCard
@@ -292,7 +291,6 @@ function Answers({ model }: { model: Model }) {
           value={queue.binding ? hoursWords(queue.binding.hours) : null}
           valueNote="No Issue waited for a cost of the factory in this window"
           sub={queue.sentence}
-          about={queue.sentence}
           chart={
             queue.binding ? (
               <Sparkline
@@ -330,7 +328,6 @@ function Answers({ model }: { model: Model }) {
           }
           valueNote="Nothing open costs more than its target"
           sub={cost.sentence}
-          about={cost.sentence}
           chart={
             cost.finding ? (
               <FindingProgress finding={cost.finding} />

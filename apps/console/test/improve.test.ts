@@ -12,6 +12,7 @@ import {
   shareWords,
   finderRow,
   comparisonWords,
+  countedSentence,
   besideWords,
   distanceWords,
   formatKpi,
@@ -246,8 +247,10 @@ test('history labels, x labels, subtitle and footer', () => {
   // a rate says its absolute count first, beside the Issues it stands on
   expect(kpiFooter(kpi({ n: 4 }))).toEqual([
     { label: 'Target', value: '0.05 to 0.07' },
-    { label: 'Counted', value: '1 over 4 shipped Issues' },
+    { label: 'Counted', value: '1 / 4' },
   ])
+  expect(countedSentence(kpi({ n: 4 }))).toBe('1 over 4 shipped Issues')
+  expect(countedSentence(kpi({ unit: 'ms', count: null }))).toBeNull()
   expect(kpiFooter(kpi({ measured: false, n: 2, count: null }))[1]).toEqual({
     label: 'Counted',
     value: '2 shipped Issues',

@@ -46,9 +46,9 @@ export interface StatCardProps {
   }
   /** A verdict beside the figure: a dot and a word. */
   status?: Verdict
-  /** One line under the figure; the card cuts what does not fit, so a sentence also goes to `about`. */
+  /** One line under the figure; the card cuts what does not fit, so a long one is repeated in the ⓘ. */
   sub?: string
-  /** More words for the ⓘ after the glossary's: what the figure means, a sentence too long for `sub`. */
+  /** More words for the ⓘ after the glossary's: what the figure means. */
   about?: string
   /** A line chart from props; the pointer and arrow keys read a point into its label row. */
   series?: { values: number[]; labels?: string[]; target?: number }
@@ -83,6 +83,9 @@ function polarityOf(delta: NonNullable<StatCardProps['delta']>): Delta['polarity
   return (tone === 'good') === falling ? 'up-bad' : 'up-good'
 }
 
+/** About the characters the narrowest card in use shows of its one sub line. */
+const SUB_FITS = 40
+
 /** basalt-ui's `StatCard` fed with what the Console's screens hold. */
 export function StatCard({
   icon,
@@ -105,16 +108,17 @@ export function StatCard({
   className,
   id,
 }: StatCardProps) {
-  // a card narrower than `narrow` hides its sub line, so a dash's reason is in the ⓘ too
+  const line = sub ?? (value === null ? valueNote : undefined)
+  // the card cuts a long sub line (and hides it when narrower than `narrow`): those words are in the ⓘ too, as is a dash's reason
   const info = [
     hint ? LANGUAGE[hint] : undefined,
     about,
     value === null ? valueNote : undefined,
+    sub !== undefined && sub.length > SUB_FITS ? sub : undefined,
     ...(footer ?? []).map(footerWords),
   ]
     .filter(Boolean)
     .join(' ')
-  const line = sub ?? (value === null ? valueNote : undefined)
   const own = chart === undefined && series !== undefined
   const picture =
     chart !== undefined ? (

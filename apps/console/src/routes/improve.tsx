@@ -29,6 +29,7 @@ import {
   overTheLine,
   shareWords,
   comparisonWords,
+  countedSentence,
   DEFAULT_WINDOW,
   besideWords,
   drawsHistory,
@@ -125,6 +126,7 @@ const aboutKpi = (kpi: Kpi): string =>
   [
     MEANING[kpi.key],
     `Counted: ${kpi.definition}`,
+    countedSentence(kpi) ? `In this window: ${countedSentence(kpi)}.` : '',
     kpi.parts.length > 0 ? `Parts: ${partWords(kpi).join('; ')}.` : '',
     kpi.beside.length > 0 ? `Read beside it: ${besideWords(kpi).join('; ')}.` : '',
   ]
@@ -138,7 +140,8 @@ function KpiCard({ kpi, model, className }: { kpi: Kpi; model: KpiModel; classNa
   return (
     <StatCard
       id={`kpi-${kpi.key}`}
-      className={className}
+      // a band's cards share one height, with or without a plot
+      className={cn('self-stretch', className)}
       icon={KPI_ICON[kpi.key]}
       title={kpi.label}
       hint={KPI_HINT[kpi.key]}

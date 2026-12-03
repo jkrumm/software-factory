@@ -395,11 +395,17 @@ export function kpiFooter(
   ]
 }
 
-/** What a rate stands on, the absolute count first: "58 over 1,263 Issues"; a share or a duration says its sample alone. */
+/** What a rate stands on, the absolute count first: "58 / 1263" (the card's footer holds no more; the ⓘ says the words); a share or a duration says its sample alone. */
 function countedWords(kpi: Pick<Kpi, 'key' | 'n' | 'count' | 'unit'>): string {
-  const rate = kpi.unit === 'per_issue' || kpi.unit === 'per_100_issues'
-  return rate && kpi.count !== null ? `${kpi.count} over ${sampleWords(kpi)}` : sampleWords(kpi)
+  return isCountedRate(kpi) ? `${kpi.count} / ${kpi.n}` : sampleWords(kpi)
 }
+
+const isCountedRate = (kpi: Pick<Kpi, 'count' | 'unit'>): boolean =>
+  kpi.count !== null && (kpi.unit === 'per_issue' || kpi.unit === 'per_100_issues')
+
+/** A rate's counted words in full, "58 over 1263 shipped Issues", or null where the footer already says them. */
+export const countedSentence = (kpi: Pick<Kpi, 'key' | 'n' | 'count' | 'unit'>): string | null =>
+  isCountedRate(kpi) ? `${kpi.count} over ${sampleWords(kpi)}` : null
 
 /** The card's sub line: how far the KPI is from its target, or, with no number for one yet, why. */
 export const subWords = (
