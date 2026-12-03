@@ -42,7 +42,7 @@ The machine the leads run on, read once a minute.
 - **Load** is a tripwire, per core. It refuses only when over the ceiling now and in each of the last five minute samples. It lets go only when the newest samples are well under, because a gate that reopens on one dip reopens into the next peak.
 - **Disk.** A worktree of the repo, with its build output, must fit.
 - **Tests.** More steps wait for a test slot than run, for longer than a step takes.
-- **Lead aim.** The count of leads the host takes, moved once a minute: down once when the test line turns long, the tripwire trips or memory shows trouble (swap growing, swapouts over the ceiling), up one after two clear minutes. Looked at last.
+- **Lead aim.** The count of leads the host takes, moved once a minute: down once when the test line turns long, the tripwire trips or memory shows trouble (swap growing, swapouts over the ceiling, pressure level 4), up one after two clear minutes. Looked at last.
 
 Code: [`host.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/host.ts), [`slot-aim.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slot-aim.ts).
 

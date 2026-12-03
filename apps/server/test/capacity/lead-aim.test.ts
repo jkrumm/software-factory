@@ -181,7 +181,7 @@ describe('the lead aim', () => {
     }
   })
 
-  test('swap that keeps growing or swapouts over the ceiling step the count down, and a clear minute ends the episode', async () => {
+  test('swap that is growing in the minute samples steps the stored lead count down', async () => {
     const world = await startWorld()
     try {
       await world.reset()
