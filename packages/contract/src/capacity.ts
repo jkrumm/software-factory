@@ -418,6 +418,8 @@ export const StepCost = z
     tests: z.array(TestResult).max(MAX_TEST_RESULTS).optional(),
     /** where the step ran; absent: the mini (an older CLI) */
     host: StepHost.optional(),
+    /** a `--quick` run: it asked for no slot, so the server writes its placement row from this cost */
+    quick: z.boolean().optional(),
     /** off the mini: the git tree the step ran on (the snapshot of the worktree, carried paths included) */
     tree: z
       .string()

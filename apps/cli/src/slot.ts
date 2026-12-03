@@ -805,6 +805,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         cost: {
           name: quickHeld ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}` : name,
           ...(cwd === undefined ? {} : { cwd }),
+          ...(quickHeld ? { quick: true } : {}),
           peakRssMib: meter.peakRssMib,
           cpuSeconds: cpuOfRun(meter.cpuSeconds, child?.resourceUsage()),
           durationMs: Date.now() - startedAt,

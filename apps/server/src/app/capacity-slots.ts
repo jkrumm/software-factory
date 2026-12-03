@@ -771,9 +771,6 @@ function neverWhy(input: {
   return { reason: 'stays', why }
 }
 
-/** What a quick run's step name ends with (`apps/cli/src/slot.ts`). */
-const QUICK_STEP_SUFFIX = ' quick'
-
 /** A run estimate when no step in the line has one learned: five minutes. */
 const DEFAULT_SLOT_RUN_ESTIMATE_MS = 5 * 60_000
 
@@ -980,7 +977,7 @@ export async function recordStepCost(
     const at = deps.clock.now()
     await capacity.recordStepCost({ ...cost, name, at, repo, cwd: cwd ?? null })
     // a quick run asks for no slot, so its placement row is written with its cost
-    if (cost.name.endsWith(QUICK_STEP_SUFFIX) && (cost.host ?? MINI) === MINI)
+    if (cost.quick === true)
       await capacity.recordPlacement({
         at,
         name,

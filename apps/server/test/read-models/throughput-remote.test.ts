@@ -34,6 +34,10 @@ const placed = (when: Date, host: string, reason: string) =>
 
 describe('the remote steps of the Throughput read', () => {
   test('no step placed off the mini: no row, the default line, no baseline', async () => {
+    // a run that was never weighed for a host, or the mini's rerun, is no remote step of this read
+    await sql`
+      INSERT INTO factory.step_placements (at, name, host, reason)
+      VALUES (${at('12:00')}, 'p lint', 'mini', 'stays'), (${at('12:01')}, 'p lint', 'mini', 'back')`
     const { tests } = await readThroughput(sql, { now: NOW, hours: 24 })
     expect(tests.remote).toEqual({
       projects: [],

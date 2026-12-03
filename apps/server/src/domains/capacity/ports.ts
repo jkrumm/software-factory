@@ -187,6 +187,8 @@ export interface StepRun {
 
 /** One row of the cost ledger (`factory.step_costs`). */
 export interface StepCostRow {
+  /** a `--quick` run (no slot, no grant) */
+  quick?: boolean | undefined
   at: Date
   name: string
   repo: string | null

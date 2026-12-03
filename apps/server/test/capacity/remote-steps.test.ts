@@ -367,6 +367,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
   test('a quick run, which asks for no slot, gets its row with its cost', async () => {
     await recordStepCost(world.deps, {
       name: 'p unit quick',
+      quick: true,
       cwd: WORKTREE,
       peakRssMib: 100,
       cpuSeconds: 1,
