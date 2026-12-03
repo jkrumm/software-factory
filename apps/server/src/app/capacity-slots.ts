@@ -611,7 +611,7 @@ export async function touchSlot(
         const { key } = await sizeOf(row.name, row.cwd)
         const other = ownerIn(projects, row.cwd ?? undefined)
         const kind = stepKindOf(key)
-        const step = other && key === `${other.name} ${kind}` ? other.project.steps[kind] : undefined
+        const step = other && key === `${other.name} ${kind}` ? (other.project.steps[kind] ?? UNNAMED_STEP) : undefined
         if (!other || !step || stayReason({ key, kind, step, pinnedHere: false }) !== null) continue
         // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
         if (!hosts.some((host) => host.projects.includes(other.name))) continue
@@ -771,6 +771,9 @@ const grantView = (row: SlotRow, runMs: number): SlotView => ({
   host: row.slot !== null && isStepHost(row.host) ? row.host : MINI,
 })
 
+/** What a project's step entry says when it has none: no need, nothing carried, nothing declared remote. */
+const UNNAMED_STEP: ProjectFile['steps'][string] = { needs: [], carry: [] }
+
 /** How a step runs on one host: the grant's fields that the host and the declared step settle. */
 type RemoteStepSpec = Pick<
   RemoteGrant,
@@ -799,8 +802,9 @@ function declaredRemoteStep(input: {
   const kind = stepKindOf(key)
   // an Apple step is the mini's (its simulators and signing keychain), whatever a file says
   if (exclusiveStepOf(key) === 'apple') return 'an apple step runs on the mini only'
-  const step = key === `${owner.name} ${kind}` ? owner.project.steps[kind] : undefined
-  if (!step) return `${owner.name}'s project.yaml declares no step "${kind}"`
+  // a step the project does not name has no declared need: it is learned like one that says nothing about `remote`
+  const step = key === `${owner.name} ${kind}` ? (owner.project.steps[kind] ?? UNNAMED_STEP) : undefined
+  if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays
   const builds = step.platforms ?? ['linux/amd64']
@@ -861,12 +865,17 @@ function testSignal(input: {
   ])
 }
 
+/** A named step's Makefile target (its `make`, else its name); null for a step the project does not name. */
+const namedMake = (step: ProjectFile['steps'][string] | undefined, kind: string): string | null =>
+  step === undefined ? null : (step.make ?? kind)
+
 /** What the signal for a step held on the mini says: what failed on the step host, or the command to run there. */
 function miniOnlySignal(input: {
   project: string
   step: string
   until: Date
-  make: string | undefined
+  /** the step's Makefile target; null: the project does not name the step, so no command is known */
+  make: string | null
   red: StepCostRow['disagreement']
 }): DisagreementSignal {
   const { project, step, until, red } = input
@@ -879,10 +888,10 @@ function miniOnlySignal(input: {
     project,
     `Step "${kind}" is held on the mini for 30 days: red on a step host and green on the mini three times in a week`,
     [
-      `The step \`${step}\` (\`make ${input.make ?? kind}\`) ran red on a step host and green on the mini on ${MINI_ONLY_DISAGREEMENTS} runs within ${MINI_ONLY_WINDOW_MS / 86_400_000} days. Its project.yaml does not declare it remote, so the factory tried it there; it now stays on the mini until ${until.toISOString()}.`,
+      `The step \`${step}\`${input.make === null ? '' : ` (\`make ${input.make}\`)`} ran red on a step host and green on the mini on ${MINI_ONLY_DISAGREEMENTS} runs within ${MINI_ONLY_WINDOW_MS / 86_400_000} days. Its project.yaml does not declare it remote, so the factory tried it there; it now stays on the mini until ${until.toISOString()}.`,
       failing.length > 0
         ? `The newest red run failed on ${failing.slice(0, 5).join(', ')}.`
-        : `The newest red run named no failing test; the command is \`make ${input.make ?? kind}\`, and its output ended: ${red?.tail ?? 'no output kept'}`,
+        : `The newest red run named no failing test${input.make === null ? '' : `; the command is \`make ${input.make}\``}, and its output ended: ${red?.tail ?? 'no output kept'}`,
       "What passes on the mini and fails on a step host (Ubuntu 24.04 in the step image, a shared host) is the repo's to fix, or its project.yaml says `remote: false` for that step.",
     ],
   )
@@ -947,7 +956,7 @@ export async function recordStepCost(
         signal: miniOnlySignal({
           ...at,
           until: stored.value.heldOnMini.until,
-          make: owner.project.steps[stepKindOf(stored.value.name)]?.make,
+          make: namedMake(owner.project.steps[stepKindOf(stored.value.name)], stepKindOf(stored.value.name)),
           red: input.disagreement,
         }),
       })

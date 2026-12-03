@@ -81,7 +81,16 @@ async function standingsOf(
       WHERE at >= ${new Date(input.now.getTime() - BENCH_LOOKBACK_MS)}
         AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
   ).map((raw: unknown) => LedgerRow.parse(raw))
-  return declared
+  // a step the project does not name is listed once it has run off the mini or disagreed
+  const named = new Set(declared.map((row: z.infer<typeof DeclaredStep>) => `${row.project} ${row.kind}`))
+  const unnamed = [...new Set<string>(ledger.map((e: z.infer<typeof LedgerRow>) => e.name))]
+    .filter((name) => !named.has(name) && input.projects.includes(name.split(' ')[0] ?? ''))
+    .map((name) => ({
+      project: name.split(' ')[0] ?? '',
+      kind: name.slice(name.lastIndexOf(' ') + 1),
+      step: { needs: [] },
+    }))
+  return [...declared, ...unnamed]
     .map((row: z.infer<typeof DeclaredStep>) => {
       const { step } = row
       const name = `${row.project} ${row.kind}`

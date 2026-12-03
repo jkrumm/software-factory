@@ -456,12 +456,15 @@ describe('GET /v1/capacity-loop figures', () => {
       await run('p lint', '2026-11-06T11:00:00Z', 'beta')
       await run('p types', '2026-11-06T10:00:00Z', 'vps')
       for (const day of ['04', '05', '06']) await run('p shy', `2026-11-${day}T10:00:00Z`, null, true)
+      // a step the project does not name is listed once it has run off the mini
+      await run('p scratch', '2026-11-06T10:00:00Z', 'vps')
       const model = CapacityLoopModel.parse(
         await readCapacityLoop(own.sql, { now: NOW, days: DAYS, constants, stepProjects: ['p'] }),
       )
       expect(model.stepStandings?.map((s) => [s.step, s.state])).toEqual([
         ['p ios-apple', 'mini-only'],
         ['p lint', 'proven'],
+        ['p scratch', 'trial'],
         ['p shy', 'mini-only'],
         ['p sim', 'mini-only'],
         ['p stay', 'mini-only'],
