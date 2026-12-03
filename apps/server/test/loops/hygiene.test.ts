@@ -366,6 +366,7 @@ function world(
           work: {} as never,
           reads: {
             statesOf: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'closed'])),
+            filedTextsOf: async () => new Map(),
           } as never,
         }),
       inTransaction: () => false,

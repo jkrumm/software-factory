@@ -39,6 +39,14 @@ const TimerRow = z.object({
  * transaction: the Issue row, its `filed` event (the kind), its open `finalize` effect and the wait its last applied
  * event made.
  */
+const FiledTextRow = z.object({
+  issue_id: z.string(),
+  kind: z.string(),
+  actor: z.string(),
+  title: z.string().nullable(),
+  text: z.string().nullable(),
+})
+
 export function readIssues(tx: SQL): IssueReads {
   return {
     heldEdges: () => readHeldEdges(tx),
@@ -87,6 +95,23 @@ export function readIssues(tx: SQL): IssueReads {
           return [idOf(row.id), row.state === 'closed' ? ('closed' as const) : ('open' as const)] as const
         }),
       )
+    },
+
+    async filedTextsOf(ids) {
+      if (ids.length === 0) return new Map()
+      const rows: unknown[] = await tx`
+        SELECT e.issue_id, e.kind, e.actor, e.payload->>'title' AS title, e.payload->>'text' AS text
+        FROM factory.issue_events e
+        WHERE e.result = 'applied' AND e.kind IN ('filed', 'noted') AND e.issue_id IN ${tx([...ids])}
+        ORDER BY e.issue_id, e.version`
+      const out = new Map<IssueId, { title: string; notes: string[] }>()
+      for (const raw of rows) {
+        const row = FiledTextRow.parse(raw)
+        const id = idOf(row.issue_id)
+        if (row.kind === 'filed') out.set(id, { title: row.title ?? '', notes: [] })
+        else if (row.actor === 'factory' && row.text !== null) out.get(id)?.notes.push(row.text)
+      }
+      return out
     },
 
     async outcomesOf(ids) {

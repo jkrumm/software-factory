@@ -99,6 +99,7 @@ describe('docs/plan.yaml', () => {
       ),
       outcomes: new Map(),
       closedAt: new Map(),
+      filedTexts: new Map(),
       now: new Date('2026-11-20T00:00:00Z'),
     })
     expect(unneededDoneRows('a', plans, statuses)).toEqual(['old', 'named-by-done'])
@@ -213,6 +214,7 @@ describe('row states', () => {
     states: states(closed),
     outcomes: new Map(outcomes.map(([n, outcome]) => [issueId(n), outcome])),
     closedAt: new Map(closedAt.map(([n, at]) => [issueId(n), new Date(at)])),
+    filedTexts: new Map(),
     now,
   })
   const stateOf = (statuses: ReturnType<typeof rowStatuses>, project: string, key: string) =>

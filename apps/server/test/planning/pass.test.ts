@@ -601,6 +601,63 @@ describe('the chain', () => {
 
 const ok2 = <T>(v: T) => ({ ok: true as const, value: v })
 
+/** Files the first pass's rows and closes the Issue of the first one as done. */
+async function finishFirstRow(rows: object[]): Promise<void> {
+  world.source.add('app', { project: PROJECT('app'), plan: plan('p1', rows) })
+  await planningPass(world.deps)
+  await world.send(issueId(1), 'settled', 'settled', {})
+  await world.send(issueId(1), 'admitted', 'admitted', {})
+  await world.send(issueId(1), 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+  expect(
+    await world.send(issueId(1), 'closed', 'closed', { attempt: 1, outcome: 'done', reason: 'shipped' }, 'lead'),
+  ).toBe('closed')
+}
+
+const rewrite = async (sha: string, rows: object[]) => {
+  world.source.add('app', { project: PROJECT('app'), plan: plan(sha, rows) })
+  const pass = value(await planningPass(world.deps))
+  const app = (await states()).find((s) => s.project.name === 'app')
+  return { filed: pass.filed.map((f) => f.row), rows: app?.plan?.rows ?? [] }
+}
+
+describe('a reused row key', () => {
+  test('a new row under the key of a pruned done row is never read as done and releases nothing', async () => {
+    await finishFirstRow([row('shell')])
+    await rewrite('p2', [])
+    const after = await rewrite('p3', [
+      row('shell', { title: 'Another change', facts: { why: 'something else' } }),
+      row('split', { after: ['shell'], after_needs: 'shipped' }),
+    ])
+    expect(after.filed).toEqual([])
+    expect(after.rows.map((r) => [r.key, r.state, r.issue])).toEqual([
+      ['shell', 'waiting', null],
+      ['split', 'waiting', null],
+    ])
+    expect(after.rows[0]?.reason).toStartWith('key reused: shell was filed as issue_1, now closed')
+    expect(after.rows[1]?.reason).toBe('after app:shell')
+  })
+
+  test('the same row written again, or with only its title or only its facts edited, stays the done row', async () => {
+    await finishFirstRow([row('shell')])
+    for (const [sha, again] of [
+      ['p2', row('shell')],
+      ['p3', row('shell', { title: 'A better title' })],
+      ['p4', row('shell', { facts: { why: 'said better' } })],
+    ] as const) {
+      expect((await rewrite(sha, [again])).rows.map((r) => [r.state, r.issue])).toEqual([['done', issueId(1)]])
+    }
+  })
+
+  test('a row edited while its Issue was open, whose lead was told, stays the done row', async () => {
+    const edited = row('shell', { title: 'A better title', facts: { why: 'said better' } })
+    world.source.add('app', { project: PROJECT('app'), plan: plan('p1', [row('shell')]) })
+    await planningPass(world.deps)
+    await rewrite('p2', [edited])
+    await finishFirstRow([edited])
+    expect((await rewrite('p3', [edited])).rows.map((r) => r.state)).toEqual(['done'])
+  })
+})
+
 describe('the plan progress counts a pruned done row', () => {
   test('a filed row the plan no longer names counts as pruned when its Issue closed done; cancelled counts nowhere', async () => {
     world.source.add('app', {

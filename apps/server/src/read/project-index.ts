@@ -7,9 +7,11 @@ import {
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { readIssues } from './planning.ts'
 import { countsOf, DIGEST_WINDOW_MS, shipped as isShipped, type DigestIssue } from '../kernel/digest-scope.ts'
-import { issueId } from '../kernel/ids.ts'
+import { type IssueId, issueId } from '../kernel/ids.ts'
 import { projectOf } from '../kernel/project-of.ts'
+import { reusesKey } from '../kernel/row-facts.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
 import { SHIPPED_OUTCOMES } from './kpis-cycle.ts'
 import type { ProjectGroups } from './project-groups.ts'
@@ -46,8 +48,17 @@ const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.pars
 const RepoAt = z.object({ repo: z.string(), at: z.date() })
 const RepoMs = z.object({ repo: z.string(), at: z.date(), ms: z.coerce.number() })
 const PlanRow = z.object({ name: z.string(), plan: z.unknown() })
-/** the part of a stored plan this read counts (`PlanFile` of `domains/planning/plan.ts`, already checked when stored) */
-const PlanFile = z.object({ rows: z.array(z.object({ key: z.string(), issue: z.number().int().min(1).optional() })) })
+/** the part of a stored plan this read counts (`PlanFile` of `packages/contract`, already checked when stored) */
+const PlanFile = z.object({
+  rows: z.array(
+    z.object({
+      key: z.string(),
+      issue: z.number().int().min(1).optional(),
+      title: z.string().optional(),
+      facts: z.record(z.string(), z.unknown()).optional(),
+    }),
+  ),
+})
 const Filed = z.object({
   project: z.string(),
   row_key: z.string(),
@@ -145,6 +156,9 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
     const parsed = PlanFile.safeParse(json(p.plan))
     return parsed.success ? parsed.data.rows.flatMap((r) => (r.issue === undefined ? [] : [issueId(r.issue)])) : []
   })
+  const filedTexts = await readIssues(sql).filedTextsOf(
+    filed.flatMap((row) => (row.state === 'closed' ? [row.issue_id as IssueId] : [])),
+  )
   const closed = new Set(
     adopted.length === 0
       ? []
@@ -156,11 +170,13 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
   for (const p of plans) {
     const parsed = PlanFile.safeParse(json(p.plan))
     if (!parsed.success) continue
-    const done = parsed.data.rows.filter((row) =>
-      row.issue === undefined
-        ? filedBy.get(`${p.name}:${row.key}`)?.state === 'closed'
-        : closed.has(issueId(row.issue)),
-    ).length
+    const done = parsed.data.rows.filter((row) => {
+      if (row.issue !== undefined) return closed.has(issueId(row.issue))
+      const own = filedBy.get(`${p.name}:${row.key}`)
+      if (own?.state !== 'closed') return false
+      const text = filedTexts.get(own.issue_id as IssueId)
+      return !text || !reusesKey(row, text)
+    }).length
     const named = new Set(parsed.data.rows.map((row) => row.key))
     const pruned = filed.filter(
       (row) => row.project === p.name && !named.has(row.row_key) && row.state === 'closed' && row.outcome === 'done',

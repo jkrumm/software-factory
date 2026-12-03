@@ -1,9 +1,17 @@
 import { PLAN_LIMITS, PLAN_SHIPPED_OUTCOMES } from '@software-factory/contract'
 import { findCycle, notBeforeMs, type PlanFile, type PlanRow } from '@software-factory/contract/plan'
-import { type IssueId, issueId } from '../../kernel/ids.ts'
-import { type Fact, factsOf, type Sheet, sheetText } from '../../kernel/sheet.ts'
+import { type IssueId, issueId, issueNumber } from '../../kernel/ids.ts'
+import { type FiledText, reusesKey } from '../../kernel/row-facts.ts'
 
 export { PlanFile, PlanRow, parsePlan } from '@software-factory/contract/plan'
+export {
+  changedFactsSheet,
+  type FiledText,
+  factsHead,
+  factsNote,
+  factsNotesOf,
+  rowSheet,
+} from '../../kernel/row-facts.ts'
 
 /** `docs/plan.yaml` is read from the default branch like `project.yaml`; a larger file is a broken plan. */
 export const MAX_PLAN_BYTES = PLAN_LIMITS.maxBytes
@@ -56,6 +64,8 @@ export interface PlanFacts {
   outcomes: ReadonlyMap<IssueId, string>
   /** when each closed Issue a row names closed */
   closedAt: ReadonlyMap<IssueId, Date>
+  /** what each closed Issue a filed row names was filed with */
+  filedTexts: ReadonlyMap<IssueId, FiledText>
   now: Date
 }
 
@@ -75,6 +85,8 @@ const resolveRef = (project: string, ref: string): string => (ref.includes(':') 
  * done, its time come) or `waiting` with the reason. A row's Issue is the adopted `issue`, else the one filed for it.
  * A row with `after_needs: shipped` is instead held (`waiting`, reason `held: …`, `heldBy` set) while any `after` row
  * closed without shipping (`dropped`, `cancelled`): only a plan change, or that Issue reopening, releases it.
+ * A row whose key was filed for another row that has closed (`reusesKey`) has no Issue: it is `waiting`, reason `key
+ * reused: …`, and releases nothing.
  * A cycle across plans (a row waiting, through other projects' rows, for itself) keeps every row in it waiting.
  */
 export function rowStatuses(facts: PlanFacts): RowStatus[] {
@@ -82,9 +94,16 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
   for (const { project, plan } of facts.plans)
     for (const row of plan.rows) rows.set(refOf(project, row.key), { project, row })
 
+  const reused = new Map<string, IssueId>()
+  for (const [ref, { row }] of rows) {
+    const id = facts.filed.get(ref)
+    const text = id && facts.states.get(id) === 'closed' ? facts.filedTexts.get(id) : undefined
+    if (id && text && reusesKey(row, text)) reused.set(ref, id)
+  }
+
   const issueOf = (ref: string): IssueId | null => {
     const entry = rows.get(ref)
-    if (!entry) return null
+    if (!entry || reused.has(ref)) return null
     return entry.row.issue === undefined ? (facts.filed.get(ref) ?? null) : issueId(entry.row.issue)
   }
   const doneRows = new Set<string>()
@@ -145,6 +164,17 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
       out.push(facts.states.has(id) ? status('open') : status('waiting', `Issue ${id} does not exist`))
       continue
     }
+    const earlier = reused.get(ref)
+    if (earlier) {
+      const n = issueNumber(earlier)
+      out.push(
+        status(
+          'waiting',
+          `key reused: ${row.key} was filed as ${earlier}, now closed, with another title and other facts; give this row a new key (or, if it is that Issue's row, adopt it: key and issue: ${n})`,
+        ),
+      )
+      continue
+    }
     if (inCycle.has(ref)) {
       out.push(status('waiting', `cycle: ${(cycle ?? []).join(' -> ')}`))
       continue
@@ -191,26 +221,3 @@ export function unneededDoneRows(project: string, plans: readonly PlanOf[], stat
 
 /** The rows a pass files, in plan order. */
 export const filable = (statuses: readonly RowStatus[]): RowStatus[] => statuses.filter((s) => s.state === 'filable')
-
-const rowFacts = (row: PlanRow): Fact[] => factsOf(row.facts ?? {})
-
-/** The first line of the note that carries a row's facts at filing; `factsChangeHead` is that of a later one. */
-export const factsHead = (row: string): string => `Plan row ${row}.`
-export const factsChangeHead = (row: string): string => `Plan row ${row} changed.`
-
-/** The Issue's facts as its first note keeps them: the row's head, then `why: …` lines (`sheetText`). */
-export const rowSheet = (row: PlanRow): Sheet => ({ body: factsHead(row.key), facts: rowFacts(row) })
-export const factsNote = (row: PlanRow): string => sheetText(rowSheet(row))
-
-/**
- * The note that tells a lead which facts of its row changed since the notes it already holds (`sent`: the texts of the
- * row's facts notes, oldest first), or null when none did. A fact counts as changed when the latest note that named it
- * does not carry its current line, so a value changed back is sent again; a fact the row dropped is not mentioned.
- */
-export function changedFactsSheet(row: PlanRow, sent: readonly string[]): Sheet | null {
-  const changed = rowFacts(row).filter(({ name, value }) => {
-    const last = sent.findLast((text) => text.includes(`\n${name}: `))
-    return last === undefined || !`${last}\n`.includes(`\n${name}: ${value}\n`)
-  })
-  return changed.length === 0 ? null : { body: factsChangeHead(row.key), facts: changed }
-}
