@@ -43,7 +43,18 @@ const themeColorMeta = (): Plugin => ({
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // The server's CSP is `font-src 'self'`: a font inlined as a data: URL would be blocked.
-  build: { assetsInlineLimit: 0 },
+  build: {
+    assetsInlineLimit: 0,
+    // The routes stay in the entry (below), so their libraries are a chunk of their own beside it: loaded with the entry as
+    // before, and no one file passes the service worker's precache limit (2 MiB, the build fails over it).
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'vendor', test: /node_modules[\\/](@tanstack|@base-ui|@floating-ui)[\\/]/ }],
+        },
+      },
+    },
+  },
   define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
   plugins: [
     tanstackRouter({
