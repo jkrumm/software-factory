@@ -223,6 +223,26 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Disagreement signal**: a second `disagreed` run of a step with the same failing test files a signal to the repo. A red that names no test (a failed
   `beforeAll`, no JUnit) is keyed on the test files bun's output reports a failure under (`disagreementOf`, at most five).
 
+## Where the host's CPU and memory go
+
+`bun scripts/host-cpu-split.ts measure --minutes 60 --interval 10 --out <file>` samples the process table (CPU time of every process between two snapshots, resident memory, the host's busy cores from `top`) and attributes each process by its ancestry: under a `factory slot run` it is a **test slot**; under a lead session and outside a slot it is the lead's own command (**outside slot**, by command); the lead session itself, the **factory server** (with its Postgres), **system** daemons, `kernel_task`, and the rest. A process that began and ended between two snapshots is not seen: its CPU is the line **short-lived or kernel** (host busy minus attributed). `report <file>` prints the tables. Take one hour with 15 or more leads, before and after a change.
+
+Issue 4649, 3 December 2026 19:45 to 20:45Z, 21 to 25 leads, the mini averaging 9.0 busy cores of 12 (3.9 of them system time):
+
+| group | cores | share |
+|-|-|-|
+| short-lived processes and kernel work not in a process | 3.5 | 39 % |
+| lead sessions (20 Claude at 0.03 each, 2 OpenCode at about 0.4 each) | 1.35 | 15 % |
+| system daemons (fseventsd 0.58, the container VM 0.21) | 1.32 | 15 % |
+| the factory server and its Postgres | 1.01 | 11 % |
+| other (the host's own tools, a browser) | 0.50 | 6 % |
+| `kernel_task` | 0.48 | 5 % |
+| test slots | 0.41 | 5 % |
+| outside slots (rustc 0.17 of 0.28) | 0.28 | 3 % |
+| other Claude sessions | 0.15 | 2 % |
+
+What it says: the test slots are a twentieth of the CPU, the lead's own commands outside them a thirtieth, so moving steps to a step host lifts little of the mini's load. Memory binds first: the 12 minutes after it put the lead sessions at 4.2 GiB of resident memory by `ps` (the owner's footprint reading of 3 December, 20:14Z, was 8.3 GiB for the Claude processes, about 17 of them leads, since `ps` leaves out compressed pages), against 32 GiB of RAM and a swap file that was growing. That is why the lead aim reads memory trouble (NL67). A later 30 minutes with the same tool (18 to 21 leads, 7.2 busy cores) named the largest outside-slot item: one lead's `du -xk -d 4` over the whole home directory and `/private`, about 0.11 of the 0.16 cores the leads' own commands took outside slots; the brief's rule against `find` from `/` or `$HOME` now names `du`.
+
 ## Merging
 
 Parallel leads share one master, so a lead lands its branch with `factory land` in its worktree

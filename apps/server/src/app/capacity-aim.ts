@@ -54,7 +54,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       swapouts,
     })
     await capacity.saveSlotAim(step.state, now)
-    // The lead aim reads what binds a host that runs leads: the test line the admission judges, and the load tripwire.
+    // The lead aim reads what binds a host that runs leads: the test line the admission judges, the load tripwire and a sustained sign of memory trouble.
     const stepMs = await capacity.stepMedianMs(new Date(now.getTime() - STEP_WINDOW_MS))
     const running = (await capacity.claims()).length
     const lead = leadAimStep(await capacity.leadAim(), {
@@ -64,6 +64,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       loadCeiling: deps.loadCeiling,
       running,
       waiting: leadWaiting ?? 0,
+      memory: { pressureLevel: fresh ? newest.pressureLevel : null, swapGrowing: growing, swapouts },
     })
     await capacity.saveLeadAim(lead.state)
     await capacity.recordSlotShadow({

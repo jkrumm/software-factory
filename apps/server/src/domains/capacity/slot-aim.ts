@@ -120,13 +120,31 @@ export interface LeadAimSignals {
   running: number
   /** queued Issues that only the aim holds back (every other rule would let them in) */
   waiting: number
+  /**
+   * What the minute's host samples say of memory (the slot aim's own inputs). Only a sustained sign counts as trouble:
+   * level 4, swap still growing, or the swapouts of 300 s over their ceiling. A lone level 2 does not (NL56: it was a blip
+   * on 29 Nov while the kernel had 39 to 49 % free). Absent: not read, which holds nothing back.
+   */
+  memory?: { pressureLevel: number | null; swapGrowing: boolean; swapouts: boolean }
+}
+
+/** The words for memory trouble in the lead aim's reason; null when the samples show none. */
+export function memoryTrouble(memory: LeadAimSignals['memory']): string | null {
+  if (!memory) return null
+  const signs = [
+    ...(memory.pressureLevel === 4 ? ['memory pressure level 4'] : []),
+    ...(memory.swapGrowing ? ['swap growing'] : []),
+    ...(memory.swapouts ? ['swapouts over the ceiling'] : []),
+  ]
+  return signs.length > 0 ? signs.join(' and ') : null
 }
 
 /**
- * One minute of the lead aim, over what binds a host that runs leads: its test line and its load. Memory pressure, swap
- * and swapouts are no input (memory has its own guard in the admission). When the line turns long or the tripwire trips,
- * the count is one less than the leads running, never under one, once per episode; the episode ends when both are read and
- * clear. One lead is added after two clear minutes when the count binds (as many leads run as the aim allows) with a lead
+ * One minute of the lead aim, over what binds a host that runs leads: its test line, its load and its memory. Memory counts
+ * only as a sustained sign (`memoryTrouble`: level 4, swap growing, swapouts over the ceiling); a lone level 2 does not, and
+ * the admission has its own memory guard on top. When the line turns long, the tripwire trips or memory shows trouble,
+ * the count is one less than the leads running, never under one, once per episode; the episode ends when the line and the
+ * load are read and clear and memory shows no trouble. One lead is added after two clear minutes when the count binds (as many leads run as the aim allows) with a lead
  * the aim itself holds back in the queue. A minute with a signal unread holds the count and is not clear. The first
  * minute seeds the count at the leads running: the aim never starts above what the host was already taking. Leads already
  * running are never touched; the count only gates new ones.
@@ -136,9 +154,11 @@ export function leadAimStep(state: LeadAim | null, signals: LeadAimSignals): { s
   const { at, tests, loadTrip: trip, running } = signals
   // a stored null is an open episode: the count already stepped down, and nothing since read both signals clear
   const open = state?.since === null
+  const memory = memoryTrouble(signals.memory)
   const trouble = [
     ...(tests !== null && lineRefusal(tests) !== null ? ['the test line is long'] : []),
     ...(trip?.tripped ? [describeTrip(trip, signals.loadCeiling)] : []),
+    ...(memory ? [memory] : []),
   ].join(' and ')
   if (trouble) {
     if (open) return { state: { target, since: null }, reason: `${trouble}: already stepped down, held` }

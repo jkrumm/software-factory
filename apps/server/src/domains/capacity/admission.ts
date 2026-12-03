@@ -89,7 +89,7 @@ export interface AdmissionInputs {
   /** the learned worktree footprint of the candidate's repo against the free disk (`disk.ts`); null or absent: nothing learned or no reading, and disk keeps nobody out */
   diskFit?: DiskFit | null
   /**
-   * The lead aim: the count of leads the host takes by its test line and load, and the leads running. Null or absent (an
+   * The lead aim: the count of leads the host takes by its test line, load and memory, and the leads running. Null or absent (an
    * unread host): no aim.
    */
   leadAim?: LeadAimGate | null
@@ -222,7 +222,7 @@ export function aimRefusal(aim: LeadAimGate, signalRead: boolean): string | null
     return `the lead aim: neither the test line nor the load is read, so no lead beyond the ${aim.running} running`
   if (aim.running < aim.target) return null
   return (
-    `the lead aim: the host takes ${aim.target} leads by its test line and load (one more after two minutes with both clear), ` +
+    `the lead aim: the host takes ${aim.target} leads by its test line, load and memory (one more after two minutes with all clear), ` +
     `${aim.running} run`
   )
 }

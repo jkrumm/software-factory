@@ -656,3 +656,14 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   edge between windows with a CI wait (7.5 min) and without (0.2 min), so the median may move far on few windows. Revert:
   the one commit (migration 1110's column stays).
 
+- **NL67 The lead aim also reads a sustained sign of memory trouble (Issue 4649, 2026-12-03).** It amends NL56, which took memory out of
+  the lead aim because a few minutes at level 2 had halved the count to 1 to 7 while the kernel showed 39 to 49 % free. On 3 December
+  from 20:04Z the slot aim sat at 1 (level 2, then swap growing, 3.6 of 5 GiB in use) while load was 9 to 35 and up to 9 steps
+  waited, p50 362 s and p90 832 s over the hour; the lead aim read only the line and the load and admitted 21 leads. The hour's
+  own samples (`scripts/host-cpu-split.ts`, 22 leads) put the lead sessions at 4.2 GiB by `ps` (the supervisor's footprint reading
+  was 8.3 GiB for the Claude processes), and a Claude lead's CPU at 0.03 cores, so the 21 leads cost memory long before they cost CPU. Now
+  `leadAimStep` counts level 4, swap still growing and the swapouts of 300 s over their ceiling as trouble, with the line and the
+  tripwire: the count is one less than the leads running, once per episode, and one lead is added after two clear minutes. A lone
+  level 2 stays no input, so NL56's blips do not hold admission, and the swap ceiling of 75 % of RAM stays the admission's own guard
+  (24 GiB; the swap file stood at 5). Decided: the lead aim reads these three, not the level alone. Revert: the one commit.
+  Count after a day: the `aim` hours and the step wait of `factory read capacity-loop` beside the minutes at level 2.
