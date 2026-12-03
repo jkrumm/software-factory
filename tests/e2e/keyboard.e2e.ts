@@ -163,7 +163,7 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   // J and K step through the rows marked data-keynav
   await page.goto('/')
   await expect(page.getByTestId('overview-band')).toBeVisible()
-  expect(await keynav(page).count()).toBeGreaterThanOrEqual(2)
+  await expect.poll(() => keynav(page).count()).toBeGreaterThanOrEqual(2)
   await press('J')
   await expect(keynav(page).nth(0)).toBeFocused()
   await press('J')
