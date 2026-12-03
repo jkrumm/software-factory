@@ -646,7 +646,7 @@ export async function touchSlot(
       // a pinned call granted here says why the pin did not go: the CLI prints it on the grant
       const pinnedWhy =
         touched.view.granted && input.pin !== undefined && input.pin !== MINI
-          ? `pinned to ${hostLabel(input.pin)}, it runs on the mini: ${stay?.why ?? (input.remote === true ? `${hostLabel(input.pin)} cannot take this call` : 'the call did not ask to leave the mini')}`
+          ? `pinned to ${hostLabel(input.pin)}, it runs on the mini: ${stay?.why ?? (input.remote === true ? `${hostLabel(input.pin)} is not a step host of this server` : 'the call did not ask to leave the mini')}`
           : null
       const why =
         pinnedWhy ??
