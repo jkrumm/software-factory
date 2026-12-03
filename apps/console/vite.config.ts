@@ -68,7 +68,8 @@ export default defineConfig({
     }),
     react(),
     tailwindcss(),
-    basalt(),
+    // the pre-paint theme script is public/theme-init.js: the Console's CSP forbids inline scripts
+    basalt({ themeScript: false }),
     themeColorMeta(),
     VitePWA({
       registerType: 'autoUpdate',
