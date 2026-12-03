@@ -446,7 +446,8 @@ export type StepCost = z.infer<typeof StepCost>
  * window, `acquiredAt` when it got it (absent when it never did), `releasedAt` when it gave the window back or gave up.
  * `cwd` is the directory the call ran in: the lead whose worktree holds it waited. What refused the window is optional
  * (absent or null: not reported): `step` is the step that refused (null when none did), `head` the sha the window was for,
- * `allowRed` and `noCi` how the call was made, `enteredGreen` whether that head had green CI when it entered.
+ * `allowRed` and `noCi` how the call was made, `enteredGreen` whether that head had green CI when it entered,
+ * `ci` that it merged without CI on that head (the repo's `merge-disjoint` rule).
  */
 export const MergeWindow = z
   .object({
@@ -461,5 +462,6 @@ export const MergeWindow = z
     allowRed: z.boolean().nullish(),
     noCi: z.boolean().nullish(),
     enteredGreen: z.boolean().nullish(),
+    ci: z.literal('skipped-disjoint').nullish(),
   })
   .meta({ id: 'MergeWindow' })

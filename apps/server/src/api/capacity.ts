@@ -103,6 +103,7 @@ export interface CapacityApi {
     allowRed: boolean | null
     noCi: boolean | null
     enteredGreen: boolean | null
+    ci: 'skipped-disjoint' | null
   }): Promise<Result<true, PortError>>
 }
 
@@ -491,6 +492,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
           allowRed: body.allowRed ?? null,
           noCi: body.noCi ?? null,
           enteredGreen: body.enteredGreen ?? null,
+          ci: body.ci ?? null,
         })
         return recorded.ok
           ? status(200, SlotRelease.parse({ released: true }))

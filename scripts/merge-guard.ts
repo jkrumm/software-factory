@@ -16,6 +16,11 @@
  * `--wait` polls the head's CI every 30 s until its newest non-cancelled run is completed, then judges;
  * `--wait-minutes <n>` (default 45) bounds it, and on timeout the run is refused as still running.
  * `--next-migration` prints the next free migration number and nothing else; `make check` prints it too.
+ * `--disjoint` (`make merge-disjoint`, run by `factory land` inside the merge window) lets a rebased head merge without its
+ * own CI (docs/decisions.md NL66): `MERGE_PROVEN_HEAD` names the head that was green before the rebase, and the head check
+ * becomes: what the rebase brought in shares no file with the change, neither side touches a shared file (`SHARED_FILES`),
+ * the change is byte for byte the proven one, the proven head's CI is green and master's run of the new base is green or
+ * running. Master's own run after the merge is the backstop.
  * Exit 0 when clear, 1 on a refusal (the reasons on stderr), 2 on a usage error.
  */
 import { spawnSync } from 'node:child_process'
@@ -32,6 +37,14 @@ const MIGRATIONS_PATH = 'apps/server/migrations'
 const MIGRATION_FILE = /^(\d{4})_[a-z0-9_]+\.sql$/
 /** Numbers two applied migrations already share (`SHARED_NUMBERS` in migrate.ts). */
 export const SHARED_NUMBERS = new Set(['0993'])
+
+/**
+ * Files that bind every change to every other: a rebase where either side touches one counts as overlapping. Lockfiles,
+ * package.json files, build, test, format and lint config at any depth, migrations (their numbers), the shared contract
+ * package, the check scripts at any depth with their allow lists, whatever a test directory holds that is not a test file (fixtures, helpers, setup) and CI itself.
+ */
+export const SHARED_FILES =
+  /(^|\/)(bun\.lock|bunfig\.toml|package\.json|tsconfig[^/]*\.json|Makefile|[a-z]+\.config\.[cm]?[jt]s|\.(oxlintrc|oxfmtrc|fallowrc|stylelintrc)[^/]*(\.json)?|\.gitattributes)$|^apps\/server\/migrations\/|^packages\/contract\/|^project\.yaml$|(^|\/)(\.github|\.basalt|scripts)\/|\.allow$|(^|\/)tests?\/(?!.*\.(test|e2e)\.[jt]sx?$)/
 
 export interface CiRun {
   status: string
@@ -134,7 +147,44 @@ export async function awaitHead(ports: GuardPorts, options: WaitOptions): Promis
   }
 }
 
-export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}): Verdict {
+/**
+ * Why the rebased head may not merge on the CI of `proven`, the head it was before the rebase; empty when it may. Every
+ * read that fails is a reason.
+ */
+function notDisjoint(ports: GuardPorts, proven: string, head: string): string[] {
+  const origin = `origin/${BASE}`
+  const base = ports.git(['rev-parse', '--verify', '-q', `${origin}^{commit}`])
+  const from = ports.git(['merge-base', proven, origin])
+  if (base === null || from === null) return [`${proven.slice(0, 7)} and ${origin} share no readable base`]
+  const changed = (a: string, b: string): string[] | null =>
+    ports
+      .git(['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', a, b])
+      ?.split('\n')
+      .filter(Boolean) ?? null
+  const brought = changed(from, base)
+  const before = changed(from, proven)
+  const after = changed(base, head)
+  if (brought === null || before === null || after === null) return ['the changed files cannot be read']
+  const own = new Set([...before, ...after])
+  const both = brought.filter((file) => own.has(file))
+  if (both.length > 0) return [`the rebase brought in files the change touches: ${both.slice(0, 5).join(', ')}`]
+  const shared = [...brought, ...own].filter((file) => SHARED_FILES.test(file))
+  if (shared.length > 0) return [`a shared file changed: ${[...new Set(shared)].slice(0, 5).join(', ')}`]
+  // disjoint files rebase to identical contents: any difference is a change the proven head's CI never saw
+  if (own.size === 0 || ports.git(['--literal-pathspecs', 'diff', '--quiet', proven, head, '--', ...own]) === null)
+    return [`the change is not the one ${proven.slice(0, 7)} held`]
+  const refusals: string[] = []
+  const green = headRed(ports.headRuns(proven), proven)
+  if (green) refusals.push(green)
+  const run = newest(ports.headRuns(base) ?? [])
+  if (!run || (run.status === 'completed' && run.conclusion !== 'success'))
+    refusals.push(
+      `${BASE}'s CI run of ${base.slice(0, 7)} is neither green nor running (${run ? `${run.conclusion} ${run.url}` : 'none read'})`,
+    )
+  return refusals
+}
+
+export function evaluate(ports: GuardPorts, options: { allowRed?: boolean; proven?: string } = {}): Verdict {
   const refusals: string[] = []
   const next = nextFree(ports)
 
@@ -170,6 +220,7 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}
 
   const sha = ports.git(['rev-parse', 'HEAD'])
   if (sha === null) refusals.push('HEAD is unknown: not a git checkout')
+  else if (options.proven !== undefined) refusals.push(...notDisjoint(ports, options.proven, sha))
   else {
     const head = headRed(ports.headRuns(sha), sha)
     if (head) refusals.push(head)
@@ -255,7 +306,7 @@ function realPorts(): GuardPorts {
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
-  const flags = ['--next-migration', '--allow-red', '--no-fetch', '--wait']
+  const flags = ['--next-migration', '--allow-red', '--no-fetch', '--wait', '--disjoint']
   let waitMinutes = 45
   const rest: string[] = []
   for (let i = 0; i < args.length; i++) {
@@ -292,10 +343,22 @@ if (import.meta.main) {
       now: () => Date.now(),
       log: (line) => console.error(line),
     })
-  const verdict = evaluate(ports, { allowRed: rest.includes('--allow-red') })
+  const disjoint = rest.includes('--disjoint')
+  const proven = process.env.MERGE_PROVEN_HEAD ?? ''
+  if (disjoint && !/^[0-9a-f]{40}$/.test(proven)) {
+    console.error('merge-guard: --disjoint needs MERGE_PROVEN_HEAD, the full sha of the head that was green')
+    process.exit(2)
+  }
+  const verdict = evaluate(ports, disjoint ? { proven } : { allowRed: rest.includes('--allow-red') })
   if (verdict.refusals.length > 0) {
     for (const reason of verdict.refusals) console.error(`merge-guard: refused: ${reason}`)
     process.exit(1)
+  }
+  if (disjoint) {
+    console.log(
+      `merge-guard: clear without the head's own CI: the rebase since ${proven.slice(0, 7)} brought in only disjoint files`,
+    )
+    process.exit(0)
   }
   console.log(
     `merge-guard: clear (rebased on origin/${BASE}, migrations distinct, the head's CI is green); next free migration number ${verdict.nextMigration}`,

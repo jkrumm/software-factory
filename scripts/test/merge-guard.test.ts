@@ -331,3 +331,79 @@ describe('the head runs when the list misses them', () => {
 test('the guard shares its shared migration numbers with the migrator', () => {
   expect([...GUARD_SHARED].sort()).toEqual([...MIGRATOR_SHARED].sort())
 })
+
+describe('a rebase that brought in only disjoint files (merge-disjoint)', () => {
+  /** A branch with its own file, then master gaining `theirs`, then the branch rebased onto it. */
+  async function rebased(theirs: Record<string, string>): Promise<{ dir: string; proven: string }> {
+    const dir = await lead('mine')
+    git(dir, 'checkout', '-q', '-b', 'factory/1-1')
+    await commit(dir, { 'apps/cli/src/mine.ts': 'mine' }, 'mine')
+    const proven = git(dir, 'rev-parse', 'HEAD')
+    const other = await lead('theirs')
+    await commit(other, theirs, 'theirs')
+    git(other, 'push', '-q', 'origin', 'master')
+    git(dir, 'fetch', '-q', 'origin')
+    git(dir, 'rebase', '-q', 'origin/master')
+    return { dir, proven }
+  }
+
+  /** The proven head's CI is `proof`, every other commit's (the new base) is `base`. */
+  const verdict = (dir: string, proven: string, proof: CiRun[] = [GREEN], base: CiRun[] = [RUNNING]) =>
+    evaluate({ ...portsFor(dir, [GREEN]), headRuns: (sha) => (sha === proven ? proof : base) }, { proven }).refusals
+
+  test('clears on the green CI of the head before the rebase, with master running or green', async () => {
+    const { dir, proven } = await rebased({ 'apps/server/src/theirs.ts': 'theirs' })
+    expect(verdict(dir, proven)).toEqual([])
+    expect(verdict(dir, proven, [GREEN], [GREEN])).toEqual([])
+  })
+
+  test('refuses a proven head that was not green, and a base whose run is red, cancelled or missing', async () => {
+    const { dir, proven } = await rebased({ 'apps/server/src/theirs.ts': 'theirs' })
+    expect(verdict(dir, proven, [RUNNING])).toHaveLength(1)
+    expect(verdict(dir, proven, [GREEN], [RED])).toHaveLength(1)
+    expect(verdict(dir, proven, [GREEN], [CANCELLED])).toHaveLength(1)
+    expect(verdict(dir, proven, [GREEN], [])).toHaveLength(1)
+  })
+
+  test.each([
+    'packages/contract/src/capacity.ts',
+    'apps/server/migrations/0003_theirs.sql',
+    'bun.lock',
+    'apps/cli/package.json',
+    '.github/workflows/ci.yml',
+    'oxfmt.config.ts',
+    'apps/server/.oxlintrc.json',
+    '.fallowrc.json',
+    'scripts/boundaries.ts',
+    'apps/console/scripts/copy.allow',
+    'tests/support/state-guard.ts',
+    'tests/e2e/global-setup.ts',
+    'tests/e2e/fixtures.ts',
+    'apps/server/test/leads/world.ts',
+    '.basalt/record.txt',
+  ])('refuses a rebase that brought in the shared file %s', async (path) => {
+    const { dir, proven } = await rebased({ [path]: 'theirs' })
+    expect(verdict(dir, proven)[0]).toContain('a shared file changed')
+  })
+
+  test('refuses a rebase that brought in a file the change touches', async () => {
+    const dir = await lead('mine')
+    git(dir, 'checkout', '-q', '-b', 'factory/1-1')
+    await commit(dir, { 'docs/same.md': 'a\n\n\n\n\n\n\n\nb\n' }, 'seed the file')
+    git(dir, 'push', '-q', 'origin', 'HEAD:master')
+    await commit(dir, { 'docs/same.md': 'mine\n\n\n\n\n\n\n\nb\n' }, 'mine')
+    const proven = git(dir, 'rev-parse', 'HEAD')
+    const other = await lead('theirs')
+    await commit(other, { 'docs/same.md': 'a\n\n\n\n\n\n\n\ntheirs\n' }, 'theirs')
+    git(other, 'push', '-q', 'origin', 'master')
+    git(dir, 'fetch', '-q', 'origin')
+    git(dir, 'rebase', '-q', 'origin/master')
+    expect(verdict(dir, proven)[0]).toContain('files the change touches: docs/same.md')
+  })
+
+  test('refuses a change that is not the one proven', async () => {
+    const { dir, proven } = await rebased({ 'apps/server/src/theirs.ts': 'theirs' })
+    await commit(dir, { 'apps/cli/src/mine.ts': 'edited' }, 'edit after the proof')
+    expect(verdict(dir, proven)[0]).toContain('not the one')
+  })
+})

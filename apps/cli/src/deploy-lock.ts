@@ -76,6 +76,8 @@ export interface WindowFacts {
   allowRed: boolean
   noCi: boolean
   enteredGreen: boolean
+  /** `skipped-disjoint`: merged without CI on the head */
+  ci?: 'skipped-disjoint'
 }
 
 /** What a body run under a lock sees: the signal that asked it to stop, and the child that signal is passed on to. */
@@ -162,6 +164,7 @@ async function reportWindow(
               allowRed: window.allowRed,
               noCi: window.noCi,
               enteredGreen: window.enteredGreen,
+              ...(window.ci ? { ci: window.ci } : {}),
             }),
       },
     })

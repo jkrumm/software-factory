@@ -233,7 +233,8 @@ checks: { fast: make check-fast, full: make check, ci: true }
   repo, `runs-on: [self-hosted, vps]` for a private one (never the self-hosted runner for a public repo), sharded with a
   matrix where the suite allows. Both commands are `make <target>`: the brief quotes them as data.
 - **`ciWorkflow`** (default `ci.yml`): the file name of the repo's CI workflow in `.github/workflows`. `factory land` waits for the run of that
-  workflow on the head and passes the name to `make merge-guard` as `MERGE_GUARD_WORKFLOW`, so both judge the same run. Set it only
+  workflow on the head and passes the name to `make merge-guard` (and `make merge-disjoint`, where the repo lets a disjoint rebase merge
+  without a second run: `docs/operations.md` "Merging") as `MERGE_GUARD_WORKFLOW`, so all judge the same run. Set it only
   where the workflow is not called `ci.yml`; a branch landed with `--base` whose CI has another name sets it in its own committed
   `project.yaml` (`land` refuses, naming the missing run, 3 min after every check passed without one).
 - **The brief** (`domains/leads/brief.ts`) gets a `## Checks in this repo` section for such a project: run `fast`

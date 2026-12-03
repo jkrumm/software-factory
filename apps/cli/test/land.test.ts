@@ -1234,6 +1234,68 @@ describe('factory land', () => {
     })
   })
 
+  /**
+   * The repo's own `merge-disjoint` rule on master (a branch that changed the Makefile would overlap), and master moving
+   * by `file` during the CI wait, so the window rebases onto it.
+   */
+  async function movedUnderDisjointRule(moved: string): Promise<void> {
+    const guard = join(import.meta.dir, '..', '..', '..', 'scripts', 'merge-guard.ts')
+    const other = join(dir, 'other')
+    await writeFile(
+      join(other, 'Makefile'),
+      `merge-guard:\n\t@echo guard-ran\nmerge-disjoint:\n\t@bun ${guard} --disjoint\n`,
+    )
+    await git(other, 'add', 'Makefile')
+    await git(other, 'commit', '--quiet', '-m', 'chore: a guard')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'pull', '--quiet', '--rebase', 'origin', 'master')
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd "${other}" && echo m > ${moved} && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
+    )
+  }
+
+  /** How many CI waits ended green. */
+  const ciReads = (err: string) => err.match(/land: ci: green on [0-9a-f]+ \(/g)?.length ?? 0
+
+  test('a disjoint rebase in the window merges without a CI wait on the rebased head, and the report says so', async () => {
+    await movedUnderDisjointRule('moved.txt')
+    const seen = ledger()
+    try {
+      const result = await land([], { FACTORY_URL: seen.url }).done
+      expect(result.err).toContain('land: ci: skipped-disjoint on')
+      expect(result.code).toBe(0)
+      // once, before the window
+      expect(ciReads(result.err)).toBe(1)
+    } finally {
+      await seen.stop()
+    }
+    const head = await git(work, 'rev-parse', 'HEAD')
+    expect(await masterOf()).toBe(head)
+    expect(seen.bodies[0]).toMatchObject({ exitCode: 0, head, enteredGreen: false, ci: 'skipped-disjoint' })
+  })
+
+  test('an overlapping rebase in the window still waits for CI on the rebased head', async () => {
+    // a lockfile binds every change to every other
+    await movedUnderDisjointRule('bun.lock')
+    const result = await land().done
+    expect(result.err).toContain('merge-guard: refused: a shared file changed: bun.lock')
+    expect(result.err).not.toContain('skipped-disjoint on')
+    expect(result.code).toBe(0)
+    expect(ciReads(result.err)).toBe(2)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a repo the factory may merge as an admin keeps the CI wait on a disjoint rebase', async () => {
+    await onMaster('name: app\nmerge: factory\nship:\n  - { via: pr }\n')
+    await git(join(dir, 'other'), 'pull', '--quiet', '--rebase', 'origin', 'master')
+    await movedUnderDisjointRule('moved.txt')
+    const result = await land().done
+    expect(result.err).not.toContain('skipped-disjoint on')
+    expect(result.code).toBe(0)
+    expect(ciReads(result.err)).toBe(2)
+  })
+
   test('a refusal inside the window is reported with its step, the head was still entered green', async () => {
     await writeFile(join(state, 'master-runs'), '[{"status":"completed","conclusion":"failure","url":"https://ci/m"}]')
     const seen = ledger()

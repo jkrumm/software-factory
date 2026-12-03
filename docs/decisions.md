@@ -631,3 +631,28 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   is the lead's plan. A Replan's Spec is settled by rule unless a row its block names under `plan` is a gate; its cancels
   need no verdict (a reopen undoes one within 30 days), and `artifact submit` refuses a block that does not parse. The queue
   reason `spec` stays a word for stored history only. Revert: the one commit.
+- **NL66 A rebase that brought in only disjoint files merges without a second CI run (Issue 4612, 2026-12-03).** It narrows
+  NL28's exact-head rule inside NL29's window. Measured over the 14 days to 3 December, software-factory: 691 windows held,
+  355 CI runs started inside one on a rebased head.
+
+  | Rebase inside the window | CI runs | red | master red after the merge |
+  |-|-|-|-|
+  | all | 355 | 35 (9.9 %) | 1 |
+  | clean, no file in common | 147 | 5 (3.4 %) | 0 |
+  | and neither side touched a shared file | 31 | 1 (3.2 %), its head already red before the rebase | 0 |
+  | and the head before it was green: the rule | 20 | 0 | 0 |
+
+  The last row is what the rule skips, and it is under the 1 % it was filed with. Files in common alone are not enough: two of
+  the 5 reds had a green head before them (one was two migrations taking one number), and the shared files stop both. The rule: `factory land` asks `make merge-disjoint` (`scripts/merge-guard.ts --disjoint`) after the window's
+  rebase and push. It clears when the head contains the default branch, the rebase brought in no file the change touches,
+  neither side touched a shared file (lockfile, `package.json`, build, test, format and lint config, Makefile,
+  `project.yaml`, `.github/`, `.basalt/`, any `scripts/` and allow list, anything in a test directory that is not a test file, a migration, `packages/contract`), the change's files are those of the head proven green, and master's run of the new base
+  is green or running. The window report then says `ci: skipped-disjoint`; anything else waits as before. Master's own run
+  is the backstop (a red one is an incident that stops the line), so a master run is no longer cancelled by the next merge.
+  Only a repo with that Makefile target skips: which files bind everything is the repo's knowledge. Rejected: a
+  `project.yaml` key (the shared files would be the land verb's guess), and counting `packages/contract` as an ordinary
+  package (91 of the file-disjoint rebases touched it, but no measure says a changed contract is safe). Not shown: 0 of 20
+  bounds the red share only under about 14 %. The rule reaches 20 of 355 such runs, and the window's median hold sat at the
+  edge between windows with a CI wait (7.5 min) and without (0.2 min), so the median may move far on few windows. Revert:
+  the one commit (migration 1110's column stays).
+
