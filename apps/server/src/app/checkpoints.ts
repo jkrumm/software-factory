@@ -24,7 +24,7 @@ import {
 } from '../domains/checkpoints/decision.ts'
 import { picturesRefusal } from '../domains/checkpoints/pictures.ts'
 import { specFormRefusal } from '../domains/checkpoints/spec-form.ts'
-import { PLAN_REASON, specPathOf, specSourceOf } from '../domains/checkpoints/spec-path.ts'
+import { PLAN_REASON, readReplanBlock, specPathOf, specSourceOf } from '../domains/checkpoints/spec-path.ts'
 import {
   type ErrandId,
   type ErrandRaised,
@@ -672,6 +672,20 @@ function planRefused(issue: Issue, attempt: number, verb: 'artifact submit' | 'a
 }
 
 /**
+ * Why a Replan's Spec revision just stored is refused, or null: its rule reads the fenced `replan` block (`specPathOf`),
+ * so one that does not parse is turned back with the parse error, and the transaction rolls back.
+ */
+async function replanRefusal(
+  checkpoints: CheckpointStore,
+  input: { artifactId: ArtifactId; revision: number; content: string },
+): Promise<string | null> {
+  const spec = await checkpoints.lockSpecRevision(input.artifactId, input.revision)
+  if (!spec?.origin.replan) return null
+  const { error } = readReplanBlock(input.content)
+  return error && `a Replan's Spec states its changes in a replan block (the Replan playbook, step 4), and ${error}`
+}
+
+/**
  * Whether a Spec revision just stored is the lead's plan (Issue 2732), decided by rule (`specPathOf`) inside the transaction
  * that stored it. A plan records its path row at once, settled by rule with its reason, so the path pass and Needs you
  * skip it: nothing waits, nobody is paged. Anything else (and a revision of a Spec its Issue still waits on) is left to
@@ -684,12 +698,7 @@ async function recordedAsPlan(
 ): Promise<Result<boolean, CheckpointError>> {
   const spec = await checkpoints.lockSpecRevision(input.artifactId, input.revision)
   if (!spec) return ok(false)
-  const { path, reason } = specPathOf({
-    revision: input.revision,
-    earlier: spec.earlier,
-    origin: spec.origin,
-    content: input.content,
-  })
+  const { path, reason } = specPathOf({ origin: spec.origin, content: input.content })
   if (path !== 'plan') return ok(false)
   // a submit stores revision 1, a revise every later one
   const refused = planRefused(input.issue, input.attempt, input.revision === 1 ? 'artifact submit' : 'artifact revise')
@@ -712,9 +721,8 @@ async function recordedAsPlan(
 /**
  * `factory artifact submit`: the lead hands over a Concept, a Spec or a Report. A Concept records `submitted`, which makes
  * the Issue wait for the owner's verdict, and pages him once; a Report never waits and pages no one. A Spec is the lead's
- * plan and does not wait either (Issue 2732), unless a rule makes it the owner's (`specPathOf`: an owner gate, a Replan that
- * changes a plan row or cancels an Issue); then it waits like a Concept and the path pass pages him. The same hand-over
- * again is the same artifact.
+ * plan and does not wait either (Issue 2732), unless it is an owner gate's or a Replan's (`specPathOf`); then it waits like
+ * a Concept, and the path pass pages the owner or settles it. The same hand-over again is the same artifact.
  */
 export async function submitArtifact(
   deps: CheckpointDeps,
@@ -770,6 +778,11 @@ export async function submitArtifact(
       note: null,
       createdAt: at,
     })
+    const unread =
+      submission.kind === 'spec'
+        ? await replanRefusal(checkpoints, { artifactId: id, revision: 1, content: submission.content })
+        : null
+    if (unread) return err({ kind: 'invalid', detail: unread })
     const recorded =
       submission.kind === 'spec'
         ? await recordedAsPlan(checkpoints, deps, {
@@ -817,14 +830,6 @@ export async function submitArtifact(
   })
 }
 
-/** A filed Spec holds its Issue in the queue: until a lead works it, the Issue is settling or queued. */
-export const holdsFiledSpec = (issue: { state: string }): boolean =>
-  issue.state === 'settling' || issue.state === 'queued'
-
-/** The Spec a filer attached to an Issue that no lead works: the queue holds the Issue, not a wait. */
-const isHeldFiledSpec = (artifact: { key: string }, issue: { state: string } | null): boolean =>
-  artifact.key.startsWith('filed-spec:') && issue !== null && holdsFiledSpec(issue)
-
 /**
  * `factory artifact revise`: a new revision after a verdict of Changes. A Concept or Spec is submitted again (the Issue
  * waits again, the owner is paged for this revision); a Report just gains a revision.
@@ -857,14 +862,12 @@ export async function reviseArtifact(
       return ok(await written(checkpoints, artifact.id, 'replayed', issue ? moveOf(issue) : null))
     }
     const n = (revisions.at(-1)?.n ?? 0) + 1
-    // The Spec its filer attached sits in the queue with no lead: it is revised like a Report, by whoever filed it.
-    const reviewed = waitsForReview(artifact.kind) && issue !== null && !isHeldFiledSpec(artifact, issue)
+    const reviewed = waitsForReview(artifact.kind) && issue !== null
     if (reviewed && input.attempt === null) {
       return err({
         kind: 'missing_field',
         fields: ['attempt'],
-        detail:
-          'a revision of a Concept or Spec needs: attempt (its number is in the brief); a Spec filed with an Issue that no lead works yet is revised without one',
+        detail: 'a revision of a Concept or Spec needs: attempt (its number is in the brief)',
       })
     }
     const at = deps.clock.now()
@@ -883,8 +886,13 @@ export async function reviseArtifact(
         ? err({ kind: 'version_conflict', issueId: issue.id, expected: issue.version })
         : err({ kind: 'invalid', detail: `revision ${n} of ${artifact.id} was written by a concurrent request` })
     }
-    // A revision of the lead's plan does not wait either, unless it answers the owner's Changes; one of a Spec its Issue
-    // still waits on keeps the wait, and the path pass settles or passes it.
+    const unread =
+      artifact.kind === 'spec'
+        ? await replanRefusal(checkpoints, { artifactId: artifact.id, revision: n, content })
+        : null
+    if (unread) return err({ kind: 'invalid', detail: unread })
+    // A revision of the lead's plan does not wait either, one that answers the owner's Changes included; one of a Spec its
+    // Issue still waits on keeps the wait, and the path pass settles or passes it.
     const recorded =
       reviewed &&
       artifact.kind === 'spec' &&
@@ -1205,9 +1213,6 @@ export async function verdictIn(
         return err({ kind: 'invalid', detail: `the verdict of ${artifact.id} revision ${revision} changed meanwhile` })
     } else await checkpoints.insertVerdict({ ...record, key: verdictKey })
     let move: IssueMove | null = null
-    // The Spec its filer attached holds the Issue in the queue, not in a wait: the verdict has no wait to end, and only
-    // its note is left for the lead that starts next.
-    const heldInQueue = isHeldFiledSpec(artifact, issue)
     const verdictNote = async (): Promise<Result<unknown, CheckpointError | PortError>> => {
       if (!artifact.issueId) return ok(null)
       const open = (await checkpoints.annotations(artifact.id)).filter(
@@ -1239,9 +1244,6 @@ export async function verdictIn(
     if (reopens) {
       // his delegate's verdict already ended the wait: a lead still on the Issue only hears that he took it back, and a closed Issue has none
       const noted = issue?.state === 'closed' ? ok(null) : await verdictNote()
-      if (!noted.ok) return noted
-    } else if (heldInQueue) {
-      const noted = await verdictNote()
       if (!noted.ok) return noted
     } else if (issue && artifact.issueId && waitsForReview(artifact.kind) && waitingOn(issue, 'review', artifact.id)) {
       const noted = await verdictNote()

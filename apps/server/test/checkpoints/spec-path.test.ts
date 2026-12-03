@@ -9,7 +9,7 @@ import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
-import { annotateArtifact, giveVerdict, submitArtifact } from '../../src/app/checkpoints.ts'
+import { annotateArtifact, giveVerdict, reviseArtifact, submitArtifact } from '../../src/app/checkpoints.ts'
 import type { PageDeps } from '../../src/app/checkpoints-pages.ts'
 import { recheckReviews } from '../../src/app/checkpoints-reviews.ts'
 import { routeSpecs } from '../../src/app/checkpoints-specs.ts'
@@ -18,7 +18,7 @@ import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import type { ArtifactId } from '../../src/domains/checkpoints/artifact.ts'
 import {
   PLAN_REASON,
-  replanBlockOf,
+  readReplanBlock,
   routeSpecByRule,
   specPathOf,
   specSourceOf,
@@ -32,93 +32,64 @@ import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { ok, type Result } from '../../src/kernel/result.ts'
 
-const ORIGIN = { replan: false, filedSpec: false, triaged: false, gate: false }
+const ORIGIN = { replan: false, triaged: false, gate: false, gateRows: [] as string[] }
+const REPLAN = { ...ORIGIN, replan: true, gateRows: ['launch'] }
+
+const replanSpec = (block: unknown) => `# Replan\n\nWhy.\n\n\`\`\`replan\n${JSON.stringify(block)}\n\`\`\`\n`
+const NOTHING = { plan: [], free: [], edges: { add: [], remove: [] }, cancel: [] }
 
 describe('the rules', () => {
-  test("a lead's Spec is its plan; four kinds are the owner's to read", () => {
-    const path = (input: Partial<Parameters<typeof specPathOf>[0]>) =>
-      specPathOf({ revision: 1, earlier: [], origin: ORIGIN, content: '# A Spec', ...input }).path
-    // whoever made it owed, a lead's Spec does not wait: triage (old events) or the lead itself
-    expect(path({})).toBe('plan')
-    expect(path({ origin: { ...ORIGIN, triaged: true } })).toBe('plan')
-    expect(path({ revision: 2, earlier: ['with_notes'] })).toBe('plan')
-    expect(specPathOf({ revision: 1, earlier: [], origin: ORIGIN, content: '' }).reason).toBe(PLAN_REASON)
-    // a revision after Changes, a filed Spec and an owner gate (whatever its origin) are his
-    expect(path({ revision: 2, earlier: ['changes'] })).toBe('owner')
-    expect(path({ revision: 3, earlier: ['changes', 'with_notes'] })).toBe('owner')
-    expect(path({ origin: { ...ORIGIN, filedSpec: true } })).toBe('owner')
-    expect(path({ origin: { ...ORIGIN, replan: true, gate: true } })).toBe('owner')
+  test("only a gate waits for the owner: every other lead's Spec is its plan", () => {
+    const path = (origin: Partial<typeof ORIGIN>) =>
+      specPathOf({ origin: { ...ORIGIN, ...origin }, content: '# A Spec' })
+    expect(path({})).toEqual({ path: 'plan', reason: PLAN_REASON })
+    expect(path({ triaged: true }).path).toBe('plan')
+    expect(path({ gate: true }).path).toBe('owner')
+    expect(path({ replan: true, gate: true }).path).toBe('owner')
     // the path pass settles a plan that waits all the same, and passes what is his
-    expect(routeSpecByRule({ revision: 1, earlier: [], origin: ORIGIN, content: '' })).toEqual({
-      outcome: 'settled',
-      reason: PLAN_REASON,
-    })
-    expect(routeSpecByRule({ revision: 1, earlier: [], origin: { ...ORIGIN, gate: true }, content: '' }).outcome).toBe(
-      'passed',
-    )
+    expect(routeSpecByRule({ origin: ORIGIN, content: '' })).toEqual({ outcome: 'settled', reason: PLAN_REASON })
+    expect(routeSpecByRule({ origin: { ...ORIGIN, gate: true }, content: '' }).outcome).toBe('passed')
   })
 
-  test('a Replan that changes no plan row and cancels nothing is settled; one that does, or says nothing a rule reads, is his', () => {
-    const replan = { ...ORIGIN, replan: true }
-    const block = (body: unknown) => `# Replan\n\nFree 1043.\n\n\`\`\`replan\n${JSON.stringify(body)}\n\`\`\`\n`
-    const none = { plan: [], edges: { add: [], remove: [] }, cancel: [] }
-    const freeing = block({ ...none, edges: { add: [], remove: [{ issue: 'issue_1043', after: ['issue_867'] }] } })
-    expect(specPathOf({ revision: 1, earlier: [], origin: replan, content: freeing })).toEqual({
-      path: 'settled',
-      reason: 'a Replan that changes no plan row and cancels nothing: it only frees an Issue from a wait',
+  test("a Replan is settled by rule, a changed row and a cancel too, unless it changes an owner gate's row", () => {
+    const path = (block: object) => specPathOf({ origin: REPLAN, content: replanSpec({ ...NOTHING, ...block }) })
+    for (const block of [
+      {},
+      { plan: ['v2-store'] },
+      { cancel: [{ issue: 'issue_9', reason: 'shipped' }] },
+      // a gate row whose only change is a removed after is not changed
+      { free: ['launch'] },
+    ]) {
+      expect(path(block).path).toBe('settled')
+    }
+    expect(path({ plan: ['v2-store', 'launch'] })).toEqual({
+      path: 'owner',
+      reason: "a Replan that changes an owner gate's plan row: launch",
     })
+    expect(path({ plan: ['example:launch'] }).path).toBe('owner')
     // the block written on one line, as the playbook shows it, reads the same
     const inline = '```replan {"plan":[],"edges":{"add":[],"remove":[]},"cancel":[]} ```'
-    expect(specPathOf({ revision: 1, earlier: [], origin: replan, content: inline }).path).toBe('settled')
-    for (const content of [
-      block({ ...none, plan: ['v2-store'] }),
-      block({ ...none, cancel: [{ issue: 'issue_9', reason: 'shipped' }] }),
-      // a block that leaves a key out or misnames one states nothing a rule may settle on
-      block({}),
-      block({ rows: ['v2-store'], edges: { add: [], remove: [] }, cancel: [] }),
-      block({ ...none, rows: ['v2-store'] }),
-      '# Replan\n\nNo block at all.',
-      '```replan\n{not json\n```',
-    ]) {
-      expect(specPathOf({ revision: 1, earlier: [], origin: replan, content }).path).toBe('owner')
-    }
+    expect(specPathOf({ origin: REPLAN, content: inline }).path).toBe('settled')
     // the same block on a Spec that is not a Replan is the lead's plan
-    expect(specPathOf({ revision: 1, earlier: [], origin: ORIGIN, content: freeing }).path).toBe('plan')
-    expect(replanBlockOf(freeing)).toMatchObject({ plan: [], free: [], cancel: [] })
+    expect(specPathOf({ origin: ORIGIN, content: replanSpec({ ...NOTHING, plan: ['launch'] }) }).path).toBe('plan')
   })
 
-  test('a Replan that only frees plan rows (a removed after) is settled; a row changed otherwise still waits', () => {
-    const replan = { ...ORIGIN, replan: true }
-    const block = (body: unknown) => `# Replan\n\n\`\`\`replan\n${JSON.stringify(body)}\n\`\`\`\n`
-    const none = { plan: [], free: [], edges: { add: [], remove: [] }, cancel: [] }
-    expect(
-      routeSpecByRule({ revision: 1, earlier: [], origin: replan, content: block({ ...none, free: ['dev-host'] }) }),
-    ).toEqual({
-      outcome: 'settled',
-      reason:
-        'a Replan that changes a plan row only by a removed after and cancels nothing: it only frees a plan row from a wait',
-    })
-    const both = block({
-      ...none,
-      free: ['dev-host', 'db-server'],
-      edges: { add: [], remove: [{ issue: 'issue_7', after: ['issue_5'] }] },
-    })
-    expect(routeSpecByRule({ revision: 1, earlier: [], origin: replan, content: both })?.reason).toBe(
-      'a Replan that changes a plan row only by a removed after and cancels nothing: it only frees an Issue and 2 plan rows from their waits',
-    )
-    // a row named in `plan` changes otherwise, even when it is also freed: it is the owner's to read
-    for (const content of [
-      block({ ...none, free: ['dev-host'], plan: ['analytics'] }),
-      block({ ...none, free: ['dev-host'], plan: ['dev-host'] }),
-      block({ ...none, free: 'dev-host' }),
-    ]) {
-      expect(routeSpecByRule({ revision: 1, earlier: [], origin: replan, content }).outcome).toBe('passed')
+  test('a block that does not parse says why, and one stored all the same stays the owner’s', () => {
+    for (const [content, why] of [
+      ['# Replan\n\nNo block at all.', 'no fenced'],
+      ['```replan\n{not json\n```', 'is not JSON'],
+      [replanSpec({}), 'does not fit'],
+      [replanSpec({ ...NOTHING, rows: ['v2-store'] }), 'rows'],
+      [replanSpec({ ...NOTHING, free: 'dev-host' }), 'free'],
+    ] as const) {
+      expect(readReplanBlock(content).error).toContain(why)
+      expect(specPathOf({ origin: REPLAN, content }).path).toBe('owner')
     }
+    expect(readReplanBlock(replanSpec(NOTHING))).toMatchObject({ error: null, block: { plan: [], free: [] } })
   })
 
   test('the source names who made the Spec owed', () => {
     expect(specSourceOf({ ...ORIGIN, replan: true, triaged: true })).toBe('replan')
-    expect(specSourceOf({ ...ORIGIN, filedSpec: true })).toBe('filer')
     expect(specSourceOf({ ...ORIGIN, triaged: true })).toBe('triage')
     expect(specSourceOf({ ...ORIGIN, gate: true })).toBe('filer')
     expect(specSourceOf(ORIGIN)).toBe('lead')
@@ -207,6 +178,14 @@ async function workingIssue(
       VALUES (${id}, 'example', 'stalled', ${clock.now()})`
   }
   return id
+}
+
+/** A project whose plan holds one owner gate's row. */
+async function gateRow(project: string, row: string): Promise<void> {
+  const plan = { rows: [{ key: row, checkpoint: 'gate' }, { key: 'v2-store' }] }
+  await db.sql`
+    INSERT INTO factory.planning_projects (name, repo, source, project, plan, synced_at)
+    VALUES (${project}, ${project}, 'file', '{}', ${JSON.stringify(plan)}::text::jsonb, ${clock.now()})`
 }
 
 /** A Spec opens with Build and Decided: a fixture that is only a title gets them after it. */
@@ -366,31 +345,56 @@ describe('the Specs that wait', () => {
     expect(value(await routeSpecs(deps))).toEqual([])
   })
 
-  test('a Replan that changes a plan row waits for the owner; one that only frees an Issue is settled by rule', async () => {
-    const rows = await workingIssue({ title: 'Replan: example', replan: true })
-    const changing = await handOver(
-      rows,
-      'Replan: drop a row',
-      '# Replan\n\n```replan\n{"plan":["v2-store"],"edges":{"add":[],"remove":[]},"cancel":[]}\n```\n',
-    )
+  test("a Replan is settled by rule unless it changes an owner gate's plan row", async () => {
+    await gateRow('example', 'launch')
+    const block = (plan: string[]) =>
+      `# Replan\n\n\`\`\`replan\n${JSON.stringify({ plan, edges: { add: [], remove: [] }, cancel: [] })}\n\`\`\`\n`
+    const gated = await workingIssue({ title: 'Replan: example', replan: true })
+    const changing = await handOver(gated, 'Replan: change the gate row', block(['launch']))
     expect(changing).toMatchObject({ issue: { state: 'waiting', waitReason: 'review' }, plan: false })
 
-    const freeing = await workingIssue({ title: 'Replan: other', replan: true })
-    const freed = await handOver(
-      freeing,
-      'Replan: free issue_7',
-      '# Replan\n\nissue_7 waits on a stalled head for nothing.\n\n```replan\n{"plan":[],"edges":{"add":[],"remove":[{"issue":"issue_7","after":["issue_5"]}]},"cancel":[]}\n```\n',
-    )
-    expect(freed).toMatchObject({ issue: { state: 'waiting', waitReason: 'review' }, plan: false })
+    const other = await workingIssue({ title: 'Replan: other', replan: true })
+    const changed = await handOver(other, 'Replan: drop a row', block(['v2-store']))
 
     expect(value(await routeSpecs(deps))).toEqual([
       { artifact: changing.artifact.id, revision: 1, outcome: 'passed' },
-      { artifact: freed.artifact.id, revision: 1, outcome: 'settled' },
+      { artifact: changed.artifact.id, revision: 1, outcome: 'settled' },
     ])
-    expect(await pathOf(freed.artifact.id)).toMatchObject({ outcome: 'settled', by: 'rule', source: 'replan' })
-    expect(await stateOf(freeing)).toMatchObject({ state: 'working' })
-    expect(await stateOf(rows)).toMatchObject({ state: 'waiting', wait_reason: 'review' })
+    expect(await pathOf(changed.artifact.id)).toMatchObject({ outcome: 'settled', by: 'rule', source: 'replan' })
+    expect(await stateOf(other)).toMatchObject({ state: 'working' })
+    expect(await stateOf(gated)).toMatchObject({ state: 'waiting', wait_reason: 'review' })
     expect(await reviewsAtOwner()).toEqual([changing.artifact.id])
+  })
+
+  test('a Replan whose block does not parse is refused at submit with the parse error, and nothing is stored', async () => {
+    const issueId = await workingIssue({ title: 'Replan: example', replan: true })
+    const refused = await submitArtifact(deps, {
+      issueId,
+      attempt: 1,
+      raw: { kind: 'spec', title: 'Replan', content: formed('# Replan\n\n```replan\n{not json\n```\n') },
+    })
+    expect(refused.ok ? null : refused.error).toMatchObject({
+      kind: 'invalid',
+      detail: expect.stringContaining('is not JSON'),
+    })
+    expect(await db.sql`SELECT 1 FROM factory.artifacts WHERE issue_id = ${issueId}`).toHaveLength(0)
+    expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
+  })
+
+  test("a verdict of Changes on a lead's plan reaches it as a note, and its revision does not wait", async () => {
+    const issueId = await workingIssue()
+    const spec = await submit(issueId, 'A tile screen', '# Tile')
+    value(await giveVerdict(deps, { artifactId: spec, verdict: 'changes', note: 'Smaller.', revision: null }))
+    const notes = await notesOf(issueId)
+    expect(notes).toHaveLength(1)
+    expect(notes[0]?.text).toContain('Smaller.')
+    const revised = value(
+      await reviseArtifact(deps, { artifactId: spec, attempt: 1, content: formed('# Tile, smaller'), note: null }),
+    )
+    expect(revised).toMatchObject({ result: 'applied', issue: null, plan: true })
+    expect(await stateOf(issueId)).toMatchObject({ state: 'working', wait_reason: null })
+    expect(await reviewsAtOwner()).toEqual([])
+    expect(await pages()).toBe(0)
   })
 
   test('his answer counts in the KPI and friction; a plan records its path and has no answer', async () => {

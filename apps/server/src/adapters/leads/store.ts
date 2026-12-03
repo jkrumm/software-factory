@@ -36,11 +36,9 @@ const AttemptRow = z.object({
   effort: z.enum(EFFORTS).nullable(),
 })
 
-const SpecRow = z.object({
+const FiledReportRow = z.object({
   id: z.string(),
   title: z.string(),
-  verdict: z.string().nullable(),
-  note: z.string().nullable(),
 })
 
 const attemptOf = (raw: unknown): LeadAttempt => {
@@ -180,20 +178,12 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       }
     },
 
-    async filedSpecOf(issue) {
+    async filedReportOf(issue) {
       const [raw] = await tx`
-        SELECT a.id, a.title, v.verdict, v.note
-        FROM factory.artifacts a
-        JOIN LATERAL (SELECT max(n) AS n FROM factory.artifact_revisions WHERE artifact_id = a.id) r ON true
-        LEFT JOIN factory.verdicts v ON v.artifact_id = a.id AND v.revision = r.n
-        WHERE a.issue_id = ${issue} AND a.key LIKE 'filed-spec:%'`
+        SELECT id, title FROM factory.artifacts WHERE issue_id = ${issue} AND key LIKE 'filed-spec:%'`
       if (!raw) return null
-      const row = SpecRow.parse(raw)
-      return {
-        artifact: row.id,
-        title: row.title,
-        verdict: row.verdict ? { verdict: row.verdict, note: row.note } : null,
-      }
+      const row = FiledReportRow.parse(raw)
+      return { artifact: row.id, title: row.title }
     },
 
     async attempt(issue, attempt) {

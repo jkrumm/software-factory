@@ -17,7 +17,7 @@ import { deriveSession } from '../domains/leads/session.ts'
 import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
 import {
   type BriefSignal,
-  type BriefSpec,
+  type BriefReport,
   DEFAULT_PROGRAM,
   type LeadAttempt,
   type SeatOrigin,
@@ -52,7 +52,7 @@ type Look =
       row: LeadAttempt
       previous: PreviousAttempt | null
       signals: BriefSignal[]
-      filedSpec: BriefSpec | null
+      filedReport: BriefReport | null
       origin: SeatOrigin
       movedFrom: {
         attempt: number
@@ -136,7 +136,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
           }
         : null
     const signals = await leads.signalsOf(issue, MAX_BRIEF_SIGNALS)
-    const filedSpec = await leads.filedSpecOf(issue)
+    const filedReport = await leads.filedReportOf(issue)
     const found = await leads.originOf(issue)
     // An Issue the owner or an agent filed carries its text as notes, not as a signal: the light rule reads both.
     const amended = amendedBrief(loaded.history)
@@ -183,14 +183,14 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       row,
       previous,
       signals,
-      filedSpec,
+      filedReport,
       origin,
       movedFrom,
     })
   })
   if (!looked.ok) return looked
   if (looked.value.stop) return ok(undefined)
-  const { issue: current, history, row, previous, signals, filedSpec, origin, movedFrom } = looked.value
+  const { issue: current, history, row, previous, signals, filedReport, origin, movedFrom } = looked.value
 
   // A refusal retrying cannot fix is the lead gone. Any other failure goes back to the outbox for as long as it lasts: the
   // host's fault is not the lead's, so the attempt keeps its number and its place and starts when the host works again.
@@ -258,7 +258,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       mergeGuard,
       merge: policy.ok ? policy.value : null,
       signals,
-      filedSpec,
+      filedReport,
       ...(previous ? { previous } : {}),
       light: role.value.rule,
       moveUp: role.value.moveUp === true,

@@ -23,8 +23,6 @@ export interface OpenIssue {
   waitReason: string | null
   /** a lead of an earlier attempt is still being finalized */
   finalizing: boolean
-  /** the Spec its filer attached has no verdict yet: the owner has not seen it, and the 24 hours have not run out */
-  specPending: boolean
   /** dated work (`issue new --not-before`): no candidate before this instant; absent or null: undated */
   notBefore?: Date | null | undefined
   /** triage's size; absent or null when it judged none (read as medium) */
@@ -40,7 +38,6 @@ export type ChainReason =
   | { kind: 'chain'; message: string; waitsFor: IssueId[] }
   | { kind: 'line'; message: string }
   | { kind: 'finalizing'; message: string }
-  | { kind: 'spec'; message: string }
   /** `opensAt`: the clock ends this one, nobody acts */
   | { kind: 'date'; message: string; opensAt: Date }
   | { kind: 'unknown_project'; message: string }
@@ -74,7 +71,7 @@ export function stoppedProjects(open: readonly OpenIssue[], edges: readonly Edge
   for (const issue of open) {
     if (!isFix(issue) || issue.project === null) continue
     if (issue.state !== 'queued' && issue.state !== 'working') continue
-    if (issue.finalizing || issue.specPending || openBlockers(edges, issue.id).length > 0) continue
+    if (issue.finalizing || openBlockers(edges, issue.id).length > 0) continue
     if (issue.state === 'queued' && heldUntil(issue, now)) continue
     if (!stopped.has(issue.project)) stopped.set(issue.project, issue.id)
   }
@@ -113,7 +110,7 @@ function loopBehind(issue: OpenIssue, now: Date | undefined): number {
 
 /**
  * The queued Issues in the order they are looked at, first rule first: the fix of a stopped line (an incident), then
- * dependencies (an Issue with an open blocker, a date still ahead, or a filed Spec without a verdict, is no candidate: it follows the others, carrying its reason), then the
+ * dependencies (an Issue with an open blocker or a date still ahead is no candidate: it follows the others, carrying its reason), then the
  * owner's `prio` (higher first, never overridden), then the owner's priority of its project (higher first), then age (the lower Issue number). Each Issue carries the chain's
  * reason when it is not a candidate.
  *
@@ -203,9 +200,6 @@ function reasonOf(
   if (until) {
     const time = until.toISOString().slice(0, 16).replace('T', ' ')
     return { kind: 'date', message: `not before ${time} UTC`, opensAt: until }
-  }
-  if (issue.specPending) {
-    return { kind: 'spec', message: "the Spec it was filed with waits for the owner's verdict (24 hours at most)" }
   }
   if (issue.project === null) {
     return { kind: 'unknown_project', message: 'its repo is no project the factory has read yet' }

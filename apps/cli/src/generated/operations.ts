@@ -1387,7 +1387,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/artifacts/{id}/revisions',
     summary:
-      'a revision of an artifact: the lead after a verdict of Changes, or, with no attempt, whoever filed a standalone Report or the Spec handed over with an Issue no lead works yet',
+      'a revision of an artifact: the lead after a verdict of Changes, or, with no attempt, whoever filed a Report, one handed over with an Issue (`issue new --spec`) included',
     pathParams: ['id'],
     queryParams: [],
     body: true,

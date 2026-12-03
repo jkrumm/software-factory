@@ -2,7 +2,7 @@ import { SPEC_WAIT_HOURS } from '@software-factory/contract'
 import type { ArtifactId } from '../domains/checkpoints/artifact.ts'
 import { type Recheck, type ReviewWait, STALE_REVIEW_MS } from '../domains/checkpoints/recheck.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
-import { type CheckpointError, giveVerdict, holdsFiledSpec, issueOf, waitingOn } from './checkpoints.ts'
+import { type CheckpointError, giveVerdict, issueOf, waitingOn } from './checkpoints.ts'
 import type { CheckpointLoopDeps } from './checkpoints-loop.ts'
 import { kindAttrs, reportLine } from '../kernel/telemetry.ts'
 
@@ -90,7 +90,7 @@ export async function recheckReviews(deps: CheckpointLoopDeps): Step<ReviewLooke
     const look = lookAtReview({
       wait,
       closed: issue.value.state === 'closed',
-      waiting: waitingOn(issue.value, 'review', wait.artifact) || (wait.filed && holdsFiledSpec(issue.value)),
+      waiting: waitingOn(issue.value, 'review', wait.artifact),
     })
     const applied = await apply(deps, wait, look)
     if (!applied.ok) {

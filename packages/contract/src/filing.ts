@@ -1,6 +1,4 @@
 import { NEW_ISSUE_TEXT_MAX } from './issues.ts'
-import { SPEC_BUILD_LINES, SPEC_VISIBLE_MAX } from './checkpoints.ts'
-import { SPEC_WAIT_HOURS } from './lane.ts'
 import { bareWords, namedPaths } from './paths.ts'
 import { BARE_TIERS, EFFORTS } from './roles.ts'
 
@@ -138,12 +136,10 @@ export const FILING = {
     example: 'gate',
   },
   spec: {
-    shape: 'optional; a Spec you already wrote (markdown), handed over with the Issue: `--spec @docs/v2/spec.md`',
+    shape: 'optional; a document you already wrote (markdown), handed over with the Issue: `--spec @docs/v2/spec.md`',
     notes: [
-      'The Spec is stored with the Issue and shown to the owner as a Spec with a verdict; no lead copies it. The Issue is filed and settled as always, and the queue holds it (reason `spec`) until the Spec has a verdict.',
-      `With no verdict in ${SPEC_WAIT_HOURS} hours the factory records a looks_good for you and the lead starts on the defaults the Spec names, so the queue never waits on the owner. The lead reads the verdict and builds; it does not submit another Spec.`,
-      'The title is the first `# ` heading of the file, else the Issue title; `--spec-title` sets it. Keep the open choices (at most three, each with a default and what changing it later costs) in the file: that is what the owner answers.',
-      `A Spec fits a page: it opens with a "## Build" section (what will be built, at most ${SPEC_BUILD_LINES} lines) and a "## Decided" section (each choice and why, a line each), and its text outside <details> blocks, fenced code and images is at most ${SPEC_VISIBLE_MAX} characters. \`issue new --spec\` refuses (422) a longer one, or one without the two sections, with the count and two ways out: move detail into a collapsed <details><summary>one line</summary>...</details> block, or file a document several Issues build from as a Report (\`factory artifact new\`) and link it.`,
+      'The document is stored as a Report linked to the Issue, and the lead is told to read it before it plans. Nothing waits on it: no hold in the queue, no verdict, no page. What only the owner may decide is an owner gate (`--checkpoint gate`).',
+      'The title is the first `# ` heading of the file, else the Issue title; `--spec-title` sets it.',
     ],
     example: '@docs/v2/spec.md',
   },
@@ -164,11 +160,12 @@ export const FILING = {
     },
     {
       flag: '--spec',
-      meaning: `optional Spec you wrote, markdown (\`@file\` reads a file): Build and Decided, at most ${SPEC_VISIBLE_MAX} characters outside <details> blocks, code fences and images (refused with the count otherwise); stored with the Issue, which the queue holds until the owner gives a verdict (24 hours at most)`,
+      meaning:
+        "optional document you wrote, markdown (`@file` reads a file): stored as a Report linked to the Issue and named in the lead's brief; nothing waits on it",
     },
     {
       flag: '--spec-title',
-      meaning: 'optional title of that Spec; default: its first `# ` heading, else the Issue title',
+      meaning: 'optional title of that Report; default: its first `# ` heading, else the Issue title',
     },
     { flag: '--text', meaning: `optional prose before the facts, up to ${NEW_ISSUE_TEXT_MAX} characters` },
     {

@@ -42,9 +42,7 @@ async function specOf(deps: CheckpointLoopDeps, id: ArtifactId, revision: number
 async function lookOf(deps: CheckpointLoopDeps, spec: UndecidedSpec): Step<RuleOutcome> {
   const content = await deps.blobs.get(spec.revision.blob)
   if (!content.ok) return content
-  return ok(
-    routeSpecByRule({ revision: spec.revision.n, earlier: spec.earlier, origin: spec.origin, content: content.value }),
-  )
+  return ok(routeSpecByRule({ origin: spec.origin, content: content.value }))
 }
 
 /**

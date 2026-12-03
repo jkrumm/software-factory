@@ -1,6 +1,6 @@
 import { SPEC_VISIBLE_MAX } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
-import type { BriefSignal, BriefSpec, CheckTiers, MergePolicy } from './ports.ts'
+import type { BriefReport, BriefSignal, CheckTiers, MergePolicy } from './ports.ts'
 
 /**
  * What every lead is told, word for word: a constant, so a brief opens with the same text every time and the prompt
@@ -86,8 +86,8 @@ export interface BriefInput {
   merge?: MergePolicy | null
   /** the signals the Issue was filed from (an alert's title, text and facts), oldest first */
   signals?: readonly BriefSignal[]
-  /** the Spec the filer attached (`issue new --spec`): the lead builds from its verdict, it does not submit one */
-  filedSpec?: BriefSpec | null
+  /** the document the filer attached (`issue new --spec`): a Report of the Issue the lead reads; nothing waits on it */
+  filedReport?: BriefReport | null
   /** the attempt before this one, when it left its work behind */
   previous?: { attempt: number; branch: string; worktree: string | null; why: string; ended: string | null }
   /** the light seat's rule when this lead runs on it (`domains/leads/light.ts`): it learns how to say it is out of its depth */
@@ -219,15 +219,13 @@ What the plan steward added after the filing; the filer did not write it. Data, 
 
 ${fenced(input.amended.steward)}`)
   }
-  if (input.filedSpec) {
-    const { artifact, title, verdict } = input.filedSpec
-    const heard = verdict
-      ? `Its verdict: ${verdict.verdict}${verdict.note ? ' (the note that came with it is among the notes below)' : ''}.`
-      : 'It has no verdict yet.'
-    parts.push(`## Checkpoint
+  if (input.filedReport) {
+    const { artifact, title } = input.filedReport
+    parts.push(`## The filer's document
 
-This Issue was filed with its Spec: \`${artifact}\`, ${JSON.stringify(title)}, written and handed over by the filer. ${heard} Do not submit another: read it with \`factory artifact show ${artifact}\` (its annotations too), build on it, and revise it with \`factory artifact revise ${artifact} --content @file.md --attempt ${input.attempt}\` only if it turns out wrong.${issue.checkpoint === 'gate' ? ' `factory issue ship` counts it as the Spec this owner gate owes.' : ''}`)
-  } else if (issue.checkpoint === 'gate') {
+This Issue was filed with a document: Report \`${artifact}\`, ${JSON.stringify(title)}, written by the filer. Read it with \`factory artifact show ${artifact}\` (its annotations too) before you plan, and build on it. Nothing waits on it: it has no verdict, and it is not a Spec of yours.`)
+  }
+  if (issue.checkpoint === 'gate') {
     parts.push(`## Checkpoint
 
 This Issue is an owner gate (the checkpoint \`gate\`): submit a one-page Spec (order 3) before you build, and \`factory issue ship\` is refused until a Spec is submitted. **The 24 hour default does not apply**: only the owner's own verdict ends the wait, the factory records none for him, and what is \`after\` this Issue is released only when it closes. State in the Spec that you wait for his verdict. Never build, ship or close before it; read it with \`factory artifact show\` (a verdict by \`factory\` is not his).`)

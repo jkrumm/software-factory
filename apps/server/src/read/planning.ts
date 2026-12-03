@@ -17,7 +17,6 @@ const OpenRow = z.object({
   wait_reason: z.string().nullable(),
   kind: z.string(),
   finalizing: z.boolean(),
-  spec_pending: z.boolean(),
   not_before: z.string().nullable(),
   lane: z.string().nullable(),
   loop: z.string().nullable(),
@@ -55,11 +54,6 @@ export function readIssues(tx: SQL): IssueReads {
           EXISTS (
             SELECT 1 FROM factory.issue_effects f
             WHERE f.issue_id = i.id AND f.kind = 'finalize' AND f.done_at IS NULL AND f.cancelled_at IS NULL) AS finalizing,
-          EXISTS (
-            SELECT 1 FROM factory.artifacts a
-            JOIN LATERAL (SELECT max(n) AS n FROM factory.artifact_revisions WHERE artifact_id = a.id) r ON true
-            WHERE a.issue_id = i.id AND a.key LIKE 'filed-spec:%'
-              AND NOT EXISTS (SELECT 1 FROM factory.verdicts v WHERE v.artifact_id = a.id AND v.revision = r.n)) AS spec_pending,
           (SELECT e.payload->>'notBefore' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS not_before,
           (SELECT e.payload->>'lane' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS lane,
           (SELECT e.payload->>'loop' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS loop,
@@ -75,7 +69,6 @@ export function readIssues(tx: SQL): IssueReads {
           waitReason: row.wait_reason,
           kind: row.kind,
           finalizing: row.finalizing,
-          specPending: row.spec_pending,
           notBefore: row.not_before === null ? null : new Date(row.not_before),
           lane: row.lane,
           loop: row.loop,

@@ -162,15 +162,13 @@ export interface SpecPathRecord {
   at: Date
 }
 
-/** A Spec revision as the rules read it: the artifact, the revision, where it came from, and what came before. */
+/** A Spec revision as the rules read it: the artifact, the revision and where it came from. */
 export interface UndecidedSpec {
   artifact: ArtifactRecord
   revision: RevisionRecord
   origin: SpecOrigin
   /** a verdict on this revision already: its path has nothing left to decide */
   answered: boolean
-  /** the verdicts on its earlier revisions, oldest first */
-  earlier: Verdict[]
   /** the path row of this revision; null before one is written */
   recorded: SpecPathRecord | null
 }

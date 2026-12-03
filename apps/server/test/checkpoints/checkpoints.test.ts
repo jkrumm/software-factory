@@ -33,7 +33,6 @@ import {
 } from '../../src/app/checkpoints.ts'
 import { type PageDeps, sendDuePages } from '../../src/app/checkpoints-pages.ts'
 import { lookAtReview, recheckReviews } from '../../src/app/checkpoints-reviews.ts'
-import { attachSpec, storeSpecBlob } from '../../src/app/filed-spec.ts'
 import { screenErrands } from '../../src/app/checkpoints-errands.ts'
 import { routeSpecs } from '../../src/app/checkpoints-specs.ts'
 import { type CheckpointLoopDeps, tryAnswer, tryAnswerOpen } from '../../src/app/checkpoints-loop.ts'
@@ -160,7 +159,7 @@ async function workingIssue(
   return id
 }
 
-/** A Spec that waits for the owner by rule and is no gate: a Replan whose block changes a plan row (Issue 2732). */
+/** A Spec that waits and is no gate: a Replan whose block changes a plan row (it is settled once the path pass runs). */
 const REPLAN_SPEC = {
   kind: 'spec',
   title: 'The queue spec',
@@ -789,7 +788,7 @@ describe('artifacts', () => {
     expect(given).toMatchObject({ n: 0 })
   })
 
-  test("a revision after the owner's Changes on a lead's plan waits and pages for it; a stale verdict is refused", async () => {
+  test("a revision after the owner's Changes on a lead's plan does not wait; a stale verdict is refused", async () => {
     const issueId = await workingIssue()
     const submitted = value(await submitArtifact(deps, { issueId, attempt: 1, raw: SPEC }))
     const { artifact } = submitted
@@ -810,13 +809,12 @@ describe('artifacts', () => {
         note: 'named it',
       }),
     )
-    // the revision he asked for is his to read: it waits, and the screen passes it to him by rule
-    expect(revised).toMatchObject({ issue: { state: 'waiting', waitReason: 'review' } })
-    expect(revised.plan).toBe(false)
-    expect(value(await routeSpecs(deps))).toMatchObject([{ revision: 2, outcome: 'passed' }])
+    // the revision is the lead's plan like the first: no wait, no screen, no page
+    expect(revised).toMatchObject({ issue: null, plan: true })
+    expect(value(await routeSpecs(deps))).toEqual([])
     expect(revised.artifact.id).toBe(artifact.id)
     expect(await rows('artifact_revisions')).toBe(2)
-    expect(await rows('checkpoint_pages')).toBe(1)
+    expect(await rows('checkpoint_pages')).toBe(0)
     expect(
       errorOf(await giveVerdict(deps, { artifactId: artifact.id, verdict: 'looks_good', note: null, revision: 1 })),
     ).toMatchObject({
@@ -1348,64 +1346,6 @@ describe('artifacts', () => {
     expect(value(await revise('X')).revisions).toHaveLength(3)
     expect(value(await revise('X'))).toMatchObject({ result: 'replayed' })
     expect(await rows('artifact_revisions')).toBe(3)
-  })
-
-  test('a Spec filed with a queued Issue is revised without an attempt; once a lead works it, the attempt is needed', async () => {
-    const filed = value(
-      await fileIssue(deps, {
-        key: key('filed', deps.ids.next('signal')),
-        event: {
-          kind: 'filed',
-          payload: { repo: 'example', title: 'a gated change', kind: 'feature', origin: 'you', checkpoint: 'gate' },
-          actor: 'factory',
-        },
-      }),
-    )
-    const id = filed.issue.id
-    await record(id, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
-    const stored = value(
-      await storeSpecBlob(deps, {
-        content: '# v1\n\n## Build\n\nIt.\n\n## Decided\n\nIt: why.',
-        given: undefined,
-        fallback: 'a gated change',
-      }),
-    )
-    value(await deps.uow.run(({ checkpoints }) => attachSpec(deps, checkpoints, { id, repo: 'example' }, stored)))
-    const artifactId = (await postgresCheckpointStore(db.sql).artifactByKey(key('filed-spec', id)))?.id as ArtifactId
-    const revised = value(
-      await reviseArtifact(deps, {
-        artifactId,
-        attempt: null,
-        content: '# v2\n\n## Build\n\nIt.\n\n## Decided\n\nIt: why.',
-        note: null,
-      }),
-    )
-    expect(revised.revisions).toHaveLength(2)
-    expect(await eventsOf(id)).toEqual(['filed', 'settled'])
-    // the owner sees the new revision: the screen passes it, and it is the one he reads and gives his verdict on
-    expect(value(await routeSpecs(deps))).toMatchObject([{ revision: 2, outcome: 'passed' }])
-    expect(value(await showArtifact(deps, { artifactId, revision: null }))).toMatchObject({ revision: 2 })
-    expect(
-      errorOf(await giveVerdict(deps, { artifactId, verdict: 'looks_good', note: null, revision: 1 })),
-    ).toMatchObject({ kind: 'invalid' })
-    await record(id, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
-    await record(id, 'lead_started', {
-      kind: 'lead_started',
-      payload: { attempt: 1, terminal: 't1' },
-      actor: 'factory',
-    })
-    expect(
-      errorOf(
-        await reviseArtifact(deps, {
-          artifactId,
-          attempt: null,
-          content: '# v3\n\n## Build\n\nIt.\n\n## Decided\n\nIt: why.',
-          note: null,
-        }),
-      ),
-    ).toMatchObject({
-      kind: 'missing_field',
-    })
   })
 
   test('a revision of a Concept needs the attempt; a Decision is not revised', async () => {
@@ -2364,15 +2304,15 @@ describe('a Concept or Spec the owner has not answered for a day', () => {
   })
 
   test('a revision after Changes is looked at again from its own hand-over', async () => {
-    const issueId = await workingIssue('example', { checkpoint: 'spec' })
-    const { artifact } = value(await submitArtifact(deps, { issueId, attempt: 1, raw: SPEC }))
+    const issueId = await replanIssue()
+    const { artifact } = value(await submitArtifact(deps, { issueId, attempt: 1, raw: REPLAN_SPEC }))
     value(await giveVerdict(deps, { artifactId: artifact.id, verdict: 'changes', note: null, revision: null }))
     later(30)
     value(
       await reviseArtifact(deps, {
         artifactId: artifact.id,
         attempt: 1,
-        content: '# Queue\n\n## Build\n\nIt.\n\n## Decided\n\nIt: why.\n\nv2',
+        content: `${REPLAN_SPEC.content}\nv2`,
         note: 'x',
       }),
     )
@@ -2390,7 +2330,6 @@ describe('a Concept or Spec the owner has not answered for a day', () => {
       title: 't',
       revision: 1,
       at: new Date(0),
-      filed: false,
     }
     expect(lookAtReview({ wait, closed: false, waiting: true }).outcome).toBe('defaulted')
     expect(lookAtReview({ wait: { ...wait, kind: 'spec' }, closed: false, waiting: true }).outcome).toBe('defaulted')

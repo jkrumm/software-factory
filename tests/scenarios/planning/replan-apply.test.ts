@@ -108,22 +108,21 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
           attempt: 1,
           kind: 'spec',
           title: 'Replan: app',
-          content: '# Replan\n\n## Build\n\nCancel A, B after C.\n\n## Decided\n\nCancel: stale.',
+          content:
+            '# Replan\n\n## Build\n\nCancel A, B after C.\n\n## Decided\n\nCancel: stale.\n\n```replan\n{"plan":[],"edges":{"add":[],"remove":[]},"cancel":[]}\n```',
         }),
       ])
     ).json,
   )
-  // a Spec reaches Needs you once the rules pass it to him
-  await mustRoute(lab.server, 'POST', '/v1/checkpoints/pass')
-  expect((await needs()).items.find((item) => item.id === submitted.artifact.id)).toMatchObject({ kind: 'review' })
-
   // Waiting for the verdict, the lead is not the one who applies: refused, nothing changed.
   const waiting = await replanVerb(apply)
   expect(waiting.code).toBe(5)
   expect(waiting.err).toContain('wrong_state')
   expect((await chain())[b]).toEqual([blocker])
 
-  await must(lab, ['artifact', 'verdict', submitted.artifact.id, ...replanBody({ verdict: 'with_notes' })])
+  // it names no gate's row: the rules settle it with the factory's verdict, and it never reaches the owner
+  await mustRoute(lab.server, 'POST', '/v1/checkpoints/pass')
+  expect((await needs()).items.find((item) => item.id === submitted.artifact.id)).toBeUndefined()
   expect((await stateOf(lab.world, replan)).state).toBe('working')
 
   // The policy lets the agent call the verb, and still not the owner's edge and cancel routes.

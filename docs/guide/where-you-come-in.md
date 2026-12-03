@@ -64,16 +64,11 @@ An artifact is what a lead hands to a person. There are four kinds.
 | Kind | What it is | Does it wait for you? |
 |-|-|-|
 | **Report** | what shipped and what was found | never |
-| **Spec** | the lead's plan, written before the code it governs, at most one page | only in four cases, below |
+| **Spec** | the lead's plan, written before the code it governs, at most one page | only an owner gate's |
 | **Concept** | a direction for a whole product or architecture | yes, a verdict |
 | **Decision** | one question | yes, an answer |
 
-A lead's Spec is its plan: it submits it and builds at once. You may comment at any time, and the comment reaches it as a note. A Spec waits only in four cases:
-
-- it is an owner gate's,
-- whoever filed the Issue attached it,
-- it is a revision after your verdict of **Changes**,
-- it is a replan's, and changes a plan row or cancels an Issue.
+A lead's Spec is its plan: it submits it and builds at once. You may comment at any time, and the comment reaches it as a note, as does a verdict of **Changes**. A Spec waits for you only at an [owner gate](#owner-gate), and for a replan that changes the plan row of one. Every other replan is settled by rule. A document you file with an Issue is a Report: the lead reads it, and nothing waits.
 
 The verdicts are Looks good, Changes and No longer applies.
 
