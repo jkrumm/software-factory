@@ -472,7 +472,7 @@ export async function seatOf(
   const rule = lightRule({
     kind: issue.kind,
     size: issue.size ?? null,
-    spec: issue.checkpoint !== undefined,
+    gate: issue.checkpoint === 'gate',
     hygieneKey: origin.hygieneKey,
     unroutedMonitor: origin.unroutedMonitor,
     movedUp: issue.movedUp,

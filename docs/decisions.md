@@ -617,3 +617,11 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   `checks.fast` slots its own heavy parts. Rejected: a cap on a repo's leads by the cost of its checks (NL32; a lead that
   thinks costs little and the cap would hold it too), and wrapping `checks.fast` whole from the brief (a nested `slot run`
   takes no step name or step host of its own). Revert: the one commit.
+- **NL64 A Spec is owed only at an owner gate; `checkpoint: spec` is read as none (Issue 4609, 2026-12-03).** The plan's
+  decision (row `ren-spec-only-at-gate`). From 22 to 26 November 51 Specs were submitted, none drew a verdict or a comment,
+  and the median one came two minutes after its lead started; among Issues of ten or more files, those with a Spec drew a
+  fix at 26.9 % against 21.8 %. So `spec` puts no Checkpoint section in the brief, refuses no ship and bars nothing from
+  the light seat, and triage's flag is parsed and not applied. The word stays valid in a plan file, in `issue new` and in
+  stored events, so nothing old breaks; `factory plan check` warns. The boot's issue-rows repair clears the checkpoint a
+  triage flag left on a row. A lead may still submit a Spec of its own will. `gate` is unchanged. Judged by the 72-hour
+  figure of `factory read fix-follow` (8.4 % on 19 to 23 November). Revert: the one commit.

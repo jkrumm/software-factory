@@ -280,7 +280,7 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
 ## Quality
 
 - **Ship** (`app/quality-ship.ts`, `domains/quality/gate.ts`). The lead names the merged commits, or none and the factory finds what the Issue's
-  branches landed (`Commits.landed`, by content, never the lead's word). Refusals: no such commits; an Issue flagged `checkpoint: spec` with no Spec;
+  branches landed (`Commits.landed`, by content, never the lead's word). Refusals: no such commits; an owner gate (`checkpoint: gate`) with no Spec;
   a ship while the default branch's CI is still red for the commit it lands at and no later commit has cleared it (`ciStillRed`, NL42); a repeat ship
   after an alert regression that names nothing new while the alert is still down (`alertStillDown`); under deploy mode `make`, a deploying change while
   `make version` names a commit without the landed one (`notDeployed`, NL49). `--repo <name>` reads another repo's landed commits, named with `--commit`
@@ -346,7 +346,7 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
 
 **Specs and Concepts** (`domains/checkpoints/spec-path.ts`, `app/checkpoints-specs.ts`)
 
-- A Spec flag (`checkpoint: spec`, or `gate` for one only the owner's verdict ends) owes a Spec; `shipIssue` refuses the ship until one exists.
+- `gate` is the one checkpoint: it owes a Spec only the owner's verdict ends, and `shipIssue` refuses the ship until one exists. `checkpoint: spec` still parses and is read as none (NL64).
 - Where a Spec goes is rule alone (NL53): a lead's Spec is its plan, recorded as settled with no wait (`recordedAsPlan`); an owner gate's, a filed one,
   a revision after Changes and a Replan that changes a plan row go to the owner (`routeSpecs`). No workflow reads a Spec.
 - No verdict within `SPEC_WAIT_HOURS` (24 h, `packages/contract/src/lane.ts`): `recheckReviews` defaults it to `looks_good`, or to `no_longer_applies` when its Issue closed.

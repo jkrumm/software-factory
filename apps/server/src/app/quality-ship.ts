@@ -83,13 +83,9 @@ export interface ShipAnswer {
   evidence: StoredEvidence[]
 }
 
-/** What a flagged Issue's ship is refused with until its lead has submitted a Spec. */
-const specOwedMessage = (checkpoint: 'spec' | 'gate'): string =>
-  `ship refused: this Issue carries the checkpoint \`${checkpoint}\` and no Spec was submitted: ${
-    checkpoint === 'gate'
-      ? "hand over a one-page Spec with `factory artifact submit --kind spec`; only the owner's own verdict ends the wait: there is no default after the hours, so do not build before it"
-      : 'write your plan as a Spec (Build, then Decided) and submit it with `factory artifact submit --kind spec`; it does not wait, and it is the Spec this checkpoint owes'
-  }`
+/** What an owner gate's ship is refused with until its lead has submitted a Spec. */
+const SPEC_OWED =
+  "ship refused: this Issue carries the checkpoint `gate` and no Spec was submitted: hand over a one-page Spec with `factory artifact submit --kind spec`; only the owner's own verdict ends the wait: there is no default after the hours, so do not build before it"
 
 /**
  * What a ship, or a close with outcome done, is refused with while the owner's annotations on its Specs and Concepts are
@@ -377,7 +373,7 @@ export async function shipIssue(
       eventKey,
       issue,
       accepted: await quality.shipAccepted(eventKey),
-      specOwed: issue.checkpoint && !(await quality.specSubmitted(input.issueId)) ? issue.checkpoint : null,
+      specOwed: issue.checkpoint === 'gate' && !(await quality.specSubmitted(input.issueId)),
       annotationsOwed: await quality.undisposedAnnotations(input.issueId),
       reviewer: assignedReviewer(history, input.attempt),
       afterCiRegression: regressedOnCi(view.watches),
@@ -413,7 +409,7 @@ export async function shipIssue(
   }
 
   const { verdict, reported }: Judged = specOwed
-    ? { verdict: { accepted: false, error: specOwedMessage(specOwed) }, reported: input.commits }
+    ? { verdict: { accepted: false, error: SPEC_OWED }, reported: input.commits }
     : owed.length > 0
       ? { verdict: { accepted: false, error: annotationsOwed(owed) }, reported: input.commits }
       : await judge(deps, issue, input, { reviewer, afterCiRegression, afterAlert, filedAt })

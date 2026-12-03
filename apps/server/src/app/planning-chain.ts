@@ -82,7 +82,6 @@ export async function settleIssue(
     issue: IssueId
     after: readonly IssueId[]
     kind?: IssueKind | undefined
-    checkpoint?: 'spec' | undefined
     size?: IssueSize | undefined
     /** who inferred the edges and why, kept on each edge and named in the queue order; absent when they were stated */
     inferredBy?: string | undefined
@@ -90,7 +89,6 @@ export async function settleIssue(
 ): Promise<Result<Settled, PlanningError | PortError>> {
   const settledPayload = {
     ...(input.kind ? { kind: input.kind } : {}),
-    ...(input.checkpoint ? { checkpoint: input.checkpoint } : {}),
     ...(input.size ? { size: input.size } : {}),
   }
   return deps.uow.run(async (stores) => {

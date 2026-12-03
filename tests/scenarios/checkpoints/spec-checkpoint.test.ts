@@ -7,7 +7,7 @@ import { factory, mustRoute, refoldRows, type ServerProcess, type World } from '
 import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
- * The Spec checkpoint, against the real server and Postgres: an Issue filed with `--checkpoint spec` cannot ship until its
+ * The Spec checkpoint, against the real server and Postgres: only an owner gate cannot ship until its
  * lead has submitted a Spec, and that Spec is the lead's plan (Issue 2732): it waits for no one and pages no one. Time moves
  * by back-dating the facts in their own tables.
  */
@@ -53,7 +53,7 @@ const stateOf = async (issue: string): Promise<string> => {
 }
 
 /** An Issue filed with the checkpoint, admitted, its lead working. */
-async function flagged(repo: string, title: string, checkpoint: string | null = 'spec'): Promise<string> {
+async function flagged(repo: string, title: string, checkpoint: string | null): Promise<string> {
   const args = ['issue', 'new', '--repo', repo, '--title', title, '--key', `spec-gate-${title}`]
   if (checkpoint) args.push('--checkpoint', checkpoint)
   const filed = await cli(...args)
@@ -66,17 +66,24 @@ async function flagged(repo: string, title: string, checkpoint: string | null = 
 
 const SHIP = (call: string) => body({ attempt: 1, call, commits: ['a'.repeat(40)] })
 
-test("a flagged Issue cannot ship without a Spec; the lead's Spec is its plan and waits for no one; the ship is then judged on its commits", async () => {
-  const issue = await flagged('example-spec-gate', 'a new public route')
+test('an owner gate cannot ship without a Spec', async () => {
+  const issue = await flagged('example-spec-gate', 'a product gate', 'gate')
+  const refused = await cli('issue', 'ship', issue, ...SHIP('ship-1'))
+  expect(refused.code).not.toBe(0)
+  expect(refused.err).toContain('checkpoint `gate`')
+  expect(refused.err).toContain('no Spec was submitted')
+  expect(await stateOf(issue)).toBe('working')
+})
+
+test("an Issue filed with checkpoint spec is held to no Spec; a lead's own Spec is its plan and waits for no one", async () => {
+  const issue = await flagged('example-spec-gate', 'a new public route', 'spec')
   const [filed]: { checkpoint: string | null }[] = await world.db.sql`
     SELECT payload->>'checkpoint' AS checkpoint FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'filed'`
   expect(filed?.checkpoint).toBe('spec')
 
-  // no Spec: the ship is refused before git is read
-  const refused = await cli('issue', 'ship', issue, ...SHIP('ship-1'))
-  expect(refused.code).not.toBe(0)
-  expect(refused.err).toContain('checkpoint `spec`')
-  expect(refused.err).toContain('no Spec was submitted')
+  // no Spec is owed: the ship is judged on the commit it names
+  const unflagged = await cli('issue', 'ship', issue, ...SHIP('ship-1'))
+  expect(unflagged.err).not.toContain('no Spec was submitted')
   expect(await stateOf(issue)).toBe('working')
 
   // the lead hands over its plan and builds at once: the Issue keeps working, and the answer says so
@@ -105,10 +112,6 @@ test("a flagged Issue cannot ship without a Spec; the lead's Spec is its plan an
   const kinds: { kind: string }[] = await world.db.sql`
     SELECT kind FROM factory.issue_events WHERE issue_id = ${issue} AND result = 'applied'`
   expect(kinds.map((row) => row.kind)).not.toContain('submitted')
-
-  // the plan is the Spec the checkpoint owes: the ship is now refused for the commit it names, not for a missing Spec
-  const after = await cli('issue', 'ship', issue, ...SHIP('ship-2'))
-  expect(after.err).not.toContain('no Spec was submitted')
 })
 
 test('an Issue filed without the checkpoint is never held to a Spec', async () => {

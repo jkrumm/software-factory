@@ -85,7 +85,7 @@ export type LeadSeat = z.infer<typeof LeadSeat>
 
 /**
  * The tripwire for triage's `small` on the light seat (`apps/server/src/domains/leads/light.ts`). The light seat starts
- * with the rule classes; triage's `small` with no design choice joins them unless the light seat is shown worse (NL45): the
+ * with the rule classes; triage's `small` with no `gate` joins them unless the light seat is shown worse (NL45): the
  * first verification pass rate of the attempts that finished on it is not shown more than `TRIPWIRE_POINTS` under lead's
  * (the lower bound of the gap at `TRIPWIRE_Z`), and its move-up share is under the bound the cost of a move-up sets
  * (`judgeLightGate`). The window is the last `TRIPWIRE_DAYS` days, reaching back up to `TRIPWIRE_MAX_DAYS` until light has

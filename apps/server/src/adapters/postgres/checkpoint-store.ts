@@ -604,16 +604,9 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           EXISTS (
             SELECT 1 FROM factory.issue_events e
             WHERE e.issue_id = ${artifact.issueId} AND e.kind = 'filed' AND e.result = 'applied'
-              AND e.payload->>'checkpoint' IN ('spec', 'gate')
-          ) AS filed,
-          EXISTS (
-            SELECT 1 FROM factory.issue_events e
-            WHERE e.issue_id = ${artifact.issueId} AND e.kind = 'filed' AND e.result = 'applied'
               AND e.payload->>'checkpoint' = 'gate'
           ) AS gate`
-      const facts = z
-        .object({ replan: z.boolean(), triaged: z.boolean(), filed: z.boolean(), gate: z.boolean() })
-        .parse(origin)
+      const facts = z.object({ replan: z.boolean(), triaged: z.boolean(), gate: z.boolean() }).parse(origin)
       const verdicts: unknown[] = await tx`
         SELECT * FROM factory.verdicts WHERE artifact_id = ${id} ORDER BY revision`
       const all = verdicts.map(verdictOf)
@@ -626,7 +619,6 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           replan: facts.replan,
           filedSpec: artifact.key.startsWith('filed-spec:'),
           triaged: facts.triaged,
-          filedWithCheckpoint: facts.filed,
           gate: facts.gate,
         },
         answered: all.some((v) => v.revision === revision),

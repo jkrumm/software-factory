@@ -32,15 +32,14 @@ import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { ok, type Result } from '../../src/kernel/result.ts'
 
-const ORIGIN = { replan: false, filedSpec: false, triaged: false, filedWithCheckpoint: false, gate: false }
+const ORIGIN = { replan: false, filedSpec: false, triaged: false, gate: false }
 
 describe('the rules', () => {
   test("a lead's Spec is its plan; four kinds are the owner's to read", () => {
     const path = (input: Partial<Parameters<typeof specPathOf>[0]>) =>
       specPathOf({ revision: 1, earlier: [], origin: ORIGIN, content: '# A Spec', ...input }).path
-    // whoever made it owed, a lead's Spec does not wait: the filer's checkpoint, triage, or the lead itself
+    // whoever made it owed, a lead's Spec does not wait: triage (old events) or the lead itself
     expect(path({})).toBe('plan')
-    expect(path({ origin: { ...ORIGIN, filedWithCheckpoint: true } })).toBe('plan')
     expect(path({ origin: { ...ORIGIN, triaged: true } })).toBe('plan')
     expect(path({ revision: 2, earlier: ['with_notes'] })).toBe('plan')
     expect(specPathOf({ revision: 1, earlier: [], origin: ORIGIN, content: '' }).reason).toBe(PLAN_REASON)
@@ -121,7 +120,7 @@ describe('the rules', () => {
     expect(specSourceOf({ ...ORIGIN, replan: true, triaged: true })).toBe('replan')
     expect(specSourceOf({ ...ORIGIN, filedSpec: true })).toBe('filer')
     expect(specSourceOf({ ...ORIGIN, triaged: true })).toBe('triage')
-    expect(specSourceOf({ ...ORIGIN, filedWithCheckpoint: true })).toBe('filer')
+    expect(specSourceOf({ ...ORIGIN, gate: true })).toBe('filer')
     expect(specSourceOf(ORIGIN)).toBe('lead')
   })
 })
@@ -242,7 +241,7 @@ const notesOf = async (issueId: IssueId): Promise<{ text: string; actor: string 
     WHERE issue_id = ${issueId} AND kind = 'noted' AND result = 'applied' ORDER BY version`
 
 describe("a lead's Spec is its plan", () => {
-  test('on an Issue with the checkpoint spec it leaves the Issue working, pages no one, and is the Spec ship counts', async () => {
+  test("on an Issue with the checkpoint spec it leaves the Issue working, pages no one, and is the lead's own", async () => {
     const issueId = await workingIssue({ checkpoint: 'spec' })
     const handed = await handOver(issueId, 'A tile screen', '# Tile\n\n## Build\n\nA tile.\n\n## Decided\n\nOne query.')
     const spec = handed.artifact.id
@@ -252,7 +251,7 @@ describe("a lead's Spec is its plan", () => {
     expect(await pathOf(spec)).toMatchObject({
       outcome: 'settled',
       by: 'rule',
-      source: 'filer',
+      source: 'lead',
       note: PLAN_REASON,
       tries: 0,
     })

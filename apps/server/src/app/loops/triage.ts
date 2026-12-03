@@ -41,8 +41,6 @@ export interface TriagePass {
   settled: number
   /** settled with a kind `factory-triage` corrected */
   refined: number
-  /** settled with `checkpoint: spec` set by `factory-triage` */
-  flagged: number
   asked: number
   /** answers refused: one that amends an Issue instead of settling this one */
   refused: number
@@ -75,7 +73,6 @@ async function settleWithout(
 
 function countRefinement(pass: TriagePass, refinement: Refinement): void {
   if (refinement.kind) pass.refined++
-  if (refinement.checkpoint) pass.flagged++
 }
 
 async function askTriage(deps: TriageDeps, row: SettlingRow, pass: TriagePass): Promise<void> {
@@ -91,7 +88,7 @@ async function askTriage(deps: TriageDeps, row: SettlingRow, pass: TriagePass): 
     await settleWithout(deps, row.issue, pass)
     return
   }
-  // Triage adds no edge: it is shown no Issue to wait for, so it can name none, and its kind, size and Spec flag are taken.
+  // Triage adds no edge: it is shown no Issue to wait for, so it can name none, and its kind and size are taken.
   const now = deps.clock.now()
   const policy = policyOf(deps)
   const claimed = await deps.uow.run<Claimed, never>(async (stores) =>
@@ -154,7 +151,7 @@ async function askTriage(deps: TriageDeps, row: SettlingRow, pass: TriagePass): 
 
 /**
  * One pass of the triage loop over the Issues still `settling`: settle by the rules when nothing is to be asked, else ask
- * `factory-triage` once for the Issue's kind, size and Spec flag; it adds no edge. An Issue whose answer was refused or never came stays settling
+ * `factory-triage` once for the Issue's kind and size; it adds no edge. An Issue whose answer was refused or never came stays settling
  * until the steward settles it after the timeout; nothing stays `settling` forever.
  */
 export async function triagePass(deps: TriageDeps): Out<TriagePass> {
@@ -162,7 +159,6 @@ export async function triagePass(deps: TriageDeps): Out<TriagePass> {
     looked: 0,
     settled: 0,
     refined: 0,
-    flagged: 0,
     asked: 0,
     refused: 0,
     problems: [],
@@ -178,7 +174,7 @@ export async function triagePass(deps: TriageDeps): Out<TriagePass> {
 }
 
 const triageSummary = (pass: TriagePass): string =>
-  `looked at ${pass.looked} settling; settled ${pass.settled}, refined ${pass.refined}, flagged ${pass.flagged}, asked ${pass.asked}, refused ${pass.refused}${pass.problems.length ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).join(' | ')}` : ''}`
+  `looked at ${pass.looked} settling; settled ${pass.settled}, refined ${pass.refined}, asked ${pass.asked}, refused ${pass.refused}${pass.problems.length ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).join(' | ')}` : ''}`
 
 /** The triage loop: its cadence, whether a change kicks it, and its limit for one pass. */
 export const TRIAGE_LOOP = declareLoop({

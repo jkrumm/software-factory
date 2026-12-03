@@ -8,11 +8,10 @@ export const LaneName = z
 export type LaneName = z.infer<typeof LaneName>
 
 /**
- * A checkpoint is what the filer puts on an Issue before its lead builds. `spec`: the lead writes its plan first, as a Spec
- * (Build, then Decided), and the ship is refused without one; nobody waits on it. `gate`: the same Spec is owed, and it is
- * the one way a filer makes the owner read: only his own verdict ends the wait, no default, no rule settles it, so what is
- * `after` the Issue is released by him alone.
- * Only a filer sets it (never triage).
+ * A checkpoint is what the filer puts on an Issue before its lead builds. `gate` is the one: the lead owes a Spec, the ship
+ * is refused without it, and it is the one way a filer makes the owner read: only his own verdict ends the wait, no default,
+ * no rule settles it, so what is `after` the Issue is released by him alone. Only a filer sets it (never triage).
+ * `spec` stays valid, so old plan files and events parse, and is read as none (NL64).
  */
 export const CheckpointName = z.enum(['spec', 'gate']).meta({ id: 'CheckpointName' })
 export type CheckpointName = z.infer<typeof CheckpointName>

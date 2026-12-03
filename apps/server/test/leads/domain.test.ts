@@ -349,11 +349,8 @@ describe('the brief', () => {
     expect(orders[2]).toBe(
       "3. A Spec is your plan, not a question. Write one before the code when the brief's Checkpoint section asks for it, or when the change is a new public surface (an API route, a CLI verb, a schema), a new data model or a migration that changes meaning, a dependency of weight, or an architecture or look-and-feel choice later Issues build on. Most Issues need none. It opens with Build (what you will build, at most eight lines) and Decided (each choice and why, a line each) and fits a page: at most 4000 characters outside `<details>` blocks, code fences and images, or submit refuses it; detail goes into those blocks, or a linked Report (`factory artifact new`). Submit it and build at once. The owner may comment at any time; a comment reaches you as a note: apply it. What in it is the owner's is a Decision (order 2), raised beside it. Only an owner gate waits for his verdict.",
     )
-    // the Checkpoint section for `spec` owes the Spec before the build and does not wait; the gate's keeps its wait
-    const spec = buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'spec' } })
-    expect(spec).toContain('a Spec (order 3) is owed before you build')
-    expect(spec).toContain('It does not wait: submit it and build at once.')
-    expect(spec).not.toContain('24 hours')
+    // `spec` is read as none (NL64); the gate's Checkpoint section keeps its wait
+    expect(buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'spec' } })).toBe(buildBrief(input))
     const gate = buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'gate' } })
     expect(gate).toContain("only the owner's own verdict ends the wait")
   })
@@ -417,7 +414,7 @@ describe('the brief', () => {
   test('a brief with every per-Issue part keeps its sections in this order, after the standing orders', () => {
     const brief = buildBrief({
       ...input,
-      issue: { ...input.issue, checkpoint: 'spec' },
+      issue: { ...input.issue, checkpoint: 'gate' },
       checks: { fast: 'make check-fast', full: 'make check', ci: true },
       mergeGuard: true,
       signals: [{ source: 'kuma', title: 'API down', text: 'down', facts: { monitor: 'api' }, at: new Date(T0) }],
@@ -459,9 +456,8 @@ describe('the brief', () => {
   test('the Checkpoint section names the checkpoint, a filed Spec names its artifact, and an unflagged Issue has none', () => {
     const spec = buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'spec' } })
     const gate = buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'gate' } })
-    expect(spec).toContain('`spec`')
     expect(gate).toContain('`gate`')
-    expect(spec).not.toContain('`gate`')
+    expect(headings(spec)).not.toContain('## Checkpoint')
     const filed = buildBrief({ ...input, filedSpec: { artifact: 'art_9', title: 'the plan', verdict: null } })
     expect(headings(filed)).toContain('## Checkpoint')
     expect(filed).toContain('factory artifact show art_9')

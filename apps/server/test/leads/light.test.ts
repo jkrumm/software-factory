@@ -22,7 +22,7 @@ import {
 const facts = (over: Partial<LightFacts> = {}): LightFacts => ({
   kind: 'feature',
   size: null,
-  spec: false,
+  gate: false,
   hygieneKey: null,
   unroutedMonitor: false,
   movedUp: 0,
@@ -49,10 +49,10 @@ describe('lightRule', () => {
     expect(lightRule(facts({ unroutedMonitor: true }))).toBe('alert:route')
   })
 
-  test("triage's small starts light only while the tripwire is met, and never with a design choice", () => {
+  test("triage's small starts light only while the tripwire is met, and never at an owner gate", () => {
     expect(lightRule(facts({ size: 'small' }))).toBeNull()
     expect(lightRule(facts({ size: 'small', triageSmall: true }))).toBe('triage:small')
-    expect(lightRule(facts({ size: 'small', spec: true, triageSmall: true }))).toBeNull()
+    expect(lightRule(facts({ size: 'small', gate: true, triageSmall: true }))).toBeNull()
     expect(lightRule(facts({ size: 'medium', triageSmall: true }))).toBeNull()
     expect(lightRule(facts({ size: null, triageSmall: true }))).toBeNull()
   })

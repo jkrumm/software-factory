@@ -64,7 +64,7 @@ export interface BriefInput {
     title: string
     kind: string
     origin: string
-    /** `spec`: the filer or triage flagged it; a Spec is due before the lead builds, and the ship is refused without one */
+    /** `gate`: a Spec is due before the lead builds, and the ship is refused without one; `spec` is read as none */
     checkpoint?: 'spec' | 'gate' | undefined
   }
   attempt: number
@@ -226,15 +226,11 @@ ${fenced(input.amended.steward)}`)
       : 'It has no verdict yet.'
     parts.push(`## Checkpoint
 
-This Issue was filed with its Spec: \`${artifact}\`, ${JSON.stringify(title)}, written and handed over by the filer. ${heard} Do not submit another: read it with \`factory artifact show ${artifact}\` (its annotations too), build on it, and revise it with \`factory artifact revise ${artifact} --content @file.md --attempt ${input.attempt}\` only if it turns out wrong. \`factory issue ship\` counts it as the Spec this Issue owes.`)
+This Issue was filed with its Spec: \`${artifact}\`, ${JSON.stringify(title)}, written and handed over by the filer. ${heard} Do not submit another: read it with \`factory artifact show ${artifact}\` (its annotations too), build on it, and revise it with \`factory artifact revise ${artifact} --content @file.md --attempt ${input.attempt}\` only if it turns out wrong.${issue.checkpoint === 'gate' ? ' `factory issue ship` counts it as the Spec this owner gate owes.' : ''}`)
   } else if (issue.checkpoint === 'gate') {
     parts.push(`## Checkpoint
 
 This Issue is an owner gate (the checkpoint \`gate\`): submit a one-page Spec (order 3) before you build, and \`factory issue ship\` is refused until a Spec is submitted. **The 24 hour default does not apply**: only the owner's own verdict ends the wait, the factory records none for him, and what is \`after\` this Issue is released only when it closes. State in the Spec that you wait for his verdict. Never build, ship or close before it; read it with \`factory artifact show\` (a verdict by \`factory\` is not his).`)
-  } else if (issue.checkpoint === 'spec') {
-    parts.push(`## Checkpoint
-
-This Issue carries the checkpoint \`spec\`: a Spec (order 3) is owed before you build, and \`factory issue ship\` is refused until one is submitted. It does not wait: submit it and build at once.`)
   }
   if (input.checks) parts.push(checksSection(input.checks))
   if (input.mergeGuard != null) parts.push(mergeGuardSection(input.mergeGuard))

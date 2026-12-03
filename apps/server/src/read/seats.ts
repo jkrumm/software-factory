@@ -56,7 +56,6 @@ interface PlanRow {
   filed: unknown
   settled_kind: string | null
   settled_size: string | null
-  settled_spec: boolean
   moved_up: number
   hygiene_key: string | null
   unrouted: boolean
@@ -69,7 +68,6 @@ async function planFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, 
     SELECT i.id, f.payload AS filed,
       (SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' AND s.payload->>'kind' IS NOT NULL ORDER BY s.version DESC LIMIT 1) AS settled_kind,
       (SELECT s.payload->>'size' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' AND s.payload->>'size' IS NOT NULL ORDER BY s.version DESC LIMIT 1) AS settled_size,
-      EXISTS (SELECT 1 FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' AND s.payload->>'checkpoint' IS NOT NULL) AS settled_spec,
       (SELECT count(*)::int FROM factory.issue_events m WHERE m.issue_id = i.id AND m.kind = 'moved_up' AND m.result = 'applied') AS moved_up,
       (SELECT key FROM factory.loop_findings WHERE issue_id = i.id AND loop = 'hygiene' ORDER BY key LIMIT 1) AS hygiene_key,
       EXISTS (SELECT 1 FROM factory.intake_door_unrouted WHERE filed_issue = i.id) AS unrouted,
@@ -153,7 +151,7 @@ export async function readLeadSeats(
         ? light?.rule({
             kind: row.settled_kind ?? (typeof fields.kind === 'string' ? fields.kind : 'feature'),
             size,
-            spec: fields.checkpoint !== undefined || row.settled_spec,
+            gate: fields.checkpoint === 'gate',
             hygieneKey: row.hygiene_key,
             unroutedMonitor: row.unrouted,
             movedUp: row.moved_up,

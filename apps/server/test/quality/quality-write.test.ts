@@ -209,7 +209,7 @@ const record = async (issueId: IssueId, name: string, event: AnyIssueEvent) =>
   value(await recordIssueEvent({ uow, clock, ids }, { issueId, key: key(name, issueId), event }))
 
 /** An Issue whose attempt 1 has a lead working. */
-async function working(extra: { checkpoint?: 'spec'; reviewer?: string } = {}): Promise<IssueId> {
+async function working(extra: { checkpoint?: 'spec' | 'gate'; reviewer?: string } = {}): Promise<IssueId> {
   const filed = ev(
     'filed',
     {
@@ -271,11 +271,11 @@ async function runEffects(): Promise<void> {
 }
 
 describe('the ship gate', () => {
-  test('a flagged Issue is refused with no Spec, never asks git, and ships once a Spec is submitted', async () => {
-    const id = await working({ checkpoint: 'spec' })
+  test('an owner gate is refused with no Spec, never asks git, and ships once a Spec is submitted', async () => {
+    const id = await working({ checkpoint: 'gate' })
     const refused = value(await ship(id))
     expect(refused.result).toBe('refused')
-    expect(refused.detail).toContain('checkpoint `spec`')
+    expect(refused.detail).toContain('checkpoint `gate`')
     expect(refused.detail).toContain('factory artifact submit --kind spec')
     expect(commitReads).toBe(0)
     expect((await stateOf(id)).state).toBe('working')
@@ -379,11 +379,16 @@ describe('the ship gate', () => {
   })
 
   test('a refusal for the missing Spec is a refused ship on the record, counted as a refusal', async () => {
-    const id = await working({ checkpoint: 'spec' })
+    const id = await working({ checkpoint: 'gate' })
     await ship(id)
     const [row] = await db.sql`SELECT result, detail FROM factory.quality_ships WHERE issue_id = ${id}`
     expect(row).toMatchObject({ result: 'refused' })
     expect(String(row.detail)).toContain('no Spec was submitted')
+  })
+
+  test('an Issue filed with checkpoint spec ships with no Spec', async () => {
+    const id = await working({ checkpoint: 'spec' })
+    expect(value(await ship(id)).result).toBe('applied')
   })
 
   test('an Issue without the checkpoint ships with no Spec', async () => {
