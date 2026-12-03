@@ -681,6 +681,50 @@ describe('factory land', () => {
     expect(await calls()).toContain('gh pr merge')
   })
 
+  test('a job GitHub leaves in_progress after its CI run succeeded is finished: green on the first look, merged', async () => {
+    await writeFile(
+      join(state, 'checks'),
+      '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/1"},{"name":"lanes","bucket":"pending","link":"https://github.com/o/app/actions/runs/1/job/2"}]',
+    )
+    await writeFile(
+      join(state, 'run-1'),
+      JSON.stringify({
+        head_sha: '@head@',
+        path: '.github/workflows/ci.yml',
+        status: 'completed',
+        conclusion: 'success',
+        html_url: 'https://github.com/o/app/actions/runs/1',
+      }),
+    )
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('ci: green')
+    expect(await calls()).toContain('gh pr merge')
+  })
+
+  test('a check of another service still pending beside a CI run that completed green waits, never merged', async () => {
+    await writeFile(
+      join(state, 'checks'),
+      '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/1"},{"name":"slow","bucket":"pending"}]',
+    )
+    await writeFile(
+      join(state, 'run-1'),
+      JSON.stringify({
+        head_sha: '@head@',
+        path: '.github/workflows/ci.yml',
+        status: 'completed',
+        conclusion: 'success',
+        html_url: 'https://github.com/o/app/actions/runs/1',
+      }),
+    )
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('still runs after')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
   test('a check still pending holds the missing CI run open: no early refusal', async () => {
     await writeFile(join(state, 'checks'), '[{"name":"Vercel","bucket":"pass"},{"name":"slow","bucket":"pending"}]')
     await writeFile(join(state, 'head-runs'), '[]')

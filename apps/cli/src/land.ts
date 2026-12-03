@@ -566,6 +566,17 @@ async function checksOf(sh: Shell, ref: string, head: string): Promise<{ checks:
   }
 }
 
+/**
+ * The checks of a CI run that completed green are finished: GitHub can leave one of its jobs `in_progress` after the run succeeded,
+ * and gh reads that job as pending for as long as it stays so. A run that is not completed green changes nothing.
+ */
+function settledBy(checks: readonly Check[], run: BranchRun | undefined): Check[] {
+  const done = run?.status === 'completed' && run.conclusion === 'success' ? run.url : undefined
+  return checks.map((check) =>
+    done && check.bucket === 'pending' && check.link?.startsWith(`${done}/`) ? { ...check, bucket: 'pass' } : check,
+  )
+}
+
 /** gh's words for a thing this repo does not hold: a check that links another repo's run names no run of this head. */
 const NO_SUCH_RUN = /HTTP 404|HTTP 410|Not Found/i
 
@@ -1248,6 +1259,9 @@ class Lander {
         )
         if ('blip' in runRead) blipped(runRead.blip)
         const run = 'run' in runRead ? runRead.run : undefined
+        // a check of a CI run that completed green is finished, though gh can still read its job as pending
+        const finished = settledBy(checks, run)
+        const finishedReading = readChecks(finished)
         // a failed read says nothing about the run, so it keeps the clock as it is
         if (!blip) {
           if (reading.state === 'green' && !run) unrunSince ??= Date.now()
@@ -1265,7 +1279,9 @@ class Lander {
         // (a Vercel one) or another workflow's run (PR Commenter) can pass before CI registers or finishes
         workflowRan = run !== undefined
         const settled =
-          reading.state === 'green' && run?.status !== 'completed' ? { state: 'pending' as const, failed: [] } : reading
+          finishedReading.state === 'green' && run?.status !== 'completed'
+            ? { state: 'pending' as const, failed: [] }
+            : finishedReading
         greens = nextGreens(greens, settled)
         if (settled.state === 'green') {
           if (greens >= GREEN_READS) {
@@ -1278,7 +1294,7 @@ class Lander {
           else if (!run) state = `waiting for the CI workflow run on ${short(head)}`
           else if (run.status !== 'completed') state = `CI run on ${short(head)} is ${run.status}`
           else
-            state = `waiting for ${checks
+            state = `waiting for ${finished
               .filter((c) => c.bucket !== 'pass' && c.bucket !== 'skipping')
               .map((c) => c.name)
               .join(', ')}`
