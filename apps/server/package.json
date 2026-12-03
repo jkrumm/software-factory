@@ -12,7 +12,7 @@
     "@software-factory/accounts": "workspace:*",
     "@software-factory/contract": "workspace:*",
     "@software-factory/project-lint": "workspace:*",
-    "basalt-server": "1.1.0",
+    "basalt-server": "1.5.1",
     "elysia": "1.4.32",
     "yaml": "2.9.1",
     "zod": "4.6.7"
@@ -23,7 +23,15 @@
   "basaltServer": {
     "doctor": {
       "allow": {
-        "local-signals": "second processes only: src/migrate-check.ts and src/issue-rows-check.ts (one-shot commands of a deploy), scripts/ and test/ (their child processes and fixtures); the server (src/main.ts) handles no signal itself and has one process.exit, the lifecycle's own exit option, which keeps the watchdog's restart at 0",
+        "local-signals": {
+          "reason": "second processes only: one-shot commands of a deploy, and the child processes and fixtures of scripts/ and test/",
+          "paths": [
+            "src/migrate-check.ts",
+            "src/issue-rows-check.ts",
+            "scripts",
+            "test"
+          ]
+        },
         "pin": "Elysia 2 move pending"
       }
     }

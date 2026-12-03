@@ -18,8 +18,8 @@ const seconds = (ms: number) => (ms / 1000).toFixed(1)
 export type ClosableServer = Listener
 
 /**
- * `basalt-server`'s listener drain with a bound, then every connection closed. Its own wait for the requests in flight has
- * no end (a ship call waits minutes for git and agw), and an idle kept-alive socket would hold the server open.
+ * `basalt-server`'s listener drain with one bound over all of it, then every connection closed. The package bounds only the
+ * wait after it stops accepting, so the open grace would come on top, and an idle kept-alive socket would hold the server open.
  */
 export async function closeListener(server: ClosableServer, graceMs: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
