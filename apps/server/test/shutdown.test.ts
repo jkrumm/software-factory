@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { createLifecycle } from 'basalt-server/lifecycle'
-import { closeListener, type DrainStep, type DrainOptions, onDrainSteps } from '../src/shutdown.ts'
+import { createLifecycle, drainListener } from 'basalt-server/lifecycle'
+import { type DrainStep, type DrainOptions, OPEN_GRACE_MS, onDrainSteps, REQUEST_GRACE_MS } from '../src/shutdown.ts'
 
 const forever = () => new Promise<never>(() => {})
 
@@ -32,16 +32,16 @@ test('the steps run in order, health says draining and a clean stop exits 0', as
   expect(ran).toEqual(['a', 'b'])
 })
 
-test('a step past its bound fails, the later steps still run and the exit is 1', async () => {
+test('a step past its timeout fails, the later steps still run and the exit is 1', async () => {
   const ran: string[] = []
   const stop = drained([
-    { name: 'hook socket.stop', boundMs: 30, run: forever },
+    { name: 'hook socket.stop', timeoutMs: 30, run: forever },
     { name: 'lock.release', run: () => ran.push('lock') },
   ])
   stop.signal()
   expect(await stop.code).toBe(1)
   expect(ran).toEqual(['lock'])
-  expect(stop.lines).toContain('drain: step "hook socket.stop" failed: did not end within 0.0s')
+  expect(stop.lines).toContain('drain: step "hook socket.stop" failed: timed out after 30 ms')
 })
 
 test('a step that took a while is named with its seconds, a quick one is not', async () => {
@@ -56,6 +56,17 @@ test('a step that took a while is named with its seconds, a quick one is not', a
   stop.signal()
   await stop.code
   expect(stop.lines.filter((line) => line.includes('took'))).toEqual(['drain: step "passes.stop" took 9.8s'])
+})
+
+test('a last step runs after the ordinary ones, also when it was registered first', async () => {
+  const ran: string[] = []
+  const stop = drained([
+    { name: 'telemetry.shutdown', last: true, run: () => ran.push('telemetry') },
+    { name: 'a', run: () => ran.push('a') },
+  ])
+  stop.signal()
+  expect(await stop.code).toBe(0)
+  expect(ran).toEqual(['a', 'telemetry'])
 })
 
 /** A server whose `/slow` answers once `release` is called and whose `/never` never does. */
@@ -84,11 +95,11 @@ function drainable() {
   return { server, ask, waitFor, release: () => gate.resolve() }
 }
 
-test('closing the listener lets a request in flight get its answer and then refuses new connections', async () => {
+test('draining the listener lets a request in flight get its answer and then refuses new connections', async () => {
   const { server, ask, waitFor, release } = drainable()
   const inFlight = ask('/slow')
   await waitFor(1)
-  const closed = closeListener(server, 5_000)
+  const closed = drainListener(server, OPEN_GRACE_MS, REQUEST_GRACE_MS - OPEN_GRACE_MS)
   await Bun.sleep(30)
   release()
   expect(await inFlight).toBe('answered')
@@ -98,12 +109,31 @@ test('closing the listener lets a request in flight get its answer and then refu
   expect(await ask('/late')).toBe('cut')
 })
 
-test('closing the listener cuts a request that does not answer within the grace', async () => {
+test('draining the listener cuts a request that does not answer within the grace', async () => {
   const { server, ask, waitFor } = drainable()
   const inFlight = ask('/never')
   await waitFor(1)
   const started = Date.now()
-  await closeListener(server, 100)
+  await drainListener(server, 0, 100)
   expect(Date.now() - started).toBeLessThan(2_000)
   expect(await inFlight).toBe('cut')
+})
+
+test('an idle kept-alive connection does not hold the drain', async () => {
+  const { server, release } = drainable()
+  release()
+  const answered = Promise.withResolvers<void>()
+  const kept = await Bun.connect({
+    hostname: '127.0.0.1',
+    port: server.port as number,
+    socket: { data: () => answered.resolve() },
+  })
+  kept.write('GET /fast HTTP/1.1\r\nHost: x\r\nConnection: keep-alive\r\n\r\n')
+  await answered.promise
+  // the answer is in and the socket is open and idle: nothing is in flight for the drain to wait on
+  expect(server.pendingRequests).toBe(0)
+  const started = Date.now()
+  await drainListener(server, OPEN_GRACE_MS, REQUEST_GRACE_MS - OPEN_GRACE_MS)
+  expect(Date.now() - started).toBeLessThan(2_000)
+  kept.end()
 })

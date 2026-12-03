@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { startTelemetry } from 'basalt-server/telemetry'
 import { until } from 'basalt-server/test'
-import { gaugesOf, registerCapacityGauges, withDeltaGauges } from '../../src/adapters/otel/gauges.ts'
+import { gaugesOf, registerCapacityGauges } from '../../src/adapters/otel/gauges.ts'
 import { loadOtelEnv } from '../../src/adapters/otel/settings.ts'
 import type { CapacityGauges } from '../../src/read/capacity-gauges.ts'
 
@@ -77,18 +77,16 @@ function collector() {
 describe('the export', () => {
   test('each collection sends what it read and nothing older; a failed read is a gap, said once', async () => {
     const { server, sent } = collector()
-    const telemetry = withDeltaGauges(() =>
-      startTelemetry({
-        serviceName: 'software-factory',
-        namespace: 'software-factory',
-        appEnv: 'dev',
-        gitSha: '0123456789abcdef',
-        hostName: 'test-host',
-        endpoint: `http://127.0.0.1:${server.port}`,
-        headers: { authorization: 'ingest-key' },
-        metricIntervalMs: 200,
-      }),
-    )
+    const telemetry = startTelemetry({
+      serviceName: 'software-factory',
+      namespace: 'software-factory',
+      appEnv: 'dev',
+      gitSha: '0123456789abcdef',
+      hostName: 'test-host',
+      endpoint: `http://127.0.0.1:${server.port}`,
+      headers: { authorization: 'ingest-key' },
+      metricIntervalMs: 200,
+    })
     const lines: string[] = []
     let reads = 0
     let closing = false
@@ -120,7 +118,6 @@ describe('the export', () => {
     expect(second?.body).not.toContain('factory.host.load')
     expect(third?.body).not.toContain('factory.seats.used')
     expect(lines).toEqual(['capacity gauges: statement timeout'])
-    expect(process.env.OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE).toBeUndefined()
   })
 })
 

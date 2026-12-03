@@ -37,7 +37,7 @@ import { createApp } from './api/app.ts'
 import { apiForward, consoleHandler } from './api/console.ts'
 import { loadConsoleSettings } from './console-settings.ts'
 import { loadNeedsSettings } from './read/needs-settings.ts'
-import { createLifecycle } from 'basalt-server/lifecycle'
+import { createLifecycle, drainListener } from 'basalt-server/lifecycle'
 import { startTelemetry } from 'basalt-server/telemetry'
 import { availableParallelism, loadavg } from 'node:os'
 import { join } from 'node:path'
@@ -62,13 +62,13 @@ import { fileRoles } from './adapters/leads/roles.ts'
 import { composeIntake } from './compose-intake.ts'
 import { loadUptimeEnv } from './adapters/uptime/settings.ts'
 import { uptimePoller } from './adapters/uptime/poller.ts'
-import { registerCapacityGauges, withDeltaGauges } from './adapters/otel/gauges.ts'
+import { registerCapacityGauges } from './adapters/otel/gauges.ts'
 import { loadOtelEnv, type OtelEnv } from './adapters/otel/settings.ts'
 import { otelSink } from './adapters/otel/sink.ts'
 import { readCapacityGauges } from './read/capacity-gauges.ts'
 import { selfPaced } from './adapters/intake/schedule.ts'
 import { installStampedConsole } from './adapters/otel/console.ts'
-import { errorAttrs, installTelemetry, logEvent } from './kernel/telemetry.ts'
+import { installTelemetry, logEvent } from './kernel/telemetry.ts'
 import type { SignalFiler } from './app/capacity-slots.ts'
 import { testLineOf } from './domains/capacity/slots.ts'
 import { composePlanning } from './compose-planning.ts'
@@ -103,7 +103,7 @@ import { RETRO_SUBJECT } from './app/loops/friction.ts'
 import { figureOf, readRetro } from './read/retro.ts'
 import { readIsFiledUnder } from './read/retro-outcomes.ts'
 import { composeUow } from './compose-store.ts'
-import { closeListener, DRAIN_DEADLINE_MS, onDrainSteps, REQUEST_GRACE_MS } from './shutdown.ts'
+import { DRAIN_DEADLINE_MS, OPEN_GRACE_MS, onDrainSteps, REQUEST_GRACE_MS } from './shutdown.ts'
 
 /** The API and the Console's listener both bind loopback only; the mini's dev door publishes the Console (dotfiles' Caddyfile, NL26). */
 const HOSTNAME = '127.0.0.1'
@@ -132,28 +132,13 @@ const CASE_GIT_TIMEOUT_MS = 10_000
 /** Set by the watchdog: the stop is the server's own restart. */
 let hungExit = false
 
-// Signals, boot failures, crashes, the drain and its deadline are the lifecycle's from here on. The watchdog's restart
+// Signals, boot failures (its `boot failed at "<step>"` line is a console.error record), crashes, the drain and its deadline are the lifecycle's from here on. The watchdog's restart
 // ends 0 however the drain went (a step that failed, the deadline): the heartbeat excuses a marked exit 0 only.
 const lifecycle = createLifecycle({
   version: Bun.env.FACTORY_VERSION,
   deadlineMs: DRAIN_DEADLINE_MS,
   exit: (code) => process.exit(hungExit ? 0 : code),
 })
-
-/** Sends what the telemetry queued and ends it; set once it has started. */
-let shutdownTelemetry: () => Promise<void> = async () => {}
-
-/** A boot step whose failure is also a record, sent before the lifecycle drains and ends the process. */
-const boot = <T>(name: string, run: () => T | Promise<T>): Promise<T> =>
-  lifecycle.boot(name, async () => {
-    try {
-      return await run()
-    } catch (error) {
-      logEvent('error', 'boot.failed', errorAttrs(error))
-      await shutdownTelemetry()
-      throw error
-    }
-  })
 
 /** What the boot holds before the composition. */
 interface Booted {
@@ -169,34 +154,33 @@ interface Booted {
 }
 
 async function main(env: Environment): Promise<void> {
-  const { settings, otelEnv } = await boot('environment', () => {
+  const { settings, otelEnv } = await lifecycle.boot('environment', () => {
     // Every line the process writes carries an ISO time from here on (the launcher stamps its own few).
     installStampedConsole()
     return { settings: loadSettings(env), otelEnv: loadOtelEnv(env) }
   })
   // Logs, spans and the capacity figures to ClickStack (docs/operations.md "Logs and traces"), started first so a failed
   // boot is recorded too. Without FACTORY_OTEL_ENDPOINT nothing is built.
-  await boot('telemetry', () => {
-    const telemetry = withDeltaGauges(() =>
-      startTelemetry({
-        serviceName: 'software-factory',
-        namespace: 'software-factory',
-        // production is a release, which runs at a commit; anything else says so and needs no commit
-        appEnv: /^[0-9a-f]{7,64}$/i.test(settings.version) ? 'prod' : 'dev',
-        gitSha: settings.version,
-        hostName: 'mini',
-        endpoint: otelEnv.endpoint ?? undefined,
-        headers: otelEnv.key ? { authorization: otelEnv.key } : undefined,
-        metricIntervalMs: otelEnv.everyMs,
-      }),
-    )
-    shutdownTelemetry = () => telemetry.shutdown()
+  await lifecycle.boot('telemetry', () => {
+    const telemetry = startTelemetry({
+      serviceName: 'software-factory',
+      namespace: 'software-factory',
+      // production is a release, which runs at a commit; anything else says so and needs no commit
+      appEnv: /^[0-9a-f]{7,64}$/i.test(settings.version) ? 'prod' : 'dev',
+      gitSha: settings.version,
+      hostName: 'mini',
+      endpoint: otelEnv.endpoint ?? undefined,
+      headers: otelEnv.key ? { authorization: otelEnv.key } : undefined,
+      metricIntervalMs: otelEnv.everyMs,
+    })
+    // last, so that what the stop itself recorded goes out before the process does, and on a failed boot too
+    onDrainSteps(lifecycle, [{ name: 'telemetry.shutdown', last: true, run: () => telemetry.shutdown() }])
     if (otelEnv.endpoint) installTelemetry(otelSink())
   })
 
   // The process lock comes first: nothing, not even a migration, runs beside another server on this database.
   let lockLost = false
-  const { sql, lock } = await boot('lock', async () => {
+  const { sql, lock } = await lifecycle.boot('lock', async () => {
     const sql = connect(settings.databaseUrl)
     const lock = await acquireProcessLock(sql, {
       waitMs: settings.lockWaitMs,
@@ -218,13 +202,13 @@ async function main(env: Environment): Promise<void> {
   })
   const lockedAtS = process.uptime()
 
-  await boot('migrations', async () => {
+  await lifecycle.boot('migrations', async () => {
     const applied = await migrate(sql, await loadMigrations(), { onAhead: (names) => console.log(aheadLine(names)) })
     if (applied.length) console.log(`migrated: ${applied.join(', ')}`)
   })
   const migratedAtS = process.uptime()
 
-  await boot('composition', () =>
+  await lifecycle.boot('composition', () =>
     serve({ env, settings, otelEnv, sql, lock, lockLost: () => lockLost, lockedAtS, migratedAtS }),
   )
 }
@@ -721,7 +705,15 @@ async function serve(booted: Booted): Promise<void> {
       run: () =>
         Promise.all(
           [consoleServer, app.server].flatMap((server) =>
-            server ? [closeListener(server, lockLost() ? 0 : REQUEST_GRACE_MS)] : [],
+            server
+              ? [
+                  drainListener(
+                    server,
+                    lockLost() ? 0 : OPEN_GRACE_MS,
+                    lockLost() ? 0 : REQUEST_GRACE_MS - OPEN_GRACE_MS,
+                  ),
+                ]
+              : [],
           ),
         ),
     },
@@ -740,13 +732,11 @@ async function serve(booted: Booted): Promise<void> {
         if (cut.length) console.log(`stop: still running after ${grace / 1000}s: ${cut.join(', ')}`)
       },
     },
-    { name: 'hook socket.stop', boundMs: HOOK_SOCKET_STOP_MS, run: () => socket.stop() },
+    { name: 'hook socket.stop', timeoutMs: HOOK_SOCKET_STOP_MS, run: () => socket.stop() },
     // a lost lock's connection is not asked for anything more: the process ends and the database closes it
-    { name: 'lock.release', boundMs: DATABASE_STOP_MS, run: () => (lockLost() ? undefined : lock.release()) },
+    { name: 'lock.release', timeoutMs: DATABASE_STOP_MS, run: () => (lockLost() ? undefined : lock.release()) },
     { name: 'health.probe.stop', run: () => healthProbe.stop() },
-    { name: 'database.close', boundMs: DATABASE_STOP_MS, run: () => (lockLost() ? undefined : sql.close()) },
-    // last, so that what the stop itself recorded goes out before the process does
-    { name: 'telemetry.shutdown', run: () => shutdownTelemetry() },
+    { name: 'database.close', timeoutMs: DATABASE_STOP_MS, run: () => (lockLost() ? undefined : sql.close()) },
   ])
 
   // The Console's listener: loopback too, published on the tailnet by the mini's dev door (dotfiles' Caddy); the perimeter is the
@@ -773,7 +763,7 @@ async function serve(booted: Booted): Promise<void> {
     : null
   if (consoleServer) console.log(`console listening on http://${HOSTNAME}:${consoleServer.port}`)
   else console.log(`console not started: ${join(consoleSettings.dir, 'index.html')} is not built`)
-  await boot('schedules', async () => {
+  await lifecycle.boot('schedules', async () => {
     intake.start(draining.signal)
     if (uptime.enabled)
       stopUptime = selfPaced('uptime', uptimeEnv.everyMs, () => uptime.pass(), {

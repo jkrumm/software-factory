@@ -1,4 +1,4 @@
-import { drainListener, type Lifecycle, type Listener } from 'basalt-server/lifecycle'
+import type { Lifecycle } from 'basalt-server/lifecycle'
 
 /** How long a drain may take before the process exits 1; the loops' own grace (10 s) is inside it. */
 export const DRAIN_DEADLINE_MS = 30_000
@@ -6,40 +6,22 @@ export const DRAIN_DEADLINE_MS = 30_000
 /** How long the requests in flight get to answer in all, once the stop has begun. */
 export const REQUEST_GRACE_MS = 5_000
 
-/** How long of that the listener still accepts, so a probe reads the 503. */
-const OPEN_GRACE_MS = 1_000
+/** How long of that the listener still accepts, so a probe reads the 503; `drainListener` waits the rest. */
+export const OPEN_GRACE_MS = 1_000
 
 /** A step is named in a line from this long on. */
 const SLOW_STEP_MS = 500
 
 const seconds = (ms: number) => (ms / 1000).toFixed(1)
 
-/** What of `Bun.serve`'s server a stop uses. */
-export type ClosableServer = Listener
-
-/**
- * `basalt-server`'s listener drain with one bound over all of it, then every connection closed. The package bounds only the
- * wait after it stops accepting, so the open grace would come on top, and an idle kept-alive socket would hold the server open.
- */
-export async function closeListener(server: ClosableServer, graceMs: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, graceMs)
-  })
-  try {
-    await Promise.race([drainListener(server, Math.min(OPEN_GRACE_MS, graceMs)), bound])
-  } finally {
-    clearTimeout(timer)
-  }
-  await server.stop(true)
-}
-
 export interface DrainStep {
   /** named in the lifecycle's lines: where the stop was when it failed or ran out of time */
   name: string
   run(): unknown
   /** the step fails when it has not ended by then, and the stop goes on; absent, only the deadline ends it */
-  boundMs?: number
+  timeoutMs?: number
+  /** runs after every ordinary step, also on a failed boot: the telemetry's flush */
+  last?: boolean
 }
 
 export interface DrainOptions {
@@ -48,24 +30,10 @@ export interface DrainOptions {
   now?: () => number
 }
 
-/** The step's run, given up at its bound. */
-async function runStep(step: DrainStep): Promise<void> {
-  const { boundMs } = step
-  if (boundMs === undefined) return void (await step.run())
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`did not end within ${seconds(boundMs)}s`)), boundMs)
-  })
-  try {
-    await Promise.race([step.run(), late])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 /**
- * Registers the drain's steps in their order, each with its bound and, when it took a while, a line saying so: where a
- * restart's stop seconds go. The lifecycle runs them once, goes on past a step that throws, and exits 1 if one did.
+ * Registers the drain's steps on the lifecycle, which runs them in order, once, bounds a step by its `timeoutMs`, goes on
+ * past one that throws and exits 1 if one did. What the package does not give: a line naming a step that took a while,
+ * where a restart's stop seconds go (docs/operations.md, `scripts/deploy.sh`).
  */
 export function onDrainSteps(
   lifecycle: Pick<Lifecycle, 'onDrain'>,
@@ -75,13 +43,17 @@ export function onDrainSteps(
   const log = options.log ?? ((line: string) => console.log(line))
   const now = options.now ?? (() => performance.now())
   for (const step of steps)
-    lifecycle.onDrain(step.name, async () => {
-      const began = now()
-      try {
-        await runStep(step)
-      } finally {
-        const took = now() - began
-        if (took >= SLOW_STEP_MS) log(`drain: step "${step.name}" took ${seconds(took)}s`)
-      }
-    })
+    lifecycle.onDrain(
+      step.name,
+      async () => {
+        const began = now()
+        try {
+          await step.run()
+        } finally {
+          const took = now() - began
+          if (took >= SLOW_STEP_MS) log(`drain: step "${step.name}" took ${seconds(took)}s`)
+        }
+      },
+      { timeoutMs: step.timeoutMs, last: step.last },
+    )
 }
