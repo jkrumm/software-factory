@@ -257,7 +257,7 @@ function Overview() {
       <PageHeader title="Overview" note={flowNote(countsOf(cardsOf(data, filters)))} />
       <OverviewBand data={data} now={now} />
       <StatRow data={data} now={now} />
-      <Suspense fallback={<Skeleton height={304} rounded="rounded-xl" className="mb-4" />}>
+      <Suspense fallback={<Skeleton height={304} className="mb-4" />}>
         <TrendChart />
       </Suspense>
       <DigestStrip digests={digests.data?.projects ?? []} now={now} project={filters.project} />
