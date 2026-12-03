@@ -10,6 +10,7 @@ import {
   archivedTranscript,
   attemptArchiveDir,
   type ArchiveTidy,
+  OPENCODE_DB_SUFFIX,
   transcriptPathNow,
 } from '../../kernel/transcript-archive.ts'
 import {
@@ -21,6 +22,7 @@ import {
   expire,
   removeFinishedProjects,
 } from './archive-files.ts'
+import { exportOpenCode } from './opencode-export.ts'
 
 /**
  * Archives an attempt's transcripts to `<archiveDir>/<issue number>/<attempt>/<claude session>.jsonl.zst`, with the
@@ -29,6 +31,9 @@ import {
  * factory worktree goes with its last transcript. The path a session reported is its own word: a file counts only if it
  * really lies under an account's Claude projects directory. The format is Claude Code's; the factory stores and links,
  * never parses.
+ *
+ * An OpenCode lead reports its session database instead (under its program's directory): its messages are exported beside
+ * the others (`opencode-export.ts`) and the database stays. One that cannot be exported is logged and holds back nothing.
  */
 export function fileTranscripts(options: {
   archiveDir: string
@@ -88,10 +93,21 @@ export function fileTranscripts(options: {
           )
             continue
           if (!roots.some((root) => root && from.startsWith(`${root}${sep}`))) continue
-          await compressFile(
-            from,
-            archivedTranscript(options.archiveDir, { issue: number, attempt, claudeSession: session.claudeSession }),
-          )
+          const to = archivedTranscript(options.archiveDir, {
+            issue: number,
+            attempt,
+            claudeSession: session.claudeSession,
+          })
+          if (from.endsWith(OPENCODE_DB_SUFFIX)) {
+            try {
+              await exportOpenCode(from, to)
+              archived++
+            } catch (cause) {
+              console.error(`transcript archive: ${from} not exported: ${String(cause)}`)
+            }
+            continue
+          }
+          await compressFile(from, to)
           const subagents = from.replace(/\.jsonl$/, '')
           const hasSubagents = await stat(subagents).then(
             (s) => s.isDirectory(),

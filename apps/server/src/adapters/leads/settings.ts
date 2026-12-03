@@ -70,6 +70,8 @@ export interface LeadSettings {
   claudeBin: string | undefined
   /** the launcher of an OpenCode lead */
   openCodeBin: string
+  /** where the launcher keeps its session databases */
+  openCodeDbDir: string
   /** when the open seat takes work (`FACTORY_OPEN_WHEN`) */
   openWhen: OpenWhen
   /** the plugin directory the launcher loads into an OpenCode lead: the live release's, else this checkout's */
@@ -135,6 +137,8 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
     hcBin: e.HC_BIN ?? 'hc',
     hcSession: e.HC_SESSION,
     claudeBin: e.FACTORY_CLAUDE_BIN,
+    // the launcher's own default (dotfiles `scripts/oc-lead`)
+    openCodeDbDir: `${e.HOME}/.local/share/opencode/lead`,
     openCodeBin: e.FACTORY_OPENCODE_BIN ?? `${e.HOME}/SourceRoot/dotfiles/scripts/oc-lead`,
     openWhen: e.FACTORY_OPEN_WHEN ?? 'always',
     openCodePlugin: existsSync(livePlugin) ? livePlugin : CHECKOUT_OPENCODE_PLUGIN,

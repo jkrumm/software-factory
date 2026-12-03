@@ -22,6 +22,24 @@ function reporter(answers: Record<string, { code: number; out?: string; err?: st
 
 const event = (type: string, data: Record<string, unknown>) => ({ type, data })
 
+test('every session start names the session database as the transcript', async () => {
+  const calls: Call[] = []
+  const r = createReporter({
+    cwd: '/work/tree',
+    transcript: '/data/ses_a.db',
+    run: async (name: string, input: Record<string, unknown>) => {
+      calls.push({ name, input })
+      return { code: 0, out: '', err: '' }
+    },
+  })
+  await r.prompt({ sessionID: 'ses_a' })
+  await r.event(event('session.compaction.ended', { sessionID: 'ses_a' }))
+  expect(calls.filter((c) => c.name === 'session-start').map((c) => c.input.transcript_path)).toEqual([
+    '/data/ses_a.db',
+    '/data/ses_a.db',
+  ])
+})
+
 test('the first prompt of a session is its start and its turn; the next one only a turn', async () => {
   const { r, calls } = reporter()
   await r.prompt({ sessionID: 'ses_a' })
