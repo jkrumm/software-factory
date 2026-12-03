@@ -166,7 +166,7 @@ test('routeTimer: an answer at the slow limit is logged with its route pattern, 
   let clock = 0
   let took = 0
   const logs: LogRecord[] = []
-  const restore = installTelemetry({ span: () => {}, log: (record) => logs.push(record) })
+  const restore = installTelemetry({ open: () => ({ end: () => {} }), log: (record) => logs.push(record) })
   const timer = routeTimer({ now: () => clock, warmupMs: 0 })
   const app = new Elysia().use(timer.plugin).get('/v1/projects/:name', () => {
     clock += took

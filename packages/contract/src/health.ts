@@ -49,14 +49,16 @@ export const HealthLoop = z
   .meta({ id: 'HealthLoop' })
 export type HealthLoop = z.infer<typeof HealthLoop>
 
-/** `GET /health`: 200 with `status: ok`, or 503 with `status: unhealthy` and the reason, in the same shape. */
+/** `GET /health`: 200 with `status: ok`, or 503 with `status: unhealthy` and the reason, or `draining` while it stops, in the same shape. */
 export const Health = z
   .object({
-    status: z.enum(['ok', 'unhealthy']),
+    status: z.enum(['ok', 'unhealthy', 'draining']),
     /** the deployed commit (`FACTORY_VERSION`), `dev` outside a release */
     version: z.string(),
     reason: z.string().nullable(),
     heartbeat: Heartbeat,
+    /** additive: why the lifecycle calls the server degraded, short fixed codes */
+    reasons: z.array(z.string()).optional(),
     /** additive (optional so an older server's answer still parses): the door's health lines and the loops; the server always sends both */
     lines: z.array(HealthLine).optional(),
     loops: z.array(HealthLoop).optional(),

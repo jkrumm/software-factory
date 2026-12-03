@@ -15,7 +15,7 @@ concurrency:
 # The full gate (`make check`) split across hosted runners. Public repo: hosted runners, never the self-hosted one.
 # `merge-guard` reads this workflow's run, which is green only when every job below is, so the split changes nothing
 # for it. The tests start their own throwaway Postgres from the PostgreSQL packages that ship on the runner image
-# (tests/support/pg.ts finds /usr/lib/postgresql/<major>/bin); shellcheck ships there too.
+# (basalt-server/test finds /usr/lib/postgresql/<major>/bin); shellcheck ships there too.
 #
 # One matrix, fail-fast: the first job that goes red cancels the ones still queued or running, and the run ends
 # `failure`. (A red `static` is known minutes before the test jobs end. `gh run cancel` from a step does the same but

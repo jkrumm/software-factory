@@ -11,7 +11,8 @@ import { LOCKS } from '../src/adapters/postgres/locks.ts'
 let db: TestCluster
 
 beforeAll(async () => {
-  db = await startTestCluster()
+  // its own cluster: it ends the lock holder's backend and filters `pg_locks` by the lock alone
+  db = await startTestCluster({ own: true })
 })
 
 afterAll(async () => {

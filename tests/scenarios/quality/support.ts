@@ -4,6 +4,7 @@ import { type QualityView, type ReopenAnswer, ShipAnswer } from '@software-facto
 import { stateOf as issueState, tick } from '../flow.ts'
 import { factory, type ServerProcess, type World } from '../harness.ts'
 import { type LeadsWorld, startLeadsWorld } from '../leads/support.ts'
+import { until as waitUntil } from 'basalt-server/test'
 import { patient } from '../patience.ts'
 
 /** The server's environment for a quality scenario: a quick tick, no settle, a short retry. */
@@ -136,13 +137,7 @@ export async function stateOf(world: World, id: string): Promise<string> {
 }
 
 export async function until<T>(what: string, look: () => Promise<T | undefined | false>, ms = 45_000): Promise<T> {
-  const deadline = Date.now() + patient(ms)
-  while (Date.now() < deadline) {
-    const found = await look()
-    if (found) return found
-    await Bun.sleep(100)
-  }
-  throw new Error(`gave up waiting for ${what}`)
+  return (await waitUntil(look, what, patient(ms))) as T
 }
 
 function parse<T>(raw: { code: number; out: string; err: string }): Answer<T> {

@@ -510,7 +510,7 @@ record_deploy() { # $1 start|end, $2 detail
 # `end` line carries it as `unreachable_s=N`; a deploy that ended with the server still down says `unreachable_s=N down=1`,
 # N counted to the end. `factory read throughput` sums it per day.
 # The two halves of it, to see where it goes: `stopped_s` (told to stop to the old process and its children gone: the SIGTERM
-# shutdown, whose steps the old server prints as `stopped in …`) and `started_s` (that to /health ok: the launcher, the lock,
+# drain, whose slow steps the old server prints as `drain: step "…" took …`) and `started_s` (that to /health ok: the launcher, the lock,
 # the migrations and the boot, which the new server prints as `listening … (boot …)`). Whole seconds; `mark_stopped` counts the
 # first stop only, so a rollback's own stops do not move it.
 # The one-minute load beside them (`load_down=N` when the old process was told to stop, `load_up=N` when /health answered), so a

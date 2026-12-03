@@ -99,7 +99,10 @@ check-static:
 	@echo "==> format (oxfmt --check)"
 	@bunx --no-install oxfmt --check .
 	@echo "==> lint (oxlint --type-aware, zero warnings)"
-	@bunx --no-install oxlint -c .oxlintrc.json --type-aware --deny-warnings apps packages tests scripts
+	@bunx --no-install oxlint -c .oxlintrc.json --type-aware --deny-warnings --ignore-pattern 'apps/server/**' apps packages tests scripts
+	@bunx --no-install oxlint -c apps/server/.oxlintrc.json --type-aware --deny-warnings apps/server
+	@echo "==> basalt-server doctor (apps/server; its exceptions: apps/server/package.json basaltServer.doctor.allow)"
+	@apps/server/node_modules/.bin/basalt-server doctor apps/server --entry src/main.ts
 	@echo "==> shellcheck"
 	@shellcheck $$(git ls-files "scripts/*.sh")
 	@echo "==> typecheck (tsc --noEmit)"
@@ -143,7 +146,7 @@ guide-check:
 SLOT_PROJECT = software-factory
 slot = $(if $(shell command -v factory 2>/dev/null),factory slot run --name "$(SLOT_PROJECT) $(1)" --,)
 SLOT = $(call slot,test)
-# The unit tests are a step of their own (project.yaml `steps.unit`): each file starts its own Postgres and touches nothing of the host.
+# The unit tests are a step of their own (project.yaml `steps.unit`): they start their own Postgres and touch nothing of the host.
 SLOT_UNIT = $(call slot,unit)
 
 # `factory slot run` sets FACTORY_JUNIT_DIR for the command it runs and posts the *.xml files left there beside the step's cost
@@ -155,7 +158,7 @@ test: test-unit test-scenarios
 # UNIT_SHARD=1/2 runs the first of two shards (CI: `static` runs the first beside the checks, `unit (2/2)` the second); unset, all of them.
 test-unit:
 	@echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), --shard=$(UNIT_SHARD)))"
-	@$(SLOT_UNIT) bun test $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),--shard=$(UNIT_SHARD)) ./apps ./packages ./scripts ./integrations
+	@$(SLOT_UNIT) bun test $(call JUNIT,unit) $(UNIT_PARALLEL) $(UNIT_COVERAGE) $(if $(UNIT_SHARD),--shard=$(UNIT_SHARD)) ./apps ./packages ./scripts ./integrations
 
 # The unit tests of what the branch changed (bun follows the imports from each changed file; committed and uncommitted
 # changes against the merge base with origin/master). CHECK_FAST_ALL=1 (CI's `static` job) runs every unit test.
@@ -163,9 +166,11 @@ test-unit:
 # its minutes were a third of the slot time of failed software-factory runs (Issue 2375; the failing test itself takes seconds).
 # `make check-fast UNIT_BAIL=` lists every failure in one run, as CI does.
 UNIT_BAIL ?= --bail
-# The unit files run in 4 worker processes: each file starts its own Postgres and touches nothing shared, so the files do not meet. The whole suite took
+# The unit files run in 4 worker processes: each file has a database of its own (tests/support/pg.ts), so the files do not meet. The whole suite took
 # 419 s serial and 124 s with 4 workers on the mini (4201 tests, all green; Issue 3190), and a slot's minutes are wall time. `UNIT_PARALLEL=` runs them serially.
 UNIT_PARALLEL ?= --parallel=4
+# The coverage floor of bunfig.toml is held in CI: instrumenting every file would cost the mini's test slots their time.
+UNIT_COVERAGE ?= $(if $(CI),--coverage)
 UNIT_BASE = $(shell git merge-base HEAD origin/master 2>/dev/null)
 test-unit-changed:
 	@if [ -n "$(CHECK_FAST_ALL)" ] || [ -z "$(UNIT_BASE)" ]; then $(MAKE) --no-print-directory test-unit; else \

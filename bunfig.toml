@@ -4,8 +4,13 @@ exact = true
 minimumReleaseAge = 259200
 # Only the owner's own packages, published by the owner's own pipeline, skip the cooldown. A key here replaces the global list
 # (~/.bunfig.toml), so basalt-ui is repeated. Never add a third-party package.
-minimumReleaseAgeExcludes = ["basalt-config", "basalt-ui"]
+minimumReleaseAgeExcludes = ["basalt-config", "basalt-server", "basalt-ui"]
 
 [test]
 # The load-scaled test timeout and the guard of the live account state, for a bare `bun test` too.
 preload = ["./tests/support/test-timeout.ts", "./tests/support/state-guard.ts"]
+# The coverage floor (basalt-server MIGRATING, step 9): per file, a fraction of 1, each column's lowest file; it only rises.
+# No `coverage = true` here, it would reach every suite of the workspace: the Makefile passes --coverage to the unit tests in CI.
+coverageReporter = ["text", "lcov"]
+coverageSkipTestFiles = true
+coverageThreshold = { lines = 0.0, functions = 0.0 }

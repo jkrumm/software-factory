@@ -4,6 +4,7 @@ The lifecycle server for agent-built software, CLI `factory`: signals become Iss
 session in a herdr-core terminal from root cause to production evidence. Live on the mini; `docs/plan.yaml` is the open work.
 
 **Start here:** `docs/product.md`, `docs/language.md` (the words), `docs/architecture.md` (what is built), `docs/decisions.md` (why).
+`apps/server` is on `basalt-server`.
 
 ## Rules
 

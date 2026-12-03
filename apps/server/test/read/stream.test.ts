@@ -16,7 +16,8 @@ import { loadStreamSettings } from '../../src/read/stream-settings.ts'
 let db: TestCluster
 
 beforeAll(async () => {
-  db = await startMigratedCluster()
+  // its own cluster: the change feed waits for the cluster's commit horizon, which other files' transactions hold back
+  db = await startMigratedCluster({ own: true })
 })
 
 afterAll(async () => {
