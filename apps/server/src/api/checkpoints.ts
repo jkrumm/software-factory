@@ -34,6 +34,7 @@ import * as z from 'zod'
 import { type CheckpointError, type ErrandWritten, PLAN_ANSWER } from '../app/checkpoints.ts'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
 import { ARTIFACT_KINDS, type ArtifactId } from '../domains/checkpoints/artifact.ts'
+import type { ChangedSinceSeen } from '../domains/checkpoints/seen.ts'
 import { defaultAt } from '../domains/checkpoints/decision.ts'
 import {
   type AnnotationRecord,
@@ -83,10 +84,21 @@ export const decisionView = (d: DecisionRecord): DecisionView => ({
   judge: judgeOf(d),
 })
 
+/** What changed since the owner looked, as the API names it. */
+export const changedView = (changed: ChangedSinceSeen) => ({
+  seenAt: changed.seenAt ? iso(changed.seenAt) : null,
+  changes: changed.changes.map((change) => ({
+    kind: change.kind,
+    text: change.text,
+    at: change.at ? iso(change.at) : null,
+  })),
+})
+
 export const summaryOf = (
   artifact: ArtifactRecord,
   revisions: readonly RevisionRecord[],
   links: readonly string[],
+  changed?: ChangedSinceSeen,
 ) => ({
   id: artifact.id,
   issueId: artifact.issueId,
@@ -101,6 +113,7 @@ export const summaryOf = (
   collectionId: artifact.collectionId ?? null,
   issueClosed: artifact.issueClosed ?? null,
   issueRepo: artifact.issueRepo ?? null,
+  changedSinceSeen: changed ? changedView(changed) : null,
   revisions: revisions.map((r) => ({
     n: r.n,
     sha256: r.sha256,
@@ -402,7 +415,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         if (!result.ok) return failed(result.error)
         // The list shows each artifact without its revisions' detail; `artifact show` has them.
         return Response.json(
-          ArtifactList.parse({ artifacts: result.value.map((a) => summaryOf(a.artifact, [], a.links)) }),
+          ArtifactList.parse({ artifacts: result.value.map((a) => summaryOf(a.artifact, [], a.links, a.changed)) }),
         )
       },
       {

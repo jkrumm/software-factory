@@ -121,6 +121,21 @@ export function linkArtifactToIssue(
 }
 
 /**
+ * The owner's look at an artifact: opening it in the Console, or an explicit read mark. `revision` is the one he saw
+ * (the latest when absent); a mark never moves back to an earlier revision, and what is newer than it lists as changed.
+ */
+export function readArtifact(
+  deps: Pick<StandaloneArtifactDeps, 'uow' | 'clock'>,
+  input: { artifactId: ArtifactId; revision?: number | undefined },
+): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>> {
+  return deps.uow.run<StandaloneArtifact, StandaloneArtifactError>(async ({ checkpoints }) => {
+    const marked = await checkpoints.markArtifactSeen(input.artifactId, input.revision ?? null, deps.clock.now())
+    if (!marked) return err({ kind: 'not_found', what: 'artifact', id: input.artifactId })
+    return ok(await detailOf(checkpoints, input.artifactId, 'applied'))
+  })
+}
+
+/**
  * `factory artifact retire|restore`: a Report leaves the list (a copy a standalone Report superseded, a page of a cancelled
  * Issue) or comes back; its address, revisions and annotations work either way. Only a Report: a Concept or Spec is an
  * Issue's wait, and hiding it would hide the wait. Doing it twice is a replay.

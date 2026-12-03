@@ -108,6 +108,8 @@ export {
   ArtifactDetail,
   ArtifactList,
   ArtifactReply,
+  ReadBody,
+  SeenChange,
   AskBody,
   AskRaised,
   AskReply,

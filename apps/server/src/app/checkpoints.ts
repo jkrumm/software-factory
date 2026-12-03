@@ -23,6 +23,7 @@ import {
   type Answerer,
 } from '../domains/checkpoints/decision.ts'
 import { picturesRefusal } from '../domains/checkpoints/pictures.ts'
+import { type ChangedSinceSeen, changedSince } from '../domains/checkpoints/seen.ts'
 import { specFormRefusal } from '../domains/checkpoints/spec-form.ts'
 import { PLAN_REASON, readReplanBlock, specPathOf, specSourceOf } from '../domains/checkpoints/spec-path.ts'
 import {
@@ -1322,15 +1323,27 @@ export async function showArtifact(
   })
 }
 
-/** Artifacts newest first, each with the Issues it is linked to; `issueId` matches the owner and the links. */
+/**
+ * Artifacts newest first, each with the Issues it is linked to and what changed since the owner last looked;
+ * `issueId` matches the owner and the links.
+ */
 export function listArtifacts(
   deps: CheckpointDeps,
   filter: { issueId?: IssueId; kind?: ArtifactKind; retired?: boolean; limit: number },
-): Promise<CheckpointResult<{ artifact: ArtifactRecord; links: IssueId[] }[]>> {
+): Promise<CheckpointResult<{ artifact: ArtifactRecord; links: IssueId[]; changed: ChangedSinceSeen }[]>> {
   return deps.uow.run(async ({ checkpoints }) => {
     const artifacts = await checkpoints.artifacts(filter)
-    const links = await checkpoints.artifactLinks(artifacts.map((artifact) => artifact.id))
-    return ok(artifacts.map((artifact) => ({ artifact, links: links.get(artifact.id) ?? [] })))
+    const ids = artifacts.map((artifact) => artifact.id)
+    const links = await checkpoints.artifactLinks(ids)
+    const marks = await checkpoints.seenMarks(ids)
+    const facts = await checkpoints.artifactChanges([...marks.keys()])
+    return ok(
+      artifacts.map((artifact) => ({
+        artifact,
+        links: links.get(artifact.id) ?? [],
+        changed: changedSince(marks.get(artifact.id) ?? null, facts.get(artifact.id) ?? []),
+      })),
+    )
   })
 }
 

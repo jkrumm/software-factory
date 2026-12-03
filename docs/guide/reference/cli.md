@@ -19,10 +19,12 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory artifact collection-list` | the collections of artifacts, pinned first, each with its pages, member count, last change and open comments |
 | `factory artifact collection-new` | a named set of artifacts with one lead page (an artifact belongs to at most one collection); the same key again files nothing |
 | `factory artifact collection-pin <id>` | pin a collection: it leads the Artifacts screen as a card |
+| `factory artifact collection-read <id>` | the owner's read mark on a collection: it and its pages stand as he saw them now, and the list stops saying they changed |
 | `factory artifact collection-show <id>` | one collection: its pages, lead page and pin |
 | `factory artifact link <id>` | the artifact also concerns this Issue: it shows on the Issue, and its lead can read it |
 | `factory artifact list` | artifacts, newest first; a retired one only with `retired=true` |
 | `factory artifact new` | a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one) |
+| `factory artifact read <id>` | the owner's read mark on an artifact (opening it in the Console makes one): the revision he saw; the list then says what changed since |
 | `factory artifact retire <id>` | a Report leaves the artifact list (`GET /v1/artifacts?retired=true` still has it); its address and revisions keep working |
 | `factory artifact revise <id>` | a revision of an artifact: the lead after a verdict of Changes, or, with no attempt, whoever filed a Report, one handed over with an Issue (`issue new --spec`) included |
 | `factory artifact show <id>` | an artifact with one revision, its annotations (and the Unanchored ones) and verdicts |

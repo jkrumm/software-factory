@@ -10,6 +10,7 @@ import {
 } from '../../domains/checkpoints/artifact.ts'
 import { type DecisionId, ANSWERERS, STEPS } from '../../domains/checkpoints/decision.ts'
 import type { Page } from '../../domains/checkpoints/page.ts'
+import type { ChangeFact, SeenMark } from '../../domains/checkpoints/seen.ts'
 import {
   type AnnotationRecord,
   type ArtifactRecord,
@@ -442,6 +443,69 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           AND (${filter.retired ?? false}::boolean OR retired_at IS NULL)
         ORDER BY created_at DESC, id DESC LIMIT ${filter.limit}`
       return rows.map(artifactOf)
+    },
+
+    async markArtifactSeen(artifact, revision, at) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at)
+        SELECT a.id, 'artifact',
+          LEAST(COALESCE(${revision}::int, latest.n), latest.n), ${at}
+        FROM factory.artifacts a
+        CROSS JOIN LATERAL (SELECT COALESCE(max(r.n), 0) AS n FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) latest
+        WHERE a.id = ${artifact}
+        ON CONFLICT (subject_id) DO UPDATE SET
+          revision_seen = GREATEST(factory.artifact_seen.revision_seen, EXCLUDED.revision_seen),
+          seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at)
+        RETURNING subject_id`
+      return rows.length === 1
+    },
+
+    async seenMarks(ids) {
+      const marks = new Map<ArtifactId, SeenMark>()
+      if (ids.length === 0) return marks
+      const rows: { subject_id: string; revision_seen: number | null; seen_at: Date }[] = await tx`
+        SELECT subject_id, revision_seen, seen_at FROM factory.artifact_seen
+        WHERE subject_id IN ${tx([...ids] as string[])}`
+      for (const row of rows) marks.set(row.subject_id as ArtifactId, { revision: row.revision_seen, at: row.seen_at })
+      return marks
+    },
+
+    async artifactChanges(ids) {
+      const changes = new Map<ArtifactId, ChangeFact[]>(ids.map((id) => [id, []]))
+      if (ids.length === 0) return changes
+      const list = tx([...ids] as string[])
+      const revised: { artifact_id: string; n: number; note: string | null; at: Date }[] = await tx`
+        SELECT r.artifact_id, r.n, r.note, r.created_at AS at
+        FROM factory.artifact_revisions r
+        JOIN factory.artifact_seen s ON s.subject_id = r.artifact_id
+        WHERE r.artifact_id IN ${list} AND r.n > COALESCE(s.revision_seen, 0)
+        ORDER BY r.created_at, r.n`
+      const replied: {
+        artifact_id: string
+        quote: string
+        disposition: string
+        disposition_note: string | null
+        at: Date
+      }[] = await tx`
+        SELECT n.artifact_id, n.quote, n.disposition, n.disposition_note, n.disposed_at AS at
+        FROM factory.annotations n
+        JOIN factory.artifact_seen s ON s.subject_id = n.artifact_id
+        WHERE n.artifact_id IN ${list} AND n.author = 'owner' AND n.disposition IS NOT NULL AND n.disposed_at > s.seen_at
+        ORDER BY n.disposed_at, n.id`
+      for (const row of revised) {
+        changes.get(row.artifact_id as ArtifactId)?.push({ kind: 'revised', n: row.n, note: row.note, at: row.at })
+      }
+      for (const row of replied) {
+        changes.get(row.artifact_id as ArtifactId)?.push({
+          kind: 'reply',
+          quote: row.quote,
+          disposition: row.disposition,
+          note: row.disposition_note,
+          at: row.at,
+        })
+      }
+      for (const facts of changes.values()) facts.sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0))
+      return changes
     },
 
     async retireArtifact(artifact, at) {

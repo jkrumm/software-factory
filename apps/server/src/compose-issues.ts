@@ -4,9 +4,10 @@ import {
   listCollections,
   newCollection,
   pinCollection,
+  readCollection,
   showCollection,
 } from './app/artifact-collections.ts'
-import { linkArtifactToIssue, newStandaloneArtifact, setArtifactRetired } from './app/artifact-new.ts'
+import { linkArtifactToIssue, newStandaloneArtifact, readArtifact, setArtifactRetired } from './app/artifact-new.ts'
 import { answerIssue } from './app/issue-answer.ts'
 import { amendIssue } from './app/issue-amend.ts'
 import { fileNewIssue, type NewIssueDeps } from './app/issue-new.ts'
@@ -54,6 +55,8 @@ export function composeIssues(input: {
     newArtifact: (request) => newStandaloneArtifact(filing, request),
     linkArtifact: (request) => linkArtifactToIssue(filing, request),
     retireArtifact: (request) => setArtifactRetired(filing, request),
+    readArtifact: (request) => readArtifact(filing, request),
+    readCollection: (request) => readCollection(filing, request),
     listCollections: () => listCollections(filing),
     showCollection: (id) => showCollection(filing, id),
     newCollection: (request) => newCollection(filing, request),

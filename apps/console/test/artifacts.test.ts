@@ -25,6 +25,7 @@ const artifact = (id: string, issueId: string | null, kind: Artifact['kind'], cr
   collectionId: null,
   issueClosed: null,
   issueRepo: null,
+  changedSinceSeen: null,
   kind,
   title: `Title ${id}`,
   format: 'html',
@@ -162,6 +163,7 @@ describe('the shelf', () => {
     memberCount: members.length,
     lastChange: null,
     openComments: 0,
+    changedSinceSeen: { seenAt: null, changes: [] },
   })
   const set = [
     titled('m1', null, 'report', '2026-11-16T09:00:00.000Z', 'Page one'),

@@ -4,6 +4,7 @@ import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { ArtifactId, ArtifactKind, CollectionId, Disposition, Format, Verdict } from './artifact.ts'
+import type { ChangeFact, SeenMark } from './seen.ts'
 import type { DecisionForm, DecisionId, Answerer, StepName } from './decision.ts'
 import type { Page } from './page.ts'
 import type { Recheck, RecheckCandidate, ReviewWait } from './recheck.ts'
@@ -101,6 +102,10 @@ export interface CollectionStats {
   lastChange: Date | null
   /** the owner's comments on its members that the lead has not answered */
   openComments: number
+  /** the owner's mark on the collection itself; null while he has not looked */
+  seen: SeenMark | null
+  /** what is newer than that mark: pages added, members revised, replies to his comments */
+  changes: ChangeFact[]
 }
 
 export interface RevisionRecord {
@@ -226,6 +231,15 @@ export interface CheckpointStore {
     retired?: boolean
     limit: number
   }): Promise<ArtifactRecord[]>
+  /**
+   * The owner's look at an artifact: the revision he saw (the latest when null) and when. The mark only moves forward in
+   * revisions; false when the artifact is unknown.
+   */
+  markArtifactSeen(artifact: ArtifactId, revision: number | null, at: Date): Promise<boolean>
+  /** the owner's marks on these artifacts; one he has not looked at has none */
+  seenMarks(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, SeenMark>>
+  /** per marked artifact, what is newer than its mark: revisions past the one he saw, replies to his comments since, oldest first */
+  artifactChanges(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, ChangeFact[]>>
   /** false when it was retired already */
   retireArtifact(artifact: ArtifactId, at: Date): Promise<boolean>
   /** false when it was not retired */
@@ -310,6 +324,8 @@ export interface CollectionStore {
     from: CollectionId | null,
   ): Promise<boolean>
   collectionStats(ids: readonly CollectionId[]): Promise<Map<CollectionId, CollectionStats>>
+  /** the owner's look at a collection: it and every page in it are seen as they stand at `at` (each at its latest revision) */
+  markCollectionSeen(id: CollectionId, at: Date): Promise<void>
 }
 
 /** Where artifact revisions live: files under the factory's data directory, never in git. A blob is named by its content. */

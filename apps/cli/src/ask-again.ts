@@ -29,6 +29,9 @@ export const NAMED_BY: Readonly<Record<string, 'call' | 'key'>> = {
 export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'artifact.collection-new',
   'artifact.new',
+  // a read mark is idempotent: a repeat moves nothing back
+  'artifact.collection-read',
+  'artifact.read',
   'errand.raise',
   'errand.request',
   'issue.ask',

@@ -4,9 +4,10 @@ import * as z from 'zod'
 import type { Collection } from '../app/artifact-collections.ts'
 import type { StandaloneArtifactError } from '../app/artifact-new.ts'
 import type { CollectionRecord, CollectionStats } from '../domains/checkpoints/ports.ts'
+import { changedSince } from '../domains/checkpoints/seen.ts'
 import { idOf } from '../kernel/ids.ts'
 import type { PortError, Result } from '../kernel/result.ts'
-import { failed } from './checkpoints.ts'
+import { changedView, failed } from './checkpoints.ts'
 import { errorResponses } from './errors.ts'
 import type { IssueApi } from './issues.ts'
 import { failure } from './written.ts'
@@ -25,6 +26,7 @@ const collectionView = (collection: CollectionRecord, stats: CollectionStats) =>
   memberCount: stats.members.length,
   lastChange: stats.lastChange ? iso(stats.lastChange) : null,
   openComments: stats.openComments,
+  changedSinceSeen: changedView(changedSince(stats.seen, stats.changes)),
 })
 
 const Params = z.object({ id: z.string() })
@@ -46,7 +48,10 @@ function replyOf(result: Result<Collection, StandaloneArtifactError | PortError>
  */
 export const collectionRoutes = (
   api:
-    | Pick<IssueApi, 'listCollections' | 'showCollection' | 'newCollection' | 'editCollection' | 'pinCollection'>
+    | Pick<
+        IssueApi,
+        'listCollections' | 'showCollection' | 'newCollection' | 'editCollection' | 'pinCollection' | 'readCollection'
+      >
     | undefined,
 ) => {
   const wired = api
@@ -135,6 +140,24 @@ export const collectionRoutes = (
         detail: {
           operationId: 'artifact.collection-edit',
           summary: 'retitle a collection, name another lead page, take artifacts in or out; nothing is deleted',
+        },
+      },
+    )
+    .post(
+      '/v1/artifact-collections/:id/read',
+      async ({ params }) => {
+        if (!wired) return unwired()
+        const id = idOf('collection', params.id)
+        if (!id) return unknown(params.id)
+        return replyOf(await wired.readCollection({ id }))
+      },
+      {
+        params: Params,
+        response: { 200: CollectionReply, ...errorResponses(404, 503) },
+        detail: {
+          operationId: 'artifact.collection-read',
+          summary:
+            "the owner's read mark on a collection: it and its pages stand as he saw them now, and the list stops saying they changed",
         },
       },
     )

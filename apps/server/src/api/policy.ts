@@ -11,7 +11,7 @@
  * below. No token, or an unknown one, is 401 `unauthorized`; a known caller the row does not list is 403 `forbidden`.
  * The first row that matches wins, so a narrower row goes before a wider one.
  *
- * **The classes** (the owner is on every row but `public`; the orchestrator is on every row the owner is, bar the four `PERSON` rows):
+ * **The classes** (the owner is on every row but `public`; the orchestrator is on every row the owner is, bar the `PERSON` rows):
  * - public: `GET /health`, the only route without a token.
  * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/errands` (a lead reads Errands; the read token does not: their words are the owner's) and a lead's own session read
  *   (`GET /v1/issues/:id/lead`), which are placed before it. A GET outside `/v1` is the owner's.
@@ -20,7 +20,7 @@
  *   door routes it sets or removes (`POST /door/routes`, `/door/routes/remove`; a lead may route a monitor to any project, a route is recorded as `lead:<issue>`, and it removes only a route to its own Issue's repo; `app/intake-routes.ts` holds the check), the registry it reads (`GET /door/routes`), its project (`GET /projects`, `GET /projects/:name`, `POST /projects/sync`) and the queue it waits in (`GET /queue`).
  * - owner only: everything else, and every route nobody has listed yet (new, amend (`POST /v1/issues/:id/amend`: a lead's ways stay a note and a plan row), cancel, seat, answer, prio, reopen, verdicts, the queue's order and its writes (`GET /queue/order`, `PUT /queue`, `PUT /queue/prio`: the owner's steering),
  *   capacity writes, loops; `GET /capacity` is the one capacity read a lead has). When in doubt, the owner alone.
- * - person: the owner's own judgment and hands, never the orchestrator's: `POST /v1/artifacts/:id/annotations` and its `PATCH`/`DELETE /v1/artifacts/:id/annotations/:annotationId`, and `POST /v1/errands/:id/approve` (his yes: the server runs the Errand's command on the mini).
+ * - person: the owner's own judgment and hands, never the orchestrator's: `POST /v1/artifacts/:id/annotations` and its `PATCH`/`DELETE /v1/artifacts/:id/annotations/:annotationId`, `POST /v1/artifacts/:id/read` and `POST /v1/artifact-collections/:id/read` (his read marks: what the artifact list says changed since he looked), and `POST /v1/errands/:id/approve` (his yes: the server runs the Errand's command on the mini).
  * - Signal release (`POST /signals/:id/promote` and `/dismiss`) is an owner row: the orchestrator may release or refuse a quarantined signal (it may already file an Issue with any text), recorded as `orchestrator`, never `owner`. A lead and the outside callers still may not.
  * - Errand done (`POST /v1/errands/:id/done`) is the owner's, with two narrower closers: the orchestrator may close an Errand its operator confirmed, with `confirmedBy`
  *   and only as `done` (the server refuses the rest, 422), recorded as `orchestrator`, never `owner`; a lead (the agent token, naming its Issue) may close an Errand that Issue raised or joined, only as `not_needed` and with a note (another Issue's Errand is 403, a `done` is 422), recorded as `lead`, never `owner`. Approving an Errand stays the owner's alone.
@@ -131,6 +131,9 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/prio', OWNER),
   rule('POST', '/v1/decisions/:id/answer', OWNER),
   rule('POST', '/v1/artifacts/:id/annotations', PERSON),
+  // his own look at an artifact or a collection: a read mark is his, never a lead's or his delegate's
+  rule('POST', '/v1/artifacts/:id/read', PERSON),
+  rule('POST', '/v1/artifact-collections/:id/read', PERSON),
   rule('PATCH', '/v1/artifacts/:id/annotations/:annotationId', PERSON),
   rule('DELETE', '/v1/artifacts/:id/annotations/:annotationId', PERSON),
   // his delegate may give a Spec's verdict for him (not an owner gate's: `giveVerdict` refuses it), recorded as `orchestrator`; his own verdict replaces it
