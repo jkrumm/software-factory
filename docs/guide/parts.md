@@ -80,7 +80,7 @@ Code: [`workflows.ts`](https://github.com/jkrumm/software-factory/blob/master/ap
 
 ## Plan steward
 
-The plan steward is drawn apart because it answers with typed changes to the plan instead of a verdict. It reads what waits behind a head that stopped, and an Issue no lead has started. It may remove an edge the factory inferred, raise a priority, or amend, seat or close a duplicate of an Issue nobody works on. An edit to the plan file itself it files as an Issue.
+The plan steward is drawn apart because it answers with typed changes to the plan instead of a verdict. It reads what waits behind a head that stopped, and an Issue no lead has started that waits after an open Issue. It may remove an edge the factory inferred, raise a priority, or amend, seat or close a duplicate of an Issue nobody works on. An edit to the plan file itself it files as an Issue.
 
 Code: [`plan-steward.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/plan-steward.ts).
 

@@ -369,7 +369,7 @@ describe('an Issue that still waits', () => {
     expect(await stateOf('issue_1' as IssueId)).not.toBe('closed')
   })
 
-  test('an Issue whose call was applied, or ran out of rounds, leaves the window; a later one stays in it', async () => {
+  test('an Issue whose call was applied, or ran out of rounds, leaves the window; a later one is asked in its turn', async () => {
     const repo = await projectRepo()
     const answered = await waitingBehind(repo)
     const broken = await waitingBehind(repo)
@@ -405,6 +405,7 @@ describe('an Issue that still waits', () => {
     const left = await windowOf()
     expect(left).not.toContain(answered)
     expect(left).not.toContain(broken)
+    expect(subjects()).toContain(fresh)
   })
 
   test('only an inferred edge is removed; a stated edge is freed on a replan event alone', async () => {
