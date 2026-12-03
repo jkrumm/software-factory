@@ -127,9 +127,9 @@ const signalPid = (pid: number, signal: NodeJS.Signals): void => {
   }
 }
 
-/** The processes a command started and still has as a parent, now (the command itself included when `ps` sees it); null when `ps` fails twice. */
-async function treeNow(pid: number): Promise<number[] | null> {
-  const rows = (await readProcesses()) ?? (await readProcesses())
+/** The processes a command started and still has as a parent, now (the command itself included when `ps` sees it); null when `ps` fails. */
+async function treeNow(pid: number, list: typeof readProcesses): Promise<number[] | null> {
+  const rows = await list()
   return rows === null ? null : processTreeOf(rows, pid).map((row) => row.pid)
 }
 
@@ -144,8 +144,9 @@ export async function stopCommand(
   proc: { pid: number; kill: (signal: NodeJS.Signals) => void },
   graceMs: number,
   warn: (line: string) => void,
+  list: typeof readProcesses = readProcesses,
 ): Promise<number[]> {
-  const tree = await treeNow(proc.pid)
+  const tree = await treeNow(proc.pid, list)
   if (tree === null)
     warn("factory: could not list the command's processes (ps failed); only its process group is stopped\n")
   const pids = [...new Set([proc.pid, ...(tree ?? [])])]
