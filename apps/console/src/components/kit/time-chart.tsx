@@ -77,7 +77,7 @@ export function TimeChart<D>({
           mark: 'line',
           key: s.key,
           label: s.name,
-          legend: series.length > 1,
+          legend: series.length > 1 ? undefined : false,
           color: s.color,
           y: s.value,
           format,

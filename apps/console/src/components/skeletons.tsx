@@ -67,7 +67,7 @@ export function FlowSkeleton() {
           <Skeleton key={i} height={273} rounded="rounded-xl" className={cn(i > 0 && 'hidden lg:block')} />
         ))}
       </div>
-      <Skeleton height={330} rounded="rounded-xl" />
+      <Skeleton height={304} rounded="rounded-xl" />
     </div>
   )
 }
