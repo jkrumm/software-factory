@@ -29,7 +29,7 @@ Code: [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/s
 
 Parallel leads merge into one default branch, so two gates stand in front of it.
 
-- **The merge window** is one lead at a time per repo. `factory land` proves the head green first, then takes the window for the rebase, one confirming CI read and the merge. Without it, leads rebase against each other for ever.
+- **The merge window** is one lead at a time per repo. `factory land` proves the head green first, then takes the window for the rebase, one confirming CI read and the merge; where the repo's `make merge-disjoint` clears a rebase that brought in only disjoint files, the merge follows the rebase without that read. Without it, leads rebase against each other for ever.
 - **The merge guard** is the repo's `make merge-guard`. It refuses a branch without master, a migration number master already uses, a head with no finished green CI run, and a red master. Each refusal names its reason and the next command.
 
 Code: [`deploy-lock.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/deploy-lock.ts) (the lock behind the window), [`merge-guard.ts`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts).

@@ -415,9 +415,9 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async recordMergeWindow(w) {
       await tx`
         INSERT INTO factory.merge_windows
-          (project, cwd, requested_at, acquired_at, released_at, exit_code, step, head, allow_red, no_ci, entered_green)
+          (project, cwd, requested_at, acquired_at, released_at, exit_code, step, head, allow_red, no_ci, entered_green, ci)
         VALUES (${w.project}, ${w.cwd}, ${w.requestedAt}, ${w.acquiredAt}, ${w.releasedAt}, ${w.exitCode},
-          ${w.step}, ${w.head}, ${w.allowRed}, ${w.noCi}, ${w.enteredGreen})`
+          ${w.step}, ${w.head}, ${w.allowRed}, ${w.noCi}, ${w.enteredGreen}, ${w.ci})`
     },
 
     async recentRuns(name, limit, swapoutCeilingMb, legacy) {

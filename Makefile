@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard e2e fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
+.PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard merge-disjoint e2e fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -228,6 +228,10 @@ version:
 # A lead runs this right before it merges its pull request (AGENTS.md "Merging"): rebased, free migration number, green master.
 merge-guard:
 	@bun scripts/merge-guard.ts $(MERGE_GUARD_ARGS)
+
+# `factory land` asks this inside the merge window after a rebase: exit 0 merges without waiting for CI on the rebased head (NL66)
+merge-disjoint:
+	@bun scripts/merge-guard.ts --disjoint
 
 # Host tools of the hygiene probes: osv-scanner is for the hygiene `advisories` probe (Cargo, Python and Swift lockfiles); idempotent.
 hygiene-tools:

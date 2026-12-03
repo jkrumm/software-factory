@@ -46,6 +46,8 @@ const RATE_LIMITED = /rate limit|abuse detection|secondary rate/i
 const DEFAULT_NO_RUN_MS = 3 * 60_000
 /** How often the wait for the merge window looks for a moved default branch (`FACTORY_LAND_REBASE_POLL_MS`). */
 const DEFAULT_REBASE_POLL_MS = 60_000
+/** How many looks for the pushed head on the pull request before a disjoint merge falls back to the CI wait. */
+const SHOWN_READS = 5
 /** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`). */
 const DEFAULT_CI_MINUTES = 45
 
@@ -658,6 +660,8 @@ class Lander {
   private proven: string | null = null
   /** the step that refused this land, once one did */
   private refusedStep: string | null = null
+  /** the merge that was made went without CI of its own on the head (`make merge-disjoint`) */
+  private skippedMerge = false
 
   constructor(
     private readonly sh: Shell,
@@ -810,6 +814,7 @@ class Lander {
       noCi: this.options.noCi,
       // the reported head is the one that was green before the window was entered: a rebase inside or during the wait is not
       enteredGreen: this.entered && !this.options.noCi && this.proven !== null && this.proven === this.head,
+      ...(this.skippedMerge ? { ci: 'skipped-disjoint' as const } : {}),
     }
   }
 
@@ -1413,6 +1418,48 @@ class Lander {
     this.out('guard: contains the default branch, which is not red')
   }
 
+  /** `merge: factory` written in the project file: the factory merges past a missing review, as an admin. */
+  private get adminMerges(): boolean {
+    return this.repo.merger === 'factory' && this.repo.mergeStated
+  }
+
+  /**
+   * Whether the rebased head merges without its own CI (NL66): the repo has a `merge-disjoint` rule, which judges the rebase
+   * since the head proven green, and the pull request shows the new head. The rule is the repo's: which files are shared
+   * is its own knowledge, and a repo without one waits as before. A repo the factory may merge as an admin never skips, so
+   * that merge only ever sees a head with green CI. Any doubt is false, and the CI wait follows.
+   */
+  private async disjoint(pr: PullRequest, head: string): Promise<boolean> {
+    if (this.options.allowRed || this.adminMerges || this.proven === null || this.proven === head) return false
+    const name = makefileIn((candidate) => existsSync(join(this.repo.root, candidate)))
+    if (!name || !/^merge-disjoint:/m.test(readFileSync(join(this.repo.root, name), 'utf8'))) return false
+    const ran = await this.sh.run(['make', '-C', this.repo.root, 'merge-disjoint'], {
+      inherit: true,
+      env: {
+        MERGE_PROVEN_HEAD: this.proven,
+        MERGE_GUARD_BASE: this.repo.base,
+        MERGE_GUARD_WORKFLOW: this.repo.ciWorkflow,
+      },
+    })
+    if (ran.code !== 0) {
+      this.out(`ci: make merge-disjoint does not clear ${short(head)}: waiting for its CI`)
+      return false
+    }
+    // GitHub reads a push a moment late, and a merge asked before that is refused
+    for (let polls = 1; polls <= SHOWN_READS && this.stopped() === null; polls++) {
+      const view = await pullRequest(this.sh, String(pr.number)).catch((error: unknown) => {
+        if (!(error instanceof Refused)) throw error
+        return null
+      })
+      if (view?.headRefOid === head) {
+        this.out(`ci: skipped-disjoint on ${short(head)} (green on ${short(this.proven)} before the rebase)`)
+        return true
+      }
+      await sleep(pollGap(this.pollMs, polls, ''))
+    }
+    return false
+  }
+
   private async method(): Promise<Method> {
     if (this.options.method) return this.options.method
     const ran = await this.sh.run(['gh', 'repo', 'view', '--json', METHOD_FIELDS])
@@ -1444,8 +1491,8 @@ class Lander {
       let text = lastLines(ran.err || ran.out)
       // gh words a missing approval as "the base branch policy prohibits the merge", so the review decision is asked too
       const decision = await this.reviewDecision(pr)
-      // `merge: factory` written in the project file: the factory merges, so a missing review is the one refusal it merges past
-      if (this.repo.merger === 'factory' && this.repo.mergeStated && decision === 'REVIEW_REQUIRED') {
+      // the factory merges, so a missing review is the one refusal it merges past
+      if (this.adminMerges && decision === 'REVIEW_REQUIRED') {
         this.out(`merge: #${pr.number} needs a review the forge wants; merging as admin (merge: factory)`)
         ran = await this.sh.run([...merge, '--admin'])
         if (ran.code === 0) {
@@ -1615,7 +1662,7 @@ class Lander {
 
   /**
    * The window: rebase, review, (check), push, CI, guard, merge, report. A head read green before the window and unchanged by
-   * the rebase needs one confirming read; a default branch that moved during the wait is a new head and a full CI wait.
+   * the rebase needs one confirming read; a default branch that moved during the wait is a new head and a full CI wait, unless the repo's `make merge-disjoint` clears it.
    */
   async land(pr: PullRequest | null): Promise<number> {
     this.out(`lock: holding the merge window of ${this.repo.project}`)
@@ -1640,12 +1687,14 @@ class Lander {
       await this.report(base, head)
       return 0
     }
-    if (!this.options.noCi) {
+    const skipped = !this.options.noCi && (await this.disjoint(pr, head))
+    if (!this.options.noCi && !skipped) {
       const stopped = await this.ci(pr, head, this.proven === head)
       if (stopped !== null) return stopped
       await this.guard()
     }
     await this.merge(pr, head)
+    this.skippedMerge = skipped
     this.landed(head)
     await this.report(base, head)
     return 0
@@ -1688,7 +1737,7 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
  * for, a rebase on origin's default branch (a conflict shows before the wait, and the wait rebases again whenever the branch
  * moves), the review check (`agw review covered`), the push, the pull request (opened here when the branch has none), the
  * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window (a rebase during the wait for
- * the lock checks the review again); then the merge lock, rebase on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
+ * the lock checks the review again; a rebased head `make merge-disjoint` clears takes no CI read and no guard); then the merge lock, rebase on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
  * one proven green), the merge guard (or the same rule held here), `gh pr merge` by the method the repo allows, and the landed
  * commits. A branch whose pull request is merged prints that landing and exits 0 only when HEAD has nothing it did not
  * land; with such commits it opens the next pull request (`--pr` naming the merged one is refused). A repo that ships by

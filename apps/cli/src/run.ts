@@ -68,7 +68,7 @@ const HAND_WRITTEN: readonly [string, string][] = [
   ],
   [
     'land [--pr <n>] [--base <branch>] [--method squash|rebase|merge] [--allow-red] [--no-ci] [--project <name>]',
-    "land the worktree's branch: rebase, review check, push, the pull request (opened when missing), CI and the repo's merge guard before the merge window, then inside it a rebase, one confirming CI read, the guard, the merge and the landed commits; a refusal names the step and the next command, a rerun resumes (exit 1: refused, 75: no window in time)",
+    "land the worktree's branch: rebase, review check, push, the pull request (opened when missing), CI and the repo's merge guard before the merge window, then inside it a rebase, one confirming CI read, the guard (a disjoint rebase the repo's `make merge-disjoint` clears takes neither), the merge and the landed commits; a refusal names the step and the next command, a rerun resumes (exit 1: refused, 75: no window in time)",
   ],
   [
     'follow [--issue <id>] [--since <cursor>] [--until-closed]',
