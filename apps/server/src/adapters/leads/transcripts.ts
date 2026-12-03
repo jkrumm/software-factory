@@ -92,7 +92,12 @@ export function fileTranscripts(options: {
             ))
           )
             continue
-          if (!roots.some((root) => root && from.startsWith(`${root}${sep}`))) continue
+          if (!roots.some((root) => root && from.startsWith(`${root}${sep}`))) {
+            // a launcher that keeps its databases elsewhere (`OC_LEAD_DB_DIR`) would otherwise archive nothing, silently
+            if (from.endsWith(OPENCODE_DB_SUFFIX))
+              console.error(`transcript archive: ${from} not exported: outside the programs' directories`)
+            continue
+          }
           const to = archivedTranscript(options.archiveDir, {
             issue: number,
             attempt,
@@ -206,7 +211,8 @@ export function fileTranscriptTails(options: {
   /** The conversation lines of the transcript's end, newest first; null when the path is not a transcript under a root. */
   async function tail(path: string): Promise<Record<string, unknown>[] | null> {
     const from = await realpath(path).catch(() => undefined)
-    if (!from) return null
+    // a database has no lines to read
+    if (!from || from.endsWith(OPENCODE_DB_SUFFIX)) return null
     const dirs = [...(await options.projectsDirs()), ...(options.archiveDir ? [options.archiveDir] : [])]
     const roots = await Promise.all(dirs.map((dir) => realpath(dir).catch(() => undefined)))
     if (!roots.some((root) => root && from.startsWith(`${root}${sep}`))) return null
