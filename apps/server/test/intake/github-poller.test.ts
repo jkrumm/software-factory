@@ -594,6 +594,91 @@ describe('the GitHub red checks source', () => {
     expect(checks[0]?.signal.title).toBe('Passing check "ci" on o/r (main)')
   })
 
+  describe('a check of a workflow that only runs by hand', () => {
+    const BRANCH_RUNS = `${API}/repos/o/r/actions/runs?branch=main&status=completed&per_page=100`
+    const release = (conclusion: string, sha = SHA1) => ({
+      name: 'Semantic Release',
+      head_sha: sha,
+      status: 'completed',
+      conclusion,
+      html_url: 'https://github.com/o/r/actions/runs/99/job/990',
+      workflow_name: 'Make Release',
+    })
+    /** the head carries no check run; the branch's runs are one dispatched earlier (and an older one of another workflow) */
+    function dispatched(...jobs: Record<string, unknown>[]) {
+      const { world, answer } = checksWorld()
+      world.sha = SHA2
+      return {
+        world,
+        answer: (url: string): Response | undefined => {
+          if (url === BRANCH_RUNS) {
+            return Response.json({
+              workflow_runs: [
+                { id: 99, workflow_id: 7, event: 'workflow_dispatch', status: 'completed', run_attempt: 1 },
+                { id: 98, workflow_id: 7, event: 'workflow_dispatch', status: 'completed', run_attempt: 1 },
+              ],
+            })
+          }
+          if (url === `${API}/repos/o/r/actions/runs/99/jobs?filter=latest&per_page=100`) return Response.json({ jobs })
+          return answer(url)
+        },
+      }
+    }
+    const subjects = [open('o/r:Semantic Release')]
+    const closed = [{ ...open('o/r:Semantic Release'), open: false }]
+
+    test('a green on an earlier sha of the branch reads up', async () => {
+      const { answer } = dispatched(release('success'))
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      const checks = gh.received.filter((r) => r.signal.source === 'checks')
+      expect(checks.map((r) => [r.alert?.subject, r.alert?.event, r.alert?.status])).toEqual([
+        ['o/r:Semantic Release', `up@${SHA1}:Semantic Release`, 'up'],
+      ])
+      expect(gh.calls.filter((c) => c.url.includes('/actions/runs/98'))).toHaveLength(0)
+    })
+
+    test('a red newest run keeps it down: nothing is sent', async () => {
+      const { answer } = dispatched(release('failure'))
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
+    })
+
+    test('a subject with no open episode, or whose name is on the head, reads no run history', async () => {
+      const { world, answer } = dispatched(release('success'))
+      const settled = setup({ projects: [WITH_CHECKS], answer, subjects: closed })
+      await settled.poller.pass()
+      expect(settled.calls.some((c) => c.url === BRANCH_RUNS)).toBe(false)
+
+      world.runs = [{ ...release('failure', SHA2), workflow_name: undefined }]
+      const onHead = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await onHead.poller.pass()
+      expect(onHead.calls.some((c) => c.url === BRANCH_RUNS)).toBe(false)
+      expect(onHead.received.filter((r) => r.signal.source === 'checks').map((r) => r.alert?.status)).toEqual(['down'])
+    })
+
+    test('a failed read of the runs logs one line and leaves the subject as it was', async () => {
+      const { answer } = dispatched(release('success'))
+      const gh = setup({
+        projects: [WITH_CHECKS],
+        answer: (url) => (url === BRANCH_RUNS ? new Response('boom', { status: 500 }) : answer(url)),
+        subjects,
+      })
+      await gh.poller.pass()
+      expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
+      expect(gh.logged).toContain('github intake: o/r branch-runs 500')
+    })
+
+    test('a completed run is read once across passes', async () => {
+      const { answer } = dispatched(release('failure'))
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      await gh.poller.pass()
+      expect(gh.calls.filter((c) => c.url.includes('/actions/runs/99/jobs'))).toHaveLength(1)
+    })
+  })
+
   test('running, neutral, skipped, cancelled and stale checks say nothing', async () => {
     const { world, answer, run } = checksWorld()
     world.runs = [
@@ -884,6 +969,8 @@ describe('the GitHub red checks source', () => {
           }
           const id = /\/actions\/runs\/(\d+)\/jobs\?/.exec(url)?.[1]
           if (id) return Response.json({ jobs: world.jobs[Number(id)] ?? [] })
+          // no run on the branch beyond the head's: the open `lint` is not healed by history
+          if (url.startsWith(`${API}/repos/o/r/actions/runs?branch=`)) return Response.json({ workflow_runs: [] })
           return new Response('none', { status: 404 })
         },
       })
