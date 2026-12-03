@@ -4,7 +4,7 @@
 #   ~/.software-factory/repo               the clone; fetch only, nothing runs from it
 #   ~/.software-factory/releases/<sha>     one immutable export of a commit with its own node_modules
 #   ~/.software-factory/current            symlink to the live release (the CLI link goes through it)
-#   ~/.software-factory/data/{deployed,previous}-sha
+#   ~/.software-factory/data/{deployed,previous}-sha, started-at
 #
 # The live release is never written to: a new release is exported and installed beside it, the LaunchAgent is
 # switched to it, and /health must report its sha. If it never does, the previous release is booted again (rollback)
@@ -51,6 +51,8 @@ CURRENT="$ROOT/current"
 DATA_DIR="$ROOT/data"
 SHA_FILE="$DATA_DIR/deployed-sha"
 PREV_FILE="$DATA_DIR/previous-sha"
+# The epoch the live release started at, taken before its launcher reads the settings file (settings_changed).
+STARTED_FILE="$DATA_DIR/started-at"
 KEEP_RELEASES=3
 CLI_ENTRY="apps/cli/bin/factory.ts"
 BIN_DIR="$HOME/.local/bin"
@@ -437,10 +439,28 @@ check_refs() { # $1 release dir
 }
 
 # Behind the lock the newest commit is deployed, so merges that waited share one restart: the deploy that ran first took the
-# newest it found, and the ones after it find that live and restart nothing. FACTORY_DEPLOY_FORCE=1 restarts anyway (a changed
-# settings file, a service that must be started again).
+# newest it found, and the ones after it find that live and restart nothing. FACTORY_DEPLOY_FORCE=1 restarts anyway (a service
+# that must be started again).
+# The launcher reads the settings file at start only: a file touched since the live release started restarts it. No record
+# (a live release from before this check) counts as changed, once; a settings file that does not exist changes nothing.
+settings_changed() {
+  local file="${FACTORY_ENV_FILE:-$HOME/.config/factory/env}" started mtime
+  [[ -f "$file" ]] || return 1
+  started=$(read_sha "$STARTED_FILE")
+  [[ "$started" =~ ^[0-9]+$ ]] || return 0
+  mtime=$(stat -c %Y "$file" 2>/dev/null || stat -f %m "$file" 2>/dev/null) || return 0
+  [[ "$mtime" =~ ^[0-9]+$ ]] || return 0
+  (( mtime >= started ))
+}
+
 already_live() { # $1 sha
-  [[ -z "${FACTORY_DEPLOY_FORCE:-}" && "$(read_sha "$SHA_FILE")" == "$1" ]] && is_healthy "$1"
+  [[ -z "${FACTORY_DEPLOY_FORCE:-}" && "$(read_sha "$SHA_FILE")" == "$1" ]] || return 1
+  is_healthy "$1" || return 1
+  if settings_changed; then
+    log "the settings file changed after ${1:0:12} started: it restarts to read the file"
+    return 1
+  fi
+  return 0
 }
 
 # Prints the commit $REF is at now when it is not $1 (and succeeds); fails when it is $1, when a fetch fails (a hiccup never
@@ -582,7 +602,7 @@ take_lock() {
 
 # The release before the live one, back. Refuses (one line, exit 1) without a complete previous release on disk.
 rollback() {
-  local live prev release unload_secs tool
+  local live prev release unload_secs tool started_at
   live=$(read_sha "$SHA_FILE")
   prev=$(read_sha "$PREV_FILE")
   [[ -n "$prev" ]] || die "no previous release recorded ($PREV_FILE is missing or empty); nothing to roll back to"
@@ -609,7 +629,7 @@ rollback() {
     act ln -sfn "$release" "$CURRENT"
     act ln -sf "$CURRENT/$CLI_ENTRY" "$CLI_LINK"
     act ln -sf "$CURRENT/$ACCOUNTS_ENTRY" "$ACCOUNTS_LINK"
-    act "write $SHA_FILE ($prev) and $PREV_FILE (${live:-none}): the two trade places"
+    act "write $SHA_FILE ($prev), $PREV_FILE (${live:-none}) and $STARTED_FILE (the start of this rollback): the two shas trade places"
     log "rendered $DOOR_PLIST (the door of the previous release):"
     render_plist "$(door_template_of "$release")" "$release" "$prev"
     door_plan "$release" "$prev"
@@ -630,6 +650,7 @@ rollback() {
   migration_dry_check "$release"
 
   log "rolling back ${live:-none} -> ${prev:0:12}, stopping the service"
+  started_at=$(date +%s)
   mark_down
   stop_service "$unload_secs" || die "still loaded ${unload_secs}s after bootout; not bootstrapping over it. Retry the rollback."
   mark_stopped
@@ -640,6 +661,7 @@ rollback() {
     link_accounts
     [[ -z "$live" ]] || write_atomic "$PREV_FILE" "$live"
     write_atomic "$SHA_FILE" "$prev" || die "writing $SHA_FILE failed"
+    write_atomic "$STARTED_FILE" "$started_at" || die "writing $STARTED_FILE failed"
     deploy_door "$release" "$prev"
     log "rollback OK: ${prev:0:12} healthy; factory -> $CLI_LINK"
     return 0
@@ -660,7 +682,7 @@ rollback() {
 
 main() {
   if [[ "${1:-}" == "rollback" ]]; then rollback; return; fi
-  local repo_url sha old prev="" release unload_secs tool
+  local repo_url sha old prev="" release unload_secs tool started_at
 
   # --- preflight: everything that can refuse does so before anything is built, stopped or written
   for tool in git bun curl jq secrets-run launchctl plutil tar; do
@@ -684,7 +706,7 @@ main() {
     act "build the Console there (bun run --cwd apps/console build); a failed build removes the release and stops the deploy, the live release untouched"
     act "build the single-file claude-account there (packages/accounts/scripts/build.ts to packages/accounts/dist/claude-account); a failure is a warning"
     act "check every ref of .env.tpl through secrets-run (those of .env.server.tpl only warn)"
-    act "fetch master again once the release is built: a newer commit is built and deployed instead (up to $DEPLOY_ROUNDS releases); a sha that is live and healthy already restarts nothing (FACTORY_DEPLOY_FORCE=1 restarts it)"
+    act "fetch master again once the release is built: a newer commit is built and deployed instead (up to $DEPLOY_ROUNDS releases); a sha that is live and healthy already restarts nothing, unless the settings file changed since it started (FACTORY_DEPLOY_FORCE=1 restarts it)"
     act "dry-run the release's pending migrations against the live database (rolled back, 3 s lock timeout): a refused migration stops the deploy before anything is stopped"
     if env_file_ok "$SELF_DIR/.."; then log "the settings file is accepted by the launcher of this tree"; else log "WARNING: the settings file is refused by the launcher of this tree (a real deploy stops before it changes anything)"; fi
     log "rendered $PLIST (points at the release, not at current):"
@@ -697,7 +719,7 @@ main() {
     act ln -sfn "$RELEASES/$sha" "$CURRENT"
     act ln -sf "$CURRENT/$CLI_ENTRY" "$CLI_LINK"
     act ln -sf "$CURRENT/$ACCOUNTS_ENTRY" "$ACCOUNTS_LINK"
-    act "write $SHA_FILE ($sha) and $PREV_FILE (${old:-none})"
+    act "write $SHA_FILE ($sha), $PREV_FILE (${old:-none}) and $STARTED_FILE (the start of this switch)"
     log "rendered $DOOR_PLIST (the door, from the same release):"
     render_plist "$(door_template_of "$SELF_DIR/..")" "$RELEASES/$sha" "$sha"
     door_plan "$SELF_DIR/.." "$sha"
@@ -778,6 +800,7 @@ main() {
 
   # --- switch
   log "deploying ${sha:0:12} (live: ${old:-none}), stopping the service"
+  started_at=$(date +%s)
   mark_down
   stop_service "$unload_secs" || die "still loaded ${unload_secs}s after bootout (ExitTimeOut + 10); not bootstrapping over it. It may still be shutting down: retry the deploy."
   mark_stopped
@@ -800,6 +823,7 @@ main() {
   ln -sf "$CURRENT/$CLI_ENTRY" "$CLI_LINK" || die "linking $CLI_LINK failed"
   link_accounts
   write_atomic "$SHA_FILE" "$sha" || die "writing $SHA_FILE failed"
+  write_atomic "$STARTED_FILE" "$started_at" || die "writing $STARTED_FILE failed"
   deploy_door "$release" "$sha"
   post_deploy_hook "$release" "$sha"
   prune_releases "$sha" "$(read_sha "$PREV_FILE")"

@@ -276,8 +276,7 @@ proves a branch live before it is merged.
 
 - A rollback target is started up to `RESTART_ATTEMPTS` (3) times, `RESTART_PAUSE_SECS` (20) apart, before the deploy gives
   up and removes the plist: a Postgres lock timeout at start (issue 830) clears by itself.
-- A deploy whose commit is live and healthy restarts nothing (`FACTORY_DEPLOY_FORCE=1` restarts anyway; a settings-file
-  change needs it), builds the newer commit when master moved during its build (`DEPLOY_ROUNDS`, 3), and dry-runs the
+- A deploy whose commit is live and healthy restarts nothing, unless the settings file (`~/.config/factory/env`) changed since the release started: then it restarts and says why (`FACTORY_DEPLOY_FORCE=1` restarts anyway). It builds the newer commit when master moved during its build (`DEPLOY_ROUNDS`, 3), and dry-runs the
   pending migrations in a rolled-back transaction before it stops anything.
 - A release boots on a schema that is ahead of it (applied migrations past its newest file) and says which in its boot
   line; `make rollback` prints the same line from the previous release's check before it stops anything, and refuses when

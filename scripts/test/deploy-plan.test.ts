@@ -70,6 +70,7 @@ describe.skipIf(!canRun)('the plans', () => {
       /door: apps\/door from (?:[0-9a-f]{12}|<origin\/rewr), launcher .*launch-door\.sh, credentials: FACTORY_DOOR_TOKEN from its \.env\.door\.tpl/,
     )
     expect(out).toContain('the settings file is accepted')
+    expect(out).toContain('started-at (the start of this switch)')
     expect(out).toContain('one-minute load average')
     expect(out).not.toContain('packages/cli')
   })
@@ -84,7 +85,8 @@ describe.skipIf(!canRun)('the plans', () => {
       `door: apps/door from ${PREV_SHA.slice(0, 12)}, launcher ${join(work, 'releases', PREV_SHA)}/scripts/launch-door.sh, credentials: FACTORY_DOOR_TOKEN from its .env.door.tpl, and the tokens file`,
     )
     expect(out).toContain(`${join(work, 'releases', PREV_SHA)}/scripts/launch-door.sh`)
-    expect(out).toContain('the two trade places')
+    expect(out).toContain('the two shas trade places')
+    expect(out).toContain('started-at (the start of this rollback)')
     expect(out).toContain('one-minute load average')
   })
 
