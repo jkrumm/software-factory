@@ -458,18 +458,33 @@ describe('GET /v1/capacity-loop figures', () => {
       for (const day of ['04', '05', '06']) await run('p shy', `2026-11-${day}T10:00:00Z`, null, true)
       // a step the project does not name is listed once it has run off the mini
       await run('p scratch', '2026-11-06T10:00:00Z', 'vps')
+      // names that only ran on the mini are listed too, with what their newest run said when no host was weighed for them
+      await run('p fresh', '2026-11-06T10:00:00Z', null)
+      await run('p-app-e2e', '2026-11-06T10:00:00Z', null)
+      await run('p shots', '2026-11-06T10:00:00Z', null)
+      await own.sql`
+        INSERT INTO factory.step_placements (at, name, host, reason, why)
+        VALUES (${new Date('2026-11-06T10:00:00Z')}, 'p shots', 'mini', 'stays', 'the command names /opt/x, outside the worktree')`
       const model = CapacityLoopModel.parse(
         await readCapacityLoop(own.sql, { now: NOW, days: DAYS, constants, stepProjects: ['p'] }),
       )
+      expect(model.stepStandings?.find((s) => s.step === 'p shots')).toMatchObject({
+        state: 'mini-only',
+        why: 'the command names /opt/x, outside the worktree',
+      })
+      expect(model.stepStandings?.find((s) => s.step === 'p-app-e2e')?.why).toContain('not named')
       expect(model.stepStandings?.map((s) => [s.step, s.state])).toEqual([
+        ['p fresh', 'trial'],
         ['p ios-apple', 'mini-only'],
         ['p lint', 'proven'],
         ['p scratch', 'trial'],
+        ['p shots', 'mini-only'],
         ['p shy', 'mini-only'],
         ['p sim', 'mini-only'],
         ['p stay', 'mini-only'],
         ['p types', 'trial'],
         ['p unit', 'proven'],
+        ['p-app-e2e', 'mini-only'],
       ])
       expect(model.stepStandings?.find((s) => s.step === 'p types')?.why).toBe('1 of 2 green runs off the mini')
       expect(model.stepStandings?.find((s) => s.step === 'p stay')?.why).toContain('remote: false')

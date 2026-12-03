@@ -296,6 +296,10 @@ export const SlotBody = z
     holding: z.boolean().optional(),
     /** the caller can run its step off the mini (a CLI that knows `RemoteGrant`); absent: the mini only */
     remote: z.boolean().optional(),
+    /** without `remote`: why the caller keeps the step on the mini (a path outside the worktree, its own setting) */
+    stays: z.string().max(300).optional(),
+    /** the command calls a tool by its path on this host (make's `$(MAKE)`): only a step declared `remote: true` leaves */
+    hostTool: z.boolean().optional(),
     /** `FACTORY_SLOT_HOST`: the one host this step may run on, whatever the placement prefers */
     pin: StepHost.optional(),
     /** hosts that failed this caller (unreachable, the sync or the container failed): it is not placed there again */

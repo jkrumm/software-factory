@@ -242,6 +242,8 @@ export interface PlacementRow {
   name: string
   host: StepHost
   reason: PlacementReason
+  /** the same in words: the need, the path or the host's refusal */
+  why?: string | null
 }
 
 /** One test result of a step: a suite, a test, its status and how long it took. */

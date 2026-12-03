@@ -537,7 +537,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async recordPlacement(p) {
       await tx`
-        INSERT INTO factory.step_placements (at, name, host, reason) VALUES (${p.at}, ${p.name}, ${p.host}, ${p.reason})`
+        INSERT INTO factory.step_placements (at, name, host, reason, why)
+        VALUES (${p.at}, ${p.name}, ${p.host}, ${p.reason}, ${p.why ?? null})`
     },
 
     async stepMedianMs(since) {

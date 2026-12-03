@@ -116,7 +116,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
         VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, ${miniMs}, 0, 0, 'mini'),
                (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, ${vpsMs}, 0, 0, 'vps')`
     const placed = async () =>
-      (await world.db.sql`SELECT host, reason FROM factory.step_placements ORDER BY id`).map(
+      (await world.db.sql`SELECT host, reason FROM factory.step_placements WHERE name <> 'q check' ORDER BY id`).map(
         (r: { host: string; reason: string }) => `${r.host}:${r.reason}`,
       )
 
@@ -254,7 +254,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, disagreed)
       VALUES (${new Date(AT.getTime() + ms)}, 'p unit', '/src/p', 900, 1, 1000, 0, 0, true)`
   const placements = async () =>
-    (await world.db.sql`SELECT host, reason FROM factory.step_placements ORDER BY id`).map(
+    (await world.db.sql`SELECT host, reason FROM factory.step_placements WHERE name <> 'q check' ORDER BY id`).map(
       (r: { host: string; reason: string }) => `${r.host}:${r.reason}`,
     )
 
@@ -308,6 +308,73 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     await giveSlotBack(world.deps, 'held')
     expect(value(await step('p unit', { id: 'slow' })).host).toBe('mini')
     expect(await placements()).toEqual(['mini:free', 'vps:vps', 'mini:no_room', 'mini:not_sooner'])
+  })
+
+  const why = async () =>
+    (
+      await world.db
+        .sql`SELECT name, host, reason, why FROM factory.step_placements WHERE name <> 'q check' ORDER BY id`
+    ).map((r: { name: string; host: string; reason: string; why: string }) => ({ ...r }))
+
+  test('a run under a name the project does not declare writes a placement row with its reason', async () => {
+    expect(value(await step('p-app-e2e')).host).toBe('mini')
+    expect(await why()).toMatchObject([
+      {
+        name: 'p-app-e2e',
+        host: 'mini',
+        reason: 'stays',
+        why: 'p\'s step "p-app-e2e" is not named `<project> <step>`',
+      },
+    ])
+  })
+
+  test('a run its caller keeps home, or one with a need only the mini has, says which', async () => {
+    await step('p unit', { id: 'a', remote: undefined, stays: 'the command names /opt/x, outside the worktree' })
+    await giveSlotBack(world.deps, 'a')
+    await step('p sim', { id: 'b' })
+    expect((await why()).map((row: { reason: string; why: string }) => [row.reason, row.why])).toEqual([
+      ['stays', 'the command names /opt/x, outside the worktree'],
+      ['stays', 'the step "sim" needs apple, which only the mini has'],
+    ])
+  })
+
+  test('a command that calls make by its path here leaves only as a step declared remote: true', async () => {
+    await fillMini()
+    expect(value(await step('p ui', { id: 'undeclared', hostTool: true })).granted).toBe(false)
+    await giveSlotBack(world.deps, 'undeclared')
+    expect(value(await step('p unit', { id: 'declared', hostTool: true })).host).toBe('vps')
+    await giveSlotBack(world.deps, 'declared')
+    await giveSlotBack(world.deps, 'held')
+    await step('p ui', { id: 'home', hostTool: true })
+    expect((await why()).at(-1)).toMatchObject({
+      host: 'mini',
+      reason: 'stays',
+      why: 'the step "ui" calls make by its path on this host and is not declared remote: true',
+    })
+  })
+
+  test('a declared step the mini makes wait, with no host to take it, writes why when the mini grants it', async () => {
+    probed = answer({ at: new Date(AT.getTime() - 5 * 60_000) })
+    await fillMini()
+    expect(value(await step('p unit')).granted).toBe(false)
+    await giveSlotBack(world.deps, 'held')
+    expect(value(await step('p unit')).host).toBe('mini')
+    const [row] = await why()
+    expect(row).toMatchObject({ reason: 'no_room' })
+    expect(row?.why).toContain('the VPS has not answered its probe lately')
+  })
+
+  test('a quick run, which asks for no slot, gets its row with its cost', async () => {
+    await recordStepCost(world.deps, {
+      name: 'p unit quick',
+      cwd: WORKTREE,
+      peakRssMib: 100,
+      cpuSeconds: 1,
+      durationMs: 70_000,
+      waitMs: 0,
+      exitCode: 0,
+    })
+    expect(await why()).toMatchObject([{ name: 'p unit quick', host: 'mini', reason: 'stays' }])
   })
 
   test('a step that has waited minutes for a full mini goes to the VPS though its holder reads overdue', async () => {

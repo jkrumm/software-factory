@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RemoteGrant } from '@software-factory/contract'
 import {
+  portableCommand,
   bunOfPackage,
   disagreementOf,
   hostGone,
@@ -470,5 +471,23 @@ describe('what a red run off the mini failed on', () => {
     expect(kept.some((l) => l.startsWith('error: Unhandled error between tests'))).toBe(true)
     expect(kept.at(-1)).toBe(output.at(-1))
     expect(kept.join('\n').length).toBeLessThanOrEqual(8000)
+  })
+})
+
+describe('the command another host runs', () => {
+  test('$(MAKE) as macOS expands it is make; any other path stays', () => {
+    const xcode = '/Applications/Xcode-27.1.0.app/Contents/Developer/usr/bin/make'
+    expect(portableCommand([xcode, '--no-print-directory', 'check-static'])).toEqual([
+      'make',
+      '--no-print-directory',
+      'check-static',
+    ])
+    expect(portableCommand(['sh', '-c', `/Library/Developer/CommandLineTools/usr/bin/make a && ${xcode} b`])).toEqual([
+      'sh',
+      '-c',
+      'make a && make b',
+    ])
+    for (const kept of ['/opt/tools/make', '/usr/bin/makefile', './usr/bin/make', '/src/p/bin/make'])
+      expect(portableCommand([kept])).toEqual([kept])
   })
 })

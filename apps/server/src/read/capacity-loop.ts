@@ -50,6 +50,8 @@ const DeclaredStep = z.object({
     dockerfile: z.string().optional(),
   }),
 })
+const RanRow = z.object({ name: z.string(), project: z.string().nullable() })
+const NewestPlacement = z.object({ name: z.string(), reason: z.string(), why: z.string().nullable() })
 const LedgerRow = z.object({
   name: z.string(),
   at: z.coerce.date(),
@@ -58,12 +60,13 @@ const LedgerRow = z.object({
 })
 
 /**
- * Where each step of the admitted projects stands off the mini: the declared steps and what their ledger shows (`standingOf`),
- * a step that cannot leave the mini with the word that keeps it. Null: no project is admitted.
+ * Where each step of the admitted projects stands off the mini: the declared steps, every other name that ran in the window,
+ * and what their ledger shows (`standingOf`). A step that cannot leave the mini says why: its need, its `remote: false`, or
+ * what its newest run said when it was never weighed for a host (the placement reason `stays`). Null: no project is admitted.
  */
 async function standingsOf(
   tx: SQL,
-  input: { now: Date; projects: readonly string[] },
+  input: { now: Date; from: Date; projects: readonly string[] },
 ): Promise<NonNullable<CapacityLoopModel['stepStandings']> | null> {
   if (input.projects.length === 0) return null
   const declared = (
@@ -81,21 +84,48 @@ async function standingsOf(
       WHERE at >= ${new Date(input.now.getTime() - BENCH_LOOKBACK_MS)}
         AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
   ).map((raw: unknown) => LedgerRow.parse(raw))
-  // a step the project does not name is listed once it has run off the mini or disagreed
-  const named = new Set(declared.map((row: z.infer<typeof DeclaredStep>) => `${row.project} ${row.kind}`))
-  const unnamed = [...new Set<string>(ledger.map((e: z.infer<typeof LedgerRow>) => e.name))]
-    .filter((name) => !named.has(name) && input.projects.includes(name.split(' ')[0] ?? ''))
-    .map((name) => ({
-      project: name.split(' ')[0] ?? '',
-      kind: name.slice(name.lastIndexOf(' ') + 1),
-      step: { needs: [] },
-    }))
-  return [...declared, ...unnamed]
-    .map((row: z.infer<typeof DeclaredStep>) => {
+  // every name that ran in the window, with the project that owns its directory
+  const ran = (
+    await tx`
+      SELECT DISTINCT c.name, p.name AS project
+      FROM factory.step_costs c LEFT JOIN factory.planning_projects p ON p.repo = c.repo
+      WHERE c.at >= ${input.from} AND c.at < ${input.now}`
+  ).map((raw: unknown) => RanRow.parse(raw))
+  const newest = new Map<string, z.infer<typeof NewestPlacement>>(
+    (
+      await tx`
+        SELECT DISTINCT ON (name) name, reason, why FROM factory.step_placements
+        WHERE at >= ${input.from} AND at < ${input.now} ORDER BY name, at DESC, id DESC`
+    ).map((raw: unknown) => {
+      const row = NewestPlacement.parse(raw)
+      return [row.name, row] as const
+    }),
+  )
+  // by name: the declared steps, then the names that ran or have a ledger of their own
+  const steps = new Map<string, { project: string; kind: string; step: z.infer<typeof DeclaredStep>['step'] }>(
+    declared.map((row: z.infer<typeof DeclaredStep>) => [`${row.project} ${row.kind}`, row]),
+  )
+  for (const { name, project: owner } of [
+    ...ran,
+    ...ledger.map((e: z.infer<typeof LedgerRow>) => ({ name: e.name, project: null })),
+  ]) {
+    const project = owner ?? name.split(' ')[0] ?? ''
+    if (!steps.has(name) && input.projects.includes(project))
+      steps.set(name, { project, kind: name.slice(name.lastIndexOf(' ') + 1), step: { needs: [] } })
+  }
+  return [...steps]
+    .map(([name, row]) => {
       const { step } = row
-      const name = `${row.project} ${row.kind}`
       const stays = stayReason({ key: name, kind: row.kind, step, pinnedHere: false })
       if (stays !== null) return { step: name, state: 'mini-only' as const, why: stays }
+      const last = newest.get(name)
+      if (last?.reason === 'stays') return { step: name, state: 'mini-only' as const, why: last.why ?? 'it never left' }
+      if (name !== `${row.project} ${row.kind}`)
+        return {
+          step: name,
+          state: 'mini-only' as const,
+          why: `not named \`<project> <step>\`, so no host is asked for it`,
+        }
       const events: LedgerEvent[] = ledger
         .filter((e: z.infer<typeof LedgerRow>) => e.name === name)
         .map((e: z.infer<typeof LedgerRow>) => ({
@@ -355,7 +385,7 @@ export async function readCapacityLoop(
         ...(offer === undefined ? {} : { serving: offer.serving, offered: offer.offered, why: offer.why }),
       })
     }
-    const stepStandings = await standingsOf(tx, { now, projects: options.stepProjects ?? [] })
+    const stepStandings = await standingsOf(tx, { now, from: w.from, projects: options.stepProjects ?? [] })
     return {
       ...(stepHosts.length === 0 ? {} : { stepHosts }),
       ...(stepStandings === null ? {} : { stepStandings }),

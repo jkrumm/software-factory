@@ -66,10 +66,10 @@ export const LEGACY_HOST = 'vps'
 export const DEFAULT_SLOWDOWN = 1.7
 
 /** Names a host may not take: the mini's, and the reasons a placement on the mini is stored with. */
-export const RESERVED_HOST_NAMES: readonly string[] = [MINI, 'free', 'no_room', 'not_sooner', 'held']
+export const RESERVED_HOST_NAMES: readonly string[] = [MINI, 'free', 'no_room', 'not_sooner', 'held', 'stays', 'back']
 
 /** The reasons of a placement that stayed on the mini; every other placement reason is the host the step went to. */
-export const MINI_PLACEMENT_REASONS: readonly string[] = ['free', 'no_room', 'not_sooner', 'held']
+export const MINI_PLACEMENT_REASONS: readonly string[] = ['free', 'no_room', 'not_sooner', 'held', 'stays', 'back']
 
 /** A host as a sentence names it. */
 export const hostLabel = (name: string): string => (name === LEGACY_HOST ? 'the VPS' : name)
