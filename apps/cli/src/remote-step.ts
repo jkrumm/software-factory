@@ -592,6 +592,22 @@ const TIMEOUT_NEAR_LINES = 3
 /** The kept output line that first says an error: the host's own words for what it lacked. */
 const FIRST_ERROR = /\b(error|fatal|not found|no such file|cannot find|ENOENT|permission denied)\b/i
 
+/** A runner's result line for one test: a passing test's own text is never the host's error line. */
+const TEST_RESULT = /^\s*\((pass|fail|skip|todo)\)/
+
+/**
+ * The host's first error line: the first kept line before the first failing test that says an error and is no test's own
+ * result line. A failing test's error comes after its `(fail)` line, so it is the test's, not the host's.
+ */
+function firstErrorOf(output: readonly string[]): string | undefined {
+  const failing = output.findIndex((line) => /^\s*\(fail\)/.test(line))
+  const before = failing === -1 ? output : output.slice(0, failing)
+  return before
+    .find((line) => !TEST_RESULT.test(line) && FIRST_ERROR.test(line))
+    ?.trim()
+    .slice(0, 1000)
+}
+
 /**
  * The lines to read a failure from when no failing test parses: the last `DISAGREEMENT_TAIL_LINES` lines, and the lines
  * around the first failure line (an unhandled error names nothing in JUnit), with a `…` where lines between them are left
@@ -666,10 +682,7 @@ export function disagreementOf(input: {
   output: readonly string[]
   failedFiles: readonly string[]
 }): StepDisagreement {
-  const firstError = input.output
-    .find((line) => FIRST_ERROR.test(line))
-    ?.trim()
-    .slice(0, 1000)
+  const firstError = firstErrorOf(input.output)
   const named = firstError === undefined ? {} : { firstError }
   const failing = input.tests
     .filter((test) => test.status === 'fail' && test.name !== UNNAMED_TEST)

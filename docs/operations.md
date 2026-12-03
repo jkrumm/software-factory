@@ -220,8 +220,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   is not checked: the mini's runs do not record a tree, so two green runs off the mini stand for it.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only, for an hour, doubling up to seven days; the first green
   run there halves it.
-- **Disagreement signal**: a second `disagreed` run of a step with the same failing test files a signal to the repo. A red that names no test (a failed
-  `beforeAll`, no JUnit) is keyed on the test files bun's output reports a failure under (`disagreementOf`, at most five).
+- **Disagreement signal**: a red off the mini whose failing test (or, when none is named, test file) reaches its second disagreement files one signal per step and host to the repo, listing its failing tests. A repeat of the same step and host has the same title, so intake adds it to the open Issue. When every failing test ran under a second, or none was named, the signal reads an environment difference and gives the host's first error line (`disagreementOf`, at most five test files).
 
 ## Where the host's CPU and memory go
 

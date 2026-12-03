@@ -382,7 +382,6 @@ describe('what a red run off the mini failed on', () => {
         { name: 'bare', durationMs: 3, timeoutMs: null },
       ],
       tail: null,
-      firstError: 'error: this test "slow one" timed out after 5000ms',
     })
   })
 
@@ -393,6 +392,15 @@ describe('what a red run off the mini failed on', () => {
       failedFiles: [],
     })
     expect(found.firstError).toBe('sh: 1: sharp: not found')
+  })
+
+  test("a passing test whose name says error is not the host's error line", () => {
+    const found = disagreementOf({
+      tests: [test_('a.test.ts', 'quick', 'fail', 40)],
+      output: ['(pass) parses error responses [2ms]', '(fail) a.test.ts > quick [40.00ms]', 'error: assertion failed'],
+      failedFiles: [],
+    })
+    expect(found).not.toHaveProperty('firstError')
   })
 
   test('a timeout printed on the line above the failing test is its timeout', () => {
