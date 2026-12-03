@@ -1,6 +1,8 @@
-import type { HostProcess } from '@software-factory/contract'
-import { type ReactNode, useState } from 'react'
+import type { HostProcess, HostSample } from '@software-factory/contract'
+import { useChartFocus } from 'basalt-ui/charts'
+import type { ReactNode } from 'react'
 import { EmptyState } from '@/components/kit/empty-state'
+import { SERIES } from '@/components/kit/series'
 import { TimeChart, type TimeSeries } from '@/components/kit/time-chart'
 import { PopoverTitle } from '@/components/ui/popover'
 import { useHost, useMachine } from '@/lib/queries'
@@ -9,9 +11,11 @@ import { cn } from '@/lib/utils'
 
 const PROCESS_ROWS = 5
 /** The charts are graphite: memory and load in ink, swap one step lighter. */
-const INK_MARK = 'var(--basalt-ink)'
-const SWAP_MARK = 'var(--basalt-ink-faint)'
+const INK_MARK = SERIES.ink.light
+const SWAP_MARK = SERIES.faint.light
+const CHART_HEIGHT = 64
 
+const timeOf = (sample: HostSample): number => Date.parse(sample.at)
 const clock = (ms: number): string => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 const oneDecimal = (value: number): string => String(Math.round(value * 10) / 10)
 const percent = (value: number): string => `${Math.round(value)} %`
@@ -122,7 +126,9 @@ export default function HostDetail() {
   const machine = useMachine().data
   const samples = host?.samples ?? []
   // The point under the pointer in any chart: every figure then reads that minute instead of the latest.
-  const [hover, setHover] = useState<number | null>(null)
+  const focus = useChartFocus<HostSample>(host?.samples, {
+    announce: (s) => `${clock(timeOf(s))}: ${s.load == null ? 'no load reading' : `load ${oneDecimal(s.load)}`}`,
+  })
   if (!host || samples.length === 0)
     return (
       <>
@@ -133,21 +139,21 @@ export default function HostDetail() {
       </>
     )
 
-  const times = samples.map((sample) => new Date(sample.at).getTime())
+  const hover = focus.index
   const span = historySpan(samples)
   const shown = samples[hover ?? samples.length - 1]
-  const when = hover === null ? 'now' : `at ${clock(times[hover] ?? 0)}`
+  const when = hover === null || !shown ? 'now' : `at ${clock(timeOf(shown))}`
   const hovering = hover !== null
-  const column = (pick: (s: (typeof samples)[number]) => number | null) => samples.map(pick)
-  const memory: TimeSeries = {
+  const memory: TimeSeries<HostSample> = {
+    key: 'memory',
     name: 'Memory',
-    values: column((s) => s.memoryUsedPct),
-    tone: 'neutral',
-    mark: INK_MARK,
+    color: SERIES.ink,
+    value: (s) => s.memoryUsedPct,
     area: true,
   }
-  const swap: TimeSeries = { name: 'Swap', values: column((s) => s.swapUsedPct), tone: 'neutral', mark: SWAP_MARK }
+  const swap: TimeSeries<HostSample> = { key: 'swap', name: 'Swap', color: SERIES.faint, value: (s) => s.swapUsedPct }
   const ceilings = machine?.memoryCeilings
+  const shared = { data: samples, at: timeOf, height: CHART_HEIGHT, axes: 'none', cursor: 'host', focus } as const
 
   return (
     <>
@@ -166,12 +172,11 @@ export default function HostDetail() {
           }
         >
           <TimeChart
+            {...shared}
             name="Load"
-            times={times}
-            series={[{ name: 'Load', values: column((s) => s.load), tone: 'neutral', mark: INK_MARK, area: true }]}
+            series={[{ key: 'load', name: 'Load', color: SERIES.ink, value: (s) => s.load, area: true }]}
             reference={machine?.loadCeiling}
             format={oneDecimal}
-            onActiveChange={setHover}
           />
         </ChartRow>
         <ChartRow
@@ -198,12 +203,11 @@ export default function HostDetail() {
           }
         >
           <TimeChart
+            {...shared}
             name="Memory and swap"
-            times={times}
             series={[memory, swap]}
             reference={ceilings?.swapUsedPct}
             format={percent}
-            onActiveChange={setHover}
           />
         </ChartRow>
         <ChartRow
@@ -219,20 +223,13 @@ export default function HostDetail() {
           }
         >
           <TimeChart
+            {...shared}
             name="Swapped out"
-            times={times}
             series={[
-              {
-                name: 'Swapped out',
-                values: column((s) => s.swapoutMbPer300s),
-                tone: 'neutral',
-                mark: INK_MARK,
-                area: true,
-              },
+              { key: 'swapout', name: 'Swapped out', color: SERIES.ink, value: (s) => s.swapoutMbPer300s, area: true },
             ]}
             reference={ceilings?.swapoutMbPer300s}
             format={mebibytes}
-            onActiveChange={setHover}
           />
         </ChartRow>
       </div>

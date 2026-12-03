@@ -1,8 +1,13 @@
 import { REASON_COUNTS, type ReasonCount } from '@software-factory/contract'
-import { useState } from 'react'
-import { InfoHint, Segments, TimeChart } from '@/components/kit'
+import { createFormat } from 'basalt-ui'
+import { ChartCard } from 'basalt-ui/charts'
+import { filterSlot, spec } from 'basalt-ui/controls'
+import { useCardChoice } from '@/components/kit/card-choice'
+import { SERIES } from '@/components/kit/series'
+import { TimeChart } from '@/components/kit/time-chart'
 import { useWindowKeys } from '@/components/shortcuts'
 import { bucketWords, DEFAULT_TREND_RANGE, TREND_RANGES, type TrendRange, trendLines } from '@/lib/flow'
+import { LANGUAGE } from '@/lib/language.gen'
 import { useFlowTrend } from '@/lib/queries'
 import { countLabel } from '@/lib/standing'
 
@@ -12,107 +17,66 @@ const COUNT_WORD = { notStarted: 'not started', inWork: undefined, checking: 'ch
   'not started' | 'checking' | undefined
 >
 
+const COUNT_CHOICES = REASON_COUNTS.map((key) => ({ value: key, label: countLabel(key) }))
+const RANGE_CHOICES = TREND_RANGES.map((choice) => ({ value: choice.key, label: choice.label }))
 /** The windows from shorter to longer: `[` and `]` step through them. */
 const RANGE_KEYS = TREND_RANGES.map((choice) => choice.key)
 
+const figure = createFormat({ locale: 'en-GB' })
+const whole = (value: number): string => figure.number(value, { maximumFractionDigits: 1 })
+
 /**
  * Issues over time: the peak and the average of one count (not started, in work or checking) in every bucket of a window,
- * from the server's applied events, so a daytime peak between two instants still shows. The window and the bucket are
- * chosen in the chart's own frame; both lines are plotted from zero.
+ * from the server's applied events, so a daytime peak between two instants still shows. The count and the window are
+ * chosen in the card's header; both lines are plotted from zero.
  */
 export function TrendChart() {
-  const [rangeKey, setRangeKey] = useState<TrendRange['key']>(DEFAULT_TREND_RANGE.key)
-  const [count, setCount] = useState<ReasonCount>('inWork')
+  const countField = useCardChoice<ReasonCount>('trend-count', 'inWork', COUNT_CHOICES)
+  const rangeField = useCardChoice<TrendRange['key']>('trend-window', DEFAULT_TREND_RANGE.key, RANGE_CHOICES)
+  const [count] = countField.useValue()
+  const [rangeKey, setRangeKey] = rangeField.useValue()
   useWindowKeys(RANGE_KEYS, rangeKey, setRangeKey)
   const range = TREND_RANGES.find((choice) => choice.key === rangeKey) ?? DEFAULT_TREND_RANGE
-  const { data, error, isPending } = useFlowTrend(range.window, range.bucket)
-  const lines = data ? trendLines(data, count) : null
-  const peak = lines ? Math.max(0, ...lines.peak) : 0
-  const word = (ms: number) => bucketWords(ms, range.bucket)
+  const query = useFlowTrend(range.window, range.bucket)
+  const lines = query.data ? trendLines(query.data, count) : null
+  const points = lines ? lines.times.map((at, i) => ({ at, peak: lines.peak[i] ?? 0, avg: lines.avg[i] ?? 0 })) : []
+  const word = COUNT_WORD[count]
   return (
-    <div
-      role="group"
-      aria-label="Issues over time"
-      data-testid="flow-trend"
-      className="mb-4 flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 text-card-foreground"
-      style={{ boxShadow: 'var(--basalt-shadow-card)' }}
-    >
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1">
-        <div className="mr-auto min-w-0">
-          <h2 className="flex items-center gap-0.5 text-[length:var(--basalt-text-md)] leading-tight font-semibold tracking-tight">
-            Issues over time
-            {COUNT_WORD[count] ? <InfoHint word={COUNT_WORD[count]} className="-my-1" /> : null}
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Issues, never sessions: the most at any instant of {range.bucket === 'hour' ? 'an hour' : 'a day'} and the
-            average over it
-          </p>
-        </div>
-        <Segments
-          label="Count"
-          choices={REASON_COUNTS.map((key) => ({ key, label: countLabel(key) }))}
-          value={count}
-          onChange={setCount}
-        />
-        <Segments label="Window" choices={TREND_RANGES} value={rangeKey} onChange={setRangeKey} />
-      </header>
-      <div className="rounded-lg bg-background px-4 py-3.5">
-        {lines ? (
-          <>
-            <div className="mb-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
-              <span>
-                <span
-                  data-testid="trend-peak"
-                  className="text-[length:var(--basalt-text-display)] leading-none font-semibold text-foreground tabular-nums"
-                >
-                  {peak}
-                </span>{' '}
-                peak {countLabel(count).toLowerCase()} in the window
-              </span>
-              <span className="ml-auto flex items-center gap-4 text-xs">
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="h-0.5 w-4 rounded-full"
-                    style={{ background: 'var(--basalt-brand)' }}
-                  />
-                  Peak
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="h-0.5 w-4 rounded-full"
-                    style={{ background: 'var(--basalt-ink-muted)' }}
-                  />
-                  Average
-                </span>
-              </span>
-            </div>
-            <TimeChart
-              name={`${countLabel(count)} Issues`}
-              times={lines.times}
-              timeLabel={word}
-              series={[
-                { name: 'Average', values: lines.avg, tone: 'neutral', area: true },
-                { name: 'Peak', values: lines.peak, tone: 'accent' },
-              ]}
-              format={(value) => (Number.isInteger(value) ? String(value) : value.toFixed(1))}
-              height={160}
-            />
-            <div className="mt-2 flex justify-between text-xs text-muted-foreground tabular-nums">
-              <span>{word(lines.times[0] ?? 0)}</span>
-              <span>{range.bucket === 'day' ? 'Days are UTC days' : 'Now'}</span>
-              <span>{word(lines.times.at(-1) ?? 0)}</span>
-            </div>
-          </>
-        ) : (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            {isPending
-              ? 'Reading the events…'
-              : `The trend could not be read${error ? `: ${error.message}` : ''}. Reload the page to try again.`}
-          </p>
+    <div data-testid="flow-trend" className="min-w-0 pb-4">
+      <ChartCard
+        title="Issues over time"
+        info={word ? LANGUAGE[word] : undefined}
+        subtitle={
+          range.bucket === 'hour'
+            ? 'Issues, never sessions: the most at any instant of an hour and the average over it'
+            : 'Issues, never sessions: the most at any instant of a day (UTC) and the average over it'
+        }
+        controls={filterSlot([
+          spec(countField, 'Count', { as: 'segmented' }),
+          spec(rangeField, 'Window', { as: 'segmented' }),
+        ])}
+        phase={query}
+        figure={{
+          value: lines ? Math.max(0, ...lines.peak) : null,
+          period: `peak ${countLabel(count).toLowerCase()} in the window`,
+        }}
+        height="short"
+        chart={(box) => (
+          <TimeChart
+            name={`${countLabel(count)} Issues`}
+            height={box.height}
+            naming="legend"
+            data={points}
+            at={(point) => point.at}
+            timeLabel={(ms) => bucketWords(ms, range.bucket)}
+            series={[
+              { key: 'avg', name: 'Average', color: SERIES.quiet, value: (point) => point.avg, area: true },
+              { key: 'peak', name: 'Peak', color: SERIES.first, value: (point) => point.peak },
+            ]}
+            format={whole}
+          />
         )}
-      </div>
+      />
     </div>
   )
 }

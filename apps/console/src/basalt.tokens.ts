@@ -1,7 +1,7 @@
 // The app's series colors, authored once. Import-free: `basalt-ui tokens:css --extra` reads this file
 // and writes `--basalt-<group>-<key>` for each pair. This is the one file that writes raw color; a pair is
 // `{ light, dark }`. Chart color follows the entity, never its rank: slot 1 is blue wherever it appears. Slot 9, the quiet
-// "Other", is `--basalt-ink-muted`, never a ninth hue (kit/stacked-bars.tsx). Validated with the dataviz skill's
+// "Other", is `--basalt-ink-muted`, never a ninth hue (kit/series.ts). Validated with the dataviz skill's
 // validate_palette.js: light slots 2 to 5 sit under 3:1 on the page, so every chart that uses them carries a legend with totals and a table.
 export default {
   series: {
