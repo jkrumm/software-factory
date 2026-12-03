@@ -29,12 +29,15 @@ export interface TimeChartProps<D> extends Passed<D> {
   format: (value: number) => string
   /** The y values to label, for a scale of named levels. */
   ticks?: number[]
-  /** How a reading's time is worded in the tooltip and on the axis; default the clock time, for a chart that spans days. */
+  /** How a reading's time is worded in the tooltip and on the axis; default the clock time, with the day past a day. */
   timeLabel?: (ms: number) => string
 }
 
-const format24h = createFormat({ locale: 'en-GB', timeZone: 'host' })
-const clock = (ms: number): string => format24h.time(ms)
+const viewer = createFormat({ locale: 'en-GB', timeZone: 'host' })
+const clock = (ms: number): string => viewer.time(ms)
+const day = (ms: number): string => viewer.date(ms, 'day')
+/** A span past this holds the same clock time twice, so a reading is named by its day too. */
+const ONE_DAY_MS = 25 * 3_600_000
 
 /**
  * Readings over time as basalt-ui `Lines`, with what every Console time chart shares: an axis from zero, a reference
@@ -48,7 +51,7 @@ export function TimeChart<D>({
   reference,
   format,
   ticks,
-  timeLabel = clock,
+  timeLabel,
   naming,
   ...passed
 }: TimeChartProps<D>) {
@@ -58,8 +61,11 @@ export function TimeChart<D>({
   )
   const first = data[0]
   const last = data.at(-1)
-  const hours = first && last ? Math.max(1, Math.round((at(last) - at(first)) / 3_600_000)) : 0
-  const word = (x: string | number | Date) => timeLabel(new Date(x).getTime())
+  const span = first && last ? at(last) - at(first) : 0
+  const hours = first && last ? Math.max(1, Math.round(span / 3_600_000)) : 0
+  const days = timeLabel === undefined && span > ONE_DAY_MS
+  const reading = timeLabel ?? (days ? (ms: number) => `${day(ms)} ${clock(ms)}` : clock)
+  const ms = (x: string | number | Date) => new Date(x).getTime()
   return (
     <Lines
       {...passed}
@@ -68,8 +74,8 @@ export function TimeChart<D>({
       label={`${name}, last ${hours} h`}
       data={data}
       table
-      x={{ value: (d) => new Date(at(d)), format: word }}
-      y={{ domain: [0, ceiling], format, ticks }}
+      x={{ value: (d) => new Date(at(d)), format: (x) => reading(ms(x)) }}
+      y={{ domain: [0, ceiling], format, ticks: ticks?.filter((tick) => tick <= ceiling) }}
       refLines={line === undefined ? [] : [{ value: line, color: SERIES.faint, dashed: true }]}
       series={series.map((s) => {
         const marked = new Set(isolatedOrLast(data.map(s.value)).map((i) => data[i]))

@@ -11,8 +11,8 @@ import { cn } from '@/lib/utils'
 
 const PROCESS_ROWS = 5
 /** The charts are graphite: memory and load in ink, swap one step lighter. */
-const INK_MARK = 'var(--basalt-ink)'
-const SWAP_MARK = 'var(--basalt-ink-faint)'
+const INK_MARK = SERIES.ink.light
+const SWAP_MARK = SERIES.faint.light
 const CHART_HEIGHT = 64
 
 const timeOf = (sample: HostSample): number => Date.parse(sample.at)
