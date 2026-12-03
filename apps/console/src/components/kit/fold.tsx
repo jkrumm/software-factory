@@ -29,7 +29,7 @@ export function Fold({ title, count, open, onOpenChange, defaultOpen = false, ch
       className={className === undefined ? 'min-w-0' : `min-w-0 ${className}`}
     >
       <CollapsibleTrigger className="group flex w-full">
-        <span className="flex w-full items-center gap-2 border-b py-2 text-left text-md font-semibold tracking-tight transition-colors group-hover:bg-accent">
+        <span className="flex w-full items-center gap-2 border-b py-2 text-left text-md leading-normal font-semibold tracking-tight transition-colors group-hover:bg-accent">
           <CaretRightIcon
             weight="bold"
             aria-hidden="true"
