@@ -174,7 +174,7 @@ export const LANGUAGE = {
   regressed:
     'A shipped change that failed its watch: Verify or a probe found it broken after the ship. The lead goes back to work twice, the third time it is a stall',
   replan:
-    "An Issue whose lead proposes changes to a project's plan as a Spec with Decisions, and applies them on the owner's verdict (factory issue replan, gated on the approved Spec and the project's own Issues). Filed by the owner (factory plan replan <project>); one open per project. What waits behind a stopped head is the plan steward loop's, which needs no Replan",
+    "An Issue whose lead proposes changes to a project's plan as a Spec with Decisions, and applies them on its Looks good, the factory's by rule or the owner's where an owner gate's row changes (factory issue replan, gated on the approved Spec and the project's own Issues). Filed by the owner (factory plan replan <project>); one open per project. What waits behind a stopped head is the plan steward loop's, which needs no Replan",
   report: 'For information, never waits. A spike is a Report with a verdict',
   request:
     'An Errand no Issue raised (factory errand request, what ask-human.sh posts): no lead; it reaches the owner at once, except a request from ask-human, which passes the Errand screen first (one an agent can do is closed with the reason). It carries the command to run, where the hands must be (macbook, iphone, portal, any), a check, an expiry (7 days when it has no check), and a key that replaces an older open request with the same key',
@@ -208,7 +208,7 @@ export const LANGUAGE = {
     'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Throughput and read what keeps Issues from starting',
   signal: 'Anything that arrives and may become work. Has a kind, an origin and a trust level',
   size: "Triage's judgment of how much work an Issue is: small, medium, large. Kept on the Issue when triage settles it; none for an Issue the rules settled",
-  spec: "The lead's plan, written before the code it governs: Build, then Decided, and it fits a page (at most 4000 characters outside details blocks, fenced code and images; submit refuses more, and a Build over eight lines). It does not wait and pages no one; the owner may comment at any time, and the lead hears it as a note. Four wait for his verdict: an owner gate's, one its filer attached, a revision after his Changes, and a Replan that changes a plan row or cancels an Issue; a Replan that does neither is answered by the factory's looks_good and its reason, both stored as the outcome settled",
+  spec: "The lead's plan, written before the code it governs: Build, then Decided, and it fits a page (at most 4000 characters outside details blocks, fenced code and images; submit refuses more, and a Build over eight lines). It does not wait and pages no one; the owner may comment at any time, and the lead hears it, or his verdict, as a note. Only an owner gate's waits for him. A Replan's is answered by the factory's looks_good and its reason (stored as the outcome settled) unless a row its block names under plan is a gate",
   stale: 'A Needs you item that has waited more than 24 hours',
   stall: "A wait with a machine cause, the steward's to end",
   starting: 'Session state: no hook yet',

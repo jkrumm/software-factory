@@ -219,8 +219,8 @@ A Replan is an Issue (`Replan: <project>`) whose lead rereads the plan against t
 new, changed or dropped rows, `after` edges to add or remove, Issues to cancel or re-file. Every non-obvious choice is a Decision raised
 before the Spec is submitted. The owner files one with `factory plan replan <project> [--ask "..."]`; the factory files none. What waits behind a
 stopped head is the plan steward's (below), which needs no lead. A gate holds what needs its answer; a Replan frees the rest: a dependent is freed
-only when its work stands under every answer the owner can give and a revert undoes it. A proposal with an empty `plan` that cancels nothing is
-applied at once through the ship path; any other change goes to the owner. One Replan is open per project.
+only when its work stands under every answer the owner can give and a revert undoes it. A proposal is settled by rule and applied at once through the
+ship path, unless a row it names under `plan` is an owner gate: that one goes to the owner. One Replan is open per project.
 
 ### The plan steward
 
@@ -347,11 +347,12 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
 **Specs and Concepts** (`domains/checkpoints/spec-path.ts`, `app/checkpoints-specs.ts`)
 
 - `gate` is the one checkpoint: it owes a Spec only the owner's verdict ends, and `shipIssue` refuses the ship until one exists. `checkpoint: spec` still parses and is read as none (NL64).
-- Where a Spec goes is rule alone (NL53): a lead's Spec is its plan, recorded as settled with no wait (`recordedAsPlan`); an owner gate's, a filed one,
-  a revision after Changes and a Replan that changes a plan row go to the owner (`routeSpecs`). No workflow reads a Spec.
+- Where a Spec goes is rule alone (NL53, NL65): a lead's Spec is its plan, recorded as settled with no wait (`recordedAsPlan`), a revision
+  after Changes included. An owner gate's goes to the owner; a Replan's is settled by the factory unless a row its block names under `plan` is a
+  gate, and a block that does not parse is refused at submit (`routeSpecs`). No workflow reads a Spec.
 - No verdict within `SPEC_WAIT_HOURS` (24 h, `packages/contract/src/lane.ts`): `recheckReviews` defaults it to `looks_good`, or to `no_longer_applies` when its Issue closed.
 - The orchestrator may give a Spec's verdict (`delegateRefusal`), never a gate's or a Report's.
-- A filed Spec (`factory issue new --spec`) is stored as `filed-spec:<issue>` and starts no wait.
+- A document filed with an Issue (`factory issue new --spec`) is a Report keyed `filed-spec:<issue>`; the brief names it and nothing waits.
 
 **Reports and collections**: a Report with no Issue never waits or reaches Needs you; a collection's page belongs to at most one collection (`409 refused`).
 

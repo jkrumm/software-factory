@@ -285,7 +285,6 @@ const StaleReviewRow = z.object({
   title: z.string(),
   n: z.number().int(),
   created_at: z.date(),
-  filed: z.boolean(),
 })
 
 const RecheckRow = z.object({
@@ -605,8 +604,17 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
             SELECT 1 FROM factory.issue_events e
             WHERE e.issue_id = ${artifact.issueId} AND e.kind = 'filed' AND e.result = 'applied'
               AND e.payload->>'checkpoint' = 'gate'
-          ) AS gate`
-      const facts = z.object({ replan: z.boolean(), triaged: z.boolean(), gate: z.boolean() }).parse(origin)
+          ) AS gate,
+          ARRAY(
+            SELECT r.value->>'key'
+            FROM factory.replans p
+            JOIN factory.planning_projects pp ON pp.name = p.project
+            CROSS JOIN LATERAL jsonb_array_elements(pp.plan->'rows') r
+            WHERE p.issue_id = ${artifact.issueId} AND r.value->>'checkpoint' = 'gate'
+          ) AS gate_rows`
+      const facts = z
+        .object({ replan: z.boolean(), triaged: z.boolean(), gate: z.boolean(), gate_rows: z.array(z.string()) })
+        .parse(origin)
       const verdicts: unknown[] = await tx`
         SELECT * FROM factory.verdicts WHERE artifact_id = ${id} ORDER BY revision`
       const all = verdicts.map(verdictOf)
@@ -617,12 +625,11 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         revision: latest,
         origin: {
           replan: facts.replan,
-          filedSpec: artifact.key.startsWith('filed-spec:'),
           triaged: facts.triaged,
           gate: facts.gate,
+          gateRows: facts.gate_rows,
         },
         answered: all.some((v) => v.revision === revision),
-        earlier: all.filter((v) => v.revision < revision).map((v) => v.verdict),
         recorded: pathRow ? specPathRowOf(pathRow) : null,
       }
     },
@@ -680,7 +687,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
 
     async staleReviews({ before, limit }) {
       const rows: unknown[] = await tx`
-        SELECT a.id, a.issue_id, a.kind, a.title, r.n, r.created_at, a.key LIKE 'filed-spec:%' AS filed
+        SELECT a.id, a.issue_id, a.kind, a.title, r.n, r.created_at
         FROM factory.artifacts a
         JOIN LATERAL (
           SELECT n, created_at FROM factory.artifact_revisions WHERE artifact_id = a.id ORDER BY n DESC LIMIT 1
@@ -707,7 +714,6 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           title: row.title,
           revision: row.n,
           at: row.created_at,
-          filed: row.filed,
         }
       })
     },

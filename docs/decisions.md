@@ -625,3 +625,9 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   stored events, so nothing old breaks; `factory plan check` warns. The boot's issue-rows repair clears the checkpoint a
   triage flag left on a row. A lead may still submit a Spec of its own will. `gate` is unchanged. Judged by the 72-hour
   figure of `factory read fix-follow` (8.4 % on 19 to 23 November). Revert: the one commit.
+- **NL65 Only an owner gate's Spec waits for the owner (Issue 4619, 2026-12-03).** The plan's decision (row
+  `ren-spec-waits-leave`), changing NL53's four kinds: none of the other three waited from 21 to 26 November. A document
+  filed with `issue new --spec` is a Report the brief names: no queue hold, no verdict, no default. A revision after Changes
+  is the lead's plan. A Replan's Spec is settled by rule unless a row its block names under `plan` is a gate; its cancels
+  need no verdict (a reopen undoes one within 30 days), and `artifact submit` refuses a block that does not parse. The queue
+  reason `spec` stays a word for stored history only. Revert: the one commit.

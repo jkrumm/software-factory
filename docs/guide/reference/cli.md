@@ -24,9 +24,9 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory artifact list` | artifacts, newest first; a retired one only with `retired=true` |
 | `factory artifact new` | a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one) |
 | `factory artifact retire <id>` | a Report leaves the artifact list (`GET /v1/artifacts?retired=true` still has it); its address and revisions keep working |
-| `factory artifact revise <id>` | a revision of an artifact: the lead after a verdict of Changes, or, with no attempt, whoever filed a standalone Report or the Spec handed over with an Issue no lead works yet |
+| `factory artifact revise <id>` | a revision of an artifact: the lead after a verdict of Changes, or, with no attempt, whoever filed a Report, one handed over with an Issue (`issue new --spec`) included |
 | `factory artifact show <id>` | an artifact with one revision, its annotations (and the Unanchored ones) and verdicts |
-| `factory artifact submit <id>` | the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; an owner gate or a Replan that changes a plan row waits for the owner's verdict) or a Report (it never waits); a Report no Issue owns is `artifact new` |
+| `factory artifact submit <id>` | the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits); a Report no Issue owns is `artifact new` |
 | `factory artifact verdict <id>` | the owner's verdict: looks_good, with_notes, changes or no_longer_applies; it reaches the lead as its next turn |
 
 ## capacity

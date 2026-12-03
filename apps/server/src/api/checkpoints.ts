@@ -384,7 +384,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'artifact.submit',
           summary:
-            "the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; an owner gate or a Replan that changes a plan row waits for the owner's verdict) or a Report (it never waits); a Report no Issue owns is `artifact new`",
+            "the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits); a Report no Issue owns is `artifact new`",
         },
       },
     )
@@ -483,7 +483,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'artifact.revise',
           summary:
-            'a revision of an artifact: the lead after a verdict of Changes, or, with no attempt, whoever filed a standalone Report or the Spec handed over with an Issue no lead works yet',
+            'a revision of an artifact: the lead after a verdict of Changes, or, with no attempt, whoever filed a Report, one handed over with an Issue (`issue new --spec`) included',
         },
       },
     )

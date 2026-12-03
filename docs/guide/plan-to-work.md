@@ -18,7 +18,7 @@ A plan is a project's `docs/plan.yaml`: the work not yet filed. The server reads
 
 Many leads append rows at once, faster than CI runs. A git merge driver keeps appends from conflicting; a change to an existing line stays a conflict a person reads.
 
-**Replan** is an Issue whose lead rereads a project's plan against its open and closed Issues and proposes changes as a Spec. The edit lands only on a Looks good.
+**Replan** is an Issue whose lead rereads a project's plan against its open and closed Issues and proposes changes as a Spec. The edit lands on a Looks good, which the factory gives by rule unless the replan changes an owner gate's row.
 
 The file's format: [`docs/plan.md`](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md). Code: [`plan.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/plan.ts), [`plan-merge.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/plan-merge.ts), [`replan.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/replan.ts).
 

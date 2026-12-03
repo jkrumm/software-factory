@@ -8,7 +8,7 @@ import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, type IssueWriteError, recordIn } from './issues.ts'
-import { attachSpec, type FiledSpecDeps, type SpecRefused, type StoredSpec, storeSpecBlob } from './filed-spec.ts'
+import { attachReport, type FiledReportDeps, type StoredReport, storeReportBlob } from './filed-report.ts'
 import { addEdges } from './planning-chain.ts'
 import { setupBlocker, type SetupPolicy } from './issue-setup.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
@@ -26,7 +26,7 @@ export interface NewIssueInput {
   lane?: string | undefined
   /** `gate`: the lead owes a Spec only the owner's verdict ends; `spec` is read as none */
   checkpoint?: 'spec' | 'gate' | undefined
-  /** a Spec the filer wrote (markdown): stored with the Issue, which the queue holds until it has a verdict */
+  /** a document the filer wrote (markdown): stored as a Report of the Issue, named in its brief; nothing waits on it */
   spec?: string | undefined
   /** its title; default: the first `# ` heading, else the Issue's title */
   specTitle?: string | undefined
@@ -47,7 +47,7 @@ export interface NewIssueInput {
 
 export type NewIssueError =
   /** the repo is not a directory inside the allowed roots (`realpath` on both sides): nothing is stored */
-  { kind: 'repo_outside_roots'; detail: string } | SeatRefused | SpecRefused | PlanningError | IssueWriteError
+  { kind: 'repo_outside_roots'; detail: string } | SeatRefused | PlanningError | IssueWriteError
 
 export interface NewIssued {
   issue: Issue
@@ -77,8 +77,8 @@ export function filedAs(input: Pick<NewIssueInput, 'source' | 'actor'>): {
   return { kind: 'bug', origin: 'you', notice: ALERT_NOTICE }
 }
 
-export interface NewIssueDeps extends Omit<PlanningDeps, 'uow'>, Pick<FiledSpecDeps, 'blobs' | 'consoleUrl'> {
-  /** planning's stores, and the checkpoints' for the Spec a filer attaches */
+export interface NewIssueDeps extends Omit<PlanningDeps, 'uow'>, Pick<FiledReportDeps, 'blobs'> {
+  /** planning's stores, and the checkpoints' for the document a filer attaches */
   uow: UnitOfWork<PlanningStores & { checkpoints: CheckpointStore; collections: CollectionStore }>
   /** the trust boundary: the repo's real path, or a refusal when it is outside the roots (`adapters/git/repos.ts`) */
   locate(repo: string): Promise<Result<string, PortError>>
@@ -127,11 +127,11 @@ export async function fileNewIssue(
     }
   }
   const title = cleanText(input.title) || 'untitled'
-  let spec: StoredSpec | undefined
+  let report: StoredReport | undefined
   if (input.spec !== undefined) {
-    const stored = await storeSpecBlob(deps, { content: input.spec, given: input.specTitle, fallback: title })
+    const stored = await storeReportBlob(deps, { content: input.spec, given: input.specTitle, fallback: title })
     if (!stored.ok) return stored
-    spec = stored.value
+    report = stored.value
   }
   const filedKind = filedAs(input)
   // a repo only the allowlist admits is another organisation's: decided before the transaction (it reads the disk)
@@ -153,7 +153,7 @@ export async function fileNewIssue(
           origin: filedKind.origin,
           ...(seat ? { seat } : {}),
           ...(input.lane ? { lane: input.lane } : {}),
-          ...(input.checkpoint || spec ? { checkpoint: input.checkpoint ?? ('spec' as const) } : {}),
+          ...(input.checkpoint ? { checkpoint: input.checkpoint } : {}),
           ...(input.after.length > 0 || input.alone ? { edges: 'stated' as const } : {}),
           ...filer,
           ...(input.notBefore ? { notBefore: new Date(notBeforeMs(input.notBefore)).toISOString() } : {}),
@@ -185,8 +185,8 @@ export async function fileNewIssue(
         if (!waits.ok) return waits
       }
     }
-    if (spec) {
-      const attached = await attachSpec(deps, stores.checkpoints, issue, spec)
+    if (report) {
+      const attached = await attachReport(deps, stores.checkpoints, issue.id, report)
       if (!attached.ok) return attached
     }
     const answered = { filed: true, ...notice, ...seatNotice }

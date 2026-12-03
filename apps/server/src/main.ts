@@ -617,7 +617,6 @@ async function serve(booted: Booted): Promise<void> {
         },
         roles,
         blobs: fileBlobStore(checkpointSettings.blobDir),
-        consoleUrl: checkpointSettings.line.consoleUrl,
       },
       checkpoints,
       seatCost: async (tier) => {

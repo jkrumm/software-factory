@@ -234,7 +234,7 @@ describe('the filing contract', () => {
       'at most 4000 characters (an HTML Spec: its visible text outside details)',
       'field standard tools',
       'build at once: it does not wait',
-      'Four Specs wait for his verdict',
+      "Only an owner gate's Spec waits for his verdict",
     ])
       expect(await help('artifact', 'submit')).toContain(word)
     for (const word of [
@@ -249,7 +249,7 @@ describe('the filing contract', () => {
       expect(await help('errand', 'raise')).toContain(word)
     expect(await help('artifact', 'revise')).toContain('(409)')
     expect(await help('artifact', 'revise')).toContain('at most 4000 characters of text outside <details> blocks')
-    expect(await help('issue', 'new')).toContain('at most 4000 characters outside <details> blocks')
+    expect(await help('issue', 'new')).toContain('Nothing waits on it')
     expect(await help('artifact', 'annotation-reply')).toContain('refused while one is unanswered')
     expect(await help('issue', 'defer')).toContain('every 15 minutes')
     expect(await help('issue', 'ship')).toContain('`met: ` or `not met: `')

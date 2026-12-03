@@ -399,7 +399,6 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     state: i.state,
     waitReason: i.waitReason,
     finalizing: i.finalizing,
-    specPending: i.specPending,
     notBefore: i.notBefore,
     size: i.size,
     since: i.since,

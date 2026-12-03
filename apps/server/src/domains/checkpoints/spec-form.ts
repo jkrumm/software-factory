@@ -5,8 +5,8 @@ import { withoutFences } from './pictures.ts'
 /**
  * The form of a Spec (Issue 2799): it fits a page. A Markdown Spec opens with a Build section and a Decided section, and
  * the text outside details blocks, fenced code and images is at most `SPEC_VISIBLE_MAX` characters; an HTML Spec is held to
- * the same count on its visible text outside details. `specFormRefusal` is the one check, run on `artifact submit`,
- * `artifact revise` and `issue new --spec`; it answers null for a Spec that fits, else the words the lead reads.
+ * the same count on its visible text outside details. `specFormRefusal` is the one check, run on `artifact submit`
+ * and `artifact revise`; it answers null for a Spec that fits, else the words the lead reads.
  */
 
 const DETAILS_TAG = /<(\/?)details\b[^>]*>/gi

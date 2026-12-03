@@ -170,8 +170,6 @@ function fileFailure(error: NewIssueError | PortError): Response {
       return refusedFiling(error.detail, 'repo_outside_roots')
     case 'seat_refused':
       return refusedFiling(`${error.field}: ${error.detail}`, 'seat_refused')
-    case 'spec_refused':
-      return refusedFiling(`spec: ${error.detail}`, 'spec_refused')
     case 'unknown_issue': {
       const named = 'issue' in error ? error.issue : error.issueId
       return refusedFiling(`after: no Issue ${named}`, 'unknown_after')

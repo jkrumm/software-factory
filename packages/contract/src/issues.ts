@@ -41,9 +41,9 @@ export const NewIssueBody = z
     lane: LaneName.optional(),
     /** `gate`: its lead owes a one-page Spec and waits for the owner's verdict; `spec` is read as none */
     checkpoint: CheckpointName.optional(),
-    /** a Spec the filer already wrote (markdown): stored with the Issue, which waits in the queue for its verdict */
+    /** a document the filer already wrote (markdown): stored as a Report of the Issue; nothing waits on it */
     spec: z.string().trim().min(1).max(NEW_ISSUE_SPEC_MAX).optional(),
-    /** its title; default: the first `# ` heading of the Spec, else the Issue title */
+    /** its title; default: the first `# ` heading of the document, else the Issue title */
     specTitle: z.string().trim().min(1).max(NEW_ISSUE_SPEC_TITLE_MAX).optional(),
     text: Text.optional(),
     key: z.string().trim().min(1).max(200).optional(),

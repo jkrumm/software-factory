@@ -17,7 +17,7 @@ export const CheckpointName = z.enum(['spec', 'gate']).meta({ id: 'CheckpointNam
 export type CheckpointName = z.infer<typeof CheckpointName>
 
 /**
- * How long a Concept, a filed Spec, a Replan or a revision after Changes waits for the owner's verdict before the lead takes
- * its own defaults. A gate has no default; a lead's Spec does not wait at all.
+ * How long a Concept, or a Replan that changes an owner gate's row, waits for the owner's verdict before the lead takes its
+ * own defaults. A gate has no default; a lead's Spec does not wait at all.
  */
 export const SPEC_WAIT_HOURS = 24

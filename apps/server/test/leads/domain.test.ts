@@ -453,13 +453,14 @@ describe('the brief', () => {
     ])
   })
 
-  test('the Checkpoint section names the checkpoint, a filed Spec names its artifact, and an unflagged Issue has none', () => {
+  test('the Checkpoint section names the checkpoint, a filed document has its own, and an unflagged Issue has none', () => {
     const spec = buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'spec' } })
     const gate = buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'gate' } })
     expect(gate).toContain('`gate`')
     expect(headings(spec)).not.toContain('## Checkpoint')
-    const filed = buildBrief({ ...input, filedSpec: { artifact: 'art_9', title: 'the plan', verdict: null } })
-    expect(headings(filed)).toContain('## Checkpoint')
+    const filed = buildBrief({ ...input, filedReport: { artifact: 'art_9', title: 'the plan' } })
+    expect(headings(filed)).toContain("## The filer's document")
+    expect(headings(filed)).not.toContain('## Checkpoint')
     expect(filed).toContain('factory artifact show art_9')
     expect(headings(buildBrief(input))).not.toContain('## Checkpoint')
   })

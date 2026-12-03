@@ -68,7 +68,7 @@ test('the owner files one Replan per project: the second call adds its ask as a 
   expect(work.code).toBe(4)
 })
 
-test("the Replan's lead raises a Decision and submits a Spec: both reach Needs you", async () => {
+test("the Replan's lead raises a Decision, which reaches Needs you, and submits a Spec the rules settle", async () => {
   const [open] = await replanIssues('app')
   const id = open?.issue_id ?? ''
   await admitted(lab, id)
@@ -112,15 +112,16 @@ test("the Replan's lead raises a Decision and submits a Spec: both reach Needs y
           attempt: 1,
           kind: 'spec',
           title: 'Replan: app',
-          content: '# Replan\n\n## Build\n\nDrop row export.\n\n## Decided\n\nDrop it: unused.',
+          content:
+            '# Replan\n\n## Build\n\nDrop row export.\n\n## Decided\n\nDrop it: unused.\n\n```replan\n{"plan":["export"],"edges":{"add":[],"remove":[]},"cancel":[]}\n```',
         }),
       ])
     ).json,
   )
   expect(submitted.issue).toMatchObject({ state: 'waiting', waitReason: 'review' })
-  // a Spec reaches Needs you once the rules pass it to him
+  // a changed row that is no gate's is settled by rule: it never reaches the owner
   await mustRoute(lab.server, 'POST', '/v1/checkpoints/pass')
-  expect((await needs()).items.find((item) => item.id === submitted.artifact.id)).toMatchObject({ kind: 'review' })
+  expect((await needs()).items.find((item) => item.id === submitted.artifact.id)).toBeUndefined()
 })
 
 test('a long wait with an Issue behind it files no Replan: the plan steward loop answers it', async () => {
