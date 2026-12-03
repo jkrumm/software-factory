@@ -619,16 +619,34 @@ describe('factory land', () => {
   test('every check passed and the CI workflow never registers a run: refused early, naming it and the workflows the head holds', async () => {
     await mkdir(join(work, '.github', 'workflows'), { recursive: true })
     await writeFile(join(work, '.github', 'workflows', 'validate.yml'), 'name: Validate\n')
+    await writeFile(join(work, '.github', 'workflows', 'release.yml'), 'name: Release\n')
     await git(work, 'add', '.github')
     await git(work, 'commit', '--quiet', '-m', 'ci: validate')
     await writeFile(join(state, 'head-runs'), '[]')
     const result = await land([], { FACTORY_LAND_NO_RUN_MS: '200', FACTORY_LAND_POLL_MS: '10' }).done
     expect(result.code).toBe(1)
     expect(result.err).toMatch(/land: ci: refused: no run of ci\.yml on [0-9a-f]{7} \d+s after every check passed/)
-    expect(result.err).toContain('has no ci.yml, only: validate.yml')
+    expect(result.err).toContain('has no ci.yml, only: release.yml, validate.yml')
     expect(result.err).toContain('set ciWorkflow')
     expect(result.err).not.toContain('--no-ci')
     expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a repo whose only workflow is check.yml and names none: that workflow is the CI, and the land log names its run', async () => {
+    await mkdir(join(work, '.github', 'workflows'), { recursive: true })
+    await writeFile(join(work, '.github', 'workflows', 'check.yml'), 'name: check\n')
+    await git(work, 'add', '.github')
+    await git(work, 'commit', '--quiet', '-m', 'ci: check')
+    await writeFile(join(state, 'head-runs'), '[]')
+    await writeFile(
+      join(state, 'head-other-runs'),
+      '[{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/9"}]',
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('check.yml run https://github.com/o/app/actions/runs/9')
+    expect(await calls()).toContain('--workflow check.yml')
+    expect(await calls()).not.toContain('--workflow ci.yml')
   })
 
   test('the named workflow is on the head and never ran: the refusal also names a late start and a paths filter', async () => {
