@@ -171,7 +171,8 @@ export function sshProbe(input: {
   const trim = async (docker: string): Promise<void> => {
     // a failed sweep never holds back the idle rules below
     await sweep().catch((error: unknown) => input.log?.(`step host sweep failed: ${String(error)}`))
-    const script = docker + trimScript({ stepLabel: STEP_LABEL, root, scratch: kind === 'server' })
+    const script =
+      docker + trimScript({ stepLabel: STEP_LABEL, root, scratch: kind === 'server', volumes: kind === 'runner-mode' })
     const result = await run([...ssh, kind === 'server' ? script : viaSh(script)], TRIM_TIMEOUT_MS, helperEnv())
     // stdout and stderr arrive joined: the script's own lines are the ones that start with `trim:`
     const lines = result.stdout.trim().split('\n')

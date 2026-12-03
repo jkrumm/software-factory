@@ -232,6 +232,8 @@ export {
   queueSwitchWords,
   RefreshAnswer,
   RemoteGrant,
+  STEP_CACHE_VOLUME,
+  STEP_COPY_LABEL,
   Slot,
   SlotBody,
   SlotRelease,

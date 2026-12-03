@@ -3,7 +3,13 @@ import { existsSync, readFileSync, statSync, utimesSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
-import type { RemoteGrant, StepDisagreement, TestResult } from '@software-factory/contract'
+import {
+  type RemoteGrant,
+  STEP_CACHE_VOLUME,
+  STEP_COPY_LABEL,
+  type StepDisagreement,
+  type TestResult,
+} from '@software-factory/contract'
 
 /**
  * A step run off the mini (issue 1793, docs/architecture.md "Steps off the mini"). `factory slot run` was granted a slot
@@ -101,6 +107,38 @@ const dockerHost = (grant: Pick<RemoteGrant, 'docker'>): string[] =>
 const platformArgs = (grant: Pick<RemoteGrant, 'platform'>): string[] =>
   grant.platform === undefined ? [] : [`--platform ${grant.platform}`]
 
+/**
+ * The volumes of a grant that says `volumes`: the copy as its label names it (`<project>/<n>`) and the volume of its
+ * `node_modules`, one per platform, so another platform's native binaries are never met.
+ */
+function volumesOf(grant: RemoteGrant): { copy: string; modules: string } | null {
+  if (grant.volumes !== true) return null
+  const copy = grant.dir.slice(rootOf(grant).length + 1)
+  const platform = grant.platform?.replace('/', '-') ?? 'native'
+  return { copy, modules: `factory-modules.${copy.replaceAll(/[^A-Za-z0-9_.-]/g, '.')}.${platform}` }
+}
+
+/**
+ * Before the containers of such a grant: both volumes made (a second `create` changes nothing) and given to the user the
+ * containers run as, since a new volume belongs to root. The mountpoint is made first, so docker's root does not make it.
+ */
+function volumeLines(grant: RemoteGrant, image: string): string[] {
+  const volumes = volumesOf(grant)
+  if (volumes === null) return []
+  const { copy, modules } = volumes
+  const own = [
+    'docker run --rm',
+    ...platformArgs(grant),
+    `--network none --user 0:0 -v ${STEP_CACHE_VOLUME}:/own/cache -v ${modules}:/own/modules`,
+    `--entrypoint chown ${image} "$(id -u):$(id -g)" /own/cache /own/modules`,
+  ].join(' ')
+  return [
+    `mkdir -p ${shq(grant.dir)}/node_modules || exit 125`,
+    `docker volume create ${STEP_CACHE_VOLUME} >/dev/null && docker volume create --label ${shq(`${STEP_COPY_LABEL}=${copy}`)} ${modules} >/dev/null || exit 125`,
+    `${own} || exit 125`,
+  ]
+}
+
 /** The caller's environment that reaches the step: what changes how tools print, never a token or a secret. */
 const PASSED_ENV = ['TERM', 'NO_COLOR', 'FORCE_COLOR', 'LANG', 'LC_ALL', 'TZ'] as const
 
@@ -168,6 +206,7 @@ export function remoteScript(input: {
     const value = input.env[key]
     return value === undefined ? [] : ['-e', shq(`${key}=${value}`)]
   })
+  const volumes = volumesOf(grant)
   const common = [
     '--rm --init',
     ...platformArgs(grant),
@@ -183,7 +222,9 @@ export function remoteScript(input: {
     // the worktree's `.git` names its gitdir in the bare repository by the host's absolute path: mounted there, git works
     `-v "$HOME"/${shq(grant.repo)}:"$HOME"/${shq(grant.repo)}`,
     `-v "$HOME"/${dir}.run:/factory`,
-    `-v "$HOME"/${shq(`${rootOf(grant)}/.cache`)}:/cache`,
+    ...(volumes === null
+      ? [`-v "$HOME"/${shq(`${rootOf(grant)}/.cache`)}:/cache`]
+      : [`-v ${STEP_CACHE_VOLUME}:/cache`, `-v ${volumes.modules}:${shq(`${input.root}/node_modules`)}`]),
     `-w ${shq(input.root)}`,
   ]
   const install = ['docker run', `--name ${name}-install`, ...common, input.image, 'sh -c', shq(installWrapper())].join(
@@ -219,6 +260,7 @@ export function remoteScript(input: {
     `else git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
     `printf %s ${platform} > ${installedFor} || exit 125`,
     // the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe inside the trap's quotes
+    ...volumeLines(grant, input.image),
     `trap 'docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null' EXIT HUP INT TERM`,
     `${install} || exit 125`,
     step,
@@ -232,7 +274,7 @@ function prepareScript(input: { grant: RemoteGrant; tag: string; bun: string }):
   return [
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
-    `mkdir -p ${shq(`${rootOf(grant)}/.cache`)} && { [ -d ${repo} ] || git init -q --bare ${repo}; } || exit 125`,
+    `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -d ${repo} ] || git init -q --bare ${repo}; } || exit 125`,
     `docker image inspect ${input.tag} >/dev/null 2>&1 && exit 0`,
     `echo "factory: building the step image ${input.tag} on the step host (once)" >&2`,
     // the label is what the host's daily image prune may be told to keep (`docker image prune --filter label!=factory.image`)
