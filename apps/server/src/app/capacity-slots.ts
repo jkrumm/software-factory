@@ -646,7 +646,7 @@ export async function touchSlot(
       // a pinned call granted here says why the pin did not go: the CLI prints it on the grant
       const pinnedWhy =
         touched.view.granted && input.pin !== undefined && input.pin !== MINI
-          ? `pinned to ${hostLabel(input.pin)}, it runs on the mini: ${stay?.why ?? (input.remote === true ? `${hostLabel(input.pin)} is not a step host of this server` : 'the call did not ask to leave the mini')}`
+          ? pinnedAwayWhy(input.pin, input, stay?.why)
           : null
       const why =
         pinnedWhy ??
@@ -882,6 +882,25 @@ function declaredRemoteStep(input: {
       ...(host.kind === 'runner-mode' ? { root: rootOf(host), volumes: true } : {}),
     },
   }
+}
+
+/**
+ * Why a call pinned to a host runs on the mini: the step's own stay reason, else why that host took no part in this call.
+ */
+function pinnedAwayWhy(
+  pin: StepHost,
+  input: { remote?: boolean | undefined; notOn?: readonly StepHost[] | undefined },
+  stay: string | undefined,
+): string {
+  const label = hostLabel(pin)
+  const why =
+    stay ??
+    (input.notOn?.includes(pin)
+      ? `${label} failed this step`
+      : input.remote === true
+        ? `${label} is not a step host of this server`
+        : 'the call did not ask to leave the mini')
+  return `pinned to ${label}, it runs on the mini: ${why}`
 }
 
 /** The signal a test that disagreed twice is filed with: a request to the repo that owns the test. */
