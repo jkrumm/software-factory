@@ -424,7 +424,7 @@ function Accounts() {
       <div className="grid gap-8">
         <Section title="Order now" hint="account" aside={<LaneSwitch lanes={view.lanes} lane={lane} />}>
           {inService.length === 0 ? (
-            <EmptyState title="No account is in service">Add one with claude-account add, then verify it.</EmptyState>
+            <EmptyState title="No account is in service" cause="Add one with claude-account add, then verify it." />
           ) : (
             <OrderNow view={view} lane={lane} />
           )}

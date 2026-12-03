@@ -100,9 +100,10 @@ function Artifacts() {
     return (
       <Page>
         <PageHeader title="Artifacts" />
-        <EmptyState title="No artifact yet">
-          A Spec, Concept or Report shows here as soon as a lead hands one over.
-        </EmptyState>
+        <EmptyState
+          title="No artifact yet"
+          cause="A Spec, Concept or Report shows here as soon as a lead hands one over."
+        />
       </Page>
     )
 
@@ -194,9 +195,10 @@ function Artifacts() {
         </section>
       ) : null}
       {shelf.groups.length === 0 && shelf.pinned.length === 0 ? (
-        <EmptyState title="Nothing matches">
-          No artifact has this kind in this project. Remove a filter to see the rest.
-        </EmptyState>
+        <EmptyState
+          title="Nothing matches"
+          cause="No artifact has this kind in this project. Remove a filter to see the rest."
+        />
       ) : (
         <div className="flex flex-col gap-1" aria-label="Artifacts by project" role="group">
           {shelf.groups.map(({ project: name, items }) => (

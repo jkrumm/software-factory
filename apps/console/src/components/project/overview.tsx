@@ -325,9 +325,10 @@ export function Overview({ name }: { name: string }) {
               <UpcomingRows name={name} rows={upcoming} />
             </div>
           ) : open && plan.isError ? (
-            <EmptyState title="The plan did not load">
-              Reload the page to try again. Issues that have not started are in Work.
-            </EmptyState>
+            <EmptyState
+              title="The plan did not load"
+              cause="Reload the page to try again. Issues that have not started are in Work."
+            />
           ) : (
             <Skeleton height={320} />
           )}

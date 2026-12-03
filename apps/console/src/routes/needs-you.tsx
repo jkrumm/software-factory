@@ -130,7 +130,7 @@ function NeedsYou() {
         <SinceBand now={now} />
         <OwnerLoadLine load={data.load} />
         {notice}
-        <EmptyState title="Nothing waits on you">The factory will say here when it needs a decision.</EmptyState>
+        <EmptyState title="Nothing waits on you" cause="The factory will say here when it needs a decision." />
       </Page>
     )
   }
@@ -168,9 +168,10 @@ function NeedsYou() {
         {notice}
         <PushToMacbook items={data.items} onSent={onSent} />
         {errandCount === 0 ? (
-          <EmptyState title="Nothing needs your hands">
-            An errand shows here when it needs a device or a portal.
-          </EmptyState>
+          <EmptyState
+            title="Nothing needs your hands"
+            cause="An errand shows here when it needs a device or a portal."
+          />
         ) : (
           <Desk items={data.items} onSent={onSent} />
         )}
@@ -312,12 +313,8 @@ function NeedsYou() {
       ) : null}
       {visible.length === 0 && settings.length === 0 && (only || project) ? (
         <EmptyState
-          title={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
-          action={
-            <Link to="/needs-you" search={{}} className="text-sm underline underline-offset-4">
-              Show everything that waits
-            </Link>
-          }
+          cause={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
+          action={{ label: 'Show everything that waits', onClick: () => void navigate({ search: {} }) }}
         />
       ) : null}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">

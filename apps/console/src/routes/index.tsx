@@ -244,7 +244,7 @@ function Overview() {
       <Page fluid>
         <PageHeader title="Overview" />
         <OverviewBand data={data} now={now} />
-        <EmptyState title="Nothing in flight">Issues show here as they are filed and while they move.</EmptyState>
+        <EmptyState title="Nothing in flight" cause="Issues show here as they are filed and while they move." />
       </Page>
     )
   }

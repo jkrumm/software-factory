@@ -136,11 +136,7 @@ function Table({
 
 /** An empty panel: `children` is why, `next` the first step (a longer window is the usual one). */
 function Nothing({ children, next = 'Choose a longer window above.' }: { children: string; next?: string }) {
-  return (
-    <EmptyState title={children} icon={CpuIcon}>
-      {next}
-    </EmptyState>
-  )
+  return <EmptyState title={children} cause={next} icon={CpuIcon} />
 }
 
 const dash = (value: number | null, format: (v: number) => string): string => (value === null ? '–' : format(value))

@@ -443,7 +443,7 @@ test('the project switcher moves to another project on the tab that is open, and
 test('a project the factory never read says so', async ({ page }) => {
   await page.goto('/projects/nowhere')
   await expect(page.getByText('No project of that name')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'All projects' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'All projects' })).toBeVisible()
 })
 
 test('the palette opens the project page too', async ({ page }) => {

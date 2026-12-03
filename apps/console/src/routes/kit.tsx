@@ -6,7 +6,6 @@ import {
   ProhibitIcon,
   QueueIcon,
   RocketLaunchIcon,
-  TrayIcon,
   WarningCircleIcon,
 } from '@phosphor-icons/react'
 import { ISSUE_KINDS } from '@software-factory/contract'
@@ -424,27 +423,19 @@ function Kit() {
         </Section>
 
         <Section title="EmptyState and Skeleton">
-          <Note>One sentence and an icon tile. A skeleton has the height of what replaces it.</Note>
-          <EmptyState icon={TrayIcon} title="Nothing waits for you">
-            New Decisions and Errands show up here.
-          </EmptyState>
+          <Note>basalt's empty state with the Console's tray icon. A skeleton has the height of what replaces it.</Note>
+          <EmptyState title="Nothing waits for you" cause="New Decisions and Errands show up here." />
           <div className="mt-4 flex flex-col gap-2">
             <Skeleton height={20} width="60%" />
             <Skeleton height={14} />
             <Skeleton height={56} />
           </div>
           <EmptyState
-            className="mt-4"
             icon={WarningCircleIcon}
             title="Could not load Flow"
-            action={
-              <Button variant="outline" onClick={() => undefined}>
-                Retry
-              </Button>
-            }
-          >
-            The server did not answer in time.
-          </EmptyState>
+            cause="The server did not answer in time."
+            action={{ label: 'Retry', onClick: () => undefined }}
+          />
         </Section>
       </div>
     </div>

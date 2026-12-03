@@ -102,9 +102,10 @@ function ShipSection({ ship, now }: { ship: Ship; now: number }) {
 export function Evidence({ issue, now }: { issue: ReadIssueDetail; now: number }) {
   if (issue.shipping.length === 0 && issue.evidence.length === 0)
     return (
-      <EmptyState title="Nothing has been shipped yet.">
-        The ship and its Verify result show here once the lead ships.
-      </EmptyState>
+      <EmptyState
+        title="Nothing has been shipped yet."
+        cause="The ship and its Verify result show here once the lead ships."
+      />
     )
   const ships = [...issue.shipping].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
   return (

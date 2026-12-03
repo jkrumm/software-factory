@@ -287,9 +287,10 @@ function FrictionBody({ model }: { model: FrictionModel }) {
   if (ranking.top.length === 0) {
     return (
       <div className={cn(PANEL, 'p-4')} style={PANEL_SHADOW}>
-        <EmptyState title="Nothing counted">
-          No friction was recorded in this window. Choose a longer window above.
-        </EmptyState>
+        <EmptyState
+          title="Nothing counted"
+          cause="No friction was recorded in this window. Choose a longer window above."
+        />
       </div>
     )
   }

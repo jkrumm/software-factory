@@ -124,7 +124,7 @@ test('a kind with nothing waiting says so and links back', async ({ page, apiUrl
   if (!empty) return
   await page.goto(`/needs-you?kind=${empty}`)
   await expect(page.getByText('Nothing of this kind waits.')).toBeVisible()
-  await page.getByRole('link', { name: 'Show everything that waits' }).click()
+  await page.getByRole('button', { name: 'Show everything that waits' }).click()
   await expect(page).not.toHaveURL(/kind=/)
 })
 

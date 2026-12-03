@@ -31,7 +31,7 @@ function Projects() {
     return (
       <Page>
         <PageHeader title="Projects" />
-        <EmptyState title="No project yet">A repo shows here once the factory has read its project.yaml.</EmptyState>
+        <EmptyState title="No project yet" cause="A repo shows here once the factory has read its project.yaml." />
       </Page>
     )
   const moving = projects.filter((p) => p.shipped.hours.some((n) => n > 0)).length

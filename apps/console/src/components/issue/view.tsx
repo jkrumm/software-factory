@@ -22,13 +22,14 @@ function IssueGap({ id, narrow }: { id: string; narrow?: boolean }) {
   const screen = useScreen(issue)
   if (error instanceof ApiError && error.status === 404)
     return (
-      <EmptyState title="No such Issue">
-        It may have a different number than the link says. Search for it in the command palette.
-      </EmptyState>
+      <EmptyState
+        title="No such Issue"
+        cause="It may have a different number than the link says. Search for it in the command palette."
+      />
     )
   if (screen === 'failed')
     return (
-      <EmptyState title="This Issue is not available">The factory could not be reached. It will try again.</EmptyState>
+      <EmptyState title="This Issue is not available" cause="The factory could not be reached. It will try again." />
     )
   return <IssueSkeleton narrow={narrow} />
 }
