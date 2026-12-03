@@ -54,6 +54,8 @@ const Fact = z.object({
   first_watch: z.string().nullable(),
   /** watch 1 shipped from an attempt the light rule seated */
   first_watch_light: z.boolean().nullable(),
+  /** the role row of the attempt watch 1 shipped from; null when none shipped or its seat named none */
+  first_watch_role: z.string().nullable(),
   /** watch 1 shipped from an attempt that ran under a move-up seat (`lead_move_up`) */
   first_watch_move_up: z.boolean().nullable(),
   regressions: z.coerce.number().int(),
@@ -85,6 +87,11 @@ const NO_PAIR: Pair = { tier: null, effort: null }
 const onLightSeat = (fact: Fact): boolean => fact.first_watch_light === true
 /** The seats the light rule names: light and open-light both move up to the lead row. */
 const ruleSeat = (seat: Seat): boolean => seat === 'light' || seat === 'open-light'
+/** Watch 1 shipped from an attempt on the open row of the rung: a watch of a Claude lead the Issue was moved up to is not the open seat's. */
+const onOpenSeat =
+  (role: string) =>
+  (fact: Fact): boolean =>
+    fact.first_watch_role === role
 const anySeat = (): boolean => true
 const stepOf = (move: MoveFact): Step => (move.move_to === 'strong' ? 'lead' : 'light')
 
@@ -133,6 +140,11 @@ export async function factsOf(sql: SQL, w: Window, now: Date): Promise<Fact[]> {
           WHERE l.issue_id = c.issue_id AND l.kind = 'lead_started' AND l.result = 'applied'
             AND (l.payload->>'attempt')::int = w.attempt AND l.payload->'seat'->>'rule' IS NOT NULL)
         FROM factory.quality_watches w WHERE w.issue_id = c.issue_id AND w.watch = 1) AS first_watch_light,
+      (SELECT l.payload->'seat'->>'role'
+        FROM factory.quality_watches w
+        JOIN factory.issue_events l ON l.issue_id = w.issue_id AND l.kind = 'lead_started' AND l.result = 'applied'
+          AND (l.payload->>'attempt')::int = w.attempt
+        WHERE w.issue_id = c.issue_id AND w.watch = 1 ORDER BY l.version DESC LIMIT 1) AS first_watch_role,
       (SELECT EXISTS (
           SELECT 1 FROM factory.issue_events l
           WHERE l.issue_id = c.issue_id AND l.kind = 'lead_started' AND l.result = 'applied'
@@ -224,7 +236,10 @@ async function rowOf(
   ships: readonly FollowShip[],
   now: Date,
 ): Promise<SeatKpiRow> {
-  const pass = firstPass(facts, ruleSeat(seat) ? onLightSeat : anySeat)
+  const pass = firstPass(
+    facts,
+    ruleSeat(seat) ? onLightSeat : seat === 'open-lead' || seat === 'open-strong' ? onOpenSeat(seat) : anySeat,
+  )
   const priced = cost ? await cost(facts.map((fact) => fact.issue_id)) : null
   return {
     seat,
@@ -519,7 +534,9 @@ export async function readOpenGate(
   const openSeat: Seat = `open-${rung}`
   const longest = await factsOf(sql, windowOf(options.now, TRIPWIRE_MAX_DAYS), options.now)
   const finished = (fact: Fact): boolean =>
-    fact.seat === openSeat && fact.first_watch !== null && (rung !== 'light' || fact.first_watch_light === true)
+    fact.seat === openSeat &&
+    fact.first_watch !== null &&
+    (rung === 'light' ? fact.first_watch_light === true : onOpenSeat(openSeat)(fact))
   const from = tripwireFrom({
     now: options.now,
     watchAts: longest.filter(finished).map((fact) => fact.started_at),
@@ -530,9 +547,15 @@ export async function readOpenGate(
     const base = recent.filter((fact) =>
       rung === 'lead' ? fact.seat === 'lead' : fact.seat === 'filed' && fact.role === STRONG_ROLE,
     )
-    const figures = (facts: readonly Fact[]) =>
-      deliveryOf(facts, { onSeat: anySeat, movedUp: null, priced: null, moved: none })
-    return judgeOpenRung({ open: figures(recent.filter((fact) => fact.seat === openSeat)), base: figures(base) })
+    const figures = (facts: readonly Fact[], onSeat: (fact: Fact) => boolean) =>
+      deliveryOf(facts, { onSeat, movedUp: null, priced: null, moved: none })
+    return judgeOpenRung({
+      open: figures(
+        recent.filter((fact) => fact.seat === openSeat),
+        onOpenSeat(openSeat),
+      ),
+      base: figures(base, anySeat),
+    })
   }
   const { light, bound } = await readDelivery(sql, recent, { cost: options.cost, usageTimeoutMs })
   const open = deliveryOf(

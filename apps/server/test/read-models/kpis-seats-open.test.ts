@@ -119,4 +119,26 @@ describe('the open seat', () => {
       expect(await readOpenGate(sql, { now: NOW, cost, rung })).toBe(true)
     },
   )
+
+  test("a first watch that a Claude lead shipped after the open-lead lead was moved up is not the open seat's", async () => {
+    const openLead = async () =>
+      (await readSeatKpis(sql, W, { now: NOW, cost })).rows.find((row) => row.seat === 'open-lead')
+    const before = await openLead()
+    for (const n of [61, 62, 63]) {
+      const issue = `issue_${n}`
+      await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, 'app', 'working', 3)`
+      await event(issue, 1, 'filed', ago(10), {})
+      await event(issue, 2, 'lead_started', ago(9), { attempt: 1, terminal: 't', seat: SEATS['open-lead'] })
+      await event(issue, 3, 'moved_up', ago(8), { attempt: 1, why: 'the lead stalled 2 times', to: 'strong' })
+      await event(issue, 4, 'lead_started', ago(7), { attempt: 2, terminal: 't', seat: SEATS.strong })
+      await sql`INSERT INTO factory.quality_watches (key, issue_id, attempt, watch, started_at, window_ms, answer, answered_at)
+        VALUES (${`w:${issue}`}, ${issue}, 2, 1, ${ago(2)}, 0, 'passed', ${ago(1)})`
+    }
+    const after = await openLead()
+    expect(after?.issues).toBe((before?.issues ?? 0) + 3)
+    expect(after?.firstWatches).toBe(before?.firstWatches ?? 0)
+    await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ('issue_61', 'issue_62', 'issue_63')`
+    await sql`DELETE FROM factory.issue_events WHERE issue_id IN ('issue_61', 'issue_62', 'issue_63')`
+    await sql`DELETE FROM factory.issues WHERE id IN ('issue_61', 'issue_62', 'issue_63')`
+  })
 })

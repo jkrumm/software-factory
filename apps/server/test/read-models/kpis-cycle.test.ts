@@ -101,6 +101,7 @@ const fact = (id: string, seat: Fact['seat'], tier: string): Fact => ({
   tier,
   effort: 'high',
   role: null,
+  first_watch_role: null,
   size: null,
   moved_up: false,
   lead_move_up: false,
