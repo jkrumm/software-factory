@@ -1081,7 +1081,8 @@ class Lander {
     if (ids.some((id) => id === null)) return null
     const texts: Ran[] = []
     for (const rev of revs) texts.push(await this.sh.run(['git', '--literal-pathspecs', 'show', `${rev}:${file}`]))
-    // a byte that is no UTF-8 reads as U+FFFD, and two different ones would compare equal
+    // a byte that is no UTF-8 reads as U+FFFD, and two different ones would compare equal. The decoder drops one leading
+    // BOM, so only a second one reaches this test: a single BOM is not seen here.
     if (
       texts.some(
         (ran) => ran.code !== 0 || ran.out.includes('\0') || ran.out.includes('\uFFFD') || ran.out.startsWith('\uFEFF'),
@@ -1657,7 +1658,14 @@ class Lander {
 
   /** Counts a landed head once; the merge is done, so a failed write warns and never refuses. */
   landed(head: string): void {
-    if (this.repo.tip) rmSync(this.repo.tip, { force: true })
+    const tip = this.repo.tip
+    if (tip) {
+      try {
+        rmSync(tip, { force: true })
+      } catch (error) {
+        this.out(`report: the reviewed tip is not removed (${error instanceof Error ? error.message : String(error)})`)
+      }
+    }
     const file = this.repo.lands
     if (!file) return
     try {
