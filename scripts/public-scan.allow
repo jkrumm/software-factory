@@ -19,3 +19,4 @@ apps/server/test/console.test.ts ipv4  # made-up peers in the tailnet's range: w
 apps/server/test/console.test.ts tailnet  # the same made-up peers
 tests/tailnet-proxy.ts ipv4  # a made-up peer in the tailnet's range: the proxy header the Console tests send
 tests/tailnet-proxy.ts tailnet  # the same made-up peer
+.claude/skills/basalt-app/references/setup.md host  # shipped by basalt-ui and rewritten by `basalt-ui sync`: the flagged word is a file name, not a host
