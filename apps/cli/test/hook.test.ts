@@ -378,7 +378,7 @@ describe('the binary', () => {
       code: 0,
       stderr: '',
       stdout:
-        "Context was compacted. Re-read Issue 62 with `factory issue show issue_62` and your brief's standing orders before acting.\n",
+        "Context was compacted. Re-read Issue 62 with `factory issue show issue_62` and your brief's operating contract before acting.\n",
     })
     expect(lines('lead-62-2')).toHaveLength(1)
     for (const quiet of [await compact('startup'), await compact('resume'), await compact('clear')]) {

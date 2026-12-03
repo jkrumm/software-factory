@@ -13,7 +13,7 @@ const iso = z.iso.datetime({ offset: true })
 
 /**
  * What a Decision is: one question with its case. The class says why the choice is the owner's (anything else is the lead's,
- * the operating contract's order 2); the exhibit shows the change where prose would narrate it. The limits are the form's:
+ * the order "Decide and note it"); the exhibit shows the change where prose would narrate it. The limits are the form's:
  * `apps/server/src/domains/checkpoints/decision.ts` refuses each by name, `factory issue ask --help` states them.
  */
 export const DECISION_CLASSES = [

@@ -136,7 +136,7 @@ function compactedLead(event: string, input: Input, session: string): string | u
   if (event !== 'session-start' || input.source !== 'compact') return undefined
   const issue = /^lead-([1-9]\d*)-[1-9]\d*$/.exec(session)?.[1]
   return issue
-    ? `Context was compacted. Re-read Issue ${issue} with \`factory issue show issue_${issue}\` and your brief's standing orders before acting.`
+    ? `Context was compacted. Re-read Issue ${issue} with \`factory issue show issue_${issue}\` and your brief's operating contract before acting.`
     : undefined
 }
 

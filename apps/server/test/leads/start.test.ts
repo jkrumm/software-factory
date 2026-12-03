@@ -108,7 +108,7 @@ describe('start_lead', () => {
     w.checkTiers = { fast: 'make check-fast', full: 'make check', ci: true }
     const tiered = await w.admitted()
     await startLead(w.deps, effect(tiered))
-    expect(w.terminals.started[0]?.prompt).toContain('run `make check-fast` before the first push')
+    expect(w.terminals.started[0]?.prompt).toContain('run `make check-fast` before the first land')
   })
 
   test("the project's env reaches the terminal start, and a repo with none passes no env", async () => {
