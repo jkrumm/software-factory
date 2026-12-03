@@ -1,22 +1,18 @@
 import { expect, test } from 'bun:test'
-import { type ChainEdge, type ChainModel, type ChainNode, standingOf } from '@software-factory/contract'
+import { type ChainModel, type ChainNode, standingOf } from '@software-factory/contract'
 import {
+  blockersOf,
   chainCounts,
   chainOf,
   dateWords,
-  edgeText,
-  isBlocked,
   isolatedNote,
   issueNumber,
   lozengeOf,
   projectsOf,
   scheduleOf,
   stateWord,
-  reasonOf,
   untilWords,
-  waitsForWords,
 } from '../src/lib/chain.ts'
-import { layoutOf } from '../src/lib/chain-layout.ts'
 
 /** What the server attaches: an Issue's count and reason, a plan row's Planned with why; a closed Issue has none. */
 const standsFor = (kind: 'issue' | 'row', state: string): ChainNode['stands'] =>
@@ -59,17 +55,10 @@ const model: ChainModel = {
   blocking: {},
 }
 
-test('a linear chain lays out left to right, blockers first', () => {
-  const view = chainOf(model)
-  const at = layoutOf(view.nodes, view.edges)
-  const x = (id: string) => at.get(id)?.x ?? Number.NaN
-  expect(x('issue_1')).toBeLessThan(x('issue_2'))
-  expect(x('issue_2')).toBeLessThan(x('issue_3'))
-  expect(x('issue_9')).toBeLessThan(x('issue_2'))
-})
-
-test('an edge is blocked until its blocker has closed', () => {
-  expect(model.edges.map(isBlocked)).toEqual([true, true, false])
+test('a satisfied edge is drawn only while its blocker is done: a reopened blocker holds nobody', () => {
+  // issue_2 waits for issue_1 (open, blocking) and issue_9 (satisfied)
+  expect(blockersOf(model.edges, new Set(['issue_9'])).get('issue_2')).toEqual(['issue_1', 'issue_9'])
+  expect(blockersOf(model.edges, new Set()).get('issue_2')).toEqual(['issue_1'])
 })
 
 test('nodes without an edge are counted, not drawn', () => {
@@ -103,9 +92,6 @@ test('words and links: no ids, a number for an Issue only', () => {
   expect(stateWord(node('issue_5', 'argo', 'T', 'issue', 'waiting'))).toBe('In work')
   expect(stateWord(node('issue_6', 'argo', 'U', 'issue', 'working'))).toBe('Running')
   expect(stateWord(node('issue_9', 'argo', 'Z', 'issue', 'closed'))).toBe('Closed')
-  const byId = new Map(model.nodes.map((n) => [n.id, n]))
-  expect(edgeText(model.edges[0] as ChainEdge, byId)).toBe('A blocks B')
-  expect(edgeText(model.edges[2] as ChainEdge, byId)).toBe('Z is done, B is no longer held by it')
 })
 
 const DAY = 86_400_000
@@ -181,74 +167,6 @@ test('words for a date, a distance and a state the kit does not know', () => {
   expect(lozengeOf(node('issue_1', 'argo'))).toEqual({ state: 'notStarted' })
   expect(lozengeOf(node('issue_2', 'argo', 'W', 'issue', 'waiting'))).toEqual({ state: 'inWork' })
   expect(lozengeOf(node('issue_3', 'argo', 'C', 'issue', 'closed'))).toEqual({ state: 'closed' })
-})
-
-test('a node that waits on open blockers says for whom', () => {
-  const byId = new Map(model.nodes.map((n) => [n.id, n]))
-  expect(waitsForWords('issue_3', model.edges, byId)).toBe('Waits for B')
-  // issue_2 waits for A (open) and Z (closed): one open blocker
-  expect(waitsForWords('issue_2', model.edges, byId)).toBe('Waits for A')
-  expect(waitsForWords('issue_1', model.edges, byId)).toBeNull()
-  const two: ChainEdge[] = [
-    { from: 'issue_3', to: 'issue_1', closed: false },
-    { from: 'issue_3', to: 'issue_2', closed: false },
-  ]
-  expect(waitsForWords('issue_3', two, byId)).toBe('Waits for A and 1 more')
-})
-
-test("every node has one factual reason line, in the reason table's words", () => {
-  const STANDS: Record<string, { count: 'notStarted' | 'inWork' | 'checking'; reason: string }> = {
-    settling: { count: 'notStarted', reason: 'cannot run here' },
-    queued: { count: 'notStarted', reason: 'the accounts' },
-    working: { count: 'inWork', reason: 'running' },
-    watching: { count: 'checking', reason: 'the watch' },
-  }
-  const issue = (state: string, waitReason: string | null = null) => ({
-    ...node('issue_7', 'argo', 'T', 'issue', state),
-    waitReason,
-    stands: STANDS[state] ?? null,
-  })
-  expect(reasonOf(issue('closed'), null)).toEqual({ text: 'Closed, no longer blocks', icon: 'state' })
-  expect(reasonOf(issue('settling'), null)?.text).toBe('Cannot run here')
-  expect(reasonOf(issue('queued'), null)?.text).toBe('The accounts')
-  expect(reasonOf(issue('queued'), 'Waits for A')).toEqual({ text: 'Waits for A', icon: 'hourglass' })
-  expect(reasonOf(issue('working'), null)).toBeNull()
-  expect(reasonOf(issue('watching'), null)?.text).toBe('The watch')
-  expect(reasonOf(issue('odd'), null)).toBeNull()
-  const dated = { ...node('row:q:x', 'quartz', 'X', 'row', 'waiting'), notBefore: '2026-11-16T09:00:00.000Z' }
-  expect(reasonOf(dated, 'Waits for A', NOW)).toMatchObject({ icon: 'clock', title: '2026-11-16 09:00 UTC' })
-  expect(reasonOf(dated, 'Waits for A', NOW)?.text).toMatch(/^Not before [A-Z][a-z]{2} \d{1,2} Nov, \d{2}:\d{2}$/)
-  expect(reasonOf(node('row:q:y', 'quartz', 'Y', 'row', 'waiting'), 'Waits for X')?.text).toBe('Waits for X')
-  expect(reasonOf(node('row:q:y', 'quartz', 'Y', 'row', 'waiting'), null)?.text).toBe('After another Issue')
-  expect(reasonOf(node('row:q:z', 'quartz', 'Z', 'row', 'filable'), null)?.text).toBe('Due to file')
-})
-
-test('a paused Issue is worded by its wait reason; a dependency wait names the open blocker', () => {
-  const waiting = (waitReason: string) => ({
-    ...node('issue_7', 'argo', 'T', 'issue', 'waiting'),
-    waitReason,
-    // a read from a server that gives no `stands`: the wait reason is shown as it is
-    stands: null,
-  })
-  // dependency with an open blocker: who it waits for, never the raw enum
-  expect(reasonOf(waiting('dependency'), 'Waits for A')).toEqual({ text: 'Waits for A', icon: 'hourglass' })
-  expect(reasonOf(waiting('dependency'), 'Waits for A and 1 more')?.text).toBe('Waits for A and 1 more')
-  // dependency with no open blocker left: the reason as Flow shows it
-  expect(reasonOf(waiting('dependency'), null)).toEqual({ text: 'dependency', icon: 'state' })
-  // every other reason of the enum (migration 0002) is shown as Flow shows it, whatever the chain says
-  for (const reason of [
-    'timer',
-    'wall',
-    'unreported',
-    'blocked',
-    'lead_gone',
-    'regressed',
-    'decision',
-    'review',
-    'errand',
-  ]) {
-    expect(reasonOf(waiting(reason), 'Waits for A')).toEqual({ text: reason, icon: 'state' })
-  }
 })
 
 test('the sidebar count, the drawn nodes and the isolated note come from one function', () => {

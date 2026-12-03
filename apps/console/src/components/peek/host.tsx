@@ -2,7 +2,7 @@ import { Link, useRouter, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useRef } from 'react'
 import { Peek as PeekPanel } from '@/components/kit/peek'
 import { Skeleton } from '@/components/kit/skeleton'
-import { isPlainClick, type Peek, peekOf, peekPage, peekSearch, peekTarget } from '@/lib/peek'
+import { isPlainClick, type Peek, peekOf, peekPage, peekSearch, peekTarget, setPeekOpener } from '@/lib/peek'
 
 // the Issue and artifact views (markdown, the annotation panel) are a chunk of their own, fetched when the first peek opens
 const PeekContent = lazy(() => import('./content'))
@@ -57,6 +57,20 @@ export function PeekHost() {
     go(null, true)
   }, [router, go])
 
+  const show = useCallback(
+    (target: Peek) => {
+      const open = latest.current !== null
+      if (!open) pushed.current = true
+      go(target, open)
+    },
+    [go],
+  )
+
+  useEffect(() => {
+    setPeekOpener(show)
+    return () => setPeekOpener(null)
+  }, [show])
+
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       if (!isPlainClick(event)) return
@@ -71,13 +85,11 @@ export function PeekHost() {
       if (!target) return
       event.preventDefault()
       event.stopPropagation()
-      const open = latest.current !== null
-      if (!open) pushed.current = true
-      go(target, open)
+      show(target)
     }
     document.addEventListener('click', onClick, true)
     return () => document.removeEventListener('click', onClick, true)
-  }, [go])
+  }, [show])
 
   useEffect(() => {
     if (peek === null) return

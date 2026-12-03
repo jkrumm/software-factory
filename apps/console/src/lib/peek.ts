@@ -46,6 +46,16 @@ export function peekSearch(peek: Peek | null): PeekSearch {
   return { peek: `artifacts/${peek.id}`, peekTab: undefined, peekRevision: peek.revision }
 }
 
+let opener: ((peek: Peek) => void) | null = null
+
+/** The mounted `PeekHost` registers how it opens a peek. */
+export const setPeekOpener = (next: ((peek: Peek) => void) | null): void => {
+  opener = next
+}
+
+/** Opens a peek from what is not a link (a Chain node is a button), with the history step a click on a link takes. */
+export const openPeek = (peek: Peek): void => opener?.(peek)
+
 /** The peek a link to this page stands for: `/issues/12` and `/artifacts/<id>`; every other address, and a view of the page that has no peek form (a comparison), is null. */
 export function peekTarget(pathname: string, params: URLSearchParams): Peek | null {
   const [, collection, rawId, ...rest] = pathname.replace(/\/+$/, '').split('/')

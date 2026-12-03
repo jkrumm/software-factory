@@ -22,29 +22,35 @@ interface Chain {
 const NO_IDS = /issue_\d+|row:|lead-\d+/
 
 const chainOf = (apiUrl: string) => api<Chain>(apiUrl, '/v1/chain')
-const graph = (page: Page) => page.getByRole('region', { name: 'Dependency chain' })
-// by the card's own heading: another card's reason can name this title ("Waits for ...")
+// basalt-ui's ChainView: the drawn graph (its narrow list is a second set of slots, `chain-list-node`)
+const graph = (page: Page) => page.locator('[data-slot="chain-view"]')
+const nodes = (page: Page) => graph(page).locator('[data-slot="chain-node"]')
+const edges = (page: Page) => graph(page).locator('[data-slot="chain-edge"]')
+// by the node's own title: another node's line for a reader can name it ("Waits on ...")
 const node = (page: Page, title: string) =>
-  graph(page)
-    .getByTestId('chain-node')
-    .filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+  nodes(page).filter({ has: page.locator('[data-slot="chain-title"]').getByText(title, { exact: true }) })
+const panel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
 const schedule = (page: Page) => page.getByRole('region', { name: 'Schedule' })
 const DATE = /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}( \d{4})?, \d{2}:\d{2}$/
 const linked = (chain: Chain) => new Set(chain.edges.flatMap((edge) => [edge.from, edge.to]))
 
-test('one node per linked API node, with its title, project and state as a word', async ({ page, apiUrl }) => {
+test('one node per linked API node, with its title, project, number and state as a word', async ({ page, apiUrl }) => {
   const chain = await chainOf(apiUrl)
   await page.goto('/chain')
   await expect(graph(page)).toBeVisible()
   const drawn = chain.nodes.filter((n) => linked(chain).has(n.id))
   expect(drawn.length).toBeGreaterThanOrEqual(6)
-  await expect(graph(page).getByTestId('chain-node')).toHaveCount(drawn.length)
+  await expect(nodes(page)).toHaveCount(drawn.length)
   for (const n of drawn) {
     const card = node(page, n.title)
     await expect(card).toHaveCount(1)
     await expect(card).toContainText(n.repo ?? '')
-    await expect(card).toHaveAttribute('data-kind', n.kind)
-    if (n.kind === 'row') await expect(card).toContainText('Not filed yet')
+    // an Issue shows its number; a plan row has none and is Planned
+    if (n.kind === 'issue') await expect(card).toContainText(`#${n.id.replace('issue_', '')}`)
+    else {
+      await expect(card).not.toContainText('#')
+      await expect(card).toContainText('Planned')
+    }
   }
   await expect(node(page, 'Choose the export format')).toContainText('Not started')
   await expect(node(page, 'Add a retry to the export job')).toContainText('Not started')
@@ -53,35 +59,24 @@ test('one node per linked API node, with its title, project and state as a word'
 test('one edge per API edge; a blocked edge reads differently from a satisfied one', async ({ page, apiUrl }) => {
   const chain = await chainOf(apiUrl)
   await page.goto('/chain')
-  const edges = graph(page).locator('.react-flow__edge')
-  await expect(edges).toHaveCount(chain.edges.length)
+  await expect(edges(page)).toHaveCount(chain.edges.length)
   const blocked = chain.edges.filter((e) => !e.closed).length
   expect(blocked).toBeGreaterThanOrEqual(1)
   expect(chain.edges.length - blocked).toBeGreaterThanOrEqual(1)
-  await expect(graph(page).locator('.chain-edge-blocked')).toHaveCount(blocked)
-  await expect(graph(page).locator('.chain-edge-done')).toHaveCount(chain.edges.length - blocked)
-
-  const gate = graph(page).locator(
-    '.chain-edge-blocked[aria-label="Choose the export format blocks Add a retry to the export job"]',
-  )
-  await expect(gate).toHaveCount(1)
-  await expect(gate).toContainText('blocks')
-  const done = graph(page).locator('.chain-edge-done[aria-label^="Move the export job to the new queue is done"]')
-  await expect(done).toHaveCount(1)
-  await expect(done).toContainText('done')
-  const dash = (selector: string): Promise<string> =>
-    page.evaluate<string>(
-      `getComputedStyle(document.querySelector('${selector} .react-flow__edge-path')).strokeDasharray`,
-    )
-  const strokes = { blocked: await dash('.chain-edge-blocked'), done: await dash('.chain-edge-done') }
-  expect(strokes.blocked).toBe('none')
-  expect(strokes.done).not.toBe('none')
+  const solid = graph(page).locator('[data-slot="chain-edge"][data-state="blocks"]')
+  const dashed = graph(page).locator('[data-slot="chain-edge"][data-state="done"]')
+  await expect(solid).toHaveCount(blocked)
+  await expect(dashed).toHaveCount(chain.edges.length - blocked)
+  await expect(solid.first()).not.toHaveAttribute('stroke-dasharray', /.+/)
+  await expect(dashed.first()).toHaveAttribute('stroke-dasharray', /.+/)
+  // the legend names both
+  await expect(graph(page).locator('[data-slot="chain-legend"]')).toHaveText(/Blocks.*Done/)
 })
 
 test('the layout runs left to right: a blocker sits left of what waits for it', async ({ page, apiUrl }) => {
   const chain = await chainOf(apiUrl)
   await page.goto('/chain')
-  await expect(graph(page).locator('.react-flow__edge')).toHaveCount(chain.edges.length)
+  await expect(edges(page)).toHaveCount(chain.edges.length)
   const titleOf = (id: string) => chain.nodes.find((n) => n.id === id)?.title ?? ''
   for (const edge of chain.edges) {
     const blocker = await node(page, titleOf(edge.to)).boundingBox()
@@ -97,8 +92,8 @@ test('the project filter is in the URL and narrows the nodes to the project and 
 }) => {
   const chain = await chainOf(apiUrl)
   await page.goto('/chain')
-  await expect(graph(page).getByTestId('chain-node').first()).toBeVisible()
-  const all = await graph(page).getByTestId('chain-node').count()
+  await expect(nodes(page).first()).toBeVisible()
+  const all = await nodes(page).count()
   await page
     .getByRole('group', { name: 'Projects' })
     .getByRole('link', { name: /^quartz/ })
@@ -108,7 +103,7 @@ test('the project filter is in the URL and narrows the nodes to the project and 
   const keep = new Set(chain.edges.flatMap((e) => (quartz.has(e.from) || quartz.has(e.to) ? [e.from, e.to] : [])))
   expect(keep.size).toBeGreaterThanOrEqual(2)
   expect(keep.size).toBeLessThan(all)
-  await expect(graph(page).getByTestId('chain-node')).toHaveCount(keep.size)
+  await expect(nodes(page)).toHaveCount(keep.size)
   await expect(node(page, 'Draft the export schema')).toHaveCount(1)
   await expect(node(page, 'Choose the export format')).toHaveCount(0)
 
@@ -123,68 +118,54 @@ test('the project filter is in the URL and narrows the nodes to the project and 
   await expect(node(page, 'Draft the export schema')).toHaveCount(0)
 })
 
-test('an Issue node links to its page; a plan row links only to its project', async ({ page }) => {
+test('an Issue node opens its Issue in the peek, and its page from there', async ({ page }) => {
   await page.goto('/chain')
-  // a plan row has no Issue to link to; its project chip is the card's one link, to the project's page
-  const row = node(page, 'Draft the export schema')
-  await expect(row.locator('a[href^="/issues/"]')).toHaveCount(0)
-  await expect(row.getByRole('link')).toHaveCount(1)
-  await expect(row.getByRole('link')).toHaveAttribute('href', '/projects/quartz')
-  await node(page, 'Choose the export format').locator('a[href^="/issues/"]').click()
-  // a plain click opens the peek over the graph (peek.e2e.ts); the page is "Open full page"
-  const panel = page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
-  await expect(panel.getByRole('heading', { level: 1, name: 'Choose the export format' })).toBeVisible()
-  await panel.getByRole('link', { name: 'Open full page' }).click()
+  await node(page, 'Choose the export format').getByRole('button').click()
+  await expect(panel(page).getByRole('heading', { level: 1, name: 'Choose the export format' })).toBeVisible()
+  await panel(page).getByRole('link', { name: 'Open full page' }).click()
   await expect(page).toHaveURL(/\/issues\/\d+$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Choose the export format' })).toBeVisible()
 })
 
+test('a plan row has no Issue: its node opens its project', async ({ page }) => {
+  await page.goto('/chain')
+  await node(page, 'Draft the export schema').getByRole('button').click()
+  await expect(page).toHaveURL(/\/projects\/quartz$/)
+})
+
 test('no internal id is on the page (a card shows its number)', async ({ page }) => {
   await page.goto('/chain')
-  await expect(graph(page).getByTestId('chain-node').first()).toBeVisible()
+  await expect(nodes(page).first()).toBeVisible()
   expect(await page.locator('body').innerText()).not.toMatch(NO_IDS)
   const labels = await page.locator('[aria-label]').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
   for (const label of labels) expect(label).not.toMatch(NO_IDS)
 })
 
-test('the graph fills the content area', async ({ page }) => {
+test('the graph fills the content width, with the schedule on the screen', async ({ page }) => {
   await page.goto('/chain')
-  await expect(graph(page).getByTestId('chain-node').first()).toBeVisible()
+  await expect(nodes(page).first()).toBeVisible()
   const main = await page.locator('main').boundingBox()
   const region = await graph(page).boundingBox()
   if (!main || !region) throw new Error('no box for main or the graph')
   expect(region.width).toBeGreaterThanOrEqual(main.width * 0.9)
-  expect(region.height).toBeGreaterThanOrEqual(600)
   expect(page.viewportSize()).toEqual({ width: 1800, height: 1200 })
   await expect(schedule(page)).toBeInViewport()
 })
 
 test('the graph fits again when the window changes size', async ({ page }) => {
   await page.goto('/chain')
-  const first = graph(page).getByTestId('chain-node').first()
+  const first = nodes(page).first()
   await expect(first).toBeVisible()
   const before = await first.boundingBox()
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await expect.poll(async () => (await first.boundingBox())?.width ?? 0).not.toBe(before?.width)
+  // narrower than the seeded graph, wider than the list's breakpoint: the graph is scaled down to the width
+  await page.setViewportSize({ width: 800, height: 900 })
+  await expect.poll(async () => (await first.boundingBox())?.width ?? 0).toBeLessThan(before?.width ?? 0)
   const region = await graph(page).boundingBox()
-  const box = await first.boundingBox()
-  if (!region || !box) throw new Error('no box')
-  expect(box.x + box.width).toBeLessThanOrEqual(region.x + region.width)
-})
-
-test('every Issue card is a link to its Issue; a plan row is not', async ({ page, apiUrl }) => {
-  const chain = await chainOf(apiUrl)
-  await page.goto('/chain')
-  await expect(graph(page).getByTestId('chain-node').first()).toBeVisible()
-  const issues = chain.nodes.filter((n) => n.kind === 'issue' && linked(chain).has(n.id))
-  expect(issues.length).toBeGreaterThanOrEqual(3)
-  for (const n of issues) {
-    // the card's own link; its project chip is a second link, to the project's page
-    const link = node(page, n.title).locator('a[href^="/issues/"]')
-    await expect(link).toHaveCount(1)
-    await expect(link).toHaveAttribute('href', `/issues/${n.id.replace('issue_', '')}`)
+  if (!region) throw new Error('no box')
+  for (const box of await Promise.all((await nodes(page).all()).map((n) => n.boundingBox()))) {
+    if (!box) throw new Error('no box')
+    expect(box.x + box.width).toBeLessThanOrEqual(region.x + region.width)
   }
-  await expect(graph(page).locator('[data-kind="row"] a[href^="/issues/"]')).toHaveCount(0)
 })
 
 test('the schedule lists the dated plan rows in date order; a far date is in Later', async ({ page, apiUrl }) => {
@@ -226,41 +207,39 @@ test('the schedule lists the dated plan rows in date order; a far date is in Lat
 
 test('the schedule follows the project filter', async ({ page }) => {
   await page.goto('/chain?project=pearl')
-  await expect(page.getByRole('region', { name: 'Dependency chain' })).toBeVisible()
+  await expect(graph(page)).toBeVisible()
   await expect(schedule(page)).toHaveCount(0)
   await page.goto('/chain?project=quartz')
   await expect(schedule(page).getByTestId('schedule-item')).toHaveCount(4)
 })
 
-test('an Issue that waits on an open blocker says for whom', async ({ page }) => {
+test('a node that waits on an open blocker is marked and names its blockers for a reader', async ({ page }) => {
   await page.goto('/chain')
-  await expect(node(page, 'Add a retry to the export job')).toContainText('Waits for Choose the export format')
+  const waiting = node(page, 'Add a retry to the export job')
+  await expect(waiting).toContainText(/Waits on .*Choose the export format/)
+  await expect(waiting.locator('[data-blocked]')).toHaveCount(1)
   await expect(node(page, 'Show the retry count on the dashboard')).toContainText(
-    'Waits for Add a retry to the export job',
+    'Waits on Add a retry to the export job',
   )
-  await expect(node(page, 'Publish the export schema')).toContainText('Waits for Draft the export schema')
+  await expect(node(page, 'Publish the export schema')).toContainText('Waits on Draft the export schema')
+  await expect(node(page, 'Choose the export format').locator('[data-blocked]')).toHaveCount(0)
 })
 
-test('a scheduled row with an edge shows its date in the graph too', async ({ page }) => {
+test('a scheduled row without an edge is on the schedule only', async ({ page }) => {
   await page.goto('/chain')
-  const card = node(page, 'Burn-in report, week 2')
-  await expect(card).toHaveCount(1)
-  await expect(card).toContainText('Not filed yet')
-  await expect(card).toContainText(/Not before [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}( \d{4})?, \d{2}:\d{2}/)
-  await expect(card.getByTitle(/ UTC$/)).toHaveCount(1)
-  // week 6 has no edge: it is on the schedule only
+  await expect(node(page, 'Burn-in report, week 2')).toHaveCount(1)
   await expect(node(page, 'Burn-in report, week 6')).toHaveCount(0)
 })
 
-test('on a phone the page does not scroll sideways and the graph fits', async ({ page }) => {
+test('on a phone the page does not scroll sideways and the chain is a list', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/chain')
-  await expect(graph(page).getByTestId('chain-node').first()).toBeVisible()
+  await expect(page.locator('[data-slot="chain-list-node"]').first()).toBeVisible()
+  await expect(page.locator('[data-slot="chain-graph"]')).toBeHidden()
   const overflow = await page.evaluate<number>(
     'document.documentElement.scrollWidth - document.documentElement.clientWidth',
   )
   expect(overflow).toBeLessThanOrEqual(0)
-  await expect(graph(page).getByRole('button', { name: /fit view/i })).toBeVisible()
   await expect(schedule(page).getByTestId('schedule-item').first()).toBeAttached()
   expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 })
@@ -268,41 +247,6 @@ test('on a phone the page does not scroll sideways and the graph fits', async ({
 test('a project without a dependency says so', async ({ page }) => {
   await page.goto('/chain?project=atlas')
   await expect(page.getByText('No dependencies', { exact: true })).toBeVisible()
-})
-
-test('an edge is one line with its label on it, and the line runs on to the arrowhead', async ({ page }) => {
-  await page.goto('/chain')
-  await expect(graph(page).getByTestId('chain-node').first()).toBeVisible()
-  const edges = graph(page).locator('.react-flow__edge')
-  const count = await edges.count()
-  expect(count).toBeGreaterThanOrEqual(5)
-  for (let i = 0; i < count; i++) {
-    const edge = edges.nth(i)
-    const line = await edge.locator('.react-flow__edge-path').boundingBox()
-    const label = await edge.locator('.react-flow__edge-textbg').boundingBox()
-    if (!line || !label) throw new Error(`edge ${i} has no line or no label`)
-    // the label sits inside the line's span, with line left before it and line (and the arrowhead) after it
-    expect(label.x - line.x).toBeGreaterThanOrEqual(24)
-    expect(line.x + line.width - (label.x + label.width)).toBeGreaterThanOrEqual(16)
-    // and on its last straight run: the label's centre is on the line's lower or upper end, not floating beside it
-    const centre = label.y + label.height / 2
-    const atEnd = Math.min(Math.abs(centre - line.y), Math.abs(centre - (line.y + line.height)))
-    // (the label's box sits a few px off its text, and by how much follows the font the runner has: the bound is that the
-    // line's end lies within the label's box, half its height)
-    expect(atEnd).toBeLessThanOrEqual(label.height / 2)
-  }
-})
-
-test('a small graph is enlarged to fill the canvas, not left floating in it', async ({ page }) => {
-  await page.goto('/chain?project=quartz')
-  const first = graph(page).getByTestId('chain-node').first()
-  await expect(first).toBeVisible()
-  const box = await first.boundingBox()
-  const region = await graph(page).boundingBox()
-  if (!box || !region) throw new Error('no box')
-  // a card is 320 px at zoom 1: the old ceiling was 1.1
-  await expect.poll(async () => (await first.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(320 * 1.25)
-  expect(box.x).toBeGreaterThanOrEqual(region.x)
 })
 
 test('the schedule axis labels do not touch each other or Now', async ({ page }) => {
@@ -345,9 +289,8 @@ test('Needs you to Chain: the graph chunk is fetched before the click, and the f
       link.click()
       for (;;) {
         await new Promise((resolve) => requestAnimationFrame(resolve))
-        const card = document.querySelector('[data-testid="chain-node"]')
-        const wrapper = card && card.closest('.react-flow__node')
-        if (wrapper && getComputedStyle(wrapper).visibility === 'visible') return performance.now() - t0
+        const card = document.querySelector('[data-slot="chain-node"]')
+        if (card && card.getBoundingClientRect().width > 0) return performance.now() - t0
         if (performance.now() - t0 > 5000) return -1
       }
     })()`)
@@ -364,34 +307,6 @@ test('Needs you to Chain: the graph chunk is fetched before the click, and the f
   console.log(
     `Needs you -> Chain: median ${median.toFixed(0)} ms over ${RUNS} runs (${times.map((t) => t.toFixed(0)).join(', ')})`,
   )
-})
-
-test('an edge between two cards on one line is one horizontal segment, with no jog', async ({ page }) => {
-  await page.goto('/chain')
-  await expect(graph(page).getByTestId('chain-node').first()).toBeVisible()
-  const paths = await graph(page)
-    .locator('.react-flow__edge-path')
-    .evaluateAll((els) => els.map((el) => el.getAttribute('d') ?? ''))
-  expect(paths.length).toBeGreaterThanOrEqual(5)
-  const straight = /^M\s*([\d.-]+)[ ,]([\d.-]+)\s*L\s*([\d.-]+)[ ,]([\d.-]+)$/
-  let level = 0
-  for (const d of paths) {
-    const numbers = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
-    const startY = numbers[1] ?? Number.NaN
-    const endY = numbers[numbers.length - 1] ?? Number.NaN
-    const line = straight.exec(d.trim())
-    if (line) {
-      expect(line[2], d).toBe(line[4])
-      level++
-    } else {
-      // an edge that turns climbs or falls by a real distance: a card's own ports are 24 px apart, a jog of a few px is the defect
-      expect(Math.abs(endY - startY), d).toBeGreaterThanOrEqual(20)
-    }
-  }
-  // gate or done into middle, and middle into last, sit on one line in the seeded chain
-  expect(level).toBeGreaterThanOrEqual(2)
-  await expect(graph(page).locator('.chain-edge-blocked')).not.toHaveCount(0)
-  await expect(graph(page).locator('.chain-edge-done')).not.toHaveCount(0)
 })
 
 test('the sidebar number of a project is labelled as what it counts, never as a state', async ({ page }) => {

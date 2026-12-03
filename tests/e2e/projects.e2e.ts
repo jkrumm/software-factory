@@ -446,12 +446,7 @@ test('a project the factory never read says so', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'All projects' })).toBeVisible()
 })
 
-test('a chain node and the palette open the project page too', async ({ page }) => {
-  await page.goto('/chain')
-  const chip = page.getByRole('link', { name: PROJECT, exact: true }).first()
-  if (await chip.count()) {
-    await expect(chip).toHaveAttribute('href', new RegExp(`/projects/${PROJECT}$`))
-  }
+test('the palette opens the project page too', async ({ page }) => {
   await page.goto('/needs-you')
   await settle(page)
   await page.keyboard.press('ControlOrMeta+K')

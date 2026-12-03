@@ -199,6 +199,12 @@ export function collapseOf(view: ChainView, expanded: ReadonlySet<string> = new 
   }
 }
 
+/** What a group holds, in words: "44 plan rows". */
+export function groupTitle(group: Pick<ChainGroup, 'bucket' | 'members'>): string {
+  const count = group.members.length
+  return group.bucket === 'done' ? `${count} closed Issues` : `${count} plan rows`
+}
+
 /** `expanded` with the group opened, or closed when it was open. */
 export const toggled = (expanded: ReadonlySet<string>, id: string): Set<string> => {
   const next = new Set(expanded)

@@ -5,7 +5,7 @@
 @import './basalt.tokens.css';
 @import '../../.basalt/sources.css';
 
-/* stylelint-disable at-rule-disallowed-list, property-disallowed-list, selector-disallowed-list, declaration-property-value-disallowed-list, declaration-property-value-allowed-list, media-feature-name-disallowed-list -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802) */
+/* stylelint-disable at-rule-disallowed-list, property-disallowed-list, selector-disallowed-list, declaration-property-value-disallowed-list, declaration-property-value-allowed-list -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802) */
 
 /* The theme is the `data-theme` attribute main.tsx sets before first render. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
@@ -227,47 +227,12 @@
   background: var(--chain-canvas);
 }
 
-/* In dark the cards are a step lighter than the canvas, so they read raised. */
+/* In dark the schedule's cards are a step lighter than the canvas, so they read raised. */
 :root[data-theme='dark'] .chain-canvas {
   --chain-canvas: color-mix(in srgb, var(--basalt-ink) 5%, var(--basalt-canvas));
 }
 :root[data-theme='dark'] .chain-card {
   background: var(--basalt-raised);
-}
-
-/* xyflow's own variables, pointed at the semantic tokens: no colour literal of its stylesheet reaches the chain screen. */
-.react-flow.chain-graph {
-  --xy-edge-stroke-default: var(--basalt-ink-faint);
-  --xy-edge-stroke-width-default: 1.5;
-  --xy-edge-label-background-color-default: var(--basalt-canvas);
-  --xy-edge-label-color-default: var(--basalt-ink);
-  --xy-handle-background-color-default: var(--basalt-ink-faint);
-  --xy-handle-border-color-default: var(--basalt-card);
-  --xy-controls-button-background-color-default: var(--basalt-card);
-  --xy-controls-button-background-color-hover-default: var(--basalt-hover);
-  --xy-controls-button-color-default: var(--basalt-ink);
-  --xy-controls-button-color-hover-default: var(--basalt-ink);
-  --xy-controls-button-border-color-default: var(--basalt-hairline);
-  --xy-controls-box-shadow-default: none;
-}
-
-/* Blocked: solid and strong. Done: dashed and quiet. The label says which, so colour is not the only cue. */
-.chain-graph .chain-edge-blocked .react-flow__edge-path {
-  stroke: var(--basalt-warn);
-  stroke-width: 2.5;
-}
-.chain-graph .chain-edge-done .react-flow__edge-path {
-  stroke: var(--basalt-ink-faint);
-  stroke-dasharray: 6 5;
-}
-.chain-graph .react-flow__edge-text {
-  font-size: 12px;
-}
-/* the phone starts at 0.9 zoom: 13 px reads as 11 px or more */
-@media (max-width: 639px) {
-  .chain-graph .react-flow__edge-text {
-    font-size: 13px;
-  }
 }
 
 /* a Decision's diagram, drawn by Pele: its variables follow the tokens, so the theme re-colours it (the artifact template's .pele rule) */

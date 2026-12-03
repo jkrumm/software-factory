@@ -2,9 +2,6 @@ import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contrac
 import type { LozengeState } from '@/components/kit/lozenge'
 import { capital, countLabel, standingState } from '@/lib/standing'
 
-export const NODE_WIDTH = 320
-export const NODE_HEIGHT = 144
-
 export interface ChainFilters {
   project?: string
 }
@@ -17,8 +14,19 @@ export interface ChainView {
   isolated: number
 }
 
-/** An edge runs from the node that waits to its blocker; it blocks until the blocker has closed. */
-export const isBlocked = (edge: ChainEdge): boolean => !edge.closed
+/**
+ * What each node waits on (an edge runs from the node that waits to its blocker), for a graph that reads an edge as done
+ * by its blocker (`done`: the ids of the finished nodes). A satisfied edge whose blocker is open again (a reopened Issue)
+ * holds nobody back and is left out, or it would be drawn as blocking.
+ */
+export function blockersOf(edges: ChainEdge[], done: ReadonlySet<string>): Map<string, string[]> {
+  const blockers = new Map<string, string[]>()
+  for (const edge of edges) {
+    if (edge.closed && !done.has(edge.to)) continue
+    blockers.set(edge.from, [...(blockers.get(edge.from) ?? []), edge.to])
+  }
+  return blockers
+}
 
 /** The projects any node belongs to, sorted. */
 export const projectsOf = (data: Pick<ChainModel, 'nodes'>): string[] =>
@@ -80,13 +88,6 @@ export function stateWord(node: Pick<ChainNode, 'state' | 'stands' | 'planned'>)
 export const issueNumber = (node: ChainNode): string | null =>
   node.kind === 'issue' && /^issue_\d+$/.test(node.id) ? node.id.slice('issue_'.length) : null
 
-/** The text of an edge for a screen reader and its label: who blocks whom, or that the blocker is done. */
-export const edgeText = (edge: ChainEdge, byId: Map<string, Pick<ChainNode, 'title'>>): string => {
-  const blocker = byId.get(edge.to)?.title ?? 'Unknown'
-  const held = byId.get(edge.from)?.title ?? 'Unknown'
-  return isBlocked(edge) ? `${blocker} blocks ${held}` : `${blocker} is done, ${held} is no longer held by it`
-}
-
 export const isolatedNote = (count: number): string =>
   `${count} more ${count === 1 ? 'Issue has' : 'Issues have'} no dependencies, so ${count === 1 ? 'it is' : 'they are'} not drawn`
 
@@ -131,12 +132,6 @@ export function untilWords(ms: number): string {
   if (days >= 365) return `in ${Math.floor(days / 365)} years`
   return `in ${days} ${days === 1 ? 'day' : 'days'}`
 }
-
-/** The reason line of a plan row that waits for a date, with the instant for its hover. */
-const notBeforeReason = (iso: string, now: number = Date.now()): { text: string; title: string } => ({
-  text: `Not before ${dateWords(iso, now)}`,
-  title: utcWords(iso),
-})
 
 export interface ScheduleItem {
   node: ChainNode
@@ -220,55 +215,4 @@ export function scheduleOf(nodes: ChainNode[], now: number, gap = 0.2): Schedule
     ticks.push({ at: date.getTime(), position: (date.getTime() - now) / span, label: tickLabel(date, unit) })
   }
   return { start: now, end, unit, ticks, items, lanes: Math.max(0, ...lanes) + (lanes.length > 0 ? 1 : 0) }
-}
-
-/** "Waits for A" or "Waits for A and 2 more": the blockers of a node that have not closed; none: null. */
-export function waitsForWords(
-  id: string,
-  edges: ChainEdge[],
-  byId: Map<string, Pick<ChainNode, 'title'>>,
-): string | null {
-  const open = edges.filter((edge) => edge.from === id && isBlocked(edge))
-  const first = open[0] && byId.get(open[0].to)
-  if (!first) return null
-  return open.length === 1 ? `Waits for ${first.title}` : `Waits for ${first.title} and ${open.length - 1} more`
-}
-
-/** What a node's reason line says and which icon it takes: a date, an open blocker, or the state in `docs/language.md`'s words. */
-export interface NodeReason {
-  text: string
-  /** the UTC instant for a date */
-  title?: string
-  icon: 'clock' | 'hourglass' | 'state'
-}
-
-const CLOSED_REASON = 'Closed, no longer blocks'
-
-/**
- * The reason of an open Issue in the table's words ("The host", "On you"): the table row of what the read says it stands
- * under. A running Issue has none: its chip says Running already.
- */
-const standsWords = (node: ChainNode): string | null =>
-  node.stands && standingState(node.stands) !== 'running' ? capital(node.stands.reason) : null
-
-/**
- * The one factual line under a node's chips: a plan row's or a dated Issue's date, then a `dependency` wait as who it waits for, an Issue's other wait reason as Flow shows it, then who it waits for,
- * then what its state means. A row with none of these has no line.
- */
-export function reasonOf(node: ChainNode, waitsFor: string | null, now: number = Date.now()): NodeReason | null {
-  if (node.notBefore) {
-    const date = notBeforeReason(node.notBefore, now)
-    return { text: date.text, title: date.title, icon: 'clock' }
-  }
-  if (node.state === 'closed') return { text: CLOSED_REASON, icon: 'state' }
-  // a `dependency` wait is the chain itself: name the open blocker; any other wait reason is worded as Flow words it
-  if (node.waitReason === 'dependency' && waitsFor) return { text: waitsFor, icon: 'hourglass' }
-  if (node.waitReason) return { text: standsWords(node) ?? node.waitReason, icon: 'state' }
-  if (waitsFor) return { text: waitsFor, icon: 'hourglass' }
-  if (node.kind === 'row') {
-    const text = PLANNED_WORD[node.planned ?? '']
-    return text ? { text, icon: 'state' } : null
-  }
-  const text = standsWords(node)
-  return text ? { text, icon: 'state' } : null
 }

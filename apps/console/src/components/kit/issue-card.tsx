@@ -24,7 +24,7 @@ export type IssueCardProps = Omit<IssueViewProps, 'since'> & {
   raised?: boolean
   /** This is the Issue open beside the page (the peek): the shell takes the next surface step. */
   selected?: boolean
-  /** The Chain's node: a two-line title and a one-line reason, so the card fits a fixed, shorter height. */
+  /** A two-line title and a one-line reason, so the card fits a fixed, shorter height. */
   compact?: boolean
 }
 

@@ -192,8 +192,8 @@ function Kit() {
           project, the Issue number and the origin word; the title sits alone in the inset body, 13 px and clamped to
           three lines; the footer holds the reason and the age. A card in a column that names the state (the running
           ones here) leaves the Lozenge out. After them come a long title, a plan row (no number, no age) and a compact
-          card (the Chain's node: two-line title, one-line reason). The origin word is shown only where it is not You.
-          The row is the dense variant for lists, hairlines between rows and no box.
+          card (two-line title, one-line reason). The origin word is shown only where it is not You. The row is the
+          dense variant for lists, hairlines between rows and no box.
         </Note>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-3">
           {KIT_ISSUES.map((i) => (
