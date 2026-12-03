@@ -2,8 +2,8 @@ import { newlySatisfied } from '../domains/planning/chain.ts'
 import { sweepEdges } from '../domains/planning/edge-need.ts'
 import {
   changedFactsSheet,
-  factsChangeHead,
   factsHead,
+  factsNotesOf,
   rowSheet,
   filable,
   type PlanOf,
@@ -53,6 +53,9 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     prunedIds.length > 0 || plans.some(({ plan }) => plan.rows.some((row) => row.after_needs === 'shipped'))
       ? await stores.reads.outcomesOf(ids)
       : new Map<IssueId, string>()
+  const named = new Set(plans.flatMap(({ project, plan }) => plan.rows.map((row) => `${project}:${row.key}`)))
+  const filedClosed = [...filed].flatMap(([ref, id]) => (named.has(ref) && states.get(id) === 'closed' ? [id] : []))
+  const filedTexts = await stores.reads.filedTextsOf(filedClosed)
   const statuses = rowStatuses({
     plans,
     projects: new Set(projects.map((p) => p.name)),
@@ -60,6 +63,7 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     states,
     outcomes,
     closedAt,
+    filedTexts,
     now,
   })
   return withPlan.map((p) => ({
@@ -179,14 +183,13 @@ async function resendFacts(stores: PlanningStores, deps: PlanningDeps): Promise<
       const row = projects.find((p) => p.name === status.project)?.plan?.rows.find((r) => r.key === status.key)
       const history = await stores.work.history(status.issue)
       if (!row || !history) continue
-      const heads = new Set([factsHead(row.key), factsChangeHead(row.key)])
-      const texts = history.flatMap((record) => {
-        const text = (record.payload as { text?: unknown } | null)?.text
-        const first = typeof text === 'string' ? text.split('\n', 1)[0] : undefined
-        return record.kind === 'noted' && record.actor === 'factory' && first && heads.has(first)
-          ? [text as string]
-          : []
-      })
+      const texts = factsNotesOf(
+        row.key,
+        history.flatMap((record) => {
+          const text = (record.payload as { text?: unknown } | null)?.text
+          return record.kind === 'noted' && record.actor === 'factory' && typeof text === 'string' ? [text] : []
+        }),
+      )
       if (!texts.some((text) => text.split('\n', 1)[0] === factsHead(row.key))) continue
       const sheet = changedFactsSheet(row, texts)
       if (sheet === null) continue

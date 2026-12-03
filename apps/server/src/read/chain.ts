@@ -3,7 +3,10 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { ISSUE_KINDS, namedPaths, PLAN_SHIPPED_OUTCOMES, standingOf } from '@software-factory/contract'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
+import type { IssueId } from '../kernel/ids.ts'
+import { reusesKey } from '../kernel/row-facts.ts'
 import { overlapsOf } from './chain-paths.ts'
+import { readFiledTexts } from './filed-text.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import type { QueueReasons } from './flow.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
@@ -92,6 +95,32 @@ async function readFactsNotes(sql: SQL): Promise<{ notes: Map<string, string[]>;
   return { notes, amended }
 }
 
+/** The `project:key` of each stored row that reuses the key of a closed Issue (`reusesKey`). */
+async function reusedRows(
+  sql: SQL,
+  plans: readonly { project: string; row: Parameters<typeof reusesKey>[0] }[],
+  filedIssue: ReadonlyMap<string, string>,
+): Promise<Set<string>> {
+  const mine = plans.flatMap(({ project, row }) => {
+    const ref = `${project}:${row.key}`
+    const id = filedIssue.get(ref) as IssueId | undefined
+    return id ? [{ ref, row, id }] : []
+  })
+  if (mine.length === 0) return new Set()
+  const closed: { id: string }[] = await sql`
+    SELECT id FROM factory.issues WHERE state = 'closed' AND id IN ${sql(mine.map((m) => m.id))}`
+  const texts = await readFiledTexts(
+    sql,
+    closed.map((row) => row.id as IssueId),
+  )
+  return new Set(
+    mine.flatMap(({ ref, row, id }) => {
+      const text = texts.get(id)
+      return text && reusesKey(row, text) ? [ref] : []
+    }),
+  )
+}
+
 /**
  * The chain across projects: the open Issues and the plan rows not yet filed as nodes (a closed blocker appears when an
  * edge names it), the `after` edges with whether the blocker has closed, and per queued node the nodes blocking it now.
@@ -145,7 +174,6 @@ export async function readChain(
 
   const issues = new Map(open.map((row) => [row.id, row]))
   const filedIssue = new Map(filed.map((row) => [`${row.project}:${row.row_key}`, row.issue_id]))
-
   // The edges between Issues: the stored ones and the leads' dependency waits.
   const blockers: { issue: string; after: string; satisfied: boolean }[] = [
     ...stored.map((row) => ({ issue: row.issue_id, after: row.after_issue, satisfied: row.satisfied_at !== null })),
@@ -157,6 +185,9 @@ export async function readChain(
     const parsed = Plan.safeParse(project.plan)
     return parsed.success ? parsed.data.rows.map((row) => ({ project: project.name, row })) : []
   })
+  // A row whose key was filed for another row that has closed has no Issue of its own (`rowStatuses`).
+  const reused = await reusedRows(sql, plans, filedIssue)
+  for (const ref of reused) filedIssue.delete(ref)
   const unfiled = plans.filter(
     ({ project, row }) => row.issue === undefined && !filedIssue.has(`${project}:${row.key}`),
   )
@@ -255,7 +286,8 @@ export async function readChain(
         const outcome = issues.get(edge.to)?.outcome
         return edge.closed && outcome != null && !SHIPPED.has(outcome)
       })
-    const waiting = held || mine.some((edge) => !edge.closed) || until > now.getTime()
+    const taken = reused.has(`${project}:${row.key}`)
+    const waiting = taken || held || mine.some((edge) => !edge.closed) || until > now.getTime()
     return {
       id: rowId(project, row.key),
       kind: 'row',
@@ -263,7 +295,7 @@ export async function readChain(
       title: titleOf(row.repo ?? project, row.title ?? row.key),
       state: waiting ? 'waiting' : 'filable',
       stands: null,
-      planned: !waiting ? 'due' : mine.some((edge) => !edge.closed) || held ? 'issue' : 'date',
+      planned: !waiting ? 'due' : taken || held || mine.some((edge) => !edge.closed) ? 'issue' : 'date',
       issueKind: kindOf(row.kind ?? 'feature'),
       since: null,
       waitReason: null,

@@ -5,6 +5,7 @@ import type { DependencyWait, IssueReads, OpenIssueRow, TimerWait } from '../dom
 import { type IssueId, issueId } from '../kernel/ids.ts'
 import { readHeldEdges } from './edge-need.ts'
 import { readLongWaits } from './long-waits.ts'
+import { readFiledTexts } from './filed-text.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { readOwnerWaits } from './owner-waits.ts'
 
@@ -88,6 +89,8 @@ export function readIssues(tx: SQL): IssueReads {
         }),
       )
     },
+
+    filedTextsOf: (ids) => readFiledTexts(tx, ids),
 
     async outcomesOf(ids) {
       if (ids.length === 0) return new Map()

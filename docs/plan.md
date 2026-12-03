@@ -70,7 +70,7 @@ a broken plan.
 
 | Key | Meaning |
 |-|-|
-| `key` | The row's name, unique in the file: lowercase letters, digits and dashes (`docs-sweep`). Other rows name it in `after` |
+| `key` | The row's name, unique in the file and never used before in this project's plan (see Pruning): lowercase letters, digits and dashes (`docs-sweep`). Other rows name it in `after` |
 | `title` | The filed Issue's title, up to 200 characters. Required unless the row adopts an Issue |
 | `facts` | What the filed Issue's lead reads, an object of the same shape as `factory issue schema` prints: `why`, `what` (exact paths), `change`, `acceptance`, `decided` (each settled choice, a line each, with whose it is: the owner's words and their date, or the filer's), `not` (what is out of scope, and which Issue or row does it), and any other key you add. No key is required; `factory plan check` warns when `what` names no path, `acceptance` is missing or the facts name more than about ten files (split the row). Required unless the row adopts an Issue |
 | `kind` | `feature` (the default), `bug`, `chore`, `docs` or `incident` |
@@ -107,7 +107,11 @@ remembered by project and key.
 
 The file holds open rows only. Once a row is `done`, delete it: the filed Issue is remembered in the server's
 `planning_filed_rows` by project and key, and a row that is not in the file is no row, so removing it files nothing and
-cancels nothing (a key written again later is the same filed row, done, not a new Issue). The one exception is a done row
+cancels nothing. A key stays taken: the same row written again later is the same filed row, done, not a new Issue. A row
+under that key whose title **and** facts both differ from what the Issue was filed with is another row: while that Issue
+is closed it is never read as done and never filed, it waits with `key reused: … filed as issue_<n>` (`factory plan show`),
+and so do the rows `after` it, until you give it a new key. `factory plan check` reads the file offline and cannot see
+this: read `factory plan show <name>` after the sync. The one exception is a done row
 that an open or waiting row still names in `after`: a ref to a key that is not in the file is `(no such row)` and waits
 for good, so keep that row as a stub (`key` and `issue: <its Issue>`, which adopts the Issue it was filed as) until
 the row that waits for it is done too. Once no open or waiting row remains, every done row goes and the file holds `rows: []`: a valid plan.
