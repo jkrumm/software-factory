@@ -19,5 +19,13 @@
   },
   "devDependencies": {
     "@software-factory/tests": "workspace:*"
+  },
+  "basaltServer": {
+    "doctor": {
+      "allow": {
+        "local-signals": "second processes only: src/migrate-check.ts and src/issue-rows-check.ts (one-shot commands of a deploy), scripts/ and test/ (their child processes and fixtures); the server itself, src/main.ts and what it imports, has none",
+        "pin": "Elysia 2 move pending"
+      }
+    }
   }
 }
