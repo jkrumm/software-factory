@@ -5,7 +5,8 @@
  *   - the branch does not contain the current `origin/master` (rebase, then `make check` again),
  *   - the branch adds a migration whose number master already uses or that sorts before master's newest (the migrator
  *     refuses a pending file before an applied one), or that another file of the branch repeats (the reason names the next
- *     free number; renaming an unmerged migration is fine, an applied one is never touched),
+ *     free number; renaming an unmerged migration is fine, an applied one is never touched; `factory land` renames it
+ *     itself, `--renumber`),
  *   - the head (`git rev-parse HEAD`) has no finished green CI run: none for that exact sha, one still running or one
  *     red (`--allow-red` never skips this; a merge needs green CI on the exact head),
  *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master). A master run
@@ -16,6 +17,9 @@
  * `--wait` polls the head's CI every 30 s until its newest non-cancelled run is completed, then judges;
  * `--wait-minutes <n>` (default 45) bounds it, and on timeout the run is refused as still running.
  * `--next-migration` prints the next free migration number and nothing else; `make check` prints it too.
+ * `--renumber` (`make merge-renumber`, run by `factory land` after its rebase) prints `<from> <to>` per migration the branch
+ * added that would be refused for its number, and every later one of the branch, past master's highest number in order; nothing
+ * when the numbers are free. It changes no file: `factory land` renames them in the branch's commits and keeps the review.
  * `--disjoint` (`make merge-disjoint`, run by `factory land` inside the merge window) lets a rebased head merge without its
  * own CI (docs/decisions.md NL66): `MERGE_PROVEN_HEAD` names the head that was green before the rebase, and the head check
  * becomes: what the rebase brought in shares no file with the change, neither side touches a shared file (`SHARED_FILES`),
@@ -184,6 +188,60 @@ function notDisjoint(ports: GuardPorts, proven: string, head: string): string[] 
   return refusals
 }
 
+/** The migrations the branch adds (names, sorted) and the ones among them that cannot merge, each with its reason. */
+function migrationRefusals(ports: GuardPorts, origin: string, next: string): { name: string; reason: string }[] {
+  const added = names(
+    ports.git(['diff', '--name-only', '--diff-filter=A', `${origin}...HEAD`, '--', `${MIGRATIONS_PATH}/`]),
+  ).sort()
+  const masterNames = names(ports.git(['ls-tree', '--name-only', origin, `${MIGRATIONS_PATH}/`]))
+  const onMaster = new Set(masterNames.map((n) => number(n)))
+  const newest = masterNames.sort().at(-1)
+  const seen = new Set<string>()
+  const found: { name: string; reason: string }[] = []
+  for (const name of added) {
+    const n = number(name) as string
+    if (onMaster.has(n) && !SHARED_NUMBERS.has(n))
+      found.push({
+        name,
+        reason: `migration ${name} takes ${n}, which master already uses: rename it to ${next}_<words>.sql`,
+      })
+    else if (seen.has(n) && !SHARED_NUMBERS.has(n))
+      found.push({ name, reason: `migration ${name} repeats the number ${n} of another migration on this branch` })
+    // merged, it would stop every deploy: a database that applied `newest` refuses a pending file sorting before it
+    else if (newest !== undefined && number(newest) !== n && name < newest)
+      found.push({
+        name,
+        reason: `migration ${name} sorts before ${newest} on master: rename it to ${next}_<words>.sql`,
+      })
+    seen.add(n)
+  }
+  return found
+}
+
+/**
+ * The renames that make the branch's migration numbers free: from the first migration that cannot merge, every added one
+ * takes the next number past master's highest, in order (a later migration may rely on an earlier one, so the order stays).
+ * Empty when nothing is refused, or when the branch does not contain `origin` (a rebase comes first).
+ */
+export function renumberPlan(ports: GuardPorts): { from: string; to: string }[] {
+  const origin = `origin/${BASE}`
+  if (ports.git(['rev-parse', '--verify', '-q', origin]) === null) return []
+  if (ports.git(['merge-base', '--is-ancestor', origin, 'HEAD']) === null) return []
+  const first = migrationRefusals(ports, origin, nextFree(ports))[0]
+  if (!first) return []
+  const added = names(
+    ports.git(['diff', '--name-only', '--diff-filter=A', `${origin}...HEAD`, '--', `${MIGRATIONS_PATH}/`]),
+  ).sort()
+  const highest = names(ports.git(['ls-tree', '--name-only', origin, `${MIGRATIONS_PATH}/`])).reduce(
+    (max, name) => Math.max(max, Number(number(name))),
+    0,
+  )
+  return added.slice(added.indexOf(first.name)).map((name, i) => ({
+    from: `${MIGRATIONS_PATH}/${name}`,
+    to: `${MIGRATIONS_PATH}/${String(highest + 1 + i).padStart(4, '0')}${name.slice(4)}`,
+  }))
+}
+
 export function evaluate(ports: GuardPorts, options: { allowRed?: boolean; proven?: string } = {}): Verdict {
   const refusals: string[] = []
   const next = nextFree(ports)
@@ -198,24 +256,7 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean; prove
       `${BASE} moved: this branch does not contain ${origin}. git fetch origin ${BASE} && git rebase ${origin}, then make check again`,
     )
   } else {
-    const added = names(
-      ports.git(['diff', '--name-only', '--diff-filter=A', `${origin}...HEAD`, '--', `${MIGRATIONS_PATH}/`]),
-    )
-    const masterNames = names(ports.git(['ls-tree', '--name-only', origin, `${MIGRATIONS_PATH}/`]))
-    const onMaster = new Set(masterNames.map((n) => number(n)))
-    const newest = masterNames.sort().at(-1)
-    const seen = new Set<string>()
-    for (const name of added) {
-      const n = number(name) as string
-      if (onMaster.has(n) && !SHARED_NUMBERS.has(n))
-        refusals.push(`migration ${name} takes ${n}, which master already uses: rename it to ${next}_<words>.sql`)
-      else if (seen.has(n) && !SHARED_NUMBERS.has(n))
-        refusals.push(`migration ${name} repeats the number ${n} of another migration on this branch`)
-      // merged, it would stop every deploy: a database that applied `newest` refuses a pending file sorting before it
-      else if (newest !== undefined && number(newest) !== n && name < newest)
-        refusals.push(`migration ${name} sorts before ${newest} on master: rename it to ${next}_<words>.sql`)
-      seen.add(n)
-    }
+    refusals.push(...migrationRefusals(ports, origin, next).map((refusal) => refusal.reason))
   }
 
   const sha = ports.git(['rev-parse', 'HEAD'])
@@ -306,7 +347,7 @@ function realPorts(): GuardPorts {
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
-  const flags = ['--next-migration', '--allow-red', '--no-fetch', '--wait', '--disjoint']
+  const flags = ['--next-migration', '--renumber', '--allow-red', '--no-fetch', '--wait', '--disjoint']
   let waitMinutes = 45
   const rest: string[] = []
   for (let i = 0; i < args.length; i++) {
@@ -334,6 +375,10 @@ if (import.meta.main) {
   if (!rest.includes('--no-fetch')) ports.git(['fetch', '--quiet', 'origin', BASE])
   if (rest.includes('--next-migration')) {
     console.log(nextFree(ports))
+    process.exit(0)
+  }
+  if (rest.includes('--renumber')) {
+    for (const { from, to } of renumberPlan(ports)) console.log(`${from} ${to}`)
     process.exit(0)
   }
   if (rest.includes('--wait'))

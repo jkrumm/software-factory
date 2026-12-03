@@ -109,6 +109,8 @@ const FAKE_AGW = `#!/bin/sh
 echo "agw $*" >> "$LAND_STATE/calls"
 # the range as it stood before this run's rebase ends at old-head: covered-before answers it
 case "$*" in *"..$(cat "$LAND_STATE/old-head" 2>/dev/null || echo none) "*) cat "$LAND_STATE/covered-before"; exit 0 ;; esac
+# stale-at-head: the range ending at HEAD is not covered, any other range (the head before a migration rename) is
+[ -f "$LAND_STATE/stale-at-head" ] && case "$*" in *"..HEAD "*) cat "$LAND_STATE/covered"; exit 0 ;; *) cat "$LAND_STATE/covered-before"; exit 0 ;; esac
 [ -f "$LAND_STATE/merged" ] && [ -f "$LAND_STATE/covered-landed" ] && { cat "$LAND_STATE/covered-landed"; exit 0; }
 cat "$LAND_STATE/covered"
 `
@@ -2060,6 +2062,100 @@ describe('factory land with no stated ship rule', () => {
     const result = await land().done
     expect(result.code).toBe(1)
     expect(result.err).toMatch(/land: next: .*\/projects\/work\.yaml is the owner's host file: raise an Errand/)
+  })
+})
+
+describe('factory land renumbers a migration master took', () => {
+  const MIGRATIONS = 'apps/server/migrations'
+  const STALE_FEATURE =
+    '{"covered":false,"commits":[{"sha":"abc1234def","subject":"feat: the feature","required":"standard","reason":"stale"}],"uncovered":["abc1234def"],"state":"uncovered"}'
+
+  /** master took 0003; the branch holds 0003_mine.sql across two commits and has pushed them. */
+  async function takenNumber(): Promise<void> {
+    const guard = join(import.meta.dir, '..', '..', '..', 'scripts', 'merge-guard.ts')
+    await writeFile(join(work, 'Makefile'), `merge-renumber:\n\t@bun ${guard} --renumber\n`)
+    await mkdir(join(work, MIGRATIONS), { recursive: true })
+    await writeFile(join(work, MIGRATIONS, '0003_mine.sql'), 'select 1;\n')
+    await git(work, 'add', MIGRATIONS)
+    await git(work, 'commit', '--quiet', '-m', 'feat: a migration')
+    await writeFile(join(work, MIGRATIONS, '0003_mine.sql'), 'select 1;\nselect 2;\n')
+    await git(work, 'commit', '--quiet', '-am', 'fix: the migration')
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    const other = join(dir, 'other')
+    await git(other, 'pull', '--quiet', 'origin', 'master')
+    await mkdir(join(other, MIGRATIONS), { recursive: true })
+    await writeFile(join(other, MIGRATIONS, '0003_theirs.sql'), 'select 3;\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'feat: theirs')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+  }
+
+  test("the branch's migration takes the next free number inside its own commits, and the land goes on", async () => {
+    await takenNumber()
+    const result = await land().done
+    expect(result.err).toContain('renamed 0003_mine.sql to 0004_mine.sql')
+    expect(result.err).not.toContain('refused')
+    expect(result.code).toBe(0)
+    const head = await git(work, 'rev-parse', 'HEAD')
+    expect(await masterOf()).toBe(head)
+    const files = await git(work, 'ls-tree', '--name-only', 'HEAD', `${MIGRATIONS}/`)
+    expect(files).toBe(`${MIGRATIONS}/0003_theirs.sql\n${MIGRATIONS}/0004_mine.sql`)
+    expect(await git(work, 'show', `HEAD:${MIGRATIONS}/0004_mine.sql`)).toBe('select 1;\nselect 2;')
+    // the branch's two commits stay two: no rename commit
+    expect(await git(work, 'log', '--format=%s', '-3')).toBe('fix: the migration\nfeat: a migration\nfeat: the feature')
+  })
+
+  test('a branch whose number is free is left as it is', async () => {
+    await takenNumber()
+    await git(work, 'fetch', '--quiet', 'origin', 'master')
+    await git(work, 'mv', `${MIGRATIONS}/0003_mine.sql`, `${MIGRATIONS}/0004_mine.sql`)
+    await git(work, 'commit', '--quiet', '-m', 'fix: take 0004')
+    const result = await land().done
+    expect(result.err).not.toContain('renamed')
+    expect(result.code).toBe(0)
+  })
+
+  test('the review of the commits stands when only the migration was renamed', async () => {
+    await takenNumber()
+    await writeFile(join(state, 'stale-at-head'), '')
+    await writeFile(join(state, 'covered-before'), COVERED)
+    await writeFile(join(state, 'covered'), STALE_FEATURE)
+    const result = await land().done
+    expect(result.err).toContain('the migration renames are the only change since the reviewed head')
+    expect(result.err).not.toContain('landed without a review')
+    expect(result.code).toBe(0)
+  })
+
+  test('a rename whose reviewed head is not covered is no keeper of a review', async () => {
+    await takenNumber()
+    await writeFile(join(state, 'covered'), STALE_FEATURE)
+    const result = await land().done
+    expect(result.err).toContain('renamed 0003_mine.sql to 0004_mine.sql')
+    expect(result.err).toContain('land: review: refused')
+    expect(result.code).toBe(1)
+  })
+
+  test('a base that moves again renames from the reviewed commits, not from the renamed ones', async () => {
+    await takenNumber()
+    await writeFile(join(state, 'stale-at-head'), '')
+    await writeFile(join(state, 'covered-before'), COVERED)
+    await writeFile(join(state, 'covered'), STALE_FEATURE)
+    // the first run stops at its own check (this repo has no make check) after the rename and the accepted review
+    const first = await land(['--no-ci']).done
+    expect(first.err).toContain('renamed 0003_mine.sql to 0004_mine.sql')
+    expect(first.err).toContain('the migration renames are the only change since the reviewed head')
+    expect(first.code).toBe(1)
+    // master takes 0004 as well while the land is not running; land again
+    const other = join(dir, 'other')
+    await git(other, 'pull', '--quiet', 'origin', 'master')
+    await writeFile(join(other, MIGRATIONS, '0004_theirs_too.sql'), 'select 4;\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'feat: theirs too')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'fetch', '--quiet', 'origin', 'master')
+    const second = await land(['--no-ci']).done
+    expect(second.err).toContain('rebase: back on')
+    expect(second.err).toContain('renamed 0003_mine.sql to 0005_mine.sql')
   })
 })
 

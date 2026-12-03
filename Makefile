@@ -229,6 +229,10 @@ version:
 merge-guard:
 	@bun scripts/merge-guard.ts $(MERGE_GUARD_ARGS)
 
+# `factory land` asks this after each rebase: the renames (`<from> <to>` lines) that free the branch's migration numbers; it renames them in the branch's commits and keeps the review
+merge-renumber:
+	@bun scripts/merge-guard.ts --renumber
+
 # `factory land` asks this inside the merge window after a rebase: exit 0 merges without waiting for CI on the rebased head (NL66)
 merge-disjoint:
 	@bun scripts/merge-guard.ts --disjoint

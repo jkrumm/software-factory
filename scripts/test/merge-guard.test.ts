@@ -9,6 +9,7 @@ import {
   headRunsOf,
   masterRed,
   nextFree,
+  renumberPlan,
   SHARED_NUMBERS as GUARD_SHARED,
   type CiRun,
   type GuardPorts,
@@ -143,6 +144,55 @@ describe('two leads adding migrations', () => {
     await commit(dir, { 'apps/server/migrations/0003_b.sql': 'select 4' }, 'again')
     git(dir, 'fetch', '-q', 'origin', 'master')
     expect(evaluate(portsFor(dir, [GREEN])).refusals).toEqual([expect.stringContaining('repeats the number 0003')])
+  })
+})
+
+describe('renumberPlan', () => {
+  test('a colliding migration takes the number past the highest on master', async () => {
+    const one = await leadAdding('one', '0003_one.sql')
+    const two = await leadAdding('two', '0003_two.sql')
+    git(one, 'push', '-q', 'origin', 'HEAD:master')
+    git(two, 'fetch', '-q', 'origin', 'master')
+    git(two, 'rebase', '-q', 'origin/master')
+    expect(renumberPlan(portsFor(two, [GREEN]))).toEqual([
+      { from: 'apps/server/migrations/0003_two.sql', to: 'apps/server/migrations/0004_two.sql' },
+    ])
+  })
+
+  test('the branch keeps its own order: every migration from the first refused one moves', async () => {
+    const one = await leadAdding('one', '0003_one.sql')
+    const two = await leadAdding('two', '0003_a.sql')
+    await commit(two, { 'apps/server/migrations/0004_b.sql': 'select 4' }, 'add 0004_b.sql')
+    git(one, 'push', '-q', 'origin', 'HEAD:master')
+    git(two, 'fetch', '-q', 'origin', 'master')
+    git(two, 'rebase', '-q', 'origin/master')
+    expect(renumberPlan(portsFor(two, [GREEN]))).toEqual([
+      { from: 'apps/server/migrations/0003_a.sql', to: 'apps/server/migrations/0004_a.sql' },
+      { from: 'apps/server/migrations/0004_b.sql', to: 'apps/server/migrations/0005_b.sql' },
+    ])
+  })
+
+  test('a number below the newest on master moves too, and free numbers move nothing', async () => {
+    const later = await leadAdding('later', '0004_later.sql')
+    const earlier = await leadAdding('earlier', '0003_earlier.sql')
+    git(later, 'push', '-q', 'origin', 'HEAD:master')
+    git(earlier, 'fetch', '-q', 'origin', 'master')
+    git(earlier, 'rebase', '-q', 'origin/master')
+    expect(renumberPlan(portsFor(earlier, [GREEN]))).toEqual([
+      { from: 'apps/server/migrations/0003_earlier.sql', to: 'apps/server/migrations/0005_earlier.sql' },
+    ])
+    const fine = await leadAdding('fine', '0005_fine.sql')
+    git(fine, 'fetch', '-q', 'origin', 'master')
+    git(fine, 'rebase', '-q', 'origin/master')
+    expect(renumberPlan(portsFor(fine, [GREEN]))).toEqual([])
+  })
+
+  test('a branch that does not contain origin/master has nothing to renumber yet', async () => {
+    const one = await leadAdding('one', '0003_one.sql')
+    const two = await leadAdding('two', '0003_two.sql')
+    git(one, 'push', '-q', 'origin', 'HEAD:master')
+    git(two, 'fetch', '-q', 'origin', 'master')
+    expect(renumberPlan(portsFor(two, [GREEN]))).toEqual([])
   })
 })
 

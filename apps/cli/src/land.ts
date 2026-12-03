@@ -117,6 +117,19 @@ interface Repo {
   ciWorkflow: string
 }
 
+/** The migration renames a land made: the head before, the head after and the `[from, to]` paths. */
+interface Renamed {
+  pre: string
+  head: string
+  map: [string, string][]
+}
+
+/** One `make merge-renumber` line: a migration path and the path it takes. */
+const RENAME_LINE = /^([\w./-]+\.sql) ([\w./-]+\.sql)$/
+
+/** make's words for a repo with no `merge-renumber` rule (or no Makefile): the repo has nothing to renumber. */
+const NO_RENUMBER_RULE = /No rule to make target|No targets specified and no makefile found/i
+
 interface PullRequest {
   number: number
   state: string
@@ -680,6 +693,12 @@ class Lander {
   private moved: { from: string; head: string } | undefined
   /** the pushed, reviewed tip a hand-resolved conflict was accepted against: the push replaces it on origin */
   private resolved: string | undefined
+  /**
+   * Migrations this land renumbered: `pre` is the rebased head before the renames (its review is the branch's), `head` the
+   * head after them, `map` the renames. A renamed commit is another patch to agw; the review check accepts it while only these
+   * renames tell it from `pre`.
+   */
+  private renamed: Renamed | undefined
   /** the head the branch has now, and whether the window was held */
   private head = ''
   private entered = false
@@ -702,6 +721,7 @@ class Lander {
     this.noRunMs = number(sh.io.env.FACTORY_LAND_NO_RUN_MS, DEFAULT_NO_RUN_MS)
     this.ciMs = number(sh.io.env.FACTORY_LAND_CI_MINUTES, DEFAULT_CI_MINUTES) * 60_000
     this.rebasePollMs = number(sh.io.env.FACTORY_LAND_REBASE_POLL_MS, DEFAULT_REBASE_POLL_MS)
+    this.renamed = this.keptRenamed()
   }
 
   /**
@@ -897,6 +917,7 @@ class Lander {
     if (await this.isAncestor(this.origin, 'HEAD')) {
       this.out(`rebase: already on ${this.origin} (${short(base)})`)
     } else {
+      await this.undoRenames()
       const range = await this.rebaseRange()
       const from = range.length === 1 ? await this.sh.read(['git', 'merge-base', this.origin, 'HEAD']) : range.at(-1)
       const old = await this.sh.read(['git', 'rev-parse', 'HEAD'])
@@ -923,11 +944,111 @@ class Lander {
           )
       }
       this.out(`rebase: onto ${this.origin} (${short(base)})`)
+      await this.renumber(range)
     }
     const head = await this.sh.read(['git', 'rev-parse', 'HEAD'])
     if (!head) throw new Refused('rebase', 'HEAD cannot be read', 'git status, then factory land again')
     this.head = head
     return { base, head }
+  }
+
+  /**
+   * After a rebase: the repo's `make merge-renumber` names the migrations whose numbers master took meanwhile (`<from> <to>`
+   * per line; a repo without the rule has none). They are renamed inside the branch's commits, each commit that holds the file
+   * amended by a `git rebase --exec`, so no extra commit and no rename-only change enters the range; the review check then
+   * accepts the commits as the reviewed ones (`onlyRenamed`). A failed read or rename leaves the branch as rebased: the merge
+   * guard refuses the number, as it did before.
+   */
+  private async renumber(range: string[]): Promise<void> {
+    const ran = await this.sh.run(['make', '-C', this.repo.root, '-s', 'merge-renumber'], {
+      env: { LC_ALL: 'C', MERGE_GUARD_BASE: this.repo.base },
+    })
+    if (ran.code !== 0) {
+      if (!NO_RENUMBER_RULE.test(ran.err + ran.out))
+        this.out(`rebase: make merge-renumber failed, the numbers stay: ${lastLines(ran.err || ran.out)}`)
+      return
+    }
+    const map = ran.out
+      .split('\n')
+      .map((line) => RENAME_LINE.exec(line.trim()))
+      .filter((m): m is RegExpExecArray => m !== null)
+      .map((m): [string, string] => [m[1] as string, m[2] as string])
+    if (map.length === 0) return
+    const pre = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+    if (!pre) return
+    const exec = map
+      .map(([from, to]) => `if [ -e ${from} ]; then git mv ${from} ${to} && git commit -q --amend --no-edit; fi`)
+      .join('; ')
+    const moved = await this.sh.run([
+      'git',
+      '-c',
+      'merge.plan.driver=factory plan merge %O %A %B',
+      'rebase',
+      '--exec',
+      exec,
+      ...range,
+    ])
+    if (moved.code !== 0) {
+      await this.sh.run(['git', 'rebase', '--abort'])
+      this.out(
+        `rebase: renaming ${map.map(([from]) => from).join(', ')} stopped (${lastLines(moved.out + moved.err)}), the numbers stay`,
+      )
+      return
+    }
+    const head = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+    if (!head) return
+    this.head = head
+    this.renamed = { pre, head, map }
+    this.keepRenamed(this.renamed)
+    this.out(
+      `rebase: master took the number of ${map.length} migration(s); renamed ${map.map(([from, to]) => `${from.split('/').pop()} to ${to.split('/').pop()}`).join(', ')}`,
+    )
+  }
+
+  /**
+   * Before a rebase onto a base that moved again: the branch at `pre` (the reviewed commits, rebased) when it is still the
+   * renamed head this land left, so the new rebase starts from commits agw matches and renames them afresh. Any other head
+   * (a commit the lead made since) drops the record.
+   */
+  private async undoRenames(): Promise<void> {
+    const kept = this.renamed
+    if (!kept) return
+    const head = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+    const known = await this.sh.read(['git', 'rev-parse', '-q', '--verify', `${kept.pre}^{commit}`])
+    if (head === kept.head && known) {
+      await this.sh.run(['git', 'reset', '--hard', '--quiet', kept.pre])
+      this.out(`rebase: back on ${short(kept.pre)}, the head before the migration renames, to rebase it again`)
+    }
+    this.renamed = undefined
+  }
+
+  /**
+   * Whether the head is the rebased, reviewed range with nothing but the recorded migration renames changed: `pre` is
+   * covered, and commit by commit (same subjects, same count) each pair differs by those renames at 100% similarity and
+   * nothing else.
+   */
+  private async onlyRenamed(base: string, readStep: string): Promise<boolean> {
+    const kept = this.renamed
+    if (!kept || kept.head !== this.head) return false
+    const list = async (tip: string) =>
+      (await this.sh.read(['git', 'rev-list', '--reverse', `${base}..${tip}`]))?.split('\n').filter(Boolean)
+    const [before, after] = [await list(kept.pre), await list(kept.head)]
+    if (!before || !after || before.length === 0 || before.length !== after.length) return false
+    const allowed = new Set(kept.map.map(([from, to]) => `${from}\0${to}`))
+    for (const [i, a] of before.entries()) {
+      const b = after[i] as string
+      const subjects = [
+        await this.sh.read(['git', 'log', '-1', '--format=%s', a]),
+        await this.sh.read(['git', 'log', '-1', '--format=%s', b]),
+      ]
+      if (subjects[0] === null || subjects[0] !== subjects[1]) return false
+      const diff = await this.sh.read(['git', 'diff', '-z', '--name-status', '--find-renames=100%', a, b])
+      if (diff === null) return false
+      const parts = diff.split('\0').filter(Boolean)
+      for (let at = 0; at < parts.length; at += 3)
+        if (!/^R100$/.test(parts[at] ?? '') || !allowed.has(`${parts[at + 1]}\0${parts[at + 2]}`)) return false
+    }
+    return (await this.uncovered(`${base}..${kept.pre}`, readStep)).length === 0
   }
 
   private async isAncestor(commit: string, of: string): Promise<boolean> {
@@ -981,6 +1102,13 @@ class Lander {
     if (uncovered.length === 0) {
       this.moved = undefined
       this.out('review: every commit that needs a review has one')
+      return
+    }
+    if (await this.onlyRenamed(base, readStep)) {
+      this.moved = undefined
+      this.out(
+        `review: the migration renames are the only change since the reviewed head ${short(this.renamed?.pre ?? '')}: its review stands (git range-diff ${base}..${this.renamed?.pre} ${base}..HEAD)`,
+      )
       return
     }
     if (uncovered.every((commit) => commit.reason === 'stale')) {
@@ -1651,7 +1779,7 @@ class Lander {
     if (this.repo.mode === 'push' || before === after) return
     if (await this.landedAsChecked(before, after, head)) return
     // the window accepted these commits on the review of the tip they resolve; agw would call them stale again
-    if (this.resolved) return
+    if (this.resolved || this.renamed?.head === head) return
     try {
       for (const commit of await this.uncovered(`${before}..${after}`, 'report'))
         this.out(
@@ -1681,11 +1809,41 @@ class Lander {
     }
   }
 
+  /** The renames an earlier run made (a land run again after a red CI or a refusal): its record, when it still names this branch's head. */
+  private keptRenamed(): Renamed | undefined {
+    const file = this.repo.tip ? `${this.repo.tip}.renamed` : undefined
+    if (!file || !existsSync(file)) return undefined
+    try {
+      const read = JSON.parse(readFileSync(file, 'utf8')) as Partial<Renamed>
+      const { pre, head, map } = read
+      const valid =
+        typeof pre === 'string' &&
+        typeof head === 'string' &&
+        Array.isArray(map) &&
+        map.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((p) => typeof p === 'string'))
+      return valid ? { pre, head, map } : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private keepRenamed(renamed: Renamed): void {
+    const file = this.repo.tip ? `${this.repo.tip}.renamed` : undefined
+    if (!file) return
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, `${JSON.stringify(renamed)}\n`)
+    } catch {
+      // a run again then asks for the review it would have been spared: fail closed
+    }
+  }
+
   /** Counts a landed head once; the merge is done, so a failed write warns and never refuses. */
   landed(head: string): void {
     const tip = this.repo.tip
     if (tip) {
       try {
+        rmSync(`${tip}.renamed`, { force: true })
         rmSync(tip, { force: true })
       } catch (error) {
         this.out(`report: the reviewed tip is not removed (${error instanceof Error ? error.message : String(error)})`)
