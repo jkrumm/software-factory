@@ -249,6 +249,7 @@ export async function readWindowFacts(
   const days = Math.max(0, (to.getTime() - from.getTime()) / DAY_MS)
   return boundedRead(sql, 20_000, async (tx) => {
     const steps = await stepRows(tx, from, to)
+    const landed = await landedHeads(tx)
     const comparedFrom = countedFrom(options.comparedFrom ?? from, epoch)
     const withFast = await countingCheckFast(tx, comparedFrom, epoch)
     const leftOut = new Map<string, number>()
@@ -280,7 +281,7 @@ export async function readWindowFacts(
         r.failed?.push(stepRunOf(row))
       }
       runs.set(row.repo, r)
-      if (row.peak === null) continue
+      if (row.peak === null || !peakOfDefaultBranch(row, landed)) continue
       const tier = tierOf(row.name)
       const k = `${row.repo}\n${tier}`
       const p = peaks.get(k) ?? { project: row.repo, tier, peaks: [], minutes: [], rows: [] }
@@ -406,16 +407,32 @@ const LEAD_WORKTREE = /\/\.claude\/worktrees\//
 const ofDefaultBranch = (s: z.infer<typeof StepRow>, landed: ReadonlySet<string>): boolean =>
   !LEAD_WORKTREE.test(s.cwd ?? '') || (s.dirty === false && s.commit !== null && landed.has(`${s.repo} ${s.commit}`))
 
+interface Landed {
+  /** the heads CI ran on a push to a default branch, as `<repo> <sha>` */
+  heads: Set<string>
+  /** the repos CI ran on a default branch at all */
+  repos: Set<string>
+}
+
 /** The heads CI ran on a push to a default branch, as the CI ledger keeps them. */
-const landedHeads = async (tx: SQL): Promise<Set<string>> =>
-  new Set(
-    (
-      (await tx`
-        SELECT DISTINCT repo, head_sha FROM factory.ci_runs WHERE event = 'push' AND head_branch IN ('master', 'main')`) as unknown[]
-    )
-      .map((raw) => z.object({ repo: z.string(), head_sha: z.string() }).parse(raw))
-      .map((row) => `${row.repo} ${row.head_sha}`),
-  )
+const landedHeads = async (tx: SQL): Promise<Landed> => {
+  const rows = (
+    (await tx`
+      SELECT DISTINCT repo, head_sha FROM factory.ci_runs WHERE event = 'push' AND head_branch IN ('master', 'main')`) as unknown[]
+  ).map((raw) => z.object({ repo: z.string(), head_sha: z.string() }).parse(raw))
+  return {
+    heads: new Set(rows.map((row) => `${row.repo} ${row.head_sha}`)),
+    repos: new Set(rows.map((row) => row.repo)),
+  }
+}
+
+/**
+ * Whether a step's peak is the default branch's: its commit is one CI ran on the default branch. A step records no branch,
+ * so a run on a maintenance branch (a frozen `v1`) would file as the default branch's. A repo CI never ran on its default
+ * branch keeps every run: nothing else says which branch a step ran on.
+ */
+const peakOfDefaultBranch = (s: z.infer<typeof StepRow>, landed: Landed): boolean =>
+  !landed.repos.has(s.repo) || (s.commit !== null && landed.heads.has(`${s.repo} ${s.commit}`))
 
 interface FailShare {
   failed: number
@@ -526,7 +543,7 @@ export async function readBudgetFacts(
     week: wantsFast && weekWhole ? await stepNames(tx, weekFrom, options.now) : [],
     steps: await stepRows(tx, from, options.now),
     prior: wantsFail && beforeWhole ? await stepRows(tx, before, dayAgo) : [],
-    landed: wantsFail ? await landedHeads(tx) : new Set<string>(),
+    landed: wantsFail ? (await landedHeads(tx)).heads : new Set<string>(),
   }))
   const facts: BudgetFact[] = []
   for (const b of wanted) {

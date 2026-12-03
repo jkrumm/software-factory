@@ -955,3 +955,48 @@ describe('slot-minutes per closed Issue and check-fast steps', () => {
     expect(compared.perIssue).toMatchObject({ minutes: 6, closed: 6, leftOutMinutes: 15 })
   })
 })
+
+describe('step peaks count the default branch only', () => {
+  test('a run on a commit CI never ran on the default branch leaves the peak; a repo CI never ran on keeps its runs', async () => {
+    await db.sql`
+      INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, queued_at, started_at, finished_at, conclusion)
+      VALUES ('pk', 1, 'ci', 'push', 'master', 'main-sha', ${T0}, ${T0}, ${T0}, 'success')`
+    // the maintenance branch's run is the largest, from the main checkout: a step records no branch to tell it by
+    await step({
+      repo: 'pk',
+      at: ago(2 * HOUR),
+      ms: 60_000,
+      peak: 1000,
+      cwd: '/work/pk',
+      commit: 'main-sha',
+      dirty: false,
+    })
+    await step({
+      repo: 'pk',
+      at: ago(3 * HOUR),
+      ms: 60_000,
+      peak: 2600,
+      cwd: '/work/pk',
+      commit: 'v1-sha',
+      dirty: false,
+    })
+    await step({
+      repo: 'nocik',
+      at: ago(4 * HOUR),
+      ms: 60_000,
+      peak: 500,
+      cwd: '/work/nocik',
+      commit: 'x',
+      dirty: false,
+    })
+    const facts = await readWindowFacts(db.sql, { from: ago(DAY), to: T0, baseline: false, peakBudgetMib: new Map() })
+    expect(facts.steps.find((s) => s.project === 'pk' && s.tier === 'full')).toMatchObject({
+      runs: 1,
+      peakP90Mib: 1000,
+    })
+    expect(facts.steps.find((s) => s.project === 'nocik' && s.tier === 'full')).toMatchObject({
+      runs: 1,
+      peakP90Mib: 500,
+    })
+  })
+})
