@@ -9,37 +9,33 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   `IssueRow` and `SinceRow` stay the Console's own: the shipped parts do not carry their anatomy (`DESIGN.md`).
 - **Tone** is chosen by the caller or by an explicit map (`LOZENGE_TONES`), never derived from a word. A tone paints a
   tint, an icon or a mark; text beside a chart stays in the text tokens.
-- **Charts** (`Sparkline`, `MiniBars`) are hand-drawn SVG with no animation, a tooltip on hover and on keyboard focus (arrow keys,
-  Home, End), and the numbers as an accessible name plus a visually hidden table. Their colours are the semantic tones
-  (accent, good, warn, bad, the quiet line), not a categorical palette, so the `dataviz` skill's palette validator does
-  not apply: each chart holds one series and carries no legend.
+- **`MiniBars`** is hand-drawn SVG with no animation, a tooltip on hover and on keyboard focus (arrow keys,
+  Home, End), and the numbers as an accessible name plus a visually hidden table. A zero draws a mark. One series, so no legend.
 - **Meters are basalt-ui's**: `Meter` from `basalt-ui/ui/meter` (`layout="inline"`, `tone={meterTone(share)}`: graphite,
   warn from 75 %, bad from 90 %; `meterPercent` writes its readout). **`MeterBar`** is the Console's bar alone on that
   Meter, for a place that writes its own figure.
-- **Why the rest is not basalt-ui's yet** (3.0.0): its `StatCard` has no room for a card's explanation or a second sub
-  line and no reason on a footer dash; its `Sparkline` has no tone; its `MiniBars` draws nothing for a zero and
-  overflows a phone past about 80 bars.
-- **`Sparkline`** takes `(number | null)[]` (a `null` breaks the line, never a zero; the tooltip says `emptyText`) and a `target`
-  that is a number (one dashed line) or `{min, max}` (two dashed lines and a faint band).
+- **Cards and sparklines are basalt-ui's** (`basalt-ui/cards`, `basalt-ui/charts`). A sparkline is rendered straight from
+  `Sparkline` with `sparkPoints` (`lib/spark.ts`); its line is graphite, a `null` breaks it, `reference` is a target or a range.
+- **What basalt-ui 3.0 lacks** and the Console therefore keeps or does without: a heading, an explanation slot and menu
+  words on `StatCard`, a reason on a footer dash, a tone on `Sparkline`, a zero mark and a phone fit on `MiniBars`, a bar
+  with no readout on `Meter`. Each is filed on basalt-ui; a part moves when it ships, never as a local copy.
 - **Trend and time charts** are basalt-ui's: `TimeChart` (`time-chart.tsx`) is `Lines` with an axis from zero, a reference
   line that is left off when far above the data, and a dot on the latest reading and on one between two gaps. It sits in a
   `ChartCard` (Overview trend, Throughput) or in the host popover, where one `useChartFocus` drives all three charts. Series
   colours are `SERIES` (`series.ts`), over `src/basalt.tokens.ts` (the dataviz skill's palette; slot 9 is the quiet
   ink-muted): a series keeps its colour whatever else is shown. `no-raw-colour.test.ts` lets that one file hold literals.
   `useCardChoice` is a card's own header choice, drawn by the card's `controls` slot.
-- **In a table row** a chart is `Sparkline compact` (no gridlines, a thinner line, no Tab stop and no hidden table: the
-  figure beside it and the row carry it) and **`SegmentBar`**, one thin horizontal bar of parts in their states' tones
-  (`LOZENGE_TONES`) on a shared `scale`, so rows compare; its accessible name lists every part. **`Segments`** is the
-  segmented control (pressed buttons, never links) the Projects toolbar uses.
-- **StatCard `value: null`** is a figure nobody counted: an en dash in the figure, `valueNote` as its title, its screen-reader
-  text and the sub line when there is no `sub`, and no delta pill. A footer pair takes `value: null` and `note` the same
-  way. A zero is only ever a counted zero.
-- **StatCard `delta`** may carry `tone` and `direction` when the sign does not say which way is good (a KPI's tone comes from
-  its target). **`MenuPopover`** is the ⋯ button that opens a popover of words (Improve's "What is counted").
-- **A card that is a link** puts the link on its title, stretched over the card, so a button inside (the three dots)
-  never nests in an `<a>`. `href` makes an `<a>`; `as` takes a router link: `as={(p) => <Link to="/" {...p} />}`.
+- **In a table row** a chart is basalt-ui's `Sparkline` with no `axisLabels` (an image, no Tab stop) and **`SegmentBar`**,
+  one thin horizontal bar of parts in their states' tones (`LOZENGE_TONES`) on a shared `scale`, so rows compare; its
+  accessible name lists every part. **`Segments`** is the segmented control (pressed buttons, never links) the Projects
+  toolbar uses.
+- **`StatCard`** (`stat-card.tsx`) feeds basalt-ui's card with the Console's figures: `hint` and `about` become its ⓘ,
+  `delta` takes `higherIsBetter` or a `tone` (a KPI's tone comes from its target), and it adds the `h3` the card lacks.
+  `value: null` is a figure nobody counted: a dash, no delta pill, `valueNote` as the sub line and in the ⓘ. A footer pair
+  takes `value: null` with a `note`, or a `hint`; both words go to the ⓘ. A zero is only ever a counted zero.
+- **A card that is a link**: `StatCard href={navTarget(linkOptions({ to }))}`. IssueCard and IssueRow put the link on
+  their title, stretched over the card, so a button inside never nests in an `<a>` (`href`, or `as` for a router link).
 - **InfoHint** reads `src/lib/language.gen.ts`, generated from `docs/language.md` by `scripts/language.ts`.
-- **StatCard** takes `hint` (top right corner) and a `hint` on a footer pair.
 - **IssueCard** is a StatCard-shaped card: the shell holds the header (`KindIcon`, project chip, the `number` as `#657` in
   mono, the origin word, which Flow passes only when it is not You, the Lozenge) and the footer (reason, age in mono); the title sits alone in the inset body, 13 px
   clamped to 3 lines. It takes `compact` (2-line title, 1-line reason, for a fixed shorter card), `number` (none for a plan row), `since: null` for a card with no age (a plan row: none shown), `stateLabel` for the

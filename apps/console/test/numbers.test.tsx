@@ -17,7 +17,7 @@ const sourceFiles = (dir: string): string[] =>
 
 test('the big figure is tabular, never proportional', () => {
   const html = renderToStaticMarkup(<StatCard icon={TimerIcon} title="Turns" subtitle="This attempt" value="27" />)
-  const figure = html.match(/<span class="[^"]*">27<\/span>/)?.[0] ?? ''
+  const figure = html.match(/<span data-basalt-figure="" class="[^"]*">27/)?.[0] ?? ''
   expect(figure).toContain('tabular-nums')
   expect(figure).not.toContain('proportional-nums')
 })
@@ -37,12 +37,10 @@ test('an uncounted figure is a dash with its reason, not a zero or None', () => 
       ]}
     />,
   )
-  expect(html).toContain('>–<')
-  expect(html).toContain(`title="${REASON}"`)
-  expect(html).toContain(
-    `<p class="text-[length:var(--basalt-text-sm)] [overflow-wrap:anywhere] text-muted-foreground">${REASON}</p>`,
-  )
-  expect(html).toContain(`<span class="sr-only">${REASON}</span>`)
+  expect(html).toContain('>–')
+  // the reason is under the figure, and in the ⓘ for a card too narrow to show it, with the footer pair's own
+  expect(html).toMatch(new RegExp(`data-slot="stat-sub"[^>]*>${REASON}<`))
+  expect(html).toContain(`Tokens in: ${REASON}`)
   expect(html).not.toContain('>0<')
   expect(html).not.toContain('None')
   expect(html).not.toContain('+3')

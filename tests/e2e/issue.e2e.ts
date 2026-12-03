@@ -206,8 +206,9 @@ test('the overview figures are the totals of the API, with a bar per attempt', a
     await expect(stat(page, 'Tokens out').locator('span.tabular-nums')).toHaveText(count(output))
     await expect(stat(page, 'Tokens out')).toContainText(count(input))
   } else {
-    await expect(stat(page, 'Tokens out').locator('span.tabular-nums')).toHaveText(/^–.*no tokens/)
-    await expect(stat(page, 'Cache read share').locator('span.tabular-nums').first()).toHaveText(/^–/)
+    await expect(stat(page, 'Tokens out').locator('span.tabular-nums').first()).toHaveText('–')
+    await expect(stat(page, 'Tokens out').locator('[data-slot="stat-sub"]')).toContainText('no tokens')
+    await expect(stat(page, 'Cache read share').locator('span.tabular-nums').first()).toHaveText('–')
   }
   await expect(stat(page, 'Active time').locator('span.tabular-nums')).toHaveText(/^[\d.]+ (ms|s|min)$/)
   for (const [title, pick] of [

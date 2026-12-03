@@ -1,5 +1,6 @@
 import { CheckCircleIcon } from '@phosphor-icons/react'
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
+import { navTarget } from 'basalt-ui/router'
 import type { PlanRowView, ProjectPageModel } from '@software-factory/contract'
 import { useIsPeeked } from '@/components/peek/use-peeked'
 import { EmptyState, InfoHint, type InfoWord, Lozenge, Section, Skeleton, StatCard } from '@/components/kit'
@@ -233,7 +234,7 @@ function ShippedPanel({
           { label: 'Before', value: String(shipped.before) },
           { label: 'Busiest day', value: String(Math.max(...shipped.days)) },
         ]}
-        as={(props) => <Link to="/projects/$name/shipped" params={{ name }} {...props} />}
+        href={navTarget(linkOptions({ to: '/projects/$name/shipped', params: { name } }))}
       />
       {page.merge ? <MergeLine merge={page.merge} /> : null}
       {newest.length === 0 ? (

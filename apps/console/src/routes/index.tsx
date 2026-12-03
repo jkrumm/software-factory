@@ -1,4 +1,5 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate, linkOptions } from '@tanstack/react-router'
+import { navTarget } from 'basalt-ui/router'
 import type { FlowModel, WorkCounts } from '@software-factory/contract'
 import { CheckCircleIcon, MagnifyingGlassIcon, QueueIcon, RocketLaunchIcon } from '@phosphor-icons/react'
 import { lazy, Suspense, useState } from 'react'
@@ -132,7 +133,7 @@ function StatRow({ data, now }: { data: FlowModel; now: number }) {
           barLabels={stat.bars ? stat.labels : undefined}
           xLabels={stat.xLabels}
           footer={stat.footer}
-          as={(props) => <Link to="/" search={{ state: stat.state }} {...props} />}
+          href={navTarget(linkOptions({ to: '/', search: { state: stat.state } }))}
         />
       ))}
     </div>

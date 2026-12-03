@@ -11,8 +11,10 @@ import { THRESHOLDS } from '@software-factory/contract'
 import { HandPointingIcon, HourglassIcon, type Icon, SealCheckIcon, TimerIcon, WrenchIcon } from '@phosphor-icons/react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { Sparkline } from 'basalt-ui/charts'
 import { useWindowKeys } from '@/components/shortcuts'
-import { Fold, InfoHint, MenuPopover, Section, Sparkline, StatCard } from '@/components/kit'
+import { Fold, InfoHint, Section, StatCard } from '@/components/kit'
+import { sparkPoints } from '@/lib/spark'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { SidebarEntry, SidebarSection, useSidebarCollapsed } from '@/components/sidebar'
 import { TONE_MARK, TONE_TEXT } from '@/components/kit/tone'
@@ -42,13 +44,10 @@ import {
   kpiFooter,
   partWords,
   subWords,
-  lineTone,
   seatCells,
   seatLabelOf,
   type FrictionRow,
   MEANING,
-  PARTS_ON_CARD,
-  partRows,
   targetTally,
   reviewerCells,
   reviewerTripwireWords,
@@ -73,9 +72,6 @@ export const Route = createFileRoute('/improve')({
 
 /** Every card band shares one lattice: 1 column, 2 from `@3xl`, 4 from `@7xl`. */
 const LATTICE = 'grid-cols-1 @3xl:grid-cols-2 @7xl:grid-cols-4'
-
-/** A card spans a header, a body and a footer row of the band's grid, so a row shares one height per part; the grid's `gap-4` sits between rows, the card `gap-y-1` between its parts. */
-const BAND_CARD = 'row-span-3 grid grid-rows-subgrid gap-y-1 self-stretch'
 
 const KPI_ICON: Record<KpiKey, Icon> = {
   owner_acts: HandPointingIcon,
@@ -124,92 +120,50 @@ function WindowSection({ days }: { days: number }) {
   )
 }
 
+/** Every word behind a KPI card's figure, for its ⓘ: what it means, what is counted, its parts and what to read beside it. */
+const aboutKpi = (kpi: Kpi): string =>
+  [
+    MEANING[kpi.key],
+    `Counted: ${kpi.definition}`,
+    kpi.parts.length > 0 ? `Parts: ${partWords(kpi).join('; ')}.` : '',
+    kpi.beside.length > 0 ? `Read beside it: ${besideWords(kpi).join('; ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
 function KpiCard({ kpi, model, className }: { kpi: Kpi; model: KpiModel; className?: string }) {
   const change = kpiChange(kpi)
   const known = drawsHistory(kpi)
+  const reference = chartTarget(kpi.target)
   return (
     <StatCard
       id={`kpi-${kpi.key}`}
-      className={cn(BAND_CARD, className)}
+      className={className}
       icon={KPI_ICON[kpi.key]}
       title={kpi.label}
       hint={KPI_HINT[kpi.key]}
       subtitle={comparisonWords(model.days)}
       value={formatKpi(kpi)}
-      delta={
-        kpi.measured && kpi.value !== null
-          ? { value: change.text, direction: change.direction, tone: change.tone }
-          : undefined
-      }
+      delta={kpi.measured && kpi.value !== null ? { value: change.text, tone: change.tone } : undefined}
       sub={subWords(kpi) ?? undefined}
-      meaning={MEANING[kpi.key]}
-      extra={PARTS_ON_CARD.has(kpi.key) ? <PartsList kpi={kpi} /> : undefined}
+      about={aboutKpi(kpi)}
       chart={
         known ? (
           <Sparkline
-            values={historyValues(kpi)}
-            labels={historyLabels(kpi, model.windows)}
-            target={chartTarget(kpi.target)}
-            tone={lineTone(kpi)}
-            name={kpi.label}
+            sentence={kpi.label}
+            points={sparkPoints(historyValues(kpi), historyLabels(kpi, model.windows))}
+            {...(reference === undefined ? {} : { reference })}
+            form="area"
+            height={72}
+            axisLabels={historyXLabels(model.days, model.windows)}
             format={(value) => formatValue(kpi.unit, value)}
           />
         ) : kpi.measured ? (
           <NoHistory />
         ) : null
       }
-      xLabels={known ? historyXLabels(model.days, model.windows) : undefined}
       footer={kpiFooter(kpi)}
-      menu={
-        <MenuPopover label={`${kpi.label}: what is counted`} title="What is counted">
-          <span className="block">{kpi.definition}</span>
-          {kpi.parts.length > 0 ? (
-            <ul className="mt-2 list-disc pl-4">
-              {partWords(kpi).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          ) : null}
-          {kpi.beside.length > 0 ? (
-            <>
-              <span className="mt-2 block font-medium">Read beside it</span>
-              <ul className="mt-1 list-disc pl-4">
-                {besideWords(kpi).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-        </MenuPopover>
-      }
     />
-  )
-}
-
-/** What a figure is made of: the largest part named, then every part with its share of the parts, largest first. */
-function PartsList({ kpi }: { kpi: Kpi }) {
-  const rows = partRows(kpi)
-  const [largest] = rows
-  if (!largest) return null
-  return (
-    <div className="flex flex-col gap-1.5 text-[length:var(--basalt-text-sm)]">
-      <p className="font-medium">
-        Mostly {largest.label.toLowerCase()}, {Math.round(largest.share * 100)} % of the parts
-      </p>
-      <ul aria-label={`${kpi.label}: by part`} className="flex flex-col gap-1">
-        {rows.map((row) => (
-          <li key={row.key} className="flex flex-col gap-0.5">
-            <span className="flex items-baseline justify-between gap-3">
-              <span className="min-w-0 [overflow-wrap:anywhere]">{row.label}</span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">
-                {row.value}, {Math.round(row.share * 100)} %
-              </span>
-            </span>
-            <Bar share={row.share} />
-          </li>
-        ))}
-      </ul>
-    </div>
   )
 }
 
@@ -225,7 +179,8 @@ function Bar({ share, tone = 'accent' }: { share: number; tone?: keyof typeof TO
   )
 }
 
-const CHART_HEIGHT = 88
+/** The StatCard's chart box. */
+const CHART_HEIGHT = 72
 
 /** The chart's place on a measured KPI that has too few windows to draw: a dashed baseline and the reason, no chart role. */
 function NoHistory() {

@@ -1,6 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { defaultShouldDehydrateQuery } from '@tanstack/react-query'
+import { BasaltProvider, routerDefaults } from 'basalt-ui/router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { startLive } from '@/lib/live'
@@ -56,7 +57,10 @@ createRoot(root).render(
       // the snapshot is a first paint, not an answer: restoring refetches everything, and hydrate keeps the newer dataUpdatedAt, so an answer already fetched is never replaced by it
       onSuccess={() => void queryClient.invalidateQueries(undefined, { cancelRefetch: false })}
     >
-      <RouterProvider router={router} />
+      {/* the link basalt-ui's `href` props render through, so a card opens its route without a document load */}
+      <BasaltProvider link={routerDefaults().link}>
+        <RouterProvider router={router} />
+      </BasaltProvider>
     </PersistQueryClientProvider>
   </StrictMode>,
 )

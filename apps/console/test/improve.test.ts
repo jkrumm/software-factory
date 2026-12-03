@@ -24,9 +24,7 @@ import {
   frictionRanking,
   groupKpis,
   KPI_ORDER,
-  lineTone,
   MEANING,
-  partRows,
   sampleWords,
   subWords,
   targetStatus,
@@ -223,18 +221,13 @@ test('kpiChange compares with the window before and judges it by the target', ()
   expect(kpiChange(kpi({ value: null, history: history(1, 1, 1, 1, 1, null) })).text).toBe('no earlier data')
 })
 
-test('the chart draws the target as the kind says, and the line tone is the verdict', () => {
+test('the chart draws the target as the kind says', () => {
   expect(chartTarget({ kind: 'between', min: 0.05, max: 0.07 })).toEqual({ min: 0.05, max: 0.07 })
   expect(chartTarget(AT_LEAST)).toBe(0.9)
   expect(chartTarget(AT_MOST)).toBe(0.25)
   expect(chartTarget({ kind: 'trend', min: null, max: null })).toBeUndefined()
   expect(chartTarget({ kind: 'unset', min: null, max: null })).toBeUndefined()
   expect(chartTarget({ kind: 'at_most', min: null, max: null })).toBeUndefined()
-  expect(lineTone(kpi({ value: 0.06 }))).toBe('good')
-  expect(lineTone(kpi({ value: 0.3 }))).toBe('bad')
-  expect(lineTone(kpi({ target: { kind: 'trend', min: null, max: null } }))).toBe('neutral')
-  expect(lineTone(kpi({ value: null }))).toBe('neutral')
-  expect(lineTone(kpi({ measured: false }))).toBe('neutral')
 })
 
 test('history labels, x labels, subtitle and footer', () => {
@@ -342,23 +335,6 @@ test('groupKpis puts what is off target first, then what has no figure, what is 
 test('formatKpi reads a count as a whole number, or one decimal for a rate', () => {
   expect(formatKpi(kpi({ unit: 'count', value: 3 }))).toBe('3')
   expect(formatKpi(kpi({ unit: 'count', value: 1.3333 }))).toBe('1.3')
-})
-
-test('partRows: largest first, each with its share; nothing when the parts add up to none', () => {
-  const parts = [
-    { key: 'chain', label: 'An after edge', value: 1 * 3_600_000, unit: 'ms' as const },
-    { key: 'capacity', label: 'Capacity', value: 3 * 3_600_000, unit: 'ms' as const },
-  ]
-  // a part in another unit and the second split by source are not slices of the headline
-  const aside = [
-    { key: 'needed_him', label: 'Needed him', value: 0.5, unit: 'share' as const },
-    { key: 'source:lead', label: 'A lead', value: 4 * 3_600_000, unit: 'ms' as const },
-  ]
-  expect(partRows({ unit: 'ms', parts: [...parts, ...aside] })).toEqual([
-    { key: 'capacity', label: 'Capacity', value: '3.0 h', share: 0.75 },
-    { key: 'chain', label: 'An after edge', value: '1.0 h', share: 0.25 },
-  ])
-  expect(partRows({ unit: 'ms', parts: [] })).toEqual([])
 })
 
 test('frictionRanking: most first, the totals left out, the top five apart, the change against the window before', () => {

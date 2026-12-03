@@ -1,9 +1,10 @@
 import { ArrowDownRightIcon, ArrowRightIcon, ArrowUpRightIcon } from '@phosphor-icons/react'
 import { PROJECT_SHIPPED_HOURS, type ProjectIndexRow, type ProjectMedian } from '@software-factory/contract'
+import { Sparkline } from 'basalt-ui/charts'
 import { LOZENGE_TONES } from '@/components/kit/lozenge'
 import { MeterBar } from '@/components/kit/meter-bar'
+import { sparkPoints } from '@/lib/spark'
 import { SegmentBar } from '@/components/kit/segment-bar'
-import { Sparkline } from '@/components/kit/sparkline'
 import { TONE_MARK, TONE_TEXT } from '@/components/kit/tone'
 import {
   ageShort,
@@ -101,12 +102,8 @@ export function ShippedCell({ row, labels }: { row: ProjectIndexRow; labels: str
       <div className="min-w-0 flex-1">
         {total > 0 ? (
           <Sparkline
-            compact
-            values={row.shipped.hours}
-            labels={labels}
-            name={`Shipped per hour by ${row.name}`}
-            format={(n) => `${n} shipped`}
-            tone="neutral"
+            sentence={`Shipped per hour by ${row.name}`}
+            points={sparkPoints(row.shipped.hours, labels)}
             height={20}
           />
         ) : (

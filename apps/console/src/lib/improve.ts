@@ -325,12 +325,6 @@ export function changeTone(target: Kpi['target'], previous: number, current: num
   return 'neutral'
 }
 
-/** The tone of the line: the target's verdict on the current reading; no verdict, the quiet line. */
-export function lineTone(kpi: Pick<Kpi, 'value' | 'measured' | 'target'>): Tone {
-  const status = targetStatus(kpi)
-  return status === 'met' ? 'good' : status === 'missed' ? 'bad' : 'neutral'
-}
-
 /** The target as the chart draws it: one dashed line, two for a range, none for a trend or an unset target. */
 export function chartTarget(target: Kpi['target']): number | { min: number; max: number } | undefined {
   const { kind, min, max } = target
@@ -464,37 +458,6 @@ export function groupKpis<T extends Pick<Kpi, 'key' | 'value' | 'measured' | 'ta
   }
   return groups
 }
-
-export interface PartRow {
-  key: string
-  label: string
-  /** the part in the KPI's unit, in words */
-  value: string
-  /** its share of the parts together, 0 to 1 */
-  share: number
-}
-
-/**
- * The parts of a KPI as rows, largest first, each with its share of the whole; none when the parts add up to nothing. Only
- * parts in the KPI's own unit add up to it (`needed_him` is a share), and the Errands by source split the same total again
- * as the Errands by class, so one split is drawn.
- */
-export function partRows(kpi: Pick<Kpi, 'parts' | 'unit'>): PartRow[] {
-  const parts = kpi.parts.filter((part) => part.unit === kpi.unit && !part.key.startsWith('source:'))
-  const total = parts.reduce((sum, part) => sum + part.value, 0)
-  if (total <= 0) return []
-  return parts
-    .toSorted((a, b) => b.value - a.value)
-    .map((part) => ({
-      key: part.key,
-      label: part.label,
-      value: formatValue(part.unit, part.value),
-      share: part.value / total,
-    }))
-}
-
-/** The KPIs whose card shows what the figure is made of (the others keep that in the popover). */
-export const PARTS_ON_CARD: ReadonlySet<KpiKey> = new Set(['owner_acts', 'errands_reached', 'queue_wait_p90'])
 
 // ---- words the seat tables and the Overview share ------------------------------------------------------------
 
