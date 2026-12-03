@@ -25,10 +25,11 @@ test('a card whose props hold braces and arrows is read to its closing bracket',
   expect(structureFindings('src/x.tsx', source)).toEqual([])
 })
 
-test('an empty state needs a line that says why or an action that is the first step', () => {
+test('an empty state needs a cause that says why', () => {
   expect(rules(`<EmptyState title="Nothing here" />`)).toEqual(['empty:next'])
-  expect(rules(`<EmptyState title="Nothing here">Choose a longer window.</EmptyState>`)).toEqual([])
-  expect(rules(`<EmptyState title="Nothing here" action={<Button>Retry</Button>} />`)).toEqual([])
+  expect(rules(`<EmptyState cause="" />`)).toEqual(['empty:next'])
+  expect(rules(`<EmptyState title="Nothing here" cause="Choose a longer window." />`)).toEqual([])
+  expect(rules(`<EmptyState title={title} cause={next} />`)).toEqual([])
 })
 
 test('the voice guide bans fail, whole words only', () => {
