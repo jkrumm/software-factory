@@ -196,6 +196,8 @@ async function acquire(input: {
     awaySince = undefined
     if (answer.slot.granted) {
       if (queued) io.err(`factory: got a test slot after ${Math.round((Date.now() - started) / 1000)}s\n`)
+      // a pinned call granted on the mini: the server says why the pin did not go
+      if (answer.slot.why !== null) io.err(`factory: ${answer.slot.why}\n`)
       return 'granted'
     }
     const why = answer.slot.why

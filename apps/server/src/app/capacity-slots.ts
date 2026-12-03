@@ -643,10 +643,16 @@ export async function touchSlot(
         await capacity.recordPlacement({ at: now, name: mine.key, host: MINI, ...placed })
         refusedAway.delete(input.id)
       }
+      // a pinned call granted here says why the pin did not go: the CLI prints it on the grant
+      const pinnedWhy =
+        touched.view.granted && input.pin !== undefined && input.pin !== MINI
+          ? pinnedAwayWhy(input.pin, input, stay?.why)
+          : null
       const why =
-        !touched.view.granted && staysWhy !== null && touched.view.why !== null
+        pinnedWhy ??
+        (!touched.view.granted && staysWhy !== null && touched.view.why !== null
           ? `${touched.view.why}; ${staysWhy}`
-          : touched.view.why
+          : touched.view.why)
       return ok({ ...touched.view, why, remote: null })
     }
     // The mini makes it wait (or it is pinned to a host, or the free slot loses to one): the soonest host with room takes
@@ -876,6 +882,25 @@ function declaredRemoteStep(input: {
       ...(host.kind === 'runner-mode' ? { root: rootOf(host), volumes: true } : {}),
     },
   }
+}
+
+/**
+ * Why a call pinned to a host runs on the mini: the step's own stay reason, else why that host took no part in this call.
+ */
+function pinnedAwayWhy(
+  pin: StepHost,
+  input: { remote?: boolean | undefined; notOn?: readonly StepHost[] | undefined },
+  stay: string | undefined,
+): string {
+  const label = hostLabel(pin)
+  const why =
+    stay ??
+    (input.notOn?.includes(pin)
+      ? `${label} failed this step`
+      : input.remote === true
+        ? `${label} is not a step host of this server`
+        : 'the call did not ask to leave the mini')
+  return `pinned to ${label}, it runs on the mini: ${why}`
 }
 
 /** The signal a test that disagreed twice is filed with: a request to the repo that owns the test. */
