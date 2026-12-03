@@ -179,7 +179,7 @@ const slowdowns = new WeakMap<object, { at: number; value: ReadonlyMap<string, n
  * Why no step host took a waiting step at its last look, by slot id: the mini's grant says it (`no_room`, `not_sooner`).
  * Lost with a restart, then a step granted on the mini reads `free`; entries older than an hour are dropped.
  */
-const refusedAway = new Map<string, { reason: PlacementReason; at: number }>()
+const refusedAway = new Map<string, { reason: PlacementReason; why: string; at: number }>()
 const REFUSAL_KEPT_MS = 3_600_000
 
 const away = (row: SlotRow): boolean => isStepHost(row.host)
@@ -207,6 +207,8 @@ export async function touchSlot(
     peakRssMib?: number | undefined
     holding?: boolean | undefined
     remote?: boolean | undefined
+    stays?: string | undefined
+    hostTool?: boolean | undefined
     pin?: StepHost | undefined
     notOn?: readonly StepHost[] | undefined
     runningOn?: { host: StepHost; slot: number } | undefined
@@ -633,17 +635,12 @@ export async function touchSlot(
     if (touched && ((touched.view.granted && !takesFreeSlot) || !remoteAllowed)) {
       await capacity.saveSlots([...touched.rows, ...keep], now)
       await record(touched.waited, MINI)
-      // a step the project declared remote, granted on the mini: said once, at the grant, with why it did not go
-      if (eligible && touched.view.granted && input.holding !== true) {
-        await capacity.recordPlacement({
-          at: now,
-          name: mine.key,
-          host: MINI,
-          reason: allBenched
-            ? 'held'
-            : (refusedAway.get(input.id)?.reason ??
-              (beatsFreeSlot?.some((h) => h.worth && !h.room.grant) ? 'no_room' : 'free')),
-        })
+      // every run granted on the mini says once, at the grant, why it did not leave it
+      if (touched.view.granted && input.holding !== true) {
+        const placed = eligible
+          ? keptWhy({ allBenched, stays, refused: refusedAway.get(input.id), freeSlot: beatsFreeSlot })
+          : neverWhy({ input, hosts: hosts.length, stay: stays[0]?.why })
+        await capacity.recordPlacement({ at: now, name: mine.key, host: MINI, ...placed })
         refusedAway.delete(input.id)
       }
       const why =
@@ -678,6 +675,7 @@ export async function touchSlot(
             : ranked.some((h) => h.worth && !h.room.grant) || ranked.every((h) => !h.room.grant)
               ? 'no_room'
               : 'not_sooner',
+          why: [why, ...stays.map((s) => `not on ${hostLabel(s.name)}: ${s.why}`)].filter(Boolean).join('; '),
           at: now.getTime(),
         })
       if (touched) {
@@ -727,6 +725,50 @@ export async function touchSlot(
       },
     })
   })
+}
+
+/** Why a step a host could take was granted on the mini: held off by its record, the last refusal, or a free slot. */
+function keptWhy(input: {
+  allBenched: boolean
+  stays: readonly { why: string }[]
+  refused: { reason: PlacementReason; why: string } | undefined
+  freeSlot: readonly { name: string; worth: boolean; room: ReturnType<typeof decideRemote> }[] | null
+}): { reason: PlacementReason; why: string } {
+  if (input.allBenched) return { reason: 'held', why: input.stays[0]?.why ?? 'held off every host' }
+  if (input.refused) return { reason: input.refused.reason, why: input.refused.why }
+  const full = (input.freeSlot ?? []).flatMap((h) =>
+    h.worth && !h.room.grant ? [refusalWords(h.room.kind, h.name)] : [],
+  )
+  return full.length > 0
+    ? { reason: 'no_room', why: full.join('; ') }
+    : { reason: 'free', why: 'the mini had a slot free and no host would finish it sooner' }
+}
+
+/** Why a run granted on the mini was never weighed for a host. */
+function neverWhy(input: {
+  input: {
+    remote?: boolean | undefined
+    stays?: string | undefined
+    pin?: StepHost | undefined
+    notOn?: readonly StepHost[] | undefined
+  }
+  hosts: number
+  /** the first host's word on why the step stays off it */
+  stay: string | undefined
+}): { reason: PlacementReason; why: string } {
+  const { remote, stays, pin, notOn } = input.input
+  if ((notOn?.length ?? 0) > 0) return { reason: 'back', why: 'back on the mini after a run off it' }
+  const why =
+    remote !== true
+      ? (stays ?? 'the caller did not offer to run it off the mini')
+      : input.hosts === 0
+        ? 'no step host is configured'
+        : pin !== undefined
+          ? pin === MINI
+            ? 'pinned to the mini (FACTORY_SLOT_HOST)'
+            : (input.stay ?? `pinned to ${hostLabel(pin)}, which cannot take it`)
+          : (input.stay ?? 'no step host can take it')
+  return { reason: 'stays', why }
 }
 
 /** A run estimate when no step in the line has one learned: five minutes. */
@@ -790,7 +832,12 @@ function declaredRemoteStep(input: {
   owner: { name: string; project: ProjectFile } | undefined
   key: string
   host: StepHostDep
-  input: { remote?: boolean | undefined; pin?: StepHost | undefined; notOn?: readonly StepHost[] | undefined }
+  input: {
+    remote?: boolean | undefined
+    hostTool?: boolean | undefined
+    pin?: StepHost | undefined
+    notOn?: readonly StepHost[] | undefined
+  }
 }): { step: RemoteStepSpec; learned: boolean } | string | null {
   const { owner, key, host } = input
   const name = nameOf(host)
@@ -807,6 +854,10 @@ function declaredRemoteStep(input: {
   if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays
+  // `$(MAKE)` is how a Makefile wraps its own targets, one that writes files a later step reads among them, and nothing
+  // comes back from a host: only the project's own word sends such a step
+  if (input.input.hostTool === true && step.remote !== true && pin !== name)
+    return `the step "${kind}" calls make by its path on this host and is not declared remote: true`
   const builds = step.platforms ?? ['linux/amd64']
   const platform = platformOn(host.platforms ?? [], builds)
   if (platform === null)
@@ -925,6 +976,15 @@ export async function recordStepCost(
     const name = stepNameOf(cost.name, cwd, owner?.name)
     const at = deps.clock.now()
     await capacity.recordStepCost({ ...cost, name, at, repo, cwd: cwd ?? null })
+    // a quick run asks for no slot, so its placement row is written with its cost
+    if (cost.quick === true)
+      await capacity.recordPlacement({
+        at,
+        name,
+        host: MINI,
+        reason: 'stays',
+        why: 'a quick run takes the quick lane, which is the mini only',
+      })
     const red = cost.disagreed === true ? cost.disagreement : undefined
     const tests = []
     for (const test of red?.tests ?? [])

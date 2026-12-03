@@ -187,6 +187,8 @@ export interface StepRun {
 
 /** One row of the cost ledger (`factory.step_costs`). */
 export interface StepCostRow {
+  /** a `--quick` run (no slot, no grant) */
+  quick?: boolean | undefined
   at: Date
   name: string
   repo: string | null
@@ -242,6 +244,8 @@ export interface PlacementRow {
   name: string
   host: StepHost
   reason: PlacementReason
+  /** the same in words: the need, the path or the host's refusal */
+  why?: string | null
 }
 
 /** One test result of a step: a suite, a test, its status and how long it took. */

@@ -83,6 +83,8 @@ export interface CapacityApi {
     peakRssMib: number | undefined
     holding: boolean | undefined
     remote: boolean | undefined
+    stays: string | undefined
+    hostTool: boolean | undefined
     pin: StepHost | undefined
     notOn: readonly StepHost[] | undefined
     runningOn: { host: StepHost; slot: number } | undefined
@@ -427,6 +429,8 @@ export const capacityRoutes = (api?: CapacityApi) => {
           peakRssMib: body.peakRssMib,
           holding: body.holding,
           remote: body.remote,
+          stays: body.stays,
+          hostTool: body.hostTool,
           pin: body.pin,
           notOn: body.notOn,
           runningOn: body.runningOn,

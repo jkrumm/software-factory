@@ -19,7 +19,7 @@ export interface Gauge {
   points: GaugePoint[]
 }
 
-/** Where a step its project declared remote ran and why (`PlacementReason`): a placement is rare, so every pair is a series, 0 until one happens. */
+/** Where a step ran and why (`PlacementReason`): a placement is rare, so every pair is a series, 0 until one happens. */
 const placementSeries = (stepHosts: readonly string[]): readonly (readonly [host: string, reason: string])[] => [
   ...stepHosts.map((host) => [host, host] as const),
   ...MINI_PLACEMENT_REASONS.map((reason) => [MINI, reason] as const),

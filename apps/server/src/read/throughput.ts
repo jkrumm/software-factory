@@ -435,11 +435,13 @@ export async function readThroughput(
     const remoteRunRows: unknown[] = await tx`
       SELECT name, coalesce(host, 'mini') AS host, count(*) AS runs FROM factory.step_costs
       WHERE at >= ${from} AND at < ${to} AND name IN (
-        SELECT name FROM factory.step_placements WHERE at >= ${from} AND at < ${to}
+        SELECT name FROM factory.step_placements
+        WHERE at >= ${from} AND at < ${to} AND reason NOT IN ('stays', 'back')
         UNION SELECT name FROM factory.step_costs WHERE host <> ${MINI} AND at >= ${from} AND at < ${to})
       GROUP BY 1, 2`
     const placementRows: unknown[] = await tx`
-      SELECT name, reason, count(*) AS n FROM factory.step_placements WHERE at >= ${from} AND at < ${to} GROUP BY 1, 2`
+      SELECT name, reason, count(*) AS n FROM factory.step_placements
+      WHERE at >= ${from} AND at < ${to} AND reason NOT IN ('stays', 'back') GROUP BY 1, 2`
     const holdRows: unknown[] = await tx`
       SELECT name, at, coalesce(disagreed, false) AS disagreed,
         CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host

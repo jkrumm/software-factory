@@ -139,6 +139,17 @@ describe('where factory slot run runs a command', () => {
     expect(onMini()).toHaveLength(1)
   })
 
+  test('make by its path on this host ($(MAKE)) is offered as a host tool; a path outside is said', async () => {
+    writeFileSync(join(repo, 'Makefile'), 'all:\n\t@true\n')
+    const run = await slotRun(['/usr/bin/make', 'all'])
+    expect(run.exitCode).toBe(0)
+    expect(asked[0]).toMatchObject({ remote: true, hostTool: true })
+    asked.length = 0
+    await slotRun(['sh', '-c', 'exit 0', '/opt/elsewhere/x'])
+    expect(asked[0]?.remote).toBeUndefined()
+    expect(asked[0]?.stays).toBe('the command names /opt/elsewhere/x, outside the worktree')
+  })
+
   test('a path inside the worktree travels with it', async () => {
     const run = await slotRun(['sh', join(repo, 'step.sh')])
     expect(run.exitCode).toBe(0)

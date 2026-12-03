@@ -23,6 +23,7 @@ import {
   hostLabel,
   namesAbsolutePath,
   pathOutside,
+  portableCommand,
   runRemoteStep,
   worktreeTree,
 } from './remote-step.ts'
@@ -56,6 +57,8 @@ const DEFAULT_SLOT_POLL_MS = 1_000
 /** The server lets a waiter lapse after 15 s, so the poll stays well inside that. */
 const MIN_SLOT_POLL_MS = 100
 const MAX_SLOT_POLL_MS = 5_000
+/** The server refuses a longer `stays` (`SlotBody`). */
+const MAX_STAYS = 300
 /** The server refuses a longer slot name (`SlotBody`). */
 const MAX_SLOT_NAME = 200
 /** The lease is renewed this often while the command runs (`FACTORY_SLOT_RENEW_MS`); the server lets it lapse after 30 s. */
@@ -414,11 +417,19 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const pin = StepHost.safeParse(io.env.FACTORY_SLOT_HOST).data
   // only the worktree travels: a command that names a path outside it is never offered a place off the mini
   const command = [program, ...args]
-  const outside = namesAbsolutePath(command)
-    ? pathOutside(command, cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel']))
+  const travelling = portableCommand(command)
+  const hostTool = travelling.some((argument, i) => argument !== command[i])
+  const outside = namesAbsolutePath(travelling)
+    ? pathOutside(travelling, cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel']))
     : null
   if (outside !== null && pin !== undefined && pin !== 'mini')
     io.err(`factory: the command names ${outside}, outside the worktree; it runs on the mini\n`)
+  const keptHome = (): string | null => {
+    if (cwd === undefined) return 'the caller has no working directory'
+    if (outside !== null) return `the command names ${outside}, outside the worktree`
+    if (io.env.FACTORY_SLOT_REMOTE === '0') return 'the call sets FACTORY_SLOT_REMOTE=0'
+    return miniOnly ? 'back on the mini after a run off it' : null
+  }
   const ask = async (): Promise<Asked> => {
     const answer = await send({
       base,
@@ -432,9 +443,9 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         peakRssMib: meter?.peakRssMib ?? undefined,
         // Set once the command runs: a lease that lapsed meanwhile is taken back, not queued for.
         holding: meter || runningRemote ? true : undefined,
-        // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini
-        remote:
-          cwd !== undefined && outside === null && !miniOnly && io.env.FACTORY_SLOT_REMOTE !== '0' ? true : undefined,
+        // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini; the server records why a run never left
+        ...(keptHome() === null ? { remote: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
+        hostTool: hostTool ? true : undefined,
         pin,
         notOn: notOn.length === 0 ? undefined : notOn,
         // a lapsed lease is taken back where the step runs, not on the mini
@@ -544,7 +555,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         grant: input.grant,
         root,
         cwd: input.cwd,
-        command: [program, ...args],
+        command: travelling,
         env: io.env,
         junitDir,
         err: (line) => io.err(line),
@@ -794,6 +805,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         cost: {
           name: quickHeld ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}` : name,
           ...(cwd === undefined ? {} : { cwd }),
+          ...(quickHeld ? { quick: true } : {}),
           peakRssMib: meter.peakRssMib,
           cpuSeconds: cpuOfRun(meter.cpuSeconds, child?.resourceUsage()),
           durationMs: Date.now() - startedAt,

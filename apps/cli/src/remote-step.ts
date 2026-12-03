@@ -353,6 +353,14 @@ const absolutePathsIn = (argument: string): string[] =>
     .map((word) => word.replace(WRAPPING, '').replace(/^-[A-Za-z]?["']?(?=\/)/, ''))
     .filter((word) => /^\/[^/]/.test(word) && !word.startsWith('/dev/'))
 
+/** make as this host's own Makefiles name it in `$(MAKE)`: Xcode's, the system's or Homebrew's. */
+const MAKE_PATH =
+  /(?<![^\s=;|&<>,('"`])\/(?:(?:Applications|Library\/Developer)\/[^\s'"]*\/usr\/bin|usr\/bin|bin|usr\/local\/bin|opt\/homebrew\/bin|opt\/homebrew\/opt\/make\/libexec\/gnubin)\/g?make(?![^\s;|&<>,)'"`])/g
+
+/** The command as another host can run it: this host's make by its name, which every step image has on its PATH. */
+export const portableCommand = (command: readonly string[]): string[] =>
+  command.map((argument) => argument.replace(MAKE_PATH, 'make'))
+
 /** Whether any argument names an absolute path at all: only then is the worktree's root worth asking git for. */
 export const namesAbsolutePath = (command: readonly string[]): boolean =>
   command.some((argument) => absolutePathsIn(argument).length > 0)

@@ -83,7 +83,7 @@ describe('a list of step hosts', () => {
     await fillMini()
     const granted = value(await step())
     expect(granted).toMatchObject({ granted: true, host: to, remote: { target: `${to}-host` } })
-    const [row] = await world.db.sql`SELECT host, reason FROM factory.step_placements`
+    const [row] = await world.db.sql`SELECT host, reason FROM factory.step_placements WHERE name <> 'q check'`
     expect(row).toEqual({ host: to, reason: to })
   })
 

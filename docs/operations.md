@@ -191,7 +191,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   while the host's disk is over 75 %, and while the step directory is over 12 GiB copies go least recently used first; the bun
   cache is kept under 3 GiB.
 - **Pressure line** (`kernel/remote-pressure.ts`): each host's own memory and io stall against its own p99 baseline. **Why** is recorded in
-  `step_placements`.
+  `step_placements`: one row per run, a short `reason` and the words in `why` (`stays`: no host was weighed for it; `back`: the
+  mini's rerun after a run off it).
 - **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot into a bare repository on the host. The image is built per content and
   revision (`IMAGE_REVISION`) with shellcheck pinned to the mini's version (`SHELLCHECK`), since another version gives another verdict. Install runs with network,
   the step without, under a memory ceiling of 1.5 times the learned peak. The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
@@ -202,7 +203,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
   that result counts; a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a
-  step host. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has
+  step host. make by its path on the mini (`$(MAKE)`) travels as `make`, and only for a step declared `remote: true`: a
+  Makefile wraps targets that write files that way, and nothing comes back from a host. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has
   `placement_fault`, never `disagreed`.
 - **Trial** (`kernel/remote-bench.ts` `standingOf`, issue 4653): a step of an admitted project (named in `project.yaml` or not: a step it does not name has no declared need) whose needs hold none of `mac`, `apple`,
   `secrets`, `services` and whose `project.yaml` entry does not say `remote: false` may try a step host without declaring `remote: true`. It is
@@ -211,7 +213,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   step waits in the mini's line. A red off the mini reruns on the mini and benches as below; a learned step with three disagreements within a
   week is *mini-only* for 30 days (any host), and a signal to the repo names the failing test (else the command and the end of its output).
   A declared step is never held for 30 days, only benched. The mini's result stays the one that counts. `factory read capacity-loop` lists each
-  step of the admitted projects (one the project does not name once it has run off the mini or disagreed) as `stepStandings`: proven, trial, benched or mini-only, with why. The step's tree match against green mini runs
+  step of the admitted projects (and every other name that ran in the window; one whose newest run was never weighed for a host reads mini-only with that run's reason) as `stepStandings`: proven, trial, benched or mini-only, with why. The step's tree match against green mini runs
   is not checked: the mini's runs do not record a tree, so two green runs off the mini stand for it.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only, for an hour, doubling up to seven days; the first green
   run there halves it.
