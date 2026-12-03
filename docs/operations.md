@@ -213,7 +213,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   it goes off the mini only while the mini makes it wait (never to a free mini slot), to a host with nothing else running, and not while a proven
   step waits in the mini's line. A red off the mini reruns on the mini and benches as below; a learned step with three disagreements within a
   week is *mini-only* for 30 days (any host), and a signal to the repo names the failing test (else the command and the end of its output).
-  A declared step is never held for 30 days, only benched. The mini's result stays the one that counts. `factory read capacity-loop` lists each
+  A learned step that writes files (any file in its worktree outside `node_modules`, `.git`, `.cache`, `.turbo`, `*.tsbuildinfo`, `.eslintcache`) on a host
+  goes green there with nothing on the mini, so its run is repeated on the mini at once and the step is *mini-only* for 30 days (`disagreement.wrote`
+  names the files, no signal is filed); `remote: true` is the project's word that nothing later reads them. A declared step is never held for 30 days, only benched. The mini's result stays the one that counts. `factory read capacity-loop` lists each
   step of the admitted projects (and every other name that ran in the window; one whose newest run was never weighed for a host reads mini-only with that run's reason) as `stepStandings`: proven, trial, benched or mini-only, with why. The step's tree match against green mini runs
   is not checked: the mini's runs do not record a tree, so two green runs off the mini stand for it.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only, for an hour, doubling up to seven days; the first green

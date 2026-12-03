@@ -66,6 +66,17 @@ describe('what a step has shown off the mini', () => {
     expect(standingOf({ declared: true, events: three, now: AT }).state).toBe('proven')
   })
 
+  test('one green run off the mini that wrote files holds the step on the mini at once, a declared step is not held', () => {
+    const wrote = { ...event(-60_000, 'vps', 'disagreed'), wrote: ['packages/ui/dist/index.js'] }
+    expect(miniOnlyOf([event(-120_000, 'vps', 'green'), wrote])?.until.toISOString()).toBe(
+      new Date(AT.getTime() - 60_000 + 30 * DAY).toISOString(),
+    )
+    const standing = standingOf({ declared: false, events: [wrote], now: AT })
+    expect(standing.state).toBe('mini-only')
+    expect(standing.why).toContain('wrote files off the mini (packages/ui/dist/index.js)')
+    expect(standingOf({ declared: true, events: [wrote], now: AT }).state).toBe('benched')
+  })
+
   test('declared is proven, a bench shows as benched', () => {
     expect(standingOf({ declared: true, events: [], now: AT })).toMatchObject({ state: 'proven' })
     expect(standingOf({ declared: false, events: [event(-60_000, 'vps', 'disagreed')], now: AT }).state).toBe('benched')

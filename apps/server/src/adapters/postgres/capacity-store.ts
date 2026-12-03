@@ -463,12 +463,20 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async ledgerEvents(name, since) {
       const rows = await tx`
         SELECT at, coalesce(disagreed, false) AS disagreed,
-          CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host
+          CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host,
+          CASE WHEN disagreed THEN disagreement->'wrote' END AS wrote
         FROM factory.step_costs
         WHERE name = ${name} AND at >= ${since} AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
       return rows.map((raw: unknown) => {
-        const r = z.object({ at: z.date(), disagreed: z.boolean(), host: z.string() }).parse(raw)
-        return { at: r.at, host: r.host, kind: r.disagreed ? ('disagreed' as const) : ('green' as const) }
+        const r = z
+          .object({ at: z.date(), disagreed: z.boolean(), host: z.string(), wrote: z.array(z.string()).nullish() })
+          .parse(raw)
+        return {
+          at: r.at,
+          host: r.host,
+          kind: r.disagreed ? ('disagreed' as const) : ('green' as const),
+          ...(r.wrote ? { wrote: r.wrote } : {}),
+        }
       })
     },
 

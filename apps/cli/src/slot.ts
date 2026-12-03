@@ -661,6 +661,18 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         },
       })
       if (stopped) return { exit: 128 + (constants.signals[stopped] ?? 1) }
+      // green, but a host returns no file: what a step the project did not declare remote wrote there is not on the mini
+      const wrote = result.wrote ?? []
+      if (exitCode === 0 && input.grant.learned === true && wrote.length > 0) {
+        io.err(
+          `factory: "${name}" wrote ${wrote.slice(0, 3).join(', ')}${wrote.length > 3 ? ', …' : ''} on ${label}, and a step host returns no file; running it again on the mini\n`,
+        )
+        return {
+          confirm: { tests: [], tail: `wrote files off the mini: ${wrote.join(', ')}`.slice(0, 8000), wrote },
+          tree: result.tree,
+          carry: input.grant.carry,
+        }
+      }
       if (exitCode === 0) return { exit: 0 }
       io.err(`factory: "${name}" was red on ${label} (exit ${exitCode}); running it again on the mini to confirm\n`)
       return {
@@ -852,12 +864,13 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     if (measured && meter) {
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
       // a confirm run counts only on the tree its red ran on: the same before it starts and after it ends
+      // (a run that wrote files changes the tree itself: it counts on the tree it started on)
       const confirmed =
         confirming !== null &&
         exitCode === 0 &&
         startTree !== null &&
         startTree === confirming.red.tree &&
-        (await treeOf(cwd, confirming.red.carry, io.env)) === startTree
+        (confirming.red.confirm.wrote !== undefined || (await treeOf(cwd, confirming.red.carry, io.env)) === startTree)
           ? confirming
           : null
       await reportCost({
