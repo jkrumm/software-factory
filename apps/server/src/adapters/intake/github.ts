@@ -460,6 +460,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       log(`github intake: ${repo} branch-runs ${statusOf(error)}`)
       return
     }
+    if (!jobs) return
     for (const name of absent) {
       const same = jobs.filter((job) => job.status === 'completed' && checkName(job.name) === name)
       const verdicts = same.map((job) => conclusionVerdict(job.conclusion))

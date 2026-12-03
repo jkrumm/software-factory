@@ -659,15 +659,36 @@ describe('the GitHub red checks source', () => {
     })
 
     test('a failed read of the runs logs one line and leaves the subject as it was', async () => {
-      const { answer } = dispatched(release('success'))
+      const { world, answer } = dispatched(release('success'))
+      world.runs = [{ name: 'lint', head_sha: SHA2, status: 'completed', conclusion: 'failure', html_url: null }]
       const gh = setup({
         projects: [WITH_CHECKS],
         answer: (url) => (url === BRANCH_RUNS ? new Response('boom', { status: 500 }) : answer(url)),
         subjects,
       })
       await gh.poller.pass()
-      expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
+      // the head's own red is still sent
+      expect(gh.received.filter((r) => r.signal.source === 'checks').map((r) => r.alert?.subject)).toEqual(['o/r:lint'])
       expect(gh.logged).toContain('github intake: o/r branch-runs 500')
+    })
+
+    test('a full page of branch runs heals nothing: a workflow beyond it may have the name red', async () => {
+      const { answer } = dispatched(release('success'))
+      const full = Array.from({ length: 100 }, (_, i) => ({
+        id: 99,
+        workflow_id: i + 1,
+        event: 'workflow_dispatch',
+        status: 'completed',
+        run_attempt: 1,
+      }))
+      const gh = setup({
+        projects: [WITH_CHECKS],
+        answer: (url) => (url === BRANCH_RUNS ? Response.json({ workflow_runs: full }) : answer(url)),
+        subjects,
+      })
+      await gh.poller.pass()
+      expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
+      expect(gh.logged).toContain('github intake: o/r a full page of branch runs, no check is healed from them')
     })
 
     test('a completed run is read once across passes', async () => {
