@@ -25,7 +25,7 @@ import {
 import { boundedRead } from './bounded.ts'
 import { followFigures, type FollowShip, readFollowShips } from './fix-follow.ts'
 import { percentile, per, windowOf } from './stats.ts'
-import { recordsOf, spawnSessionIds, USAGE_TIMEOUT_MS } from './usage.ts'
+import { recordsOfSessions, spawnSessionIds, USAGE_TIMEOUT_MS } from './usage.ts'
 
 type Seat = (typeof KPI_SEATS)[number]
 type CostOf = ((issues: readonly string[]) => Promise<number | null>) | null
@@ -662,8 +662,7 @@ async function costOfAttempts(
       const spend = z.array(Spend).parse(
         await tx`
           SELECT coalesce(r.session_id::text, r.lane_detail->>'session') AS id, coalesce(sum(r.cost_usd), 0)::float8 AS cost
-          FROM usage.records_unique r
-          WHERE ${recordsOf(
+          FROM ${recordsOfSessions(
             tx,
             sessions.map((s) => s.id),
             spawned,

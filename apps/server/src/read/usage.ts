@@ -11,7 +11,7 @@ import { boundedRead } from './bounded.ts'
  *
  * The agw gateway writes its records with the caller's session id in `lane_detail` and no session: usage-tracker's hourly
  * repair pass makes the `usage.sessions` row and links them. An OpenCode lead's records are therefore also read by that id
- * while they are unlinked (`recordsOf`), or the lead reads zero, or short, for up to an hour.
+ * while they are unlinked (`recordsOfSessions`), or the lead reads zero, or short, for up to an hour.
  */
 
 export const USAGE_TIMEOUT_MS = 20_000
@@ -23,12 +23,21 @@ export const USAGE_TIMEOUT_MS = 20_000
 export const spawnSessionIds = (key: string): string[] => [key, `ses_${key}`]
 
 /**
- * The `WHERE` of a read over `usage.records_unique r`: the records of these sessions, and the gateway's not yet linked
- * records of these spawn ids. One statement, one snapshot: a record the repair links meanwhile is never counted twice.
+ * The records to read as `r`: those of these sessions, and the gateway's not yet linked ones of these spawn ids. One
+ * statement, one snapshot: a record the repair links meanwhile is never counted twice. A `UNION ALL`, never an `OR`: over
+ * 20,000 sessions the `OR` form ran past the statement timeout.
  */
-export const recordsOf = (tx: SQL, sessions: ReadonlyArray<string | number | bigint>, spawned: readonly string[]) =>
-  tx`(r.session_id = ANY(${tx.array([...sessions], 'BIGINT')}) OR (r.source = 'gateway' AND r.session_id IS NULL
-    AND r.lane_detail->>'session' = ANY(${tx.array([...spawned], 'TEXT')})))`
+export const recordsOfSessions = (
+  tx: SQL,
+  sessions: ReadonlyArray<string | number | bigint>,
+  spawned: readonly string[],
+) =>
+  tx`(
+    SELECT * FROM usage.records_unique WHERE session_id = ANY(${tx.array([...sessions], 'BIGINT')})
+    UNION ALL
+    SELECT * FROM usage.records_unique
+    WHERE source = 'gateway' AND session_id IS NULL AND lane_detail->>'session' = ANY(${tx.array([...spawned], 'TEXT')})
+  ) r`
 
 /** The id an unlinked gateway record is summed under: its spawn id, marked so it is never taken for a session row's. */
 const UNLINKED = 'unlinked:'
@@ -158,8 +167,7 @@ export async function loadUsage(
               sum(r.cache_write_5m_tokens + r.cache_write_1h_tokens)::float8 AS cache_write,
               coalesce(sum(r.cost_usd), 0)::float8 AS cost,
               coalesce(array_agg(DISTINCT r.model) FILTER (WHERE r.model IS NOT NULL), '{}') AS models
-            FROM usage.records_unique r
-            WHERE ${recordsOf(
+            FROM ${recordsOfSessions(
               tx,
               sessions.map((s) => s.id),
               spawned,

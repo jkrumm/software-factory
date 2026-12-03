@@ -460,7 +460,7 @@ Issue; promote files one only from a signal already held, dismiss files nothing.
 One database, schema `factory`. Migrations in `apps/server/migrations/` apply under an advisory lock with a checksum.
 Usage and cost are never copied: they join the `usage` schema at read (`read/usage.ts`), and an Issue's `insights` say
 `partial` while a lead is alive. The gateway's records of an OpenCode lead carry no session until usage-tracker's hourly
-repair links them; until then they are read by the spawn id (`recordsOf`).
+repair links them; until then they are read by the spawn id (`recordsOfSessions`).
 
 ## The counting epoch and the three answers
 
