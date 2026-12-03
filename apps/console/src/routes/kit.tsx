@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { Meter } from 'basalt-ui/ui/meter'
 import {
   CheckCircleIcon,
   HourglassIcon,
@@ -22,7 +23,7 @@ import {
   LOZENGE_STATES,
   LOZENGE_TONES,
   Lozenge,
-  Meter,
+  MeterBar,
   Peek,
   PropertyList,
   Section,
@@ -33,6 +34,7 @@ import {
   StatCard,
   StepRail,
 } from '@/components/kit'
+import { meterPercent, meterTone } from '@/components/kit/tone'
 import { DecisionCase } from '@/components/needs/decision-case'
 import { Button } from '@/components/ui/button'
 import {
@@ -370,11 +372,29 @@ function Kit() {
         </Section>
 
         <Section title="Meter">
-          <Note>Graphite below 75 %, warn from 75 %, bad from 90 %. Hover or focus a bar for its value.</Note>
-          <div className="flex flex-col gap-1">
+          <Note>
+            basalt-ui&rsquo;s Meter with its figure: graphite below 75 %, warn from 75 %, bad from 90 %. The last row is
+            MeterBar, the same bar alone for a place that writes its own figure.
+          </Note>
+          <div className="flex flex-col gap-1.5">
             {KIT_METERS.map((m) => (
-              <Meter key={m.label} {...m} />
+              <div key={m.label} className="flex min-h-6 items-center gap-3">
+                <span className="w-28 shrink-0 text-[length:var(--basalt-text-sm)] text-muted-foreground">
+                  {m.label}
+                </span>
+                <div className="flex-1">
+                  <Meter
+                    layout="inline"
+                    sentence={m.label}
+                    value={m.value * 100}
+                    max={100}
+                    tone={meterTone(m.value)}
+                    format={meterPercent}
+                  />
+                </div>
+              </div>
             ))}
+            <MeterBar value={0.03} tone="neutral" />
           </div>
         </Section>
 

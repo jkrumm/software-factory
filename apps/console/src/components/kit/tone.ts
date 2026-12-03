@@ -36,6 +36,9 @@ const METER_WARN_AT = 0.75
 /** A meter takes the bad tone from this share of its ceiling. */
 const METER_BAD_AT = 0.9
 
+/** A whole percent as a meter's readout; figure spaces hold its width, so bars in a column end at one place. */
+export const meterPercent = (percent: number): string => `${String(Math.round(percent)).padStart(3, '\u2007')} %`
+
 /** Graphite below 75 %, warn from 75 %, bad from 90 %; a meter has no series colour. */
 export function meterTone(share: number): Tone {
   if (share >= METER_BAD_AT) return 'bad'

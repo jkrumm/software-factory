@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { MeterBar } from '@/components/kit/meter'
+import { MeterBar } from '@/components/kit/meter-bar'
 import { Skeleton } from '@/components/kit/skeleton'
 import { useHost, useMachine } from '@/lib/queries'
 import { hostMeters } from '@/lib/strip'
@@ -23,7 +23,7 @@ export function Host() {
         <span key={key} className="inline-flex items-center gap-1.5" data-host={key}>
           {label}
           <span className="w-6 min-[1280px]:w-8 2xl:w-12">
-            <MeterBar value={fill ?? 0} tone={tone} track="surface" />
+            <MeterBar value={fill ?? 0} tone={tone} />
           </span>
           <span>{text}</span>
         </span>
