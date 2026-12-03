@@ -30,6 +30,7 @@ test('an uncounted figure is a dash with its reason, not a zero or None', () => 
       subtitle="This attempt"
       value={null}
       valueNote={REASON}
+      about="Counted once per attempt"
       delta={{ value: 3 }}
       footer={[
         { label: 'Tokens in', value: null, note: REASON },
@@ -41,7 +42,8 @@ test('an uncounted figure is a dash with its reason, not a zero or None', () => 
   // the reason is under the figure, and in the ⓘ for a card too narrow to show it, with the footer pair's own
   expect(html).toMatch(new RegExp(`data-slot="stat-sub"[^>]*>${REASON}<`))
   expect(html).toContain(`Tokens in: ${REASON}`)
-  // each thing the ⓘ says is a sentence of its own, and none gets a second full stop
+  // each thing the ⓘ says is a sentence of its own: one without a full stop gets it, none gets a second
+  expect(html).toContain('Counted once per attempt. ')
   expect(html).not.toContain('..')
   expect(html).not.toContain('>0<')
   expect(html).not.toContain('None')
