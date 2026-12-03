@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { SpanStatusCode } from 'basalt-server/telemetry'
+import { type RecordedSpan, recordingTelemetry } from 'basalt-server/test'
 import { Elysia } from 'elysia'
 import { agwPort } from '../../src/adapters/agw/port.ts'
 import { installStampedConsole, lineStamper } from '../../src/adapters/otel/console.ts'
 import { otelSink } from '../../src/adapters/otel/sink.ts'
-import { recordTelemetry } from './recording.ts'
 import { helperEnv, runHelper } from '../../src/adapters/intake/process.ts'
 import { runProcess } from '../../src/adapters/process.ts'
 import { createApp } from '../../src/api/app.ts'
@@ -24,12 +25,12 @@ import {
   tracePass,
 } from '../../src/kernel/telemetry.ts'
 
-let recording: ReturnType<typeof recordTelemetry>
+let recording: ReturnType<typeof recordingTelemetry>
 let restore = () => {}
 let dir = ''
 
 beforeEach(async () => {
-  recording = recordTelemetry()
+  recording = recordingTelemetry()
   restore = installTelemetry(otelSink())
   dir = await mkdtemp('/tmp/factory-telemetry-')
 })
@@ -38,6 +39,11 @@ afterEach(async () => {
   recording.stop()
   await rm(dir, { recursive: true, force: true })
 })
+
+/** a log body is one of the code's own event names, never a sentence */
+const FIXED_EVENT_NAME = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/
+
+const isFailed = (span: RecordedSpan | undefined) => span?.status.code === SpanStatusCode.ERROR
 
 const TITLE = 'Rotate the Postgres password of the work repo'
 const NOTE = 'the owner said: do it before friday'
@@ -53,15 +59,15 @@ describe('an expected failure of a process call', () => {
   test('a timed-out call the caller expects is a warning; the same call unexpected is an error', async () => {
     await runProcess(['sleep', '5'], 100, { expectedFailure: true })
     await runProcess(['sleep', '5'], 100)
-    expect(recording.logs.map((log) => [log.event, log.level])).toEqual([
-      ['port.failed', 'warn'],
-      ['port.failed', 'error'],
+    expect(recording.logs.map((log) => [log.body, log.severityText])).toEqual([
+      ['port.failed', 'WARN'],
+      ['port.failed', 'ERROR'],
     ])
   })
 
   test('the helper passes the expectation on to the process port', async () => {
     await runHelper(['sleep', '5'], 100, helperEnv(), { expectedFailure: true })
-    expect(recording.logs.map((log) => [log.event, log.level])).toEqual([['port.failed', 'warn']])
+    expect(recording.logs.map((log) => [log.body, log.severityText])).toEqual([['port.failed', 'WARN']])
   })
 })
 
@@ -78,9 +84,9 @@ describe('a failing port call', () => {
 
     expect(recording.logs).toHaveLength(1)
     const [log] = recording.logs
-    expect(log?.level).toBe('error')
-    expect(log?.event).toBe('port.failed')
-    expect(log?.attrs).toMatchObject({
+    expect(log?.severityText).toBe('ERROR')
+    expect(log?.body).toBe('port.failed')
+    expect(log?.attributes).toMatchObject({
       loop: 'triage',
       port: 'agw',
       workflow: expect.any(String),
@@ -88,20 +94,22 @@ describe('a failing port call', () => {
       issue: 'issue_42',
     })
 
-    const failed = recording.spans.filter((s) => s.failed)
+    const failed = recording.spans.filter(isFailed)
     expect(failed).toHaveLength(1)
     expect(failed[0]?.name.startsWith('agw.')).toBe(true)
-    expect(failed[0]?.attrs).toMatchObject({ loop: 'triage', result: 'gone', 'error.kind': 'gone' })
+    expect(failed[0]?.attributes).toMatchObject({ loop: 'triage', result: 'gone', 'error.kind': 'gone' })
     // the pass that holds the failed call is recorded, one level up, and is not itself marked failed
     expect(recording.spans.map((s) => s.name)).toContain('loop.triage')
-    expect(recording.spans.find((s) => s.name === 'loop.triage')?.failed).toBe(false)
+    expect(isFailed(recording.spans.find((s) => s.name === 'loop.triage'))).toBe(false)
 
     // no text field: the record shapes carry only a fixed name and attributes
     for (const record of [...recording.spans, ...recording.logs]) {
       expect(Object.keys(record)).not.toContain('message')
-      expect(Object.keys(record)).not.toContain('body')
       expect(Object.keys(record)).not.toContain('text')
     }
+    // the one text a log carries is its body, and that is a fixed event name
+    for (const record of recording.logs) expect(record.body).toMatch(FIXED_EVENT_NAME)
+    for (const record of recording.spans) expect(Object.keys(record)).not.toContain('body')
   })
 
   test('no span or log attribute is built from an Issue title, note or fact', async () => {
@@ -154,20 +162,20 @@ describe('what a pass records', () => {
     })
     const pass = recording.spans.find((s) => s.name === 'loop.leads')
     const call = recording.spans.find((s) => s.name === 'process.true')
-    expect(pass?.parentSpanId).toBeNull()
+    expect(pass?.parentSpanId).toBeUndefined()
     expect(call?.parentSpanId).toBe(pass?.spanId ?? 'missing')
     expect(call?.traceId).toBe(pass?.traceId ?? 'missing')
-    expect(call?.attrs).toMatchObject({ port: 'process', program: 'true', result: 'ok', loop: 'leads' })
+    expect(call?.attributes).toMatchObject({ port: 'process', program: 'true', result: 'ok', loop: 'leads' })
   })
 
   test('a failed pass is an error span and one error log with the Result kind', async () => {
     const failed = await tracePass('planning', async () => err(portError('timeout', TITLE)))
     expect(failed).toEqual({ ok: false, error: { kind: 'timeout', detail: TITLE } })
     expect(recording.spans).toHaveLength(1)
-    expect(recording.spans[0]).toMatchObject({ name: 'loop.planning', failed: true })
-    expect(recording.spans[0]?.attrs['error.kind']).toBe('timeout')
+    expect(recording.spans[0]).toMatchObject({ name: 'loop.planning', status: { code: SpanStatusCode.ERROR } })
+    expect(recording.spans[0]?.attributes['error.kind']).toBe('timeout')
     expect(recording.logs).toHaveLength(1)
-    expect(recording.logs[0]?.attrs).toMatchObject({ loop: 'planning', 'error.kind': 'timeout' })
+    expect(recording.logs[0]?.attributes).toMatchObject({ loop: 'planning', 'error.kind': 'timeout' })
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('Postgres')
   })
 
@@ -176,7 +184,7 @@ describe('what a pass records', () => {
       throw new TypeError(NOTE)
     }).catch((error: unknown) => error)
     expect(thrown).toBeInstanceOf(TypeError)
-    expect(recording.logs[0]?.attrs).toMatchObject({ loop: 'host', result: 'crashed', 'error.type': 'TypeError' })
+    expect(recording.logs[0]?.attributes).toMatchObject({ loop: 'host', result: 'crashed', 'error.type': 'TypeError' })
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('friday')
   })
 
@@ -186,8 +194,8 @@ describe('what a pass records', () => {
     const refused = await runProcess(['/nonexistent/binary-x'], 5_000).catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(Error)
     expect(recording.spans).toHaveLength(1)
-    expect(recording.spans[0]).toMatchObject({ name: 'process.binary-x', failed: true })
-    expect(recording.spans[0]?.attrs).toMatchObject({ result: 'threw', 'error.type': 'CannotExecute' })
+    expect(recording.spans[0]).toMatchObject({ name: 'process.binary-x', status: { code: SpanStatusCode.ERROR } })
+    expect(recording.spans[0]?.attributes).toMatchObject({ result: 'threw', 'error.type': 'CannotExecute' })
     expect(recording.logs).toHaveLength(1)
   })
 
@@ -200,9 +208,11 @@ describe('what a pass records', () => {
       return ok('x')
     })
     const exit = recording.spans.find((s) => s.name === 'process.false')
-    expect(exit).toMatchObject({ failed: false })
-    expect(exit?.attrs).toMatchObject({ result: 'exit', 'exit.code': 1 })
-    expect(recording.spans.find((s) => s.name === 'process.sleep')).toMatchObject({ failed: true })
+    expect(isFailed(exit)).toBe(false)
+    expect(exit?.attributes).toMatchObject({ result: 'exit', 'exit.code': 1 })
+    expect(recording.spans.find((s) => s.name === 'process.sleep')).toMatchObject({
+      status: { code: SpanStatusCode.ERROR },
+    })
   })
 })
 
@@ -238,7 +248,7 @@ describe('the process span never carries the arguments', () => {
       await runProcess(['/bin/sh', '-c', 'exit 0 # secret words'], 5_000)
       return ok('x')
     })
-    const attrs = recording.spans.filter((s) => s.name.startsWith('process.')).map((s) => s.attrs)
+    const attrs = recording.spans.filter((s) => s.name.startsWith('process.')).map((s) => s.attributes)
     expect(attrs[0]).toMatchObject({ program: 'git', verb: 'status' })
     expect(attrs[1]?.verb).toBeUndefined()
     expect(attrs[2]?.verb).toBeUndefined()
@@ -285,8 +295,8 @@ describe('the local log gains a time', () => {
       `err:${ISO} a structured one\n`,
     ])
     // the console line is one record with its length; the structured line is one record, not two
-    expect(recording.logs.map((l) => l.event)).toEqual(['console.error', 'test.reported'])
-    expect(recording.logs[0]?.attrs).toEqual({ chars: `boom: the title was ${TITLE}`.length })
+    expect(recording.logs.map((l) => l.body)).toEqual(['console.error', 'test.reported'])
+    expect(recording.logs[0]?.attributes).toEqual({ chars: `boom: the title was ${TITLE}`.length })
     expect(console.log).toBe(before.log)
     expect(console.error).toBe(before.error)
   })
@@ -309,29 +319,29 @@ describe('the API', () => {
   test('a 5xx is one error span and one error log by route pattern, never by path', async () => {
     expect((await call('/v1/issues/issue_999/note')).status).toBe(500)
     expect(recording.spans).toHaveLength(1)
-    expect(recording.spans[0]).toMatchObject({ name: 'http.request', failed: true })
-    expect(recording.spans[0]?.attrs).toMatchObject({
+    expect(recording.spans[0]).toMatchObject({ name: 'http.request', status: { code: SpanStatusCode.ERROR } })
+    expect(recording.spans[0]?.attributes).toMatchObject({
       'http.method': 'GET',
       'http.route': '/v1/issues/:id/note',
       'http.status': 500,
     })
-    expect(recording.logs.map((l) => [l.level, l.event])).toEqual([['error', 'api.server_error']])
+    expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([['ERROR', 'api.server_error']])
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('issue_999')
   })
 
   test('a handler that builds its own Response is read by that status', async () => {
     expect((await call('/v1/own-answer')).status).toBe(503)
-    expect(recording.spans.map((s) => s.attrs['http.route'])).toEqual(['/v1/own-answer'])
-    expect(recording.spans[0]?.attrs['http.status']).toBe(503)
-    expect(recording.logs.map((l) => l.event)).toEqual(['api.server_error'])
+    expect(recording.spans.map((s) => s.attributes['http.route'])).toEqual(['/v1/own-answer'])
+    expect(recording.spans[0]?.attributes['http.status']).toBe(503)
+    expect(recording.logs.map((l) => l.body)).toEqual(['api.server_error'])
   })
 
   test('a bad request is one warning, an ordinary answer nothing', async () => {
     expect((await call('/v1/signals', 'POST')).status).toBe(400)
     expect((await call('/v1/ok')).status).toBe(200)
     expect(recording.spans).toHaveLength(0)
-    expect(recording.logs.map((l) => [l.level, l.event])).toEqual([['warn', 'api.request_refused']])
-    expect(recording.logs[0]?.attrs).toMatchObject({ 'http.route': '/v1/signals', 'http.status': 400 })
+    expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([['WARN', 'api.request_refused']])
+    expect(recording.logs[0]?.attributes).toMatchObject({ 'http.route': '/v1/signals', 'http.status': 400 })
   })
 })
 
@@ -357,11 +367,11 @@ describe('the wiring', () => {
     await runner.runNow('host')
     await runner.runNow('leads')
     await runner.runNow('screen')
-    expect(recording.spans.map((s) => [s.name, s.failed])).toEqual([
+    expect(recording.spans.map((s) => [s.name, isFailed(s)])).toEqual([
       ['loop.host', true],
       ['loop.leads', false],
     ])
-    expect(recording.logs.map((l) => l.event)).toEqual(['loop.pass_failed'])
+    expect(recording.logs.map((l) => l.body)).toEqual(['loop.pass_failed'])
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('Postgres')
   })
 
@@ -377,10 +387,10 @@ describe('the wiring', () => {
     const response = await app.handle(new Request('http://localhost/health'))
     await Bun.sleep(10)
     expect(response.status).toBe(500)
-    expect(recording.spans.map((s) => [s.name, s.failed])).toEqual([['http.request', true]])
-    expect(recording.spans[0]?.attrs).toMatchObject({ 'http.route': '/health', 'http.status': 500 })
-    expect(recording.logs.map((l) => l.event).sort()).toEqual(['api.server_error', 'api.unexpected_error'])
-    expect(recording.logs.find((l) => l.event === 'api.unexpected_error')?.attrs['error.type']).toBe('RangeError')
+    expect(recording.spans.map((s) => [s.name, isFailed(s)])).toEqual([['http.request', true]])
+    expect(recording.spans[0]?.attributes).toMatchObject({ 'http.route': '/health', 'http.status': 500 })
+    expect(recording.logs.map((l) => l.body).sort()).toEqual(['api.server_error', 'api.unexpected_error'])
+    expect(recording.logs.find((l) => l.body === 'api.unexpected_error')?.attributes['error.type']).toBe('RangeError')
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('friday')
   })
 })
@@ -393,5 +403,6 @@ test("a pass the server's stop ended is no failed pass: no error log, no failed 
   expect(cut).toBeInstanceOf(PassStopped)
   expect(recording.logs).toEqual([])
   expect(recording.spans).toHaveLength(1)
-  expect(recording.spans[0]).toMatchObject({ name: 'loop.hygiene', failed: false, attrs: { result: 'stopped' } })
+  expect(recording.spans[0]).toMatchObject({ name: 'loop.hygiene', attributes: { result: 'stopped' } })
+  expect(isFailed(recording.spans[0])).toBe(false)
 })

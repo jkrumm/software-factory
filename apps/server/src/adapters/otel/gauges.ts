@@ -85,25 +85,6 @@ export function gaugesOf(figures: CapacityGauges, stepHosts: readonly string[] =
   ]
 }
 
-const TEMPORALITY = 'OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE'
-
-/**
- * Starts telemetry with delta temporality for its metrics. Under the default (cumulative) an observable gauge repeats
- * every series it was ever given with its last value, so a figure that ends would stand for good; delta sends what the
- * collection observed, and the series is a gap. `startTelemetry` has no option for it: the exporter reads the variable as
- * it is built, and it is put back at once so that no child of the server inherits it.
- */
-export function withDeltaGauges<T>(start: () => T): T {
-  const before = process.env[TEMPORALITY]
-  process.env[TEMPORALITY] = 'delta'
-  try {
-    return start()
-  } finally {
-    if (before === undefined) delete process.env[TEMPORALITY]
-    else process.env[TEMPORALITY] = before
-  }
-}
-
 export interface CapacityGaugeDeps {
   read: () => Promise<CapacityGauges>
   /** the step hosts by name: each has its placement series */
