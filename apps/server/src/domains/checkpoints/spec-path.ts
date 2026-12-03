@@ -17,11 +17,9 @@ export interface SpecOrigin {
   replan: boolean
   /** the filer attached this Spec with the Issue (`issue new --spec`) */
   filedSpec: boolean
-  /** factory-triage set `checkpoint: spec` when it settled the Issue */
+  /** factory-triage set `checkpoint: spec` when it settled the Issue (events before NL64) */
   triaged: boolean
-  /** the filer set `checkpoint: spec` */
-  filedWithCheckpoint: boolean
-  /** the filer set `checkpoint: gate`: only the owner's own verdict ends it, so no screen settles it */
+  /** the filer set `checkpoint: gate` (`spec` is read as none, NL64): only the owner's own verdict ends it, so no screen settles it */
   gate: boolean
 }
 
@@ -30,7 +28,7 @@ export function specSourceOf(origin: SpecOrigin): SpecSource {
   if (origin.replan) return 'replan'
   if (origin.filedSpec) return 'filer'
   if (origin.triaged) return 'triage'
-  if (origin.filedWithCheckpoint) return 'filer'
+  if (origin.gate) return 'filer'
   return 'lead'
 }
 

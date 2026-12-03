@@ -64,7 +64,7 @@ export interface BriefInput {
     title: string
     kind: string
     origin: string
-    /** `spec`: the filer or triage flagged it; a Spec is due before the lead builds, and the ship is refused without one */
+    /** `gate`: a Spec is due before the lead builds, and the ship is refused without one; `spec` is read as none */
     checkpoint?: 'spec' | 'gate' | undefined
   }
   attempt: number

@@ -88,7 +88,7 @@ async function askTriage(deps: TriageDeps, row: SettlingRow, pass: TriagePass): 
     await settleWithout(deps, row.issue, pass)
     return
   }
-  // Triage adds no edge: it is shown no Issue to wait for, so it can name none, and its kind, size and Spec flag are taken.
+  // Triage adds no edge: it is shown no Issue to wait for, so it can name none, and its kind and size are taken.
   const now = deps.clock.now()
   const policy = policyOf(deps)
   const claimed = await deps.uow.run<Claimed, never>(async (stores) =>
@@ -151,7 +151,7 @@ async function askTriage(deps: TriageDeps, row: SettlingRow, pass: TriagePass): 
 
 /**
  * One pass of the triage loop over the Issues still `settling`: settle by the rules when nothing is to be asked, else ask
- * `factory-triage` once for the Issue's kind, size and Spec flag; it adds no edge. An Issue whose answer was refused or never came stays settling
+ * `factory-triage` once for the Issue's kind and size; it adds no edge. An Issue whose answer was refused or never came stays settling
  * until the steward settles it after the timeout; nothing stays `settling` forever.
  */
 export async function triagePass(deps: TriageDeps): Out<TriagePass> {
