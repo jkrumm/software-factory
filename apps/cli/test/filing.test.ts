@@ -237,6 +237,7 @@ describe('the filing contract', () => {
       "Only an owner gate's Spec waits for his verdict",
     ])
       expect(await help('artifact', 'submit')).toContain(word)
+    expect(await help('artifact', 'submit')).not.toContain('a new public surface')
     for (const word of [
       'what a product does for its users',
       'under Decided in your Spec, never as a Decision',
