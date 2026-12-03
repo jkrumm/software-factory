@@ -229,7 +229,7 @@ a change and reads these events, each with Issues or plan rows behind it: an Iss
 one attempt (`issue_blocked`, `issue_stalled`); a head that has waited two hours on an Errand, a Decision, a review or a timer (`head_waits`); a row held
 behind an `after` row that closed without shipping, which also covers an Issue closed dropped or cancelled with rows waiting after it (`row_held`). An
 Issue that waits after a closed one is woken by the planning pass, so no event is needed for it. A fourth event has no one behind it: an Issue no lead has started (`settling` or
-`queued`) that was filed ten minutes ago, whatever filed it, an incident and dated work aside (`issue_waiting`, once per Issue and version, the version being the newest fact, note or
+`queued`) that was filed ten minutes ago and waits after an open Issue (an `after` edge not yet satisfied, stated or inferred), whatever filed it, an incident and dated work aside (`issue_waiting`, once per Issue and version, the version being the newest fact, note or
 amend of anyone but the plan steward). No Issue waits for it: settling, admission and a lead's start never ask whether it has read, and an Issue a lead started is not read. For each event `factory-plan` is asked once under
 the key (project, event, subject, version); its answer is kept with the call (`loop_calls`, loop `plan-steward`, scope the project) and applied once.
 

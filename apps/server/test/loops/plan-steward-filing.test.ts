@@ -156,6 +156,14 @@ async function filedIssue(
   return filed.issue.id
 }
 
+/** An Issue that waits after another open Issue of its repo: the only kind the plan steward reads. */
+async function waitingBehind(repo: string, input: Parameters<typeof filedIssue>[1] = {}): Promise<IssueId> {
+  const blocker = await filedIssue(repo)
+  const issue = await filedIssue(repo, input)
+  value(await addAfter(world.deps, { issue, after: [blocker] }))
+  return issue
+}
+
 const events = (issue: IssueId, kind: string) =>
   world.db.sql`
     SELECT actor, result, payload FROM factory.issue_events
@@ -207,9 +215,17 @@ const removeEdge = (target: string, after: string): PlanOp => ({
 })
 
 describe('an Issue that still waits', () => {
+  test('an Issue with no open after edge is never sent, however long it waits: host capacity has nothing in the plan to change', async () => {
+    const repo = await projectRepo()
+    const unblocked = await filedIssue(repo)
+    later(60 * MINUTES)
+    expect(await run()).toMatchObject({ asked: 0 })
+    expect(subjects()).not.toContain(unblocked)
+  })
+
   test('one with a lead inside ten minutes, or one a lead started, is never sent', async () => {
     const repo = await projectRepo()
-    const young = await filedIssue(repo)
+    const young = await waitingBehind(repo)
     later(9 * MINUTES)
     expect(await run()).toMatchObject({ asked: 0 })
     expect(subjects()).not.toContain(young)
@@ -224,8 +240,8 @@ describe('an Issue that still waits', () => {
 
   test('an incident is not read; whatever else filed an Issue is', async () => {
     const repo = await projectRepo()
-    const incident = await filedIssue(repo, { kind: 'incident' })
-    const bug = await filedIssue(repo, { kind: 'bug' })
+    const incident = await waitingBehind(repo, { kind: 'incident' })
+    const bug = await waitingBehind(repo, { kind: 'bug' })
     later(11 * MINUTES)
     await run()
     expect(subjects()).toContain(bug)
@@ -236,8 +252,8 @@ describe('an Issue that still waits', () => {
 
   test('with no seat stated it is seated by the plan steward with the op’s why; a stated seat is left', async () => {
     const repo = await projectRepo()
-    const free = await filedIssue(repo)
-    const stated = await filedIssue(repo, { seat: { tier: 'sonnet', effort: 'high' } })
+    const free = await waitingBehind(repo)
+    const stated = await waitingBehind(repo, { seat: { tier: 'sonnet', effort: 'high' } })
     say = (request) =>
       request.event.subject === free || request.event.subject === stated ? [seat(request.event.subject)] : []
     later(11 * MINUTES)
@@ -253,7 +269,7 @@ describe('an Issue that still waits', () => {
     ])
     expect((await events(stated, 'seated')).length).toBe(0)
     // the owner's seat is never changed either
-    const owned = await filedIssue(repo)
+    const owned = await waitingBehind(repo)
     await world.send(owned, 'owner-seat', 'seated', { tier: 'opus', effort: 'high', why: 'hard' }, 'owner')
     later(11 * MINUTES)
     say = (request) => (request.event.subject === owned ? [seat(owned)] : [])
@@ -263,7 +279,7 @@ describe('an Issue that still waits', () => {
 
   test('it gets an amended event by the plan steward that changes the key steward alone; an empty key undoes it', async () => {
     const repo = await projectRepo()
-    const issue = await filedIssue(repo, { title: 'Show the coupon' })
+    const issue = await waitingBehind(repo, { title: 'Show the coupon' })
     say = (request) =>
       request.event.subject === issue ? [amend(issue, 'The cart total is in apps/web/src/cart.ts.')] : []
     later(11 * MINUTES)
@@ -286,7 +302,7 @@ describe('an Issue that still waits', () => {
 
   test('a split answer changes only the ledger', async () => {
     const repo = await projectRepo()
-    const issue = await filedIssue(repo)
+    const issue = await waitingBehind(repo)
     say = (request) => (request.event.subject === issue ? [split(issue)] : [])
     later(11 * MINUTES)
     const pass = await run()
@@ -299,7 +315,7 @@ describe('an Issue that still waits', () => {
   test('a join closes the duplicate dropped, names the other, and puts its words on the other', async () => {
     const repo = await projectRepo()
     const original = await filedIssue(repo, { title: 'Show the coupon' })
-    const copy = await filedIssue(repo, { title: 'Coupon on the cart' })
+    const copy = await waitingBehind(repo, { title: 'Coupon on the cart' })
     say = (request) => (request.event.subject === copy ? [join(copy, original)] : [])
     later(11 * MINUTES)
     expect(await run()).toMatchObject({ joined: 1, problems: [] })
@@ -321,7 +337,7 @@ describe('an Issue that still waits', () => {
   test('an Issue with others waiting behind it is no duplicate to drop', async () => {
     const repo = await projectRepo()
     const original = await filedIssue(repo)
-    const copy = await filedIssue(repo)
+    const copy = await waitingBehind(repo)
     const behind = await filedIssue(repo)
     value(await addAfter(world.deps, { issue: behind, after: [copy] }))
     say = (request) => (request.event.subject === copy ? [join(copy, original)] : [])
@@ -333,7 +349,7 @@ describe('an Issue that still waits', () => {
   test('the amend before a join is not applied either: a dropped duplicate takes no other change', async () => {
     const repo = await projectRepo()
     const original = await filedIssue(repo)
-    const copy = await filedIssue(repo)
+    const copy = await waitingBehind(repo)
     say = (request) => (request.event.subject === copy ? [amend(copy, 'late hint'), join(copy, original)] : [])
     later(11 * MINUTES)
     expect(await run()).toMatchObject({ joined: 1, amended: 0, refused: 1 })
@@ -345,6 +361,8 @@ describe('an Issue that still waits', () => {
     world.source.set('app', { plan: plan('p2', [row('seed'), row('later', { after: ['seed'] })]) })
     value(await planningPass(world.deps))
     const original = await filedIssue(repo)
+    const hold = await filedIssue(repo)
+    value(await addAfter(world.deps, { issue: 'issue_1' as IssueId, after: [hold] }))
     say = (request) => (request.event.subject === 'issue_1' ? [join('issue_1', original)] : [])
     later(11 * MINUTES)
     expect(await run()).toMatchObject({ joined: 0, refused: 1 })
@@ -353,9 +371,9 @@ describe('an Issue that still waits', () => {
 
   test('an Issue whose call was applied, or ran out of rounds, leaves the window; a later one stays in it', async () => {
     const repo = await projectRepo()
-    const answered = await filedIssue(repo)
-    const broken = await filedIssue(repo)
-    const fresh = await filedIssue(repo)
+    const answered = await waitingBehind(repo)
+    const broken = await waitingBehind(repo)
+    const fresh = await waitingBehind(repo)
     later(11 * MINUTES)
     const reads = loopReads(world.db.sql)
     const windowOf = async () =>
@@ -414,7 +432,7 @@ describe('an Issue that still waits', () => {
 
   test('its call carries the subject’s own priority, and a lead that starts meanwhile is not amended', async () => {
     const repo = await projectRepo()
-    const issue = await filedIssue(repo)
+    const issue = await waitingBehind(repo)
     say = (request) => (request.event.subject === issue ? [amend(issue, 'late hint'), seat(issue)] : [])
     // the lead starts while the model works: the amendment must not reach it
     during = async (request) => {
