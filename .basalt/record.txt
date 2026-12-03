@@ -6,6 +6,7 @@ seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
+seam frame-region apps/console/src/components/kit/stat-card.tsx
 seam frame-region apps/console/src/routes/improve.tsx
 seam frame-region apps/console/src/routes/kit.tsx
 seam frame-region apps/console/src/routes/throughput.tsx

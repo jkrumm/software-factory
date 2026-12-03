@@ -1,4 +1,6 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, linkOptions } from '@tanstack/react-router'
+import { Sparkline } from 'basalt-ui/charts'
+import { navTarget } from 'basalt-ui/router'
 import { Meter } from 'basalt-ui/ui/meter'
 import {
   CheckCircleIcon,
@@ -29,7 +31,6 @@ import {
   SegmentBar,
   SinceRow,
   Skeleton,
-  Sparkline,
   StatCard,
   StepRail,
 } from '@/components/kit'
@@ -124,27 +125,26 @@ function Kit() {
 
       <Section title="StatCard">
         <Note>
-          A figure with its trend. The shell holds the header and the footer, the body is one surface step below, no
-          border. The first card links to Flow; the dashed part of its line is the future, the dashed rule its target.
+          basalt-ui&rsquo;s StatCard fed by the kit: the ⓘ defines a word, the first card links to Flow, its dashed rule
+          is the target.
         </Note>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
           <StatCard
             icon={RocketLaunchIcon}
             {...KIT_STATS.running}
             hint="running"
-            as={(p) => <Link to="/" {...p} />}
-            onMenu={() => undefined}
+            href={navTarget(linkOptions({ to: '/' }))}
           />
-          <StatCard icon={HourglassIcon} {...KIT_STATS.inWork} hint="in work" onMenu={() => undefined} />
-          <StatCard icon={QueueIcon} {...KIT_STATS.notStarted} hint="not started" onMenu={() => undefined} />
-          <StatCard icon={CheckCircleIcon} {...KIT_STATS.shipped} hint="issues per hour" onMenu={() => undefined} />
+          <StatCard icon={HourglassIcon} {...KIT_STATS.inWork} hint="in work" />
+          <StatCard icon={QueueIcon} {...KIT_STATS.notStarted} hint="not started" />
+          <StatCard icon={CheckCircleIcon} {...KIT_STATS.shipped} hint="issues per hour" />
         </div>
       </Section>
 
       <Section title="The gap line">
         <Note>
-          Improve's charts. The line breaks at a window with nothing counted instead of dropping to zero, and a target
-          range is two dashed lines with a faint band.
+          Improve&rsquo;s charts. The line breaks at a window with nothing counted instead of dropping to zero, and a
+          target range is two dashed lines with a faint band.
         </Note>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
           <StatCard
@@ -153,18 +153,19 @@ function Kit() {
             hint="avoidable touch"
             subtitle="Last 7 days against the 7 before"
             value="0.06"
-            delta={{ value: '-0.03', direction: -1, tone: 'good' }}
+            delta={{ value: '-0.03', tone: 'good' }}
             sub="Met: 0.05 to 0.07"
             chart={
               <Sparkline
-                values={KIT_KPI_HISTORY}
-                target={{ min: 0.05, max: 0.07 }}
-                tone="good"
-                name="Avoidable touches"
+                sentence="Avoidable touches"
+                points={KIT_KPI_HISTORY}
+                reference={{ min: 0.05, max: 0.07 }}
+                form="area"
+                height={72}
+                axisLabels={['Oct 1', '7-day windows', 'Nov 9']}
                 format={(v) => v.toFixed(2)}
               />
             }
-            xLabels={['Oct 1', '7-day windows', 'Nov 9']}
             footer={[
               { label: 'Target', value: '0.05 to 0.07' },
               { label: 'Counted', value: '9 Issues' },
@@ -179,8 +180,8 @@ function Kit() {
             valueNote="The usage data has no tokens for this Issue yet."
             chart={null}
             footer={[
-              { label: 'Tokens in', value: null, note: 'The usage data has no tokens for this Issue yet.' },
-              { label: 'Cache write', value: null, note: 'The usage data has no tokens for this Issue yet.' },
+              { label: 'Tokens in', value: null },
+              { label: 'Cache write', value: null },
             ]}
           />
         </div>

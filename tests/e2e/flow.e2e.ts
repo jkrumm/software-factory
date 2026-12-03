@@ -157,8 +157,8 @@ test('the strip, the stat cards and the sidebar count the same Issues, each card
     ['checking', 'checking'],
   ] as const)
     await expect(strip.getByRole('link', { name: new RegExp(`^${flow.work[key]} ${label}`) })).toBeVisible()
-  await expectHint(cards.nth(0), 'not started')
-  await expectHint(cards.nth(2), 'checking')
+  await expectHint(cards.nth(0), 'not started', 'Not started')
+  await expectHint(cards.nth(2), 'checking', 'Checking')
 })
 
 for (const [count, label] of [

@@ -13,7 +13,9 @@ import {
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useWindowKeys } from '@/components/shortcuts'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
-import { Fold, InfoHint, MeterBar, Section, seriesColour, Sparkline, StatCard } from '@/components/kit'
+import { Sparkline } from 'basalt-ui/charts'
+import { Fold, InfoHint, MeterBar, Section, seriesColour, StatCard } from '@/components/kit'
+import { sparkPoints } from '@/lib/spark'
 import { SERIES } from '@/components/kit/series'
 import { Skeleton } from '@/components/kit/skeleton'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
@@ -158,24 +160,21 @@ function HostRow({ model }: { model: Model }) {
     const { fill, tone } = figures[key]
     const { values, labels, format } = trends[key]
     return (
-      <>
+      <div className="flex flex-col gap-2">
         {fill === null ? null : <MeterBar value={Math.min(1, Math.max(0, fill))} tone={tone} />}
         {hasTrend ? (
           <Sparkline
-            name={`${HOST_TREND_NAME[key]}, ${RECENT_SPAN}`}
-            values={values}
-            labels={labels}
+            sentence={`${HOST_TREND_NAME[key]}, ${RECENT_SPAN}`}
+            points={sparkPoints(values, labels)}
             format={format}
-            tone={tone}
-            height={40}
+            form="area"
+            height={56}
+            axisLabels={['−15 min', `(${RECENT_SPAN})`, 'now']}
           />
         ) : null}
-      </>
+      </div>
     )
   }
-  const trendLabels: [string, string, string] | undefined = hasTrend
-    ? ['−15 min', `(${RECENT_SPAN})`, 'now']
-    : undefined
   return (
     <section aria-labelledby="throughput-host-now" className="min-w-0">
       <h2 id="throughput-host-now" className="sr-only">
@@ -192,7 +191,6 @@ function HostRow({ model }: { model: Model }) {
           valueNote={figures.cpu.valueNote}
           sub={figures.cpu.sub}
           chart={bar('cpu')}
-          xLabels={trendLabels}
         />
         <StatCard
           id="throughput-memory"
@@ -204,7 +202,6 @@ function HostRow({ model }: { model: Model }) {
           valueNote={figures.memory.valueNote}
           sub={figures.memory.sub}
           chart={bar('memory')}
-          xLabels={trendLabels}
         />
         <StatCard
           id="throughput-swap"
@@ -216,7 +213,6 @@ function HostRow({ model }: { model: Model }) {
           valueNote={figures.swap.valueNote}
           sub={figures.swap.sub}
           chart={bar('swap')}
-          xLabels={trendLabels}
         />
         <StatCard
           id="throughput-pressure"
@@ -229,11 +225,15 @@ function HostRow({ model }: { model: Model }) {
           sub={figures.pressure.sub}
           chart={
             <Sparkline
-              name="Memory pressure"
-              values={points.map((p) => levelHeight(p.pressureLevel))}
-              labels={points.map((p, i) => `${levelWords(p.pressureLevel)}, ${times[i]}`)}
+              sentence="Memory pressure"
+              points={sparkPoints(
+                points.map((p) => levelHeight(p.pressureLevel)),
+                points.map((p, i) => `${levelWords(p.pressureLevel)}, ${times[i]}`),
+              )}
               format={(v) => (v >= 2 ? 'Critical' : v >= 1 ? 'Warning' : 'Normal')}
-              tone={figures.pressure.tone}
+              form="area"
+              height={72}
+              axisLabels={[`−${model.hours} h`, '', 'now']}
             />
           }
         />
@@ -247,7 +247,6 @@ function HostRow({ model }: { model: Model }) {
           valueNote={figures.load.valueNote}
           sub={figures.load.sub}
           chart={bar('load')}
-          xLabels={trendLabels}
         />
       </div>
     </section>
@@ -273,12 +272,12 @@ function Answers({ model }: { model: Model }) {
           subtitle={`Memory pressure over ${windowName(model.hours)}`}
           value={host.level === 'unread' ? null : LEVEL_NAME[host.level]}
           valueNote="The host read no pressure level in this window"
-          delta={
+          status={
             host.level === 'unread'
               ? undefined
               : host.limit
-                ? { value: 'The limit', tone: 'bad', direction: 1 }
-                : { value: 'Not the limit', tone: 'good', direction: 0 }
+                ? { tone: 'bad', label: 'The limit' }
+                : { tone: 'good', label: 'Not the limit' }
           }
           sub={host.sentence}
           chart={null}
@@ -295,10 +294,15 @@ function Answers({ model }: { model: Model }) {
           chart={
             queue.binding ? (
               <Sparkline
-                name={`Hours in the queue for ${queueWords(queue.binding.kind)}`}
-                values={queue.perDay.map((d) => d.hours)}
-                labels={queue.perDay.map((d) => dayWords(d.day))}
+                sentence={`Hours in the queue for ${queueWords(queue.binding.kind)}`}
+                points={sparkPoints(
+                  queue.perDay.map((d) => d.hours),
+                  queue.perDay.map((d) => dayWords(d.day)),
+                )}
                 format={hoursWords}
+                form="area"
+                height={72}
+                axisLabels={[dayWords(queue.perDay[0]?.day ?? ''), '', dayWords(queue.perDay.at(-1)?.day ?? '')]}
               />
             ) : null
           }
@@ -329,12 +333,16 @@ function Answers({ model }: { model: Model }) {
               <FindingProgress finding={cost.finding} />
             ) : costDays.length > 0 ? (
               <Sparkline
-                name="Standing tenant memory against its budget"
-                values={costDays.map((d) => d.mib)}
-                labels={costDays.map((d) => dayWords(d.day))}
+                sentence="Standing tenant memory against its budget"
+                points={sparkPoints(
+                  costDays.map((d) => d.mib),
+                  costDays.map((d) => dayWords(d.day)),
+                )}
                 format={mibWords}
-                target={cost.budgetMib}
-                tone={cost.kind === 'tenant' ? 'warn' : 'neutral'}
+                reference={cost.budgetMib}
+                form="area"
+                height={72}
+                axisLabels={[dayWords(costDays[0]?.day ?? ''), '', dayWords(costDays.at(-1)?.day ?? '')]}
               />
             ) : null
           }
@@ -367,7 +375,14 @@ function CapacityCards({ model }: { model: CapacityLoopModel }) {
   const subtitle = `${model.days} ${model.days === 1 ? 'day' : 'days'}, UTC days`
   const wait = model.slotWait
   const spark = (points: CapacityLoopModel['throughput']['perDay'], name: string, format: (v: number) => string) => (
-    <Sparkline values={dayValues(points)} labels={dayLabels(points)} tone="neutral" name={name} format={format} />
+    <Sparkline
+      sentence={name}
+      points={sparkPoints(dayValues(points), dayLabels(points))}
+      format={format}
+      form="area"
+      height={72}
+      axisLabels={dayXLabels(points)}
+    />
   )
   return (
     <section aria-labelledby="throughput-capacity" className="min-w-0">
@@ -383,7 +398,6 @@ function CapacityCards({ model }: { model: CapacityLoopModel }) {
           value={perDayWords(model.throughput.total, model.days)}
           sub={`${model.throughput.total} closed in the window`}
           chart={spark(model.throughput.perDay, 'Issues closed per day', (v) => `${v} closed`)}
-          xLabels={dayXLabels(model.throughput.perDay)}
           footer={[
             { label: 'Closed', value: String(model.throughput.total) },
             { label: 'Window', value: `${model.days} ${model.days === 1 ? 'day' : 'days'}` },
@@ -397,7 +411,6 @@ function CapacityCards({ model }: { model: CapacityLoopModel }) {
           value={String(model.minutesOverCeiling.total)}
           sub="Host minutes above the ceiling in force"
           chart={spark(model.minutesOverCeiling.perDay, 'Minutes over the load ceiling per day', (v) => `${v} min`)}
-          xLabels={dayXLabels(model.minutesOverCeiling.perDay)}
           footer={[
             { label: 'Load ceiling', value: String(constants.loadCeiling) },
             { label: 'Extra slot below load', value: String(constants.slotExtraLoad) },
@@ -411,7 +424,6 @@ function CapacityCards({ model }: { model: CapacityLoopModel }) {
           value={wait.n === 0 ? 'No data' : msWords(wait.p50Ms)}
           sub={wait.n === 0 ? 'No steps recorded yet' : `Median; 90th percentile ${msWords(wait.p90Ms)}`}
           chart={wait.n === 0 ? null : spark(wait.perDayP50, 'Median test slot wait per day', msWords)}
-          xLabels={wait.n === 0 ? undefined : dayXLabels(wait.perDayP50)}
           footer={[
             {
               label: '90th percentile',

@@ -8,13 +8,21 @@ type Word = keyof typeof LANGUAGE
 export const hintOf = (scope: Locator, word: Word): Locator =>
   scope.getByRole('button', { name: `What ${word.charAt(0).toUpperCase()}${word.slice(1)} means`, exact: true })
 
-/** One hint is in `scope`, and opening it shows the generated definition, never a retyped one. */
-export async function expectHint(scope: Locator, word: Word): Promise<void> {
-  const hint = hintOf(scope, word)
+/**
+ * One hint is in `scope`, and opening it shows the generated definition, never a retyped one. A card's own ⓘ is
+ * basalt-ui's: its name is the card's `title`, not the word, and it opens a named group instead of a dialog.
+ */
+export async function expectHint(scope: Locator, word: Word, title?: string): Promise<void> {
+  const hint =
+    title === undefined ? hintOf(scope, word) : scope.getByRole('button', { name: `What ${title} means`, exact: true })
   await expect(hint, word).toHaveCount(1)
   await hint.scrollIntoViewIfNeeded()
   await hint.click()
-  const popup = scope.page().getByRole('dialog')
+  const named = title ?? `${word.charAt(0).toUpperCase()}${word.slice(1)}`
+  const popup = scope
+    .page()
+    .getByRole('dialog')
+    .or(scope.page().getByRole('group', { name: `What ${named} means`, exact: true }))
   await expect(popup.filter({ hasText: LANGUAGE[word] }), word).toBeVisible()
   await scope.page().keyboard.press('Escape')
   await expect(popup).toHaveCount(0)

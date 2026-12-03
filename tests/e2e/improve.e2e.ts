@@ -9,7 +9,6 @@ import {
   KPI_HINT,
   kpiFooter,
   MEANING,
-  partRows,
   SEAT_LABEL,
   subWords,
   targetTally,
@@ -23,6 +22,7 @@ import type { Kpi, KpiModel, SeatsModel } from '@software-factory/contract'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { expectHint } from './hints.ts'
+import { LANGUAGE } from '../../apps/console/src/lib/language.gen.ts'
 import { api } from './seed.ts'
 
 interface FrictionModel {
@@ -70,20 +70,19 @@ async function expectCards(page: Page, model: KpiModel) {
     const card = cardOf(page, kpi.label)
     await expect(card, kpi.key).toHaveCount(1)
     await expect(card.getByText(formatKpi(kpi), { exact: true }).first()).toBeVisible()
-    // one plain sentence of what it means and which way is good, with no click
-    await expect(card.getByText(MEANING[kpi.key], { exact: true })).toBeVisible()
     await expect(card.getByText(comparisonWords(model.days), { exact: true })).toBeVisible()
     const [target, counted] = kpiFooter(kpi)
     await expect(card.locator('dd').nth(0)).toHaveText(target.value)
     await expect(card.locator('dd').nth(1)).toHaveText(counted.value)
 
-    const chart = card.getByRole('group', { name: new RegExp(`^${kpi.label}:`) })
+    const chart = card.getByRole('group', { name: kpi.label, exact: true }).filter({ has: page.locator('svg') })
+    const delta = card.locator('[data-slot="delta-badge"]')
     if (!kpi.measured) {
       expect(formatKpi(kpi)).toBe('Not measured')
       expect(kpi.value, `${kpi.key} has no figure, never a zero`).toBeNull()
       expect(kpi.reason).toBeTruthy()
       await expect(card.getByText(kpi.reason ?? '', { exact: true })).toBeVisible()
-      await expect(card.locator('[data-tone]')).toHaveCount(0)
+      await expect(delta).toHaveCount(0)
       await expect(chart).toHaveCount(0)
       continue
     }
@@ -92,10 +91,10 @@ async function expectCards(page: Page, model: KpiModel) {
     if (sub === null) await expect(card.getByText(target.value, { exact: true })).toHaveCount(1)
     else await expect(card.getByText(sub, { exact: true }).first()).toBeVisible()
     const change = kpiChange(kpi)
-    await expect(card.locator('[data-tone]')).toHaveText(change.text)
-    await expect(card.locator('[data-tone]')).toHaveAttribute('data-tone', change.tone)
-    if (drawsHistory(kpi)) await expect(chart.locator('tbody tr')).toHaveCount(model.windows.length)
-    else await expect(chart).toHaveCount(0)
+    await expect(delta).toContainText(change.text)
+    // basalt-ui tints by the arrow's sign: a change in words ("no earlier data") has no arrow and stays neutral
+    await expect(delta).toHaveAttribute('data-tone', change.tone === 'warn' ? 'neutral' : change.tone)
+    await expect(chart).toHaveCount(drawsHistory(kpi) ? 1 : 0)
   }
 }
 
@@ -172,25 +171,32 @@ test('the KPIs with a history draw it: a tooltip per point names its window and 
   await page.goto('/improve')
   await openFolds(page)
   for (const kpi of withHistory.slice(0, 3)) {
-    const chart = cardOf(page, kpi.label).getByRole('group', { name: new RegExp(`^${kpi.label}:`) })
+    const chart = cardOf(page, kpi.label).locator('[data-slot="sparkline"]')
     await chart.focus()
     const last = kpi.history.map((p) => p.value !== null).lastIndexOf(true)
-    await expect(chart.getByRole('status')).toContainText(historyLabels(kpi, kpis.windows)[last] ?? '')
+    await expect(chart.locator('[data-slot="spark-live"]')).toContainText(historyLabels(kpi, kpis.windows)[last] ?? '')
   }
 })
 
-test('the definition of what is counted is one keyboard press away on every card', async ({ page, apiUrl }) => {
+test('the meaning and the definition of what is counted are one keyboard press away on every card', async ({
+  page,
+  apiUrl,
+}) => {
   const [kpis] = await read(apiUrl, 7)
   await page.goto('/improve')
   await openFolds(page)
   for (const kpi of [kpis.kpis[0], kpis.kpis.find((k) => k.key === 'queue_wait_p90')]) {
     if (!kpi) throw new Error('a KPI is missing')
-    const button = cardOf(page, kpi.label).getByRole('button', { name: `${kpi.label}: what is counted` })
-    await button.focus()
+    const name = `What ${kpi.label} means`
+    await cardOf(page, kpi.label).getByRole('button', { name }).focus()
     await page.keyboard.press('Enter')
-    await expect(page.getByText(kpi.definition, { exact: true })).toBeVisible()
+    const panel = page.getByRole('group', { name, exact: true })
+    await expect(panel).toContainText(MEANING[kpi.key])
+    await expect(panel).toContainText(kpi.definition)
+    // an open interval grows between the API read and the page's, so a part is matched by its name
+    for (const part of kpi.parts) await expect(panel).toContainText(part.label)
     await page.keyboard.press('Escape')
-    await expect(page.getByText(kpi.definition, { exact: true })).toHaveCount(0)
+    await expect(panel).toHaveCount(0)
   }
 })
 
@@ -198,10 +204,16 @@ test('every KPI card title and the watches carry an InfoHint with the generated 
   const [kpis] = await read(apiUrl, 7)
   await page.goto('/improve')
   await openFolds(page)
-  for (const kpi of cardKpis(kpis)) await expectHint(cardOf(page, kpi.label), KPI_HINT[kpi.key])
+  for (const kpi of cardKpis(kpis)) await expectHint(cardOf(page, kpi.label), KPI_HINT[kpi.key], kpi.label)
   const first = kpis.kpis.find((k) => k.key === 'first_verification_passes')
   if (!first) throw new Error('the first verification passes are not in the API answer')
-  await expectHint(cardOf(page, first.label), 'watch')
+  // a footer word is defined in the card's own ⓘ
+  await cardOf(page, first.label)
+    .getByRole('button', { name: `What ${first.label} means` })
+    .click()
+  await expect(page.getByRole('group', { name: `What ${first.label} means`, exact: true })).toContainText(
+    LANGUAGE.watch,
+  )
 })
 
 test('the window switch sets the URL, the note and the numbers', async ({ page, apiUrl }) => {
@@ -331,27 +343,6 @@ test('muted finders read what the API says: a line when none is muted, else each
     const row = list.getByRole('listitem').filter({ hasText: `${c.loop} · ${c.finder}` })
     await expect(row).toContainText(`${c.noise} of ${c.decided} dropped or cancelled`)
   }
-})
-
-test('the queue wait card names what the wait is made of, largest first, from the same figures the API gives', async ({
-  page,
-  apiUrl,
-}) => {
-  const [kpis] = await read(apiUrl, 7)
-  const wait = kpis.kpis.find((k) => k.key === 'queue_wait_p90')
-  const rows = partRows(wait ?? { unit: 'ms', parts: [] })
-  expect(rows.length, 'the seed queued an Issue behind an edge and a cap').toBeGreaterThan(1)
-  await page.goto('/improve')
-  await openFolds(page)
-  const card = cardOf(page, wait?.label ?? '')
-  const largest = rows[0]
-  // an open interval grows between the API read and the page's, so the share is matched as a number
-  await expect(
-    card.getByText(new RegExp(`^Mostly ${largest?.label.toLowerCase()}, \\d+ % of the parts$`)),
-  ).toBeVisible()
-  const list = card.getByRole('list', { name: /by part/ })
-  await expect(list.getByRole('listitem')).toHaveCount(rows.length)
-  await expect(list.getByRole('listitem').first()).toContainText(largest?.label ?? '')
 })
 
 test('the By seat section tables the three seats and says where the tripwire stands', async ({ page, apiUrl }) => {

@@ -17,7 +17,7 @@ const sourceFiles = (dir: string): string[] =>
 
 test('the big figure is tabular, never proportional', () => {
   const html = renderToStaticMarkup(<StatCard icon={TimerIcon} title="Turns" subtitle="This attempt" value="27" />)
-  const figure = html.match(/<span class="[^"]*">27<\/span>/)?.[0] ?? ''
+  const figure = html.match(/<span data-basalt-figure="" class="[^"]*">27/)?.[0] ?? ''
   expect(figure).toContain('tabular-nums')
   expect(figure).not.toContain('proportional-nums')
 })
@@ -30,6 +30,7 @@ test('an uncounted figure is a dash with its reason, not a zero or None', () => 
       subtitle="This attempt"
       value={null}
       valueNote={REASON}
+      about="Counted once per attempt"
       delta={{ value: 3 }}
       footer={[
         { label: 'Tokens in', value: null, note: REASON },
@@ -37,12 +38,13 @@ test('an uncounted figure is a dash with its reason, not a zero or None', () => 
       ]}
     />,
   )
-  expect(html).toContain('>–<')
-  expect(html).toContain(`title="${REASON}"`)
-  expect(html).toContain(
-    `<p class="text-[length:var(--basalt-text-sm)] [overflow-wrap:anywhere] text-muted-foreground">${REASON}</p>`,
-  )
-  expect(html).toContain(`<span class="sr-only">${REASON}</span>`)
+  expect(html).toContain('>–')
+  // the reason is under the figure, and in the ⓘ for a card too narrow to show it, with the footer pair's own
+  expect(html).toMatch(new RegExp(`data-slot="stat-sub"[^>]*>${REASON}<`))
+  expect(html).toContain(`Tokens in: ${REASON}`)
+  // each thing the ⓘ says is a sentence of its own: one without a full stop gets it, none gets a second
+  expect(html).toContain('Counted once per attempt. ')
+  expect(html).not.toContain('..')
   expect(html).not.toContain('>0<')
   expect(html).not.toContain('None')
   expect(html).not.toContain('+3')
