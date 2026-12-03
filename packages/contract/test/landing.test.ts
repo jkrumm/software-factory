@@ -3,6 +3,7 @@ import {
   METHOD_FIELDS,
   allowedMethod,
   ciRunsReadById,
+  ciWorkflowAmong,
   lastJudgedRun,
   makefileIn,
   nextGreens,
@@ -14,6 +15,15 @@ import {
   runIdsIn,
   scanGuard,
 } from '../src/landing.ts'
+
+test('the CI workflow of a repo that names none: ci.yml, else the one workflow file it holds', () => {
+  expect(ciWorkflowAmong([])).toBe('ci.yml')
+  expect(ciWorkflowAmong(['check.yml'])).toBe('check.yml')
+  expect(ciWorkflowAmong(['check.yml', 'README.md'])).toBe('check.yml')
+  expect(ciWorkflowAmong(['check.yml', 'ci.yml'])).toBe('ci.yml')
+  expect(ciWorkflowAmong(['check.yml', 'release.yml'])).toBe('ci.yml')
+  expect(ciWorkflowAmong(['check.yml'], 'build.yml')).toBe('build.yml')
+})
 
 const row = (bucket: string, name = bucket) => ({ name, bucket })
 

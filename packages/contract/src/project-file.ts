@@ -906,7 +906,7 @@ const projectObject = () =>
         .default(DEFAULT_CI_WORKFLOW)
         .meta(
           about(
-            "the file name of the repo's CI workflow (`ci.yml`, `build.yml`): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges",
+            "the file name of the repo's CI workflow (`ci.yml`, `build.yml`; `ci.yml` in a repo that holds no such file and one other workflow means that workflow): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges",
             'the land verb (apps/cli/src/land.ts)',
           ),
         ),

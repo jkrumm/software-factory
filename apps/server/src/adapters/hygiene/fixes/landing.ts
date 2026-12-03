@@ -3,11 +3,14 @@ import {
   METHOD_FIELDS,
   type CiReading,
   allowedMethod,
+  ciWorkflowAmong,
   nextGreens,
   probeGuard,
   readChecks,
   redRun,
 } from '@software-factory/contract'
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { pause, stopping, throwIfStopping, unlessStopped } from '../../../kernel/pass-stop.ts'
 import { EXIT_TIMEOUT, childEnv, withStderr } from '../../process.ts'
 import { MAX_EVIDENCE_LINES } from '../../../domains/hygiene/hygiene-model.ts'
@@ -162,8 +165,11 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
   const declared = probe ? probeGuard({ exitCode: probe.exitCode, output: probe.stdout }) : 'broken'
   if (declared === 'broken') return ['make -n merge-guard failed, so whether the repo has a merge guard is unknown']
   if (declared === 'has') {
+    // the file name the project states, or the one workflow of a repo that holds no ci.yml, as `factory land` reads it
+    const held = await readdir(join(cwd, '.github', 'workflows')).catch(() => [])
+    const workflow = ciWorkflowAmong(held, ciWorkflow)
     const run = await exec(
-      withStderr(['env', `MERGE_GUARD_BASE=${base}`, `MERGE_GUARD_WORKFLOW=${ciWorkflow}`, tools.make, 'merge-guard']),
+      withStderr(['env', `MERGE_GUARD_BASE=${base}`, `MERGE_GUARD_WORKFLOW=${workflow}`, tools.make, 'merge-guard']),
       MAKE_TIMEOUT_MS,
       cwd,
     )

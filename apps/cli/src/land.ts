@@ -1,4 +1,13 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { constants, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
@@ -14,6 +23,7 @@ import {
   type RunById,
   allowedMethod,
   attemptOfBranch,
+  ciWorkflowAmong,
   ciRunsReadById,
   issueOfBranch,
   reviewDecisionOf,
@@ -103,7 +113,7 @@ interface Repo {
   lands?: string
   /** the file of the reviewed tip a hand-resolved conflict was accepted against, when the branch names an Issue */
   tip?: string
-  /** the CI workflow file whose run on the head is the CI: `project.yaml` `ciWorkflow`, else `ci.yml` */
+  /** the CI workflow file whose run on the head is the CI: `project.yaml` `ciWorkflow`, else `ci.yml`; where that names no file and the checkout holds one other workflow, that one */
   ciWorkflow: string
 }
 
@@ -264,6 +274,12 @@ function ciWorkflowOf(value: unknown, path: string): string {
   )
 }
 
+/** The CI workflow a project file names, read against the checkout's workflow files as the hygiene guard reads it (`ciWorkflowAmong`). */
+function ciWorkflowIn(root: string, named: string): string {
+  const dir = join(root, '.github', 'workflows')
+  return ciWorkflowAmong(existsSync(dir) ? readdirSync(dir) : [], named)
+}
+
 /** What a project file's `ship:` says; absent with no `ship:`, so the default branch's own rules decide. */
 type Ship = { mode: 'pr' | 'push'; file: string }
 
@@ -337,11 +353,11 @@ function hostLocalShip(repo: string): Ship | undefined {
 function readProject(root: string, repo: string): Project {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
-  if (!path || !existsSync(path)) return { ciWorkflow: DEFAULT_CI_WORKFLOW }
+  if (!path || !existsSync(path)) return { ciWorkflow: ciWorkflowIn(root, DEFAULT_CI_WORKFLOW) }
   const doc = parse(readFileSync(path, 'utf8')) as { name?: unknown; ciWorkflow?: unknown } | null
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
-    ciWorkflow: ciWorkflowOf(doc?.ciWorkflow, path),
+    ciWorkflow: ciWorkflowIn(root, ciWorkflowOf(doc?.ciWorkflow, path)),
   }
 }
 
@@ -1286,7 +1302,9 @@ class Lander {
         greens = nextGreens(greens, settled)
         if (settled.state === 'green') {
           if (greens >= GREEN_READS) {
-            this.out(`ci: green on ${short(head)} (${checks.length} checks)`)
+            this.out(
+              `ci: green on ${short(head)} (${checks.length} checks; ${this.repo.ciWorkflow} run ${run?.url ?? 'read by its check link'})`,
+            )
             return null
           }
           state = `green on ${short(head)}, reading once more`

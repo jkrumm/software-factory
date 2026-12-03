@@ -95,6 +95,20 @@ export const CI_WORKFLOW = /^[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$/
 /** The CI workflow of a repo that names none. */
 export const DEFAULT_CI_WORKFLOW = 'ci.yml'
 
+/**
+ * The CI workflow of a repo, given the name its project file states (`ci.yml` when it states none) and the workflow files its
+ * checkout holds: where `ci.yml` is named and the checkout holds no `ci.yml` but exactly one other workflow file, that file is the CI. Several
+ * files and none `ci.yml` stay `ci.yml`: the refusal names what the head holds, and `ciWorkflow` settles which one is the CI.
+ * Any other name is kept. Land and the hygiene guard both read it, so they judge the same run.
+ */
+export function ciWorkflowAmong(files: readonly string[], named: string = DEFAULT_CI_WORKFLOW): string {
+  const found = files.filter((name) => CI_WORKFLOW.test(name))
+  const [only] = found
+  return named === DEFAULT_CI_WORKFLOW && !found.includes(DEFAULT_CI_WORKFLOW) && found.length === 1 && only
+    ? only
+    : named
+}
+
 /** A finished or running CI run of a branch, as `gh run list --json status,conclusion,url` lists it. */
 export interface BranchRun {
   status?: string
