@@ -257,7 +257,8 @@ const defer = byLead((ctx: Ctx<'deferred'>): Cell => {
     }
     const why = payload.reason === undefined ? {} : { detail: payload.reason }
     const asked = payload.asked === undefined ? {} : { asked: payload.asked }
-    return { to: 'waiting', wait: { reason: 'timer', until: payload.until, ...asked, ...why }, effects: [] }
+    const dated = payload.dated ? { dated: true as const } : {}
+    return { to: 'waiting', wait: { reason: 'timer', until: payload.until, ...asked, ...dated, ...why }, effects: [] }
   }
   if ('review' in payload) {
     return {
@@ -299,10 +300,13 @@ const heldOrFromTimer = (ctx: Ctx<'deferred'>): Cell => {
   return repeatedWait(ctx) ?? fromTimer(deferredBy(defer))(ctx)
 }
 
-/** A cut `until` is recomputed on every call, so two cut ones are the same when the times asked for are. */
-function sameTimer(wait: { until: string; asked?: string }, payload: { until: string; asked?: string }): boolean {
+/** A cut `until` is recomputed on every call, so two cut ones are the same when the times asked for are, under the same cap. */
+function sameTimer(
+  wait: { until: string; asked?: string; dated?: true },
+  payload: { until: string; asked?: string; dated?: true },
+): boolean {
   if (wait.asked !== undefined && payload.asked !== undefined) {
-    return Date.parse(wait.asked) === Date.parse(payload.asked)
+    return Date.parse(wait.asked) === Date.parse(payload.asked) && Boolean(wait.dated) === Boolean(payload.dated)
   }
   return Date.parse(wait.until) === Date.parse(payload.until)
 }

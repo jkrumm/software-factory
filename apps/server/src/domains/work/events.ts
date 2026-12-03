@@ -175,6 +175,8 @@ export const PAYLOADS = {
       attempt,
       until: z.iso.datetime({ offset: true }),
       asked: z.iso.datetime({ offset: true }).optional(),
+      /** `issue defer --dated`: `until` was held to the dated cap, not the 24 hour one, so a repeat of the same `asked` under the other cap is a new wait */
+      dated: z.literal(true).optional(),
       reason: text.optional(),
     }),
     // `why` is the steward's: it defers a holder behind the Issue that waits for the claim the holder keeps

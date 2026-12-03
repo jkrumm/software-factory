@@ -82,6 +82,7 @@ export async function deferIssue(
       ? {
           attempt: body.attempt,
           ...(cut ? { until: new Date(latest).toISOString(), asked: body.until } : { until: body.until }),
+          ...(body.dated ? { dated: true as const } : {}),
           ...why,
         }
       : body.review
