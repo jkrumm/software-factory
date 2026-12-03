@@ -6,6 +6,7 @@ import { agwPort } from '../../src/adapters/agw/port.ts'
 import { installStampedConsole, lineStamper } from '../../src/adapters/otel/console.ts'
 import { otelSink } from '../../src/adapters/otel/sink.ts'
 import { recordTelemetry } from './recording.ts'
+import { helperEnv, runHelper } from '../../src/adapters/intake/process.ts'
 import { runProcess } from '../../src/adapters/process.ts'
 import { createApp } from '../../src/api/app.ts'
 import { requestTelemetry } from '../../src/api/telemetry.ts'
@@ -47,6 +48,22 @@ async function fakeAgw(script: string): Promise<string> {
   await chmod(path, 0o755)
   return path
 }
+
+describe('an expected failure of a process call', () => {
+  test('a timed-out call the caller expects is a warning; the same call unexpected is an error', async () => {
+    await runProcess(['sleep', '5'], 100, { expectedFailure: true })
+    await runProcess(['sleep', '5'], 100)
+    expect(recording.logs.map((log) => [log.event, log.level])).toEqual([
+      ['port.failed', 'warn'],
+      ['port.failed', 'error'],
+    ])
+  })
+
+  test('the helper passes the expectation on to the process port', async () => {
+    await runHelper(['sleep', '5'], 100, helperEnv(), { expectedFailure: true })
+    expect(recording.logs.map((log) => [log.event, log.level])).toEqual([['port.failed', 'warn']])
+  })
+})
 
 describe('a failing port call', () => {
   test('is one error log and one error span with the loop name and the Result kind, and no text field', async () => {

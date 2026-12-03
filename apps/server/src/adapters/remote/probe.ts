@@ -157,13 +157,15 @@ export function sshProbe(input: {
   run?: RunProcess
   now?: () => Date
   log?: (line: string) => void
+  /** a runner-mode host's change between answering and not: logged once, below error level */
+  state?: (line: string) => void
   /** of these Issue numbers, those the factory says are closed (an unknown one is absent); absent, no scratch directory is swept by Issue */
   closedOf?: (issues: readonly number[]) => Promise<readonly number[]>
 }): RemoteHostProbe {
   const run = input.run ?? runHelper
+  const kind = input.kind ?? 'server'
   const now = input.now ?? (() => new Date())
   const ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', input.target]
-  const kind = input.kind ?? 'server'
   const root = kind === 'server' ? STEP_ROOT : stepRootOf(kind)
   const label = hostLabel(input.name ?? LEGACY_HOST)
   let answer: RemoteProbeAnswer | null = null
@@ -210,6 +212,17 @@ export function sshProbe(input: {
     }
     for (const line of said) if (!line.includes('removed 0 idle slot copies and 0 bun cache entries')) input.log?.(line)
   }
+  // whether the last status of a runner-mode host failed: its change is logged, not each failed pass
+  let offline = false
+  const reach = (fault: string | null): void => {
+    if (fault === null) {
+      if (offline) input.state?.(`runner-mode status of ${label} answers again`)
+      offline = false
+      return
+    }
+    if (!offline) input.state?.(fault)
+    offline = true
+  }
   /** The newest reading of the host, or null with the failure logged. */
   const read = async (): Promise<RemoteProbeAnswer | null> => {
     if (kind === 'server') {
@@ -218,12 +231,14 @@ export function sshProbe(input: {
       if (parsed === null) input.log?.(`remote probe of ${label} failed (exit ${result.exit ?? 'timeout'})`)
       return parsed
     }
-    const said = await run([...ssh, viaSh(STATUS_COMMAND)], PROBE_TIMEOUT_MS, helperEnv())
+    // an offline MacBook is the expected case: its status failure is a warning, not an error record
+    const said = await run([...ssh, viaSh(STATUS_COMMAND)], PROBE_TIMEOUT_MS, helperEnv(), { expectedFailure: true })
     const status = said.exit === 0 ? parseRunnerStatus(said.stdout) : null
     if (status === null) {
-      input.log?.(`runner-mode status of ${label} failed (exit ${said.exit ?? 'timeout'})`)
+      reach(`runner-mode status of ${label} failed (exit ${said.exit ?? 'timeout'})`)
       return null
     }
+    reach(null)
     const offer = offerOf(status)
     if (!offer.serving || status.vm.docker === null) return unservedAnswer({ status, offer, at: now() })
     const result = await run(

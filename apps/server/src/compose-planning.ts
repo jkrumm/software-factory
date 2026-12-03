@@ -137,6 +137,7 @@ export function composePlanning(input: {
         docker: entry.docker,
         kind: entry.kind,
         log: (line) => console.error(`steps: ${line}`),
+        state: (line) => console.warn(`steps: ${line}`),
         closedOf: closedIssues,
       }),
     })),

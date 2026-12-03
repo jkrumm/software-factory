@@ -133,17 +133,21 @@ describe('the probe of the MacBook', () => {
 
   function harness(says: string, vm = VM_OUT) {
     const calls: string[] = []
+    const asked: { script: string; expected: boolean }[] = []
+    let current = says
     let now = AT.getTime()
-    const run: RunProcess = async (command) => {
+    const run: RunProcess = async (command, _timeoutMs, _env, options) => {
       const script = String(command.at(-1))
       calls.push(script)
-      if (script.includes('runner-mode status')) return { exit: 0, stdout: says }
+      asked.push({ script, expected: options?.expectedFailure === true })
+      if (script.includes('runner-mode status')) return { exit: 0, stdout: current }
       return {
         exit: 0,
         stdout: script.includes('colima ssh') ? vm : 'trim: removed 0 idle slot copies and 0 bun cache entries',
       }
     }
     const logs: string[] = []
+    const states: string[] = []
     const probe = sshProbe({
       target: 'laptop',
       name: 'laptop',
@@ -151,10 +155,16 @@ describe('the probe of the MacBook', () => {
       run,
       now: () => new Date(now),
       log: (l) => logs.push(l),
+      state: (l) => states.push(l),
     })
     return {
       calls,
+      asked,
       logs,
+      states,
+      set: (next: string) => {
+        current = next
+      },
       probe,
       async ask(live: ReadonlySet<string> | null = null) {
         now += 31_000
@@ -187,10 +197,35 @@ describe('the probe of the MacBook', () => {
     expect(h.calls).toHaveLength(1)
   })
 
-  test('an unreadable status keeps the old answer and logs it', async () => {
+  test('an unreadable status keeps the old answer and logs it as a state', async () => {
     const h = harness('nope')
     expect(await h.ask()).toBeNull()
-    expect(h.logs.some((l) => l.startsWith('runner-mode status of laptop failed'))).toBe(true)
+    expect(h.states.some((l) => l.startsWith('runner-mode status of laptop failed'))).toBe(true)
+    expect(h.logs).toEqual([])
+  })
+
+  test('an offline MacBook is one state change and back, not a line on every pass', async () => {
+    const h = harness('nope')
+    await h.ask()
+    await h.ask()
+    await h.ask()
+    expect(h.states).toHaveLength(1)
+    expect(h.states[0]?.startsWith('runner-mode status of laptop failed')).toBe(true)
+    h.set(JSON.stringify(status()))
+    await h.ask()
+    expect(h.states).toHaveLength(2)
+    expect(h.states[1]).toBe('runner-mode status of laptop answers again')
+    expect(h.logs).toEqual([])
+  })
+
+  test('only the status ask of a MacBook is an expected failure', async () => {
+    const h = harness(JSON.stringify(status()))
+    await h.ask()
+    await Bun.sleep(20)
+    const asks = h.asked.filter((c) => c.script.includes('runner-mode status'))
+    expect(asks).toHaveLength(1)
+    expect(asks[0]?.expected).toBe(true)
+    expect(h.asked.filter((c) => !c.script.includes('runner-mode status')).some((c) => c.expected)).toBe(false)
   })
 
   test('its retention leaves the home alone, works on the step root, and uses the VM socket', async () => {

@@ -54,6 +54,8 @@ export interface RunOptions {
   stopGraceMs?: number
   /** `ignore` (default) drops stderr; `capture` returns it in `stderr` */
   stderr?: 'ignore' | 'capture'
+  /** a timed-out call the caller expects (an offline host): its `port.failed` record is a warning, not an error; the call still counts as failed */
+  expectedFailure?: boolean
 }
 
 export type Run = (cmd: string[], timeoutMs: number, options?: RunOptions) => Promise<ProcessResult>
@@ -119,7 +121,12 @@ export const runProcess = (
   options: RunOptions = {},
 ): Promise<ProcessOutcome> =>
   tracePort(
-    { name: `process.${programOf(cmd)}`, port: 'process', attrs: { program: programOf(cmd), verb: verbOf(cmd) } },
+    {
+      name: `process.${programOf(cmd)}`,
+      port: 'process',
+      attrs: { program: programOf(cmd), verb: verbOf(cmd) },
+      failureLevel: options.expectedFailure ? 'warn' : 'error',
+    },
     () => spawnProcess(cmd, timeoutMs, options),
     judgeOutcome,
   )
