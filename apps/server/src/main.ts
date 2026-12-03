@@ -70,6 +70,7 @@ import { selfPaced } from './adapters/intake/schedule.ts'
 import { installStampedConsole } from './adapters/otel/console.ts'
 import { errorAttrs, installTelemetry, logEvent } from './kernel/telemetry.ts'
 import type { SignalFiler } from './app/capacity-slots.ts'
+import { testLineOf } from './domains/capacity/slots.ts'
 import { composePlanning } from './compose-planning.ts'
 import { leadCheckoutOf } from './app/quality-checkout.ts'
 import { showQuality } from './app/quality-read.ts'
@@ -539,6 +540,18 @@ async function serve(booted: Booted): Promise<void> {
     const view = await planning.capacity.queue()
     return view.ok ? queueReasonMap(view.value.queue) : null
   })
+  // the test slots as the admission reads them (the mini's line): shared for a few seconds like the queue reasons
+  const slots = freshFor(QUEUE_REASONS_FRESH_MS, async () => {
+    const state = await planning.capacity.state()
+    if (!state.ok) return null
+    const line = testLineOf(state.value.slots, new Date())
+    return {
+      total: planning.capacity.limits.slots,
+      busy: line.holders,
+      waiting: line.waiters,
+      medianWaitMs: line.medianWaitMs,
+    }
+  })
   const machine = async () => {
     const host = await planning.capacity.machine()
     const { limits } = planning.capacity
@@ -666,6 +679,7 @@ async function serve(booted: Booted): Promise<void> {
       stepHostOffers: () => planning.stepHostOffers(),
       stepHostReadings: () => planning.stepHostReadings(),
       queueReasons,
+      slots,
       seatTable,
       reviewerRows,
       openState: async () => ({
