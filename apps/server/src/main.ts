@@ -654,6 +654,7 @@ async function serve(booted: Booted): Promise<void> {
       cores: planningEnv.cores,
       stepHosts: planningEnv.stepHosts,
       stepHostOffers: () => planning.stepHostOffers(),
+      stepHostReadings: () => planning.stepHostReadings(),
       queueReasons,
       seatTable,
       reviewerRows,

@@ -5,6 +5,9 @@
  */
 import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 
+/** The two readings of the kernel's CPU counters a second apart that a probe's `cpuBusyPct` is made of. */
+export const CPU_COMMAND = 'head -1 /proc/stat; sleep 1; head -1 /proc/stat'
+
 /** What the MacBook runs for the factory's probe: `--probe` records `factoryLastSeen`. */
 export const STATUS_COMMAND = '~/.local/bin/runner-mode status --json --probe'
 
@@ -84,7 +87,7 @@ export function runnerScript(input: { docker: string; root: string; stepLabel: s
   return [
     'cd "$HOME" || exit 1',
     `export DOCKER_HOST='${input.docker}'`,
-    'colima ssh -p steps -- sh -c \'nproc; cat /proc/loadavg; grep -E "^(MemTotal|MemAvailable):" /proc/meminfo\' 2>/dev/null || exit 1',
+    `colima ssh -p steps -- sh -c 'nproc; cat /proc/loadavg; grep -E "^(MemTotal|MemAvailable|SwapTotal|SwapFree):" /proc/meminfo; ${CPU_COMMAND}' 2>/dev/null || exit 1`,
     `df -k "$HOME" | awk 'NR==2 { printf "%d %d\\n", $2 * 1024, ($2 - $4) * 1024 }'`,
     'if [ "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null)" = 4 ]; then p=100.00; else p=0.00; fi',
     'echo "psi-memory some avg10=$p"',

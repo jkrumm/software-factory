@@ -20,6 +20,7 @@ import {
   KpiModel,
   SeatsModel,
   MachineModel,
+  MachinesModel,
   RetroModel,
   ThroughputModel,
   SinceModel,
@@ -56,6 +57,7 @@ import { readFixFollow } from '../read/fix-follow.ts'
 import { readFriction } from '../read/friction.ts'
 import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
+import { readMachines, redactMachines, type StepHostReading } from '../read/machines.ts'
 import { costOfIssues, type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
 import { readSeats } from '../read/seats-model.ts'
 import { readRetro } from '../read/retro.ts'
@@ -95,6 +97,8 @@ export interface ReadModelDeps {
   openState?: () => Promise<SeatsModel['open']>
   /** the host's load and memory with the admission ceilings; null when the capacity use case cannot read them */
   machine?: () => Promise<Omit<MachineModel, 'at'> | null>
+  /** each step host as its probe last saw it, asking again in the background; absent, `GET /v1/machines` lists the mini alone */
+  stepHostReadings?: () => Promise<readonly StepHostReading[]>
   /** the server's version and start time with the host's busiest processes; absent, `GET /v1/host` is 503 */
   host?: {
     version: string
@@ -358,6 +362,36 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.machine',
           summary:
             "the host's 1-minute load and swap use with the ceilings above which no new lead is admitted; a reading that failed is null",
+        },
+      },
+    )
+    .get(
+      '/machines',
+      async ({ request }) => {
+        if (!deps) return unavailable
+        const [machine, hosts] = await Promise.all([
+          deps.machine?.().catch(() => null),
+          deps.stepHostReadings?.() ?? [],
+        ])
+        const model = await readMachines(deps.sql, {
+          now: now(),
+          mini: {
+            load: machine?.load ?? null,
+            loadCeiling: machine?.loadCeiling ?? null,
+            slots: deps.capacityConstants?.slots ?? null,
+          },
+          hosts,
+        })
+        const who = caller(request)
+        if (who === 'owner' || who === 'orchestrator') return Response.json(MachinesModel.parse(model))
+        return Response.json(MachinesModel.parse(redactMachines(model, await loadOpenProjects(deps.sql))))
+      },
+      {
+        response: { 200: MachinesModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.machines',
+          summary:
+            'every machine that runs work, the mini first: state with its reason, CPU and memory with its pressure, load against its ceiling, swap, the test steps running and waiting, and the last contact',
         },
       },
     )

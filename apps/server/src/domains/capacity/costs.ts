@@ -1,3 +1,5 @@
+import { SAMPLE_MAX_AGE_MS } from '../../kernel/step-hosts.ts'
+
 /** How many of a step's newest peaks its learned peak is taken from. */
 export const LEARNED_RUNS = 8
 
@@ -43,8 +45,7 @@ export function growthMib(
   return holders.reduce((sum, h) => sum + Math.max(0, (learned.get(h.name) ?? 0) - (h.rssMib ?? 0)), 0)
 }
 
-/** A host sample older than this says nothing about the memory now. */
-export const SAMPLE_MAX_AGE_MS = 5 * 60_000
+export { SAMPLE_MAX_AGE_MS }
 const MIB_HEADROOM_FLOOR = 2048
 const HEADROOM_SHARE = 0.08
 

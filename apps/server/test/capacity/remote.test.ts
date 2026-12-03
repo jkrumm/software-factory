@@ -202,6 +202,14 @@ describe('the probe', () => {
     'step bad;id 1763380000',
   ].join('\n')
 
+  test('the CPU share between two readings of the counters, and the swap in use', () => {
+    const parsed = parseProbe(
+      `${out}\nSwapTotal: 2097152 kB\nSwapFree: 1048576 kB\ncpu  100 0 100 700 100 0 0 0 0 0\ncpu  130 0 110 750 110 0 0 0 0 0`,
+      AT,
+    )
+    expect(parsed?.reading).toMatchObject({ cpuBusyPct: 40, swapUsedMib: 1024 })
+  })
+
   test('reads the figures, the copies and the step containers', () => {
     const parsed = parseProbe(out, AT)
     expect(parsed?.reading).toEqual({
@@ -256,6 +264,28 @@ describe('the probe starts the step host trim', () => {
     }
     return { calls, tick }
   }
+
+  test('a read waits for the host when the answer is old, not for one that last failed to answer', async () => {
+    let now = AT.getTime()
+    let up = true
+    const run: RunProcess = async (command) => {
+      await Bun.sleep(5)
+      const script = command.at(-1) ?? ''
+      return { exit: up ? 0 : 255, stdout: script.startsWith('cd "$HOME"') ? 'trim: removed 0' : PROBE_OUT }
+    }
+    const probe = sshProbe({ target: 'vps', run, now: () => new Date(now), log: () => {} })
+    expect((await probe.look?.())?.reading.at).toEqual(new Date(now))
+    // an hour with no ask: the read gets the new answer, not the old one
+    now += 3_600_000
+    expect((await probe.look?.())?.reading.at).toEqual(new Date(now))
+    up = false
+    const last = new Date(now)
+    now += 3_600_000
+    expect((await probe.look?.())?.reading.at).toEqual(last)
+    now += 31_000
+    const asked = probe.look?.()
+    expect(await Promise.race([asked, Bun.sleep(1).then(() => 'waited')])).not.toBe('waited')
+  })
 
   test('once per interval, after a probe that saw no step container', async () => {
     const { calls, tick } = harness(PROBE_OUT)

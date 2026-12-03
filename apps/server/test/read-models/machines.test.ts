@@ -1,0 +1,173 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { MachinesModel } from '@software-factory/contract'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import type { SQL } from 'bun'
+import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { createApp } from '../../src/api/app.ts'
+import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
+import { readMachines, redactMachines, type StepHostReading } from '../../src/read/machines.ts'
+
+let db: TestCluster
+let sql: SQL
+const NOW = new Date('2026-11-07T12:00:00Z')
+const ago = (minutes: number): Date => new Date(NOW.getTime() - minutes * 60_000)
+const GIB = 1024 ** 3
+
+beforeAll(async () => {
+  db = await startTestCluster()
+  sql = db.sql
+  await migrate(sql, await loadMigrations())
+})
+afterAll(() => db.stop())
+beforeEach(async () => {
+  await sql`DELETE FROM factory.host_samples`
+  await sql`DELETE FROM factory.capacity_slots`
+  await sql`DELETE FROM factory.remote_samples`
+})
+
+const sample = (level: number) => sql`
+  INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, pressure_level, cpu_user_pct, cpu_sys_pct)
+  VALUES (${ago(1)}, 4, ${32 * GIB}, ${24 * GIB}, ${8 * GIB}, ${level}, 30, 12.5)`
+
+const slot = (id: string, name: string, host: string | null, held: number | null) => sql`
+  INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, host)
+  VALUES (${id}, ${name}, ${ago(2)}, ${NOW}, ${held}, ${held === null ? null : ago(-1)}, ${held === null ? null : ago(2)}, ${host})`
+
+const answer = (at: Date, over: Partial<RemoteProbeAnswer['reading']> = {}): RemoteProbeAnswer => ({
+  reading: {
+    at,
+    cores: 8,
+    load1: 2,
+    ramMib: 16_000,
+    availableMib: 12_000,
+    diskSizeBytes: 100,
+    diskUsedBytes: 10,
+    memoryPressure: 0,
+    ioPressure: 0,
+    cpuBusyPct: 18,
+    swapUsedMib: 160,
+    ...over,
+  },
+  copies: [],
+  steps: [],
+})
+
+const read = (hosts: readonly StepHostReading[] = [], load = 4) =>
+  readMachines(sql, { now: NOW, mini: { load, loadCeiling: 12, slots: 3 }, hosts })
+
+const host = (over: Partial<StepHostReading>): StepHostReading => ({
+  name: 'vps',
+  kind: 'server',
+  answer: answer(ago(0)),
+  memoryPressureLine: 5,
+  ...over,
+})
+
+test('the mini comes first and carries CPU and memory together', async () => {
+  await sample(1)
+  await slot('a', 'app unit', null, 1)
+  await slot('b', 'app e2e', null, null)
+  const model = MachinesModel.parse(await read([host({})]))
+  expect(model.machines.map((m) => m.name)).toEqual(['mini', 'vps'])
+  expect(model.machines[0]).toMatchObject({
+    role: 'factory',
+    state: 'available',
+    reason: null,
+    usage: { cpuBusyPct: 42.5, memoryUsedPct: 75, memoryPressure: 'normal' },
+    load: 4,
+    loadCeiling: 12,
+    swapUsedPct: 25,
+    steps: { running: ['app unit'], waiting: ['app e2e'], slots: 3 },
+    lastContactAt: NOW.toISOString(),
+  })
+  expect(model.machines[1]).toMatchObject({
+    role: 'step-host',
+    state: 'available',
+    usage: { cpuBusyPct: 18, memoryUsedPct: 25, memoryPressure: 'normal' },
+    load: 2,
+    loadCeiling: 8,
+    swapUsedPct: 1,
+    steps: { running: [], waiting: [], slots: null },
+  })
+})
+
+test('the slots of the mini are the stored aim, as the grant caps them', async () => {
+  await sql`INSERT INTO factory.slot_aim (id, target, changed_at) VALUES (1, 5, ${NOW})`
+  expect((await read()).machines[0]?.steps.slots).toBe(5)
+  await sql`DELETE FROM factory.slot_aim`
+  expect((await read()).machines[0]?.steps.slots).toBe(3)
+})
+
+test('load over its ceiling or a pressure warning is constrained, with the reason', async () => {
+  await sample(1)
+  const loaded = (await read([], 13)).machines[0]
+  expect(loaded).toMatchObject({ state: 'constrained', reason: 'load 13 is over its ceiling of 12' })
+  await sql`DELETE FROM factory.host_samples`
+  await sample(2)
+  const model = await read([
+    host({ answer: answer(ago(0), { load1: 9 }) }),
+    host({ name: 'other', answer: answer(ago(0), { memoryPressure: 6 }) }),
+  ])
+  expect(model.machines.map((m) => [m.state, m.reason])).toEqual([
+    ['constrained', 'memory pressure is warning'],
+    ['constrained', 'load 9 is over its ceiling of 8'],
+    ['constrained', 'memory pressure is warning'],
+  ])
+})
+
+test('a runner-mode host not seen for 10 minutes is off and names what waits for it', async () => {
+  await slot('a', 'app native', 'macbook', null)
+  const model = await read([host({ name: 'macbook', kind: 'runner-mode', answer: answer(ago(11)) })])
+  expect(model.machines[1]).toMatchObject({
+    role: 'runner-mode',
+    state: 'off',
+    reason: 'no answer for 11 min',
+    usage: { cpuBusyPct: null, memoryUsedPct: null, memoryPressure: null },
+    steps: { running: [], waiting: ['app native'] },
+    lastContactAt: ago(11).toISOString(),
+  })
+  // the mini's line holds nothing of it
+  expect(model.machines[0]?.steps.waiting).toEqual([])
+})
+
+test('a host that does not serve is off with its own words; one never asked keeps its stored last contact', async () => {
+  await sql`INSERT INTO factory.remote_samples (host, at, steps_running) VALUES ('vps', ${ago(3)}, 0)`
+  const model = await read([
+    host({ answer: null }),
+    host({
+      name: 'macbook',
+      kind: 'runner-mode',
+      answer: { ...answer(ago(0)), offer: { serving: false, offered: 0, why: 'off (on battery)' } },
+    }),
+  ])
+  expect(model.machines.slice(1)).toMatchObject([
+    { state: 'off', reason: 'no probe has answered since the server started', lastContactAt: ago(3).toISOString() },
+    { state: 'off', reason: 'not serving steps: off (on battery)', steps: { waiting: [], slots: 0 } },
+  ])
+})
+
+test('anyone but the owner reads no work step by its name', async () => {
+  await slot('a', 'app unit', null, 1)
+  await slot('b', 'hidden unit', null, null)
+  const redacted = redactMachines(await read(), [{ name: 'app' }] as never)
+  expect(redacted.machines[0]?.steps).toMatchObject({ running: ['app unit'], waiting: ['a work step'] })
+})
+
+test('GET /v1/machines: the model parses, the read token reads no work step by name, unbound is 503', async () => {
+  await slot('a', 'hidden unit', null, 1)
+  const tokens = {
+    owner: 'owner-token-0123456789',
+    agent: 'agent-token-0123456789',
+    machine: 'door-token-0123456789',
+    read: 'read-token-0123456789',
+  }
+  const base = { tokens, health: { read: () => Promise.reject(new Error('unused')) }, log: () => {} }
+  const app = createApp({ ...base, readModels: { sql, now: () => NOW } })
+  const get = (target: typeof app, token: string) =>
+    target.handle(new Request('http://localhost/v1/machines', { headers: { authorization: `Bearer ${token}` } }))
+  const running = async (token: string) =>
+    MachinesModel.parse(await (await get(app, token)).json()).machines[0]?.steps.running
+  expect(await running(tokens.owner)).toEqual(['hidden unit'])
+  expect(await running(tokens.read)).toEqual(['a work step'])
+  expect((await get(createApp(base), tokens.owner)).status).toBe(503)
+})

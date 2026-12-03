@@ -4,7 +4,9 @@ import { deskAccountSource, packageAccountDesk } from './adapters/planning/accou
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
+import { pressureThreshold } from './kernel/remote-pressure.ts'
 import { REMOTE_READING_MAX_AGE_MS, type RemoteOffer } from './kernel/step-hosts.ts'
+import type { StepHostReading } from './read/machines.ts'
 import type { CapacityApi } from './api/capacity.ts'
 import type { PlanningApi } from './api/planning.ts'
 import {
@@ -54,6 +56,7 @@ export interface PlanningComposition {
   signals: ReturnType<typeof projectSignals>
   /** what each step host that says so offers now, by name (the newest probe answer; none before the first or for an always-on host) */
   stepHostOffers: () => ReadonlyMap<string, RemoteOffer>
+  stepHostReadings: () => Promise<readonly StepHostReading[]>
   /** One pass of the planning loop: the planning pass, then admission. The loop runner schedules it. Answers what stands in the way. */
   pass(): Promise<string[]>
 }
@@ -98,6 +101,17 @@ export function composePlanning(input: {
     ...(doctor ? { doctor } : {}),
     accounts: deskAccountSource(desk),
     desk,
+  }
+  /** The memory line of each server step host as `GET /v1/machines` reads it, re-read at most every 5 minutes. */
+  const memoryLines = new Map<string, { at: number; value: number }>()
+  const memoryLineOf = async (host: string): Promise<number> => {
+    const now = writes.clock.now()
+    const kept = memoryLines.get(host)
+    if (kept && now.getTime() - kept.at < 5 * 60_000) return kept.value
+    const baseline = await writes.uow.run(async ({ capacity }) => ok(await capacity.pressureBaseline(now, host)))
+    const value = pressureThreshold(baseline.ok ? baseline.value : null).memory
+    if (baseline.ok) memoryLines.set(host, { at: now.getTime(), value })
+    return value
   }
   /** Of these Issue numbers, those that are closed: the step host's sweep removes their scratch directories. */
   async function closedIssues(numbers: readonly number[]): Promise<readonly number[]> {
@@ -253,6 +267,16 @@ export function composePlanning(input: {
             ? { serving: false, offered: 0, why: 'its probe has not answered lately' }
             : answer.offer
           return [[entry.name, offer] as const]
+        }),
+      ),
+    /** each step host as `GET /v1/machines` shows it: asks the host again, waiting only when what it has is old */
+    stepHostReadings: () =>
+      Promise.all(
+        slots.remote.map(async (entry): Promise<StepHostReading> => {
+          const answer = (await entry.probe.look?.()) ?? null
+          // the MacBook's pressure is 0 or 100: it has no line of its own
+          const memoryPressureLine = entry.kind === 'server' ? await memoryLineOf(entry.name) : 0
+          return { name: entry.name, kind: entry.kind, answer, memoryPressureLine }
         }),
       ),
     pass,

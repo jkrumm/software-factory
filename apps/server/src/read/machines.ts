@@ -1,0 +1,216 @@
+import type { MachineEntry, MachinesModel } from '@software-factory/contract'
+import type { SQL } from 'bun'
+import * as z from 'zod'
+import type { RemoteProbeAnswer } from '../domains/capacity/ports.ts'
+import { isStepHost, MINI, SAMPLE_MAX_AGE_MS, type StepHostKind, WAITER_TTL_MS } from '../kernel/step-hosts.ts'
+import { boundedRead } from './bounded.ts'
+import { stepProject } from './throughput-redact.ts'
+import { isWorkRepo, type OpenProject } from './work.ts'
+
+/** A step host not heard from for this long is off: its probe runs only while something asks (a slot call, this read). */
+const MACHINE_SEEN_MS = 10 * 60_000
+
+/** A configured step host as its probe last saw it. */
+export interface StepHostReading {
+  name: string
+  kind: StepHostKind
+  /** null: no probe has answered since the server started */
+  answer: RemoteProbeAnswer | null
+  /** the memory stall (percent) above which the placement sends no step there */
+  memoryPressureLine: number
+}
+
+type Pressure = MachineEntry['usage']['memoryPressure']
+
+const Sample = z.object({
+  memory_used_pct: z.number().nullable(),
+  swap_used_pct: z.number().nullable(),
+  pressure_level: z.number().nullable(),
+  cpu_user_pct: z.number().nullable(),
+  cpu_sys_pct: z.number().nullable(),
+})
+
+const SlotRow = z.object({
+  name: z.string(),
+  host: z.string().nullable(),
+  slot: z.number().nullable(),
+  leased_until: z.date().nullable(),
+  seen_at: z.date(),
+})
+
+const Aim = z.object({ target: z.number() })
+
+const Seen = z.object({ host: z.string(), at: z.date() })
+
+const round = (n: number): number => Math.round(n * 10) / 10
+const pct = (part: number, whole: number): number | null => (whole > 0 ? round((part / whole) * 100) : null)
+
+const miniPressure = (level: number | null): Pressure =>
+  level === 1 ? 'normal' : level === 2 ? 'warning' : level === 4 ? 'critical' : null
+
+/** The words for the lines a running machine is over; none: available. */
+function judged(input: { load: number | null; ceiling: number | null; pressure: Pressure; more?: string | null }) {
+  const { load, ceiling, pressure } = input
+  const reasons = [
+    load !== null && ceiling !== null && load > ceiling
+      ? `load ${round(load)} is over its ceiling of ${ceiling}`
+      : null,
+    pressure === 'warning' || pressure === 'critical' ? `memory pressure is ${pressure}` : null,
+    input.more ?? null,
+  ].filter((reason) => reason !== null)
+  return reasons.length === 0
+    ? { state: 'available' as const, reason: null }
+    : { state: 'constrained' as const, reason: reasons.join('; ') }
+}
+
+function stepHostEntry(input: {
+  host: StepHostReading
+  now: Date
+  stored: Date | null
+  steps: Pick<MachineEntry['steps'], 'running' | 'waiting'>
+}): MachineEntry {
+  const { host, now, stored, steps } = input
+  const { answer } = host
+  const answered = answer?.reading.at ?? null
+  const last = [answered, stored].reduce<Date | null>((a, b) => (b !== null && (a === null || b > a) ? b : a), null)
+  const base = {
+    name: host.name,
+    role: host.kind === 'runner-mode' ? ('runner-mode' as const) : ('step-host' as const),
+    lastContactAt: last?.toISOString() ?? null,
+  }
+  const offered = answer?.offer?.offered ?? null
+  const blank = {
+    ...base,
+    state: 'off' as const,
+    usage: { cpuBusyPct: null, memoryUsedPct: null, memoryPressure: null },
+    load: null,
+    loadCeiling: null,
+    swapUsedPct: null,
+    steps: { ...steps, slots: null },
+  }
+  if (answer === null) return { ...blank, reason: 'no probe has answered since the server started' }
+  const age = now.getTime() - answer.reading.at.getTime()
+  if (age > MACHINE_SEEN_MS) return { ...blank, reason: `no answer for ${Math.round(age / 60_000)} min` }
+  // a host that says it does not serve gives no figures of its load: the reading beside that word is a placeholder
+  if (answer.offer && !answer.offer.serving)
+    return { ...blank, reason: `not serving steps: ${answer.offer.why}`, steps: { ...steps, slots: 0 } }
+  const { reading } = answer
+  const stall = reading.memoryPressure
+  // the MacBook's line is 0 or 100 (its kernel at critical): below that it says nothing of normal against warning
+  const pressure: Pressure =
+    stall === null
+      ? null
+      : host.kind === 'runner-mode'
+        ? stall > 0
+          ? 'critical'
+          : null
+        : stall > host.memoryPressureLine
+          ? 'warning'
+          : 'normal'
+  return {
+    ...base,
+    ...judged({
+      load: reading.load1,
+      ceiling: reading.cores,
+      pressure,
+      more: offered === 0 ? `it offers no step slot: ${answer.offer?.why}` : null,
+    }),
+    usage: {
+      cpuBusyPct: reading.cpuBusyPct ?? null,
+      memoryUsedPct: pct(reading.ramMib - reading.availableMib, reading.ramMib),
+      memoryPressure: pressure,
+    },
+    load: reading.load1,
+    loadCeiling: reading.cores,
+    swapUsedPct: reading.swapUsedMib === undefined ? null : pct(reading.swapUsedMib, reading.ramMib),
+    steps: { ...steps, slots: offered },
+  }
+}
+
+/**
+ * Every machine that runs work, the mini first: CPU and memory as one pair, load against its ceiling, the steps on it and
+ * the steps waiting for it. The mini's figures are its newest minute sample with the load read now; a step host's are its
+ * probe's.
+ */
+export async function readMachines(
+  sql: SQL,
+  input: {
+    now: Date
+    mini: { load: number | null; loadCeiling: number | null; slots: number | null }
+    hosts: readonly StepHostReading[]
+  },
+): Promise<MachinesModel> {
+  const { now, mini } = input
+  const found = await boundedRead(sql, 5_000, async (tx) => {
+    const samples: unknown[] = await tx`
+      SELECT factory.share_pct(memory_used_bytes, ram_bytes) AS memory_used_pct,
+        factory.share_pct(swap_used_bytes, ram_bytes) AS swap_used_pct, pressure_level, cpu_user_pct, cpu_sys_pct
+      FROM factory.host_samples WHERE at >= ${new Date(now.getTime() - SAMPLE_MAX_AGE_MS)} AND at <= ${now}
+      ORDER BY at DESC LIMIT 1`
+    const slots: unknown[] = await tx`
+      SELECT name, host, slot, leased_until, seen_at FROM factory.capacity_slots ORDER BY requested_at, name`
+    // what a probe stored outlives a restart: the last contact of a host that has not answered this process yet
+    const seen: unknown[] = await tx`SELECT host, max(at) AS at FROM factory.remote_samples GROUP BY host`
+    // the aim caps what the mini runs at once, as the grant reads it
+    const aims: unknown[] = await tx`SELECT target FROM factory.slot_aim`
+    return { samples, slots, seen, aims }
+  })
+  const sample = found.samples[0] === undefined ? null : Sample.parse(found.samples[0])
+  const aim = found.aims[0] === undefined ? null : Aim.parse(found.aims[0]).target
+  const miniSlots = mini.slots === null ? null : Math.max(1, aim ?? mini.slots)
+  const rows = found.slots.map((row) => SlotRow.parse(row))
+  const stored = new Map(found.seen.map((raw) => Seen.parse(raw)).map((row) => [row.host, row.at]))
+  const stepsOn = (name: string) => {
+    const on = rows.filter((row) => (isStepHost(row.host) ? row.host : MINI) === name)
+    return {
+      running: on
+        .filter((row) => row.slot !== null && (row.leased_until?.getTime() ?? 0) >= now.getTime())
+        .map((row) => row.name),
+      waiting: on
+        .filter((row) => row.slot === null && row.seen_at.getTime() >= now.getTime() - WAITER_TTL_MS)
+        .map((row) => row.name),
+    }
+  }
+  const pressure = miniPressure(sample?.pressure_level ?? null)
+  const user = sample?.cpu_user_pct ?? null
+  const sys = sample?.cpu_sys_pct ?? null
+  const factory: MachineEntry = {
+    name: MINI,
+    role: 'factory',
+    ...judged({ load: mini.load, ceiling: mini.loadCeiling, pressure }),
+    usage: {
+      cpuBusyPct: user === null || sys === null ? null : round(user + sys),
+      memoryUsedPct: sample?.memory_used_pct ?? null,
+      memoryPressure: pressure,
+    },
+    load: mini.load,
+    loadCeiling: mini.loadCeiling,
+    swapUsedPct: sample?.swap_used_pct ?? null,
+    steps: { ...stepsOn(MINI), slots: miniSlots },
+    // this process answering is its contact
+    lastContactAt: now.toISOString(),
+  }
+  return {
+    at: now.toISOString(),
+    machines: [
+      factory,
+      ...input.hosts.map((host) =>
+        stepHostEntry({ host, now, stored: stored.get(host.name) ?? null, steps: stepsOn(host.name) }),
+      ),
+    ],
+  }
+}
+
+/** The list as anyone but the owner and the orchestrator reads it: a work repo's step is named only as one. */
+export function redactMachines(model: MachinesModel, open: readonly OpenProject[]): MachinesModel {
+  // a name that does not start with an open project is hidden, whatever it is: nothing of a work repo gets out
+  const names = (steps: readonly string[]) =>
+    steps.map((step) => (isWorkRepo(stepProject(step), open) ? 'a work step' : step))
+  return {
+    ...model,
+    machines: model.machines.map((machine) => ({
+      ...machine,
+      steps: { ...machine.steps, running: names(machine.steps.running), waiting: names(machine.steps.waiting) },
+    })),
+  }
+}

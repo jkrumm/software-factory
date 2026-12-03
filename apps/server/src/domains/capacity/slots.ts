@@ -1,9 +1,8 @@
-import { hostLabel, isAppleStep, isStepHost } from '../../kernel/step-hosts.ts'
+import { hostLabel, isAppleStep, isStepHost, WAITER_TTL_MS } from '../../kernel/step-hosts.ts'
 
 /** A holder that has not renewed within this long has died: its slot is free. It renews well inside it. */
 export const SLOT_LEASE_MS = 30_000
-/** A waiter that has not asked again within this long has given up and no longer holds up the ones behind it. */
-export const WAITER_TTL_MS = 15_000
+export { WAITER_TTL_MS }
 
 export interface SlotRow {
   id: string
