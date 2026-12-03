@@ -158,7 +158,7 @@ test: test-unit test-scenarios
 # UNIT_SHARD=1/2 runs the first of two shards (CI: `static` runs the first beside the checks, `unit (2/2)` the second); unset, all of them.
 test-unit:
 	@echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), --shard=$(UNIT_SHARD)))"
-	@$(SLOT_UNIT) bun test $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),--shard=$(UNIT_SHARD)) ./apps ./packages ./scripts ./integrations
+	@$(SLOT_UNIT) bun test $(call JUNIT,unit) $(UNIT_PARALLEL) $(UNIT_COVERAGE) $(if $(UNIT_SHARD),--shard=$(UNIT_SHARD)) ./apps ./packages ./scripts ./integrations
 
 # The unit tests of what the branch changed (bun follows the imports from each changed file; committed and uncommitted
 # changes against the merge base with origin/master). CHECK_FAST_ALL=1 (CI's `static` job) runs every unit test.
@@ -169,6 +169,8 @@ UNIT_BAIL ?= --bail
 # The unit files run in 4 worker processes: each file starts its own Postgres and touches nothing shared, so the files do not meet. The whole suite took
 # 419 s serial and 124 s with 4 workers on the mini (4201 tests, all green; Issue 3190), and a slot's minutes are wall time. `UNIT_PARALLEL=` runs them serially.
 UNIT_PARALLEL ?= --parallel=4
+# The coverage floor of bunfig.toml is held in CI: instrumenting every file would cost the mini's test slots their time.
+UNIT_COVERAGE ?= $(if $(CI),--coverage)
 UNIT_BASE = $(shell git merge-base HEAD origin/master 2>/dev/null)
 test-unit-changed:
 	@if [ -n "$(CHECK_FAST_ALL)" ] || [ -z "$(UNIT_BASE)" ]; then $(MAKE) --no-print-directory test-unit; else \

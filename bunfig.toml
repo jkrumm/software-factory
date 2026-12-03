@@ -9,3 +9,8 @@ minimumReleaseAgeExcludes = ["basalt-config", "basalt-server", "basalt-ui"]
 [test]
 # The load-scaled test timeout and the guard of the live account state, for a bare `bun test` too.
 preload = ["./tests/support/test-timeout.ts", "./tests/support/state-guard.ts"]
+# The coverage floor (basalt-server MIGRATING, step 9): per file, a fraction of 1, each column's lowest file; it only rises.
+# No `coverage = true` here, it would reach every suite of the workspace: the Makefile passes --coverage to the unit tests in CI.
+coverageReporter = ["text", "lcov"]
+coverageSkipTestFiles = true
+coverageThreshold = { lines = 0.0, functions = 0.0 }
