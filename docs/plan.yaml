@@ -632,7 +632,7 @@ rows:
       not: |-
         The pages themselves (rows console-pulse-page, console-work, console-reading, console-needs-you-split, console-capacity).
   - key: console-pulse-page
-    seat: {role: strong, why: "The screen the owner judges the redesign by: the order of answers, the work bar and the limit ladder are design work across three widths"}
+    seat: {role: lead, moveUp: true}
     after: [console-app-shell, console-machines-read, console-endeavours-read, console-parts-stats]
     title: "Pulse: the six answers on one screen at 1800, side by side at 900, one screen on the phone"
     facts:
