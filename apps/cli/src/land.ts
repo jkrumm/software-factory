@@ -1662,7 +1662,7 @@ class Lander {
 
   /**
    * The window: rebase, review, (check), push, CI, guard, merge, report. A head read green before the window and unchanged by
-   * the rebase needs one confirming read; a default branch that moved during the wait is a new head and a full CI wait.
+   * the rebase needs one confirming read; a default branch that moved during the wait is a new head and a full CI wait, unless the repo's `make merge-disjoint` clears it.
    */
   async land(pr: PullRequest | null): Promise<number> {
     this.out(`lock: holding the merge window of ${this.repo.project}`)
@@ -1737,7 +1737,7 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
  * for, a rebase on origin's default branch (a conflict shows before the wait, and the wait rebases again whenever the branch
  * moves), the review check (`agw review covered`), the push, the pull request (opened here when the branch has none), the
  * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window (a rebase during the wait for
- * the lock checks the review again); then the merge lock, rebase on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
+ * the lock checks the review again; a rebased head `make merge-disjoint` clears takes no CI read and no guard); then the merge lock, rebase on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
  * one proven green), the merge guard (or the same rule held here), `gh pr merge` by the method the repo allows, and the landed
  * commits. A branch whose pull request is merged prints that landing and exits 0 only when HEAD has nothing it did not
  * land; with such commits it opens the next pull request (`--pr` naming the merged one is refused). A repo that ships by
