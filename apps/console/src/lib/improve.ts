@@ -532,7 +532,7 @@ export function seatCells(row: SeatKpiRow) {
     cycle: msWords(row.cycleP50Ms),
     working: msWords(row.workingP50Ms),
     cost: row.costPerIssue === null ? '–' : formatValue('usd', row.costPerIssue),
-    movedUp: row.seat === 'light' || row.seat === 'open-light' ? `${row.movedUp}` : '–',
+    movedUp: row.seat === 'light' || row.seat === 'open-light' || row.seat === 'open-lead' ? `${row.movedUp}` : '–',
   }
 }
 

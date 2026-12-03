@@ -497,7 +497,7 @@ export const SeatKpiRow = z
     issues: z.number().int(),
     /** of every Issue whose first lead started in the window; null when none did */
     share: z.number().nullable(),
-    /** the light Issues moved up to the lead row; 0 on the other seats */
+    /** the light and open-light Issues moved up to the lead row, the open-lead ones to the strong row; 0 on the other seats */
     movedUp: z.number().int(),
     /**
      * first watches that ended passed or regressed, and the share that passed (null with none); on light, only the first

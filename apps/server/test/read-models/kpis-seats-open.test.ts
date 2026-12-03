@@ -120,11 +120,14 @@ describe('the open seat', () => {
     },
   )
 
-  test("a first watch that a Claude lead shipped after the open-lead lead was moved up is not the open seat's", async () => {
+  test("an Issue the open lead handed up is a failed pass, and a Claude lead's first watch after the move is not the open seat's", async () => {
     const openLead = async () =>
       (await readSeatKpis(sql, W, { now: NOW, cost })).rows.find((row) => row.seat === 'open-lead')
     const before = await openLead()
-    for (const n of [61, 62, 63]) {
+    // the open rung's own first watches are too few to measure: unmeasured is not worse
+    expect(await readOpenGate(sql, { now: NOW, cost, rung: 'lead' })).toBe(true)
+    const moved = Array.from({ length: 10 }, (_, i) => 61 + i)
+    for (const n of moved) {
       const issue = `issue_${n}`
       await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, 'app', 'working', 3)`
       await event(issue, 1, 'filed', ago(10), {})
@@ -135,10 +138,14 @@ describe('the open seat', () => {
         VALUES (${`w:${issue}`}, ${issue}, 2, 1, ${ago(2)}, 0, 'passed', ${ago(1)})`
     }
     const after = await openLead()
-    expect(after?.issues).toBe((before?.issues ?? 0) + 3)
+    expect(after?.issues).toBe((before?.issues ?? 0) + 10)
     expect(after?.firstWatches).toBe(before?.firstWatches ?? 0)
-    await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ('issue_61', 'issue_62', 'issue_63')`
-    await sql`DELETE FROM factory.issue_events WHERE issue_id IN ('issue_61', 'issue_62', 'issue_63')`
-    await sql`DELETE FROM factory.issues WHERE id IN ('issue_61', 'issue_62', 'issue_63')`
+    expect(after?.movedUp).toBe(10)
+    // ten Issues the open lead handed up are ten failed passes, however well the strong lead did after them
+    expect(await readOpenGate(sql, { now: NOW, cost, rung: 'lead' })).toBe(false)
+    const ids = moved.map((n) => `issue_${n}`)
+    await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ${sql(ids)}`
+    await sql`DELETE FROM factory.issue_events WHERE issue_id IN ${sql(ids)}`
+    await sql`DELETE FROM factory.issues WHERE id IN ${sql(ids)}`
   })
 })

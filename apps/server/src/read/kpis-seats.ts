@@ -247,7 +247,7 @@ async function rowOf(
     effort,
     issues: facts.length,
     share: per(facts.length, total),
-    movedUp: ruleSeat(seat) ? facts.filter((fact) => fact.moved_up).length : 0,
+    movedUp: ruleSeat(seat) || seat === 'open-lead' ? facts.filter((fact) => fact.moved_up).length : 0,
     firstWatches: pass.watches,
     firstPassRate: pass.rate,
     regressions: regressionsOf(facts),
@@ -523,7 +523,9 @@ export async function readTripwire(
  * Whether the open seat of a rung is not shown worse than the Claude row it replaces, over the window the open seat's
  * finished first watches set (`tripwireFrom`). Light: `judgeLightGate` on the open-light figures against light's. Lead and
  * strong: the pass-rate test alone (`judgeOpenRung`) against the lead row's Issues and the filed strong seats' (the Claude
- * Issues that started there unmoved). Unmeasured (too few watches, no cost) is not worse: only a measured break is false.
+ * Issues that started there unmoved). An Issue moved up off the open row counts there as a failed first pass: its Claude lead's
+ * watch is not the open seat's, and leaving it out would show a seat that hands most work up as one that passes it.
+ * Unmeasured (too few watches, no cost) is not worse: only a measured break is false.
  */
 export async function readOpenGate(
   sql: SQL,
@@ -547,14 +549,19 @@ export async function readOpenGate(
     const base = recent.filter((fact) =>
       rung === 'lead' ? fact.seat === 'lead' : fact.seat === 'filed' && fact.role === STRONG_ROLE,
     )
-    const figures = (facts: readonly Fact[], onSeat: (fact: Fact) => boolean) =>
-      deliveryOf(facts, { onSeat, movedUp: null, priced: null, moved: none })
+    const onOpen = onOpenSeat(openSeat)
+    const openFacts = recent.filter((fact) => fact.seat === openSeat)
+    const shipped = openFacts.filter((fact) => fact.first_watch !== null && onOpen(fact))
+    const handedUp = openFacts.filter((fact) => fact.moved_up && !shipped.includes(fact)).length
+    const watches = shipped.length + handedUp
+    const open = {
+      finishedWatches: watches,
+      finishedPassRate: per(shipped.filter((fact) => fact.first_watch === 'passed').length, watches),
+      movedUpShare: null,
+    }
     return judgeOpenRung({
-      open: figures(
-        recent.filter((fact) => fact.seat === openSeat),
-        onOpenSeat(openSeat),
-      ),
-      base: figures(base, anySeat),
+      open,
+      base: deliveryOf(base, { onSeat: anySeat, movedUp: null, priced: null, moved: none }),
     })
   }
   const { light, bound } = await readDelivery(sql, recent, { cost: options.cost, usageTimeoutMs })
