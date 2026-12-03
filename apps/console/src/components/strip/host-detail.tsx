@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import { EmptyState } from '@/components/kit/empty-state'
 import { SERIES } from '@/components/kit/series'
 import { TimeChart, type TimeSeries } from '@/components/kit/time-chart'
-import { PopoverTitle } from '@/components/ui/popover'
 import { useHost, useMachine } from '@/lib/queries'
 import { historySpan, spanLabel } from '@/lib/strip'
 import { cn } from '@/lib/utils'
@@ -132,7 +131,7 @@ export default function HostDetail() {
   if (!host || samples.length === 0)
     return (
       <>
-        <PopoverTitle>Host, last 24 hours</PopoverTitle>
+        <p className="font-heading font-semibold">Host, last 24 hours</p>
         <EmptyState title="No history yet" cause="The server has not recorded the host yet." />
       </>
     )
@@ -155,7 +154,7 @@ export default function HostDetail() {
 
   return (
     <>
-      <PopoverTitle>Host, last 24 hours</PopoverTitle>
+      <p className="font-heading font-semibold">Host, last 24 hours</p>
       <div className="mt-3 flex flex-col gap-3">
         <ChartRow
           title="Load"

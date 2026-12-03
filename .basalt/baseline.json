@@ -3,7 +3,7 @@
     "basalt/app-spacing": 2,
     "basalt/dark-fork": 1,
     "basalt/format-home": 1,
-    "basalt/import-boundary": 3,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 3,
     "basalt/raw-scroll": 1,
     "basalt/tw-off-law": 2,
@@ -32,7 +32,7 @@
     "shadcn/no-arbitrary-values": 1
   },
   "apps/console/src/components/artifact-panel.tsx": {
-    "basalt/import-boundary": 4,
+    "basalt/import-boundary": 1,
     "basalt/tw-off-law": 2,
     "jsx-a11y/no-autofocus": 1,
     "jsx-a11y/no-noninteractive-element-interactions": 1,
@@ -43,7 +43,7 @@
   },
   "apps/console/src/components/artifact-panes.tsx": {
     "basalt/app-spacing": 2,
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 2,
     "jsx-a11y/prefer-tag-over-role": 1,
     "shadcn/no-arbitrary-values": 4,
@@ -59,7 +59,7 @@
   },
   "apps/console/src/components/artifact-view.tsx": {
     "basalt/app-spacing": 4,
-    "basalt/import-boundary": 4,
+    "basalt/import-boundary": 2,
     "basalt/primitive-bypass": 4,
     "basalt/raw-scroll": 1,
     "basalt/router-search": 1,
@@ -81,7 +81,7 @@
   },
   "apps/console/src/components/collection.tsx": {
     "basalt/app-spacing": 4,
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 1,
     "basalt/tw-off-law": 3,
     "shadcn/no-arbitrary-values": 4,
@@ -151,7 +151,7 @@
     "shadcn/no-restyle": 2
   },
   "apps/console/src/components/issue/view.tsx": {
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "basalt/tw-off-law": 1,
     "basalt/viewport-keyed": 1
   },
@@ -208,7 +208,7 @@
     "basalt/primitive-bypass": 1
   },
   "apps/console/src/components/kit/peek.tsx": {
-    "basalt/import-boundary": 3,
+    "basalt/import-boundary": 1,
     "basalt/motion-off-scale": 1,
     "basalt/raw-scroll": 1,
     "basalt/tw-off-law": 1,
@@ -276,7 +276,7 @@
     "basalt/app-spacing": 1,
     "basalt/control-home": 4,
     "basalt/format-home": 2,
-    "basalt/import-boundary": 4,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 2,
     "basalt/raw-scroll": 1,
     "basalt/tw-off-law": 2,
@@ -295,7 +295,7 @@
   },
   "apps/console/src/components/needs/decision-case.tsx": {
     "basalt/control-home": 1,
-    "basalt/import-boundary": 4,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 3,
     "basalt/tw-off-law": 2,
     "shadcn/no-arbitrary-values": 7,
@@ -303,7 +303,6 @@
   },
   "apps/console/src/components/needs/desk.tsx": {
     "basalt/app-spacing": 1,
-    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 1,
     "basalt/tw-off-law": 5,
     "shadcn/no-arbitrary-values": 4
@@ -341,7 +340,6 @@
     "shadcn/no-arbitrary-values": 1
   },
   "apps/console/src/components/notices.tsx": {
-    "basalt/import-boundary": 1,
     "basalt/viewport-keyed": 2,
     "jsx-a11y/prefer-tag-over-role": 1
   },
@@ -403,7 +401,7 @@
   },
   "apps/console/src/components/project/chrome.tsx": {
     "basalt/app-spacing": 3,
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 1,
     "basalt/raw-scroll": 2,
     "basalt/router-search": 3,
@@ -443,7 +441,7 @@
   "apps/console/src/components/project/table.tsx": {
     "basalt/app-spacing": 4,
     "basalt/control-home": 1,
-    "basalt/import-boundary": 3,
+    "basalt/import-boundary": 2,
     "basalt/primitive-bypass": 6,
     "basalt/raw-scroll": 1,
     "basalt/tw-off-law": 10,
@@ -455,7 +453,6 @@
   },
   "apps/console/src/components/shell.tsx": {
     "basalt/app-spacing": 1,
-    "basalt/import-boundary": 3,
     "basalt/raw-scroll": 1,
     "basalt/tw-off-law": 1,
     "basalt/viewport-keyed": 4,
@@ -463,16 +460,15 @@
     "shadcn/no-restyle": 4
   },
   "apps/console/src/components/shortcuts-dialog.tsx": {
-    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 1,
     "basalt/tw-off-law": 1,
-    "basalt/viewport-keyed": 2,
+    "basalt/viewport-keyed": 1,
     "shadcn/no-arbitrary-values": 1
   },
   "apps/console/src/components/sidebar.tsx": {
     "basalt/app-spacing": 5,
     "basalt/data-primitive": 1,
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "basalt/motion-off-scale": 3,
     "basalt/primitive-bypass": 1,
     "basalt/raw-scroll": 1,
@@ -495,7 +491,6 @@
   },
   "apps/console/src/components/strip/accounts.tsx": {
     "basalt/app-spacing": 1,
-    "basalt/import-boundary": 1,
     "basalt/tw-off-law": 2,
     "basalt/viewport-keyed": 1,
     "shadcn/no-arbitrary-values": 2
@@ -510,7 +505,7 @@
   "apps/console/src/components/strip/host-detail.tsx": {
     "basalt/app-spacing": 4,
     "basalt/format-home": 3,
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 3,
     "basalt/tw-off-law": 2,
     "basalt/viewport-keyed": 1,
@@ -525,87 +520,26 @@
   },
   "apps/console/src/components/strip/live.tsx": {
     "basalt/app-spacing": 2,
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 1,
     "basalt/tw-off-law": 4,
     "basalt/viewport-keyed": 1,
     "jsx-a11y/prefer-tag-over-role": 1
   },
   "apps/console/src/components/strip/strip-popover.tsx": {
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "shadcn/no-restyle": 14
   },
-  "apps/console/src/components/ui/badge.tsx": {
-    "basalt/dark-fork": 4,
-    "basalt/import-boundary": 3,
-    "basalt/tw-off-law": 9,
-    "shadcn/no-arbitrary-values": 1
-  },
-  "apps/console/src/components/ui/button.tsx": {
-    "basalt/dark-fork": 9,
-    "basalt/import-boundary": 2,
-    "basalt/tw-off-law": 11,
-    "shadcn/no-arbitrary-values": 5
-  },
   "apps/console/src/components/ui/command.tsx": {
-    "basalt/import-boundary": 4,
-    "basalt/raw-scroll": 1,
-    "basalt/tw-off-law": 7,
-    "shadcn/no-restyle": 8
-  },
-  "apps/console/src/components/ui/dialog.tsx": {
-    "basalt/import-boundary": 3,
-    "basalt/motion-off-scale": 2,
-    "basalt/tw-off-law": 3,
-    "basalt/viewport-keyed": 1,
-    "shadcn/no-arbitrary-values": 1
+    "basalt/import-boundary": 2,
+    "basalt/tw-off-law": 6
   },
   "apps/console/src/components/ui/input-group.tsx": {
-    "basalt/app-spacing": 4,
     "basalt/dark-fork": 3,
     "basalt/import-boundary": 1,
-    "basalt/tw-off-law": 4,
     "jsx-a11y/click-events-have-key-events": 1,
     "jsx-a11y/no-noninteractive-element-interactions": 1,
-    "jsx-a11y/prefer-tag-over-role": 2,
-    "shadcn/no-arbitrary-values": 5
-  },
-  "apps/console/src/components/ui/input.tsx": {
-    "basalt/dark-fork": 4,
-    "basalt/import-boundary": 2,
-    "basalt/tw-off-law": 5,
-    "basalt/viewport-keyed": 1
-  },
-  "apps/console/src/components/ui/popover.tsx": {
-    "basalt/import-boundary": 2,
-    "basalt/raw-scroll": 1,
-    "basalt/tw-off-law": 1,
-    "shadcn/no-arbitrary-values": 4,
-    "shadcn/no-inline-styles": 1
-  },
-  "apps/console/src/components/ui/resizable.tsx": {
-    "basalt/import-boundary": 2,
-    "basalt/tw-off-law": 1
-  },
-  "apps/console/src/components/ui/tabs.tsx": {
-    "basalt/import-boundary": 2,
-    "basalt/raw-scroll": 1,
-    "shadcn/no-arbitrary-values": 1
-  },
-  "apps/console/src/components/ui/textarea.tsx": {
-    "basalt/dark-fork": 4,
-    "basalt/import-boundary": 1,
-    "basalt/primitive-bypass": 1,
-    "basalt/tw-off-law": 5,
-    "basalt/viewport-keyed": 1
-  },
-  "apps/console/src/components/ui/tooltip.tsx": {
-    "basalt/import-boundary": 2,
-    "basalt/tw-off-law": 9,
-    "shadcn/no-arbitrary-values": 2
-  },
-  "apps/console/src/components/verdict-button.tsx": {
-    "basalt/import-boundary": 2
+    "jsx-a11y/prefer-tag-over-role": 2
   },
   "apps/console/src/lib/accounts.ts": {
     "basalt/format-home": 1
@@ -700,7 +634,7 @@
     "basalt/app-spacing": 9,
     "basalt/control-home": 1,
     "basalt/format-home": 1,
-    "basalt/import-boundary": 3,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 5,
     "basalt/tw-off-law": 5,
     "basalt/viewport-keyed": 1,
@@ -738,7 +672,7 @@
   },
   "apps/console/src/routes/improve.tsx": {
     "basalt/app-spacing": 7,
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 5,
     "basalt/raw-scroll": 1,
     "basalt/router-search": 3,
@@ -764,7 +698,6 @@
   "apps/console/src/routes/kit.tsx": {
     "basalt/app-spacing": 4,
     "basalt/format-home": 1,
-    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 1,
     "basalt/tw-off-law": 5,
     "basalt/viewport-keyed": 3,
@@ -791,7 +724,7 @@
   "apps/console/src/routes/throughput.tsx": {
     "basalt/app-spacing": 8,
     "basalt/format-home": 9,
-    "basalt/import-boundary": 2,
+    "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 7,
     "basalt/raw-scroll": 1,
     "basalt/router-search": 3,

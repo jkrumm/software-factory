@@ -1,5 +1,5 @@
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent } from 'basalt-ui/ui/dialog'
 import { SHORTCUT_GROUPS, type ShortcutKeys } from '@/lib/shortcuts'
 
 /** One binding as its keys: a chord is one cap, a sequence one cap per step, in the platform's own symbols. */
@@ -24,11 +24,12 @@ function Keys({ keys }: { keys: ShortcutKeys }) {
 export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl" data-testid="shortcuts">
-        <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>Keys work anywhere outside a text field.</DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        size="lg"
+        title="Keyboard shortcuts"
+        description="Keys work anywhere outside a text field."
+        data-testid="shortcuts"
+      >
         <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
           {SHORTCUT_GROUPS.map((group) => (
             <section key={group.title} aria-label={group.title} className="flex flex-col gap-1">

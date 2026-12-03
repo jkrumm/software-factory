@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { PopoverTitle } from '@/components/ui/popover'
 import { ageWords } from '@/lib/age'
 import { BUILD_ID } from '@/lib/build'
 import { useConnection } from '@/lib/connection'
@@ -53,7 +52,7 @@ export function Live() {
         </span>
       }
     >
-      <PopoverTitle>Connection</PopoverTitle>
+      <p className="font-heading font-semibold">Connection</p>
       <dl className="mt-2 grid grid-cols-[5.5rem_1fr] items-center gap-x-3 gap-y-1">
         <Row label="Stream">{streamWords(connection)}</Row>
         <Row label={eventLabel}>{eventAt > 0 ? age(eventAt) : none}</Row>

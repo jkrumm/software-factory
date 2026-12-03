@@ -1,7 +1,7 @@
 import { ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react'
 import { type ReactElement, type ReactNode, useEffect, useRef } from 'react'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Button } from 'basalt-ui/ui/button'
+import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 /** How the peek renders its "Open full page" link: pass a router link (`(p) => <Link to="/issues/$id" {...p} />`). */
@@ -72,21 +72,17 @@ export function Peek({ label, tag, page, onClose, children, className }: PeekPro
               </>
             ),
           })}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Close"
-                  onClick={onClose}
-                  className="text-muted-foreground"
-                />
-              }
+          <Tooltip label="Close (Esc)">
+            <Button
+              variant="ghost"
+              shape="icon"
+              size="sm"
+              aria-label="Close"
+              onClick={onClose}
+              className="text-muted-foreground"
             >
               <XIcon aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipContent>Close (Esc)</TooltipContent>
+            </Button>
           </Tooltip>
         </div>
       </header>

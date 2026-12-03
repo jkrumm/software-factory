@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button } from 'basalt-ui/ui/button'
 import { ageWords } from '@/lib/age'
 import { useConnection } from '@/lib/connection'
 import { updateNow, useUpdatePhase } from '@/lib/update'
@@ -26,7 +26,7 @@ export function Notices() {
           <span className="min-w-0 flex-1">A new version of the Console is ready but has not taken over.</span>
           <Button
             size="sm"
-            variant="outline"
+            variant="secondary"
             disabled={pressed}
             onClick={() => {
               setPressed(true)

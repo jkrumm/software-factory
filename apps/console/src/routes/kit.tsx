@@ -36,7 +36,7 @@ import {
 } from '@/components/kit'
 import { meterPercent, meterTone } from '@/components/kit/tone'
 import { DecisionCase } from '@/components/needs/decision-case'
-import { Button } from '@/components/ui/button'
+import { Button } from 'basalt-ui/ui/button'
 import {
   KIT_DECISIONS,
   KIT_ISSUES,
@@ -404,9 +404,7 @@ function Kit() {
           </Note>
           <div className="relative h-72 overflow-hidden rounded-xl bg-card">
             <div className="flex h-full items-center justify-center">
-              <Button variant="outline" onClick={() => setPeeking(true)}>
-                Open the peek
-              </Button>
+              <Button onClick={() => setPeeking(true)}>Open the peek</Button>
             </div>
             {peeking ? (
               <Peek

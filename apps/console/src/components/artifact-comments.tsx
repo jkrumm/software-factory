@@ -5,8 +5,8 @@ import { Ago } from '@/components/issue/ago'
 import { Fold } from '@/components/kit/fold'
 import { Lozenge } from '@/components/kit/lozenge'
 import { TONE_TINT } from '@/components/kit/tone'
-import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from 'basalt-ui/ui/button'
+import { Textarea } from 'basalt-ui/ui/textarea'
 import {
   DISPOSITION_TONE,
   DISPOSITION_WORDS,
@@ -284,7 +284,7 @@ function AnnotationItem({
           </Button>
           <Button
             type="button"
-            variant="destructive"
+            variant="danger"
             size="sm"
             onClick={() => {
               setMode('view')
@@ -300,7 +300,7 @@ function AnnotationItem({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              shape="icon"
               className={ACTION}
               data-shown={active ? '' : undefined}
               aria-label="Edit comment"
@@ -315,7 +315,7 @@ function AnnotationItem({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            shape="icon"
             className={ACTION}
             data-shown={active ? '' : undefined}
             aria-label="Delete comment"
@@ -406,7 +406,7 @@ function GeneralComment({ detail, review }: { detail: ArtifactDetail; review: Re
         placeholder="A comment on the whole artifact"
         className="min-h-12 bg-background text-[length:var(--basalt-text-sm)] dark:bg-background"
       />
-      <Button type="submit" variant="outline" size="sm" className="self-end" disabled={comment.trim() === ''}>
+      <Button type="submit" size="sm" className="self-end" disabled={comment.trim() === ''}>
         Add general comment
       </Button>
     </form>
