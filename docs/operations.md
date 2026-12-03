@@ -241,7 +241,7 @@ Issue 4649, 3 December 2026 19:45 to 20:45Z, 21 to 25 leads, the mini averaging 
 | outside slots (rustc 0.17 of 0.28) | 0.28 | 3 % |
 | other Claude sessions | 0.15 | 2 % |
 
-What it says: the test slots are a twentieth of the CPU, the lead's own commands outside them a thirtieth, so moving steps to a step host lifts little of the mini's load. Memory binds first: the 12 minutes after it put the lead sessions at 4.2 GiB of resident memory by `ps` (the owner's footprint reading of 3 December, 20:14Z, was 8.3 GiB for the Claude processes, about 17 of them leads, since `ps` leaves out compressed pages), against 32 GiB of RAM and a swap file that was growing. That is why the lead aim reads memory trouble (NL67).
+What it says: the test slots are a twentieth of the CPU, the lead's own commands outside them a thirtieth, so moving steps to a step host lifts little of the mini's load. Memory binds first: the 12 minutes after it put the lead sessions at 4.2 GiB of resident memory by `ps` (the owner's footprint reading of 3 December, 20:14Z, was 8.3 GiB for the Claude processes, about 17 of them leads, since `ps` leaves out compressed pages), against 32 GiB of RAM and a swap file that was growing. That is why the lead aim reads memory trouble (NL67). A later 30 minutes with the same tool (18 to 21 leads, 7.2 busy cores) named the largest outside-slot item: one lead's `du -xk -d 4` over the whole home directory and `/private`, about 0.11 of the 0.16 cores the leads' own commands took outside slots; the brief's rule against `find` from `/` or `$HOME` now names `du`.
 
 ## Merging
 
