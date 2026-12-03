@@ -162,6 +162,21 @@ export function closingReason(history: readonly { kind: string; payload: unknown
   return typeof reason === 'string' ? reason : null
 }
 
+/**
+ * Whether an alert filed the Issue: its `filed` event names a source as the filer, and the Issue's first subject row is of
+ * that source. A request's own fingerprint row matches too, but it never recovers, so no recovery closes that Issue. A
+ * session's Issue names no source, so an alert that joins it later leaves it open for its lead.
+ */
+export function filedByAlert(
+  history: readonly { kind: string; payload: unknown }[],
+  subjects: readonly { id: number; source: string }[],
+): boolean {
+  const filed = history.find((record) => record.kind === 'filed')
+  const filer = (filed?.payload as { filer?: { source?: unknown } } | undefined)?.filer?.source
+  const first = [...subjects].sort((a, b) => a.id - b.id)[0]
+  return typeof filer === 'string' && first?.source === filer
+}
+
 /** Writing a signal's record and its note on an Issue: what every road of intake ends in. */
 export function createLedger(deps: IntakeDeps) {
   const { clock, ids } = deps

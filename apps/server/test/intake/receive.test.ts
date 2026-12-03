@@ -15,7 +15,7 @@ import { postgresOpenIssues } from '../../src/read/open-issues.ts'
 import { readIssues } from '../../src/read/planning.ts'
 import { githubPoller } from '../../src/adapters/intake/github.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, envelopeOfRequest, type Intake } from '../../src/app/intake.ts'
-import { recordIssueEvent } from '../../src/app/issues.ts'
+import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import type { ClosedIssue, Received, RepoSignals, Triaged } from '../../src/domains/intake/model.ts'
 import type {
   IntakeTopology,
@@ -478,6 +478,37 @@ describe('a stateful source: one episode per subject', () => {
     expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'closed', outcome: 'healed' }])
     // a down after the close files anew
     expect(done(await intake.receive(down('kuma', 'api', 'e3')))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+  })
+
+  test('an up on an Issue filed as work and joined by an alert leaves it open: only an alert-filed Issue heals', async () => {
+    const filed = await fileIssue(
+      { uow, clock, ids },
+      {
+        key: key('filed', 'rename-hub'),
+        event: {
+          kind: 'filed',
+          payload: {
+            repo: 'vps',
+            title: 'Rename the door hub',
+            kind: 'chore',
+            origin: 'you',
+            filer: { session: 'lead-4547' },
+          },
+          actor: 'owner',
+        },
+      },
+    )
+    expect(filed.ok).toBe(true)
+    triageAnswer = () => ok({ amend: 'issue_1' as IssueId })
+    expect(done(await intake.receive(down('kuma', 'api', 'e1')))).toMatchObject({
+      outcome: 'incident',
+      detail: 'joined',
+      issue: 'issue_1',
+    })
+    expect(done(await intake.receive(up('kuma', 'api', 'e2')))).toMatchObject({ outcome: 'amended', detail: 'matched' })
+    const [open] = await issues()
+    expect(open).toMatchObject({ id: 'issue_1', outcome: null })
+    expect(open?.state).not.toBe('closed')
   })
 
   test('an up after a lead started is a note, never a close', async () => {
