@@ -338,16 +338,16 @@ there with the script; its failure message says what to do.
   to the code, and every change then costs an edit of a chapter. `scripts/guide-links.ts` fails a line anchor.
 - **Dependencies point one way.** Factory → agw, herdr-core, GitHub, the intake sources. Nothing here is imported by agent-workflows.
 - **Facts are stored, state is derived.** The transition table `domains/work/table.ts` is total: a new state or event fills
-  every cell, and `docs/language.md`'s diagram is regenerated (`make check` fails when it is stale).
+  every cell, and `docs/language.md`'s diagram is regenerated (`make check` fails when it is stale; so does a stale generated block of states, waits, events, queue reasons or outcomes). The row `factory.issues` is written from the Issue the machine returned, in the event's transaction, and its `version` guards the write; a count or timer of anything else is never a column.
 - **A repo is stored as its project name.** Every write that takes a repo (`signal file`, `signal promote`, `door route-set`,
   `issue new`) resolves a name, a path or a linked worktree to the directory name of the main checkout (`repoNameOf`,
   `projectOf`); only a second directory of a taken name (`<name>~<hash>`) is stored as its path.
 - **Every effect has a deterministic key** (`kernel/keys.ts`: terminal labels, prompt ids, comment markers, signal
   fingerprints). The Runner looks before it acts. Admission is decided again at every claim.
-- **Deploy locks.** `factory deploy-lock --project <name> -- <cmd>` holds a host-local symlink to the holder's pid and start time (a pid alive under another start time is a dead holder; a bare pid written before start times is still read, by the pid alone), and has no queue. The factory's own deploy (`scripts/deploy.sh`, `$DATA_DIR/deploy.lock`) still holds a bare pid and is judged by the pid alone. For both, an unreadable or uncreatable lock refuses the deploy (exit 75 / 1) and only a dead holder is reclaimed. A CLI from before the start time reads the new target as unreadable and exits 75 (its lead lands again), and the lock files it leaves behind stay readable by this one.
-- **CLI contract.** Commands are generated from the OpenAPI document (`apps/cli/src/generated/operations.ts`); `make check`
+- **Deploy locks fail closed:** an unreadable or uncreatable lock refuses the deploy (exit 75 / 1). `factory deploy-lock --project <name> -- <cmd>` holds a host-local symlink to the holder's pid and start time (a pid alive under another start time is a dead holder; a bare pid written before start times is still read, by the pid alone), and has no queue. The factory's own deploy (`scripts/deploy.sh`, `$DATA_DIR/deploy.lock`) still holds a bare pid and is judged by the pid alone. For both, an unreadable or uncreatable lock refuses the deploy (exit 75 / 1) and only a dead holder is reclaimed. A CLI from before the start time reads the new target as unreadable and exits 75 (its lead lands again), and the lock files it leaves behind stay readable by this one.
+- **CLI contract.** A role (`config/roles.json`) is a tier (`open|haiku|sonnet|opus`, never a model id) and an effort, and may name its `program` (a lead profile id, `claude-code` or `opencode`; `role get` never prints it); changed only on measured data. Only the row `open` names the open model's tier word; the launcher (`FACTORY_OPENCODE_BIN`) maps it, no id lives in the repo. Commands are generated from the OpenAPI document (`apps/cli/src/generated/operations.ts`); `make check`
   fails when it is stale. The hand-written verbs and the credential rules: "The CLI" above.
-- **Tooling.** `bunfig.toml` sets `exact` and a 3-day release-age cooldown; only the owner's own `basalt-config` and `basalt-ui` are excluded from it, never a third-party package.
+- **Tooling.** `.oxlintrc.json`, `oxfmt.config.ts` (`printWidth` 120, `sortPackageJson` off, the repo's ignore list as its only keys beyond the base) and `tsconfig.json` extend `basalt-config`; oxlint, oxfmt, oxlint-tsgolint and typescript sit at the base's exact versions. `bunfig.toml` sets `exact` and a 3-day release-age cooldown; only the owner's own `basalt-config` and `basalt-ui` are excluded from it, never a third-party package.
 - **Who may call what.** The orchestrator has the owner's rights bar the six owner-only routes of `policy.ts`'s header.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only.
@@ -358,7 +358,7 @@ there with the script; its failure message says what to do.
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`.
 - **Hooks.** `factory hook` does nothing without `FACTORY_SESSION`, appends to the spool, posts to the unix socket and exits 0
   whatever happens (the Stop send-back exits 2). `apps/cli/src/hook.ts` imports only `node:fs` and `@software-factory/contract/spool`.
-  Its stdout is empty for every event but `compactedLead`, a lead's post-compaction `session-start`, which prints one re-read line.
+  Its stdout is empty for every event but `compactedLead`, a lead's post-compaction `session-start`, which prints one re-read line and puts `integrations/claude-code/bin` on the session's PATH (`docs/architecture.md`, GitHub's budget).
 - **One process.** The session-level advisory lock is taken first; a second copy waits 45 s, then exits 1. Advisory keys
   live in `adapters/postgres/locks.ts` and stay distinct.
 - **One contract.** A body that does not parse is exit 9. The server builds every body through its schema.
