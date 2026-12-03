@@ -196,7 +196,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   revision (`IMAGE_REVISION`) with shellcheck pinned to the mini's version (`SHELLCHECK`), since another version gives another verdict. Install runs with network,
   the step without, under a memory ceiling of 1.5 times the learned peak. The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
   (`step_costs.phases`, `StepPhases` in the contract): snapshot, host made ready, push, checkout of the slot's copy (and
-  whether it was new, cleared for another platform or kept), install, the step's container, results read back.
+  whether it was new, cleared for another platform or kept), the volumes' setup (only on a host with `volumes`), install, the step's container, results read back.
   `factory read capacity-loop` shows each host's median overhead against the same step's mini run and the parts by total.
 - **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test) goes into the
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
