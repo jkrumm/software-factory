@@ -6,8 +6,8 @@ import { useState } from 'react'
 import { EmptyState, Lozenge, Section, Skeleton } from '@/components/kit'
 import { MiniBars } from '@/components/kit/mini-bars'
 import type { Tone } from '@/components/kit/tone'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Button, buttonVariants } from 'basalt-ui/ui/button'
+import { Input } from 'basalt-ui/ui/input'
 import { Page, PageHeader } from '@/components/page'
 import { AccountsSkeleton } from '@/components/skeletons'
 import { clearAccountMode, setAccountMode } from '@/lib/api'
@@ -100,7 +100,7 @@ function LaneSwitch({ lanes, lane }: { lanes: string[]; lane: string }) {
           to="/accounts"
           search={choice === DEFAULT_LANE ? {} : { lane: choice }}
           aria-current={choice === lane ? 'page' : undefined}
-          className={buttonVariants({ variant: choice === lane ? 'secondary' : 'outline', size: 'sm' })}
+          className={buttonVariants({ variant: choice === lane ? 'secondary' : 'ghost', size: 'sm' })}
         >
           {choice}
         </Link>
@@ -247,7 +247,7 @@ function Actions({ account, now }: { account: AccountRow; now: Date }) {
     <Button
       type="button"
       size="sm"
-      variant="outline"
+      variant="secondary"
       disabled={busy}
       aria-label={`${INTENT_LABELS[intent]} ${account.id}`}
       onClick={() => {

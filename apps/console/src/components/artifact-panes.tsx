@@ -1,6 +1,6 @@
 import { CaretLineLeftIcon, CaretLineRightIcon, TextAaIcon } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button } from 'basalt-ui/ui/button'
 import { READING_LABEL, READING_SIZES, type ReadingSize } from '@/lib/reading'
 import { cn } from '@/lib/utils'
 
@@ -37,7 +37,8 @@ export function CollapseButton({
     <Button
       type="button"
       variant="ghost"
-      size="icon-xs"
+      shape="icon"
+      size="sm"
       aria-label={label}
       title={label}
       onClick={onClick}

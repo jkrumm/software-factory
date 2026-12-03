@@ -3,5 +3,18 @@
   "ejects": 3,
   "adopted": 0,
   "profileFloor": "parts",
-  "raises": []
+  "raises": [
+    {
+      "field": "ejects",
+      "from": 3,
+      "to": 3,
+      "consumer": "Console keyboard palette"
+    },
+    {
+      "field": "ejects",
+      "from": 3,
+      "to": 3,
+      "consumer": "Console keyboard palette"
+    }
+  ]
 }

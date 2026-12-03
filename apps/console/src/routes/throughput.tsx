@@ -19,7 +19,7 @@ import { sparkPoints } from '@/lib/spark'
 import { SERIES } from '@/components/kit/series'
 import { Skeleton } from '@/components/kit/skeleton'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
-import { buttonVariants } from '@/components/ui/button'
+import { buttonVariants } from 'basalt-ui/ui/button'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { SidebarEntry, SidebarSection, useSidebarCollapsed } from '@/components/sidebar'
 import { ThroughputSkeleton } from '@/components/skeletons'
@@ -87,7 +87,7 @@ function WindowSwitch({ hours }: { hours: number }) {
           to="/throughput"
           search={{ hours: choice }}
           aria-current={choice === hours ? 'page' : undefined}
-          className={cn(buttonVariants({ variant: choice === hours ? 'secondary' : 'outline', size: 'sm' }))}
+          className={cn(buttonVariants({ variant: choice === hours ? 'secondary' : 'ghost', size: 'sm' }))}
         >
           {windowName(choice)}
         </Link>

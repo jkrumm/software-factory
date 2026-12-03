@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { cn } from '@/lib/utils'
 
 const TRIGGER =
@@ -56,7 +56,7 @@ export function StripPopover({
       >
         {trigger}
       </PopoverTrigger>
-      <PopoverContent {...{ [POPUP]: '' }} align={align} className={className}>
+      <PopoverContent aria-label={label} {...{ [POPUP]: '' }} align={align} className={className}>
         {children}
       </PopoverContent>
     </Popover>

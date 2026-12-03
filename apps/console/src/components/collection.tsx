@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Ago } from '@/components/issue/ago'
 import { CardLink, LINKED_CARD } from '@/components/kit/card-link'
-import { Button } from '@/components/ui/button'
+import { Button } from 'basalt-ui/ui/button'
 import { pinCollection } from '@/lib/api'
 import type { ArtifactRow, Collection, CollectionEntry, Hidden } from '@/lib/artifacts'
 import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
@@ -25,7 +25,7 @@ export function PinButton({ collection, className }: { collection: Collection; c
       <Button
         type="button"
         variant="ghost"
-        size="xs"
+        size="sm"
         disabled={write.isPending}
         aria-label={`${pinned ? 'Unpin' : 'Pin'} ${collection.title}`}
         onClick={() => write.mutate()}

@@ -5,9 +5,9 @@ import { type ReactNode, useState } from 'react'
 import { InfoHint, PropertyList } from '@/components/kit'
 import { VerdictButton } from '@/components/verdict-button'
 import { VERDICT_CONSEQUENCES } from '@/lib/artifact'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button, buttonVariants } from 'basalt-ui/ui/button'
+import { Input } from 'basalt-ui/ui/input'
+import { Textarea } from 'basalt-ui/ui/textarea'
 import {
   annotateArtifact,
   answerDecision,
@@ -242,7 +242,7 @@ function ReviewBody({ item, onSent }: BodyProps) {
         <Link
           to="/artifacts/$id"
           params={{ id: data.artifact.id }}
-          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'mt-1 w-fit')}
+          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'mt-1 w-fit')}
         >
           Open the full page
           <ArrowSquareOutIcon aria-hidden="true" data-icon="inline-end" />
@@ -276,7 +276,7 @@ function ReviewBody({ item, onSent }: BodyProps) {
               <VerdictButton
                 id={`needs-verdict-${item.id}-${entry.value}`}
                 consequence={VERDICT_CONSEQUENCES[entry.value]}
-                variant={entry.value === 'looks_good' ? 'default' : 'outline'}
+                variant={entry.value === 'looks_good' ? 'primary' : 'secondary'}
                 disabled={verdict.disabled || (entry.needsNote && !note.trim())}
                 onClick={() => verdict.send(entry.value)}
               >
@@ -402,14 +402,14 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
           ) : null}
           <Button
             type="submit"
-            variant={approval ? 'outline' : 'default'}
+            variant={approval ? 'secondary' : 'primary'}
             disabled={settle.disabled || turnBack.disabled || approve.disabled}
           >
             Done
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={settle.disabled || turnBack.disabled || note.trim() === ''}
             onClick={() => turnBack.send()}
           >
@@ -516,7 +516,7 @@ function QuarantinedSignalBody({ item, issueTitle, onSent }: BodyProps) {
           onChange={(event) => setReason(event.target.value)}
         />
         <div>
-          <Button type="submit" variant="outline" disabled={dismissal.disabled || !reason.trim()}>
+          <Button type="submit" disabled={dismissal.disabled || !reason.trim()}>
             Dismiss
           </Button>
         </div>

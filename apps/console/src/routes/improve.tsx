@@ -18,7 +18,7 @@ import { sparkPoints } from '@/lib/spark'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { SidebarEntry, SidebarSection, useSidebarCollapsed } from '@/components/sidebar'
 import { TONE_MARK, TONE_TEXT } from '@/components/kit/tone'
-import { buttonVariants } from '@/components/ui/button'
+import { buttonVariants } from 'basalt-ui/ui/button'
 import {
   chartTarget,
   finderIsQuiet,
@@ -97,7 +97,7 @@ function WindowSwitch({ days }: { days: number }) {
           to="/improve"
           search={{ days: choice }}
           aria-current={choice === days ? 'page' : undefined}
-          className={cn(buttonVariants({ variant: choice === days ? 'secondary' : 'outline', size: 'sm' }))}
+          className={cn(buttonVariants({ variant: choice === days ? 'secondary' : 'ghost', size: 'sm' }))}
         >
           {choice} days
         </Link>

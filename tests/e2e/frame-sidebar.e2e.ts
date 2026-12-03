@@ -85,7 +85,7 @@ test('it collapses to icons, keeps the choice across a reload and expands again'
   await expect(aside(page).getByText('Factory', { exact: true })).toBeHidden()
   await expect(nav(page).getByRole('link', { name: 'Overview' })).toBeVisible()
   await nav(page).getByRole('link', { name: 'Chain' }).hover()
-  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText('Chain')
+  await expect(page.locator('[data-slot="tooltip"]')).toContainText('Chain')
 
   await page.reload()
   await expect(aside(page)).toHaveAttribute('data-collapsed', 'true')
