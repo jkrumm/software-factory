@@ -33,7 +33,9 @@ async function commandWithGrandchild() {
 test('a process that left the command group is ended with the command past its limit', async () => {
   const { proc, grandchild } = await commandWithGrandchild()
   expect(alive(grandchild)).toBe(true)
-  const survivors = await stopCommand(proc, 2_000)
+  const warnings: string[] = []
+  const survivors = await stopCommand(proc, 2_000, (line) => warnings.push(line))
+  expect(warnings).toEqual([])
   expect(survivors).toEqual([])
   expect(alive(grandchild)).toBe(false)
 })

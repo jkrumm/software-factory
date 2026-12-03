@@ -127,23 +127,28 @@ const signalPid = (pid: number, signal: NodeJS.Signals): void => {
   }
 }
 
-/** The processes a command started and still has as a parent, now (the command itself included when `ps` sees it). */
-async function treeNow(pid: number): Promise<number[]> {
-  const rows = await readProcesses()
-  return rows === null ? [] : processTreeOf(rows, pid).map((row) => row.pid)
+/** The processes a command started and still has as a parent, now (the command itself included when `ps` sees it); null when `ps` fails twice. */
+async function treeNow(pid: number): Promise<number[] | null> {
+  const rows = (await readProcesses()) ?? (await readProcesses())
+  return rows === null ? null : processTreeOf(rows, pid).map((row) => row.pid)
 }
 
 /**
  * Ends a command past its run limit: SIGTERM to its process group and to every process it started (a child that moved to
  * a group of its own is still reached), SIGKILL to what is left after the grace. Each wait is bounded by the grace. Returns
  * the pids still alive at the end: a process in an uninterruptible disk wait ends only when that wait does, and the
- * caller reports it and goes on.
+ * caller reports it and goes on. A process whose parent exited before the kill is not in the tree and gets only what its
+ * group gets; if `ps` cannot be read, `warn` says so and the group alone is signalled.
  */
 export async function stopCommand(
   proc: { pid: number; kill: (signal: NodeJS.Signals) => void },
   graceMs: number,
+  warn: (line: string) => void,
 ): Promise<number[]> {
-  const pids = [...new Set([proc.pid, ...(await treeNow(proc.pid))])]
+  const tree = await treeNow(proc.pid)
+  if (tree === null)
+    warn("factory: could not list the command's processes (ps failed); only its process group is stopped\n")
+  const pids = [...new Set([proc.pid, ...(tree ?? [])])]
   const busy = (): boolean => groupAlive(proc.pid) || pids.some(alivePid)
   const sendAll = (signal: NodeJS.Signals): void => {
     signalGroup(proc, signal)
@@ -811,10 +816,10 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       limited = true
       io.err(
         quickHeld
-          ? `factory: the command ran past the quick lane's limit of ${describeLimit(limitMs)}; killed its process group\n`
-          : `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)} (FACTORY_SLOT_RUN_MS, or slots.run in project.yaml); killed its process group\n`,
+          ? `factory: the command ran past the quick lane's limit of ${describeLimit(limitMs)}; killed its process tree\n`
+          : `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)} (FACTORY_SLOT_RUN_MS, or slots.run in project.yaml); killed its process tree\n`,
       )
-      killing = stopCommand(proc, graceMs).then((survivors) => {
+      killing = stopCommand(proc, graceMs, (line) => io.err(line)).then((survivors) => {
         if (survivors.length === 0) return
         io.err(
           `factory: ${survivors.length} process(es) of "${name}" survived SIGKILL (pid ${survivors.join(', ')}); the slot is given back anyway\n`,
