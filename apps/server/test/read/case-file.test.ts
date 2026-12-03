@@ -144,7 +144,7 @@ function recorder() {
   const sent = new Map<WorkflowName, Record<string, unknown>>()
   const inner: AgwPort = {
     run: async (name, request) => {
-      sent.set(name, request)
+      sent.set(name, request as Record<string, unknown>)
       return ok({}) as never
     },
   }
@@ -162,7 +162,7 @@ function recorder() {
 const unplaced = ({ checkout: _checkout, worktree: _worktree, ...request }: Record<string, unknown>) => request
 
 /** One request per workflow, the fixture's example pointed at the world. */
-function requests(repo: string, w: World): Record<WorkflowName, unknown> {
+function requests(repo: string, w: World): Record<Exclude<WorkflowName, 'endeavourWords'>, unknown> {
   return {
     steward: { ...unplaced(fixture.steward.input), issue: w.subject, repo, attempt: 1 },
     settle: { ...fixture.triage.settleInput, repo, issue: { ...fixture.triage.settleInput.issue, id: w.subject } },

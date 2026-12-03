@@ -3,6 +3,7 @@ import { postgresCheckpointStore } from './adapters/postgres/checkpoint-store.ts
 import { postgresCollectionStore } from './adapters/postgres/collection-store.ts'
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { postgresDeskStore } from './adapters/postgres/desk-store.ts'
+import { postgresEndeavourWordsStore } from './adapters/postgres/endeavour-words-store.ts'
 import { postgresErrandStore } from './adapters/postgres/errand-store.ts'
 import { postgresLoopStore } from './adapters/postgres/loop-store.ts'
 import { postgresPlanningStore } from './adapters/postgres/planning-store.ts'
@@ -34,6 +35,7 @@ export const composeUow = (sql: SQL) =>
     visits: postgresVisitStore(tx),
     reviews: postgresReviewStore(tx),
     desk: postgresDeskStore(tx),
+    endeavourWords: postgresEndeavourWordsStore(tx),
   }))
 
 export type ServerUow = ReturnType<typeof composeUow>

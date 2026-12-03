@@ -11,6 +11,9 @@ import { claudeCode } from './adapters/programs/claude-code.ts'
 import { leadPrograms } from './adapters/programs/programs.ts'
 import { fileTranscriptTails } from './adapters/leads/transcripts.ts'
 import { casedAgw } from './app/case-agw.ts'
+import { endeavourPlans } from './app/endeavour-plans.ts'
+import { endeavourWords } from './app/endeavour-words.ts'
+import { readStoredWords } from './read/endeavours.ts'
 import { isWorkRepo, loadOpenProjects } from './read/work.ts'
 import { readCaseFile } from './read/case-file.ts'
 import { readSeatCost, seatCostLine } from './read/seat-cost.ts'
@@ -283,6 +286,13 @@ async function serve(booted: Booted): Promise<void> {
     agents: gitAgentsHead({ timeoutMs: CASE_GIT_TIMEOUT_MS }),
     directoryThere,
     lastWords: (transcript, max) => tails.lastWords(transcript, max),
+  })
+  // The living summaries of the endeavours view: written in the background from the figures a read has (`app/endeavour-words.ts`)
+  const endeavourWordsWriter = endeavourWords({
+    agw,
+    uow,
+    stored: () => readStoredWords(sql),
+    now: () => clock.now(),
   })
   // The counting epoch: a missing or bad `config/throughput.json` stops the start, so no read quietly counts everything.
   const epoch = loadEpoch(settings.throughputFile)
@@ -668,6 +678,11 @@ async function serve(booted: Booted): Promise<void> {
       capacityConstants,
       visits: uow,
       onReturn: deskOnReturn,
+      endeavourPlans: async () => {
+        const states = await planning.planning.projects()
+        return states.ok ? endeavourPlans(states.value) : []
+      },
+      onEndeavours: (reading) => void endeavourWordsWriter.refresh(reading),
       longWaitMs: needsSettings.longWaitMs,
       host: { version: settings.version, startedAt, top: hostTop },
     },

@@ -32,6 +32,7 @@ import {
   ProjectIndexModel,
   ProjectPageModel,
   ProjectSetupModel,
+  EndeavoursModel,
   type QueueReason as QueueReasonSchema,
   type Effort,
   type Tier,
@@ -68,6 +69,7 @@ import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
 import { needsModel, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
+import { endeavoursModel, type EndeavourPlans, type EndeavourReading, readEndeavourFacts } from '../read/endeavours.ts'
 import { readSince, storedSince } from '../read/since.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
@@ -109,6 +111,10 @@ export interface ReadModelDeps {
   visits?: UnitOfWork<{ visits: VisitStore }>
   /** the owner's read began a new visit after two hours or more away: the desk pass starts at once (never awaited, never throws) */
   onReturn?: () => void
+  /** the project plans with each row's state, for `GET /v1/endeavours`; absent or failing, only the pinned collections are endeavours */
+  endeavourPlans?: EndeavourPlans
+  /** an endeavours read has the figures: the words are written from them in the background (never awaited, never throws); absent, none are written */
+  onEndeavours?: (reading: EndeavourReading) => void
   /** the duration of a repo's finished CI runs; absent, `GET /v1/retro` has check figures only */
   ciTimes?: CiTimes
   /** the settings in force the capacity loop tunes; absent, `GET /v1/capacity-loop` is 503 */
@@ -450,6 +456,27 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.since',
           summary:
             "what happened since the owner was last here: shipped with verification, regressed, dropped, screened off, filed by origin and incidents opened, each counted once with the newest 8. The owner's read moves the visit marker (a new visit after 30 quiet minutes); every other caller reads from the stored start and writes nothing",
+        },
+      },
+    )
+    .get(
+      '/endeavours',
+      async ({ request }) => {
+        if (!deps) return unavailable
+        const at = now()
+        // the marker is the owner's `GET /v1/since`'s to move: this read only looks where it stands
+        const since = await storedSince(deps.sql, at)
+        const reading = await readEndeavourFacts(deps.sql, { now: at, since, plans: deps.endeavourPlans })
+        deps.onEndeavours?.(reading)
+        const redact = caller(request) === 'read'
+        return Response.json(EndeavoursModel.parse(await endeavoursModel(deps.sql, reading, { redact })))
+      },
+      {
+        response: { 200: EndeavoursModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.endeavours',
+          summary:
+            "the running endeavours (each pinned collection of artifacts and each project plan with a row not done) with their figures since the visit marker (shipped, open, waiting and why, the next release of a waiting row, the last page change) and a living summary of two or three sentences, and the night: the counts of GET /v1/since with a three-sentence digest. The figures are data; the words are a cheap model's, written only when the figures changed and at most once an hour, and are null when none is written or the call failed. The read token gets no words of a work repo. Moves nothing",
         },
       },
     )
