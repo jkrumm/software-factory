@@ -427,7 +427,7 @@ The rules each loop applies (what it decides and files), dated work, edges, the 
 - **A restart is waited out** (`packages/client` `sendPatient`, `apps/cli/src/restart-wait.ts`): a closed port is retried for up to 90 s
   (`FACTORY_RESTART_WAIT_MS`), 10 minutes while `data/deploy.lock` names a live pid. A reset or timeout is retried only for a read or a repeatable write
   (`apps/cli/src/ask-again.ts`). `health get` and the hook never wait.
-- `scripts/deploy.sh` restarts nothing when the commit is live and healthy (`FACTORY_DEPLOY_FORCE=1` forces), builds the newer commit when master moved
+- `scripts/deploy.sh` restarts nothing when the commit is live and healthy, unless the settings file changed since it started (`FACTORY_DEPLOY_FORCE=1` forces), builds the newer commit when master moved
   (`DEPLOY_ROUNDS`) and dry-runs the migrations in a rolled-back transaction (`apps/server/src/migrate-check.ts`) before stopping the old process.
   No gapless handover: `docs/decisions.md` NL31.
 - **Callers and tokens.** The bearer token alone decides the caller: `owner` (required), `orchestrator`, `agent` (a lead), `machine` (the door), `signal`

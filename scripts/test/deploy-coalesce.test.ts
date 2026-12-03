@@ -45,7 +45,7 @@ afterAll(async () => {
 
 /** Sources deploy.sh (which runs nothing then), then runs `body` with the repo and data directories pointed at the test's. */
 async function sh(body: string, env: Record<string, string> = {}): Promise<{ code: number; out: string }> {
-  const script = `source "${DEPLOY}"; REPO_DIR="${clone}"; DATA_DIR="${dir}/data"; SHA_FILE="$DATA_DIR/deployed-sha"; mkdir -p "$DATA_DIR"; ${body}`
+  const script = `source "${DEPLOY}"; REPO_DIR="${clone}"; DATA_DIR="${dir}/data"; SHA_FILE="$DATA_DIR/deployed-sha"; FACTORY_ENV_FILE="${dir}/no-settings-file"; mkdir -p "$DATA_DIR"; ${body}`
   const proc = Bun.spawn(['bash', '-c', script], { env: { ...process.env, ...env }, stdout: 'pipe', stderr: 'pipe' })
   const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
   return { code, out: out.trim() }
