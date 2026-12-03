@@ -532,3 +532,213 @@ rows:
         The ship names the Report's id; the Report holds the five figures, each with count, window and query.
         The new plan row is on master and factory plan check docs/plan.yaml exits 0.
         make check-fast passes.
+  - key: console-parts-primitives
+    issue: 4451
+  - key: console-parts-stats
+    issue: 4452
+  - key: console-parts-small
+    issue: 4454
+  - key: console-parts-chain
+    issue: 4455
+  - key: console-pulse-read
+    seat: {role: lead}
+    title: "One Pulse read: flow line, four work states, the likely limit with its evidence, holds with their setter, and a runway"
+    facts:
+      why: |-
+        The Console redesign (concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52) puts one Pulse screen first, answering in order: is it running well, what runs and waits on what, what limits throughput, how much is queued and can start and for how long. Today no read answers these as one: the Overview shows counts with deltas, Throughput gives three limit answers that disagree (on 3 Dec "Is the host the limit? Normal" while load peaked at 296, and "binding reason: a drain, 589.8 h" ranked a switch set on purpose as the limit), and no queue forecast exists in the server, contract or Console.
+      what: |-
+        New apps/server/src/read/pulse.ts and its test; the route beside the others in apps/server/src/api/read-models.ts (GET /v1/pulse); PulseModel in packages/contract/src/read-models.ts. Reuse read/flow.ts (states, work reasons), the queue reasons of packages/contract/src/capacity.ts (QUEUE_REASONS) as apps/server/src/api/capacity.ts reads them, read/throughput.ts and read/flow-trend.ts.
+      change: |-
+        1. Flow line: shipped (closed done or healed) in the last hour against the median hour of the last 7 days, worded "above recent pace", "under recent pace" or "nothing shipped for N h while ready work waits", plus the strongest trend among the queue reasons (rising test wait, rising load). stale: true when the newest reading is older than 5 minutes.
+        2. Exceptions: stalled leads, projects red in production, and holds older than 7 days or with no setter recorded.
+        3. Four states per open Issue that exclude each other: running (a lead works on it, whatever step), waiting (started; on a timer, another Issue, an outside party or a reviewer), ready (not started, only capacity keeps it: queue reasons line, load, memory, disk, tests, lane, claim, window, aim), held (not started on purpose: drain, date, chain, spec). Counts, Issue ids per state, and the three oldest waits or holds with their reason.
+        4. Holds carry who set them, since when and what ends them (a drain: the project, its setter or null, the release command; a date: the date; a chain: the Issue it waits for).
+        5. Likely limit: the ready reason that holds the most ready Issues, with its own figures (for tests: slots busy and total, steps waiting, median wait against median step time), the resources that are not the limit, and when two reasons hold the same Issues, both. Held Issues are never a limit.
+        6. Runway: ready Issues divided by the last 24 hours' shipped rate, in hours, labelled before new arrivals; filed and shipped per day over 7 days.
+      acceptance: |-
+        Tests on fixtures: a drained project's Issues count as held and never as the limit; a drain with no setter older than 7 days is an exception; the four states sum to the open Issues and no Issue is in two; the runway of 59 ready Issues at 172 shipped in 24 h is about 8 h; stale is true for a reading older than 5 minutes. The contract parses the route's answer. make check-fast passes.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+        The flow line describes pace and never says "running well"; the limit is a likely limit with evidence; the runway is a stock before arrivals (a GPT critique of the concept, taken by this plan).
+      not: |-
+        The Pulse screen (row console-pulse-page), machines (row console-machines-read), endeavours and the overnight digest (row console-endeavours-read).
+  - key: console-machines-read
+    title: "Machines as one list: the mini with CPU and memory together, each step host, and the MacBook with its last contact"
+    facts:
+      why: |-
+        The redesign shows capacity per machine (concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52): the mini first, then the others. Today the Console shows the mini's meters in the strip and on Throughput, step hosts only as names in history, and the MacBook as a red "unreachable" on Accounts.
+      what: |-
+        New apps/server/src/read/machines.ts and its test, GET /v1/machines in apps/server/src/api/read-models.ts, MachinesModel in packages/contract/src/read-models.ts. Reads read/host.ts (MachineModel, HostHistoryModel), apps/server/src/kernel/step-hosts.ts (configured step hosts and their kind), the capacity slots (CapacityView.slots held per host).
+      change: |-
+        One entry per machine: name, role (factory host, step host, runner mode), state (available, constrained, off) with the reason, CPU busy % and memory used % with its pressure as one pair, load against its ceiling, swap, steps running now and slots, last contact. The mini is first. A machine that is off says what waits for it (nothing, or the steps that need it).
+      acceptance: |-
+        Tests: the mini's entry carries CPU and memory together; a runner-mode host not seen for 10 minutes is off and names what waits for it; state is constrained when load is over its ceiling or memory pressure is warning. make check-fast passes.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+        The owner, on the concept, 3 Dec 2026: "Maybe we can find a nice way displaying RAM and CPU condense together?"
+      not: |-
+        The screens that draw it (rows console-pulse-page and console-capacity).
+  - key: console-endeavours-read
+    seat: {role: lead}
+    title: "Endeavours and the night: a living status of each running endeavour and a short digest of what happened since you looked"
+    facts:
+      why: |-
+        The owner, commenting on the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52, 3 Dec 2026: "I also have in my head a overview of what all bigger endavours are running right now and need to revisit them often an immsenly compacted great prosing andcondense human readable living view would be nice yeah. Especially in the morning i am interested in what happened throughout the night". Today read/since.ts gives counts and the newest 8 per category, and nothing groups work by endeavour.
+      what: |-
+        New apps/server/src/read/endeavours.ts and its test, a table for the written summaries (a migration), GET /v1/endeavours in apps/server/src/api/read-models.ts, EndeavoursModel in packages/contract/src/read-models.ts. Reads api/collections.ts (pinned collections, their pages and linked Issues), the project plans (docs/plan.yaml rows by state, as factory plan show reads them), read/since.ts (the visit marker in factory.console_visit).
+      change: |-
+        1. An endeavour is a pinned collection or a project plan with open rows. For each: figures from data (rows or linked Issues shipped since the visit marker, open, waiting and why, the next release date of a waiting row, the last page change) and a living summary of two or three sentences.
+        2. The summary is written by a cheap model through agw (apps/server/src/kernel/agw.ts, as the improve digest and the case file call it), only when the endeavour's figures changed, at most once an hour, and stored; a failed or missing call shows the figures alone, never an error.
+        3. The night: a digest of three sentences over read/since.ts's window (shipped, regressed, dropped, filed, incidents) written the same way, with the figures beside it.
+      acceptance: |-
+        Tests: a pinned collection and a plan with open rows each appear once; an endeavour whose figures did not change is not rewritten; a model failure returns figures and no summary; the digest's figures equal read/since.ts's. make check-fast passes.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+        Endeavours are pinned collections and plans with open rows; figures come from data and only the wording from a model: this plan's.
+      not: |-
+        Where it is shown (rows console-reading and console-pulse-page). No change to collections or plans.
+  - key: console-read-marks
+    title: "The owner marks an artifact read, and the artifact list says what changed since he looked"
+    facts:
+      why: |-
+        Reading (concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52) lists what changed since the owner's last look, with the change in words, and each entry can be marked read. Today the artifacts index shelves 171 Reports by collection and nothing records what he has seen.
+      what: |-
+        A migration for the owner's seen marks (artifact or collection, revision seen, at), POST /v1/artifacts/:id/read and /v1/artifact-collections/:id/read (owner only in apps/server/src/api/policy.ts), the list read in apps/server/src/api/collections.ts and the artifact list route gaining changedSinceSeen with what changed (a new revision and its note, new annotation replies, new pages in a collection); packages/contract/src/checkpoints.ts. Tests beside them.
+      change: |-
+        Opening an artifact in the Console marks its revision seen; the list returns per artifact and collection what changed since then in words; an explicit read mark clears it without opening.
+      acceptance: |-
+        Tests: a new revision after a seen mark lists "revised" with its note; a lead reply to the owner's comment lists as a reply; the read route is refused to a lead token. A rollback note in the ship report for the migration. make check-fast passes.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+        Needs you stays the one inbox: a changed artifact is reading, never a request (this plan's).
+      not: |-
+        The Reading screen (row console-reading).
+  - key: console-shell
+    seat: {role: lead}
+    after: [console-parts-primitives, console-pulse-read]
+    title: "Console shell on basalt-ui AppShell: a flow line in the header, the status strip gone, a sidebar that only shows the way, the phone section bar"
+    facts:
+      why: |-
+        The owner, 3 Dec 2026, on the status strip: "I'm never looking at those stats there", and the sidebar "looks all very nasty and confusing". The concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 keeps seven places (Pulse, Needs you, Work, Projects, Reading, Capacity, Targets) and moves page filters out of the sidebar.
+      what: |-
+        apps/console/src/components/shell.tsx, sidebar.tsx, status-strip.tsx and components/strip/ (removed), apps/console/src/lib/nav.ts and lib/screens.ts, the SidebarSection portals of the routes that use them (index, needs-you, chain, improve, artifacts.index). basalt-ui/shell (AppShell, RailBlock, CommandPalette), the phone section bar, basalt-ui/page (PageBar), basalt-ui/controls (FilterSet).
+      change: |-
+        AppShell with the rail on the desk; window classes at 840 and 1200 px give a tablet layout at about 900 wide; on the phone the section bar holds Pulse, Needs you, Work, Reading and More. The header holds the flow line of GET /v1/pulse, the Needs-you count and the connection indicator; the strip is removed. The sidebar lists the seven places only; each page's filters move into its PageBar. Old addresses keep working until their rows redirect them.
+      acceptance: |-
+        Built by the basalt-design order (question, surface, form, parts, states and copy, look) on basalt-ui 3 parts. Screenshots of every touched screen at 1800x1200, 1280x800, 900x1200 and 390x844, light and dark, in the ship report; a basalt-design-reviewer pass with no open defect; the four tasks of the concept work on it at 1800 and 390 (find stuck work, explain the limit, judge whether to plan, pick what to change). Playwright e2e for the screen at the four sizes; make check-fast passes.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+        The owner, on the concept, 3 Dec 2026: "Also use tablet at like 900 width or so."
+      not: |-
+        The pages themselves (rows console-pulse-page, console-work, console-reading, console-needs-you-split, console-capacity).
+  - key: console-pulse-page
+    seat: {role: strong, why: "The screen the owner judges the redesign by: the order of answers, the work bar and the limit ladder are design work across three widths"}
+    after: [console-shell, console-machines-read, console-endeavours-read, console-parts-stats]
+    title: "Pulse: the six answers on one screen at 1800, side by side at 900, one screen on the phone"
+    facts:
+      why: |-
+        The concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 draws the Pulse at 1800 and 390: a flow line with its exceptions, one bar of all open work in four states with the three oldest waits, the likely limit with its evidence, the runway, shipped, subscriptions and machines.
+      what: |-
+        apps/console/src/routes/index.tsx (the Overview becomes the Pulse), new components under apps/console/src/components/pulse/, lib/queries.ts and lib/api.ts for GET /v1/pulse, /v1/machines and /v1/endeavours. basalt-ui/cards (StatCard, StatGroup, BarList, RowList, Meter), basalt-ui/charts (Sparkline, MiniBars), basalt-ui/ui/sheet for the phone's details.
+      change: |-
+        1. Order: Needs you only when something waits; the flow line and exceptions; the work bar (each segment opens Work filtered); the three oldest waits; the likely limit with its figures and what would help; the runway with filed and shipped per day; shipped with a 7-day trend; subscriptions; machines with CPU and memory as one pair per machine.
+        2. In the morning, the first visit after a night shows the digest of GET /v1/endeavours above the bar, and the running endeavours as one line each with a link to Reading.
+        3. At 1800 the answers sit side by side with sparklines and cards; at about 900 two columns; at 390 one screen, each answer a sentence and at most one mark, a tap opens a sheet.
+        4. The 13 cards, the trend chart and the 30 project digests of today's Overview go (projects live on Projects).
+      acceptance: |-
+        Built by the basalt-design order (question, surface, form, parts, states and copy, look) on basalt-ui 3 parts. Screenshots of every touched screen at 1800x1200, 1280x800, 900x1200 and 390x844, light and dark, in the ship report; a basalt-design-reviewer pass with no open defect; the four tasks of the concept work on it at 1800 and 390 (find stuck work, explain the limit, judge whether to plan, pick what to change). Playwright e2e for the screen at the four sizes; make check-fast passes.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+        The owner, on the concept, 3 Dec 2026: "we could even swtich then where we we display stats next to each other or sparklines and cards on desktop?"
+      not: |-
+        Work's list (row console-work), Capacity's detail (row console-capacity).
+  - key: console-work
+    seat: {role: lead}
+    after: [console-shell, console-parts-chain]
+    title: "Work: every Issue in one rich table, as list, board or chain"
+    facts:
+      why: |-
+        Chain shows the same Issues as the Overview's table, with their edges, on its own screen; the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 makes both views of one Work place, and the Pulse's segments and limit rows open it filtered.
+      what: |-
+        New apps/console/src/routes/work.tsx; routes/chain.tsx and the Overview's issue table (routes/index.tsx) redirect to it; components/chain/ moves under the Work view. basalt-ui/table (useDataTable, col kinds, layouts list and board, TableToolbar, useTableViews), basalt-ui/cards (ChainView, Board, KanbanCard), basalt-ui/controls (FilterSet).
+      change: |-
+        One DataTable over the open Issues with filters for state, reason, project and origin in its toolbar, saved views, the board layout by state, and the chain view on ChainView; the URL holds the filter so the Pulse can link ?state=ready&reason=tests. On the phone rows become cards; the chain view falls back to its nested list.
+      acceptance: |-
+        Built by the basalt-design order (question, surface, form, parts, states and copy, look) on basalt-ui 3 parts. Screenshots of every touched screen at 1800x1200, 1280x800, 900x1200 and 390x844, light and dark, in the ship report; a basalt-design-reviewer pass with no open defect; the four tasks of the concept work on it at 1800 and 390 (find stuck work, explain the limit, judge whether to plan, pick what to change). Playwright e2e for the screen at the four sizes; make check-fast passes.
+        /chain and the Overview's issue table redirect with their filters kept.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+        Chain is a view of Work, not its own screen: the concept's choice, which the owner read and called good on 3 Dec 2026.
+      not: |-
+        The Issue page (routes/issues.$id.tsx) stays as it is.
+  - key: console-reading
+    seat: {role: lead}
+    after: [console-shell, console-read-marks, console-endeavours-read]
+    title: "Reading: what changed since you looked, the endeavours and the shelves, beside the rendered page"
+    facts:
+      why: |-
+        The owner, 3 Dec 2026: "I'm always having a bit of a hard time to know what artifacts to actually look at". On the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52: "maybe a kind of internal sidebar that BasaltUI v3 offers now for e.g. needs you and artifact to seemleslay switch between them and see in the renderin immediarly".
+      what: |-
+        apps/console/src/routes/artifacts.index.tsx becomes Reading (new route reading.tsx, /artifacts redirects), artifacts.$id.tsx and artifacts.collections.$id.tsx open inside it, components/artifact-view.tsx. basalt-ui/page (SplitPage, InnerNav, PageAside, Peek), basalt-ui/cards (RowList, EventList).
+      change: |-
+        A list beside the rendered page: on the left Changed since you looked (with the change in words and a read mark), Endeavours (the living summaries of GET /v1/endeavours, each opening its collection or plan), the pinned Shelves with what changed, and All by date with kind and project in the page bar; on the right the chosen artifact renders at once, j and k step through the list. On the phone the list, then the page full screen.
+      acceptance: |-
+        Built by the basalt-design order (question, surface, form, parts, states and copy, look) on basalt-ui 3 parts. Screenshots of every touched screen at 1800x1200, 1280x800, 900x1200 and 390x844, light and dark, in the ship report; a basalt-design-reviewer pass with no open defect; the four tasks of the concept work on it at 1800 and 390 (find stuck work, explain the limit, judge whether to plan, pick what to change). Playwright e2e for the screen at the four sizes; make check-fast passes.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+        Needs you stays the one inbox; Reading holds nothing that waits for an answer (this plan's).
+      not: |-
+        The artifact renderer and comments (unchanged), Needs you (row console-needs-you-split).
+  - key: console-needs-you-split
+    after: [console-shell]
+    title: "Needs you as a list beside the open item"
+    facts:
+      why: |-
+        The owner, on the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52, 3 Dec 2026, asked for "a kind of internal sidebar ... for e.g. needs you and artifact to seemleslay switch between them and see in the renderin immediarly".
+      what: |-
+        apps/console/src/routes/needs-you.tsx and its components; basalt-ui/page (SplitPage, InnerNav), basalt-ui/ui/sheet.
+      change: |-
+        The items on the left (Decisions, gates, Errands, with kind and age), the chosen one with its question, exhibit and options on the right, answerable there; j and k step; on the phone the list, then the item in a sheet.
+      acceptance: |-
+        Built by the basalt-design order (question, surface, form, parts, states and copy, look) on basalt-ui 3 parts. Screenshots of every touched screen at 1800x1200, 1280x800, 900x1200 and 390x844, light and dark, in the ship report; a basalt-design-reviewer pass with no open defect; the four tasks of the concept work on it at 1800 and 390 (find stuck work, explain the limit, judge whether to plan, pick what to change). Playwright e2e for the screen at the four sizes; make check-fast passes.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+      not: |-
+        What reaches the owner (unchanged), the Decision form.
+  - key: console-capacity
+    seat: {role: lead}
+    after: [console-shell, console-machines-read]
+    title: "Capacity: the limit, machines and subscriptions in one place; Improve becomes Targets"
+    facts:
+      why: |-
+        Throughput (1,233 lines, eleven cards before the first detail) and Accounts (one tall panel per account) answer one question, what holds us back and what is left (concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52). Improve answers another, what to get better at.
+      what: |-
+        New apps/console/src/routes/capacity.tsx from routes/throughput.tsx and routes/accounts.tsx (both redirect), routes/improve.tsx renamed targets (redirect), lib/throughput.ts, lib/accounts.ts. basalt-ui/cards, basalt-ui/charts (Lines, BandStrip, MiniBars), basalt-ui/table for the accounts' rows.
+      change: |-
+        A summary of each resource as available, constrained or off with what it means for the work; the likely limit with its figures over time; Machines (the mini's CPU and memory together over time, step hosts, the MacBook with its last contact); Subscriptions as one row per account (week used, likely full as a range, reset, routing) with fill first and pause as buttons on the row. Targets is today's Improve under its new name.
+      acceptance: |-
+        Built by the basalt-design order (question, surface, form, parts, states and copy, look) on basalt-ui 3 parts. Screenshots of every touched screen at 1800x1200, 1280x800, 900x1200 and 390x844, light and dark, in the ship report; a basalt-design-reviewer pass with no open defect; the four tasks of the concept work on it at 1800 and 390 (find stuck work, explain the limit, judge whether to plan, pick what to change). Playwright e2e for the screen at the four sizes; make check-fast passes.
+        /throughput, /accounts and /improve redirect.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+        Throughput and Accounts merge; Improve stays apart as Targets: the concept's choice, read and called good by the owner on 3 Dec 2026.
+      not: |-
+        The account steering verbs (unchanged), the KPIs themselves.
+  - key: console-retire
+    kind: chore
+    after: [console-pulse-page, console-work, console-reading, console-needs-you-split, console-capacity]
+    after_needs: shipped
+    title: "Console: drop the replaced screens and parts, rewrite DESIGN.md for the seven places"
+    facts:
+      why: |-
+        Once the seven places ship (concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52), the old Overview cards, the strip, the shadcn copies no screen imports and the per-screen table of apps/console/DESIGN.md describe a Console that no longer exists.
+      what: |-
+        apps/console/src/components (parts no route imports), routes/kit.tsx (the kit page, if basalt-ui's docs replace it), apps/console/DESIGN.md, lib/screens.ts, tests/e2e (a phone-fit e2e at 390, 900 and 1800, which DESIGN.md names and which does not exist).
+      change: |-
+        Delete what nothing imports (fallow audit), keep redirects for every old address, rewrite DESIGN.md's per-screen table and purposes for the seven places, add the phone-fit e2e.
+      acceptance: |-
+        fallow reports no dead Console code; every old address redirects; the phone-fit e2e passes at 390, 900 and 1800; make check-fast passes.
+      decided: |-
+        The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
+      not: |-
+        Server reads (kept by their rows).
