@@ -223,7 +223,10 @@ checks: { fast: make check-fast, full: make check, ci: true }
 ```
 
 - **`fast`** (required): what a lead runs locally before each push and after each change it authors (format, lint,
-  types, scans, the unit tests of what the branch changed). **`full`** (default `make check`): the complete gate.
+  types, scans, the unit tests of what the branch changed). **Every heavy part of it runs inside a `factory slot run`
+  step**, typecheck, lint, build and pack test as much as the tests: a part left outside runs in every lead of the repo
+  at once, and no slot, cores fit or load tripwire sees it. Slot each part, not the whole target, where one part already
+  is a step of its own (a nested `slot run` takes no slot, name or step host of its own). **`full`** (default `make check`): the complete gate.
   **`ci: true`**: CI runs `full` on the pull request head, so the lead relies on that run; hosted runners for a public
   repo, `runs-on: [self-hosted, vps]` for a private one (never the self-hosted runner for a public repo), sharded with a
   matrix where the suite allows. Both commands are `make <target>`: the brief quotes them as data.
@@ -233,8 +236,9 @@ checks: { fast: make check-fast, full: make check, ci: true }
   `project.yaml` (`land` refuses, naming the missing run, 3 min after every check passed without one).
 - **The brief** (`domains/leads/brief.ts`) gets a `## Checks in this repo` section for such a project: run `fast`
   where the standing orders say `make check`; with `ci: true` leave the full gate to CI (`merge-guard` still demands
-  its green run on the exact head); rerun one heavy suite locally only to reproduce a CI failure, inside a slot. A
-  project without `checks:` gets no section and keeps one `make check`.
+  its green run on the exact head); rerun one heavy suite only to reproduce a CI failure. A
+  project without `checks:` gets no section and keeps one `make check`. With or without them, the standing orders put a
+  lead's own typecheck, lint, build or test under `factory slot run` (its `--help` says how to name it).
 - **A gate needs a pull request.** With `ci: true` and no `via: pr` ship rule, CI runs after the push and gates
   nothing: `factory project check` warns (never refuses, and the hygiene pass files nothing for it), and the project's
   page and `factory project show` say "CI after the push, no gate". A red result is filed by the watch above.
