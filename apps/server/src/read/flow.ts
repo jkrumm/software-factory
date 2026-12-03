@@ -54,7 +54,7 @@ const DAY_MS = 24 * 3_600_000
 /** the settled kind, else the filed one, as `open-issues.ts` reads it; an absent or unknown kind reads as a chore */
 const kindOf = (kind: string | null): FlowIssue['kind'] => ISSUE_KINDS.find((known) => known === kind) ?? 'chore'
 
-const QueueRow = z.object({
+export const QueueRow = z.object({
   project: z.string(),
   state: z.enum(['run', 'drain']),
   prio: z.number().int(),
@@ -66,7 +66,7 @@ const QueueRow = z.object({
 const RECENT_MS = 24 * 3_600_000
 
 /** The switches somebody set, as `QueueStatesView` has them: a `run` row with no setter exists for a priority alone. */
-const switchesOf = (rows: readonly z.infer<typeof QueueRow>[]): FlowModel['queueStates']['switches'] => {
+export const switchesOf = (rows: readonly z.infer<typeof QueueRow>[]): FlowModel['queueStates']['switches'] => {
   const set = rows
     .filter((row) => row.state !== 'run' || row.set_by !== null)
     .map(
@@ -80,6 +80,47 @@ const switchesOf = (rows: readonly z.infer<typeof QueueRow>[]): FlowModel['queue
     queue: set.find(([project]) => project === '')?.[1] ?? null,
     projects: Object.fromEntries(set.filter(([project]) => project !== '')),
   }
+}
+
+type OpenRow = z.infer<typeof Open>
+
+/** Every open Issue with its stored state, its wait, its filed words and since when it is in that state. The Flow and the Pulse read it. */
+export async function readOpenIssueRows(sql: SQL): Promise<OpenRow[]> {
+  const rows: unknown[] = await sql`
+    SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title,
+      f.payload->>'origin' AS origin,
+      COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since
+    FROM factory.issues i
+    JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
+    LEFT JOIN LATERAL (
+      SELECT x.at FROM factory.issue_events x
+      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state IS DISTINCT FROM x.from_state
+      ORDER BY x.version DESC LIMIT 1
+    ) s ON true
+    WHERE i.state <> 'closed'
+    ORDER BY since, i.id`
+  return rows.map((raw) => Open.parse(raw))
+}
+
+/** Issues closed done or healed in 168 hourly windows that end at `now` (index 0 the oldest, 167 the last hour). The Flow trend and the Pulse read it. */
+export async function readShippedHourly(sql: SQL, now: Date): Promise<number[]> {
+  const rows: unknown[] = await sql`
+    SELECT (167 - floor(extract(epoch FROM ${now}::timestamptz - c.at) / 3600))::int AS bucket, count(*)::int AS count
+    FROM factory.issues i
+    JOIN LATERAL (
+      SELECT x.at FROM factory.issue_events x
+      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed'
+      ORDER BY x.version DESC LIMIT 1
+    ) c ON true
+    WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed')
+      AND c.at > ${now}::timestamptz - interval '168 hours' AND c.at <= ${now}
+    GROUP BY bucket`
+  const hourly = Array<number>(168).fill(0)
+  for (const raw of rows) {
+    const row = TrendShipped.parse(raw)
+    if (row.bucket >= 0 && row.bucket < 168) hourly[row.bucket] = row.count
+  }
+  return hourly
 }
 
 /** The Issues by state, what closed in the last day, the 7-day trend, the counts per project and the queue state per scope. Read-only SQL. */
@@ -97,19 +138,7 @@ export async function readFlow(
   const hidden = (repo: string): boolean => options.redact === true && isWorkRepo(repo, openProjects)
   const repoOf = (repo: string): string => (hidden(repo) ? REDACTED_REPO : repo)
   const titleOf = (repo: string, title: string): string => (hidden(repo) ? REDACTED_TITLE : plain(title, 120))
-  const open: unknown[] = await sql`
-    SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title,
-      f.payload->>'origin' AS origin,
-      COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since
-    FROM factory.issues i
-    JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
-    LEFT JOIN LATERAL (
-      SELECT x.at FROM factory.issue_events x
-      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state IS DISTINCT FROM x.from_state
-      ORDER BY x.version DESC LIMIT 1
-    ) s ON true
-    WHERE i.state <> 'closed'
-    ORDER BY since, i.id`
+  const open = await readOpenIssueRows(sql)
   const closed: unknown[] = await sql`
     SELECT i.id, i.repo, i.outcome, f.payload->>'title' AS title, f.payload->>'origin' AS origin,
       COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, c.at AS closed_at
@@ -149,17 +178,7 @@ export async function readFlow(
     WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed') AND c.at > ${before} AND c.at <= ${now}
     GROUP BY bucket`
   // the same count in windows that end at `now`: 168 hourly ones (bucket 0 the oldest) and 30 daily ones
-  const trendHourly: unknown[] = await sql`
-    SELECT (167 - floor(extract(epoch FROM ${now}::timestamptz - c.at) / 3600))::int AS bucket, count(*)::int AS count
-    FROM factory.issues i
-    JOIN LATERAL (
-      SELECT x.at FROM factory.issue_events x
-      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed'
-      ORDER BY x.version DESC LIMIT 1
-    ) c ON true
-    WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed')
-      AND c.at > ${now}::timestamptz - interval '168 hours' AND c.at <= ${now}
-    GROUP BY bucket`
+  const trendHourly = await readShippedHourly(sql, now)
   const trendDaily30: unknown[] = await sql`
     SELECT (29 - floor(extract(epoch FROM ${now}::timestamptz - c.at) / 86400))::int AS bucket, count(*)::int AS count
     FROM factory.issues i
@@ -188,8 +207,7 @@ export async function readFlow(
   }
   const perProject = new Map<string, { open: number; work: WorkCounts }>()
   const work = emptyWorkCounts()
-  for (const raw of open) {
-    const row = Open.parse(raw)
+  for (const row of open) {
     const issue: FlowIssue = {
       id: row.id,
       repo: repoOf(row.repo),
@@ -236,10 +254,7 @@ export async function readFlow(
     if (row.bucket < 7) trend.shippedBefore += row.count
     else trend.shipped[row.bucket - 7] = row.count
   }
-  for (const raw of trendHourly) {
-    const row = TrendShipped.parse(raw)
-    if (row.bucket >= 0 && row.bucket < 168) trend.shippedHourly[row.bucket] = row.count
-  }
+  trend.shippedHourly = trendHourly
   for (const raw of trendDaily30) {
     const row = TrendShipped.parse(raw)
     if (row.bucket >= 0 && row.bucket < 30) trend.shippedDaily30[row.bucket] = row.count

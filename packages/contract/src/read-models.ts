@@ -2562,3 +2562,141 @@ export const RetroModel = z
   })
   .meta({ id: 'RetroModel' })
 export type RetroModel = z.infer<typeof RetroModel>
+
+// -- pulse ---------------------------------------------------------------------------------------------------------------
+
+/** The four states an open Issue stands in on the Pulse; each Issue is in exactly one. */
+export const PULSE_STATES = ['running', 'waiting', 'ready', 'held'] as const
+export type PulseState = (typeof PULSE_STATES)[number]
+
+/** Why an Issue is held on purpose: the queue or its project drains, a filed date, another Issue, a Spec. */
+export const HOLD_KINDS = ['drain', 'date', 'chain', 'spec'] as const
+export type HoldKind = (typeof HOLD_KINDS)[number]
+
+/** A hold older than this, or a drain nobody is recorded as having set, is an exception. */
+export const PULSE_HOLD_EXCEPTION_DAYS = 7
+
+/** A reading older than this makes the Pulse stale. */
+export const PULSE_STALE_MS = 5 * 60_000
+
+/** One Issue the factory holds on purpose: who set it, since when and what ends it. */
+export const PulseHold = z
+  .strictObject({
+    issue: IssueRef,
+    kind: z.enum(HOLD_KINDS),
+    since: at,
+    /** a drain's setter; null for a drain set before the factory recorded it, and for every other kind (nobody sets those) */
+    setBy: z.enum(['owner', 'orchestrator']).nullable(),
+    /** a drain's reason; null otherwise */
+    reason: z.string().nullable(),
+    /** a drain's project; null for the whole queue and for every other kind */
+    project: z.string().nullable(),
+    /** a drain's release command; null for every other kind */
+    release: z.string().nullable(),
+    /** a date hold's date: the clock ends it; null for every other kind */
+    until: at.nullable(),
+    /** a chain hold's blocker: the Issue it waits for; null for every other kind and when the blocker is not named */
+    after: IssueRef.nullable(),
+  })
+  .meta({ id: 'PulseHold' })
+export type PulseHold = z.infer<typeof PulseHold>
+
+/** One open Issue's wait or hold, for "the three oldest". */
+export const PulseOldest = z
+  .strictObject({
+    issue: IssueRef,
+    state: z.enum(['waiting', 'held']),
+    /** the stored reason: a wait kind or a queue reason */
+    reason: z.string(),
+    /** the reason in the words a screen shows */
+    word: z.string(),
+    since: at,
+  })
+  .meta({ id: 'PulseOldest' })
+
+export const PulseStateCount = z
+  .strictObject({
+    count: z.number().int().min(0),
+    issues: z.array(IssueRef),
+    /** per stored reason (a wait kind, a queue reason, `settling`, `none`); empty for running */
+    reasons: z.record(z.string(), z.number().int().min(0)),
+  })
+  .meta({ id: 'PulseStateCount' })
+
+export const PulseException = z
+  .strictObject({
+    kind: z.enum(['stalled', 'red', 'hold']),
+    issue: IssueRef.nullable(),
+    project: z.string().nullable(),
+    words: z.string(),
+  })
+  .meta({ id: 'PulseException' })
+export type PulseException = z.infer<typeof PulseException>
+
+/** One resource's evidence: a sentence and the figures it rests on (null: unread). */
+export const PulseEvidence = z
+  .strictObject({
+    reason: z.string(),
+    words: z.string(),
+    figures: z.record(z.string(), z.number().nullable()),
+  })
+  .meta({ id: 'PulseEvidence' })
+export type PulseEvidence = z.infer<typeof PulseEvidence>
+
+export const PulseModel = z
+  .strictObject({
+    at,
+    /** true when the newest host reading is older than 5 minutes (or there is none): the figures are not current */
+    stale: z.boolean(),
+    readingAt: at.nullable(),
+    flow: z.strictObject({
+      shippedLastHour: z.number().int().min(0),
+      /** the median hour of the last 7 days (168 hourly counts) */
+      medianHour: z.number().min(0),
+      shippedLast24h: z.number().int().min(0),
+      /** hours since the newest ship in the last 7 days (0: one in the last hour); null: none in 7 days */
+      hoursSinceShip: z.number().int().min(0).nullable(),
+      pace: z.enum(['above', 'under', 'level', 'idle']),
+      /** "above recent pace", "under recent pace", "at recent pace" or "nothing shipped for 5 h while ready work waits", with the figures */
+      line: z.string(),
+      /** the strongest rising queue reason (test wait, load); null when none rises */
+      trend: z.strictObject({ reason: z.enum(['tests', 'load']), words: z.string(), ratio: z.number() }).nullable(),
+    }),
+    exceptions: z.array(PulseException),
+    states: z.strictObject({
+      running: PulseStateCount,
+      waiting: PulseStateCount,
+      ready: PulseStateCount,
+      held: PulseStateCount,
+    }),
+    /** the three oldest waits or holds, oldest first */
+    oldest: z.array(PulseOldest).max(3),
+    holds: z.array(PulseHold),
+    /** the ready reason that holds the most ready Issues, with its evidence; null when no ready Issue has one. Held Issues are never a limit. */
+    limit: z
+      .strictObject({
+        /** one reason, or several when they hold the same Issues (a tie, or `aim` with the test line or the load behind it) */
+        reasons: z.array(z.string()).min(1),
+        /** the ready Issues the first reason holds, of all ready */
+        issues: z.number().int().min(1),
+        ready: z.number().int().min(1),
+        evidence: z.array(PulseEvidence),
+      })
+      .nullable(),
+    /** the resources with figures that are not the limit */
+    notLimits: z.array(PulseEvidence),
+    runway: z.strictObject({
+      /** ready Issues now */
+      ready: z.number().int().min(0),
+      shippedLast24h: z.number().int().min(0),
+      /** ready divided by the last 24 hours' shipped rate, in hours; null with nothing shipped */
+      hours: z.number().min(0).nullable(),
+      /** the figure is a stock: new arrivals are not in it */
+      basis: z.literal('before new arrivals'),
+      /** per day over the last 7 days, oldest first, the last ending at `at` */
+      filedPerDay: z.array(z.number().int()).length(7),
+      shippedPerDay: z.array(z.number().int()).length(7),
+    }),
+  })
+  .meta({ id: 'PulseModel' })
+export type PulseModel = z.infer<typeof PulseModel>

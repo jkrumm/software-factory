@@ -21,6 +21,7 @@ import {
   SeatsModel,
   MachineModel,
   MachinesModel,
+  PulseModel,
   RetroModel,
   ThroughputModel,
   SinceModel,
@@ -62,6 +63,7 @@ import { readMachines, redactMachines, type StepHostReading } from '../read/mach
 import { costOfIssues, type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
 import { readSeats } from '../read/seats-model.ts'
 import { readRetro } from '../read/retro.ts'
+import { readPulse, type SlotsReading } from '../read/pulse.ts'
 import { readThroughput } from '../read/throughput.ts'
 import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.ts'
 import { loadOpenProjects } from '../read/work.ts'
@@ -99,6 +101,8 @@ export interface ReadModelDeps {
   openState?: () => Promise<SeatsModel['open']>
   /** the host's load and memory with the admission ceilings; null when the capacity use case cannot read them */
   machine?: () => Promise<Omit<MachineModel, 'at'> | null>
+  /** the test slots now: how many are busy and how long the waiters have waited; null or absent: unread */
+  slots?: () => Promise<SlotsReading | null>
   /** each step host as its probe last saw it, asking again in the background; absent, `GET /v1/machines` lists the mini alone */
   stepHostReadings?: () => Promise<readonly StepHostReading[]>
   /** the server's version and start time with the host's busiest processes; absent, `GET /v1/host` is 503 */
@@ -223,6 +227,36 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.flow',
           summary:
             'the Issues by stored state (settling, queued, working, waiting, watching), what closed in the last day, the three counts (not started, in work, checking) each with its reasons and how many in work run, per project and in all, and the queue state per scope',
+        },
+      },
+    )
+    .get(
+      '/pulse',
+      async ({ request }) => {
+        if (!deps) return unavailable
+        const [queue, host, slots] = await Promise.all([
+          deps.queueReasons?.().catch(() => null),
+          deps.machine?.().catch(() => null),
+          deps.slots?.().catch(() => null),
+        ])
+        return Response.json(
+          PulseModel.parse(
+            await readPulse(deps.sql, {
+              now: now(),
+              queue,
+              host,
+              slots,
+              redact: caller(request) === 'read',
+            }),
+          ),
+        )
+      },
+      {
+        response: { 200: PulseModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.pulse',
+          summary:
+            "the factory's pulse in one read: the flow line (shipped in the last hour against the median hour of 7 days, the strongest rising queue reason, stale after 5 minutes), exceptions (stalled leads, projects red in production, old or setterless holds), every open Issue in one of four states (running, waiting, ready, held) with the three oldest waits or holds, the holds with who set them and what ends them, the likely limit among the ready Issues with its evidence and the resources that are not the limit, and a runway (ready Issues over the last day's shipped rate, before new arrivals) with filed and shipped per day",
         },
       },
     )
