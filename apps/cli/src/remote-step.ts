@@ -157,6 +157,12 @@ export function bunOfPackage(packageJson: string): string | null {
   }
 }
 
+/** The bun the repo at `root` names in its package.json; null when it has no package.json or names none. */
+export function repoBunOf(root: string): string | null {
+  const packageJson = join(root, 'package.json')
+  return existsSync(packageJson) ? bunOfPackage(readFileSync(packageJson, 'utf8')) : null
+}
+
 /**
  * The shell the step's container runs: a sampler of the cgroup's anonymous memory (the RSS the mini measures, not the page
  * cache `memory.peak` counts), the step, and its CPU time at the end.
@@ -724,8 +730,7 @@ export async function runRemoteStep(input: {
   })
   if (!isStepId(input.id) || !isHostPath(grant.repo) || !isHostPath(grant.dir) || !isHostPath(rootOf(grant)))
     return failed('the grant names a slot or a path this CLI does not take')
-  const packageJson = join(input.root, 'package.json')
-  const bun = grant.bun ?? (existsSync(packageJson) ? bunOfPackage(readFileSync(packageJson, 'utf8')) : null)
+  const bun = grant.bun ?? repoBunOf(input.root)
   if (bun === null) return failed('no bun version: the step names none and package.json has no packageManager bun@')
   let dockerfile: string | null = null
   if (grant.dockerfile !== null) {

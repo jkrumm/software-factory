@@ -150,6 +150,15 @@ describe('where factory slot run runs a command', () => {
     expect(asked[0]?.stays).toBe('the command names /opt/elsewhere/x, outside the worktree')
   })
 
+  test("the bun of the repo's package.json goes with the request; none is said as null", async () => {
+    await slotRun(['sh', join(repo, 'step.sh')])
+    expect(asked[0]?.repoBun).toBe('1.4.3')
+    asked.length = 0
+    writeFileSync(join(repo, 'package.json'), '{}')
+    await slotRun(['sh', join(repo, 'step.sh')])
+    expect(asked[0]?.repoBun).toBeNull()
+  })
+
   test('a path inside the worktree travels with it', async () => {
     const run = await slotRun(['sh', join(repo, 'step.sh')])
     expect(run.exitCode).toBe(0)

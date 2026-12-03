@@ -209,6 +209,7 @@ export async function touchSlot(
     remote?: boolean | undefined
     stays?: string | undefined
     hostTool?: boolean | undefined
+    repoBun?: string | null | undefined
     pin?: StepHost | undefined
     notOn?: readonly StepHost[] | undefined
     runningOn?: { host: StepHost; slot: number } | undefined
@@ -841,6 +842,7 @@ function declaredRemoteStep(input: {
   input: {
     remote?: boolean | undefined
     hostTool?: boolean | undefined
+    repoBun?: string | null | undefined
     pin?: StepHost | undefined
     notOn?: readonly StepHost[] | undefined
   }
@@ -868,12 +870,16 @@ function declaredRemoteStep(input: {
   const platform = platformOn(host.platforms ?? [], builds)
   if (platform === null)
     return `the step "${kind}" builds for ${builds.join(' and ')} only (project.yaml steps.${kind}.platforms)`
+  // The host's image needs a bun: the step's own, else the repo's `packageManager`, which only the caller sees. Its
+  // absence (null) would fail the step on the host as the host's fault; an older CLI (absent) resolves it itself.
+  if (step.bun === undefined && input.input.repoBun === null)
+    return `the step "${kind}" names no bun (project.yaml steps.${kind}.bun) and package.json has no packageManager bun@`
   return {
     // a step the project did not declare remote is learned: it goes on trial (`standingOf`)
     learned: step.remote !== true,
     step: {
       target: host.target,
-      bun: step.bun ?? null,
+      bun: step.bun ?? input.input.repoBun ?? null,
       dockerfile: step.dockerfile ?? null,
       carry: [...step.carry],
       network: step.needs.includes('network'),

@@ -24,6 +24,7 @@ import {
   namesAbsolutePath,
   pathOutside,
   portableCommand,
+  repoBunOf,
   runRemoteStep,
   worktreeTree,
 } from './remote-step.ts'
@@ -483,6 +484,9 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     : null
   if (outside !== null && pin !== undefined && pin !== 'mini')
     io.err(`factory: the command names ${outside}, outside the worktree; it runs on the mini\n`)
+  // the server cannot see package.json: the bun a step that names none runs with off the mini
+  const repoRoot = cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel'])
+  const repoBun = repoRoot === null ? undefined : repoBunOf(repoRoot)
   const keptHome = (): string | null => {
     if (cwd === undefined) return 'the caller has no working directory'
     if (outside !== null) return `the command names ${outside}, outside the worktree`
@@ -505,6 +509,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini; the server records why a run never left
         ...(keptHome() === null ? { remote: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
         hostTool: hostTool ? true : undefined,
+        repoBun,
         pin,
         notOn: notOn.length === 0 ? undefined : notOn,
         // a lapsed lease is taken back where the step runs, not on the mini
