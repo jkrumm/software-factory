@@ -1,7 +1,9 @@
 import {
   type BlockBody,
   type CloseBody,
+  DATED_DEFER_CUT_NOTICE,
   DATED_WORK_NOTICE,
+  DEFER_DATED_MAX_DAYS,
   DEFER_MAX_HOURS,
   type DeferBody,
 } from '@software-factory/contract'
@@ -64,14 +66,14 @@ export function closeIssue(deps: CloseDeps, issueId: IssueId, body: CloseBody): 
 
 /**
  * The lead waits until a time, or until other Issues close. A time more than `DEFER_MAX_HOURS` ahead is taken as that many
- * hours (longer waits are dated work, a plan row's), and the answer says so; nothing is refused.
+ * hours (longer waits are dated work, a plan row's), and the answer says so; nothing is refused. `dated` (with a `reason` that names the event) lifts the cap to `DEFER_DATED_MAX_DAYS`: an Issue that is filed and waits on a dated event keeps its place in its chain, and a plan row stays open.
  */
 export async function deferIssue(
   deps: Deps,
   issueId: IssueId,
   body: DeferBody,
 ): Promise<Result<Recorded & { notice?: string }, IssueWriteError | PortError>> {
-  const latest = deps.clock.now().getTime() + DEFER_MAX_HOURS * 3_600_000
+  const latest = deps.clock.now().getTime() + (body.dated ? DEFER_DATED_MAX_DAYS * 24 : DEFER_MAX_HOURS) * 3_600_000
   const cut = body.until !== undefined && Date.parse(body.until) > latest
   const why = body.reason === undefined ? {} : { reason: body.reason }
   const written = await verb(deps, issueId, 'defer', body.attempt, body.call, {
@@ -88,7 +90,7 @@ export async function deferIssue(
     actor: 'lead',
   })
   if (!cut || !written.ok || written.value.result === 'refused') return written
-  return ok({ ...written.value, notice: DATED_WORK_NOTICE })
+  return ok({ ...written.value, notice: body.dated ? DATED_DEFER_CUT_NOTICE : DATED_WORK_NOTICE })
 }
 
 /**

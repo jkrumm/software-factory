@@ -58,9 +58,16 @@ export type CloseBody = z.infer<typeof CloseBody>
 /** The longest wait a lead's own `--until` is taken as; a later time is cut to this many hours from now, never refused. */
 export const DEFER_MAX_HOURS = 24
 
+/** The longest a `--dated` `--until` is taken as: a wait for a dated event the lead named in `--reason` (a release cooldown, a window), cut to this many days from now. */
+export const DEFER_DATED_MAX_DAYS = 30
+
 /** What the answer of a cut `issue defer --until` says. */
 export const DATED_WORK_NOTICE =
-  'a wait over a day is dated work: commit a plan row with not_before to docs/plan.yaml with your change (factory plan schema), ship what is built, and say what is still to be counted.'
+  'a wait over a day is dated work: commit a plan row with not_before to docs/plan.yaml with your change (factory plan schema), ship what is built, and say what is still to be counted. An Issue that is filed and has to wait for a dated event (a release cooldown) waits with --dated --until <date> --reason "<the event>", up to 30 days.'
+
+/** What the answer of a `--dated` `issue defer --until` says when the date is past `DEFER_DATED_MAX_DAYS`. */
+export const DATED_DEFER_CUT_NOTICE =
+  'a dated wait is taken as 30 days at most: ask again with the later date once it is within 30 days, or file the rest as a plan row with not_before.'
 
 export const DeferBody = z
   .object({
@@ -71,8 +78,14 @@ export const DeferBody = z
     review: z.string().trim().min(1).max(500).optional(),
     /** why it waits, in a sentence: shown as the wait's words */
     reason: Reason.optional(),
+    /** `until` names a dated event (given in `reason`) that ends the wait: the 24 hour cap becomes `DEFER_DATED_MAX_DAYS` */
+    dated: z.boolean().optional(),
     call: Call,
   })
+  .refine(
+    (body) => body.dated !== true || (body.until !== undefined && body.reason !== undefined),
+    'dated needs until and reason: the date and the event it waits for',
+  )
   .refine(
     (body) => [body.until, body.after, body.review].filter((given) => given !== undefined).length === 1,
     'give exactly one of until, after or review',
@@ -104,7 +117,7 @@ export const LeadVerbAnswer = z
       version: z.number().int(),
     }),
     event: z.object({ id: z.string(), key: z.string(), version: z.number().int().nullable() }),
-    /** `issue defer` only: set when `until` was cut to `DEFER_MAX_HOURS` (`DATED_WORK_NOTICE`) */
+    /** `issue defer` only: set when `until` was cut to `DEFER_MAX_HOURS` (`DATED_WORK_NOTICE`), or to `DEFER_DATED_MAX_DAYS` for a `dated` one */
     notice: z.string().optional(),
     /** `issue seat` only, as `seat` and `seatNotice` of `NewIssueAnswer` */
     seat: ResolvedSeat.optional(),
