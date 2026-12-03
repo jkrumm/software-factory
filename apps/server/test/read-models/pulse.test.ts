@@ -204,23 +204,19 @@ describe('holds', () => {
     expect(model.oldest[0]).toMatchObject({ state: 'waiting', word: 'on a reviewer' })
   })
 
-  test('a stalled lead and a project red in production are exceptions', () => {
+  test('a stalled lead and a project with an open incident are exceptions', () => {
     const stalled = waiting('wall', { since: ago(3) })
     const model = parse(
       pulseOf(
         facts({
           issues: [stalled, waiting('timer')],
-          production: [
-            { project: 'alpha', incidents: 2, incidentAt: ago(4), regressionAt: null },
-            { project: 'beta', incidents: 0, incidentAt: null, regressionAt: ago(30) },
-          ],
+          production: [{ project: 'alpha', incidents: 2, incidentAt: ago(4) }],
         }),
       ),
     )
     expect(model.exceptions.map((e) => [e.kind, e.issue ?? e.project])).toEqual([
       ['stalled', stalled.id],
       ['red', 'alpha'],
-      ['red', 'beta'],
     ])
   })
 })
@@ -264,6 +260,12 @@ describe('the likely limit', () => {
     const aim = parse(pulseOf(facts({ issues: [queued('aim'), queued('aim')], tests, host: { ...host, load: 13 } })))
     expect(aim.limit?.reasons).toEqual(['aim', 'tests', 'load'])
     expect(aim.notLimits.map((e) => e.reason)).toEqual(['memory'])
+  })
+
+  test('steps over the aimed total are said so, not shown as "2 of 1"', () => {
+    const over = { ...tests, slots: { total: 1, busy: 2, waiting: 7, medianWaitMs: 600_000 } }
+    const model = parse(pulseOf(facts({ issues: [queued('tests')], tests: over, host })))
+    expect(model.limit?.evidence[0]?.words).toContain('2 test slots busy, over the aim of 1, 7 steps waiting')
   })
 
   test('an Issue nothing keeps out is no limit', () => {
