@@ -1,4 +1,4 @@
-/** Pure helpers of the time charts: where a series breaks and which sample a pointer is nearest to. */
+/** Pure helpers of the time charts: where a series breaks, which readings carry a dot and how high the axis reaches. */
 
 /**
  * The runs of a series between its gaps, as [first index, last index] pairs: a `null` reading breaks the line instead
@@ -17,16 +17,22 @@ export function runsOf(values: readonly (number | null)[]): [number, number][] {
   return runs
 }
 
-/** The index of the time nearest to `at` (times ascending); -1 for none. */
-export function nearestTime(times: readonly number[], at: number): number {
-  let best = -1
-  let distance = Infinity
-  for (let i = 0; i < times.length; i++) {
-    const d = Math.abs((times[i] ?? 0) - at)
-    if (d < distance) {
-      distance = d
-      best = i
-    } else if (d > distance) break
-  }
-  return best
+/** The readings that carry a dot: one between two gaps, which a line alone would not draw, and the latest. */
+export function isolatedOrLast(values: readonly (number | null)[]): number[] {
+  const latest = values.length - 1
+  const lone = runsOf(values).flatMap(([from, to]) => (from === to && from !== latest ? [from] : []))
+  return (values[latest] ?? null) === null ? lone : [...lone, latest]
+}
+
+/** A reference further above the data than this multiple is left off the chart rather than flattening the line. */
+const REFERENCE_REACH = 4
+
+/** The top of a chart drawn from zero, with a little air, and the reference line when it is near enough to draw. */
+export function timeCeiling(
+  values: readonly (number | null)[],
+  reference?: number,
+): { ceiling: number; line: number | undefined } {
+  const top = values.reduce<number>((max, v) => Math.max(max, v ?? 0), 0)
+  const line = reference !== undefined && reference <= Math.max(top, 1) * REFERENCE_REACH ? reference : undefined
+  return { ceiling: Math.max(top, line ?? 0) * 1.08 || 1, line }
 }

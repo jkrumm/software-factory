@@ -119,7 +119,7 @@ test('the host detail holds the five charts and the five largest processes, and 
   await expect(page.getByRole('heading', { name: 'CPU, memory, swap, pressure and load' })).toHaveCount(0)
   await open(page, /^The host over time: CPU, memory, swap, pressure and load/)
   for (const name of ['CPU busy', 'Memory used', 'Swap used', 'Memory pressure', 'Load average'])
-    await expect(page.getByRole('group', { name: new RegExp(`^${name}`) }).first()).toBeVisible()
+    await expect(page.getByRole('img', { name: new RegExp(`^${name}, last \\d+ h`) })).toBeVisible()
   const processes = table(page, 'Notable processes')
   await expect(processes.locator('tbody tr')).toHaveCount(Math.min(5, model.host.topProcesses.length))
   await expect(processes.getByRole('rowheader').filter({ hasText: 'grew' }).first()).toBeVisible()

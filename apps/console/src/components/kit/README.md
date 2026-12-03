@@ -12,15 +12,17 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   90 %, `meterTone`), not a categorical palette, so the `dataviz` skill's palette
   validator does not apply: each chart holds one series and carries no legend.
 - **`Sparkline`** takes `(number | null)[]` (a `null` breaks the line, never a zero; the tooltip says `emptyText`) and a `target`
-  that is a number (one dashed line) or `{min, max}` (two dashed lines and a faint band). **`StackedBars`** stacks one
-  segment per series in the series' fixed order, a 2 px surface gap between them, with a legend of totals, a tooltip per bar
-  that lists the series (`ChartRow.lines`) and the hidden table. Its series colours are `--basalt-console-s1` to `-s8` (and `--basalt-ink-muted` for 9) from
-  `src/basalt.tokens.ts` (the dataviz skill's palette, validated in dark and light; slot 9 is the quiet "Other"): a series
-  keeps its `slot` whatever else is shown. `no-raw-colour.test.ts` lets that one file hold literals.
+  that is a number (one dashed line) or `{min, max}` (two dashed lines and a faint band).
+- **Trend and time charts** are basalt-ui's: `TimeChart` (`time-chart.tsx`) is `Lines` with an axis from zero, a reference
+  line that is left off when far above the data, and a dot on the latest reading and on one between two gaps. It sits in a
+  `ChartCard` (Overview trend, Throughput) or in the host popover, where one `useChartFocus` drives all three charts. Series
+  colours are `SERIES` (`series.ts`), over `src/basalt.tokens.ts` (the dataviz skill's palette; slot 9 is the quiet
+  ink-muted): a series keeps its colour whatever else is shown. `no-raw-colour.test.ts` lets that one file hold literals.
+  `useCardChoice` is a card's own header choice, drawn by the card's `controls` slot.
 - **In a table row** a chart is `Sparkline compact` (no gridlines, a thinner line, no Tab stop and no hidden table: the
   figure beside it and the row carry it) and **`SegmentBar`**, one thin horizontal bar of parts in their states' tones
   (`LOZENGE_TONES`) on a shared `scale`, so rows compare; its accessible name lists every part. **`Segments`** is the
-  segmented control (pressed buttons, never links) Flow's chart and the Projects toolbar share.
+  segmented control (pressed buttons, never links) the Projects toolbar uses.
 - **StatCard `value: null`** is a figure nobody counted: an en dash in the figure, `valueNote` as its title, its screen-reader
   text and the sub line when there is no `sub`, and no delta pill. A footer pair takes `value: null` and `note` the same
   way. A zero is only ever a counted zero.

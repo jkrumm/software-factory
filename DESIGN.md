@@ -29,7 +29,7 @@ so a filter never repaints the survivors. Slot 9, the quiet "Other", is `--basal
 
 | Series | Key | Why it earned a hue |
 | ------ | --- | ------------------- |
-| Slots 1 to 8 | `s1` to `s8` | The parts of one total that a reader must tell apart: where a lead's time goes on Throughput (a turn, a check step, slot wait, CI wait, merge window wait, owner wait) and the series of the stacked bars. Every chart that uses them carries a legend with totals and a table, since the light pairs of slots 2 to 5 sit under 3:1 on the page |
+| Slots 1 to 8 | `s1` to `s8` | The parts of one total that a reader must tell apart: where a lead's time goes on Throughput (a turn, a check step, slot wait, CI wait, merge window wait, owner wait); `s1` is also the first series of a time chart (Peak on the Overview trend, CPU and swap on Throughput). Every chart that uses slots 2 to 5 carries a legend with totals and a table, since their light pairs sit under 3:1 on the page |
 
 ## Deviations
 

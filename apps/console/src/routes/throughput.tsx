@@ -13,7 +13,10 @@ import {
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useWindowKeys } from '@/components/shortcuts'
 import { type ReactNode, useState } from 'react'
-import { Fold, InfoHint, MeterBar, Section, seriesColour, Sparkline, StatCard, TimeChart } from '@/components/kit'
+import { ChartCard } from 'basalt-ui/charts'
+import { Fold, InfoHint, MeterBar, Section, seriesColour, Sparkline, StatCard } from '@/components/kit'
+import { SERIES } from '@/components/kit/series'
+import { TimeChart } from '@/components/kit/time-chart'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
 import { buttonVariants } from '@/components/ui/button'
 import { EmptyState, Page, PageHeader } from '@/components/page'
@@ -722,46 +725,49 @@ function Processes({ model }: { model: Model }) {
   )
 }
 
+type Point = Model['host']['timeline']['points'][number]
+
 function Timeline({ model }: { model: Model }) {
   const { points, bucketMinutes } = model.host.timeline
-  const times = points.map((p) => new Date(p.at).getTime())
   const { now } = model.host
   const gb = (bytes: number | null) => (bytes === null ? null : bytes / 1024 ** 3)
   const charts = [
     {
       name: 'CPU busy, share of all cores',
-      series: [{ name: 'CPU', values: points.map((p) => p.cpuBusyPct), tone: 'accent' as const, area: true }],
+      label: 'CPU',
+      color: SERIES.first,
+      value: (p: Point) => p.cpuBusyPct,
       format: (v: number) => `${v.toFixed(0)} %`,
       reference: 100,
     },
     {
       name: 'Memory used, GB',
-      series: [
-        { name: 'Memory', values: points.map((p) => gb(p.memoryUsedBytes)), tone: 'neutral' as const, area: true },
-      ],
+      label: 'Memory',
+      color: SERIES.quiet,
+      value: (p: Point) => gb(p.memoryUsedBytes),
       format: (v: number) => `${v.toFixed(1)} GB`,
       reference: gb(now?.ramBytes ?? null) ?? undefined,
     },
     {
       name: 'Swap used, GB',
-      series: [{ name: 'Swap', values: points.map((p) => gb(p.swapUsedBytes)), tone: 'accent' as const, area: true }],
+      label: 'Swap',
+      color: SERIES.first,
+      value: (p: Point) => gb(p.swapUsedBytes),
       format: (v: number) => `${v.toFixed(1)} GB`,
     },
     {
       name: 'Memory pressure',
-      series: [
-        {
-          name: 'Pressure',
-          values: points.map((p) => levelHeight(p.pressureLevel)),
-          tone: 'warn' as const,
-          area: true,
-        },
-      ],
+      label: 'Pressure',
+      color: SERIES.warn,
+      value: (p: Point) => levelHeight(p.pressureLevel),
       format: (v: number) => (v >= 2 ? 'Critical' : v >= 1 ? 'Warning' : 'Normal'),
+      ticks: [0, 1, 2],
     },
     {
       name: 'Load average',
-      series: [{ name: 'Load', values: points.map((p) => p.load), tone: 'neutral' as const, area: true }],
+      label: 'Load',
+      color: SERIES.quiet,
+      value: (p: Point) => p.load,
       format: (v: number) => v.toFixed(1),
       reference: now?.loadCeiling ?? undefined,
     },
@@ -777,20 +783,22 @@ function Timeline({ model }: { model: Model }) {
       ) : (
         <div className="grid gap-6 lg:grid-cols-6">
           {charts.map((chart, i) => (
-            <div
-              key={chart.name}
-              className={cn('min-w-0 rounded-xl bg-card p-4', i < 3 ? 'lg:col-span-2' : 'lg:col-span-3')}
-            >
-              <h3 className="mb-2 text-[length:var(--basalt-text-sm)] font-medium text-muted-foreground">
-                {chart.name}
-              </h3>
-              <TimeChart
-                name={chart.name}
-                times={times}
-                series={chart.series}
-                format={chart.format}
-                reference={chart.reference}
-                height={96}
+            <div key={chart.name} className={cn('min-w-0', i < 3 ? 'lg:col-span-2' : 'lg:col-span-3')}>
+              <ChartCard
+                title={chart.name}
+                height="short"
+                chart={(box) => (
+                  <TimeChart
+                    name={chart.name}
+                    height={box.height}
+                    data={points}
+                    at={(p) => Date.parse(p.at)}
+                    series={[{ key: 'value', name: chart.label, color: chart.color, value: chart.value, area: true }]}
+                    format={chart.format}
+                    ticks={chart.ticks}
+                    reference={chart.reference}
+                  />
+                )}
               />
             </div>
           ))}

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { REASONS, type ReasonCount, type ReasonKind, reasonOf } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
+import { LANGUAGE } from '../../apps/console/src/lib/language.gen.ts'
 import { expectHint } from './hints.ts'
 import { api } from './seed.ts'
 
@@ -440,7 +441,7 @@ test('the trend chart opens on 7 days by the hour, and its control offers 24 h, 
 }) => {
   await page.goto('/')
   const chart = page.getByTestId('flow-trend')
-  await expect(chart.getByRole('heading', { name: 'Issues over time' })).toBeVisible()
+  await expect(chart.getByText('Issues over time', { exact: true })).toBeVisible()
   const ranges = chart.getByRole('group', { name: 'Window' })
   await expect(ranges.getByRole('button')).toHaveText(['24 h', '7 d', '30 d'])
   await expect(ranges.getByRole('button', { name: '7 d' })).toHaveAttribute('aria-pressed', 'true')
@@ -459,11 +460,13 @@ test('the trend chart opens on 7 days by the hour, and its control offers 24 h, 
     expect(trend.buckets).toHaveLength(length)
     const peak = Math.max(0, ...trend.buckets.map((b) => b.inWork.peak))
     await expect(chart.getByText('peak in work in the window')).toBeVisible()
-    await expect(chart.getByTestId('trend-peak')).toHaveText(String(peak))
+    await expect(chart.locator('[data-slot="chart-figure"]').getByText(String(peak), { exact: true })).toBeVisible()
   }
   await chart.getByRole('group', { name: 'Count' }).getByRole('button', { name: 'Not started' }).click()
   await expect(chart.getByText('peak not started in the window')).toBeVisible()
-  await expectHint(chart, 'not started')
+  // the card's own hint holds the count's definition from the language file
+  await chart.getByRole('button', { name: 'What Issues over time means' }).click()
+  await expect(page.getByRole('group', { name: 'What Issues over time means' })).toContainText(LANGUAGE['not started'])
 })
 
 test('7 days by the day is no range of the read', async ({ apiUrl }) => {

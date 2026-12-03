@@ -30,7 +30,6 @@ import {
   SinceRow,
   Skeleton,
   Sparkline,
-  StackedBars,
   StatCard,
   StepRail,
 } from '@/components/kit'
@@ -38,8 +37,6 @@ import { DecisionCase } from '@/components/needs/decision-case'
 import { Button } from '@/components/ui/button'
 import {
   KIT_DECISIONS,
-  KIT_FIX_BARS,
-  KIT_FIX_SERIES,
   KIT_ISSUES,
   KIT_KPI_HISTORY,
   KIT_ORIGIN,
@@ -143,11 +140,10 @@ function Kit() {
         </div>
       </Section>
 
-      <Section title="Stacked bars and the gap line">
+      <Section title="The gap line">
         <Note>
           Improve's charts. The line breaks at a window with nothing counted instead of dropping to zero, and a target
-          range is two dashed lines with a faint band. The stacked bars hold one segment per class in a fixed order,
-          each class always the same colour, with the legend and totals beside them.
+          range is two dashed lines with a faint band.
         </Note>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
           <StatCard
@@ -171,22 +167,6 @@ function Kit() {
             footer={[
               { label: 'Target', value: '0.05 to 0.07' },
               { label: 'Counted', value: '9 Issues' },
-            ]}
-          />
-          <StatCard
-            icon={WarningCircleIcon}
-            title="Fix commits per week"
-            hint="fix commit"
-            subtitle="This week against the one before"
-            value={4}
-            delta={{ value: '-1', direction: -1, tone: 'good' }}
-            sub="Falling is the target"
-            chart={
-              <StackedBars series={KIT_FIX_SERIES} bars={KIT_FIX_BARS} unit="fix commits" name="Fix commits per week" />
-            }
-            footer={[
-              { label: 'Total', value: '23' },
-              { label: 'Busiest', value: 'logic' },
             ]}
           />
           <StatCard
