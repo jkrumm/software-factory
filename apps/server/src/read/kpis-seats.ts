@@ -522,10 +522,11 @@ export async function readTripwire(
 /**
  * Whether the open seat of a rung is not shown worse than the Claude row it replaces, over the window the open seat's
  * finished first watches set (`tripwireFrom`). Light: `judgeLightGate` on the open-light figures against light's. Lead and
- * strong: the pass-rate test alone (`judgeOpenRung`) against the lead row's Issues and the filed strong seats' (the Claude
- * Issues that started there unmoved). An Issue moved up off the open row counts there as a failed first pass: its Claude lead's
- * watch is not the open seat's, and leaving it out would show a seat that hands most work up as one that passes it.
- * Unmeasured (too few watches, no cost) is not worse: only a measured break is false.
+ * strong: the pass-rate test alone (`judgeOpenRung`) over the Issues that started on each side, one rule for both: an Issue
+ * passes when its own lead's first watch passed, and an Issue handed up off its seat counts as a failed first pass, at once and
+ * whatever its next lead does (that lead's watch is not the seat's, and leaving it out would show a seat that hands most work
+ * up as one that passes it). The Claude rows an Issue starts on unfiled never hand up, so the base has none to charge; a handed-up
+ * Issue is left out of it. Unmeasured (too few watches, no cost) is not worse: only a measured break is false.
  */
 export async function readOpenGate(
   sql: SQL,
@@ -546,8 +547,9 @@ export async function readOpenGate(
   const recent = longest.filter((fact) => fact.started_at >= from)
   const none = { cost: null, ms: null }
   if (rung !== 'light') {
-    const base = recent.filter((fact) =>
-      rung === 'lead' ? fact.seat === 'lead' : fact.seat === 'filed' && fact.role === STRONG_ROLE,
+    const base = recent.filter(
+      (fact) =>
+        !fact.moved_up && (rung === 'lead' ? fact.seat === 'lead' : fact.seat === 'filed' && fact.role === STRONG_ROLE),
     )
     const onOpen = onOpenSeat(openSeat)
     const openFacts = recent.filter((fact) => fact.seat === openSeat)
