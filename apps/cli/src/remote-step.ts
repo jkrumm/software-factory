@@ -173,13 +173,18 @@ export function repoBunOf(root: string | null): string | null {
  */
 function stepWrapper(): string {
   return [
+    'root=$PWD',
     'cd "$FACTORY_STEP_CWD" || exit 125',
+    // a mark in the run directory: what the step writes after it is what a step host does not return (`wrote`)
+    ': > /factory/stamp',
     "( m=0; while :; do a=$(awk '/^anon /{print $2}' /sys/fs/cgroup/memory.stat 2>/dev/null)",
     '  if [ -n "$a" ] && [ "$a" -gt "$m" ]; then m=$a; echo "$m" > /factory/anon; fi; sleep 1; done ) &',
     's=$!',
     '"$@"',
     'rc=$?',
     'kill "$s" 2>/dev/null',
+    // the files the step wrote in the worktree: not the install's `node_modules`, git's own files or what tools cache
+    '(cd "$root" && find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo \\) -prune -o -type f -newer /factory/stamp ! -name \'*.tsbuildinfo\' ! -name .eslintcache -print 2>/dev/null | head -n 21 > /factory/wrote)',
     "awk '/^usage_usec /{print $2}' /sys/fs/cgroup/cpu.stat > /factory/cpu 2>/dev/null",
     'exit "$rc"',
   ].join('\n')
@@ -537,6 +542,20 @@ export interface RemoteRun {
   failedFiles: string[]
   /** where the run's time went; absent when the host failed before the step */
   phases?: StepPhases
+  /** the files the step wrote in its worktree (`MAX_WROTE` at most), which a step host does not return; absent: none */
+  wrote?: string[]
+}
+
+/** The written files kept to name: more than this is "many". */
+const MAX_WROTE = 20
+
+/** The files the step left in `<run>/wrote` as the stats line carries them (tab-separated, `./` in front). */
+export function parseWrote(raw: string): string[] {
+  return raw
+    .split('\t')
+    .map((path) => path.trim().replace(/^\.\//, ''))
+    .filter((path) => path !== '')
+    .slice(0, MAX_WROTE)
 }
 
 /** The lines of a run's output kept to read a failure from: more than the tail stored, for the timeout a test names. */
@@ -839,14 +858,14 @@ export async function runRemoteStep(input: {
           .join('')}if docker info >/dev/null 2>&1; then up=1; else up=0; fi; ` +
           `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
           `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
-          `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')"); printf '%s' "$up"`,
+          `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')" "$(cat wrote 2>/dev/null | tr '\\n' '\\t')"); printf '%s' "$up"`,
       ),
     ],
     { timeoutMs: READ_TIMEOUT_MS },
   )
   // without the run directory the output is the `up` word alone
   const fields = stats.stdout.split('|')
-  const [anon = '', cpu = '', marks = ''] = fields.length >= 4 ? fields : []
+  const [anon = '', cpu = '', marks = '', wroteRaw = ''] = fields.length >= 5 ? fields : []
   const up = fields.at(-1) ?? ''
   if (input.junitDir !== undefined)
     await collect(
@@ -860,6 +879,7 @@ export async function runRemoteStep(input: {
     tree: snap.tree,
     output: output.slice(-OUTPUT_KEPT_LINES),
     failedFiles: [...failedFiles],
+    wrote: parseWrote(wroteRaw),
   }
   if (isHostFailure(exitCode))
     return {

@@ -275,6 +275,11 @@ export const RemoteGrant = z
      * and the bun cache are docker volumes on the VM's own disk, so an install writes no file of that machine.
      */
     volumes: z.boolean().optional(),
+    /**
+     * The project did not declare the step remote (and the call is not pinned to the host): a host returns an exit code and no
+     * file, so a run that wrote files there is run again on the mini, which holds the step (`StepDisagreement.wrote`).
+     */
+    learned: z.boolean().optional(),
   })
   .meta({ id: 'RemoteGrant' })
 export type RemoteGrant = z.infer<typeof RemoteGrant>
@@ -384,6 +389,8 @@ export const StepDisagreement = z
       .max(200),
     tail: z.string().max(8000).nullable(),
     files: z.array(z.string().min(1).max(600)).max(5).optional(),
+    /** a green run off the mini that wrote these files, which a step host does not return: not a red, the step is held on the mini */
+    wrote: z.array(z.string().min(1).max(600)).max(20).optional(),
   })
   .meta({ id: 'StepDisagreement' })
 export type StepDisagreement = z.infer<typeof StepDisagreement>

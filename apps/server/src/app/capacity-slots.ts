@@ -826,7 +826,7 @@ const UNNAMED_STEP: ProjectFile['steps'][string] = { needs: [], carry: [] }
 /** How a step runs on one host: the grant's fields that the host and the declared step settle. */
 type RemoteStepSpec = Pick<
   RemoteGrant,
-  'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker' | 'root' | 'volumes'
+  'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker' | 'root' | 'volumes' | 'learned'
 >
 
 /**
@@ -883,6 +883,8 @@ function declaredRemoteStep(input: {
       dockerfile: step.dockerfile ?? null,
       carry: [...step.carry],
       network: step.needs.includes('network'),
+      // a run that wrote files there is run again on the mini: a pin to the host is the caller's own word
+      ...(step.remote !== true && pin !== name ? { learned: true } : {}),
       ...(platform.platform ? { platform: platform.platform } : {}),
       ...(host.docker ? { docker: host.docker } : {}),
       ...(host.kind === 'runner-mode' ? { root: rootOf(host), volumes: true } : {}),
@@ -1027,7 +1029,9 @@ export async function recordStepCost(
     if (cost.disagreed === true && owner) {
       const held = miniOnlyOf(await capacity.ledgerEvents(name, new Date(at.getTime() - BENCH_LOOKBACK_MS)))
       const step = owner.project.steps[stepKindOf(name)]
-      if (held !== null && held.at.getTime() === at.getTime() && step?.remote !== true) heldOnMini = held
+      // a hold for files written off the mini says so itself: no signal to the project
+      if (held !== null && held.wrote === undefined && held.at.getTime() === at.getTime() && step?.remote !== true)
+        heldOnMini = held
     }
     return ok({ name, tests, files, heldOnMini })
   })

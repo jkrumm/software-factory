@@ -99,21 +99,33 @@ export interface LedgerEvent {
   at: Date
   host: string
   kind: 'disagreed' | 'green'
+  /** with `disagreed`: the files a green run off the mini wrote, which no host returns (it was not red) */
+  wrote?: readonly string[] | undefined
 }
 
 /**
- * The 30 days a learned step is held on the mini after its third disagreement within a week, any host; null when no
- * such run of three is in the ledger. A later run of three moves the hold on.
+ * The 30 days a learned step is held on the mini after its third disagreement within a week, any host, or at once after a
+ * run off the mini that wrote files (`wrote`: a host returns no file, so the output a later step reads is not on the mini);
+ * null when neither is in the ledger. A later one moves the hold on.
  */
-export function miniOnlyOf(events: readonly LedgerEvent[]): { at: Date; until: Date } | null {
-  const red = events.filter((e) => e.kind === 'disagreed').sort((a, b) => a.at.getTime() - b.at.getTime())
-  let found: { at: Date; until: Date } | null = null
+export function miniOnlyOf(
+  events: readonly LedgerEvent[],
+): { at: Date; until: Date; wrote?: readonly string[] } | null {
+  const writer = events
+    .filter((e) => e.kind === 'disagreed' && (e.wrote?.length ?? 0) > 0)
+    .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
+  const red = events
+    .filter((e) => e.kind === 'disagreed' && (e.wrote?.length ?? 0) === 0)
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+  let found: { at: Date; until: Date; wrote?: readonly string[] } | null = null
   for (let i = MINI_ONLY_DISAGREEMENTS - 1; i < red.length; i++) {
     const first = red[i - (MINI_ONLY_DISAGREEMENTS - 1)]
     const third = red[i]
     if (first && third && third.at.getTime() - first.at.getTime() <= MINI_ONLY_WINDOW_MS)
       found = { at: third.at, until: new Date(third.at.getTime() + MINI_ONLY_MS) }
   }
+  if (writer?.wrote && (found === null || writer.at.getTime() >= found.at.getTime()))
+    return { at: writer.at, until: new Date(writer.at.getTime() + MINI_ONLY_MS), wrote: writer.wrote }
   return found
 }
 
@@ -135,7 +147,9 @@ export function standingOf(input: { declared: boolean; events: readonly LedgerEv
     if (held && held.until.getTime() > now.getTime())
       return {
         state: 'mini-only',
-        why: `it disagreed ${MINI_ONLY_DISAGREEMENTS} times within a week (red off the mini, green on it); held on the mini until ${held.until.toISOString()}`,
+        why: held.wrote
+          ? `it wrote files off the mini (${held.wrote.slice(0, 3).join(', ')}${held.wrote.length > 3 ? ', …' : ''}), which a step host does not return; held on the mini until ${held.until.toISOString()} (remote: true in project.yaml overrides it)`
+          : `it disagreed ${MINI_ONLY_DISAGREEMENTS} times within a week (red off the mini, green on it); held on the mini until ${held.until.toISOString()}`,
       }
   }
   const hosts = [...new Set(events.map((e) => e.host))]

@@ -456,6 +456,11 @@ describe('GET /v1/capacity-loop figures', () => {
       await run('p lint', '2026-11-06T11:00:00Z', 'beta')
       await run('p types', '2026-11-06T10:00:00Z', 'vps')
       for (const day of ['04', '05', '06']) await run('p shy', `2026-11-${day}T10:00:00Z`, null, true)
+      // a run off the mini that wrote files holds the step on the mini at once, with the files named
+      await own.sql`
+        INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host, disagreed, disagreed_with, disagreement)
+        VALUES (${new Date('2026-11-06T10:00:00Z')}, 'p built', '/src/p', 900, 1, 1000, 0, 0, NULL, true, 'vps',
+          ${JSON.stringify({ tests: [], tail: null, wrote: ['dist/a.js'] })}::text::jsonb)`
       // a step the project does not name is listed once it has run off the mini
       await run('p scratch', '2026-11-06T10:00:00Z', 'vps')
       // names that only ran on the mini are listed too, with what their newest run said when no host was weighed for them
@@ -474,6 +479,7 @@ describe('GET /v1/capacity-loop figures', () => {
       })
       expect(model.stepStandings?.find((s) => s.step === 'p-app-e2e')?.why).toContain('not named')
       expect(model.stepStandings?.map((s) => [s.step, s.state])).toEqual([
+        ['p built', 'mini-only'],
         ['p fresh', 'trial'],
         ['p ios-apple', 'mini-only'],
         ['p lint', 'proven'],
@@ -487,6 +493,9 @@ describe('GET /v1/capacity-loop figures', () => {
         ['p-app-e2e', 'mini-only'],
       ])
       expect(model.stepStandings?.find((s) => s.step === 'p types')?.why).toBe('1 of 2 green runs off the mini')
+      expect(model.stepStandings?.find((s) => s.step === 'p built')?.why).toContain(
+        'wrote files off the mini (dist/a.js)',
+      )
       expect(model.stepStandings?.find((s) => s.step === 'p stay')?.why).toContain('remote: false')
       expect(model.stepStandings?.find((s) => s.step === 'p shy')?.why).toContain('3 times within a week')
       // no admitted project: no list

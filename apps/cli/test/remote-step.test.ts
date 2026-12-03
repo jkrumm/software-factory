@@ -16,6 +16,7 @@ import {
   isStepId,
   parsePhases,
   parseStats,
+  parseWrote,
   remoteScript,
   shq,
   snapshot,
@@ -203,6 +204,19 @@ describe('the image', () => {
     expect(bunOfPackage('{"packageManager":"bun@1.4.3"}')).toBe('1.4.3')
     expect(bunOfPackage('{"packageManager":"pnpm@9.0.0"}')).toBeNull()
     expect(bunOfPackage('not json')).toBeNull()
+  })
+
+  test('the files the step wrote are read from the stats line, the install and caches left out by the host', () => {
+    expect(parseWrote('./packages/ui/dist/index.js\t./a.txt\t')).toEqual(['packages/ui/dist/index.js', 'a.txt'])
+    expect(parseWrote('')).toEqual([])
+    expect(parseWrote(Array.from({ length: 30 }, (_, i) => `f${i}`).join('\t'))).toHaveLength(20)
+  })
+
+  test('the step container marks its start and lists what it wrote after it, outside node_modules and git', () => {
+    const line = script()
+    expect(line).toContain(': > /factory/stamp')
+    expect(line).toContain('-newer /factory/stamp')
+    expect(line).toContain('-name node_modules')
   })
 
   test('the stats the container left', () => {
