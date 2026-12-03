@@ -50,7 +50,11 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [{ name: 'vendor', test: /node_modules[\\/](@tanstack|@base-ui|@floating-ui)[\\/]/ }],
+          groups: [
+            { name: 'vendor', test: /node_modules[\\/](@tanstack|@base-ui|@floating-ui)[\\/]/ },
+            // zod's schemas read its jitless setting when built: its own chunk evaluates before the app's, so zod-csp's config runs first
+            { name: 'zod', test: /node_modules[\\/]zod[\\/]|src[\\/]lib[\\/]zod-csp/ },
+          ],
         },
       },
     },
