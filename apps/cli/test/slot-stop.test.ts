@@ -33,12 +33,11 @@ async function commandWithGrandchild() {
 test('a failed process listing is said, and the command group is still stopped', async () => {
   const proc = Bun.spawn(['sleep', '300'], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', detached: true })
   const warnings: string[] = []
-  const survivors = await stopCommand(
-    proc,
-    2_000,
-    (line) => warnings.push(line),
-    async () => null,
-  )
+  const survivors = await stopCommand(proc, {
+    graceMs: 2_000,
+    warn: (line) => warnings.push(line),
+    list: async () => null,
+  })
   expect(warnings).toHaveLength(1)
   expect(survivors).toEqual([])
   await proc.exited
@@ -49,7 +48,7 @@ test('a process that left the command group is ended with the command past its l
   const { proc, grandchild } = await commandWithGrandchild()
   expect(alive(grandchild)).toBe(true)
   const warnings: string[] = []
-  const survivors = await stopCommand(proc, 2_000, (line) => warnings.push(line))
+  const survivors = await stopCommand(proc, { graceMs: 2_000, warn: (line) => warnings.push(line) })
   expect(warnings).toEqual([])
   expect(survivors).toEqual([])
   expect(alive(grandchild)).toBe(false)

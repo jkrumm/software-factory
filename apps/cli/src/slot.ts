@@ -142,13 +142,11 @@ async function treeNow(pid: number, list: typeof readProcesses): Promise<number[
  */
 export async function stopCommand(
   proc: { pid: number; kill: (signal: NodeJS.Signals) => void },
-  graceMs: number,
-  warn: (line: string) => void,
-  list: typeof readProcesses = readProcesses,
+  options: { graceMs: number; warn: (line: string) => void; list?: typeof readProcesses },
 ): Promise<number[]> {
-  const tree = await treeNow(proc.pid, list)
+  const tree = await treeNow(proc.pid, options.list ?? readProcesses)
   if (tree === null)
-    warn("factory: could not list the command's processes (ps failed); only its process group is stopped\n")
+    options.warn("factory: could not list the command's processes (ps failed); only its process group is stopped\n")
   const pids = [...new Set([proc.pid, ...(tree ?? [])])]
   const busy = (): boolean => groupAlive(proc.pid) || pids.some(alivePid)
   const sendAll = (signal: NodeJS.Signals): void => {
@@ -156,7 +154,7 @@ export async function stopCommand(
     for (const pid of pids) signalPid(pid, signal)
   }
   const waitGone = async (): Promise<void> => {
-    const until = Date.now() + graceMs
+    const until = Date.now() + options.graceMs
     while (busy() && Date.now() < until) await sleep(GRACE_POLL_MS)
   }
   sendAll('SIGTERM')
@@ -820,7 +818,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           ? `factory: the command ran past the quick lane's limit of ${describeLimit(limitMs)}; killed its process tree\n`
           : `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)} (FACTORY_SLOT_RUN_MS, or slots.run in project.yaml); killed its process tree\n`,
       )
-      killing = stopCommand(proc, graceMs, (line) => io.err(line)).then((survivors) => {
+      killing = stopCommand(proc, { graceMs, warn: (line) => io.err(line) }).then((survivors) => {
         if (survivors.length === 0) return
         io.err(
           `factory: ${survivors.length} process(es) of "${name}" survived SIGKILL (pid ${survivors.join(', ')}); the slot is given back anyway\n`,
