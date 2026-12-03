@@ -4,6 +4,9 @@ import { getQueueStates, setQueueState } from '../../src/app/capacity-queue.ts'
 import { addAfter, removeAfter, setPrio, settleIssue } from '../../src/app/planning-chain.ts'
 import { projectSignals } from '../../src/app/planning-signals.ts'
 import { projectStates } from '../../src/app/planning-views.ts'
+import { readChain } from '../../src/read/chain.ts'
+import { readProjectGroups } from '../../src/read/project-groups.ts'
+import { readProjectIndex } from '../../src/read/project-index.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { type OpenIssue, orderQueue } from '../../src/domains/planning/queue.ts'
 import { type IssueId, issueId, issueNumber } from '../../src/kernel/ids.ts'
@@ -635,6 +638,20 @@ describe('a reused row key', () => {
     ])
     expect(after.rows[0]?.reason).toStartWith('key reused: shell was filed as issue_1, now closed')
     expect(after.rows[1]?.reason).toBe('after app:shell')
+    // the other two reads of a row's state agree: the chain and the Projects table
+    const chain = await readChain(world.db.sql, world.clock.now())
+    expect(chain.nodes.map((n) => [n.id, n.state])).toEqual([
+      ['row:app:shell', 'waiting'],
+      ['row:app:split', 'waiting'],
+    ])
+    expect(chain.edges).toEqual([{ from: 'row:app:split', to: 'row:app:shell', closed: false }])
+    const [project] = (
+      await readProjectIndex(world.db.sql, {
+        now: world.clock.now(),
+        groups: await readProjectGroups(undefined),
+      })
+    ).projects
+    expect(project?.plan).toEqual({ done: 0, total: 2 })
   })
 
   test('the same row written again, or with only its title or only its facts edited, stays the done row', async () => {

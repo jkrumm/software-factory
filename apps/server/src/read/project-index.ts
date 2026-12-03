@@ -7,7 +7,7 @@ import {
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { readIssues } from './planning.ts'
+import { readFiledTexts } from './filed-text.ts'
 import { countsOf, DIGEST_WINDOW_MS, shipped as isShipped, type DigestIssue } from '../kernel/digest-scope.ts'
 import { type IssueId, issueId } from '../kernel/ids.ts'
 import { projectOf } from '../kernel/project-of.ts'
@@ -156,7 +156,8 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
     const parsed = PlanFile.safeParse(json(p.plan))
     return parsed.success ? parsed.data.rows.flatMap((r) => (r.issue === undefined ? [] : [issueId(r.issue)])) : []
   })
-  const filedTexts = await readIssues(sql).filedTextsOf(
+  const filedTexts = await readFiledTexts(
+    sql,
     filed.flatMap((row) => (row.state === 'closed' ? [row.issue_id as IssueId] : [])),
   )
   const closed = new Set(
