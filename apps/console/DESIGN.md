@@ -189,7 +189,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
   activity (StepRail of the event log in words), evidence and checkpoints; a right panel with properties and the chain
   around it.
 - **Chain**: basalt-ui's `ChainView` on a canvas step (the owner's choice over the 320 x 144 cards, Issue 4455): a node is the
-  title, the project with an Issue's number and seat letters, and the state as a word; a blocked edge is solid warn, a done one
+  title, a line with an Issue's number, the project and the seat letters, and the state as a word; a blocked edge is solid warn, a done one
   dashed, and a legend names them. No local copy or restyle of
   the part: what a node lacks (reason, age, kind, the planned outline) is basalt-ui's to add. **A chain of more than 60 nodes
   opens collapsed** (`lib/chain-collapse.ts`): every open Issue, the plan rows that may file now (20 per project), and the 6 newest

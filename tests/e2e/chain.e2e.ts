@@ -46,7 +46,8 @@ test('one node per linked API node, with its title, project, number and state as
     await expect(card).toHaveCount(1)
     await expect(card).toContainText(n.repo ?? '')
     // an Issue shows its number; a plan row has none and is Planned
-    if (n.kind === 'issue') await expect(card).toContainText(`#${n.id.replace('issue_', '')}`)
+    // the number leads the line, so a long project name cuts off after it
+    if (n.kind === 'issue') await expect(card).toContainText(`#${n.id.replace('issue_', '')} · ${n.repo}`)
     else {
       await expect(card).not.toContainText('#')
       await expect(card).toContainText('Planned')
