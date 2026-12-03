@@ -125,7 +125,7 @@ filters are chips; below `md` each has a select.
 it), loaded as its own chunk so the other screens do not carry it. The route's `loader` imports that chunk and prefetches the
 chain, so the router fetches both on hover and focus of the sidebar link, and `main.tsx` preloads the route when the page is
 idle. The page is `<Page full>`: a compact header, the graph on a canvas step, and the schedule under it. A node is the title, a
-line with the project (an Issue's number and seat letters after it) and the state as a word; a plan row has no number and reads
+line with an Issue's number, the project and an Issue's seat letters, and the state as a word; a plan row has no number and reads
 Planned. An Issue node opens the Issue in the peek, a plan row its project. An edge from an open blocker is solid warn, from a
 closed one dashed, and the legend names both (the part's warn outline on a waiting node does not render in 3.0.0, signalled
 upstream). Zoom, pan,

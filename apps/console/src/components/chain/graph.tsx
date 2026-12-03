@@ -10,7 +10,7 @@ type ChainNode = CollapsedView['nodes'][number]
 /** A node of the graph: an Issue or a plan row, or the rows of one project folded into one. */
 type Item = { id: string; node: ChainNode } | { id: string; group: ChainGroup }
 
-/** The title, the project (with an Issue's number and seat) and where it stands; a plan row is Planned and has no number. */
+/** The title, an Issue's number, project and seat, and where it stands; a plan row is Planned and has no number. */
 function faceOf(item: Item): ChainFace {
   if ('group' in item) {
     const done = item.group.bucket === 'done'
@@ -24,7 +24,8 @@ function faceOf(item: Item): ChainFace {
   const { node } = item
   const number = issueNumber(node)
   const { state } = lozengeOf(node)
-  const parts = [node.repo ?? 'No project', number ? `#${number}` : null, node.seat ? seatCode(node.seat) : null]
+  // the number first: the line is cut at the node's width, and a long project name must not hide it
+  const parts = [number ? `#${number}` : null, node.repo ?? 'No project', node.seat ? seatCode(node.seat) : null]
   return {
     title: node.title,
     sub: parts.filter(Boolean).join(' · '),
