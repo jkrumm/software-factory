@@ -25,7 +25,7 @@ import {
 import { boundedRead } from './bounded.ts'
 import { followFigures, type FollowShip, readFollowShips } from './fix-follow.ts'
 import { percentile, per, windowOf } from './stats.ts'
-import { spawnSessionIds, USAGE_TIMEOUT_MS } from './usage.ts'
+import { recordsOfSessions, spawnSessionIds, USAGE_TIMEOUT_MS } from './usage.ts'
 
 type Seat = (typeof KPI_SEATS)[number]
 type CostOf = ((issues: readonly string[]) => Promise<number | null>) | null
@@ -643,10 +643,13 @@ async function costOfAttempts(
         if (wanted.has(key) && !attemptOf.has(r.claude)) attemptOf.set(r.claude, key)
       }
       // an OpenCode lead's gateway rows carry its spawn key, never a Claude session its hooks reported
+      const spawned: string[] = []
       for (const a of attempts) {
         const key = keyOf(a.issue_id, a.attempt)
-        for (const id of spawnSessionIds(`lead-${a.issue_id.slice('issue_'.length)}-${a.attempt}`))
+        for (const id of spawnSessionIds(`lead-${a.issue_id.slice('issue_'.length)}-${a.attempt}`)) {
           attemptOf.set(id, key)
+          spawned.push(id)
+        }
       }
       const cost = new Map<string, number>([...wanted].map((key) => [key, 0]))
       if (attemptOf.size === 0) return cost
@@ -655,19 +658,20 @@ async function costOfAttempts(
           SELECT s.id, split_part(s.source_session_id, ':', 1) AS claude FROM usage.sessions s
           WHERE split_part(s.source_session_id, ':', 1) = ANY(${tx.array([...attemptOf.keys()], 'TEXT')})`,
       )
-      if (sessions.length === 0) return cost
       const owner = new Map(sessions.map((s) => [String(s.id), attemptOf.get(s.claude)]))
       const spend = z.array(Spend).parse(
         await tx`
-          SELECT r.session_id AS id, sum(r.cost_usd)::float8 AS cost FROM usage.records_unique r
-          WHERE r.session_id = ANY(${tx.array(
+          SELECT coalesce(r.session_id::text, r.lane_detail->>'session') AS id, coalesce(sum(r.cost_usd), 0)::float8 AS cost
+          FROM ${recordsOfSessions(
+            tx,
             sessions.map((s) => s.id),
-            'BIGINT',
-          )})
-          GROUP BY r.session_id`,
+            spawned,
+          )}
+          GROUP BY 1`,
       )
       for (const s of spend) {
-        const key = owner.get(s.id)
+        // a linked record is summed under its session's id, an unlinked gateway one under its spawn id
+        const key = owner.get(s.id) ?? attemptOf.get(s.id)
         if (key !== undefined) cost.set(key, (cost.get(key) ?? 0) + s.cost)
       }
       return cost

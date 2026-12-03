@@ -125,7 +125,7 @@ describe('the light seat delivers', () => {
   test('stays closed while light has fewer than ten finished first watches, even with the cost known', async () => {
     await sql`CREATE SCHEMA usage`
     await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
-    await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`
+    await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric, source text, lane_detail jsonb)`
     // light attempts cost 0.1, 0.2 and 0.3 (mean 0.2); the lead row's attempts of lead Issues 2, 3 and 4 (mean 3); the
     // lead attempt after L2's move-up 1, a single one, so the lead row's mean stands in for it
     const sessions: [string, number][] = [
@@ -277,7 +277,7 @@ describe('the move-up steps, the filed seats and the move-up seat of the lead ro
     await sql`DROP SCHEMA IF EXISTS usage CASCADE`
     await sql`CREATE SCHEMA usage`
     await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
-    await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`
+    await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric, source text, lane_detail jsonb)`
 
     // light Issues: one moves up for each sign and the lead row finishes it, one regresses again after its move, one passes
     await filed('issue_101', null)
