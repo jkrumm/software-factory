@@ -1097,11 +1097,18 @@ class Lander {
     if (ids.some((id) => id === null)) return null
     const texts: Ran[] = []
     for (const rev of revs) texts.push(await this.sh.run(['git', '--literal-pathspecs', 'show', `${rev}:${file}`]))
-    // a byte that is no UTF-8 reads as U+FFFD, and two different ones would compare equal. The decoder drops one leading
-    // BOM, so only a second one reaches this test: a single BOM is not seen here.
+    const sizes: (string | null)[] = []
+    for (const rev of revs)
+      sizes.push(await this.sh.read(['git', '--literal-pathspecs', 'cat-file', '-s', `${rev}:${file}`]))
+    // a byte that is no UTF-8 reads as U+FFFD, and two different ones would compare equal. The decoder also drops a leading
+    // BOM and replaces a bad byte, so a text whose UTF-8 length is not its blob's size is refused: that is any BOM, one or two.
     if (
       texts.some(
-        (ran) => ran.code !== 0 || ran.out.includes('\0') || ran.out.includes('\uFFFD') || ran.out.startsWith('\uFEFF'),
+        (ran, i) =>
+          ran.code !== 0 ||
+          ran.out.includes('\0') ||
+          ran.out.includes('\uFFFD') ||
+          sizes[i] !== String(Buffer.byteLength(ran.out)),
       )
     )
       return null
