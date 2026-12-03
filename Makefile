@@ -99,7 +99,8 @@ check-static:
 	@echo "==> format (oxfmt --check)"
 	@bunx --no-install oxfmt --check .
 	@echo "==> lint (oxlint --type-aware, zero warnings)"
-	@bunx --no-install oxlint -c .oxlintrc.json --type-aware --deny-warnings apps packages tests scripts
+	@bunx --no-install oxlint -c .oxlintrc.json --type-aware --deny-warnings --ignore-pattern 'apps/server/**' apps packages tests scripts
+	@bunx --no-install oxlint -c apps/server/.oxlintrc.json --type-aware --deny-warnings apps/server
 	@echo "==> shellcheck"
 	@shellcheck $$(git ls-files "scripts/*.sh")
 	@echo "==> typecheck (tsc --noEmit)"

@@ -302,11 +302,6 @@
     "apps/console/src/routeTree.gen.ts",
     "apps/console/dist/**"
   ],
-  "overrides": [
-    { "files": ["packages/accounts/**"], "rules": { "typescript/no-non-null-assertion": "off" } },
-    {
-      "files": ["apps/server/test/work/table-types.test.ts"],
-      "rules": { "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description" }] }
-    }
-  ]
+  // apps/server lints with its own config beside it: basalt-server's preset, then this file.
+  "overrides": [{ "files": ["packages/accounts/**"], "rules": { "typescript/no-non-null-assertion": "off" } }]
 }

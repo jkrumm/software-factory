@@ -1,0 +1,20 @@
+// The server's lint is basalt-server's preset with the repo's own rules after it (the Makefile runs both configs: the
+// root's for everything else). Doctor and the package AGENTS.md, "Lint".
+{
+  "extends": ["./node_modules/basalt-server/oxlint.json", "../../.oxlintrc.json"],
+  "ignorePatterns": ["node_modules", "dist", "coverage"],
+  "overrides": [
+    // The server's logger is `console`: every line is stamped and an error one is also a record (adapters/otel/console.ts).
+    { "files": ["src/**", "test/**"], "rules": { "no-console": "off" } },
+    // The edge folder is `src/api`, not the preset's `src/app.ts` and `src/http`. An override replaces the rule's whole
+    // list, so the telemetry ban is restated.
+    {
+      "files": ["src/api/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{ "regex": "^@opentelemetry/" }] }] }
+    },
+    {
+      "files": ["test/work/table-types.test.ts"],
+      "rules": { "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description" }] }
+    }
+  ]
+}
