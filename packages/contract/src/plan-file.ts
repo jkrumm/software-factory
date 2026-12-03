@@ -46,7 +46,7 @@ export const PlanRow = z
     lane: LaneName.optional(),
     /** the queue priority its Issue is filed with, as `factory issue prio` sets it: higher runs first among the queued; default 0 */
     prio: z.number().int().min(-1000).max(1000).optional(),
-    /** `spec`: the row's lead owes a one-page Spec before it builds, and the ship is refused without one */
+    /** `gate`: the row's lead owes a one-page Spec and waits for the owner's verdict; `spec` is read as none */
     checkpoint: CheckpointName.optional(),
     /** a project name; default: the project whose plan this is */
     repo: z.string().regex(PROJECT_NAME, 'a project name').optional(),
@@ -188,6 +188,11 @@ export function parsePlan(raw: unknown, lanes: readonly string[] | null = []): P
   const retired = parsed.data.rows
     .filter((row) => row.stable_days !== undefined)
     .map((row) => `row ${row.key}: stable_days is retired and ignored (memory is the limit, not a stable week)`)
+  const unread = parsed.data.rows.filter((row) => row.checkpoint === 'spec').map((row) => row.key)
+  const noCheckpoint =
+    unread.length > 0
+      ? [`checkpoint: spec is read as none (rows ${unread.join(', ')}); gate is the one checkpoint`]
+      : []
   const unknown =
     lanes === null
       ? []
@@ -205,7 +210,7 @@ export function parsePlan(raw: unknown, lanes: readonly string[] | null = []): P
       (row) =>
         `row ${row.key}: a seat above the lead row has no seat.why, so the row files on the lead row with move-up ({role: lead, moveUp: true}: the strong row only if its lead struggles); to start it on the seat it names, add seat.why (one sentence on what the work needs)`,
     )
-  return { ok: true, plan: parsed.data, warnings: [...retired, ...unknown, ...unsaid] }
+  return { ok: true, plan: parsed.data, warnings: [...retired, ...noCheckpoint, ...unknown, ...unsaid] }
 }
 
 /**

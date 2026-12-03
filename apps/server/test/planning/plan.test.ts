@@ -112,6 +112,13 @@ describe('docs/plan.yaml', () => {
     expect(result.warnings.some((w) => w.includes('stable_days is retired'))).toBe(true)
   })
 
+  test('checkpoint: spec parses and warns once that it is read as none; gate warns nothing', () => {
+    const result = parsePlan({ version: 1, rows: [row('a', { checkpoint: 'spec' }), row('b', { checkpoint: 'gate' })] })
+    expect(result.ok && result.warnings).toEqual([
+      'checkpoint: spec is read as none (rows a); gate is the one checkpoint',
+    ])
+  })
+
   test('a lane the project does not declare is a warning, not a broken plan; a bad name or an adopted row is refused', () => {
     const rows = [row('a', { lane: 'apple' }), row('b', { lane: 'web' }), row('c')]
     const result = parsePlan({ version: 1, rows }, ['apple'])

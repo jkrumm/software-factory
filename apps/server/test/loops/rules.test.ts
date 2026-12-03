@@ -241,17 +241,16 @@ test('a size answer takes the size and kind, never an edge', () => {
     checkpoint: 'spec',
     reason: 'three file edits',
   }
-  // stated edges: the Spec flag is the filer's
   expect(checkSettle(settling({ statedEdges: true }), answer)).toEqual({
     ok: true,
     reason: 'three file edits',
-    refinement: { kind: 'docs', checkpoint: undefined, size: 'small' },
+    refinement: { kind: 'docs', size: 'small' },
   })
-  // a small change owes no Spec, and an edge the answer names is not read
+  // an edge the answer names is not read
   expect(checkSettle(settling(), answer)).toEqual({
     ok: true,
     reason: 'three file edits',
-    refinement: { kind: 'docs', checkpoint: undefined, size: 'small' },
+    refinement: { kind: 'docs', size: 'small' },
   })
 })
 
@@ -283,24 +282,9 @@ test('a kind is refined only for an owner or agent request, and only to a differ
   expect(kindOf({ kind: 'incident' }, 'docs')).toBeUndefined()
 })
 
-test('a Spec checkpoint is flagged by triage for any asked Issue of a session or more, never for an incident, and only as `spec`', () => {
-  const flagOf = (
-    facts: Partial<SettlingFacts>,
-    checkpoint: TriageAnswer['checkpoint'],
-    size: TriageAnswer['size'] = 'medium',
-  ) => {
-    const checked = checkSettle(settling(facts), triaged({ checkpoint, size }))
-    return checked.ok ? checked.refinement.checkpoint : 'refused'
-  }
-  expect(flagOf({}, 'spec')).toBe('spec')
-  expect(flagOf({}, 'spec', 'large')).toBe('spec')
-  expect(flagOf({ origin: 'github' }, 'spec')).toBe('spec')
-  expect(flagOf({}, null)).toBeUndefined()
-  expect(flagOf({}, undefined)).toBeUndefined()
-  expect(flagOf({ kind: 'incident' }, 'spec')).toBeUndefined()
-  // a one-line config change is an hour's work, and an unsized Issue is its lead's to judge: no Spec is owed (Issue 1096)
-  expect(flagOf({ title: 'Raise the plan file limit to 256 KiB' }, 'spec', 'small')).toBeUndefined()
-  expect(flagOf({}, 'spec', null)).toBeUndefined()
+test("triage's Spec flag is not applied: a settle answer that carries it refines no checkpoint", () => {
+  const checked = checkSettle(settling(), triaged({ checkpoint: 'spec', size: 'large' }))
+  expect(checked).toEqual({ ok: true, reason: 'builds on it', refinement: { kind: undefined, size: 'large' } })
 })
 
 test('the settle request shows at most 40 open Issues, cleaned, and the Issue’s own words', () => {

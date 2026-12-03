@@ -98,7 +98,7 @@ Code: [`decision.ts`](https://github.com/jkrumm/software-factory/blob/master/app
 
 ## Owner gate
 
-An owner gate is a stop you place yourself: an Issue or plan row with the checkpoint `gate`. Its Spec waits for your verdict, with no default and no settling by rule. It holds only what needs your answer: after two hours with work behind it, a replan frees what stands under every answer.
+An owner gate is a stop you place yourself: an Issue or plan row with the checkpoint `gate`, the one checkpoint there is. Its Spec waits for your verdict, with no default and no settling by rule. It holds only what needs your answer: after two hours with work behind it, a replan frees what stands under every answer.
 
 ## Errand
 

@@ -24,9 +24,9 @@ export interface NewIssueInput {
   seat?: Record<string, unknown> | undefined
   /** the resource, already a valid lane name */
   lane?: string | undefined
-  /** `spec`: the lead owes a Spec before it builds */
+  /** `gate`: the lead owes a Spec only the owner's verdict ends; `spec` is read as none */
   checkpoint?: 'spec' | 'gate' | undefined
-  /** a Spec the filer wrote (markdown): stored with the Issue, which the queue holds until it has a verdict; implies the `spec` checkpoint */
+  /** a Spec the filer wrote (markdown): stored with the Issue, which the queue holds until it has a verdict */
   spec?: string | undefined
   /** its title; default: the first `# ` heading, else the Issue's title */
   specTitle?: string | undefined

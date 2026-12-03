@@ -27,11 +27,9 @@ export interface SettlingFacts {
   prio: number
 }
 
-/** What triage corrected or flagged on the Issue when it settled it. */
+/** What triage corrected on the Issue when it settled it. Its answer's Spec flag is parsed and not applied (NL64). */
 export interface Refinement {
   kind?: RefinedKind | undefined
-  /** `spec`: a new public surface, a data model, a dependency of weight or an unseen screen: the lead owes a Spec first */
-  checkpoint?: 'spec' | undefined
   /** triage's size of the work, kept on the Issue: the light seat's rule reads it */
   size?: IssueSize | undefined
 }
@@ -44,7 +42,7 @@ export const MAX_CANDIDATES = 40
  * nothing open beside it in its repo need no model: settle now. Anything else (a person's or an agent's request, a plan
  * row, a GitHub issue) needs its size (and kind): the light seat's rule reads the size, and an Issue settled with none
  * never reached it (NL51). It is `size`: `factory-triage` is asked with no candidates, so it can name no edge, and its
- * kind, size and Spec flag are taken. Triage adds no edge: an edge between Issues is the filer's (`--after`, a plan row)
+ * kind and size are taken. Triage adds no edge: an edge between Issues is the filer's (`--after`, a plan row)
  * or the plan steward's, which reads an Issue that still waits (`app/loops/plan-steward.ts`).
  */
 export function settleRule(facts: SettlingFacts, candidates: readonly TriageCandidate[]): 'now' | 'size' {
@@ -57,13 +55,6 @@ export function settleRule(facts: SettlingFacts, candidates: readonly TriageCand
 function refinable(facts: Pick<SettlingFacts, 'kind' | 'origin' | 'fromAlert'>): boolean {
   return facts.kind !== 'incident' && !facts.fromAlert && (facts.origin === 'you' || facts.origin === 'factory')
 }
-
-/**
- * Triage's `spec` flag stands only on work of a session or more. An hour's change (or one triage could not size) is its
- * lead's to decide: the owner said on 2026-11-14 that a one-line limit raise (Issue 1024) and four more Specs triage made
- * owed should not have reached him (Issue 1096).
- */
-const SPEC_SIZES: readonly string[] = ['medium', 'large']
 
 export function settleRequest(
   facts: SettlingFacts,
@@ -87,11 +78,11 @@ export function settleRequest(
 export type SettleChecked = { ok: true; reason: string; refinement: Refinement } | { ok: false; why: string }
 
 /**
- * What a settle answer may change: the kind of a request (a guess a person or an agent made), the size, and the Spec flag
- * (not where the filer stated its edges: it decided that). Its edges are never read: triage adds none.
+ * What a settle answer may change: the kind of a request (a guess a person or an agent made) and the size. Its edges are
+ * never read: triage adds none.
  */
 export function checkSettle(
-  facts: Pick<SettlingFacts, 'kind' | 'origin' | 'fromAlert' | 'statedEdges'>,
+  facts: Pick<SettlingFacts, 'kind' | 'origin' | 'fromAlert'>,
   answer: TriageAnswer,
 ): SettleChecked {
   if (answer.amend !== null) return { ok: false, why: 'a settle answer amends nothing' }
@@ -102,12 +93,5 @@ export function checkSettle(
     answer.kind !== facts.kind
       ? (answer.kind as RefinedKind)
       : undefined
-  const checkpoint =
-    !facts.statedEdges &&
-    facts.kind !== 'incident' &&
-    answer.checkpoint === 'spec' &&
-    SPEC_SIZES.includes(answer.size ?? '')
-      ? 'spec'
-      : undefined
-  return { ok: true, reason: answer.reason, refinement: { kind: refined, checkpoint, size: answer.size ?? undefined } }
+  return { ok: true, reason: answer.reason, refinement: { kind: refined, size: answer.size ?? undefined } }
 }

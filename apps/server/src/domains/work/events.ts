@@ -49,7 +49,7 @@ export const PAYLOADS = {
       .optional(),
     /** the resource it runs in; the project's `lanes:` cap the leads of a lane (old events carry none) */
     lane: LaneName.optional(),
-    /** the lead owes a Spec before it builds, and the ship is refused without one (`docs/architecture.md`, "The Spec checkpoint") */
+    /** `gate`: the lead owes a Spec, the ship is refused without one and only the owner's verdict ends its wait; `spec` is read as none (NL64) */
     checkpoint: z.enum(['spec', 'gate']).optional(),
     /** the filer stated the edges (`--after`, or `--alone` for none): they are final, settling adds none */
     edges: z.literal('stated').optional(),
@@ -60,7 +60,7 @@ export const PAYLOADS = {
     /** the loop whose finding intake filed it from (`LoopFinding.loop`): the queue order puts it behind (old events carry none) */
     loop: text.optional(),
   }),
-  /** triage and the chain are done: it may be queued; triage may refine an owner or agent request's kind and flag it `checkpoint: spec` (old events carry none) */
+  /** triage and the chain are done: it may be queued; triage may refine an owner or agent request's kind; `checkpoint` is what events before NL64 carry, and nothing reads it */
   settled: z.object({
     kind: z.enum(ISSUE_KINDS).optional(),
     checkpoint: z.literal('spec').optional(),

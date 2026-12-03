@@ -44,8 +44,6 @@ function evolve(
 ): Issue {
   const settled = kind === 'settled' ? PAYLOADS.settled.parse(payload) : undefined
   const refined = settled?.kind
-  // a filer's gate is never turned into a plain Spec by triage
-  const checkpoint = issue.checkpoint ?? settled?.checkpoint
   const size = settled?.size ?? issue.size
   const started = kind === 'lead_started' ? PAYLOADS.lead_started.parse(payload) : undefined
   const moved = kind === 'moved_up' && transition.to === 'queued' ? PAYLOADS.moved_up.parse(payload) : undefined
@@ -56,7 +54,6 @@ function evolve(
     ...rest,
     ...(kind === 'seated' ? { seat: PAYLOADS.seated.parse(payload) } : {}),
     kind: refined ?? issue.kind,
-    ...(checkpoint ? { checkpoint } : {}),
     ...(size ? { size } : {}),
     ...(ranOn ? { ranOn } : {}),
     // an owner's re-seat of a moved-up Issue is the seat the next lead starts on: it ends the named row

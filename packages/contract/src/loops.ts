@@ -124,7 +124,7 @@ export const TriageAnswer = z.object({
   after: z.array(IssueId).max(10),
   kind: z.enum(ISSUE_KINDS).nullable(),
   size: z.enum(ISSUE_SIZES).nullable(),
-  /** settle mode: `spec` when the change is a new public surface, a data model, a dependency of weight or an unseen screen */
+  /** settle mode: parsed and not applied (NL64: `gate` is the one checkpoint, and only a filer sets it) */
   checkpoint: z.literal('spec').nullable().optional(),
   reason: Line,
 })

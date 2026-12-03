@@ -7,7 +7,7 @@ import type { EventKind } from './events.ts'
 export const EVENT_MEANS: Record<EventKind, string> = {
   filed: 'Triage made it an Issue; it begins `settling`',
   settled:
-    "Triage and the chain are done; it may be queued. Carries the refined Kind when triage corrected an owner's or agent's request, and `checkpoint: spec` when triage flagged it, and the size triage judged (`small`, `medium`, `large`)",
+    "Triage and the chain are done; it may be queued. Carries the refined Kind when triage corrected an owner's or agent's request, and the size triage judged (`small`, `medium`, `large`)",
   admitted: 'Capacity lets a lead start: the next attempt',
   lead_started:
     "The attempt's lead runs in its terminal, on the seat it records (tier, effort, the role row: `lead`, `light`, or the filed seat's, and the program when it is not Claude Code), and the reviewer row its reviews were assigned (`reviewer` or `reviewer-cheap`; none on the attached path of a crash replay)",

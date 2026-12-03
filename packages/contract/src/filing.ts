@@ -106,7 +106,7 @@ export const FILING = {
   },
   seat: {
     shape:
-      'optional, and omitted is the default: file no seat. One JSON object, one of two forms, {"tier", "effort"} or {"role"}, either with "moveUp": true and "why": "<one sentence>". Omitted, the lead starts on the role table\'s light row when the light rule names the Issue (a hygiene finding, kind docs, an unrouted monitor alert, or triage\'s size small with no design checkpoint and none of the words that keep it off), else on the lead row',
+      'optional, and omitted is the default: file no seat. One JSON object, one of two forms, {"tier", "effort"} or {"role"}, either with "moveUp": true and "why": "<one sentence>". Omitted, the lead starts on the role table\'s light row when the light rule names the Issue (a hygiene finding, kind docs, an unrouted monitor alert, or triage\'s size small with no `gate` and none of the words that keep it off), else on the lead row',
     tiers: BARE_TIERS,
     efforts: EFFORTS,
     notes: [
@@ -130,18 +130,15 @@ export const FILING = {
   },
   checkpoint: {
     shape:
-      "optional; `spec` makes the lead write its plan as a Spec before it builds, and the ship is refused without one; nobody waits on it. `gate` is an owner gate, the one way a filer makes the owner read: the same Spec, and only the owner's own verdict ends the wait",
+      "optional; `gate` is an owner gate, the one checkpoint and the one way a filer makes the owner read: the lead writes its plan as a Spec, the ship is refused without one, and only the owner's own verdict ends the wait",
     notes: [
-      "Set `spec` for a new public surface (an API, a CLI verb, a contract), a new data model or a migration that changes meaning, or a new dependency of weight, and only for work of a session or more. Never for an hour's change (a constant, a limit, a config line) or a change inside an existing surface: its lead decides those.",
-      "The lead's Spec is its plan: it opens with Build and Decided, the lead submits it and builds at once, and it reaches no one's Needs you. The owner may comment on it at any time, and the comment reaches the lead as a note. What in it is the owner's (product direction, an unseen look with real variants, spend, security policy, other people's data, a change that cannot be undone) the lead raises beside it as a Decision.",
-      "It is not Spec material, so never set it for these: research and then build (the lead researches, then builds, with no page between); a name, a file path, a subpath or an export layout; a direction the owner already stated (quote him in the facts, and the lead builds on it); a choice the repo's own standards rank.",
       '`gate` is for an Issue whose rows must not start until the owner has said so (a product gate): no default is taken, no rule settles it, and every Issue `after` it waits for his own verdict. It costs a waiting lead and a held chain for as long as he takes: never use it for a choice the lead can make.',
+      '`spec` is still accepted, so old plan files parse, and is read as none: no Spec is owed. A lead writes a Spec of its own when the change calls for one.',
     ],
-    example: 'spec',
+    example: 'gate',
   },
   spec: {
-    shape:
-      'optional; a Spec you already wrote (markdown), handed over with the Issue: `--spec @docs/v2/spec.md`; it implies `--checkpoint spec`',
+    shape: 'optional; a Spec you already wrote (markdown), handed over with the Issue: `--spec @docs/v2/spec.md`',
     notes: [
       'The Spec is stored with the Issue and shown to the owner as a Spec with a verdict; no lead copies it. The Issue is filed and settled as always, and the queue holds it (reason `spec`) until the Spec has a verdict.',
       `With no verdict in ${SPEC_WAIT_HOURS} hours the factory records a looks_good for you and the lead starts on the defaults the Spec names, so the queue never waits on the owner. The lead reads the verdict and builds; it does not submit another Spec.`,
@@ -163,11 +160,11 @@ export const FILING = {
     {
       flag: '--checkpoint',
       meaning:
-        "optional: `spec` makes the lead submit its plan as a Spec before it builds, and nobody waits on it; `gate` the same, and the Issue waits for the owner's own verdict with no default",
+        "optional: `gate`, the one checkpoint: the lead submits its plan as a Spec and the Issue waits for the owner's own verdict with no default (`spec` is read as none)",
     },
     {
       flag: '--spec',
-      meaning: `optional Spec you wrote, markdown (\`@file\` reads a file): Build and Decided, at most ${SPEC_VISIBLE_MAX} characters outside <details> blocks, code fences and images (refused with the count otherwise); stored with the Issue, which the queue holds until the owner gives a verdict (24 hours at most); implies \`--checkpoint spec\``,
+      meaning: `optional Spec you wrote, markdown (\`@file\` reads a file): Build and Decided, at most ${SPEC_VISIBLE_MAX} characters outside <details> blocks, code fences and images (refused with the count otherwise); stored with the Issue, which the queue holds until the owner gives a verdict (24 hours at most)`,
     },
     {
       flag: '--spec-title',

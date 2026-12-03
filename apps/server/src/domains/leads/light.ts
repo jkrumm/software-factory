@@ -34,8 +34,8 @@ export interface LightFacts {
   kind: string
   /** triage's size, null when it judged none */
   size: string | null
-  /** triage flagged a design choice (`checkpoint: spec`) */
-  spec: boolean
+  /** an owner gate (the checkpoint `gate`): its Spec is the owner's to judge */
+  gate: boolean
   /** the key of the hygiene finding that filed it (`links:docs/x.md`, `judgment:stale:docs/y.md`, `probe:readme`), if one did */
   hygieneKey: string | null
   /** a monitor alerted with no door route and the factory filed it home: its fix is a route */
@@ -50,9 +50,8 @@ export interface LightFacts {
 
 /**
  * Work whose words say it touches a migration, security or a public surface stays on the lead row even when triage called
- * it `small` and raised no design checkpoint: triage's checkpoint names a new surface, a data model, a dependency or an
- * unseen screen, and these words are the same classes read from the filing, a deterministic net a lead's text cannot talk
- * its way past. A false hit costs a cheap seat, a miss costs a regression.
+ * it `small`: the words are read from the filing, a deterministic net a lead's text cannot talk its way past. A false
+ * hit costs a cheap seat, a miss costs a regression.
  */
 const OUT_OF_SCOPE =
   /\b(?:migrat\w*|secur\w*|auth(?:n|z|entication|orization|orisation)?|permissions?|credentials?|secrets?|passwords?|vulnerab\w*|cve-\d+|policy\.ts|breaking change|public (?:api|surface)|new (?:route|endpoint|verb|command|api|screen))\b|\.sql\b/i
@@ -68,7 +67,7 @@ export function lightRule(facts: LightFacts): string | null {
   if (facts.hygieneKey !== null) return `hygiene:${hygieneFinder(facts.hygieneKey)}`
   if (facts.kind === 'docs') return 'kind:docs'
   if (facts.unroutedMonitor) return 'alert:route'
-  if (facts.triageSmall && facts.size === 'small' && !facts.spec && !outOfScope(facts.text)) {
+  if (facts.triageSmall && facts.size === 'small' && !facts.gate && !outOfScope(facts.text)) {
     return 'triage:small'
   }
   return null
