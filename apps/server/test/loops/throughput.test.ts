@@ -884,7 +884,7 @@ describe('standing memory of the tenant class', () => {
   })
 })
 
-describe('slot-minutes per closed Issue and check-fast steps', () => {
+describe('slot-minutes per closed Issue and the steps it counts', () => {
   let n = 0
   const closedAt = async (repo: string, at: Date) => {
     const id = `issue_${2000 + ++n}`
@@ -924,15 +924,47 @@ describe('slot-minutes per closed Issue and check-fast steps', () => {
     expect(ranked).toEqual([])
   })
 
-  test('the other steps still rank while check-fast is left out, and the query says so', async () => {
-    for (let d = 8; d <= 20; d++) await day('other', d, 0)
+  test('a step the baseline does not hold is left out, so a suite that moves into a slot files nothing', async () => {
+    for (let d = 8; d <= 20; d++) await day('slotmove', d, 0)
     for (let d = 1; d <= 6; d++) {
-      await day('other', d, 1)
-      await step({ repo: 'other', name: 'other e2e', at: daysAgo(d), ms: 10 * 60_000 })
+      await day('slotmove', d, 0)
+      await step({ repo: 'slotmove', name: 'slotmove make test', at: daysAgo(d), ms: 10 * 60_000 })
     }
-    const [found] = (await read('other', { from: ago(7 * DAY) })).ranked
-    expect(found).toMatchObject({ value: 6, target: 1 })
-    expect(found?.query).toContain('leaves out 30 min of `check-fast` steps')
+    const { perIssue, ranked } = await read('slotmove', { from: ago(7 * DAY) })
+    expect(perIssue).toMatchObject({ minutes: 12, closed: 12, baselineMedian: 1, leftOutMinutes: 60 })
+    expect(ranked).toEqual([])
+  })
+
+  test('one 10 minute one-off step over otherwise flat steps files nothing', async () => {
+    for (let d = 1; d <= 20; d++) await day('oneoff', d, 0)
+    await step({ repo: 'oneoff', name: 'oneoff writes test', at: daysAgo(2), ms: 10 * 60_000 })
+    const { perIssue, ranked } = await read('oneoff', { from: ago(7 * DAY) })
+    expect(perIssue).toMatchObject({ leftOutMinutes: 10 })
+    expect(ranked).toEqual([])
+  })
+
+  test('a step the baseline holds counts, and the query names no left-out minutes', async () => {
+    for (let d = 8; d <= 20; d++) {
+      await day('sidestep', d, 0)
+      await step({ repo: 'sidestep', name: 'sidestep e2e', at: daysAgo(d), ms: 10 * 60_000 })
+    }
+    for (let d = 1; d <= 6; d++) {
+      await day('sidestep', d, 0)
+      await step({ repo: 'sidestep', name: 'sidestep e2e', at: daysAgo(d), ms: 30 * 60_000 })
+    }
+    const [found] = (await read('sidestep', { from: ago(7 * DAY) })).ranked
+    expect(found).toMatchObject({ value: 16, target: 6 })
+    expect(found?.query).not.toContain('leaves out')
+  })
+
+  test('a one-off step in the baseline is not in its median', async () => {
+    for (let d = 8; d <= 11; d++) await day('steadybase', d, 0)
+    for (const d of [10, 11]) {
+      await step({ repo: 'steadybase', name: 'steadybase writes test', at: daysAgo(d), ms: 30 * 60_000 })
+    }
+    for (let d = 1; d <= 6; d++) await day('steadybase', d, 0)
+    const { perIssue } = await read('steadybase', { from: ago(7 * DAY) })
+    expect(perIssue).toMatchObject({ baselineMedian: 1 })
   })
 
   test('a baseline that holds them counts them, and compares with its days that do', async () => {

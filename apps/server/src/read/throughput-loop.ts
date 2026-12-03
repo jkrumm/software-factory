@@ -121,18 +121,36 @@ const stepRows = async (tx: SQL, from: Date, to: Date) =>
       FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}`) as unknown[]
   ).map((raw) => StepRow.parse(raw))
 
+/** A step's name as the slot-minutes figure counts it: a lead's `factory-<issue>-<attempt> ` prefix left off (`stepNames` does the same). */
+const COUNTED_NAME = "regexp_replace(name, '^factory-[0-9]+-[0-9]+ ', '')"
+
+/** A step's key in the `Set` `countingSteps` returns: its repo and its name, a lead's `factory-<issue>-<attempt> ` prefix left off. */
+const stepKey = (repo: string, name: string): string => `${repo}\n${name.replace(/^factory-\d+-\d+ /, '')}`
+
 /**
- * The repos whose slot-minutes per closed Issue count their `check-fast` steps: those that recorded one on at least
- * `MIN_CUT_BASELINE_DAYS` days of the baseline before `before`. A repo that starts slotting its whole fast check (what
- * `budgets.fast` asks) runs no more than it did, so until the baseline holds those steps too they are left out.
+ * The steps that count in the slot-minutes figure: those whose name the repo recorded on at least `MIN_CUT_BASELINE_DAYS`
+ * days of the baseline before `before`. A step a repo newly puts into slots (an existing suite moved there, a one-off
+ * ad-hoc run) has no such record, so it is left out until the baseline holds it, as `check-fast` always was. `withFast`:
+ * the repos that record `check-fast` that way, whose baseline median takes only the days that recorded one.
  */
-const countingCheckFast = async (tx: SQL, before: Date, epoch: Date | null): Promise<Set<string>> => {
+const countingSteps = async (
+  tx: SQL,
+  before: Date,
+  epoch: Date | null,
+): Promise<{ steps: Set<string>; withFast: Set<string> }> => {
   const since = countedFrom(new Date(before.getTime() - BASELINE_DAYS * DAY_MS), epoch)
   const rows: unknown[] = await tx`
-    SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo FROM factory.step_costs
-    WHERE repo IS NOT NULL AND at >= ${since} AND at < ${before} AND right(name, ${CHECK_FAST_SUFFIX.length}::int) = ${CHECK_FAST_SUFFIX}
-    GROUP BY 1 HAVING count(DISTINCT date_trunc('day', at)) >= ${MIN_CUT_BASELINE_DAYS}`
-  return new Set(rows.map((raw) => z.object({ repo: z.string() }).parse(raw).repo))
+    SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, ${tx.unsafe(COUNTED_NAME)} AS name FROM factory.step_costs
+    WHERE repo IS NOT NULL AND at >= ${since} AND at < ${before}
+    GROUP BY 1, 2 HAVING count(DISTINCT date_trunc('day', at)) >= ${MIN_CUT_BASELINE_DAYS}`
+  const steps = new Set<string>()
+  const withFast = new Set<string>()
+  for (const raw of rows) {
+    const row = z.object({ repo: z.string(), name: z.string() }).parse(raw)
+    steps.add(stepKey(row.repo, row.name))
+    if (row.name.endsWith(CHECK_FAST_SUFFIX)) withFast.add(row.repo)
+  }
+  return { steps, withFast }
 }
 
 const HOUR_MS = 3_600_000
@@ -223,9 +241,9 @@ async function readTenantFacts(
  * The host over `[from, to)` as the throughput loop ranks it: the raw figures per project from `step_costs`, the closed
  * Issues, the notable processes and the queue intervals. `peakBudgetMib` is a project's `budgets.peak` (the default
  * for a project not in it). With `baseline`, a project's slot-minutes per closed Issue also carries the median of the same
- * ratio per day over the 14 days before `from`. That ratio counts `check-fast` steps only for the repos of
- * `countingCheckFast`, and their median only the days that recorded one. Every figure is SQL over stored rows, bounded so a slow read ends as an
- * error the pass notes.
+ * ratio per day over the 14 days before `from`. That ratio counts only the steps `countingSteps` names, and a repo that
+ * records `check-fast` takes its median over the days that recorded one. Every figure is SQL over stored rows, bounded so a
+ * slow read ends as an error the pass notes.
  */
 export async function readWindowFacts(
   sql: SQL,
@@ -236,7 +254,7 @@ export async function readWindowFacts(
     baseline: boolean
     /**
      * the start of the ranking window this read's slot-minutes per closed Issue are compared with (default `from`): its
-     * baseline decides whether `check-fast` steps count, so a before, its target and its after count the same steps
+     * baseline decides which steps count, so a before, its target and its after count the same steps
      */
     comparedFrom?: Date
     /** the counting epoch: the window starts there when it is later, and a baseline it cuts needs 3 days after it */
@@ -250,7 +268,7 @@ export async function readWindowFacts(
   return boundedRead(sql, 20_000, async (tx) => {
     const steps = await stepRows(tx, from, to)
     const comparedFrom = countedFrom(options.comparedFrom ?? from, epoch)
-    const withFast = await countingCheckFast(tx, comparedFrom, epoch)
+    const counting = await countingSteps(tx, comparedFrom, epoch)
     const leftOut = new Map<string, number>()
 
     const runs = new Map<string, WindowFacts['runs'][number]>()
@@ -271,7 +289,7 @@ export async function readWindowFacts(
       }
       r.runs++
       r.minutes += minutes
-      if (row.name.endsWith(CHECK_FAST_SUFFIX) && !withFast.has(row.repo)) {
+      if (!counting.steps.has(stepKey(row.repo, row.name))) {
         leftOut.set(row.repo, (leftOut.get(row.repo) ?? 0) + minutes)
       }
       if (failed) {
@@ -305,14 +323,16 @@ export async function readWindowFacts(
       // a baseline the epoch cuts is a median of the days after it: with fewer than 3 of them there is none
       const needed = isCut(wanted, epoch) ? MIN_CUT_BASELINE_DAYS : 1
       // a repo that counts check-fast compares with its days that recorded one, and a median of fewer than 3 is none
-      const keep = tx.array([...withFast], 'TEXT')
+      const keep = tx.array([...counting.withFast], 'TEXT')
+      const counted = tx.array([...counting.steps], 'TEXT')
       const rows: unknown[] = await tx`
         WITH step AS (
           SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, date_trunc('day', at) AS d, duration_ms,
-            right(name, ${CHECK_FAST_SUFFIX.length}::int) = ${CHECK_FAST_SUFFIX} AS fast
+            right(name, ${CHECK_FAST_SUFFIX.length}::int) = ${CHECK_FAST_SUFFIX} AS fast,
+            (${tx.unsafe(REPO_OF_STEP)} || chr(10) || ${tx.unsafe(COUNTED_NAME)}) = ANY(${counted}) AS counted
           FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${since} AND at < ${from}),
         slot AS (
-          SELECT repo, d, coalesce(sum(duration_ms) FILTER (WHERE repo = ANY(${keep}) OR NOT fast), 0) / 60000.0 AS m
+          SELECT repo, d, coalesce(sum(duration_ms) FILTER (WHERE counted), 0) / 60000.0 AS m
           FROM step GROUP BY repo, d HAVING NOT repo = ANY(${keep}) OR bool_or(fast)),
         done AS (
           SELECT i.repo, date_trunc('day', e.at) AS d, count(*) AS c
