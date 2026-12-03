@@ -283,6 +283,21 @@ describe("a lead's own timer", () => {
     expect(await untilOf(issue)).toBe(asked)
   })
 
+  test('a dated retry of a date both caps cut is applied at the dated cap, not ignored', async () => {
+    const issue = await working()
+    const call = api()
+    const asked = ahead(40 * 24).toISOString()
+    await call(`/v1/issues/${issue}/defer`, { attempt: 1, until: asked })
+    expect(await untilOf(issue)).toBe(ahead(24).toISOString())
+    const again = LeadVerbAnswer.parse(
+      await (
+        await call(`/v1/issues/${issue}/defer`, { attempt: 1, until: asked, reason: 'a window opens', dated: true })
+      ).json(),
+    )
+    expect(again.result).toBe('applied')
+    expect(await untilOf(issue)).toBe(ahead(30 * 24).toISOString())
+  })
+
   test('dated without a reason, or without until, is refused', async () => {
     const issue = await working()
     const call = api()
