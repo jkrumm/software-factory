@@ -2,6 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { stateOf } from '../flow.ts'
 import { bearer, freePort, startServer, TOKENS, type ServerProcess, type World } from '../harness.ts'
+import { until as waitUntil } from 'basalt-server/test'
 import { patient } from '../patience.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
@@ -97,13 +98,7 @@ export async function until<T>(
   probe: () => Promise<T | null | undefined | false>,
   timeoutMs = 15_000,
 ): Promise<T> {
-  const deadline = Date.now() + patient(timeoutMs)
-  for (;;) {
-    const found = await probe()
-    if (found) return found
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
-    await Bun.sleep(100)
-  }
+  return (await waitUntil(probe, what, patient(timeoutMs))) as T
 }
 
 /** What the server answers for a signal (`SignalAck`). */

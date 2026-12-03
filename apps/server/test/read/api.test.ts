@@ -22,7 +22,8 @@ let db: TestCluster
 let app: ReturnType<typeof createApp>
 
 beforeAll(async () => {
-  db = await startMigratedCluster()
+  // its own cluster: the change feed waits for the cluster's commit horizon, which other files' transactions hold back
+  db = await startMigratedCluster({ own: true })
   const { sql } = db
   await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('chat', '/src/chat', 'defaults', '{}')`
   await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('argo', '/src/argo', 'file', '{}')`

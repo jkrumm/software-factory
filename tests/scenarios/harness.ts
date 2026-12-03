@@ -1,11 +1,13 @@
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
 import { join } from 'node:path'
+import { freePort } from 'basalt-server/test'
 import * as z from 'zod'
 import { passIssueRows } from '../../apps/server/src/adapters/postgres/issue-rows.ts'
 import { startTestCluster, type TestCluster } from '../support/pg.ts'
 import { hostEnv, installHost } from './host.ts'
 import { patient } from './patience.ts'
+
+export { freePort }
 
 const ROOT = join(import.meta.dir, '..', '..')
 const SERVER_MAIN = join(ROOT, 'apps', 'server', 'src', 'main.ts')
@@ -54,18 +56,6 @@ export interface ServerProcess {
   /** the exit code, once the process has ended and everything it wrote is in `output()` */
   exited(): Promise<number>
   stop(): Promise<number>
-}
-
-export async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer()
-    probe.once('error', reject)
-    probe.listen(0, '127.0.0.1', () => {
-      const address = probe.address()
-      const port = typeof address === 'object' && address ? address.port : 0
-      probe.close(() => resolve(port))
-    })
-  })
 }
 
 export async function startWorld(): Promise<World> {
