@@ -10,7 +10,7 @@ import type { QueueState, QueueStates, QueueSwitch } from './queue-state.ts'
 import type { PressureBaseline } from '../../kernel/remote-pressure.ts'
 import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 import type { RemoteReading } from './remote.ts'
-import type { BenchEvent } from '../../kernel/remote-bench.ts'
+import type { BenchEvent, LedgerEvent } from '../../kernel/remote-bench.ts'
 import type { AimState, LeadAim } from './slot-aim.ts'
 import type { SlotHold, SlotRow, StepHost, WaitKind } from './slots.ts'
 import type { OpenWait, WaitPlan } from './waits.ts'
@@ -85,6 +85,8 @@ export interface CapacityStore {
   ): Promise<StepRun[]>
   /** the step's disagreements with `host` (a run on the mini that found a red there green) and its green runs on it since `since`, any order */
   benchEvents(name: string, since: Date, host: string): Promise<BenchEvent[]>
+  /** the same on every host: where each disagreement was red and each off-mini green run ran (issue 4653: what a step has shown) */
+  ledgerEvents(name: string, since: Date): Promise<LedgerEvent[]>
   /**
    * how many times slower than the mini each step host ran the steps both ran green since `since`: the median over steps of
    * its median run over the mini's. A host with fewer than `minSteps` such steps is absent.

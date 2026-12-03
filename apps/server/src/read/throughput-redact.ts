@@ -64,6 +64,9 @@ export function redactCapacityLoop(model: CapacityLoopModel, open: readonly Open
     slotWait: { ...model.slotWait, byRepo: redactWaitRepos(model.slotWait.byRepo, open) },
     leadCosts: model.leadCosts.filter((lead) => !isWorkRepo(lead.repo, open)),
     topSteps: model.topSteps.filter((step) => !isWorkRepo(stepProject(step.name), open)),
+    ...(model.stepStandings === undefined
+      ? {}
+      : { stepStandings: model.stepStandings.filter((row) => !isWorkRepo(stepProject(row.step), open)) }),
   }
 }
 

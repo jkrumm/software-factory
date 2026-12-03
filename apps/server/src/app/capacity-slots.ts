@@ -39,7 +39,18 @@ import {
   SLOWDOWN_WINDOW_MS,
 } from '../domains/capacity/remote.ts'
 import { type PressureBaseline, pressureThreshold } from '../kernel/remote-pressure.ts'
-import { activeBench, BENCH_LOOKBACK_MS, benchOf, benchWords } from '../kernel/remote-bench.ts'
+import {
+  activeBench,
+  BENCH_LOOKBACK_MS,
+  benchOf,
+  benchWords,
+  type LedgerEvent,
+  MINI_ONLY_DISAGREEMENTS,
+  MINI_ONLY_WINDOW_MS,
+  miniOnlyOf,
+  provenOf,
+  standingOf,
+} from '../kernel/remote-bench.ts'
 import {
   DEFAULT_SLOWDOWN,
   hostLabel,
@@ -47,6 +58,7 @@ import {
   LEGACY_HOST,
   MINI,
   type StepHostConfig,
+  stayReason,
   stepRootOf,
 } from '../kernel/step-hosts.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
@@ -65,7 +77,7 @@ import {
   WAITER_TTL_MS,
 } from '../domains/capacity/slots.ts'
 import type { RemoteGrant } from '@software-factory/contract'
-import { DEFAULT_SLOT_RUN_MS, durationMs, MINI_ONLY_NEEDS, type ProjectFile } from '@software-factory/contract/project'
+import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile } from '@software-factory/contract/project'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
@@ -362,9 +374,16 @@ export async function touchSlot(
     const aimed = Math.max(1, (await capacity.slotAim())?.target ?? deps.slots)
     const owner = ownerIn(projects, input.cwd)
     // Per host: how its step runs there, or why this one stays off it. None at all when the caller cannot leave the mini.
-    type Option = { host: StepHostDep; name: string; step: RemoteStepSpec }
+    // `trial`: the project did not declare the step remote and it has not yet shown two green runs off the mini
+    type Option = { host: StepHostDep; name: string; step: RemoteStepSpec; trial: boolean }
     const options: Option[] = []
     const stays: { name: string; why: string }[] = []
+    // what the step has shown on every host, read once and only for a step its project did not declare remote
+    let shown: LedgerEvent[] | undefined
+    const ledgerOf = async (key: string = mine.key): Promise<LedgerEvent[]> =>
+      key === mine.key
+        ? (shown ??= await capacity.ledgerEvents(key, new Date(now.getTime() - BENCH_LOOKBACK_MS)))
+        : capacity.ledgerEvents(key, new Date(now.getTime() - BENCH_LOOKBACK_MS))
     // the hosts that would take the step if it were not benched on them
     let eligible = false
     let benchedOn = 0
@@ -377,6 +396,19 @@ export async function touchSlot(
         continue
       }
       eligible = true
+      // A step the project left undeclared is learned: held on the mini after three disagreements in a week, on trial until
+      // it has shown two green runs off the mini. A pin to this host overrides both.
+      let trial = false
+      if (stated.learned && input.holding !== true && input.pin !== name) {
+        const events = await ledgerOf()
+        const standing = standingOf({ declared: false, events, now })
+        if (standing.state === 'mini-only') {
+          benchedOn++
+          stays.push({ name, why: standing.why })
+          continue
+        }
+        trial = !provenOf(events)
+      }
       // red there and green on the mini: the step stays off that host on a bench that doubles with each repeat within a
       // week and halves after a green run off the mini (`benchOf`)
       const benched =
@@ -386,7 +418,7 @@ export async function touchSlot(
               benchOf(await capacity.benchEvents(mine.key, new Date(now.getTime() - BENCH_LOOKBACK_MS), name)),
               now,
             )
-      if (benched === null) options.push({ host, name, step: stated })
+      if (benched === null) options.push({ host, name, step: stated.step, trial })
       else {
         benchedOn++
         stays.push({
@@ -528,7 +560,7 @@ export async function touchSlot(
       })
       return { ...option, room, slot, dir, probed, slowdown: await slowdownOf(host) }
     }
-    let outlook: (Awaited<ReturnType<typeof lookAt>> & { worth: boolean })[] | undefined
+    let outlook: (Awaited<ReturnType<typeof lookAt>> & { worth: boolean; trialHeld: boolean })[] | undefined
     const rankedHosts = async () => {
       if (outlook) return outlook
       const looked: Awaited<ReturnType<typeof lookAt>>[] = []
@@ -556,13 +588,38 @@ export async function touchSlot(
               waitedMs,
             }),
       })
+      // A step on trial goes only while the mini makes it wait, to a host with nothing running, and never while a proven step
+      // waits in the mini's line (that one would want the host).
+      const trialYields = looked.some((l) => l.trial && l.room.grant) ? await provenWaiting() : false
+      const trialMayGo = (l: (typeof looked)[number]) =>
+        !l.trial ||
+        pinned?.name === l.name ||
+        (touched?.view.granted !== true && holdersOn(l.name).length === 0 && !trialYields)
       outlook = ranked.flatMap(({ name, worth }) =>
-        looked.filter((l) => l.name === name).map((l) => ({ ...l, worth: pinned ? l.name === pinned.name : worth })),
+        looked
+          .filter((l) => l.name === name)
+          .map((l) => ({ ...l, worth: pinned ? l.name === pinned.name : worth, trialHeld: !trialMayGo(l) })),
       )
       return outlook
     }
     /** The soonest host that has room and is worth it. */
-    const takerOf = (ranked: NonNullable<typeof outlook>) => ranked.find((h) => h.worth && h.room.grant)
+    const takerOf = (ranked: NonNullable<typeof outlook>) => ranked.find((h) => h.worth && h.room.grant && !h.trialHeld)
+    // whether another step waiting in the mini's line is proven to leave it (declared remote, or two green runs off the mini) and not held off
+    const provenWaiting = async (): Promise<boolean> => {
+      for (const row of waiting) {
+        if (row.id === input.id) continue
+        const { key } = await sizeOf(row.name, row.cwd)
+        const other = ownerIn(projects, row.cwd ?? undefined)
+        const kind = stepKindOf(key)
+        const step = other && key === `${other.name} ${kind}` ? other.project.steps[kind] : undefined
+        if (!other || !step || stayReason({ key, kind, step, pinnedHere: false }) !== null) continue
+        // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
+        if (!hosts.some((host) => host.projects.includes(other.name))) continue
+        const standing = standingOf({ declared: step.remote === true, events: await ledgerOf(key), now })
+        if (standing.state === 'proven') return true
+      }
+      return false
+    }
     const remoteAllowed = options.length > 0
     // why a step stays off the mini's alternatives, as the wait line says it
     const [stay] = stays
@@ -606,7 +663,9 @@ export async function touchSlot(
         .filter((h) => pinned === undefined || h.name === pinned.name)
         .map((h) =>
           h.room.grant
-            ? `${hostLabel(h.name)} would not finish it sooner than the mini`
+            ? h.trialHeld
+              ? `${hostLabel(h.name)} is kept for proven steps until this one has shown two green runs off the mini`
+              : `${hostLabel(h.name)} would not finish it sooner than the mini`
             : `not on ${hostLabel(h.name)}: ${refusalWords(h.room.kind, h.name)}`,
         )
         // by words, not by rank: a rank that moves would print the line again
@@ -729,7 +788,7 @@ function declaredRemoteStep(input: {
   key: string
   host: StepHostDep
   input: { remote?: boolean | undefined; pin?: StepHost | undefined; notOn?: readonly StepHost[] | undefined }
-}): RemoteStepSpec | string | null {
+}): { step: RemoteStepSpec; learned: boolean } | string | null {
   const { owner, key, host } = input
   const name = nameOf(host)
   const { remote, pin, notOn } = input.input
@@ -742,24 +801,25 @@ function declaredRemoteStep(input: {
   if (exclusiveStepOf(key) === 'apple') return 'an apple step runs on the mini only'
   const step = key === `${owner.name} ${kind}` ? owner.project.steps[kind] : undefined
   if (!step) return `${owner.name}'s project.yaml declares no step "${kind}"`
-  const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
-  if (held.length > 0) return `the step "${kind}" needs ${held.join(', ')}, which only the mini has`
-  if (!step.remote && pin !== name) return `the step "${kind}" is not declared remote: true`
-  if (step.needs.includes('browser') && step.dockerfile === undefined)
-    return `the step "${kind}" needs a browser and names no dockerfile that has one`
+  const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
+  if (stays !== null) return stays
   const builds = step.platforms ?? ['linux/amd64']
   const platform = platformOn(host.platforms ?? [], builds)
   if (platform === null)
     return `the step "${kind}" builds for ${builds.join(' and ')} only (project.yaml steps.${kind}.platforms)`
   return {
-    target: host.target,
-    bun: step.bun ?? null,
-    dockerfile: step.dockerfile ?? null,
-    carry: [...step.carry],
-    network: step.needs.includes('network'),
-    ...(platform.platform ? { platform: platform.platform } : {}),
-    ...(host.docker ? { docker: host.docker } : {}),
-    ...(host.kind === 'runner-mode' ? { root: rootOf(host), volumes: true } : {}),
+    // a step the project did not declare remote is learned: it goes on trial (`standingOf`)
+    learned: step.remote !== true,
+    step: {
+      target: host.target,
+      bun: step.bun ?? null,
+      dockerfile: step.dockerfile ?? null,
+      carry: [...step.carry],
+      network: step.needs.includes('network'),
+      ...(platform.platform ? { platform: platform.platform } : {}),
+      ...(host.docker ? { docker: host.docker } : {}),
+      ...(host.kind === 'runner-mode' ? { root: rootOf(host), volumes: true } : {}),
+    },
   }
 }
 
@@ -801,6 +861,33 @@ function testSignal(input: {
   ])
 }
 
+/** What the signal for a step held on the mini says: what failed on the step host, or the command to run there. */
+function miniOnlySignal(input: {
+  project: string
+  step: string
+  until: Date
+  make: string | undefined
+  red: StepCostRow['disagreement']
+}): DisagreementSignal {
+  const { project, step, until, red } = input
+  const kind = stepKindOf(step)
+  const failing = [
+    ...(red?.tests ?? []).map((test) => `test "${test.name}"`),
+    ...((red?.tests.length ?? 0) === 0 ? (red?.files ?? []).map((file) => `test file "${file}"`) : []),
+  ]
+  return disagreementSignal(
+    project,
+    `Step "${kind}" is held on the mini for 30 days: red on a step host and green on the mini three times in a week`,
+    [
+      `The step \`${step}\` (\`make ${input.make ?? kind}\`) ran red on a step host and green on the mini on ${MINI_ONLY_DISAGREEMENTS} runs within ${MINI_ONLY_WINDOW_MS / 86_400_000} days. Its project.yaml does not declare it remote, so the factory tried it there; it now stays on the mini until ${until.toISOString()}.`,
+      failing.length > 0
+        ? `The newest red run failed on ${failing.slice(0, 5).join(', ')}.`
+        : `The newest red run named no failing test; the command is \`make ${input.make ?? kind}\`, and its output ended: ${red?.tail ?? 'no output kept'}`,
+      "What passes on the mini and fails on a step host (Ubuntu 24.04 in the step image, a shared host) is the repo's to fix, or its project.yaml says `remote: false` for that step.",
+    ],
+  )
+}
+
 /** The same for a test file of runs that named no failing test. */
 function fileSignal(input: { project: string; step: string; file: string }): DisagreementSignal {
   const { project, step, file } = input
@@ -827,14 +914,22 @@ export async function recordStepCost(
   const stored = await deps.uow.run(async ({ capacity }) => {
     // a worktree's step is stored under its project's name, so every lead's run teaches the same step
     const name = stepNameOf(cost.name, cwd, owner?.name)
-    await capacity.recordStepCost({ ...cost, name, at: deps.clock.now(), repo, cwd: cwd ?? null })
+    const at = deps.clock.now()
+    await capacity.recordStepCost({ ...cost, name, at, repo, cwd: cwd ?? null })
     const red = cost.disagreed === true ? cost.disagreement : undefined
     const tests = []
     for (const test of red?.tests ?? [])
       if ((await capacity.disagreementsOfTest(name, test.name)) === 2) tests.push(test)
     const files = []
     for (const path of red?.files ?? []) if ((await capacity.disagreementsOfFile(name, path)) === 2) files.push(path)
-    return ok({ name, tests, files })
+    // the third disagreement within a week of a step its project left undeclared holds it on the mini for 30 days
+    let heldOnMini: { until: Date } | null = null
+    if (cost.disagreed === true && owner) {
+      const held = miniOnlyOf(await capacity.ledgerEvents(name, new Date(at.getTime() - BENCH_LOOKBACK_MS)))
+      const step = owner.project.steps[stepKindOf(name)]
+      if (held !== null && held.at.getTime() === at.getTime() && step?.remote !== true) heldOnMini = held
+    }
+    return ok({ name, tests, files, heldOnMini })
   })
   if (!stored.ok) return stored
   if (file && owner) {
@@ -846,6 +941,16 @@ export async function recordStepCost(
         signal: fileSignal({ ...at, file: path }),
       })),
     ]
+    if (stored.value.heldOnMini)
+      again.push({
+        what: 'hold on the mini',
+        signal: miniOnlySignal({
+          ...at,
+          until: stored.value.heldOnMini.until,
+          make: owner.project.steps[stepKindOf(stored.value.name)]?.make,
+          red: input.disagreement,
+        }),
+      })
     for (const { what, signal } of again) {
       const filed = await file(signal).catch(() => ({ ok: false }))
       // it fires once per test or file (the second disagreement), so a refusal is said, not retried

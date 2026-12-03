@@ -1,7 +1,8 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CapacityLoopModel } from '@software-factory/contract'
-import type { RemoteOffer } from '../kernel/step-hosts.ts'
+import { BENCH_LOOKBACK_MS, type LedgerEvent, standingOf } from '../kernel/remote-bench.ts'
+import { LEGACY_HOST, MINI, type RemoteOffer, stayReason } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { queuedHours } from './queue-time.ts'
 import { countedFrom, epochNote } from '../kernel/epoch.ts'
@@ -40,6 +41,64 @@ async function edgesOf(tx: SQL, window: { from: Date; to: Date }): Promise<Capac
   }
 }
 
+const DeclaredStep = z.object({
+  project: z.string(),
+  kind: z.string(),
+  step: z.object({
+    needs: z.array(z.string()).default([]),
+    remote: z.boolean().optional(),
+    dockerfile: z.string().optional(),
+  }),
+})
+const LedgerRow = z.object({
+  name: z.string(),
+  at: z.coerce.date(),
+  disagreed: z.boolean(),
+  host: z.string(),
+})
+
+/**
+ * Where each step of the admitted projects stands off the mini: the declared steps and what their ledger shows (`standingOf`),
+ * a step that cannot leave the mini with the word that keeps it. Null: no project is admitted.
+ */
+async function standingsOf(
+  tx: SQL,
+  input: { now: Date; projects: readonly string[] },
+): Promise<NonNullable<CapacityLoopModel['stepStandings']> | null> {
+  if (input.projects.length === 0) return null
+  const declared = (
+    await tx`
+      SELECT p.name AS project, s.key AS kind, s.value AS step
+      FROM factory.planning_projects p, jsonb_each(coalesce(p.project -> 'steps', '{}'::jsonb)) AS s`
+  )
+    .map((raw: unknown) => DeclaredStep.parse(raw))
+    .filter((row: z.infer<typeof DeclaredStep>) => input.projects.includes(row.project))
+  const ledger = (
+    await tx`
+      SELECT name, at, coalesce(disagreed, false) AS disagreed,
+        CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host
+      FROM factory.step_costs
+      WHERE at >= ${new Date(input.now.getTime() - BENCH_LOOKBACK_MS)}
+        AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
+  ).map((raw: unknown) => LedgerRow.parse(raw))
+  return declared
+    .map((row: z.infer<typeof DeclaredStep>) => {
+      const { step } = row
+      const name = `${row.project} ${row.kind}`
+      const stays = stayReason({ key: name, kind: row.kind, step, pinnedHere: false })
+      if (stays !== null) return { step: name, state: 'mini-only' as const, why: stays }
+      const events: LedgerEvent[] = ledger
+        .filter((e: z.infer<typeof LedgerRow>) => e.name === name)
+        .map((e: z.infer<typeof LedgerRow>) => ({
+          at: e.at,
+          host: e.host,
+          kind: e.disagreed ? ('disagreed' as const) : ('green' as const),
+        }))
+      return { step: name, ...standingOf({ declared: step.remote === true, events, now: input.now }) }
+    })
+    .toSorted((a: { step: string }, b: { step: string }) => a.step.localeCompare(b.step))
+}
+
 /**
  * What the capacity loop did over the last `days` days, all computed in SQL over the window `[now - days, now)`. A day is
  * a UTC date. Percentiles are `percentile_cont` (linear interpolation, the same rule as `stats.ts`'s `percentile`, which
@@ -55,6 +114,8 @@ export async function readCapacityLoop(
     epoch?: Date | null
     /** the step hosts by name, in list order; absent or empty, the model names none */
     stepHosts?: readonly string[]
+    /** the projects some step host admits: their steps are listed with where each stands off the mini */
+    stepProjects?: readonly string[]
     /** what the hosts that say so offer now, by name: the MacBook's runner mode */
     stepHostOffers?: ReadonlyMap<string, RemoteOffer>
   },
@@ -285,8 +346,10 @@ export async function readCapacityLoop(
         ...(offer === undefined ? {} : { serving: offer.serving, offered: offer.offered, why: offer.why }),
       })
     }
+    const stepStandings = await standingsOf(tx, { now, projects: options.stepProjects ?? [] })
     return {
       ...(stepHosts.length === 0 ? {} : { stepHosts }),
+      ...(stepStandings === null ? {} : { stepStandings }),
       throughput: { total: closed, perDay: perDay(closedDay, 0) },
       queueByReason,
       edges: await edgesOf(tx, w),

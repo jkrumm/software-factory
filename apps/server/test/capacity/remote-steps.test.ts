@@ -31,7 +31,7 @@ const PROJECT = {
   steps: {
     unit: { make: 'test', remote: true, bun: '1.4.3', carry: ['packages/x/dist'] },
     e2e: { make: 'e2e', needs: ['network'], remote: true },
-    lint: { make: 'lint' },
+    lint: { make: 'lint', remote: false },
     sim: { make: 'sim', needs: ['apple'] },
   },
 }
@@ -195,9 +195,9 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(named.granted).toBe(false)
   })
 
-  test('a step stays on the mini when it is not declared remote, its project is not admitted, or the CLI cannot', async () => {
+  test('a step stays on the mini when it is declared remote: false, its project is not admitted, or the CLI cannot', async () => {
     await fillMini()
-    expect(value(await step('p lint')).why).toContain('not declared remote: true')
+    expect(value(await step('p lint')).why).toContain('declared remote: false')
     expect(value(await touchSlot(deps([]), { id: 'd', name: 'p unit', cwd: WORKTREE, remote: true })).why).toContain(
       'not admitted',
     )

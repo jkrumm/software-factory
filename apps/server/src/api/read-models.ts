@@ -582,6 +582,9 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           epoch: deps.epoch ?? null,
           ...(deps.stepHosts === undefined ? {} : { stepHosts: deps.stepHosts.map((host) => host.name) }),
           ...(deps.stepHostOffers === undefined ? {} : { stepHostOffers: deps.stepHostOffers() }),
+          ...(deps.stepHosts === undefined
+            ? {}
+            : { stepProjects: [...new Set(deps.stepHosts.flatMap((host) => host.projects))] }),
         })
         // only the owner and the orchestrator hear a work repo's name: for anyone else its queued hours are summed under one
         const who = caller(request)

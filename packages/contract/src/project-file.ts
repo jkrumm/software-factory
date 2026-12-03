@@ -208,12 +208,13 @@ const Step = z
           STEPS,
         ),
       ),
+    // no schema default: unset means "learn it" (a step without an Apple, secrets or services need may try a step host), `false` means never
     remote: z
       .boolean()
-      .default(false)
+      .optional()
       .meta(
         about(
-          "`true`: the factory may run the step off the mini, on a Linux step host of its own settings, when that finishes it sooner, or, while queued Issues wait for the mini's load or memory, when that host is at most 1.7 times slower. The repo's word that the step passes on Ubuntu 24.04 in the step image; the owner still admits the project to a host (`FACTORY_STEP_HOSTS`), and a step red there but green on the mini loses its place on that host for a hold that starts at 1 hour and doubles with each repeat, up to 7 days",
+          "`true`: the factory may run the step off the mini, on a Linux step host of its own settings, when that finishes it sooner, or, while queued Issues wait for the mini's load or memory, when that host is at most 1.7 times slower. The repo's word that the step passes on Ubuntu 24.04 in the step image. Unset: the same for a step with none of the needs `mac`, `apple`, `secrets`, `services`, but on trial until it has two green runs off the mini (only to an idle host while the mini makes it wait); `false`: never. The owner still admits the project to a host (`FACTORY_STEP_HOSTS`), and a step red there but green on the mini loses its place on that host for a hold that starts at 1 hour and doubles with each repeat, up to 7 days; an unset step with three such disagreements in a week stays on the mini for 30 days",
           STEPS,
         ),
       ),
@@ -264,7 +265,7 @@ const Step = z
         path: ['platforms'],
         message: "the factory's step image is linux/amd64 only: linux/arm64 needs a dockerfile that builds for it",
       })
-    if (!step.remote) return
+    if (step.remote !== true) return
     const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
     if (held.length > 0)
       ctx.addIssue({
