@@ -1,7 +1,7 @@
 # Every waived rule and every seam use in this app, one line each.
 # Written by `basalt-ui lint --stats`: commit it, never edit it by hand.
 seam frame-body apps/console/src/components/flow/trend-chart.tsx
-seam frame-body apps/console/src/routes/throughput.tsx
+seam frame-body apps/console/src/components/throughput/host-chart.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx

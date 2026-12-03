@@ -30,7 +30,7 @@ const whole = (value: number): string => figure.number(value, { maximumFractionD
  * from the server's applied events, so a daytime peak between two instants still shows. The count and the window are
  * chosen in the card's header; both lines are plotted from zero.
  */
-export function TrendChart() {
+export default function TrendChart() {
   const countField = useCardChoice<ReasonCount>('trend-count', 'inWork', COUNT_CHOICES)
   const rangeField = useCardChoice<TrendRange['key']>('trend-window', DEFAULT_TREND_RANGE.key, RANGE_CHOICES)
   const [count] = countField.useValue()

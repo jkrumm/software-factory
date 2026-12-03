@@ -1,12 +1,12 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type { FlowModel, WorkCounts } from '@software-factory/contract'
 import { CheckCircleIcon, MagnifyingGlassIcon, QueueIcon, RocketLaunchIcon } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { DigestStrip } from '@/components/flow/digest-strip'
 import { OverviewBand } from '@/components/overview/band'
 import { IssueTable } from '@/components/flow/issue-table'
-import { TrendChart } from '@/components/flow/trend-chart'
 import { StatCard } from '@/components/kit'
+import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { ActiveFilters, type FilterChip, SidebarEntry, SidebarSection } from '@/components/sidebar'
 import {
@@ -34,6 +34,9 @@ import { useNow } from '@/lib/now'
 import { FlowSkeleton } from '@/components/skeletons'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { useFlow, useProjectDigests } from '@/lib/queries'
+
+// the chart code stays out of the entry: `main.tsx` asks for it beside the Overview's first data
+const TrendChart = lazy(() => import('@/components/flow/trend-chart'))
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
 
@@ -254,7 +257,9 @@ function Overview() {
       <PageHeader title="Overview" note={flowNote(countsOf(cardsOf(data, filters)))} />
       <OverviewBand data={data} now={now} />
       <StatRow data={data} now={now} />
-      <TrendChart />
+      <Suspense fallback={<Skeleton height={304} rounded="rounded-xl" className="mb-4" />}>
+        <TrendChart />
+      </Suspense>
       <DigestStrip digests={digests.data?.projects ?? []} now={now} project={filters.project} />
       <FlowSidebar data={data} filters={filters} />
       <ActiveFilters chips={chipsOf(filters)} />
