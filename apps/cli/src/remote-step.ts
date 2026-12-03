@@ -589,6 +589,9 @@ const TIMEOUT = /timed out after (\d+(?:\.\d+)?)\s*(ms|s)\b/i
 /** How many lines either side of the one naming a test its timeout may stand on. */
 const TIMEOUT_NEAR_LINES = 3
 
+/** The kept output line that first says an error: the host's own words for what it lacked. */
+const FIRST_ERROR = /\b(error|fatal|not found|no such file|cannot find|ENOENT|permission denied)\b/i
+
 /**
  * The lines to read a failure from when no failing test parses: the last `DISAGREEMENT_TAIL_LINES` lines, and the lines
  * around the first failure line (an unhandled error names nothing in JUnit), with a `…` where lines between them are left
@@ -663,12 +666,17 @@ export function disagreementOf(input: {
   output: readonly string[]
   failedFiles: readonly string[]
 }): StepDisagreement {
+  const firstError = input.output
+    .find((line) => FIRST_ERROR.test(line))
+    ?.trim()
+    .slice(0, 1000)
+  const named = firstError === undefined ? {} : { firstError }
   const failing = input.tests
     .filter((test) => test.status === 'fail' && test.name !== UNNAMED_TEST)
     .slice(0, MAX_DISAGREEMENT_TESTS)
   if (failing.length === 0) {
     const files = input.failedFiles.slice(0, MAX_DISAGREEMENT_FILES)
-    return { tests: [], tail: failureTail(input.output), ...(files.length === 0 ? {} : { files }) }
+    return { tests: [], tail: failureTail(input.output), ...(files.length === 0 ? {} : { files }), ...named }
   }
   return {
     tests: failing.map((test) => {
@@ -686,6 +694,7 @@ export function disagreementOf(input: {
       return { name: testNameOf(test).slice(0, 1000), durationMs: test.durationMs, timeoutMs }
     }),
     tail: null,
+    ...named,
   }
 }
 

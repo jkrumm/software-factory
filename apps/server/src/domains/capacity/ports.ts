@@ -227,6 +227,8 @@ export interface Disagreement {
   tests: readonly { name: string; durationMs: number; timeoutMs: number | null }[]
   tail: string | null
   files?: readonly string[] | undefined
+  /** the first kept output line that says an error (absent: none kept) */
+  firstError?: string | undefined
 }
 
 /** One reading of a step host's production pressure (`factory.remote_samples`). */

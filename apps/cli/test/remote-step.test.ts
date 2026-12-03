@@ -382,7 +382,17 @@ describe('what a red run off the mini failed on', () => {
         { name: 'bare', durationMs: 3, timeoutMs: null },
       ],
       tail: null,
+      firstError: 'error: this test "slow one" timed out after 5000ms',
     })
+  })
+
+  test('the first output line that says an error is named, for a host that lacked something', () => {
+    const found = disagreementOf({
+      tests: [test_('a.test.ts', 'quick', 'fail', 40)],
+      output: ['$ bun test', 'sh: 1: sharp: not found', '(fail) a.test.ts > quick [40.00ms]'],
+      failedFiles: [],
+    })
+    expect(found.firstError).toBe('sh: 1: sharp: not found')
   })
 
   test('a timeout printed on the line above the failing test is its timeout', () => {
