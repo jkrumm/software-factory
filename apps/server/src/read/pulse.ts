@@ -82,8 +82,8 @@ export interface PulseFacts {
   filedPerDay: readonly number[]
   /** when the newest host reading was taken; null: none */
   readingAt: Date | null
-  /** projects with an open incident or a regression in the last 7 days (the Projects table's lamp) */
-  production: readonly { project: string; incidents: number; incidentAt: Date | null; regressionAt: Date | null }[]
+  /** projects with an open incident: red in production */
+  production: readonly { project: string; incidents: number; incidentAt: Date }[]
   tests: TestsReading | null
   host: HostReading | null
   /** the project an Issue's repo text (a name, a path, a worktree) belongs to; the repo itself when none does */
@@ -206,7 +206,7 @@ function evidenceOf(reason: string, facts: PulseFacts, firstMessage: string | nu
     const step = tests.medianStepMs === null ? 'no step ran in the last day' : `a ${minutes(tests.medianStepMs)} step`
     return {
       reason,
-      words: `${slots.busy} of ${slots.total} test slots busy, ${slots.waiting} steps waiting, median wait ${minutes(slots.medianWaitMs)} against ${step}`,
+      words: `${slots.busy > slots.total ? `${slots.busy} test slots busy, over the aim of ${slots.total}` : `${slots.busy} of ${slots.total} test slots busy`}, ${slots.waiting} steps waiting, median wait ${minutes(slots.medianWaitMs)} against ${step}`,
       figures: {
         slotsBusy: slots.busy,
         slotsTotal: slots.total,
@@ -333,18 +333,13 @@ function exceptionsOf(
       words: `the lead has stalled (${issue.waitReason}) for ${hoursWords(nowMs - issue.since.getTime())}`,
     })
   }
-  for (const row of facts.production) {
-    const incident = row.incidents > 0
-    if (!incident && row.regressionAt === null) continue
+  for (const row of facts.production)
     out.push({
       kind: 'red',
       issue: null,
       project: row.project,
-      words: incident
-        ? `${row.project} has ${row.incidents} open incident${row.incidents === 1 ? '' : 's'} in production`
-        : `${row.project} regressed in production in the last 7 days`,
+      words: `${row.project} has ${row.incidents} open incident${row.incidents === 1 ? '' : 's'} in production`,
     })
-  }
   // a drain is one switch for many Issues: one exception per switch, grouped by the project as it is (never its redacted name)
   const drains = new Map<string, PulseHold[]>()
   for (const hold of holds) {
@@ -449,12 +444,7 @@ export function pulseOf(facts: PulseFacts): PulseModel {
 }
 
 const Edge = z.object({ issue_id: z.string(), after_issue: z.string() })
-const Production = z.object({
-  repo: z.string(),
-  incidents: z.coerce.number(),
-  incident_at: z.date().nullable(),
-  regression_at: z.date().nullable(),
-})
+const Production = z.object({ repo: z.string(), incidents: z.number().int(), incident_at: z.date() })
 const Filed = z.object({ bucket: z.number().int(), count: z.number().int() })
 const Num = z.object({ value: z.number().nullable() })
 const At = z.object({ at: z.date().nullable() })
@@ -511,15 +501,11 @@ export async function readPulse(
       JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
       JOIN factory.issues b ON b.id = e.after_issue AND b.state <> 'closed'
       WHERE e.satisfied_at IS NULL ORDER BY e.issue_id, e.after_issue` as Promise<unknown[]>,
-    // the Projects table's production lamp (`read/project-index.ts`): an open incident, else a regression of the last 7 days
+    // red in production: an incident whose Issue is open (a regression is a stalled lead of its own)
     sql`
-      SELECT repo, sum(incidents)::int AS incidents, min(incident_at) AS incident_at, max(regression_at) AS regression_at FROM (
-        SELECT i.repo, 1 AS incidents, n.opened_at AS incident_at, NULL::timestamptz AS regression_at
-        FROM factory.intake_incidents n JOIN factory.issues i ON i.id = n.issue_id WHERE i.state <> 'closed'
-        UNION ALL
-        SELECT i.repo, 0, NULL, max(e.at) FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
-        WHERE e.kind = 'regressed' AND e.result = 'applied' AND e.at >= ${new Date(t - 7 * DAY_MS)} GROUP BY i.repo
-      ) lamp GROUP BY repo` as Promise<unknown[]>,
+      SELECT i.repo, count(*)::int AS incidents, min(n.opened_at) AS incident_at
+      FROM factory.intake_incidents n JOIN factory.issues i ON i.id = n.issue_id WHERE i.state <> 'closed'
+      GROUP BY i.repo` as Promise<unknown[]>,
     sql`SELECT max(at) AS at FROM factory.host_samples WHERE at <= ${now}` as Promise<unknown[]>,
   ])
   const filedPerDay = Array<number>(7).fill(0)
@@ -583,20 +569,17 @@ export async function readPulse(
   })
 }
 
-/** The lamp rows per project: a project's repo texts (its name and its paths) are one project. */
+/** The incident rows per project: a project's repo texts (its name and its paths) are one project. */
 function productionOf(
-  rows: readonly { project: string; incidents: number; incident_at: Date | null; regression_at: Date | null }[],
+  rows: readonly { project: string; incidents: number; incident_at: Date }[],
 ): PulseFacts['production'] {
   const byProject = new Map<string, PulseFacts['production'][number]>()
-  const later = (a: Date | null, b: Date | null): Date | null => (a && b ? (a > b ? a : b) : (a ?? b))
-  const earlier = (a: Date | null, b: Date | null): Date | null => (a && b ? (a < b ? a : b) : (a ?? b))
   for (const row of rows) {
     const seen = byProject.get(row.project)
     byProject.set(row.project, {
       project: row.project,
       incidents: (seen?.incidents ?? 0) + row.incidents,
-      incidentAt: earlier(seen?.incidentAt ?? null, row.incident_at),
-      regressionAt: later(seen?.regressionAt ?? null, row.regression_at),
+      incidentAt: seen && seen.incidentAt < row.incident_at ? seen.incidentAt : row.incident_at,
     })
   }
   return [...byProject.values()]
