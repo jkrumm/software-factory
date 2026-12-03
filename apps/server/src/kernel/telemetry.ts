@@ -250,11 +250,12 @@ export interface Judged {
 
 /**
  * One port call (`agw`, `process`): a span with its duration and Result kind. Inside a pass it is buffered with the pass; outside
- * one it is recorded only when it failed or was work. A failed call writes one error log (the port, what it was, the Result
- * kind, the loop and the Issue when known) with no text. A throw is a failed call of kind `threw` and goes on.
+ * one it is recorded only when it failed or was work. A failed call writes one log at its failure level (error, or warn for a
+ * failure the caller expects) with the port, what it was, the Result kind, the loop and the Issue when known, and no text.
+ * A throw is a failed call of kind `threw` and goes on.
  */
 export async function tracePort<T>(
-  call: { name: string; port: string; attrs?: Attrs },
+  call: { name: string; port: string; attrs?: Attrs; failureLevel?: 'warn' | 'error' },
   run: () => Promise<T>,
   judge: (value: T) => Judged,
 ): Promise<T> {
@@ -283,7 +284,13 @@ export async function tracePort<T>(
       ...thrown,
       'duration.ms': endMs - startMs,
     }
-    if (failed) logEvent('error', 'port.failed', { port: call.port, ...call.attrs, 'error.kind': result, ...thrown })
+    if (failed)
+      logEvent(call.failureLevel ?? 'error', 'port.failed', {
+        port: call.port,
+        ...call.attrs,
+        'error.kind': result,
+        ...thrown,
+      })
     const span: Call = {
       name: call.name,
       startMs,
