@@ -613,7 +613,7 @@ rows:
         Needs you stays the one inbox: a changed artifact is reading, never a request (this plan's).
       not: |-
         The Reading screen (row console-reading).
-  - key: console-shell
+  - key: console-app-shell
     seat: {role: lead}
     after: [console-parts-primitives, console-pulse-read]
     title: "Console shell on basalt-ui AppShell: a flow line in the header, the status strip gone, a sidebar that only shows the way, the phone section bar"
@@ -633,7 +633,7 @@ rows:
         The pages themselves (rows console-pulse-page, console-work, console-reading, console-needs-you-split, console-capacity).
   - key: console-pulse-page
     seat: {role: strong, why: "The screen the owner judges the redesign by: the order of answers, the work bar and the limit ladder are design work across three widths"}
-    after: [console-shell, console-machines-read, console-endeavours-read, console-parts-stats]
+    after: [console-app-shell, console-machines-read, console-endeavours-read, console-parts-stats]
     title: "Pulse: the six answers on one screen at 1800, side by side at 900, one screen on the phone"
     facts:
       why: |-
@@ -654,7 +654,7 @@ rows:
         Work's list (row console-work), Capacity's detail (row console-capacity).
   - key: console-work
     seat: {role: lead}
-    after: [console-shell, console-parts-chain]
+    after: [console-app-shell, console-parts-chain]
     title: "Work: every Issue in one rich table, as list, board or chain"
     facts:
       why: |-
@@ -673,7 +673,7 @@ rows:
         The Issue page (routes/issues.$id.tsx) stays as it is.
   - key: console-reading
     seat: {role: lead}
-    after: [console-shell, console-read-marks, console-endeavours-read]
+    after: [console-app-shell, console-read-marks, console-endeavours-read]
     title: "Reading: what changed since you looked, the endeavours and the shelves, beside the rendered page"
     facts:
       why: |-
@@ -690,7 +690,7 @@ rows:
       not: |-
         The artifact renderer and comments (unchanged), Needs you (row console-needs-you-split).
   - key: console-needs-you-split
-    after: [console-shell]
+    after: [console-app-shell]
     title: "Needs you as a list beside the open item"
     facts:
       why: |-
@@ -707,7 +707,7 @@ rows:
         What reaches the owner (unchanged), the Decision form.
   - key: console-capacity
     seat: {role: lead}
-    after: [console-shell, console-machines-read]
+    after: [console-app-shell, console-machines-read]
     title: "Capacity: the limit, machines and subscriptions in one place; Improve becomes Targets"
     facts:
       why: |-
