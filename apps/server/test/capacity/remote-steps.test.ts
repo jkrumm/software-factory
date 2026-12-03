@@ -353,6 +353,30 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     })
   })
 
+  test("a step that names no bun runs with the repo's, and stays home with that reason when the repo names none", async () => {
+    await fillMini()
+    // e2e names no bun: the caller's package.json says 1.4.2
+    expect(value(await step('p e2e', { id: 'named', repoBun: '1.4.2' })).remote).toMatchObject({ bun: '1.4.2' })
+    await giveSlotBack(world.deps, 'named')
+    // an older CLI says nothing about it and resolves the bun itself
+    expect(value(await step('p e2e', { id: 'older' })).host).toBe('vps')
+    await giveSlotBack(world.deps, 'older')
+    // a step's own bun wins over the repo's
+    expect(value(await step('p unit', { id: 'own', repoBun: '1.4.2' })).remote).toMatchObject({ bun: '1.4.3' })
+    await giveSlotBack(world.deps, 'own')
+    await giveSlotBack(world.deps, 'held')
+    // the repo names none and the step names none: placed on no host, the reason written
+    expect(value(await step('p e2e', { id: 'none', repoBun: null })).host).toBe('mini')
+    expect((await why()).at(-1)).toMatchObject({
+      host: 'mini',
+      reason: 'stays',
+      why: 'the step "e2e" names no bun (project.yaml steps.e2e.bun) and package.json has no packageManager bun@',
+    })
+    // pinned to a host it fails the same: the pin does not place it there
+    await giveSlotBack(world.deps, 'none')
+    expect(value(await step('p e2e', { id: 'pinned', repoBun: null, pin: 'vps' })).host).toBe('mini')
+  })
+
   test('a declared step the mini makes wait, with no host to take it, writes why when the mini grants it', async () => {
     probed = answer({ at: new Date(AT.getTime() - 5 * 60_000) })
     await fillMini()

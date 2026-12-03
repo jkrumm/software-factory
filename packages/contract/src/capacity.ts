@@ -300,6 +300,15 @@ export const SlotBody = z
     stays: z.string().max(300).optional(),
     /** the command calls a tool by its path on this host (make's `$(MAKE)`): only a step declared `remote: true` leaves */
     hostTool: z.boolean().optional(),
+    /**
+     * The bun of the caller's repo (`packageManager` of its package.json), which the server cannot see: the bun of a step
+     * that names none. null: the repo names none, so such a step stays on the mini; absent: an older CLI, which decides itself.
+     */
+    repoBun: z
+      .string()
+      .regex(/^\d+\.\d+\.\d+$/)
+      .nullable()
+      .optional(),
     /** `FACTORY_SLOT_HOST`: the one host this step may run on, whatever the placement prefers */
     pin: StepHost.optional(),
     /** hosts that failed this caller (unreachable, the sync or the container failed): it is not placed there again */
