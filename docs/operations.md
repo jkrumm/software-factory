@@ -178,10 +178,11 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `ssh <target> runner-mode status --json --probe` (the contract of dotfiles `docs/macbook.md`, schema 2) and takes the VM's figures
   (`colima ssh -p steps`) only while `state` is `serving`. A host's own word wins over its reading: no new grant while it is not
   serving (`away`), and never more steps running there than `slots.offered` (`offered`; running steps go on while it drains). A
-  missing or failing reading ages out as for any host. Steps run in its colima `steps` VM, the same container path as the VPS, with the bare repositories, slot copies and bun cache in `~/.factory-steps` (the one folder the VM
+  missing or failing reading ages out as for any host. Steps run in its colima `steps` VM, the same container path as the VPS, with the bare repositories and slot copies in `~/.factory-steps` (the one folder the VM
   mounts) and docker at the socket the status names. That folder is the Mac's, so a file written in it is a file event there: each copy's
   `node_modules` and the bun cache are docker volumes on the VM's own disk (a grant's `volumes`; `factory-steps-bun`, and one per
-  copy and platform labelled `factory.copy`); the worktree, its bare repository and `.run` stay in the folder. There is no production in the VM: its pressure line is the Mac's memory
+  copy and platform labelled `factory.copy`); the worktree, its bare repository and `.run` stay in the folder, and so do a
+  workspace package's own `node_modules` (links into the root one under bun's isolated linker). There is no production in the VM: its pressure line is the Mac's memory
   pressure, tripped at critical only. Its retention (`trim.ts`) works on `~/.factory-steps` and those volumes and leaves
   the home's `exp<n>` directories alone. A MacBook that closes, leaves or stops its VM mid-step drops the ssh (255, with a keepalive of 30 s) or its
   docker, and a red step on a host that does not answer is a host failure: the step goes back to the line with the host in `notOn`.

@@ -84,7 +84,8 @@ export function sweepScript(closed: readonly number[]): string {
   ].join('\n')
 }
 
-const shq = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
+/** One word for a POSIX shell: single-quoted, a quote inside closed and escaped. */
+export const shq = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
 
 /**
  * The cache trim of a host with volumes, inside any step image there (none: no step ran yet, nothing to trim), and the
