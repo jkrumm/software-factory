@@ -386,6 +386,8 @@ export const StepPhases = z.object({
   prepareMs: z.number().int().min(0).optional(),
   pushMs: z.number().int().min(0).optional(),
   checkoutMs: z.number().int().min(0).optional(),
+  /** only on a host with `volumes`: the volumes made and given to the container's user */
+  volumesMs: z.number().int().min(0).optional(),
   installMs: z.number().int().min(0).optional(),
   stepMs: z.number().int().min(0).optional(),
   resultsMs: z.number().int().min(0).optional(),

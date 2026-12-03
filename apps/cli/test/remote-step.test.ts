@@ -199,9 +199,10 @@ describe('the image', () => {
   })
 
   test("the host's phase words are read; a word that is no phase or number is left out", () => {
-    expect(parsePhases('copy kept checkout 120 install 700 step 90000 ')).toEqual({
+    expect(parsePhases('copy kept checkout 120 volumes 90 install 700 step 90000 ')).toEqual({
       copy: 'kept',
       checkoutMs: 120,
+      volumesMs: 90,
       installMs: 700,
       stepMs: 90_000,
     })
@@ -269,6 +270,11 @@ describe('the image', () => {
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
+  })
+
+  test('only a host with volumes marks their setup', () => {
+    expect(script()).not.toContain('phase volumes')
+    expect(script({ volumes: true })).toContain('phase volumes')
   })
 
   test('shq quotes one word', () => {

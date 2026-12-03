@@ -269,6 +269,8 @@ export function remoteScript(input: {
     'phase checkout',
     // the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe inside the trap's quotes
     ...volumeLines(grant, input.image),
+    // a mark of its own: a volume host's install would read slower than it is
+    ...(volumes === null ? [] : ['phase volumes']),
     `trap 'docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null' EXIT HUP INT TERM`,
     `${install} || exit 125`,
     'phase install',
@@ -399,7 +401,10 @@ export function parsePhases(marks: string): StepPhases {
     const [name, value] = [words[i], words[i + 1] ?? '']
     if (name === 'copy') {
       if (value === 'new' || value === 'platform' || value === 'kept') phases.copy = value
-    } else if (/^\d+$/.test(value) && (name === 'checkout' || name === 'install' || name === 'step'))
+    } else if (
+      /^\d+$/.test(value) &&
+      (name === 'checkout' || name === 'volumes' || name === 'install' || name === 'step')
+    )
       phases[`${name}Ms`] = Number(value)
   }
   return phases
