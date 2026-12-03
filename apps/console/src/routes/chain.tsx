@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Schedule } from '@/components/chain/schedule'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { ActiveFilters, SidebarEntry, SidebarSection } from '@/components/sidebar'
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/chain')({
     return project ? { project } : {}
   },
   /**
-   * xyflow and dagre are their own chunk, the other screens do not carry them. The loader fetches it (and the chain)
+   * The graph is its own chunk, the other screens do not carry them. The loader fetches it (and the chain)
    * ahead of the paint: the router runs it on hover and focus of the sidebar link, and `main.tsx` preloads the route
    * when the page is idle, so the first paint finds the graph's code already evaluated.
    */
@@ -41,19 +41,9 @@ function Chain() {
   const navigate = useNavigate({ from: Route.fullPath })
   const { default: ChainGraph } = Route.useLoaderData()
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
-  const [opened, setOpened] = useState<string | null>(null)
-  const open = useCallback((id: string) => {
-    setExpanded((now) => toggled(now, id))
-    setOpened(id)
-  }, [])
+  const open = (id: string) => setExpanded((now) => toggled(now, id))
   const whole = useMemo(() => (data ? chainOf(data, filters) : null), [data, filters])
   const view = useMemo(() => (whole ? collapseOf(whole, expanded) : null), [whole, expanded])
-  // the rows of the group opened last, for the graph to bring into view; what no longer exists in the view is none
-  const focus = useMemo(() => {
-    if (!whole || !opened || !expanded.has(opened)) return []
-    const group = collapseOf(whole).groups.find((candidate) => candidate.id === opened)
-    return group ? group.members.map((member) => member.id) : []
-  }, [whole, opened, expanded])
 
   if (!data || !whole || !view)
     return (
@@ -121,10 +111,7 @@ function Chain() {
               <button
                 type="button"
                 className="h-7 rounded-lg bg-accent px-2.5 text-xs text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-                onClick={() => {
-                  setExpanded(new Set())
-                  setOpened(null)
-                }}
+                onClick={() => setExpanded(new Set())}
               >
                 Fold all
               </button>
@@ -156,7 +143,7 @@ function Chain() {
             : 'Issues and plan rows that wait for another show here, blocker to dependent.'}
         </EmptyState>
       ) : (
-        <ChainGraph view={view} resetKey={filters.project ?? ''} onOpen={open} focus={focus} />
+        <ChainGraph key={filters.project ?? ''} view={view} onOpen={open} />
       )}
       {scheduled.length > 0 ? <Schedule nodes={scheduled} /> : null}
     </Page>

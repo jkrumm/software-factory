@@ -120,20 +120,19 @@ filters are chips; below `md` each has a select.
 
 ## Chain
 
-`/chain` draws the dependencies between Issues and plan rows across projects from `GET /v1/chain`: `@xyflow/react` for the
-canvas, `@dagrejs/dagre` for the layout (`src/lib/chain-layout.ts`, left to right, a blocker left of the node that waits for it),
-loaded as its own chunk so the other screens do not carry them. The route's `loader` imports that chunk and prefetches the chain, so the router fetches both on hover and focus of the sidebar link, and `main.tsx` preloads the route when the page is idle: a navigation from another screen paints the graph in about one frame (7 runs, median 25 ms against 335 ms when the chunk loaded on the click). The page is `<Page full>`: a compact header, then the graph
-fills the rest of the height and the full width on a canvas step (at least 28 rem high, 24 rem on a phone), and the schedule
-sits under it; the graph fits again whenever the canvas resizes (centred, never above 140 %, so a graph of two cards fills the canvas; on a phone it starts at 90 % at the top left, so the graph is panned, with the zoom controls at the top right). An arrow runs from the blocker into the node that runs after
-it. A blocked edge is solid warn and thick, labelled `blocks`; a satisfied one (the blocker has closed) is dashed and quiet,
-labelled `done`, and the two arrive on separate handles of the node. An edge is one line (`Dependency` in `graph.tsx`): it turns early and carries its label on the final straight run, so the line runs through the label to the arrowhead; each edge also has an accessible text ("A blocks B"), and a legend in the corner (from `md` up) names both and the dashed
-plan row. A node is the kit `IssueCard` at a fixed 320 x 144 (`NODE_WIDTH`, `NODE_HEIGHT`, which dagre reads): an Issue is a
-link to `/issues/<n>` with its kind, state, one reason line (its wait reason, "Waits for <blocker>" while a blocker is open, else what its state means, "Closed, no longer blocks" for a closed one) and age; a plan row is the same card on a dashed outline, not a link,
-with "Not filed yet" in the header, no number, no age, a Lozenge (Planned, with its reason: "Due to file", "After another Issue" or "Not before <date>") and, when it is dated,
-the date, "Not before Mon 16 Nov, 09:00" (the viewer's zone, the UTC instant on hover). An Issue node shows its number. Nodes with no edge
-and no date are not drawn: the header counts them ("N more items have no dependencies, so they are not drawn"), and the sidebar's per-project count is the nodes the graph draws for that project (`chainCounts` in `src/lib/chain.ts`, one source for both). `?project=argo` keeps that project's nodes
-and every node an edge joins them to, so an edge across projects stays readable. With no edge the graph part says "No
-dependencies". xyflow's variables are pointed at the semantic tokens in `src/styles/index.css`.
+`/chain` draws the dependencies between Issues and plan rows across projects from `GET /v1/chain` with basalt-ui's
+`ChainView` (`basalt-ui docs ChainView`; its layout is the kit's own: left to right, a blocker left of the node that waits for
+it), loaded as its own chunk so the other screens do not carry it. The route's `loader` imports that chunk and prefetches the
+chain, so the router fetches both on hover and focus of the sidebar link, and `main.tsx` preloads the route when the page is
+idle. The page is `<Page full>`: a compact header, the graph on a canvas step, and the schedule under it. A node is the title, a
+line with the project (an Issue's number and seat letters after it) and the state as a word; a plan row has no number and reads
+Planned. An Issue node opens the Issue in the peek, a plan row its project. An edge from an open blocker is solid warn, from a
+closed one dashed, and the legend names both (the part's warn outline on a waiting node does not render in 3.0.0, signalled
+upstream). Zoom, pan,
+the trace of a node and the nested list on a narrow container are the part's. Nodes with no edge and no date are not drawn:
+the header counts them, and the sidebar's per-project count is the nodes the graph draws for that project (`chainCounts` in
+`src/lib/chain.ts`, one source for both). `?project=argo` keeps that project's nodes and every node an edge joins them to, so
+an edge across projects stays readable. With no edge the graph part says "No dependencies".
 
 **Schedule** (`components/chain/schedule.tsx`, the logic in `scheduleOf` in `src/lib/chain.ts`): every plan row with a
 `notBefore` under the project filter, with or without an edge, as a marker on a time axis from now to the last date inside 120
@@ -224,7 +223,7 @@ The stream does not invalidate everything. Changes that arrive within 250 ms of 
 burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/improve`: KPIs, friction, finding
 classes; on the Overview: the trend chart) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
 first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks:
-the entry holds the shell and the screens that are small; `@xyflow/react` and dagre (`/chain`), react-markdown
+the entry holds the shell and the screens that are small; `ChainView` (`/chain`), react-markdown
 (`/artifacts`) and the command palette (cmdk, loaded when it is first opened) are their own chunks, all precached by the
 service worker. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
 Keys must not carry a timestamp that moves with each answer, or the row is rebuilt on every refetch.

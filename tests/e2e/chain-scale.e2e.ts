@@ -9,9 +9,12 @@ import { scaleModel, SCALE_PROJECT } from './seed-scale-chain.ts'
  * place; the project filter and the schedule keep working; the graph answers in under 100 ms.
  */
 const MAX_NODES = 40
-const graph = (page: Page) => page.getByRole('region', { name: 'Dependency chain' })
-const cards = (page: Page) => graph(page).getByTestId('chain-node')
-const groups = (page: Page) => graph(page).getByTestId('chain-group')
+// basalt-ui's ChainView; a folded group is a node of its own, told by its id
+const graph = (page: Page) => page.locator('[data-slot="chain-view"]')
+const cards = (page: Page) => graph(page).locator('[data-slot="chain-node"]:not([data-id^="group:"])')
+const groups = (page: Page) => graph(page).locator('[data-slot="chain-node"][data-id^="group:"]')
+// the plan rows one step from filing
+const FIRST_STEP = '[data-slot="chain-node"][data-id="group:basalt-ui:step-1"]'
 
 test.beforeEach(async ({ page }) => {
   const model = scaleModel()
@@ -28,22 +31,16 @@ test('400 nodes open as about 40 cards plus a few groups', async ({ page }) => {
   expect(folded).toBeGreaterThanOrEqual(2)
   expect(folded).toBeLessThanOrEqual(8)
   await expect(page.getByText(/of 400 nodes are folded into \d+ groups/)).toBeVisible()
-  // a group says how many it holds and where they stand
-  const first = groups(page).filter({ hasText: 'Wait for open Issues to close' })
-  await expect(first).toHaveCount(1)
+  // a group says how many it holds, whose they are and where they stand
+  const first = graph(page).locator(FIRST_STEP)
   await expect(first).toContainText('44 plan rows')
-  await expect(first).toContainText('Not filed yet')
-  await expect(first).toContainText(/Earliest [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}/)
-  await expect(first.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
-  // nothing in the card is cut off: the title, the date and the Open cue all sit inside it
+  await expect(first).toContainText('basalt-ui')
+  await expect(first).toContainText('Planned')
+  // nothing in the node is cut off
   const outer = await first.boundingBox()
-  for (const part of [
-    first.getByRole('heading'),
-    first.getByText('Earliest'),
-    first.getByText('Open', { exact: true }),
-  ]) {
+  for (const part of [first.locator('[data-slot="chain-title"]'), first.getByText('Planned', { exact: true })]) {
     const box = await part.boundingBox()
-    if (!outer || !box) throw new Error('no box in the group card')
+    if (!outer || !box) throw new Error('no box in the group node')
     expect(box.y).toBeGreaterThanOrEqual(outer.y)
     expect(box.y + box.height).toBeLessThanOrEqual(outer.y + outer.height + 0.5)
   }
@@ -55,7 +52,7 @@ test('a group opens in place into its rows and Fold all closes it again', async 
   await expect(cards(page).first()).toBeVisible()
   const before = await cards(page).count()
   const folded = await groups(page).count()
-  const target = groups(page).filter({ hasText: 'Wait for open Issues to close' })
+  const target = graph(page).locator(FIRST_STEP)
   await expect(target).toBeVisible()
   await target.getByRole('button').click()
   await expect(groups(page)).toHaveCount(folded - 1)
@@ -73,13 +70,13 @@ test('opening a group answers in under 100 ms', async ({ page }) => {
   // time from the click to the frame that paints the opened rows
   const open = () =>
     page.evaluate<number>(`(async () => {
-      const group = [...document.querySelectorAll('[data-testid="chain-group"]')].find((g) => g.textContent.includes('Wait for open Issues'))
-      const before = document.querySelectorAll('[data-testid="chain-node"]').length
+      const group = document.querySelector('${FIRST_STEP}')
+      const before = document.querySelectorAll('[data-slot="chain-node"]').length
       const t0 = performance.now()
       group.querySelector('button').click()
       for (;;) {
         await new Promise((resolve) => requestAnimationFrame(resolve))
-        if (document.querySelectorAll('[data-testid="chain-node"]').length > before) return performance.now() - t0
+        if (document.querySelectorAll('[data-slot="chain-node"]').length > before) return performance.now() - t0
         if (performance.now() - t0 > 5000) return -1
       }
     })()`)
@@ -182,55 +179,13 @@ for (const variant of VARIANTS) {
       const shot = (name: string) =>
         page.screenshot({ path: join(OUT, `${variant.name}-chain-scale-${name}.png`), animations: 'disabled' })
       await page.goto('/chain')
-      await expect(cards(page).first()).toBeVisible()
+      // on a phone the chain is the part's list, not the drawn graph
+      const drawn = variant.viewport.width < 600 ? page.locator('[data-slot="chain-list-node"]') : cards(page)
+      await expect(drawn.first()).toBeVisible()
       await page.waitForLoadState('networkidle')
       await shot('collapsed')
-      // a group card up close: zoom in on the closed Issues' group, the first one in view
-      const card = groups(page).filter({ hasText: 'closed Issues' })
-      const at = await card.boundingBox()
-      if (at && variant.viewport.width > 600) {
-        await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
-        await page.mouse.wheel(0, -400)
-        await page.waitForTimeout(300)
-        await page.mouse.move(2, 2)
-        await card.screenshot({ path: join(OUT, `${variant.name}-chain-scale-group-card.png`), animations: 'disabled' })
-        await page.getByRole('button', { name: /fit view/i }).click()
-        // the plan rows' group (dashed): pan along the chain until it is in view, then shoot it hovered
-        const steps = groups(page).filter({ hasText: 'Wait for open Issues to close' })
-        const region = await graph(page).boundingBox()
-        if (region) {
-          for (let drag = 0; drag < 6; drag++) {
-            const box = await steps.boundingBox()
-            if (box && box.x > region.x && box.x + box.width < region.x + region.width * 0.6) break
-            const y = region.y + 60
-            await page.mouse.move(region.x + region.width - 100, y)
-            await page.mouse.down()
-            await page.mouse.move(region.x + 160, y, { steps: 6 })
-            await page.mouse.up()
-          }
-          await steps.hover()
-          await page.mouse.wheel(0, -400)
-          await page.waitForTimeout(300)
-          // the zoom keeps the card under the cursor: shoot the canvas around it
-          const at = await steps.boundingBox()
-          if (at) {
-            const x = Math.max(region.x, at.x - 24)
-            const y = Math.max(region.y, at.y - 24)
-            const width = Math.min(at.width + 48, region.x + region.width - x)
-            const height = Math.min(at.height + 48, region.y + region.height - y)
-            if (width > 0 && height > 0)
-              await page.screenshot({
-                path: join(OUT, `${variant.name}-chain-scale-group-card-rows.png`),
-                animations: 'disabled',
-                clip: { x, y, width, height },
-              })
-          }
-          await page.mouse.move(2, 2)
-          await page.getByRole('button', { name: /fit view/i }).click()
-        }
-      }
-      // on a phone the graph starts at the top left and the group may be off screen: open it by its button
-      await groups(page).filter({ hasText: 'Wait for open Issues to close' }).getByRole('button').dispatchEvent('click')
+      // below the list's breakpoint the graph is hidden: open the group by its button in whichever is shown
+      await page.locator(`${FIRST_STEP} button`).dispatchEvent('click')
       await expect(page.getByRole('button', { name: 'Fold all' })).toBeVisible()
       await page.waitForTimeout(300)
       await shot('opened')

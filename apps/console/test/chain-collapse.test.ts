@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test'
 import { type ChainEdge, type ChainNode, standingOf } from '@software-factory/contract'
 import { seededChain } from '../../../tests/e2e/seed-scale-chain.ts'
 import { chainOf } from '../src/lib/chain.ts'
-import { layoutOf } from '../src/lib/chain-layout.ts'
 import { COLLAPSE_ABOVE, collapseOf, DONE_BUDGET, READY_BUDGET, STEP_CAP, toggled } from '../src/lib/chain-collapse.ts'
 
 const node = (id: string, repo: string, kind: 'issue' | 'row', state: string): ChainNode => ({
@@ -126,18 +125,4 @@ test('projects fold separately and a group of one is the node itself', () => {
   )
   expect(view.nodes.map((n) => n.id)).toContain('row:orion:lonely')
   expect(view.groups.every((g) => g.repo === 'basalt-ui')).toBe(true)
-})
-
-test('the collapsed view lays out in well under 100 ms, the whole 400 in under a second', () => {
-  const collapsed = collapseOf(whole())
-  const items = [...collapsed.nodes, ...collapsed.groups]
-  // The best of five runs: a loaded CI runner stalls one run, never all of them.
-  let ms = Number.POSITIVE_INFINITY
-  for (let run = 0; run < 5; run++) {
-    const t0 = performance.now()
-    layoutOf(items, collapsed.edges)
-    ms = Math.min(ms, performance.now() - t0)
-  }
-  console.log(`layout of ${collapsed.nodes.length + collapsed.groups.length} nodes: ${ms.toFixed(0)} ms`)
-  expect(ms).toBeLessThan(100)
 })
