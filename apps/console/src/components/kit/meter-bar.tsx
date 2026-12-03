@@ -1,7 +1,10 @@
 import { Meter } from 'basalt-ui/ui/meter'
 import type { Tone } from './tone'
 
-/** A share above zero is drawn at least this wide, so a few percent of a short bar is still seen. */
+/**
+ * A share above zero is drawn as at least this much of the track (about 1 px of a 48 px bar): the shipped part has no
+ * pixel floor, and a larger share floor would overstate a small share on a wide bar.
+ */
 const LEAST_SHARE = 0.02
 
 /**

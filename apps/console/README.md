@@ -370,7 +370,7 @@ Decision links to `/needs-you?item=<id>`, an artifact to `/artifacts/<id>`, wher
 
 `src/components/kit/` holds the Console's own components (StatCard, Lozenge, KindBadge, IssueCard and IssueRow,
 PropertyList, Section and Fold, StepRail, MeterBar, Sparkline, MiniBars and TimeChart (`kit/time-chart.tsx`, basalt-ui `Lines` with a reference line), InfoHint, EmptyState, Skeleton), each on Basalt
-tokens alone, and `/kit` shows them together on fixtures (reachable by its address; it has no nav entry and makes no query).
+tokens (`MeterBar` also on basalt-ui's `Meter`), and `/kit` shows them together on fixtures (reachable by its address; it has no nav entry and makes no query).
 An InfoHint's text is the word's definition from `docs/language.md`: `scripts/language.ts` writes
 `src/lib/language.gen.ts` (`bun run --cwd apps/console language`) and `language:check` in `make check` fails when it is
 stale. tuffui's `stat-grid`, `agent-question` and `tool-approval-queue` were evaluated first: they are MIT, but they pull
