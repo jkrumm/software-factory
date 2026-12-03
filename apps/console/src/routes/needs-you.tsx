@@ -313,7 +313,8 @@ function NeedsYou() {
       ) : null}
       {visible.length === 0 && settings.length === 0 && (only || project) ? (
         <EmptyState
-          cause={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
+          title={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
+          cause="Clear the filter to see the rest."
           action={{ label: 'Show everything that waits', onClick: () => void navigate({ search: {} }) }}
         />
       ) : null}
