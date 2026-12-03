@@ -79,7 +79,7 @@ export interface WindowFacts {
   }[]
   /**
    * slot minutes and Issues closed `done` in the window; the median of the same ratio per day over the 14 days before (null:
-   * none). `leftOutMinutes`: `check-fast` steps in neither figure, as the baseline holds too few days of them
+   * none). `leftOutMinutes`: the steps in neither figure, whose name the baseline holds on too few days
    */
   perIssue: {
     project: string
@@ -269,7 +269,7 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
       costMinutes: round((ratio - p.baselineMedian) * p.closed),
       query: `${READ} | .project[] | select(.repo == "${p.project}") | .slot.minutesPerClosedIssue${
         p.leftOutMinutes
-          ? ` (that read counts every step; this figure leaves out ${round(p.leftOutMinutes)} min of \`check-fast\` steps its baseline does not hold)`
+          ? ` (that read counts every step; this figure leaves out ${round(p.leftOutMinutes)} min of steps whose name its baseline does not hold)`
           : ''
       }`,
     })
