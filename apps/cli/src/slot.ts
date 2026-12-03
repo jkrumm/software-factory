@@ -15,7 +15,7 @@ import { usage } from './exit.ts'
 import { credentialOf } from './credentials.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
 import { collectJunit } from './junit.ts'
-import { cpuOfRun, readProcesses, treeMeter } from './process-tree.ts'
+import { cpuOfRun, readProcesses, treeMeter, treeOf as processTreeOf } from './process-tree.ts'
 import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
 import {
   couldNotStart,
@@ -108,6 +108,56 @@ const groupAlive = (pid: number): boolean => {
   } catch {
     return false
   }
+}
+
+const alivePid = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+const signalPid = (pid: number, signal: NodeJS.Signals): void => {
+  try {
+    process.kill(pid, signal)
+  } catch {
+    // already gone
+  }
+}
+
+/** The processes a command started and still has as a parent, now (the command itself included when `ps` sees it). */
+async function treeNow(pid: number): Promise<number[]> {
+  const rows = await readProcesses()
+  return rows === null ? [] : processTreeOf(rows, pid).map((row) => row.pid)
+}
+
+/**
+ * Ends a command past its run limit: SIGTERM to its process group and to every process it started (a child that moved to
+ * a group of its own is still reached), SIGKILL to what is left after the grace. Each wait is bounded by the grace. Returns
+ * the pids still alive at the end: a process in an uninterruptible disk wait ends only when that wait does, and the
+ * caller reports it and goes on.
+ */
+export async function stopCommand(
+  proc: { pid: number; kill: (signal: NodeJS.Signals) => void },
+  graceMs: number,
+): Promise<number[]> {
+  const pids = [...new Set([proc.pid, ...(await treeNow(proc.pid))])]
+  const busy = (): boolean => groupAlive(proc.pid) || pids.some(alivePid)
+  const sendAll = (signal: NodeJS.Signals): void => {
+    signalGroup(proc, signal)
+    for (const pid of pids) signalPid(pid, signal)
+  }
+  const waitGone = async (): Promise<void> => {
+    const until = Date.now() + graceMs
+    while (busy() && Date.now() < until) await sleep(GRACE_POLL_MS)
+  }
+  sendAll('SIGTERM')
+  await waitGone()
+  if (busy()) sendAll('SIGKILL')
+  await waitGone()
+  return pids.filter(alivePid)
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -378,7 +428,7 @@ export function unnamedStep(program: string, args: readonly string[]): string {
  * **Closed on contention:** no slot within `FACTORY_SLOT_WAIT_MS` (45 min) is one stderr line and exit 75 without
  * running the command, unless `FACTORY_SLOT_OPEN=1` says to run it anyway. A command that runs past its run limit
  * (`FACTORY_SLOT_RUN_MS`, else the project's `slots.run`, else 30 min; the server resolves it) has its whole process
- * group sent SIGTERM, then SIGKILL after `FACTORY_SLOT_KILL_GRACE_MS` (5 s), and the exit code is 124.
+ * group and every process it started sent SIGTERM, then SIGKILL after `FACTORY_SLOT_KILL_GRACE_MS` (5 s), and the exit code is 124.
  * `quick` (`--quick`) takes the quick lane's one place instead of a test slot: no line, no server grant, a run limit of
  * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
  */
@@ -752,7 +802,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           Math.max(MIN_RENEW_MS, number(io.env.FACTORY_SLOT_RENEW_MS, DEFAULT_RENEW_MS)),
         )
       : undefined
-    // Past its run limit the whole process group gets SIGTERM, and SIGKILL if any of it is left after the grace.
+    // Past its run limit the whole process tree gets SIGTERM, and SIGKILL if any of it is left after the grace.
     const proc = child
     const limitMs = quickHeld ? quickLimitMs(envLimit) : (grantedRunMs ?? envLimit ?? DEFAULT_SLOT_RUN_MS)
     let limited = false
@@ -764,12 +814,12 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           ? `factory: the command ran past the quick lane's limit of ${describeLimit(limitMs)}; killed its process group\n`
           : `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)} (FACTORY_SLOT_RUN_MS, or slots.run in project.yaml); killed its process group\n`,
       )
-      killing = (async () => {
-        signalGroup(proc, 'SIGTERM')
-        const until = Date.now() + graceMs
-        while (groupAlive(proc.pid) && Date.now() < until) await sleep(GRACE_POLL_MS)
-        if (groupAlive(proc.pid)) signalGroup(proc, 'SIGKILL')
-      })()
+      killing = stopCommand(proc, graceMs).then((survivors) => {
+        if (survivors.length === 0) return
+        io.err(
+          `factory: ${survivors.length} process(es) of "${name}" survived SIGKILL (pid ${survivors.join(', ')}); the slot is given back anyway\n`,
+        )
+      })
     }, limitMs)
     try {
       await child.exited
