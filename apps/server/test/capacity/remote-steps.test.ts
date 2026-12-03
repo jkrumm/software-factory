@@ -518,4 +518,13 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     probed = answer()
     expect(value(await step('p unit', { pin: 'vps' })).host).toBe('vps')
   })
+
+  test('pinned to the VPS, a step that must stay on the mini is granted there and says why', async () => {
+    const granted = value(await step('p sim', { pin: 'vps' }))
+    expect(granted.granted).toBe(true)
+    expect(granted.host).toBe('mini')
+    expect(granted.why).toBe(
+      'pinned to the VPS, it runs on the mini: the step "sim" needs apple, which only the mini has',
+    )
+  })
 })

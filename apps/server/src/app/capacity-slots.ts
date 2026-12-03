@@ -643,10 +643,16 @@ export async function touchSlot(
         await capacity.recordPlacement({ at: now, name: mine.key, host: MINI, ...placed })
         refusedAway.delete(input.id)
       }
+      // a pinned call granted here says why the pin did not go: the CLI prints it on the grant
+      const pinnedWhy =
+        touched.view.granted && input.pin !== undefined && input.pin !== MINI
+          ? `pinned to ${hostLabel(input.pin)}, it runs on the mini: ${stay?.why ?? `${hostLabel(input.pin)} cannot take this call`}`
+          : null
       const why =
-        !touched.view.granted && staysWhy !== null && touched.view.why !== null
+        pinnedWhy ??
+        (!touched.view.granted && staysWhy !== null && touched.view.why !== null
           ? `${touched.view.why}; ${staysWhy}`
-          : touched.view.why
+          : touched.view.why)
       return ok({ ...touched.view, why, remote: null })
     }
     // The mini makes it wait (or it is pinned to a host, or the free slot loses to one): the soonest host with room takes
