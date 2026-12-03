@@ -11,11 +11,14 @@
     "tests/support/test-timeout.ts",
     "packages/accounts/scripts/*.ts",
     "apps/console/public/frame/*.js",
+    "apps/console/public/theme-init.js",
     "apps/console/src/basalt.tokens.ts",
     "integrations/herdr/jk-glance/main.js",
     "docs/guide/.vitepress/config.ts",
     "docs/guide/.vitepress/theme/index.ts"
   ],
+  // A file under public/ that index.html loads by its URL (served at the root, so fallow cannot resolve it from the page)
+  "ignoreUnresolvedImports": ["/theme-init.js"],
   // Provided by the host that loads the file, or by a package this repo already depends on: gpui-kit, gpui-base and herdr
   // by the Herdr app that runs integrations/herdr/jk-glance.
   "ignoreDependencies": ["gpui-kit", "gpui-base", "herdr"],
