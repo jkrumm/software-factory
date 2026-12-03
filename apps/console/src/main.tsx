@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- sets zod's jitless mode before any schema parses (the CSP reports its probe)
+import '@/lib/zod-csp'
 import { RouterProvider } from '@tanstack/react-router'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { defaultShouldDehydrateQuery } from '@tanstack/react-query'
