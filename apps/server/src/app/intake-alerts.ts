@@ -26,6 +26,7 @@ import {
   loadIssue,
   MAX_DISMISS_REASON,
   noteText,
+  filedByAlert,
   openOfWorkflow,
   type Out,
   replayedOf,
@@ -360,7 +361,9 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       await s.intake.touchSubject(latest.id, { at: now, upAt: now })
       const all = await s.intake.subjectsOfIssue(issue.id)
       const everyUp = all.every((subject) => subject.id === latest.id || subject.upAt !== null)
-      if (everyUp && (issue.state === 'settling' || issue.state === 'queued')) {
+      const queued = issue.state === 'settling' || issue.state === 'queued'
+      // Only an Issue an alert filed is healed by its recovery: one filed as work, which an alert joined, stays open.
+      if (everyUp && queued && filedByAlert((await s.work.history(issue.id)) ?? [], all)) {
         // No lead has started: nothing is left to do, and the machine closes it as healed.
         const healed = await recordIn(s.work, deps, {
           issueId: issue.id,
