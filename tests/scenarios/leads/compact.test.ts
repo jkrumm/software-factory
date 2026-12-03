@@ -17,7 +17,7 @@ afterAll(async () => {
 
 const SESSION = 'lead-1-1'
 const LINE =
-  "Context was compacted. Re-read Issue 1 with `factory issue show issue_1` and your brief's standing orders before acting.\n"
+  "Context was compacted. Re-read Issue 1 with `factory issue show issue_1` and your brief's operating contract before acting.\n"
 
 test('compact: a session-start with source compact prints the one line; every other hook prints nothing', async () => {
   const compact = await w.hook('session-start', SESSION, {

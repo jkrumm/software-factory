@@ -35,7 +35,7 @@ export interface StopFacts {
  * A lead's stop: sent back once per turn with one line when it reports nothing. The stop after the send-back is let
  * through and stalls nothing: a finished background task can restart the lead a few milliseconds after that stop (issues
  * 1154 and 1180), so a stall here was a false one. A lead that really stays quiet is the steward's idle path
- * (`loadIdle`: a note, then the `unreported` stall). A turn answering the owner is never sent back.
+ * (`loadIdle`: a note). A turn answering the owner is never sent back.
  */
 export function decideStop(facts: StopFacts): StopDecision {
   if (facts.backgroundTasks || !facts.working || !facts.factoryTurn || facts.reported) return 'let_through'
@@ -43,5 +43,5 @@ export function decideStop(facts: StopFacts): StopDecision {
 }
 
 export function sendBackMessage(issue: IssueId): string {
-  return `Issue ${issue}: you stopped with nothing reported. Report where it stands with \`factory issue ship|close|block|ask|defer ${issue} --attempt <n> …\` (or \`factory artifact submit ${issue} --attempt <n> …\`, \`factory errand raise ${issue} --attempt <n> …\`), or keep working. A lead that stays quiet is nudged by the steward and, if it still does not report, the Issue stalls.`
+  return `Issue ${issue}: you stopped with nothing reported. Report where it stands with \`factory issue ship|close|block|ask|defer ${issue} --attempt <n> …\` (or \`factory artifact submit ${issue} --attempt <n> …\`, \`factory errand raise ${issue} --attempt <n> …\`), or keep working. A lead that stays quiet gets a note from the steward.`
 }

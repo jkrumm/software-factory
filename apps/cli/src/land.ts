@@ -1682,7 +1682,7 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
 }
 
 /**
- * `factory land`: lands the worktree's branch inside the repo's merge window, the recipe order 7 of a lead's brief once
+ * `factory land`: lands the worktree's branch inside the repo's merge window, the recipe a lead's brief once
  * spelled out in shell. For a repo that ships by pull request (`project.yaml` `ship:` has `via: pr`, or none is stated and
  * GitHub's rules for the base branch demand one): before the lock is asked
  * for, a rebase on origin's default branch (a conflict shows before the wait, and the wait rebases again whenever the branch

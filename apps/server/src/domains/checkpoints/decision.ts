@@ -248,7 +248,7 @@ export function readDecisionForm(raw: unknown): Result<DecisionForm, MissingFiel
     decisionClass = rawClass as DecisionClass
   } else {
     problem(
-      `class (one of ${classList}${rawClass !== null ? `; "${rawClass}" is none` : ''}). A choice in none of these classes is yours: ask with no --class, or just decide it (the operating contract's order 2)`,
+      `class (one of ${classList}${rawClass !== null ? `; "${rawClass}" is none` : ''}). A choice in none of these classes is yours: ask with no --class, or just decide it (the order "Decide and note it" of your brief)`,
     )
   }
   const whyYours = bounded(problem, 'whyYours', body.whyYours, L.whyYours, { oneLine: true })

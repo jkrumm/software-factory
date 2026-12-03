@@ -48,7 +48,7 @@ const flagOf = (argv: readonly string[], flag: string): string | undefined => {
 
 /**
  * What the brief of an OpenCode lead says about the orders above it: the program has no subagents and no slash commands, so
- * the review of order 6 is the lead's own read of a prepared job. A tier or model id is never named here: the launcher maps
+ * the review of the order "Land" is the lead's own read of a prepared job. A tier or model id is never named here: the launcher maps
  * the tier word.
  */
 function briefOf({ issue, worktree }: { issue: number; worktree: string }): string {
@@ -57,7 +57,7 @@ function briefOf({ issue, worktree }: { issue: number; worktree: string }): stri
 You run on OpenCode, not Claude Code. The orders above hold, with these differences:
 
 - There are no subagents and no slash commands: \`@implementer\`, \`Explore\` and \`/review\` do not exist. Write every change yourself, and search with \`rg\` and \`ls\` in the shell.
-- Order 6, your own review of a ship range: run \`agw review prepare --cwd ${worktree} --scope <merge-base>..HEAD --thread factory-${issue} --context '<what the Issue asked and what it must not touch>' --commit --format json\` (a thread of \`-ship2\` after a land, \`-redesign\` at \`needs-human\`). At status \`ready\` read the file \`promptFile\` names and do the review exactly as it says, reading the whole diff in the job directory, as a read that is separate from your writing. Submit your JSON reply verbatim: \`agw review submit <jobId> --attempt 1 --commit --format json\` with the reply on stdin, then answer every finding with \`agw review dispose\`. \`factory land\` reads \`agw review covered\` for the range. \`held\` is a wait, as in order 6.
+- The order "Land", your own review of a ship range: run \`agw review prepare --cwd ${worktree} --scope <merge-base>..HEAD --thread factory-${issue} --context '<what the Issue asked and what it must not touch>' --commit --format json\` (a thread of \`-ship2\` after a land, \`-redesign\` at \`needs-human\`). At status \`ready\` read the file \`promptFile\` names and do the review exactly as it says, reading the whole diff in the job directory, as a read that is separate from your writing. Submit your JSON reply verbatim: \`agw review submit <jobId> --attempt 1 --commit --format json\` with the reply on stdin, then answer every finding with \`agw review dispose\`. \`factory land\` reads \`agw review covered\` for the range. \`held\` is a wait, as under "Land".
 - A note from the factory or the owner arrives as new input in your session, also while a turn runs. The factory reads your turns from a plugin: a turn that ends with nothing reported is sent back to you once, as input.`
 }
 

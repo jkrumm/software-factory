@@ -332,23 +332,66 @@ describe('the brief', () => {
   })
 
   const headings = (text: string) => text.split('\n').filter((line) => /^#{1,2} /.test(line))
+  const orders = () => STANDING_ORDERS.split('\n').filter((line) => /^\d+\. /.test(line))
 
-  test('the standing orders are two sections: the contract with orders 1 to 9 in sequence, then the verbs', () => {
+  test('the standing orders are two sections: the contract with six named orders, then the verbs', () => {
     expect(headings(STANDING_ORDERS)).toEqual(['# Operating contract', '# Verbs'])
-    const orders = STANDING_ORDERS.split('\n').filter((line) => /^\d+\. /.test(line))
-    expect(orders.map((line) => Number.parseInt(line, 10))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
-    // One line each: a rule that needs more belongs in the help of the verb it is about.
-    for (const order of orders) expect(Buffer.byteLength(order)).toBeLessThanOrEqual(1_200)
+    expect(orders().map((line) => line.slice(0, line.indexOf('.', 3) + 1))).toEqual([
+      '1. Done.',
+      '2. Decide and note it.',
+      '3. Find your own answer.',
+      '4. Work around a blocker.',
+      '5. Land.',
+      '6. File for another lead.',
+    ])
   })
 
-  test("orders 2 and 3: the lead decides, the owner is asked only what is his, and a lead's Spec is its plan that never waits", () => {
-    const orders = STANDING_ORDERS.split('\n').filter((line) => /^\d+\. /.test(line))
-    expect(orders[1]).toBe(
-      "2. Decide yourself: you have read the code, and nobody after you knows more. What the repo, its standards, the Issue's facts or an earlier answer settle is settled; for the rest take the default a revert undoes. Architecture, names, an API or schema shape, a library, a layout the design guide covers are yours. The owner is asked only for what is his: what a product does for its users where no direction is stated; a look he has not seen where real variants exist; a new step or surface for himself; spend or a platform that locks in; security policy; other people's or company data; a change that cannot be undone; a fact only he holds. And only when the answer changes what you build. Then raise a Decision (`factory issue ask`): one question he answers in ten seconds, two to four options, your recommendation and the default taken with no answer. \"Is this plan right?\" is not a question. A wait outside the factory is `factory issue defer`, or an Errand for a person's chore, never a Decision. A default taken is no ruling: where the work files its next round, ask again with no default. Answers come as notes; never wait for a typed answer.",
+  test('the contract is at most 900 words before the verbs', () => {
+    const contract = STANDING_ORDERS.slice(0, STANDING_ORDERS.indexOf('# Verbs'))
+    expect(contract.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(900)
+  })
+
+  test("only a note the factory introduces as the owner's binds a lead", () => {
+    expect(STANDING_ORDERS).toContain('Except a note the factory introduces as "a note from the owner"')
+  })
+
+  test('each order holds what it is cited for', () => {
+    const [done, decide, find, blocker, land, filing] = orders()
+    expect(done).toContain('The ship states each acceptance line')
+    expect(decide).toContain('would a revert undo it?')
+    expect(decide).toContain('"Decided: <choice>. Revert: <how>"')
+    expect(decide).toContain(
+      'spend, product direction where none is stated, something irreversible, other people, security policy, a look he will see with two variants',
     )
-    expect(orders[2]).toBe(
-      "3. A Spec is your plan, not a question. Write one before the code when the brief's Checkpoint section asks for it, or when the change is a new public surface (an API route, a CLI verb, a schema), a new data model or a migration that changes meaning, a dependency of weight, or an architecture or look-and-feel choice later Issues build on. Most Issues need none. It opens with Build (what you will build, at most eight lines) and Decided (each choice and why, a line each) and fits a page: at most 4000 characters outside `<details>` blocks, code fences and images, or submit refuses it; detail goes into those blocks, or a linked Report (`factory artifact new`). Submit it and build at once. The owner may comment at any time; a comment reaches you as a note: apply it. What in it is the owner's is a Decision (order 2), raised beside it. Only an owner gate waits for his verdict.",
-    )
+    expect(decide).toContain('`factory issue ask`')
+    expect(decide).toContain('A default taken is no ruling')
+    const sources = [
+      "the Issue's facts",
+      "the repo's AGENTS.md",
+      '`factory plan show <repo>`',
+      'the code and its history',
+      'the running system',
+    ]
+    const at = sources.map((source) => find?.indexOf(source) ?? -1)
+    expect(at.every((index) => index > 0)).toBe(true)
+    expect(at).toEqual([...at].sort((x, y) => x - y))
+    expect(blocker).toContain('`factory errand raise`')
+    expect(blocker).toContain('plan row')
+    expect(land).toContain('opens the pull request itself')
+    expect(land).toContain('push and open nothing before it')
+    expect(filing).toContain('why; what, with paths; change; acceptance; decided; not.')
+  })
+
+  test('the contract asks for no Spec and no Judge; the owner gate keeps its Checkpoint section', () => {
+    for (const gone of [
+      'A Spec is your plan',
+      'Judge',
+      'then the Issue stalls',
+      'its prompt stalls you',
+      'Only an owner gate waits',
+    ]) {
+      expect(STANDING_ORDERS).not.toContain(gone)
+    }
     // `spec` is read as none (NL64); the gate's Checkpoint section keeps its wait
     expect(buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'spec' } })).toBe(buildBrief(input))
     const gate = buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'gate' } })
