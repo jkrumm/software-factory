@@ -23,7 +23,7 @@
   "basaltServer": {
     "doctor": {
       "allow": {
-        "local-signals": "second processes only: src/migrate-check.ts and src/issue-rows-check.ts (one-shot commands of a deploy), scripts/ and test/ (their child processes and fixtures); the server itself, src/main.ts and what it imports, has none",
+        "local-signals": "second processes only: src/migrate-check.ts and src/issue-rows-check.ts (one-shot commands of a deploy), scripts/ and test/ (their child processes and fixtures); the server (src/main.ts) handles no signal itself and has one process.exit, the lifecycle's own exit option, which keeps the watchdog's restart at 0",
         "pin": "Elysia 2 move pending"
       }
     }

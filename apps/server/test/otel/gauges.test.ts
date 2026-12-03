@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { startTelemetry } from 'basalt-server/telemetry'
 import { until } from 'basalt-server/test'
-import { gaugesOf, registerCapacityGauges, seriesMemory } from '../../src/adapters/otel/gauges.ts'
+import { gaugesOf, registerCapacityGauges, withDeltaGauges } from '../../src/adapters/otel/gauges.ts'
 import { loadOtelEnv } from '../../src/adapters/otel/settings.ts'
 import type { CapacityGauges } from '../../src/read/capacity-gauges.ts'
 
@@ -58,43 +58,37 @@ describe('the series', () => {
   })
 })
 
-describe('a series that goes away', () => {
-  test('is reported as 0 from then on, under its own attributes', () => {
-    const remember = seriesMemory()
-    remember(gaugesOf(figures))
-    const next = remember(gaugesOf({ ...figures, slotWaits: [], seats: [], host: null }))
-    expect(point('factory.slot.waits', next)).toEqual([{ value: 0, attributes: { reason: 'load', repo: 'alpha' } }])
-    expect(point('factory.seats.used', next)).toEqual([{ value: 0, attributes: { account: 'me' } }])
-    expect(point('factory.host.load', next)).toEqual([{ value: 0 }])
-    expect(point('factory.slot.wait.p90.ms', next)).toEqual([{ value: 2000, attributes: { reason: 'load' } }])
+/** A collector that keeps what each metrics request held; protobuf, so names and attribute values are plain bytes in it. */
+function collector() {
+  const sent: { auth: string | null; body: string }[] = []
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const body = new TextDecoder('latin1').decode(await request.arrayBuffer())
+      if (new URL(request.url).pathname === '/v1/metrics')
+        sent.push({ auth: request.headers.get('authorization'), body })
+      return new Response()
+    },
   })
-})
+  return { server, sent }
+}
 
 describe('the export', () => {
-  test('each collection reads once and sends the gauges to /v1/metrics with the key; a failing read says so once', async () => {
-    const sent: { path: string; auth: string | null; body: string }[] = []
-    const collector = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      async fetch(request) {
-        sent.push({
-          path: new URL(request.url).pathname,
-          auth: request.headers.get('authorization'),
-          // protobuf: the names and attribute values are plain bytes in it
-          body: new TextDecoder('latin1').decode(await request.arrayBuffer()),
-        })
-        return new Response()
-      },
-    })
-    const telemetry = startTelemetry({
-      serviceName: 'software-factory',
-      namespace: 'software-factory',
-      appEnv: 'dev',
-      hostName: 'test',
-      endpoint: `http://127.0.0.1:${collector.port}`,
-      headers: { authorization: 'ingest-key' },
-      metricIntervalMs: 200,
-    })
+  test('each collection sends what it read and nothing older; a failed read is a gap, said once', async () => {
+    const { server, sent } = collector()
+    const telemetry = withDeltaGauges(() =>
+      startTelemetry({
+        serviceName: 'software-factory',
+        namespace: 'software-factory',
+        appEnv: 'dev',
+        gitSha: '0123456789abcdef',
+        hostName: 'test-host',
+        endpoint: `http://127.0.0.1:${server.port}`,
+        headers: { authorization: 'ingest-key' },
+        metricIntervalMs: 200,
+      }),
+    )
     const lines: string[] = []
     let reads = 0
     let closing = false
@@ -102,23 +96,31 @@ describe('the export', () => {
       registerCapacityGauges({
         read: async () => {
           reads++
-          if (reads > 1) throw new Error('statement timeout')
-          return figures
+          if (reads > 2) throw new Error('statement timeout')
+          return reads === 1 ? figures : { ...figures, slotWaits: [], host: null }
         },
         closing: () => closing,
         log: (line) => lines.push(line),
       })
-      await until(() => reads >= 3, 'three collections')
+      await until(() => reads >= 4, 'four collections')
       closing = true
     } finally {
       await telemetry.shutdown()
-      await collector.stop(true)
+      await server.stop(true)
     }
-    const first = sent.find((s) => s.path === '/v1/metrics' && s.body.includes('factory.queue.issues'))
+    const [first, second, third] = sent
     expect(first?.auth).toBe('ingest-key')
-    for (const word of ['factory.capacity', 'factory.slot.waits', 'factory.seats.used', 'alpha', 'software-factory'])
+    for (const word of ['factory.capacity', 'factory.slot.waits', 'alpha', 'factory.host.load', '0123456', 'test-host'])
       expect(first?.body).toContain(word)
+    // the short sha, as docs/operations.md says
+    expect(first?.body).not.toContain('0123456789')
+    // a series the reading no longer has is gone, not repeated
+    expect(second?.body).toContain('factory.seats.used')
+    expect(second?.body).not.toContain('alpha')
+    expect(second?.body).not.toContain('factory.host.load')
+    expect(third?.body).not.toContain('factory.seats.used')
     expect(lines).toEqual(['capacity gauges: statement timeout'])
+    expect(process.env.OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE).toBeUndefined()
   })
 })
 

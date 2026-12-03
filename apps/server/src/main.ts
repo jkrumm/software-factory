@@ -59,7 +59,7 @@ import { fileRoles } from './adapters/leads/roles.ts'
 import { composeIntake } from './compose-intake.ts'
 import { loadUptimeEnv } from './adapters/uptime/settings.ts'
 import { uptimePoller } from './adapters/uptime/poller.ts'
-import { registerCapacityGauges } from './adapters/otel/gauges.ts'
+import { registerCapacityGauges, withDeltaGauges } from './adapters/otel/gauges.ts'
 import { loadOtelEnv, type OtelEnv } from './adapters/otel/settings.ts'
 import { otelSink } from './adapters/otel/sink.ts'
 import { readCapacityGauges } from './read/capacity-gauges.ts'
@@ -125,8 +125,16 @@ const QUEUE_REASONS_FRESH_MS = 5_000
 /** A hang guard on reading a repo's AGENTS.md for a case file, never a budget. */
 const CASE_GIT_TIMEOUT_MS = 10_000
 
-// Signals, boot failures, crashes, the drain and its deadline are the lifecycle's from here on.
-const lifecycle = createLifecycle({ version: Bun.env.FACTORY_VERSION, deadlineMs: DRAIN_DEADLINE_MS })
+/** Set by the watchdog: the stop is the server's own restart. */
+let hungExit = false
+
+// Signals, boot failures, crashes, the drain and its deadline are the lifecycle's from here on. The watchdog's restart
+// ends 0 however the drain went (a step that failed, the deadline): the heartbeat excuses a marked exit 0 only.
+const lifecycle = createLifecycle({
+  version: Bun.env.FACTORY_VERSION,
+  deadlineMs: DRAIN_DEADLINE_MS,
+  exit: (code) => process.exit(hungExit ? 0 : code),
+})
 
 /** Sends what the telemetry queued and ends it; set once it has started. */
 let shutdownTelemetry: () => Promise<void> = async () => {}
@@ -165,17 +173,19 @@ async function main(env: Environment): Promise<void> {
   // Logs, spans and the capacity figures to ClickStack (docs/operations.md "Logs and traces"), started first so a failed
   // boot is recorded too. Without FACTORY_OTEL_ENDPOINT nothing is built.
   await boot('telemetry', () => {
-    const telemetry = startTelemetry({
-      serviceName: 'software-factory',
-      namespace: 'software-factory',
-      // production is a release, which runs at a commit; anything else says so and needs no commit
-      appEnv: /^[0-9a-f]{7,64}$/i.test(settings.version) ? 'prod' : 'dev',
-      gitSha: settings.version,
-      hostName: 'mini',
-      endpoint: otelEnv.endpoint ?? undefined,
-      headers: otelEnv.key ? { authorization: otelEnv.key } : undefined,
-      metricIntervalMs: otelEnv.everyMs,
-    })
+    const telemetry = withDeltaGauges(() =>
+      startTelemetry({
+        serviceName: 'software-factory',
+        namespace: 'software-factory',
+        // production is a release, which runs at a commit; anything else says so and needs no commit
+        appEnv: /^[0-9a-f]{7,64}$/i.test(settings.version) ? 'prod' : 'dev',
+        gitSha: settings.version,
+        hostName: 'mini',
+        endpoint: otelEnv.endpoint ?? undefined,
+        headers: otelEnv.key ? { authorization: otelEnv.key } : undefined,
+        metricIntervalMs: otelEnv.everyMs,
+      }),
+    )
     shutdownTelemetry = () => telemetry.shutdown()
     if (otelEnv.endpoint) installTelemetry(otelSink())
   })
@@ -675,45 +685,40 @@ async function serve(booted: Booted): Promise<void> {
   // lock is let go before the pool closes, so a copy waiting for it boots as soon as the work is done.
   let consoleServer: ReturnType<typeof Bun.serve> | null = null
   let stopUptime: ((graceMs: number) => Promise<unknown>) | null = null
-  /** set by the watchdog: the stop is the server's own restart and ends 0 */
-  let hungExit = false
-  onDrainSteps(
-    lifecycle,
-    [
-      { name: 'draining', run: () => draining.abort() },
-      {
-        name: 'server.stop',
-        run: () =>
-          Promise.all(
-            [consoleServer, app.server].flatMap((server) =>
-              server ? [closeListener(server, lockLost() ? 0 : REQUEST_GRACE_MS)] : [],
-            ),
+  onDrainSteps(lifecycle, [
+    { name: 'draining', run: () => draining.abort() },
+    {
+      name: 'server.stop',
+      run: () =>
+        Promise.all(
+          [consoleServer, app.server].flatMap((server) =>
+            server ? [closeListener(server, lockLost() ? 0 : REQUEST_GRACE_MS)] : [],
           ),
+        ),
+    },
+    // The loops, the intake pollers and the uptime push wait for their pass in flight side by side, one grace for all of them
+    // (a restart measured them one after the other: 10 s of loops, then 17 s of a GitHub pass). A pass in an agw call is
+    // taken up again at the next boot under the same key; one cut off is named, so the log says who held the stop.
+    {
+      name: 'passes.stop',
+      run: async () => {
+        const grace = lockLost() ? 0 : PASS_GRACE_MS
+        await Promise.all([runner.stop(grace), intake.stop(grace), stopUptime?.(grace)])
+        const cut = runner
+          .view()
+          .filter((loop) => loop.running)
+          .map((loop) => loop.name)
+        if (cut.length) console.log(`stop: still running after ${grace / 1000}s: ${cut.join(', ')}`)
       },
-      // The loops, the intake pollers and the uptime push wait for their pass in flight side by side, one grace for all of them
-      // (a restart measured them one after the other: 10 s of loops, then 17 s of a GitHub pass). A pass in an agw call is
-      // taken up again at the next boot under the same key; one cut off is named, so the log says who held the stop.
-      {
-        name: 'passes.stop',
-        run: async () => {
-          const grace = lockLost() ? 0 : PASS_GRACE_MS
-          await Promise.all([runner.stop(grace), intake.stop(grace), stopUptime?.(grace)])
-          const cut = runner
-            .view()
-            .filter((loop) => loop.running)
-            .map((loop) => loop.name)
-          if (cut.length) console.log(`stop: still running after ${grace / 1000}s: ${cut.join(', ')}`)
-        },
-      },
-      { name: 'hook socket.stop', boundMs: HOOK_SOCKET_STOP_MS, run: () => socket.stop() },
-      { name: 'lock.release', boundMs: DATABASE_STOP_MS, run: () => lock.release() },
-      { name: 'health.probe.stop', run: () => healthProbe.stop() },
-      { name: 'database.close', boundMs: DATABASE_STOP_MS, run: () => sql.close() },
-      // last, so that what the stop itself recorded goes out before the process does
-      { name: 'telemetry.shutdown', run: () => shutdownTelemetry() },
-    ],
-    { forgiving: () => hungExit },
-  )
+    },
+    { name: 'hook socket.stop', boundMs: HOOK_SOCKET_STOP_MS, run: () => socket.stop() },
+    // a lost lock's connection is not asked for anything more: the process ends and the database closes it
+    { name: 'lock.release', boundMs: DATABASE_STOP_MS, run: () => (lockLost() ? undefined : lock.release()) },
+    { name: 'health.probe.stop', run: () => healthProbe.stop() },
+    { name: 'database.close', boundMs: DATABASE_STOP_MS, run: () => (lockLost() ? undefined : sql.close()) },
+    // last, so that what the stop itself recorded goes out before the process does
+    { name: 'telemetry.shutdown', run: () => shutdownTelemetry() },
+  ])
 
   // The Console's listener: loopback too, published on the tailnet by the mini's dev door (dotfiles' Caddy); the perimeter is the
   // tailnet ACL, there is no per-request identity. Only reads and the owner's fourteen verbs (ten answers, pin and unpin, an account's mode set and clear) (`WRITES` in console.ts) pass,

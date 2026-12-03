@@ -226,7 +226,7 @@ rows:
       why: |-
         The stability rows are judged by three lines: a hung server comes back by itself, the weekly drill passes, the minutes a day the server was away. This row reads them a week on. The baseline of 27 November: 462 deploys in 15 days to 26 November, 4 to 9 a day since 23 November; 166 restarts from 20 to 27 November: away 4 s at the median, 30 s at worst, about 2 minutes a day; 36 stops since 22 November, 4 that cut a pass, one past 30 seconds; the last drill on 7 November; 14 Issues of about 2,260 lead sessions (14 to 27 November) that saw "server unreachable".
       what: |-
-        Reads only. data/deploys.log (per deploy: rc, unreachable_s, stopped_s, started_s). The server's log under ~/Library/Logs ("stopped in", "still running after", "shutdown took too long", the watchdog's exit line). The drill's evidence and the Issues titled "Drill: … failed". The leads' transcript archive (.jsonl.zst per Issue and attempt). docs/plan.yaml.
+        Reads only. data/deploys.log (per deploy: rc, unreachable_s, stopped_s, started_s). The server's log under ~/Library/Logs ("drained in", "drain: step", "still running after", "drain: stuck in step", the watchdog's exit line; releases before basalt-server's drain wrote "stopped in" and "shutdown took too long"). The drill's evidence and the Issues titled "Drill: … failed". The leads' transcript archive (.jsonl.zst per Issue and attempt). docs/plan.yaml.
       change: |-
         1. Per day of the last seven: restarts, seconds away (sum, median, worst), stops over 10 and over 30 seconds, passes cut and watchdog exits by loop.
         2. The week's drill runs: per case green, not green or skipped, and each failure's Issue with its state.

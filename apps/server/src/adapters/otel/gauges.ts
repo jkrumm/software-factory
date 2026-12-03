@@ -85,32 +85,23 @@ export function gaugesOf(figures: CapacityGauges, stepHosts: readonly string[] =
   ]
 }
 
+const TEMPORALITY = 'OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE'
+
 /**
- * An observable gauge keeps reporting the last value of every series it was ever given, so a series this reading leaves
- * out would stand at its old count for good. Each series seen since the start is therefore reported again, as 0: a chart
- * falls to 0 instead of holding the last figure.
+ * Starts telemetry with delta temporality for its metrics. Under the default (cumulative) an observable gauge repeats
+ * every series it was ever given with its last value, so a figure that ends would stand for good; delta sends what the
+ * collection observed, and the series is a gap. `startTelemetry` has no option for it: the exporter reads the variable as
+ * it is built, and it is put back at once so that no child of the server inherits it.
  */
-export function seriesMemory(): (gauges: readonly Gauge[]) => Gauge[] {
-  const seen = new Map<string, Map<string, Record<string, string> | undefined>>()
-  return (gauges) =>
-    gauges.map((gauge) => {
-      const known = seen.get(gauge.name) ?? new Map<string, Record<string, string> | undefined>()
-      seen.set(gauge.name, known)
-      const now = new Set<string>()
-      for (const point of gauge.points) {
-        const key = JSON.stringify(point.attributes ?? {})
-        known.set(key, point.attributes)
-        now.add(key)
-      }
-      const gone = [...known].filter(([key]) => !now.has(key))
-      return {
-        ...gauge,
-        points: [
-          ...gauge.points,
-          ...gone.map(([, attributes]) => (attributes ? { value: 0, attributes } : { value: 0 })),
-        ],
-      }
-    })
+export function withDeltaGauges<T>(start: () => T): T {
+  const before = process.env[TEMPORALITY]
+  process.env[TEMPORALITY] = 'delta'
+  try {
+    return start()
+  } finally {
+    if (before === undefined) delete process.env[TEMPORALITY]
+    else process.env[TEMPORALITY] = before
+  }
 }
 
 export interface CapacityGaugeDeps {
@@ -124,13 +115,12 @@ export interface CapacityGaugeDeps {
 
 /**
  * The capacity figures as observable gauges: each collection of `startTelemetry`'s reader asks the database once. Call it
- * after `startTelemetry`: an instrument made earlier records nothing. A read that fails leaves that collection empty of new
+ * after `startTelemetry`: an instrument made earlier records nothing. A read that fails leaves that collection without
  * figures and never reaches a loop: one local line when it starts failing and one when it works again.
  */
 export function registerCapacityGauges(deps: CapacityGaugeDeps): void {
   const meter = metrics.getMeter(SCOPE)
   const log = deps.log ?? ((line: string) => quietly(() => console.error(line)))
-  const remember = seriesMemory()
   const none: CapacityGauges = { queue: [], slotWaits: [], slotWaitP90: [], placements: [], seats: [], host: null }
   const instruments = new Map(
     gaugesOf(none, deps.stepHosts).map(({ name, unit }) => [name, meter.createObservableGauge(name, { unit })]),
@@ -140,7 +130,7 @@ export function registerCapacityGauges(deps: CapacityGaugeDeps): void {
     async (observer) => {
       if (deps.closing()) return
       try {
-        for (const gauge of remember(gaugesOf(await deps.read(), deps.stepHosts))) {
+        for (const gauge of gaugesOf(await deps.read(), deps.stepHosts)) {
           const instrument = instruments.get(gauge.name)
           if (!instrument) continue
           for (const point of gauge.points)

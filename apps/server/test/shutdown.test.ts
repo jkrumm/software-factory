@@ -44,25 +44,6 @@ test('a step past its bound fails, the later steps still run and the exit is 1',
   expect(stop.lines).toContain('drain: step "hook socket.stop" failed: did not end within 0.0s')
 })
 
-test("the watchdog's own restart ends 0 over a step that fails or is cut off", async () => {
-  const stop = drained(
-    [
-      {
-        name: 'passes.stop',
-        run: () => {
-          throw new Error('boom')
-        },
-      },
-      { name: 'database.close', boundMs: 30, run: forever },
-    ],
-    { forgiving: () => true },
-  )
-  stop.signal()
-  expect(await stop.code).toBe(0)
-  expect(stop.lines).toContain('drain: step "passes.stop" failed: boom')
-  expect(stop.lines).toContain('drain: step "database.close" failed: did not end within 0.0s')
-})
-
 test('a step that took a while is named with its seconds, a quick one is not', async () => {
   let clock = 0
   const stop = drained(

@@ -14,8 +14,6 @@ const SLOW_STEP_MS = 500
 
 const seconds = (ms: number) => (ms / 1000).toFixed(1)
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 /** What of `Bun.serve`'s server a stop uses. */
 export type ClosableServer = Listener
 
@@ -45,11 +43,6 @@ export interface DrainStep {
 }
 
 export interface DrainOptions {
-  /**
-   * True once the stop is the server's own restart (the watchdog): a step that fails is then only a line, so the process
-   * still ends 0, which is what the heartbeat excuses.
-   */
-  forgiving?: () => boolean
   log?: (line: string) => void
   /** a monotonic clock in milliseconds */
   now?: () => number
@@ -86,9 +79,6 @@ export function onDrainSteps(
       const began = now()
       try {
         await runStep(step)
-      } catch (error) {
-        if (!options.forgiving?.()) throw error
-        log(`drain: step "${step.name}" failed: ${message(error)}`)
       } finally {
         const took = now() - began
         if (took >= SLOW_STEP_MS) log(`drain: step "${step.name}" took ${seconds(took)}s`)
