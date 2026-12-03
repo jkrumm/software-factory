@@ -234,8 +234,8 @@ holds what a script can hold.
 - **A label is an action:** verb and object ("Send verdict", "Open the Chain"), never "Submit", "OK" or "Click here".
 - **An error says what happened and what to do next:** "The server cannot be reached. This page retries by itself; check that the
   factory is running." Never a bare "Error" or "Failed", never blame.
-- **An empty state says why it is empty and gives the first step:** a title and one line under it, or an action. The line is
-  the next step, not a second title.
+- **An empty state says why it is empty and gives the first step:** a title and one `cause` line under it, and at most one
+  button. The line says why, with the next step when there is one; it is not a second title.
 - **Every StatCard has a `hint`** (never `undefined`): the glossary word for what the figure counts. A figure of the host, an
   Issue, a project or the queue (Throughput, the Issue and project pages, the Overview's Shipped) uses a word of "The host" or "The figures
   on a card" in `docs/language.md`, whose definition ends in "What to do:" and the step. An Improve KPI is a measure against a
