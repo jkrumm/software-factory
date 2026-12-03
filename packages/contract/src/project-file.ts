@@ -876,7 +876,7 @@ const projectObject = () =>
         .default({})
         .meta(
           about(
-            "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named runs on the mini",
+            "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`",
             STEPS,
             { shownDefault: {} },
           ),

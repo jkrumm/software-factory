@@ -122,6 +122,12 @@ describe('placement of a step the project left undeclared', () => {
     expect(granted.remote).not.toBeNull()
   })
 
+  test('a step the project does not name goes on trial too, an apple-named one never', async () => {
+    await fillMini()
+    expect(value(await step('p scratch'))).toMatchObject({ granted: true, host: 'vps' })
+    expect(value(await step('p ios-apple', { id: 'd' })).why).toContain('apple step runs on the mini only')
+  })
+
   test('never takes a free mini slot on trial', async () => {
     expect(value(await step('p lint'))).toMatchObject({ granted: true, host: 'mini', remote: null })
   })
@@ -185,6 +191,36 @@ describe('placement of a step the project left undeclared', () => {
     await disagreed('p unit', -2 * DAY)
     await disagreed('p unit', -DAY)
     expect(value(await step('p unit', { id: 'proven' })).host).toBe('vps')
+  })
+
+  test('the signal for a step the project does not name names no make target', async () => {
+    const filed: Parameters<SignalFiler>[0][] = []
+    const file: SignalFiler = async (body) => {
+      filed.push(body)
+      return { ok: true }
+    }
+    for (const day of [0, 1, 2]) {
+      world.clock.set(new Date(AT.getTime() + day * DAY))
+      await recordStepCost(
+        world.deps,
+        {
+          name: 'p scratch',
+          cwd: WORKTREE,
+          peakRssMib: 900,
+          cpuSeconds: 1,
+          durationMs: 1000,
+          waitMs: 0,
+          exitCode: 0,
+          disagreed: true,
+          disagreement: { tests: [], tail: 'sh: 1: tool: not found' },
+        },
+        file,
+      )
+    }
+    const held = filed.filter((f) => f.title.includes('held on the mini for 30 days'))
+    expect(held).toHaveLength(1)
+    expect(held[0]?.text).not.toContain('make ')
+    expect(held[0]?.text).toContain('tool: not found')
   })
 
   test('the third disagreement files one signal to the repo naming what failed; the second files none', async () => {
