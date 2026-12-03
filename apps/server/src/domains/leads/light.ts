@@ -1,4 +1,4 @@
-import { hygieneFinder, STRONG_ROLE } from '@software-factory/contract'
+import { hygieneFinder, type OpenWhen, STRONG_ROLE } from '@software-factory/contract'
 
 export { hygieneFinder, STRONG_ROLE }
 // The light seat: mechanical, well-specified work with a check that proves it (every hygiene finding, whatever its size)
@@ -13,8 +13,9 @@ export const LIGHT_ROLE = 'light'
 
 /**
  * The step a lead's move-up takes, read from the seat its attempt ran on: `light` (a lead the light rule seated, or a
- * filed seat below the lead row that asked for it) ends on the lead row; `lead` (a filed lead-row seat that asked for it)
- * ends on the strong row. Null: the lead is not moved: any other filed seat is the filer's, and a lead that was moved up
+ * filed seat below the lead row that asked for it) ends on the lead row; `lead` (a filed lead-row seat that asked for it,
+ * or a lead on the open lead row) ends on the strong row. A move-up always goes to a Claude row, whichever program the lead
+ * ran on. Null: the lead is not moved: any other filed seat is the filer's, and a lead that was moved up
  * already runs on a row with no step left.
  */
 export type MoveStep = 'light' | 'lead'
@@ -24,7 +25,7 @@ export function stepOf(
   if (!ranOn) return null
   if (ranOn.rule) return 'light'
   if (!ranOn.moveUp) return null
-  return ranOn.role === LEAD_ROLE ? 'lead' : 'light'
+  return ranOn.role === LEAD_ROLE || ranOn.role === OPEN_LEAD_ROLE ? 'lead' : 'light'
 }
 
 /** What decides whether an Issue with no filed seat starts light. */
@@ -73,8 +74,18 @@ export function lightRule(facts: LightFacts): string | null {
   return null
 }
 
-/** The role table's row of the open seat: an OpenCode lead on an open model, started by the light rule while the metered credit lasts. */
-export const OPEN_ROLE = 'open'
+/**
+ * The role table's rows of the open seat, one per rung of the role ladder (`light`, `lead`, `strong`): an OpenCode lead on
+ * the open model that stands in for the rung's Claude row while the metered credit lasts (`startsOpen`). dotfiles'
+ * `lead-tiers.json` maps each row's tier to a gateway row.
+ */
+export const OPEN_LIGHT_ROLE = 'open-light'
+export const OPEN_LEAD_ROLE = 'open-lead'
+export const OPEN_STRONG_ROLE = 'open-strong'
+/** The light rung's row before the ladder: filed seats and events of before still name it, and it reads as `open-light`. */
+export const LEGACY_OPEN_ROLE = 'open'
+/** A rung of the role ladder: the Claude row it names is what the open row is shown against. */
+export type Rung = 'light' | 'lead' | 'strong'
 /** OpenCode leads that may run at once: each runs a private server. */
 export const OPEN_MAX_LEADS = 2
 /**
@@ -89,17 +100,22 @@ export const OPEN_SNAPSHOT_MAX_AGE_MS = 48 * 3_600_000
 export interface OpenFacts {
   /** the Issue's project is a work project: its text never goes to an open model */
   work: boolean
-  /** the open seat is shown worse than the light row (`readOpenGate`); unmeasured is not */
+  /** the open seat of this rung is shown worse than its Claude row (`readOpenGate`); unmeasured is not */
   gateWorse: boolean
+  /** `FACTORY_OPEN_WHEN`; absent: `always` */
+  when?: OpenWhen | undefined
+  /** every Claude account is closed on its weekly window (`claudeShort`); read only under `claude-short` */
+  claudeShort?: boolean | undefined
   /** OpenCode leads running now */
   running: number
   /** the metered key's rolling 30-day spend; null: no snapshot, or a stale one, which reads as no credit */
   spendUsd: number | null
 }
 
-/** Whether a light Issue starts on the open seat: every condition holds, else it starts light and nothing waits. */
+/** Whether an Issue starts on the open seat of its rung: every condition holds, else it starts on the Claude row and nothing waits. */
 export function startsOpen(facts: OpenFacts): boolean {
   if (facts.work || facts.gateWorse) return false
+  if (facts.when === 'claude-short' && facts.claudeShort !== true) return false
   if (facts.running >= OPEN_MAX_LEADS) return false
   return facts.spendUsd !== null && facts.spendUsd < OPEN_SPEND_CEILING_USD
 }

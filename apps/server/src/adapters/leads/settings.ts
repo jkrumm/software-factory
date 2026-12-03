@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { registryPath } from '@software-factory/accounts'
+import { OPEN_WHEN, type OpenWhen } from '@software-factory/contract'
 import * as z from 'zod'
 import { parseEnv } from '../../kernel/env.ts'
 import { RESUME_DELAYS_MS, STAGGER_MS } from '../../domains/leads/apierror.ts'
@@ -18,6 +19,8 @@ const Env = z.object({
   FACTORY_CLAUDE_BIN: z.string().min(1).optional(),
   /** the launcher that starts an OpenCode lead (the open seat's one setting); unset, dotfiles' `scripts/oc-lead` */
   FACTORY_OPENCODE_BIN: z.string().min(1).optional(),
+  /** when the open seat takes work: `always` (the default) or `claude-short`, only while every Claude account is closed on its weekly window */
+  FACTORY_OPEN_WHEN: z.enum(OPEN_WHEN).optional(),
   /** colon-separated directories a lead repo must be inside; the one reader of it: planning takes `repoRoots` from these settings */
   FACTORY_REPO_ROOTS: z.string().min(1).optional(),
   /** colon-separated single repos a lead may work in, outside the roots; the one reader of it: planning takes `repoAllow` from these settings */
@@ -67,6 +70,8 @@ export interface LeadSettings {
   claudeBin: string | undefined
   /** the launcher of an OpenCode lead */
   openCodeBin: string
+  /** when the open seat takes work (`FACTORY_OPEN_WHEN`) */
+  openWhen: OpenWhen
   /** the plugin directory the launcher loads into an OpenCode lead: the live release's, else this checkout's */
   openCodePlugin: string
   /** the directories a lead's repo must be inside */
@@ -131,6 +136,7 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
     hcSession: e.HC_SESSION,
     claudeBin: e.FACTORY_CLAUDE_BIN,
     openCodeBin: e.FACTORY_OPENCODE_BIN ?? `${e.HOME}/SourceRoot/dotfiles/scripts/oc-lead`,
+    openWhen: e.FACTORY_OPEN_WHEN ?? 'always',
     openCodePlugin: existsSync(livePlugin) ? livePlugin : CHECKOUT_OPENCODE_PLUGIN,
     repoRoots: roots,
     repoAllow: allow,

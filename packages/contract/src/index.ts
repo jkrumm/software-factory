@@ -53,6 +53,10 @@ export { Health, HealthLine, HealthLoop, Heartbeat } from './health.ts'
 export {
   EFFORTS,
   BARE_TIERS,
+  isOpenTier,
+  OPEN_TIERS,
+  OPEN_WHEN,
+  type OpenWhen,
   DEFAULT_PROGRAM,
   Effort,
   entryOf,

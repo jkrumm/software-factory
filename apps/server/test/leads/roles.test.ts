@@ -38,17 +38,20 @@ test('a row naming a program no profile has is refused, naming the row; the othe
   expect((await roles.role('lead')).ok).toBe(true)
 })
 
-test('the tracked table has the open row: tier open, the opencode program, and role get prints no program', async () => {
+test('the tracked table has the three open rows: their tier, the opencode program, and role get prints no program', async () => {
   const { entryOf, parseRoleTable } = await import('@software-factory/contract')
   const table = parseRoleTable(await Bun.file(new URL('../../../../config/roles.json', import.meta.url)).text(), [
     'claude-code',
     'opencode',
   ])
-  const open = table.get('open')
-  expect(open).toEqual({ role: 'open', tier: 'open', effort: 'high', program: 'opencode' })
-  expect(JSON.stringify(entryOf(open as NonNullable<typeof open>))).toBe(
-    '{"role":"open","tier":"open","effort":"high"}',
-  )
+  for (const role of ['open-light', 'open-lead', 'open-strong'] as const) {
+    const open = table.get(role)
+    expect(open).toEqual({ role, tier: role, effort: 'high', program: 'opencode' })
+    expect(JSON.stringify(entryOf(open as NonNullable<typeof open>))).toBe(
+      `{"role":"${role}","tier":"${role}","effort":"high"}`,
+    )
+  }
+  expect(table.has('open')).toBe(false)
 })
 
 test('a row of tier open with no program is refused: open is no Claude Code word', async () => {

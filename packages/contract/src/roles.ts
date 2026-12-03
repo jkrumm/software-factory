@@ -2,10 +2,22 @@ import * as z from 'zod'
 
 /**
  * Tier names, never model ids: the ids live in agw's and dotfiles' route tables, the launcher maps a tier to one. Weakest
- * first: `open` is the open model's word, which no row of `config/roles.json` uses yet.
+ * first: the open tiers are the open model's words, one per rung of the role ladder (`open-light`, `open-lead`,
+ * `open-strong`; dotfiles' `lead-tiers.json` maps each to its GPT row). `open` is the word the light rung had before the
+ * ladder: no row uses it, but events and filed seats of before still carry it, and it reads as `open-light`.
  */
-export const TIERS = ['open', 'haiku', 'sonnet', 'opus'] as const
-/** The tiers a seat may name bare, as `{tier, effort}`: `open` is a role row's word, because only a row names its program. */
+export const TIERS = ['open', 'open-light', 'open-lead', 'open-strong', 'haiku', 'sonnet', 'opus'] as const
+/** The tiers of the program that is not Claude Code: only a role row names one, with its program. */
+export const OPEN_TIERS = ['open', 'open-light', 'open-lead', 'open-strong'] as const
+export const isOpenTier = (tier: string): boolean => (OPEN_TIERS as readonly string[]).includes(tier)
+
+/**
+ * When the open seat takes work (`FACTORY_OPEN_WHEN`): `always` while the credit, the cap and the gate allow; `claude-short`
+ * only while every Claude account is closed on its weekly window, so the open seat is what the subscriptions cannot carry.
+ */
+export const OPEN_WHEN = ['always', 'claude-short'] as const
+export type OpenWhen = (typeof OPEN_WHEN)[number]
+/** The tiers a seat may name bare, as `{tier, effort}`: the open tiers are a role row's words, because only a row names its program. */
 export const BARE_TIERS = ['haiku', 'sonnet', 'opus'] as const
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
@@ -41,12 +53,12 @@ const RoleFile = z.object({
 export type RoleTable = ReadonlyMap<string, RoleRow>
 
 /**
- * Why a row's program is refused, naming the row; null when it names none or a known one. A row of tier `open` must name
- * one: `open` is no Claude Code word, so it would reach Claude Code as `--model open`.
+ * Why a row's program is refused, naming the row; null when it names none or a known one. A row of an open tier must name
+ * one: an open tier is no Claude Code word, so it would reach Claude Code as `--model open-lead`.
  */
 export function unknownProgram(row: RoleRow, programs: readonly string[]): string | null {
-  if (row.tier === 'open' && row.program === undefined)
-    return `role "${row.role}" has the tier open and names no program`
+  if (isOpenTier(row.tier) && row.program === undefined)
+    return `role "${row.role}" has the tier ${row.tier} and names no program`
   if (row.program === undefined || programs.includes(row.program)) return null
   return `role "${row.role}" names program "${row.program}", which no profile has (known: ${programs.join(', ')})`
 }

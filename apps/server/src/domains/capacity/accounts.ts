@@ -108,6 +108,27 @@ export function hitUntil(reading: AccountReading, now: Date): Date | null {
 export const isFresh = (reading: AccountReading, now: Date): boolean =>
   now.getTime() - reading.readAt.getTime() <= READING_MAX_AGE_MS
 
+/**
+ * Whether the account is closed on its weekly window: the package's verdict is closed and its reason is the weekly ceiling or
+ * the allowance held back against it (`packages/accounts/src/status.ts` words them `weekly at …` and `holding the unused …`),
+ * or the weekly window is at 100 %. A 5-hour window, a mode, a login or a missing sample close an account for another reason.
+ */
+const closedOnWeekly = (reading: AccountReading): boolean => {
+  if ((reading.weeklyUsed ?? 0) >= 100) return true
+  return !reading.open && /^(weekly at |holding the unused )/.test(reading.closedWhy ?? '')
+}
+
+/**
+ * Whether the Claude accounts are short: every account that could take work (enabled, signed in, a fresh reading) is closed on
+ * its weekly window, and there is at least one. It is read off the readings `pickAccount` reads, so what admission would
+ * refuse for the week is what the open seat takes (`FACTORY_OPEN_WHEN=claude-short`). No such account, or one still open or
+ * closed for another reason, is not short.
+ */
+export function claudeShort(readings: readonly AccountReading[], now: Date): boolean {
+  const usable = readings.filter((r) => r.enabled && r.authOk && isFresh(r, now))
+  return usable.length > 0 && usable.every(closedOnWeekly)
+}
+
 export interface PickInput {
   readings: readonly AccountReading[]
   /** leads started on an account after its latest sample: the sample does not show them yet */

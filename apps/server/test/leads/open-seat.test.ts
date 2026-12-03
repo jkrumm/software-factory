@@ -8,6 +8,7 @@ import { NO_ORIGIN, seatOf, startLead } from '../../src/app/leads-start.ts'
 import {
   OPEN_MAX_LEADS,
   OPEN_SPEND_CEILING_USD,
+  type Rung,
   startsOpen,
   stepOf,
   type OpenFacts,
@@ -25,14 +26,16 @@ afterAll(async () => {
   await w.db.stop()
 })
 
-/** the readers a test scripts: the metered spend (null: no snapshot) and whether the open seat is not shown worse */
+/** the readers a test scripts: the metered spend (null: no snapshot), whether the open seat of each rung is not shown worse, and the Claude accounts */
 let spend: number | null
-let gate: boolean
+let gate: Record<Rung, boolean>
+let short: boolean
 beforeEach(async () => {
   await w.reset()
   spend = 120
-  gate = true
-  w.deps.openSeat = { spend: async () => spend, gate: async () => gate }
+  gate = { light: true, lead: true, strong: true }
+  short = false
+  w.deps.openSeat = { spend: async () => spend, gate: async (rung) => gate[rung], claudeShort: async () => short }
 })
 
 const effect = (issue: IssueId, attempt = 1) => {
@@ -43,6 +46,9 @@ const effect = (issue: IssueId, attempt = 1) => {
 
 /** a docs Issue: the light rule names it whatever else holds */
 const docs = () => w.admitted([], undefined, 'docs')
+
+/** an Issue with no filed seat that the light rule does not name: it starts on the lead row */
+const feature = () => w.admitted([])
 
 const seatOfIssue = async (id: IssueId, attempt = 1) => {
   const loaded = await w.deps.uow.run(async ({ work }) => ok(await loadIssue(work, id)))
@@ -67,65 +73,165 @@ describe('startsOpen', () => {
     expect(startsOpen({ ...open, spendUsd: null })).toBe(false)
   })
 
-  test('a lead on the open seat is moved up like a light one: the rule travels with it', () => {
-    expect(stepOf({ role: 'open', rule: 'kind:docs' })).toBe('light')
+  test('FACTORY_OPEN_WHEN=claude-short needs the Claude accounts short; always does not read them', () => {
+    expect(startsOpen({ ...open, when: 'always' })).toBe(true)
+    expect(startsOpen({ ...open, when: 'claude-short' })).toBe(false)
+    expect(startsOpen({ ...open, when: 'claude-short', claudeShort: false })).toBe(false)
+    expect(startsOpen({ ...open, when: 'claude-short', claudeShort: true })).toBe(true)
+  })
+
+  test('a lead on an open row is moved up like its Claude row: light to the lead row, lead to the strong row', () => {
+    expect(stepOf({ role: 'open-light', rule: 'kind:docs' })).toBe('light')
+    expect(stepOf({ role: 'open-lead', moveUp: true })).toBe('lead')
+    expect(stepOf({ role: 'open-strong' })).toBeNull()
   })
 })
 
 describe('seatOf', () => {
-  test('a light Issue of an open project starts on the open row, keeping the rule name', async () => {
+  const lead = ok({ tier: 'sonnet' as const, effort: 'high' as const, role: 'lead', rule: null })
+
+  test('a light Issue of an open project starts on the open-light row, keeping the rule name', async () => {
     const seat = await seatOfIssue(await docs())
     expect(seat).toEqual(
-      ok({ tier: 'open' as const, effort: 'high' as const, program: 'opencode', role: 'open', rule: 'kind:docs' }),
+      ok({
+        tier: 'open-light' as const,
+        effort: 'high' as const,
+        program: 'opencode',
+        role: 'open-light',
+        rule: 'kind:docs',
+      }),
     )
   })
 
-  test('a work project, a stale snapshot, a spend of 400, a gate shown worse: light', async () => {
-    const issue = await docs()
-    const light = ok({ tier: 'haiku' as const, effort: 'high' as const, role: 'light', rule: 'kind:docs' })
-    w.workProject = true
-    expect(await seatOfIssue(issue)).toEqual(light)
-    w.workProject = false
-    spend = null
-    expect(await seatOfIssue(issue)).toEqual(light)
-    spend = 400
-    expect(await seatOfIssue(issue)).toEqual(light)
-    spend = 399
-    gate = false
-    expect(await seatOfIssue(issue)).toEqual(light)
-    gate = true
-    expect(await seatOfIssue(issue)).toMatchObject({ value: { role: 'open' } })
+  test('a lead-row Issue of an open project starts on the open-lead row, asking for the move-up', async () => {
+    expect(await seatOfIssue(await feature())).toEqual(
+      ok({
+        tier: 'open-lead' as const,
+        effort: 'high' as const,
+        program: 'opencode',
+        role: 'open-lead',
+        rule: null,
+        moveUp: true as const,
+      }),
+    )
   })
 
-  test('with no readers, or no place, the light row as before', async () => {
+  test('a filed strong seat starts on open-strong; any other filed seat stays where it was filed', async () => {
+    expect(await seatOfIssue(await w.admitted([], { tier: 'opus', effort: 'high', role: 'strong' }))).toEqual(
+      ok({
+        tier: 'open-strong' as const,
+        effort: 'high' as const,
+        program: 'opencode',
+        role: 'open-strong',
+        rule: null,
+      }),
+    )
+    expect(await seatOfIssue(await w.admitted([], { tier: 'sonnet', effort: 'high', role: 'lead' }))).toEqual(
+      ok({ tier: 'sonnet' as const, effort: 'high' as const, role: 'lead', rule: null }),
+    )
+    expect(await seatOfIssue(await w.admitted([], { tier: 'opus', effort: 'high' }))).toEqual(
+      ok({ tier: 'opus' as const, effort: 'high' as const, role: undefined, rule: null }),
+    )
+  })
+
+  test('a seat filed on tier open reads as open-light', async () => {
+    const seat = await seatOfIssue(await w.admitted([], { tier: 'open', effort: 'high', role: 'open' }))
+    expect(seat).toEqual(
+      ok({ tier: 'open-light' as const, effort: 'high' as const, role: 'open-light', program: 'opencode', rule: null }),
+    )
+  })
+
+  test('a work project, a stale snapshot, a spend of 400, a gate shown worse: the Claude row of the rung', async () => {
     const issue = await docs()
+    const feat = await feature()
+    const strong = await w.admitted([], { tier: 'opus', effort: 'high', role: 'strong' })
+    const light = ok({ tier: 'haiku' as const, effort: 'high' as const, role: 'light', rule: 'kind:docs' })
+    const claude = async () => [await seatOfIssue(issue), await seatOfIssue(feat), await seatOfIssue(strong)]
+    const onClaude = [light, lead, ok({ tier: 'opus' as const, effort: 'high' as const, role: 'strong', rule: null })]
+    w.workProject = true
+    expect(await claude()).toEqual(onClaude)
+    w.workProject = false
+    spend = null
+    expect(await claude()).toEqual(onClaude)
+    spend = 400
+    expect(await claude()).toEqual(onClaude)
+    spend = 399
+    gate = { light: false, lead: false, strong: false }
+    expect(await claude()).toEqual(onClaude)
+    // the gate is read per rung: one rung shown worse leaves the others open
+    gate = { light: true, lead: false, strong: true }
+    expect(await claude()).toEqual([
+      expect.objectContaining({ value: expect.objectContaining({ role: 'open-light' }) }),
+      lead,
+      expect.objectContaining({ value: expect.objectContaining({ role: 'open-strong' }) }),
+    ])
+    gate = { light: true, lead: true, strong: true }
+    expect(await seatOfIssue(feat)).toMatchObject({ value: { role: 'open-lead' } })
+  })
+
+  test('with no readers, or no place, the Claude row as before', async () => {
+    const [issue, feat] = [await docs(), await feature()]
     delete w.deps.openSeat
     expect(await seatOfIssue(issue)).toMatchObject({ value: { role: 'light' } })
+    expect(await seatOfIssue(feat)).toEqual(lead)
+  })
+
+  test('FACTORY_OPEN_WHEN=claude-short: no Issue starts open until every Claude account is short', async () => {
+    const [issue, feat] = [await docs(), await feature()]
+    const readers = { spend: async () => spend, gate: async (rung: Rung) => gate[rung], when: 'claude-short' as const }
+    w.deps.openSeat = { ...readers, claudeShort: async () => short }
+    short = false
+    expect(await seatOfIssue(issue)).toMatchObject({ value: { role: 'light' } })
+    expect(await seatOfIssue(feat)).toEqual(lead)
+    short = true
+    expect(await seatOfIssue(issue)).toMatchObject({ value: { role: 'open-light' } })
+    expect(await seatOfIssue(feat)).toMatchObject({ value: { role: 'open-lead' } })
+    // a reading that fails is not short
+    w.deps.openSeat = { ...readers, claudeShort: async () => Promise.reject(new Error('down')) }
+    expect(await seatOfIssue(feat)).toEqual(lead)
   })
 })
 
 describe('start_lead on the open seat', () => {
-  test('starts the OpenCode program on the open tier and records the seat with the rule', async () => {
+  test('a light Issue starts OpenCode on --tier open-light and records the seat with the rule', async () => {
     const issue = await docs()
     expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
-    expect(w.terminals.started[0]).toMatchObject({ tier: 'open', effort: 'high', program: 'opencode' })
+    expect(w.terminals.started[0]).toMatchObject({ tier: 'open-light', effort: 'high', program: 'opencode' })
     const [started] = await w.db
       .sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'lead_started'`
-    expect(started.payload.seat).toMatchObject({ role: 'open', rule: 'kind:docs', program: 'opencode' })
+    expect(started.payload.seat).toMatchObject({ role: 'open-light', rule: 'kind:docs', program: 'opencode' })
   })
 
-  test('a third lead while two OpenCode leads run starts light; the attempt itself is not counted', async () => {
-    const [first, second, third] = [await docs(), await docs(), await docs()]
+  test('a lead-row Issue starts OpenCode on --tier open-lead, told it hands over to the strong row', async () => {
+    const issue = await feature()
+    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
+    expect(w.terminals.started[0]).toMatchObject({ tier: 'open-lead', effort: 'high', program: 'opencode' })
+    expect(w.terminals.started[0]?.prompt).toContain('--out-of-depth')
+    expect(w.terminals.started[0]?.prompt).toContain('strong')
+    const [started] = await w.db
+      .sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'lead_started'`
+    expect(started.payload.seat).toMatchObject({ role: 'open-lead', moveUp: true, program: 'opencode' })
+    expect(started.payload.seat).not.toHaveProperty('rule')
+  })
+
+  test('a filed strong seat starts OpenCode on --tier open-strong', async () => {
+    const issue = await w.admitted([], { tier: 'opus', effort: 'high', role: 'strong' })
+    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
+    expect(w.terminals.started[0]).toMatchObject({ tier: 'open-strong', effort: 'high', program: 'opencode' })
+  })
+
+  test('a third lead while two OpenCode leads run starts on the Claude row; the attempt itself is not counted', async () => {
+    const [first, second, third] = [await docs(), await feature(), await feature()]
     expect((await startLead(w.deps, effect(first))).ok).toBe(true)
     expect((await startLead(w.deps, effect(second))).ok).toBe(true)
-    expect(w.terminals.started.map((t) => t.tier)).toEqual(['open', 'open'])
+    expect(w.terminals.started.map((t) => t.tier)).toEqual(['open-light', 'open-lead'])
     // the first lead's start replayed after a crash decides again without counting itself
-    expect(await seatOfIssue(first)).toMatchObject({ value: { role: 'open' } })
+    expect(await seatOfIssue(first)).toMatchObject({ value: { role: 'open-light' } })
     expect((await startLead(w.deps, effect(third))).ok).toBe(true)
-    expect(w.terminals.started.at(-1)).toMatchObject({ tier: 'haiku', effort: 'high' })
+    expect(w.terminals.started.at(-1)).toMatchObject({ tier: 'sonnet', effort: 'high' })
   })
 
-  test('a struggling open-seat lead moves up once: the next lead starts on the lead row', async () => {
+  test('a struggling open-light lead moves up once: the next lead starts on the lead row, not open-lead', async () => {
     const issue = await docs()
     expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
     await w.event(issue, 'moved_up:1', {
@@ -136,6 +242,20 @@ describe('start_lead on the open seat', () => {
     await w.event(issue, 'admitted:2', { kind: 'admitted', payload: {}, actor: 'factory' })
     expect((await startLead(w.deps, effect(issue, 2))).ok).toBe(true)
     expect(w.terminals.started.at(-1)).toMatchObject({ tier: 'sonnet', effort: 'high' })
+    expect(w.terminals.started.at(-1)?.program).toBeUndefined()
+  })
+
+  test('a struggling open-lead lead moves up once: the next lead starts on the Claude strong row', async () => {
+    const issue = await feature()
+    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
+    await w.event(issue, 'moved_up:1', {
+      kind: 'moved_up',
+      payload: { attempt: 1, why: 'the lead stalled 2 times', to: 'strong', ask: 1 },
+      actor: 'factory',
+    })
+    await w.event(issue, 'admitted:2', { kind: 'admitted', payload: {}, actor: 'factory' })
+    expect((await startLead(w.deps, effect(issue, 2))).ok).toBe(true)
+    expect(w.terminals.started.at(-1)).toMatchObject({ tier: 'opus', effort: 'high' })
     expect(w.terminals.started.at(-1)?.program).toBeUndefined()
   })
 })

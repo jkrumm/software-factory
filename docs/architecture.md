@@ -194,10 +194,10 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
 - **Program** (`LeadProgram` in `domains/leads/ports.ts`): a lead is a program in a herdr-core terminal. `adapters/hc/terminals.ts` speaks only to the
   core and asks the program's profile for its arguments (start and resume), environment, the step before a start, whether an argv is the program,
   the screen (a note's prompt, a turn ended on an API error, a question before it runs), its event kinds, transcript directories and the section it adds to the brief. Two profiles:
-  Claude Code (`adapters/programs/claude-code.ts`) and OpenCode on an open model (`adapters/programs/opencode.ts`, the role row `open`). OpenCode starts through one launcher
+  Claude Code (`adapters/programs/claude-code.ts`) and OpenCode on an open model (`adapters/programs/opencode.ts`, the role rows `open-light`, `open-lead` and `open-strong`: one per rung of the role ladder, each the GPT rung of its Claude row). OpenCode starts through one launcher
   (`FACTORY_OPENCODE_BIN`, dotfiles' `scripts/oc-lead`: tier word in, model out, no model id here) with the session id derived from the spawn key, takes no account, and reports its turns through a
   plugin (`integrations/opencode/factory-lead`) that calls `factory hook` with Claude Code's payloads; it has no subagents, so its brief says the lead reviews its own ranges. A work project's Issue seated on
-  that row starts on the lead row, with a note (`leads-start.ts` `seatFor`). A terminal carries `factory.program`; one without it is `claude-code`, and a resume keeps
+  one of them starts on the lead row, with a note (`leads-start.ts` `seatFor`). A terminal carries `factory.program`; one without it is `claude-code`, and a resume keeps
   the program the session ran on. Stop is the core's `terminal.kill` for every program.
 - **Hooks** (`factory hook`): the spool and the socket; the server replays the spool with idempotent keys. Session state is derived, never stored.
 - **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. A note from the owner binds the lead; the factory's, the steward's and the Judge's are data.
@@ -545,7 +545,7 @@ last 7 days measured: windows, merges, the median hold, and the median and p90 w
 - **The 30-minute forward** (NL5): an unsolved alert reaching the owner. The server reads none of the old core's `FACTORY_ALERT_*` settings.
 - **A per-request identity on the Console listener:** accepted (NL25). The tailnet ACL is the perimeter; see Perimeter.
 - **Client work in other repos:** Argo's factory pages leaving for the Console; Iris rendering an artifact inside it.
-- **A lead on another agent program** (examined 2026-11-22; the owner deferred it, and OpenCode has since landed as a second profile, reached by a filed seat on the row `open`, and by the light rule for an open project's Issue while the metered key's 30-day spend is under 400 dollars). The figures below are the examination's. The three subscriptions did about 9,270
+- **A lead on another agent program** (examined 2026-11-22; the owner deferred it, and OpenCode has since landed as a second profile, reached by a filed seat on an open row, and, for an open project's Issue with no filed seat (and a filed `strong` seat), on the open row of its rung (`open-light` by the light rule, `open-lead`, `open-strong`) while the metered key's 30-day spend is under 400 dollars, fewer than two OpenCode leads run, that rung's open seat is not shown worse than its Claude row and, under `FACTORY_OPEN_WHEN=claude-short`, every Claude account is closed on its weekly window). The figures below are the examination's. The three subscriptions did about 9,270
   dollars of work at API prices in 7 days (leads 7,020). The free metered budget is about 300 dollars a month, which buys under 100 lead-row Issues at
   Sonnet prices, or an estimated 400 to 600 on the cheaper GPT tiers (third-party ratios, not measured on leads). The gateway serves those GPT tiers on
   its OpenAI side only, and the Claude credit pools refuse Claude-Code-shaped requests, so either source needs another program. The server's start,

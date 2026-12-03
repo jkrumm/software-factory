@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { type AccountReading, pickAccount, READING_MAX_AGE_MS } from '../../src/domains/capacity/accounts.ts'
+import {
+  type AccountReading,
+  claudeShort,
+  pickAccount,
+  READING_MAX_AGE_MS,
+} from '../../src/domains/capacity/accounts.ts'
 import { type AdmissionInputs, checkAdmission } from '../../src/domains/capacity/admission.ts'
 import { effectiveScope } from '../../src/domains/capacity/queue-state.ts'
 import { type Claimant, claimRoom, holdsClaim } from '../../src/domains/capacity/claims.ts'
@@ -53,6 +58,59 @@ const reading = (account: string, extra: Partial<AccountReading> = {}): AccountR
 })
 const id = (n: number): IssueId => issueId(n)
 const claimant = (n: number, urgent = false): Claimant => ({ issue: id(n), urgent })
+
+describe('claudeShort: every Claude account closed on its weekly window', () => {
+  const weekly = (account: string, extra: Partial<AccountReading> = {}) =>
+    reading(account, {
+      open: false,
+      position: null,
+      reason: null,
+      weeklyUsed: 96,
+      closedWhy: 'weekly at 96 %, at its ceiling of 95 %',
+      ...extra,
+    })
+
+  test('is short only when every account that takes work is closed on its weekly window', () => {
+    expect(claudeShort([weekly('a'), weekly('b')], now)).toBe(true)
+    expect(claudeShort([weekly('a'), reading('b')], now)).toBe(false)
+    // one account open on its weekly window is room enough
+    expect(
+      claudeShort([weekly('a'), weekly('b', { open: true, position: 1, closedWhy: null, weeklyUsed: 40 })], now),
+    ).toBe(false)
+  })
+
+  test('a window at 100 % or the held-back allowance is the weekly window; a 5-hour closure or a mode is not', () => {
+    expect(
+      claudeShort(
+        [
+          weekly('a', {
+            closedWhy: 'holding the unused sonnet allowance: weekly plus the allowance is at its ceiling of 95 %',
+          }),
+        ],
+        now,
+      ),
+    ).toBe(true)
+    expect(claudeShort([reading('a', { weeklyUsed: 100 })], now)).toBe(true)
+    expect(claudeShort([weekly('a', { weeklyUsed: 50, closedWhy: 'its 5 h window is at 91 % (limit 90)' })], now)).toBe(
+      false,
+    )
+    expect(
+      claudeShort(
+        [weekly('a', { weeklyUsed: 50, closedWhy: 'paused by its mode: sampled and checked, takes no work' })],
+        now,
+      ),
+    ).toBe(false)
+  })
+
+  test('an account that cannot take work (disabled, not signed in, a stale reading) is left out; none left is not short', () => {
+    expect(claudeShort([weekly('a'), reading('off', { enabled: false }), reading('out', { authOk: false })], now)).toBe(
+      true,
+    )
+    expect(claudeShort([weekly('a'), reading('old', { readAt: at(-READING_MAX_AGE_MS - 1) })], now)).toBe(true)
+    expect(claudeShort([reading('off', { enabled: false })], now)).toBe(false)
+    expect(claudeShort([], now)).toBe(false)
+  })
+})
 
 describe('accounts: the package decides, the server seats', () => {
   const base = { loaded: new Set<string>(), leads: new Map<string, number>(), now }

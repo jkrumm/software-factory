@@ -91,6 +91,8 @@ export interface ReadModelDeps {
     cheap: { tier: Tier; effort: Effort }
     reviewer: { tier: Tier; effort: Effort }
   } | null>
+  /** when the open seat takes work and whether the Claude accounts are short now (`claudeShort`, null: unread); absent, the seats read says `always` */
+  openState?: () => Promise<SeatsModel['open']>
   /** the host's load and memory with the admission ceilings; null when the capacity use case cannot read them */
   machine?: () => Promise<Omit<MachineModel, 'at'> | null>
   /** the server's version and start time with the host's busiest processes; absent, `GET /v1/host` is 503 */
@@ -479,6 +481,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
               days: days(query),
               epoch: deps.epoch ?? null,
               reviewerRows: await deps.reviewerRows?.().catch(() => null),
+              open: (await deps.openState?.().catch(() => null)) ?? { when: 'always', claudeShort: null },
             }),
           ),
         )

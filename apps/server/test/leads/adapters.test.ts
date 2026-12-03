@@ -106,6 +106,10 @@ describe('the repo allowlist', () => {
 
   test('the settings read it as absolute paths', () => {
     expect(loadLeadSettings({ HOME: '/home/x' }).repoAllow).toEqual([])
+    // the open seat takes work always unless asked to wait for the Claude accounts to run short
+    expect(loadLeadSettings({ HOME: '/home/x' }).openWhen).toBe('always')
+    expect(loadLeadSettings({ HOME: '/home/x', FACTORY_OPEN_WHEN: 'claude-short' }).openWhen).toBe('claude-short')
+    expect(() => loadLeadSettings({ HOME: '/home/x', FACTORY_OPEN_WHEN: 'never' })).toThrow(/FACTORY_OPEN_WHEN/)
     expect(loadLeadSettings({ HOME: '/home/x', FACTORY_REPO_ALLOW: '/a/one:/b/two' }).repoAllow).toEqual([
       '/a/one',
       '/b/two',

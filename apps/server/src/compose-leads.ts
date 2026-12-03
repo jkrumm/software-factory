@@ -1,5 +1,7 @@
 import type { SQL } from 'bun'
-import type { TickAnswer } from '@software-factory/contract'
+import type { OpenWhen, TickAnswer } from '@software-factory/contract'
+import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
+import { readClaudeShort } from './app/open-seat.ts'
 import { reviewerTakesAll } from './read/kpis-reviewers.ts'
 import { gitBranches } from './adapters/git/branches.ts'
 import { gitWorktrees } from './adapters/git/worktrees.ts'
@@ -40,14 +42,28 @@ export function lightReaders(sql: SQL, clock: Clock): Pick<LeadDeps, 'lightGate'
 }
 
 /**
- * The open seat's readers: the metered key's rolling 30-day spend from the snapshot the gateway's wallet gate reads, and the
- * open seat's gate over one reading of its figures against the light row's.
+ * The open seat's readers: the metered key's rolling 30-day spend from the snapshot the gateway's wallet gate reads, the open
+ * seat's gate of each rung over one reading of its figures against the rung's Claude row, and whether the Claude accounts are
+ * short (`FACTORY_OPEN_WHEN`), read off the readings admission reads.
  */
-export function openReaders(sql: SQL, clock: Clock): Pick<LeadDeps, 'openSeat'> {
-  const gate = freshFor(LIGHT_GATE_FRESH_MS, () =>
-    readOpenGate(sql, { now: clock.now(), cost: (issues) => costOfIssues(sql, issues) }),
+export function openReaders(sql: SQL, clock: Clock, when: OpenWhen): Pick<LeadDeps, 'openSeat'> {
+  const rungs = ['light', 'lead', 'strong'] as const
+  const gates = new Map<(typeof rungs)[number], () => Promise<boolean>>(
+    rungs.map((rung) => [
+      rung,
+      freshFor(LIGHT_GATE_FRESH_MS, () =>
+        readOpenGate(sql, { now: clock.now(), cost: (issues) => costOfIssues(sql, issues), rung }),
+      ),
+    ]),
   )
-  return { openSeat: { spend: (now) => readSpend(now), gate } }
+  return {
+    openSeat: {
+      spend: (now) => readSpend(now),
+      gate: (rung) => gates.get(rung)?.() ?? Promise.resolve(true),
+      when,
+      claudeShort: () => readClaudeShort(postgresCapacityStore(sql), clock.now()),
+    },
+  }
 }
 
 /** How long one reading of the light seat's tripwire serves the starts. */

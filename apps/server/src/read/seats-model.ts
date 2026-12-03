@@ -20,6 +20,8 @@ export async function readSeats(
     usageTimeoutMs?: number
     /** the role table's reviewer rows, for the words beside the reviewer numbers; absent: the numbers stand alone */
     reviewerRows?: { cheap: { tier: Tier; effort: Effort }; reviewer: { tier: Tier; effort: Effort } } | null
+    /** when the open seat takes work and whether the Claude accounts are short now; absent: `always`, unread */
+    open?: SeatsModel['open']
   },
 ): Promise<SeatsModel> {
   const windows = kpiWindows(options.now, options.days, options.epoch ?? null)
@@ -28,6 +30,7 @@ export async function readSeats(
     at: options.now.toISOString(),
     days: options.days,
     window: { from: w.from.toISOString(), to: w.to.toISOString() },
+    open: options.open ?? { when: 'always', claudeShort: null },
     seats: await readSeatKpis(sql, w, {
       now: options.now,
       cost: (issues) => costOfIssues(sql, issues, options.usageTimeoutMs),

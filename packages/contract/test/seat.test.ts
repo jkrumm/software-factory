@@ -7,6 +7,11 @@ describe('parseSeat', () => {
     const bad = parseSeat({ tier: 'open', effort: 'high' })
     expect(bad.ok ? null : bad.field).toBe('seat.tier')
     expect(parseSeat({ role: 'open-row' }).ok).toBe(true)
+    // the rungs' open tiers are role rows' words as well
+    for (const tier of ['open-light', 'open-lead', 'open-strong']) {
+      const refused = parseSeat({ tier, effort: 'high' })
+      expect(refused.ok ? null : refused.field).toBe('seat.tier')
+    }
     // one list of bare tiers: the `issue seat` body refuses it too
     expect(SeatBody.safeParse({ tier: 'open', effort: 'high' }).success).toBe(false)
     expect(SeatBody.safeParse({ tier: 'haiku', effort: 'high' }).success).toBe(true)
