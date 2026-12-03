@@ -82,6 +82,17 @@ describe('the step on the step host', () => {
     expect(script({ network: true })).not.toContain('--network none')
   })
 
+  test('git in the install and the step trusts the worktree and its bare repository, the host owns both', () => {
+    const line = script()
+    const runs = line.split('\n').filter((l) => l.startsWith('docker run'))
+    expect(runs).toHaveLength(2)
+    for (const run of runs) {
+      expect(run).toContain("-e 'GIT_CONFIG_VALUE_0=/src/p/.claude/worktrees/factory-1-1'")
+      expect(run).toContain('GIT_CONFIG_KEY_1=safe.directory -e "GIT_CONFIG_VALUE_1=$HOME"/')
+      expect(run).toContain(`-e "GIT_CONFIG_VALUE_2=$HOME"/'factory-steps/p.git/worktrees/1'`)
+    }
+  })
+
   test('is mounted at the caller own path and passes printing settings, never a token', () => {
     const line = script()
     expect(line).toContain(`:'/src/p/.claude/worktrees/factory-1-1'`)

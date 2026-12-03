@@ -203,6 +203,7 @@ export function remoteScript(input: {
   const { id, grant } = input
   const name = containerName(id)
   const dir = shq(grant.dir)
+  const repo = shq(grant.repo)
   const passed = PASSED_ENV.flatMap((key) => {
     const value = input.env[key]
     return value === undefined ? [] : ['-e', shq(`${key}=${value}`)]
@@ -219,6 +220,11 @@ export function remoteScript(input: {
     '--cap-drop ALL --security-opt no-new-privileges',
     '--user "$(id -u):$(id -g)"',
     '-e HOME=/tmp -e CI=true -e BUN_INSTALL_CACHE_DIR=/cache/bun',
+    // the mounts are owned by the host user, not the container's: git names the worktree, its bare repository and the
+    // worktree's admin directory in it (`worktrees/<folder>`) as safe, or it refuses them as dubious
+    `-e GIT_CONFIG_COUNT=3 -e GIT_CONFIG_KEY_0=safe.directory -e ${shq(`GIT_CONFIG_VALUE_0=${input.root}`)}`,
+    `-e GIT_CONFIG_KEY_1=safe.directory -e "GIT_CONFIG_VALUE_1=$HOME"/${repo}`,
+    `-e GIT_CONFIG_KEY_2=safe.directory -e "GIT_CONFIG_VALUE_2=$HOME"/${shq(`${grant.repo}/worktrees/${basename(grant.dir)}`)}`,
     `-v "$HOME"/${dir}:${shq(input.root)}`,
     // the worktree's `.git` names its gitdir in the bare repository by the host's absolute path: mounted there, git works
     `-v "$HOME"/${shq(grant.repo)}:"$HOME"/${shq(grant.repo)}`,
@@ -248,7 +254,6 @@ export function remoteScript(input: {
   ]
     .filter((part) => part !== '')
     .join(' ')
-  const repo = shq(grant.repo)
   // the platform whose install the slot's copy holds: another platform's node_modules (native binaries) is not kept
   const platform = shq(grant.platform ?? '')
   const installedFor = shq(`${grant.repo}/factory-platform-${basename(grant.dir)}`)
