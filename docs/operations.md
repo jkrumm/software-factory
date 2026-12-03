@@ -350,7 +350,7 @@ there with the script; its failure message says what to do.
 - **Tooling.** `.oxlintrc.json`, `oxfmt.config.ts` (`printWidth` 120, `sortPackageJson` off, the repo's ignore list as its only keys beyond the base) and `tsconfig.json` extend `basalt-config`; oxlint, oxfmt, oxlint-tsgolint and typescript sit at the base's exact versions. `bunfig.toml` sets `exact` and a 3-day release-age cooldown; only the owner's own `basalt-config` and `basalt-ui` are excluded from it, never a third-party package.
 - **Who may call what.** The orchestrator has the owner's rights bar the six owner-only routes of `policy.ts`'s header.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
-  siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only.
+  siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
   `/v1/*`, holds the owner token in its closure (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its fourteen `WRITES` verbs
   (`api/console.ts`). Its verbs, guards and the accepted residual: "The Console listener" above.
