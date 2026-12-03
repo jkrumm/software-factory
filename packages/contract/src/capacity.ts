@@ -415,6 +415,8 @@ export const StepCost = z
     exitCode: z.number().int().nullable(),
     commit: z.string().min(1).max(64).optional(),
     dirty: z.boolean().optional(),
+    /** the branch HEAD was on (absent: detached, or an older CLI) */
+    branch: z.string().min(1).max(255).optional(),
     tests: z.array(TestResult).max(MAX_TEST_RESULTS).optional(),
     /** where the step ran; absent: the mini (an older CLI) */
     host: StepHost.optional(),

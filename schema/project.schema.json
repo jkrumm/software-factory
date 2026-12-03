@@ -391,19 +391,19 @@
       "type": "object",
       "properties": {
         "fast": {
-          "description": "the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs",
+          "description": "the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs; runs on a maintenance branch are not counted",
           "consumer": "the throughput loop (apps/server/src/app/loops/throughput.ts)",
           "type": "string",
           "pattern": "^(\\d+)(s|m|h|d)$"
         },
         "peak": {
-          "description": "the most peak memory one check step may take (`4GiB`)",
+          "description": "the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted",
           "consumer": "the throughput loop (apps/server/src/app/loops/throughput.ts)",
           "type": "string",
           "pattern": "^(\\d+(?:\\.\\d+)?)(MiB|GiB)$"
         },
         "fail": {
-          "description": "the most of a day's check steps that may exit non-zero (`30%`); a lead branch's steps before its merge are not counted, and a breach needs the share on two days in a row",
+          "description": "the most of a day's check steps that may exit non-zero (`30%`); a lead branch's steps before its merge and a maintenance branch's steps are not counted, and a breach needs the share on two days in a row",
           "consumer": "the throughput loop (apps/server/src/app/loops/throughput.ts)",
           "type": "string",
           "pattern": "^(\\d+(?:\\.\\d+)?)%$"
