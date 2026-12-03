@@ -644,12 +644,14 @@ rows:
         1. Order: Needs you only when something waits; the flow line and exceptions; the work bar (each segment opens Work filtered); the three oldest waits; the likely limit with its figures and what would help; the runway with filed and shipped per day; shipped with a 7-day trend; subscriptions; machines with CPU and memory as one pair per machine.
         2. In the morning, the first visit after a night shows the digest of GET /v1/endeavours above the bar, and the running endeavours as one line each with a link to Reading.
         3. At 1800 the answers sit side by side with sparklines and cards; at about 900 two columns; at 390 one screen, each answer a sentence and at most one mark, a tap opens a sheet.
-        4. The 13 cards, the trend chart and the 30 project digests of today's Overview go (projects live on Projects).
+        4. One time chart under the answers, and the answers above it select its series: clicking running, waiting, not started or shipped draws that series (peak and average per hour for the counts, closed done per hour or per day for shipped) over 24 h, 7 d or 30 d from GET /v1/flow/trend; the selected answer is marked, and the URL keeps the choice. Checking is not a series of its own.
+        5. The 13 cards, the separate trend card and the 30 project digests of today's Overview go (projects live on Projects).
       acceptance: |-
         Built by the basalt-design order (question, surface, form, parts, states and copy, look) on basalt-ui 3 parts. Screenshots of every touched screen at 1800x1200, 1280x800, 900x1200 and 390x844, light and dark, in the ship report; a basalt-design-reviewer pass with no open defect; the four tasks of the concept work on it at 1800 and 390 (find stuck work, explain the limit, judge whether to plan, pick what to change). Playwright e2e for the screen at the four sizes; make check-fast passes.
       decided: |-
         The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
         The owner, on the concept, 3 Dec 2026: "we could even swtich then where we we display stats next to each other or sparklines and cards on desktop?"
+        The owner, 3 Dec 2026, on today's Issues-over-time chart: "Do we in that char tin the new UI rweitre also get a shipped chart? ... potentially those can even be combined with the "selectable" stat above the chart then when clicking it it renders the relevant chart for it? ... Not even sure if we need "Checking" etc."
       not: |-
         Work's list (row console-work), Capacity's detail (row console-capacity).
   - key: console-work
