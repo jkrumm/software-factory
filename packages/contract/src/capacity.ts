@@ -376,6 +376,26 @@ export const StepDisagreement = z
 export type StepDisagreement = z.infer<typeof StepDisagreement>
 
 /**
+ * Where the time of a step run off the mini went, in milliseconds: the snapshot, the host made ready (image, bare
+ * repository), the push (all three on the caller), then on the host the checkout of the slot's copy, the install and the
+ * step's container (both with their container's start), and the results read back. `copy`: whether the slot's copy was
+ * made anew, cleared for another platform or kept.
+ */
+export const StepPhases = z.object({
+  snapshotMs: z.number().int().min(0).optional(),
+  prepareMs: z.number().int().min(0).optional(),
+  pushMs: z.number().int().min(0).optional(),
+  checkoutMs: z.number().int().min(0).optional(),
+  /** only on a host with `volumes`: the volumes made and given to the container's user */
+  volumesMs: z.number().int().min(0).optional(),
+  installMs: z.number().int().min(0).optional(),
+  stepMs: z.number().int().min(0).optional(),
+  resultsMs: z.number().int().min(0).optional(),
+  copy: z.enum(['new', 'platform', 'kept']).optional(),
+})
+export type StepPhases = z.infer<typeof StepPhases>
+
+/**
  * What a finished step cost: `POST /slots/:id/cost`, appended to the ledger the grant rule learns from. The JUnit results
  * the step wrote ride along (`tests`), with the commit they ran on (`vcs.ref.head.revision`) and whether the tree had
  * uncommitted changes: a flake is the same code with both results, so only a clean tree counts for one.
@@ -407,6 +427,8 @@ export const StepCost = z
     disagreement: StepDisagreement.optional(),
     /** a run on the mini after the command could not start off it (a placement fault): no disagreement, no bench */
     placementFault: z.boolean().optional(),
+    /** off the mini: where the run's time went */
+    phases: StepPhases.optional(),
   })
   .meta({ id: 'StepCost' })
 export type StepCost = z.infer<typeof StepCost>

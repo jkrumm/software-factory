@@ -1549,6 +1549,15 @@ export const CapacityLoopModel = z
           serving: z.boolean().optional(),
           offered: z.number().int().optional(),
           why: z.string().optional(),
+          /** the median of a green run here less the median green run of the same step on the mini, over `overheadRuns` runs; null: no such run */
+          medianOverheadMs: z.number().nullable().default(null),
+          overheadRuns: z.number().int().default(0),
+          /** where the runs' time went (`StepPhases`), the largest total first; empty: no run recorded its phases */
+          phases: z
+            .array(
+              z.strictObject({ phase: z.string(), runs: z.number().int(), medianMs: z.number(), totalMs: z.number() }),
+            )
+            .default([]),
         }),
       )
       .optional(),

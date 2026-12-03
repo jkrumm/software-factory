@@ -582,6 +582,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           exitCode,
           host: input.host,
           ...(result.tree === null ? {} : { tree: result.tree }),
+          ...(result.phases === undefined ? {} : { phases: result.phases }),
           ...code,
           ...(tests.length === 0 ? {} : { tests }),
         },
