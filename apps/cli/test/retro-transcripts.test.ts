@@ -95,6 +95,84 @@ describe('transcriptPass', () => {
   })
 })
 
+const T0 = Date.UTC(2026, 11, 2, 10, 0, 0)
+const row = (type: string, seq: number, s: number, data: object): string =>
+  JSON.stringify({ id: `m${seq}`, session_id: 'ses_lead-5-1', type, seq, time_created: T0 + s * 1000, data })
+const tool = (id: string, name: string, input: object, s: number, seconds: number, state: object = {}) => ({
+  type: 'tool',
+  id,
+  name,
+  state: { status: 'completed', input, content: [{ type: 'text', text: 'ok' }], ...state },
+  time: { created: T0 + s * 1000, ran: T0 + (s + 1) * 1000, completed: T0 + (s + 1 + seconds) * 1000 },
+})
+
+describe('an archived OpenCode lead transcript', () => {
+  let archived: string
+  let opencode: TranscriptSession
+  beforeAll(() => {
+    const rows = [
+      row('user', 1, 0, { time: { created: T0 }, text: 'the brief' }),
+      row('assistant', 2, 5, {
+        time: { created: T0 + 5000, streamed: T0 + 9000, completed: T0 + 80_000 },
+        content: [
+          { type: 'reasoning', text: 'think' },
+          { type: 'text', text: 'running the check' },
+          tool('c1', 'shell', { command: 'make -C apps/x check' }, 9, 60),
+          tool('c2', 'shell', { command: 'git status' }, 70, 2, {
+            metadata: { exit: 1 },
+            content: [{ type: 'text', text: 'fatal' }],
+          }),
+          tool('c3', 'edit', { path: 'a.ts' }, 75, 1, {
+            status: 'error',
+            error: { type: 'tool.execution', message: 'Could not find oldString in a.ts' },
+          }),
+        ],
+      }),
+      row('idle', 3, 81, { time: { created: T0 + 81_000 }, outcome: 'succeeded' }),
+      row('synthetic', 4, 181, {
+        time: { created: T0 + 181_000 },
+        text: '<shell id="sh_1" state="completed" command="x">',
+      }),
+      row('assistant', 5, 182, {
+        time: { created: T0 + 182_000, streamed: T0 + 184_000, completed: T0 + 185_000 },
+        content: [{ type: 'text', text: 'done' }],
+      }),
+    ].join('\n')
+    archived = join(dir, 'ses_lead-5-1.jsonl.zst')
+    writeFileSync(archived, zstdCompressSync(Buffer.from(rows)))
+    opencode = { issue: '5', attempt: 1, model: 'm', account: null, transcriptPath: archived }
+  })
+
+  test('yields wall time, tool categories, errors, idle and a digest', () => {
+    const report = transcriptPass([opencode])
+    expect(report.sessions).toBe(1)
+    expect(report.unreadable).toBe(0)
+    expect(report.wallSeconds).toBe(185)
+    expect(report.byCategory['make check']).toEqual({ seconds: 60, calls: 1 })
+    expect(report.byCategory.git?.calls).toBe(1)
+    expect(report.byCategory.edit?.calls).toBe(1)
+    expect(report.byCategory['~model thinking']?.seconds).toBe(6)
+    expect(report.byCategory['~idle before prompt']).toEqual({ seconds: 100, calls: 1 })
+    expect(report.idle[0]).toMatchObject({ kind: 'notify:background-bash/monitor', count: 1 })
+    expect(report.toolErrors.total).toBe(2)
+    expect(report.toolErrors.kinds.map((k) => k.kind).sort()).toEqual([
+      'command exit non-zero',
+      'edit string not found',
+    ])
+    expect(report.makeCheckRuns).toEqual({ total: 1, perIssue: 1 })
+    expect(report.perSession[0]).toMatchObject({ userTurns: 2, requests: 2 })
+  })
+
+  test("the digest reads like a Claude lead's", () => {
+    const { stats, text } = digestOf(opencode)
+    expect(stats.wallSeconds).toBeGreaterThan(0)
+    expect(text).toContain('>>> PROMPT/NOTE: the brief')
+    expect(text).toContain('LEAD: running the check')
+    expect(text).toContain('[make check 60s] make -C apps/x check')
+    expect(text).toContain('ERR: Could not find oldString')
+  })
+})
+
 describe('digestOf', () => {
   test('returns stats and a text with a header and tool lines', () => {
     const { stats, text } = digestOf(session)
