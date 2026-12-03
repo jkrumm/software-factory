@@ -369,11 +369,11 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const [row] = await tx`
         INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code,
            vcs_ref_head_revision, dirty, cwd, host, tree, disagreed, disagreement,
-           placement_fault, disagreed_with, phases)
+           placement_fault, disagreed_with, phases, branch)
         VALUES (${c.at}, ${c.name}, ${c.repo}, ${c.peakRssMib}, ${c.cpuSeconds}, ${c.durationMs}, ${c.waitMs}, ${c.exitCode},
            ${c.commit ?? null}, ${c.dirty ?? null}, ${c.cwd}, ${c.host ?? null}, ${c.tree ?? null}, ${c.disagreed ?? null},
            ${c.disagreement === undefined ? null : JSON.stringify(c.disagreement)}::text::jsonb, ${c.placementFault ?? null},
-           ${c.disagreedWith ?? null}, ${c.phases === undefined ? null : JSON.stringify(c.phases)}::text::jsonb)
+           ${c.disagreedWith ?? null}, ${c.phases === undefined ? null : JSON.stringify(c.phases)}::text::jsonb, ${c.branch ?? null})
         RETURNING id`
       const tests = c.tests ?? []
       if (tests.length === 0) return

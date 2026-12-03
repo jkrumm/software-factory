@@ -57,11 +57,12 @@ async function step(input: {
   cwd?: string
   commit?: string
   dirty?: boolean
+  branch?: string
 }) {
   await db.sql`
-    INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, peak_rss_mib, cwd, vcs_ref_head_revision, dirty)
+    INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, peak_rss_mib, cwd, vcs_ref_head_revision, dirty, branch)
     VALUES (${input.at}, ${input.name ?? `${input.repo} check`}, ${`/work/${input.repo}`}, ${input.ms}, 0, ${input.exit ?? 0}, ${input.peak ?? null},
-      ${input.cwd ?? null}, ${input.commit ?? null}, ${input.dirty ?? null})`
+      ${input.cwd ?? null}, ${input.commit ?? null}, ${input.dirty ?? null}, ${input.branch ?? null})`
 }
 
 let eventNo = 0
@@ -291,6 +292,33 @@ describe('a seeded budget breach', () => {
       for (let i = 0; i < 6; i++) await run(ago(DAY + (i + 1) * HOUR), 'unit', 0)
       const fact = await fail()
       expect(fact.value).toContain('4 of 6 steps failed (66.7%)')
+      expect(fact.over).toBe(false)
+    })
+
+    test('a red run on a maintenance branch is left out of both days', async () => {
+      project = 'flm'
+      for (const day of [0, 1]) {
+        for (let i = 0; i < 6; i++)
+          await step({
+            repo: project,
+            name: 'flm unit',
+            at: ago(day * DAY + (i + 1) * HOUR),
+            ms: 1000,
+            exit: 1,
+            branch: 'v1',
+          })
+        for (let i = 0; i < 5; i++)
+          await step({
+            repo: project,
+            name: 'flm unit',
+            at: ago(day * DAY + (i + 7) * HOUR),
+            ms: 1000,
+            exit: 0,
+            branch: 'master',
+          })
+      }
+      const fact = await fail()
+      expect(fact.value).toContain('0 of 5 steps failed (0%), the day before 0 of 5')
       expect(fact.over).toBe(false)
     })
 
@@ -985,5 +1013,52 @@ describe('slot-minutes per closed Issue and the steps it counts', () => {
     expect(own.perIssue).toMatchObject({ minutes: 21, closed: 6, leftOutMinutes: 0 })
     const compared = await read('after', { from: ago(3 * DAY), comparedFrom: ago(7 * DAY), baseline: false })
     expect(compared.perIssue).toMatchObject({ minutes: 6, closed: 6, leftOutMinutes: 15 })
+  })
+})
+
+describe('step peaks count the default gate only', () => {
+  test('a maintenance branch run leaves the peak; master, a lead branch and an unrecorded branch stay', async () => {
+    const at = (h: number) => ago(h * HOUR)
+    await step({ repo: 'pk', at: at(1), ms: 60_000, peak: 1000, branch: 'master' })
+    await step({ repo: 'pk', at: at(2), ms: 60_000, peak: 1100, branch: 'factory/12-1' })
+    await step({ repo: 'pk', at: at(3), ms: 60_000, peak: 900 })
+    // the frozen branch's gate is the largest: its Makefile and stack differ from the default's
+    await step({ repo: 'pk', at: at(4), ms: 60_000, peak: 2600, branch: 'v1' })
+    const facts = await readWindowFacts(db.sql, { from: ago(DAY), to: T0, baseline: false, peakBudgetMib: new Map() })
+    expect(facts.steps.find((s) => s.project === 'pk' && s.tier === 'full')).toMatchObject({
+      runs: 3,
+      peakP90Mib: 1080,
+    })
+    // the run still counts as slot time: the host spent it
+    expect(facts.runs.find((r) => r.project === 'pk')).toMatchObject({ runs: 4 })
+  })
+
+  test('the peak budget names the default gate largest step', async () => {
+    await step({ repo: 'pb', at: ago(HOUR), ms: 60_000, peak: 1000, branch: 'master' })
+    await step({ repo: 'pb', at: ago(2 * HOUR), ms: 60_000, peak: 2600, branch: 'v1' })
+    const facts = await readBudgetFacts(db.sql, {
+      now: T0,
+      budgets: [{ project: 'pb', repo: 'pb', fastMs: null, fastTarget: 'check-fast', peakMib: 2048, failShare: null }],
+    })
+    expect(facts.find((f) => f.budget === 'peak')).toMatchObject({
+      over: false,
+      value: 'the largest step peaked at 1000 MiB',
+    })
+  })
+})
+
+describe('a fast budget measured only on a maintenance branch', () => {
+  test('is unmeasured: the default branch recorded no run of it', async () => {
+    for (let i = 0; i < 20; i++) {
+      await step({ repo: 'ub', name: 'ub check-fast', at: ago((i + 1) * HOUR), ms: 1000, branch: 'v1' })
+      await step({ repo: 'ub', name: 'ub check', at: ago((i + 1) * HOUR), ms: 1000, branch: 'master' })
+    }
+    const [fact] = await readBudgetFacts(db.sql, {
+      now: T0,
+      budgets: [
+        { project: 'ub', repo: 'ub', fastTarget: 'check-fast', fastMs: 90_000, peakMib: null, failShare: null },
+      ],
+    })
+    expect(fact?.unmeasured).toBe(true)
   })
 })

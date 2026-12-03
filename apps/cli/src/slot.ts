@@ -317,15 +317,18 @@ async function treeOf(
 /**
  * The code a step runs on: `HEAD`, and whether tracked files differ from it. Read before the command starts (the tests
  * may write files). A flake is the same code with both results, so a dirty tree is not evidence of one; untracked files
- * do not make a tree dirty (a log the caller redirects into the worktree would).
+ * do not make a tree dirty (a log the caller redirects into the worktree would). `branch` tells a maintenance branch's gate
+ * from the default branch's; a detached HEAD has none.
  */
-async function codeOf(cwd: string | undefined): Promise<{ commit?: string; dirty?: boolean }> {
+async function codeOf(cwd: string | undefined): Promise<{ commit?: string; dirty?: boolean; branch?: string }> {
   if (cwd === undefined) return {}
-  const [commit, status] = await Promise.all([
+  const [commit, status, branch] = await Promise.all([
     git(cwd, ['rev-parse', 'HEAD']),
     git(cwd, ['status', '--porcelain', '--untracked-files=no']),
+    git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']),
   ])
-  return commit ? { commit, ...(status === null ? {} : { dirty: status !== '' }) } : {}
+  if (!commit) return {}
+  return { commit, ...(status === null ? {} : { dirty: status !== '' }), ...(branch ? { branch } : {}) }
 }
 
 /** A command inside a slot its caller holds: run as it is, no queue, and the exit code is the command's. */

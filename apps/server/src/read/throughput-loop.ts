@@ -49,7 +49,21 @@ const StepRow = z.object({
   commit: z.string().nullable(),
   cwd: z.string().nullable(),
   dirty: z.boolean().nullable(),
+  branch: z.string().nullable(),
 })
+
+/**
+ * Whether a step's gate is the default branch's: it ran on `master`/`main`, on a lead's `factory/` branch (cut from it), or
+ * on no recorded branch (a detached HEAD, a step recorded before the branch was). Any other branch is a maintenance line
+ * (a frozen `v1`) whose Makefile and stack differ, so its peaks, durations and failures say nothing of the default's gate.
+ * A `factory/` branch counts even when its Issue targets a maintenance base: the branch name does not say. `master` and
+ * `main` are the default branches here, the pair the CI ledger reads too.
+ */
+const ofGateLine = (s: { branch: string | null }): boolean =>
+  s.branch === null || s.branch === 'master' || s.branch === 'main' || s.branch.startsWith('factory/')
+
+/** `ofGateLine` as SQL, for a read that groups rows before they reach it. */
+const GATE_LINE_SQL = `(branch IS NULL OR branch IN ('master', 'main') OR branch LIKE 'factory/%')`
 
 const stepRunOf = (row: z.infer<typeof StepRow>): StepRun => ({
   at: row.at,
@@ -117,7 +131,7 @@ const stepRows = async (tx: SQL, from: Date, to: Date) =>
   (
     (await tx`
       SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, name, duration_ms, exit_code, peak_rss_mib AS peak, at,
-        vcs_ref_head_revision AS commit, cwd, dirty
+        vcs_ref_head_revision AS commit, cwd, dirty, branch
       FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}`) as unknown[]
   ).map((raw) => StepRow.parse(raw))
 
@@ -298,7 +312,7 @@ export async function readWindowFacts(
         r.failed?.push(stepRunOf(row))
       }
       runs.set(row.repo, r)
-      if (row.peak === null) continue
+      if (row.peak === null || !ofGateLine(row)) continue
       const tier = tierOf(row.name)
       const k = `${row.repo}\n${tier}`
       const p = peaks.get(k) ?? { project: row.repo, tier, peaks: [], minutes: [], rows: [] }
@@ -419,8 +433,8 @@ const LEAD_WORKTREE = /\/\.claude\/worktrees\//
 
 /**
  * Whether the `fail` share counts a step: one run outside a lead's worktree, or in one on a clean tree at a commit CI ran
- * on the default branch (`landed`, as `<repo> <sha>`). The rest is a lead's red-green loop on work in progress. A step
- * records no branch, so the main checkout stands for the default branch; and a commit the CI ledger holds no push run for
+ * on the default branch (`landed`, as `<repo> <sha>`). The rest is a lead's red-green loop on work in progress. A step's
+ * branch is `ofGateLine`'s to tell; here the main checkout stands for the default branch, and a commit the CI ledger holds no push run for
  * (a repo without CI, a run still going) counts in no lead worktree.
  */
 const ofDefaultBranch = (s: z.infer<typeof StepRow>, landed: ReadonlySet<string>): boolean =>
@@ -487,7 +501,7 @@ const stepNames = async (tx: SQL, from: Date, to: Date) =>
   (
     (await tx`
       SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, regexp_replace(name, '^factory-[0-9]+-[0-9]+ ', '') AS name, count(*) AS runs
-      FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1, 2`) as unknown[]
+      FROM factory.step_costs WHERE repo IS NOT NULL AND ${tx.unsafe(GATE_LINE_SQL)} AND at >= ${from} AND at < ${to} GROUP BY 1, 2`) as unknown[]
   ).map((raw) => StepName.parse(raw))
 
 const StepName = z.object({ repo: z.string(), name: z.string(), runs: num })
@@ -550,7 +564,7 @@ export async function readBudgetFacts(
   }))
   const facts: BudgetFact[] = []
   for (const b of wanted) {
-    const mine = steps.filter((s) => s.repo === b.project)
+    const mine = steps.filter((s) => s.repo === b.project && ofGateLine(s))
     if (b.fastMs !== null) {
       const fast = mine
         .filter((s) => targetOf(s.name) === b.fastTarget)
@@ -585,7 +599,9 @@ export async function readBudgetFacts(
     if (b.failShare !== null) {
       const counted = mine.filter((s) => ofDefaultBranch(s, landed))
       const today = failShare(counted)
-      const yesterday = failShare(prior.filter((s) => s.repo === b.project && ofDefaultBranch(s, landed)))
+      const yesterday = failShare(
+        prior.filter((s) => s.repo === b.project && ofGateLine(s) && ofDefaultBranch(s, landed)),
+      )
       const holds = (day: FailShare): boolean => day.counted >= MIN_FAIL_RUNS && day.rate > (b.failShare ?? 1)
       facts.push({
         project: b.project,

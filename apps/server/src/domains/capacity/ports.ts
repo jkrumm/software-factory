@@ -202,6 +202,8 @@ export interface StepCostRow {
   /** the commit the step ran on, and whether the tree had uncommitted changes (null: not read) */
   commit?: string | undefined
   dirty?: boolean | undefined
+  /** the branch HEAD was on (absent: detached, or an older CLI) */
+  branch?: string | undefined
   /** the test results the step wrote as JUnit (`factory.test_results`), stored beside the cost */
   tests?: readonly TestResultRow[] | undefined
   /** where it ran; absent: the mini */

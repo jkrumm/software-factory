@@ -294,7 +294,7 @@ const Budgets = z.strictObject({
     .optional()
     .meta(
       about(
-        "the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs",
+        "the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs; runs on a maintenance branch are not counted",
         THROUGHPUT,
       ),
     ),
@@ -302,7 +302,12 @@ const Budgets = z.strictObject({
     .string()
     .regex(SIZE, 'a size like 2GiB or 512MiB')
     .optional()
-    .meta(about('the most peak memory one check step may take (`4GiB`)', THROUGHPUT)),
+    .meta(
+      about(
+        'the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted',
+        THROUGHPUT,
+      ),
+    ),
   fail: z
     .string()
     .regex(PERCENT, 'a share like 10%')
@@ -313,7 +318,7 @@ const Budgets = z.strictObject({
     .optional()
     .meta(
       about(
-        "the most of a day's check steps that may exit non-zero (`30%`); a lead branch's steps before its merge are not counted, and a breach needs the share on two days in a row",
+        "the most of a day's check steps that may exit non-zero (`30%`); a lead branch's steps before its merge and a maintenance branch's steps are not counted, and a breach needs the share on two days in a row",
         THROUGHPUT,
       ),
     ),
