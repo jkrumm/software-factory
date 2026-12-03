@@ -41,6 +41,9 @@ export interface RemoteOffer {
 /** A waiter for a test slot that has not asked again within this long has given up and no longer holds up the ones behind it. */
 export const WAITER_TTL_MS = 15_000
 
+/** A minute sample of the mini older than this says nothing about it now. */
+export const SAMPLE_MAX_AGE_MS = 5 * 60_000
+
 /** A reading older than this says nothing of the host now, and an unreachable host has none newer: no step goes there. */
 export const REMOTE_READING_MAX_AGE_MS = 90_000
 

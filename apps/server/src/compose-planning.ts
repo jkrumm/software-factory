@@ -102,6 +102,17 @@ export function composePlanning(input: {
     accounts: deskAccountSource(desk),
     desk,
   }
+  /** The memory line of each server step host as `GET /v1/machines` reads it, re-read at most every 5 minutes. */
+  const memoryLines = new Map<string, { at: number; value: number }>()
+  const memoryLineOf = async (host: string): Promise<number> => {
+    const now = writes.clock.now()
+    const kept = memoryLines.get(host)
+    if (kept && now.getTime() - kept.at < 5 * 60_000) return kept.value
+    const baseline = await writes.uow.run(async ({ capacity }) => ok(await capacity.pressureBaseline(now, host)))
+    const value = pressureThreshold(baseline.ok ? baseline.value : null).memory
+    if (baseline.ok) memoryLines.set(host, { at: now.getTime(), value })
+    return value
+  }
   /** Of these Issue numbers, those that are closed: the step host's sweep removes their scratch directories. */
   async function closedIssues(numbers: readonly number[]): Promise<readonly number[]> {
     if (numbers.length === 0) return []
@@ -258,20 +269,14 @@ export function composePlanning(input: {
           return [[entry.name, offer] as const]
         }),
       ),
-    /** each step host as `GET /v1/machines` shows it: asks the host again in the background and answers with what it has */
+    /** each step host as `GET /v1/machines` shows it: asks the host again, waiting only when what it has is old */
     stepHostReadings: () =>
       Promise.all(
         slots.remote.map(async (entry): Promise<StepHostReading> => {
-          const answer = entry.probe.look?.() ?? null
-          const baseline = await writes.uow.run(async ({ capacity }) =>
-            ok(await capacity.pressureBaseline(writes.clock.now(), entry.name)),
-          )
-          return {
-            name: entry.name,
-            kind: entry.kind,
-            answer,
-            memoryPressureLine: pressureThreshold(baseline.ok ? baseline.value : null).memory,
-          }
+          const answer = (await entry.probe.look?.()) ?? null
+          // the MacBook's pressure is 0 or 100: it has no line of its own
+          const memoryPressureLine = entry.kind === 'server' ? await memoryLineOf(entry.name) : 0
+          return { name: entry.name, kind: entry.kind, answer, memoryPressureLine }
         }),
       ),
     pass,

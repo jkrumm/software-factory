@@ -91,6 +91,13 @@ test('the mini comes first and carries CPU and memory together', async () => {
   })
 })
 
+test('the slots of the mini are the stored aim, as the grant caps them', async () => {
+  await sql`INSERT INTO factory.slot_aim (id, target, changed_at) VALUES (1, 5, ${NOW})`
+  expect((await read()).machines[0]?.steps.slots).toBe(5)
+  await sql`DELETE FROM factory.slot_aim`
+  expect((await read()).machines[0]?.steps.slots).toBe(3)
+})
+
 test('load over its ceiling or a pressure warning is constrained, with the reason', async () => {
   await sample(1)
   const loaded = (await read([], 13)).machines[0]

@@ -2,15 +2,13 @@ import type { MachineEntry, MachinesModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { RemoteProbeAnswer } from '../domains/capacity/ports.ts'
-import { isStepHost, MINI, type StepHostKind, WAITER_TTL_MS } from '../kernel/step-hosts.ts'
+import { isStepHost, MINI, SAMPLE_MAX_AGE_MS, type StepHostKind, WAITER_TTL_MS } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
+import { stepProject } from './throughput-redact.ts'
 import { isWorkRepo, type OpenProject } from './work.ts'
 
 /** A step host not heard from for this long is off: its probe runs only while something asks (a slot call, this read). */
 const MACHINE_SEEN_MS = 10 * 60_000
-
-/** The mini's minute sample older than this says nothing of it now. */
-const SAMPLE_MAX_AGE_MS = 5 * 60_000
 
 /** A configured step host as its probe last saw it. */
 export interface StepHostReading {
@@ -39,6 +37,8 @@ const SlotRow = z.object({
   leased_until: z.date().nullable(),
   seen_at: z.date(),
 })
+
+const Aim = z.object({ target: z.number() })
 
 const Seen = z.object({ host: z.string(), at: z.date() })
 
@@ -151,9 +151,13 @@ export async function readMachines(
       SELECT name, host, slot, leased_until, seen_at FROM factory.capacity_slots ORDER BY requested_at, name`
     // what a probe stored outlives a restart: the last contact of a host that has not answered this process yet
     const seen: unknown[] = await tx`SELECT host, max(at) AS at FROM factory.remote_samples GROUP BY host`
-    return { samples, slots, seen }
+    // the aim caps what the mini runs at once, as the grant reads it
+    const aims: unknown[] = await tx`SELECT target FROM factory.slot_aim`
+    return { samples, slots, seen, aims }
   })
   const sample = found.samples[0] === undefined ? null : Sample.parse(found.samples[0])
+  const aim = found.aims[0] === undefined ? null : Aim.parse(found.aims[0]).target
+  const miniSlots = mini.slots === null ? null : Math.max(1, aim ?? mini.slots)
   const rows = found.slots.map((row) => SlotRow.parse(row))
   const stored = new Map(found.seen.map((raw) => Seen.parse(raw)).map((row) => [row.host, row.at]))
   const stepsOn = (name: string) => {
@@ -182,7 +186,7 @@ export async function readMachines(
     load: mini.load,
     loadCeiling: mini.loadCeiling,
     swapUsedPct: sample?.swap_used_pct ?? null,
-    steps: { ...stepsOn(MINI), slots: mini.slots },
+    steps: { ...stepsOn(MINI), slots: miniSlots },
     // this process answering is its contact
     lastContactAt: now.toISOString(),
   }
@@ -199,9 +203,9 @@ export async function readMachines(
 
 /** The list as anyone but the owner and the orchestrator reads it: a work repo's step is named only as one. */
 export function redactMachines(model: MachinesModel, open: readonly OpenProject[]): MachinesModel {
-  // a step is named `<project> <kind>`: its project is the first word
+  // a name that does not start with an open project is hidden, whatever it is: nothing of a work repo gets out
   const names = (steps: readonly string[]) =>
-    steps.map((step) => (isWorkRepo(step.split(' ')[0] ?? step, open) ? 'a work step' : step))
+    steps.map((step) => (isWorkRepo(stepProject(step), open) ? 'a work step' : step))
   return {
     ...model,
     machines: model.machines.map((machine) => ({

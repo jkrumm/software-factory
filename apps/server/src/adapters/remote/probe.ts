@@ -6,7 +6,14 @@
  */
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
 import { TRIM_EVERY_MS } from '../../domains/capacity/remote.ts'
-import { hostLabel, LEGACY_HOST, type StepHostKind, STEP_ROOT, stepRootOf } from '../../kernel/step-hosts.ts'
+import {
+  hostLabel,
+  LEGACY_HOST,
+  REMOTE_READING_MAX_AGE_MS,
+  type StepHostKind,
+  STEP_ROOT,
+  stepRootOf,
+} from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
 import { CPU_COMMAND, offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from './runner-mode.ts'
 import { parseScratch, scratchScript, shq, sweepScript, trimScript } from './trim.ts'
@@ -161,7 +168,9 @@ export function sshProbe(input: {
   const label = hostLabel(input.name ?? LEGACY_HOST)
   let answer: RemoteProbeAnswer | null = null
   let askedAt = 0
-  let inFlight = false
+  let running: Promise<void> | null = null
+  // whether the last ask of the host got no reading: a read does not wait for a host known not to answer
+  let failed = false
   // the slot ids of the last slot call, which a read's own ask (`look`) reaps by while they are as new as a probe
   let held: { ids: readonly string[]; at: number } | null = null
   let trimmedAt = 0
@@ -234,6 +243,7 @@ export function sshProbe(input: {
   }
   const refresh = async (live: ReadonlySet<string> | null): Promise<void> => {
     const parsed = await read()
+    failed = parsed === null
     if (parsed === null) return
     answer = parsed
     if (parsed.offer?.serving === false) return
@@ -257,12 +267,13 @@ export function sshProbe(input: {
   }
   const ask = (live: ReadonlySet<string> | null): RemoteProbeAnswer | null => {
     const t = now().getTime()
-    if (!inFlight && t - askedAt >= PROBE_EVERY_MS) {
-      inFlight = true
+    if (running === null && t - askedAt >= PROBE_EVERY_MS) {
       askedAt = t
-      void refresh(live === null ? null : new Set(live)).finally(() => {
-        inFlight = false
-      })
+      running = refresh(live === null ? null : new Set(live))
+        .catch((error: unknown) => input.log?.(`remote probe of ${label} failed: ${String(error)}`))
+        .finally(() => {
+          running = null
+        })
     }
     return answer
   }
@@ -272,6 +283,12 @@ export function sshProbe(input: {
       return ask(live)
     },
     peek: () => answer,
-    look: () => ask(held && now().getTime() - held.at < PROBE_EVERY_MS ? new Set(held.ids) : null),
+    async look() {
+      ask(held && now().getTime() - held.at < PROBE_EVERY_MS ? new Set(held.ids) : null)
+      // nothing asked the host lately: wait for the ask just made, which ends by its own process timeouts
+      const old = answer === null || now().getTime() - answer.reading.at.getTime() > REMOTE_READING_MAX_AGE_MS
+      if (old && !failed) await running
+      return answer
+    },
   }
 }
