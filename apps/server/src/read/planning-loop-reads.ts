@@ -103,8 +103,9 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
       return rows.map((raw) => Candidate.parse(raw)).map((row) => ({ ...row, id: row.id as IssueId }))
     },
 
-    // The plan steward's `issue_waiting`: an Issue no lead has started that was filed at least `waitedMs` ago, not an incident, not
-    // dated work, not the steward's own plan edit. Its version is the newest fact, note or amend of someone else, so what the
+    // The plan steward's `issue_waiting`: an Issue no lead has started that was filed at least `waitedMs` ago and waits after an open
+    // Issue (an unsatisfied `after` edge, stated or inferred: `blockers`), not an incident, not dated work, not the steward's own plan edit.
+    // An Issue held only by host capacity, claims or load has nothing in the plan to change, so it is not read. Its version is the newest fact, note or amend of someone else, so what the
     // steward itself writes (its key, a seat, a note) is no new version of the same Issue.
     async waitingIssues(now, waitedMs, limit, after, maxRounds) {
       const before = new Date(now.getTime() - waitedMs)
@@ -123,7 +124,8 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
           AND COALESCE((SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1), f.payload->>'kind') <> 'incident'
           AND f.payload->>'loop' IS DISTINCT FROM 'plan-steward' AND ${undated(tx, 'f', now)}
           AND substring(i.id from 7)::int > ${after}) w
-        WHERE NOT EXISTS (SELECT 1 FROM factory.loop_calls c
+        WHERE jsonb_array_length(w.blockers) > 0
+          AND NOT EXISTS (SELECT 1 FROM factory.loop_calls c
           WHERE c.loop = 'plan-steward' AND c.applied IS NOT NULL AND c.subject = 'issue_waiting:' || w.id || ':v' || w.version)
           AND (SELECT count(*) FROM factory.loop_calls c
             WHERE c.loop = 'plan-steward' AND c.outcome IN ('failed', 'rejected') AND c.subject = 'issue_waiting:' || w.id || ':v' || w.version) < ${maxRounds}

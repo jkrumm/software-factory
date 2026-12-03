@@ -205,7 +205,7 @@ function waitingText(wait: WaitingIssue, now: Date): string {
     wait.statedSeat
       ? 'its seat was stated by its filer, the owner or the orchestrator: a seat op is refused'
       : 'no seat was stated for it',
-    ...(edges.length > 0 ? edges : ['it waits after no Issue']),
+    ...edges,
   ].join('\n')
 }
 
