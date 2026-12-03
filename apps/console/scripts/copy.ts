@@ -9,7 +9,7 @@
  * - **A label is an action**: a button that reads `Submit`, `OK` or `Click here` says nothing.
  * - **An error says what to do next**: a bare `Error`, `Failed` or `Something went wrong` is refused.
  * - **A card explains its figure**: every `<StatCard>` carries a `hint`, the glossary word whose definition says what the
- *   figure counts and what to do about it. An `<EmptyState>` carries a line (why it is empty) or an action (the next step).
+ *   figure counts and what to do about it. An `<EmptyState>` carries a `cause`: why it is empty.
  *
  * What counts as text a person reads is `scripts/vocabulary.ts`'s rule: a JSX text node, and a string literal with a space in it
  * or a capital first letter. An exception is a line in `copy.allow` with its reason; one that matches nothing fails too.
@@ -179,14 +179,7 @@ export function openingTags(source: string, name: string): { at: number; tag: st
 
 const hasProp = (tag: string, prop: string): boolean => new RegExp(`\\s${prop}(=|\\s|/|>)`).test(tag)
 
-/** The text of the element opened at `at`: its children up to the matching close tag (a self-closing tag has none). */
-function childrenOf(source: string, at: number, tag: string, name: string): string {
-  if (tag.endsWith('/>')) return ''
-  const close = source.indexOf(`</${name}>`, at + tag.length)
-  return close === -1 ? '' : source.slice(at + tag.length, close)
-}
-
-/** The `<StatCard>` of a source that has no `hint`, and each `<EmptyState>` with neither a line nor an action. */
+/** The `<StatCard>` of a source that has no `hint`, and each `<EmptyState>` whose `cause` says nothing. */
 export function structureFindings(file: string, source: string): Finding[] {
   const out: Finding[] = []
   for (const { at, tag } of openingTags(source, 'StatCard')) {
@@ -200,14 +193,13 @@ export function structureFindings(file: string, source: string): Finding[] {
     })
   }
   for (const { at, tag } of openingTags(source, 'EmptyState')) {
-    if (hasProp(tag, 'action')) continue
-    if (squash(childrenOf(source, at, tag, 'EmptyState')) !== '') continue
+    if (hasProp(tag, 'cause') && !/\scause=(""|''|\{(""|''|undefined)\})/.test(tag)) continue
     out.push({
       file,
       line: lineOf(source, at),
       rule: 'empty:next',
       text: squash(tag).slice(0, 80),
-      use: 'a line that says why it is empty, or an action that is the first step',
+      use: 'a cause: the line that says why it is empty, and the next step when there is one',
     })
   }
   return out

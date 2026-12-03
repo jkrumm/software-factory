@@ -1,7 +1,7 @@
 import { BugIcon, FileTextIcon, type Icon, SirenIcon, SparkleIcon, WrenchIcon } from '@phosphor-icons/react'
 import type { IssueKind } from '@software-factory/contract'
-import { Badge } from '@/components/ui/badge'
-import { cn } from '@/lib/utils'
+import { Badge } from 'basalt-ui/ui/badge'
+import { cn } from 'basalt-ui/core/cn'
 
 export const KIND_ICON: Record<IssueKind, Icon> = {
   feature: SparkleIcon,
@@ -16,14 +16,13 @@ export interface KindBadgeProps {
   className?: string
 }
 
-/** The Issue's kind as an outline badge with its icon. */
+const kindName = (kind: IssueKind): string => `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`
+
+/** The Issue's kind as basalt's neutral chip with the kind's icon. */
 export function KindBadge({ kind, className }: KindBadgeProps) {
-  const KindIcon = KIND_ICON[kind]
   return (
-    <Badge variant="outline" className={className}>
-      <KindIcon aria-hidden="true" />
-      {kind.charAt(0).toUpperCase()}
-      {kind.slice(1)}
+    <Badge icon={KIND_ICON[kind]} className={className}>
+      {kindName(kind)}
     </Badge>
   )
 }
@@ -31,7 +30,7 @@ export function KindBadge({ kind, className }: KindBadgeProps) {
 /** The Issue's kind as its icon alone: the name is its accessible name and its tooltip. */
 export function KindIcon({ kind, className }: KindBadgeProps) {
   const Glyph = KIND_ICON[kind]
-  const name = kind.charAt(0).toUpperCase() + kind.slice(1)
+  const name = kindName(kind)
   return (
     <span
       role="img"

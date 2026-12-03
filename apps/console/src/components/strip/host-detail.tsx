@@ -133,9 +133,7 @@ export default function HostDetail() {
     return (
       <>
         <PopoverTitle>Host, last 24 hours</PopoverTitle>
-        <EmptyState title="No history yet" className="py-6">
-          The server has not recorded the host yet.
-        </EmptyState>
+        <EmptyState title="No history yet" cause="The server has not recorded the host yet." />
       </>
     )
 

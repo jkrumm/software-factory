@@ -20,7 +20,7 @@ export function NeedsSkeleton() {
         <div key={group} className="grid gap-3">
           <Skeleton height={20} width={96} />
           {Array.from({ length: cards }, (_, card) => (
-            <Skeleton key={card} height={height} rounded="rounded-xl" />
+            <Skeleton key={card} height={height} />
           ))}
         </div>
       ))}
@@ -47,11 +47,11 @@ export function CardBodySkeleton() {
 export function AccountsSkeleton() {
   return (
     <div {...busy('Loading the accounts')} className="grid gap-8">
-      <Skeleton height={44} rounded="rounded-lg" />
-      <Skeleton height={96} rounded="rounded-xl" />
+      <Skeleton height={44} />
+      <Skeleton height={96} />
       <div className="grid gap-4">
         {Array.from({ length: 2 }, (_, i) => (
-          <Skeleton key={i} height={248} rounded="rounded-xl" />
+          <Skeleton key={i} height={248} />
         ))}
       </div>
     </div>
@@ -64,10 +64,10 @@ export function FlowSkeleton() {
     <div {...busy('Loading the flow')} className="flex flex-col">
       <div className="mb-4 grid gap-3 lg:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} height={273} rounded="rounded-xl" className={cn(i > 0 && 'hidden lg:block')} />
+          <Skeleton key={i} height={273} className={cn(i > 0 && 'hidden lg:block')} />
         ))}
       </div>
-      <Skeleton height={304} rounded="rounded-xl" />
+      <Skeleton height={304} />
     </div>
   )
 }
@@ -77,10 +77,10 @@ export function ChainSkeleton() {
   return (
     <div {...busy('Loading the chain')} className="flex min-h-[28rem] flex-1 flex-col gap-4">
       <Skeleton height={32} className="md:hidden" />
-      <Skeleton height="100%" rounded="rounded-xl" className="min-h-[30rem] flex-1" />
+      <Skeleton height="100%" className="min-h-[30rem] flex-1" />
       <div className="hidden gap-3 pt-4 lg:grid">
         <Skeleton height={20} width={96} />
-        <Skeleton height={199} rounded="rounded-xl" />
+        <Skeleton height={199} />
       </div>
     </div>
   )
@@ -94,7 +94,7 @@ export function ImproveSkeleton() {
         <Skeleton height={20} width={120} />
         <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
           {Array.from({ length: 5 }, (_, tile) => (
-            <Skeleton key={tile} height={136} rounded="rounded-xl" className={cn(tile > 0 && 'hidden sm:block')} />
+            <Skeleton key={tile} height={136} className={cn(tile > 0 && 'hidden sm:block')} />
           ))}
         </div>
       </div>
@@ -107,12 +107,7 @@ export function ImproveSkeleton() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {heights.flatMap((height, row) =>
               Array.from({ length: 4 }, (_, card) => (
-                <Skeleton
-                  key={`${row}-${card}`}
-                  height={height}
-                  rounded="rounded-xl"
-                  className={cn(card > 1 && 'hidden sm:block')}
-                />
+                <Skeleton key={`${row}-${card}`} height={height} className={cn(card > 1 && 'hidden sm:block')} />
               )),
             )}
           </div>
@@ -128,13 +123,13 @@ export function ThroughputSkeleton() {
     <div {...busy('Loading the throughput figures')} className="grid gap-8">
       <div className="grid gap-4 lg:grid-cols-3">
         {Array.from({ length: 3 }, (_, card) => (
-          <Skeleton key={card} height={300} rounded="rounded-xl" />
+          <Skeleton key={card} height={300} />
         ))}
       </div>
       <div className="grid gap-4">
         <Skeleton height={20} width={120} />
         {Array.from({ length: 5 }, (_, row) => (
-          <Skeleton key={row} height={36} rounded="rounded-md" />
+          <Skeleton key={row} height={36} />
         ))}
       </div>
     </div>
@@ -162,16 +157,16 @@ export function ArtifactSkeleton() {
           <Skeleton height={24} width="40%" className="mt-4" />
           <Skeleton height={16} />
           <Skeleton height={16} width="92%" />
-          <Skeleton height={180} rounded="rounded-xl" />
+          <Skeleton height={180} />
         </div>
       </div>
       <div className="hidden flex-col gap-3 bg-card p-4 pb-12 lg:flex">
-        <Skeleton height={20} width={120} className="bg-foreground/12" />
-        <Skeleton height={12} width={200} className="bg-foreground/12" />
+        <Skeleton height={20} width={120} />
+        <Skeleton height={12} width={200} />
         {Array.from({ length: 4 }, (_, card) => (
-          <Skeleton key={card} height={133} rounded="rounded-xl" className="bg-foreground/12" />
+          <Skeleton key={card} height={133} />
         ))}
-        <Skeleton height={46} rounded="rounded-xl" className="mt-auto bg-foreground/12" />
+        <Skeleton height={46} className="mt-auto" />
       </div>
     </div>
   )
@@ -184,12 +179,12 @@ export function ProjectSkeleton() {
       <Skeleton height={32} width={420} />
       <div className="grid gap-3 min-[40rem]:grid-cols-3">
         {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} height={68} rounded="rounded-xl" className={cn(i > 0 && 'hidden min-[40rem]:block')} />
+          <Skeleton key={i} height={68} className={cn(i > 0 && 'hidden min-[40rem]:block')} />
         ))}
       </div>
       <div className="grid gap-8 xl:grid-cols-3">
         {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} height={420} rounded="rounded-xl" className={cn(i > 0 && 'hidden xl:block')} />
+          <Skeleton key={i} height={420} className={cn(i > 0 && 'hidden xl:block')} />
         ))}
       </div>
     </div>
@@ -201,7 +196,7 @@ export function ProjectTabSkeleton() {
   return (
     <div {...busy('Loading this tab')} className="grid gap-4">
       <Skeleton height={20} width={160} />
-      <Skeleton height={360} rounded="rounded-xl" />
+      <Skeleton height={360} />
     </div>
   )
 }
@@ -210,8 +205,8 @@ export function ProjectTabSkeleton() {
 export function ProjectIndexSkeleton() {
   return (
     <div {...busy('Loading the projects')} className="grid gap-3">
-      <Skeleton height={32} rounded="rounded-lg" />
-      <Skeleton height={940} rounded="rounded-xl" />
+      <Skeleton height={32} />
+      <Skeleton height={940} />
     </div>
   )
 }

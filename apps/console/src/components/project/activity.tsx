@@ -46,9 +46,10 @@ export function WorkList({
   return (
     <Section title="Open Issues" aside={`${cards.length} open`} className="min-w-0">
       {cards.length === 0 ? (
-        <EmptyState title="Nothing is open">
-          Issues of this project that have not started, are in work or are checking show here.
-        </EmptyState>
+        <EmptyState
+          title="Nothing is open"
+          cause="Issues of this project that have not started, are in work or are checking show here."
+        />
       ) : (
         <IssueTable label="Open Issues" cards={sortedCards(cards, sort)} sort={sort} onSort={onSort} now={now} />
       )}

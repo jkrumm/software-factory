@@ -34,7 +34,7 @@ function CollectionPage() {
         <div aria-busy aria-label="Loading the collection" className="grid gap-2">
           <Skeleton height={32} width={240} />
           {Array.from({ length: 6 }, (_, row) => (
-            <Skeleton key={row} height={44} rounded="rounded-md" />
+            <Skeleton key={row} height={44} />
           ))}
         </div>
       </Page>
@@ -43,9 +43,10 @@ function CollectionPage() {
   if (!entry) {
     return (
       <Page>
-        <EmptyState title="No such collection">
-          It may have been renamed or removed. Back to the artifacts to find it.
-        </EmptyState>
+        <EmptyState
+          title="No such collection"
+          cause="It may have been renamed or removed. Back to the artifacts to find it."
+        />
       </Page>
     )
   }
@@ -81,7 +82,7 @@ function CollectionPage() {
         <PinButton collection={collection} />
       </header>
       {ordered.length === 0 ? (
-        <EmptyState title="No page yet">Add pages with `factory artifact collection-edit`.</EmptyState>
+        <EmptyState title="No page yet" cause="Add pages with `factory artifact collection-edit`." />
       ) : (
         <ul aria-label="Pages" className="flex flex-col text-[length:var(--basalt-text-sm)]">
           {ordered.map((row) => (

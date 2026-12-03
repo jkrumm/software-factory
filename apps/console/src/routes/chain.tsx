@@ -137,11 +137,14 @@ function Chain() {
         </label>
       </div>
       {whole.edges.length === 0 ? (
-        <EmptyState title="No dependencies">
-          {filters.project
-            ? `${filters.project} has no Issue or plan row that waits or is waited for.`
-            : 'Issues and plan rows that wait for another show here, blocker to dependent.'}
-        </EmptyState>
+        <EmptyState
+          title="No dependencies"
+          cause={
+            filters.project
+              ? `${filters.project} has no Issue or plan row that waits or is waited for.`
+              : 'Issues and plan rows that wait for another show here, blocker to dependent.'
+          }
+        />
       ) : (
         <ChainGraph key={filters.project ?? ''} view={view} onOpen={open} />
       )}

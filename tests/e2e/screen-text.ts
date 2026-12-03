@@ -12,7 +12,7 @@ export async function textWithoutBand(page: Page): Promise<string> {
   const band = page.getByRole('region', { name: 'Since you were here' })
   const quiet = page.getByText(/^Nothing changed since you were here/)
   await expect(band.or(quiet).first()).toBeVisible()
-  await expect(band.locator('.animate-pulse')).toHaveCount(0)
+  await expect(band.locator('[data-skeleton]')).toHaveCount(0)
   return page.locator('body').evaluate((body) => {
     const heading = [...body.querySelectorAll('h2')].find((h) => h.textContent === 'Since you were here')
     const section = heading?.closest('section') ?? null

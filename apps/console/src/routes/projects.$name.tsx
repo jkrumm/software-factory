@@ -1,8 +1,7 @@
-import { createFileRoute, Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { ApiError } from '@/lib/api'
 import { ProjectChrome } from '@/components/project/chrome'
-import { LINK } from '@/components/project/parts'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { ProjectSkeleton } from '@/components/skeletons'
 import { useNow } from '@/lib/now'
@@ -41,12 +40,11 @@ function ProjectLayout() {
     return (
       <Page>
         <PageHeader title={name} />
-        <EmptyState title="No project of that name">
-          The factory has not read a project called {name}.{' '}
-          <Link to="/projects" className={LINK}>
-            All projects
-          </Link>
-        </EmptyState>
+        <EmptyState
+          title="No project of that name"
+          cause={`The factory has not read a project called ${name}.`}
+          action={{ label: 'All projects', onClick: () => void navigate({ to: '/projects' }) }}
+        />
       </Page>
     )
   }

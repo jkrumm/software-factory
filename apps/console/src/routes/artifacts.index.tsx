@@ -89,7 +89,7 @@ function Artifacts() {
         {screen === 'loading' ? (
           <div aria-busy aria-label="Loading the artifacts" className="grid gap-2">
             {Array.from({ length: 6 }, (_, row) => (
-              <Skeleton key={row} height={44} rounded="rounded-md" />
+              <Skeleton key={row} height={44} />
             ))}
           </div>
         ) : null}
@@ -100,9 +100,10 @@ function Artifacts() {
     return (
       <Page>
         <PageHeader title="Artifacts" />
-        <EmptyState title="No artifact yet">
-          A Spec, Concept or Report shows here as soon as a lead hands one over.
-        </EmptyState>
+        <EmptyState
+          title="No artifact yet"
+          cause="A Spec, Concept or Report shows here as soon as a lead hands one over."
+        />
       </Page>
     )
 
@@ -194,9 +195,10 @@ function Artifacts() {
         </section>
       ) : null}
       {shelf.groups.length === 0 && shelf.pinned.length === 0 ? (
-        <EmptyState title="Nothing matches">
-          No artifact has this kind in this project. Remove a filter to see the rest.
-        </EmptyState>
+        <EmptyState
+          title="Nothing matches"
+          cause="No artifact has this kind in this project. Remove a filter to see the rest."
+        />
       ) : (
         <div className="flex flex-col gap-1" aria-label="Artifacts by project" role="group">
           {shelf.groups.map(({ project: name, items }) => (

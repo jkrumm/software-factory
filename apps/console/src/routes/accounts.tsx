@@ -112,7 +112,7 @@ function LaneSwitch({ lanes, lane }: { lanes: string[]; lane: string }) {
 /** Quota used at reset over the last 7 days, the figure read beside queue wait; nothing is weighted here. */
 function Score() {
   const kpis = useKpis(7)
-  if (!kpis.data) return <Skeleton height={96} rounded="rounded-xl" />
+  if (!kpis.data) return <Skeleton height={96} />
   const found = quotaAtReset(kpis.data.kpis)
   const figure = found !== null && 'share' in found ? found : null
   const unread = found !== null && 'unread' in found ? found.unread : null
@@ -424,7 +424,7 @@ function Accounts() {
       <div className="grid gap-8">
         <Section title="Order now" hint="account" aside={<LaneSwitch lanes={view.lanes} lane={lane} />}>
           {inService.length === 0 ? (
-            <EmptyState title="No account is in service">Add one with claude-account add, then verify it.</EmptyState>
+            <EmptyState title="No account is in service" cause="Add one with claude-account add, then verify it." />
           ) : (
             <OrderNow view={view} lane={lane} />
           )}

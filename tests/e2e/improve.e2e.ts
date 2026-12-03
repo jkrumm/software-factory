@@ -56,7 +56,8 @@ const openFolds = async (page: Page) => {
   await expect(page.getByRole('heading', { name: 'KPIs', level: 2 })).toBeVisible()
   const closed = page
     .getByRole('group', { name: 'Key figures' })
-    .locator('button[aria-controls][aria-expanded="false"]')
+    // a Fold (basalt-ui's collapsible) names its panel only while open
+    .locator('button[aria-controls][aria-expanded="false"], [data-slot="collapsible-trigger"][aria-expanded="false"]')
   while ((await closed.count()) > 0) await closed.first().click()
 }
 

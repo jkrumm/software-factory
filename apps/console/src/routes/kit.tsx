@@ -6,7 +6,6 @@ import {
   ProhibitIcon,
   QueueIcon,
   RocketLaunchIcon,
-  TrayIcon,
   WarningCircleIcon,
 } from '@phosphor-icons/react'
 import { ISSUE_KINDS } from '@software-factory/contract'
@@ -231,7 +230,7 @@ function Kit() {
               : [<IssueRow key={i.key} {...view(i)} since={i.since} href={`#${i.key}`} onMenu={() => undefined} />],
           )}
           <div aria-hidden="true" className="flex min-h-9 items-center gap-3 border-t px-3 py-1.5">
-            <Skeleton height={16} width={16} rounded="rounded-sm" className="shrink-0" />
+            <Skeleton height={16} width={16} className="shrink-0" />
             <Skeleton height={12} width={32} className="shrink-0" />
             <Skeleton height={14} width="30%" />
             <Skeleton height={14} width="10%" className="ml-auto" />
@@ -303,9 +302,7 @@ function Kit() {
 
       <div className="grid grid-cols-1 gap-10 min-[1500px]:grid-cols-2">
         <Section title="Lozenge">
-          <Note>
-            A state as text on a 12 % tint of its tone. The tone comes from an explicit map, not from the word.
-          </Note>
+          <Note>A state as basalt's tinted word chip. The tone comes from an explicit map, not from the word.</Note>
           <div className="flex flex-wrap gap-2">
             {LOZENGE_STATES.map((state) => (
               <Lozenge key={state} state={state} />
@@ -315,7 +312,8 @@ function Kit() {
 
         <Section title="KindBadge">
           <Note>
-            The Issue's kind as an outline badge with its icon. KindIcon: the same icon alone, its name as a tooltip.
+            The Issue's kind as basalt's neutral chip with its icon. KindIcon: the same icon alone, its name as a
+            tooltip.
           </Note>
           <div className="flex flex-wrap gap-2">
             {ISSUE_KINDS.map((kind) => (
@@ -425,27 +423,19 @@ function Kit() {
         </Section>
 
         <Section title="EmptyState and Skeleton">
-          <Note>One sentence and an icon tile. A skeleton has the height of what replaces it.</Note>
-          <EmptyState icon={TrayIcon} title="Nothing waits for you">
-            New Decisions and Errands show up here.
-          </EmptyState>
+          <Note>basalt's empty state with the Console's tray icon. A skeleton has the height of what replaces it.</Note>
+          <EmptyState title="Nothing waits for you" cause="New Decisions and Errands show up here." />
           <div className="mt-4 flex flex-col gap-2">
             <Skeleton height={20} width="60%" />
             <Skeleton height={14} />
-            <Skeleton height={56} rounded="rounded-xl" />
+            <Skeleton height={56} />
           </div>
           <EmptyState
-            className="mt-4"
             icon={WarningCircleIcon}
             title="Could not load Flow"
-            action={
-              <Button variant="outline" onClick={() => undefined}>
-                Retry
-              </Button>
-            }
-          >
-            The server did not answer in time.
-          </EmptyState>
+            cause="The server did not answer in time."
+            action={{ label: 'Retry', onClick: () => undefined }}
+          />
         </Section>
       </div>
     </div>

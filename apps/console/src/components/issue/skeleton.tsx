@@ -26,12 +26,7 @@ export function IssueSkeleton({ narrow }: { narrow?: boolean }) {
           <Skeleton height={30} />
           <div className={cn('grid gap-4 sm:grid-cols-2', !narrow && 'xl:grid-cols-4')}>
             {Array.from({ length: 4 }, (_, card) => (
-              <Skeleton
-                key={card}
-                height={244}
-                rounded="rounded-xl"
-                className={card > 1 ? 'hidden sm:block' : undefined}
-              />
+              <Skeleton key={card} height={244} className={card > 1 ? 'hidden sm:block' : undefined} />
             ))}
           </div>
           <Skeleton height={160} />

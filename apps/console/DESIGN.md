@@ -88,19 +88,19 @@ it does not.
 | Component | Anatomy |
 |-|-|
 | StatCard | **Header**: an icon tile, a title, a subtitle naming the comparison ("against the last 7 days"), a ⋯ menu. **Body**: a large tabular figure, a delta pill (↗ +4, good or bad by `higherIsBetter`), one sub line, then a sparkline or bars with three x labels (start, now, end), dashed where it is a target or the future. **Footer**: two key-value pairs. Card and body are separate surface steps |
-| Lozenge | A state as text on a 12 % tint of its tone; the tone comes from an explicit map, never from the words |
-| KindBadge | The Issue's kind (feature, bug, incident, chore, docs) as an outline badge with its icon; `KindIcon` is the icon alone with the kind as its name and tooltip (cards and rows) |
+| Lozenge | A state as basalt-ui's `Badge` (a tinted word chip); the tone comes from an explicit map, never from the words |
+| KindBadge | The Issue's kind (feature, bug, incident, chore, docs) as basalt-ui's neutral `Badge` with its icon; `KindIcon` is the icon alone with the kind as its name and tooltip (cards and rows) |
 | SeatBadge | The seat of an Issue's lead as two or three mono letters (tier H, S, O, then effort L, M, H, X, XX for max: `SH`) between the Issue's number and its state, on every card, row, table row and Needs card (a Chain node writes the two letters into its line); solid for the seat the current attempt started on, dashed and muted for the one it will start on; the words ("Haiku, high effort — lead role", "Will start on …") are its tooltip, never a model id; none when no seat is known |
 | IssueCard / IssueRow | Card, built like a StatCard: the shell holds a header (KindIcon, project chip, the Issue number in mono, the origin as a muted word only when it is not You, a Lozenge where no column already says the state) and a footer (the wait or queue reason with its icon, the age in mono); the title sits alone in the inset body one surface step below, 13 px clamped to 3 lines; the whole card is a link; ⋯ on hover swaps with the Lozenge. `compact` clamps the title to 2 lines and the reason to 1. A plan row has no number and no age. The row is one dense line from 40 rem: icon, number, title, project, Lozenge, reason, age |
 | SinceRow | One thing that happened, as a compact line with no box: an icon tinted by its tone for what happened, the Issue number in mono, the title clamped to one line, the project, the age. It is a button, not a link: hovering or keyboard-focusing it opens a popover to its side (below on a phone, where a tap opens it) with the full title, what happened, the outcome and the links; Escape closes it |
 | Peek | A right-side panel over the page it was opened from, up to 52 rem wide (the whole content area on a phone), on the `popover` surface step with the overlay shadow, never a border or a scrim. Its header is a mono tag ("Issue 12"), "Open full page" and a close button (tooltip "Close (Esc)"); the body scrolls on its own and holds the Issue's or the artifact's own view in its narrow form (the properties under the tabs; the comments under the document). Not modal: the page behind stays live, so another card swaps what the panel shows. Focus moves in on open and back to the link that opened it |
 | PropertyList | A definition list: a small label above its value, three columns from 40 rem; a missing value reads "None", muted |
-| Section / Fold | A section is a heading, a rule and space, never a box; a Fold is a full-width header button with a caret and a count |
+| Section / Fold | A section is a heading, a rule and space, never a box; a Fold is basalt-ui's `ui/collapsible` with a full-width header button, a caret and a count, and a panel that neither clips nor animates |
 | StepRail | One row per event or step: icon, words, a duration bar scaled to the longest, time on the right; a failure is red with its line |
 | Meter | basalt-ui's (`basalt-ui/ui/meter`): graphite, warn from 75 %, bad from 90 % (`meterTone`); `MeterBar` is its bar alone |
 | Sparkline, MiniBars | Hand-drawn SVG on tokens, hover tooltip, no animation |
 | InfoHint | A small ⓘ beside a domain word; its text is that word's definition generated from `docs/language.md`, never retyped |
-| EmptyState, Skeleton | One sentence and an icon tile. A skeleton is a quiet block at the final height of what it stands for (`components/skeletons.tsx` holds one per screen, built from the kit's `Skeleton`: a collapsed Needs-you card is 72 to 98 px, a StatCard 273, the trend chart 304 (it also holds the place while the chart code loads, as a 228 px one does for each Throughput time chart), the artifact's comments panel 24 rem), so nothing jumps when the content arrives; the screen is `aria-busy` and named. It never reads "Loading" as text |
+| EmptyState, Skeleton | An empty state is basalt-ui's `EmptyState` (the owner's choice, 2026-12-03): the tray icon unless the screen names another, the title, one line of cause and at most one button. A skeleton is a quiet block at the final height of what it stands for (`components/skeletons.tsx` holds one per screen, built from the kit's `Skeleton`, basalt-ui's `ui/skeleton` at that height: a collapsed Needs-you card is 72 to 98 px, a StatCard 273, the trend chart 304 (it also holds the place while the chart code loads, as a 228 px one does for each Throughput time chart), the artifact's comments panel 24 rem), so nothing jumps when the content arrives; the screen is `aria-busy` and named. It never reads "Loading" as text |
 
 ## The peek
 
@@ -234,8 +234,8 @@ holds what a script can hold.
 - **A label is an action:** verb and object ("Send verdict", "Open the Chain"), never "Submit", "OK" or "Click here".
 - **An error says what happened and what to do next:** "The server cannot be reached. This page retries by itself; check that the
   factory is running." Never a bare "Error" or "Failed", never blame.
-- **An empty state says why it is empty and gives the first step:** a title and one line under it, or an action. The line is
-  the next step, not a second title.
+- **An empty state says why it is empty and gives the first step:** a title and one `cause` line under it, and at most one
+  button. The line says why, with the next step when there is one; it is not a second title.
 - **Every StatCard has a `hint`** (never `undefined`): the glossary word for what the figure counts. A figure of the host, an
   Issue, a project or the queue (Throughput, the Issue and project pages, the Overview's Shipped) uses a word of "The host" or "The figures
   on a card" in `docs/language.md`, whose definition ends in "What to do:" and the step. An Improve KPI is a measure against a
