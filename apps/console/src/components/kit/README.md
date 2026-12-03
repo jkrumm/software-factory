@@ -1,8 +1,7 @@
 # Kit
 
 The Console's components, each depending only on Basalt tokens (`--basalt-*` through the bridge in `src/styles/index.css`),
-`cn()`, Phosphor icons and Base UI or `components/ui/` primitives, so they can move to basalt-ui; `MeterBar` alone also
-renders basalt-ui's `Meter`. One file per component;
+`cn()`, Phosphor icons and basalt-ui's parts, Base UI or `components/ui/` primitives, so they can move to basalt-ui. One file per component;
 `index.ts` is the barrel; `fixtures.ts` is the data `/kit` shows them on. The anatomy and the rules are `DESIGN.md`.
 
 - **On basalt-ui's parts:** `Lozenge` and `KindBadge` (`ui/badge`), `Fold` (`ui/collapsible`), `Skeleton` (`ui/skeleton`):
