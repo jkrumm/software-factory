@@ -479,14 +479,12 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const command = [program, ...args]
   const travelling = portableCommand(command)
   const hostTool = travelling.some((argument, i) => argument !== command[i])
-  const outside = namesAbsolutePath(travelling)
-    ? pathOutside(travelling, cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel']))
-    : null
+  const repoRoot = cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel'])
+  const outside = namesAbsolutePath(travelling) ? pathOutside(travelling, repoRoot) : null
   if (outside !== null && pin !== undefined && pin !== 'mini')
     io.err(`factory: the command names ${outside}, outside the worktree; it runs on the mini\n`)
-  // the server cannot see package.json: the bun a step that names none runs with off the mini
-  const repoRoot = cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel'])
-  const repoBun = repoRoot === null ? undefined : repoBunOf(repoRoot)
+  // the server cannot see package.json: the bun a step that names none runs with off the mini; no worktree names none
+  const repoBun = repoBunOf(repoRoot)
   const keptHome = (): string | null => {
     if (cwd === undefined) return 'the caller has no working directory'
     if (outside !== null) return `the command names ${outside}, outside the worktree`

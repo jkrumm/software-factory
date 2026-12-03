@@ -157,10 +157,14 @@ export function bunOfPackage(packageJson: string): string | null {
   }
 }
 
-/** The bun the repo at `root` names in its package.json; null when it has no package.json or names none. */
-export function repoBunOf(root: string): string | null {
-  const packageJson = join(root, 'package.json')
-  return existsSync(packageJson) ? bunOfPackage(readFileSync(packageJson, 'utf8')) : null
+/** The bun the repo at `root` names in its package.json; null when there is no repo, no readable package.json or it names none. */
+export function repoBunOf(root: string | null): string | null {
+  if (root === null) return null
+  try {
+    return bunOfPackage(readFileSync(join(root, 'package.json'), 'utf8'))
+  } catch {
+    return null
+  }
 }
 
 /**
