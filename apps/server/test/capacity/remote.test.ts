@@ -202,6 +202,14 @@ describe('the probe', () => {
     'step bad;id 1763380000',
   ].join('\n')
 
+  test('the CPU share between two readings of the counters, and the swap in use', () => {
+    const parsed = parseProbe(
+      `${out}\nSwapTotal: 2097152 kB\nSwapFree: 1048576 kB\ncpu  100 0 100 700 100 0 0 0 0 0\ncpu  130 0 110 750 110 0 0 0 0 0`,
+      AT,
+    )
+    expect(parsed?.reading).toMatchObject({ cpuBusyPct: 40, swapUsedMib: 1024 })
+  })
+
   test('reads the figures, the copies and the step containers', () => {
     const parsed = parseProbe(out, AT)
     expect(parsed?.reading).toEqual({

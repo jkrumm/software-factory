@@ -34,6 +34,10 @@ export interface RemoteReading {
    */
   memoryPressure: number | null
   ioPressure: number | null
+  /** the share of all cores busy over one second, percent; absent: not read */
+  cpuBusyPct?: number
+  /** swap in use, MiB; absent: not read */
+  swapUsedMib?: number
 }
 
 /**

@@ -310,6 +310,8 @@ export interface RemoteHostProbe {
   latest(live: ReadonlySet<string> | null): RemoteProbeAnswer | null
   /** the newest answer, asking nothing: what a read shows */
   peek?(): RemoteProbeAnswer | null
+  /** the newest answer, asking the host again when it is old: for a read that holds no slot rows */
+  look?(): RemoteProbeAnswer | null
 }
 
 export interface HostReader {

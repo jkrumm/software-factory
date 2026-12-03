@@ -8,7 +8,7 @@ import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/
 import { TRIM_EVERY_MS } from '../../domains/capacity/remote.ts'
 import { hostLabel, LEGACY_HOST, type StepHostKind, STEP_ROOT, stepRootOf } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
-import { offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from './runner-mode.ts'
+import { CPU_COMMAND, offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from './runner-mode.ts'
 import { parseScratch, scratchScript, shq, sweepScript, trimScript } from './trim.ts'
 
 /** How often a host is asked at most. */
@@ -31,13 +31,28 @@ const probeScript = (root: string): string =>
   [
     'nproc',
     'cat /proc/loadavg',
-    "grep -E '^(MemTotal|MemAvailable):' /proc/meminfo",
+    "grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo",
+    CPU_COMMAND,
     'df -B1 --output=size,used "$HOME" | tail -1',
     'echo "psi-memory $(head -1 /sys/fs/cgroup/system.slice/memory.pressure 2>/dev/null)"',
     'echo "psi-io $(head -1 /sys/fs/cgroup/system.slice/io.pressure 2>/dev/null)"',
     `echo "copies $(cd "$HOME" && ls -d ${root}/*/[0-9]* 2>/dev/null | tr '\\n' ' ')"`,
     `docker ps --filter label=${STEP_LABEL} --format 'step {{.Label "${STEP_LABEL}"}} {{.Label "${STARTED_LABEL}"}}'`,
   ].join('; ')
+
+/** The busy share between the first and the last `cpu` line of /proc/stat; idle and iowait are the free columns. */
+function cpuBusyPct(lines: readonly string[]): number | null {
+  const [first, last] = lines
+    .filter((line) => /^cpu\s+\d/.test(line))
+    // guest time is already in user: only the first eight columns add up to the whole
+    .map((line) => line.split(/\s+/).slice(1, 9).map(Number))
+    .filter((columns, index, all) => index === 0 || index === all.length - 1)
+  if (!first || !last) return null
+  const delta = last.map((value, i) => value - (first[i] ?? 0))
+  const total = delta.reduce((sum, value) => sum + value, 0)
+  const free = (delta[3] ?? 0) + (delta[4] ?? 0)
+  return total > 0 ? Math.round(((total - free) / total) * 1000) / 10 : null
+}
 
 /** The probe's output as a reading, or null when a figure is missing. */
 export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
@@ -67,6 +82,8 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
       // the id becomes a container name in a shell line: only the CLI's own form (pid, dash, uuid) is taken
       return id && /^[A-Za-z0-9-]{1,100}$/.test(id) ? [{ id, startedMs: Number(started) * 1000 || 0 }] : []
     })
+  const busy = cpuBusyPct(lines)
+  const swapUsedMib = Math.round((kib('SwapTotal') - kib('SwapFree')) / 1024)
   const pressure = (key: string): number | null => {
     const match = /avg10=(\d+(?:\.\d+)?)/.exec(lines.find((l) => l.startsWith(`${key} `)) ?? '')
     return match ? Number(match[1]) : null
@@ -82,6 +99,8 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
       diskUsedBytes,
       memoryPressure: pressure('psi-memory'),
       ioPressure: pressure('psi-io'),
+      ...(busy === null ? {} : { cpuBusyPct: busy }),
+      ...(Number.isFinite(swapUsedMib) ? { swapUsedMib } : {}),
     },
     copies,
     steps,
@@ -143,6 +162,8 @@ export function sshProbe(input: {
   let answer: RemoteProbeAnswer | null = null
   let askedAt = 0
   let inFlight = false
+  // the slot ids of the last slot call, which a read's own ask (`look`) reaps by while they are as new as a probe
+  let held: { ids: readonly string[]; at: number } | null = null
   let trimmedAt = 0
   let trimming = false
   // the docker endpoint of every call: the host's own word (the steps VM's socket) wins over the entry's
@@ -234,18 +255,23 @@ export function sshProbe(input: {
     const remove = `${docker}docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`
     await run([...ssh, kind === 'server' ? remove : viaSh(remove)], PROBE_TIMEOUT_MS, helperEnv())
   }
+  const ask = (live: ReadonlySet<string> | null): RemoteProbeAnswer | null => {
+    const t = now().getTime()
+    if (!inFlight && t - askedAt >= PROBE_EVERY_MS) {
+      inFlight = true
+      askedAt = t
+      void refresh(live === null ? null : new Set(live)).finally(() => {
+        inFlight = false
+      })
+    }
+    return answer
+  }
   return {
     latest(live) {
-      const t = now().getTime()
-      if (!inFlight && t - askedAt >= PROBE_EVERY_MS) {
-        inFlight = true
-        askedAt = t
-        void refresh(live === null ? null : new Set(live)).finally(() => {
-          inFlight = false
-        })
-      }
-      return answer
+      if (live !== null) held = { ids: [...live], at: now().getTime() }
+      return ask(live)
     },
     peek: () => answer,
+    look: () => ask(held && now().getTime() - held.at < PROBE_EVERY_MS ? new Set(held.ids) : null),
   }
 }

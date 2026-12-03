@@ -1210,6 +1210,47 @@ export const MachineModel = z
   .meta({ id: 'MachineModel' })
 export type MachineModel = z.infer<typeof MachineModel>
 
+// -- machines ------------------------------------------------------------------------------------------------------------
+
+/** One machine that runs work: the mini (the factory host) first, then each configured step host. */
+export const MachineEntry = z
+  .strictObject({
+    /** `mini`, or the step host's name in the owner's settings */
+    name: z.string(),
+    role: z.enum(['factory', 'step-host', 'runner-mode']),
+    /** `constrained`: it runs but is over a line; `off`: no step goes there */
+    state: z.enum(['available', 'constrained', 'off']),
+    /** why it is constrained or off, in words; null while available */
+    reason: z.string().nullable(),
+    /** CPU and memory together; a figure the machine did not give is null */
+    usage: z.strictObject({
+      cpuBusyPct: z.number().nullable(),
+      memoryUsedPct: z.number().nullable(),
+      /** the mini's kernel level; a server host's stall against its placement line; the MacBook says only `critical` */
+      memoryPressure: z.enum(['normal', 'warning', 'critical']).nullable(),
+    }),
+    /** the 1-minute load average and the ceiling it is held to (a step host: its cores) */
+    load: z.number().nullable(),
+    loadCeiling: z.number().nullable(),
+    /** swap in use as a share of RAM, percent */
+    swapUsedPct: z.number().nullable(),
+    steps: z.strictObject({
+      /** the steps holding a test slot on it */
+      running: z.array(z.string()),
+      /** the steps waiting for it: the mini's line, or the steps pinned to a step host */
+      waiting: z.array(z.string()),
+      /** how many it runs at once; null: no fixed count (a server host takes what fits), or not said */
+      slots: z.number().int().nullable(),
+    }),
+    /** when it last answered; null: never read */
+    lastContactAt: at.nullable(),
+  })
+  .meta({ id: 'MachineEntry' })
+export type MachineEntry = z.infer<typeof MachineEntry>
+
+export const MachinesModel = z.strictObject({ at, machines: z.array(MachineEntry) }).meta({ id: 'MachinesModel' })
+export type MachinesModel = z.infer<typeof MachinesModel>
+
 /** One minute-sample of the host; a figure the host could not read at that minute is null. */
 export const HostSample = z
   .strictObject({
