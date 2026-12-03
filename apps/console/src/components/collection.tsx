@@ -47,10 +47,10 @@ export function PinButton({ collection, className }: { collection: Collection; c
 function Figure({ value, label }: { value: string | number; label: string }) {
   return (
     <div className="min-w-0">
-      <p className="text-[length:var(--vx-text-display)] leading-none font-semibold tracking-tight tabular-nums">
+      <p className="text-[length:var(--basalt-text-display)] leading-none font-semibold tracking-tight tabular-nums">
         {value}
       </p>
-      <p className="mt-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground">{label}</p>
+      <p className="mt-1.5 text-[length:var(--basalt-text-sm)] text-muted-foreground">{label}</p>
     </div>
   )
 }
@@ -70,7 +70,7 @@ export function CollectionCard({ entry, now }: { entry: CollectionEntry; now: nu
         'group relative flex min-w-0 flex-col gap-1 rounded-xl bg-card p-1 text-card-foreground',
         LINKED_CARD,
       )}
-      style={{ boxShadow: 'var(--vx-shadow-card)' }}
+      style={{ boxShadow: 'var(--basalt-shadow-card)' }}
     >
       <header className="flex items-start gap-3 px-2.5 pt-2 pb-1">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
@@ -79,7 +79,7 @@ export function CollectionCard({ entry, now }: { entry: CollectionEntry; now: nu
         <div className="min-w-0 flex-1">
           <h3
             title={collection.title}
-            className="line-clamp-2 text-[length:var(--vx-text-md)] leading-tight font-semibold tracking-tight"
+            className="line-clamp-2 text-[length:var(--basalt-text-md)] leading-tight font-semibold tracking-tight"
           >
             <CardLink
               as={(props) => (

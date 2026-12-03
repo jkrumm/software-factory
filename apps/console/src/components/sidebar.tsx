@@ -247,7 +247,7 @@ function NavEntry({
       aria-label={collapsed ? [item.label, countWords].filter(Boolean).join(', ') : undefined}
       className={cn(
         ROW,
-        'relative data-[status=active]:bg-accent data-[status=active]:text-[color:var(--vx-accent)]',
+        'relative data-[status=active]:bg-accent data-[status=active]:text-[color:var(--basalt-brand)]',
         collapsed && 'justify-center px-0',
       )}
     >

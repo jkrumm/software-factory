@@ -39,16 +39,16 @@ export function ChartTooltip({
       style={{
         left,
         top,
-        background: 'var(--vx-tooltip-bg)',
-        boxShadow: 'var(--vx-tooltip-shadow)',
+        background: 'var(--basalt-raised)',
+        boxShadow: 'var(--basalt-shadow-overlay)',
       }}
     >
-      <div className="text-[13px] font-semibold tabular-nums" style={{ color: 'var(--vx-tooltip-text)' }}>
+      <div className="text-[13px] font-semibold tabular-nums" style={{ color: 'var(--basalt-ink)' }}>
         {row.value}
       </div>
-      <div style={{ color: 'var(--vx-tooltip-muted)' }}>{row.label}</div>
+      <div style={{ color: 'var(--basalt-ink-muted)' }}>{row.label}</div>
       {row.lines?.map((line) => (
-        <div key={line} className="tabular-nums" style={{ color: 'var(--vx-tooltip-text)' }}>
+        <div key={line} className="tabular-nums" style={{ color: 'var(--basalt-ink)' }}>
           {line}
         </div>
       ))}

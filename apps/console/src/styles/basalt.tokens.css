@@ -1,0 +1,39 @@
+/* @generated basalt-ui — do not edit; regenerate with the command on the next line */
+/* basalt-ui 3.0.0 — `basalt-ui tokens:css --extra apps/console/src/basalt.tokens.ts --out apps/console/src/styles/basalt.tokens.css` */
+:root,
+:root[data-theme='light'] {
+  --basalt-console-s1: #2a78d6;
+  --basalt-console-s2: #eb6834;
+  --basalt-console-s3: #1baf7a;
+  --basalt-console-s4: #eda100;
+  --basalt-console-s5: #e87ba4;
+  --basalt-console-s6: #008300;
+  --basalt-console-s7: #6250d6;
+  --basalt-console-s8: #e34948;
+}
+@media not print {
+  :root[data-theme='dark'] {
+    --basalt-console-s1: #3987e5;
+    --basalt-console-s2: #d95926;
+    --basalt-console-s3: #199e70;
+    --basalt-console-s4: #c98500;
+    --basalt-console-s5: #d55181;
+    --basalt-console-s6: #008300;
+    --basalt-console-s7: #9085e9;
+    --basalt-console-s8: #e66767;
+  }
+}
+@media not print {
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --basalt-console-s1: #3987e5;
+      --basalt-console-s2: #d95926;
+      --basalt-console-s3: #199e70;
+      --basalt-console-s4: #c98500;
+      --basalt-console-s5: #d55181;
+      --basalt-console-s6: #008300;
+      --basalt-console-s7: #9085e9;
+      --basalt-console-s8: #e66767;
+    }
+  }
+}

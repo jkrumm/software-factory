@@ -19,31 +19,34 @@ const END = '/* tokens:end */'
 
 /** The tokens the template's rules use. A name missing from tokens.css fails the script. */
 export const USED = [
-  '--vx-surface-bg',
-  '--vx-surface-panel',
-  '--vx-surface-subtle',
-  '--vx-surface-border',
-  '--vx-ink',
-  '--vx-ink2',
-  '--vx-faint',
-  '--vx-accent',
-  '--vx-accent-fill',
-  '--vx-on-accent',
-  '--vx-good-solid',
-  '--vx-warn-solid',
-  '--vx-bad-solid',
-  '--vx-good-soft',
-  '--vx-warn',
-  '--vx-bad',
-  '--vx-radius-card',
-  '--vx-radius-ctrl',
-  '--vx-radius-fine',
-  '--vx-prose-measure',
-  '--vx-space-stack-sm',
-  '--vx-space-stack-md',
-  '--vx-space-stack-lg',
-  '--vx-space-stack-xl',
+  '--basalt-canvas',
+  '--basalt-card',
+  '--basalt-hairline',
+  '--basalt-ink',
+  '--basalt-ink-muted',
+  '--basalt-ink-faint',
+  '--basalt-brand',
+  '--basalt-brand-fill',
+  '--basalt-on-brand',
+  '--basalt-good',
+  '--basalt-warn',
+  '--basalt-bad',
+  '--basalt-radius-card',
+  '--basalt-radius-ctrl',
+  '--basalt-radius-chip',
+  '--basalt-measure',
 ] as const
+
+/** The template's own derived values: the soft tints of a callout and the vertical rhythm. They hold in both schemes. */
+const EXTRA = [
+  '--soft-good: color-mix(in srgb, var(--basalt-good) 8%, transparent);',
+  '--soft-warn: color-mix(in srgb, var(--basalt-warn) 8%, transparent);',
+  '--soft-bad: color-mix(in srgb, var(--basalt-bad) 18%, transparent);',
+  '--space-stack-sm: 8px;',
+  '--space-stack-md: 12px;',
+  '--space-stack-lg: 16px;',
+  '--space-stack-xl: 24px;',
+]
 
 /** The declarations of the first rule that starts with `selector {`. */
 function declarations(css: string, selector: string): Map<string, string> {
@@ -53,12 +56,12 @@ function declarations(css: string, selector: string): Map<string, string> {
   return new Map([...body.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)].map((m) => [m[1] ?? '', (m[2] ?? '').trim()]))
 }
 
-const pick = (from: Map<string, string>): string[] => USED.map((name) => `${name}: ${from.get(name)};`)
+const pick = (from: Map<string, string>): string[] => [...USED.map((name) => `${name}: ${from.get(name)};`), ...EXTRA]
 
 export function tokenBlock(css: string): string {
   const base = declarations(css, ':root')
-  const light = new Map([...base, ...declarations(css, ":root[data-theme='light']")])
-  const dark = new Map([...base, ...declarations(css, ":root,\n:root[data-theme='dark']")])
+  const light = new Map([...base, ...declarations(css, ":root,\n:root[data-theme='light']")])
+  const dark = new Map([...light, ...declarations(css, ":root[data-theme='dark']")])
   const missing = USED.filter((name) => !light.has(name) || !dark.has(name))
   if (missing.length > 0) throw new Error(`tokens.css lacks ${missing.join(', ')}`)
   const indent = (lines: string[], by: string) => lines.map((line) => `${by}${line}`).join('\n')

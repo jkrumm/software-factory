@@ -75,7 +75,7 @@ function AccountDetail({ quota, alerts, now }: { quota: AccountRow; alerts: Logi
             {line.machine}: {line.label.toLowerCase()}, {line.words.toLowerCase()}
           </p>
         ))}
-        {quota.fresh ? null : <p className="text-[color:var(--vx-warn-solid)]">Stale</p>}
+        {quota.fresh ? null : <p className="text-[color:var(--basalt-warn)]">Stale</p>}
         {isExhausted(quota, now) ? <p>At its limit until {resetWords(quota.exhaustedUntil, now)}</p> : null}
         <Link
           to="/accounts"

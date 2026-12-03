@@ -22,7 +22,7 @@ export interface PeekProps {
 
 /** The overlay shadow plus two more, to the left and upward: on a light canvas (and under the header strip on a phone) the panel's edge would otherwise be only its fill. */
 const PANEL_SHADOW =
-  'var(--vx-shadow-overlay), -12px 0 32px -12px color-mix(in oklab, var(--color-foreground) 24%, transparent), 0 -12px 24px -12px color-mix(in oklab, var(--color-foreground) 18%, transparent)'
+  'var(--basalt-shadow-overlay), -12px 0 32px -12px color-mix(in oklab, var(--color-foreground) 24%, transparent), 0 -12px 24px -12px color-mix(in oklab, var(--color-foreground) 18%, transparent)'
 
 /** The classes of every link and button that leave the peek for the full page: the host's click handler skips `data-peek="off"`. */
 const HEADER_BUTTON =

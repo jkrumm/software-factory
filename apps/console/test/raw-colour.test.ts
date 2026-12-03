@@ -3,8 +3,8 @@ import { rawColours } from './raw-colour.ts'
 
 describe('rawColours', () => {
   const clean = [
-    'background: var(--vx-surface-bg);',
-    '--color-scrim: color-mix(in srgb, var(--vx-surface-bg) 70%, transparent);',
+    'background: var(--basalt-canvas);',
+    '--color-scrim: color-mix(in srgb, var(--basalt-canvas) 70%, transparent);',
     'className="bg-background text-muted-foreground border-border ring-ring/50 bg-primary/80"',
     'fill: currentColor; stroke: inherit; border-color: transparent;',
     "const color = theme === 'dark' ? 'Dark' : 'Light'",

@@ -24,7 +24,7 @@ function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
     <TabsPrimitive.Tab
       data-slot="tabs-tab"
       className={cn(
-        'inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-3 text-[length:var(--vx-text-sm)] font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-active:bg-muted data-active:text-foreground',
+        'inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-3 text-[length:var(--basalt-text-sm)] font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-active:bg-muted data-active:text-foreground',
         className,
       )}
       {...props}

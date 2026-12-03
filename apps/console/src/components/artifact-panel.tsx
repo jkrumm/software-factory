@@ -35,7 +35,7 @@ function Failure({ error, what = 'save' }: { error: Error | null; what?: string 
   )
 }
 
-const SHADOW = { boxShadow: 'var(--vx-shadow-overlay)' }
+const SHADOW = { boxShadow: 'var(--basalt-shadow-overlay)' }
 
 /**
  * The comment box for a selection, a popover anchored to the passage: just below it (above when there is no room), on
@@ -122,7 +122,7 @@ export function Composer({
         value={comment}
         onChange={(event) => setComment(event.target.value)}
         placeholder="Your comment"
-        className="min-h-20 text-[length:var(--vx-text-sm)]"
+        className="min-h-20 text-[length:var(--basalt-text-sm)]"
       />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
@@ -187,7 +187,7 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
           value={note}
           onChange={(event) => setNote(event.target.value)}
           placeholder="A note for the lead (needed for Changes)"
-          className="min-h-16 text-[length:var(--vx-text-sm)]"
+          className="min-h-16 text-[length:var(--basalt-text-sm)]"
         />
         <Failure error={write.error} />
         <Button

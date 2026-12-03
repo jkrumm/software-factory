@@ -34,10 +34,10 @@ export function InfoHint({ word, className }: InfoHintProps) {
         <Popover.Positioner sideOffset={6} className="isolate z-50">
           <Popover.Popup
             className="max-w-xs rounded-lg bg-popover p-3 text-popover-foreground outline-none"
-            style={{ boxShadow: 'var(--vx-shadow-overlay)' }}
+            style={{ boxShadow: 'var(--basalt-shadow-overlay)' }}
           >
-            <Popover.Title className="text-[length:var(--vx-text-sm)] font-semibold">{title}</Popover.Title>
-            <Popover.Description className="mt-1 text-[length:var(--vx-text-sm)] text-muted-foreground">
+            <Popover.Title className="text-[length:var(--basalt-text-sm)] font-semibold">{title}</Popover.Title>
+            <Popover.Description className="mt-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
               {LANGUAGE[key]}
             </Popover.Description>
             {needsGuide(LANGUAGE[key]) ? (
@@ -45,7 +45,7 @@ export function InfoHint({ word, className }: InfoHintProps) {
                 href={GUIDE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-2 inline-block text-[length:var(--vx-text-sm)] underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="mt-2 inline-block text-[length:var(--basalt-text-sm)] underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 Read more in the language guide
               </a>

@@ -1,0 +1,25 @@
+# Every waived rule and every seam use in this app, one line each.
+# Written by `basalt-ui lint --stats`: commit it, never edit it by hand.
+seam frame-region apps/console/src/components/issue/overview.tsx
+seam frame-region apps/console/src/components/issue/overview.tsx
+seam frame-region apps/console/src/components/issue/overview.tsx
+seam frame-region apps/console/src/components/issue/overview.tsx
+seam frame-region apps/console/src/routes/improve.tsx
+seam frame-region apps/console/src/routes/kit.tsx
+seam frame-region apps/console/src/routes/kit.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/throughput.tsx
+waiver at-rule-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
+waiver declaration-property-value-allowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
+waiver declaration-property-value-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
+waiver media-feature-name-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
+waiver property-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
+waiver selector-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)

@@ -1,0 +1,41 @@
+# Software Factory Console — Design
+
+> The basalt-ui record of this repo's one UI, the Console in `apps/console`: its identity, its series colors and the
+> narrow deltas on the shipped law. The screens, the frame and the 1800 by 1200 bar are the Console's own brief,
+> `apps/console/DESIGN.md`; read it before you design a screen. The law is the `basalt-*` rules the `AGENTS.md` block lists.
+> This file sits at the repo root because `basalt-ui doctor` reads it there.
+
+## Identity
+
+The Console inherits the basalt-ui identity. Every color is derived by `basalt-ui tokens:css` from the flags recorded in
+`.basalt/manifest.json`, so this region names no value.
+
+- **Accent hue:** the stock blue (one accent, spent where a decision turns on it).
+- **Palette flags:** none set.
+- **Density:** the `normal` default.
+
+## Direction
+
+The place where one developer sees what needs him, what his agents are doing, and how well his factory works. Exact,
+watchful, unhurried: a plant's control room on a night shift, instrument panels and status lamps, graphite chrome with
+color only where a state is live. The signature is the status lamp, a small dot lit only for something live, steady and
+never pulsing. The owner judges every screen at 1800 by 1200 first, then 1280 by 800 and a phone.
+
+## Series
+
+The color of a metric is authored once, as a `{ light, dark }` pair under `series.console.<key>` in
+`apps/console/src/basalt.tokens.ts`. A color follows the entity, never its rank: slot 1 is the same wherever it appears,
+so a filter never repaints the survivors. Slot 9, the quiet "Other", is `--basalt-ink-muted` and has no pair.
+
+| Series | Key | Why it earned a hue |
+| ------ | --- | ------------------- |
+| Slots 1 to 8 | `s1` to `s8` | The parts of one total that a reader must tell apart: where a lead's time goes on Throughput (a turn, a check step, slot wait, CI wait, merge window wait, owner wait) and the series of the stacked bars. Every chart that uses them carries a legend with totals and a table, since the light pairs of slots 2 to 5 sit under 3:1 on the page |
+
+## Deviations
+
+- Primary actions take the brand fill, not graphite — the Console spends its one accent on what the owner can decide, and the Needs-you screen is built around that.
+- Tailwind's breakpoints, radius and shadow scales stay available through `apps/console/src/styles/index.css` — its classes predate basalt-ui 3 and are replaced screen by screen as the shipped parts are adopted; the file carries the lint waivers with that reason.
+- Headings stay in the body face, not the heading face — the screens the owner approved were built that way, and he has not seen the heading face on them.
+- Charts and cards of the kit (`apps/console/src/components/kit`) stay hand-drawn until each is replaced by its `basalt-ui/cards` or `basalt-ui/charts` counterpart — a swap changes the look the owner approved, so each one lands with its before and after at 1800 by 1200.
+- Time windows of a chart are hourly up to a week and daily beyond — a day of seven buckets hides the shape of a lead's day, and the owner reads that shape.
+- Every number and every domain word carries a hint from one source (`docs/language.md`), and a figure nobody counted reads as a dash with its reason, never zero — the owner reads figures without the code beside him.

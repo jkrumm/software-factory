@@ -94,7 +94,7 @@ export function TimeChart({
       {({ width, active }) => (
         <svg width={width} height={height} className="block overflow-visible" aria-hidden="true">
           {[PAD_Y, height / 2, height - PAD_Y].map((line) => (
-            <line key={line} x1={0} x2={width} y1={line} y2={line} stroke="var(--vx-grid)" strokeWidth={1} />
+            <line key={line} x1={0} x2={width} y1={line} y2={line} stroke="var(--basalt-grid)" strokeWidth={1} />
           ))}
           {showReference && reference !== undefined ? (
             <line
@@ -102,7 +102,7 @@ export function TimeChart({
               x2={width}
               y1={yOf(reference)}
               y2={yOf(reference)}
-              stroke="var(--vx-faint)"
+              stroke="var(--basalt-ink-faint)"
               strokeWidth={1}
               strokeDasharray="4 4"
             />
@@ -140,7 +140,7 @@ export function TimeChart({
               x2={xOf(active, width)}
               y1={0}
               y2={height}
-              stroke="var(--vx-crosshair)"
+              stroke="var(--basalt-crosshair)"
               strokeWidth={1}
             />
           )}
@@ -155,7 +155,7 @@ export function TimeChart({
                 cy={yOf(value)}
                 r={4}
                 fill={s.mark ?? TONE_MARK[s.tone]}
-                stroke="var(--vx-dot-stroke)"
+                stroke="var(--basalt-surface)"
                 strokeWidth={2}
               />
             )

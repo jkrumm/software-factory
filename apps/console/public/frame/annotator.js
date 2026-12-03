@@ -27,8 +27,8 @@
   const style = document.createElement('style')
   style.textContent =
     '::highlight(factory){background-color:var(--factory-highlight,Mark);color:var(--factory-highlight-ink,MarkText)}' +
-    '::highlight(factory-pending){background-color:var(--factory-highlight-active,color-mix(in srgb,var(--vx-accent,Mark) 40%,transparent));color:var(--factory-highlight-ink,MarkText)}' +
-    '::highlight(factory-active){background-color:var(--factory-highlight-active,color-mix(in srgb,var(--vx-accent,Mark) 48%,transparent));color:var(--factory-highlight-ink,MarkText);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}'
+    '::highlight(factory-pending){background-color:var(--factory-highlight-active,color-mix(in srgb,var(--basalt-brand,Mark) 40%,transparent));color:var(--factory-highlight-ink,MarkText)}' +
+    '::highlight(factory-active){background-color:var(--factory-highlight-active,color-mix(in srgb,var(--basalt-brand,Mark) 48%,transparent));color:var(--factory-highlight-ink,MarkText);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}'
   document.head.appendChild(style)
 
   // anchor:begin

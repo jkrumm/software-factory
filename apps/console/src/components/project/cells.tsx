@@ -110,7 +110,7 @@ export function ShippedCell({ row, labels }: { row: ProjectIndexRow; labels: str
             height={20}
           />
         ) : (
-          <div aria-hidden="true" className="h-px w-full" style={{ background: 'var(--vx-grid)' }} />
+          <div aria-hidden="true" className="h-px w-full" style={{ background: 'var(--basalt-grid)' }} />
         )}
       </div>
       <Figure className="w-6">{total === 0 ? <span className="text-muted-foreground">0</span> : total}</Figure>

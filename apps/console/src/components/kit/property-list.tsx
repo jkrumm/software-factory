@@ -16,7 +16,7 @@ export function PropertyList({ items, className }: PropertyListProps) {
       {items.map(({ label, value }, i) => (
         <div key={i} className="min-w-0">
           <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="mt-0.5 text-[length:var(--vx-text-sm)] wrap-break-word">
+          <dd className="mt-0.5 text-[length:var(--basalt-text-sm)] wrap-break-word">
             {missing(value) ? <span className="text-muted-foreground">None</span> : value}
           </dd>
         </div>

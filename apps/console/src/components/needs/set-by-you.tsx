@@ -38,7 +38,7 @@ export function SetByYouList({ settings, now }: { settings: readonly SetByYou[];
       </div>
       <ul
         className="divide-y rounded-xl bg-card px-3 text-card-foreground"
-        style={{ boxShadow: 'var(--vx-shadow-card)' }}
+        style={{ boxShadow: 'var(--basalt-shadow-card)' }}
       >
         {settings.map((setting) => (
           <li key={setting.id} className="flex min-w-0 flex-col gap-0.5 py-2.5">

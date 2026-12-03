@@ -88,7 +88,7 @@ const KPI_ICON: Record<KpiKey, Icon> = {
 
 /** A surface card that is not a StatCard: a panel step with the faint card shadow, no border. */
 const PANEL = 'rounded-xl bg-card'
-const PANEL_SHADOW = { boxShadow: 'var(--vx-shadow-card)' }
+const PANEL_SHADOW = { boxShadow: 'var(--basalt-shadow-card)' }
 
 function WindowSwitch({ days }: { days: number }) {
   const collapsed = useSidebarCollapsed()
@@ -192,7 +192,7 @@ function PartsList({ kpi }: { kpi: Kpi }) {
   const [largest] = rows
   if (!largest) return null
   return (
-    <div className="flex flex-col gap-1.5 text-[length:var(--vx-text-sm)]">
+    <div className="flex flex-col gap-1.5 text-[length:var(--basalt-text-sm)]">
       <p className="font-medium">
         Mostly {largest.label.toLowerCase()}, {Math.round(largest.share * 100)} % of the parts
       </p>

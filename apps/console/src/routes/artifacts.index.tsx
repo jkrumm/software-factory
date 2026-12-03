@@ -45,7 +45,7 @@ function ShowAll({ on, search }: { on: boolean; search: ArtifactFilters }) {
       search={{ ...search, ...(on ? { all: undefined } : { all: true }) }}
       role="switch"
       aria-checked={on}
-      className="mb-4 inline-flex cursor-pointer items-center gap-2 rounded-md text-[length:var(--vx-text-sm)] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="mb-4 inline-flex cursor-pointer items-center gap-2 rounded-md text-[length:var(--basalt-text-sm)] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <span
         aria-hidden="true"
@@ -201,7 +201,7 @@ function Artifacts() {
         <div className="flex flex-col gap-1" aria-label="Artifacts by project" role="group">
           {shelf.groups.map(({ project: name, items }) => (
             <Fold key={`${name}-${filtered}`} title={name} count={items.length} defaultOpen={filtered}>
-              <ul className="flex flex-col text-[length:var(--vx-text-sm)]">
+              <ul className="flex flex-col text-[length:var(--basalt-text-sm)]">
                 {items.map((item) => (
                   <li
                     key={item.kind === 'collection' ? item.entry.collection.id : item.row.artifact.id}

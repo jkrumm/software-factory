@@ -35,11 +35,11 @@ export function TrendChart() {
       aria-label="Issues over time"
       data-testid="flow-trend"
       className="mb-4 flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 text-card-foreground"
-      style={{ boxShadow: 'var(--vx-shadow-card)' }}
+      style={{ boxShadow: 'var(--basalt-shadow-card)' }}
     >
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1">
         <div className="mr-auto min-w-0">
-          <h2 className="flex items-center gap-0.5 text-[length:var(--vx-text-md)] leading-tight font-semibold tracking-tight">
+          <h2 className="flex items-center gap-0.5 text-[length:var(--basalt-text-md)] leading-tight font-semibold tracking-tight">
             Issues over time
             {COUNT_WORD[count] ? <InfoHint word={COUNT_WORD[count]} className="-my-1" /> : null}
           </h2>
@@ -59,11 +59,11 @@ export function TrendChart() {
       <div className="rounded-lg bg-background px-4 py-3.5">
         {lines ? (
           <>
-            <div className="mb-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[length:var(--vx-text-sm)] text-muted-foreground">
+            <div className="mb-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
               <span>
                 <span
                   data-testid="trend-peak"
-                  className="text-[length:var(--vx-text-display)] leading-none font-semibold text-foreground tabular-nums"
+                  className="text-[length:var(--basalt-text-display)] leading-none font-semibold text-foreground tabular-nums"
                 >
                   {peak}
                 </span>{' '}
@@ -74,7 +74,7 @@ export function TrendChart() {
                   <span
                     aria-hidden="true"
                     className="h-0.5 w-4 rounded-full"
-                    style={{ background: 'var(--vx-accent)' }}
+                    style={{ background: 'var(--basalt-brand)' }}
                   />
                   Peak
                 </span>
@@ -82,7 +82,7 @@ export function TrendChart() {
                   <span
                     aria-hidden="true"
                     className="h-0.5 w-4 rounded-full"
-                    style={{ background: 'var(--vx-line2)' }}
+                    style={{ background: 'var(--basalt-ink-muted)' }}
                   />
                   Average
                 </span>

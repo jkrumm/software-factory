@@ -35,10 +35,10 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            'max-h-[calc(100dvh-4rem)] w-80 max-w-[calc(100vw-1rem)] origin-(--transform-origin) overflow-y-auto rounded-lg bg-popover p-3 text-[length:var(--vx-text-sm)] text-popover-foreground outline-none',
+            'max-h-[calc(100dvh-4rem)] w-80 max-w-[calc(100vw-1rem)] origin-(--transform-origin) overflow-y-auto rounded-lg bg-popover p-3 text-[length:var(--basalt-text-sm)] text-popover-foreground outline-none',
             className,
           )}
-          style={{ boxShadow: 'var(--vx-shadow-overlay)' }}
+          style={{ boxShadow: 'var(--basalt-shadow-overlay)' }}
           {...props}
         >
           {children}
@@ -52,7 +52,7 @@ function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   return (
     <PopoverPrimitive.Title
       data-slot="popover-title"
-      className={cn('font-heading text-[length:var(--vx-text-sm)] font-semibold', className)}
+      className={cn('font-heading text-[length:var(--basalt-text-sm)] font-semibold', className)}
       {...props}
     />
   )

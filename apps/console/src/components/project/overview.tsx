@@ -38,8 +38,11 @@ function HealthBand({ name, cells }: { name: string; cells: ReturnType<typeof he
               style={{ background: TONE_MARK[cell.tone] }}
             />
             <span className="min-w-0">
-              <span className="block text-[length:var(--vx-text-sm)] font-medium">{cell.label}</span>
-              <span className="line-clamp-2 text-[length:var(--vx-text-sm)] text-muted-foreground" title={cell.text}>
+              <span className="block text-[length:var(--basalt-text-sm)] font-medium">{cell.label}</span>
+              <span
+                className="line-clamp-2 text-[length:var(--basalt-text-sm)] text-muted-foreground"
+                title={cell.text}
+              >
                 {cell.text}
               </span>
             </span>
@@ -61,7 +64,7 @@ function OpenRow({ card, now }: { card: FlowCard; now: number }) {
       <Link
         to="/issues/$id"
         params={{ id: String(card.number) }}
-        className="grid min-w-0 grid-cols-[1.25rem_2.75rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-sm text-[length:var(--vx-text-sm)] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="grid min-w-0 grid-cols-[1.25rem_2.75rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-sm text-[length:var(--basalt-text-sm)] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <KindIcon kind={card.kind} />
         <IssueNumber number={card.number} />
@@ -101,7 +104,7 @@ function OpenList({
   const { shown, more } = firstRows(cards)
   return (
     <div className="min-w-0">
-      <h3 className="mb-1 flex items-center gap-1 text-[length:var(--vx-text-sm)] font-medium text-muted-foreground">
+      <h3 className="mb-1 flex items-center gap-1 text-[length:var(--basalt-text-sm)] font-medium text-muted-foreground">
         {title}
         {hint ? <InfoHint word={hint} /> : null}
         <span className="tabular-nums">{cards.length}</span>
@@ -140,7 +143,7 @@ function UpcomingRows({ name, rows }: { name: string; rows: readonly PlanRowView
   const { shown, more } = firstRows(rows)
   return (
     <div className="min-w-0">
-      <h3 className="mb-1 flex items-center gap-1 text-[length:var(--vx-text-sm)] font-medium text-muted-foreground">
+      <h3 className="mb-1 flex items-center gap-1 text-[length:var(--basalt-text-sm)] font-medium text-muted-foreground">
         Planned
         <InfoHint word="plan" />
         <span className="tabular-nums">{rows.length}</span>
@@ -152,7 +155,7 @@ function UpcomingRows({ name, rows }: { name: string; rows: readonly PlanRowView
           {shown.map((row) => (
             <li
               key={row.key}
-              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-md px-1.5 py-1 text-[length:var(--vx-text-sm)]"
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-md px-1.5 py-1 text-[length:var(--basalt-text-sm)]"
             >
               <span className="truncate font-medium">{row.title ?? row.key}</span>
               <Lozenge tone={row.state === 'filable' ? PLAN_TONE.filable : PLAN_TONE.waiting}>
@@ -183,7 +186,7 @@ function UpcomingRows({ name, rows }: { name: string; rows: readonly PlanRowView
 /** What the project's merge window measured: its pull requests land one at a time, so the wait for it is shown. */
 function MergeLine({ merge }: { merge: NonNullable<ProjectPageModel['merge']> }) {
   return (
-    <p className="px-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground">
+    <p className="px-1.5 text-[length:var(--basalt-text-sm)] text-muted-foreground">
       <span className="font-medium text-foreground">Merges</span> <span className="tabular-nums">{merge.merges}</span>{' '}
       in <span className="tabular-nums">{merge.windows}</span> windows over {merge.days} days; held a median{' '}
       <span className="tabular-nums">{merge.holdMedianMinutes}</span> min, waited a median{' '}

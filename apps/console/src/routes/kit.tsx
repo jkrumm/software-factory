@@ -54,12 +54,12 @@ import {
 export const Route = createFileRoute('/kit')({ component: Kit })
 
 function Note({ children }: { children: string }) {
-  return <p className="mb-4 max-w-prose text-[length:var(--vx-text-sm)] text-muted-foreground">{children}</p>
+  return <p className="mb-4 max-w-prose text-[length:var(--basalt-text-sm)] text-muted-foreground">{children}</p>
 }
 
 function Word({ word, children }: { word: InfoHintProps['word']; children: string }) {
   return (
-    <span className="inline-flex items-center gap-1 text-[length:var(--vx-text-sm)]">
+    <span className="inline-flex items-center gap-1 text-[length:var(--basalt-text-sm)]">
       {children}
       <InfoHint word={word} />
     </span>
@@ -276,7 +276,7 @@ function Kit() {
             at={new Date(KIT_NOW - 125 * 60_000).toISOString()}
             now={KIT_NOW}
           >
-            <a href="#since" className="text-[length:var(--vx-text-sm)] underline underline-offset-4">
+            <a href="#since" className="text-[length:var(--basalt-text-sm)] underline underline-offset-4">
               Open the Issue
             </a>
           </SinceRow>
@@ -369,17 +369,17 @@ function Kit() {
           <Note>A section is a heading, a rule and space. A fold is a full-width header button with a count.</Note>
           <div className="flex flex-col gap-3">
             <Fold title="Checkpoints" count={3} defaultOpen>
-              <p className="text-[length:var(--vx-text-sm)] text-muted-foreground">
+              <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">
                 Open by default, uncontrolled. Two Decisions and one Errand.
               </p>
             </Fold>
             <Fold title="History" count={14} open={folded} onOpenChange={setFolded}>
-              <p className="text-[length:var(--vx-text-sm)] text-muted-foreground">
+              <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">
                 Controlled by the page: {folded ? 'open' : 'closed'}.
               </p>
             </Fold>
             <Fold title="Evidence" count={0}>
-              <p className="text-[length:var(--vx-text-sm)] text-muted-foreground">Closed until pressed.</p>
+              <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">Closed until pressed.</p>
             </Fold>
           </div>
         </Section>
@@ -416,7 +416,7 @@ function Kit() {
                 onClose={() => setPeeking(false)}
                 page={(props) => <a href="/kit" {...props} />}
               >
-                <p className="px-4 py-2 text-[length:var(--vx-text-sm)] text-muted-foreground">
+                <p className="px-4 py-2 text-[length:var(--basalt-text-sm)] text-muted-foreground">
                   The Issue's own view goes here.
                 </p>
               </Peek>

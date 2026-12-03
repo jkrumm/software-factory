@@ -3,7 +3,7 @@ import { ChartFrame } from './chart-frame'
 export interface StackedSeries {
   key: string
   label: string
-  /** The palette slot, 1 to 9 (`--vx-series-n`): fixed per entity, so a filter never repaints the survivors. */
+  /** The palette slot, 1 to 9 (`--basalt-console-s1` to `-s8`; 9 is `--basalt-ink-muted`): fixed per entity, so a filter never repaints the survivors. */
   slot: number
 }
 
@@ -33,7 +33,11 @@ const MAX_BAR = 40
 const GAP = 2
 const RADIUS = 4
 
-const colour = (slot: number) => `var(--vx-series-${Math.max(1, Math.min(9, slot))})`
+/** The colour of a palette slot: 1 to 8 are the series file's pairs, 9 is the quiet "Other" (ink-muted). */
+export const colour = (slot: number): string => {
+  const n = Math.max(1, Math.min(9, slot))
+  return n === 9 ? 'var(--basalt-ink-muted)' : `var(--basalt-console-s${n})`
+}
 
 /** A segment with a rounded data end when it is the top one, square at the bottom. */
 function segmentPath(x: number, top: number, width: number, bottom: number, round: boolean): string {
@@ -44,7 +48,7 @@ function segmentPath(x: number, top: number, width: number, bottom: number, roun
 /**
  * Stacked bars: one bar per entry, one segment per series in the series' fixed order from the baseline up, a 2 px surface
  * gap between segments, bars at most 40 px thick, the legend with each series' total, a tooltip per bar listing its
- * series, and the numbers as a hidden table. Colours are `--vx-series-n` tokens. No animation.
+ * series, and the numbers as a hidden table. Colours are the `--basalt-console-s1` to `-s8` tokens. No animation.
  */
 export function StackedBars({
   series,
@@ -84,7 +88,7 @@ export function StackedBars({
           const thick = Math.min(MAX_BAR, slot(width) - GAP)
           return (
             <svg width={width} height={height} className="block overflow-visible" aria-hidden="true">
-              <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--vx-grid)" strokeWidth={1} />
+              <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--basalt-grid)" strokeWidth={1} />
               {bars.map((bar, i) => {
                 const x = i * slot(width) + (slot(width) - thick) / 2
                 const filled = series.flatMap((s, k) =>
@@ -109,7 +113,7 @@ export function StackedBars({
       {legend ? (
         <ul
           aria-label={`${name}: legend`}
-          className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[length:var(--vx-text-sm)]"
+          className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[length:var(--basalt-text-sm)]"
         >
           {present.length === 0 ? <li className="text-muted-foreground">None</li> : null}
           {present.map((s) => (

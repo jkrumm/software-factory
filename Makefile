@@ -56,8 +56,10 @@ check-fast-steps: check-static
 # The checks that take a second or less each: generated files, docs and screen words. The lead's check-fast runs them before it
 # asks for a test slot, so one of them red costs no slot wait and no slot minutes (Issue 3958); check-static runs them first, for CI.
 check-quick:
-	@echo "==> console tokens are current (basalt-ui tokens:check)"
+	@echo "==> console tokens and the managed basalt-ui files are current (basalt-ui sync --check)"
 	@bun run --cwd apps/console tokens:check
+	@echo "==> console stylesheets follow basalt-ui's rules (basalt-ui lint; the record is .basalt/record.txt)"
+	@bun run --cwd apps/console lint
 	@echo "==> console artifact templates are current (scripts/templates.ts)"
 	@bun run --cwd apps/console templates:check
 	@echo "==> console InfoHint definitions are current (scripts/language.ts)"

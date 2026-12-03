@@ -259,18 +259,18 @@ function Legend() {
   return (
     <ul
       aria-label="Legend"
-      className="chain-card absolute right-3 bottom-3 z-10 hidden flex-col md:flex gap-1.5 rounded-lg bg-card px-3 py-2 text-xs text-[color:var(--vx-ink2)]"
-      style={{ boxShadow: 'var(--vx-shadow-card)' }}
+      className="chain-card absolute right-3 bottom-3 z-10 hidden flex-col md:flex gap-1.5 rounded-lg bg-card px-3 py-2 text-xs text-[color:var(--basalt-ink)]"
+      style={{ boxShadow: 'var(--basalt-shadow-card)' }}
     >
       <li className="flex items-center gap-2">
         <svg className={line} viewBox="0 0 32 16" aria-hidden="true">
-          <line x1="2" y1="8" x2="30" y2="8" stroke="var(--vx-warn-solid)" strokeWidth="2.5" />
+          <line x1="2" y1="8" x2="30" y2="8" stroke="var(--basalt-warn)" strokeWidth="2.5" />
         </svg>
         blocks
       </li>
       <li className="flex items-center gap-2">
         <svg className={line} viewBox="0 0 32 16" aria-hidden="true">
-          <line x1="2" y1="8" x2="30" y2="8" stroke="var(--vx-faint)" strokeWidth="1.5" strokeDasharray="6 5" />
+          <line x1="2" y1="8" x2="30" y2="8" stroke="var(--basalt-ink-faint)" strokeWidth="1.5" strokeDasharray="6 5" />
         </svg>
         done
       </li>
@@ -283,7 +283,7 @@ function Legend() {
             height="12"
             rx="3"
             fill="none"
-            stroke="var(--vx-faint)"
+            stroke="var(--basalt-ink-faint)"
             strokeWidth="1.5"
             strokeDasharray="4 3"
           />
@@ -344,7 +344,7 @@ export default function ChainGraph({
         labelBgBorderRadius: 6,
         ariaLabel: text,
         className: blocked ? 'chain-edge-blocked' : 'chain-edge-done',
-        markerEnd: { type: MarkerType.ArrowClosed, color: blocked ? 'var(--vx-warn-solid)' : 'var(--vx-faint)' },
+        markerEnd: { type: MarkerType.ArrowClosed, color: blocked ? 'var(--basalt-warn)' : 'var(--basalt-ink-faint)' },
       }
     })
     const nodes: (CardNode | GroupNode)[] = [...cards, ...groups]

@@ -20,9 +20,9 @@ export function EmptyState({ title, children, icon: StateIcon = TrayIcon, action
       <span className="grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground">
         <StateIcon className="size-5" aria-hidden="true" />
       </span>
-      <p className="text-[length:var(--vx-text-md)] font-medium">{title}</p>
+      <p className="text-[length:var(--basalt-text-md)] font-medium">{title}</p>
       {children ? (
-        <p className="max-w-prose text-[length:var(--vx-text-sm)] text-muted-foreground">{children}</p>
+        <p className="max-w-prose text-[length:var(--basalt-text-sm)] text-muted-foreground">{children}</p>
       ) : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

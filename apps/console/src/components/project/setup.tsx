@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils'
 import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
 
 const ALERT =
-  'rounded-lg bg-[color-mix(in_srgb,var(--vx-bad-solid)_12%,transparent)] px-3 py-2 text-[length:var(--vx-text-sm)] text-[color:var(--vx-bad-text)]'
+  'rounded-lg bg-[color-mix(in_srgb,var(--basalt-bad)_12%,transparent)] px-3 py-2 text-[length:var(--basalt-text-sm)] text-[color:var(--basalt-bad)]'
 
 /** A key of the file: its path (the child keys indented), what the schema says it means, and the value in force. */
 function FieldRow({ field, parent }: { field: ProjectSetupField; parent: boolean }) {
@@ -41,9 +41,9 @@ function FieldRow({ field, parent }: { field: ProjectSetupField; parent: boolean
     >
       <div role="rowheader" className="min-w-0" style={{ paddingLeft: `${depth * 1.25}rem` }}>
         <Mono className={cn(depth === 0 && 'font-semibold')}>{key}</Mono>
-        <p className="text-[length:var(--vx-text-sm)] text-muted-foreground">{field.description}</p>
+        <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">{field.description}</p>
       </div>
-      <div role="cell" className="min-w-0 text-[length:var(--vx-text-sm)]">
+      <div role="cell" className="min-w-0 text-[length:var(--basalt-text-sm)]">
         {empty ? (
           !parent ? (
             <span className="text-muted-foreground">Not set</span>
@@ -58,7 +58,7 @@ function FieldRow({ field, parent }: { field: ProjectSetupField; parent: boolean
 }
 
 const SEGMENT =
-  'inline-flex h-7 cursor-pointer items-center rounded-md px-2.5 text-[length:var(--vx-text-sm)] outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted aria-pressed:font-medium'
+  'inline-flex h-7 cursor-pointer items-center rounded-md px-2.5 text-[length:var(--basalt-text-sm)] outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted aria-pressed:font-medium'
 
 /** The `project.yaml` in force as a form, each key with the meaning the schema gives it, and the file itself behind a toggle. */
 export function SetupForm({ model }: { model: ProjectSetupModel }) {
@@ -83,12 +83,12 @@ export function SetupForm({ model }: { model: ProjectSetupModel }) {
         </p>
       ) : null}
       {model.source === 'local' ? (
-        <p className="mb-4 text-[length:var(--vx-text-sm)] text-muted-foreground">
+        <p className="mb-4 text-[length:var(--basalt-text-sm)] text-muted-foreground">
           This project is read from a host-local file, not from the repo: the repo has no project.yaml of its own.
         </p>
       ) : null}
       {model.source === 'defaults' ? (
-        <p className="mb-4 text-[length:var(--vx-text-sm)] text-muted-foreground">
+        <p className="mb-4 text-[length:var(--basalt-text-sm)] text-muted-foreground">
           This project has no project.yaml of its own: every key is its default.
         </p>
       ) : null}
@@ -96,7 +96,7 @@ export function SetupForm({ model }: { model: ProjectSetupModel }) {
         <pre
           aria-label="project.yaml, defaults filled in"
           className="overflow-x-auto rounded-xl bg-card p-4 font-mono text-xs"
-          style={{ boxShadow: 'var(--vx-shadow-card)' }}
+          style={{ boxShadow: 'var(--basalt-shadow-card)' }}
         >
           {model.yaml}
         </pre>
@@ -105,7 +105,7 @@ export function SetupForm({ model }: { model: ProjectSetupModel }) {
           role="table"
           aria-label="project.yaml keys"
           className="overflow-hidden rounded-xl bg-background"
-          style={{ boxShadow: 'var(--vx-shadow-card)' }}
+          style={{ boxShadow: 'var(--basalt-shadow-card)' }}
         >
           {model.fields.map((field) => (
             <FieldRow
@@ -131,7 +131,7 @@ export function HygieneSection({ model, now }: { model: ProjectHygieneModel; now
       className="min-w-0"
     >
       {lastPass ? (
-        <p className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--vx-text-sm)] text-muted-foreground">
+        <p className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
           <Lozenge tone={PASS_TONES[lastPass.judgment.outcome]}>{PASS_WORDS[lastPass.judgment.outcome]}</Lozenge>
           <span>
             Commit <Mono>{lastPass.ref.slice(0, 8) || 'none'}</Mono>
@@ -142,7 +142,7 @@ export function HygieneSection({ model, now }: { model: ProjectHygieneModel; now
           {lastPass.judgment.reason ? <span className="wrap-anywhere">{lastPass.judgment.reason}</span> : null}
         </p>
       ) : (
-        <p className="mb-3 text-[length:var(--vx-text-sm)] text-muted-foreground">
+        <p className="mb-3 text-[length:var(--basalt-text-sm)] text-muted-foreground">
           No pass has swept this project yet. The probes below run in its first pass.
         </p>
       )}
@@ -190,7 +190,7 @@ export function HygieneSection({ model, now }: { model: ProjectHygieneModel; now
         ))}
       </Table>
       <Fold title="How to switch a probe off" count={model.probes.filter((p) => !p.declared).length} className="mt-4">
-        <dl className="grid gap-x-6 gap-y-2 pt-3 text-[length:var(--vx-text-sm)] min-[40rem]:grid-cols-[max-content_minmax(0,1fr)]">
+        <dl className="grid gap-x-6 gap-y-2 pt-3 text-[length:var(--basalt-text-sm)] min-[40rem]:grid-cols-[max-content_minmax(0,1fr)]">
           {model.probes
             .filter((probe) => !probe.declared)
             .map((probe) => (

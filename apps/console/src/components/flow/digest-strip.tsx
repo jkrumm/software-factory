@@ -29,7 +29,7 @@ function Counts({ counts }: { counts: ProjectDigest['counts'] }) {
       {COUNTS.map(([key, label]) => (
         <div key={key} className="min-w-0">
           <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-          <dd className="text-[length:var(--vx-text-md)] font-semibold tabular-nums" data-count={key}>
+          <dd className="text-[length:var(--basalt-text-md)] font-semibold tabular-nums" data-count={key}>
             {key === 'done7d' ? counts.done7d : counts.work[key]}
             {key === 'inWork' ? (
               <>
@@ -57,7 +57,7 @@ function Bullets({ digest }: { digest: ProjectDigest }) {
             {digest[key].map((bullet) => (
               <li
                 key={`${bullet.text}:${bullet.ids.join(',')}`}
-                className="text-[length:var(--vx-text-sm)] leading-snug wrap-anywhere"
+                className="text-[length:var(--basalt-text-sm)] leading-snug wrap-anywhere"
               >
                 {bullet.text}{' '}
                 <span className="whitespace-nowrap">
@@ -106,7 +106,7 @@ function DigestCard({
       data-testid="project-digest"
       data-project={digest.project}
       className="flex min-w-0 flex-col gap-1 rounded-xl bg-card p-1 text-card-foreground"
-      style={{ boxShadow: 'var(--vx-shadow-card)' }}
+      style={{ boxShadow: 'var(--basalt-shadow-card)' }}
     >
       <header className="flex items-center gap-2 px-2.5 pt-2 pb-1">
         <Link
@@ -120,7 +120,7 @@ function DigestCard({
       </header>
       <div className="rounded-lg bg-background px-2.5 py-2.5">
         <p
-          className="line-clamp-3 text-[length:var(--vx-text-sm)] leading-snug font-medium wrap-anywhere"
+          className="line-clamp-3 text-[length:var(--basalt-text-sm)] leading-snug font-medium wrap-anywhere"
           title={digest.headline}
         >
           {digest.headline}

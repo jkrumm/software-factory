@@ -39,13 +39,13 @@ const fill = (value: number): string => {
 /** The bar alone, for a place that carries its own label and name: a track at 18 % of the fill's colour. Decorative. */
 export function MeterBar({ value, tone, track = 'tint', className }: MeterBarProps) {
   // Graphite is a step of ink, not the hairline step: line2 vanishes on the surface track.
-  const mark = tone === 'neutral' ? mix('var(--vx-ink2)', 75) : TONE_MARK[tone]
+  const mark = tone === 'neutral' ? mix('var(--basalt-ink)', 75) : TONE_MARK[tone]
   return (
     <div
       aria-hidden="true"
       data-tone={tone}
       className={cn('h-1.5 w-full overflow-hidden rounded-full', className)}
-      style={{ background: track === 'surface' ? 'var(--vx-surface-border)' : mix(mark, 18) }}
+      style={{ background: track === 'surface' ? 'var(--basalt-hairline)' : mix(mark, 18) }}
     >
       <div className="h-full rounded-full" style={{ width: fill(value), background: mark }} />
     </div>
@@ -58,7 +58,7 @@ export function Meter({ value, label, name, valueText, tone, tooltip = true, tra
   const clamped = Math.max(0, Math.min(1, value))
   const text = valueText ?? `${Math.round(clamped * 100)} %`
   return (
-    <div className={cn('flex items-center gap-3 text-[length:var(--vx-text-sm)]', className)}>
+    <div className={cn('flex items-center gap-3 text-[length:var(--basalt-text-sm)]', className)}>
       {label ? <span className="w-28 shrink-0 text-muted-foreground">{label}</span> : null}
       <div
         role="meter"

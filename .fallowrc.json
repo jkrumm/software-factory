@@ -11,6 +11,7 @@
     "tests/support/test-timeout.ts",
     "packages/accounts/scripts/*.ts",
     "apps/console/public/frame/*.js",
+    "apps/console/src/basalt.tokens.ts",
     "integrations/herdr/jk-glance/main.js",
     "docs/guide/.vitepress/config.ts",
     "docs/guide/.vitepress/theme/index.ts"

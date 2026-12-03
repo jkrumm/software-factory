@@ -22,11 +22,13 @@ export function Section({ title, hint, aside, level = 2, children, className }: 
   return (
     <section aria-labelledby={id} className={cn('min-w-0', className)}>
       <div className="flex items-center gap-2 border-b pb-2">
-        <Heading id={id} className="text-[length:var(--vx-text-md)] font-semibold tracking-tight">
+        <Heading id={id} className="text-[length:var(--basalt-text-md)] font-semibold tracking-tight">
           {title}
         </Heading>
         {hint ? <InfoHint word={hint} /> : null}
-        {aside ? <div className="ml-auto text-[length:var(--vx-text-sm)] text-muted-foreground">{aside}</div> : null}
+        {aside ? (
+          <div className="ml-auto text-[length:var(--basalt-text-sm)] text-muted-foreground">{aside}</div>
+        ) : null}
       </div>
       <div className="pt-4">{children}</div>
     </section>

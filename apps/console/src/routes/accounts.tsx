@@ -59,7 +59,7 @@ function ModeBadge({ account, now }: { account: AccountRow; now: Date }) {
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       <Lozenge tone={tone}>{modeLabel(mode)}</Lozenge>
       {mode.kind === 'normal' ? null : (
-        <span className="text-[length:var(--vx-text-sm)] text-muted-foreground">
+        <span className="text-[length:var(--basalt-text-sm)] text-muted-foreground">
           {modeUntil(mode, now)} · {modeSource(mode)}
         </span>
       )}
@@ -77,7 +77,7 @@ function OrderNow({ view, lane }: { view: AccountsView; lane: string }) {
           key={entry.account}
           data-open={entry.open}
           className={cn(
-            'flex items-center gap-2 rounded-lg bg-card px-3 py-2 text-[length:var(--vx-text-sm)]',
+            'flex items-center gap-2 rounded-lg bg-card px-3 py-2 text-[length:var(--basalt-text-sm)]',
             !entry.open && 'text-muted-foreground',
           )}
         >
@@ -118,10 +118,10 @@ function Score() {
   return (
     <div className={SHELL}>
       <div className={INSET}>
-        <p className="text-[length:var(--vx-text-display)] leading-none font-semibold tracking-tight tabular-nums">
+        <p className="text-[length:var(--basalt-text-display)] leading-none font-semibold tracking-tight tabular-nums">
           {figure === null ? '–' : `${Math.round(figure.share * 100)} %`}
         </p>
-        <p className="mt-1.5 text-[length:var(--vx-text-sm)] text-muted-foreground">
+        <p className="mt-1.5 text-[length:var(--basalt-text-sm)] text-muted-foreground">
           {figure === null
             ? (unread ?? 'No reset in the last 7 days')
             : `of the week used at the reset, over ${figure.resets} ${figure.resets === 1 ? 'reset' : 'resets'} in the last 7 days`}
@@ -134,14 +134,16 @@ function Score() {
 function Limits({ account, now }: { account: AccountRow; now: Date }) {
   const limits = limitsOf(account)
   if (limits.length === 0)
-    return <p className="text-[length:var(--vx-text-sm)] text-muted-foreground">No reading yet</p>
+    return <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">No reading yet</p>
   return (
     <div className="grid gap-1.5">
       {limits.map((limit) => (
         <div key={`${limit.key}-${limit.label}`} className="flex items-center gap-3">
           {limit.percent === null ? (
             <>
-              <span className="w-28 shrink-0 text-[length:var(--vx-text-sm)] text-muted-foreground">{limit.label}</span>
+              <span className="w-28 shrink-0 text-[length:var(--basalt-text-sm)] text-muted-foreground">
+                {limit.label}
+              </span>
               <span className="flex-1 text-muted-foreground">–</span>
             </>
           ) : (
@@ -155,7 +157,7 @@ function Limits({ account, now }: { account: AccountRow; now: Date }) {
               track="surface"
             />
           )}
-          <span className="w-24 shrink-0 text-right text-[length:var(--vx-text-sm)] text-muted-foreground tabular-nums">
+          <span className="w-24 shrink-0 text-right text-[length:var(--basalt-text-sm)] text-muted-foreground tabular-nums">
             {limit.resetsAt === null ? 'no reset' : `resets ${resetWords(limit.resetsAt, now, 'short')}`}
           </span>
         </div>
@@ -166,7 +168,7 @@ function Limits({ account, now }: { account: AccountRow; now: Date }) {
 
 function Lanes({ account, lanes }: { account: AccountRow; lanes: string[] }) {
   return (
-    <ul className="grid gap-1 text-[length:var(--vx-text-sm)]">
+    <ul className="grid gap-1 text-[length:var(--basalt-text-sm)]">
       {lanes.flatMap((lane) => {
         const state = account.lanes[lane]
         if (!state) return []
@@ -186,7 +188,7 @@ function Lanes({ account, lanes }: { account: AccountRow; lanes: string[] }) {
 function Ledger({ account }: { account: AccountRow }) {
   const bars = ledgerBars(account)
   if (bars.length === 0) {
-    return <p className="text-[length:var(--vx-text-sm)] text-muted-foreground">No reset recorded yet</p>
+    return <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">No reset recorded yet</p>
   }
   const when = (at: string) =>
     new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
@@ -230,7 +232,7 @@ function Actions({ account, now }: { account: AccountRow; now: Date }) {
         aria-label={`${INTENT_LABELS[intent]} for ${account.id}: how long`}
         value={expiry[intent]}
         onChange={(event) => setExpiry({ ...expiry, [intent]: event.target.value })}
-        className="h-7 rounded-lg border border-input bg-transparent px-2 text-[length:var(--vx-text-sm)] text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="h-7 rounded-lg border border-input bg-transparent px-2 text-[length:var(--basalt-text-sm)] text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {EXPIRIES[intent].map((choice) => (
           <option key={choice.key} value={choice.key}>
@@ -239,7 +241,7 @@ function Actions({ account, now }: { account: AccountRow; now: Date }) {
         ))}
       </select>
     ) : (
-      <span className="text-[length:var(--vx-text-sm)] text-muted-foreground">
+      <span className="text-[length:var(--basalt-text-sm)] text-muted-foreground">
         {EXPIRIES[intent][0].label.toLowerCase()}
       </span>
     )
@@ -296,7 +298,7 @@ function Actions({ account, now }: { account: AccountRow; now: Date }) {
         </div>
       ) : null}
       {error ? (
-        <p role="alert" className="text-[length:var(--vx-text-sm)] text-destructive">
+        <p role="alert" className="text-[length:var(--basalt-text-sm)] text-destructive">
           {error.message}
         </p>
       ) : null}
@@ -309,7 +311,7 @@ function Logins({ lines, readAt, now }: { lines: LoginLine[]; readAt: string | n
   if (lines.length === 0) return null
   return (
     <section aria-label="Logins" className="mb-4">
-      <h4 className="mb-1.5 text-[length:var(--vx-text-sm)] font-medium">
+      <h4 className="mb-1.5 text-[length:var(--basalt-text-sm)] font-medium">
         Logins
         {readAt === null ? null : (
           <span className="ml-2 font-normal text-muted-foreground">
@@ -317,7 +319,7 @@ function Logins({ lines, readAt, now }: { lines: LoginLine[]; readAt: string | n
           </span>
         )}
       </h4>
-      <ul className="grid gap-1 text-[length:var(--vx-text-sm)]">
+      <ul className="grid gap-1 text-[length:var(--basalt-text-sm)]">
         {lines.map((line) => (
           <li key={line.key} data-state={line.state} className="flex min-w-0 items-baseline gap-2">
             <span className="w-20 shrink-0 text-muted-foreground">{line.machine}</span>
@@ -348,19 +350,19 @@ function AccountPanel({
   return (
     <article aria-label={`Account ${account.id}`} data-account={account.id} className={SHELL}>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
-        <h3 className="font-heading text-[length:var(--vx-text-md)] font-semibold tracking-tight">{account.id}</h3>
+        <h3 className="font-heading text-[length:var(--basalt-text-md)] font-semibold tracking-tight">{account.id}</h3>
         <Lozenge tone="neutral">{account.plan}</Lozenge>
         <ModeBadge account={account} now={now} />
-        <span className="ml-auto text-[length:var(--vx-text-sm)] text-muted-foreground tabular-nums">
+        <span className="ml-auto text-[length:var(--basalt-text-sm)] text-muted-foreground tabular-nums">
           {account.leads.length} {account.leads.length === 1 ? 'lead' : 'leads'} running
         </span>
       </header>
       <div className={INSET}>
-        <p className="mb-4 text-[length:var(--vx-text-md)]" data-testid="forecast">
+        <p className="mb-4 text-[length:var(--basalt-text-md)]" data-testid="forecast">
           <span className="font-semibold text-foreground">{forecast.head}</span>
           {forecast.rest ? <span className="text-muted-foreground">, {forecast.rest}</span> : null}
           {account.closed ? (
-            <span className="text-[length:var(--vx-text-sm)] text-muted-foreground">
+            <span className="text-[length:var(--basalt-text-sm)] text-muted-foreground">
               {' '}
               · closed: {account.closed.why}
             </span>
@@ -373,11 +375,11 @@ function AccountPanel({
             <Lanes account={account} lanes={lanes} />
           </section>
           <section aria-label="Last resets" className="min-w-0">
-            <h4 className="mb-2 text-[length:var(--vx-text-sm)] font-medium">Weekly percent at the last resets</h4>
+            <h4 className="mb-2 text-[length:var(--basalt-text-sm)] font-medium">Weekly percent at the last resets</h4>
             <Ledger account={account} />
           </section>
           <section aria-label="Steer" className="min-w-0">
-            <h4 className="mb-2 text-[length:var(--vx-text-sm)] font-medium">Steer this account</h4>
+            <h4 className="mb-2 text-[length:var(--basalt-text-sm)] font-medium">Steer this account</h4>
             <Actions account={account} now={now} />
           </section>
         </div>
@@ -390,7 +392,7 @@ function AccountPanel({
 function MachineNotes({ notes }: { notes: MachineNote[] }) {
   if (notes.length === 0) return null
   return (
-    <ul aria-label="Machines" className="mb-4 grid gap-1 text-[length:var(--vx-text-sm)]">
+    <ul aria-label="Machines" className="mb-4 grid gap-1 text-[length:var(--basalt-text-sm)]">
       {notes.map((note) => (
         <li key={note.key} className={TONE_TEXT[note.tone]}>
           {note.words}
@@ -447,7 +449,7 @@ function Accounts() {
             ))}
           </div>
           {off.length > 0 ? (
-            <p className="mt-4 text-[length:var(--vx-text-sm)] text-muted-foreground">
+            <p className="mt-4 text-[length:var(--basalt-text-sm)] text-muted-foreground">
               Not in service: {off.map((account) => account.id).join(', ')}. Switch one on with claude-account verify
               --enable.
             </p>
