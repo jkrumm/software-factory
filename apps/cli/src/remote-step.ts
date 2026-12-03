@@ -8,6 +8,7 @@ import {
   STEP_CACHE_VOLUME,
   STEP_COPY_LABEL,
   type StepDisagreement,
+  type StepPhases,
   type TestResult,
 } from '@software-factory/contract'
 
@@ -187,7 +188,7 @@ function installWrapper(): string {
 /**
  * The line the step host runs over ssh: the slot's worktree checked out at the snapshot, the install, then the step's
  * container with its caps and labels (the server's probe removes one whose slot is gone), both removed whatever ends the
- * ssh session.
+ * ssh session. Each part's time goes to `<dir>.run/phases` (`parsePhases`).
  */
 export function remoteScript(input: {
   id: string
@@ -252,18 +253,29 @@ export function remoteScript(input: {
   const platform = shq(grant.platform ?? '')
   const installedFor = shq(`${grant.repo}/factory-platform-${basename(grant.dir)}`)
   const clean = `git -C ${dir} clean -q -fdx`
+  const phases = `${dir}.run/phases`
   return [
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit || exit 125`,
-    `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && if [ "$(cat ${installedFor} 2>/dev/null)" = ${platform} ]; then ${clean} -e node_modules; else ${clean}; fi`,
-    `else git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
+    // milliseconds by perl, which both hosts have: the MacBook's `date` knows no %N
+    `ms() { perl -MTime::HiRes=time -e 'printf "%.0f", time * 1000' 2>/dev/null || echo 0; }`,
+    `phase() { now=$(ms); echo "$1 $((now - at))" >> ${phases}; at=$now; }`,
+    'at=$(ms)',
+    `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && if [ "$(cat ${installedFor} 2>/dev/null)" = ${platform} ]; then copy=kept; ${clean} -e node_modules; else copy=platform; ${clean}; fi`,
+    `else copy=new; git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
     `printf %s ${platform} > ${installedFor} || exit 125`,
+    `echo "copy $copy" >> ${phases}`,
+    'phase checkout',
     // the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe inside the trap's quotes
     ...volumeLines(grant, input.image),
     `trap 'docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null' EXIT HUP INT TERM`,
     `${install} || exit 125`,
+    'phase install',
     step,
+    'rc=$?',
+    'phase step',
+    'exit "$rc"',
   ].join('\n')
 }
 
@@ -379,6 +391,20 @@ export function parseStats(anon: string, cpu: string): { peakRssMib: number | nu
   }
 }
 
+/** The words of `<dir>.run/phases` (`copy <how>`, then `<phase> <ms>`) as the host's part of the timings. */
+export function parsePhases(marks: string): StepPhases {
+  const words = marks.trim().split(/\s+/)
+  const phases: StepPhases = {}
+  for (let i = 0; i + 1 < words.length; i += 2) {
+    const [name, value] = [words[i], words[i + 1] ?? '']
+    if (name === 'copy') {
+      if (value === 'new' || value === 'platform' || value === 'kept') phases.copy = value
+    } else if (/^\d+$/.test(value) && (name === 'checkout' || name === 'install' || name === 'step'))
+      phases[`${name}Ms`] = Number(value)
+  }
+  return phases
+}
+
 /** A process run to its end with its output collected; never throws. */
 async function collect(
   command: string[],
@@ -481,6 +507,8 @@ export interface RemoteRun {
   output: string[]
   /** the test files the whole output reports a failure under (`fileScan`) */
   failedFiles: string[]
+  /** where the run's time went; absent when the host failed before the step */
+  phases?: StepPhases
 }
 
 /** The lines of a run's output kept to read a failure from: more than the tail stored, for the timeout a test names. */
@@ -691,12 +719,21 @@ export async function runRemoteStep(input: {
   // an image of another platform is another image
   const image = grant.platform ? { ...built, tag: `${built.tag}-${grant.platform.replace('/', '-')}` } : built
   const started = Date.now()
+  let mark = started
+  // the time since the last lap: the client's part of the phases
+  const lap = (): number => {
+    const now = Date.now()
+    const ms = now - mark
+    mark = now
+    return ms
+  }
   const prepared = await collect([...ssh, grant.target, viaSh(prepareScript({ grant, tag: image.tag, bun }))], {
     stdin: image.dockerfile,
     timeoutMs: PREPARE_TIMEOUT_MS,
   })
   if (prepared.stderr.trim() !== '') input.err(`${prepared.stderr.trim()}\n`)
   if (prepared.code !== 0) return failed(`the step host was not ready (exit ${prepared.code})`)
+  const prepareMs = lap()
   const snap = await snapshot({ root: input.root, carry: grant.carry, env: input.env })
   if ('failed' in snap) return failed(snap.failed)
   const base = await collect(['git', '-C', input.root, 'rev-parse', '--abbrev-ref', 'origin/HEAD'], {
@@ -708,6 +745,7 @@ export async function runRemoteStep(input: {
     `+${snap.sha}:refs/steps/${input.id}`,
     ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
   ]
+  const snapshotMs = lap()
   const pushed = await collect(
     ['git', '-C', input.root, 'push', '-q', '--no-verify', `${grant.target}:${grant.repo}`, ...refs],
     {
@@ -716,6 +754,7 @@ export async function runRemoteStep(input: {
     },
   )
   if (pushed.code !== 0) return failed(`the snapshot push failed: ${lastLine(pushed.stderr)}`)
+  const pushMs = lap()
   input.err(`factory: the worktree reached the step host in ${((Date.now() - started) / 1000).toFixed(1)} s\n`)
   let proc: ReturnType<typeof Bun.spawn>
   try {
@@ -759,6 +798,7 @@ export async function runRemoteStep(input: {
   const exitCode = await proc.exited
   // a process that outlives ssh and holds its pipe open must not hold the result back
   await Promise.race([copied, new Promise((resolve) => setTimeout(resolve, 2000))])
+  lap() // the remote script ran; its own parts are timed on the host
   const stats = await collect(
     [
       ...ssh,
@@ -772,22 +812,24 @@ export async function runRemoteStep(input: {
           .join('')}if docker info >/dev/null 2>&1; then up=1; else up=0; fi; ` +
           `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
           `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
-          `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)"); printf '%s' "$up"`,
+          `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')"); printf '%s' "$up"`,
       ),
     ],
     { timeoutMs: READ_TIMEOUT_MS },
   )
   // without the run directory the output is the `up` word alone
   const fields = stats.stdout.split('|')
-  const [anon = '', cpu = ''] = fields.length >= 3 ? fields : []
+  const [anon = '', cpu = '', marks = ''] = fields.length >= 4 ? fields : []
   const up = fields.at(-1) ?? ''
   if (input.junitDir !== undefined)
     await collect(
       ['rsync', '-a', '-e', ssh.map(shq).join(' '), `${grant.target}:${grant.dir}.run/junit/`, `${input.junitDir}/`],
       { timeoutMs: READ_TIMEOUT_MS },
     )
+  const phases: StepPhases = { snapshotMs, prepareMs, pushMs, ...parsePhases(marks), resultsMs: lap() }
   const measured = {
     ...parseStats(anon, cpu),
+    phases,
     tree: snap.tree,
     output: output.slice(-OUTPUT_KEPT_LINES),
     failedFiles: [...failedFiles],

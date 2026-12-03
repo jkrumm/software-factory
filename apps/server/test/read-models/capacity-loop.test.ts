@@ -392,6 +392,41 @@ describe('GET /v1/capacity-loop figures', () => {
     expect(JSON.stringify(shown)).not.toMatch(/"(alpha|beta|api|web)[ "]/)
   })
 
+  test('a step host: its median overhead against the same step on the mini, and its phases by total', async () => {
+    const empty = await startTestCluster()
+    try {
+      await migrate(empty.sql, await loadMigrations())
+      const at = t('11-05T10:00')
+      const run = (
+        name: string,
+        host: string | null,
+        ms: number,
+        exit: number,
+        phases: Record<string, unknown> | null,
+      ) =>
+        empty.sql`INSERT INTO factory.step_costs (at, name, host, duration_ms, wait_ms, exit_code, phases)
+          VALUES (${at}, ${name}, ${host}, ${ms}, 0, ${exit}, ${phases === null ? null : JSON.stringify(phases)}::text::jsonb)`
+      await run('a unit', null, 100, 0, null)
+      await run('a unit', null, 200, 0, null)
+      await run('a unit', 'vps', 450, 0, { pushMs: 40, stepMs: 300, copy: 'kept' })
+      await run('a unit', 'vps', 250, 0, { pushMs: 20, stepMs: 100 })
+      await run('a unit', 'vps', 9999, 1, null) // a red run is no overhead
+      await run('only there', 'vps', 500, 0, null) // never ran on the mini
+      const model = CapacityLoopModel.parse(
+        await readCapacityLoop(empty.sql, { now: NOW, days: DAYS, constants, stepHosts: ['vps', 'second'] }),
+      )
+      const [vps, second] = model.stepHosts ?? []
+      expect(vps).toMatchObject({ name: 'vps', runs: 4, overheadRuns: 2, medianOverheadMs: 200 })
+      expect(vps?.phases).toEqual([
+        { phase: 'step', runs: 2, medianMs: 200, totalMs: 400 },
+        { phase: 'push', runs: 2, medianMs: 30, totalMs: 60 },
+      ])
+      expect(second).toMatchObject({ medianOverheadMs: null, overheadRuns: 0, phases: [] })
+    } finally {
+      await empty.stop()
+    }
+  })
+
   test('an empty database answers zeros and nulls, never an error', async () => {
     const empty = await startTestCluster()
     try {

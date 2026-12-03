@@ -1,4 +1,4 @@
-import type { AccountMode, AccountModeBody, AccountRow, AccountsView } from '@software-factory/contract'
+import type { AccountMode, AccountModeBody, AccountRow, AccountsView, StepPhases } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Result } from '../../kernel/result.ts'
 import type { AccountReading } from './accounts.ts'
@@ -212,6 +212,8 @@ export interface StepCostRow {
   disagreedWith?: StepHost | undefined
   /** a run on the mini after the command could not start off it */
   placementFault?: boolean | undefined
+  /** off the mini: where the run's time went */
+  phases?: StepPhases | undefined
 }
 
 /** What a red run off the mini failed on: the failing tests, else the last lines of its output and its failing test files. */

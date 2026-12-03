@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RemoteGrant } from '@software-factory/contract'
@@ -13,6 +13,7 @@ import {
   pathOutside,
   isHostPath,
   isStepId,
+  parsePhases,
   parseStats,
   remoteScript,
   shq,
@@ -55,7 +56,7 @@ describe('the step on the step host', () => {
     const marker = "'factory-steps/p.git/factory-platform-1'"
     const line = script({ platform: 'linux/arm64' })
     expect(line).toContain(`if [ "$(cat ${marker} 2>/dev/null)" = 'linux/arm64' ]`)
-    expect(line).toContain("else git -C 'factory-steps/p/1' clean -q -fdx; fi")
+    expect(line).toContain("else copy=platform; git -C 'factory-steps/p/1' clean -q -fdx; fi")
     expect(line).toContain(`printf %s 'linux/arm64' > ${marker}`)
     expect(script()).toContain(`printf %s '' > ${marker}`)
   })
@@ -195,6 +196,79 @@ describe('the image', () => {
   test('the stats the container left', () => {
     expect(parseStats('2147483648', '990652248')).toEqual({ peakRssMib: 2048, cpuSeconds: 990.652 })
     expect(parseStats('', '')).toEqual({ peakRssMib: null, cpuSeconds: null })
+  })
+
+  test("the host's phase words are read; a word that is no phase or number is left out", () => {
+    expect(parsePhases('copy kept checkout 120 install 700 step 90000 ')).toEqual({
+      copy: 'kept',
+      checkoutMs: 120,
+      installMs: 700,
+      stepMs: 90_000,
+    })
+    expect(parsePhases('copy odd checkout -5 nap 3 step')).toEqual({})
+    expect(parsePhases('')).toEqual({})
+  })
+
+  test("the host script records the copy and each part's time, and exits as the step does", () => {
+    const home = mkdtempSync(join(tmpdir(), 'factory-phases-'))
+    try {
+      const git = (...args: string[]) => {
+        const result = Bun.spawnSync(['git', ...args], {
+          env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: 't',
+            GIT_AUTHOR_EMAIL: 't@example.com',
+            GIT_COMMITTER_NAME: 't',
+            GIT_COMMITTER_EMAIL: 't@example.com',
+          },
+        })
+        expect(result.exitCode).toBe(0)
+        return result.stdout.toString().trim()
+      }
+      const repo = join(home, 'factory-steps/p.git')
+      git('init', '-q', '--bare', repo)
+      const work = join(home, 'work')
+      git('init', '-q', work)
+      writeFileSync(join(work, 'a'), 'a')
+      git('-C', work, 'add', 'a')
+      git('-C', work, 'commit', '-q', '-m', 'a')
+      git('-C', work, 'push', '-q', repo, 'HEAD:refs/heads/main')
+      const sha = git('-C', work, 'rev-parse', 'HEAD')
+      // the step's container exits 3, the install's (named `-install`) 0
+      mkdirSync(join(home, 'bin'))
+      writeFileSync(
+        join(home, 'bin/docker'),
+        '#!/bin/sh\ncase "$*" in *-install*) exit 0 ;; *" run "*|run*) exit 3 ;; *) exit 0 ;; esac\n',
+        { mode: 0o755 },
+      )
+      const line = remoteScript({
+        id: '123-abc',
+        grant: grant(),
+        sha,
+        image: 'img',
+        root: '/src/p',
+        cwd: '/src/p',
+        command: ['true'],
+        env: {},
+      })
+      const run = () =>
+        Bun.spawnSync(['sh', '-c', line], {
+          env: { ...process.env, HOME: home, PATH: `${join(home, 'bin')}:${process.env.PATH}` },
+        })
+      const phases = () =>
+        parsePhases(readFileSync(join(home, 'factory-steps/p/1.run/phases'), 'utf8').replaceAll('\n', ' '))
+      expect(run().exitCode).toBe(3)
+      expect(phases()).toMatchObject({
+        copy: 'new',
+        checkoutMs: expect.any(Number),
+        installMs: expect.any(Number),
+        stepMs: expect.any(Number),
+      })
+      expect(run().exitCode).toBe(3)
+      expect(phases().copy).toBe('kept')
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 
   test('shq quotes one word', () => {

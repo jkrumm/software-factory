@@ -249,10 +249,39 @@ export async function readCapacityLoop(
           running: z.coerce.number().int(),
         })
         .parse(raw)
+      const [overhead] = await tx`
+        WITH mini AS (
+          SELECT name, percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS ms
+          FROM factory.step_costs
+          WHERE coalesce(host, 'mini') = 'mini' AND exit_code = 0 AND at >= ${w.from} AND at < ${w.to} GROUP BY name)
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY c.duration_ms - mini.ms)::float8 AS median, count(*) AS runs
+        FROM factory.step_costs c JOIN mini USING (name)
+        WHERE c.host = ${name} AND c.exit_code = 0 AND c.at >= ${w.from} AND c.at < ${w.to}`
+      const over = z.object({ median: z.coerce.number().nullable(), runs: z.coerce.number().int() }).parse(overhead)
+      const phaseRows: unknown[] = await tx`
+        SELECT regexp_replace(p.key, 'Ms$', '') AS phase, count(*) AS runs,
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY (p.value #>> '{}')::float8)::float8 AS median_ms,
+          sum((p.value #>> '{}')::float8)::float8 AS total_ms
+        FROM factory.step_costs c, jsonb_each(c.phases) p
+        WHERE c.host = ${name} AND c.at >= ${w.from} AND c.at < ${w.to} AND jsonb_typeof(p.value) = 'number'
+        GROUP BY 1 ORDER BY total_ms DESC, phase`
       const offer = options.stepHostOffers?.get(name)
       stepHosts.push({
         name,
         ...row,
+        medianOverheadMs: over.median,
+        overheadRuns: over.runs,
+        phases: phaseRows.map((raw) => {
+          const p = z
+            .object({
+              phase: z.string(),
+              runs: z.coerce.number().int(),
+              median_ms: z.coerce.number(),
+              total_ms: z.coerce.number(),
+            })
+            .parse(raw)
+          return { phase: p.phase, runs: p.runs, medianMs: p.median_ms, totalMs: p.total_ms }
+        }),
         ...(offer === undefined ? {} : { serving: offer.serving, offered: offer.offered, why: offer.why }),
       })
     }
