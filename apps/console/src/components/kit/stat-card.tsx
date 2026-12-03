@@ -117,7 +117,8 @@ export function StatCard({
     sub !== undefined && sub.length > SUB_FITS ? sub : undefined,
     ...(footer ?? []).map(footerWords),
   ]
-    .filter(Boolean)
+    .filter((words) => words !== undefined && words !== '')
+    .map((words) => (/[.!?]$/.test(words ?? '') ? words : `${words}.`))
     .join(' ')
   const own = chart === undefined && series !== undefined
   const picture =

@@ -41,6 +41,8 @@ test('an uncounted figure is a dash with its reason, not a zero or None', () => 
   // the reason is under the figure, and in the ⓘ for a card too narrow to show it, with the footer pair's own
   expect(html).toMatch(new RegExp(`data-slot="stat-sub"[^>]*>${REASON}<`))
   expect(html).toContain(`Tokens in: ${REASON}`)
+  // each thing the ⓘ says is a sentence of its own, and none gets a second full stop
+  expect(html).not.toContain('..')
   expect(html).not.toContain('>0<')
   expect(html).not.toContain('None')
   expect(html).not.toContain('+3')

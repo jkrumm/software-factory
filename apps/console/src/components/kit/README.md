@@ -17,7 +17,7 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
 - **Cards and sparklines are basalt-ui's** (`basalt-ui/cards`, `basalt-ui/charts`). A sparkline is rendered straight from
   `Sparkline` with `sparkPoints` (`lib/spark.ts`); its line is graphite, a `null` breaks it, `reference` is a target or a range.
 - **What basalt-ui 3.0 lacks** and the Console therefore keeps or does without: a heading, an explanation slot and menu
-  words on `StatCard`, a reason on a footer dash, a tone on `Sparkline`, a zero mark and a phone fit on `MiniBars`, a bar
+  words on `StatCard`, a reason on a footer dash, a link in its ⓘ (the language guide), a tone on `Sparkline`, a zero mark and a phone fit on `MiniBars`, a bar
   with no readout on `Meter`. Each is filed on basalt-ui; a part moves when it ships, never as a local copy.
 - **Trend and time charts** are basalt-ui's: `TimeChart` (`time-chart.tsx`) is `Lines` with an axis from zero, a reference
   line that is left off when far above the data, and a dot on the latest reading and on one between two gaps. It sits in a
