@@ -2,7 +2,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { ChainView, type ChainFace } from 'basalt-ui/cards'
 import { LOZENGE_TONES } from '@/components/kit/lozenge'
 import { seatCode } from '@/components/kit/seat-badge'
-import { issueNumber, lozengeOf, stateWord } from '@/lib/chain'
+import { blockersOf, issueNumber, lozengeOf, stateWord } from '@/lib/chain'
 import { type ChainGroup, type CollapsedView, groupTitle } from '@/lib/chain-collapse'
 import { openPeek } from '@/lib/peek'
 
@@ -43,8 +43,8 @@ export default function ChainGraph({ view, onOpen }: { view: CollapsedView; onOp
     ...view.nodes.map((node) => ({ id: node.id, node })),
     ...view.groups.map((group) => ({ id: group.id, group })),
   ]
-  const blockers = new Map<string, string[]>()
-  for (const edge of view.edges) blockers.set(edge.from, [...(blockers.get(edge.from) ?? []), edge.to])
+  const done = new Set(items.filter((item) => faceOf(item).done).map((item) => item.id))
+  const blockers = blockersOf(view.edges, done)
   const activate = (item: Item) => {
     if ('group' in item) {
       onOpen(item.group.id)

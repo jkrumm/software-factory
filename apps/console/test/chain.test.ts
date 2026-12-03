@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { type ChainModel, type ChainNode, standingOf } from '@software-factory/contract'
 import {
+  blockersOf,
   chainCounts,
   chainOf,
   dateWords,
@@ -53,6 +54,12 @@ const model: ChainModel = {
   ],
   blocking: {},
 }
+
+test('a satisfied edge is drawn only while its blocker is done: a reopened blocker holds nobody', () => {
+  // issue_2 waits for issue_1 (open, blocking) and issue_9 (satisfied)
+  expect(blockersOf(model.edges, new Set(['issue_9'])).get('issue_2')).toEqual(['issue_1', 'issue_9'])
+  expect(blockersOf(model.edges, new Set()).get('issue_2')).toEqual(['issue_1'])
+})
 
 test('nodes without an edge are counted, not drawn', () => {
   const view = chainOf(model)

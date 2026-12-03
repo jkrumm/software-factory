@@ -14,6 +14,20 @@ export interface ChainView {
   isolated: number
 }
 
+/**
+ * What each node waits on (an edge runs from the node that waits to its blocker), for a graph that reads an edge as done
+ * by its blocker (`done`: the ids of the finished nodes). A satisfied edge whose blocker is open again (a reopened Issue)
+ * holds nobody back and is left out, or it would be drawn as blocking.
+ */
+export function blockersOf(edges: ChainEdge[], done: ReadonlySet<string>): Map<string, string[]> {
+  const blockers = new Map<string, string[]>()
+  for (const edge of edges) {
+    if (edge.closed && !done.has(edge.to)) continue
+    blockers.set(edge.from, [...(blockers.get(edge.from) ?? []), edge.to])
+  }
+  return blockers
+}
+
 /** The projects any node belongs to, sorted. */
 export const projectsOf = (data: Pick<ChainModel, 'nodes'>): string[] =>
   [...new Set(data.nodes.flatMap((node) => (node.repo ? [node.repo] : [])))].sort()
