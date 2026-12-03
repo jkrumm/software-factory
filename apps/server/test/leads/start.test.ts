@@ -389,24 +389,32 @@ describe('start_lead seats', () => {
 
   test('a seat on the open row starts OpenCode with its own brief section and no reviewer row', async () => {
     w.reviewerCheap = true
-    const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'open' })
+    const issue = await w.admitted([], { tier: 'open-lead', effort: 'high', role: 'open-lead' })
     expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
-    expect(w.terminals.started[0]).toMatchObject({ tier: 'open', effort: 'high', program: 'opencode' })
+    expect(w.terminals.started[0]).toMatchObject({ tier: 'open-lead', effort: 'high', program: 'opencode' })
     const prompt = w.terminals.started[0]?.prompt ?? ''
     expect(prompt).toContain('PROGRAM-SECTION opencode issue')
     expect(prompt).not.toContain('## Your reviewer seat')
     const [started] = await events(issue, 'lead_started')
     expect(started?.payload).toMatchObject({
-      seat: { tier: 'open', effort: 'high', role: 'open', program: 'opencode' },
+      seat: { tier: 'open-lead', effort: 'high', role: 'open-lead', program: 'opencode' },
     })
     expect(started?.payload).not.toHaveProperty('reviewer')
     expect(await events(issue, 'noted')).toHaveLength(0)
   })
 
+  test('a seat filed on the light rung’s old row (role open, tier open) starts as open-light', async () => {
+    const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'open' })
+    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
+    expect(w.terminals.started[0]).toMatchObject({ tier: 'open-light', effort: 'high', program: 'opencode' })
+    const [started] = await events(issue, 'lead_started')
+    expect(started?.payload).toMatchObject({ seat: { tier: 'open-light', role: 'open-light', program: 'opencode' } })
+  })
+
   test('a work project’s Issue seated on the open row starts on the lead row, with a note', async () => {
     w.workProject = true
     w.reviewerCheap = true
-    const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'open' })
+    const issue = await w.admitted([], { tier: 'open-lead', effort: 'high', role: 'open-lead' })
     expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
     expect(w.terminals.started[0]).toMatchObject({ tier: 'sonnet', effort: 'high' })
     expect(w.terminals.started[0]?.program).toBeUndefined()

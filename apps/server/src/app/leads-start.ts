@@ -1,11 +1,15 @@
-import { type Effort, REVIEWER_CHEAP_ROLE, type Tier } from '@software-factory/contract'
+import { type Effort, isOpenTier, REVIEWER_CHEAP_ROLE, STRONG_ROLE, type Tier } from '@software-factory/contract'
 import { type BriefInput, buildBrief, fitNotes, MAX_BRIEF_SIGNALS } from '../domains/leads/brief.ts'
 import {
   HANDOVER_TURN_GRACE_MS,
   LEAD_ROLE,
   LIGHT_ROLE,
+  LEGACY_OPEN_ROLE,
   lightRule,
-  OPEN_ROLE,
+  OPEN_LEAD_ROLE,
+  OPEN_LIGHT_ROLE,
+  OPEN_STRONG_ROLE,
+  type Rung,
   startsOpen,
 } from '../domains/leads/light.ts'
 import { reviewerBrief, reviewerRoleFor } from '../domains/leads/reviewer.ts'
@@ -259,7 +263,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       light: role.value.rule,
       moveUp: role.value.moveUp === true,
       // a lead-row seat filed with the move-up: its handover goes to the strong row
-      handoverTo: role.value.moveUp === true && role.value.role === LEAD_ROLE,
+      handoverTo: role.value.moveUp === true && (role.value.role === LEAD_ROLE || role.value.role === OPEN_LEAD_ROLE),
       reviewer: reviewer ? reviewerBrief(reviewer.role, reviewer.cheap) : null,
       program: otherProgram
         ? (deps.programBrief?.(otherProgram, { issue: issueNumber(issue), worktree }) ?? null)
@@ -351,11 +355,18 @@ export interface SeatPlace {
 }
 
 /**
- * Whether an Issue the light rule names starts on the open seat: its project is no work project, the open seat is not
- * shown worse, fewer than `OPEN_MAX_LEADS` OpenCode leads run and the metered credit lasts (`startsOpen`). A reading that
- * fails is a no: the Issue starts light and nothing waits.
+ * Whether an Issue of a rung starts on the open seat: its project is no work project, the open seat of that rung is not
+ * shown worse than the Claude row, fewer than `OPEN_MAX_LEADS` OpenCode leads run, the metered credit lasts and (under
+ * `FACTORY_OPEN_WHEN=claude-short`) every Claude account is closed on its weekly window (`startsOpen`). A reading that fails
+ * is a no: the Issue starts on the Claude row and nothing waits.
  */
-async function opensSeat(deps: LeadDeps, issue: Issue, place: SeatPlace, program: string): Promise<boolean> {
+async function opensSeat(
+  deps: LeadDeps,
+  issue: Issue,
+  place: SeatPlace,
+  program: string,
+  rung: Rung,
+): Promise<boolean> {
   const open = deps.openSeat
   if (!open) return false
   const work = await deps.checks.work(place.repo).catch(() => null)
@@ -366,15 +377,36 @@ async function opensSeat(deps: LeadDeps, issue: Issue, place: SeatPlace, program
   if (!running?.ok) return false
   const spendUsd = await open.spend(deps.clock.now()).catch(() => null)
   if (spendUsd === null) return false
-  const gateWorse = !(await open.gate().catch(() => false))
-  return startsOpen({ work: false, gateWorse, running: running.value, spendUsd })
+  const gateWorse = !(await open.gate(rung).catch(() => false))
+  const when = open.when ?? 'always'
+  const claudeShort =
+    when === 'claude-short' ? await (open.claudeShort?.() ?? Promise.resolve(false)).catch(() => false) : false
+  return startsOpen({ work: false, gateWorse, when, claudeShort, running: running.value, spendUsd })
+}
+
+/**
+ * The open row of a rung when the open seat takes it now, else null (the Claude row stays). A lead already moved up never
+ * starts open: the move-up names a Claude row, and a table without the row has none to start on.
+ */
+async function openRow(
+  deps: LeadDeps,
+  issue: Issue,
+  place: SeatPlace | undefined,
+  input: { role: string; rung: Rung },
+): Promise<Result<{ tier: Tier; effort: Effort; program?: string } | null, PortError>> {
+  if (!place || !deps.openSeat || issue.movedUp > 0) return ok(null)
+  const row = await deps.roles.role(input.role)
+  if (!row.ok) return row.error.kind === 'refused' ? ok(null) : row
+  if (!row.value.program || !(await opensSeat(deps, issue, place, row.value.program, input.rung))) return ok(null)
+  return ok(row.value)
 }
 
 /**
  * The seat the lead starts on: the Issue's seat as filed always wins; with none, the table's `light` row when the light
- * rule names the Issue (and the table has the row), else its `lead` row. With a `place` the light rule's Issue of an open
- * project starts on the `open` row instead while the credit lasts; the seat keeps the rule's name, so a struggling lead
- * moves up to the lead row once.
+ * rule names the Issue (and the table has the row), else its `lead` row. With a `place` an Issue of an open project starts
+ * on the open row of its rung instead while the credit lasts (`open-light`, `open-lead`; a filed `strong` seat on
+ * `open-strong`); the light seat keeps the rule's name, and the open lead row asks for the move-up, so a struggling lead moves
+ * up to the next Claude row once.
  */
 export async function seatOf(
   deps: LeadDeps,
@@ -391,36 +423,47 @@ export async function seatOf(
   }
   // A filed seat that asked for the move-up is a start, not a verdict: once it was moved up, the next lead takes the lead row.
   if (issue.seat && !(issue.seat.moveUp && issue.movedUp > 0)) {
+    // The light rung's row was called `open` before the ladder: a seat filed on it (or on the tier alone) reads as `open-light`.
+    const legacy = issue.seat.role === LEGACY_OPEN_ROLE || (issue.seat.tier === 'open' && !issue.seat.role)
+    const filedRole = legacy ? OPEN_LIGHT_ROLE : issue.seat.role
+    const filedTier: Tier = legacy ? 'open-light' : issue.seat.tier
     // The filed seat names no program: only the row it was resolved from does. A row the table lost or no longer has a
     // profile for starts on the default program; a table that cannot be read is tried again.
-    const row = issue.seat.role ? await deps.roles.role(issue.seat.role) : null
+    const row = filedRole ? await deps.roles.role(filedRole) : null
     if (row && !row.ok && row.error.kind !== 'refused') return row
     const program = row?.ok ? row.value.program : undefined
-    // The tier `open` is no Claude Code word: a seat of it whose row is gone is refused, never started on the default program.
-    if (issue.seat.tier === 'open' && !program) {
+    // An open tier is no Claude Code word: a seat of it whose row is gone is refused, never started on the default program.
+    if (isOpenTier(filedTier) && !program) {
       return err(
         portError(
           'refused',
-          issue.seat.role
-            ? `the seat's tier is open but role "${issue.seat.role}" no longer names a program`
-            : "the seat's tier is open and no role row names its program",
+          filedRole
+            ? `the seat's tier is ${filedTier} but role "${filedRole}" no longer names a program`
+            : `the seat's tier is ${filedTier} and no role row names its program`,
         ),
       )
     }
     // A tier is the vocabulary of its program: a seat filed on one row and met by a row that now names a program on another
     // tier is refused, never handed a tier word the program does not know.
-    if (row?.ok && program && row.value.tier !== issue.seat.tier) {
+    if (row?.ok && program && row.value.tier !== filedTier) {
       return err(
         portError(
           'refused',
-          `role "${issue.seat.role}" names program "${program}" on tier ${row.value.tier} now, and the seat was filed on tier ${issue.seat.tier}`,
+          `role "${filedRole}" names program "${program}" on tier ${row.value.tier} now, and the seat was filed on tier ${filedTier}`,
         ),
       )
     }
+    // A filed `strong` seat names a rung, not a program: the open seat takes it when it may (nothing starts on the strong row
+    // unfiled). Every other filed seat is the filer's and stays where it was filed.
+    if (filedRole === STRONG_ROLE && !issue.seat.moveUp) {
+      const open = await openRow(deps, issue, place, { role: OPEN_STRONG_ROLE, rung: 'strong' })
+      if (!open.ok) return open
+      if (open.value) return ok({ ...open.value, role: OPEN_STRONG_ROLE, rule: null })
+    }
     return ok({
-      tier: issue.seat.tier,
+      tier: filedTier,
       effort: issue.seat.effort,
-      role: issue.seat.role,
+      role: filedRole,
       ...(program ? { program } : {}),
       rule: null,
       ...(issue.seat.moveUp ? { moveUp: true as const } : {}),
@@ -437,15 +480,18 @@ export async function seatOf(
     triageSmall: issue.size === 'small' && (await (deps.lightGate?.().catch(() => false) ?? false)),
   })
   if (rule) {
-    const open = place && deps.openSeat ? await deps.roles.role(OPEN_ROLE) : null
-    if (open && !open.ok && open.error.kind !== 'refused') return open
-    if (place && open?.ok && open.value.program && (await opensSeat(deps, issue, place, open.value.program))) {
-      return ok({ ...open.value, role: OPEN_ROLE, rule })
-    }
+    const open = await openRow(deps, issue, place, { role: OPEN_LIGHT_ROLE, rung: 'light' })
+    if (!open.ok) return open
+    if (open.value) return ok({ ...open.value, role: OPEN_LIGHT_ROLE, rule })
     const light = await deps.roles.role(LIGHT_ROLE)
     if (light.ok) return ok({ ...light.value, role: LIGHT_ROLE, rule })
     if (light.error.kind !== 'refused') return light
   }
+  // The lead rung: the open lead row asks for the move-up as the Claude lead row does when filed with it, so a struggling
+  // lead is handed to the strong row.
+  const openLead = await openRow(deps, issue, place, { role: OPEN_LEAD_ROLE, rung: 'lead' })
+  if (!openLead.ok) return openLead
+  if (openLead.value) return ok({ ...openLead.value, role: OPEN_LEAD_ROLE, rule: null, moveUp: true })
   const lead = await deps.roles.lead()
   return lead.ok ? ok({ ...lead.value, role: LEAD_ROLE, rule: null }) : lead
 }

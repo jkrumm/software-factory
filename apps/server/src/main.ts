@@ -231,7 +231,7 @@ async function main(env: Environment): Promise<void> {
     leadPrograms(leadSettings).map((program) => program.id),
   )
   const light = lightReaders(sql, systemClock)
-  const open = openReaders(sql, systemClock)
+  const open = openReaders(sql, systemClock, leadSettings.openWhen)
   // The planned seat is what the lead's start would choose now: the `lead` row, or the `light` row when the light rule names the Issue.
   const seatTable = plannedSeatTable({ roles, light })
   // The two reviewer rows as the table stands: the seat a review's record names, and the words beside the Improve numbers.
@@ -588,6 +588,10 @@ async function main(env: Environment): Promise<void> {
       queueReasons,
       seatTable,
       reviewerRows,
+      openState: async () => ({
+        when: leadSettings.openWhen,
+        claudeShort: (await open.openSeat?.claudeShort?.().catch(() => null)) ?? null,
+      }),
       quotaAtReset: ledgerQuotaReader(),
       machine,
       ciTimes,

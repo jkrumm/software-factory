@@ -1,3 +1,5 @@
+import type { OpenWhen } from '@software-factory/contract'
+import type { Rung } from '../domains/leads/light.ts'
 import type {
   ApiErrorPorts,
   LeadStore,
@@ -62,8 +64,12 @@ export interface LeadDeps {
   openSeat?: {
     /** the metered key's rolling 30-day spend in dollars; null: no snapshot, or a stale one */
     spend(now: Date): Promise<number | null>
-    /** false only while the open seat is shown worse than the light row; unmeasured is true */
-    gate(): Promise<boolean>
+    /** false only while the open seat of the rung is shown worse than the rung's Claude row; unmeasured is true */
+    gate(rung: Rung): Promise<boolean>
+    /** `FACTORY_OPEN_WHEN`; unset: `always` */
+    when?: OpenWhen
+    /** every Claude account is closed on its weekly window now; read only under `claude-short`, and unset reads as false */
+    claudeShort?(): Promise<boolean>
   }
   /** whether the cheap reviewer row takes every non-deep review (`domains/leads/reviewer.ts`'s tripwire); unset: the starting share */
   reviewerTakesAll?: () => Promise<boolean>

@@ -37,7 +37,7 @@ or `gtimeout` (unbounded when the host has neither).
 | `role get <role> --format json` | a spawn with `--role` | fails open: one stderr line, the spawn keeps its default model and effort |
 | `session note <key> <text>` | `rd say` to a named agent | fails closed unless the factory says the session does not exist |
 
-`role get` must print exactly `{"role","tier","effort"}` with a tier of `haiku|sonnet|opus`; anything else fails open (the tier `open` of a row that names another program included: `rd` starts Claude Code only).
+`role get` must print exactly `{"role","tier","effort"}` with a tier of `haiku|sonnet|opus`; anything else fails open (the open tiers of a row that names another program included: `rd` starts Claude Code only).
 An answer of `not_found` (or a role name that is not `[A-Za-z][A-Za-z0-9_-]*`) is a usage error, exit 2, and nothing
 starts.
 

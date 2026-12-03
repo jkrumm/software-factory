@@ -341,8 +341,8 @@ export async function startWorld(): Promise<World> {
               ? ok({ tier: 'opus' as const, effort: 'high' as const })
               : name === 'deep'
                 ? ok({ tier: 'opus' as const, effort: 'max' as const })
-                : name === 'open'
-                  ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'opencode' })
+                : name === 'open-light' || name === 'open-lead' || name === 'open-strong'
+                  ? ok({ tier: name, effort: 'high' as const, program: 'opencode' })
                   : name === 'stub' && !world.stubGone
                     ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'stub' })
                     : err(portError('refused', `no role "${name}"`)),

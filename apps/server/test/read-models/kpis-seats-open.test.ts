@@ -24,17 +24,33 @@ async function event(issue: string, version: number, kind: string, at: Date, pay
       ${kind === 'filed' ? null : 'working'}, ${kind === 'filed' ? 'settling' : 'working'})`
 }
 
-async function lead(n: number, role: 'open' | 'light') {
+type Kind = 'open' | 'light' | 'open-lead' | 'lead' | 'open-strong' | 'strong'
+
+/** the seat a first lead started on, as `lead_started` stores it; `open` is the light rung's row before the ladder */
+const SEATS: Record<Kind, Record<string, unknown>> = {
+  open: { tier: 'open', effort: 'high', role: 'open', rule: 'kind:docs', program: 'opencode' },
+  light: { tier: 'haiku', effort: 'high', role: 'light', rule: 'kind:docs' },
+  'open-lead': { tier: 'open-lead', effort: 'high', role: 'open-lead', program: 'opencode', moveUp: true },
+  lead: { tier: 'sonnet', effort: 'high', role: 'lead' },
+  'open-strong': { tier: 'open-strong', effort: 'high', role: 'open-strong', program: 'opencode' },
+  strong: { tier: 'opus', effort: 'high', role: 'strong' },
+}
+
+async function lead(n: number, kind: Kind) {
   const issue = `issue_${n}`
+  const seat = SEATS[kind]
   await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, 'app', 'working', 3)`
-  await event(issue, 1, 'filed', ago(10), {})
-  const seat =
-    role === 'open'
-      ? { tier: 'open', effort: 'high', role, rule: 'kind:docs', program: 'opencode' }
-      : { tier: 'haiku', effort: 'high', role, rule: 'kind:docs' }
+  // a filed strong seat is what the strong row's Issues start on
+  await event(
+    issue,
+    1,
+    'filed',
+    ago(10),
+    kind === 'strong' || kind === 'open-strong' ? { seat: { role: 'strong' } } : {},
+  )
   await event(issue, 2, 'lead_started', ago(9), { attempt: 1, terminal: 't', seat })
   await sql`INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at, started_at, tier, effort, program)
-    VALUES (${issue}, 1, ${`b-${n}`}, ${ago(9)}, ${ago(9)}, ${seat.tier}, 'high', ${role === 'open' ? 'opencode' : null})`
+    VALUES (${issue}, 1, ${`b-${n}`}, ${ago(9)}, ${ago(9)}, ${seat.tier}, 'high', ${seat.program ?? null})`
   await sql`INSERT INTO factory.quality_watches (key, issue_id, attempt, watch, started_at, window_ms, answer, answered_at)
     VALUES (${`w:${issue}`}, ${issue}, 1, 1, ${ago(2)}, 0, 'passed', ${ago(1)})`
 }
@@ -44,6 +60,10 @@ beforeAll(async () => {
   sql = db.sql
   for (let n = 1; n <= 10; n += 1) await lead(n, 'open')
   for (let n = 11; n <= 20; n += 1) await lead(n, 'light')
+  for (let n = 21; n <= 30; n += 1) await lead(n, 'open-lead')
+  for (let n = 31; n <= 40; n += 1) await lead(n, 'lead')
+  for (let n = 41; n <= 50; n += 1) await lead(n, 'open-strong')
+  for (let n = 51; n <= 60; n += 1) await lead(n, 'strong')
   await sql`CREATE SCHEMA usage`
   await sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
   await sql`CREATE TABLE usage.records_unique (session_id bigint, cost_usd numeric)`
@@ -61,12 +81,17 @@ const cost = (issues: readonly string[]) => costOfIssues(sql, issues, 5_000)
 describe('the open seat', () => {
   test('is its own row with dollars per Issue from the gateway rows of its spawn keys; its Issues leave the light row', async () => {
     const { rows, delivery } = await readSeatKpis(sql, W, { now: NOW, cost })
-    expect(rows.map((row) => row.seat)).toEqual(['light', 'open', 'lead'])
-    const open = rows.find((row) => row.seat === 'open')
+    expect(rows.map((row) => row.seat)).toEqual(['light', 'open-light', 'open-lead', 'open-strong', 'lead', 'filed'])
+    // the light rung's row before the ladder (role open) reads as open-light
+    const open = rows.find((row) => row.seat === 'open-light')
     expect(open).toMatchObject({ tier: null, issues: 10, firstWatches: 10, firstPassRate: 1, movedUp: 0 })
     expect(open?.costPerIssue).toBeCloseTo(0.4)
     expect(rows.find((row) => row.seat === 'light')).toMatchObject({ issues: 10 })
+    expect(rows.find((row) => row.seat === 'open-lead')).toMatchObject({ issues: 10, movedUp: 0 })
+    expect(rows.find((row) => row.seat === 'open-strong')).toMatchObject({ issues: 10 })
+    expect(rows.find((row) => row.seat === 'lead')).toMatchObject({ issues: 10 })
     expect(delivery.light.issues).toBe(10)
+    expect(delivery.lead.issues).toBe(10)
   })
 
   test("the gate is open while unmeasured or not shown worse, closed once a measured pass rate is far under light's", async () => {
@@ -77,4 +102,21 @@ describe('the open seat', () => {
     await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ('issue_6', 'issue_7')`
     expect(await readOpenGate(sql, { now: NOW, cost })).toBe(true)
   })
+
+  test.each([
+    ['lead', ['issue_21', 'issue_22', 'issue_23', 'issue_24', 'issue_25'], ['issue_26', 'issue_27']],
+    ['strong', ['issue_41', 'issue_42', 'issue_43', 'issue_44', 'issue_45'], ['issue_46', 'issue_47']],
+  ] as const)(
+    'the %s rung is read against its own Claude row, and the light rung is not touched',
+    async (rung, worse, rest) => {
+      expect(await readOpenGate(sql, { now: NOW, cost, rung })).toBe(true)
+      await sql`UPDATE factory.quality_watches SET answer = 'regressed' WHERE issue_id IN ${sql([...worse])}`
+      expect(await readOpenGate(sql, { now: NOW, cost, rung })).toBe(false)
+      // the other rung's gate reads its own figures
+      expect(await readOpenGate(sql, { now: NOW, cost, rung: rung === 'lead' ? 'strong' : 'lead' })).toBe(true)
+      // too few finished first watches on the open seat is no reading
+      await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ${sql([...rest])}`
+      expect(await readOpenGate(sql, { now: NOW, cost, rung })).toBe(true)
+    },
+  )
 })

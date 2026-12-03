@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
   judgeLightGate,
+  judgeOpenRung,
   KPI_SEATS,
   moveSignOf,
   type MoveStepKpis,
@@ -10,6 +11,7 @@ import {
   moveUpTimeBound,
   regressionGap,
   SEAT_DELIVERY_DEFINITIONS,
+  STRONG_ROLE,
   type SeatDelivery,
   type SeatKpiRow,
   type SeatKpis,
@@ -40,6 +42,8 @@ const Fact = z.object({
   /** the tier and effort the first lead ran on: what a filed row is split by */
   tier: z.string().nullable(),
   effort: z.string().nullable(),
+  /** the role row the first lead's seat names; null on a seat that named none */
+  role: z.string().nullable(),
   /** triage's size of the work, of the latest settle that named one; null when it judged none */
   size: z.string().nullable(),
   moved_up: z.boolean(),
@@ -79,8 +83,8 @@ interface Pair {
 const NO_PAIR: Pair = { tier: null, effort: null }
 
 const onLightSeat = (fact: Fact): boolean => fact.first_watch_light === true
-/** The seats the light rule names: light and open both move up to the lead row. */
-const ruleSeat = (seat: Seat): boolean => seat === 'light' || seat === 'open'
+/** The seats the light rule names: light and open-light both move up to the lead row. */
+const ruleSeat = (seat: Seat): boolean => seat === 'light' || seat === 'open-light'
 const anySeat = (): boolean => true
 const stepOf = (move: MoveFact): Step => (move.move_to === 'strong' ? 'lead' : 'light')
 
@@ -102,18 +106,20 @@ export async function factsOf(sql: SQL, w: Window, now: Date): Promise<Fact[]> {
     cohort AS (
       SELECT f.issue_id,
         CASE
-          WHEN f.rule IS NOT NULL AND f.role = 'open' THEN 'open'
+          WHEN f.rule IS NOT NULL AND f.role IN ('open', 'open-light') THEN 'open-light'
+          WHEN f.role = 'open-lead' THEN 'open-lead'
+          WHEN f.role = 'open-strong' THEN 'open-strong'
           WHEN f.rule IS NOT NULL THEN 'light'
           WHEN fl.payload ? 'seat' OR EXISTS (
             SELECT 1 FROM factory.issue_events x
             WHERE x.issue_id = f.issue_id AND x.kind = 'seated' AND x.result = 'applied') THEN 'filed'
           ELSE 'lead'
         END AS seat,
-        f.tier, f.effort, f.lead_move_up,
+        f.tier, f.effort, f.role, f.lead_move_up,
         fl.at AS filed_at, f.at AS started_at
       FROM first f JOIN factory.issue_events fl ON fl.issue_id = f.issue_id AND fl.version = 1
       WHERE f.at >= ${w.from} AND f.at < ${w.to})
-    SELECT c.issue_id, c.seat, c.tier, c.effort, c.lead_move_up, c.started_at,
+    SELECT c.issue_id, c.seat, c.tier, c.effort, c.role, c.lead_move_up, c.started_at,
       (SELECT s.payload->>'size' FROM factory.issue_events s
         WHERE s.issue_id = c.issue_id AND s.kind = 'settled' AND s.result = 'applied' AND s.payload->>'size' IS NOT NULL
         ORDER BY s.version DESC LIMIT 1) AS size,
@@ -499,27 +505,39 @@ export async function readTripwire(
 }
 
 /**
- * Whether the open seat is not shown worse than the light row: `judgeLightGate` on the open seat's figures against light's,
- * over the window the open seat's finished first watches set (`tripwireFrom`). Unmeasured (too few watches, no cost) is not
- * worse: only a measured break closes it.
+ * Whether the open seat of a rung is not shown worse than the Claude row it replaces, over the window the open seat's
+ * finished first watches set (`tripwireFrom`). Light: `judgeLightGate` on the open-light figures against light's. Lead and
+ * strong: the pass-rate test alone (`judgeOpenRung`) against the lead row's Issues and the filed strong seats' (the Claude
+ * Issues that started there unmoved). Unmeasured (too few watches, no cost) is not worse: only a measured break is false.
  */
 export async function readOpenGate(
   sql: SQL,
-  options: { now: Date; cost: CostOf; usageTimeoutMs?: number },
+  options: { now: Date; cost: CostOf; usageTimeoutMs?: number; rung?: 'light' | 'lead' | 'strong' },
 ): Promise<boolean> {
+  const rung = options.rung ?? 'light'
   const usageTimeoutMs = options.usageTimeoutMs ?? USAGE_TIMEOUT_MS
+  const openSeat: Seat = `open-${rung}`
   const longest = await factsOf(sql, windowOf(options.now, TRIPWIRE_MAX_DAYS), options.now)
+  const finished = (fact: Fact): boolean =>
+    fact.seat === openSeat && fact.first_watch !== null && (rung !== 'light' || fact.first_watch_light === true)
   const from = tripwireFrom({
     now: options.now,
-    watchAts: longest
-      .filter((fact) => fact.seat === 'open' && fact.first_watch_light === true && fact.first_watch !== null)
-      .map((fact) => fact.started_at),
+    watchAts: longest.filter(finished).map((fact) => fact.started_at),
   })
   const recent = longest.filter((fact) => fact.started_at >= from)
+  const none = { cost: null, ms: null }
+  if (rung !== 'light') {
+    const base = recent.filter((fact) =>
+      rung === 'lead' ? fact.seat === 'lead' : fact.seat === 'filed' && fact.role === STRONG_ROLE,
+    )
+    const figures = (facts: readonly Fact[]) =>
+      deliveryOf(facts, { onSeat: anySeat, movedUp: null, priced: null, moved: none })
+    return judgeOpenRung({ open: figures(recent.filter((fact) => fact.seat === openSeat)), base: figures(base) })
+  }
   const { light, bound } = await readDelivery(sql, recent, { cost: options.cost, usageTimeoutMs })
   const open = deliveryOf(
-    recent.filter((fact) => fact.seat === 'open'),
-    { onSeat: onLightSeat, movedUp: (fact) => fact.moved_up, priced: null, moved: { cost: null, ms: null } },
+    recent.filter((fact) => fact.seat === openSeat),
+    { onSeat: onLightSeat, movedUp: (fact) => fact.moved_up, priced: null, moved: none },
   )
   return judgeLightGate({ light: open, lead: light, bound: bound?.share ?? null }).met !== false
 }

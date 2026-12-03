@@ -170,3 +170,16 @@ export function judgeLightGate(input: { light: SeatFigures; lead: SeatFigures; b
     passGap: gap && { points: gap.gap * 100, lower: gap.lower * 100 },
   }
 }
+
+/**
+ * Whether the open seat of the lead or strong rung is not shown worse than the Claude row it replaces: the same pass-rate
+ * test as the light seat's (`TRIPWIRE_POINTS` under, at the lower bound of the gap), and nothing else: these rungs have no
+ * move-up cost to weigh against. Unmeasured (fewer than `TRIPWIRE_MIN_WATCHES` finished first watches on the open seat, or no
+ * rate on either) is not worse: only a measured break is `false`.
+ */
+export function judgeOpenRung(input: { open: SeatFigures; base: SeatFigures }): boolean {
+  const { open, base } = input
+  if (open.finishedWatches < TRIPWIRE_MIN_WATCHES) return true
+  const gap = passGap({ light: open, lead: base })
+  return gap === null || gap.lower * 100 <= TRIPWIRE_POINTS
+}

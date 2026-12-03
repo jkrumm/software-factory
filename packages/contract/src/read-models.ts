@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { QueueReason, QueueStatesView } from './capacity.ts'
 import { IssueRef } from './planning.ts'
-import { EFFORTS, LeadSeat, TIERS } from './roles.ts'
+import { EFFORTS, LeadSeat, OPEN_WHEN, TIERS } from './roles.ts'
 import {
   ISSUE_KINDS,
   ISSUE_ORIGINS,
@@ -477,8 +477,12 @@ export const Kpi = z
   .meta({ id: 'Kpi' })
 export type Kpi = z.infer<typeof Kpi>
 
-/** The seats a lead starts on, as the seat table groups them: the light row, the open seat (the light rule's Issues of an open project on the OpenCode seat), the lead row, a seat the filer named. */
-export const KPI_SEATS = ['light', 'open', 'lead', 'filed'] as const
+/**
+ * The seats a lead starts on, as the seat table groups them: the light row, the open seat of each rung (`open-light`: the light
+ * rule's Issues of an open project; `open-lead`: the lead row's; `open-strong`: a filed strong seat's, on the OpenCode seat),
+ * the lead row, a seat the filer named.
+ */
+export const KPI_SEATS = ['light', 'open-light', 'open-lead', 'open-strong', 'lead', 'filed'] as const
 
 /**
  * The Issues whose first lead started in the window, grouped by the seat that first lead ran on: an Issue counts for the
@@ -813,6 +817,8 @@ export const SeatsModel = z
     window: z.strictObject({ from: at, to: at }),
     /** the current window's Issues by the seat their first lead ran on */
     seats: SeatKpis,
+    /** when the open seat takes work (`FACTORY_OPEN_WHEN`), and whether every Claude account is closed on its weekly window now (null: not read) */
+    open: z.strictObject({ when: z.enum(OPEN_WHEN), claudeShort: z.boolean().nullable() }),
     /** the current window's seat mix: the tier shares, and the light row's move-ups by size */
     mix: SeatMix,
     /** the windows of `days` days before the current one, oldest first, none ending before the counting epoch (the one it falls into starts at it) */

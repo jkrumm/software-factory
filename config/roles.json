@@ -8,6 +8,8 @@
     "reviewer": { "tier": "sonnet", "effort": "medium" },
     "reviewer-cheap": { "tier": "haiku", "effort": "high" },
     "Explore": { "tier": "haiku", "effort": "high" },
-    "open": { "tier": "open", "effort": "high", "program": "opencode" }
+    "open-light": { "tier": "open-light", "effort": "high", "program": "opencode" },
+    "open-lead": { "tier": "open-lead", "effort": "high", "program": "opencode" },
+    "open-strong": { "tier": "open-strong", "effort": "high", "program": "opencode" }
   }
 }
