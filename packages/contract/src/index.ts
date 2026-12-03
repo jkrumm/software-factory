@@ -165,7 +165,9 @@ export {
 export {
   BlockBody,
   CloseBody,
+  DATED_DEFER_CUT_NOTICE,
   DATED_WORK_NOTICE,
+  DEFER_DATED_MAX_DAYS,
   DEFER_MAX_HOURS,
   DeferBody,
   HookEventAnswer,

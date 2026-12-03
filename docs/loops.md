@@ -54,7 +54,7 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   directory. Unknown processes, pid 1, this server and its ancestors are never touched. SIGTERM first, SIGKILL on a later pass.
 
 **Dated work** (`issue new --not-before`): the Issue queues as any other, its queue reason is `date` (`opensAt`) until the instant passes, and no inferred
-edge makes another Issue wait behind it. A lead's `issue defer --until` is cut to 24 hours (`deferIssue`).
+edge makes another Issue wait behind it. A lead's `issue defer --until` is cut to 24 hours (`deferIssue`); with `--dated` (and a `--reason` naming the event) it is cut to 30 days, for a filed Issue that waits on a dated event.
 
 **Inferred edges** (`planning_edges.inferred_by`). Triage adds none (`settleRule` answers `size` where it once answered `ask`): a settle answer's kind and size are taken, its edges are
 never read. The `inferred_by` column records who added a standing edge, and it is the only kind of edge the plan steward takes out of an Issue that merely waits.

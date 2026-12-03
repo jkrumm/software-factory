@@ -29,7 +29,7 @@ A lead is on it. A **claim** is its place in the repo.
 
 The Issue pauses on something named, and every wait has a named exit. A machine wait ends without a person.
 
-- **A defer** is the lead's own wait: until a time (24 hours at most), until other Issues close, or until its pull request is reviewed. None is a stall, and the claim goes back until it ends.
+- **A defer** is the lead's own wait: until a time (24 hours at most, 30 days with `--dated` and a reason naming the dated event), until other Issues close, or until its pull request is reviewed. None is a stall, and the claim goes back until it ends.
 - **A stall** is a wait with a machine cause: a lead that is walled, blocked or gone. The **steward** ends it: it wakes, requeues or backs off by rule first and asks a workflow only for what the rules cannot read. It never asks you a question, and raises an Errand only where your hands alone can end the stall. A stall that outlives every backoff is dropped, and its work is filed again as a signal.
 - **A wait on you** is a Decision, a review, an Errand or your own pause.
 

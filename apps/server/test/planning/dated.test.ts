@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { DATED_WORK_NOTICE, type DeferBody, LeadVerbAnswer, NewIssueBody } from '@software-factory/contract'
+import {
+  DATED_DEFER_CUT_NOTICE,
+  DATED_WORK_NOTICE,
+  type DeferBody,
+  LeadVerbAnswer,
+  NewIssueBody,
+} from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import type { LeadRoutes } from '../../src/api/leads.ts'
 import { admissionPass, capacityFacts } from '../../src/app/capacity-admit.ts'
@@ -231,5 +237,82 @@ describe("a lead's own timer", () => {
     }
     expect(shown.summary).toBe('In work (on a timer): the nightly run has to finish first.')
     expect(shown.timeline.map((line) => line.text)).toContain('Deferred: The nightly run has to finish first')
+  })
+
+  test('a dated wait of six days is applied as asked, with no notice', async () => {
+    const issue = await working()
+    const until = ahead(6 * 24).toISOString()
+    const answer = await api()(`/v1/issues/${issue}/defer`, {
+      attempt: 1,
+      until,
+      reason: 'effect 4.2.0 leaves the release cooldown',
+      dated: true,
+    })
+    expect(answer.status).toBe(200)
+    const body = LeadVerbAnswer.parse(await answer.json())
+    expect(body.result).toBe('applied')
+    expect(body.notice).toBeUndefined()
+    expect(await untilOf(issue)).toBe(until)
+  })
+
+  test('a dated wait past 30 days is applied as 30 days, and the answer says so', async () => {
+    const issue = await working()
+    const answer = await api()(`/v1/issues/${issue}/defer`, {
+      attempt: 1,
+      until: ahead(40 * 24).toISOString(),
+      reason: 'a window opens',
+      dated: true,
+    })
+    const body = LeadVerbAnswer.parse(await answer.json())
+    expect(body).toMatchObject({ result: 'applied', notice: DATED_DEFER_CUT_NOTICE })
+    expect(await untilOf(issue)).toBe(ahead(30 * 24).toISOString())
+  })
+
+  test('a dated retry of a date the plain defer cut is applied under the dated cap, not ignored', async () => {
+    const issue = await working()
+    const call = api()
+    const asked = ahead(10 * 24).toISOString()
+    await call(`/v1/issues/${issue}/defer`, { attempt: 1, until: asked })
+    expect(await untilOf(issue)).toBe(ahead(24).toISOString())
+    const again = LeadVerbAnswer.parse(
+      await (
+        await call(`/v1/issues/${issue}/defer`, { attempt: 1, until: asked, reason: 'a release cooldown', dated: true })
+      ).json(),
+    )
+    expect(again.result).toBe('applied')
+    expect(await untilOf(issue)).toBe(asked)
+  })
+
+  test('a dated retry of a date both caps cut is applied at the dated cap, not ignored', async () => {
+    const issue = await working()
+    const call = api()
+    const asked = ahead(40 * 24).toISOString()
+    await call(`/v1/issues/${issue}/defer`, { attempt: 1, until: asked })
+    expect(await untilOf(issue)).toBe(ahead(24).toISOString())
+    const again = LeadVerbAnswer.parse(
+      await (
+        await call(`/v1/issues/${issue}/defer`, { attempt: 1, until: asked, reason: 'a window opens', dated: true })
+      ).json(),
+    )
+    expect(again.result).toBe('applied')
+    expect(await untilOf(issue)).toBe(ahead(30 * 24).toISOString())
+  })
+
+  test('dated without a reason, or without until, is refused', async () => {
+    const issue = await working()
+    const call = api()
+    const noReason = await call(`/v1/issues/${issue}/defer`, {
+      attempt: 1,
+      until: ahead(48).toISOString(),
+      dated: true,
+    })
+    expect(noReason.status).toBe(422)
+    const noUntil = await call(`/v1/issues/${issue}/defer`, {
+      attempt: 1,
+      after: ['issue_1'],
+      reason: 'x',
+      dated: true,
+    })
+    expect(noUntil.status).toBe(422)
   })
 })
