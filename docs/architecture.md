@@ -205,7 +205,8 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
   a stall, a turn in progress or with background work, a process under it, a slot in its worktree. The wake resumes the session (`HcTerminals.revive`, Claude Code's `--resume`).
   A live terminal that runs no agent after a restart is a lost lead (`lead_losses`).
 - **Stop rule** (`domains/leads/stop.ts`): a lead that stops with nothing reported is sent back once; the next stop is let through.
-- **Finalize** (`app/leads-finalize.ts`): transcripts archived (zstd, kept `FACTORY_ARCHIVE_RETENTION_DAYS` days). The worktree and branch go when their
+- **Finalize** (`app/leads-finalize.ts`): transcripts archived (zstd, kept `FACTORY_ARCHIVE_RETENTION_DAYS` days); an OpenCode
+  lead reports its session database as its transcript, whose `session_message` rows are exported as JSONL (the database stays). The worktree and branch go when their
   commits are on the base (`git cherry` for squashed patches). Tracked files that are only gone are restored first and hold nothing; untracked files are copied to the archive, build output is deleted, and a kept tree of a
   closed Issue is looked at hourly (`app/leads-sweep.ts`). On close every `factory/<issue>-*` branch goes once it is on origin's default (`adapters/git/branches.ts`).
 

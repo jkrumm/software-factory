@@ -12,6 +12,6 @@ export function leadPrograms(s: LeadSettings): LeadProgram[] {
       accountsFile: s.accountsFile,
       home: s.home,
     }),
-    openCode({ bin: s.openCodeBin, pluginDir: s.openCodePlugin }),
+    openCode({ bin: s.openCodeBin, pluginDir: s.openCodePlugin, dbDir: s.openCodeDbDir }),
   ]
 }

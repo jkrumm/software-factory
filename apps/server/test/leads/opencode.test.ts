@@ -16,7 +16,11 @@ import {
   type FakeTerminal,
 } from '../../../../tests/scenarios/fakes/hc-state.ts'
 
-const profile = openCode({ bin: '/opt/oc-lead', pluginDir: '/release/integrations/opencode/factory-lead' })
+const profile = openCode({
+  bin: '/opt/oc-lead',
+  pluginDir: '/release/integrations/opencode/factory-lead',
+  dbDir: '/data/opencode/lead',
+})
 
 describe('the opencode profile', () => {
   test('a start is the launcher, the tier and effort words, the session of the key and the brief last', () => {
@@ -103,9 +107,9 @@ describe('the opencode profile', () => {
     expect(inputTextOf(openCodeScreen('Ask anything... "Fix broken tests"'))).toBe('')
   })
 
-  test('it reports the events its plugin sends, and has no limit wall and no transcript', async () => {
+  test('it reports the events its plugin sends, and has no limit wall; its transcript is its database', async () => {
     expect(profile.events).toEqual(['session_started', 'turn_started', 'turn_ended', 'api_error', 'session_ended'])
-    expect(await profile.transcriptDirs()).toEqual([])
+    expect(await profile.transcriptDirs()).toEqual(['/data/opencode/lead'])
   })
 
   test('the brief section: no subagents, the review by the lead itself, no model id', () => {

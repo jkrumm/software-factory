@@ -58,8 +58,9 @@ const partsOf = (event) => ({
  *
  * - `run(name, input)`: `factory hook <name>` with the JSON on stdin, resolving `{ code, out, err }`.
  * - `reprompt(sessionID, text)`: puts text into the session as a new turn; may be absent.
+ * - `transcript`: the session's database (`OPENCODE_DB`, set by `oc-lead`), reported as the transcript path.
  */
-export function createReporter({ cwd, run, reprompt }) {
+export function createReporter({ cwd, run, reprompt, transcript }) {
   let root = null
   let started = false
   let queue = Promise.resolve()
@@ -72,9 +73,17 @@ export function createReporter({ cwd, run, reprompt }) {
   }
   const call = (name, input) => run(name, { cwd, ...input }).catch(() => ({ code: -1, out: '', err: '' }))
 
+  const sessionStart = (sessionID, source) =>
+    call('session-start', {
+      hook_event_name: 'SessionStart',
+      session_id: sessionID,
+      source,
+      ...(transcript ? { transcript_path: transcript } : {}),
+    })
+
   const start = async (sessionID, source) => {
     started = true
-    await call('session-start', { hook_event_name: 'SessionStart', session_id: sessionID, source })
+    await sessionStart(sessionID, source)
   }
 
   return {
@@ -116,11 +125,7 @@ export function createReporter({ cwd, run, reprompt }) {
           await call('stop-failure', { hook_event_name: 'StopFailure', session_id: sessionID, ...failureOf(data) })
         } else if (type === 'session.compaction.ended') {
           // The context was summarized: the server's one line tells the lead to read its Issue again.
-          const answer = await call('session-start', {
-            hook_event_name: 'SessionStart',
-            session_id: sessionID,
-            source: 'compact',
-          })
+          const answer = await sessionStart(sessionID, 'compact')
           const line = answer.out.trim()
           if (line && reprompt) await Promise.resolve(reprompt(sessionID, line)).catch(() => {})
         }
@@ -138,6 +143,7 @@ export default {
     const reporter = createReporter({
       cwd: ctx.location?.directory ?? process.cwd(),
       run: runHook,
+      transcript: process.env.OPENCODE_DB,
       reprompt:
         typeof ctx.session?.prompt === 'function'
           ? (sessionID, text) => ctx.session.prompt({ sessionID, text })

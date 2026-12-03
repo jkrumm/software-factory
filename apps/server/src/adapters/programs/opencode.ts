@@ -8,6 +8,8 @@ export interface OpenCodeOptions {
   bin: string
   /** the plugin directory that reports the lead's turns (`integrations/opencode/factory-lead` of the release) */
   pluginDir: string
+  /** where the launcher keeps its session databases, one per session: what the plugin reports as the transcript */
+  dbDir: string
 }
 
 /** OpenCode's session id rule, which the launcher checks too: it starts with `ses` and holds letters, digits, `_`, `.` and `-`. */
@@ -115,7 +117,7 @@ export function openCode(options: OpenCodeOptions): LeadProgram {
     brief: briefOf,
     // The plugin has no `limit_stop` (a gateway wall is no Claude Code account's) and no notification hook.
     events: ['session_started', 'turn_started', 'turn_ended', 'api_error', 'session_ended'],
-    // OpenCode keeps its history in its own database, which the factory reads no transcript from.
-    transcriptDirs: async () => [],
+    // OpenCode keeps its history in one database per session: the transcript archive exports its messages.
+    transcriptDirs: async () => [options.dbDir],
   }
 }
