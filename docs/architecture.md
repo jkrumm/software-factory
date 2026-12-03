@@ -420,7 +420,7 @@ The rules each loop applies (what it decides and files), dated work, edges, the 
   the tests. A body that does not parse is exit 9.
 - **The CLI is generated** from the OpenAPI document (`apps/cli/scripts/generate.ts`) and keeps agw's contract (`docs/operations.md` "The CLI"). Hook, slot,
   lock, land, follow, retro, role and issue schema verbs are hand-written. Retired commands answer with the way to the same thing (`apps/cli/src/retired.ts`).
-- **A stop cuts no work** (`shutdown.ts`, `kernel/pass-stop.ts`): the drain signal reaches every pass and none starts after it. A pass that is ended throws
+- **A stop cuts no work** (`basalt-server/lifecycle` owns the signals, the drain and its deadline; its steps are in `main.ts` and `shutdown.ts`; `kernel/pass-stop.ts`): the drain signal reaches every pass and none starts after it. A pass that is ended throws
   `PassStopped`, which is neither a failure nor a recorded pass, so the next boot runs it. Requests in flight get 5 s; passes keep a 10 s grace inside the 30 s deadline.
 - **A restart is waited out** (`packages/client` `sendPatient`, `apps/cli/src/restart-wait.ts`): a closed port is retried for up to 90 s
   (`FACTORY_RESTART_WAIT_MS`), 10 minutes while `data/deploy.lock` names a live pid. A reset or timeout is retried only for a read or a repeatable write

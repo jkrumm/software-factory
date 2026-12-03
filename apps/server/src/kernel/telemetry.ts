@@ -12,31 +12,41 @@ import type { PortError, Result } from './result.ts'
 export type AttrValue = string | number | boolean
 export type Attrs = Record<string, AttrValue | null | undefined>
 
-export interface SpanRecord {
-  traceId: string
-  spanId: string
-  parentSpanId: string | null
-  name: string
-  startMs: number
+export interface SpanEnd {
   endMs: number
   failed: boolean
   attrs: Record<string, AttrValue>
+}
+
+/** A span that has begun. Nothing of it leaves the process unless it ends, so a pass nothing happened in is dropped whole. */
+export interface OpenSpan {
+  end(end: SpanEnd): void
+}
+
+export interface SpanStart {
+  name: string
+  startMs: number
+  /** the span it runs under; null starts its own trace */
+  parent: OpenSpan | null
 }
 
 export interface LogRecord {
   atMs: number
   level: 'warn' | 'error'
   event: string
-  traceId: string | null
-  spanId: string | null
+  /** the loop pass it happened in: the record joins that span's trace */
+  span: OpenSpan | null
   attrs: Record<string, AttrValue>
 }
 
-/** Where the records go. Both calls only queue: they never throw, never wait and never touch the network. */
+/** Where the records go. Its calls only queue: they never throw, never wait and never touch the network. */
 export interface TelemetrySink {
-  span(span: SpanRecord): void
+  open(start: SpanStart): OpenSpan
   log(log: LogRecord): void
 }
+
+/** A call inside a pass, held until the pass knows whether it is recorded. */
+type Call = Omit<SpanStart, 'parent'> & SpanEnd
 
 /** The attribute names a record may carry; any other is dropped. Ids, names, kinds, counts and durations only. */
 const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
@@ -88,16 +98,12 @@ export function installTelemetry(next: TelemetrySink | null): () => void {
 
 export const telemetryOn = (): boolean => sink !== null
 
-const hex = (bytes: number): string =>
-  [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('')
-
 /** What one loop pass or request collects while it runs. */
 interface Scope {
-  traceId: string
-  spanId: string
+  span: OpenSpan | null
   loop: string
   /** the calls made inside it, kept only if the pass is */
-  buffer: SpanRecord[]
+  buffer: Call[]
   /** the pass did something: it called agw or changed an Issue */
   active: boolean
   /** a call inside it failed */
@@ -134,8 +140,7 @@ export function logEvent(level: LogRecord['level'], event: string, attrs: Attrs 
       atMs: Date.now(),
       level,
       event,
-      traceId: scope?.traceId ?? null,
-      spanId: scope?.spanId ?? null,
+      span: scope?.span ?? null,
       attrs: cleanAttrs({ ...(scope ? { loop: scope.loop } : {}), ...attrs }),
     })
   } catch {
@@ -163,13 +168,26 @@ export function reportLine(level: LogRecord['level'], line: string, event: strin
   quietly(() => (level === 'error' ? console.error(line) : console.warn(line)))
 }
 
-const emit = (span: SpanRecord): void => {
+/** Opens a span, or null: off, or a sink that failed (telemetry never reaches a pass). */
+const open = (start: SpanStart): OpenSpan | null => {
   try {
-    sink?.span(span)
+    return sink?.open(start) ?? null
+  } catch {
+    return null
+  }
+}
+
+const close = (span: OpenSpan | null, { endMs, failed, attrs }: SpanEnd): void => {
+  try {
+    span?.end({ endMs, failed, attrs })
   } catch {
     // telemetry never reaches a pass
   }
 }
+
+/** A span that is already over: opened and ended at once. */
+const emit = (call: Call, parent: OpenSpan | null): void =>
+  close(open({ name: call.name, startMs: call.startMs, parent }), call)
 
 /**
  * One loop pass. The calls inside it buffer; at the end the pass and its calls are recorded when the pass failed, a call in it
@@ -182,8 +200,9 @@ export async function tracePass<E = PortError>(
   run: () => Promise<Result<unknown, E>>,
 ): Promise<Result<unknown, E>> {
   if (!sink) return run()
-  const scope: Scope = { traceId: hex(16), spanId: hex(8), loop, buffer: [], active: false, failed: false }
   const startMs = Date.now()
+  const span = open({ name: `loop.${loop}`, startMs, parent: null })
+  const scope: Scope = { span, loop, buffer: [], active: false, failed: false }
   let outcome: Attrs = { result: 'ok' }
   let failed = false
   try {
@@ -209,17 +228,12 @@ export async function tracePass<E = PortError>(
     const endMs = Date.now()
     if (failed) scopes.run(scope, () => logEvent('error', 'loop.pass_failed', outcome))
     if (failed || scope.failed || scope.active) {
-      emit({
-        traceId: scope.traceId,
-        spanId: scope.spanId,
-        parentSpanId: null,
-        name: `loop.${loop}`,
-        startMs,
+      close(span, {
         endMs,
         failed,
         attrs: cleanAttrs({ loop, ...outcome, count: scope.buffer.length, 'duration.ms': endMs - startMs }),
       })
-      for (const span of scope.buffer) emit(span)
+      for (const call of scope.buffer) emit(call, span)
     }
   }
 }
@@ -246,7 +260,6 @@ export async function tracePort<T>(
 ): Promise<T> {
   if (!sink) return run()
   const scope = scopes.getStore()
-  const spanId = hex(8)
   const startMs = Date.now()
   let judged: Judged = { result: 'unknown', failed: false }
   let thrown: Attrs = {}
@@ -271,10 +284,7 @@ export async function tracePort<T>(
       'duration.ms': endMs - startMs,
     }
     if (failed) logEvent('error', 'port.failed', { port: call.port, ...call.attrs, 'error.kind': result, ...thrown })
-    const span: SpanRecord = {
-      traceId: scope?.traceId ?? hex(16),
-      spanId,
-      parentSpanId: scope?.spanId ?? null,
+    const span: Call = {
       name: call.name,
       startMs,
       endMs,
@@ -285,7 +295,7 @@ export async function tracePort<T>(
       scope.buffer.push(span)
       if (failed) scope.failed = true
       if (work) scope.active = true
-    } else if (failed || work) emit(span)
+    } else if (failed || work) emit(span, null)
   }
 }
 
@@ -304,14 +314,5 @@ export function recordServerError(request: { method: string; route: string; stat
     'duration.ms': endMs - request.startMs,
   }
   logEvent('error', 'api.server_error', attrs)
-  emit({
-    traceId: hex(16),
-    spanId: hex(8),
-    parentSpanId: null,
-    name: 'http.request',
-    startMs: request.startMs,
-    endMs,
-    failed: true,
-    attrs: cleanAttrs(attrs),
-  })
+  emit({ name: 'http.request', startMs: request.startMs, endMs, failed: true, attrs: cleanAttrs(attrs) }, null)
 }
