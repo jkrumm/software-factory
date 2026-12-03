@@ -4,7 +4,7 @@ import type { FlowModel, PlanRowView, ProjectPageModel } from '@software-factory
 import { Ago } from '@/components/issue/ago'
 import { EmptyState, Lozenge, Section, SinceRow, type SinceRowProps } from '@/components/kit'
 import { IssueTable } from '@/components/flow/issue-table'
-import { MeterBar } from '@/components/kit/meter'
+import { MeterBar } from '@/components/kit/meter-bar'
 import type { Tone } from '@/components/kit/tone'
 import {
   cardsOf,

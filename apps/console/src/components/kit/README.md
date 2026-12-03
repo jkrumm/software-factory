@@ -1,16 +1,22 @@
 # Kit
 
 The Console's components, each depending only on Basalt tokens (`--basalt-*` through the bridge in `src/styles/index.css`),
-`cn()`, Phosphor icons and Base UI or `components/ui/` primitives, so they can move to basalt-ui. One file per component;
+`cn()`, Phosphor icons and Base UI or `components/ui/` primitives, so they can move to basalt-ui; `MeterBar` alone also
+renders basalt-ui's `Meter`. One file per component;
 `index.ts` is the barrel; `fixtures.ts` is the data `/kit` shows them on. The anatomy and the rules are `DESIGN.md`.
 
 - **Tone** is chosen by the caller or by an explicit map (`LOZENGE_TONES`), never derived from a word. A tone paints a
   tint, an icon or a mark; text beside a chart stays in the text tokens.
-- **Charts** (`Sparkline`, `MiniBars`, `Meter`) are hand-drawn SVG with no animation, a tooltip on hover and on keyboard
-  focus (arrow keys, Home, End), and the numbers as an accessible name plus a visually hidden table. Their colours are the
-  semantic tones (accent, good, warn, bad, the quiet line; a `Meter` is graphite and takes warn from 75 % and bad from
-  90 %, `meterTone`), not a categorical palette, so the `dataviz` skill's palette
-  validator does not apply: each chart holds one series and carries no legend.
+- **Charts** (`Sparkline`, `MiniBars`) are hand-drawn SVG with no animation, a tooltip on hover and on keyboard focus (arrow keys,
+  Home, End), and the numbers as an accessible name plus a visually hidden table. Their colours are the semantic tones
+  (accent, good, warn, bad, the quiet line), not a categorical palette, so the `dataviz` skill's palette validator does
+  not apply: each chart holds one series and carries no legend.
+- **Meters are basalt-ui's**: `Meter` from `basalt-ui/ui/meter` (`layout="inline"`, `tone={meterTone(share)}`: graphite,
+  warn from 75 %, bad from 90 %; `meterPercent` writes its readout). **`MeterBar`** is the Console's bar alone on that
+  Meter, for a place that writes its own figure.
+- **Why the rest is not basalt-ui's yet** (3.0.0): its `StatCard` has no room for a card's explanation or a second sub
+  line and no reason on a footer dash; its `Sparkline` has no tone; its `MiniBars` draws nothing for a zero and
+  overflows a phone past about 80 bars.
 - **`Sparkline`** takes `(number | null)[]` (a `null` breaks the line, never a zero; the tooltip says `emptyText`) and a `target`
   that is a number (one dashed line) or `{min, max}` (two dashed lines and a faint band).
 - **Trend and time charts** are basalt-ui's: `TimeChart` (`time-chart.tsx`) is `Lines` with an axis from zero, a reference

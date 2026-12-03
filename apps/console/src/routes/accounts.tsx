@@ -1,8 +1,9 @@
 import type { AccountRow, AccountsView } from '@software-factory/contract'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { Meter } from 'basalt-ui/ui/meter'
 import { useState } from 'react'
-import { EmptyState, Lozenge, Meter, Section, Skeleton } from '@/components/kit'
+import { EmptyState, Lozenge, Section, Skeleton } from '@/components/kit'
 import { MiniBars } from '@/components/kit/mini-bars'
 import type { Tone } from '@/components/kit/tone'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -30,7 +31,7 @@ import {
   modeUntil,
   quotaAtReset,
 } from '@/lib/accounts'
-import { meterTone, TONE_TEXT } from '@/components/kit/tone'
+import { meterPercent, meterTone, TONE_TEXT } from '@/components/kit/tone'
 import { ageWords } from '@/lib/age'
 import { useNow } from '@/lib/now'
 import { useAccounts, useKpis } from '@/lib/queries'
@@ -139,23 +140,20 @@ function Limits({ account, now }: { account: AccountRow; now: Date }) {
     <div className="grid gap-1.5">
       {limits.map((limit) => (
         <div key={`${limit.key}-${limit.label}`} className="flex items-center gap-3">
+          <span className="w-28 shrink-0 text-[length:var(--basalt-text-sm)] text-muted-foreground">{limit.label}</span>
           {limit.percent === null ? (
-            <>
-              <span className="w-28 shrink-0 text-[length:var(--basalt-text-sm)] text-muted-foreground">
-                {limit.label}
-              </span>
-              <span className="flex-1 text-muted-foreground">–</span>
-            </>
+            <span className="flex-1 text-muted-foreground">–</span>
           ) : (
-            <Meter
-              className="flex-1"
-              label={limit.label}
-              value={limit.percent / 100}
-              tone={meterTone(limit.percent / 100)}
-              valueText={`${limit.percent} %`}
-              tooltip={false}
-              track="surface"
-            />
+            <div className="flex-1">
+              <Meter
+                layout="inline"
+                sentence={limit.label}
+                value={limit.percent}
+                max={100}
+                tone={meterTone(limit.percent / 100)}
+                format={meterPercent}
+              />
+            </div>
           )}
           <span className="w-24 shrink-0 text-right text-[length:var(--basalt-text-sm)] text-muted-foreground tabular-nums">
             {limit.resetsAt === null ? 'no reset' : `resets ${resetWords(limit.resetsAt, now, 'short')}`}

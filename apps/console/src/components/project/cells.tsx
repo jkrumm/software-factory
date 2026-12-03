@@ -1,7 +1,7 @@
 import { ArrowDownRightIcon, ArrowRightIcon, ArrowUpRightIcon } from '@phosphor-icons/react'
 import { PROJECT_SHIPPED_HOURS, type ProjectIndexRow, type ProjectMedian } from '@software-factory/contract'
 import { LOZENGE_TONES } from '@/components/kit/lozenge'
-import { MeterBar } from '@/components/kit/meter'
+import { MeterBar } from '@/components/kit/meter-bar'
 import { SegmentBar } from '@/components/kit/segment-bar'
 import { Sparkline } from '@/components/kit/sparkline'
 import { TONE_MARK, TONE_TEXT } from '@/components/kit/tone'

@@ -2,7 +2,7 @@ import type { ReadIssueDetail } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { Lozenge } from '@/components/kit/lozenge'
 import { SeatBadge } from '@/components/kit/seat-badge'
-import { MeterBar } from '@/components/kit/meter'
+import { MeterBar } from '@/components/kit/meter-bar'
 import { PropertyList } from '@/components/kit/property-list'
 import { Section } from '@/components/kit/section'
 import { Skeleton } from '@/components/kit/skeleton'
@@ -29,7 +29,7 @@ function WeeklyQuota({ issue, now }: { issue: Issue; now: number }) {
           {meter.note ? ` (${meter.note})` : ''}
         </span>
       </p>
-      {meter.weeklyPct === null ? null : <MeterBar value={meter.weeklyPct / 100} tone={meter.tone} track="surface" />}
+      {meter.weeklyPct === null ? null : <MeterBar value={meter.weeklyPct / 100} tone={meter.tone} />}
     </div>
   )
 }

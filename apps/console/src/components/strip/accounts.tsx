@@ -1,7 +1,8 @@
 import type { AccountRow } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
-import { Meter, MeterBar } from '@/components/kit/meter'
-import { meterTone, TONE_TEXT } from '@/components/kit/tone'
+import { Meter } from 'basalt-ui/ui/meter'
+import { MeterBar } from '@/components/kit/meter-bar'
+import { meterPercent, meterTone, TONE_TEXT } from '@/components/kit/tone'
 import { PopoverTitle } from '@/components/ui/popover'
 import { type LoginLine, loginAlerts, loginMark, modeLabel, modeSource, modeUntil } from '@/lib/accounts'
 import { useNow } from '@/lib/now'
@@ -29,15 +30,16 @@ function Window({
       {pct === null ? (
         <span className="flex-1 text-muted-foreground">-</span>
       ) : (
-        <Meter
-          className="flex-1"
-          tooltip={false}
-          track="surface"
-          name={name}
-          value={pct / 100}
-          tone={meterTone(pct / 100)}
-          valueText={`${pct} %`}
-        />
+        <div className="flex-1">
+          <Meter
+            layout="inline"
+            sentence={name}
+            value={pct}
+            max={100}
+            tone={meterTone(pct / 100)}
+            format={meterPercent}
+          />
+        </div>
       )}
       <span className="w-20 shrink-0 text-right text-muted-foreground tabular-nums">
         {resetsAt === null ? '-' : resetWords(resetsAt, now, 'short')}
@@ -115,7 +117,7 @@ export function Accounts() {
                   </span>
                 )}
                 <span className="w-16">
-                  <MeterBar value={(weeklyPct ?? 0) / 100} tone={tone} track="surface" />
+                  <MeterBar value={(weeklyPct ?? 0) / 100} tone={tone} />
                 </span>
                 <span>{weeklyPct === null ? '-' : `${weeklyPct}%`}</span>
               </>
