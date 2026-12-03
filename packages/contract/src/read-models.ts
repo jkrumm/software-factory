@@ -1561,6 +1561,21 @@ export const CapacityLoopModel = z
         }),
       )
       .optional(),
+    /**
+     * where each step of the projects a step host admits stands off the mini, and why (issue 4653): `proven` (declared
+     * remote, or two green runs off the mini since its last disagreement), `trial` (undeclared: only to an idle host while the
+     * mini makes it wait), `benched` (a host's bench runs), `mini-only` (a need only the mini has, `remote: false`, or
+     * three disagreements in a week: 30 days); absent when no host is configured
+     */
+    stepStandings: z
+      .array(
+        z.strictObject({
+          step: z.string(),
+          state: z.enum(['proven', 'trial', 'benched', 'mini-only']),
+          why: z.string(),
+        }),
+      )
+      .optional(),
     /** the slot aim of `domains/capacity/slot-aim.ts`: the count it allows now (null before its first minute) */
     slotAim: z.strictObject({ target: z.number().int().nullable() }),
     /** the 8 steps with the largest peak memory */

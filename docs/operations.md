@@ -160,7 +160,7 @@ runs it); to reproduce one CI failure, run that suite alone inside a slot.
 
 ## Steps off the mini
 
-A repo names its steps in `project.yaml` (`docs/project.md`); `remote: true` says a step passes in the step image on Ubuntu 24.04. The step hosts are
+A repo names its steps in `project.yaml` (`docs/project.md`); `remote: true` says a step passes in the step image on Ubuntu 24.04, `remote: false` that it never leaves the mini, and a step that says neither is learned (see "Trial" below). The step hosts are
 the owner's list ([settings](settings.md) `FACTORY_STEP_HOSTS`, one entry per host: `name`, `target`, `projects`, and optionally `platform`,
 `slowdown`, `docker`, `kind`; unset, `FACTORY_STEP_REMOTE_TARGET` and `FACTORY_STEP_REMOTE_PROJECTS` make the one entry `vps`). Every reading, bench, slot
 number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACTORY_SLOT_REMOTE` pin one call (`apps/cli/src/slot.ts`).
@@ -204,6 +204,15 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a
   step host. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has
   `placement_fault`, never `disagreed`.
+- **Trial** (`kernel/remote-bench.ts` `standingOf`, issue 4653): a step of an admitted project whose needs hold none of `mac`, `apple`,
+  `secrets`, `services` and whose `project.yaml` entry does not say `remote: false` may try a step host without declaring `remote: true`. It is
+  *proven* with two green runs off the mini since its last disagreement (a declared step is proven by its word). Until then it is *on trial*:
+  it goes off the mini only while the mini makes it wait (never to a free mini slot), to a host with nothing else running, and not while a proven
+  step waits in the mini's line. A red off the mini reruns on the mini and benches as below; a learned step with three disagreements within a
+  week is *mini-only* for 30 days (any host), and a signal to the repo names the failing test (else the command and the end of its output).
+  A declared step is never held for 30 days, only benched. The mini's result stays the one that counts. `factory read capacity-loop` lists each
+  step of the admitted projects as `stepStandings`: proven, trial, benched or mini-only, with why. The step's tree match against green mini runs
+  is not checked: the mini's runs do not record a tree, so two green runs off the mini stand for it.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only, for an hour, doubling up to seven days; the first green
   run there halves it.
 - **Disagreement signal**: a second `disagreed` run of a step with the same failing test files a signal to the repo. A red that names no test (a failed

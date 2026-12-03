@@ -160,8 +160,12 @@ describe('project.yaml schema', () => {
     })
     expect(parsed.steps).toEqual({
       unit: { make: 'test', needs: [], remote: true, carry: ['packages/x/dist'] },
-      lint: { make: 'lint', needs: [], remote: false, carry: [] },
+      // unset stays unset: the factory learns whether the step may leave the mini
+      lint: { make: 'lint', needs: [], carry: [] },
     })
+    expect(
+      ProjectFile.parse({ apiVersion: 'factory/v2', name: 'lab', steps: { s: { remote: false } } }).steps.s?.remote,
+    ).toBe(false)
     expect(ProjectFile.parse({ apiVersion: 'factory/v2', name: 'lab' }).steps).toEqual({})
   })
 

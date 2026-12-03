@@ -215,7 +215,7 @@ export const LANGUAGE = {
   state:
     'The stored name of where an Issue is, never a word a screen shows (screens show the words of "Where work stands" below): settling (triage is not done; shown as Not started, cannot run here), queued (no lead has started it; shown as Not started with its queue reason), working (a lead is running now; shown as In work, Running), waiting (a lead started and the Issue waits on a named wait; shown as In work with the wait\'s reason), watching (shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as Checking), closed. Every count is of Issues, never sessions',
   'step host':
-    'A second machine that takes a test step declared for it (remote: true on a step in project.yaml): the step runs there in a container and its output reads as on the mini. The Bench keeps a step off it after a run that differed',
+    'A second machine that takes a test step declared for it (remote: true on a step in project.yaml) or a step on trial that needs nothing only the mini has: the step runs there in a container and its output reads as on the mini. The Bench keeps a step off it after a run that differed',
   steward:
     'The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision',
   'still-needed look':

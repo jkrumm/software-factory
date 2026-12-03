@@ -1,4 +1,4 @@
-import { hostLabel, isStepHost } from '../../kernel/step-hosts.ts'
+import { hostLabel, isAppleStep, isStepHost } from '../../kernel/step-hosts.ts'
 
 /** A holder that has not renewed within this long has died: its slot is free. It renews well inside it. */
 export const SLOT_LEASE_MS = 30_000
@@ -57,7 +57,7 @@ export type WaitKind = (typeof WAIT_KINDS)[number]
  * and 3 cores (shutterflow cargo test, p80), they are packed by the memory and cores fit like any other step.
  */
 export function exclusiveStepOf(name: string): string | null {
-  return /(^|[\s-])apple$/.test(name) ? 'apple' : null
+  return isAppleStep(name) ? 'apple' : null
 }
 
 /**

@@ -427,6 +427,58 @@ describe('GET /v1/capacity-loop figures', () => {
     }
   })
 
+  test('lists where each step of an admitted project stands off the mini, and why', async () => {
+    const own = await startTestCluster()
+    try {
+      await migrate(own.sql, await loadMigrations())
+      const project = {
+        apiVersion: 'factory/v2',
+        name: 'p',
+        steps: {
+          unit: { make: 'test', remote: true },
+          lint: { make: 'lint' },
+          types: { make: 'types' },
+          stay: { make: 'stay', remote: false },
+          sim: { make: 'sim', needs: ['apple'] },
+          shy: { make: 'shy' },
+          'ios-apple': { make: 'ios' },
+        },
+      }
+      await own.sql`
+        INSERT INTO factory.planning_projects (name, repo, source, project)
+        VALUES ('p', '/src/p', 'file', ${JSON.stringify(project)}::text::jsonb),
+               ('q', '/src/q', 'file', ${JSON.stringify({ ...project, name: 'q' })}::text::jsonb)`
+      const run = (name: string, at: string, host: string | null, disagreed = false) =>
+        own.sql`
+          INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host, disagreed, disagreed_with)
+          VALUES (${new Date(at)}, ${name}, '/src/p', 900, 1, 1000, 0, 0, ${host}, ${disagreed || null}, ${disagreed ? 'vps' : null})`
+      await run('p lint', '2026-11-06T10:00:00Z', 'vps')
+      await run('p lint', '2026-11-06T11:00:00Z', 'beta')
+      await run('p types', '2026-11-06T10:00:00Z', 'vps')
+      for (const day of ['04', '05', '06']) await run('p shy', `2026-11-${day}T10:00:00Z`, null, true)
+      const model = CapacityLoopModel.parse(
+        await readCapacityLoop(own.sql, { now: NOW, days: DAYS, constants, stepProjects: ['p'] }),
+      )
+      expect(model.stepStandings?.map((s) => [s.step, s.state])).toEqual([
+        ['p ios-apple', 'mini-only'],
+        ['p lint', 'proven'],
+        ['p shy', 'mini-only'],
+        ['p sim', 'mini-only'],
+        ['p stay', 'mini-only'],
+        ['p types', 'trial'],
+        ['p unit', 'proven'],
+      ])
+      expect(model.stepStandings?.find((s) => s.step === 'p types')?.why).toBe('1 of 2 green runs off the mini')
+      expect(model.stepStandings?.find((s) => s.step === 'p stay')?.why).toContain('remote: false')
+      expect(model.stepStandings?.find((s) => s.step === 'p shy')?.why).toContain('3 times within a week')
+      // no admitted project: no list
+      const none = CapacityLoopModel.parse(await readCapacityLoop(own.sql, { now: NOW, days: DAYS, constants }))
+      expect(none.stepStandings).toBeUndefined()
+    } finally {
+      await own.stop()
+    }
+  })
+
   test('an empty database answers zeros and nulls, never an error', async () => {
     const empty = await startTestCluster()
     try {

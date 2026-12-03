@@ -1,4 +1,5 @@
 import type { StepPlatform } from '@software-factory/contract'
+import { MINI_ONLY_NEEDS } from '@software-factory/contract/project'
 
 /**
  * A step host: a machine beside the mini that runs declared steps (docs/architecture.md "Steps off the mini"). The list is
@@ -69,3 +70,29 @@ export const hostLabel = (name: string): string => (name === LEGACY_HOST ? 'the 
 
 /** Whether a stored or asked-for host is off the mini (null and `mini` are the mini). */
 export const isStepHost = (host: string | null | undefined): host is string => host != null && host !== MINI
+
+/** An Apple step (`<repo>-apple`, `<project> apple`): its simulators and signing keychain are the mini's, whatever a file says. */
+export const isAppleStep = (name: string): boolean => /(^|[\s-])apple$/.test(name)
+
+/** What a project's step entry says that bears on where it may run. */
+export interface StepRule {
+  needs: readonly string[]
+  remote?: boolean | undefined
+  dockerfile?: string | undefined
+}
+
+/**
+ * Why a step stays on the mini whatever a host offers: an Apple step, a need only the mini has, the project's
+ * `remote: false` (a pin to the host overrides that one word), a browser with no image that has one. Null: it may try a
+ * step host. Placement and the capacity-loop read ask this one rule.
+ */
+export function stayReason(input: { key: string; kind: string; step: StepRule; pinnedHere: boolean }): string | null {
+  const { key, kind, step } = input
+  if (isAppleStep(key)) return 'an apple step runs on the mini only'
+  const held = step.needs.filter((need) => (MINI_ONLY_NEEDS as readonly string[]).includes(need))
+  if (held.length > 0) return `the step "${kind}" needs ${held.join(', ')}, which only the mini has`
+  if (step.remote === false && !input.pinnedHere) return `the step "${kind}" is declared remote: false`
+  if (step.needs.includes('browser') && step.dockerfile === undefined)
+    return `the step "${kind}" needs a browser and names no dockerfile that has one`
+  return null
+}
