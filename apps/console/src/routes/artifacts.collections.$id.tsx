@@ -34,7 +34,7 @@ function CollectionPage() {
         <div aria-busy aria-label="Loading the collection" className="grid gap-2">
           <Skeleton height={32} width={240} />
           {Array.from({ length: 6 }, (_, row) => (
-            <Skeleton key={row} height={44} rounded="rounded-md" />
+            <Skeleton key={row} height={44} />
           ))}
         </div>
       </Page>

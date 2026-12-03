@@ -307,7 +307,7 @@ export function Overview({ name }: { name: string }) {
               />
             </div>
           ) : (
-            <Skeleton height={320} rounded="rounded-xl" />
+            <Skeleton height={320} />
           )}
         </Section>
         <Section title="Next">
@@ -329,7 +329,7 @@ export function Overview({ name }: { name: string }) {
               Reload the page to try again. Issues that have not started are in Work.
             </EmptyState>
           ) : (
-            <Skeleton height={320} rounded="rounded-xl" />
+            <Skeleton height={320} />
           )}
         </Section>
         <Section title="Shipped">

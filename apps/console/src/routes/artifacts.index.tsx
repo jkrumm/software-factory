@@ -89,7 +89,7 @@ function Artifacts() {
         {screen === 'loading' ? (
           <div aria-busy aria-label="Loading the artifacts" className="grid gap-2">
             {Array.from({ length: 6 }, (_, row) => (
-              <Skeleton key={row} height={44} rounded="rounded-md" />
+              <Skeleton key={row} height={44} />
             ))}
           </div>
         ) : null}

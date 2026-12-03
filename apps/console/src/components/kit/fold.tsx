@@ -1,6 +1,6 @@
 import { CaretRightIcon } from '@phosphor-icons/react'
-import { type ReactNode, useId, useState } from 'react'
-import { cn } from '@/lib/utils'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
+import type { ReactNode } from 'react'
 
 export interface FoldProps {
   title: string
@@ -15,42 +15,35 @@ export interface FoldProps {
   className?: string
 }
 
-/** A full-width header button with a caret that turns when open, a count, and `aria-expanded`. */
+/**
+ * basalt's collapsible with the Console's header: a full-width row with a caret that turns when open, and a count. The
+ * panel stays at its own height and does not clip, so it does not animate: a chart's tooltip, a card's shadow and a focus
+ * ring reach past its edge, and basalt's panel clips them.
+ */
 export function Fold({ title, count, open, onOpenChange, defaultOpen = false, children, className }: FoldProps) {
-  const [inner, setInner] = useState(defaultOpen)
-  const panel = useId()
-  const isOpen = open ?? inner
-  const toggle = () => {
-    if (open === undefined) setInner(!isOpen)
-    onOpenChange?.(!isOpen)
-  }
   return (
-    <div className={cn('min-w-0', className)}>
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        aria-controls={panel}
-        onClick={toggle}
-        className="flex w-full items-center gap-2 rounded-md border-b py-2 text-left text-[length:var(--basalt-text-md)] font-semibold tracking-tight transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <CaretRightIcon
-          weight="bold"
-          aria-hidden="true"
-          className={cn(
-            'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
-            isOpen && 'rotate-90',
+    <Collapsible
+      open={open}
+      defaultOpen={defaultOpen}
+      onOpenChange={(next) => onOpenChange?.(next)}
+      className={className === undefined ? 'min-w-0' : `min-w-0 ${className}`}
+    >
+      <CollapsibleTrigger className="group flex w-full">
+        <span className="flex w-full items-center gap-2 border-b py-2 text-left text-md font-semibold tracking-tight transition-colors group-hover:bg-accent">
+          <CaretRightIcon
+            weight="bold"
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-90 motion-reduce:transition-none"
+          />
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          {count === undefined ? null : (
+            <span className="shrink-0 text-sm font-normal text-muted-foreground tabular-nums">{count}</span>
           )}
-        />
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        {count === undefined ? null : (
-          <span className="shrink-0 text-[length:var(--basalt-text-sm)] font-normal text-muted-foreground tabular-nums">
-            {count}
-          </span>
-        )}
-      </button>
-      <div id={panel} hidden={!isOpen} className="pt-3">
-        {children}
-      </div>
-    </div>
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent keepMounted className="h-auto overflow-visible">
+        <div className="pt-3">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }

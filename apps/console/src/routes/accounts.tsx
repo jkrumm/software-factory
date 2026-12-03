@@ -112,7 +112,7 @@ function LaneSwitch({ lanes, lane }: { lanes: string[]; lane: string }) {
 /** Quota used at reset over the last 7 days, the figure read beside queue wait; nothing is weighted here. */
 function Score() {
   const kpis = useKpis(7)
-  if (!kpis.data) return <Skeleton height={96} rounded="rounded-xl" />
+  if (!kpis.data) return <Skeleton height={96} />
   const found = quotaAtReset(kpis.data.kpis)
   const figure = found !== null && 'share' in found ? found : null
   const unread = found !== null && 'unread' in found ? found.unread : null

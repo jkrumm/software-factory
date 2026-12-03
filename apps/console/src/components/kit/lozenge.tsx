@@ -1,6 +1,6 @@
+import { Badge } from 'basalt-ui/ui/badge'
 import { countLabel } from '@/lib/standing'
-import { cn } from '@/lib/utils'
-import { TONE_TEXT, TONE_TINT, type Tone } from './tone'
+import type { Tone } from './tone'
 
 export const LOZENGE_STATES = [
   'running',
@@ -38,29 +38,22 @@ const LOZENGE_WORDS: Partial<Record<LozengeState, string>> = {
   notStarted: countLabel('notStarted'),
 }
 
-interface LozengeBase {
-  className?: string
-}
+export type LozengeProps =
+  | {
+      state: LozengeState
+      /** The words shown; default the state with a capital. */
+      children?: string
+      tone?: undefined
+    }
+  | {
+      state?: undefined
+      /** An explicit tone, for a state that is not an Issue's (a session's, a ship's): the words are then required. */
+      tone: Tone
+      children: string
+    }
 
-export type LozengeProps = LozengeBase &
-  (
-    | {
-        state: LozengeState
-        /** The words shown; default the state with a capital. */
-        children?: string
-        tone?: undefined
-      }
-    | {
-        state?: undefined
-        /** An explicit tone, for a state that is not an Issue's (a session's, a ship's): the words are then required. */
-        tone: Tone
-        children: string
-      }
-  )
-
-/** A state as text on a 12 % tint of its tone. */
+/** A state as basalt's tinted word chip, with the tone from the map or the caller. */
 export function Lozenge(props: LozengeProps) {
-  const { className } = props
   const tone = props.tone === undefined ? LOZENGE_TONES[props.state] : props.tone
   const words =
     props.children ??
@@ -68,16 +61,8 @@ export function Lozenge(props: LozengeProps) {
       ? (LOZENGE_WORDS[props.state] ?? `${props.state.charAt(0).toUpperCase()}${props.state.slice(1)}`)
       : '')
   return (
-    <span
-      data-tone={tone}
-      className={cn(
-        'inline-flex h-5 w-fit shrink-0 items-center rounded-md px-1.5 text-xs font-medium whitespace-nowrap',
-        TONE_TINT[tone],
-        TONE_TEXT[tone],
-        className,
-      )}
-    >
+    <Badge tone={tone} data-tone={tone}>
       {words}
-    </span>
+    </Badge>
   )
 }

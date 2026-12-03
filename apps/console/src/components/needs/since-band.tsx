@@ -180,7 +180,7 @@ export function SinceBand({ now }: { now: number }) {
   if (isPending) {
     return (
       <Section title="Since you were here" className="mb-8">
-        <Skeleton height={rememberedHeight(wide)} rounded="rounded-xl" />
+        <Skeleton height={rememberedHeight(wide)} />
       </Section>
     )
   }
