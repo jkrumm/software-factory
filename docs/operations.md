@@ -10,7 +10,7 @@ shaped as it is: `docs/architecture.md` "Perimeter".
 gateway's). The tailnet reaches it through the mini's dev door, `https://factory.<dev domain>` (the `factory.test` block of
 dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Console is built.
 
-- It answers 405 to anything but `GET` and `HEAD`, bar the fourteen write verbs below.
+- It answers 405 to anything but `GET` and `HEAD`, bar the sixteen write verbs below.
 - It forwards only `/health` and `/v1/*` to the API. The owner token stays in the closure; the client's `cookie` and
   `tailscale-*` headers are dropped; an answer with no `cache-control` of its own gets `no-store`. Everything else is
   `apps/console/dist`.
@@ -29,6 +29,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   - `errands/:id/approve` (his yes on an `approval` Errand: the server runs its command on the mini)
   - `errands/:id/turn-back` (the owner or the orchestrator ends an Errand wait: not done, the lead hears the note)
   - `POST /signals/:id/promote` and `POST /signals/:id/dismiss`
+  - `artifacts/:id/read` and `artifact-collections/:id/read` (his read marks: one timestamp and the revision he saw; the lists then say what changed since)
   - `artifact-collections/:id/pin` and `/unpin` (one timestamp)
   - `POST` and `DELETE accounts/:id/mode` (the Accounts screen: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
 - Each write but the `DELETE` needs `content-type: application/json` (415), no cross-site `sec-fetch-site` and no foreign
@@ -44,7 +45,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
 the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
-the read token is denied). The node can make those fourteen writes, promote among them (and so pause or drain an account
+the read token is denied). The node can make those sixteen writes, promote among them (and so pause or drain an account
 until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. The `origin` check compares with the
 request's own `Host`, so a page rebound to loopback in a browser on the mini passes it.
 
@@ -372,7 +373,7 @@ there with the script; its failure message says what to do.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, holds the owner token in its closure (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its fourteen `WRITES` verbs
+  `/v1/*`, holds the owner token in its closure (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its sixteen `WRITES` verbs
   (`api/console.ts`). Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`.
