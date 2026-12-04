@@ -2,7 +2,7 @@ import { holdsClaim } from '../domains/capacity/claims.ts'
 import type { CapacityStore } from '../domains/capacity/ports.ts'
 import { leadKey } from '../domains/leads/names.ts'
 import { quiesceVerdict } from '../domains/leads/quiesce.ts'
-import type { LeadAttempt } from '../domains/leads/ports.ts'
+import { DEFAULT_PROGRAM, type LeadAttempt } from '../domains/leads/ports.ts'
 import { deriveSession, type SessionView } from '../domains/leads/session.ts'
 import { ok, type Result } from '../kernel/result.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
@@ -93,6 +93,7 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
       waitSince,
       view,
       processes,
+      helpers: deps.programTraits?.(row.program ?? DEFAULT_PROGRAM)?.helpers,
       worktree: row.worktreePath,
       slotCwds: slots.value,
     })

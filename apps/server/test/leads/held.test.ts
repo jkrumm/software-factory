@@ -23,7 +23,7 @@ afterAll(async () => {
 let table: QuiesceProcess[] | null
 beforeEach(async () => {
   await w.reset()
-  table = [{ pid: 10, ppid: 1, session: 'lead-1-1' }]
+  table = [{ pid: 10, ppid: 1, comm: 'claude', session: 'lead-1-1' }]
   w.deps.processTable = async () => table
 })
 
@@ -67,13 +67,25 @@ describe('a turn the account wall refused', () => {
     w.windowReset = new Date(BASE + 3_600_000)
     w.clock.at_(2 + afterHeld + 1)
     table = [
-      { pid: 10, ppid: 1, session: 'lead-1-1' },
-      { pid: 11, ppid: 10, session: 'lead-1-1' },
+      { pid: 10, ppid: 1, comm: 'claude', session: 'lead-1-1' },
+      { pid: 11, ppid: 10, comm: 'zsh', session: 'lead-1-1' },
     ]
     expect(await holdWalledLeads(w.deps)).toBe(0)
     table = null
     expect(await holdWalledLeads(w.deps)).toBe(0)
     expect(await issueRow(issue)).toEqual({ state: 'working', wait_reason: null })
+  })
+
+  test('a lead of a program with no limit stop runs on no account window and is never held', async () => {
+    const issue = await running()
+    await recordHook(w.deps, line('turn_started', 2))
+    await w.db.sql`UPDATE factory.lead_attempts SET program = 'opencode' WHERE issue_id = ${issue}`
+    w.deps.programTraits = (id) => (id === 'opencode' ? { events: ['turn_started', 'turn_ended'] } : undefined)
+    w.windowReset = new Date(BASE + 3_600_000)
+    w.clock.at_(2 + afterHeld + 1)
+    expect(await holdWalledLeads(w.deps)).toBe(0)
+    expect(await issueRow(issue)).toEqual({ state: 'working', wait_reason: null })
+    w.deps.programTraits = undefined
   })
 
   test('the lead tick finds a held lead', async () => {

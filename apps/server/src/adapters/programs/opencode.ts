@@ -115,6 +115,8 @@ export function openCode(options: OpenCodeOptions): LeadProgram {
     inputText: inputTextOf,
     startAnswer: () => null,
     brief: briefOf,
+    // `opencode --standalone` keeps its server (`opencode.exe serve --stdio`) below itself: every tool runs below that.
+    helpers: ['opencode.exe'],
     // The plugin has no `limit_stop` (a gateway wall is no Claude Code account's) and no notification hook.
     events: ['session_started', 'turn_started', 'turn_ended', 'api_error', 'session_ended'],
     // OpenCode keeps its history in one database per session: the transcript archive exports its messages.

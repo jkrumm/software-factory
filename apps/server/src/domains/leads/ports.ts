@@ -103,6 +103,11 @@ export interface LeadProgram {
    * subagents, say); absent: the orders hold as written, as for Claude Code.
    */
   brief?(input: { issue: number; worktree: string }): string
+  /**
+   * Executable names of the processes the program itself keeps directly below its own for as long as it runs: they are
+   * no sign of a tool at work (`runsAChild`). Absent: none.
+   */
+  helpers?: readonly string[]
   /** the event kinds its hooks report */
   events: readonly EventKind[]
   /** the directories its transcripts lie in */
@@ -370,6 +375,8 @@ export interface ApiErrorPorts {
 export interface QuiesceProcess {
   pid: number
   ppid: number
+  /** the executable's basename */
+  comm: string
   session: string | null
 }
 
@@ -427,6 +434,8 @@ export interface LeadAttempt {
   dormantAt: Date | null
   /** resumes of the dormant session that failed since it was dormant */
   reviveTries: number
+  /** the `LeadProgram` it started on; null: `DEFAULT_PROGRAM` */
+  program: string | null
   /** the seat the lead ran on, set when it started (null: started before the column, or its event carried none) */
   seat: { tier: Tier; effort: Effort } | null
 }
