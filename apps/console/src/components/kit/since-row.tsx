@@ -2,7 +2,7 @@ import { Popover } from '@base-ui/react/popover'
 import type { Icon } from '@phosphor-icons/react'
 import { type ReactNode, useRef, useState } from 'react'
 import { ageWords } from '@/lib/age'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { TONE_TEXT, TONE_TINT, type Tone } from './tone'
 
 export interface SinceRowProps {
@@ -83,7 +83,7 @@ export function SinceRow({
           dismissed.current = false
         }}
         className={cn(
-          '@container grid w-full min-w-0 cursor-pointer grid-cols-[1.25rem_auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-md px-1.5 py-1 text-left text-[length:var(--basalt-text-sm)] transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-accent',
+          '@container grid w-full min-w-0 cursor-pointer grid-cols-[1.25rem_auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-accent',
           className,
         )}
       >
@@ -114,17 +114,16 @@ export function SinceRow({
         </time>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side={side} align="start" sideOffset={8} collisionPadding={8} className="isolate z-50">
+        <Popover.Positioner side={side} align="start" sideOffset={8} collisionPadding={8} className="isolate z-overlay">
           <Popover.Popup
             // the row keeps focus: Tab moves on down the list, and into the popover's links when it is open
             initialFocus={false}
-            className="w-80 max-w-[calc(100vw-1rem)] rounded-lg bg-popover p-3 text-popover-foreground outline-none"
-            style={{ boxShadow: 'var(--basalt-shadow-overlay)' }}
+            className="w-80 max-w-[calc(100vw-1rem)] rounded-lg bg-popover p-3 text-popover-foreground outline-none shadow-overlay"
           >
             <Popover.Title className="text-[length:var(--basalt-text-md)] font-semibold tracking-tight wrap-break-word">
               {title}
             </Popover.Title>
-            <Popover.Description render={<dl />} className="mt-3 grid gap-2.5 text-[length:var(--basalt-text-sm)]">
+            <Popover.Description render={<dl />} className="mt-3 grid gap-2.5 text-sm">
               <Fact label="What happened">{happened}</Fact>
               <Fact label="Outcome">
                 <span className={cn('rounded-md px-1.5', TONE_TINT[tone], TONE_TEXT[tone])}>{outcome}</span>

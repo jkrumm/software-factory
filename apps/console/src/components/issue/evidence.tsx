@@ -26,7 +26,7 @@ const checkSteps = (ship: Ship): Step[] =>
 
 function Facts({ ship, now }: { ship: Ship; now: number }) {
   return (
-    <div className="flex flex-col gap-2 text-[length:var(--basalt-text-sm)]">
+    <div className="flex flex-col gap-2 text-sm">
       {ship.detail ? <p className="max-w-[75ch] whitespace-pre-wrap">{ship.detail}</p> : null}
       <p>
         <span className="text-muted-foreground">
@@ -50,11 +50,9 @@ function Facts({ ship, now }: { ship: Ship; now: number }) {
 function Acceptance({ ship }: { ship: Ship }) {
   if (ship.result !== 'accepted' || !ship.acceptance) return null
   if (ship.acceptance.length === 0)
-    return (
-      <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">No statement against the acceptance.</p>
-    )
+    return <p className="text-sm text-muted-foreground">No statement against the acceptance.</p>
   return (
-    <ul className="flex flex-col text-[length:var(--basalt-text-sm)]">
+    <ul className="flex flex-col text-sm">
       {ship.acceptance.map((line, index) => {
         const met = line.status === 'met'
         const StatusIcon = met ? CheckCircleIcon : XCircleIcon
@@ -115,7 +113,7 @@ export function Evidence({ issue, now }: { issue: ReadIssueDetail; now: number }
       ))}
       {issue.evidence.length > 0 ? (
         <Fold title="Recorded evidence" count={issue.evidence.length}>
-          <ul className="flex flex-col text-[length:var(--basalt-text-sm)]">
+          <ul className="flex flex-col text-sm">
             {issue.evidence.map((line) => (
               <li
                 key={`${line.kind}|${line.at}`}

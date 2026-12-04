@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { ageWords } from '@/lib/age'
 import { projectSwitchWords } from '@/lib/project-table'
 import { PROJECT_TABS, useProjectIndex } from '@/lib/queries'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { LINK } from './parts'
 import { type ProjectScreen, SCREEN_WORDS, ScreenLink } from './tab-link'
 
@@ -28,7 +28,7 @@ function ProjectSwitcher({ name }: { name: string }) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label="Switch project"
-        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[length:var(--basalt-text-sm)] text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-accent data-popup-open:text-foreground"
+        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-accent data-popup-open:text-foreground"
       >
         Switch
         <CaretUpDownIcon className="size-3.5" aria-hidden="true" />
@@ -42,7 +42,7 @@ function ProjectSwitcher({ name }: { name: string }) {
                 screen={screen}
                 onClick={() => setOpen(false)}
                 className={cn(
-                  'flex items-center gap-2 rounded-md px-2 py-1.5 text-[length:var(--basalt-text-sm)] outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50',
+                  'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50',
                   project.name === name && 'bg-muted font-medium',
                 )}
               >
@@ -63,7 +63,7 @@ function ProjectSwitcher({ name }: { name: string }) {
 }
 
 const TAB =
-  'inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-3 text-[length:var(--basalt-text-sm)] font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:bg-muted data-[status=active]:text-foreground'
+  'inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:bg-muted data-[status=active]:text-foreground'
 
 /** The tabs: each is an address, so a reload or a shared link lands on it. The counts are the page's own, never another read. */
 function ProjectTabs({ name, counts }: { name: string; counts: ProjectPageModel['counts'] }) {
@@ -125,7 +125,7 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
           </Link>
         </nav>
       </header>
-      {switched ? <p className={cn('mb-3 text-sm [overflow-wrap:anywhere]', TONE_TEXT.warn)}>{switched}.</p> : null}
+      {switched ? <p className={cn('mb-3 text-sm wrap-anywhere', TONE_TEXT.warn)}>{switched}.</p> : null}
       <ProjectTabs name={page.name} counts={page.counts} />
     </>
   )

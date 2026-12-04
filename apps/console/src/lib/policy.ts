@@ -83,19 +83,8 @@ const named = (change: Change, field: string): string | null => {
   return typeof value === 'string' ? value : null
 }
 
-/**
- * The cached queries one change can alter. Conservative: a change that is missing (a frame that did not parse) or has a
- * kind this does not know alters everything except the strip's readings; a per-Issue query is spared only when the
- * change names another Issue.
- */
-export function affected(change: Change | null): KeyPredicate {
-  return (key) => {
-    const root = String(rootOf(key))
-    if (POLLED_ONLY.has(root)) return false
-    if (change === null) return true
-    return (BY_ROOT[root] ?? (() => true))(change, key)
-  }
-}
+const KNOWN_KINDS = new Set(['issue', 'session', 'decision', 'artifact', 'errand', 'signal'])
+const isKnownKind = (kind: string): boolean => KNOWN_KINDS.has(kind)
 
 type RootRule = (change: Change, key: Key) => boolean
 
@@ -120,8 +109,19 @@ const BY_ROOT: Record<string, RootRule> = {
   artifact: (change, key) => detailAffects(change, 'artifact', String(key[1])),
 }
 
-const KNOWN_KINDS = new Set(['issue', 'session', 'decision', 'artifact', 'errand', 'signal'])
-const isKnownKind = (kind: string): boolean => KNOWN_KINDS.has(kind)
+/**
+ * The cached queries one change can alter. Conservative: a change that is missing (a frame that did not parse) or has a
+ * kind this does not know alters everything except the strip's readings; a per-Issue query is spared only when the
+ * change names another Issue.
+ */
+export function affected(change: Change | null): KeyPredicate {
+  return (key) => {
+    const root = String(rootOf(key))
+    if (POLLED_ONLY.has(root)) return false
+    if (change === null) return true
+    return (BY_ROOT[root] ?? (() => true))(change, key)
+  }
+}
 
 /** A Decision or artifact page: its own kind of change when it names it (or names nothing), or any Issue's state moving. */
 function detailAffects(change: Change, kind: 'decision' | 'artifact', id: string): boolean {

@@ -18,7 +18,7 @@ import {
   splitByRevision,
 } from '@/lib/artifact'
 import type { Review, ReviewItem } from '@/lib/review'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** The comment the owner is on: which card is open and which passage to bring into view (`tick` repeats a click). */
 export interface Focus extends PaintAnchor {
@@ -35,7 +35,7 @@ export interface Focus extends PaintAnchor {
 /** What a comment on a picture quotes: the picture's thumbnail (where the page can show it), its label and its place. */
 function ImageQuote({ image, thumbnail }: { image: NonNullable<ReviewItem['image']>; thumbnail?: string }) {
   const [failed, setFailed] = useState(false)
-  const frame = 'h-12 w-[4.5rem] shrink-0 rounded-sm border border-border'
+  const frame = 'h-12 w-18 shrink-0 rounded-sm border border-border'
   return (
     <span className={cn('flex items-center gap-2.5 rounded-md p-1.5 text-xs text-muted-foreground', TONE_TINT.neutral)}>
       {thumbnail && !failed ? (
@@ -54,7 +54,7 @@ function ImageQuote({ image, thumbnail }: { image: NonNullable<ReviewItem['image
       )}
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="line-clamp-2">{image.label || `Image ${image.occurrence + 1}`}</span>
-        <span className="font-mono text-[11px]">
+        <span className="font-mono text-micro">
           Image {image.occurrence + 1}
           {image.x === null ? '' : ' · at a spot'}
         </span>
@@ -168,7 +168,7 @@ function AnnotationItem({
       >
         {mine ? 'Y' : 'L'}
       </span>
-      <span className="text-[length:var(--basalt-text-sm)] font-semibold">{mine ? 'You' : 'The lead'}</span>
+      <span className="text-sm font-semibold">{mine ? 'You' : 'The lead'}</span>
       <Ago iso={item.at} now={now} className="font-mono text-xs whitespace-nowrap text-muted-foreground" />
       {item.editedAt ? (
         <span
@@ -202,7 +202,7 @@ function AnnotationItem({
             autoFocus
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            className="text-[length:var(--basalt-text-sm)]"
+            className="text-sm"
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setMode('view')}>
@@ -231,9 +231,7 @@ function AnnotationItem({
           “{item.quote}”
         </span>
       )}
-      <span className="text-[length:var(--basalt-text-sm)] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
-        {item.comment}
-      </span>
+      <span className="text-sm leading-5 whitespace-pre-wrap wrap-anywhere">{item.comment}</span>
       {item.disposition ? (
         <span className="flex flex-col gap-1 border-l-2 border-border pl-2" data-testid="disposition">
           <span className="flex items-center gap-2">
@@ -243,14 +241,12 @@ function AnnotationItem({
             <Ago iso={item.disposition.at} now={now} className="font-mono text-xs text-muted-foreground" />
           </span>
           {item.disposition.note ? (
-            <span className="text-[length:var(--basalt-text-sm)] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {item.disposition.note}
-            </span>
+            <span className="text-sm leading-5 whitespace-pre-wrap wrap-anywhere">{item.disposition.note}</span>
           ) : null}
         </span>
       ) : null}
       {mark || path || isGeneral ? (
-        <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-2 font-mono text-micro text-muted-foreground">
           {mark ? <span className="shrink-0 rounded-sm px-1.5 py-0.5 font-sans text-xs">{mark}</span> : null}
           <span className="truncate" title={path || undefined}>
             {isGeneral ? 'On the whole artifact' : path}
@@ -409,7 +405,7 @@ function GeneralComment({ detail, review }: { detail: ArtifactDetail; review: Re
         value={comment}
         onChange={(event) => setComment(event.target.value)}
         placeholder="A comment on the whole artifact"
-        className="min-h-12 bg-background text-[length:var(--basalt-text-sm)] dark:bg-background"
+        className="min-h-12 bg-background text-sm dark:bg-background"
       />
       <Button type="submit" size="sm" className="self-end" disabled={comment.trim() === ''}>
         Add general comment

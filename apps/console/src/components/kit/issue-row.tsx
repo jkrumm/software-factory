@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { CardLink, isLinked, LINKED_CARD } from './card-link'
 import { AgeColumn, type IssueViewProps, IssueNumber, ProjectChip, ReasonLine } from './issue-parts'
 import { KindIcon } from './kind-badge'
@@ -28,7 +28,7 @@ export function IssueRow({
   return (
     <div
       className={cn(
-        'group relative flex min-h-9 flex-wrap items-center gap-3 px-3 py-1.5 text-[length:var(--basalt-text-sm)] not-first:border-t',
+        'group relative flex min-h-9 flex-wrap items-center gap-3 px-3 py-1.5 text-sm not-first:border-t',
         linked && LINKED_CARD,
         className,
       )}
@@ -49,7 +49,7 @@ export function IssueRow({
         <SeatBadge seat={seat} />
         <Lozenge state={state} />
       </span>
-      <div className="hidden shrink-0 min-[64rem]:block min-[64rem]:w-80 min-[90rem]:w-[28rem]">
+      <div className="hidden shrink-0 min-[64rem]:block min-[64rem]:w-80 min-[90rem]:w-112">
         {reason ? <ReasonLine state={state} reason={reason} className="[&>span]:truncate" /> : null}
       </div>
       <AgeColumn since={since} now={now} onMenu={onMenu} title={title} />

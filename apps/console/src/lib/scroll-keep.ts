@@ -118,6 +118,8 @@ export function keepScroll(): void {
   }
 }
 
+const INPUTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+
 /**
  * At boot: puts stored positions back as the screen's data renders, then forgets them. The owner's own input ends it at
  * once, and so does `GIVE_UP_MS`: a position is never fought for against a hand on the page.
@@ -133,17 +135,17 @@ export function restoreKeptScroll(): void {
   if (!keptFor(kept, addressOf(location), Date.now())) return
   const surface = surfaceOf(document)
   let pending = kept.boxes
+  let timer: ReturnType<typeof setInterval> | undefined = undefined
+  let giveUp: ReturnType<typeof setTimeout> | undefined = undefined
   const stop = () => {
     clearInterval(timer)
     clearTimeout(giveUp)
     for (const type of INPUTS) document.removeEventListener(type, stop, { capture: true })
   }
-  const timer = setInterval(() => {
+  timer = setInterval(() => {
     pending = placeKept(surface, pending)
     if (Object.keys(pending).length === 0) stop()
   }, STEP_MS)
-  const giveUp = setTimeout(stop, GIVE_UP_MS)
+  giveUp = setTimeout(stop, GIVE_UP_MS)
   for (const type of INPUTS) document.addEventListener(type, stop, { capture: true, passive: true })
 }
-
-const INPUTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const

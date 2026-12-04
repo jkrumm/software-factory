@@ -124,7 +124,7 @@ export function ChainAround({ issue }: { issue: Issue }) {
   const around = chain.data ? chainAround({ chain: chain.data, ref: issue.ref }) : null
   return (
     <Section title="Chain around this Issue" hint="chain">
-      <div className="flex flex-col gap-4 text-[length:var(--basalt-text-sm)]">
+      <div className="flex flex-col gap-4 text-sm">
         {chain.isPending ? (
           <div className="flex flex-col gap-2">
             <Skeleton height={36} />

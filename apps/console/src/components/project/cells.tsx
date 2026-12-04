@@ -20,7 +20,7 @@ import {
   trendOf,
 } from '@/lib/project-table'
 import { countLabel } from '@/lib/standing'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /**
  * The cells of the Projects table, one per column: an in-cell visual from the kit and its figure, right-aligned in

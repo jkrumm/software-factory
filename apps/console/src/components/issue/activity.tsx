@@ -77,7 +77,7 @@ export function Activity({ issue, now, narrow }: { issue: ReadIssueDetail; now: 
   const count = issue.timeline.length
   return (
     <div className="flex flex-col gap-8">
-      <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         <span className="tabular-nums">{count}</span> {count === 1 ? 'event' : 'events'} over{' '}
         <span className="tabular-nums">{spanWords(Math.max(0, last - first))}</span>
       </p>

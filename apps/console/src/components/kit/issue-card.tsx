@@ -1,5 +1,5 @@
 import type { Icon } from '@phosphor-icons/react'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { CardLink, isLinked, LINKED_CARD } from './card-link'
 import { Age, type IssueViewProps, IssueNumber, ProjectChip, ReasonLine } from './issue-parts'
 import { KindIcon } from './kind-badge'
@@ -103,7 +103,7 @@ export function IssueCard({
         <h3
           title={title}
           className={cn(
-            'min-w-0 text-[length:var(--basalt-text-sm)] leading-snug font-medium wrap-anywhere',
+            'min-w-0 text-sm leading-snug font-medium wrap-anywhere',
             compact ? 'line-clamp-2' : 'line-clamp-3',
           )}
         >

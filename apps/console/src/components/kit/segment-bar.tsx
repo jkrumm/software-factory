@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { ChartTooltip } from './chart-frame'
 import { mix, TONE_MARK, type Tone } from './tone'
 

@@ -7,7 +7,7 @@ export const TONE_TEXT: Record<Tone, string> = {
   warn: 'text-[color:var(--basalt-warn)]',
   bad: 'text-[color:var(--basalt-bad)]',
   accent: 'text-[color:var(--basalt-brand)]',
-  neutral: 'text-[color:var(--basalt-ink)]',
+  neutral: 'text-foreground',
 }
 
 /** The 12 % tint a tone's text sits on. */
