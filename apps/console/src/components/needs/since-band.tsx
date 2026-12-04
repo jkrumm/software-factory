@@ -1,3 +1,4 @@
+import { format } from '@/lib/format'
 import type { SinceItem } from '@software-factory/contract'
 import {
   ArrowCounterClockwiseIcon,
@@ -10,25 +11,35 @@ import {
   SirenIcon,
 } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
+import { persisted } from 'basalt-ui'
 import { useEffect, useRef } from 'react'
 import { Fold, InfoHint, Section, SinceRow as SinceRowView, Skeleton } from '@/components/kit'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
+import { adoptStored } from '@/lib/adopt-stored'
 import { issueNumber } from '@/lib/needs'
-import { useSince } from '@/lib/queries'
+import { useSince } from '@/queries/needs'
 import { isQuiet, SINCE_HAPPENED, type SinceKey, type SinceRow, sinceRows, visitWords, windowWords } from '@/lib/since'
 import { cn } from 'basalt-ui/core/cn'
 import { useSizeClass } from 'basalt-ui/page'
 
 /** The band's height depends on what happened, so its skeleton takes the height the band had on the last visit (and a typical one before the first). */
-const HEIGHT_KEY = (wide: boolean) => `console-since-height-${wide ? 'wide' : 'compact'}`
 const FALLBACK_HEIGHT = { wide: 310, compact: 392 }
+const HEIGHT = {
+  wide: persisted<number>('console-since-height-wide', { version: 1, initial: FALLBACK_HEIGHT.wide }),
+  compact: persisted<number>('console-since-height-compact', { version: 1, initial: FALLBACK_HEIGHT.compact }),
+}
+for (const [layout, store] of Object.entries(HEIGHT)) {
+  adoptStored(store, `console-since-height-${layout}`, (raw) => (Number(raw) >= 48 ? Number(raw) : undefined))
+}
+
+const heightOf = (wide: boolean) => (wide ? HEIGHT.wide : HEIGHT.compact)
 
 function rememberedHeight(wide: boolean): number {
-  const stored = Number(window.localStorage.getItem(HEIGHT_KEY(wide)))
+  const stored = heightOf(wide).get()
   return stored >= 48 ? stored : wide ? FALLBACK_HEIGHT.wide : FALLBACK_HEIGHT.compact
 }
 
-const absolute = (iso: string): string => new Date(iso).toLocaleString()
+const absolute = (iso: string): string => format.dateTime(new Date(iso), 'long')
 
 /** What happened, as an icon, per category. */
 const SINCE_ICON: Record<SinceKey, Icon> = {
@@ -75,6 +86,7 @@ function Items({ row, items, now }: { row: SinceRow; items: SinceItem[]; now: nu
                   <Link
                     to="/issues/$id"
                     params={{ id: issueNumber(item.issue) }}
+                    // oxlint-disable-next-line basalt/router-search -- the Issue page's tab is its route's own validated param, no store field holds it
                     search={{ tab: 'evidence' }}
                     className={POPOVER_LINK}
                   >
@@ -179,7 +191,7 @@ export function SinceBand({ now }: { now: number }) {
   const wide = useSizeClass() !== 'compact'
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (body.current) window.localStorage.setItem(HEIGHT_KEY(wide), String(Math.round(body.current.offsetHeight)))
+    if (body.current) heightOf(wide).set(Math.round(body.current.offsetHeight))
   }, [data, wide])
   if (isPending) {
     return (

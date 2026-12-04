@@ -32,15 +32,14 @@ waiver at-rule-disallowed-list apps/console/src/styles/index.css -- the Console 
 waiver basalt/app-spacing apps/console/src/components/issue/checkpoints.tsx -- optical offset: the hover surface reaches 8 px past the row's text, which stays aligned with the section's heading
 waiver basalt/control-home apps/console/src/components/kit/segments.tsx -- an adapter: the value and its place are the caller's (the Projects toolbar's own state), neither a form field nor a URL filter
 waiver basalt/control-home apps/console/src/components/project/table.tsx -- The checkbox group edits the table's saved column display, not the row filters.
-waiver basalt/data-primitive apps/console/src/lib/queries.ts -- every query of this client polls with pollEvery; liveQuery needs createQueryClient
-waiver basalt/data-primitive apps/console/src/lib/queries.ts -- every query of this client polls with pollEvery; liveQuery needs createQueryClient
-waiver basalt/data-primitive apps/console/src/queries/pulse.ts -- every query of this client polls with pollEvery; liveQuery needs createQueryClient
 waiver basalt/import-boundary apps/console/src/components/needs/exhibit.tsx -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens
 waiver basalt/import-boundary apps/console/src/components/palette.tsx -- the Console's own cmdk composition, kept at its local path and listed as ejected from basalt-ui; the palette's grouped rows and followed selection are built on it
 waiver basalt/import-boundary apps/console/src/components/shell.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/components/shortcuts-dialog.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/components/shortcuts.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/components/ui/command.tsx -- the palette composes cmdk itself: its own Recent and This page groups, and an icon, reference and kind column on every row
+waiver basalt/import-boundary apps/console/src/main.tsx -- restores the snapshot of the query cache (queries/client.ts) as the first paint after a reload; persisted() keeps one keyed value per store, which this is not
+waiver basalt/import-boundary apps/console/src/queries/client.ts -- the snapshot is the whole dehydrated cache, restored as the first paint after a reload; persisted() keeps one keyed value per store, which this is not
 waiver basalt/import-boundary apps/console/src/routes/_reading.tsx -- the Console binds its keys with the hotkeys library, as the shell does
 waiver basalt/page-root apps/console/src/components/page.tsx -- a page header, not a page: it is drawn inside Page, which holds the bar
 waiver basalt/page-root apps/console/src/components/project/chrome.tsx -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route.
@@ -88,6 +87,8 @@ waiver basalt/primitive-bypass apps/console/src/components/project/setup.tsx -- 
 waiver basalt/primitive-bypass apps/console/src/components/project/table.tsx -- Keep heading navigation in the compact hover digest without a page-section frame.
 waiver basalt/primitive-bypass apps/console/src/components/reading/collection-pane.tsx -- the title reads like the artifact's beside it; the one PageBar is the list's
 waiver basalt/primitive-bypass apps/console/src/components/shortcuts-dialog.tsx -- a label and its key caps, parted by a hairline; RowList's figure is text in a titled card and holds no key caps
+waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- revision and compare are this route's own validated params, no store field holds them
+waiver basalt/router-search apps/console/src/components/needs/since-band.tsx -- the Issue page's tab is its route's own validated param, no store field holds it
 waiver basalt/tw-off-law apps/console/src/components/chain/schedule.tsx -- the dot where a dated item meets the axis, amber once due: a mark with no word of its own for a Status to carry
 waiver basalt/tw-off-law apps/console/src/components/chain/schedule.tsx -- the gap in the axis is painted in the band's own colour, so the line reads as broken
 waiver basalt/tw-off-law apps/console/src/components/header/flow-line.tsx -- the dot of a Status, whose word wraps: this line has to truncate

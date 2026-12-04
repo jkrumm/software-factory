@@ -18,7 +18,7 @@ export async function textWithoutBand(page: Page): Promise<string> {
     const section = heading?.closest('section') ?? null
     const shown = section?.style.display ?? ''
     if (section) section.style.display = 'none'
-    const text = body.innerText
+    const text = (body as HTMLElement).innerText
     if (section) section.style.display = shown
     return text
   })

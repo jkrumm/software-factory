@@ -1,3 +1,4 @@
+import { useFormat } from 'basalt-ui'
 import { ChatCircleTextIcon, ImageIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { ArtifactDetail } from '@software-factory/contract'
@@ -127,6 +128,7 @@ function AnnotationItem({
   thumbnail?: string
   onFocus?: (item: ReviewItem) => void
 }) {
+  const f = useFormat()
   const [confirming, setConfirming] = useState(false)
   // the words of an edit in progress live in `drafts` (present = editing), so a layout switch that remounts the card keeps them
   const [draft, setDraft] = useDraft(drafts, `edit:${item.id}`)
@@ -181,7 +183,7 @@ function AnnotationItem({
       {item.editedAt ? (
         <span
           className="text-xs whitespace-nowrap text-muted-foreground"
-          title={new Date(item.editedAt).toLocaleString('en-GB')}
+          title={f.dateTime(new Date(item.editedAt), 'long')}
         >
           · edited
         </span>

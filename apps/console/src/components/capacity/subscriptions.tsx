@@ -8,7 +8,7 @@ import { limitsOf, machineNotes, modeLabel, quotaAtReset } from '@/lib/accounts'
 import { fullRange, loginWarning, routingWords, weekTone } from '@/lib/capacity'
 import { capacityFilters } from '@/lib/filters'
 import { LANGUAGE } from '@/lib/language.gen'
-import { useKpis } from '@/lib/queries'
+import { useKpis } from '@/queries/figures'
 import { resetWords } from '@/lib/strip'
 import { RowSteer } from './steer'
 

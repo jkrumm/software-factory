@@ -9,7 +9,7 @@ import { useWindowKeys } from '@/components/shortcuts'
 import { bucketWords } from '@/lib/flow'
 import { pulseFilters } from '@/lib/filters'
 import { CHART_WINDOWS, countPoints, SERIES_WORD, shippedPoints } from '@/lib/pulse-page'
-import { useFlowTrend } from '@/lib/queries'
+import { useFlowTrend } from '@/queries/work'
 
 const figure = createFormat({ locale: 'en-GB' })
 const whole = (value: number): string => figure.number(value, { maximumFractionDigits: 1 })

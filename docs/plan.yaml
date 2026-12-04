@@ -813,3 +813,20 @@ rows:
         Clear at the source or through the shipped parts, or waive a line with its reason: this plan's (row console-retire).
       not: |-
         Server reads. Every other rule outside lib, queries and main.tsx: the three other console-baseline-* rows.
+  - key: console-live-channel
+    kind: chore
+    after: [console-baseline-data]
+    title: "Console: the change stream on createChannel and bindInvalidation, its reads on the pushed class"
+    facts:
+      why: |-
+        The Console opens its change stream with its own EventSource (apps/console/src/lib/live.ts), which basalt/data-primitive holds in .basalt/baseline.json (unseamed-transport). basalt-ui ships the same machinery: createChannel (resume, watchdog, backoff, status) and bindInvalidation (the two-tier debounce of lib/live.ts and lib/debounce.ts, the stream flag that moves a 'pushed' query between its fallback and safety cadence); its own doc names the Console as the case. Issue 4898 moved every read onto liveQuery as a ticker whose cadence reads the stream (`streamFed` in apps/console/src/queries/client.ts) and left the stream itself, because swapping it changes reconnect, sleep detection and restart behavior that needs its own proof.
+      what: |-
+        apps/console/src/lib/live.ts, lib/debounce.ts, the parts of lib/policy.ts only the stream reads (affected, BY_ROOT, the watchdog), apps/console/src/queries/client.ts (`streamFed`, `streamFedUnlessMissing`), lib/connection.ts (the Live indicator, onto useConnection).
+      change: |-
+        createChannel({ url: '/v1/stream', greeting: 'hello', schema }) and bindInvalidation with the roots, the aggregates and a map built from policy.ts's BY_ROOT; the stream-fed reads become { class: 'pushed', fallback: POLL_MS, safety: LIVE_SAFETY_MS }; an Issue whose last answer was a 404 keeps not polling. Keep: a 410 cursor_gone starts over, a sleep of the machine replaces the connection, a drop probes the server for the restart notice, a hello checks for a new bundle. Then lower the record with `basalt-ui lint --stats`.
+      acceptance: |-
+        .basalt/baseline.json holds nothing for apps/console/src/lib/live.ts; the stream reconnects after a server restart and after the machine sleeps, shown by a test or a trace; reads poll at 15 s with the stream down and 60 s with it open; make check-fast passes.
+      decided: |-
+        Clear at the source or through the shipped parts, or waive a line with its reason: this plan's (row console-retire).
+      not: |-
+        Server reads and the stream's server side.

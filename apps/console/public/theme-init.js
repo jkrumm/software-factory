@@ -1,11 +1,13 @@
-// Sets data-theme before first paint from the scheme the user stored (src/lib/theme.ts, key console-theme).
+// Sets data-theme before first paint from the scheme the user stored (src/lib/theme.ts: persisted('console-theme'), kept as
+// basalt:console-theme; a browser that has not opened the Console since still holds it under console-theme).
 // Classic and synchronous, same origin: the Console's script-src 'self' allows it, no inline script or hash needed.
 ;(function () {
   let stored = null
   try {
-    stored = localStorage.getItem('console-theme')
+    const kept = JSON.parse(localStorage.getItem('basalt:console-theme') || 'null')
+    stored = kept?.v === 1 ? kept.value : localStorage.getItem('console-theme')
   } catch {
-    // storage unavailable: the system decides
+    // storage unavailable or unreadable: the system decides
   }
   const dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'

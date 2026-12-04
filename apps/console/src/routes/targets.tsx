@@ -60,7 +60,7 @@ import {
 import { daysOf, targetsFilters, windowOfDays } from '@/lib/filters'
 import { ImproveSkeleton } from '@/components/skeletons'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { useFinders, useFriction, useJudgments, useKpis, useSeats } from '@/lib/queries'
+import { useFinders, useFriction, useJudgments, useKpis, useSeats } from '@/queries/figures'
 import { cn } from 'basalt-ui/core/cn'
 import { CardGrid } from 'basalt-ui/page'
 import { Card } from 'basalt-ui/ui/card'

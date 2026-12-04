@@ -12,7 +12,7 @@ import { ApiError } from '@/lib/api'
 import { useScreen } from '@/lib/screen'
 import { checkpointTally, TAB_KEYS, TAB_LABEL, type TabKey, tabCounts, tabOf } from '@/lib/issue-page'
 import { useNow } from '@/lib/now'
-import { useIssue } from '@/lib/queries'
+import { useIssue } from '@/queries/detail'
 import { cn } from 'basalt-ui/core/cn'
 
 /** What the Issue shows while it loads or when it cannot be shown. `narrow`: the column is a panel's, not the page's. */

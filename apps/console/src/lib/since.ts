@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import type { SinceItem, SinceModel } from '@software-factory/contract'
 import type { Tone } from '../components/kit/tone.ts'
 import type { Origin } from './flow.ts'
@@ -134,12 +135,12 @@ export const isQuiet = (rows: readonly SinceRow[]): boolean => rows.length === 0
 
 /** The local wall-clock time of an instant: "09:12". */
 export const clockOf = (iso: string): string =>
-  new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+  format.time(new Date(iso), { hour: '2-digit', minute: '2-digit', hour12: false })
 
 /** The visit as muted text beside the heading: "3 hours ago · Mon 09:12". */
 export const visitWords = (iso: string, now: number): string =>
-  `${agoWords(now - Date.parse(iso))} \u00b7 ${new Date(iso).toLocaleDateString([], { weekday: 'short' })} ${clockOf(iso)}`
+  `${agoWords(now - Date.parse(iso))} \u00b7 ${format.date(new Date(iso), 'weekday')} ${clockOf(iso)}`
 
 /** The band's window in the head: "Since Mon 09:12 \u00b7 3 hours ago". */
 export const windowWords = (iso: string, now: number): string =>
-  `Since ${new Date(iso).toLocaleDateString([], { weekday: 'short' })} ${clockOf(iso)} \u00b7 ${agoWords(now - Date.parse(iso))}`
+  `Since ${format.date(new Date(iso), 'weekday')} ${clockOf(iso)} \u00b7 ${agoWords(now - Date.parse(iso))}`

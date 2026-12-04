@@ -1,3 +1,5 @@
+import { format } from './format.ts'
+
 /** Pure helpers that turn machine text (ids, ISO times, env names, markdown, HTML source) into words for the screen. */
 
 export type SignalPart = { kind: 'text'; text: string } | { kind: 'time'; iso: string }
@@ -46,7 +48,7 @@ export function plainLine(text: string): string {
     .map((part) =>
       part.kind === 'text'
         ? part.text
-        : new Date(part.iso).toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit' }),
+        : format.time(new Date(part.iso), { hour12: false, hour: '2-digit', minute: '2-digit' }),
     )
     .join('')
 }

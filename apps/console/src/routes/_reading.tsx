@@ -18,7 +18,7 @@ import { useNow } from '@/lib/now'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { peekOf } from '@/lib/peek'
 import { pick } from '@/lib/pick-control'
-import { queryClient } from '@/lib/queries'
+import { queryClient } from '@/queries/client'
 import {
   changedItems,
   datedItems,

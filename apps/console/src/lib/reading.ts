@@ -1,4 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { persisted, useControl } from 'basalt-ui'
+import { z } from 'zod'
+import { adoptStored } from './adopt-stored.ts'
 
 /**
  * The reading size of a rendered artifact, Markdown and HTML alike: smaller, default, larger, remembered per browser. The
@@ -14,49 +16,22 @@ export const READING_LABEL: Record<ReadingSize, string> = {
   larger: 'Larger text',
 }
 
-const KEY = 'console-reading-size'
-const listeners = new Set<() => void>()
-let current: ReadingSize | undefined
-
 const isSize = (value: unknown): value is ReadingSize => READING_SIZES.includes(value as ReadingSize)
 
-/** The stored size, the default when none is stored or the browser keeps no storage. */
-function storedReadingSize(): ReadingSize {
-  try {
-    const value = localStorage.getItem(KEY)
-    return isSize(value) ? value : 'default'
-  } catch {
-    return 'default'
-  }
-}
+const readingSize = persisted<ReadingSize>('console-reading-size', {
+  version: 1,
+  initial: 'default',
+  schema: z.enum(['smaller', 'default', 'larger']),
+})
+adoptStored(readingSize, 'console-reading-size', (raw) => (isSize(raw) ? raw : undefined))
 
+/** The default is stored too, so a choice once made is never read again from the key it had before. */
 export function setReadingSize(size: ReadingSize) {
-  try {
-    if (size === 'default') localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, size)
-  } catch {
-    // a browser without storage keeps the size for this page only
-  }
-  current = size
-  for (const notify of listeners) notify()
+  readingSize.set(size)
 }
 
 /** The reading size, live: a change in this tab or in another one reaches every artifact on the page. */
 export function useReadingSize(): ReadingSize {
-  return useSyncExternalStore(
-    (notify) => {
-      listeners.add(notify)
-      const onStorage = (event: StorageEvent) => {
-        if (event.key !== KEY) return
-        current = storedReadingSize()
-        notify()
-      }
-      window.addEventListener('storage', onStorage)
-      return () => {
-        listeners.delete(notify)
-        window.removeEventListener('storage', onStorage)
-      }
-    },
-    () => (current ??= storedReadingSize()),
-  )
+  const [size] = useControl(readingSize)
+  return size
 }

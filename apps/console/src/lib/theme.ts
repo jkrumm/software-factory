@@ -1,16 +1,22 @@
+import { persisted, setScheme } from 'basalt-ui'
+import { z } from 'zod'
+import { adoptStored } from './adopt-stored.ts'
+
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type Theme = 'light' | 'dark'
 
-const KEY = 'console-theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
-const resolveTheme = (preference: ThemePreference, osPrefersDark: boolean): Theme =>
-  preference === 'system' ? (osPrefersDark ? 'dark' : 'light') : preference
+/** The owner's choice, `system` included, so a choice once made is never read again from the key it had before (`public/theme-init.js` reads both). */
+const preference = persisted<ThemePreference>('console-theme', {
+  version: 1,
+  initial: 'system',
+  schema: z.enum(['system', 'light', 'dark']),
+})
+adoptStored(preference, 'console-theme', (raw) => (raw === 'light' || raw === 'dark' ? raw : undefined))
 
-function storedPreference(): ThemePreference {
-  const value = localStorage.getItem(KEY)
-  return value === 'light' || value === 'dark' ? value : 'system'
-}
+const resolveTheme = (choice: ThemePreference, osPrefersDark: boolean): Theme =>
+  choice === 'system' ? (osPrefersDark ? 'dark' : 'light') : choice
 
 const listeners = new Set<(theme: Theme) => void>()
 
@@ -25,20 +31,20 @@ export function onThemeChange(listener: (theme: Theme) => void): () => void {
   return () => listeners.delete(listener)
 }
 
-function apply(preference: ThemePreference) {
-  const before = document.documentElement.dataset.theme
-  document.documentElement.dataset.theme = resolveTheme(preference, matchMedia(DARK_QUERY).matches)
-  if (before !== document.documentElement.dataset.theme) for (const listener of listeners) listener(currentTheme())
+/** The Console's `dark:` variant reads `data-theme`, so `system` is applied as the scheme it resolves to, never as `auto`. */
+function apply(choice: ThemePreference) {
+  const before = currentTheme()
+  setScheme(resolveTheme(choice, matchMedia(DARK_QUERY).matches), { persist: false })
+  if (before !== currentTheme()) for (const listener of listeners) listener(currentTheme())
 }
 
 /** Sets `data-theme` before first render and follows the OS while the preference is `system`. */
 export function initTheme() {
-  apply(storedPreference())
-  matchMedia(DARK_QUERY).addEventListener('change', () => apply(storedPreference()))
+  apply(preference.get())
+  matchMedia(DARK_QUERY).addEventListener('change', () => apply(preference.get()))
 }
 
-export function setThemePreference(preference: ThemePreference) {
-  if (preference === 'system') localStorage.removeItem(KEY)
-  else localStorage.setItem(KEY, preference)
-  apply(preference)
+export function setThemePreference(choice: ThemePreference) {
+  preference.set(choice)
+  apply(choice)
 }

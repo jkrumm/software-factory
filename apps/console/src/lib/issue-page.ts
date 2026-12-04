@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import {
   type ChainModel,
   type ChainNode,
@@ -55,9 +56,9 @@ const dayKey = (date: Date): string => `${date.getFullYear()}-${date.getMonth()}
 /** "14:02:11", or "9 Nov 14:02" when the day differs from the previous step's. */
 function clockWords(date: Date, previous: Date | null): string {
   if (previous === null || dayKey(previous) === dayKey(date)) {
-    return date.toLocaleTimeString('en-GB', { hour12: false })
+    return format.time(date, { second: '2-digit', hour12: false })
   }
-  const time = date.toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit' })
+  const time = format.time(date, { hour12: false, hour: '2-digit', minute: '2-digit' })
   return `${date.getDate()} ${MONTHS[date.getMonth()]} ${time}`
 }
 
@@ -156,12 +157,7 @@ export const toolCallsCounted = (insights: Pick<Insights, 'toolCalls'>): boolean
 export function dollars(cost: number | null): string | null {
   if (cost === null) return null
   const digits = cost < 10 ? 2 : 0
-  return cost.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })
+  return format.money(cost, 'USD', { digits, currencyDisplay: 'narrowSymbol' })
 }
 
 /** When the Issue's first triage line was filed: the Issue's creation; an amendment keeps its own time. */

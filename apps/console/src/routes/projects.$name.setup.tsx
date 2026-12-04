@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { MonitorsSection } from '@/components/project/activity'
 import { SetupForm } from '@/components/project/setup'
 import { ProjectTabSkeleton } from '@/components/skeletons'
-import { prefetchProjectTab, useProjectPage, useProjectSetup } from '@/lib/queries'
+import { prefetchProjectTab, useProjectPage, useProjectSetup } from '@/queries/projects'
 
 /** Setup: the project.yaml as a described form with the file behind a toggle, and the monitors that file alerts here. */
 export const Route = createFileRoute('/projects/$name/setup')({

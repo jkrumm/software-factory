@@ -1,13 +1,16 @@
 // Sets zod's jitless mode before any schema parses (the CSP reports its probe)
 import '@/lib/zod-csp'
 import { RouterProvider } from '@tanstack/react-router'
+// oxlint-disable-next-line basalt/import-boundary -- restores the snapshot of the query cache (queries/client.ts) as the first paint after a reload; persisted() keeps one keyed value per store, which this is not
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { defaultShouldDehydrateQuery } from '@tanstack/react-query'
 import { BasaltProvider, routerDefaults } from 'basalt-ui/router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { startLive } from '@/lib/live'
-import { flowQuery, needsQuery, persister, queryClient, SNAPSHOT_MAX_AGE_MS } from '@/lib/queries'
+import { flowQuery } from '@/queries/work'
+import { needsQuery } from '@/queries/needs'
+import { persister, queryClient, SNAPSHOT_MAX_AGE_MS } from '@/queries/client'
 import { initTheme } from '@/lib/theme'
 import { restoreKeptScroll } from '@/lib/scroll-keep'
 import { reloadOnNavigation, startUpdates } from '@/lib/update'
@@ -29,9 +32,9 @@ router.subscribe('onBeforeLoad', ({ fromLocation, toLocation, pathChanged }) => 
 })
 
 // the first screen's data is requested now, in parallel with the rest of the boot
-void queryClient.prefetchQuery(needsQuery)
+void queryClient.query(needsQuery).catch(() => undefined)
 if (location.pathname === '/' || location.pathname === '/flow') {
-  void queryClient.prefetchQuery(flowQuery)
+  void queryClient.query(flowQuery).catch(() => undefined)
   void import('@/components/pulse/time-chart')
 }
 

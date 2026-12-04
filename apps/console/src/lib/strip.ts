@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import type { HostSample, MachineModel, ReadAccountQuota } from '@software-factory/contract'
 import { meterTone, type Tone } from '../components/kit/tone.ts'
 
@@ -40,9 +41,9 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export function resetWords(iso: string | null, now: Date, weekday: 'long' | 'short' = 'long', dated = false): string {
   if (iso === null) return 'none'
   const at = new Date(iso)
-  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const time = format.time(at, { hour: '2-digit', minute: '2-digit' })
   if (!dated && at.getTime() - now.getTime() < DAY_MS) return time
-  return `${at.toLocaleDateString('en-GB', { weekday })} ${time}`
+  return `${format.date(at, 'weekday', { weekday })} ${time}`
 }
 
 /** The host in two short phrases; a failed reading is said, not drawn as zero. */

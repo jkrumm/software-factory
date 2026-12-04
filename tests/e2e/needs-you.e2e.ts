@@ -52,7 +52,7 @@ test('a card header and the other pressable controls show a pointer, and the car
     (node) => node.ownerDocument.defaultView?.getComputedStyle(node).backgroundColor,
   )
   await header.hover()
-  await expect(surface).not.toHaveCSS('background-color', before)
+  await expect(surface).not.toHaveCSS('background-color', String(before))
   await expect(page.getByRole('button', { name: 'Search' })).toHaveCSS('cursor', 'pointer')
 })
 

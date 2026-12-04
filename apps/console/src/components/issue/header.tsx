@@ -1,4 +1,5 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
+import { needsFilters } from '@/lib/filters'
 import { Link } from '@tanstack/react-router'
 import { Facts } from 'basalt-ui/page'
 import { KindBadge } from '@/components/kit/kind-badge'
@@ -36,7 +37,7 @@ export function Header({ issue, now, narrow }: { issue: ReadIssueDetail; now: nu
         {issue.summary ? <p className="max-w-xl text-sm text-muted-foreground">{issue.summary}</p> : null}
         <nav aria-label="Next moves" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           {decisionId ? (
-            <Link to="/needs-you" search={{ item: decisionId }} className={LINK_CLASS}>
+            <Link to="/needs-you" {...needsFilters.field.item.link(decisionId)} className={LINK_CLASS}>
               Answer on Needs you
             </Link>
           ) : null}

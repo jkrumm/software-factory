@@ -1,3 +1,4 @@
+import { useFormat } from 'basalt-ui'
 import { CheckCircleIcon, ClockIcon, HourglassIcon, type Icon, QueueIcon } from '@phosphor-icons/react'
 import { ageWords } from '@/lib/age'
 import { cn } from 'basalt-ui/core/cn'
@@ -42,10 +43,11 @@ export function ReasonLine({
 
 /** The age as a mono `<time>`; the absolute time is its title. */
 export function Age({ since, now, className }: { since: string; now: number; className?: string }) {
+  const f = useFormat()
   return (
     <time
       dateTime={since}
-      title={new Date(since).toLocaleString()}
+      title={f.dateTime(new Date(since), 'long')}
       className={cn('font-mono text-xs tabular-nums text-muted-foreground', className)}
     >
       {ageWords(Math.max(0, now - Date.parse(since)))}

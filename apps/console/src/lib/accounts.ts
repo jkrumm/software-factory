@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import type {
   AccountHealthRow,
   AccountMode,
@@ -118,8 +119,7 @@ export interface LoginLine {
   words: string
 }
 
-const shortDate = (at: string): string =>
-  new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+const shortDate = (at: string): string => format.date(new Date(at), 'day', { weekday: 'short' })
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 

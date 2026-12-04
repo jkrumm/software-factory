@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useNeeds } from '@/lib/queries'
+import { useNeeds } from '@/queries/needs'
 
 /** What waits on the owner, in the header; the phone has it as the section bar's badge. */
 export function NeedsCount() {

@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { ProductionSection, ShippedHistory } from '@/components/project/activity'
 import { ProjectTabSkeleton } from '@/components/skeletons'
 import { useNow } from '@/lib/now'
-import { prefetchProjectTab, useProjectPage } from '@/lib/queries'
+import { prefetchProjectTab, useProjectPage } from '@/queries/projects'
 
 /** Shipped: what closed in the last 7 days by day, and production as the factory knows it. Reads only the page. */
 export const Route = createFileRoute('/projects/$name/shipped')({

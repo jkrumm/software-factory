@@ -1,17 +1,23 @@
-// The Pulse's own read beside the shared ones of `lib/queries.ts`: the night.
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import { fetchEndeavours } from '@/lib/api'
-import { useLive } from '@/lib/live'
-import { pollEvery } from '@/lib/policy'
+import { liveQuery } from 'basalt-ui/data'
+import { fetchEndeavours, fetchPulse } from '@/lib/api'
+import { streamFed } from './client.ts'
 
-const endeavoursQuery = queryOptions({
-  queryKey: ['endeavours'],
-  queryFn: ({ signal }) => fetchEndeavours(signal),
-})
+const pulseQuery = liveQuery(
+  queryOptions({ queryKey: ['pulse'], queryFn: ({ signal }) => fetchPulse(signal) }),
+  streamFed,
+)
+
+export function usePulse() {
+  return useQuery(pulseQuery)
+}
+
+const endeavoursQuery = liveQuery(
+  queryOptions({ queryKey: ['endeavours'], queryFn: ({ signal }) => fetchEndeavours(signal) }),
+  streamFed,
+)
 
 /** The endeavours and the night: their figures follow the stream, a summary is written at most once an hour. */
 export function useEndeavours(enabled: boolean) {
-  const live = useLive()
-  // oxlint-disable-next-line basalt/data-primitive -- every query of this client polls with pollEvery; liveQuery needs createQueryClient
-  return useQuery({ ...endeavoursQuery, enabled, refetchInterval: pollEvery(live) })
+  return useQuery({ ...endeavoursQuery, enabled })
 }

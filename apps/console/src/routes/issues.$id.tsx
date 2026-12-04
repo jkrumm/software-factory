@@ -2,7 +2,9 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { IssueView } from '@/components/issue/view'
 import { Page } from '@/components/page'
 import { type TabKey, tabOf } from '@/lib/issue-page'
-import { chainQuery, PREFETCH_STALE_MS, prefetchDetail, queryClient } from '@/lib/queries'
+import { chainQuery } from '@/queries/work'
+import { warm } from '@/queries/client'
+import { prefetchDetail } from '@/queries/detail'
 
 export const Route = createFileRoute('/issues/$id')({
   /** `?tab=activity|evidence|checkpoints`; the overview is the bare address. */
@@ -16,7 +18,7 @@ export const Route = createFileRoute('/issues/$id')({
    */
   loader: ({ params }) => {
     prefetchDetail('issue', params.id)
-    void queryClient.prefetchQuery({ ...chainQuery, staleTime: PREFETCH_STALE_MS })
+    warm(chainQuery)
   },
   component: IssuePage,
 })

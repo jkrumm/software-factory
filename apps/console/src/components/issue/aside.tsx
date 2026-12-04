@@ -1,3 +1,4 @@
+import { useFormat } from 'basalt-ui'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { Facts } from 'basalt-ui/page'
@@ -10,7 +11,7 @@ import { Skeleton } from '@/components/kit/skeleton'
 import { issueNumber, lozengeOf } from '@/lib/chain'
 import { originWords } from '@/lib/issue'
 import { type ChainLink, chainAround, dollars } from '@/lib/issue-page'
-import { useChain } from '@/lib/queries'
+import { useChain } from '@/queries/work'
 import { accountMeter, resetWords } from '@/lib/strip'
 import { ProjectChip } from './project-chip'
 import { LINK_CLASS, SourceLink } from './source-link'
@@ -47,6 +48,7 @@ function WaitsBehind({ issue }: { issue: Issue }) {
 }
 
 export function Properties({ issue, now }: { issue: Issue; now: number }) {
+  const f = useFormat()
   const filed = issue.triage[0]
   const closed = issue.state === 'closed'
   return (
@@ -74,7 +76,9 @@ export function Properties({ issue, now }: { issue: Issue; now: number }) {
           {
             label: 'Window points',
             value: orNone(
-              issue.insights.windowPoints === null ? null : `${issue.insights.windowPoints.toFixed(1)} points`,
+              issue.insights.windowPoints === null
+                ? null
+                : `${f.number(issue.insights.windowPoints, { digits: 1 })} points`,
             ),
           },
           { label: 'Waits behind', value: orNone(issue.heldBy === null ? null : <WaitsBehind issue={issue} />) },

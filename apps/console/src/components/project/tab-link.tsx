@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { type ProjectTab, prefetchProjectOverview, prefetchProjectTab } from '@/lib/queries'
+import { type ProjectTab, prefetchProjectOverview, prefetchProjectTab } from '@/queries/projects'
 
 export type ProjectScreen = 'overview' | ProjectTab
 

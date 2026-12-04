@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import type { ReadAskLine, ReadIssueDetail, ReadNoteLine, ReadWatchLine } from '@software-factory/contract'
 import { ageWords } from './age.ts'
 import { VERDICT_WORDS } from './artifact.ts'
@@ -90,7 +91,7 @@ export function watchWords(watch: ReadWatchLine, now: number): string {
 export const agoWords = (iso: string, now: number): string => ageWords(now - Date.parse(iso))
 
 /** A count with its thousands separated: 12,345. */
-export const countWords = (n: number): string => n.toLocaleString('en-US')
+export const countWords = (n: number): string => format.number(n)
 
 /** The attempt a session is, counted from the API's list order (oldest first); null for a key the list does not hold. */
 export function attemptOf(sessions: readonly { id: string }[], key: string | null): number | null {

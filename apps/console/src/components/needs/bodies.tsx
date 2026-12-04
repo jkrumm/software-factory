@@ -1,3 +1,4 @@
+import { useFormat } from 'basalt-ui'
 import { type ErrandList, type ErrandReply, type NeedItem, specHead } from '@software-factory/contract'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
@@ -41,7 +42,8 @@ import {
   VERDICTS,
 } from '@/lib/needs'
 import { artifactPreview, plainExcerpt } from '@/lib/plain'
-import { useArtifact, useDecision, useErrands } from '@/lib/queries'
+import { useArtifact } from '@/queries/detail'
+import { useDecision, useErrands } from '@/queries/needs'
 import { CardBodySkeleton } from '@/components/skeletons'
 import { Command } from '@/components/needs/desk'
 import { DecisionCase } from '@/components/needs/decision-case'
@@ -106,18 +108,24 @@ const projectLink = (item: NeedItem): ReactNode =>
   )
 
 /** A time as "2 hours ago" with the absolute time on hover. */
-const When = ({ item }: Pick<BodyProps, 'item'>) => (
-  <time className="font-mono tabular-nums" dateTime={item.since} title={new Date(item.since).toLocaleString()}>
-    {agoWords(item.ageMs)}
-  </time>
-)
+const When = ({ item }: Pick<BodyProps, 'item'>) => {
+  const f = useFormat()
+  return (
+    <time className="font-mono tabular-nums" dateTime={item.since} title={f.dateTime(new Date(item.since), 'long')}>
+      {agoWords(item.ageMs)}
+    </time>
+  )
+}
 
 /** The until-time of a long wait, absolute and in the reader's locale. */
-const Until = ({ iso }: { iso: string }) => (
-  <time className="font-mono tabular-nums" dateTime={iso}>
-    {new Date(iso).toLocaleString()}
-  </time>
-)
+const Until = ({ iso }: { iso: string }) => {
+  const f = useFormat()
+  return (
+    <time className="font-mono tabular-nums" dateTime={iso}>
+      {f.dateTime(new Date(iso), 'long')}
+    </time>
+  )
+}
 
 /** What the screen (the Judge's look at an Errand or a quarantined signal) said about it. */
 const ScreenNote = ({ note }: { note: string | null }) =>

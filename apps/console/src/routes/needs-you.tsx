@@ -27,16 +27,13 @@ import {
 } from '@/lib/needs'
 import { needsFilters } from '@/lib/filters'
 import { useNow } from '@/lib/now'
-import { useOpenIssueCards, useNeeds } from '@/lib/queries'
+import { useOpenIssueCards, useNeeds } from '@/queries/needs'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { z } from 'zod'
 
 interface NeedsSearch {
   item?: string
   kind?: NeedItem['kind']
   project?: string
-  /** `desk`: Back at desk, the open Errands grouped by what the hands must do */
-  mode?: 'desk'
 }
 
 /** The words an InfoHint defines for a kind's heading. */
@@ -53,7 +50,7 @@ export const Route = createFileRoute('/needs-you')({
    * `item` is the deep link of one item: `/needs-you?item=<key>`, also where `/checkpoints/<key>` lands. `kind` shows one
    * kind and `project` one project (the repo, or "App feedback"); both are linkable. `mode=desk` is Back at desk.
    */
-  validateSearch: needsFilters.extend(z.object({ mode: z.literal('desk').optional().catch(undefined) })),
+  validateSearch: needsFilters.validateSearch,
   search: { middlewares: needsFilters.middlewares },
   component: NeedsYou,
 })
@@ -63,7 +60,7 @@ function NeedsYou() {
   const { data, error, dataUpdatedAt } = needs
   const screen = useScreen(needs)
   const note = useScreenNote(screen, error)
-  const { mode } = Route.useSearch()
+  const [mode] = useControl(needsFilters.field.mode)
   const [rawItem] = useControl(needsFilters.field.item)
   const openId = rawItem || undefined
   const desk = mode === 'desk'
@@ -83,7 +80,7 @@ function NeedsYou() {
   const closeItem = () => needsFilters.field.item.clear({ replace: true })
   const onSent = (message: string) => {
     setSent(message)
-    void navigate({ search: { ...filters, ...(desk ? { mode: 'desk' as const } : {}) }, replace: true })
+    closeItem()
   }
   if (!data)
     return (
@@ -102,7 +99,7 @@ function NeedsYou() {
   const notice = unknown ? (
     <output className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
       That one is already answered.{' '}
-      <Link to="/needs-you" search={{}} className="underline underline-offset-4">
+      <Link to="/needs-you" {...needsFilters.field.item.link('')} className="underline underline-offset-4">
         Back to the list
       </Link>
     </output>
@@ -131,7 +128,8 @@ function NeedsYou() {
     <nav aria-label="View" className="flex items-center gap-4 text-sm">
       <Link
         to="/needs-you"
-        search={{}}
+        {...needsFilters.field.mode.link('')}
+        replace={false}
         aria-current={desk ? undefined : 'page'}
         className={
           desk ? 'text-muted-foreground underline-offset-4 hover:underline' : 'font-medium underline underline-offset-4'
@@ -141,7 +139,8 @@ function NeedsYou() {
       </Link>
       <Link
         to="/needs-you"
-        search={{ mode: 'desk' }}
+        {...needsFilters.field.mode.link('desk')}
+        replace={false}
         aria-current={desk ? 'page' : undefined}
         className={
           desk ? 'font-medium underline underline-offset-4' : 'text-muted-foreground underline-offset-4 hover:underline'
@@ -221,7 +220,12 @@ function NeedsYou() {
                   .join(', ')}
               </span>
               <span aria-hidden>&middot;</span>
-              <Link to="/needs-you" search={{}} className="underline underline-offset-4 hover:text-foreground">
+              <Link
+                to="/needs-you"
+                {...needsFilters.field.kind.link('')}
+                replace={false}
+                className="underline underline-offset-4 hover:text-foreground"
+              >
                 Clear filters
               </Link>
             </p>
@@ -233,7 +237,10 @@ function NeedsYou() {
             <EmptyState
               title={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
               cause="Clear the filter to see the rest."
-              action={{ label: 'Show everything that waits', onClick: () => void navigate({ search: {} }) }}
+              action={{
+                label: 'Show everything that waits',
+                onClick: () => void navigate({ ...needsFilters.field.kind.link(''), replace: false }),
+              }}
             />
           ) : null}
           <SplitPage

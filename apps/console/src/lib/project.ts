@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import type {
   HygieneFindingRow,
   HygieneFixRow,
@@ -174,9 +175,7 @@ export function nextRows<Row extends Pick<PlanRowView, 'state'>>(rows: readonly 
 /** `Mon`..`Sun` of the seven days that end at `at`, oldest first (local time). */
 export function dayLabels(at: string): string[] {
   const end = new Date(at).getTime()
-  return Array.from({ length: 7 }, (_, i) =>
-    new Date(end - (6 - i) * 86_400_000).toLocaleDateString([], { weekday: 'short' }),
-  )
+  return Array.from({ length: 7 }, (_, i) => format.date(end - (6 - i) * 86_400_000, 'weekday'))
 }
 
 /** One line on a project's hygiene for its card: when it was last swept and what it found. */

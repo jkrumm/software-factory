@@ -46,7 +46,7 @@ import {
   shippedOf,
   type TablePrefs,
 } from '@/lib/project-table'
-import { prefetchProject } from '@/lib/queries'
+import { prefetchProject } from '@/queries/projects'
 import { cn } from 'basalt-ui/core/cn'
 import { ProjectCard } from './card'
 import {

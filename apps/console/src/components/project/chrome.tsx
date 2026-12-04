@@ -9,10 +9,11 @@ import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { PageBar } from 'basalt-ui/page'
 import { ageWords } from '@/lib/age'
 import { projectSwitchWords } from '@/lib/project-table'
-import { PROJECT_TABS, useProjectIndex } from '@/lib/queries'
+import { PROJECT_TABS, useProjectIndex } from '@/queries/projects'
 import { cn } from 'basalt-ui/core/cn'
 import { LINK } from './parts'
 import { type ProjectScreen, SCREEN_WORDS, ScreenLink } from './tab-link'
+import { readingFilters } from '@/lib/filters'
 
 /** The screen of the project the address names: the first screen, or the tab it ends in. */
 function screenOf(pathname: string): ProjectScreen {
@@ -121,7 +122,7 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
           <Link to="/work" search={{ project: page.name } as never} className={LINK}>
             Work
           </Link>
-          <Link to="/reading" search={{ project: page.name }} className={LINK}>
+          <Link to="/reading" {...readingFilters.field.project.link(page.name)} replace={false} className={LINK}>
             Reading
           </Link>
         </nav>

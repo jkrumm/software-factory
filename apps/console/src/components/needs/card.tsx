@@ -1,9 +1,10 @@
+import { useFormat } from 'basalt-ui'
 import type { NeedItem } from '@software-factory/contract'
 import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { InfoHint, Lozenge, SeatBadge } from '@/components/kit'
 import { holdsWords, issueNumber, metaParts, projectOf } from '@/lib/needs'
-import { prefetchDetail } from '@/lib/queries'
+import { prefetchDetail } from '@/queries/detail'
 import { cn } from 'basalt-ui/core/cn'
 import { Card } from 'basalt-ui/ui/card'
 import type { needsFilters } from '@/lib/filters'
@@ -53,6 +54,7 @@ export function NeedCard({
   onVisit: () => void
   focusSelection: boolean
 }) {
+  const f = useFormat()
   const router = useRouter()
   /** Pointing at the card or focusing it warms what opening it reads: the artifact (with its page's code) or the Decision. */
   const warm = () => {
@@ -111,7 +113,7 @@ export function NeedCard({
             <time
               className="font-mono tabular-nums"
               dateTime={item.since}
-              title={new Date(item.since).toLocaleString()}
+              title={f.dateTime(new Date(item.since), 'long')}
             >
               {meta.age}
             </time>

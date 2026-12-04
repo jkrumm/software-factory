@@ -1,5 +1,7 @@
 {
   "extends": "../../tsconfig.json",
+  // the specs hand callbacks to the browser (evaluate) and import Console modules whose types reach React's: both need the DOM's
+  "compilerOptions": { "lib": ["ESNext", "DOM", "DOM.Iterable"] },
   "include": ["."],
   "exclude": ["node_modules", "out"]
 }

@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import type { CapacityLoopModel, ThroughputModel } from '@software-factory/contract'
 import type { Tone } from '../components/kit/tone'
 import type { LANGUAGE } from './language.gen'
@@ -34,7 +35,7 @@ const SPLIT_PARTS = [
 ] as const satisfies readonly { key: keyof ThroughputModel['lead']['split']; label: string; slot: number }[]
 
 export const mibWords = (mib: number): string =>
-  mib < 1024 ? `${Math.round(mib)} MiB` : `${(mib / 1024).toFixed(1)} GiB`
+  mib < 1024 ? `${Math.round(mib)} MiB` : `${format.number(mib / 1024, { digits: 1 })} GiB`
 
 export const percentWords = (share: number): string => {
   const percent = share * 100
@@ -43,7 +44,7 @@ export const percentWords = (share: number): string => {
 
 /** Minutes as the page reads them: under an hour in minutes, else hours with one decimal. */
 export const minutesWords = (minutes: number): string =>
-  minutes < 60 ? `${Math.round(minutes)} min` : `${(minutes / 60).toFixed(1)} h`
+  minutes < 60 ? `${Math.round(minutes)} min` : `${format.number(minutes / 60, { digits: 1 })} h`
 
 export const secondsWords = (seconds: number): string => minutesWords(seconds / 60)
 
@@ -53,7 +54,7 @@ export const msWords = (ms: number | null): string =>
     : ms < 1000
       ? `${Math.round(ms)} ms`
       : ms < 60_000
-        ? `${(ms / 1000).toFixed(1)} s`
+        ? `${format.number(ms / 1000, { digits: 1 })} s`
         : minutesWords(ms / 60_000)
 
 /** The pressure level as a chart height: 1, 2 and 4 are the kernel's codes; the chart reads 0 (normal), 1 and 2. */
@@ -168,14 +169,13 @@ const QUEUE_WORDS: Record<string, string> = {
 export const queueWords = (kind: string): string => QUEUE_WORDS[kind] ?? kind
 
 /** Hours with one decimal: "9.0 h". */
-export const hoursWords = (hours: number): string => `${hours.toFixed(1)} h`
+export const hoursWords = (hours: number): string => `${format.number(hours, { digits: 1 })} h`
 
-/** The counting epoch's start as a line: "Counting since 14 Nov, 18:00", and what the window picked loses when it cuts it. */
+/** The counting epoch's start as a line: "Counting since 14 Nov 2026 at 18:00", and what the window picked loses when it cuts it. */
 export function epochLine(model: ThroughputModel): string | null {
   if (!model.epoch) return null
   const at = new Date(model.epoch.at)
-  // two calls, not one with both styles: the date and time of one call are joined by "at" in one engine and a comma in another
-  const since = `${at.toLocaleDateString('en-GB', { dateStyle: 'medium' })}, ${at.toLocaleTimeString('en-GB', { timeStyle: 'short' })}`
+  const since = format.dateTime(at, 'short')
   return model.epoch.cut
     ? `Counting since ${since}: the ${windowName(model.hours)} window starts there, and a median over earlier days waits for 3 days.`
     : `Counting since ${since}.`
@@ -192,7 +192,8 @@ const EDGE_SOURCE_WORDS: Record<string, string> = { triage: 'Triage', queue: 'Qu
 export const edgeSourceWords = (source: string): string => EDGE_SOURCE_WORDS[source] ?? source
 
 /** Issues closed per day over the window, one decimal. */
-export const perDayWords = (total: number, days: number): string => `${(total / days).toFixed(1)} per day`
+export const perDayWords = (total: number, days: number): string =>
+  `${format.number(total / days, { digits: 1 })} per day`
 
 /** "2026-11-05 09:01" from an ISO time (UTC, as the API says it). */
 export const stampWords = (iso: string): string => iso.slice(0, 16).replace('T', ' ')
