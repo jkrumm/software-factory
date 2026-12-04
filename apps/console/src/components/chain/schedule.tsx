@@ -29,16 +29,18 @@ function Chip({
   now,
   className,
   style,
+  testId = 'schedule-item',
 }: {
   item: ScheduleItem
   now: number
   className?: string
   style?: React.CSSProperties
+  testId?: string
 }) {
   const { node } = item
   return (
     <div
-      data-testid="schedule-item"
+      data-testid={testId}
       className={cn(
         'chain-card flex flex-col gap-0.5 rounded-lg bg-card px-2.5 py-1.5 text-xs text-card-foreground',
         className,
@@ -106,14 +108,20 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
     width === 0 || tick.position * width >= (NOW_LABEL_PX + tick.label.length * CHAR_PX) / 2 + 8
 
   return (
-    <section role="region" aria-label="Schedule" className="mt-6 flex min-w-0 shrink-0 flex-col gap-2">
+    <section role="region" aria-label="Schedule" className="@container mt-6 flex min-w-0 shrink-0 flex-col gap-2">
       <div className="flex items-baseline gap-3">
         <h2 className="text-[length:var(--basalt-text-md)] font-semibold tracking-tight">Schedule</h2>
         <p className="text-sm text-[color:var(--basalt-ink)]">
           {schedule.items.length} {schedule.items.length === 1 ? 'waits' : 'wait'} for a date
         </p>
       </div>
-      <div className="chain-canvas overflow-x-auto rounded-xl">
+      {/* too narrow for an axis: the same cards, soonest first (the table below reads them out) */}
+      <div aria-hidden="true" className="flex flex-col gap-2 @regular:hidden">
+        {schedule.items.map((item) => (
+          <Chip key={item.node.id} item={item} now={now} testId="schedule-row" />
+        ))}
+      </div>
+      <div className="chain-canvas hidden overflow-x-auto rounded-xl @regular:block">
         <div className="flex min-w-[48rem]">
           <div className="relative min-w-0 flex-1" style={{ height }}>
             <div

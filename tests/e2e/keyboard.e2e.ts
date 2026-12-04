@@ -17,7 +17,7 @@ const RAIL = NAV.filter((item) => item.nav)
 const overlay = (page: Page) => page.getByTestId('shortcuts')
 const palette = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
 const peekPanel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
-const keynav = (page: Page) => page.locator('main [data-keynav]')
+const keynav = (page: Page) => page.locator('main [data-keynav], main [data-activatable][tabindex]')
 const windowButton = (page: Page, name: string) =>
   page.getByTestId('flow-trend').getByRole('group', { name: 'Window' }).getByRole('button', { name, exact: true })
 
@@ -60,8 +60,8 @@ test('the root is the Pulse: what needs the owner first, then the flow line, the
   expect(await top('pulse-head')).toBeLessThan(await top('pulse-answers'))
   expect(await top('pulse-answers')).toBeLessThan(await top('flow-trend'))
   // the old address keeps its search
-  await page.goto('/flow?state=inWork')
-  await expect(page).toHaveURL(/\/\?state=inWork$/)
+  await page.goto('/flow?state=checking')
+  await expect(page).toHaveURL(/\/work\?.*reason=watching/)
 })
 
 test('the rail lists the seven places in the order of screens.ts', async ({ page }) => {
@@ -125,8 +125,9 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   await expect(overlay(page)).toBeHidden()
 
   // / focuses the page's first filter in its bar; on a screen with none it opens the palette
-  await page.goto('/?state=inWork')
-  await expect(page.getByTestId('flow-list')).toBeVisible()
+  await page.goto('/needs-you')
+  await expect(page.getByTestId('page-purpose')).toBeVisible()
+  await expect(page.locator('[data-slot="page-bar-controls"] button').first()).toBeVisible()
   await press('/')
   await expect(page.locator('[data-slot="page-bar-controls"]').locator(':focus')).toHaveCount(1)
   await page.goto('/projects')
@@ -167,10 +168,10 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
 
   // Enter opens the focused Issue in the peek; Escape closes it; the full page, then Escape goes back
   const { project } = await world(apiUrl)
-  await page.goto('/?state=inWork')
-  const rows = page.getByTestId('flow-list').getByTestId('flow-row')
+  await page.goto('/work?state=running,waiting')
+  const rows = page.locator('main [data-activatable][tabindex]')
   await expect(rows.first()).toBeVisible()
-  const rowLink = rows.first().locator('[data-keynav]')
+  const rowLink = rows.first()
   for (
     let i = 0, n = await keynav(page).count();
     i < n && (await rowLink.evaluate((el) => el !== el.ownerDocument.activeElement));

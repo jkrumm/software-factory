@@ -99,7 +99,7 @@ Three counts and a reason beside each, defined once here and used on every surfa
 | **Checking** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other | |
 | **Planned** | A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts | |
 
-The Pulse alone splits the open Issues into four states, because it asks what keeps each one from moving: **Running** (a lead works on it, whatever step), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Ready** (not started, only capacity keeps it) and **Held** (not started on purpose: a drain, a date, a chain, a Spec). Ready and Held together are Not started (`GET /v1/pulse`).
+The Pulse and the Console's Work screen alone split the open Issues into four states, because they ask what keeps each one from moving: **Running** (a lead works on it, whatever step), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Ready** (not started, only capacity keeps it) and **Held** (not started on purpose: a drain, a date, a chain, a Spec). Ready and Held together are Not started (`GET /v1/pulse`; one rule, `pulseStateOf` in the contract).
 
 The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`): why a queued Issue stays queued, the words a screen shows for it, the count it falls under and who ends it. A reason that names the host, the repo or the accounts is a **room**.
 
@@ -218,7 +218,8 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Stale** | A Needs you item that has waited more than 24 hours | |
 | **Surface** | Console, Herdr, Iris, Argo, ntfy | |
 | **Caller** | Who a request comes from, decided by its token: `owner`, `orchestrator` (the owner's delegate agent: the owner's rights bar six routes, its own actor in the log), `agent` (a lead session), `machine` (the alert door), `signal` (Hermes, which files the owner's words), `read` (the surfaces) | |
-| **Flow** | The read model of Issues by state over time (`GET /v1/flow`), shown on the Pulse; **Chain** is its graph | Board, for Flow or any view of state columns |
+| **Flow** | The read model of Issues by state over time (`GET /v1/flow`), shown on the Pulse; **Chain** is its graph | |
+| **Work** | The Console's one place for every Issue (`/work`), drawn as a **list**, a **board** (columns by the Pulse's states; nothing is dragged) or the **chain** | Board, for Flow |
 | **Pulse** | The Console's home screen (`/`): whether work flows, all open work in four states with the oldest waits, the likely limit, the runway, what shipped, the subscriptions and machines, and one time chart. It was the Flow screen | |
 | **Change** | One row of the change stream: a kind, ids and states, never words. Its **cursor** (`<txid>.<seq>`) resumes the stream without losing or doubling a change | |
 

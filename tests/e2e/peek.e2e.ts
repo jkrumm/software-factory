@@ -18,8 +18,8 @@ interface Flow {
 
 const numberOf = (id: string) => id.replace('issue_', '')
 const panel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
-/** The Overview's list of Issues (collapsed until a filter is set), and one row of it. */
-const list = (page: Page) => page.getByTestId('flow-list')
+/** Work's list of Issues, and one row of it. */
+const list = (page: Page) => page.getByRole('main')
 const row = (page: Page, title: string) => list(page).getByRole('row').filter({ hasText: title })
 
 async function firstWorking(apiUrl: string): Promise<Item> {
@@ -29,12 +29,12 @@ async function firstWorking(apiUrl: string): Promise<Item> {
   return item
 }
 
-test('from the Overview, a row opens the Issue in the peek and Escape leaves the list where it was', async ({
+test('from Work, a row opens the Issue in the peek and Escape leaves the list where it was', async ({
   page,
   apiUrl,
 }) => {
   const working = await firstWorking(apiUrl)
-  await page.goto(`/?project=${working.repo}&state=inWork`)
+  await page.goto(`/work?project=${working.repo}&state=running`)
   const card = row(page, working.title)
   await expect(card).toBeVisible()
   // a mark on the live list: the page underneath must never be remounted, or its scroll and filters would be lost
@@ -47,7 +47,7 @@ test('from the Overview, a row opens the Issue in the peek and Escape leaves the
   expect(new URL(page.url()).searchParams.get('peek')).toBe(`issues/${numberOf(working.id)}`)
   expect(new URL(page.url()).searchParams.get('project')).toBe(working.repo)
   // the row that is open is marked
-  await expect(card).toHaveAttribute('aria-current', 'true')
+  await expect(card.and(page.locator('[aria-current="true"]'))).toBeVisible()
   // the list is still there underneath
   await expect(list(page)).toBeVisible()
 
@@ -62,7 +62,7 @@ test('from the Overview, a row opens the Issue in the peek and Escape leaves the
 
 test('the peek address reloads into the same state, and back closes it', async ({ page, apiUrl }) => {
   const working = await firstWorking(apiUrl)
-  await page.goto('/?state=inWork')
+  await page.goto('/work?state=running')
   await row(page, working.title).getByRole('link', { name: working.title, exact: true }).click()
   await expect(panel(page)).toBeVisible()
   const opened = page.url()
@@ -82,7 +82,7 @@ test('the peek address reloads into the same state, and back closes it', async (
 
   await page.goBack()
   await expect(panel(page)).toBeHidden()
-  await expect(page).toHaveURL(/\/\?state=inWork$/)
+  await expect(page).toHaveURL(/\/work\?state=running$/)
   await page.goForward()
   await expect(panel(page)).toBeVisible()
 })
@@ -93,22 +93,22 @@ test('another card swaps what the peek shows in one history step; Escape closes 
   const a = open[0]
   const b = open.find((issue) => issue.id !== a?.id && issue.repo === a?.repo)
   if (!a || !b) throw new Error('the seed has fewer than two open Issues of one project')
-  await page.goto(`/?project=${a.repo}`)
+  await page.goto(`/work?project=${a.repo}`)
   await page.getByRole('link', { name: a.title, exact: true }).first().click()
   await expect(panel(page).getByRole('heading', { level: 1, name: a.title })).toBeVisible()
   await page.getByRole('link', { name: b.title, exact: true }).first().click()
   await expect(panel(page).getByRole('heading', { level: 1, name: b.title })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel(page)).toBeHidden()
-  await expect(page).toHaveURL(new RegExp(`/\\?project=${a.repo}$`))
-  // one step back leaves the Overview, not an older peek
+  await expect(page).toHaveURL(new RegExp(`/work\\?project=${a.repo}$`))
+  // one step back leaves Work, not an older peek
   await page.goBack()
   await expect(page).not.toHaveURL(/\?project=/)
 })
 
 test('a modifier click and "Open full page" go to the page', async ({ page, apiUrl, context }) => {
   const working = await firstWorking(apiUrl)
-  await page.goto('/?state=inWork')
+  await page.goto('/work?state=running')
   const link = row(page, working.title).getByRole('link', { name: working.title, exact: true })
   const [tab] = await Promise.all([context.waitForEvent('page'), link.click({ modifiers: ['ControlOrMeta'] })])
   expect(new URL(tab.url()).pathname).toBe(`/issues/${numberOf(working.id)}`)
@@ -128,13 +128,14 @@ test('on the Issue page itself a link goes to the page, no peek opens', async ({
   await page.goto(`/issues/${numberOf(working.id)}`)
   await expect(page.getByRole('heading', { level: 1, name: working.title })).toBeVisible()
   await page.getByRole('link', { name: 'See it in Work' }).click()
-  await expect(page).toHaveURL(/\/chain$/)
+  await expect(page).toHaveURL(/\/work\?as=chain$/)
   await expect(panel(page)).toBeHidden()
 })
 
-test('from the Chain, a node opens the Issue in the peek; closing it is a step back', async ({ page }) => {
+test('from the chain view, a node opens the Issue in the peek; closing it is a step back', async ({ page }) => {
   await page.goto('/needs-you')
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Work/ }).click()
+  await page.getByRole('tab', { name: 'Chain' }).click()
   const node = page.locator('[data-slot="chain-node"][data-id^="issue_"]').first()
   await expect(node).toBeVisible()
   const title = (await node.locator('[data-slot="chain-title"]').innerText()).trim()
@@ -143,7 +144,7 @@ test('from the Chain, a node opens the Issue in the peek; closing it is a step b
   await expect(page.locator('[data-slot="chain-view"]')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel(page)).toBeHidden()
-  await expect(page).toHaveURL(/\/chain$/)
+  await expect(page).toHaveURL(/\/work\?as=chain$/)
   // the peek's history entry went with it: one more step back leaves the Chain
   await page.goBack()
   await expect(page).toHaveURL(/\/needs-you$/)

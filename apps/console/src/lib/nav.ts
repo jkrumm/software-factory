@@ -15,7 +15,7 @@ import { SCREENS, type ScreenTarget } from './screens.ts'
 const ICON = {
   '/': SquaresFourIcon,
   '/needs-you': LightningIcon,
-  '/chain': GraphIcon,
+  '/work': GraphIcon,
   '/projects': FolderSimpleIcon,
   '/reading': FileTextIcon,
   '/capacity': CpuIcon,
@@ -41,7 +41,7 @@ export const NAV = defineNav({
       items: [
         { id: 'pulse', label: label('/'), icon: ICON['/'], link: linkOptions({ to: '/' }) },
         { id: 'needs', label: label('/needs-you'), icon: ICON['/needs-you'], link: linkOptions({ to: '/needs-you' }) },
-        { id: 'work', label: label('/chain'), icon: ICON['/chain'], link: linkOptions({ to: '/chain' }) },
+        { id: 'work', label: label('/work'), icon: ICON['/work'], link: linkOptions({ to: '/work' }) },
         {
           id: 'reading',
           label: label('/reading'),

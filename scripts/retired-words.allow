@@ -17,10 +17,6 @@ apps/console/vite.config.ts manifest  # the PWA web app manifest, a browser file
 tests/e2e/shell.e2e.ts manifest  # the PWA web app manifest, a browser file
 apps/server/test/hygiene/hygiene.test.ts wave  # fixture documents the sweep must find a retired word in
 apps/server/src/adapters/checkpoints/queued-asks.ts human queue  # ask-human.sh's queue directory is the dotfiles' word, read as it is
-packages/contract/src/read.ts board  # the legacy read API's comments name its first reader, the Herdr status board, now the Herdr bar
-apps/cli/src/run.ts board  # the old read verbs were called by the Herdr status board, now the Herdr bar
-tests/scenarios/clients/replay.test.ts board  # the recorded requests of the Herdr status board, now the Herdr bar
-apps/server/migrations/0800_changes.sql board  # an applied migration is never edited (checksum); its comment names the Herdr status board
 packages/contract/src/read-models.ts held signal  # the Needs item kind `held_signal`, a wire name the installed Herdr bar reads (integrations/herdr)
 apps/server/src/read/needs.ts held signal  # writes the Needs item kind `held_signal`, a wire name the installed Herdr bar reads
 apps/console/src/components/needs/bodies.tsx held signal  # reads the Needs item kind `held_signal`, a wire name
@@ -31,7 +27,6 @@ apps/server/test/intake/screenable.test.ts held signal  # reads the Needs item k
 apps/server/test/read-models/owner-list.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/server/test/read-models/models.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/server/test/read-models/units.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
-tests/e2e/flow.e2e.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 tests/e2e/needs-you.e2e.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 tests/e2e/since-band.e2e.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 tests/scenarios/clients/requests.ts held signal  # the recorded Herdr bar request reads the Needs count `held_signal`

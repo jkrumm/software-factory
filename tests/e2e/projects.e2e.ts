@@ -317,8 +317,8 @@ test("the tabs are addresses, the Work tab lists Flow's open Issues of the proje
   await expect(page.getByRole('columnheader', { name: 'Title' })).toHaveAttribute('aria-sort', 'ascending')
   // the other screens, filtered to the project
   const others = page.getByRole('navigation', { name: 'This project in other screens' })
-  await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', `/?project=${PROJECT}`)
-  await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/chain?project=${PROJECT}`)
+  await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', '/')
+  await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/work?project=${PROJECT}`)
   await expect(others.getByRole('link', { name: 'Reading' })).toHaveAttribute('href', `/reading?project=${PROJECT}`)
 })
 

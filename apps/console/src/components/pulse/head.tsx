@@ -4,14 +4,13 @@ import { useFormat } from 'basalt-ui'
 import type { QueryStateLike } from 'basalt-ui/cards'
 import { Card, CardPhase } from 'basalt-ui/ui/card'
 import { Status } from 'basalt-ui/ui/status'
-import { pulseFilters } from '@/lib/filters'
 import { flowWords } from '@/lib/pulse'
 import { ageShort, EXCEPTION_KINDS, type ExceptionCounts, exceptionCounts, exceptionWords } from '@/lib/pulse-page'
 
 const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
-/** Where each kind of exception is looked at: the stalled leads and holds in the list, a red project on Projects. */
+/** Where each kind of exception is looked at: the stalled leads and holds on Work, a red project on Projects. */
 function ExceptionLink({ kind, count }: { kind: keyof ExceptionCounts; count: number }) {
   const words = exceptionWords[kind](count)
   if (count === 0) return <span>{words}</span>
@@ -24,12 +23,12 @@ function ExceptionLink({ kind, count }: { kind: keyof ExceptionCounts; count: nu
     )
   if (kind === 'stalled')
     return (
-      <Link to="/" {...pulseFilters.field.show.link('waiting')} className={LINK}>
+      <Link to="/work" search={{ state: 'waiting' } as never} className={LINK}>
         {body}
       </Link>
     )
   return (
-    <Link to="/" {...pulseFilters.field.show.link('held')} className={LINK}>
+    <Link to="/work" search={{ state: 'held' } as never} className={LINK}>
       {body}
     </Link>
   )

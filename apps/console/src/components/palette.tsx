@@ -214,11 +214,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     }
     if (id === 'context-chain') {
       const project = view?.type === 'project' ? view.name : viewFacts.repo
-      if (project) return () => void navigate({ to: '/chain', search: { project } })
-    }
-    if (id === 'context-overview' && view?.type === 'project') {
-      const project = view.name
-      return () => void navigate({ to: '/', search: { project } })
+      if (project) return () => void navigate({ to: '/work', search: { project } as never })
     }
     return () => undefined
   }

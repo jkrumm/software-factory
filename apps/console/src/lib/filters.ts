@@ -49,8 +49,6 @@ export const needsFilters = defineControls({
   },
 })
 
-export const chainFilters = defineControls({ id: 'chain', scope: 'page', fields: { project: field.string('') } })
-
 export const readingFilters = defineControls({
   id: 'reading',
   scope: 'page',

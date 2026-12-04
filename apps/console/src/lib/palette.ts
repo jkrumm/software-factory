@@ -285,8 +285,7 @@ export function contextActions(view: PaletteView | null, facts: ViewFacts): Cont
     ]
   const name = view.name
   return [
-    { id: 'context-chain', title: `Open ${name} in Work`, keywords: 'chain graph' },
-    { id: 'context-overview', title: `Show ${name}'s Issues on the Pulse`, keywords: 'flow filter' },
+    { id: 'context-chain', title: `Open ${name} in Work`, keywords: 'chain graph issues list' },
     link(`Copy link to ${name}`, `/projects/${encodeURIComponent(name)}`),
     cli(`factory plan show ${name}`),
   ]

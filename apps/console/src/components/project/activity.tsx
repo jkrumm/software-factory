@@ -186,8 +186,8 @@ export function PlanTable({
       title="Plan"
       hint="plan"
       aside={
-        <Link to="/chain" search={{ project }} className={LINK}>
-          Open in Chain
+        <Link to="/work" search={{ as: 'chain', project } as never} className={LINK}>
+          Open as chain
         </Link>
       }
     >

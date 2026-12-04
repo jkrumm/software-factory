@@ -21,11 +21,11 @@ export const SCREENS = [
     purpose: 'What wants my answer, my review or my hands?',
   },
   {
-    to: '/chain',
+    to: '/work',
     label: 'Work',
     key: 'C',
     nav: true,
-    purpose: 'What depends on what, and what holds the next step back?',
+    purpose: 'Which Issue needs a move, and what holds it?',
   },
   {
     to: '/reading',

@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router'
 import type { QueryStateLike } from 'basalt-ui/cards'
 import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
 import { Meter } from 'basalt-ui/ui/meter'
-import { pulseFilters } from '@/lib/filters'
 import { openTotal, STATE_MEANS, STATE_WORD, stateReasons } from '@/lib/pulse-page'
 
 /** The tone of each state's part: running in the accent (a lead works there now), the rest quieter in turn. */
@@ -31,7 +30,7 @@ export function WorkBar({ pulse, legend }: { pulse: PulseModel; legend?: boolean
 }
 
 /**
- * Each state with what it waits on, as a link that lists its Issues. A part of a Meter takes no link (upstream:4846), so
+ * Each state with what it waits on, as a link that opens Work on its Issues. A part of a Meter takes no link (upstream:4846), so
  * the links are these lines under the bar.
  */
 function StateLinks({ pulse }: { pulse: PulseModel }) {
@@ -40,8 +39,8 @@ function StateLinks({ pulse }: { pulse: PulseModel }) {
       {PULSE_STATES.map((state) => (
         <li key={state} className="min-w-0">
           <Link
-            to="/"
-            {...pulseFilters.field.show.link(state)}
+            to="/work"
+            search={{ state } as never}
             data-segment={state}
             data-keynav=""
             className="flex min-w-0 items-baseline gap-2 rounded-sm py-1 text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -64,7 +63,7 @@ export function WorkCard({ pulse, query }: { pulse?: PulseModel; query: QuerySta
         title="All open work"
         headingLevel={2}
         subtitle={pulse ? `${openTotal(pulse)} Issues, each in one state` : 'Issues, each in one state'}
-        info="Running: a lead works on it. Waiting: started, then on a timer, another Issue, you, someone outside or a reviewer. Ready: not started, and only capacity keeps it. Held: not started on purpose (a drain, a date, a chain, a Spec). The host: memory, load or places keep it. Your switch: a queue you drained or held. Settling: just filed, its triage not done. A line under the bar lists a state's Issues."
+        info="Running: a lead works on it. Waiting: started, then on a timer, another Issue, you, someone outside or a reviewer. Ready: not started, and only capacity keeps it. Held: not started on purpose (a drain, a date, a chain, a Spec). The host: memory, load or places keep it. Your switch: a queue you drained or held. Settling: just filed, its triage not done. A line under the bar opens a state's Issues in Work."
       />
       <CardPhase phase={query} className="flex flex-col" skeleton={{ height: 168 }}>
         <Inset className="grow">

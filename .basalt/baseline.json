@@ -290,7 +290,7 @@
   },
   "apps/console/src/components/palette.tsx": {
     "basalt/import-boundary": 1,
-    "basalt/router-search": 3,
+    "basalt/router-search": 1,
     "basalt/viewport-keyed": 2,
     "react-hooks/exhaustive-deps": 4,
     "react/preserve-manual-memoization": 1,
@@ -307,7 +307,6 @@
     "basalt/app-spacing": 5,
     "basalt/format-home": 1,
     "basalt/primitive-bypass": 2,
-    "basalt/router-search": 1,
     "basalt/tw-off-law": 1,
     "basalt/viewport-keyed": 1,
     "shadcn/no-arbitrary-values": 2
@@ -328,7 +327,7 @@
     "basalt/app-spacing": 3,
     "basalt/primitive-bypass": 1,
     "basalt/raw-scroll": 2,
-    "basalt/router-search": 3,
+    "basalt/router-search": 1,
     "basalt/viewport-keyed": 1,
     "shadcn/no-restyle": 14
   },
@@ -474,11 +473,6 @@
   "apps/console/src/main.tsx": {
     "basalt/data-primitive": 2,
     "basalt/import-boundary": 1
-  },
-  "apps/console/src/routes/chain.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/data-primitive": 1,
-    "basalt/primitive-bypass": 1
   },
   "apps/console/src/routes/checkpoints.$id.tsx": {
     "basalt/router-search": 1
