@@ -1,41 +1,40 @@
-import { NEED_KINDS, PULSE_STATES } from '@software-factory/contract'
+import { NEED_KINDS } from '@software-factory/contract'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
+import { listStateOf } from './flow.ts'
 import { CHART_SERIES, CHART_WINDOWS, SERIES_WORD, WINDOW_WORD } from './pulse-page.ts'
 import { DEFAULT_WINDOW, WINDOW_DAYS, type WindowDays } from './improve.ts'
 import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, windowName } from './throughput.ts'
-import { listStateOf } from './flow.ts'
 
 /**
  * The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
- * linkable (`/?project=argo`, `/needs-you?kind=review`). An empty string is "All".
+ * linkable (`/needs-you?kind=review`). An empty string is "All". The Pulse lists no Issues: its only fields are the chart's.
  */
 export const pulseFilters = defineControls({
   id: 'pulse',
   scope: 'page',
   fields: {
-    project: field.string(''),
-    origin: field.string(''),
     /** what the Pulse's time chart draws */
     series: field.enum(CHART_SERIES, 'shipped').labels(SERIES_WORD),
-    /** the Pulse state whose Issues are listed; empty: none */
-    show: field.enum(['', ...PULSE_STATES], ''),
   },
   // over how long: the chart card's own choice (`w.trend.window`)
   widgets: { trend: { window: field.enum(CHART_WINDOWS, '7d').labels(WINDOW_WORD) } },
 })
 
 /**
- * The `/` address: its filters, and a `state` read through `listStateOf`, so a `state` that names no list is dropped and
- * the valid filters beside it stay.
+ * The `/` address: the chart's fields, and the old list params (`show`, `state`, `project`, `origin`) kept for
+ * `workSearchOf` to turn into a Work address; a `state` that names no list is dropped and the valid ones beside it stay.
  */
 export const pulseSearch = pulseFilters.extend(
   z.object({
+    show: z.unknown().optional(),
     state: z
       .unknown()
       .transform((value) => listStateOf(value))
       .optional(),
+    project: z.unknown().optional(),
+    origin: z.unknown().optional(),
   }),
 )
 

@@ -239,6 +239,12 @@ test('/chain and the old Overview list links land on Work with their filters', a
   expect(new URL(page.url()).searchParams.get('state')).toBe('ready,held')
   expect(new URL(page.url()).searchParams.get('project')).toBe('argo')
 
+  await page.goto('/?show=held&origin=factory')
+  await expect(page).toHaveURL(/\/work\?/)
+  expect(new URL(page.url()).searchParams.get('state')).toBe('held')
+  expect(new URL(page.url()).searchParams.get('origin')).toBe('factory')
+  await expect(page.getByTestId('pulse-answers')).toHaveCount(0)
+
   await page.goto('/flow?state=checking')
   await expect(page).toHaveURL(/\/work\?/)
   expect(new URL(page.url()).searchParams.get('reason')).toBe('watching')
