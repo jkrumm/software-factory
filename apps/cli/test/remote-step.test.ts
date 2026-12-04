@@ -331,7 +331,7 @@ describe('the image', () => {
       })
       // the image has no user of this uid: it gets one, or initdb starts no cluster
       expect(passwd()).toBe(`${root}factory-step:x:${uid}:${gid}::/tmp:/bin/sh\n`)
-      const known = `${root}ubuntu:x:${uid}:${gid}::/home/ubuntu:/bin/bash\n`
+      const known = `${root}ubuntu:x:${uid}:${gid}::/tmp:/bin/bash\n`
       writeFileSync(join(home, 'image-passwd'), known)
       expect(run().exitCode).toBe(3)
       expect(phases().copy).toBe('kept')
