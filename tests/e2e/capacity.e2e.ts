@@ -75,6 +75,43 @@ for (const viewport of [
   }
 }
 
+test('busy machines cut no row text on a phone, and say why under the list', async ({ page }) => {
+  const reason = 'memory pressure is warning, and the swapout rate is over its ceiling'
+  const entry = (name: string, role: string, state: string, why: string | null) => ({
+    name,
+    role,
+    state,
+    reason: why,
+    usage: { cpuBusyPct: 100, memoryUsedPct: 100, memoryPressure: 'warning' },
+    load: 127.2,
+    loadCeiling: 36,
+    swapUsedPct: 12,
+    steps: { running: [], waiting: ['a step'], slots: 4 },
+    lastContactAt: new Date(Date.now() - 40 * 60_000).toISOString(),
+  })
+  await page.route('**/v1/machines', (route) =>
+    route.fulfill({
+      json: {
+        at: new Date().toISOString(),
+        machines: [
+          entry('mini', 'factory', 'constrained', reason),
+          entry('vps', 'step-host', 'constrained', 'load 14 is over its ceiling of 12'),
+          entry('macbook', 'runner-mode', 'off', 'no answer for 40 min'),
+        ],
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/capacity')
+  await settled(page)
+  await expect(page.getByRole('main')).toContainText(reason)
+  const cut = await page.evaluate(
+    `[...document.querySelectorAll('[data-slot="row-list-label"], [data-slot="row-list-detail"], [data-slot="row-list-value"]')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent)`,
+  )
+  expect(cut).toEqual([])
+  await page.screenshot({ path: join(OUT, 'capacity-390-busy.png'), animations: 'disabled' })
+})
+
 test('each resource says available, constrained or off, and the likely limit is the pulse’s', async ({
   page,
   apiUrl,
