@@ -6,7 +6,7 @@ const SCREENS = [
   { label: 'Pulse', path: '/', key: 'O' },
   { label: 'Needs you', path: '/needs-you', key: 'N' },
   { label: 'Work', path: '/chain', key: 'C' },
-  { label: 'Reading', path: '/artifacts', key: 'A' },
+  { label: 'Reading', path: '/reading', key: 'A' },
   { label: 'Projects', path: '/projects', key: 'P' },
   { label: 'Capacity', path: '/capacity', key: 'T' },
   { label: 'Targets', path: '/targets', key: 'I' },

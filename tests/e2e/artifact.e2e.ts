@@ -54,7 +54,7 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   const { spec } = seeded()
   await page.goto(`/artifacts/${spec}`)
   await expect(page.getByRole('heading', { level: 1, name: 'The storage spec' })).toBeVisible()
-  const header = page.locator('main header')
+  const header = page.locator('main header').filter({ hasText: 'Revision' })
   await expect(header).toContainText('Spec')
   await expect(header).toContainText('Markdown')
   await expect(header.getByRole('button', { name: 'Give your verdict' })).toBeVisible()
@@ -178,7 +178,7 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   await verdict.getByRole('button', { name: 'Looks good' }).click()
   await page.getByRole('textbox', { name: 'Verdict note' }).fill('Good, but name the lock.')
   await page.getByRole('button', { name: 'Send verdict' }).click()
-  await expect(page.locator('main header')).toContainText('Looks good')
+  await expect(header).toContainText('Looks good')
   await expect(page.getByRole('button', { name: 'Give your verdict' })).toHaveCount(0)
   // the form's popover is on its way out as the verdict arrives: open the verdict's own once it is gone
   await expect(page.getByRole('textbox', { name: 'Verdict note' })).toHaveCount(0)
@@ -343,7 +343,7 @@ test.describe('an HTML artifact', () => {
     expect(box.y).toBeLessThanOrEqual(frameBox.y + inFrame.bottom + 24)
     // the frame fills its pane's height and width: no box, no border
     expect(frameBox.height).toBeGreaterThan(900)
-    expect(frameBox.width).toBeGreaterThan(800)
+    expect(frameBox.width).toBeGreaterThan(550)
     // cancelled, the same passage can be chosen again
     await composer.getByRole('button', { name: 'Cancel' }).click()
     await expect(composer).toBeHidden()
@@ -459,13 +459,17 @@ test.describe('on a phone', () => {
       `/artifacts/${revised}?revision=2&compare=1`,
     ]) {
       await page.goto(path)
-      await expect(page.locator('main header').getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(
+        page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 1 }),
+      ).toBeVisible()
       await page.waitForLoadState('networkidle')
       const widths = await scrolls(page)
       expect(widths.scroll, `${path} scrolls sideways`).toBeLessThanOrEqual(widths.client)
     }
     await page.goto(`/artifacts/${shotSpec}`)
-    await expect(page.locator('main header').getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(
+      page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 1 }),
+    ).toBeVisible()
     await page.evaluate(SELECT(SPEC_QUOTE))
     const composer = page.getByRole('form', { name: 'Comment on the selection' })
     await expect(composer).toBeVisible()

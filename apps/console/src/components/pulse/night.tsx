@@ -72,7 +72,7 @@ export function Night({ now }: { now: number }) {
               ))}
             </ul>
           ) : null}
-          <Link to="/artifacts" className={`${LINK} text-muted-foreground`}>
+          <Link to="/reading" className={`${LINK} text-muted-foreground`}>
             Open Reading
           </Link>
         </div>

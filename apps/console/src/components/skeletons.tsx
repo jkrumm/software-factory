@@ -102,42 +102,6 @@ export function ImproveSkeleton() {
   )
 }
 
-/** The artifact page: its header band, the document column and the 24 rem comments panel with its composer slot. */
-export function ArtifactSkeleton() {
-  return (
-    <div
-      {...busy('Loading the artifact')}
-      className="grid w-full lg:h-full lg:min-h-[40rem] lg:grid-cols-[minmax(0,1fr)_24rem]"
-    >
-      <div className="flex min-w-0 flex-col">
-        <div className="flex flex-col gap-3 border-b px-4 pt-5 pb-4 md:px-8">
-          <Skeleton height={18} width={260} />
-          <Skeleton height={28} width="55%" />
-          <Skeleton height={20} width={320} />
-        </div>
-        <div className="mx-auto flex w-full max-w-[48.25rem] flex-col gap-4 px-4 py-6 md:px-8 md:py-8">
-          <Skeleton height={32} width="70%" />
-          <Skeleton height={16} />
-          <Skeleton height={16} />
-          <Skeleton height={16} width="85%" />
-          <Skeleton height={24} width="40%" className="mt-4" />
-          <Skeleton height={16} />
-          <Skeleton height={16} width="92%" />
-          <Skeleton height={180} />
-        </div>
-      </div>
-      <div className="hidden flex-col gap-3 bg-card p-4 pb-12 lg:flex">
-        <Skeleton height={20} width={120} />
-        <Skeleton height={12} width={200} />
-        {Array.from({ length: 4 }, (_, card) => (
-          <Skeleton key={card} height={133} />
-        ))}
-        <Skeleton height={46} className="mt-auto" />
-      </div>
-    </div>
-  )
-}
-
 /** A project's page while its page loads: the tabs, the health band and the three columns of the first screen. */
 export function ProjectSkeleton() {
   return (

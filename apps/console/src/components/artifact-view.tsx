@@ -13,13 +13,15 @@ import { ProjectChip } from '@/components/issue/project-chip'
 import { Lozenge } from '@/components/kit/lozenge'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState } from '@/components/page'
-import { ArtifactSkeleton } from '@/components/skeletons'
+import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { Badge } from 'basalt-ui/ui/badge'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from 'basalt-ui/ui/resizable'
 import { FORMAT_WORDS, GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { createDrafts } from '@/lib/drafts'
 import { lozengeStateOf } from '@/lib/issue-page'
 import { useMediaQuery } from '@/lib/media'
+import { useWidth } from '@/lib/width'
 import { setReadingSize, useReadingSize } from '@/lib/reading'
 import { useNow } from '@/lib/now'
 import { useScreen } from '@/lib/screen'
@@ -101,7 +103,10 @@ export interface ArtifactViewProps {
   revision: number | undefined
   compare?: number
   onPick: (next: { revision?: number; compare?: number }) => void
+  /** inside the peek panel; else the view is Reading's detail pane and its panes follow the pane's own width */
   peek?: boolean
+  /** shown before the reader chose it (Reading's first item): no read mark */
+  glance?: boolean
 }
 
 /** Keyed on the artifact: the writes still on their way (and the selection, the open comment) belong to one artifact only. */
@@ -109,15 +114,23 @@ export function ArtifactView(props: ArtifactViewProps) {
   return <ArtifactViewOf key={props.id} {...props} />
 }
 
-function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewProps) {
+/** The pane widths (px) from which the document and the comments sit side by side, and Contents joins them. */
+const PANE_PANED = 860
+const PANE_TOC = 1100
+
+function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: ArtifactViewProps) {
   const primary = useArtifact(id, revision)
   const screen = useScreen(primary)
-  // opening an artifact is the owner's look at it (a peek is a glance): the revision shown is marked seen, and the lists refresh
-  const shown = peek ? undefined : primary.data?.revision
+  // opening an artifact is the owner's look at it (a peek and a pre-chosen item are a glance): the revision shown is marked seen, and the lists refresh
+  const shown = peek || glance ? undefined : primary.data?.revision
   useEffect(() => {
     if (shown === undefined) return
     void markArtifactRead(id, shown)
-      .then(() => queryClient.invalidateQueries({ queryKey: ['artifact-list'] }))
+      .then(() =>
+        Promise.all(
+          ['artifact-list', 'artifact-collections'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+        ),
+      )
       .catch(() => undefined)
   }, [id, shown])
   const other = useArtifact(id, compare, compare !== undefined)
@@ -129,6 +142,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
   const [focus, setFocus] = useState<Focus | null>(null)
   const docScroll = useRef<HTMLDivElement>(null)
   const wide = useMediaQuery('(min-width: 1024px)')
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null)
+  const width = useWidth(frame)
   const [anchor, setAnchor] = useState<Selected['rect'] | null>(null)
   // a new selection leaves the comment that was open
   const onSelect = useCallback((next: Selected) => {
@@ -139,8 +154,10 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
   const [toc, setToc] = useState<TocItem[]>([])
   const [section, setSection] = useState<string | null>(null)
   const [jump, setJump] = useState<{ id: string; tick: number } | null>(null)
-  const paned = wide && !peek
-  const tocSide = useMediaQuery('(min-width: 1280px)') && paned
+  const paned = !peek && width >= PANE_PANED
+  const tocSide = paned && width >= PANE_TOC
+  // the document and the comments scroll apart only where they sit side by side
+  const stacked = !paned
   const reading = useReadingSize()
   // the panes' sizes are kept per browser, in one layout for three panes and one for two
   const panelIds = tocSide ? ['document', 'contents', 'comments'] : ['document', 'comments']
@@ -236,11 +253,11 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
         <Shell>
           <EmptyState
             title="This artifact is not available"
-            cause="The factory could not load it. Reload the page, or open it again from Reading."
+            cause="The factory could not load it. Reload the page, or pick it again from Reading."
           />
         </Shell>
       )
-    return peek ? <Skeleton height={320} className="m-4" /> : <ArtifactSkeleton />
+    return peek ? <Skeleton height={320} className="m-4" /> : <PaneSkeleton />
   }
 
   const { artifact } = detail
@@ -253,8 +270,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
   const part = 'flex min-h-0 min-w-0 flex-col'
 
   const docColumn = (
-    <div className={cn('flex min-w-0 flex-col', !peek && 'lg:h-full lg:min-h-0')}>
-      <header className={cn('flex flex-col gap-3 border-b px-4 pt-5 pb-4', !peek && 'md:px-8')}>
+    <div className={cn('flex min-w-0 flex-col', paned && 'lg:h-full lg:min-h-0')}>
+      <header className={cn('flex flex-col gap-3 border-b px-4 pt-5 pb-4', paned && 'md:px-8')}>
         <ArtifactCrumb artifact={artifact} peek={peek} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
@@ -318,17 +335,17 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
       {tocSide ? null : <TocBar items={toc} section={section} onJump={onJump} />}
       <div
         ref={docScroll}
-        data-scroll-restoration-id={peek ? undefined : 'artifact-document'}
-        className={cn('flex min-w-0 flex-col', !peek && 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto')}
+        data-scroll-restoration-id={stacked ? undefined : 'artifact-document'}
+        className={cn('flex min-w-0 flex-col', paned && 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto')}
       >
         <div
           className={
             comparing
               ? 'grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 lg:min-h-0 lg:flex-1'
-              : cn('flex flex-col', !peek && 'lg:min-h-0 lg:flex-1')
+              : cn('flex flex-col', paned && 'lg:min-h-0 lg:flex-1')
           }
         >
-          <section aria-label={`Revision ${detail.revision}`} className={cn(part, !peek && 'lg:flex-1', pad)}>
+          <section aria-label={`Revision ${detail.revision}`} className={cn(part, paned && 'lg:flex-1', pad)}>
             {comparing ? <h2 className="mb-2 text-sm font-semibold">Revision {detail.revision}</h2> : null}
             <ArtifactContent
               key={detail.revision}
@@ -344,7 +361,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
               onSection={setSection}
               jump={jump}
               cleared={cleared}
-              stacked={peek}
+              stacked={stacked}
               reading={reading}
             />
           </section>
@@ -394,8 +411,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
   )
   const commentCount = items.filter((i) => i.revision === detail.revision).length
 
-  return (
-    <div className={cn('w-full', paned ? 'h-full min-h-[40rem]' : 'grid grid-cols-[minmax(0,1fr)]')}>
+  const body = (
+    <div className={cn('w-full', paned ? 'h-full' : 'grid grid-cols-[minmax(0,1fr)]')}>
       {paned ? (
         <ResizablePanelGroup
           id={`${PANES_KEY}-${panelIds.length}`}
@@ -447,7 +464,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
           <ResizablePanel
             id="comments"
             panelRef={commentsPane}
-            defaultSize={window.innerWidth >= 1800 ? PANE.commentsDefaultWide : PANE.commentsDefault}
+            defaultSize={2 * PANE.contentsMin}
             minSize={PANE.commentsMin}
             collapsible
             collapsedSize={PANE.rail}
@@ -477,22 +494,44 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
           </aside>
         </>
       )}
-      {selected && anchor ? (
-        <Composer
-          key={`${selected.quote}|${selected.path}|${selected.occurrence ?? ''}`}
-          thumbnail={selected.image ? sources.get(selected.image.srcHash) : undefined}
-          review={review}
-          revision={detail.revision}
-          selected={selected}
-          anchor={anchor}
-          docked={!wide}
-          onDone={() => {
-            setSelected(null)
-            window.getSelection()?.removeAllRanges()
-            setCleared((n) => n + 1)
-          }}
-        />
-      ) : null}
+    </div>
+  )
+  // beside the body, not in it: the body remounts where the pane crosses PANE_PANED, and an unsent comment stays
+  const composer =
+    selected && anchor ? (
+      <Composer
+        key={`${selected.quote}|${selected.path}|${selected.occurrence ?? ''}`}
+        thumbnail={selected.image ? sources.get(selected.image.srcHash) : undefined}
+        review={review}
+        revision={detail.revision}
+        selected={selected}
+        anchor={anchor}
+        docked={!wide}
+        onDone={() => {
+          setSelected(null)
+          window.getSelection()?.removeAllRanges()
+          setCleared((n) => n + 1)
+        }}
+      />
+    ) : null
+  if (peek)
+    return (
+      <>
+        {body}
+        {composer}
+      </>
+    )
+  // the pane is measured before anything is drawn in it, so the document is mounted once; a pane that stacks scrolls as one
+  return (
+    <div ref={setFrame} className="h-full">
+      {width === 0 ? null : stacked ? (
+        <ScrollArea aria-label={artifact.title} className="max-h-full" data-scroll-restoration-id="artifact-document">
+          {body}
+        </ScrollArea>
+      ) : (
+        body
+      )}
+      {composer}
     </div>
   )
 }

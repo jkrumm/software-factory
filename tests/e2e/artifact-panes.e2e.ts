@@ -65,7 +65,7 @@ const BROKEN_WORDS = `(() => {
 
 for (const viewport of [
   { width: 1800, height: 1200 },
-  { width: 1440, height: 900 },
+  { width: 1760, height: 1100 },
 ]) {
   test(`${viewport.width}x${viewport.height}: three panes, Contents whole words, the document centred at 18 px`, async ({
     page,

@@ -319,7 +319,7 @@ test("the tabs are addresses, the Work tab lists Flow's open Issues of the proje
   const others = page.getByRole('navigation', { name: 'This project in other screens' })
   await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', `/?project=${PROJECT}`)
   await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/chain?project=${PROJECT}`)
-  await expect(others.getByRole('link', { name: 'Reading' })).toHaveAttribute('href', `/artifacts?project=${PROJECT}`)
+  await expect(others.getByRole('link', { name: 'Reading' })).toHaveAttribute('href', `/reading?project=${PROJECT}`)
 })
 
 test('each tab reads only its own data, loaded when the tab opens', async ({ page }) => {

@@ -59,9 +59,9 @@
     "basalt/raw-scroll": 1,
     "basalt/router-search": 1,
     "basalt/tw-off-law": 2,
-    "basalt/viewport-keyed": 18,
+    "basalt/viewport-keyed": 16,
     "react/set-state-in-effect": 1,
-    "shadcn/no-arbitrary-values": 5,
+    "shadcn/no-arbitrary-values": 4,
     "shadcn/no-restyle": 2
   },
   "apps/console/src/components/chain/schedule.tsx": {
@@ -73,14 +73,6 @@
     "jsx-a11y/no-redundant-roles": 1,
     "shadcn/no-arbitrary-values": 5,
     "shadcn/no-inline-styles": 42
-  },
-  "apps/console/src/components/collection.tsx": {
-    "basalt/app-spacing": 3,
-    "basalt/primitive-bypass": 1,
-    "basalt/tw-off-law": 3,
-    "shadcn/no-arbitrary-values": 1,
-    "shadcn/no-inline-styles": 1,
-    "shadcn/no-restyle": 1
   },
   "apps/console/src/components/flow/issue-table.tsx": {
     "basalt/import-boundary": 1,
@@ -384,11 +376,9 @@
     "shadcn/no-arbitrary-values": 1
   },
   "apps/console/src/components/skeletons.tsx": {
-    "basalt/app-spacing": 1,
     "basalt/import-boundary": 1,
-    "basalt/tw-off-law": 2,
-    "basalt/viewport-keyed": 20,
-    "shadcn/no-arbitrary-values": 4,
+    "basalt/viewport-keyed": 13,
+    "shadcn/no-arbitrary-values": 2,
     "shadcn/no-restyle": 12
   },
   "apps/console/src/components/ui/command.tsx": {
@@ -484,21 +474,6 @@
   "apps/console/src/main.tsx": {
     "basalt/data-primitive": 2,
     "basalt/import-boundary": 1
-  },
-  "apps/console/src/routes/artifacts.$id.tsx": {
-    "basalt/data-primitive": 1
-  },
-  "apps/console/src/routes/artifacts.collections.$id.tsx": {
-    "basalt/app-spacing": 3,
-    "basalt/primitive-bypass": 2,
-    "shadcn/no-arbitrary-values": 2
-  },
-  "apps/console/src/routes/artifacts.index.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/primitive-bypass": 1,
-    "basalt/viewport-keyed": 2,
-    "jsx-a11y/prefer-tag-over-role": 1,
-    "shadcn/no-arbitrary-values": 1
   },
   "apps/console/src/routes/chain.tsx": {
     "basalt/app-spacing": 1,

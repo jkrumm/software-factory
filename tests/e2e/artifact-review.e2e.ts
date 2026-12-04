@@ -55,6 +55,9 @@ const annotations = (apiUrl: string, id: string, passages: Array<[quote: string,
 
 const ANNOTATIONS = '**/v1/artifacts/*/annotations'
 
+// these tests hold the writes with page.route, which a service worker that has taken the page over answers around
+test.use({ serviceWorkers: 'block' })
+
 test('a comment shows at once while the write takes 3 s, and is kept when the write fails', async ({
   page,
   apiUrl,
@@ -435,10 +438,10 @@ test('the contents list the headings, mark the section in view while scrolling, 
   const current = nav.locator('[aria-current="location"]')
   await expect(current).toHaveText('Weather rollout')
 
-  // a third of the right column: the comments keep the other two thirds
+  // beside Reading's list, Contents sits against the comments, which are the wider of the two
   const [t, c] = [await nav.boundingBox(), await comments(page).boundingBox()]
   if (!t || !c) throw new Error('no boxes')
-  expect(Math.abs(c.width - 2 * t.width)).toBeLessThanOrEqual(2)
+  expect(c.width).toBeGreaterThan(t.width)
   expect(Math.abs(t.x + t.width - c.x)).toBeLessThanOrEqual(1)
 
   // scrolling the document moves the mark
@@ -473,11 +476,11 @@ test('the contents of an HTML artifact follow the frame, and jump in it', async 
   await expect(current).toHaveText('Link report')
 })
 
-test('below 1280 px the comments keep their pane and the contents fold into a bar under the header', async ({
+test('in a pane too narrow for three, the comments keep their pane and the contents fold into a bar', async ({
   page,
 }) => {
   const { review } = seeded()
-  await page.setViewportSize({ width: 1200, height: 900 })
+  await page.setViewportSize({ width: 1500, height: 900 })
   await page.goto(`/artifacts/${review}`)
   const bar = page.getByRole('button', { name: /^Contents/ })
   await expect(bar).toBeVisible()

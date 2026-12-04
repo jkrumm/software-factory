@@ -14,8 +14,6 @@ export const PANE = {
   contentsMin: 176,
   contentsDefault: 240,
   commentsMin: 288,
-  commentsDefault: 384,
-  commentsDefaultWide: 480,
   rail: 40,
 } as const
 
