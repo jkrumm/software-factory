@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ageWords } from './age.ts'
-import { staleReads, type PolledRead, type StaleRead } from './freshness.ts'
+import { refreshingRead, staleReads, type PolledRead, type StaleRead } from './freshness.ts'
 import { useLastEventAt, useLive } from './live.ts'
 import { queryClient } from './queries.ts'
 import { getFailingSince, restartPhase, RESTART_WINDOW_MS, subscribeFailing } from './restart.ts'
@@ -40,7 +40,14 @@ function polledReads(): PolledRead[] {
     )
     const intervalMs = Math.min(...intervals)
     return Number.isFinite(intervalMs)
-      ? [{ key: query.queryKey, updatedAt: query.state.dataUpdatedAt, intervalMs }]
+      ? [
+          {
+            key: query.queryKey,
+            updatedAt: query.state.dataUpdatedAt,
+            intervalMs,
+            refreshing: refreshingRead(query.state),
+          },
+        ]
       : []
   })
 }
