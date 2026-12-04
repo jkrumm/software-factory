@@ -19,7 +19,7 @@
 
 .sf-picture a:hover rect,
 .sf-picture a:focus-visible rect {
-  stroke: var(--vx-accent);
+  stroke: var(--basalt-brand);
   stroke-width: 1.5;
 }
 
@@ -36,6 +36,6 @@
   }
 
   #app .vp-doc > div > :where(p, ul, ol, h1, h2, h3, blockquote) {
-    max-width: var(--vx-prose-measure);
+    max-width: var(--basalt-measure);
   }
 }

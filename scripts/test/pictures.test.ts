@@ -122,7 +122,7 @@ describe('a picture on the site', () => {
   })
 
   test('the site styles it by the token variables, never a value', () => {
-    expect(siteCss()).toContain('.sf-picture .title {\n  font-size: var(--vx-text-md);')
+    expect(siteCss()).toContain('.sf-picture .title {\n  font-size: var(--basalt-text-md);')
     expect(siteCss()).not.toMatch(/#[0-9a-f]{6}/)
   })
 })
