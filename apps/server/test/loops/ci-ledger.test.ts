@@ -553,7 +553,7 @@ describe('the attempts of a rerun', () => {
       { run_attempt: 1, conclusion: 'failure' },
       { run_attempt: 2, conclusion: 'success' },
     ])
-    // the same attempts stored again change nothing, and an earlier attempt read late never takes the place of the newest
+    // the same attempts stored again change nothing
     await loops.recordCiRuns('stored', read.value)
     expect(await rows('stored')).toHaveLength(2)
   })
