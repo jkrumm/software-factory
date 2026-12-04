@@ -1,4 +1,5 @@
 import { test as base } from '@playwright/test'
+import { watchNetwork } from './network.ts'
 
 export { expect } from '@playwright/test'
 
@@ -14,6 +15,11 @@ function fromEnv(name: string): string {
  * `apiUrl` is the main port of the server running now, where the tests read the truth and file new things.
  */
 export const test = base.extend<{ apiUrl: string; consoleUrl: string }>({
+  // every page is followed from its first request, for `networkQuiet`
+  page: async ({ page }, use) => {
+    watchNetwork(page)
+    await use(page)
+  },
   // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright reads the fixture's destructuring pattern; {} is the only form it accepts
   baseURL: async ({}, use) => use(fromEnv('E2E_CONSOLE_URL')),
   // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright reads the fixture's destructuring pattern; {} is the only form it accepts

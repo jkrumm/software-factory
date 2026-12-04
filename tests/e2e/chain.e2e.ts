@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 
 /**
@@ -273,7 +274,7 @@ test('Needs you to Work: the graph chunk is fetched before the click, and the fi
     await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
     // the idle preload has run: Work's data came without anybody asking for the screen
     await chainData
-    await page.waitForLoadState('networkidle')
+    await networkQuiet(page)
     page.on('request', (request) => {
       if (request.url().endsWith('.js')) loaded.push(request.url())
     })

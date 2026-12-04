@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import { readState, statePathOf } from '../scenarios/fakes/hc-state.ts'
 import { sessionOf } from '../scenarios/flow.ts'
 import { api } from './seed.ts'
@@ -463,7 +464,7 @@ test.describe('on a phone', () => {
       await expect(
         page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 1 }),
       ).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       const widths = await scrolls(page)
       expect(widths.scroll, `${path} scrolls sideways`).toBeLessThanOrEqual(widths.client)
     }

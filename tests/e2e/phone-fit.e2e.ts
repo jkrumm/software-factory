@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import type { SeededHistory } from './seed-history.ts'
 import { api } from './seed.ts'
 
@@ -59,7 +60,7 @@ const overhang = (page: Page, root = 'main'): Promise<string[]> =>
 
 const settle = async (page: Page) => {
   await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
-  await page.waitForLoadState('networkidle')
+  await networkQuiet(page)
 }
 
 /** What the live Console had on 2026-11-09: a Review as long as a sentence on an Issue with a long title, 489 Issues counted, 4-digit figures, refusals named by their whole sentence. */
@@ -185,7 +186,7 @@ for (const viewport of VIEWPORTS) {
       for (const item of items) {
         await page.goto(`/needs-you?item=${item.id}`)
         await expect(page.getByTestId('need-detail')).toBeVisible()
-        await page.waitForLoadState('networkidle')
+        await networkQuiet(page)
         expect(await overhang(page), item.id).toEqual([])
         // on the phone the card is in a sheet, outside `main`
         if (viewport.width === PHONE) expect(await overhang(page, '[role="dialog"]'), item.id).toEqual([])
@@ -219,7 +220,7 @@ test.describe('a wide table on the phone', () => {
     await page.goto(`/artifacts/${spec}`)
     const table = page.locator('.artifact-prose table').last()
     await expect(table).toBeVisible()
-    await page.waitForLoadState('networkidle')
+    await networkQuiet(page)
     expect(await overhang(page)).toEqual([])
     const prose = await page.locator('.artifact-prose').first().boundingBox()
     expect(prose?.width).toBeLessThanOrEqual(PHONE)

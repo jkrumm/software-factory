@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { SinceModel } from '@software-factory/contract'
 import { bearer } from '../scenarios/harness.ts'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import { expectHint } from './hints.ts'
 import { api } from './seed.ts'
 import { seedSince, type SeededSince } from './seed-since.ts'
@@ -485,7 +486,7 @@ for (const { variant, viewport, colorScheme, shots } of SHOTS) {
         if (name.endsWith('-open') && name !== 'band-open' && name !== 'row-open' && name !== 'row-focus')
           await expect(page.getByTestId('need-detail')).toBeVisible()
         await expect(page.getByRole('status', { includeHidden: true }).filter({ hasText: 'Live' })).toBeVisible()
-        await page.waitForLoadState('networkidle')
+        await networkQuiet(page)
         await page.screenshot({ path: join(OUT, `${variant}-${name}.png`), fullPage: true, animations: 'disabled' })
       }
     })

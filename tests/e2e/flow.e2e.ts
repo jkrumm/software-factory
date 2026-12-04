@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import { expectHint } from './hints.ts'
 import { api } from './seed.ts'
 
@@ -104,7 +105,7 @@ for (const viewport of [
     }) => {
       await page.goto('/')
       await expect(page.getByTestId('pulse-head')).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       const measured = await reach(page)
       expect(measured.scrollWidth).toBe(measured.innerWidth)
       expect(measured.mainScroll).toBe(measured.mainClient)
@@ -135,7 +136,7 @@ test.describe('content as long as the live data', () => {
       })
       await page.goto('/')
       await expect(page.getByTestId('pulse-head')).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       const measured = await reach(page)
       expect(measured.scrollWidth).toBe(measured.innerWidth)
       expect(measured.mainScroll).toBe(measured.mainClient)
@@ -215,7 +216,7 @@ for (const viewport of [
         ? ['answer-work', 'answer-limit', 'answer-runway', 'answer-shipped', 'answer-capacity']
         : ['work', 'oldest', 'limit', 'runway', 'shipped', 'subscriptions', 'machines'].map((id) => `pulse-${id}`)
       for (const id of ids) await expect(page.getByTestId(id)).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       const measured = await reach(page)
       expect(measured.scrollWidth).toBe(measured.innerWidth)
       expect(measured.mainScroll).toBe(measured.mainClient)
