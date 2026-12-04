@@ -1,5 +1,5 @@
 import { Link, useRouter, useRouterState } from '@tanstack/react-router'
-import { lazy, Suspense, useCallback, useEffect, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { Peek as PeekPanel } from '@/components/kit/peek'
 import { Skeleton } from '@/components/kit/skeleton'
 import { isPlainClick, type Peek, peekOf, peekPage, peekSearch, peekTarget, setPeekOpener } from '@/lib/peek'
@@ -33,11 +33,17 @@ export function PeekHost() {
   const router = useRouter()
   const search = useRouterState({ select: (state) => state.location.search })
   const peek = peekOf(search)
+  const open = peek !== null
   const latest = useRef(peek)
-  latest.current = peek
   /** The panel was opened by a push from this page, so closing it is a step back. */
   const pushed = useRef(false)
-  if (peek === null) pushed.current = false
+  // both are read by handlers only, and are written before anything can fire after a commit
+  useLayoutEffect(() => {
+    latest.current = peek
+  })
+  useLayoutEffect(() => {
+    if (!open) pushed.current = false
+  }, [open])
 
   const go = useCallback(
     (next: Peek | null, replace: boolean) =>
@@ -60,9 +66,9 @@ export function PeekHost() {
 
   const show = useCallback(
     (target: Peek) => {
-      const open = latest.current !== null
-      if (!open) pushed.current = true
-      go(target, open)
+      const showing = latest.current !== null
+      if (!showing) pushed.current = true
+      go(target, showing)
     },
     [go],
   )
@@ -93,7 +99,7 @@ export function PeekHost() {
   }, [show])
 
   useEffect(() => {
-    if (peek === null) return
+    if (!open) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       // in a field the first Escape leaves the field (a draft is not thrown away with the panel)
@@ -106,7 +112,7 @@ export function PeekHost() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [peek === null, close])
+  }, [open, close])
 
   if (peek === null) return null
   const page = peekPage(peek)
@@ -117,7 +123,13 @@ export function PeekHost() {
       onClose={close}
       page={(props) => <Link to={page.to} params={page.params} search={page.search as never} {...props} />}
     >
-      <Suspense fallback={<Skeleton height={320} className="m-4" />}>
+      <Suspense
+        fallback={
+          <div className="p-4">
+            <Skeleton height={320} />
+          </div>
+        }
+      >
         <PeekContent peek={peek} onChange={(next) => go(next, true)} />
       </Suspense>
     </PeekPanel>

@@ -1,12 +1,16 @@
 /** The tones the kit paints state with. A tone is chosen by the caller or an explicit map, never derived from a word. */
 export type Tone = 'good' | 'warn' | 'bad' | 'accent' | 'neutral'
 
-/** Text in a tone: used on a tint of the same tone, never as a series colour. The `-text` tokens (styles/index.css) are darker than the mark colour in the light scheme so it holds AA. */
+/** Text in a tone: used on a tint of the same tone, never as a series colour. */
 export const TONE_TEXT: Record<Tone, string> = {
-  good: 'text-[color:var(--basalt-good)]',
-  warn: 'text-[color:var(--basalt-warn)]',
-  bad: 'text-[color:var(--basalt-bad)]',
-  accent: 'text-[color:var(--basalt-brand)]',
+  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
+  good: 'text-good',
+  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
+  warn: 'text-warn',
+  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
+  bad: 'text-bad',
+  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
+  accent: 'text-brand',
   neutral: 'text-foreground',
 }
 
@@ -17,15 +21,6 @@ export const TONE_TINT: Record<Tone, string> = {
   bad: 'bg-[color-mix(in_srgb,var(--basalt-bad)_12%,transparent)]',
   accent: 'bg-[color-mix(in_srgb,var(--basalt-brand)_12%,transparent)]',
   neutral: 'bg-[color-mix(in_srgb,var(--basalt-ink-faint)_12%,transparent)]',
-}
-
-/** The colour of a mark (a line, a fill) in a tone, as a CSS value. */
-export const TONE_MARK: Record<Tone, string> = {
-  good: 'var(--basalt-good)',
-  warn: 'var(--basalt-warn)',
-  bad: 'var(--basalt-bad)',
-  accent: 'var(--basalt-brand)',
-  neutral: 'var(--basalt-ink-muted)',
 }
 
 /** A mark colour at a share of its strength, over whatever sits behind. */

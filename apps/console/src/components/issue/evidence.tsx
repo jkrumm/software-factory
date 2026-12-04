@@ -1,10 +1,12 @@
 import { CheckCircleIcon, XCircleIcon } from '@phosphor-icons/react'
 import type { ReadIssueDetail } from '@software-factory/contract'
+import { cn } from 'basalt-ui/core/cn'
 import { EmptyState } from '@/components/kit/empty-state'
 import { Fold } from '@/components/kit/fold'
 import { Lozenge } from '@/components/kit/lozenge'
 import { Section } from '@/components/kit/section'
 import { type Step, StepRail } from '@/components/kit/step-rail'
+import { TONE_TEXT } from '@/components/kit/tone'
 import { agoWords, watchWords } from '@/lib/issue'
 import { checkPassed, shipStatus } from '@/lib/issue-page'
 import { Ago } from './ago'
@@ -27,13 +29,13 @@ const checkSteps = (ship: Ship): Step[] =>
 function Facts({ ship, now }: { ship: Ship; now: number }) {
   return (
     <div className="flex flex-col gap-2 text-sm">
-      {ship.detail ? <p className="max-w-[75ch] whitespace-pre-wrap">{ship.detail}</p> : null}
+      {ship.detail ? <p className="max-w-xl whitespace-pre-wrap">{ship.detail}</p> : null}
       <p>
         <span className="text-muted-foreground">
           {ship.commits.length} {ship.commits.length === 1 ? 'commit' : 'commits'}
         </span>
         {ship.commits.length > 0 ? (
-          <span className="ml-2 font-mono text-xs tabular-nums break-all">
+          <span className="pl-2 font-mono text-xs tabular-nums break-all">
             {ship.commits.map((sha) => sha.slice(0, 7)).join(' ')}
           </span>
         ) : null}
@@ -57,16 +59,15 @@ function Acceptance({ ship }: { ship: Ship }) {
         const met = line.status === 'met'
         const StatusIcon = met ? CheckCircleIcon : XCircleIcon
         return (
+          // oxlint-disable-next-line basalt/primitive-bypass -- one verdict and one long sentence per statement, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card
           <li key={`${line.status}|${index}`} className="flex items-start gap-2 py-1.5 not-first:border-t">
             <StatusIcon
               weight="fill"
               aria-hidden="true"
-              className={
-                met ? 'mt-0.5 size-4 shrink-0 text-muted-foreground' : 'mt-0.5 size-4 shrink-0 text-destructive'
-              }
+              className={cn('size-4 shrink-0 translate-y-0.5', met ? 'text-muted-foreground' : TONE_TEXT.bad)}
             />
             <span className="w-14 shrink-0 font-medium">{met ? 'Met' : 'Not met'}</span>
-            <span className="min-w-0 max-w-[75ch]">{line.text}</span>
+            <span className="min-w-0 max-w-xl">{line.text}</span>
           </li>
         )
       })}
@@ -115,12 +116,13 @@ export function Evidence({ issue, now }: { issue: ReadIssueDetail; now: number }
         <Fold title="Recorded evidence" count={issue.evidence.length}>
           <ul className="flex flex-col text-sm">
             {issue.evidence.map((line) => (
+              // oxlint-disable-next-line basalt/primitive-bypass -- a kind, a note, an age and a link wrap on one line, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card
               <li
                 key={`${line.kind}|${line.at}`}
                 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 not-first:border-t"
               >
                 <span className="font-medium capitalize">{line.kind.replaceAll('_', ' ')}</span>
-                {line.note ? <span className="min-w-0 max-w-[75ch] text-muted-foreground">{line.note}</span> : null}
+                {line.note ? <span className="min-w-0 max-w-xl text-muted-foreground">{line.note}</span> : null}
                 <Ago iso={line.at} now={now} className="font-mono text-xs text-muted-foreground" />
                 <SourceLink href={line.link}>Open</SourceLink>
               </li>

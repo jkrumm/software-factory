@@ -18,33 +18,36 @@ export function Notices() {
   return (
     <>
       {phase === 'stuck' ? (
-        <div
-          role="alert"
-          className="flex shrink-0 items-center gap-3 border-b bg-muted px-4 py-1.5 text-sm md:px-8"
-          data-testid="update-notice"
-        >
-          <span className="min-w-0 flex-1">A new version of the Console is ready but has not taken over.</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={pressed}
-            onClick={() => {
-              setPressed(true)
-              void updateNow()
-            }}
+        <div className="@container shrink-0">
+          <div
+            role="alert"
+            className="flex items-center gap-3 border-b bg-muted px-4 py-1.5 text-sm @wide:px-8"
+            data-testid="update-notice"
           >
-            Update now
-          </Button>
+            <span className="min-w-0 flex-1">A new version of the Console is ready but has not taken over.</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={pressed}
+              onClick={() => {
+                setPressed(true)
+                void updateNow()
+              }}
+            >
+              Update now
+            </Button>
+          </div>
         </div>
       ) : null}
       {oldest ? (
-        <p
-          role="status"
-          className="shrink-0 border-b bg-muted px-4 py-1 text-xs text-muted-foreground md:px-8"
-          data-testid="stale-notice"
-        >
-          This screen shows data from {ageWords(oldest.ageMs)} ({oldest.label}).
-        </p>
+        <div className="@container shrink-0">
+          <output
+            className="block border-b bg-muted px-4 py-1 text-xs text-muted-foreground @wide:px-8"
+            data-testid="stale-notice"
+          >
+            This screen shows data from {ageWords(oldest.ageMs)} ({oldest.label}).
+          </output>
+        </div>
       ) : null}
     </>
   )

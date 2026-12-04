@@ -33,6 +33,7 @@ export function KindIcon({ kind, className }: KindBadgeProps) {
   const name = kindName(kind)
   return (
     <span
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a named icon glyph: no HTML element stands for it, and an <img> cannot hold the SVG icon
       role="img"
       aria-label={name}
       title={name}

@@ -59,6 +59,7 @@ export function MiniBars({
               const barHeight = Math.max(2, (value / max) * (height - 2))
               const fill = i === accent ? 'var(--basalt-brand)' : mix('var(--basalt-ink-faint)', i === active ? 55 : 35)
               return (
+                // oxlint-disable-next-line basalt/primitive-bypass -- bars with a value tooltip on hover and the arrow keys and a hidden table of every value, which the Issue's figures are read from
                 <path
                   key={i}
                   d={barPath(i * slot(width) + (slot(width) - thick) / 2, height - barHeight, thick, height)}

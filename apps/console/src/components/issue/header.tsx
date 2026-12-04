@@ -1,12 +1,11 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
+import { Facts } from 'basalt-ui/page'
 import { KindBadge } from '@/components/kit/kind-badge'
 import { Lozenge } from '@/components/kit/lozenge'
-import { PropertyList } from '@/components/kit/property-list'
 import { durationWords } from '@/components/kit/step-rail'
 import { kindOf, lozengeStateOf, nextActions, regressionCount } from '@/lib/issue-page'
 import { spanWords } from '@/lib/needs'
-import { cn } from 'basalt-ui/core/cn'
 import { Ago } from './ago'
 import { ProjectChip } from './project-chip'
 import { LINK_CLASS } from './source-link'
@@ -22,35 +21,39 @@ export function Header({ issue, now, narrow }: { issue: ReadIssueDetail; now: nu
   const { decisionId, artifactId } = nextActions(issue)
   const closedAt = issue.state === 'closed' ? issue.closedAt : null
   return (
-    <header className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {kind ? <KindBadge kind={kind} /> : null}
-        <Lozenge state={lozengeStateOf(issue)} />
-        {issue.waitingOnOwner ? <Lozenge tone="warn">On you</Lozenge> : null}
-        {issue.gate ? <Lozenge tone="accent">Owner gate</Lozenge> : null}
-        {regressions > 0 ? <Lozenge tone="bad">{`Regressed ${regressions}×`}</Lozenge> : null}
-        <ProjectChip name={issue.repoName} />
+    <header className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {kind ? <KindBadge kind={kind} /> : null}
+          <Lozenge state={lozengeStateOf(issue)} />
+          {issue.waitingOnOwner ? <Lozenge tone="warn">On you</Lozenge> : null}
+          {issue.gate ? <Lozenge tone="accent">Owner gate</Lozenge> : null}
+          {regressions > 0 ? <Lozenge tone="bad">{`Regressed ${regressions}×`}</Lozenge> : null}
+          <ProjectChip name={issue.repoName} />
+        </div>
+        {/* oxlint-disable-next-line basalt/primitive-bypass -- the Issue's own title, under its badges, on the page and in the peek; Section titles parts with h2 and h3, and the peek has no PageBar */}
+        <h1 className="font-heading text-xl font-semibold tracking-tight">{issue.title}</h1>
+        {issue.summary ? <p className="max-w-xl text-sm text-muted-foreground">{issue.summary}</p> : null}
+        <nav aria-label="Next moves" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          {decisionId ? (
+            <Link to="/needs-you" search={{ item: decisionId }} className={LINK_CLASS}>
+              Answer on Needs you
+            </Link>
+          ) : null}
+          {artifactId ? (
+            <Link to="/artifacts/$id" params={{ id: artifactId }} className={LINK_CLASS}>
+              Give a verdict
+            </Link>
+          ) : null}
+          <Link to="/chain" className={LINK_CLASS}>
+            See it in Work
+          </Link>
+        </nav>
       </div>
-      <h1 className="font-heading text-xl font-semibold tracking-tight">{issue.title}</h1>
-      {issue.summary ? <p className="max-w-[75ch] text-sm text-muted-foreground">{issue.summary}</p> : null}
-      <nav aria-label="Next moves" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        {decisionId ? (
-          <Link to="/needs-you" search={{ item: decisionId }} className={LINK_CLASS}>
-            Answer on Needs you
-          </Link>
-        ) : null}
-        {artifactId ? (
-          <Link to="/artifacts/$id" params={{ id: artifactId }} className={LINK_CLASS}>
-            Give a verdict
-          </Link>
-        ) : null}
-        <Link to="/chain" className={LINK_CLASS}>
-          See it in Work
-        </Link>
-      </nav>
-      <PropertyList
-        className={cn('mt-2 grid-cols-2 gap-y-3 min-[40rem]:grid-cols-3', !narrow && 'min-[64rem]:grid-cols-4')}
-        items={[
+      <Facts
+        layout="stacked"
+        columns={narrow ? 3 : 4}
+        rows={[
           { label: 'Created', value: <Ago iso={issue.createdAt} now={now} className="font-mono text-xs" /> },
           closedAt
             ? { label: 'Closed', value: <Ago iso={closedAt} now={now} className="font-mono text-xs" /> }

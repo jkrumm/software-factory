@@ -1,9 +1,10 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
+import { Facts } from 'basalt-ui/page'
 import { Lozenge } from '@/components/kit/lozenge'
 import { SeatBadge } from '@/components/kit/seat-badge'
 import { MeterBar } from '@/components/kit/meter-bar'
-import { PropertyList } from '@/components/kit/property-list'
+import { orNone } from '@/components/kit/or-none'
 import { Section } from '@/components/kit/section'
 import { Skeleton } from '@/components/kit/skeleton'
 import { issueNumber, lozengeOf } from '@/lib/chain'
@@ -50,32 +51,35 @@ export function Properties({ issue, now }: { issue: Issue; now: number }) {
   const closed = issue.state === 'closed'
   return (
     <Section title="Properties">
-      <PropertyList
-        className="min-[40rem]:grid-cols-1 gap-y-3"
-        items={[
+      <Facts
+        rows={[
           { label: 'Project', value: <ProjectChip name={issue.repoName} /> },
-          { label: 'Kind', value: issue.kind ? <span className="capitalize">{issue.kind}</span> : null },
-          { label: 'Size', value: issue.size },
+          { label: 'Kind', value: orNone(issue.kind ? <span className="capitalize">{issue.kind}</span> : null) },
+          { label: 'Size', value: orNone(issue.size) },
           {
             label: 'Origin',
-            value: filed ? (
-              <span className="flex flex-wrap items-center gap-x-3">
-                {originWords(filed.origin)}
-                <SourceLink href={filed.link}>Source</SourceLink>
-              </span>
-            ) : null,
+            value: orNone(
+              filed ? (
+                <span className="flex flex-wrap items-center gap-x-3">
+                  {originWords(filed.origin)}
+                  <SourceLink href={filed.link}>Source</SourceLink>
+                </span>
+              ) : null,
+            ),
           },
-          { label: 'Account', value: issue.account },
+          { label: 'Account', value: orNone(issue.account) },
           { label: 'Weekly quota', value: <WeeklyQuota issue={issue} now={now} /> },
-          { label: 'Models', value: issue.insights.models.join(', ') },
-          { label: 'Cost', value: dollars(issue.insights.cost) },
+          { label: 'Models', value: orNone(issue.insights.models.join(', ')) },
+          { label: 'Cost', value: orNone(dollars(issue.insights.cost)) },
           {
             label: 'Window points',
-            value: issue.insights.windowPoints === null ? null : `${issue.insights.windowPoints.toFixed(1)} points`,
+            value: orNone(
+              issue.insights.windowPoints === null ? null : `${issue.insights.windowPoints.toFixed(1)} points`,
+            ),
           },
-          { label: 'Waits behind', value: issue.heldBy === null ? null : <WaitsBehind issue={issue} /> },
-          closed ? { label: 'Closed', value: issue.outcome?.replaceAll('_', ' ') ?? 'Closed' } : null,
-        ].flatMap((item) => (item ? [item] : []))}
+          { label: 'Waits behind', value: orNone(issue.heldBy === null ? null : <WaitsBehind issue={issue} />) },
+          ...(closed ? [{ label: 'Closed', value: issue.outcome?.replaceAll('_', ' ') ?? 'Closed' }] : []),
+        ]}
       />
     </Section>
   )
@@ -109,6 +113,7 @@ function Group({ label, links }: { label: string; links: ChainLink[] }) {
   if (links.length === 0) return null
   return (
     <div>
+      {/* oxlint-disable-next-line basalt/primitive-bypass -- a quiet label over a short list inside a Section; a Section here would title it as large as the part that holds it */}
       <h3 className="text-xs text-muted-foreground">{label}</h3>
       <ul className="flex flex-col">
         {links.map((link) => (

@@ -2,11 +2,16 @@ import { type ErrandList, type ErrandReply, type NeedItem, specHead } from '@sof
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
-import { InfoHint, PropertyList } from '@/components/kit'
+import { InfoHint } from '@/components/kit'
+import { orNone } from '@/components/kit/or-none'
 import { VerdictButton } from '@/components/verdict-button'
 import { VERDICT_CONSEQUENCES } from '@/lib/artifact'
+import { ControlHome } from 'basalt-ui/controls'
+import { Facts } from 'basalt-ui/page'
+import { Alert } from 'basalt-ui/ui/alert'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Input } from 'basalt-ui/ui/input'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import {
   annotateArtifact,
@@ -40,6 +45,8 @@ import { useArtifact, useDecision, useErrands } from '@/lib/queries'
 import { CardBodySkeleton } from '@/components/skeletons'
 import { Command } from '@/components/needs/desk'
 import { DecisionCase } from '@/components/needs/decision-case'
+import { Labelled } from '@/components/needs/headings'
+import { useNow } from '@/lib/now'
 import { useSettle } from '@/lib/settle'
 import { cn } from 'basalt-ui/core/cn'
 
@@ -54,25 +61,16 @@ export interface BodyProps {
 const SENT = 'Sent to the lead'
 const ANSWERED = 'Already answered elsewhere'
 
-function Labelled({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-1">
-      <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</h4>
-      {children}
-    </section>
-  )
-}
-
 const Prose = ({ children }: { children: ReactNode }) => (
-  <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">{children}</p>
+  <p className="text-sm wrap-anywhere whitespace-pre-wrap">{children}</p>
 )
 
-const Problem = ({ words }: { words: string | null }) =>
-  words ? (
-    <p role="alert" className="text-sm text-destructive">
-      {words}
-    </p>
-  ) : null
+const Problem = ({ words }: { words: string | null }) => (words ? <Alert tone="bad">{words}</Alert> : null)
+
+/** The item's properties, each value under its label; a missing one reads "None". */
+const Properties = ({ rows }: { rows: { label: string; value: ReactNode }[] }) => (
+  <Facts layout="stacked" rows={rows.map(({ label, value }) => ({ label, value: orNone(value) }))} />
+)
 
 /** The one line that says what this kind of thing is, with the word's definition beside it. */
 const Lead = ({
@@ -90,7 +88,7 @@ const Lead = ({
 
 const LINK = 'w-fit text-primary underline underline-offset-4'
 
-/** The Issue link, or null so a PropertyList reads "None" (an element would always count as a value). */
+/** The Issue link, or null so its property reads "None" (an element would always count as a value). */
 const issueLink = (item: NeedItem, issueTitle: string | null): ReactNode =>
   item.issue ? (
     <Link to="/issues/$id" params={{ id: issueNumber(item.issue) }} className={LINK}>
@@ -124,13 +122,9 @@ const Until = ({ iso }: { iso: string }) => (
 /** What the screen (the Judge's look at an Errand or a quarantined signal) said about it. */
 const ScreenNote = ({ note }: { note: string | null }) =>
   note ? (
-    <section className="grid gap-1">
-      <h4 className="flex items-center gap-0.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        What the screen said
-        <InfoHint word="screen" />
-      </h4>
+    <Labelled label="What the screen said" hint="screen">
       <Prose>{note}</Prose>
-    </section>
+    </Labelled>
   ) : null
 
 /** What the last attempt at an Errand said: the run that failed (with its first and last lines) or the check that overruled a done. */
@@ -139,9 +133,13 @@ const LastTry = ({ tried, run }: { tried: string | null; run: ErrandList['errand
     <Labelled label="Last try">
       <Prose>{tried}</Prose>
       {run && (run.head || run.tail) ? (
-        <pre className="max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
-          {run.tail ? `${run.head}\n…\n${run.tail}` : run.head}
-        </pre>
+        <div className="rounded-md bg-muted">
+          <ScrollArea aria-label="Output of the last run" className="max-h-64">
+            <pre className="p-2 text-xs wrap-anywhere whitespace-pre-wrap">
+              {run.tail ? `${run.head}\n…\n${run.tail}` : run.head}
+            </pre>
+          </ScrollArea>
+        </div>
       ) : null}
     </Labelled>
   ) : null
@@ -155,9 +153,9 @@ function DecisionBody({ item, issueTitle, onSent }: BodyProps) {
     onConflict: () => onSent(ANSWERED),
   })
   const spec = useArtifact(data?.spec ?? '', undefined, Boolean(data?.spec))
+  const now = useNow(30_000)
   if (!data) return <CardBodySkeleton />
   const open = data.status === 'open'
-  const now = Date.now()
   const narration = decisionParts(projectOf(item), issueTitle)
   const { holds, wentAhead } = holdsWords(item)
   const behind = [
@@ -234,21 +232,23 @@ function ReviewBody({ item, onSent }: BodyProps) {
   const preview = artifactPreview(data.artifact.format, data.content)
   return (
     <div className="grid gap-4">
-      <div className="grid gap-1">
-        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {ARTIFACT_KIND_LABEL[data.artifact.kind] ?? data.artifact.kind}
-        </span>
-        <p className="font-heading text-base font-semibold">{data.artifact.title}</p>
+      <div className="grid gap-2">
+        <div className="grid gap-1">
+          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            {ARTIFACT_KIND_LABEL[data.artifact.kind] ?? data.artifact.kind}
+          </span>
+          <p className="font-heading text-base font-semibold">{data.artifact.title}</p>
+        </div>
         <Link
           to="/artifacts/$id"
           params={{ id: data.artifact.id }}
-          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'mt-1 w-fit')}
+          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'w-fit')}
         >
           Open the full page
           <ArrowSquareOutIcon aria-hidden="true" data-icon="inline-end" />
         </Link>
       </div>
-      {preview ? <p className="max-w-[75ch] text-sm text-muted-foreground">{preview}</p> : null}
+      {preview ? <p className="max-w-xl text-sm text-muted-foreground">{preview}</p> : null}
       {remarks.length > 0 ? (
         <Labelled label="Comments">
           <ul className="grid gap-2">
@@ -257,7 +257,7 @@ function ReviewBody({ item, onSent }: BodyProps) {
                 <p className="text-muted-foreground">
                   {remark.author === 'owner' ? 'You' : 'Lead'} on "{remark.quote}"
                 </p>
-                <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">{remark.comment}</p>
+                <p className="wrap-anywhere whitespace-pre-wrap">{remark.comment}</p>
               </li>
             ))}
           </ul>
@@ -270,20 +270,22 @@ function ReviewBody({ item, onSent }: BodyProps) {
           value={note}
           onChange={(event) => setNote(event.target.value)}
         />
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-3 gap-y-2 pt-1">
-          {VERDICTS.map((entry) => (
-            <div key={entry.value} className="flex flex-col gap-1">
-              <VerdictButton
-                id={`needs-verdict-${item.id}-${entry.value}`}
-                consequence={VERDICT_CONSEQUENCES[entry.value]}
-                variant={entry.value === 'looks_good' ? 'primary' : 'secondary'}
-                disabled={verdict.disabled || (entry.needsNote && !note.trim())}
-                onClick={() => verdict.send(entry.value)}
-              >
-                {entry.label}
-              </VerdictButton>
-            </div>
-          ))}
+        <div className="@container pt-1">
+          <div className="grid gap-x-3 gap-y-2 @regular:grid-cols-3 @wide:grid-cols-6">
+            {VERDICTS.map((entry) => (
+              <div key={entry.value} className="flex flex-col gap-1">
+                <VerdictButton
+                  id={`needs-verdict-${item.id}-${entry.value}`}
+                  consequence={VERDICT_CONSEQUENCES[entry.value]}
+                  variant={entry.value === 'looks_good' ? 'primary' : 'secondary'}
+                  disabled={verdict.disabled || (entry.needsNote && !note.trim())}
+                  onClick={() => verdict.send(entry.value)}
+                >
+                  {entry.label}
+                </VerdictButton>
+              </div>
+            ))}
+          </div>
         </div>
         <Problem words={verdict.error} />
       </Labelled>
@@ -296,12 +298,14 @@ function ReviewBody({ item, onSent }: BodyProps) {
             annotate.send()
           }}
         >
-          <Input
-            aria-label="Passage"
-            placeholder="Passage (copy the words you mean)"
-            value={quote}
-            onChange={(event) => setQuote(event.target.value)}
-          />
+          <ControlHome home="command">
+            <Input
+              aria-label="Passage"
+              placeholder="Passage (copy the words you mean)"
+              value={quote}
+              onChange={(event) => setQuote(event.target.value)}
+            />
+          </ControlHome>
           <Textarea
             aria-label="Comment"
             placeholder="Comment"
@@ -312,11 +316,7 @@ function ReviewBody({ item, onSent }: BodyProps) {
             <Button type="submit" variant="secondary" disabled={annotate.disabled || !quote.trim() || !comment.trim()}>
               Add comment
             </Button>
-            {commented ? (
-              <span role="status" className="text-sm text-muted-foreground">
-                Comment saved
-              </span>
-            ) : null}
+            {commented ? <output className="text-sm text-muted-foreground">Comment saved</output> : null}
           </div>
           <Problem words={annotate.error} />
         </form>
@@ -361,8 +361,8 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
           <Prose>{errand.detail}</Prose>
         </Labelled>
       ) : null}
-      <PropertyList
-        items={[
+      <Properties
+        rows={[
           { label: 'Issue', value: issueLink(item, issueTitle) },
           { label: 'Project', value: projectLink(item) },
           { label: 'Raised', value: <When item={item} /> },
@@ -384,12 +384,14 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
           settle.send()
         }}
       >
-        <Input
-          aria-label="Note"
-          placeholder="A note for the lead (optional; needed to turn it back)"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-        />
+        <ControlHome home="command">
+          <Input
+            aria-label="Note"
+            placeholder="A note for the lead (optional; needed to turn it back)"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </ControlHome>
         <div className="flex flex-wrap items-center gap-2">
           {approval ? (
             <Button
@@ -459,8 +461,8 @@ function QuarantinedSignalBody({ item, issueTitle, onSent }: BodyProps) {
           <Prose>{plainExcerpt(item.summary)}</Prose>
         </>
       )}
-      <PropertyList
-        items={[
+      <Properties
+        rows={[
           { label: 'Source', value: sourceWords(item) },
           {
             label: 'Link to the source',
@@ -484,12 +486,14 @@ function QuarantinedSignalBody({ item, issueTitle, onSent }: BodyProps) {
         }}
       >
         {needsRepo ? (
-          <Input
-            aria-label="Repo"
-            placeholder="Which repo is this for?"
-            value={repo}
-            onChange={(event) => setRepo(event.target.value)}
-          />
+          <ControlHome home="command">
+            <Input
+              aria-label="Repo"
+              placeholder="Which repo is this for?"
+              value={repo}
+              onChange={(event) => setRepo(event.target.value)}
+            />
+          </ControlHome>
         ) : null}
         <div>
           <Button type="submit" variant="primary" disabled={settle.disabled || (needsRepo && !repo.trim())}>
@@ -509,13 +513,15 @@ function QuarantinedSignalBody({ item, issueTitle, onSent }: BodyProps) {
           dismissal.send()
         }}
       >
-        <Input
-          aria-label="Reason"
-          placeholder="Why turn it away?"
-          maxLength={500}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-        />
+        <ControlHome home="command">
+          <Input
+            aria-label="Reason"
+            placeholder="Why turn it away?"
+            maxLength={500}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </ControlHome>
         <div>
           <Button type="submit" disabled={dismissal.disabled || !reason.trim()}>
             Dismiss
@@ -532,8 +538,8 @@ function LongWaitBody({ item, issueTitle }: BodyProps) {
   return (
     <div className="grid gap-4">
       <Lead hint="long wait">Nothing for you to answer: this only shows the stall</Lead>
-      <PropertyList
-        items={[
+      <Properties
+        rows={[
           { label: 'Issue', value: issueLink(item, issueTitle) },
           { label: 'Deferred until', value: wait ? <Until iso={wait.until} /> : null },
           {

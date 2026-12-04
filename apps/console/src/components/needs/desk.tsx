@@ -2,7 +2,9 @@ import type { DeskPushReply, ErrandReply, NeedItem } from '@software-factory/con
 import { CheckIcon, CopyIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { Section } from '@/components/kit'
+import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
+import { Card, CardBand } from 'basalt-ui/ui/card'
 import { approveErrand, finishErrand, pushDesk } from '@/lib/api'
 import {
   agoWords,
@@ -31,7 +33,7 @@ export function Command({ command }: { command: string }) {
   }
   return (
     <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-2">
-      <code className="min-w-0 flex-1 font-mono text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">{command}</code>
+      <code className="min-w-0 flex-1 font-mono text-sm wrap-anywhere whitespace-pre-wrap">{command}</code>
       <Button type="button" size="sm" onClick={copy} aria-label="Copy the command">
         {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
         {copied ? 'Copied' : 'Copy'}
@@ -53,15 +55,11 @@ export function PushToMacbook({ items, onSent }: { items: readonly NeedItem[]; o
   })
   if (waiting === 0) return null
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="primary" disabled={push.disabled} onClick={() => push.send()}>
         Push what waits to my MacBook ({waiting})
       </Button>
-      {push.error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {push.error}
-        </p>
-      ) : null}
+      {push.error ? <Alert tone="bad">{push.error}</Alert> : null}
     </div>
   )
 }
@@ -92,51 +90,57 @@ function DeskItem({ item, onSent }: { item: NeedItem; onSent: (message: string) 
   const error = done.error ?? needless.error ?? approve.error
   const summary = plainExcerpt(item.summary)
   return (
-    <article className="grid gap-3 rounded-xl border bg-card p-4" aria-label={item.title}>
-      <div className="grid gap-1">
-        <h3 className="text-base font-medium [overflow-wrap:anywhere]">{item.title}</h3>
-        {summary && summary !== item.title ? (
-          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">{summary}</p>
+    <Card flush render={<article aria-label={item.title} />}>
+      <CardBand title={item.title} wrap />
+      <div className="grid gap-3 px-(--basalt-card-edge) pb-(--basalt-card-edge)">
+        <div className="grid gap-1">
+          {summary && summary !== item.title ? (
+            <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">{summary}</p>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {[
+              item.repo ?? item.source,
+              item.need ? NEED_LABEL[item.need] : null,
+              item.joined > 0 ? `also awaited by ${alsoWaiting(item)}` : null,
+              `raised ${agoWords(item.ageMs)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
+        {item.screenWait ? <p className="text-sm text-muted-foreground">{item.screenWait}</p> : null}
+        {item.tried ? (
+          // oxlint-disable-next-line basalt/tw-off-law -- what the last try said, in red as part of the errand; Alert would announce it as an alert at every load and Status takes one verdict word
+          <p className="text-sm wrap-anywhere text-destructive">{item.tried}</p>
         ) : null}
-        <p className="text-xs text-muted-foreground">
-          {[
-            item.repo ?? item.source,
-            item.need ? NEED_LABEL[item.need] : null,
-            item.joined > 0 ? `also awaited by ${alsoWaiting(item)}` : null,
-            `raised ${agoWords(item.ageMs)}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-      </div>
-      {item.screenWait ? <p className="text-sm text-muted-foreground">{item.screenWait}</p> : null}
-      {item.tried ? <p className="text-sm text-destructive [overflow-wrap:anywhere]">{item.tried}</p> : null}
-      {item.command ? <Command command={item.command} /> : null}
-      {approval ? (
-        <p className="text-sm text-muted-foreground">
-          Approve runs this command on the mini, as the factory&apos;s own user, with no MacBook and no 1Password. It
-          vouches for the command above and nothing else.
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-2">
+        {item.command ? <Command command={item.command} /> : null}
         {approval ? (
-          <Button type="button" variant="primary" disabled={busy} onClick={() => approve.send()}>
-            Approve
-          </Button>
+          <p className="text-sm text-muted-foreground">
+            Approve runs this command on the mini, as the factory&apos;s own user, with no MacBook and no 1Password. It
+            vouches for the command above and nothing else.
+          </p>
         ) : null}
-        <Button type="button" variant={approval ? 'secondary' : 'primary'} disabled={busy} onClick={() => done.send()}>
-          Done
-        </Button>
-        <Button type="button" disabled={busy} onClick={() => needless.send()}>
-          Not needed
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {approval ? (
+            <Button type="button" variant="primary" disabled={busy} onClick={() => approve.send()}>
+              Approve
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant={approval ? 'secondary' : 'primary'}
+            disabled={busy}
+            onClick={() => done.send()}
+          >
+            Done
+          </Button>
+          <Button type="button" disabled={busy} onClick={() => needless.send()}>
+            Not needed
+          </Button>
+        </div>
+        {error ? <Alert tone="bad">{error}</Alert> : null}
       </div>
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </article>
+    </Card>
   )
 }
 

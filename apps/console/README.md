@@ -345,9 +345,9 @@ and store it as `looks_good`.
 ## The Issue page
 
 `/issues/<n>` (the Issue's number; the API takes `12` or `issue_12`) reads `GET /v1/issues/:id` and `GET /v1/chain`, nothing
-else. A header (kind, state, project chip, title, summary, the owner's next moves as links, the facts), then from `lg` up
-two columns: tabs on the left and an aside on the right (Properties; the Chain around this Issue, Waits on and Blocks); below
-`lg` the aside stacks under the tabs. The tab is the URL's `?tab=activity|evidence|checkpoints` (the overview is the bare
+else. A header (kind, state, project chip, title, summary, the owner's next moves as links, the facts), then, where the page's
+own column is 50 rem or wider (a container query), two columns: tabs on the left and an aside on the right (Properties; the Chain
+around this Issue, Waits on and Blocks); narrower, the aside stacks under the tabs. The tab is the URL's `?tab=activity|evidence|checkpoints` (the overview is the bare
 address; history is replaced, not pushed). Overview: what it is, a StatCard row (active time, turns, tokens out, cache read
 share; bars per attempt from two attempts), the attempts, and how it was filed and amended (`triage`). Activity: the event
 log in words as a StepRail per attempt. Evidence: each ship with its commits, review, acceptance, watch and verify runs, then
@@ -361,7 +361,7 @@ Decision links to `/needs-you?item=<id>`, an artifact to `/artifacts/<id>`, wher
 ## Kit
 
 `src/components/kit/` holds the Console's own components (StatCard, Lozenge, KindBadge,
-PropertyList, Section and Fold, StepRail, MeterBar, MiniBars and TimeChart (`kit/time-chart.tsx`, basalt-ui `Lines` with a reference line), InfoHint, EmptyState, Skeleton), each on Basalt
+Section and Fold, StepRail, MeterBar, MiniBars and TimeChart (`kit/time-chart.tsx`, basalt-ui `Lines` with a reference line), InfoHint, EmptyState, Skeleton), each on Basalt
 tokens and, where one fits, basalt-ui's parts (`StatCard` is a feed into basalt-ui's card; a sparkline is basalt-ui's own).
 An InfoHint's text is the word's definition from `docs/language.md`: `scripts/language.ts` writes
 `src/lib/language.gen.ts` (`bun run --cwd apps/console language`) and `language:check` in `make check` fails when it is

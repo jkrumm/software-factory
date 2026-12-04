@@ -5,8 +5,9 @@ import { filterSlot, spec } from 'basalt-ui/controls'
 import { Section, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { pick } from '@/lib/pick-control'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { InfoHint, type InfoWord } from '@/components/kit'
+import { GroupHeading } from '@/components/needs/headings'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
 import { NeedCard, NeedDetail } from '@/components/needs/card'
 import { OwnerLoadLine } from '@/components/needs/owner-load'
@@ -76,7 +77,7 @@ function NeedsYou() {
   const cards = useOpenIssueCards()
   const [sent, setSent] = useState<string | null>(null)
   // a snapshot restored from storage may be older than the item: say it is settled only on data fetched since the page opened
-  const openedAt = useRef(Date.now())
+  const [openedAt] = useState(() => Date.now())
 
   const filters: NeedsSearch = { ...(only ? { kind: only } : {}), ...(project ? { project } : {}) }
   const closeItem = () => needsFilters.field.item.clear({ replace: true })
@@ -88,42 +89,46 @@ function NeedsYou() {
     return (
       <Page wide>
         <PageHeader title="Needs you" loading={screen === 'loading'} holdBar={screen === 'loading'} note={note} />
-        <SinceBand now={now} />
-        {screen === 'loading' ? <NeedsSkeleton /> : null}
+        <div className="flex min-w-0 flex-col gap-8">
+          <SinceBand now={now} />
+          {screen === 'loading' ? <NeedsSkeleton /> : null}
+        </div>
       </Page>
     )
 
   const { yours } = data.counts
   const total = data.items.length
-  const unknown = openId !== undefined && dataUpdatedAt >= openedAt.current && !data.items.some((i) => i.id === openId)
+  const unknown = openId !== undefined && dataUpdatedAt >= openedAt && !data.items.some((i) => i.id === openId)
   const notice = unknown ? (
-    <p role="status" className="mb-4 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+    <output className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
       That one is already answered.{' '}
       <Link to="/needs-you" search={{}} className="underline underline-offset-4">
         Back to the list
       </Link>
-    </p>
+    </output>
   ) : sent ? (
-    <p role="status" className="mb-4 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-      {sent}
-    </p>
+    <output className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">{sent}</output>
   ) : null
 
   if (total === 0 && data.setByYou.length === 0) {
     return (
       <Page wide>
         <PageHeader title="Needs you" />
-        <SinceBand now={now} />
-        <OwnerLoadLine load={data.load} />
-        {notice}
-        <EmptyState title="Nothing waits on you" cause="The factory will say here when it needs a decision." />
+        <div className="flex min-w-0 flex-col gap-8">
+          <SinceBand now={now} />
+          <div className="flex min-w-0 flex-col gap-4">
+            <OwnerLoadLine load={data.load} />
+            {notice}
+            <EmptyState title="Nothing waits on you" cause="The factory will say here when it needs a decision." />
+          </div>
+        </div>
       </Page>
     )
   }
 
   const errandCount = data.counts.errand
   const modes = (
-    <nav aria-label="View" className="mb-4 flex items-center gap-4 text-sm">
+    <nav aria-label="View" className="flex items-center gap-4 text-sm">
       <Link
         to="/needs-you"
         search={{}}
@@ -150,17 +155,19 @@ function NeedsYou() {
     return (
       <Page wide>
         <PageHeader title="Back at desk" note="What needs your hands, by where they must be." />
-        {modes}
-        {notice}
-        <PushToMacbook items={data.items} onSent={onSent} />
-        {errandCount === 0 ? (
-          <EmptyState
-            title="Nothing needs your hands"
-            cause="An errand shows here when it needs a device or a portal."
-          />
-        ) : (
-          <Desk items={data.items} onSent={onSent} />
-        )}
+        <div className="flex min-w-0 flex-col gap-4">
+          {modes}
+          {notice}
+          <PushToMacbook items={data.items} onSent={onSent} />
+          {errandCount === 0 ? (
+            <EmptyState
+              title="Nothing needs your hands"
+              cause="An errand shows here when it needs a device or a portal."
+            />
+          ) : (
+            <Desk items={data.items} onSent={onSent} />
+          )}
+        </div>
       </Page>
     )
   }
@@ -195,89 +202,93 @@ function NeedsYou() {
         note={needsNote(visible.length, data.counts, only !== undefined || project !== undefined)}
         controls={controls}
       />
-      <SinceBand now={now} />
-      <OwnerLoadLine load={data.load} />
-      {modes}
-      {notice}
-      <PushToMacbook items={data.items} onSent={onSent} />
-      {only || project ? (
-        <p className="mb-4 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-          <span>
-            Showing {visible.length} of {total}
-          </span>
-          <span aria-hidden>&middot;</span>
-          <span>
-            {[only ? `Kind: ${KIND_LABEL[only]}` : null, project ? `Project: ${project}` : null]
-              .filter(Boolean)
-              .join(', ')}
-          </span>
-          <span aria-hidden>&middot;</span>
-          <Link to="/needs-you" search={{}} className="underline underline-offset-4 hover:text-foreground">
-            Clear filters
-          </Link>
-        </p>
-      ) : null}
-      {yours === 0 && !only && !project ? (
-        <p className="mb-4 text-sm text-muted-foreground">Nothing waits on you.</p>
-      ) : null}
-      {visible.length === 0 && settings.length === 0 && (only || project) ? (
-        <EmptyState
-          title={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
-          cause="Clear the filter to see the rest."
-          action={{ label: 'Show everything that waits', onClick: () => void navigate({ search: {} }) }}
-        />
-      ) : null}
-      <SplitPage
-        selected={selected !== undefined && !sheet}
-        onBack={closeItem}
-        backLabel="Back to Needs you"
-        detail={() =>
-          !sheet &&
-          (selected ? (
-            <Section title={selected.title}>{detail}</Section>
-          ) : visible.length > 0 ? (
-            <p className="text-sm text-muted-foreground">Choose a row to see its details.</p>
-          ) : null)
-        }
-        list={() => (
-          <div className="grid min-w-0 gap-4" data-testid="needs-list">
-            {NEED_KINDS.map((kind) => {
-              const items = visible.filter((i) => i.kind === kind)
-              if (items.length === 0) return null
-              return (
-                <section key={kind} aria-labelledby={`needs-${kind}`} className="grid min-w-0 gap-2">
-                  {kind === firstIntake ? (
-                    <div className="flex items-center gap-1 border-t pt-6">
-                      <p className="text-base font-semibold tracking-tight">
-                        Intake <span className="tabular-nums">{intakeOf(visible).length}</span>
-                      </p>
-                      <InfoHint word="intake" />
-                    </div>
-                  ) : null}
-                  <div className="flex items-center gap-1">
-                    <h2 id={`needs-${kind}`} className="text-sm font-medium text-muted-foreground">
-                      {KIND_LABEL[kind]} <span className="tabular-nums">{items.length}</span>
-                    </h2>
-                    <InfoHint word={KIND_HINT[kind]} />
-                  </div>
-                  {items.map((i) => (
-                    <NeedCard
-                      key={i.id}
-                      item={i}
-                      issueTitle={issueTitleOf(i)}
-                      open={openId === i.id}
-                      search={{ ...filters, ...needsFilters.field.item.link(openId === i.id ? '' : i.id).search }}
-                      onVisit={() => setSent(null)}
-                      focusSelection={!sheet}
-                    />
-                  ))}
-                </section>
-              )
-            })}
-            <SetByYouList settings={settings} now={now} />
-          </div>
-        )}
-      />
+      <div className="flex min-w-0 flex-col gap-8">
+        <SinceBand now={now} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <OwnerLoadLine load={data.load} />
+          {modes}
+          {notice}
+          <PushToMacbook items={data.items} onSent={onSent} />
+          {only || project ? (
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+              <span>
+                Showing {visible.length} of {total}
+              </span>
+              <span aria-hidden>&middot;</span>
+              <span>
+                {[only ? `Kind: ${KIND_LABEL[only]}` : null, project ? `Project: ${project}` : null]
+                  .filter(Boolean)
+                  .join(', ')}
+              </span>
+              <span aria-hidden>&middot;</span>
+              <Link to="/needs-you" search={{}} className="underline underline-offset-4 hover:text-foreground">
+                Clear filters
+              </Link>
+            </p>
+          ) : null}
+          {yours === 0 && !only && !project ? (
+            <p className="text-sm text-muted-foreground">Nothing waits on you.</p>
+          ) : null}
+          {visible.length === 0 && settings.length === 0 && (only || project) ? (
+            <EmptyState
+              title={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
+              cause="Clear the filter to see the rest."
+              action={{ label: 'Show everything that waits', onClick: () => void navigate({ search: {} }) }}
+            />
+          ) : null}
+          <SplitPage
+            selected={selected !== undefined && !sheet}
+            onBack={closeItem}
+            backLabel="Back to Needs you"
+            detail={() =>
+              !sheet &&
+              (selected ? (
+                <Section title={selected.title}>{detail}</Section>
+              ) : visible.length > 0 ? (
+                <p className="text-sm text-muted-foreground">Choose a row to see its details.</p>
+              ) : null)
+            }
+            list={() => (
+              <div className="grid min-w-0 gap-4" data-testid="needs-list">
+                {NEED_KINDS.map((kind) => {
+                  const items = visible.filter((i) => i.kind === kind)
+                  if (items.length === 0) return null
+                  return (
+                    <section key={kind} aria-labelledby={`needs-${kind}`} className="grid min-w-0 gap-2">
+                      {kind === firstIntake ? (
+                        <div className="flex items-center gap-1 border-t pt-6">
+                          <p className="text-base font-semibold tracking-tight">
+                            Intake <span className="tabular-nums">{intakeOf(visible).length}</span>
+                          </p>
+                          <InfoHint word="intake" />
+                        </div>
+                      ) : null}
+                      <GroupHeading
+                        id={`needs-${kind}`}
+                        label={KIND_LABEL[kind]}
+                        count={items.length}
+                        hint={KIND_HINT[kind]}
+                      />
+                      {items.map((i) => (
+                        <NeedCard
+                          key={i.id}
+                          item={i}
+                          issueTitle={issueTitleOf(i)}
+                          open={openId === i.id}
+                          search={{ ...filters, ...needsFilters.field.item.link(openId === i.id ? '' : i.id).search }}
+                          onVisit={() => setSent(null)}
+                          focusSelection={!sheet}
+                        />
+                      ))}
+                    </section>
+                  )
+                })}
+                <SetByYouList settings={settings} now={now} />
+              </div>
+            )}
+          />
+        </div>
+      </div>
       {sheet ? (
         <Sheet
           present="bottom"
