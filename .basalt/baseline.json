@@ -82,16 +82,6 @@
     "shadcn/no-inline-styles": 1,
     "shadcn/no-restyle": 1
   },
-  "apps/console/src/components/flow/digest-strip.tsx": {
-    "basalt/app-spacing": 7,
-    "basalt/import-boundary": 1,
-    "basalt/primitive-bypass": 4,
-    "basalt/raw-scroll": 1,
-    "basalt/tw-off-law": 2,
-    "jsx-a11y/prefer-tag-over-role": 2,
-    "shadcn/no-arbitrary-values": 5,
-    "shadcn/no-inline-styles": 1
-  },
   "apps/console/src/components/flow/issue-table.tsx": {
     "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 1
@@ -300,16 +290,6 @@
     "basalt/viewport-keyed": 2,
     "jsx-a11y/prefer-tag-over-role": 1
   },
-  "apps/console/src/components/overview/band.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/import-boundary": 1,
-    "basalt/router-search": 1,
-    "basalt/tw-off-law": 1,
-    "basalt/viewport-keyed": 3,
-    "jsx-a11y/prefer-tag-over-role": 1,
-    "shadcn/no-arbitrary-values": 10,
-    "shadcn/no-inline-styles": 2
-  },
   "apps/console/src/components/page.tsx": {
     "basalt/app-spacing": 2,
     "basalt/viewport-keyed": 1,
@@ -404,10 +384,10 @@
     "shadcn/no-arbitrary-values": 1
   },
   "apps/console/src/components/skeletons.tsx": {
-    "basalt/app-spacing": 2,
+    "basalt/app-spacing": 1,
     "basalt/import-boundary": 1,
     "basalt/tw-off-law": 2,
-    "basalt/viewport-keyed": 21,
+    "basalt/viewport-keyed": 20,
     "shadcn/no-arbitrary-values": 4,
     "shadcn/no-restyle": 12
   },
@@ -432,7 +412,7 @@
     "react/purity": 1
   },
   "apps/console/src/lib/flow.ts": {
-    "basalt/format-home": 4,
+    "basalt/format-home": 3,
     "eslint/no-use-before-define": 2
   },
   "apps/console/src/lib/improve.ts": {
@@ -462,9 +442,9 @@
     "basalt/format-home": 1
   },
   "apps/console/src/lib/queries.ts": {
-    "basalt/data-primitive": 37,
+    "basalt/data-primitive": 35,
     "basalt/import-boundary": 1,
-    "basalt/query-home": 17,
+    "basalt/query-home": 15,
     "eslint/no-use-before-define": 8
   },
   "apps/console/src/lib/reading.ts": {
@@ -527,14 +507,6 @@
   },
   "apps/console/src/routes/checkpoints.$id.tsx": {
     "basalt/router-search": 1
-  },
-  "apps/console/src/routes/index.tsx": {
-    "basalt/app-spacing": 5,
-    "basalt/primitive-bypass": 2,
-    "basalt/raw-scroll": 1,
-    "basalt/router-search": 1,
-    "basalt/viewport-keyed": 7,
-    "jsx-a11y/prefer-tag-over-role": 1
   },
   "apps/console/src/routes/issues.$id.tsx": {
     "basalt/data-primitive": 1

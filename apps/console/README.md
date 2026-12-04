@@ -13,7 +13,7 @@ name, the flow line of `GET /v1/pulse` (`lib/pulse.ts`), "N need you" and basalt
 account figures are on Capacity, not in the frame.
 
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
-`defineControls` and drawn by its `PageBar`: the Pulse's project and origin, Needs you's kind and project, Work's
+`defineControls` and drawn by its `PageBar`: the Pulse's project and origin (while its list is open), Needs you's kind and project, Work's
 project, Reading's kind, project and "Show all", Targets' and Capacity's window. A project or origin choice comes from the
 data, so its field is a string drawn by `lib/pick-control.tsx`. The old window numbers (`?days=30`, `?hours=168`) still open.
 
@@ -27,7 +27,7 @@ collection), then the recently active Issues and the commands.
 **Keys** (`src/lib/shortcuts.ts`, the one list; `?` shows it as an overlay by group, `components/shortcuts-dialog.tsx`):
 `g` then `o n c a p t i` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
 one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav` and Enter opens
-one, `[` and `]` step a chart's window (the Pulse's trend, Targets' days, Capacity's hours). All through
+one, `[` and `]` step a chart's window (the Pulse's time chart, Targets' days, Capacity's hours). All through
 `@tanstack/react-hotkeys`; none fires in a text field.
 
 **Peek** (`components/peek/`, kit `Peek`): a plain click on any link to an Issue or an artifact opens it in a right-side
@@ -40,45 +40,32 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 
 ## Projects
 
-`/projects` is one table on TanStack Table (`components/project/table.tsx`; sorting, filters, stored choices and the lamp in `lib/project-table.ts`) fed by one read, `GET /v1/projects`, which carries every figure and the digest the row previews on hover; one row per project in the owner's Herdr groups, busiest first, a card per project below 40 rem; a row opens `/projects/<name>`, and so does **every project chip** of the Console (Issue cards and rows, Needs you, Work's nodes and groups, the digest strip, the palette, Capacity's tables, the Issue page and artifact headers). The Pulse's own project filter is in its page bar. The page (`routes/projects.$name*.tsx`, `components/project/`) reads top-down. Its header holds the name, a project switcher (a popover that lands on the tab that is open; there is no project list in the rail), the links to the Pulse, Work and Reading filtered to the project, and the tabs. The project's own address is the first screen, built for 1800 by 1200 with no scrolling: a health band of three answers (production: incidents, regressions and what is in Watch; the checks: the hygiene probes that found or failed; the project files: a `project.yaml` or plan that does not parse), then Moving now (In work, with how many run and the reasons of the rest, five rows), Next (Not started with its largest reasons, five rows, and the plan rows no Issue is on yet, which are Planned and never summed with the three counts) and Shipped (the hourly bars of 7 days and the newest five); each list ends in a count that opens the tab with the rest, and nothing is shown twice. The other screens are tabs with their own address and their own reads: `/work` (every open Issue, sortable, from the cached `GET /v1/flow` so it is as live as the Pulse), `/plan` (`GET /v1/projects/:name/plan`: every row with state, reason and progress), `/shipped` (production and the last 7 days by day), `/hygiene` (`GET /v1/projects/:name/hygiene`: the probe catalogue with each probe's last run, the newest pass's findings and how each ended, the last five passes) and `/setup` (`GET /v1/projects/:name/setup`: the `project.yaml` as a form with each key's meaning from the schema's descriptions, the raw file behind a toggle, and the monitors the door routes to the project). Every tab also reads `GET /v1/projects/:name` (counts, hourly and daily shipped, Watch, incidents and regressions, the monitors). A project the factory has not read is a 404 and the page says so; a work project is shown to the owner only. The words and sums are pure logic in `src/lib/project.ts`.
+`/projects` is one table on TanStack Table (`components/project/table.tsx`; sorting, filters, stored choices and the lamp in `lib/project-table.ts`) fed by one read, `GET /v1/projects`, which carries every figure and the digest the row previews on hover; one row per project in the owner's Herdr groups, busiest first, a card per project below 40 rem; a row opens `/projects/<name>`, and so does **every project chip** of the Console (Issue cards and rows, Needs you, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers). The Pulse's own project filter is in its page bar. The page (`routes/projects.$name*.tsx`, `components/project/`) reads top-down. Its header holds the name, a project switcher (a popover that lands on the tab that is open; there is no project list in the rail), the links to the Pulse, Work and Reading filtered to the project, and the tabs. The project's own address is the first screen, built for 1800 by 1200 with no scrolling: a health band of three answers (production: incidents, regressions and what is in Watch; the checks: the hygiene probes that found or failed; the project files: a `project.yaml` or plan that does not parse), then Moving now (In work, with how many run and the reasons of the rest, five rows), Next (Not started with its largest reasons, five rows, and the plan rows no Issue is on yet, which are Planned and never summed with the three counts) and Shipped (the hourly bars of 7 days and the newest five); each list ends in a count that opens the tab with the rest, and nothing is shown twice. The other screens are tabs with their own address and their own reads: `/work` (every open Issue, sortable, from the cached `GET /v1/flow` so it is as live as the Pulse), `/plan` (`GET /v1/projects/:name/plan`: every row with state, reason and progress), `/shipped` (production and the last 7 days by day), `/hygiene` (`GET /v1/projects/:name/hygiene`: the probe catalogue with each probe's last run, the newest pass's findings and how each ended, the last five passes) and `/setup` (`GET /v1/projects/:name/setup`: the `project.yaml` as a form with each key's meaning from the schema's descriptions, the raw file behind a toggle, and the monitors the door routes to the project). Every tab also reads `GET /v1/projects/:name` (counts, hourly and daily shipped, Watch, incidents and regressions, the monitors). A project the factory has not read is a 404 and the page says so; a work project is shown to the owner only. The words and sums are pure logic in `src/lib/project.ts`.
 
 ## Pulse
 
 `/` is the home screen and fills the content area (no width cap); `/flow`, its old address, redirects here with its search. Each
-screen of the navigation shows the question it answers under its title (`purpose` in `src/lib/screens.ts`, the table in `DESIGN.md`).
-From the top: the header, the band, a stat row, the trend chart, the digest strip and, under them, the list of Issues a filter
-opens, from `GET /v1/flow`, refreshed by the stream like every other screen. There are no state columns anywhere: Work is
-the view of the work.
+screen of the navigation shows the question it answers under its title (`purpose` in `src/lib/screens.ts`, the table in
+`DESIGN.md`). The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
+`src/lib/pulse-page.ts`, the read only this screen makes (`GET /v1/endeavours`) in
+`src/queries/pulse.ts`; the rest is `GET /v1/pulse`, `/v1/flow`, `/v1/flow/trend`, `/v1/needs`, `/v1/accounts` and
+`/v1/machines` (`useMachines` in `src/lib/queries.ts`, shared with Capacity, whose names for a limit, tone of a machine's
+state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
 
-**Band** (`components/overview/band.tsx`, pure logic in `src/lib/overview.ts`): four panels, each linking to the screen with its
-detail. Needs you: `counts.yours`, the three of those open longest, and what the count leaves out as one line, `N in intake · M set by you` (`GET /v1/needs`). Production: the projects with an open incident Issue
-(red), the projects that regressed in the last 7 days without an open incident (`regressedOf`, from `GET /v1/projects`, the lamp the Projects table shows) and how many ships are Checking. Shipped in 24 h: done and healed closes of `closedRecently` in the last rolling 24 hours, by project. Host and queue:
-load, memory and swap, graphite until 75 % / 90 % (`/v1/machine`, `/v1/host`) and the queue's
-binding reason, the queue reason kind that keeps the most not-started Issues out, with the first one's message. It reads only queries the Console already holds.
+- **Four states, not the three counts.** Running, Waiting, Ready and Held come from `GET /v1/pulse` and exclude each other
+  (`docs/language.md` "Where work stands"). The bar's legend counts them and the line under it opens `/?show=<state>`.
+- **Oldest waits.** Three rows; the Issues a drain holds are one row per project, with the command that ends it and
+  "set by no one on record" when nobody is.
+- **Time chart** (`time-chart.tsx`): `?series=shipped|running|waiting|notStarted`, window `?w.trend.window=24h|7d|30d`,
+  `[` and `]` step it. Running, Waiting and Not started are peak and average per hour (per day at 30 d) from
+  `GET /v1/flow/trend`; Shipped is closed done per hour or per day from `/v1/flow`. Its code is a chunk of its own.
+- **Night** (`night.tsx`): shown on a device's first visit between 05:00 and noon, for 30 minutes.
+- **Phone** (`phone.tsx`): five tiles under the flow line, each a sheet holding the desk's card.
+- **The list** (`issue-list.tsx`, table `components/flow/issue-table.tsx`): only while `?show=`, `?state=`, `?project=` or
+  `?origin=` is set; `?state=notStarted|inWork|checking|closed` (the words of an old link read as the count that replaced
+  them, an unknown one is dropped) lists that count's Issues. The page bar holds project and origin while it is open.
 
-**Digest strip.** Under the trend chart, one card per project with a digest (`GET /v1/projects/digests`, `components/flow/digest-strip.tsx`): the project (a link to its page), the digest's age, the headline, the four counts (done in 7 days, not started, in work with how many run, checking: `counts.work`, read from the Issues, not from the digest), and a button that opens the shipped, next and risks bullets, each citing its Issues by a link. The busiest projects (most working, queued and waiting) come first, in one scrollable row so the charts stay on screen; "Show all N" lays every card out as a grid. Collapsed to the headline and the counts; with `?project=` the strip shows that project alone, opened. No digest, no strip.
-
-**Stat row.** Four kit `StatCard`s: Not started, In work, Checking (each a line of the Issues at eight daily samples,
-`trend` in the model, summed over the stored states a series takes in) and Shipped this week (bars of the done and healed closes per day, against the 7 days before). They
-are factory-wide, never narrowed by the filters; each opens `/?state=<count>` (`notStarted`, `inWork`, `checking`; Shipped: `closed`), and its line under the figure names the largest reasons of the count, as the list it opens does. All count Issues, never sessions, by the one reason table (`reasonOf`) in the contract (`docs/language.md` "Where work stands"), the same as the project digests; each card carries an ⓘ with that definition beside its title. Below 840 px the row scrolls sideways inside itself, snapping per card.
-
-**The list** (`components/flow/issue-table.tsx`, `FlowList` in `routes/index.tsx`). A plain table of Issues under the charts, collapsed to its
-heading and one line until a filter is set: `?state=`, `?project=` or `?origin=`. Columns: the number with the kind as an icon, the
-title (a link to `/issues/<n>`, opening the peek; a wait's reason or the queue's message under it), the project (a link to its
-page), the origin, the state (a Closed Issue shows its outcome) and the age since it entered it. Every header sorts (`aria-sort`);
-it opens on what has been in its state longest first (Closed recently: newest first), and the sort is the list's own state, not the
-URL's. The heading is the label and count ("In work 3"); "See how these depend" opens Work, filtered to the project when
-every row is one project's. No state shows every open Issue, then what closed in the last day. The table is not virtualised: a
-filter leaves a few dozen rows.
-
-**Trend chart** (`components/flow/trend-chart.tsx`, `GET /v1/flow/trend`): below the stat row, the peak (most Issues at any instant) and the average of one count per bucket, computed by the server from the applied events. Its own frame holds the controls: the count (Not started, In work, Checking) and the window by bucket (24 h and 7 d by the hour, 30 d by the day; it opens on 7 d; hours in the viewer's zone, days are UTC days). Three windows, one meaning: a Console chart that offers a window offers these.
-
-**Filters.** Project and origin are in the page bar and the URL (`/?project=argo&origin=feedback`), so a filtered view is
-linkable, and the list heading counts what the filters leave. `?state=notStarted|inWork|checking|closed` (the words of an
-old link, `running`, `paused`, `ready` and `held`, and the stored state names read as the count that replaced them) lists
-exactly that count's Issues with a "Show all states" link; it never filters the figures. An unknown state is dropped.
-
-**The page never scrolls sideways.** The Shell's `main` clips the x axis (`overflow-x-hidden`), a table too wide for the screen scrolls inside its own container, and text that cannot break (a stat card's sub line, a reason line) wraps anywhere. `tests/e2e/flow.e2e.ts` asserts `document.scrollWidth` equals the viewport width and `main` has no sideways scroll at 1280x800 and 390x844, also with long titles and reasons at 1024.
+**The page never scrolls sideways.** The Shell's `main` clips the x axis (`overflow-x-hidden`), a table too wide for the screen scrolls inside its own container, and text that cannot break wraps anywhere. `tests/e2e/flow.e2e.ts` asserts it at the four sizes (1800x1200, 1280x800, 900x1200, 390x844), also with long titles.
 
 ## Needs you
 
@@ -223,10 +210,10 @@ titles. `tests/e2e/speed.e2e.ts` holds the skeleton, the update and the hover gu
 
 The stream does not invalidate everything. Changes that arrive within 250 ms of each other (at most 1 s after the first of a
 burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/targets`: KPIs, friction, finding
-classes; on the Pulse: the trend chart) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
+classes; on the Pulse: the time chart) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
 first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks:
 the entry holds the shell and the screens that are small, with their libraries (TanStack, Base UI) in a `vendor` chunk loaded
-beside it; the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/chain`), react-markdown
+beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/chain`), react-markdown
 (`/artifacts`) and the command palette (cmdk, loaded when it is first opened) are their own chunks, all precached by the
 service worker. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
 Keys must not carry a timestamp that moves with each answer, or the row is rebuilt on every refetch.

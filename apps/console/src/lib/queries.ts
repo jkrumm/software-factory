@@ -22,11 +22,9 @@ import {
   fetchIssueCards,
   fetchKpis,
   fetchSeats,
-  fetchMachine,
   fetchMachines,
   fetchNeeds,
   fetchPulse,
-  fetchProjectDigests,
   fetchProjectHygiene,
   fetchProjectIndex,
   fetchProjectPage,
@@ -103,20 +101,6 @@ export function useSince() {
       return fetchSince(signal)
     },
     refetchOnWindowFocus: true,
-  })
-}
-
-/**
- * The project digests: the factory makes one every few hours, but the counts on each are read now, so the strip is read once
- * a minute. A server without the route (404) just has no strip.
- */
-export function useProjectDigests() {
-  return useQuery({
-    queryKey: ['project-digests'],
-    queryFn: ({ signal }) => fetchProjectDigests(signal),
-    refetchInterval: 60_000,
-    retry: (count, error) =>
-      retryNetworkError(error) || (!(error instanceof ApiError && error.status === 404) && count < 1),
   })
 }
 
@@ -323,15 +307,6 @@ export function useAccounts() {
   return useQuery({
     queryKey: ['accounts'],
     queryFn: ({ signal }) => fetchAccounts(signal),
-    refetchInterval: pollEvery(false),
-  })
-}
-
-/** The host's load and swap. A reading is not a change in the stream, so it polls whether or not the stream is open. */
-export function useMachine() {
-  return useQuery({
-    queryKey: ['machine'],
-    queryFn: ({ signal }) => fetchMachine(signal),
     refetchInterval: pollEvery(false),
   })
 }

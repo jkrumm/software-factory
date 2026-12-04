@@ -9,19 +9,15 @@ import {
   type FlowIssue,
   type FlowModel,
   type FlowTrendSeries,
-  IN_WORK_TREND_STATES,
   REASON_COUNTS,
-  type ReasonCount,
-  WORK_TREND_STATES,
   type WorkCounts,
   reasonOf,
 } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
-import { ageWords } from '@/lib/age'
-import { countLabel, type Reasons, reasonSentence, reasonsOf, reasonWords } from '@/lib/standing'
+import { countLabel, reasonSentence } from '@/lib/standing'
 
 /** An Issue's place in the three counts, or `closed` for one that is done, dropped, healed or cancelled lately: the key of `cardsOf`. */
-export const STATE_KEYS = [...REASON_COUNTS, 'closed'] as const
+const STATE_KEYS = [...REASON_COUNTS, 'closed'] as const
 export type StateKey = (typeof STATE_KEYS)[number]
 
 /** What the list can be opened on: one of the three counts, or what closed lately. */
@@ -181,15 +177,6 @@ export function originsOf(data: FlowModel): Origin[] {
 export const countsOf = (cards: Cards): Record<StateKey, number> =>
   Object.fromEntries(STATE_KEYS.map((key) => [key, cards[key].length])) as Record<StateKey, number>
 
-/** The Issues under the three counts: the one "open" figure of the sidebar and the Flow page's note. */
-export const openCount = (counts: Record<StateKey, number>): number =>
-  REASON_COUNTS.reduce((sum, count) => sum + counts[count], 0)
-
-/** "12 open, 3 closed in the last day" */
-export function flowNote(counts: Record<StateKey, number>): string {
-  return `${openCount(counts)} open, ${counts.closed} closed in the last day`
-}
-
 /**
  * The Issues the list shows: one word's (or what closed lately), or with no `state` every open Issue and then what closed
  * lately. The project and origin filters are already in `cards`.
@@ -239,47 +226,6 @@ export function singleProject(cards: readonly FlowCard[]): string | null {
   return repos.size === 1 ? ([...repos][0] ?? null) : null
 }
 
-/** The stored states each count takes in, for its daily samples and its Issues. */
-const STAT_STATES: Record<ReasonCount, readonly OpenIssueState[]> = {
-  notStarted: WORK_TREND_STATES.notStarted,
-  inWork: IN_WORK_TREND_STATES,
-  checking: WORK_TREND_STATES.checking,
-}
-
-/** Issues in the stored states a count takes in, in the order the server sent them. */
-const issuesOf = (data: FlowModel, key: ReasonCount) => STAT_STATES[key].flatMap((state) => data.states[state].issues)
-
-export interface FlowStat {
-  key: ReasonCount | 'shipped'
-  title: string
-  subtitle: string
-  value: number
-  /** last sample minus first; shipped: this week minus the week before */
-  delta: number
-  higherIsBetter: boolean
-  /** the samples of a line (Issues in the state per day); shipped has bars instead */
-  series?: number[]
-  bars?: number[]
-  /** tooltip labels for the samples or bars */
-  labels: string[]
-  xLabels: [string, string, string]
-  sub: string
-  footer: [{ label: string; value: string }, { label: string; value: string }]
-  /** the list the card opens on the Overview */
-  state: ListState
-}
-
-const sum = (values: readonly number[]): number => values.reduce((total, n) => total + n, 0)
-
-/** "Nov 8" */
-export const shortDate = (iso: string): string =>
-  new Date(iso).toLocaleDateString('en', { month: 'short', day: 'numeric' })
-
-/** Start, middle and "Now" of the trend's eight daily samples. */
-export function xLabelsOf(at: readonly string[]): [string, string, string] {
-  return [shortDate(at[0] ?? ''), shortDate(at[Math.floor(at.length / 2) - 1] ?? ''), 'Now']
-}
-
 /** "2 decision, 1 review": counts by word, biggest first; null counts as `none`. */
 export function countWords(words: readonly (string | null)[], none: string): string {
   const counts = new Map<string, number>()
@@ -293,132 +239,10 @@ export function countWords(words: readonly (string | null)[], none: string): str
     .join(', ')
 }
 
-/** The longest time any of the Issues has been in its state: "3 h", or "None". */
-export function longestWords(since: readonly string[], now: number): string {
-  if (since.length === 0) return 'None'
-  const oldest = Math.min(...since.map((s) => Date.parse(s)))
-  return ageWords(Math.max(0, now - oldest)).replace(/ ago$/, '')
-}
-
-const distinct = (values: readonly string[]): number => new Set(values).size
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
-
-/** The four stat cards above the list: factory-wide, so never from the filtered cards. */
-export function statsOf(data: FlowModel, now: number): FlowStat[] {
-  const { trend, work } = data
-  const issues = (key: ReasonCount) => issuesOf(data, key)
-  const reasons: Reasons = reasonsOf(data)
-  const labels = trend.at.map(shortDate)
-  const xLabels = xLabelsOf(trend.at)
-  const line = (key: ReasonCount) => {
-    // the daily samples: the sum of the stored states the count takes in, as the figure above them is
-    const series = trend.at.map((_, i) =>
-      STAT_STATES[key].reduce((total, state) => total + (trend.states[state][i] ?? 0), 0),
-    )
-    return {
-      key,
-      value: work[key],
-      delta: (series.at(-1) ?? 0) - (series[0] ?? 0),
-      series,
-      labels,
-      xLabels,
-      subtitle: 'Issues, vs 7 days ago',
-      state: key,
-      title: countLabel(key),
-    } as const
-  }
-  const shipped = sum(trend.shipped)
-  const queue = data.queueStates.global
-  const queueWord = `${queue.charAt(0).toUpperCase()}${queue.slice(1)}`
-  const oldest = (key: ReasonCount) =>
-    longestWords(
-      issues(key).map((i) => i.since),
-      now,
-    )
-  const projects = (key: ReasonCount) => String(distinct(issues(key).map((i) => i.repo)))
-  return [
-    {
-      ...line('notStarted'),
-      higherIsBetter: false,
-      sub: work.notStarted === 0 ? 'Nothing to start' : reasonWords(reasons.notStarted, 3),
-      footer: [
-        { label: 'Oldest', value: oldest('notStarted') },
-        { label: 'Queue', value: queueWord },
-      ],
-    },
-    {
-      ...line('inWork'),
-      higherIsBetter: true,
-      sub:
-        work.inWork === 0
-          ? 'Nothing in work'
-          : `${work.running} running${reasons.inWork.length > 0 ? `, ${reasonWords(reasons.inWork, 3)}` : ''}`,
-      footer: [
-        { label: 'Oldest', value: oldest('inWork') },
-        { label: 'Projects', value: projects('inWork') },
-      ],
-    },
-    {
-      ...line('checking'),
-      higherIsBetter: false,
-      sub:
-        work.checking === 0
-          ? 'Nothing checking'
-          : `in ${plural(distinct(issues('checking').map((i) => i.repo)), 'project')}`,
-      footer: [
-        { label: 'Oldest', value: oldest('checking') },
-        { label: 'Projects', value: projects('checking') },
-      ],
-    },
-    {
-      key: 'shipped',
-      title: 'Shipped this week',
-      subtitle: 'vs prior week, all projects',
-      value: shipped,
-      delta: shipped - trend.shippedBefore,
-      higherIsBetter: true,
-      bars: trend.shipped,
-      labels: trend.at.slice(1).map(shortDate),
-      xLabels,
-      sub: `${trend.shippedBefore} in the 7 days before`,
-      footer: [
-        { label: 'Best day', value: String(Math.max(0, ...trend.shipped)) },
-        { label: 'Last day', value: String(trend.shipped.at(-1) ?? 0) },
-      ],
-      state: 'closed',
-    },
-  ]
-}
-
-/** The ranges of the trend chart's control: a window and the one bucket it is plotted by (24 hours and 7 days by the hour, 30 days by the day). */
-export const TREND_RANGES = [
-  { key: '24h', window: '24h', bucket: 'hour', label: '24 h' },
-  { key: '7d', window: '7d', bucket: 'hour', label: '7 d' },
-  { key: '30d', window: '30d', bucket: 'day', label: '30 d' },
-] as const satisfies readonly {
-  key: FlowTrendSeries['window']
-  window: FlowTrendSeries['window']
-  bucket: FlowTrendSeries['bucket']
-  label: string
-}[]
-export type TrendRange = (typeof TREND_RANGES)[number]
-
-/** What the chart opens on: 7 days by the hour, the server's default as well. */
-export const DEFAULT_TREND_RANGE: TrendRange = TREND_RANGES[1]
-
 /** A bucket's start as the chart words it: an hour in the viewer's zone, a day as its UTC date (the buckets sit on UTC days). */
 export function bucketWords(at: number, bucket: FlowTrendSeries['bucket']): string {
   const date = new Date(at)
   if (bucket === 'day')
     return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
   return `${date.toLocaleDateString('en-GB', { weekday: 'short' })} ${date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
-}
-
-/** One count of the trend as the chart plots it: the bucket starts, and the peak and the average of each bucket. */
-export function trendLines(series: FlowTrendSeries, count: ReasonCount) {
-  return {
-    times: series.buckets.map((b) => Date.parse(b.at)),
-    peak: series.buckets.map((b) => b[count].peak),
-    avg: series.buckets.map((b) => b[count].avg),
-  }
 }

@@ -99,6 +99,8 @@ Three counts and a reason beside each, defined once here and used on every surfa
 | **Checking** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other | |
 | **Planned** | A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts | |
 
+The Pulse alone splits the open Issues into four states, because it asks what keeps each one from moving: **Running** (a lead works on it, whatever step), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Ready** (not started, only capacity keeps it) and **Held** (not started on purpose: a drain, a date, a chain, a Spec). Ready and Held together are Not started (`GET /v1/pulse`).
+
 The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`): why a queued Issue stays queued, the words a screen shows for it, the count it falls under and who ends it. A reason that names the host, the repo or the accounts is a **room**.
 
 <!-- generated:reasons:start (apps/server/scripts/language-reference.ts: do not edit) -->
@@ -217,7 +219,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Surface** | Console, Herdr, Iris, Argo, ntfy | |
 | **Caller** | Who a request comes from, decided by its token: `owner`, `orchestrator` (the owner's delegate agent: the owner's rights bar six routes, its own actor in the log), `agent` (a lead session), `machine` (the alert door), `signal` (Hermes, which files the owner's words), `read` (the surfaces) | |
 | **Flow** | The read model of Issues by state over time (`GET /v1/flow`), shown on the Pulse; **Chain** is its graph | Board, for Flow or any view of state columns |
-| **Pulse** | The Console's home screen (`/`): what needs the owner, production, what shipped in a day, the host and the queue's binding reason, then the flow's counts and trend. It was the Flow screen | |
+| **Pulse** | The Console's home screen (`/`): whether work flows, all open work in four states with the oldest waits, the likely limit, the runway, what shipped, the subscriptions and machines, and one time chart. It was the Flow screen | |
 | **Change** | One row of the change stream: a kind, ids and states, never words. Its **cursor** (`<txid>.<seq>`) resumes the stream without losing or doubling a change | |
 
 ## The host
@@ -243,6 +245,8 @@ Every number on a Console card has a word here or in a table above, and its defi
 | **Turns** | How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in Activity | |
 | **Tokens out** | The tokens a lead's sessions wrote, from the usage data, summed over the attempts; the tokens read in and the cache are beneath it. What to do: a high figure on a small Issue is a lead that rewrote a lot; compare the attempts | |
 | **Cache read share** | The share of prompt tokens a lead read from the cache instead of fresh. What to do: higher is cheaper; a low share on a long attempt means the context was rebuilt, so look in Activity for a restart or a compaction | |
+| **Runway** | How many hours of ready work are queued at the rate of the last 24 hours, before anything new arrives. What to do: when it is under a day and fewer Issues are filed than ship, file more work: a plan row or an Issue | |
+| **Shipped in 24 h** | How many Issues closed done or healed in the last 24 hours, with the week by day and the projects that shipped most. What to do: a fall while Issues are Ready means something holds them; read the likely limit beside it | |
 | **Issues per hour** | How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Not started may mean something holds them; open Work and read the reason on each | |
 | **Shipped this week** | How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Capacity and read what keeps Issues from starting | |
 | **Binding reason** | The queue reason that kept Issues waiting for the most hours in the window, with how many Issues it held. What to do: it is the limit worth lifting; open the Issues it names and read their reason | |

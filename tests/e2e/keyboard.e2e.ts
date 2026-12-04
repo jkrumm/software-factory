@@ -45,23 +45,20 @@ function keys(page: Page, exercised: Set<string>) {
   }
 }
 
-test('the root is the Overview: the band shows its four panels from live data, the needs match the API', async ({
+test('the root is the Pulse: what needs the owner first, then the flow line, the answers and the time chart', async ({
   page,
   apiUrl,
 }) => {
   const count = await needsCount(apiUrl)
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
-  const band = page.getByTestId('overview-band')
-  await expect(band).toBeVisible()
-  for (const panel of ['overview-needs', 'overview-production', 'overview-shipped', 'overview-host']) {
-    await expect(band.getByTestId(panel)).toBeVisible()
-  }
-  await expect(band.getByTestId('overview-needs').locator('p').first()).toHaveText(new RegExp(`^${count}`))
+  await expect(page.getByTestId('pulse-needs')).toContainText(count === 1 ? '1 needs you' : `${count} need you`)
   await expect(page.getByTestId('flow-trend')).toBeVisible()
-  // the band is above the trend chart, which is above the list
+  // top to bottom: needs, the flow line, the answers, the time chart
   const top = async (id: string) => (await page.getByTestId(id).boundingBox())?.y ?? -1
-  expect(await top('overview-band')).toBeLessThan(await top('flow-trend'))
+  expect(await top('pulse-needs')).toBeLessThan(await top('pulse-head'))
+  expect(await top('pulse-head')).toBeLessThan(await top('pulse-answers'))
+  expect(await top('pulse-answers')).toBeLessThan(await top('flow-trend'))
   // the old address keeps its search
   await page.goto('/flow?state=inWork')
   await expect(page).toHaveURL(/\/\?state=inWork$/)
@@ -69,7 +66,7 @@ test('the root is the Overview: the band shows its four panels from live data, t
 
 test('the rail lists the seven places in the order of screens.ts', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByTestId('overview-band')).toBeVisible()
+  await expect(page.getByTestId('pulse-head')).toBeVisible()
   const hrefs = await main(page)
     .getByRole('link')
     .evaluateAll((els) => els.map((el) => el.getAttribute('href')))
@@ -88,7 +85,7 @@ test('every screen shows its purpose under the title', async ({ page }) => {
 
 test('? opens the overlay and it lists exactly the keys of shortcuts.ts', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByTestId('overview-band')).toBeVisible()
+  await expect(page.getByTestId('pulse-head')).toBeVisible()
   await page.keyboard.press('?')
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
   const listed = await overlay(page)
@@ -117,7 +114,7 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
 
   // Mod+K opens the palette, ? opens and closes the overlay, Escape closes the palette
   await page.goto('/')
-  await expect(page.getByTestId('overview-band')).toBeVisible()
+  await expect(page.getByTestId('pulse-head')).toBeVisible()
   await press('Mod+K')
   await expect(palette(page)).toBeVisible()
   await press('Escape')
@@ -128,6 +125,8 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   await expect(overlay(page)).toBeHidden()
 
   // / focuses the page's first filter in its bar; on a screen with none it opens the palette
+  await page.goto('/?state=inWork')
+  await expect(page.getByTestId('flow-list')).toBeVisible()
   await press('/')
   await expect(page.locator('[data-slot="page-bar-controls"]').locator(':focus')).toHaveCount(1)
   await page.goto('/projects')
@@ -157,7 +156,7 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
 
   // J and K step through the rows marked data-keynav
   await page.goto('/')
-  await expect(page.getByTestId('overview-band')).toBeVisible()
+  await expect(page.getByTestId('pulse-head')).toBeVisible()
   await expect.poll(() => keynav(page).count()).toBeGreaterThanOrEqual(2)
   await press('J')
   await expect(keynav(page).nth(0)).toBeFocused()
@@ -198,7 +197,7 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
 test.describe('the palette finds', () => {
   const open = async (page: Page, query: string) => {
     await page.goto('/')
-    await expect(page.getByTestId('overview-band')).toBeVisible()
+    await expect(page.getByTestId('pulse-head')).toBeVisible()
     await page.keyboard.press('ControlOrMeta+K')
     await expect(palette(page)).toBeVisible()
     await palette(page).getByRole('combobox').fill(query)

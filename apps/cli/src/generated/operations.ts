@@ -1905,7 +1905,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/flow/trend',
     summary:
-      'the Issues counted as running, not started, in work (running and the waits) and checking over a window (24h by hour, 7d by hour, 30d by day; default 7d by hour), per bucket the peak and the average, computed from the applied events; counts only',
+      'the Issues counted as running, not started, in work (running and the waits), checking, waiting and with a lead (running and checking) over a window (24h by hour, 7d by hour, 30d by day; default 7d by hour), per bucket the peak and the average, computed from the applied events; counts only',
     pathParams: [],
     queryParams: ['window', 'bucket'],
     body: false,

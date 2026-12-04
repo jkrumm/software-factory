@@ -507,8 +507,8 @@ verbs (Perimeter) and can never spawn a session. The screens are those of `apps/
 pages an Issue, a project, an artifact and a collection each have; `/checkpoints/<id>`, the link of the owner's pages,
 lands on its item. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.
 
-The flow trend (`GET /v1/flow/trend`, `read/flow-trend.ts`) counts running, not started, in work (running and the waits) and
-checking per bucket, with the peak and the time-weighted average, from the applied events' `to_state` intervals, never
+The flow trend (`GET /v1/flow/trend`, `read/flow-trend.ts`) counts running, not started, in work (running and the waits),
+waiting (the waits alone), with a lead (running and checking: the Pulse's Running) and checking per bucket, with the peak and the time-weighted average, from the applied events' `to_state` intervals, never
 from samples: 24 hours by the hour, 7 days by the hour (default), 30 days by the day, on UTC buckets.
 
 The Pulse (`GET /v1/pulse`, `read/pulse.ts`) answers in one read whether work flows, what runs and waits, what limits it and how long the queue lasts. Every open Issue is in exactly one of four states: running (a lead has it, the watch included), waiting (a lead has it, on a timer, another Issue, someone outside or a reviewer), ready (not started, only capacity keeps it) or held (not started on purpose: a drain, a date, a chain, a Spec). The likely limit is the queue reason that holds the most ready Issues, with its figures and the resources that are not the limit; a held Issue is never a limit. A hold names its setter, since when and what ends it, and one older than 7 days, or a drain with no setter recorded, is an exception beside stalled leads and projects red in production. The runway is ready Issues over the last 24 hours' shipped rate, before new arrivals. The read is stale after 5 minutes without a host reading, or when the queue reasons were not read.

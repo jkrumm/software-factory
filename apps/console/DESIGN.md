@@ -22,7 +22,7 @@ Set here once, so no lead stops to ask for it.
 - **Product.** The place where one developer sees what needs him, what his agents are doing, and how well his factory works.
 - **Character.** Exact, watchful, unhurried.
 - **World.** A plant's control room on a night shift: instrument panels, status lamps, the shift log.
-- **Moments.** The StatCard row of the Pulse (live figures with their trend), the Chain graph, and the Targets KPIs against
+- **Moments.** The Pulse's answers (live figures with their trend), the Chain graph, and the Targets KPIs against
   their targets. Colour lives there; the chrome stays graphite.
 - **Signature.** The status lamp: a small dot lit only for something live (a working lead, an open stream, a host under
   load), steady, never pulsing.
@@ -67,7 +67,7 @@ Capacity's.
 - **Header.** The page's name, then the flow line (a link to the Pulse), "N need you" (not on a phone, where the bar's
   badge says it) and the connection (Live, Polling, Reconnecting, Offline). Under it, only when true: a stuck update (two
   minutes, one button) and the age of the screen's own data once it is older than its poll interval.
-- **Page bar.** Each page's filters, written to its address so a filtered view is a link: the Pulse's project and origin,
+- **Page bar.** Each page's filters, written to its address so a filtered view is a link: the Pulse's project and origin (while its list is open),
   Needs you's kind and project, Work's project, Reading's kind, project and "Show all", Targets' and Capacity's window.
   The shipped bar folds them: a lone control stays in the bar, several share a "Filters" button where the container is
   narrow (Reading's three at every width). An old address (`?days=30`, `?hours=168`) opens
@@ -166,7 +166,7 @@ click, and keeps the working screen where it was.
 ## The screens
 
 Each screen of the navigation answers one question, shown under its title (`purpose` in `lib/screens.ts`;
-`test/overview.test.ts` fails when this table and the code differ):
+`test/screens.test.ts` fails when this table and the code differ):
 
 | Screen | The question it answers |
 |-|-|
@@ -178,17 +178,15 @@ Each screen of the navigation answers one question, shown under its title (`purp
 | Targets | Is the factory getting better against its targets, and where does it fall short? |
 | Capacity | What holds the factory back, and what is left? |
 
-- **Pulse** (home, `/`, today the former Overview page until the pulse page lands; before that it was Flow, and `/flow` redirects here with its filters): a band of four panels first, left
-  to right as the owner reads them: what needs him (the count and the three open longest, each opening Needs you),
-  production (the projects with an open incident Issue, red; how many ships are Checking), what shipped in the last 24
-  hours by project, and the host in one line (load, memory, swap, graphite until 75 % / 90 %) with the queue's binding
-  reason (the reason kind keeping the most not-started Issues out, its count and the first one's message, and the queue's
-  state when it drains). Then the stat row (not started, in work, checking, shipped this week, each a StatCard
-  with its sparkline), the trend chart (its window control is 24 h, 7 d, 30 d, opening on 7 d by the hour; 24 h and 7 d
-  are by the hour, 30 d by the day), the project digests, and under them the list of Issues a filter opens: a sortable
-  table, collapsed until a word, project or origin is picked, with a link to Work. There are no state columns;
-  Work is the view of the work. Regressions stay on a project's own page: the band reads only what the Pulse already
-  loads (the flow model, the needs, the host meters).
+- **Pulse** (home, `/`; `/flow` redirects here with its filters; screen plan `docs/design/pulse.md`): Needs you only
+  when something waits; the flow line, which describes and does not judge, with its three exception counts; one bar of all
+  open work in four states (Running, Waiting, Ready, Held) with a line per state that lists its Issues; the three oldest
+  waits and holds; the likely limit with its figures and what would help; the runway with filed and shipped per day;
+  shipped in 24 h with the week by day; the subscriptions; the machines with CPU and memory as one pair each; then one
+  time chart whose counted tabs choose the series (Shipped, Running, Waiting, Not started) over 24 h, 7 d or 30 d. At 1800
+  the answers sit side by side, at about 900 in two columns, at 390 each is a sentence with at most one mark and a tap
+  opens its sheet. The first visit of a morning shows the night's digest and the running endeavours above the bar. The
+  Issue list shows only while a filter is set. There are no state columns; Work is the view of the work.
 - **Needs you**: a "Since you were here" band on top, and under it one line of the owner's own load (the last 7 days: acts per 100 shipped Issues with the share that needed him, Errands per day, each beside its target; text, no cards, so the list stays near the top). Its head says since when, in words; each category that has something shows a
   figure, its label with an InfoHint, and one plain sentence of what happened and whether it wants anything from the owner;
   an empty category is absent, and what he may act on (Regressed, Incidents, Dropped) reads first. Its entries are SinceRows, never cards, and the detail lives in their popover. The inbox groups rows by kind and shows project, title and age. A selected row keeps its URL and opens beside the list when there is room, or in a sheet on the phone. J and K move between rows; Enter opens the focused row. A Decision

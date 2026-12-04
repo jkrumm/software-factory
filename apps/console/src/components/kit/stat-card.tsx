@@ -62,6 +62,14 @@ export interface StatCardProps {
   footer?: [FooterPair, FooterPair]
   /** The whole card opens this route. */
   href?: NavTarget
+  /** The whole card is a button (not with `href`). */
+  onClick?: () => void
+  /** A chip beside the title. */
+  badge?: CardProps['badge']
+  /** The card's own phase: a loading card draws its skeleton at the loaded height. */
+  phase?: CardProps['phase']
+  /** The title's heading level; basalt-ui's default is 3. */
+  headingLevel?: CardProps['headingLevel']
   className?: string
   /** The article's DOM id (an anchor target). */
   id?: string
@@ -105,6 +113,10 @@ export function StatCard({
   xLabels,
   footer,
   href,
+  onClick,
+  badge,
+  phase,
+  headingLevel,
   className,
   id,
 }: StatCardProps) {
@@ -136,7 +148,7 @@ export function StatCard({
     ) : bars ? (
       <MiniBars values={bars} labels={barLabels} name={title} height={PLOT} />
     ) : null
-  const target: Pick<CardProps, 'href'> = href === undefined ? {} : { href }
+  const target: Pick<CardProps, 'href' | 'onClick'> = href !== undefined ? { href } : onClick ? { onClick } : {}
   return (
     // nothing to plot: the card is as tall as its figure and footer, not as its taller neighbour in a grid row
     <article id={id} className={cn('min-w-0', picture === null && 'self-start', className)}>
@@ -145,6 +157,9 @@ export function StatCard({
         icon={icon}
         title={title}
         subtitle={subtitle}
+        {...(badge ? { badge } : {})}
+        {...(phase === undefined ? {} : { phase })}
+        {...(headingLevel ? { headingLevel } : {})}
         info={info === '' ? undefined : info}
         value={value}
         delta={delta && value !== null ? { value: signed(delta.value), polarity: polarityOf(delta) } : undefined}

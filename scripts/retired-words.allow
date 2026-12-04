@@ -24,12 +24,10 @@ apps/server/migrations/0800_changes.sql board  # an applied migration is never e
 packages/contract/src/read-models.ts held signal  # the Needs item kind `held_signal`, a wire name the installed Herdr bar reads (integrations/herdr)
 apps/server/src/read/needs.ts held signal  # writes the Needs item kind `held_signal`, a wire name the installed Herdr bar reads
 apps/console/src/components/needs/bodies.tsx held signal  # reads the Needs item kind `held_signal`, a wire name
-apps/console/src/components/overview/band.tsx held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/console/src/lib/needs.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/console/src/routes/needs-you.tsx held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/console/test/needs.test.ts held signal  # fixtures of the Needs item kind `held_signal`, a wire name
 apps/server/test/intake/screenable.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
-apps/console/test/overview.test.ts held signal  # fixtures of the Needs item kind `held_signal`, a wire name
 apps/server/test/read-models/owner-list.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/server/test/read-models/models.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/server/test/read-models/units.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name

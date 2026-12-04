@@ -4,26 +4,18 @@ import {
   cardsOf,
   countsOf,
   defaultSort,
-  DEFAULT_TREND_RANGE,
-  flowNote,
   listOf,
   listStateOf,
   type Origin,
-  openCount,
   openSplits,
   originsOf,
   originWord,
   projectsOf,
   countWords,
-  longestWords,
   numberOf,
-  shortDate,
-  statsOf,
   singleProject,
   sortedCards,
   startSort,
-  TREND_RANGES,
-  xLabelsOf,
 } from '../src/lib/flow.ts'
 import { reasonsOf } from '../src/lib/standing.ts'
 
@@ -129,10 +121,6 @@ test('options come from the data, sorted', () => {
   expect(originsOf(data)).toEqual(['you', 'github', 'feedback', 'factory'])
 })
 
-test('the note counts open and closed', () => {
-  expect(flowNote(countsOf(cardsOf(data)))).toBe('4 open, 1 closed in the last day')
-})
-
 test('a state value names a list or is dropped; the names of an old link read as the count that replaced them', () => {
   expect(listStateOf('notStarted')).toBe('notStarted')
   expect(listStateOf('inWork')).toBe('inWork')
@@ -183,15 +171,6 @@ test('the list belongs to one project only when its rows do', () => {
   expect(singleProject([])).toBeNull()
 })
 
-test('the trend control: 24 hours and 7 days by the hour, 30 days by the day, opening on 7 days', () => {
-  expect(TREND_RANGES.map((r) => [r.label, r.window, r.bucket])).toEqual([
-    ['24 h', '24h', 'hour'],
-    ['7 d', '7d', 'hour'],
-    ['30 d', '30d', 'day'],
-  ])
-  expect(DEFAULT_TREND_RANGE.key).toBe('7d')
-})
-
 test('the sidebar counts open Issues by the three counts, never a closed one', () => {
   // harbor has only a closed Issue: no entry, so its row shows no figure; argo's settling Issue is not started, as is its chained one
   const argo = openSplits(data, 'repo').argo
@@ -202,7 +181,7 @@ test('the sidebar counts open Issues by the three counts, never a closed one', (
   expect(openSplits(data, 'origin').github).toMatchObject({ inWork: 1 })
 })
 
-test('Checking is its own word; the sidebar, the strip and the cards count alike', () => {
+test('Checking is its own word; the sidebar and the cards count alike', () => {
   const states = {
     ...data.states,
     working: { count: 2, issues: [issue('issue_6', 'argo', 'you'), issue('issue_7', 'harbor', 'you')] },
@@ -211,10 +190,6 @@ test('Checking is its own word; the sidebar, the strip and the cards count alike
   const model = withWork({ ...data, states })
   expect(model.work).toMatchObject({ running: 2, inWork: 3, notStarted: 3, checking: 1 })
   expect(openSplits(model, 'repo').argo).toMatchObject({ running: 1, inWork: 1, notStarted: 2, checking: 1 })
-  // the stat cards show the figures of the strip: the three counts
-  const [notStarted, inWork, checking] = statsOf(model, Date.parse(SINCE))
-  expect([notStarted?.value, inWork?.value, checking?.value]).toEqual([3, 3, 1])
-  expect(inWork?.sub).toBe('2 running, on you 1')
   // running is In work's own share, never one of its reasons
   expect(reasonsOf(model).inWork).toEqual([{ word: 'on you', count: 1 }])
   const splits = Object.values(openSplits(model, 'repo'))
@@ -231,76 +206,8 @@ test('a card has its number, kind and state (the state, or the outcome when clos
   expect(cards.closed[0]).toMatchObject({ number: 5, kind: 'incident', state: 'healed' })
 })
 
-test('x labels: the first day, the middle one and Now', () => {
-  const labels = xLabelsOf(data.trend.at)
-  expect(labels[0]).toBe(shortDate(data.trend.at[0] ?? ''))
-  expect(labels[1]).toBe(shortDate(data.trend.at[3] ?? ''))
-  expect(labels[2]).toBe('Now')
-  expect(shortDate(SINCE)).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/)
-})
-
 test('counts in words, biggest first, null named', () => {
   expect(countWords(['decision', 'review', 'decision', null], 'unknown')).toBe('2 decision, 1 review, 1 unknown')
   expect(countWords(['claim_stall'], 'x')).toBe('1 claim stall')
   expect(countWords([], 'x')).toBe('')
-})
-
-test('the longest time in a state', () => {
-  const now = Date.parse(SINCE) + 3 * 3_600_000
-  expect(longestWords([SINCE, new Date(now - 60_000).toISOString()], now)).toBe('3 h')
-  expect(longestWords([], now)).toBe('None')
-})
-
-test('the stat row: live counts, trend deltas, subs, footers and the 7-day sums', () => {
-  const now = Date.parse(SINCE) + 2 * 3_600_000
-  const [notStarted, inWork, checking, shipped] = statsOf(withWork(data), now)
-  // the three counts, each with the table's reasons beside it: its sample is the sum of the stored states it takes in
-  expect(notStarted).toMatchObject({
-    title: 'Not started',
-    value: 3,
-    delta: 0,
-    higherIsBetter: false,
-    sub: 'cannot run here 1, on another Issue 1, the accounts 1',
-    state: 'notStarted',
-  })
-  expect(notStarted?.series).toEqual([3, 3, 2, 2, 2, 2, 3, 3])
-  expect(notStarted?.footer).toEqual([
-    { label: 'Oldest', value: '2 h' },
-    { label: 'Queue', value: 'Run' },
-  ])
-  expect(inWork).toMatchObject({
-    title: 'In work',
-    value: 1,
-    delta: 2,
-    higherIsBetter: true,
-    sub: '0 running, on you 1',
-    state: 'inWork',
-  })
-  expect(inWork?.series).toEqual([1, 2, 3, 4, 4, 3, 2, 3])
-  expect(inWork?.footer).toEqual([
-    { label: 'Oldest', value: '2 h' },
-    { label: 'Projects', value: '1' },
-  ])
-  expect(checking).toMatchObject({ title: 'Checking', value: 0, sub: 'Nothing checking', state: 'checking' })
-  expect(shipped).toMatchObject({
-    title: 'Shipped this week',
-    value: 8,
-    delta: 3,
-    sub: '5 in the 7 days before',
-    state: 'closed',
-  })
-  expect(shipped?.bars).toEqual([1, 0, 2, 0, 1, 1, 3])
-  expect(shipped?.footer).toEqual([
-    { label: 'Best day', value: '3' },
-    { label: 'Last day', value: '3' },
-  ])
-  expect(shipped?.labels).toHaveLength(7)
-})
-
-test('the sidebar count and the Flow note share one open count, which is not the working count', () => {
-  const counts = countsOf(cardsOf(data))
-  const sidebar = openCount(counts)
-  expect(sidebar).toBe(4)
-  expect(flowNote(counts)).toBe(`${sidebar} open, 1 closed in the last day`)
-  expect(sidebar).not.toBe(counts.inWork)
 })

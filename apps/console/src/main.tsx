@@ -32,7 +32,7 @@ router.subscribe('onBeforeLoad', ({ fromLocation, toLocation, pathChanged }) => 
 void queryClient.prefetchQuery(needsQuery)
 if (location.pathname === '/' || location.pathname === '/flow') {
   void queryClient.prefetchQuery(flowQuery)
-  void import('@/components/flow/trend-chart')
+  void import('@/components/pulse/time-chart')
 }
 
 // the Chain's code and data wait until the page is idle, so a `g c` or a tap finds them loaded

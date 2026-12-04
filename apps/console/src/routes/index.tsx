@@ -1,198 +1,105 @@
-import { createFileRoute, Link, linkOptions } from '@tanstack/react-router'
-import { navTarget } from 'basalt-ui/router'
-import { openOfCounts, type FlowModel } from '@software-factory/contract'
-import { CheckCircleIcon, MagnifyingGlassIcon, QueueIcon, RocketLaunchIcon } from '@phosphor-icons/react'
-import { lazy, Suspense, useState } from 'react'
-import { DigestStrip } from '@/components/flow/digest-strip'
-import { OverviewBand } from '@/components/overview/band'
-import { IssueTable } from '@/components/flow/issue-table'
-import { StatCard } from '@/components/kit'
-import { Skeleton } from '@/components/kit/skeleton'
-import { EmptyState, Page, PageHeader } from '@/components/page'
+import { openOfCounts } from '@software-factory/contract'
+import { createFileRoute } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { filterSlot, spec } from 'basalt-ui/controls'
-import { pick } from '@/lib/pick-control'
-import {
-  cardsOf,
-  countsOf,
-  defaultSort,
-  type FlowFilters,
-  flowNote,
-  LIST_LABEL,
-  listOf,
-  listStateOf,
-  openSplits,
-  originsOf,
-  originWord,
-  projectsOf,
-  type FlowStat,
-  type Sort,
-  singleProject,
-  sortedCards,
-  startSort,
-  STATE_KEYS,
-  statsOf,
-} from '@/lib/flow'
-import { pulseFilters, pulseSearch } from '@/lib/filters'
-import { useNow } from '@/lib/now'
+import { cn } from 'basalt-ui/core/cn'
+import { useSizeClass } from 'basalt-ui/page'
+import { lazy, Suspense } from 'react'
+import { Skeleton } from '@/components/kit/skeleton'
+import { EmptyState, Page, PageHeader } from '@/components/page'
+import { MachinesCard, SubscriptionsCard } from '@/components/pulse/capacity'
+import { NeedsBanner, PulseHead } from '@/components/pulse/head'
+import { IssueList } from '@/components/pulse/issue-list'
+import { LimitCard } from '@/components/pulse/limit'
+import { Night } from '@/components/pulse/night'
+import { OldestCard } from '@/components/pulse/oldest'
+import { PhoneAnswers } from '@/components/pulse/phone'
+import { RunwayCard } from '@/components/pulse/runway'
+import { ShippedCard } from '@/components/pulse/shipped'
+import { WorkCard } from '@/components/pulse/work'
 import { FlowSkeleton } from '@/components/skeletons'
+import { pulseFilters, pulseSearch } from '@/lib/filters'
+import { type FlowFilters, listStateOf, openSplits, originsOf, originWord, projectsOf } from '@/lib/flow'
+import { yoursOf } from '@/lib/needs'
+import { useNow } from '@/lib/now'
+import { pick } from '@/lib/pick-control'
+import { useAccounts, useFlow, useMachines, useNeeds, usePulse } from '@/lib/queries'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { useFlow, useProjectDigests } from '@/lib/queries'
 
-// the chart code stays out of the entry: `main.tsx` asks for it beside the Overview's first data
-const TrendChart = lazy(() => import('@/components/flow/trend-chart'))
+// the chart code stays out of the entry: `main.tsx` asks for it beside the Pulse's first data
+const PulseChart = lazy(() => import('@/components/pulse/time-chart'))
 
 export const Route = createFileRoute('/')({
-  /** `project` and `origin` filter the list, `state` picks what it lists: `/?project=argo&state=running` is a linkable view. */
+  /** `show` lists one Pulse state's Issues; `state`, `project` and `origin` filter the list: `/?show=held` is a view. */
   validateSearch: pulseSearch,
   search: { middlewares: pulseFilters.middlewares },
-  component: Overview,
+  component: Pulse,
 })
 
-const STAT_ICON = {
-  notStarted: QueueIcon,
-  inWork: RocketLaunchIcon,
-  checking: MagnifyingGlassIcon,
-  shipped: CheckCircleIcon,
+/** Where each part sits: the work bar wide, the three answers in one row, the capacity side by side. */
+const SPAN = {
+  desk: {
+    grid: 'grid-cols-6',
+    work: 'grid min-w-0 col-span-3',
+    oldest: 'grid min-w-0 col-span-3',
+    one: 'grid min-w-0 col-span-2',
+    half: 'grid min-w-0 col-span-3',
+    last: 'grid min-w-0 col-span-3',
+  },
+  tablet: {
+    grid: 'grid-cols-2',
+    work: 'grid min-w-0 col-span-2',
+    oldest: 'grid min-w-0',
+    one: 'grid min-w-0',
+    half: 'grid min-w-0',
+    last: 'grid min-w-0',
+  },
 } as const
 
-/** The domain word each card carries an InfoHint for; In work has none of its own yet. */
-const STAT_HINT = {
-  notStarted: 'not started',
-  inWork: undefined,
-  checking: 'checking',
-  shipped: 'shipped this week',
-} as const
-
-/** The four stat cards: factory-wide, each opens the list of the Issues it counts. */
-function StatRow({ data, now }: { data: FlowModel; now: number }) {
-  return (
-    <div
-      aria-label="Totals"
-      role="group"
-      className="-mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 xl:grid-cols-4"
-    >
-      {statsOf(data, now).map((stat: FlowStat) => (
-        <StatCard
-          key={stat.key}
-          className="w-72 shrink-0 snap-start md:w-auto"
-          icon={STAT_ICON[stat.key]}
-          title={stat.title}
-          hint={STAT_HINT[stat.key]}
-          subtitle={stat.subtitle}
-          value={stat.value}
-          delta={{ value: stat.delta, higherIsBetter: stat.higherIsBetter }}
-          sub={stat.sub}
-          series={stat.series ? { values: stat.series, labels: stat.labels } : undefined}
-          bars={stat.bars}
-          barLabels={stat.bars ? stat.labels : undefined}
-          xLabels={stat.xLabels}
-          footer={stat.footer}
-          href={navTarget(linkOptions({ to: '/', search: { state: stat.state } }))}
-        />
-      ))}
-    </div>
-  )
-}
-
 /**
- * The Issues behind a filter: a heading with their count, a link to the Chain, and the table. With no filter set it is
- * collapsed to its heading and one line saying what opens it. Sorting is the list's own state, reset when the list's
- * state changes.
+ * The home screen: is it running well, what runs and waits on what, what limits it, how long the queue lasts, what ships
+ * and what capacity is left, side by side on the desk, two columns on a tablet and one screen of sentences on the phone.
  */
-function FlowList({ data, filters, now }: { data: FlowModel; filters: FlowFilters; now: number }) {
-  const [picked, setPicked] = useState<Sort | null>(null)
-  const filtered = Boolean(filters.state || filters.project || filters.origin)
-  if (!filtered) {
-    return (
-      <section aria-labelledby="flow-list" data-testid="flow-list" data-collapsed="true" className="mb-4">
-        <h2 id="flow-list" className="border-b pb-1.5 text-sm font-medium text-muted-foreground">
-          Issues
-        </h2>
-        <p className="pt-2 text-sm text-muted-foreground">
-          Pick a word, a project or an origin to list its Issues here.
-        </p>
-      </section>
-    )
-  }
-  const cards = listOf(cardsOf(data, filters), filters.state)
-  const sort = picked ?? defaultSort(filters.state)
-  const rows = sortedCards(cards, sort)
-  const project = filters.project ?? singleProject(cards)
-  const onSort = (key: Sort['key']) =>
-    setPicked(sort.key === key ? { key, direction: sort.direction === 'asc' ? 'desc' : 'asc' } : startSort(key))
-  const title = filters.state ? LIST_LABEL[filters.state] : 'Issues'
-  return (
-    <section aria-labelledby="flow-list" data-testid="flow-list" className="mb-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b pb-1.5">
-        <h2 id="flow-list" className="text-sm font-medium text-muted-foreground">
-          {title} <span className="tabular-nums">{cards.length}</span>
-        </h2>
-        {filters.state ? (
-          <Link
-            to="/"
-            search={{ ...filters, state: undefined }}
-            className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
-          >
-            Show all states
-          </Link>
-        ) : null}
-        <Link
-          to="/chain"
-          search={project ? { project } : {}}
-          className="ml-auto text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
-        >
-          See how these depend
-        </Link>
-      </div>
-      {rows.length === 0 ? (
-        <p className="px-1 py-3 text-sm text-muted-foreground">No Issue matches this filter.</p>
-      ) : (
-        <IssueTable label={`${title} Issues`} cards={rows} sort={sort} onSort={onSort} now={now} />
-      )}
-    </section>
-  )
-}
-
-/**
- * The home screen: what wants the owner, production, what shipped and the host with the queue's reason on top, then the
- * counts with their trend, the project digests, and the list of Issues a filter opens. It was Flow; `/flow` redirects here.
- */
-function Overview() {
-  const flow = useFlow()
-  const digests = useProjectDigests()
-  const { data, error } = flow
-  const screen = useScreen(flow)
-  const note = useScreenNote(screen, error)
+function Pulse() {
+  const flowQuery = useFlow()
+  const pulseQuery = usePulse()
+  const needs = useNeeds()
+  const accountsQuery = useAccounts()
+  const machinesQuery = useMachines()
+  const screen = useScreen(flowQuery)
+  const note = useScreenNote(screen, flowQuery.error)
   const [project] = useControl(pulseFilters.field.project)
   const [origin] = useControl(pulseFilters.field.origin)
+  const [show] = useControl(pulseFilters.field.show)
   const state = listStateOf(Route.useSearch().state)
-  const filters: FlowFilters = {
-    ...(project ? { project } : {}),
-    ...(origin ? { origin } : {}),
-    ...(state ? { state } : {}),
-  }
+  const size = useSizeClass()
   const now = useNow(30_000)
+  const data = flowQuery.data
+  const pulse = pulseQuery.data
 
   if (!data)
     return (
       <Page fluid>
-        <PageHeader title="Pulse" loading={screen === 'loading'} holdBar={screen === 'loading'} note={note} />
+        <PageHeader title="Pulse" loading={screen === 'loading'} note={note} />
         {screen === 'loading' ? <FlowSkeleton /> : null}
       </Page>
     )
 
-  const everything = countsOf(cardsOf(data))
-  if (STATE_KEYS.every((key) => everything[key] === 0)) {
+  if (data.closedRecently.length === 0 && Object.values(data.states).every((column) => column.count === 0)) {
     return (
       <Page fluid>
         <PageHeader title="Pulse" />
-        <OverviewBand data={data} now={now} />
         <EmptyState title="Nothing in flight" cause="Issues show here as they are filed and while they move." />
       </Page>
     )
   }
 
+  const filters: FlowFilters = {
+    ...(project ? { project } : {}),
+    ...(origin ? { origin } : {}),
+    ...(state ? { state } : {}),
+  }
+  const listed = Boolean(show || state || project || origin)
   // the open Issues behind each option, so the picker says where the work is
   const open = (key: 'repo' | 'origin', values: readonly string[]) => {
     const splits = openSplits(data, key)
@@ -212,17 +119,64 @@ function Overview() {
       facets: open('origin', origins),
     }),
   ])
+  const items = needs.data ? yoursOf(needs.data.items).toSorted((a, b) => b.ageMs - a.ageMs) : []
+  const phone = size === 'compact'
+  // six tracks on the desk, two on a tablet: the spans are static classes of the one or the other
+  const span = size === 'expanded' ? SPAN.desk : SPAN.tablet
 
   return (
     <Page fluid>
-      <PageHeader title="Pulse" note={flowNote(countsOf(cardsOf(data, filters)))} controls={controls} />
-      <OverviewBand data={data} now={now} />
-      <StatRow data={data} now={now} />
-      <Suspense fallback={<Skeleton height={304} className="mb-4" />}>
-        <TrendChart />
-      </Suspense>
-      <DigestStrip digests={digests.data?.projects ?? []} now={now} project={filters.project} />
-      <FlowList key={filters.state ?? 'all'} data={data} filters={filters} now={now} />
+      <PageHeader title="Pulse" compact {...(listed ? { controls } : {})} />
+      <div className="flex flex-col gap-3">
+        <NeedsBanner count={needs.data?.counts.yours ?? 0} {...(items[0] ? { oldest: items[0] } : {})} now={now} />
+        <PulseHead pulse={pulse} query={pulseQuery} />
+        {listed ? (
+          <IssueList key={show || state || 'all'} data={data} filters={filters} show={show} pulse={pulse} now={now} />
+        ) : null}
+        <Night now={now} />
+        {phone ? (
+          <PhoneAnswers
+            // a link inside a sheet that lists a state closes the sheet
+            key={show}
+            pulse={pulse}
+            flow={data}
+            accounts={accountsQuery.data}
+            machines={machinesQuery.data}
+            pulseQuery={pulseQuery}
+            flowQuery={flowQuery}
+            accountsQuery={accountsQuery}
+            machinesQuery={machinesQuery}
+            now={now}
+          />
+        ) : (
+          <div data-testid="pulse-answers" className={cn('grid gap-3', span.grid)}>
+            <div className={span.work}>
+              <WorkCard pulse={pulse} query={pulseQuery} />
+            </div>
+            <div className={span.oldest}>
+              <OldestCard pulse={pulse} flow={data} query={pulseQuery} now={now} />
+            </div>
+            <div className={span.one}>
+              <LimitCard pulse={pulse} query={pulseQuery} />
+            </div>
+            <div className={span.one}>
+              <RunwayCard pulse={pulse} query={pulseQuery} />
+            </div>
+            <div className={span.one}>
+              <ShippedCard pulse={pulse} flow={data} query={pulseQuery} />
+            </div>
+            <div className={span.half}>
+              <SubscriptionsCard view={accountsQuery.data} query={accountsQuery} now={new Date(now)} />
+            </div>
+            <div className={span.last}>
+              <MachinesCard view={machinesQuery.data} query={machinesQuery} />
+            </div>
+          </div>
+        )}
+        <Suspense fallback={<Skeleton height={304} />}>
+          <PulseChart flow={data} query={flowQuery} />
+        </Suspense>
+      </div>
     </Page>
   )
 }

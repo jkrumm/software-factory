@@ -16,15 +16,14 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   Meter, for a place that writes its own figure.
 - **Cards and sparklines are basalt-ui's** (`basalt-ui/cards`, `basalt-ui/charts`). A sparkline is rendered straight from
   `Sparkline` with `sparkPoints` (`lib/spark.ts`); its line is graphite, a `null` breaks it, `reference` is a target or a range.
-- **What basalt-ui 3.0 lacks** and the Console therefore keeps or does without: a heading, an explanation slot and menu
+- **What basalt-ui 3.0 lacks** and the Console therefore keeps or does without: an explanation slot and menu
   words on `StatCard`, a reason on a footer dash, a link in its ⓘ (the language guide), a tone on `Sparkline`, a zero mark and a phone fit on `MiniBars`, a bar
   with no readout on `Meter`. Each is filed on basalt-ui; a part moves when it ships, never as a local copy.
 - **Trend and time charts** are basalt-ui's: `TimeChart` (`time-chart.tsx`) is `Lines` with an axis from zero, a reference
   line that is left off when far above the data, and a dot on the latest reading and on one between two gaps. It sits in a
-  `ChartCard` (Overview trend, Throughput) or in the host popover, where one `useChartFocus` drives all three charts. Series
+  `ChartCard` (Pulse, Throughput) or in the host popover, where one `useChartFocus` drives all three charts. Series
   colours are `SERIES` (`series.ts`), over `src/basalt.tokens.ts` (the dataviz skill's palette; slot 9 is the quiet
   ink-muted): a series keeps its colour whatever else is shown. `no-raw-colour.test.ts` lets that one file hold literals.
-  `useCardChoice` is a card's own header choice, drawn by the card's `controls` slot.
 - **In a table row** a chart is basalt-ui's `Sparkline` with no `axisLabels` (an image, no Tab stop) and **`SegmentBar`**,
   one thin horizontal bar of parts in their states' tones (`LOZENGE_TONES`) on a shared `scale`, so rows compare; its
   accessible name lists every part. **`Segments`** is the segmented control (pressed buttons, never links) the Projects
@@ -33,7 +32,7 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   `delta` takes `higherIsBetter` or a `tone` (a KPI's tone comes from its target), and its title is basalt-ui's `h3`.
   `value: null` is a figure nobody counted: a dash, no delta pill, `valueNote` as the sub line and in the ⓘ. A footer pair
   takes `value: null` with a `note`, or a `hint`; both words go to the ⓘ. A zero is only ever a counted zero.
-- **A card that is a link**: `StatCard href={navTarget(linkOptions({ to }))}`. IssueCard and IssueRow put the link on
+- **A card that is a link or a button**: `StatCard href={navTarget(linkOptions({ to }))}`, or `onClick` (the Pulse's Shipped). IssueCard and IssueRow put the link on
   their title, stretched over the card, so a button inside never nests in an `<a>` (`href`, or `as` for a router link).
 - **InfoHint** reads `src/lib/language.gen.ts`, generated from `docs/language.md` by `scripts/language.ts`.
 - **IssueCard** is a StatCard-shaped card: the shell holds the header (`KindIcon`, project chip, the `number` as `#657` in

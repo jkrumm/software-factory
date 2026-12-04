@@ -287,6 +287,10 @@ export const FlowTrendSeries = z
         checking: FlowTrendPoint,
         /** a lead has it, running or waiting: the three counts' second, beside Not started and Checking */
         inWork: FlowTrendPoint,
+        /** a lead has it and it waits (In work without Running): the Pulse's Waiting */
+        waiting: FlowTrendPoint,
+        /** a lead works on it, the watch included: the Pulse's Running */
+        withLead: FlowTrendPoint,
       }),
     ),
   })

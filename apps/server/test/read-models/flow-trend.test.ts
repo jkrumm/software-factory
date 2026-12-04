@@ -60,8 +60,13 @@ test('In work is running and paused together, and an Issue moving from one to th
   expect(bucket('08')?.inWork).toEqual({ peak: 2, avg: 1.5 })
   expect(bucket('09')?.inWork).toEqual({ peak: 1, avg: 1 })
   expect(bucket('10')?.inWork).toEqual({ peak: 0, avg: 0 })
-  expect(bucket('09')?.inWork).toEqual({ peak: 1, avg: 1 })
+  // Waiting is the waits alone: not the hour a lead worked, the hour it waited
+  expect(bucket('08')?.waiting).toEqual({ peak: 0, avg: 0 })
+  expect(bucket('09')?.waiting).toEqual({ peak: 1, avg: 1 })
   expect(bucket('10')?.checking).toEqual({ peak: 1, avg: 1 })
+  // with a lead: the turn and the watch, not the wait
+  expect(bucket('09')?.withLead).toEqual({ peak: 0, avg: 0 })
+  expect(bucket('10')?.withLead).toEqual({ peak: 1, avg: 1 })
 })
 
 test('the last bucket covers only the time that has passed; an open interval runs to now', () => {

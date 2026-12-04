@@ -11,6 +11,7 @@ import {
   CollectionReply,
   DecisionReply,
   DecisionView,
+  EndeavoursModel,
   ErrandList,
   DeskPushReply,
   ErrandApproveReply,
@@ -22,7 +23,6 @@ import {
   JudgmentsModel,
   FrictionModel,
   HostHistoryModel,
-  ProjectDigestsModel,
   ProjectHygieneModel,
   ProjectIndexModel,
   ProjectPageModel,
@@ -136,11 +136,11 @@ async function getJson<T>(path: string, schema: Schema<T>, signal?: AbortSignal)
 export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal)
 /** The factory's pulse (`GET /v1/pulse`): the header's flow line. */
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
+/** The running endeavours and the night since the visit marker; moves no marker. */
+export const fetchEndeavours = (signal?: AbortSignal) => getJson('/v1/endeavours', EndeavoursModel, signal)
 /** What happened since the owner's last visit. The owner's read moves the visit marker: only the Needs-you screen calls it. */
 export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
-export const fetchProjectDigests = (signal?: AbortSignal) =>
-  getJson('/v1/projects/digests', ProjectDigestsModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) => getJson('/v1/projects', ProjectIndexModel, signal)
 /** One project's page; an unknown project (404) is an `ApiError`. */
 export const fetchProjectPage = (name: string, signal?: AbortSignal) =>
