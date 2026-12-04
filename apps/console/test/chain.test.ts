@@ -157,7 +157,7 @@ test('words for a date, a distance and a state the kit does not know', () => {
   expect(untilWords(5 * 3_600_000)).toBe('in 5 h')
   expect(untilWords(0)).toBe('due')
   expect(untilWords(800 * DAY)).toBe('in 2 years')
-  expect(dateWords('2099-01-01T09:00:00.000Z', NOW)).toMatch(/^[A-Z][a-z]{2}, 1 Jan 2099, \d{2}:\d{2}$/)
+  expect(dateWords('2099-01-01T09:00:00.000Z', NOW)).toMatch(/^[A-Z][a-z]{2} 1 Jan 2099, \d{2}:\d{2}$/)
   // the year is named only when it is not `now`'s year
   expect(dateWords('2027-01-05T09:00:00.000Z', NOW)).toMatch(/ Jan 2027, /)
   expect(dateWords('2027-01-05T09:00:00.000Z', Date.parse('2027-02-01T00:00:00.000Z'))).not.toMatch(/2027/)

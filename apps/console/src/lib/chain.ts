@@ -82,11 +82,13 @@ const HORIZON_DAYS = 120
 const MIN_DAYS = 7
 const DAY_TICKS_UP_TO = 14
 
-/** `Mon 16 Nov, 09:00` in the viewer's zone; another year than `now`'s is named (`Thu, 1 Jan 2099, 01:00`). */
+/** `Mon 16 Nov, 09:00` in the viewer's zone; another year than `now`'s is named (`Thu 1 Jan 2099, 01:00`). */
 export function dateWords(iso: string, now: number = Date.now()): string {
   const at = new Date(iso)
-  const day = format.date(at, at.getFullYear() === new Date(now).getFullYear() ? 'day' : 'short', { weekday: 'short' })
-  return `${day}, ${format.time(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
+  const year = at.getFullYear()
+  const named = year === new Date(now).getFullYear() ? '' : ` ${year}`
+  // part by part: one call with a weekday and a year puts a comma after the weekday in one engine and none in another
+  return `${format.date(at, 'weekday')} ${format.date(at, 'day')}${named}, ${format.time(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
 }
 
 /** The absolute instant, in UTC, for a hover. */
