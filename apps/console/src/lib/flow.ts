@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import {
   addIssue,
   emptyWorkCounts,
@@ -242,7 +243,6 @@ export function countWords(words: readonly (string | null)[], none: string): str
 /** A bucket's start as the chart words it: an hour in the viewer's zone, a day as its UTC date (the buckets sit on UTC days). */
 export function bucketWords(at: number, bucket: FlowTrendSeries['bucket']): string {
   const date = new Date(at)
-  if (bucket === 'day')
-    return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-  return `${date.toLocaleDateString('en-GB', { weekday: 'short' })} ${date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+  if (bucket === 'day') return format.date(date, 'day', { weekday: 'short', timeZone: 'UTC' })
+  return `${format.date(date, 'weekday')} ${format.time(date, { hour: '2-digit', minute: '2-digit' })}`
 }

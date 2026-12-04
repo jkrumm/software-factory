@@ -1,3 +1,4 @@
+import { useFormat } from 'basalt-ui'
 import { CheckCircleIcon } from '@phosphor-icons/react'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { navTarget } from 'basalt-ui/router'
@@ -205,13 +206,14 @@ function ShippedPanel({
   now: number
   side: 'right' | 'bottom'
 }) {
+  const f = useFormat()
   const { shipped } = page
   const total = shipped.days.reduce((sum, n) => sum + n, 0)
   const days = dayLabels(page.at)
   const end = Date.parse(page.at)
   const hourLabels = shipped.hours.map(
     (count, i) =>
-      `${new Date(end - (shipped.hours.length - 1 - i) * HOUR_MS).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}: ${count} shipped`,
+      `${f.time(end - (shipped.hours.length - 1 - i) * HOUR_MS, { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}: ${count} shipped`,
   )
   const newest = shipped.items.slice(0, FIRST_SCREEN_ROWS)
   return (

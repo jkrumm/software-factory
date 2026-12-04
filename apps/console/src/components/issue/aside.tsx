@@ -1,3 +1,4 @@
+import { useFormat } from 'basalt-ui'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { Facts } from 'basalt-ui/page'
@@ -47,6 +48,7 @@ function WaitsBehind({ issue }: { issue: Issue }) {
 }
 
 export function Properties({ issue, now }: { issue: Issue; now: number }) {
+  const f = useFormat()
   const filed = issue.triage[0]
   const closed = issue.state === 'closed'
   return (
@@ -74,7 +76,9 @@ export function Properties({ issue, now }: { issue: Issue; now: number }) {
           {
             label: 'Window points',
             value: orNone(
-              issue.insights.windowPoints === null ? null : `${issue.insights.windowPoints.toFixed(1)} points`,
+              issue.insights.windowPoints === null
+                ? null
+                : `${f.number(issue.insights.windowPoints, { digits: 1 })} points`,
             ),
           },
           { label: 'Waits behind', value: orNone(issue.heldBy === null ? null : <WaitsBehind issue={issue} />) },

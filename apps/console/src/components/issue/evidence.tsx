@@ -1,3 +1,5 @@
+import { useFormat } from 'basalt-ui'
+import { format } from '@/lib/format'
 import { CheckCircleIcon, XCircleIcon } from '@phosphor-icons/react'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { cn } from 'basalt-ui/core/cn'
@@ -14,7 +16,7 @@ import { SourceLink } from './source-link'
 
 type Ship = ReadIssueDetail['shipping'][number]
 
-const clock = (iso: string): string => new Date(iso).toLocaleTimeString('en-GB', { hour12: false })
+const clock = (iso: string): string => format.time(new Date(iso), { second: '2-digit', hour12: false })
 
 const checkSteps = (ship: Ship): Step[] =>
   ship.checks.map((check, index) => ({
@@ -76,6 +78,7 @@ function Acceptance({ ship }: { ship: Ship }) {
 }
 
 function ShipSection({ ship, now }: { ship: Ship; now: number }) {
+  const f = useFormat()
   const status = shipStatus(ship)
   return (
     <Section
@@ -83,7 +86,7 @@ function ShipSection({ ship, now }: { ship: Ship; now: number }) {
       aside={
         <span className="flex items-center gap-3">
           <time dateTime={ship.at} className="font-mono text-xs tabular-nums">
-            {new Date(ship.at).toLocaleString('en-GB')}
+            {f.dateTime(new Date(ship.at), 'long')}
           </time>
           <Lozenge tone={status.tone}>{status.label}</Lozenge>
         </span>

@@ -1,3 +1,4 @@
+import { format } from '@/lib/format'
 import { CircleIcon, type Icon, WarningCircleIcon } from '@phosphor-icons/react'
 import { cn } from 'basalt-ui/core/cn'
 import { MeterBar } from './meter-bar'
@@ -26,7 +27,7 @@ export interface StepRailProps {
 /** "850 ms", "4.2 s", "3 min": minutes are floored, so a working time reads the same everywhere. */
 export function durationWords(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`
+  if (ms < 60_000) return `${format.number(ms / 1000, { digits: 1 })} s`
   return `${Math.floor(ms / 60_000)} min`
 }
 

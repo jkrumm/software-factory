@@ -8,10 +8,9 @@ import {
   type SetByYou,
   YOURS_KINDS,
 } from '@software-factory/contract'
-import { createFormat } from 'basalt-ui'
+import { format } from './format.ts'
 import { plainExcerpt } from './plain.ts'
 
-const format = createFormat({ locale: 'en-US' })
 const oneDecimal = { digits: 1, useGrouping: false } as const
 
 /** The owner's two load figures in words; a figure with nothing under it says so, never a zero. */

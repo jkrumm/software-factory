@@ -1,3 +1,4 @@
+import { format } from '@/lib/format'
 import type { SinceItem } from '@software-factory/contract'
 import {
   ArrowCounterClockwiseIcon,
@@ -38,7 +39,7 @@ function rememberedHeight(wide: boolean): number {
   return stored >= 48 ? stored : wide ? FALLBACK_HEIGHT.wide : FALLBACK_HEIGHT.compact
 }
 
-const absolute = (iso: string): string => new Date(iso).toLocaleString()
+const absolute = (iso: string): string => format.dateTime(new Date(iso), 'long')
 
 /** What happened, as an icon, per category. */
 const SINCE_ICON: Record<SinceKey, Icon> = {

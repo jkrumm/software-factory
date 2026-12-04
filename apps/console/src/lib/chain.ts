@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
 import { capital, countLabel, standingState } from '@/lib/standing'
@@ -81,23 +82,11 @@ const HORIZON_DAYS = 120
 const MIN_DAYS = 7
 const DAY_TICKS_UP_TO = 14
 
-/** `Mon 16 Nov, 09:00` in the viewer's zone; another year than `now`'s is named (`Thu 1 Jan 2099, 01:00`). */
+/** `Mon 16 Nov, 09:00` in the viewer's zone; another year than `now`'s is named (`Thu, 1 Jan 2099, 01:00`). */
 export function dateWords(iso: string, now: number = Date.now()): string {
-  const parts = new Map(
-    new Intl.DateTimeFormat('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    })
-      .formatToParts(new Date(iso))
-      .map((part) => [part.type, part.value]),
-  )
-  const year = new Date(iso).getFullYear()
-  const named = year === new Date(now).getFullYear() ? '' : ` ${year}`
-  return `${parts.get('weekday')} ${parts.get('day')} ${parts.get('month')}${named}, ${parts.get('hour')}:${parts.get('minute')}`
+  const at = new Date(iso)
+  const day = format.date(at, at.getFullYear() === new Date(now).getFullYear() ? 'day' : 'short', { weekday: 'short' })
+  return `${day}, ${format.time(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
 }
 
 /** The absolute instant, in UTC, for a hover. */
@@ -151,9 +140,7 @@ const midnightAfter = (ms: number): Date => {
 }
 
 const tickLabel = (date: Date, unit: 'day' | 'week'): string =>
-  unit === 'day'
-    ? date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })
-    : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  unit === 'day' ? format.date(date, 'weekday', { day: 'numeric' }) : format.date(date, 'day')
 
 /**
  * The rows that wait for a date, on an axis from `now` to the last date inside 120 days (at least 7 days). A row dated

@@ -1,3 +1,4 @@
+import { format } from '@/lib/format'
 import { ArrowDownRightIcon, ArrowRightIcon, ArrowUpRightIcon } from '@phosphor-icons/react'
 import { PROJECT_SHIPPED_HOURS, type ProjectIndexRow, type ProjectMedian } from '@software-factory/contract'
 import { Sparkline } from 'basalt-ui/charts'
@@ -30,16 +31,9 @@ import { cn } from 'basalt-ui/core/cn'
 
 const HOUR_MS = 3_600_000
 
-/** "Tue, Nov 10, 22:39": the absolute time a relative one shows on hover. */
+/** "Tue 10 Nov at 22:39": the absolute time a relative one shows on hover. */
 const absolute = (iso: string): string =>
-  new Date(iso).toLocaleString([], {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
+  format.date(new Date(iso), 'day', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
 function Figure({ children, title, className }: { children: React.ReactNode; title?: string; className?: string }) {
   return (
@@ -92,7 +86,7 @@ export function NowCell({ row, scale }: { row: ProjectIndexRow; scale: number })
 export const hourLabels = (at: number): string[] =>
   Array.from({ length: PROJECT_SHIPPED_HOURS }, (_, i) => {
     const start = new Date(at - (PROJECT_SHIPPED_HOURS - i) * HOUR_MS)
-    return start.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+    return format.time(start, { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
   })
 
 /** Shipped per hour over 7 days as a line, and the 7-day count. */

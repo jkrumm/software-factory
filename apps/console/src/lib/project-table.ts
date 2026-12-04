@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import { drainWords } from '@/lib/standing'
 import { openOfCounts, type ProjectIndexRow, type ProjectMedian, queueSwitchWords } from '@software-factory/contract'
 import type { Tone } from '@/components/kit/tone'
@@ -14,8 +15,8 @@ const DAY = 24 * HOUR
 /** "45 min", "3.2 h", "2.1 d": a duration of minutes to days, one decimal from an hour. */
 export function durationShort(ms: number): string {
   if (ms < HOUR) return `${Math.max(1, Math.round(ms / MINUTE))} min`
-  if (ms < DAY) return `${(ms / HOUR).toFixed(1)} h`
-  return `${(ms / DAY).toFixed(1)} d`
+  if (ms < DAY) return `${format.number(ms / HOUR, { digits: 1 })} h`
+  return `${format.number(ms / DAY, { digits: 1 })} d`
 }
 
 /** "now", "12 min", "3 h", "2 d": an age in a cell, the words without "ago". */

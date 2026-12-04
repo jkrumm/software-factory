@@ -1,3 +1,4 @@
+import { useFormat } from 'basalt-ui'
 import { CheckCircleIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import type { FlowModel, PlanRowView, ProjectPageModel } from '@software-factory/contract'
@@ -108,10 +109,11 @@ export function ShippedHistory({
   now,
   side,
 }: { page: ProjectPageModel; now: number } & Pick<SinceRowProps, 'side'>) {
+  const f = useFormat()
   const { items } = page.shipped
   const days = new Map<string, typeof items>()
   for (const item of items) {
-    const day = new Date(item.closedAt).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
+    const day = f.date(new Date(item.closedAt), 'day', { weekday: 'long' })
     days.set(day, [...(days.get(day) ?? []), item])
   }
   return (

@@ -1,3 +1,4 @@
+import { format } from '@/lib/format'
 import type { Icon } from '@phosphor-icons/react'
 import { type ReactNode, useId, useRef, useState } from 'react'
 import { ageWords } from '@/lib/age'
@@ -30,16 +31,9 @@ export interface SinceRowProps {
   className?: string
 }
 
-/** "Tue, Nov 10, 22:39": 24-hour like the band's own clock, the month as a word so no locale reads 11/10 as October. */
+/** "Tue 10 Nov at 22:39": 24-hour like the band's own clock, the month as a word so no locale reads 11/10 as October. */
 const absolute = (iso: string): string =>
-  new Date(iso).toLocaleString([], {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
+  format.date(new Date(iso), 'day', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
 /**
  * One thing that happened, as a compact line: its icon, the Issue number, the title clamped to one line, the project and

@@ -1,3 +1,4 @@
+import { format } from './format.ts'
 import {
   type Finder,
   type JudgmentLedger,
@@ -38,24 +39,24 @@ const DAY = 24 * HOUR
 export function formatValue(unit: Kpi['unit'], value: number): string {
   switch (unit) {
     case 'per_issue':
-      return value.toFixed(2)
+      return format.number(value, { digits: 2 })
     case 'per_100_issues':
-      return value.toFixed(1)
+      return format.number(value, { digits: 1 })
     case 'per_day':
-      return value.toFixed(1)
+      return format.number(value, { digits: 1 })
     case 'share':
       return shareText(value)
     case 'usd':
-      return `$${value.toFixed(2)}`
+      return `$${format.number(value, { digits: 2 })}`
     case 'points':
-      return value.toFixed(1)
+      return format.number(value, { digits: 1 })
     case 'count':
-      return Number.isInteger(value) ? String(value) : value.toFixed(1)
+      return Number.isInteger(value) ? String(value) : format.number(value, { digits: 1 })
     case 'ms':
       if (value < MINUTE) return `${Math.round(value / 1000)} s`
       if (value < HOUR) return `${Math.round(value / MINUTE)} min`
-      if (value < DAY) return `${(value / HOUR).toFixed(1)} h`
-      return `${(value / DAY).toFixed(1)} d`
+      if (value < DAY) return `${format.number(value / HOUR, { digits: 1 })} h`
+      return `${format.number(value / DAY, { digits: 1 })} d`
   }
 }
 
@@ -493,7 +494,7 @@ export function seatCells(row: SeatKpiRow) {
   }
 }
 
-const perIssueWords = (value: number | null): string => (value === null ? '–' : value.toFixed(3))
+const perIssueWords = (value: number | null): string => (value === null ? '–' : format.number(value, { digits: 3 }))
 
 /** The tripwire line under the seat table: whether triage's small starts light now, the inputs, and why not. */
 export function tripwireWords(tripwire: SeatKpis['tripwire']): string {
@@ -516,8 +517,8 @@ export function tripwireWords(tripwire: SeatKpis['tripwire']): string {
     passGap === null
       ? ''
       : passGap.points < 0
-        ? `; light's pass rate is ${(-passGap.points).toFixed(1)} points over lead's`
-        : `; lead's pass rate is ${passGap.points.toFixed(1)} points over light's, at least ${passGap.lower.toFixed(1)} at ${Math.round(confidence * 100)} % (shown only above ${points})`
+        ? `; light's pass rate is ${format.number(-passGap.points, { digits: 1 })} points over lead's`
+        : `; lead's pass rate is ${format.number(passGap.points, { digits: 1 })} points over light's, at least ${format.number(passGap.lower, { digits: 1 })} at ${Math.round(confidence * 100)} % (shown only above ${points})`
   const regressions =
     regressionGap === null
       ? ''
@@ -565,7 +566,7 @@ export function deliveryRows(delivery: SeatKpis['delivery']) {
 /** The reviewer rows of the "Reviewers" table, in the words the Console shows. */
 export const REVIEWER_LABEL: Record<ReviewerKpiRow['seat'], string> = { plain: 'Reviewer', cheap: 'Cheap reviewer' }
 
-const oneDecimal = (value: number | null): string => (value === null ? '–' : value.toFixed(1))
+const oneDecimal = (value: number | null): string => (value === null ? '–' : format.number(value, { digits: 1 }))
 
 /** A reviewer row's cells as text: the seat's words, its reviews, what they found and what became of the Issues; none is an en dash. */
 export function reviewerCells(row: ReviewerKpiRow) {
