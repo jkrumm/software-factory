@@ -219,6 +219,7 @@ describe('holds', () => {
       ['stalled', stalled.id],
       ['red', 'alpha'],
     ])
+    expect(model.exceptions[0]?.words).toBe('the lead has been stalled for 3 h')
   })
 })
 
