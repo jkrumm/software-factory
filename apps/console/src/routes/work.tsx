@@ -32,7 +32,7 @@ export const Route = createFileRoute('/work')({
   component: Work,
 })
 
-/** What the seat codes on the board's cards and the chain's nodes stand for, those in view only. */
+/** What the seat codes of these rows (the board's cards, the chain's nodes) stand for. */
 function SeatLegend({ rows }: { rows: readonly WorkRow[] }) {
   const seats = new Map(
     rows.flatMap((row) => (row.seat ? [[seatCode(row.seat), `${row.seat.tier} ${row.seat.effort}`] as const] : [])),
@@ -138,7 +138,8 @@ function Work() {
       <div className="flex flex-wrap items-center gap-3">
         <ViewTabs state={workControls.field.as} label="Shown as" />
         {views.chips}
-        {shown === 'list' ? null : <SeatLegend rows={open ?? []} />}
+        {/* the chain draws blockers outside the filter, so its legend covers every open Issue */}
+        {shown === 'list' ? null : <SeatLegend rows={shown === 'board' ? matched : (open ?? [])} />}
       </div>
       {shown === 'chain' ? (
         <WorkChain

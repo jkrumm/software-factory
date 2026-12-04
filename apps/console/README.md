@@ -13,8 +13,8 @@ name, the flow line of `GET /v1/pulse` (`lib/pulse.ts`), "N need you" and basalt
 account figures are on Capacity, not in the frame.
 
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
-`defineControls` and drawn by its `PageBar`: the Pulse's project and origin (while its list is open), Needs you's kind and project, Work's
-project, Reading's kind, project and "Show all", Targets' and Capacity's window. A project or origin choice comes from the
+`defineControls` and drawn by its `PageBar`: Needs you's kind and project, Work's
+state, reason, project and origin, Reading's kind, project and "Show all", Targets' and Capacity's window. A project or origin choice comes from the
 data, so its field is a string drawn by `lib/pick-control.tsx`. The old window numbers (`?days=30`, `?hours=168`) still open.
 
 **Palette** (`Mod+K`, `components/palette.tsx`, pure logic in `src/lib/palette.ts`): every navigation target (an Issue by
@@ -26,7 +26,7 @@ collection), then the recently active Issues and the commands.
 
 **Keys** (`src/lib/shortcuts.ts`, the one list; `?` shows it as an overlay by group, `components/shortcuts-dialog.tsx`):
 `g` then `o n c a p t i` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
-one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav` and Enter opens
+one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav` or a table's rows and Enter opens
 one, `[` and `]` step a chart's window (the Pulse's time chart, Targets' days, Capacity's hours). All through
 `@tanstack/react-hotkeys`; none fires in a text field.
 
@@ -55,7 +55,7 @@ It lists no Issues: a state's line, an exception and an oldest-wait row open Wor
 `?project=` or `?origin=` link on `/` redirects there (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
 
 - **Four states, not the three counts.** Running, Waiting, Ready and Held come from `GET /v1/pulse` and exclude each other
-  (`docs/language.md` "Where work stands"). The bar's legend counts them and the line under it opens `/?show=<state>`.
+  (`docs/language.md` "Where work stands"). The bar's legend counts them and the line under it opens `/work?state=<state>`.
 - **Oldest waits.** Three rows; the Issues a drain holds are one row per project, with the command that ends it and
   "set by no one on record" when nobody is.
 - **Time chart** (`time-chart.tsx`): `?series=shipped|running|waiting|notStarted`, window `?w.trend.window=24h|7d|30d`,
@@ -63,9 +63,6 @@ It lists no Issues: a state's line, an exception and an oldest-wait row open Wor
   `GET /v1/flow/trend`; Shipped is closed done per hour or per day from `/v1/flow`. Its code is a chunk of its own.
 - **Night** (`night.tsx`): shown on a device's first visit between 05:00 and noon, for 30 minutes.
 - **Phone** (`phone.tsx`): five tiles under the flow line, each a sheet holding the desk's card.
-- **The list** (`issue-list.tsx`, table `components/flow/issue-table.tsx`): only while `?show=`, `?state=`, `?project=` or
-  `?origin=` is set; `?state=notStarted|inWork|checking|closed` (the words of an old link read as the count that replaced
-  them, an unknown one is dropped) lists that count's Issues. The page bar holds project and origin while it is open.
 
 **The page never scrolls sideways.** The Shell's `main` clips the x axis (`overflow-x-hidden`), a table too wide for the screen scrolls inside its own container, and text that cannot break wraps anywhere. `tests/e2e/flow.e2e.ts` asserts it at the four sizes (1800x1200, 1280x800, 900x1200, 390x844), also with long titles.
 
