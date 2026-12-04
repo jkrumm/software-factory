@@ -196,7 +196,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `step_placements`: one row per run, a short `reason` and the words in `why` (`stays`: no host was weighed for it; `back`: the
   mini's rerun after a run off it).
 - **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot into a bare repository on the host. The image is built per content and
-  revision (`IMAGE_REVISION`) with shellcheck and Node pinned to the mini's versions (`SHELLCHECK`, `NODE`), since another version, or bun standing in for Node, gives another verdict. A user whose uid the image lacks gets a passwd entry mounted over the image's (`initdb` needs one). Install runs with network
+  revision (`STEP_IMAGE_REVISION`, contract) with shellcheck and Node pinned to the mini's versions (`SHELLCHECK`, `NODE`), since another version, or bun standing in for Node, gives another verdict. A user whose uid the image lacks gets a passwd entry mounted over the image's (`initdb` needs one). Install runs with network
   and the whole step directory mounted once, so bun hardlinks from the cache into `node_modules` (`installMounts`; not on a
   host with `volumes`), the step
   without, under a memory ceiling of 1.5 times the learned peak. The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
@@ -222,7 +222,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   step of the admitted projects (and every other name that ran in the window; one whose newest run was never weighed for a host reads mini-only with that run's reason) as `stepStandings`: proven, trial, benched or mini-only, with why. The step's tree match against green mini runs
   is not checked: the mini's runs do not record a tree, so two green runs off the mini stand for it.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only, for an hour, doubling up to seven days; the first green
-  run there halves it.
+  run there halves it. A hold ends with the image it judged: a red on the factory's image records its revision
+  (`disagreement.imageRevision`), and after `STEP_IMAGE_REVISION` is bumped it benches nothing and counts for no mini-only
+  hold (a learned step goes back on trial). A red on a repo's own Dockerfile records none and ends by time only, as does a
+  hold for written files.
 - **Disagreement signal**: a red off the mini whose failing test (or, when none is named, test file) reaches its second disagreement files one signal per step and host to the repo, listing its failing tests. A repeat of the same step and host has the same title, so intake adds it to the open Issue. When every failing test ran under a second, or none was named, the signal reads an environment difference and gives the host's first error line (`disagreementOf`, at most five test files).
 
 ## Where the host's CPU and memory go

@@ -237,6 +237,7 @@ export {
   RefreshAnswer,
   RemoteGrant,
   STEP_CACHE_VOLUME,
+  STEP_IMAGE_REVISION,
   STEP_COPY_LABEL,
   Slot,
   SlotBody,

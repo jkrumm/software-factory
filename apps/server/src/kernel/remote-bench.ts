@@ -3,7 +3,11 @@
  * is a disagreement. A step's bench is derived from its ledger rows alone (facts stored, state derived): the first
  * disagreement benches it for `FIRST_BENCH_MS`, each further one within `WINDOW_MS` of the end of the last bench doubles the bench up to
  * `MAX_BENCH_MS`, and a green run off the mini after a bench (so it took the place back) halves it.
+ *
+ * A hold ends with what it judged: a red recorded on an older revision of the factory's step image benches the step off
+ * no host and counts for no mini-only hold (issue 4854). A learned step still shows its green runs again after it.
  */
+import { STEP_IMAGE_REVISION } from '@software-factory/contract'
 
 export const FIRST_BENCH_MS = 3_600_000
 export const MAX_BENCH_MS = 7 * 86_400_000
@@ -19,7 +23,12 @@ export const BENCH_LOOKBACK_MS = 90 * 86_400_000
 export interface BenchEvent {
   at: Date
   kind: 'disagreed' | 'green'
+  /** with `disagreed`: the factory's step image the red ran on; absent: none recorded, so no image change ends its hold */
+  imageRevision?: number | undefined
 }
+
+const onOldImage = (event: { imageRevision?: number | undefined }): boolean =>
+  event.imageRevision !== undefined && event.imageRevision < STEP_IMAGE_REVISION
 
 export interface BenchState {
   /** the length of the bench the newest disagreement set, after the greens since (0: none left) */
@@ -45,7 +54,9 @@ export const NO_BENCH: BenchState = {
 /** The bench a step is under at the end of `events`. A bench that has ended still stands for the next doubling. */
 export function benchOf(events: readonly BenchEvent[]): BenchState {
   let state = NO_BENCH
-  const ordered = [...events].sort((a, b) => a.at.getTime() - b.at.getTime())
+  const ordered = events
+    .filter((e) => e.kind !== 'disagreed' || !onOldImage(e))
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
   for (const event of ordered) {
     if (event.kind === 'disagreed') {
       // measured from the end of the bench: a disagreement can only come after it, so the seven-day bench stays reachable
@@ -101,6 +112,8 @@ export interface LedgerEvent {
   kind: 'disagreed' | 'green'
   /** with `disagreed`: the files a green run off the mini wrote, which no host returns (it was not red) */
   wrote?: readonly string[] | undefined
+  /** as in `BenchEvent` */
+  imageRevision?: number | undefined
 }
 
 /**
@@ -115,7 +128,7 @@ export function miniOnlyOf(
     .filter((e) => e.kind === 'disagreed' && (e.wrote?.length ?? 0) > 0)
     .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
   const red = events
-    .filter((e) => e.kind === 'disagreed' && (e.wrote?.length ?? 0) === 0)
+    .filter((e) => e.kind === 'disagreed' && (e.wrote?.length ?? 0) === 0 && !onOldImage(e))
     .sort((a, b) => a.at.getTime() - b.at.getTime())
   let found: { at: Date; until: Date; wrote?: readonly string[] } | null = null
   for (let i = MINI_ONLY_DISAGREEMENTS - 1; i < red.length; i++) {
@@ -154,10 +167,7 @@ export function standingOf(input: { declared: boolean; events: readonly LedgerEv
   }
   const hosts = [...new Set(events.map((e) => e.host))]
   const benches = hosts.flatMap((host) => {
-    const active = activeBench(
-      benchOf(events.filter((e) => e.host === host).map((e) => ({ at: e.at, kind: e.kind }))),
-      now,
-    )
+    const active = activeBench(benchOf(events.filter((e) => e.host === host)), now)
     return active === null ? [] : [{ host, ...active }]
   })
   const bench = benches.sort((a, b) => b.until.getTime() - a.until.getTime())[0]

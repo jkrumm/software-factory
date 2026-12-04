@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { STEP_IMAGE_REVISION } from '@software-factory/contract'
 import {
   activeBench,
   FIRST_BENCH_MS,
@@ -90,6 +91,15 @@ describe('the graded bench after a disagreement', () => {
 
   test('the events may come in any order', () => {
     expect(lengthOf([bad(2 * H), bad(0)])).toBe(2 * H)
+  })
+
+  test('a red on an older step image benches nothing, one on the image in force or with none recorded does', () => {
+    const on = (imageRevision: number): BenchEvent => ({ ...bad(0), imageRevision })
+    expect(benchOf([on(STEP_IMAGE_REVISION - 1)])).toEqual(NO_BENCH)
+    expect(lengthOf([on(STEP_IMAGE_REVISION)])).toBe(FIRST_BENCH_MS)
+    expect(lengthOf([bad(0)])).toBe(FIRST_BENCH_MS)
+    // the old image's chain is gone: the next red starts at one hour
+    expect(lengthOf([on(STEP_IMAGE_REVISION - 1), bad(2 * H)])).toBe(FIRST_BENCH_MS)
   })
 
   test('a bench is worded in hours and days', () => {

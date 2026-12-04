@@ -373,6 +373,16 @@ export const TestResult = z
 export type TestResult = z.infer<typeof TestResult>
 
 /**
+ * The revision of the factory's own step image (`apps/cli/src/remote-step.ts` `stepDockerfile`). Bumped when the image
+ * changes without its bun: it is part of the tag, so a host that holds the old image builds the new one once instead of
+ * keeping it, and a red recorded on an older revision holds its step off no host any more (`kernel/remote-bench.ts`).
+ * 2: PostgreSQL server binaries and jq (the shell tests of the unit step read JSON with it). 3: shellcheck
+ * (software-factory's `check-fast` step runs it). 4: shellcheck at `SHELLCHECK`'s version, not Ubuntu 24.04's.
+ * 5: Node at `NODE`'s version (and the libatomic it links).
+ */
+export const STEP_IMAGE_REVISION = 5
+
+/**
  * What a red run off the mini failed on: its failing tests (with the run's duration and the timeout its output names), else
  * the last lines of its output and the test files that output reports a failure under.
  */
@@ -391,6 +401,8 @@ export const StepDisagreement = z
     files: z.array(z.string().min(1).max(600)).max(5).optional(),
     /** the first kept output line that says an error: what a host lacked when the step ended early there */
     firstError: z.string().min(1).max(1000).optional(),
+    /** the `STEP_IMAGE_REVISION` the red ran on; absent: a repo's own Dockerfile, a run that only wrote files, an older CLI */
+    imageRevision: z.number().int().min(1).optional(),
     /** a green run off the mini that wrote these files, which a step host does not return: not a red, the step is held on the mini */
     wrote: z.array(z.string().min(1).max(600)).max(20).optional(),
   })

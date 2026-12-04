@@ -229,6 +229,8 @@ export interface Disagreement {
   files?: readonly string[] | undefined
   /** the first kept output line that says an error (absent: none kept) */
   firstError?: string | undefined
+  /** the factory's step image the red ran on (`STEP_IMAGE_REVISION`); absent: none recorded */
+  imageRevision?: number | undefined
 }
 
 /** One reading of a step host's production pressure (`factory.remote_samples`). */

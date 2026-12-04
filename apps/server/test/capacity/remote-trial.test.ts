@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { STEP_IMAGE_REVISION } from '@software-factory/contract'
 import { recordStepCost, type SignalFiler, touchSlot } from '../../src/app/capacity-slots.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import { miniOnlyOf, provenOf, standingOf } from '../../src/kernel/remote-bench.ts'
@@ -202,6 +203,34 @@ describe('placement of a step the project left undeclared', () => {
     await disagreed('p unit', -2 * DAY)
     await disagreed('p unit', -DAY)
     expect(value(await step('p unit', { id: 'proven' })).host).toBe('vps')
+  })
+
+  test('a step held for reds on an older step image is offered to the host again, as a learned one on trial', async () => {
+    const redOn = (name: string, imageRevision: number, ms: number) => {
+      world.clock.set(new Date(AT.getTime() + ms))
+      return recordStepCost(world.deps, {
+        name,
+        cwd: WORKTREE,
+        peakRssMib: 900,
+        cpuSeconds: 1,
+        durationMs: 1000,
+        waitMs: 0,
+        exitCode: 0,
+        disagreed: true,
+        disagreement: { tests: [], tail: 'red', imageRevision },
+      })
+    }
+    for (const name of ['p lint', 'p unit'])
+      for (const ms of [-2 * DAY, -DAY, -60_000]) await redOn(name, STEP_IMAGE_REVISION - 1, ms)
+    world.clock.set(AT)
+    await fillMini()
+    expect(value(await step('p unit', { id: 'proven' })).host).toBe('vps')
+    // the unproven one waits for an idle host as a trial does, not for the 30 days
+    expect(value(await step('p lint')).why).toContain('is kept for proven steps')
+    // reds on the image in force hold it as before
+    for (const ms of [-3000, -2000, -1000]) await redOn('p types', STEP_IMAGE_REVISION, ms)
+    world.clock.set(AT)
+    expect(value(await step('p types', { id: 'types' })).why).toContain('disagreed 3 times within a week')
   })
 
   test('the signal for a step the project does not name names no make target', async () => {

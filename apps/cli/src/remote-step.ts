@@ -7,6 +7,7 @@ import {
   type RemoteGrant,
   STEP_CACHE_VOLUME,
   STEP_COPY_LABEL,
+  STEP_IMAGE_REVISION,
   type StepDisagreement,
   type StepPhases,
   type TestResult,
@@ -25,14 +26,6 @@ import {
 
 /** PostgreSQL's major in the step image: Ubuntu 24.04's own package. */
 const POSTGRES_MAJOR = 16
-
-/**
- * Bumped when the factory's image changes without its bun: part of the tag, so a host that holds the old image builds the
- * new one once instead of keeping it. 2: PostgreSQL server binaries and jq (the shell tests of the unit step read JSON with it).
- * 3: shellcheck (software-factory's `check-fast` step runs it). 4: shellcheck at `SHELLCHECK`'s version, not Ubuntu 24.04's.
- * 5: Node at `NODE`'s version (and the libatomic it links).
- */
-const IMAGE_REVISION = 5
 
 /**
  * The shellcheck of the mini (Homebrew) and of CI's `ubuntu-latest`. Ubuntu 24.04 ships 0.9.0, which reports SC2317 where
@@ -55,7 +48,7 @@ const NODE = {
 }
 
 /**
- * The factory's step image: Ubuntu 24.04 as the VPS, git, jq, make, the pinned shellcheck, Node and bun, and the PostgreSQL
+ * The factory's step image (a change to it bumps `STEP_IMAGE_REVISION` in the contract): Ubuntu 24.04 as the VPS, git, jq, make, the pinned shellcheck, Node and bun, and the PostgreSQL
  * server binaries (`initdb`, `pg_ctl`, `postgres` on PATH, `PG_BIN_DIR` set) so a step can start a private cluster in its
  * container, as the mini's tests do. No cluster is created and none runs: the step starts and stops its own.
  */
@@ -92,7 +85,7 @@ function stepDockerfile(): string {
 /** The image a step runs in: the factory's by bun version, or the repo's own by its Dockerfile's content. */
 export function imageOf(input: { bun: string; dockerfile: string | null }): { tag: string; dockerfile: string } {
   if (input.dockerfile === null)
-    return { tag: `factory-step:bun-${input.bun}-r${IMAGE_REVISION}`, dockerfile: stepDockerfile() }
+    return { tag: `factory-step:bun-${input.bun}-r${STEP_IMAGE_REVISION}`, dockerfile: stepDockerfile() }
   const digest = createHash('sha256').update(input.bun).update('\n').update(input.dockerfile).digest('hex')
   return { tag: `factory-step:repo-${digest.slice(0, 16)}`, dockerfile: input.dockerfile }
 }
