@@ -213,6 +213,7 @@ const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel =
         kind: source?.kind ?? null,
         state: row.state,
         issue: row.issue,
+        outcome: row.outcome,
         reason: row.reason === null || !mask ? row.reason : mask.reason(row.reason),
         // the read token never learns the name of a work project a row files into, or waits for (`mask`)
         target: scope && row.target !== null && scope.work.has(row.target) ? 'private' : row.target,

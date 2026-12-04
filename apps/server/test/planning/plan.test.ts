@@ -335,6 +335,12 @@ describe('row states', () => {
       expect(filable(statuses).map((s) => s.key)).toEqual(['c'])
     })
 
+    test.each(['done', 'cancelled'])('a done row names how its Issue closed (%s)', (outcome) => {
+      const statuses = at(outcome)
+      expect(stateOf(statuses, 'app', 'a')).toMatchObject({ state: 'done', outcome })
+      expect(stateOf(statuses, 'app', 'c')?.outcome).toBeNull()
+    })
+
     test.each(['done', 'healed', 'shipped_elsewhere'])('a %s predecessor releases the row', (outcome) => {
       expect(stateOf(at(outcome), 'app', 'b')).toMatchObject({ state: 'filable', heldBy: [] })
     })

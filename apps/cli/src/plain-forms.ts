@@ -1,7 +1,8 @@
-import { CI_AFTER_PUSH, REASON_COUNT_WORDS } from '@software-factory/contract'
+import { CI_AFTER_PUSH, PLAN_SHIPPED_OUTCOMES, REASON_COUNT_WORDS } from '@software-factory/contract'
 import type {
   ArtifactList,
   ChainModel,
+  PlanRowView,
   ProjectPlanModel,
   ProjectSyncAnswer,
   ProjectView,
@@ -126,16 +127,22 @@ export function projectShowPlain(data: unknown): string {
   return lines.join('\n')
 }
 
-/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`. */
+/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`; a done row whose Issue closed without shipping reads `done (cancelled)`. */
 export function projectPlanPlain(data: unknown): string {
   const plan = data as ProjectPlanModel
   const lines: string[] = []
   if (plan.error) lines.push(`planError: ${plan.error}`)
   for (const warning of plan.warnings) lines.push(`warning: ${warning}`)
   for (const row of plan.rows)
-    lines.push([row.key, row.state, row.issue ?? '-', row.reason ?? '-', row.title ?? '-'].join('\t'))
+    lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-', row.title ?? '-'].join('\t'))
   return lines.join('\n')
 }
+
+/** A done row's state, with how its Issue closed when that was not a ship: `done` alone would read as landed work. */
+const stateWords = (row: PlanRowView): string =>
+  row.state === 'done' && row.outcome !== null && !PLAN_SHIPPED_OUTCOMES.includes(row.outcome)
+    ? `done (${row.outcome})`
+    : row.state
 
 /**
  * `issue ship`: a ship the review does not cover is recorded, never refused, so the answer is the only place the lead

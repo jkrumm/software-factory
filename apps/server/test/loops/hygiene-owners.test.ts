@@ -107,6 +107,7 @@ function world(input: {
           work: {} as never,
           reads: {
             statesOf: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'closed'])),
+            outcomesOf: async () => new Map(),
             filedTextsOf: async () => new Map(),
           } as never,
         }),

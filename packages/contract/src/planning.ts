@@ -22,6 +22,8 @@ export const PlanRowStatus = z
     issue: IssueRef.nullable(),
     /** why a `waiting` row waits */
     reason: z.string().nullable(),
+    /** how a `done` row's Issue closed; `dropped` and `cancelled` mean the work may not have landed */
+    outcome: z.string().nullable(),
     /** the project the row's Issue is filed in; null when the row names a project nobody knows */
     target: z.string().nullable(),
   })
@@ -38,6 +40,8 @@ export const PlanRowView = z
     state: z.enum(ROW_STATES),
     issue: IssueRef.nullable(),
     reason: z.string().nullable(),
+    /** how a `done` row's Issue closed (`done`, `healed`, `dropped`, `cancelled`, `shipped_elsewhere`); null for a row not done */
+    outcome: z.string().nullable(),
     /** the project the row's Issue is filed in */
     target: z.string().nullable(),
     /** the row keys it waits for, as written in the plan */
