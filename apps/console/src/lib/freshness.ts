@@ -9,6 +9,8 @@ export interface PolledRead {
   key: readonly unknown[]
   updatedAt: number
   intervalMs: number
+  /** A refresh is in flight and has not failed. */
+  refreshing: boolean
 }
 
 export interface StaleRead {
@@ -16,6 +18,15 @@ export interface StaleRead {
   ageMs: number
   /** a reading the frame also draws (the flow line, the rail's server facts): named after the screen's own */
   frame: boolean
+}
+
+/** A first refresh is quiet; a failed read stays visible even while it retries. */
+export function refreshingRead(state: {
+  fetchStatus: 'fetching' | 'paused' | 'idle'
+  status: 'pending' | 'error' | 'success'
+  fetchFailureCount: number
+}): boolean {
+  return state.fetchStatus === 'fetching' && state.status !== 'error' && state.fetchFailureCount === 0
 }
 
 const FRAME_ROOTS = new Set(['host', 'pulse'])
@@ -47,10 +58,10 @@ const LABELS: Record<string, string> = {
 
 const labelOf = (key: readonly unknown[]): string => LABELS[String(key[0])] ?? String(key[0])
 
-/** The reads whose data is older than their poll interval and a grace, oldest first. */
+/** The reads whose data is older than their poll interval and a grace, except a refresh without failures. */
 export function staleReads(reads: readonly PolledRead[], now: number): StaleRead[] {
   return reads
-    .filter((read) => read.updatedAt > 0 && now - read.updatedAt > read.intervalMs + STALE_GRACE_MS)
+    .filter((read) => !read.refreshing && read.updatedAt > 0 && now - read.updatedAt > read.intervalMs + STALE_GRACE_MS)
     .map((read) => ({
       label: labelOf(read.key),
       ageMs: now - read.updatedAt,

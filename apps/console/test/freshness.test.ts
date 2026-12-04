@@ -1,22 +1,42 @@
 import { describe, expect, test } from 'bun:test'
-import { buildTime, STALE_GRACE_MS, staleReads, UPDATE_STUCK_MS, updatePhase } from '../src/lib/freshness.ts'
+import {
+  buildTime,
+  refreshingRead,
+  STALE_GRACE_MS,
+  staleReads,
+  UPDATE_STUCK_MS,
+  updatePhase,
+} from '../src/lib/freshness.ts'
 
 const NOW = 1_800_000_000_000
 
 describe('stale reads', () => {
   test('a read is stale only past its poll interval and the grace', () => {
-    const read = (ageMs: number) => ({ key: ['needs'], updatedAt: NOW - ageMs, intervalMs: 15_000 })
+    const read = (ageMs: number) => ({ key: ['needs'], updatedAt: NOW - ageMs, intervalMs: 15_000, refreshing: false })
     expect(staleReads([read(15_000 + STALE_GRACE_MS)], NOW)).toEqual([])
     expect(staleReads([read(15_000 + STALE_GRACE_MS + 1)], NOW)).toHaveLength(1)
   })
 
+  test('a returning screen stays quiet during a refresh, but a failed refresh remains stale', () => {
+    const state = { fetchStatus: 'fetching', status: 'success', fetchFailureCount: 0 } as const
+    const read = { key: ['machine'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: refreshingRead(state) }
+    expect(staleReads([read], NOW)).toEqual([])
+    expect(staleReads([{ ...read, refreshing: refreshingRead({ ...state, fetchFailureCount: 1 }) }], NOW)).toEqual([
+      { label: 'Host load', ageMs: 120_000, frame: false },
+    ])
+    expect(refreshingRead({ ...state, status: 'error' })).toBe(false)
+    expect(refreshingRead({ ...state, fetchStatus: 'paused' })).toBe(false)
+    expect(refreshingRead({ ...state, fetchStatus: 'idle' })).toBe(false)
+    expect(staleReads([{ ...read, updatedAt: NOW, refreshing: false }], NOW)).toEqual([])
+  })
+
   test('a read that never landed is not stale, and the oldest comes first, one line for each name', () => {
     const reads = [
-      { key: ['needs'], updatedAt: 0, intervalMs: 15_000 },
-      { key: ['host'], updatedAt: NOW - 120_000, intervalMs: 15_000 },
-      { key: ['flow'], updatedAt: NOW - 300_000, intervalMs: 60_000 },
-      { key: ['project-page', 'a'], updatedAt: NOW - 200_000, intervalMs: 60_000 },
-      { key: ['project-page', 'b'], updatedAt: NOW - 100_000, intervalMs: 60_000 },
+      { key: ['needs'], updatedAt: 0, intervalMs: 15_000, refreshing: false },
+      { key: ['host'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: false },
+      { key: ['flow'], updatedAt: NOW - 300_000, intervalMs: 60_000, refreshing: false },
+      { key: ['project-page', 'a'], updatedAt: NOW - 200_000, intervalMs: 60_000, refreshing: false },
+      { key: ['project-page', 'b'], updatedAt: NOW - 100_000, intervalMs: 60_000, refreshing: false },
     ]
     const stale = staleReads(reads, NOW)
     expect(stale.map((read) => read.label)).toEqual(['Pulse', 'Project', 'Host history'])
