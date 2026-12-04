@@ -1,5 +1,6 @@
 import type { HostProcess, HostSample } from '@software-factory/contract'
 import { useChartFocus } from 'basalt-ui/charts'
+import { Section } from 'basalt-ui/page'
 import type { ReactNode } from 'react'
 import { EmptyState } from '@/components/kit/empty-state'
 import { SERIES } from '@/components/kit/series'
@@ -130,10 +131,9 @@ export default function HostDetail() {
   })
   if (!host || samples.length === 0)
     return (
-      <>
-        <p className="font-heading font-semibold">Host, last 24 hours</p>
+      <Section title="Host, last 24 hours">
         <EmptyState title="No history yet" cause="The server has not recorded the host yet." />
-      </>
+      </Section>
     )
 
   const hover = focus.index
@@ -153,9 +153,8 @@ export default function HostDetail() {
   const shared = { data: samples, at: timeOf, height: CHART_HEIGHT, axes: 'none', cursor: 'host', focus } as const
 
   return (
-    <>
-      <p className="font-heading font-semibold">Host, last 24 hours</p>
-      <div className="mt-3 flex flex-col gap-3">
+    <Section title="Host, last 24 hours">
+      <div className="flex flex-col gap-3">
         <ChartRow
           title="Load"
           span={span}
@@ -234,6 +233,6 @@ export default function HostDetail() {
         <Processes title="Top by CPU" rows={host.topByCpu} value={(p) => `${oneDecimal(p.cpuPct)} %`} />
         <Processes title="Top by memory" rows={host.topByMemory} value={(p) => mebibytes(p.memoryMb)} />
       </div>
-    </>
+    </Section>
   )
 }
