@@ -16,7 +16,7 @@
     "copy": "bun scripts/copy.ts",
     "copy:strings": "bun scripts/copy.ts --strings",
     "test": "bun test",
-    "lint": "cd ../.. && apps/console/node_modules/.bin/basalt-ui lint",
+    "lint": "mkdir -p .basalt && touch .basalt/sources.css && cd ../.. && apps/console/node_modules/.bin/basalt-ui lint",
     "check": "bun run lint && bun run build"
   },
   "dependencies": {
