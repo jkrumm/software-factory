@@ -2,11 +2,10 @@
 
 The Console's components, each depending only on Basalt tokens (`--basalt-*` through the bridge in `src/styles/index.css`),
 `cn()`, Phosphor icons and basalt-ui's parts, Base UI or `components/ui/` primitives, so they can move to basalt-ui. One file per component;
-`index.ts` is the barrel; `fixtures.ts` is the data `/kit` shows them on. The anatomy and the rules are `DESIGN.md`.
+`index.ts` is the barrel. The anatomy and the rules are `DESIGN.md`.
 
 - **On basalt-ui's parts:** `Lozenge` and `KindBadge` (`ui/badge`), `Fold` (`ui/collapsible`), `Skeleton` (`ui/skeleton`),
-  `EmptyState` (`page`): each keeps only the Console's rule. `Section`, `PropertyList`, `MenuButton`, `CardLink`, `IssueCard`,
-  `IssueRow` and `SinceRow` stay the Console's own: the shipped parts do not carry their anatomy (`DESIGN.md`).
+  `EmptyState` (`page`): each keeps only the Console's rule. `Section`, `PropertyList`, `CardLink` and `SinceRow` stay the Console's own: the shipped parts do not carry their anatomy (`DESIGN.md`).
 - **Tone** is chosen by the caller or by an explicit map (`LOZENGE_TONES`), never derived from a word. A tone paints a
   tint, an icon or a mark; text beside a chart stays in the text tokens.
 - **`MiniBars`** is hand-drawn SVG with no animation, a tooltip on hover and on keyboard focus (arrow keys,
@@ -32,17 +31,12 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   `delta` takes `higherIsBetter` or a `tone` (a KPI's tone comes from its target), and its title is basalt-ui's `h3`.
   `value: null` is a figure nobody counted: a dash, no delta pill, `valueNote` as the sub line and in the ⓘ. A footer pair
   takes `value: null` with a `note`, or a `hint`; both words go to the ⓘ. A zero is only ever a counted zero.
-- **A card that is a link or a button**: `StatCard href={navTarget(linkOptions({ to }))}`, or `onClick` (the Pulse's Shipped). IssueCard and IssueRow put the link on
-  their title, stretched over the card, so a button inside never nests in an `<a>` (`href`, or `as` for a router link).
+- **A card that is a link or a button**: `StatCard href={navTarget(linkOptions({ to }))}`, or `onClick` (the Pulse's Shipped). The Projects phone card puts the link on
+  its title, stretched over the card (`CardLink`), so a button inside never nests in an `<a>`.
 - **InfoHint** reads `src/lib/language.gen.ts`, generated from `docs/language.md` by `scripts/language.ts`.
-- **IssueCard** is a StatCard-shaped card: the shell holds the header (`KindIcon`, project chip, the `number` as `#657` in
-  mono, the origin word, which Flow passes only when it is not You, the Lozenge) and the footer (reason, age in mono); the title sits alone in the inset body, 13 px
-  clamped to 3 lines. It takes `compact` (2-line title, 1-line reason, for a fixed shorter card), `number` (none for a plan row), `since: null` for a card with no age (a plan row: none shown), `stateLabel` for the
-  Lozenge's words, `reasonIcon` and `reasonTitle` where the reason line's icon or hover text is not the state's, and
-  `projectAs`, a router link that turns the project chip into a link above the stretched card link.
 - **SeatBadge** is the lead's seat as letters (`SH` is Sonnet at high effort; `XX` is max), solid when started, dashed and
-  muted when planned, its words in the tooltip. IssueCard and IssueRow take it as `seat` (a `LeadSeat`) and place it after the
-  number and before the state; a screen without those parts places it itself.
+  muted when planned, its words in the tooltip. It takes `seat` (a `LeadSeat`), and each
+  screen places it itself.
 - **SinceRow** is a button that opens a Base UI popover to its side (`side`: `right`, or `bottom` on a phone) on hover, on
   keyboard focus (Escape closes it and the focus it gets back does not reopen it) and on a tap. Its `children` are the
   popover's links; it takes `outcome` (also the icon's accessible name), `happened`, `number` (none for a signal), and

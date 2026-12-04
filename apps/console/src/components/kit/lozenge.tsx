@@ -2,21 +2,18 @@ import { Badge } from 'basalt-ui/ui/badge'
 import { countLabel } from '@/lib/standing'
 import type { Tone } from './tone'
 
-export const LOZENGE_STATES = [
-  'running',
-  'inWork',
-  'notStarted',
-  'checking',
-  'planned',
-  'closed',
-  'done',
-  'dropped',
-  'healed',
-  'cancelled',
-] as const
-
 /** Where an Issue stands (`docs/language.md` "Where work stands": Running is In work's share a lead works on now; Planned is a plan row) or, once closed, its outcome (Outcome). */
-export type LozengeState = (typeof LOZENGE_STATES)[number]
+export type LozengeState =
+  | 'running'
+  | 'inWork'
+  | 'notStarted'
+  | 'checking'
+  | 'planned'
+  | 'closed'
+  | 'done'
+  | 'dropped'
+  | 'healed'
+  | 'cancelled'
 
 /** The tone of each state, decided here and nowhere else: never derived from the word. */
 export const LOZENGE_TONES: Record<LozengeState, Tone> = {

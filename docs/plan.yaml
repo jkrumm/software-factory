@@ -745,3 +745,71 @@ rows:
         The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
       not: |-
         Server reads (kept by their rows).
+  - key: console-baseline-artifact
+    kind: chore
+    after: [console-retire]
+    title: "Console: clear the lint baseline of the artifact view and its comments"
+    facts:
+      why: |-
+        The redesign rows did not rewrite these files, so they still hold hand-built layout (raw spacing, arbitrary values, inline styles, restyled primitives, viewport classes) that only a visible change clears. Left by Issue 4892, which cleared what changes nothing on screen.
+      what: |-
+        apps/console/src/components/artifact-*.tsx (view, content, panel, panes, comments, toc).
+      change: |-
+        By the basalt-design order, move the files onto the shipped parts. Then lower the record with `basalt-ui lint --stats` and commit .basalt/baseline.json and .basalt/record.txt.
+      acceptance: |-
+        .basalt/baseline.json holds nothing for the files named but the four data rules (basalt/query-home, data-primitive, format-home, router-search: row console-baseline-data), or the ship names why each finding left stays; the screens read the same or better in before and after shots at 1800x1200 and 390x844; make check-fast passes.
+      decided: |-
+        Clear at the source or through the shipped parts, or waive a line with its reason: this plan's (row console-retire).
+      not: |-
+        Server reads. The other console-baseline-* rows' files. The four data rules: row console-baseline-data.
+  - key: console-baseline-projects
+    kind: chore
+    after: [console-retire]
+    title: "Console: clear the lint baseline of the Projects table and project pages"
+    facts:
+      why: |-
+        The redesign rows did not rewrite these files, so they still hold hand-built layout (raw spacing, arbitrary values, inline styles, restyled primitives, viewport classes) that only a visible change clears. Left by Issue 4892, which cleared what changes nothing on screen.
+      what: |-
+        apps/console/src/components/project, apps/console/src/routes/projects*.tsx, apps/console/src/components/flow.
+      change: |-
+        By the basalt-design order, move the files onto the shipped parts. Then lower the record with `basalt-ui lint --stats` and commit .basalt/baseline.json and .basalt/record.txt.
+      acceptance: |-
+        .basalt/baseline.json holds nothing for the files named but the four data rules (basalt/query-home, data-primitive, format-home, router-search: row console-baseline-data), or the ship names why each finding left stays; the screens read the same or better in before and after shots at 1800x1200 and 390x844; make check-fast passes.
+      decided: |-
+        Clear at the source or through the shipped parts, or waive a line with its reason: this plan's (row console-retire).
+      not: |-
+        Server reads. The other console-baseline-* rows' files. The four data rules: row console-baseline-data.
+  - key: console-baseline-detail
+    kind: chore
+    after: [console-retire]
+    title: "Console: clear the lint baseline of the Issue page, Needs-you bodies, chain schedule and kit"
+    facts:
+      why: |-
+        The redesign rows did not rewrite these files, so they still hold hand-built layout (raw spacing, arbitrary values, inline styles, restyled primitives, viewport classes) that only a visible change clears. Left by Issue 4892, which cleared what changes nothing on screen.
+      what: |-
+        apps/console/src/routes/needs-you.tsx, apps/console/src/components/issue, components/needs, components/chain, components/kit, components/ui, components/skeletons.tsx, components/palette.tsx and the other small files under components/.
+      change: |-
+        By the basalt-design order, move the files onto the shipped parts; a kit component a shipped part now carries goes. Then lower the record with `basalt-ui lint --stats` and commit .basalt/baseline.json and .basalt/record.txt.
+      acceptance: |-
+        .basalt/baseline.json holds nothing for the files named but the four data rules (basalt/query-home, data-primitive, format-home, router-search: row console-baseline-data), or the ship names why each finding left stays; the screens read the same or better in before and after shots at 1800x1200 and 390x844; make check-fast passes.
+      decided: |-
+        Clear at the source or through the shipped parts, or waive a line with its reason: this plan's (row console-retire).
+      not: |-
+        Server reads. The other console-baseline-* rows' files. The four data rules: row console-baseline-data.
+  - key: console-baseline-data
+    kind: chore
+    after: [console-retire]
+    title: "Console: move queries, storage and figure formats onto basalt-ui and clear their lint findings"
+    facts:
+      why: |-
+        Queries live in lib/queries.ts with their own polling, storage is written by hand and figures are formatted by hand: basalt/query-home, data-primitive, format-home and router-search stay in .basalt/baseline.json until the data layer moves. Left by Issue 4892.
+      what: |-
+        apps/console/src/lib, apps/console/src/queries, apps/console/src/main.tsx, and in any other file the call sites of basalt/query-home, data-primitive, format-home and router-search.
+      change: |-
+        Definitions under src/queries/ on createQueryClient and liveQuery, storage through persisted(), figures through useFormat or createFormat, links through the route stores. Then lower the record with `basalt-ui lint --stats` and commit .basalt/baseline.json and .basalt/record.txt.
+      acceptance: |-
+        .basalt/baseline.json holds none of the four data rules and nothing for apps/console/src/lib, queries and main.tsx, or the ship names why each finding left stays; the screens read the same or better in before and after shots at 1800x1200 and 390x844; make check-fast passes.
+      decided: |-
+        Clear at the source or through the shipped parts, or waive a line with its reason: this plan's (row console-retire).
+      not: |-
+        Server reads. Every other rule outside lib, queries and main.tsx: the three other console-baseline-* rows.

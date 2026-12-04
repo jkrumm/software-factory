@@ -1,5 +1,5 @@
 import { Skeleton } from '@/components/kit/skeleton'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /**
  * The screens at their final size while their data loads, built from the kit's `Skeleton`: the heights are the real

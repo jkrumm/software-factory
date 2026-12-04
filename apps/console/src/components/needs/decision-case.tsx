@@ -6,7 +6,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { Input } from 'basalt-ui/ui/input'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import { DECISION_CLASS_LABEL, optionIndex, silenceWords } from '@/lib/needs'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { ExhibitFigure } from './exhibit'
 
 const LABEL = 'text-xs font-medium tracking-wide text-muted-foreground uppercase'

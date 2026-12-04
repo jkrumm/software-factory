@@ -29,7 +29,7 @@ import { issueNumber } from '@/lib/policy'
 import { markArtifactRead } from '@/lib/api'
 import { queryClient, useArtifact, useIssue } from '@/lib/queries'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** The Issue this artifact belongs to: its number and title as a link back, with its state and project. */
 function IssueCrumb({ issueId, peek }: { issueId: string; peek?: boolean }) {

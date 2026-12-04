@@ -12,8 +12,6 @@ import {
   type SeatKpis,
   judgeOverTheLine,
   meetsTarget,
-  REASONS,
-  type ReasonKind,
   shareText,
 } from '@software-factory/contract'
 import type { Tone } from '../components/kit/tone'
@@ -389,13 +387,13 @@ export function kpiFooter(
   ]
 }
 
+const isCountedRate = (kpi: Pick<Kpi, 'count' | 'unit'>): boolean =>
+  kpi.count !== null && (kpi.unit === 'per_issue' || kpi.unit === 'per_100_issues')
+
 /** What a rate stands on, the absolute count first: "58 / 1263" (the card's footer holds no more; the ⓘ says the words); a share or a duration says its sample alone. */
 function countedWords(kpi: Pick<Kpi, 'key' | 'n' | 'count' | 'unit'>): string {
   return isCountedRate(kpi) ? `${kpi.count} / ${kpi.n}` : sampleWords(kpi)
 }
-
-const isCountedRate = (kpi: Pick<Kpi, 'count' | 'unit'>): boolean =>
-  kpi.count !== null && (kpi.unit === 'per_issue' || kpi.unit === 'per_100_issues')
 
 /** A rate's counted words in full, "58 over 1263 shipped Issues", or null where the footer already says them. */
 export const countedSentence = (kpi: Pick<Kpi, 'key' | 'n' | 'count' | 'unit'>): string | null =>
@@ -465,10 +463,6 @@ export function groupKpis<T extends Pick<Kpi, 'key' | 'value' | 'measured' | 'ta
 const msWords = (ms: number | null): string =>
   ms === null ? '–' : ms < 1000 ? `${Math.round(ms)} ms` : formatValue('ms', ms)
 
-/** A queue reason kind as the contract's reason table words it; a kind the table has no row for reads as itself. */
-export const queueReasonWords = (kind: string): string =>
-  Object.hasOwn(REASONS, kind) ? REASONS[kind as ReasonKind].word : kind
-
 /** The seat rows of the "By seat" table, in the words the Console shows. */
 export const SEAT_LABEL: Record<SeatKpiRow['seat'], string> = {
   light: 'Light',
@@ -498,6 +492,8 @@ export function seatCells(row: SeatKpiRow) {
     movedUp: row.seat === 'light' || row.seat === 'open-light' || row.seat === 'open-lead' ? `${row.movedUp}` : '–',
   }
 }
+
+const perIssueWords = (value: number | null): string => (value === null ? '–' : value.toFixed(3))
 
 /** The tripwire line under the seat table: whether triage's small starts light now, the inputs, and why not. */
 export function tripwireWords(tripwire: SeatKpis['tripwire']): string {
@@ -529,8 +525,6 @@ export function tripwireWords(tripwire: SeatKpis['tripwire']): string {
   const why = failing.length === 0 ? '' : ` Not met: ${failing.join('; ')}.`
   return `${state}. Last ${days} days: ${rates}${gap}; regressions per Issue ${perIssueWords(light.regressionsPerIssue)} against ${perIssueWords(lead.regressionsPerIssue)}${regressions}, shown and not a condition; ${moves}.${why}`
 }
-
-const perIssueWords = (value: number | null): string => (value === null ? '–' : value.toFixed(3))
 
 /** The four delivery figures as rows of the light and lead cells, each with its one-line definition. */
 export function deliveryRows(delivery: SeatKpis['delivery']) {

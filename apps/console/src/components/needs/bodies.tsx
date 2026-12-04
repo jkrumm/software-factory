@@ -41,7 +41,7 @@ import { CardBodySkeleton } from '@/components/skeletons'
 import { Command } from '@/components/needs/desk'
 import { DecisionCase } from '@/components/needs/decision-case'
 import { useSettle } from '@/lib/settle'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** What every body gets: the item, and what to say once the lead (or the factory) has the answer. */
 export interface BodyProps {
