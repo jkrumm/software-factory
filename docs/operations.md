@@ -196,7 +196,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `step_placements`: one row per run, a short `reason` and the words in `why` (`stays`: no host was weighed for it; `back`: the
   mini's rerun after a run off it).
 - **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot into a bare repository on the host. The image is built per content and
-  revision (`IMAGE_REVISION`) with shellcheck pinned to the mini's version (`SHELLCHECK`), since another version gives another verdict. Install runs with network
+  revision (`IMAGE_REVISION`) with shellcheck and Node pinned to the mini's versions (`SHELLCHECK`, `NODE`), since another version, or bun standing in for Node, gives another verdict. A user whose uid the image lacks gets a passwd entry mounted over the image's (`initdb` needs one). Install runs with network
   and the whole step directory mounted once, so bun hardlinks from the cache into `node_modules` (`installMounts`; not on a
   host with `volumes`), the step
   without, under a memory ceiling of 1.5 times the learned peak. The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
