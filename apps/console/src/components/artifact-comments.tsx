@@ -226,13 +226,14 @@ function AnnotationItem({
             onKeyDown={leave}
           />
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(undefined)}>
+            <Button type="button" variant="ghost" size="sm" onKeyDown={leave} onClick={() => setDraft(undefined)}>
               Cancel
             </Button>
             <Button
               type="submit"
               variant="primary"
               size="sm"
+              onKeyDown={leave}
               disabled={draft.trim() === '' || draft.trim() === item.comment}
             >
               Save

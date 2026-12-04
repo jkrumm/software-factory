@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ArtifactDetail } from '@software-factory/contract'
 import { Ago } from '@/components/issue/ago'
 import { Lozenge } from '@/components/kit/lozenge'
@@ -69,7 +69,8 @@ export function Composer({
 }) {
   const [comment, setComment] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
-  const [anchor] = useState(() => anchorOf(selected))
+  // a new selection of the same words elsewhere keeps the box (its key) but moves it to the new place
+  const anchor = useMemo(() => anchorOf(selected), [selected])
   const label = selected.image ? 'Comment on the picture' : 'Comment on the selection'
   return (
     <Popover
