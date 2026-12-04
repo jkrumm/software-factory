@@ -34,7 +34,7 @@ so a filter never repaints the survivors. Slot 9, the quiet "Other", is `--basal
 ## Deviations
 
 - Primary actions take the brand fill, not graphite — the Console spends its one accent on what the owner can decide, and the Needs-you screen is built around that.
-- Tailwind's breakpoints, radius and shadow scales stay available through `apps/console/src/styles/index.css` — its classes predate basalt-ui 3 and are replaced screen by screen as the shipped parts are adopted; the file carries the lint waivers with that reason.
+- Tailwind's breakpoint, radius and shadow scale names come from `basalt-ui/bridge.css`, which `apps/console/src/styles/index.css` imports — its classes predate basalt-ui 3 and are replaced screen by screen as the shipped parts are adopted; the file carries the lint waivers with that reason.
 - Headings stay in the body face, not the heading face — the screens the owner approved were built that way, and he has not seen the heading face on them.
 - Charts and cards of the kit (`apps/console/src/components/kit`) stay hand-drawn until each is replaced by its `basalt-ui/cards` or `basalt-ui/charts` counterpart — a swap changes the look the owner approved, so each one lands with its before and after at 1800 by 1200.
 - Time windows of a chart are hourly up to a week and daily beyond — a day of seven buckets hides the shape of a lead's day, and the owner reads that shape.

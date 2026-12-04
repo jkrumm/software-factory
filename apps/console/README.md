@@ -238,7 +238,7 @@ bun run --cwd apps/console tokens         # regenerate
 bun run --cwd apps/console tokens:check   # fails when the file is stale
 ```
 
-`src/styles/index.css` bridges the `--basalt-*` tokens to the semantic colours, radii and fonts shadcn's classes use
+`src/styles/index.css` imports `basalt-ui/bridge.css`, which bridges the `--basalt-*` tokens to the semantic colours, radii and fonts shadcn's classes use, and adds the Console's own rows
 (`@theme inline`). The theme is the `data-theme` attribute, set in `main.tsx` before first render from the OS, or from the
 override the palette stores in `localStorage`. The manifest and `<meta name="theme-color">` read their colour from
 `tokens.css` at build time.
