@@ -164,7 +164,6 @@ function Overview() {
   const { data, error } = flow
   const screen = useScreen(flow)
   const note = useScreenNote(screen, error)
-  // the root route validates nothing, so an unknown `state` still reaches here from the raw URL: read it through the guard again
   const [project] = useControl(pulseFilters.field.project)
   const [origin] = useControl(pulseFilters.field.origin)
   const state = listStateOf(Route.useSearch().state)
