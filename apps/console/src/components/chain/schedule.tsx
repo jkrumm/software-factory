@@ -3,7 +3,7 @@ import type { ChainNode } from '@software-factory/contract'
 import { mix, TONE_MARK } from '@/components/kit/tone'
 import { dateWords, scheduleOf, type ScheduleItem, untilWords, utcWords } from '@/lib/chain'
 import { useNow } from '@/lib/now'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 const CHIP_REM = 13
 const LANE_REM = 5
@@ -108,7 +108,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
     width === 0 || tick.position * width >= (NOW_LABEL_PX + tick.label.length * CHAR_PX) / 2 + 8
 
   return (
-    <section role="region" aria-label="Schedule" className="@container mt-6 flex min-w-0 shrink-0 flex-col gap-2">
+    <section aria-label="Schedule" className="@container mt-6 flex min-w-0 shrink-0 flex-col gap-2">
       <div className="flex items-baseline gap-3">
         <h2 className="text-[length:var(--basalt-text-md)] font-semibold tracking-tight">Schedule</h2>
         <p className="text-sm text-[color:var(--basalt-ink)]">

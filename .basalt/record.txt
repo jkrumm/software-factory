@@ -15,7 +15,6 @@ seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/kit/stat-card.tsx
 seam frame-region apps/console/src/components/pulse/runway.tsx
 seam frame-region apps/console/src/components/pulse/shipped.tsx
-seam frame-region apps/console/src/routes/kit.tsx
 seam frame-region apps/console/src/routes/targets.tsx
 seam hand-frame apps/console/src/components/pulse/capacity.tsx
 seam hand-frame apps/console/src/components/pulse/capacity.tsx
@@ -35,9 +34,7 @@ waiver basalt/import-boundary apps/console/src/components/shell.tsx -- the Conso
 waiver basalt/import-boundary apps/console/src/components/shortcuts-dialog.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/components/shortcuts.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/routes/_reading.tsx -- the Console binds its keys with the hotkeys library, as the shell does
-waiver basalt/inert-control apps/console/src/routes/kit.tsx -- a fixture of the kit page: nothing loaded, so there is nothing to retry
 waiver basalt/page-root apps/console/src/components/page.tsx -- a page header, not a page: it is drawn inside Page, which holds the bar
-waiver basalt/page-root apps/console/src/routes/kit.tsx -- the kit fixtures page is dropped by console-retire
 waiver basalt/page-root apps/console/src/routes/projects.$name.setup.tsx -- a project tab inside its page's own Page; rebuilt by its own row
 waiver basalt/page-root apps/console/src/routes/projects.$name.shipped.tsx -- a project tab inside its page's own Page; rebuilt by its own row
 waiver basalt/primitive-bypass apps/console/src/components/reading/collection-pane.tsx -- the title reads like the artifact's beside it; the one PageBar is the list's

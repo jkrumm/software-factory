@@ -1,7 +1,7 @@
 // basalt:ejected input-group@3.0.0 Console palette input composition
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 function InputGroup({ className, ...props }: React.ComponentProps<'div'>) {
   return (

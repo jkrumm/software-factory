@@ -107,6 +107,9 @@ export function openSplits(data: FlowModel, field: 'repo' | 'origin'): Record<st
   return splits
 }
 
+/** `issue_12` is Issue 12. */
+export const numberOf = (id: string): number => Number(id.replace(/^issue_/, ''))
+
 export type Cards = Record<StateKey, FlowCard[]>
 
 const keep = (filters: FlowFilters, card: { repo: string; origin: string }): boolean =>
@@ -155,9 +158,6 @@ export function cardsOf(data: FlowModel, filters: FlowFilters = {}): Cards {
     }))
   return cards
 }
-
-/** `issue_12` is Issue 12. */
-export const numberOf = (id: string): number => Number(id.replace(/^issue_/, ''))
 
 /** The projects present in the data, sorted. */
 export function projectsOf(data: FlowModel): string[] {

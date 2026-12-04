@@ -33,7 +33,6 @@ const routes = (): string[] => {
     '/targets?days=90',
     '/capacity',
     '/capacity?hours=168',
-    '/kit',
     `/issues/${rich.replace('issue_', '')}`,
     `/artifacts/${spec}`,
   ]

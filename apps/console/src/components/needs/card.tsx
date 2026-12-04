@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { InfoHint, Lozenge, SeatBadge } from '@/components/kit'
 import { holdsWords, issueNumber, metaParts, projectOf } from '@/lib/needs'
 import { prefetchDetail } from '@/lib/queries'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import type { needsFilters } from '@/lib/filters'
 import { BodyOf } from './bodies'
 

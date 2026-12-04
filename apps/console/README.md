@@ -360,14 +360,12 @@ Decision links to `/needs-you?item=<id>`, an artifact to `/artifacts/<id>`, wher
 
 ## Kit
 
-`src/components/kit/` holds the Console's own components (StatCard, Lozenge, KindBadge, IssueCard and IssueRow,
+`src/components/kit/` holds the Console's own components (StatCard, Lozenge, KindBadge,
 PropertyList, Section and Fold, StepRail, MeterBar, MiniBars and TimeChart (`kit/time-chart.tsx`, basalt-ui `Lines` with a reference line), InfoHint, EmptyState, Skeleton), each on Basalt
-tokens and, where one fits, basalt-ui's parts (`StatCard` is a feed into basalt-ui's card; a sparkline is basalt-ui's own), and `/kit` shows them together on fixtures (reachable by its address; it has no nav entry and makes no query).
+tokens and, where one fits, basalt-ui's parts (`StatCard` is a feed into basalt-ui's card; a sparkline is basalt-ui's own).
 An InfoHint's text is the word's definition from `docs/language.md`: `scripts/language.ts` writes
 `src/lib/language.gen.ts` (`bun run --cwd apps/console language`) and `language:check` in `make check` fails when it is
-stale. tuffui's `stat-grid`, `agent-question` and `tool-approval-queue` were evaluated first: they are MIT, but they pull
-`motion`, a `theme.json` and their own surface, status-pill and rolling-number primitives, and do not use Base UI, so
-their anatomy was rebuilt on Basalt tokens instead of taking one.
+stale.
 
 ## Colours are enforced
 

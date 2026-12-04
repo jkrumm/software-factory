@@ -3,7 +3,7 @@
 
 import * as React from 'react'
 import { Command as CommandPrimitive } from 'cmdk'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 import { Dialog, DialogContent } from 'basalt-ui/ui/dialog'
 import { InputGroup, InputGroupAddon } from '@/components/ui/input-group'

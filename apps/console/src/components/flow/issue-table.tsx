@@ -6,7 +6,7 @@ import { KindIcon } from '@/components/kit/kind-badge'
 import { LINK, Table, TD, TH } from '@/components/project/parts'
 import { useIsPeeked } from '@/components/peek/use-peeked'
 import { type FlowCard, originWord, type Sort, type SortKey } from '@/lib/flow'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 const COLUMNS: readonly { key: SortKey; label: string }[] = [
   { key: 'number', label: 'Issue' },

@@ -4,7 +4,7 @@ import type { SeededHistory } from './seed-history.ts'
 import { api } from './seed.ts'
 
 /**
- * At 390×844 the Shell's `main` scrolls inside itself, so `document.scrollWidth` says nothing, and a box wider than the
+ * The fit at the three widths a screen is read on: the phone, the tablet and the desk. The Shell's `main` scrolls inside itself, so `document.scrollWidth` says nothing, and a box wider than the
  * column is clipped by `main` or by an `overflow-hidden` ancestor instead of widening the page. The proof is geometry:
  * no element of `main` has a right edge past the viewport, whatever clips it, unless it sits inside a scroller meant to
  * scroll sideways (and that scroller itself ends inside the viewport).
@@ -12,16 +12,20 @@ import { api } from './seed.ts'
  * The seed is short, and short content fits by luck: the live Console clipped Improve by 45 px and a Review card by 16 px
  * while this file passed. So the tests also run against content as long as the live data (see `liveShaped`).
  */
-const WIDTH = 390
+const PHONE = 390
+const VIEWPORTS = [
+  { width: PHONE, height: 844 },
+  { width: 900, height: 1200 },
+  { width: 1800, height: 1200 },
+]
 
-test.use({ viewport: { width: WIDTH, height: 844 } })
-
-/** Every element of `main` that reaches past the viewport's right edge, and `main` if it scrolls sideways; empty when all fit. */
-const overhang = (page: Page): Promise<string[]> =>
+/** Every element of `root` (default `main`) that reaches past the viewport's right edge, and the root if it scrolls sideways; empty when all fit. */
+const overhang = (page: Page, root = 'main'): Promise<string[]> =>
   page.evaluate<string[]>(`(() => {
     const out = []
-    const main = document.querySelector('main')
-    if (!main) return ['no main']
+    const width = window.innerWidth
+    const main = document.querySelector('${root}')
+    if (!main) return ['nothing to measure']
     const describe = (el) => {
       const own = el.querySelector('h3')?.textContent ?? el.textContent ?? ''
       return el.tagName.toLowerCase() + (el.getAttribute('aria-label') ? '[' + el.getAttribute('aria-label') + ']' : '') +
@@ -47,7 +51,7 @@ const overhang = (page: Page): Promise<string[]> =>
       // nothing laid out (display: none) has no width to clip
       if (box.width === 0 || box.height === 0) continue
       if (hidden(el) || swipes(el)) continue
-      if (box.right > ${WIDTH} + 0.5) out.push(describe(el) + ' ends at ' + Math.round(box.right))
+      if (box.right > width + 0.5) out.push(describe(el) + ' ends at ' + Math.round(box.right))
     }
     if (main.scrollWidth > main.clientWidth) out.push('main scrolls sideways by ' + (main.scrollWidth - main.clientWidth))
     return out.slice(0, 12)
@@ -114,7 +118,7 @@ const liveShaped = async (page: Page) => {
   })
 }
 
-for (const path of [
+const PATHS = [
   '/targets',
   '/targets?days=30',
   '/targets?days=90',
@@ -133,79 +137,93 @@ for (const path of [
   '/projects/argo/shipped',
   '/projects/argo/hygiene',
   '/projects/argo/setup',
-]) {
-  test(`nothing reaches past the right edge of the phone on ${path}`, async ({ page }) => {
-    await page.goto(path)
-    await settle(page)
-    expect(await overhang(page)).toEqual([])
-  })
+]
 
-  test(`nothing reaches past the right edge of the phone on ${path} with content as long as the live data`, async ({
-    page,
-  }) => {
-    await liveShaped(page)
-    await page.goto(path)
-    await settle(page)
-    expect(await overhang(page)).toEqual([])
+for (const viewport of VIEWPORTS) {
+  test.describe(`${viewport.width} wide`, () => {
+    test.use({ viewport })
+
+    for (const path of PATHS) {
+      // the short seed is tried on the phone alone: content as long as the live data is the stricter case
+      if (viewport.width === PHONE)
+        test(`nothing reaches past the right edge on ${path}`, async ({ page }) => {
+          await page.goto(path)
+          await settle(page)
+          expect(await overhang(page)).toEqual([])
+        })
+
+      test(`nothing reaches past the right edge on ${path} with content as long as the live data`, async ({ page }) => {
+        await liveShaped(page)
+        await page.goto(path)
+        await settle(page)
+        expect(await overhang(page)).toEqual([])
+      })
+    }
+
+    test('every tab of an Issue page stays inside the viewport, with a long title', async ({ page }) => {
+      const { rich } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
+      await liveShaped(page)
+      for (const tab of ['overview', 'activity', 'evidence', 'checkpoints']) {
+        await page.goto(`/issues/${rich.replace('issue_', '')}?tab=${tab}`)
+        await settle(page)
+        expect(await overhang(page), tab).toEqual([])
+      }
+    })
+
+    test('an open Needs you card of every kind stays inside the viewport, even with a word that cannot break', async ({
+      page,
+      apiUrl,
+    }) => {
+      const word = `https://example.com/${'a-very-long-path-segment-'.repeat(8)}`
+      await api(apiUrl, '/signals', {
+        from: 'feedback:phoneapp',
+        title: `Broken link ${word}`,
+        text: `It said ${word} and nothing else.`,
+      })
+      const { items } = await api<{ items: { id: string; title: string }[] }>(apiUrl, '/v1/needs')
+      expect(items.length).toBeGreaterThan(0)
+      for (const item of items) {
+        await page.goto(`/needs-you?item=${item.id}`)
+        await expect(page.getByTestId('need-detail')).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        expect(await overhang(page), item.id).toEqual([])
+        // on the phone the card is in a sheet, outside `main`
+        if (viewport.width === PHONE) expect(await overhang(page, '[role="dialog"]'), item.id).toEqual([])
+      }
+      // leave the Needs-you counts as the other files expect them
+      const long = items.find((item) => item.title.startsWith('Broken link'))
+      if (long) await api(apiUrl, `/signals/${encodeURIComponent(long.id)}/dismiss`, { reason: 'Test signal' })
+    })
   })
 }
 
-test('every tab of an Issue page stays inside the phone, with a long title', async ({ page }) => {
-  const { rich } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
-  await liveShaped(page)
-  for (const tab of ['overview', 'activity', 'evidence', 'checkpoints']) {
-    await page.goto(`/issues/${rich.replace('issue_', '')}?tab=${tab}`)
-    await settle(page)
-    expect(await overhang(page), tab).toEqual([])
-  }
-})
+test.describe('a wide table on the phone', () => {
+  test.use({ viewport: { width: PHONE, height: 844 } })
 
-test('an open Needs you card of every kind stays inside the phone, even with a word that cannot break', async ({
-  page,
-  apiUrl,
-}) => {
-  const word = `https://example.com/${'a-very-long-path-segment-'.repeat(8)}`
-  await api(apiUrl, '/signals', {
-    from: 'feedback:phoneapp',
-    title: `Broken link ${word}`,
-    text: `It said ${word} and nothing else.`,
-  })
-  const { items } = await api<{ items: { id: string; title: string }[] }>(apiUrl, '/v1/needs')
-  expect(items.length).toBeGreaterThan(0)
-  for (const item of items) {
-    await page.goto(`/needs-you?item=${item.id}`)
-    await expect(page.getByRole('dialog').getByTestId('need-detail')).toBeVisible()
+  test('a Markdown artifact with a wide table stays inside the phone and the table scrolls inside its wrapper', async ({
+    page,
+  }) => {
+    const { spec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { spec: string }
+    const cell = 'unbreakable_identifier_that_keeps_its_width'
+    const wide = [
+      '| Layer | Owns | Reads | Writes |',
+      '|-|-|-|-|',
+      ...[1, 2, 3].map(() => `| ${cell} | ${cell} | ${cell} | ${cell} |`),
+    ]
+    await page.route(`**/v1/artifacts/${spec}**`, async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as { content?: unknown }
+      if (typeof body.content === 'string') body.content = `${body.content}\n\n${wide.join('\n')}\n`
+      await route.fulfill({ response, json: body })
+    })
+    await page.goto(`/artifacts/${spec}`)
+    const table = page.locator('.artifact-prose table').last()
+    await expect(table).toBeVisible()
     await page.waitForLoadState('networkidle')
-    expect(await overhang(page), item.id).toEqual([])
-  }
-  // leave the Needs-you counts as the other files expect them
-  const long = items.find((item) => item.title.startsWith('Broken link'))
-  if (long) await api(apiUrl, `/signals/${encodeURIComponent(long.id)}/dismiss`, { reason: 'Test signal' })
-})
-
-test('a Markdown artifact with a wide table stays inside the phone and the table scrolls inside its wrapper', async ({
-  page,
-}) => {
-  const { spec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { spec: string }
-  const cell = 'unbreakable_identifier_that_keeps_its_width'
-  const wide = [
-    '| Layer | Owns | Reads | Writes |',
-    '|-|-|-|-|',
-    ...[1, 2, 3].map(() => `| ${cell} | ${cell} | ${cell} | ${cell} |`),
-  ]
-  await page.route(`**/v1/artifacts/${spec}**`, async (route) => {
-    const response = await route.fetch()
-    const body = (await response.json()) as { content?: unknown }
-    if (typeof body.content === 'string') body.content = `${body.content}\n\n${wide.join('\n')}\n`
-    await route.fulfill({ response, json: body })
+    expect(await overhang(page)).toEqual([])
+    const prose = await page.locator('.artifact-prose').first().boundingBox()
+    expect(prose?.width).toBeLessThanOrEqual(PHONE)
+    const wrapper = table.locator('xpath=..')
+    expect(await wrapper.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   })
-  await page.goto(`/artifacts/${spec}`)
-  const table = page.locator('.artifact-prose table').last()
-  await expect(table).toBeVisible()
-  await page.waitForLoadState('networkidle')
-  expect(await overhang(page)).toEqual([])
-  const prose = await page.locator('.artifact-prose').first().boundingBox()
-  expect(prose?.width).toBeLessThanOrEqual(WIDTH)
-  const wrapper = table.locator('xpath=..')
-  expect(await wrapper.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
 })

@@ -29,6 +29,22 @@ test('the root is the Pulse with its band, the badge is the API count and no id 
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
 })
 
+test('every address a screen had before the seven places leads to the place that took it', async ({ page }) => {
+  for (const [from, to] of [
+    ['/flow', /\/$/],
+    ['/chain', /\/work\?.*as=chain/],
+    ['/artifacts', /\/reading$/],
+    ['/accounts', /\/capacity$/],
+    ['/throughput', /\/capacity$/],
+    ['/improve', /\/targets$/],
+    ['/checkpoints/unknown', /\/needs-you\?.*item=unknown/],
+    ['/kit', /\/$/],
+  ] as const) {
+    await page.goto(from)
+    await expect(page, from).toHaveURL(to)
+  }
+})
+
 test('the seven places open from the rail, and from G then O, N, C, P, A, T and I', async ({ page }) => {
   await page.goto('/needs-you')
   for (const { label, path } of SCREENS) {

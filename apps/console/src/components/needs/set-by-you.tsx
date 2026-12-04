@@ -2,7 +2,7 @@ import type { SetByYou } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { InfoHint } from '@/components/kit'
 import { issueNumber, setWords } from '@/lib/needs'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'

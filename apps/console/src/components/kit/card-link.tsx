@@ -21,9 +21,6 @@ const STRETCHED = 'outline-none after:absolute after:inset-0 after:rounded-[inhe
 export const LINKED_CARD =
   'cursor-pointer transition-colors hover:bg-accent has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring/60'
 
-/** Whether the pair makes a link at all. */
-export const isLinked = ({ href, as }: CardLinkProps): boolean => href !== undefined || as !== undefined
-
 /** Wraps the card's title; with neither `href` nor `as` it is the bare text and the card is not a link. */
 export function CardLink({
   href,

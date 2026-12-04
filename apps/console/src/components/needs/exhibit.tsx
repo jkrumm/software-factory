@@ -1,6 +1,6 @@
 import { render } from 'pele'
 import type { Exhibit } from '@software-factory/contract'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /**
  * A Mermaid figure drawn by Pele, the renderer `apps/console/scripts/diagram.ts` uses for an artifact; its variables follow the

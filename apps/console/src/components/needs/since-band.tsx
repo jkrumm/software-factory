@@ -17,7 +17,7 @@ import { useMediaQuery } from '@/lib/media'
 import { issueNumber } from '@/lib/needs'
 import { useSince } from '@/lib/queries'
 import { isQuiet, SINCE_HAPPENED, type SinceKey, type SinceRow, sinceRows, visitWords, windowWords } from '@/lib/since'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** The band's height depends on what happened, so its skeleton takes the height the band had on the last visit (and a typical one before the first). */
 const HEIGHT_KEY = (wide: boolean) => `console-since-height-${wide ? 'wide' : 'compact'}`

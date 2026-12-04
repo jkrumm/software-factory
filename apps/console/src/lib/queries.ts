@@ -70,21 +70,18 @@ export const persister = createSyncStoragePersister({ storage: window.localStora
 function untilVisible(signal: AbortSignal): Promise<void> {
   if (document.visibilityState === 'visible') return Promise.resolve()
   return new Promise((resolve, reject) => {
+    const listeners = new AbortController()
     const onChange = () => {
       if (document.visibilityState !== 'visible') return
-      cleanup()
+      listeners.abort()
       resolve()
     }
     const onAbort = () => {
-      cleanup()
+      listeners.abort()
       reject(signal.reason)
     }
-    const cleanup = () => {
-      document.removeEventListener('visibilitychange', onChange)
-      signal.removeEventListener('abort', onAbort)
-    }
-    document.addEventListener('visibilitychange', onChange)
-    signal.addEventListener('abort', onAbort)
+    document.addEventListener('visibilitychange', onChange, { signal: listeners.signal })
+    signal.addEventListener('abort', onAbort, { signal: listeners.signal })
   })
 }
 
@@ -103,6 +100,11 @@ export function useSince() {
     refetchOnWindowFocus: true,
   })
 }
+
+/** A prefetched answer (a hover, a focus) is good for this long: opening the item within it shows it with no wait. */
+export const PREFETCH_STALE_MS = 30_000
+
+export const flowQuery = { queryKey: ['flow'], queryFn: ({ signal }: { signal: AbortSignal }) => fetchFlow(signal) }
 
 /** An unknown project (404) is not retried: its page says so. */
 const retryUnlessMissing = (count: number, error: Error) =>
@@ -186,7 +188,6 @@ export function prefetchProjectTab(name: string, tab: ProjectTab): void {
 
 /** The options of the two first-screen queries, shared by the hooks and by the prefetch at boot. */
 export const needsQuery = { queryKey: ['needs'], queryFn: ({ signal }: { signal: AbortSignal }) => fetchNeeds(signal) }
-export const flowQuery = { queryKey: ['flow'], queryFn: ({ signal }: { signal: AbortSignal }) => fetchFlow(signal) }
 const pulseQuery = { queryKey: ['pulse'], queryFn: ({ signal }: { signal: AbortSignal }) => fetchPulse(signal) }
 
 export function usePulse() {
@@ -387,9 +388,6 @@ export function useOpenIssueCards() {
     refetchInterval: pollEvery(live),
   })
 }
-
-/** A prefetched answer (a hover, a focus) is good for this long: opening the item within it shows it with no wait. */
-export const PREFETCH_STALE_MS = 30_000
 
 /** The detail of one item that waits: the same invalidation as the lists, so an answer elsewhere shows at once. */
 const decisionQuery = (id: string) => ({
