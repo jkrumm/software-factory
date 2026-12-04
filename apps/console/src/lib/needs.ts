@@ -310,10 +310,6 @@ export const pushWords = (reply: { started: boolean }): string =>
     ? 'Pushing to your MacBook: one dialog at a time, oldest first'
     : 'Already pushing: the dialogs of the pass running are the ones you get'
 
-/** The browser tab's title: the count of what waits on the owner, or the page's name alone. */
-export const needsTitle = (count: number, desk: boolean): string =>
-  `${count > 0 ? `(${count}) ` : ''}${desk ? 'Back at desk' : 'Needs you'} \u00b7 Software Factory`
-
 /** What a done on an Errand says: the server leaves it open when its check still says it is needed. */
 export const doneWords = (reply: { errand: { doneAt: string | null; closedKind?: string | null } }): string =>
   reply.errand.doneAt === null
