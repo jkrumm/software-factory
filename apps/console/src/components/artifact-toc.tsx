@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react'
 import { Fold } from '@/components/kit/fold'
 import type { TocItem } from '@/lib/artifact'
-import { cn } from 'basalt-ui/core/cn'
+import { Button } from 'basalt-ui/ui/button'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
+
+const INDENT = ['ps-0', 'ps-4', 'ps-8', 'ps-12', 'ps-16', 'ps-20']
 
 /**
  * The headings as a list that jumps to each; the section the reader is in is marked. Each level steps in by a fixed
@@ -21,20 +24,18 @@ function TocList({
   return (
     <ul className="flex flex-col gap-0.5">
       {items.map((item) => (
-        <li key={item.id}>
-          <button
+        <li key={item.id} className={INDENT[Math.min(item.level - top, INDENT.length - 1)]}>
+          <Button
             type="button"
+            size="sm"
+            variant={item.id === section ? 'secondary' : 'ghost'}
             title={item.text}
             aria-current={item.id === section ? 'location' : undefined}
             onClick={() => onJump(item.id)}
-            style={{ paddingInlineStart: `${0.5 + (item.level - top) * 1}rem` }}
-            className={cn(
-              'block w-full cursor-pointer rounded-md py-1 pe-2 text-left text-sm leading-5 text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
-              item.id === section && 'bg-muted font-semibold text-foreground',
-            )}
+            className="w-full"
           >
             <span className="line-clamp-2 wrap-normal break-normal">{item.text}</span>
-          </button>
+          </Button>
         </li>
       ))}
     </ul>
@@ -58,12 +59,16 @@ export function TocColumn({
         <h2 className="font-heading text-base font-semibold tracking-tight">Contents</h2>
         {action}
       </div>
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-4">
-        {props.items.length === 0 ? (
-          <p className="px-2 text-xs text-muted-foreground">This artifact has no headings.</p>
-        ) : (
-          <TocList {...props} />
-        )}
+      <div className="min-h-0 flex-1">
+        <ScrollArea aria-label="Artifact headings" className="max-h-full">
+          <div className="px-2 pb-4">
+            {props.items.length === 0 ? (
+              <p className="px-2 text-xs text-muted-foreground">This artifact has no headings.</p>
+            ) : (
+              <TocList {...props} />
+            )}
+          </div>
+        </ScrollArea>
       </div>
     </nav>
   )
@@ -73,11 +78,11 @@ export function TocColumn({
 export function TocBar(props: { items: readonly TocItem[]; section: string | null; onJump: (id: string) => void }) {
   if (props.items.length === 0) return null
   return (
-    <nav aria-label="Contents" className="px-4 pt-1 pb-2 md:px-8">
+    <nav aria-label="Contents" className="px-4 pt-1 pb-2 @regular:px-8">
       <Fold title="Contents" count={props.items.length}>
-        <div className="max-h-72 overflow-y-auto">
+        <ScrollArea aria-label="Artifact headings" className="max-h-72">
           <TocList {...props} />
-        </div>
+        </ScrollArea>
       </Fold>
     </nav>
   )

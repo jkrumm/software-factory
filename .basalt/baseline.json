@@ -47,10 +47,7 @@
     "shadcn/no-restyle": 1
   },
   "apps/console/src/components/artifact-toc.tsx": {
-    "basalt/primitive-bypass": 2,
-    "basalt/raw-scroll": 2,
-    "basalt/viewport-keyed": 1,
-    "shadcn/no-inline-styles": 1
+    "basalt/primitive-bypass": 1
   },
   "apps/console/src/components/artifact-view.tsx": {
     "basalt/app-spacing": 4,
