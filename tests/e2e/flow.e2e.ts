@@ -3,6 +3,7 @@ import { REASONS, type ReasonCount, type ReasonKind, reasonOf } from '@software-
 import { expect, test } from './fixtures.ts'
 import { LANGUAGE } from '../../apps/console/src/lib/language.gen.ts'
 import { expectHint } from './hints.ts'
+import { pickFilter } from './shell-support.ts'
 import { api } from './seed.ts'
 
 /**
@@ -57,12 +58,9 @@ const list = (page: Page) => page.getByTestId('flow-list')
 const rows = (page: Page) => list(page).getByTestId('flow-row')
 const row = (page: Page, title: string) => rows(page).filter({ hasText: title })
 
-/** A toggle of the sidebar's Flow section: `Projects` or `Origin`, by the start of its label (`All` clears). */
-const pick = (page: Page, group: 'Projects' | 'Origin', label: string) =>
-  page
-    .getByRole('group', { name: group })
-    .getByRole('link', { name: new RegExp(`^${label}( \\d+ (not started|in work|checking).*)?$`) })
-    .click()
+/** Picks `label` in the page bar's Project or Origin list (`All` clears); an option carries its count. */
+const pick = (page: Page, group: 'Project' | 'Origin', label: string) =>
+  pickFilter(page, group, new RegExp(`^${label}( \\(\\d+\\))?$`))
 
 test('Flow is the numbers and their charts: no state columns, and the list is collapsed until a filter is set', async ({
   page,
@@ -143,43 +141,12 @@ test('the stat row shows the API figures and a card opens the list of the Issues
   await expect(rows(page)).toHaveCount(flow.closedRecently.length)
 })
 
-test('the strip, the stat cards and the sidebar count the same Issues, each card carries its hint', async ({
-  page,
-  apiUrl,
-}) => {
-  const flow = await flowOf(apiUrl)
+test('the stat cards carry their hints', async ({ page }) => {
   await page.goto('/')
-  const strip = page.getByRole('navigation', { name: 'Issues in flight' })
   const cards = page.getByRole('group', { name: 'Totals' }).locator('article')
-  for (const [key, label] of [
-    ['notStarted', 'not started'],
-    ['inWork', 'in work'],
-    ['checking', 'checking'],
-  ] as const)
-    await expect(strip.getByRole('link', { name: new RegExp(`^${flow.work[key]} ${label}`) })).toBeVisible()
   await expectHint(cards.nth(0), 'not started', 'Not started')
   await expectHint(cards.nth(2), 'checking', 'Checking')
 })
-
-for (const [count, label] of [
-  ['notStarted', 'not started'],
-  ['inWork', 'in work'],
-  ['checking', 'checking'],
-] as const) {
-  test(`the header strip's ${label} count opens a list of exactly those Issues`, async ({ page, apiUrl }) => {
-    const flow = await flowOf(apiUrl)
-    await page.goto('/')
-    await page
-      .getByRole('navigation', { name: 'Issues in flight' })
-      .getByRole('link', { name: new RegExp(label) })
-      .click()
-    await expect(page).toHaveURL(new RegExp(`/\\?state=${count}$`))
-    const issues = issuesOf(flow, count)
-    await expect(list(page)).not.toHaveAttribute('data-collapsed', 'true')
-    await expect(rows(page)).toHaveCount(issues.length)
-    for (const issue of issues) await expect(row(page, issue.title)).toBeVisible()
-  })
-}
 
 test('the list sorts by a pressed column, and pressing it again reverses it', async ({ page }) => {
   await page.goto('/?state=inWork')
@@ -215,18 +182,14 @@ test("the list links to the Chain, for the project when the rows are one project
   await expect(page).toHaveURL(new RegExp(`/chain\\?project=${repo}$`))
 })
 
-test('a project toggle in the sidebar lists that project, and no select shows on a wide screen', async ({
-  page,
-  apiUrl,
-}) => {
+test('picking a project in the page bar lists that project', async ({ page, apiUrl }) => {
   const flow = await flowOf(apiUrl)
   await page.goto('/')
-  await pick(page, 'Projects', 'argo')
+  await pick(page, 'Project', 'argo')
   await expect(page).toHaveURL(/[?&]project=argo/)
   await expect(rows(page)).toHaveCount(
     open(flow, (i) => i.repo === 'argo').length + flow.closedRecently.filter((i) => i.repo === 'argo').length,
   )
-  await expect(page.locator('select:visible')).toHaveCount(0)
 })
 
 test("a row's project is a link that opens the project's page", async ({ page, apiUrl }) => {
@@ -255,10 +218,10 @@ test('the filters narrow the list, write the URL, and clearing collapses it agai
 
   await page.goto('/')
   await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
-  await pick(page, 'Projects', 'chat')
+  await pick(page, 'Project', 'chat')
   await expect(page).toHaveURL(/[?&]project=chat/)
   await expect(rows(page)).toHaveCount(open(flow, (i) => i.repo === 'chat').length + closed((i) => i.repo === 'chat'))
-  await pick(page, 'Projects', 'All')
+  await pick(page, 'Project', 'All')
   await expect(page).not.toHaveURL(/project=/)
   await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
 
@@ -269,12 +232,12 @@ test('the filters narrow the list, write the URL, and clearing collapses it agai
   )
   await expect(row(page, title)).toContainText('Feedback')
 
-  await pick(page, 'Projects', 'argo')
+  await pick(page, 'Project', 'argo')
   await expect(page).toHaveURL(/project=argo/)
   const both = (i: Item) => i.origin === 'feedback' && i.repo === 'argo'
   await expect(rows(page)).toHaveCount(open(flow, both).length + closed(both))
   await pick(page, 'Origin', 'All')
-  await pick(page, 'Projects', 'All')
+  await pick(page, 'Project', 'All')
   await expect(page).not.toHaveURL(/origin=|project=/)
   await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
 
@@ -375,30 +338,6 @@ for (const viewport of [
     })
   })
 }
-
-test('the sidebar counts each project by the three counts, and a project with nothing open shows no figure', async ({
-  page,
-  apiUrl,
-}) => {
-  const flow = await flowOf(apiUrl)
-  await page.goto('/')
-  const projects = page.getByRole('group', { name: 'Projects' })
-  const repos = new Set([...open(flow), ...flow.closedRecently].map((i) => i.repo))
-  for (const repo of repos) {
-    const row = projects.getByRole('link', {
-      name: new RegExp(`^${repo}( \\d+ (not started|in work|checking).*)?$`),
-    })
-    const mine = (word: Word) => issuesOf(flow, word).filter((i) => i.repo === repo).length
-    const running = mine('running')
-    const words = [
-      [mine('notStarted'), 'not started'],
-      [mine('inWork'), `in work (${running} running)`],
-      [mine('checking'), 'checking'],
-    ].flatMap(([n, word]) => (n ? [`${n} ${word}`] : []))
-    if (words.length > 0) await expect(row.getByLabel(words.join(', '))).toBeVisible()
-    else await expect(row.getByLabel(/\d+ (not started|in work|checking)/)).toHaveCount(0)
-  }
-})
 
 test.describe('content as long as the live data', () => {
   const LONG = `Console: phone clipping still live on Improve and every other screen, ${'unbreakable_'.repeat(8)}`

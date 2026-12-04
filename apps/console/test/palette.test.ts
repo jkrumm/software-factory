@@ -195,7 +195,7 @@ describe('the thing in view', () => {
     })
     const full = contextActions(view, { ...facts, repo: 'argo', needItem: 'need_1' })
     expect(ids(full)).toEqual(['context-copy-link', 'context-copy-cli', 'context-chain', 'context-answer'])
-    expect(full.map((a) => a.title)).toContain("Open Issue 12's project in the Chain")
+    expect(full.map((a) => a.title)).toContain("Open Issue 12's project in Work")
     expect(full.map((a) => a.title)).toContain('Answer Issue 12')
   })
 
@@ -213,8 +213,8 @@ describe('the thing in view', () => {
     expect(ids(contextActions(collection, facts))).toEqual(['context-copy-link'])
     const project = contextActions({ type: 'project', name: 'argo' }, facts)
     expect(project.map((a) => a.title)).toEqual([
-      'Open argo in the Chain',
-      "Show argo's Issues on the Overview",
+      'Open argo in Work',
+      "Show argo's Issues on the Pulse",
       'Copy link to argo',
       'Copy CLI command: factory plan show argo',
     ])
@@ -260,16 +260,15 @@ describe('recent items come first', () => {
 describe('the palette loads before it is opened', () => {
   const shell = readFileSync(join(import.meta.dir, '../src/components/shell.tsx'), 'utf8')
 
-  test('its chunk is fetched on idle and on hover or focus of the search button, and it mounts closed once loaded', () => {
-    expect(shell).toContain('requestIdleCallback(idle')
-    expect(shell).toContain('onPointerEnter={preload}')
-    expect(shell).toContain('onFocus={preload}')
+  // the search row is the shell's and takes no hover handler: the idle fetch is the one that has the palette ready
+  test('its chunk is fetched on idle, and it mounts closed once loaded', () => {
+    expect(shell).toContain('requestIdleCallback(load')
     expect(shell).toContain('(open || preloaded) && !mounted')
   })
 
   test('its data is fetched when the chunk loads, and watched only while it is open', () => {
     const palette = readFileSync(join(import.meta.dir, '../src/components/palette.tsx'), 'utf8')
-    expect(shell).toContain('setTimeout(prefetchPalette, prefetchAfterMs)')
+    expect(shell).toContain('setTimeout(prefetchPalette, PALETTE_PREFETCH_DELAY_MS)')
     expect(palette).toContain('useIssueCards(open)')
     expect(palette).toContain('usePaletteArtifacts(open)')
     expect(palette).toContain('enabled: open')

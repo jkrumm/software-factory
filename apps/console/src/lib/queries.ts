@@ -24,6 +24,7 @@ import {
   fetchSeats,
   fetchMachine,
   fetchNeeds,
+  fetchPulse,
   fetchProjectDigests,
   fetchProjectHygiene,
   fetchProjectIndex,
@@ -201,6 +202,13 @@ export function prefetchProjectTab(name: string, tab: ProjectTab): void {
 /** The options of the two first-screen queries, shared by the hooks and by the prefetch at boot. */
 export const needsQuery = { queryKey: ['needs'], queryFn: ({ signal }: { signal: AbortSignal }) => fetchNeeds(signal) }
 export const flowQuery = { queryKey: ['flow'], queryFn: ({ signal }: { signal: AbortSignal }) => fetchFlow(signal) }
+const pulseQuery = { queryKey: ['pulse'], queryFn: ({ signal }: { signal: AbortSignal }) => fetchPulse(signal) }
+
+export function usePulse() {
+  const live = useLive()
+  // oxlint-disable-next-line basalt/data-primitive -- every query of this client polls with pollEvery; liveQuery needs createQueryClient
+  return useQuery({ ...pulseQuery, refetchInterval: pollEvery(live) })
+}
 
 /** A query polls every 15 s while the stream is not open, and once a minute as a safety while it is. */
 export function useNeeds() {

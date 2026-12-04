@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "bunx --no-install tsc -p . --noEmit && vite build",
+    "build": "vite build && bunx --no-install tsc -p . --noEmit",
     "typecheck": "bunx --no-install tsc -p tsconfig.json --noEmit",
     "tokens": "cd ../.. && apps/console/node_modules/.bin/basalt-ui sync",
     "tokens:check": "cd ../.. && apps/console/node_modules/.bin/basalt-ui sync --check",

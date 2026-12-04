@@ -22,7 +22,7 @@ Set here once, so no lead stops to ask for it.
 - **Product.** The place where one developer sees what needs him, what his agents are doing, and how well his factory works.
 - **Character.** Exact, watchful, unhurried.
 - **World.** A plant's control room on a night shift: instrument panels, status lamps, the shift log.
-- **Moments.** The StatCard row of the Overview (live figures with their trend), the Chain graph, and Improve's KPIs against
+- **Moments.** The StatCard row of the Pulse (live figures with their trend), the Chain graph, and the Targets KPIs against
   their targets. Colour lives there; the chrome stays graphite.
 - **Signature.** The status lamp: a small dot lit only for something live (a working lead, an open stream, a host under
   load), steady, never pulsing.
@@ -41,7 +41,7 @@ With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/bas
 | | |
 |-|-|
 | Primary viewport | 1800×1200, dark and light. 1280×800 must not break. Phone 390×844 |
-| Width | Working screens (the Overview, Chain, the Issue page, an artifact) fill the content area. Only running prose caps at about 76ch, with side panels using the rest |
+| Width | Working screens (the Pulse, Work, the Issue page, an artifact) fill the content area. Only running prose caps at about 76ch, with side panels using the rest |
 | Density | 13 px in rows and cards, 15 px titles, 4 px spacing scale; tabular figures for every number (set once on `body`); an uncounted value reads as a dash with its reason, never 0 or None |
 | Depth | Surface steps (canvas, paper, panel) and one faint shadow scale, never borders for depth; hairlines only between rows |
 | Type | Nunito Sans, JetBrains Mono for ids and times; headings semibold with tight tracking |
@@ -49,33 +49,42 @@ With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/bas
 
 ## The frame
 
-- **Sidebar.** The logo slot is the mark on its blue tile (`/icons/mark.svg`, which fills its box; no ring), then the wordmark "Factory" at the top. The global nav is compact: icon, label, a count, and the
-  key that reaches it (`g o`, `g n`, …) shown on hover in the count's place, so a label never truncates under both. It
-  follows the owner's day: Overview, Needs you, Chain, Projects, Artifacts; then a quieter group under "How it runs"
-  (a hairline on the collapsed rail) with Improve, Throughput and Accounts. Overview is active on `/` only; a screen stays active on
-  its own pages (a project's tabs under Projects). The phone's tab bar holds the first group; the second is in the palette.
-  Under a hairline, **the page's own section**: the Overview's projects and origins as toggles, each with what is
-  open behind it as three small figures (a queue icon and the Not started count, a lamp lit while a lead runs and the In work count, a lens and the Checking count; never a closed
-  Issue, and none at all when nothing is open), Needs you's kinds, Chain's projects, Improve's window. Collapsible to icons.
-- **Header strip.** One line from 1280 up, wrapping to two below. In order: counts (Not started, In work with its running share, Checking, each a link to
-  the Overview filtered to it; Not started and In work name their largest reasons beside the number); one meter per subscription (graphite until 75 % / 90 %, then warn / bad; popover with the used share per
-  window and its reset time); host meters for load, memory and swap (same rule; popover with the 24 h charts and their
-  ceilings and the top five processes); Live (a dot, the word, `N stale` and `updating` when they are true, and `build 3 h ago` from 1536 px; popover with
-  the stream's state, the last event's age, the server's version and uptime, the build and the update, and the stale reads). Under the strip, only when
-  true: a stuck update (two minutes, one button) and the age of the screen's own data once it is older than its poll interval.
+The frame is basalt-ui 3's `AppShell` (`components/shell.tsx`), designed in the basalt-design order. **Question:** is the
+factory flowing, does anything wait on me, and where do I go. **Surface:** every screen, desk, tablet and phone.
+**Form:** a way (rail or section bar) that only shows the places, one line of flow in the header, filters that belong to
+their page. **Parts:** `AppShell`, `PageBar` with `filterSlot`, `ConnectionIndicator`, `Facts`; window classes at 840 and
+1200 px. **States and copy:** the flow line is the server's (`GET /v1/pulse`), says "Stale: the last reading is from
+14:02" on an old reading and its pace alone on a phone ("At recent pace"), and holds its width with a skeleton while it
+loads; the needs count is absent until it is known. No figure of the host or the accounts is in the frame: they are
+Capacity's and Accounts'.
+
+- **Rail** (one section, "Console", which also roots the breadcrumb; from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
+  "Factory" (on the open rail), the search row (the palette), then the seven places: Pulse, Needs you (its count), Work, Reading, Projects,
+  Capacity, Targets. Under them, ruled off, the build: its age, the server's version and uptime (a button on the icon rail). Accounts has no row of its own: it
+  is Capacity's page, behind Capacity's "Accounts" action and `g s`.
+- **Section bar** (below 840 px): Pulse, Needs you (its count), Work, Reading and More; More opens the rail with
+  Projects, Capacity and Targets.
+- **Header.** The page's name, then the flow line (a link to the Pulse), "N need you" (not on a phone, where the bar's
+  badge says it) and the connection (Live, Polling, Reconnecting, Offline). Under it, only when true: a stuck update (two
+  minutes, one button) and the age of the screen's own data once it is older than its poll interval.
+- **Page bar.** Each page's filters, written to its address so a filtered view is a link: the Pulse's project and origin,
+  Needs you's kind and project, Work's project, Reading's kind, project and "Show all", Targets' and Capacity's window.
+  The shipped bar folds them: a lone control stays in the bar, several share a "Filters" button where the container is
+  narrow (Reading's three at every width). An old address (`?days=30`, `?hours=168`) opens
+  what it opened. A project or origin list is a select: its choices come from the data.
 - **Everything that names a thing links to it.** An Issue title or an artifact anywhere opens it in the **peek**, a panel on
   the right of the page you are on (below); a modifier-click, "Open full page" in the panel, or a link on the Issue's own
-  page opens the page; a project opens its page (`/projects/<name>`; the Overview's own filter stays a toggle in the sidebar); an origin links out to its source (the GitHub issue, the alert).
+  page opens the page; a project opens its page (`/projects/<name>`; the Pulse's own filter stays in its page bar); an origin links out to its source (the GitHub issue, the alert).
 - **The palette** reaches every navigation target: an Issue by title or by number (a number not in the loaded list still
   opens it), a project by name, an artifact, a collection and every screen. On an empty query it lists what was visited
   last (Recent), then the actions on the thing in view (This page: copy its link, copy the `factory` command that shows
-  it, open it in the Chain, answer it when it waits on the owner, pin a collection), then the recently active Issues and
+  it, open it in Work, answer it when it waits on the owner, pin a collection), then the recently active Issues and
   the commands. Each row has an icon, the highlighted match, a muted reference and a kind column; it shows each command's key.
 - **Keys** (`lib/shortcuts.ts`, the one list; `?` shows it as an overlay by group). `g` then a letter opens each screen
-  (`o n c p a i t`); Mod+K the palette; `/` focuses the page's filter (its sidebar section) and searches where a page has
+  (`o n c p a t i`, and `s` for Accounts); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; Escape closes the peek or a popup first, then goes back from a page of one thing; `j` and `k` move through the
-  rows a page marks (`data-keynav`), Enter opens one; `[` and `]` step a chart's window shorter or longer (the Overview's
-  trend, Improve, Throughput). Every key goes through `@tanstack/react-hotkeys` and shows in its display format; none
+  rows a page marks (`data-keynav`), Enter opens one; `[` and `]` step a chart's window shorter or longer (the Pulse's
+  trend, Targets, Capacity). Every key goes through `@tanstack/react-hotkeys` and shows in its display format; none
   fires inside a text field.
 
 ## Components
@@ -124,7 +133,7 @@ click, and keeps the working screen where it was.
 
 ## Rules
 
-- The page never scrolls sideways, at any viewport. Shell's `main` clips the x axis; only a container made for it (the Overview
+- The page never scrolls sideways, at any viewport. Shell's `main` clips the x axis; only a container made for it (the Pulse
   list's table, a carousel) scrolls sideways, inside itself. Text that cannot break wraps anywhere.
 - A meter is graphite; it takes the warn tone from 75 % and the bad tone from 90 % of its ceiling, and no series colour
   otherwise. Colour in the chrome is state only.
@@ -145,7 +154,7 @@ click, and keeps the working screen where it was.
   `data-scroll-restoration-id`, stored by address before the reload and put back once the data has rendered). A screen that cannot read an answer
   because the server is newer shows its skeleton, not words; only after 20 s without the new bundle does it say so. An answer
   that only adds a field is read as it is.
-- **Every route renders its skeleton at once** (Needs you, the Overview, Chain, Improve, an Issue, an artifact, an open card's
+- **Every route renders its skeleton at once** (Needs you, the Pulse, Work, Targets, an Issue, an artifact, an open card's
   body), and every link to an Issue or an artifact warms its data and its code on hover and focus (the route's loader, run by
   the router's intent preload; the Needs-you cards do the same for a review's artifact and a Decision), so opening it after a
   hover renders with no skeleton at all.
@@ -161,25 +170,25 @@ Each screen of the navigation answers one question, shown under its title (`purp
 
 | Screen | The question it answers |
 |-|-|
-| Overview | Where does the factory stand right now, and what needs me first? |
+| Pulse | Where does the factory stand right now, and what needs me first? |
 | Needs you | What wants my answer, my review or my hands? |
-| Chain | What depends on what, and what holds the next step back? |
+| Work | What depends on what, and what holds the next step back? |
+| Reading | Which Concepts, Specs and Reports are there to read or to judge? |
 | Projects | How is each project doing, and what runs, ships and comes next in it? |
-| Artifacts | Which Concepts, Specs and Reports are there to read or to judge? |
-| Improve | Is the factory getting better against its targets, and where does it fall short? |
-| Throughput | Is the host the limit, and what holds the queue back? |
+| Targets | Is the factory getting better against its targets, and where does it fall short? |
+| Capacity | Is the host the limit, and what holds the queue back? |
 | Accounts | Will each subscription be full at its reset, and if not, why? |
 
-- **Overview** (home, `/`; it was Flow, and `/flow` redirects here with its filters): a band of four panels first, left
+- **Pulse** (home, `/`, today the former Overview page until the pulse page lands; before that it was Flow, and `/flow` redirects here with its filters): a band of four panels first, left
   to right as the owner reads them: what needs him (the count and the three open longest, each opening Needs you),
   production (the projects with an open incident Issue, red; how many ships are Checking), what shipped in the last 24
-  hours by project, and the host in one line (load, memory, swap on the strip's meter rule) with the queue's binding
+  hours by project, and the host in one line (load, memory, swap, graphite until 75 % / 90 %) with the queue's binding
   reason (the reason kind keeping the most not-started Issues out, its count and the first one's message, and the queue's
   state when it drains). Then the stat row (not started, in work, checking, shipped this week, each a StatCard
   with its sparkline), the trend chart (its window control is 24 h, 7 d, 30 d, opening on 7 d by the hour; 24 h and 7 d
   are by the hour, 30 d by the day), the project digests, and under them the list of Issues a filter opens: a sortable
-  table, collapsed until a word, project or origin is picked, with a link to the Chain. There are no state columns; the
-  Chain is the view of the work. Regressions stay on a project's own page: the band reads only what the Overview already
+  table, collapsed until a word, project or origin is picked, with a link to Work. There are no state columns;
+  Work is the view of the work. Regressions stay on a project's own page: the band reads only what the Pulse already
   loads (the flow model, the needs, the host meters).
 - **Needs you**: a "Since you were here" band on top, and under it one line of the owner's own load (the last 7 days: acts per 100 shipped Issues with the share that needed him, Errands per day, each beside its target; text, no cards, so the list stays near the top). Its head says since when, in words; each category that has something shows a
   figure, its label with an InfoHint, and one plain sentence of what happened and whether it wants anything from the owner;
@@ -190,7 +199,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
 - **Issue**: a header (title, project, KindBadge, Lozenge, age, actions), a PropertyList of the facts, tabs for overview,
   activity (StepRail of the event log in words), evidence and checkpoints; a right panel with properties and the chain
   around it.
-- **Chain**: basalt-ui's `ChainView` on a canvas step (the owner's choice over the 320 x 144 cards, Issue 4455): a node is the
+- **Work** (the chain, `/chain`): basalt-ui's `ChainView` on a canvas step (the owner's choice over the 320 x 144 cards, Issue 4455): a node is the
   title, a line with an Issue's number, the project and the seat letters, and the state as a word; a blocked edge is solid warn, a done one
   dashed, and a legend names them. No local copy or restyle of
   the part: what a node lacks (reason, age, kind, the planned outline) is basalt-ui's to add. **A chain of more than 60 nodes
@@ -201,15 +210,15 @@ Each screen of the navigation answers one question, shown under its title (`purp
   nodes are folded. Smaller chains are drawn whole. Under it a schedule puts every
   row that waits on a date on a time axis from now, with a gridline per day or week (a row past 120 days sits in "Later",
   after a break mark on the axis).
-- **Improve**: ordered by what needs attention, not by topic. The KPIs of the catalogue in one band, "N of M targets met" beside the
+- **Targets** (`/improve`): ordered by what needs attention, not by topic. The KPIs of the catalogue in one band, "N of M targets met" beside the
   heading, off target first, then those with no target yet (the sub line says why), on target and not measured, all on one
   4-column lattice of StatCards; Friction, a ranked list (the top five with a bar, the count and the change
   against the window before, the rest folded); the finders table (figure, verdicts, cost); the muted finders; the seats and the reviewers.
-  Capacity is not here: its cards and tables live on Throughput, and no table appears on both screens. Every KPI card's ⓘ holds one plain sentence of
+  Capacity is not here: its cards and tables live on the Capacity page, and no table appears on both screens. Every KPI card's ⓘ holds one plain sentence of
   what it means and which way is good, then what is counted; a KPI with no figure says "Not measured" and why, never a zero. Each
   KPI card has its target as a dashed line and the distance to it, the last window against the one before.
-- **Accounts**: the one screen that steers. A strip of the order the lane gives now (the lane switch is a search param; each place carries the rule's reason, a closed account says why), the quota used at reset as the KPI's last six weeks (MiniBars, one hue, the figure and a tooltip per bar), then one full-width panel per account on the card step: header (name, plan, the mode as a Lozenge with its expiry and whether it was set by hand or is the registry's, "N leads running", no list of Issues), one line of forecast in words ("Full Fri 14:00", or "Ends at 38 %, the rest expires Tue 16:00"), then the Logins: one line per machine and check, this machine first ("mini Login Ends Thu 26 Nov · 6.9 d left", "macbook Quota No quota sample for 7 h (token rejected?)"), toned good, warn or bad by the package's own grade (`health` of `GET /v1/accounts`, as the keepalive or `claude-account health` last read it, with its age beside the title); what the package says of a whole machine (unreachable, re-login requests waiting for a click) is a line above the panels; then three columns from 1024 px: each limit as a Meter with its reset and below it each lane's verdict; the weekly percent at the last eight resets as bars; and the four intents named by what the owner wants (Fill first, Hold for a model, Pause, Back to normal), each with its expiry choice beside it. One account is one panel under the band, eight are a list of the same panel: no grid of cards, so a lone account never sits in an empty area. Every verdict is the package's (`lib/accounts.ts` words them and builds the bodies); a refusal shows the API's words under the buttons. The strip shows the mode beside an account's meter when it is not normal, and `login` or `quota` in the tone of the worst row when the package grades one warn or fail (its popover names machine and date); an ok login adds nothing there.
-- **Throughput**: a host row of five StatCards leads, numbers first (`host.now`, `host.signals`): CPU busy in percent, memory used and swap used as GB of their totals (a bar of the RAM), memory pressure (the kernel's word, its trend and the minutes above normal), and load against its ceiling with the cores named (`hostFigures` in `lib/throughput.ts`); every card has an InfoHint, the load one says how load differs from CPU percent and why admission uses it. Under it, the three questions the owner asks of the host, each a StatCard (`GET /v1/throughput`'s `answers`, the sentence written by the server): is the host the limit right now (the pressure level with a "The limit" or "Not the limit" verdict and its trend), what do queued Issues wait for (the binding reason in hours, per day), what is the largest avoidable cost (the tenant class over its budget, or the open improvement with its before, target and after). The three are the first screen at 1800x1200 and nothing on them needs interpretation. The window (24 hours, 7 days, 14 days) is in the sidebar and the header says where counting started (`config/throughput.json`) and when the window is cut by it. Under them one closed `Fold` per detail, in the order of the answers: CPU, memory, swap, pressure and load charts (the busiest minute of each bucket, memory and load with their RAM and ceiling as the dashed line) with the five largest processes; the queue's hours per reason with the lead time as one segmented bar; memory by class, tenants and projects; the project scorecard; the improvements ledger (a finding from before the epoch reads "Not measured" with its reason). Between the answers and the details, three capacity cards (`GET /v1/capacity-loop`, the window in days: Issues closed, minutes over the load ceiling, test slot wait), and one more closed fold holds the test-slot steps by peak memory, the `after` edges by shared files, the reaper line and the settings in force. A detail draws nothing until opened. Tables sit on a card step with hairlines between rows and scroll inside themselves when too narrow.
+- **Accounts**: the one screen that steers. A strip of the order the lane gives now (the lane switch is a search param; each place carries the rule's reason, a closed account says why), the quota used at reset as the KPI's last six weeks (MiniBars, one hue, the figure and a tooltip per bar), then one full-width panel per account on the card step: header (name, plan, the mode as a Lozenge with its expiry and whether it was set by hand or is the registry's, "N leads running", no list of Issues), one line of forecast in words ("Full Fri 14:00", or "Ends at 38 %, the rest expires Tue 16:00"), then the Logins: one line per machine and check, this machine first ("mini Login Ends Thu 26 Nov · 6.9 d left", "macbook Quota No quota sample for 7 h (token rejected?)"), toned good, warn or bad by the package's own grade (`health` of `GET /v1/accounts`, as the keepalive or `claude-account health` last read it, with its age beside the title); what the package says of a whole machine (unreachable, re-login requests waiting for a click) is a line above the panels; then three columns from 1024 px: each limit as a Meter with its reset and below it each lane's verdict; the weekly percent at the last eight resets as bars; and the four intents named by what the owner wants (Fill first, Hold for a model, Pause, Back to normal), each with its expiry choice beside it. One account is one panel under the band, eight are a list of the same panel: no grid of cards, so a lone account never sits in an empty area. Every verdict is the package's (`lib/accounts.ts` words them and builds the bodies); a refusal shows the API's words under the buttons.
+- **Capacity** (`/throughput`): a host row of five StatCards leads, numbers first (`host.now`, `host.signals`): CPU busy in percent, memory used and swap used as GB of their totals (a bar of the RAM), memory pressure (the kernel's word, its trend and the minutes above normal), and load against its ceiling with the cores named (`hostFigures` in `lib/throughput.ts`); every card has an InfoHint, the load one says how load differs from CPU percent and why admission uses it. Under it, the three questions the owner asks of the host, each a StatCard (`GET /v1/throughput`'s `answers`, the sentence written by the server): is the host the limit right now (the pressure level with a "The limit" or "Not the limit" verdict and its trend), what do queued Issues wait for (the binding reason in hours, per day), what is the largest avoidable cost (the tenant class over its budget, or the open improvement with its before, target and after). The three are the first screen at 1800x1200 and nothing on them needs interpretation. The window (24 hours, 7 days, 14 days) is in the page bar and the header says where counting started (`config/throughput.json`) and when the window is cut by it. Under them one closed `Fold` per detail, in the order of the answers: CPU, memory, swap, pressure and load charts (the busiest minute of each bucket, memory and load with their RAM and ceiling as the dashed line) with the five largest processes; the queue's hours per reason with the lead time as one segmented bar; memory by class, tenants and projects; the project scorecard; the improvements ledger (a finding from before the epoch reads "Not measured" with its reason). Between the answers and the details, three capacity cards (`GET /v1/capacity-loop`, the window in days: Issues closed, minutes over the load ceiling, test slot wait), and one more closed fold holds the test-slot steps by peak memory, the `after` edges by shared files, the reaper line and the settings in force. A detail draws nothing until opened. Tables sit on a card step with hairlines between rows and scroll inside themselves when too narrow.
 - **Artifact**: a header band (a link back to its Issue with the Issue's Lozenge and project, the title, kind, format,
   author and age, the revision selector, and for a Concept or Spec the verdict as one button whose popover holds the four
   words, each with a one-line consequence under it, and a note; once given it is a Lozenge). Under it three panes in a row from 1024 px (`react-resizable-panels` through `components/ui/resizable.tsx`): the document, Contents (from 1280 px) and Comments, with drag handles between them, sizes a browser remembers (`localStorage`, one layout for three panes and one for two), each folding to a 40 px rail (a button on the pane's header, or a drag below its minimum). Minimums: the document 420 px, Contents 176 px (a 12-character word fits unbroken), Comments 288 px (a readable comment line); defaults Contents 240 px, Comments 384 px (480 px from 1800 px). Under 1280 px the contents are a collapsible bar under the header; the phone and the peek keep the stacked layout. Contents entries never break inside a word, run two lines at most with the full title on hover, step in 16 px per level, and mark the section in view. The document is **centred** in its pane. A `<details><summary>` block in Markdown (the way a Spec keeps to a page) renders as a card closed to its summary line and opens on a click; a comment on a passage inside it opens it. Reading: 18 px body at line height 1.65 and a measure near 76 characters (Markdown, and every HTML artifact through the Console's reading stylesheet in the frame, which wraps each table in a div that scrolls sideways so it holds the text column), and a header control for smaller (16 px), default and larger (20 px), kept per browser. An HTML artifact also follows the Console's theme (the page sends the resolved theme and its changes; one that declares no colour scheme gets a Basalt dark base in dark, nothing inverted, screenshots never recoloured), keeps every heading and running text in that one centred column, lets a picture wider than the column (a screenshot, a diagram) use the pane up to its own width, gives a `data-wide` table the same and any other `data-wide` block (a grid, a chart's container) the pane up to its own `max-width`, releasing a wrapper that holds only that one thing so it neither clips nor scrolls it, and opens a picture in a lightbox on a click (arrows, "n / N", Esc, natural size on a second click). The shared template and `public/frame/frame.js` state which rules the Console enforces; `data-measure` keeps a picture in the column.
@@ -232,13 +241,13 @@ The words a person reads are part of the screen, built with its layout. They fol
 "UI and product surfaces") and `docs/language.md`; `bun run --cwd apps/console copy` (in `make check`, with `test/copy.test.ts`)
 holds what a script can hold.
 
-- **A label is an action:** verb and object ("Send verdict", "Open the Chain"), never "Submit", "OK" or "Click here".
+- **A label is an action:** verb and object ("Send verdict", "Open Work"), never "Submit", "OK" or "Click here".
 - **An error says what happened and what to do next:** "The server cannot be reached. This page retries by itself; check that the
   factory is running." Never a bare "Error" or "Failed", never blame.
 - **An empty state says why it is empty and gives the first step:** a title and one `cause` line under it, and at most one
   button. The line says why, with the next step when there is one; it is not a second title.
 - **Every StatCard has a `hint`** (never `undefined`): the glossary word for what the figure counts. A figure of the host, an
-  Issue, a project or the queue (Throughput, the Issue and project pages, the Overview's Shipped) uses a word of "The host" or "The figures
+  Issue, a project or the queue (Capacity, the Issue and project pages, the Pulse's Shipped) uses a word of "The host" or "The figures
   on a card" in `docs/language.md`, whose definition ends in "What to do:" and the step. An Improve KPI is a measure against a
   target: its hint is the glossary word, and the same ⓘ says what it counts and which way is good. An `InfoHint` beside a word
   with a definition longer than two sentences carries "Read more in the language guide"; a card's ⓘ holds words only, so it has no link.

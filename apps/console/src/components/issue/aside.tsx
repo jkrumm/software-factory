@@ -144,7 +144,7 @@ export function ChainAround({ issue }: { issue: Issue }) {
           </>
         ) : null}
         <Link to="/chain" className={LINK_CLASS}>
-          Open the Chain
+          Open Work
         </Link>
       </div>
     </Section>

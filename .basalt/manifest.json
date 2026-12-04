@@ -1,9 +1,9 @@
 {
   "format": 1,
-  "profile": "parts",
+  "profile": "app",
   "version": "3.2.0",
   "roots": {
-    "apps/console/src": "parts"
+    "apps/console/src": "app"
   },
   "ejected": {
     "apps/console/src#command": {

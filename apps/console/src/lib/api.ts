@@ -32,6 +32,7 @@ import {
   SeatsModel,
   MachineModel,
   NeedsModel,
+  PulseModel,
   ReadIssueCards,
   ReadIssueDetail,
   SignalAck,
@@ -132,6 +133,8 @@ async function getJson<T>(path: string, schema: Schema<T>, signal?: AbortSignal)
 }
 
 export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal)
+/** The factory's pulse (`GET /v1/pulse`): the header's flow line. */
+export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
 /** What happened since the owner's last visit. The owner's read moves the visit marker: only the Needs-you screen calls it. */
 export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)

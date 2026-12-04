@@ -1,5 +1,8 @@
 import { INTAKE_KINDS, NEED_KINDS, type NeedItem } from '@software-factory/contract'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { useControl } from 'basalt-ui'
+import { filterSlot, spec } from 'basalt-ui/controls'
+import { pick } from '@/lib/pick-control'
 import { useEffect, useRef, useState } from 'react'
 import { InfoHint, type InfoWord } from '@/components/kit'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
@@ -9,7 +12,6 @@ import { SetByYouList } from '@/components/needs/set-by-you'
 import { SinceBand } from '@/components/needs/since-band'
 import { NeedsSkeleton } from '@/components/skeletons'
 import { EmptyState, Page, PageHeader } from '@/components/page'
-import { ActiveFilters, type FilterChip, SidebarEntry, SidebarSection } from '@/components/sidebar'
 import {
   intakeOf,
   KIND_LABEL,
@@ -21,9 +23,11 @@ import {
   visibleNeeds,
   visibleSettings,
 } from '@/lib/needs'
+import { needsFilters } from '@/lib/filters'
 import { useNow } from '@/lib/now'
 import { useOpenIssueCards, useNeeds } from '@/lib/queries'
 import { useScreen, useScreenNote } from '@/lib/screen'
+import { z } from 'zod'
 
 interface NeedsSearch {
   item?: string
@@ -33,7 +37,7 @@ interface NeedsSearch {
   mode?: 'desk'
 }
 
-/** The words an InfoHint defines for a kind's heading and its sidebar entry. */
+/** The words an InfoHint defines for a kind's heading. */
 const KIND_HINT = {
   review: 'review',
   decision: 'decision',
@@ -42,23 +46,15 @@ const KIND_HINT = {
   long_wait: 'long wait',
 } as const satisfies Record<NeedItem['kind'], InfoWord>
 
-const SELECT =
-  'h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
-
 export const Route = createFileRoute('/needs-you')({
   /**
    * `item` is the deep link of one item: `/needs-you?item=<key>`, also where `/checkpoints/<key>` lands. `kind` shows one
    * kind and `project` one project (the repo, or "App feedback"); both are linkable. `mode=desk` is Back at desk.
    */
-  validateSearch: (search: Record<string, unknown>): NeedsSearch => {
-    const kind = NEED_KINDS.find((k) => k === search.kind)
-    return {
-      ...(typeof search.item === 'string' && search.item !== '' ? { item: search.item } : {}),
-      ...(kind ? { kind } : {}),
-      ...(typeof search.project === 'string' && search.project !== '' ? { project: search.project } : {}),
-      ...(search.mode === 'desk' ? { mode: 'desk' as const } : {}),
-    }
-  },
+  validateSearch: needsFilters.extend(
+    z.object({ item: z.string().optional().catch(undefined), mode: z.literal('desk').optional().catch(undefined) }),
+  ),
+  search: { middlewares: needsFilters.middlewares },
   component: NeedsYou,
 })
 
@@ -67,10 +63,12 @@ function NeedsYou() {
   const { data, error, dataUpdatedAt } = needs
   const screen = useScreen(needs)
   const note = useScreenNote(screen, error)
-  const { item: openId, kind: rawKind, project, mode } = Route.useSearch()
+  const { item: openId, mode } = Route.useSearch()
   const desk = mode === 'desk'
-  // an unknown `kind` still reaches here from the raw URL (the root route validates nothing)
-  const only = NEED_KINDS.find((k) => k === rawKind)
+  const [rawKind] = useControl(needsFilters.field.kind)
+  const only = rawKind === '' ? undefined : rawKind
+  const [rawProject] = useControl(needsFilters.field.project)
+  const project = rawProject === '' ? undefined : rawProject
   const navigate = useNavigate({ from: Route.fullPath })
   const now = useNow(30_000)
   const cards = useOpenIssueCards()
@@ -80,11 +78,16 @@ function NeedsYou() {
 
   // the tab says the one number: what is his, and at the desk the Errands
   const waiting = data ? (desk ? data.counts.errand : data.counts.yours) : 0
+  // the shell sets the screen's name as the tab title on each of its renders; this title carries the count, so it stays
   useEffect(() => {
-    document.title = needsTitle(waiting, desk)
-    return () => {
-      document.title = 'Software Factory'
+    const title = needsTitle(waiting, desk)
+    const apply = () => {
+      if (document.title !== title) document.title = title
     }
+    apply()
+    const observer = new MutationObserver(apply)
+    observer.observe(document.head, { subtree: true, childList: true, characterData: true })
+    return () => observer.disconnect()
   }, [waiting, desk])
 
   const filters: NeedsSearch = { ...(only ? { kind: only } : {}), ...(project ? { project } : {}) }
@@ -92,16 +95,10 @@ function NeedsYou() {
     setSent(message)
     void navigate({ search: { ...filters, ...(desk ? { mode: 'desk' as const } : {}) }, replace: true })
   }
-  const setFilter = (name: 'kind' | 'project', value: string) =>
-    void navigate({
-      search: { ...(openId ? { item: openId } : {}), ...filters, [name]: value || undefined },
-      replace: true,
-    })
-
   if (!data)
     return (
       <Page wide>
-        <PageHeader title="Needs you" loading={screen === 'loading'} note={note} />
+        <PageHeader title="Needs you" loading={screen === 'loading'} holdBar={screen === 'loading'} note={note} />
         <SinceBand now={now} />
         {screen === 'loading' ? <NeedsSkeleton /> : null}
       </Page>
@@ -186,109 +183,27 @@ function NeedsYou() {
   const kinds = kindCounts(data.items, project)
   const projects = projectCounts(data.items, only)
   const projectNames = projectsOfNeeds(data.items, project)
-  const chips: FilterChip[] = [
-    ...(only
-      ? [
-          {
-            key: 'kind',
-            label: `Kind: ${KIND_LABEL[only]}`,
-            render: (props: Parameters<FilterChip['render']>[0]) => (
-              <Link to="/needs-you" search={project ? { project } : {}} {...props} />
-            ),
-          },
-        ]
-      : []),
-    ...(project
-      ? [
-          {
-            key: 'project',
-            label: `Project: ${project}`,
-            render: (props: Parameters<FilterChip['render']>[0]) => (
-              <Link to="/needs-you" search={only ? { kind: only } : {}} {...props} />
-            ),
-          },
-        ]
-      : []),
-  ]
+  const controls = filterSlot([
+    spec(needsFilters.field.kind, 'Kind', {
+      options: [{ value: '', label: 'All' }, ...NEED_KINDS.map((kind) => ({ value: kind, label: KIND_LABEL[kind] }))],
+      facets: NEED_KINDS.map((kind) => ({ value: kind, count: kinds[kind] })),
+    }),
+    spec(needsFilters.field.project, 'Project', {
+      as: pick,
+      options: [{ value: '', label: 'All' }, ...projectNames.map((name) => ({ value: name, label: name }))],
+      facets: projectNames.map((name) => ({ value: name, count: projects[name] ?? 0 })),
+    }),
+  ])
   return (
     <Page wide>
       <PageHeader
         title="Needs you"
         note={needsNote(visible.length, data.counts, only !== undefined || project !== undefined)}
+        controls={controls}
       />
       <SinceBand now={now} />
       <OwnerLoadLine load={data.load} />
       {modes}
-      <SidebarSection title="Kinds">
-        <SidebarEntry
-          label="All"
-          pressed={!only}
-          render={(props) => <Link to="/needs-you" search={project ? { project } : {}} {...props} />}
-        />
-        {NEED_KINDS.map((kind) => (
-          <SidebarEntry
-            key={kind}
-            label={KIND_LABEL[kind]}
-            count={kinds[kind]}
-            hint={KIND_HINT[kind]}
-            pressed={only === kind}
-            render={(props) => (
-              <Link
-                to="/needs-you"
-                search={{ ...(project ? { project } : {}), ...(only === kind ? {} : { kind }) }}
-                {...props}
-              />
-            )}
-          />
-        ))}
-      </SidebarSection>
-      <SidebarSection title="Projects">
-        <SidebarEntry
-          label="All"
-          pressed={!project}
-          render={(props) => <Link to="/needs-you" search={only ? { kind: only } : {}} {...props} />}
-        />
-        {projectNames.map((name) => (
-          <SidebarEntry
-            key={name}
-            label={name}
-            count={projects[name] ?? 0}
-            pressed={project === name}
-            render={(props) => (
-              <Link
-                to="/needs-you"
-                search={{ ...(only ? { kind: only } : {}), ...(project === name ? {} : { project: name }) }}
-                {...props}
-              />
-            )}
-          />
-        ))}
-      </SidebarSection>
-      <ActiveFilters chips={chips} />
-      <div className="mb-4 flex flex-wrap gap-3 md:hidden">
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          Kind
-          <select className={SELECT} value={only ?? ''} onChange={(e) => setFilter('kind', e.target.value)}>
-            <option value="">All kinds</option>
-            {NEED_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {KIND_LABEL[kind]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          Project
-          <select className={SELECT} value={project ?? ''} onChange={(e) => setFilter('project', e.target.value)}>
-            <option value="">All projects</option>
-            {projectNames.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
       {notice}
       <PushToMacbook items={data.items} onSent={onSent} />
       {only || project ? (

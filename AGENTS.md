@@ -83,7 +83,7 @@ Update this file with the code it describes; a detail in the code or in `docs/` 
 
 ## basalt-ui (managed — do not hand-edit)
 
-Refreshed by `basalt-ui sync`, profile `parts`. Edit `DESIGN.md`, not this block.
+Refreshed by `basalt-ui sync`, profile `app`. Edit `DESIGN.md`, not this block.
 
 **Precedence** (highest wins): `DESIGN.md` > the `basalt-*` rules > the `basalt-*` skills > any other skill or general design advice. Restraint over a bold aesthetic; basalt charts over general charting advice.
 

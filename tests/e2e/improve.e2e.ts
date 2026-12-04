@@ -119,7 +119,7 @@ const readSeats = (apiUrl: string) => api<SeatsModel>(apiUrl, '/v1/seats?days=7'
 test('one card per KPI in the order the Console shows, each the figures the API says', async ({ page, apiUrl }) => {
   const [kpis, friction] = await read(apiUrl, 7)
   await page.goto('/improve')
-  await expect(page.getByRole('heading', { name: 'Improve', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Targets', level: 1 })).toBeVisible()
   await expect(page.getByText(`Last 7 days, ${windowWords(kpis.window)}`, { exact: true })).toBeVisible()
 
   const grid = page.getByRole('group', { name: 'Key figures' })
@@ -219,10 +219,14 @@ test('every KPI card title and the watches carry an InfoHint with the generated 
 test('the window switch sets the URL, the note and the numbers', async ({ page, apiUrl }) => {
   const [kpis] = await read(apiUrl, 30)
   await page.goto('/improve')
-  await expect(page.getByRole('link', { name: '7 days' })).toHaveAttribute('aria-current', 'page')
-  await page.getByRole('link', { name: '30 days' }).click()
-  await expect(page).toHaveURL(/\/improve\?days=30$/)
-  await expect(page.getByRole('link', { name: '30 days' })).toHaveAttribute('aria-current', 'page')
+  await expect(
+    page.locator('[data-slot="page-bar-controls"]').getByRole('button', { name: '7 days', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('[data-slot="page-bar-controls"]').getByRole('button', { name: '30 days', exact: true }).click()
+  await expect(page).toHaveURL(/\/improve\?days=30d$/)
+  await expect(
+    page.locator('[data-slot="page-bar-controls"]').getByRole('button', { name: '30 days', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText(`Last 30 days, ${windowWords(kpis.window)}`, { exact: true })).toBeVisible()
   await openFolds(page)
   await expectCards(page, kpis)

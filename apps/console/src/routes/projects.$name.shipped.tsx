@@ -18,6 +18,7 @@ function ProjectShipped() {
   const wide = useMediaQuery('(min-width: 768px)')
   if (!page.data) return <ProjectTabSkeleton />
   return (
+    // oxlint-disable-next-line basalt/page-root -- a project tab inside its page's own Page; rebuilt by its own row
     <div className="grid gap-10">
       <ProductionSection page={page.data} now={now} />
       <ShippedHistory page={page.data} now={now} side={wide ? 'right' : 'bottom'} />

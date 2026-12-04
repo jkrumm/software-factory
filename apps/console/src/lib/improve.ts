@@ -33,12 +33,6 @@ export const WINDOW_DAYS = [7, 30, 90] as const
 export type WindowDays = (typeof WINDOW_DAYS)[number]
 export const DEFAULT_WINDOW: WindowDays = 7
 
-/** `?days=` as the screen reads it: one of the three windows, anything else the default. */
-export function windowOf(value: unknown): WindowDays {
-  const days = typeof value === 'string' ? Number(value) : value
-  return WINDOW_DAYS.find((choice) => choice === days) ?? DEFAULT_WINDOW
-}
-
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR

@@ -51,7 +51,7 @@ test('a card header and the other pressable controls show a pointer, and the car
   )
   await header.hover()
   await expect(surface).not.toHaveCSS('background-color', before)
-  await expect(page.getByRole('button', { name: 'Open command palette' })).toHaveCSS('cursor', 'pointer')
+  await expect(page.getByRole('button', { name: 'Search' })).toHaveCSS('cursor', 'pointer')
 })
 
 test('the list groups what waits and the open cards show everything the owner decides on, with no id on screen', async ({
@@ -163,9 +163,7 @@ test('every card title is a link to its deep link, and following it opens the ca
   await expect(titleOf(page, first.title)).not.toHaveAttribute('aria-current', 'page')
 })
 
-test('the kind headings and the kind entries of the sidebar carry an InfoHint with the generated text', async ({
-  page,
-}) => {
+test('the kind headings carry an InfoHint with the generated text', async ({ page }) => {
   await page.goto('/needs-you')
   const kinds = {
     review: 'Reviews',
@@ -176,7 +174,6 @@ test('the kind headings and the kind entries of the sidebar carry an InfoHint wi
   const words = { review: 'review', decision: 'decision', errand: 'errand', held_signal: 'quarantined signal' } as const
   for (const kind of Object.keys(kinds) as (keyof typeof kinds)[]) {
     await expectHint(page.locator(`main section[aria-labelledby="needs-${kind}"]`), words[kind])
-    await expectHint(page.locator('aside').getByRole('group', { name: 'Kinds' }), words[kind])
   }
 })
 

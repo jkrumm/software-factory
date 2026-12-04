@@ -1,25 +1,24 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
+import { useControl } from 'basalt-ui'
+import { filterSlot, spec } from 'basalt-ui/controls'
+import { pick } from '@/lib/pick-control'
 import { useMemo, useState } from 'react'
 import { Schedule } from '@/components/chain/schedule'
 import { EmptyState, Page, PageHeader } from '@/components/page'
-import { ActiveFilters, SidebarEntry, SidebarSection } from '@/components/sidebar'
 import { type ChainFilters, chainCounts, chainOf, isolatedNote, projectsOf } from '@/lib/chain'
 import { ChainSkeleton } from '@/components/skeletons'
+import { chainFilters } from '@/lib/filters'
 import { collapseOf, toggled } from '@/lib/chain-collapse'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { chainQuery, queryClient, useChain } from '@/lib/queries'
 
-const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
-
 export const Route = createFileRoute('/chain')({
   /** `project` keeps that project's nodes and the nodes they are joined to: `/chain?project=argo` is a linkable view. */
-  validateSearch: (search: Record<string, unknown>): ChainFilters => {
-    const project = text(search.project)
-    return project ? { project } : {}
-  },
+  validateSearch: chainFilters.validateSearch,
+  search: { middlewares: chainFilters.middlewares },
   /**
    * The graph is its own chunk, the other screens do not carry them. The loader fetches it (and the chain)
-   * ahead of the paint: the router runs it on hover and focus of the sidebar link, and `main.tsx` preloads the route
+   * ahead of the paint: the router runs it on hover and focus of the rail link, and `main.tsx` preloads the route
    * when the page is idle, so the first paint finds the graph's code already evaluated.
    */
   loader: () => {
@@ -29,16 +28,13 @@ export const Route = createFileRoute('/chain')({
   component: Chain,
 })
 
-const SELECT =
-  'h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
-
 function Chain() {
   const chain = useChain()
   const { data, error } = chain
   const screen = useScreen(chain)
   const screenNote = useScreenNote(screen, error)
-  const filters = Route.useSearch()
-  const navigate = useNavigate({ from: Route.fullPath })
+  const [project] = useControl(chainFilters.field.project)
+  const filters = useMemo<ChainFilters>(() => (project ? { project } : {}), [project])
   const { default: ChainGraph } = Route.useLoaderData()
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const open = (id: string) => setExpanded((now) => toggled(now, id))
@@ -48,7 +44,13 @@ function Chain() {
   if (!data || !whole || !view)
     return (
       <Page full>
-        <PageHeader title="Chain" compact loading={screen === 'loading'} note={screenNote} />
+        <PageHeader
+          title="Work"
+          compact
+          loading={screen === 'loading'}
+          holdBar={screen === 'loading'}
+          note={screenNote}
+        />
         {screen === 'loading' ? <ChainSkeleton /> : null}
       </Page>
     )
@@ -64,42 +66,18 @@ function Chain() {
       : ''
   const note = `${waiting} blocked, ${whole.edges.length - waiting} done${folded}${isolated > 0 ? `. ${isolatedNote(isolated)}` : ''}`
 
+  const controls = filterSlot([
+    spec(chainFilters.field.project, 'Project', {
+      as: pick,
+      options: [{ value: '', label: 'All' }, ...projects.map((repo) => ({ value: repo, label: repo }))],
+      // the Issues and plan rows of a project drawn in the chain, in any state: not the ready count
+      facets: projects.map((repo) => ({ value: repo, count: counts.projects[repo]?.drawn ?? 0 })),
+    }),
+  ])
+
   return (
     <Page full>
-      <PageHeader title="Chain" note={note} compact />
-      <SidebarSection title="Projects">
-        <SidebarEntry
-          label="All"
-          pressed={!filters.project}
-          render={(props) => <Link to="/chain" search={{}} {...props} />}
-        />
-        {projects.map((repo) => (
-          <SidebarEntry
-            key={repo}
-            label={repo}
-            count={counts.projects[repo]?.drawn ?? 0}
-            countLabel="in chain"
-            countTitle={`${counts.projects[repo]?.drawn ?? 0} Issues and plan rows of ${repo} drawn in the chain, in any state: not the ready count`}
-            pressed={filters.project === repo}
-            render={(props) => (
-              <Link to="/chain" search={filters.project === repo ? {} : { project: repo }} {...props} />
-            )}
-          />
-        ))}
-      </SidebarSection>
-      <ActiveFilters
-        chips={
-          filters.project
-            ? [
-                {
-                  key: 'project',
-                  label: `Project: ${filters.project}`,
-                  render: (props) => <Link to="/chain" search={{}} {...props} />,
-                },
-              ]
-            : []
-        }
-      />
+      <PageHeader title="Work" note={note} compact controls={controls} />
       {expanded.size > 0 || view.groups.length > 0 ? (
         <div className="mb-3 flex min-h-7 items-center gap-3 text-sm text-muted-foreground">
           {expanded.size === 0 ? <span>Groups open on a click</span> : null}
@@ -119,23 +97,6 @@ function Chain() {
           ) : null}
         </div>
       ) : null}
-      <div className="mb-4 flex flex-wrap gap-3 md:hidden">
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          Project
-          <select
-            className={SELECT}
-            value={filters.project ?? ''}
-            onChange={(e) => void navigate({ search: { project: e.target.value || undefined }, replace: true })}
-          >
-            <option value="">All projects</option>
-            {projects.map((repo) => (
-              <option key={repo} value={repo}>
-                {repo}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
       {whole.edges.length === 0 ? (
         <EmptyState
           title="No dependencies"

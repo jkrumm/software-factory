@@ -80,7 +80,8 @@ function Kit() {
     now: KIT_NOW,
   })
   return (
-    <div className="flex w-full flex-col gap-10 px-4 py-6 md:px-8 md:py-8">
+    // oxlint-disable-next-line basalt/page-root -- the kit fixtures page is dropped by console-retire
+    <div className="relative flex w-full flex-col gap-10 px-4 py-6 md:px-8 md:py-8">
       <header className="flex flex-col gap-1">
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Kit</h1>
         <p className="text-sm text-muted-foreground">

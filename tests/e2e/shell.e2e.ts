@@ -1,19 +1,21 @@
 import { expect, test } from './fixtures.ts'
-import { badge, chip } from './shell-support.ts'
-import { accountsInService, api, askHands, needsCount } from './seed.ts'
+import { badge, chip, nav } from './shell-support.ts'
+import { askHands, needsCount } from './seed.ts'
 
 const SCREENS = [
-  { label: 'Overview', path: '/', key: 'O' },
+  { label: 'Pulse', path: '/', key: 'O' },
   { label: 'Needs you', path: '/needs-you', key: 'N' },
-  { label: 'Chain', path: '/chain', key: 'C' },
+  { label: 'Work', path: '/chain', key: 'C' },
+  { label: 'Reading', path: '/artifacts', key: 'A' },
   { label: 'Projects', path: '/projects', key: 'P' },
-  { label: 'Artifacts', path: '/artifacts', key: 'A' },
-  { label: 'Improve', path: '/improve', key: 'I' },
-  { label: 'Throughput', path: '/throughput', key: 'T' },
-  { label: 'Accounts', path: '/accounts', key: 'S' },
+  { label: 'Capacity', path: '/throughput', key: 'T' },
+  { label: 'Targets', path: '/improve', key: 'I' },
 ] as const
 
-test('the root is the Overview with its band, the badge is the API count and no id leaks onto the page', async ({
+/** Accounts is a page under Capacity: a key, no rail entry. */
+const KEYS = [...SCREENS, { label: 'Accounts', path: '/accounts', key: 'S' }] as const
+
+test('the root is the Pulse with its band, the badge is the API count and no id leaks onto the page', async ({
   page,
   apiUrl,
 }) => {
@@ -28,15 +30,18 @@ test('the root is the Overview with its band, the badge is the API count and no 
   expect(await page.getByTestId('overview-band').innerText()).not.toMatch(/issue_\d+|lead-\d+|#\d+/)
 })
 
-test('the eight screens open from the navigation and from G then O, N, C, P, A, I, T, S', async ({ page }) => {
+test('the seven places open from the rail, and from G then O, N, C, P, A, T, I and S for Accounts', async ({
+  page,
+}) => {
   await page.goto('/needs-you')
-  const nav = page.getByRole('navigation', { name: 'Main' })
   for (const { label, path } of SCREENS) {
-    await nav.getByRole('link', { name: label }).click()
+    await nav(page)
+      .getByRole('link', { name: new RegExp(`^${label}`) })
+      .click()
     await expect(page).toHaveURL(new RegExp(`${path}$`))
   }
   await page.locator('main').click()
-  for (const { path, key } of [...SCREENS].reverse()) {
+  for (const { path, key } of [...KEYS].reverse()) {
     await page.keyboard.press('g')
     await page.keyboard.press(key.toLowerCase())
     await expect(page).toHaveURL(new RegExp(`${path}$`))
@@ -47,7 +52,7 @@ test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape 
   page,
 }) => {
   await page.goto('/needs-you')
-  const trigger = page.getByRole('button', { name: 'Open command palette' })
+  const trigger = page.getByRole('button', { name: 'Search' })
   await trigger.focus()
   const dialog = page.getByRole('dialog')
 
@@ -55,8 +60,8 @@ test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape 
   await expect(dialog).toBeVisible()
   const input = dialog.getByRole('combobox')
   await expect(input).toBeFocused()
-  await input.fill('go to improve')
-  await expect(dialog.getByRole('option', { name: /Go to Improve/ })).toHaveAttribute('aria-selected', 'true')
+  await input.fill('go to targets')
+  await expect(dialog.getByRole('option', { name: /Go to Targets/ })).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
   await expect(page).toHaveURL(/\/improve$/)
@@ -112,7 +117,7 @@ test.describe('without the event stream', () => {
   })
 })
 
-test('offline after one load: the shell comes from the service worker and the chip shows the snapshot age', async ({
+test('offline after one load: the shell comes from the service worker and the header says Offline', async ({
   page,
   context,
 }) => {
@@ -127,8 +132,8 @@ test('offline after one load: the shell comes from the service worker and the ch
 
   await context.setOffline(true)
   await page.reload()
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
-  await expect(chip(page)).toHaveText(/Offline - snapshot from .+/)
+  await expect(nav(page)).toBeVisible()
+  await expect(chip(page)).toHaveText(/Offline/)
 })
 
 test('the listener serves without any header and refuses a write', async ({ playwright, consoleUrl }) => {
@@ -163,58 +168,4 @@ test('the app is installable: a manifest with its icons and an active service wo
     .toBe('activated')
   await page.reload()
   await expect.poll(() => page.evaluate('navigator.serviceWorker.controller?.state ?? null')).toBe('activated')
-})
-
-test.describe('layout', () => {
-  test.describe('phone', () => {
-    test.use({ viewport: { width: 390, height: 844 } })
-
-    test('the tab bar is at the bottom and the side rail is gone', async ({ page }) => {
-      await page.goto('/needs-you')
-      const nav = page.getByRole('navigation', { name: 'Main' })
-      await expect(nav).toHaveCount(1)
-      await expect(nav).toBeVisible()
-      const box = await nav.boundingBox()
-      expect(box?.y ?? 0).toBeGreaterThan(844 / 2)
-      expect(box?.width).toBeCloseTo(390, 0)
-    })
-  })
-
-  test.describe('desktop', () => {
-    test.use({ viewport: { width: 1280, height: 800 } })
-
-    test('the side rail is at the left and the tab bar is gone', async ({ page }) => {
-      await page.goto('/needs-you')
-      await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(1)
-      const box = await page.locator('aside').boundingBox()
-      expect(box?.x).toBe(0)
-      expect(box?.width).toBeLessThan(400)
-    })
-  })
-})
-
-test('the strip shows the counts, each account weekly and the host, and opens the detail', async ({ page, apiUrl }) => {
-  const flow = await api<{ work: Record<'notStarted' | 'inWork' | 'checking', number> }>(apiUrl, '/v1/flow')
-  const accounts = await accountsInService(apiUrl)
-  expect(accounts.length).toBeGreaterThan(0)
-  await page.goto('/needs-you')
-  const counts = page.getByRole('navigation', { name: 'Issues in flight' })
-  for (const [key, word] of [
-    ['notStarted', 'not started'],
-    ['inWork', 'in work'],
-    ['checking', 'checking'],
-  ] as const)
-    await expect(counts).toContainText(`${flow.work[key]} ${word}`)
-  for (const { account } of accounts)
-    await expect(page.getByRole('button', { name: new RegExp(`^${account}, `) })).toContainText(/\d+/)
-  const host = page.getByRole('button', { name: 'Host: load, memory and swap' })
-  for (const label of ['Load', 'Memory', 'Swap']) await expect(host).toContainText(label)
-  await host.click()
-  const hostDialog = page.getByRole('dialog', { name: 'Host: load, memory and swap' })
-  await expect(hostDialog).toContainText('Host, last 24 hours')
-  await page.keyboard.press('Escape')
-  await expect(hostDialog).toBeHidden()
-  const account = new RegExp(`^${accounts[0]?.account}, `)
-  await page.getByRole('button', { name: account }).click()
-  await expect(page.getByRole('dialog', { name: account })).toContainText('This week')
 })

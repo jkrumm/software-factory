@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { pickFilter } from './shell-support.ts'
 import { api } from './seed.ts'
 
 /**
@@ -95,10 +96,7 @@ test('the project filter is in the URL and narrows the nodes to the project and 
   await page.goto('/chain')
   await expect(nodes(page).first()).toBeVisible()
   const all = await nodes(page).count()
-  await page
-    .getByRole('group', { name: 'Projects' })
-    .getByRole('link', { name: /^quartz/ })
-    .click()
+  await pickFilter(page, 'Project', /^quartz/)
   await expect(page).toHaveURL(/\/chain\?project=quartz$/)
   const quartz = new Set(chain.nodes.flatMap((n) => (n.repo === 'quartz' ? [n.id] : [])))
   const keep = new Set(chain.edges.flatMap((e) => (quartz.has(e.from) || quartz.has(e.to) ? [e.from, e.to] : [])))
@@ -109,10 +107,7 @@ test('the project filter is in the URL and narrows the nodes to the project and 
   await expect(node(page, 'Choose the export format')).toHaveCount(0)
 
   await page.goto('/chain?project=pearl')
-  await expect(page.getByRole('group', { name: 'Projects' }).getByRole('link', { name: /^pearl/ })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(page.locator('[data-slot="page-bar-controls"]')).toContainText('pearl')
   await expect(node(page, 'Choose the export format')).toHaveCount(1)
   // the cross-project neighbour stays
   await expect(node(page, 'Add a retry to the export job')).toHaveCount(1)
@@ -159,7 +154,7 @@ test('the graph fits again when the window changes size', async ({ page }) => {
   await expect(first).toBeVisible()
   const before = await first.boundingBox()
   // narrower than the seeded graph, wider than the list's breakpoint: the graph is scaled down to the width
-  await page.setViewportSize({ width: 800, height: 900 })
+  await page.setViewportSize({ width: 720, height: 900 })
   await expect.poll(async () => (await first.boundingBox())?.width ?? 0).toBeLessThan(before?.width ?? 0)
   const region = await graph(page).boundingBox()
   if (!region) throw new Error('no box')
@@ -268,7 +263,7 @@ test('the schedule axis labels do not touch each other or Now', async ({ page })
   }
 })
 
-test('Needs you to Chain: the graph chunk is fetched before the click, and the first paint is quick', async ({
+test('Needs you to Work: the graph chunk is fetched before the click, and the first paint is quick', async ({
   page,
 }) => {
   const RUNS = 7
@@ -285,7 +280,7 @@ test('Needs you to Chain: the graph chunk is fetched before the click, and the f
       if (request.url().endsWith('.js')) loaded.push(request.url())
     })
     const ms = await page.evaluate<number>(`(async () => {
-      const link = [...document.querySelectorAll('nav[aria-label="Main"] a')].find((a) => a.textContent.includes('Chain'))
+      const link = [...document.querySelectorAll('nav[aria-label="Primary"] a')].find((a) => a.textContent.includes('Work'))
       const t0 = performance.now()
       link.click()
       for (;;) {
@@ -308,12 +303,4 @@ test('Needs you to Chain: the graph chunk is fetched before the click, and the f
   console.log(
     `Needs you -> Chain: median ${median.toFixed(0)} ms over ${RUNS} runs (${times.map((t) => t.toFixed(0)).join(', ')})`,
   )
-})
-
-test('the sidebar number of a project is labelled as what it counts, never as a state', async ({ page }) => {
-  await page.goto('/chain')
-  const link = page.getByRole('group', { name: 'Projects' }).getByRole('link', { name: /^quartz/ })
-  await expect(link.getByText('in chain')).toBeVisible()
-  await expect(link.getByLabel(/^\d+ in chain$/)).toBeVisible()
-  await expect(link).not.toContainText(/queued|working|waiting/i)
 })

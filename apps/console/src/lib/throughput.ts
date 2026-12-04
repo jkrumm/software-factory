@@ -4,13 +4,8 @@ import type { LANGUAGE } from './language.gen'
 
 /** The windows the page reads, in hours: a day, a week, two weeks (the minute rows are kept 14 days). */
 export const THROUGHPUT_WINDOWS = [24, 168, 336] as const
-export const DEFAULT_THROUGHPUT_WINDOW = 24
-
-/** A `hours` search value that is one of the windows; anything else is the default. */
-export const throughputWindowOf = (value: unknown): number => {
-  const hours = Number(value)
-  return THROUGHPUT_WINDOWS.find((w) => w === hours) ?? DEFAULT_THROUGHPUT_WINDOW
-}
+export type ThroughputWindow = (typeof THROUGHPUT_WINDOWS)[number]
+export const DEFAULT_THROUGHPUT_WINDOW: ThroughputWindow = 24
 
 export const windowName = (hours: number): string =>
   hours === 24 ? '24 hours' : hours % 24 === 0 ? `${hours / 24} days` : `${hours} hours`

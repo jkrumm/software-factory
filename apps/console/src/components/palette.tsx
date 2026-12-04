@@ -28,7 +28,7 @@ import {
 } from '@/components/ui/command'
 import { projectsOf } from '@/lib/flow'
 import { highlightRuns } from '@/lib/highlight'
-import { NAV } from '@/lib/nav'
+import { SCREEN_LIST } from '@/lib/nav'
 import { pinCollection } from '@/lib/api'
 import {
   type ArtifactEntry,
@@ -152,7 +152,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
   const commands = useMemo<CommandAction[]>(
     () => [
-      ...NAV.map(({ to, label, icon, key }) => ({
+      ...SCREEN_LIST.map(({ to, label, icon, key }) => ({
         id: `go-${to}`,
         title: `Go to ${label}`,
         keywords: '',

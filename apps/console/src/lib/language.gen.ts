@@ -45,7 +45,7 @@ export const LANGUAGE = {
   claim:
     "A lead's place in its repo: leads: N (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over",
   class:
-    "The group a host process works for: lead, step, tenant, factory, system, owner, other (Memory by class on Throughput). The word's one sense in prose; a Decision's class is a field name only",
+    "The group a host process works for: lead, step, tenant, factory, system, owner, other (Memory by class on Capacity). The word's one sense in prose; a Decision's class is a field name only",
   'closed without you':
     'An Errand that ended with no action from the owner: its check found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
   compacted: 'Session state: its context was just compacted, no turn since',
@@ -84,7 +84,7 @@ export const LANGUAGE = {
     'A commit on a project\'s default branch whose subject is a conventional fix, stored by the fix-causes loop and blamed for what it repaired (docs/product.md "Fix commits")',
   'fix-follow':
     "A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (factory read fix-follow). The share of shipped Issues followed within 72 hours is a KPI",
-  flow: 'The read model of Issues by state over time (GET /v1/flow), shown on the Overview; Chain is its graph',
+  flow: 'The read model of Issues by state over time (GET /v1/flow), shown on the Pulse; Chain is its graph',
   friction: 'Any counted waste: an avoidable touch, a refusal, an undelivered note',
   gate: 'A machine check a lead cannot talk past. Evidence is what a gate reads',
   gone: 'Session state: its session ended or its terminal is gone',
@@ -118,7 +118,7 @@ export const LANGUAGE = {
     'An Issue in a timed wait of an hour or more with other open Issues waiting behind it. It appears in Needs you, under intake, until the wait ends',
   loop: 'A named recurring job with a trigger, a budget and one way to act. Its judgment is an agw workflow with its own prompt, tools and skills',
   'memory pressure':
-    "The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on Throughput to see what holds the memory; new test slots are held back until it is normal again",
+    "The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on Capacity to see what holds the memory; new test slots are held back until it is normal again",
   'memory used':
     "The RAM in use, in GB of the RAM installed, as Activity Monitor's Memory Used counts it: app memory plus wired plus compressed. Cached files are not in it, so a high figure is real use, not a full cache. GB here is 1024 x 1024 x 1024 bytes. What to do: nothing at normal pressure; read Memory pressure before acting on a high figure",
   needs:
@@ -130,8 +130,6 @@ export const LANGUAGE = {
   origin: 'Where it came from, in words a person uses: you, application, infrastructure, GitHub, feedback, factory',
   outcome:
     "How a closed Issue ended: done, dropped (its lead gave it up, with a reason), healed (an incident that went away before a lead started), cancelled (the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it)",
-  overview:
-    "The Console's home screen (/): what needs the owner, production, what shipped in a day, the host and the queue's binding reason, then the flow's counts and trend. It was the Flow screen",
   owed: 'Working in a repo without a claim, because the wait that gave it up has ended. Owed Issues are served first, so a new lead never takes the place a resumed one waits for. Among themselves they are served by the earliest wait end, then the Issue number; an owed lead is held up only by those ahead of it in that order, never by itself or one behind it. An owed lead counts in the leads of the account it resumes on, and its account never refuses its resume. A note refused for a claim for 15 minutes while a claim would be granted to that lead now is a steward stall; a herd waiting its turn is not',
   'owner act':
     "One thing the owner did that the KPI owner_acts counts: a Decision he answered, a verdict he gave, an Errand of an Issue he closed, a note, wake, cancel or reopen. The orchestrator's acts are not his. Counted per 100 Issues closed done or healed; its part needed_him is the share of those Issues with at least one act on them. What to do: off target, the friction loop names the largest kind of act",
@@ -158,6 +156,8 @@ export const LANGUAGE = {
     "The owner's integer for a project, -1000 to 1000, default 0, set with factory queue prio <n> --project <name> and stored beside the project's queue state. Among queued Issues that may start, the Issue's own prio decides first and the project's priority next: of equal Issue prio, the Issues of the higher project start first. A fix of a stopped line and an owed lead stay ahead of it. factory queue order says when it decided a place",
   promote:
     "A quarantined signal becomes work: the owner's, his orchestrator's (recorded as orchestrator) or the Judge's call",
+  pulse:
+    "The Console's home screen (/): what needs the owner, production, what shipped in a day, the host and the queue's binding reason, then the flow's counts and trend. It was the Flow screen",
   'quarantined signal':
     "Outside text the factory did not trust enough to turn into work. The Judge decides it at the first look (Screen); the owner may promote or dismiss it first. One quarantined signal is not outside text: a monitor that stayed down with no route and no home repo to place it in: its card says what fired, and promoting it with a repo sets the monitor's route and files the alert there",
   'queue reason':
@@ -205,7 +205,7 @@ export const LANGUAGE = {
   'ship refused':
     "The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
   'shipped this week':
-    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Throughput and read what keeps Issues from starting',
+    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Capacity and read what keeps Issues from starting',
   signal: 'Anything that arrives and may become work. Has a kind, an origin and a trust level',
   size: "Triage's judgment of how much work an Issue is: small, medium, large. Kept on the Issue when triage settles it; none for an Issue the rules settled",
   spec: "The lead's plan, written before the code it governs: Build, then Decided, and it fits a page (at most 4000 characters outside details blocks, fenced code and images; submit refuses more, and a Build over eight lines). It does not wait and pages no one; the owner may comment at any time, and the lead hears it, or his verdict, as a note. Only an owner gate's waits for him. A Replan's is answered by the factory's looks_good and its reason (stored as the outcome settled) unless a row its block names under plan is a gate",
@@ -224,7 +224,7 @@ export const LANGUAGE = {
     "The role table's strong row (opus, high): where a lead-row seat filed with moveUp: true goes when its lead struggles, and the only seat above the lead row a plan names by role. An Issue starts above the lead row only with a stated reason (seat.why, one sentence of at most 300 characters): without it, any filer's seat there is stored as the lead row with moveUp",
   surface: 'Console, Herdr, Iris, Argo, ntfy',
   'swap used':
-    "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on Throughput to find what writes memory out; a full but steady swap needs nothing",
+    "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on Capacity to find what writes memory out; a full but steady swap needs nothing",
   switch:
     "The owner's setting of the queue or of one project: run or drain (see Queue state). It keeps who set it and when",
   'take the default':

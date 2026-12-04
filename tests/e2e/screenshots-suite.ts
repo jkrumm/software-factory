@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { expect, test } from './fixtures.ts'
 import { SPEC_QUOTE } from './seed-artifacts.ts'
-import { accountsInService, api } from './seed.ts'
+import { api } from './seed.ts'
 
 const OUT = join(import.meta.dir, 'out', 'screenshots')
 
@@ -57,6 +57,8 @@ const VARIANTS = [
   { name: 'desktop-xl-light', viewport: { width: 1800, height: 1200 }, colorScheme: 'light' },
   { name: 'desktop-dark', viewport: { width: 1280, height: 800 }, colorScheme: 'dark' },
   { name: 'desktop-light', viewport: { width: 1280, height: 800 }, colorScheme: 'light' },
+  { name: 'tablet-dark', viewport: { width: 900, height: 1200 }, colorScheme: 'dark' },
+  { name: 'tablet-light', viewport: { width: 900, height: 1200 }, colorScheme: 'light' },
   { name: 'phone-dark', viewport: { width: 390, height: 844 }, colorScheme: 'dark' },
   { name: 'phone-light', viewport: { width: 390, height: 844 }, colorScheme: 'light' },
 ] as const
@@ -294,32 +296,39 @@ export function screenshotSuite(variantName: VariantName) {
       await shotFull('peek-needs-artifact-comments')
     })
 
-    test('the header strip closed, each popover open, and the palette with a query', async ({ page, apiUrl }) => {
+    test('the header, its connection popover, the filters of a page, More on the phone and the palette with a query', async ({
+      page,
+      apiUrl,
+    }) => {
       const shot = (name: string) =>
         page.screenshot({ path: join(OUT, `${variant.name}-${name}.png`), animations: 'disabled' })
-      const accounts = await accountsInService(apiUrl)
       const { issues } = await api<{ issues: { id: number; title: string }[] }>(apiUrl, '/v1/issues?state=all&limit=50')
       const word = issues[0]?.title.split(/\s+/).find((w) => w.length > 3) ?? 'a'
       await page.goto('/')
       await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
       await page.waitForLoadState('networkidle')
-      await shot('strip')
+      await shot('header')
 
-      const popups: [string, RegExp | string][] = [
-        ['strip-account', new RegExp(`^${accounts[0]?.account}, `)],
-        ['strip-host', 'Host: load, memory and swap'],
-        ['strip-live', /^Connection:/],
-      ]
-      for (const [name, label] of popups) {
-        await page.getByRole('button', { name: label }).click()
-        await expect(page.getByRole('dialog')).toBeVisible()
-        if (name === 'strip-host') {
-          await expect(page.getByRole('group', { name: /^Load,/ })).toBeVisible()
-          await page.getByRole('group', { name: /^Load,/ }).hover()
-        }
-        await shot(name)
+      await page.getByRole('button', { name: /^Live/ }).click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await shot('header-connection')
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toBeHidden()
+
+      // the filters: two pills in the bar from the regular container up, one button below it
+      const folded = page.getByRole('button', { name: /^Filters?\b/ })
+      const pill = page.locator('[data-slot="page-bar-controls"] button').first()
+      await ((await folded.count()) > 0 ? folded.first() : pill).click()
+      await expect(page.getByRole('dialog').or(page.getByRole('listbox')).first()).toBeVisible()
+      await shot('header-filters')
+      await page.keyboard.press('Escape')
+
+      const more = page.getByRole('button', { name: /^More/ })
+      if (variant.viewport.width < 840) {
+        await more.click()
+        await expect(page.getByRole('link', { name: 'Capacity' })).toBeVisible()
+        await shot('header-more')
         await page.keyboard.press('Escape')
-        await expect(page.getByRole('dialog')).toBeHidden()
       }
 
       await page.keyboard.press('ControlOrMeta+K')
@@ -330,7 +339,7 @@ export function screenshotSuite(variantName: VariantName) {
     })
   })
 
-  /** The Overview with the sidebar open, and collapsed at the primary viewport. */
+  /** The Pulse with the rail as the window class draws it, and collapsed at the primary viewport. */
   test(`sidebar ${variant.name}`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: variant.viewport, colorScheme: variant.colorScheme })
     const page = await context.newPage()

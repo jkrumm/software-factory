@@ -237,14 +237,7 @@
         "basalt/app-spacing": "error",
         "basalt/motion-off-scale": "error",
         "basalt/logical-properties": "off",
-        "basalt/import-boundary": [
-          "error",
-          {
-            "formsOff": [
-              "hotkeys"
-            ]
-          }
-        ],
+        "basalt/import-boundary": "error",
         "basalt/primitive-bypass": "error",
         "basalt/color-literal": "error",
         "basalt/motion-literal": "error",
@@ -253,7 +246,7 @@
         "basalt/router-search": "error",
         "basalt/control-home": "error",
         "basalt/untrusted-markdown": "error",
-        "basalt/page-root": "off",
+        "basalt/page-root": "error",
         "basalt/query-home": "error",
         "basalt/format-home": "error",
         "basalt/label-literal": "off",
@@ -1848,9 +1841,6 @@
         "basalt/import-boundary": [
           "error",
           {
-            "formsOff": [
-              "hotkeys"
-            ],
             "ejected": [
               "apps/console/src/components/ui/command.tsx",
               "apps/console/src/components/ui/input-group.tsx"

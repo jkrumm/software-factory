@@ -16,6 +16,7 @@ function ProjectSetup() {
   const page = useProjectPage(name)
   if (!setup.data || !page.data) return <ProjectTabSkeleton />
   return (
+    // oxlint-disable-next-line basalt/page-root -- a project tab inside its page's own Page; rebuilt by its own row
     <div className="grid gap-10">
       <SetupForm model={setup.data} />
       <MonitorsSection page={page.data} />

@@ -141,10 +141,7 @@ test('panning and zooming the default view stay under 100 ms a frame', async ({ 
 test('the project filter and the schedule keep working', async ({ page }) => {
   await page.goto(`/chain?project=${SCALE_PROJECT}`)
   await expect(groups(page).first()).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Projects' }).getByRole('link', { name: /^basalt-ui/ })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(page.locator('[data-slot="page-bar-controls"]')).toContainText('basalt-ui')
   const dated = page.getByRole('region', { name: 'Schedule' }).getByTestId('schedule-item')
   await expect(dated.first()).toBeVisible()
   // one dated row in each step: the schedule lists them from the whole chain, not from what is drawn

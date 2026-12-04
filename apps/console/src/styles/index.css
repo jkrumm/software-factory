@@ -17,10 +17,9 @@
  * token: no colour literal lives outside tokens.css (test/no-raw-colour.test.ts).
  */
 /* basalt-ui/bridge.css provides the other scale names and the shadcn color names. What stays is the Console's own deviation:
-   md and xl stay Tailwind's 768px and 1280px, and the 2xl heading line height is 1.3 (bridge: 1.333). */
+   the 2xl heading line height is 1.3 (bridge: 1.333). `md` and `xl` stay basalt's 840 px and 1200 px: the shell's rail
+   and its window classes read them. */
 @theme {
-  --breakpoint-md: 48rem;
-  --breakpoint-xl: 80rem;
   --text-2xl--line-height: 1.3;
 }
 

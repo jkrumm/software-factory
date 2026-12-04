@@ -14,7 +14,7 @@ export async function api<T = unknown>(url: string, path: string, body?: unknown
   return JSON.parse(text) as T
 }
 
-/** The accounts the strip shows: the registry's disabled ones (the lab keeps one as the default account) have no meter. */
+/** The accounts in service: the registry's disabled ones (the lab keeps one as the default account) are left out. */
 export async function accountsInService(url: string): Promise<{ account: string }[]> {
   const { accounts } = await api<{ accounts: { account: string; enabled?: boolean }[] }>(url, '/v1/accounts')
   return accounts.filter((a) => a.enabled !== false)

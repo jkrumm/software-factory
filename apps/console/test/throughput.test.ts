@@ -18,7 +18,6 @@ import {
   queueWords,
   RECENT_SPAN,
   splitRows,
-  throughputWindowOf,
 } from '../src/lib/throughput.ts'
 
 const byCause = (rows: [string, number, number][]): ThroughputModel =>
@@ -35,11 +34,6 @@ const byCause = (rows: [string, number, number][]): ThroughputModel =>
       })),
     },
   }) as unknown as ThroughputModel
-
-test('a window is one of the three, anything else the day', () => {
-  expect([24, 168, 336, '168'].map(throughputWindowOf)).toEqual([24, 168, 336, 168])
-  expect([5, 'x', undefined, 0].map(throughputWindowOf)).toEqual([24, 24, 24, 24])
-})
 
 test('classes come largest first, ties in the fixed order', () => {
   const rows = classRows(

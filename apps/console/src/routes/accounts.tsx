@@ -1,6 +1,7 @@
 import type { AccountRow, AccountsView } from '@software-factory/contract'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, linkOptions } from '@tanstack/react-router'
+import { navTarget } from 'basalt-ui/router'
 import { Meter } from 'basalt-ui/ui/meter'
 import { useState } from 'react'
 import { EmptyState, Lozenge, Section, Skeleton } from '@/components/kit'
@@ -47,6 +48,9 @@ export const Route = createFileRoute('/accounts')({
 })
 
 const DEFAULT_LANE = 'bulk'
+
+/** Accounts lives under Capacity: the way up. */
+const CAPACITY = { label: 'Capacity', href: navTarget(linkOptions({ to: '/throughput' })) }
 
 /** The shell holds the header; the body sits one surface step below it, as a StatCard's does. */
 const SHELL = 'rounded-xl bg-card p-1 text-card-foreground'
@@ -410,7 +414,7 @@ function Accounts() {
   if (!view) {
     return (
       <Page fluid>
-        <PageHeader title="Accounts" loading={screen === 'loading'} note={note} />
+        <PageHeader title="Accounts" parent={CAPACITY} loading={screen === 'loading'} note={note} />
         {screen === 'loading' ? <AccountsSkeleton /> : null}
       </Page>
     )
@@ -420,7 +424,7 @@ function Accounts() {
   const off = view.accounts.filter((account) => !account.enabled)
   return (
     <Page fluid>
-      <PageHeader title="Accounts" />
+      <PageHeader title="Accounts" parent={CAPACITY} />
       <div className="grid gap-8">
         <Section title="Order now" hint="account" aside={<LaneSwitch lanes={view.lanes} lane={lane} />}>
           {inService.length === 0 ? (

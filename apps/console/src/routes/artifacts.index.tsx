@@ -1,13 +1,14 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
+import { useControl } from 'basalt-ui'
+import { filterSlot, spec } from 'basalt-ui/controls'
+import { pick } from '@/lib/pick-control'
 import { useMemo } from 'react'
 import { ArtifactRowLink, CollectionCard, CollectionRow, hiddenTag } from '@/components/collection'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { Fold } from '@/components/kit/fold'
 import { Skeleton } from '@/components/kit/skeleton'
-import { ActiveFilters, type FilterChip, SidebarEntry, SidebarSection } from '@/components/sidebar'
 import {
   ARTIFACT_KINDS,
-  type ArtifactFilters,
   artifactsNote,
   entriesOf,
   hiddenRows,
@@ -19,52 +20,17 @@ import {
   shelfOf,
 } from '@/lib/artifacts'
 import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
+import { readingFilters } from '@/lib/filters'
 import { useNow } from '@/lib/now'
 import { useArtifactList, useCollectionList, useIssueCards } from '@/lib/queries'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/artifacts/')({
   /** `kind` shows one kind, `project` one project and `all` the pages the default view leaves out: `/artifacts?kind=report` is a linkable view. */
-  validateSearch: (search: Record<string, unknown>): ArtifactFilters => {
-    const kind = ARTIFACT_KINDS.find((k) => k === search.kind)
-    return {
-      ...(kind ? { kind } : {}),
-      ...(typeof search.project === 'string' && search.project !== '' ? { project: search.project } : {}),
-      ...(search.all === true || search.all === 'true' || search.all === 1 || search.all === '1' ? { all: true } : {}),
-    }
-  },
+  validateSearch: readingFilters.validateSearch,
+  search: { middlewares: readingFilters.middlewares },
   component: Artifacts,
 })
-
-/** The switch that brings back the Specs and Decisions of closed Issues and the copies a newer page replaced. */
-function ShowAll({ on, search }: { on: boolean; search: ArtifactFilters }) {
-  return (
-    <Link
-      to="/artifacts"
-      search={{ ...search, ...(on ? { all: undefined } : { all: true }) }}
-      role="switch"
-      aria-checked={on}
-      className="mb-4 inline-flex cursor-pointer items-center gap-2 rounded-md text-[length:var(--basalt-text-sm)] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors motion-reduce:transition-none',
-          on ? 'bg-primary' : 'bg-muted',
-        )}
-      >
-        <span
-          className={cn(
-            'size-4 rounded-full bg-background transition-transform motion-reduce:transition-none',
-            on ? 'translate-x-4' : 'translate-x-0',
-          )}
-        />
-      </span>
-      Show all
-    </Link>
-  )
-}
 
 function Artifacts() {
   const list = useArtifactList()
@@ -72,20 +38,24 @@ function Artifacts() {
   const cards = useIssueCards(true)
   const screen = useScreen(list)
   const note = useScreenNote(screen, list.error)
-  const { kind, project, all } = Route.useSearch()
+  const [rawKind] = useControl(readingFilters.field.kind)
+  const kind = rawKind === '' ? undefined : rawKind
+  const [rawProject] = useControl(readingFilters.field.project)
+  const project = rawProject === '' ? undefined : rawProject
+  const [all] = useControl(readingFilters.field.all)
   const now = useNow(30_000)
   const rows = useMemo(
     () => (list.data ? rowsOf(list.data.artifacts, cards.data?.issues ?? []) : []),
     [list.data, cards.data],
   )
   const hidden = useMemo(() => hiddenRows(rows), [rows])
-  const listed = useMemo(() => listedRows(rows, all === true), [rows, all])
+  const listed = useMemo(() => listedRows(rows, all), [rows, all])
   const entries = useMemo(() => entriesOf(collectionList.data?.collections ?? [], rows), [collectionList.data, rows])
 
   if (!list.data)
     return (
-      <Page>
-        <PageHeader title="Artifacts" loading={screen === 'loading'} note={note} />
+      <Page fluid>
+        <PageHeader title="Reading" loading={screen === 'loading'} holdBar={screen === 'loading'} note={note} />
         {screen === 'loading' ? (
           <div aria-busy aria-label="Loading the artifacts" className="grid gap-2">
             {Array.from({ length: 6 }, (_, row) => (
@@ -98,8 +68,8 @@ function Artifacts() {
 
   if (rows.length === 0)
     return (
-      <Page>
-        <PageHeader title="Artifacts" />
+      <Page fluid>
+        <PageHeader title="Reading" />
         <EmptyState
           title="No artifact yet"
           cause="A Spec, Concept or Report shows here as soon as a lead hands one over."
@@ -107,80 +77,35 @@ function Artifacts() {
       </Page>
     )
 
-  const filters: ArtifactFilters = { ...(kind ? { kind } : {}), ...(project ? { project } : {}) }
-  const searchOf = (extra: ArtifactFilters = {}): ArtifactFilters => ({ ...filters, ...(all ? { all } : {}), ...extra })
+  const filters = { ...(kind ? { kind } : {}), ...(project ? { project } : {}) }
   const shelf = shelfOf(entries, listed, filters, hidden)
   const kinds = kindCounts(listed, project)
   const projects = projectCounts(listed, kind)
   const filtered = Boolean(kind || project)
   const shown = shelf.groups.reduce((n, group) => n + group.items.length, 0) + shelf.pinned.length
   const left = all ? 0 : hidden.size
-  const chips: FilterChip[] = [
-    ...(kind
-      ? [
-          {
-            key: 'kind',
-            label: `Kind: ${ARTIFACT_KIND_LABEL[kind]}`,
-            render: (props: Parameters<FilterChip['render']>[0]) => (
-              <Link to="/artifacts" search={{ ...(project ? { project } : {}), ...(all ? { all } : {}) }} {...props} />
-            ),
-          },
-        ]
-      : []),
-    ...(project
-      ? [
-          {
-            key: 'project',
-            label: `Project: ${project}`,
-            render: (props: Parameters<FilterChip['render']>[0]) => (
-              <Link to="/artifacts" search={{ ...(kind ? { kind } : {}), ...(all ? { all } : {}) }} {...props} />
-            ),
-          },
-        ]
-      : []),
-  ]
+  const controls = filterSlot([
+    spec(readingFilters.field.kind, 'Kind', {
+      options: [
+        { value: '', label: 'All' },
+        ...ARTIFACT_KINDS.map((k) => ({ value: k, label: ARTIFACT_KIND_LABEL[k] ?? k })),
+      ],
+      facets: ARTIFACT_KINDS.map((k) => ({ value: k, count: kinds[k] })),
+    }),
+    spec(readingFilters.field.project, 'Project', {
+      as: pick,
+      options: [
+        { value: '', label: 'All' },
+        ...projectsOfRows(listed, project).map((name) => ({ value: name, label: name })),
+      ],
+      facets: projectsOfRows(listed, project).map((name) => ({ value: name, count: projects[name] ?? 0 })),
+    }),
+    spec(readingFilters.field.all, 'Show all', { as: 'switch' }),
+  ])
 
   return (
-    <Page>
-      <PageHeader title="Artifacts" note={artifactsNote(shown, listed.length, filtered, left)} />
-      <SidebarSection title="Kinds">
-        <SidebarEntry
-          label="All"
-          pressed={!kind}
-          render={(props) => <Link to="/artifacts" search={searchOf({ kind: undefined })} {...props} />}
-        />
-        {ARTIFACT_KINDS.map((k) => (
-          <SidebarEntry
-            key={k}
-            label={ARTIFACT_KIND_LABEL[k] ?? k}
-            count={kinds[k]}
-            pressed={kind === k}
-            render={(props) => (
-              <Link to="/artifacts" search={searchOf({ kind: kind === k ? undefined : k })} {...props} />
-            )}
-          />
-        ))}
-      </SidebarSection>
-      <SidebarSection title="Projects">
-        <SidebarEntry
-          label="All"
-          pressed={!project}
-          render={(props) => <Link to="/artifacts" search={searchOf({ project: undefined })} {...props} />}
-        />
-        {projectsOfRows(listed, project).map((name) => (
-          <SidebarEntry
-            key={name}
-            label={name}
-            count={projects[name] ?? 0}
-            pressed={project === name}
-            render={(props) => (
-              <Link to="/artifacts" search={searchOf({ project: project === name ? undefined : name })} {...props} />
-            )}
-          />
-        ))}
-      </SidebarSection>
-      <ActiveFilters chips={chips} />
-      <ShowAll on={all === true} search={filters} />
+    <Page fluid>
+      <PageHeader title="Reading" note={artifactsNote(shown, listed.length, filtered, left)} controls={controls} />
       {shelf.pinned.length > 0 ? (
         <section aria-label="Pinned collections" className="mb-8">
           <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

@@ -127,14 +127,14 @@ test('on the Issue page itself a link goes to the page, no peek opens', async ({
   const working = await firstWorking(apiUrl)
   await page.goto(`/issues/${numberOf(working.id)}`)
   await expect(page.getByRole('heading', { level: 1, name: working.title })).toBeVisible()
-  await page.getByRole('link', { name: 'See it on the Chain' }).click()
+  await page.getByRole('link', { name: 'See it in Work' }).click()
   await expect(page).toHaveURL(/\/chain$/)
   await expect(panel(page)).toBeHidden()
 })
 
 test('from the Chain, a node opens the Issue in the peek; closing it is a step back', async ({ page }) => {
   await page.goto('/needs-you')
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Chain/ }).click()
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Work/ }).click()
   const node = page.locator('[data-slot="chain-node"][data-id^="issue_"]').first()
   await expect(node).toBeVisible()
   const title = (await node.locator('[data-slot="chain-title"]').innerText()).trim()

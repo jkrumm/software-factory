@@ -221,7 +221,7 @@ for (const count of [1, 3, 8]) {
 }
 
 test.describe('logins', () => {
-  test('each machine shows its line with the date and days left; a warn marks the strip chip; the card header lists no Issue', async ({
+  test('each machine shows its line with the date and days left; the card header lists no Issue', async ({
     page,
     apiUrl,
   }) => {
@@ -238,12 +238,11 @@ test.describe('logins', () => {
     )
     await expect(logins.getByText('No quota sample for 7 h (token rejected?)')).toBeVisible()
     await expect(logins.getByText(/Valid until .* · 9 d left/)).toBeVisible()
-    // an account whose logins are all fine shows its lines and no mark on the strip
+    // an account whose logins are all fine shows its lines
     const second = accounts[1]
     if (!second) throw new Error('no second account')
     const other = page.getByRole('article', { name: `Account ${second.id}` }).getByRole('region', { name: 'Logins' })
     await expect(other.getByRole('listitem')).toHaveCount(2)
-    await expect(page.getByTestId('strip-login')).toHaveCount(1)
     // the second account has a lead running: its header says how many seats are taken and names no Issue
     const header = page.getByRole('article', { name: `Account ${second.id}` }).locator('header')
     await expect(header).toContainText('1 lead running')
@@ -306,14 +305,11 @@ test.describe('steering', () => {
       await expect.poll(async () => (await modeOf())?.kind).toBe('drain')
       expect(await modeOf()).toMatchObject({ source: 'override', why: 'set in the Console' })
       expect(await reasonOf()).toBe('drain')
-      // the strip beside the numbers
-      await expect(page.getByTestId('strip-mode').first()).toHaveText('Fill first')
 
       await panel.getByRole('button', { name: `Back to normal ${id}` }).click()
       await expect(panel.getByRole('button', { name: `Back to normal ${id}` })).toBeHidden()
       await expect.poll(async () => (await modeOf())?.kind).toBe('normal')
       expect(await reasonOf()).not.toBe('drain')
-      await expect(page.getByTestId('strip-mode')).toHaveCount(0)
     } finally {
       await api(apiUrl, `/v1/accounts/${id}/mode`, undefined, 'DELETE').catch(() => undefined)
     }
