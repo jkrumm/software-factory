@@ -14,11 +14,10 @@ const SCREENS = [
   { name: 'project-argo', path: '/projects/argo' },
   { name: 'project-argo-setup', path: '/projects/argo/setup' },
   { name: 'chain', path: '/chain' },
-  { name: 'improve', path: '/improve' },
-  { name: 'improve-30', path: '/improve?days=30' },
-  { name: 'throughput', path: '/throughput' },
-  { name: 'throughput-7d', path: '/throughput?hours=168' },
-  { name: 'accounts', path: '/accounts' },
+  { name: 'targets', path: '/targets' },
+  { name: 'targets-30', path: '/targets?days=30' },
+  { name: 'capacity', path: '/capacity' },
+  { name: 'capacity-7d', path: '/capacity?hours=168' },
   { name: 'kit', path: '/kit' },
 ] as const
 
@@ -113,7 +112,7 @@ export function screenshotSuite(variantName: VariantName) {
           await shot('project-argo-tall')
           await page.setViewportSize({ width, height })
         }
-        if (name === 'improve' || name === 'improve-30') {
+        if (name === 'targets' || name === 'targets-30') {
           // The bands run taller than the viewport (Friction and the muted finders sit under the cards): shoot a tall one too.
           const { width, height } = page.viewportSize() ?? variant.viewport
           await page.setViewportSize({ width, height: width < 600 ? 4200 : 2200 })
@@ -121,8 +120,8 @@ export function screenshotSuite(variantName: VariantName) {
           await shot(`${name}-tall`)
           await page.setViewportSize({ width, height })
         }
-        if (name === 'throughput' || name === 'throughput-7d') {
-          // One detail opened: the cost's classes and tenants sit one step under the three answers. Tall, so the open detail is whole.
+        if (name === 'capacity' || name === 'capacity-7d') {
+          // One detail opened: the cost's classes and tenants sit one step under the page's answers. Tall, so the open detail is whole.
           const { width, height } = page.viewportSize() ?? variant.viewport
           await page.getByRole('button', { name: /^The cost: memory by class/ }).click()
           await page.setViewportSize({ width, height: width < 600 ? 5200 : 2000 })

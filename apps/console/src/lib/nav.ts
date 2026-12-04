@@ -3,7 +3,6 @@ import {
   FileTextIcon,
   FolderSimpleIcon,
   GraphIcon,
-  IdentificationBadgeIcon,
   LightningIcon,
   SquaresFourIcon,
   TrendUpIcon,
@@ -19,9 +18,8 @@ const ICON = {
   '/chain': GraphIcon,
   '/projects': FolderSimpleIcon,
   '/artifacts': FileTextIcon,
-  '/throughput': CpuIcon,
-  '/improve': TrendUpIcon,
-  '/accounts': IdentificationBadgeIcon,
+  '/capacity': CpuIcon,
+  '/targets': TrendUpIcon,
 } as const satisfies Record<ScreenTarget, Icon>
 
 /** The screens of `screens.ts` with their icons, in their order. */
@@ -58,13 +56,11 @@ export const NAV = defineNav({
         },
         {
           id: 'capacity',
-          label: label('/throughput'),
-          icon: ICON['/throughput'],
-          link: linkOptions({ to: '/throughput' }),
-          activeWhen: ({ pathname }: { pathname: string }) =>
-            pathname.startsWith('/throughput') || pathname.startsWith('/accounts'),
+          label: label('/capacity'),
+          icon: ICON['/capacity'],
+          link: linkOptions({ to: '/capacity' }),
         },
-        { id: 'targets', label: label('/improve'), icon: ICON['/improve'], link: linkOptions({ to: '/improve' }) },
+        { id: 'targets', label: label('/targets'), icon: ICON['/targets'], link: linkOptions({ to: '/targets' }) },
       ],
     },
   ],

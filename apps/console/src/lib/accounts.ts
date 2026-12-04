@@ -70,42 +70,6 @@ export function limitsOf(row: Pick<AccountRow, 'limits'>): LimitView[] {
   return out
 }
 
-export interface ForecastWords {
-  /** the headline: "Full Fri 14:00", "Ends at 38 %" */
-  head: string
-  /** what follows it: "the rest expires Tue 16:00"; null when nothing does */
-  rest: string | null
-  /** the weekly percent the week ends at, for the projected part of the meter; null without a forecast */
-  endsAt: number | null
-}
-
-/** The forecast in words; no forecast says why, never a number. */
-export function forecastWords(
-  row: Pick<AccountRow, 'forecast'>,
-  weeklyResetsAt: string | null,
-  now: Date,
-): ForecastWords {
-  const forecast = row.forecast
-  if (!forecast) return { head: 'No forecast', rest: 'No weekly reading to project from', endsAt: null }
-  if (forecast.full_at !== null) {
-    const at = new Date(forecast.full_at)
-    return {
-      head: at <= now ? 'At its weekly limit' : `Full ${resetWords(at.toISOString(), now, 'short')}`,
-      rest: null,
-      endsAt: 100,
-    }
-  }
-  const ends = Math.round(forecast.weekly_at_reset)
-  return {
-    head: `Ends at ${ends} %`,
-    rest:
-      weeklyResetsAt === null
-        ? `${Math.round(forecast.waste_percent)} % unused`
-        : `the rest expires ${resetWords(weeklyResetsAt, now, 'short')}`,
-    endsAt: ends,
-  }
-}
-
 /** The plain words of the rule's reason for a place in a lane (`reason` of `rank`); an unknown code reads as it is. */
 const REASON_WORDS: Record<string, string> = {
   drain: 'fills first',
@@ -123,29 +87,6 @@ export function reasonWords(reason: string | null): string | null {
   const reserve = /^(.+)-reserve$/.exec(reason)
   if (reserve) return `held back for ${reserve[1]}`
   return REASON_WORDS[reason] ?? reason
-}
-
-export interface LaneEntry {
-  account: string
-  open: boolean
-  position: number | null
-  words: string | null
-}
-
-/** One lane's order now: the open accounts by the package's position, then the closed ones with why. */
-export function laneOrder(view: Pick<AccountsView, 'accounts'>, lane: string): LaneEntry[] {
-  const entries = view.accounts
-    .filter((a) => a.enabled)
-    .flatMap((a) => {
-      const l = a.lanes[lane]
-      return l
-        ? [{ account: a.id, open: l.open, position: l.position, words: l.open ? reasonWords(l.reason) : l.why }]
-        : []
-    })
-  return [
-    ...entries.filter((e) => e.open).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)),
-    ...entries.filter((e) => !e.open),
-  ]
 }
 
 export interface LedgerBar {

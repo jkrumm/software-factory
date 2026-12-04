@@ -11,11 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountsRouteImport } from './routes/accounts'
+import { Route as CapacityRouteImport } from './routes/capacity'
 import { Route as ChainRouteImport } from './routes/chain'
 import { Route as FlowRouteImport } from './routes/flow'
 import { Route as ImproveRouteImport } from './routes/improve'
 import { Route as KitRouteImport } from './routes/kit'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
+import { Route as TargetsRouteImport } from './routes/targets'
 import { Route as ThroughputRouteImport } from './routes/throughput'
 import { Route as ArtifactsIndexRouteImport } from './routes/artifacts.index'
 import { Route as ArtifactsIdRouteImport } from './routes/artifacts.$id'
@@ -41,6 +43,11 @@ const AccountsRoute = AccountsRouteImport.update({
   path: '/accounts',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CapacityRoute = CapacityRouteImport.update({
+  id: '/capacity',
+  path: '/capacity',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChainRoute = ChainRouteImport.update({
   id: '/chain',
   path: '/chain',
@@ -64,6 +71,11 @@ const KitRoute = KitRouteImport.update({
 const NeedsYouRoute = NeedsYouRouteImport.update({
   id: '/needs-you',
   path: '/needs-you',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TargetsRoute = TargetsRouteImport.update({
+  id: '/targets',
+  path: '/targets',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ThroughputRoute = ThroughputRouteImport.update({
@@ -140,11 +152,13 @@ const ProjectsNameWorkRoute = ProjectsNameWorkRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
+  '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
   '/flow': typeof FlowRoute
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/needs-you': typeof NeedsYouRoute
+  '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
   '/artifacts/$id': typeof ArtifactsIdRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
@@ -163,11 +177,13 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
+  '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
   '/flow': typeof FlowRoute
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/needs-you': typeof NeedsYouRoute
+  '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
   '/artifacts/$id': typeof ArtifactsIdRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
@@ -186,11 +202,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
+  '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
   '/flow': typeof FlowRoute
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/needs-you': typeof NeedsYouRoute
+  '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
   '/artifacts/$id': typeof ArtifactsIdRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
@@ -211,11 +229,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/accounts'
+    | '/capacity'
     | '/chain'
     | '/flow'
     | '/improve'
     | '/kit'
     | '/needs-you'
+    | '/targets'
     | '/throughput'
     | '/artifacts/$id'
     | '/checkpoints/$id'
@@ -234,11 +254,13 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/accounts'
+    | '/capacity'
     | '/chain'
     | '/flow'
     | '/improve'
     | '/kit'
     | '/needs-you'
+    | '/targets'
     | '/throughput'
     | '/artifacts/$id'
     | '/checkpoints/$id'
@@ -256,11 +278,13 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/accounts'
+    | '/capacity'
     | '/chain'
     | '/flow'
     | '/improve'
     | '/kit'
     | '/needs-you'
+    | '/targets'
     | '/throughput'
     | '/artifacts/$id'
     | '/checkpoints/$id'
@@ -280,11 +304,13 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountsRoute: typeof AccountsRoute
+  CapacityRoute: typeof CapacityRoute
   ChainRoute: typeof ChainRoute
   FlowRoute: typeof FlowRoute
   ImproveRoute: typeof ImproveRoute
   KitRoute: typeof KitRoute
   NeedsYouRoute: typeof NeedsYouRoute
+  TargetsRoute: typeof TargetsRoute
   ThroughputRoute: typeof ThroughputRoute
   ArtifactsIdRoute: typeof ArtifactsIdRoute
   CheckpointsIdRoute: typeof CheckpointsIdRoute
@@ -309,6 +335,13 @@ declare module '@tanstack/react-router' {
       path: '/accounts'
       fullPath: '/accounts'
       preLoaderRoute: typeof AccountsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/capacity': {
+      id: '/capacity'
+      path: '/capacity'
+      fullPath: '/capacity'
+      preLoaderRoute: typeof CapacityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chain': {
@@ -344,6 +377,13 @@ declare module '@tanstack/react-router' {
       path: '/needs-you'
       fullPath: '/needs-you'
       preLoaderRoute: typeof NeedsYouRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/targets': {
+      id: '/targets'
+      path: '/targets'
+      fullPath: '/targets'
+      preLoaderRoute: typeof TargetsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/throughput': {
@@ -472,11 +512,13 @@ const ProjectsNameRouteWithChildren = ProjectsNameRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountsRoute: AccountsRoute,
+  CapacityRoute: CapacityRoute,
   ChainRoute: ChainRoute,
   FlowRoute: FlowRoute,
   ImproveRoute: ImproveRoute,
   KitRoute: KitRoute,
   NeedsYouRoute: NeedsYouRoute,
+  TargetsRoute: TargetsRoute,
   ThroughputRoute: ThroughputRoute,
   ArtifactsIdRoute: ArtifactsIdRoute,
   CheckpointsIdRoute: CheckpointsIdRoute,

@@ -115,12 +115,11 @@ const liveShaped = async (page: Page) => {
 }
 
 for (const path of [
-  '/improve',
-  '/improve?days=30',
-  '/improve?days=90',
-  '/throughput',
-  '/throughput?hours=168',
-  '/accounts',
+  '/targets',
+  '/targets?days=30',
+  '/targets?days=90',
+  '/capacity',
+  '/capacity?hours=168',
   '/needs-you',
   '/',
   '/?state=inWork',

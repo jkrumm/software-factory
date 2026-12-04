@@ -278,6 +278,15 @@ describe('forecast (burn-rate-24h-v1)', () => {
     })
   })
 
+  test('the week-average pace is the other end of the range', () => {
+    // 60 % after 118 h of a 168 h week: about 0.5 %/h, so full 78 h ahead is past the reset 50 h ahead
+    expect(fc({ w: 60, series: [at(24, 12), at(0, 60)] }).full_at_week).toBeNull()
+    // 90 % after the same 118 h: 0.76 %/h, full about 13 h ahead
+    const f = fc({ w: 90, series: [at(24, 88), at(0, 90)] })
+    expect(f.full_at).toBeNull()
+    expect(f.full_at_week).toBe(Math.round(NOW + (10 / (90 / 118)) * HMS))
+  })
+
   test('no history: flat, with no basis', () => {
     expect(fc({ w: 33 })).toMatchObject({ weekly_at_reset: 33, burn_per_hour: 0, basis_hours: 0 })
   })

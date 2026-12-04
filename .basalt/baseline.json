@@ -407,7 +407,7 @@
     "basalt/app-spacing": 2,
     "basalt/import-boundary": 1,
     "basalt/tw-off-law": 2,
-    "basalt/viewport-keyed": 22,
+    "basalt/viewport-keyed": 21,
     "shadcn/no-arbitrary-values": 4,
     "shadcn/no-restyle": 12
   },
@@ -493,8 +493,7 @@
     "basalt/data-primitive": 2
   },
   "apps/console/src/lib/throughput.ts": {
-    "basalt/format-home": 9,
-    "eslint/no-use-before-define": 2
+    "basalt/format-home": 7
   },
   "apps/console/src/lib/update.ts": {
     "react/purity": 1
@@ -505,18 +504,6 @@
   "apps/console/src/main.tsx": {
     "basalt/data-primitive": 2,
     "basalt/import-boundary": 1
-  },
-  "apps/console/src/routes/accounts.tsx": {
-    "basalt/app-spacing": 9,
-    "basalt/control-home": 1,
-    "basalt/format-home": 1,
-    "basalt/import-boundary": 1,
-    "basalt/primitive-bypass": 5,
-    "basalt/tw-off-law": 5,
-    "basalt/viewport-keyed": 1,
-    "jsx-a11y/prefer-tag-over-role": 1,
-    "shadcn/no-arbitrary-values": 22,
-    "shadcn/no-restyle": 1
   },
   "apps/console/src/routes/artifacts.$id.tsx": {
     "basalt/data-primitive": 1
@@ -540,17 +527,6 @@
   },
   "apps/console/src/routes/checkpoints.$id.tsx": {
     "basalt/router-search": 1
-  },
-  "apps/console/src/routes/improve.tsx": {
-    "basalt/app-spacing": 6,
-    "basalt/import-boundary": 1,
-    "basalt/primitive-bypass": 5,
-    "basalt/raw-scroll": 1,
-    "basalt/tw-off-law": 6,
-    "eslint/no-use-before-define": 15,
-    "jsx-a11y/prefer-tag-over-role": 1,
-    "shadcn/no-arbitrary-values": 1,
-    "shadcn/no-inline-styles": 7
   },
   "apps/console/src/routes/index.tsx": {
     "basalt/app-spacing": 5,
@@ -586,18 +562,5 @@
   "apps/console/src/routes/projects.index.tsx": {
     "basalt/app-spacing": 1,
     "basalt/data-primitive": 1
-  },
-  "apps/console/src/routes/throughput.tsx": {
-    "basalt/app-spacing": 7,
-    "basalt/format-home": 9,
-    "basalt/import-boundary": 1,
-    "basalt/primitive-bypass": 7,
-    "basalt/raw-scroll": 1,
-    "basalt/tw-off-law": 3,
-    "basalt/viewport-keyed": 8,
-    "jsx-a11y/prefer-tag-over-role": 2,
-    "shadcn/no-arbitrary-values": 7,
-    "shadcn/no-inline-styles": 3,
-    "shadcn/no-restyle": 2
   }
 }

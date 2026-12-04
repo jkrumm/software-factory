@@ -60,7 +60,7 @@ export type KeyPredicate = (key: Key) => boolean
  * whose every read moves the server's visit marker, so a tab left open must not keep the visit alive. The band loads
  * when the screen opens and when the window gets focus. A project's setup (`project-setup`) changes only when the factory reads its project.yaml: it loads when its tab opens.
  */
-const POLLED_ONLY = new Set(['accounts', 'machine', 'since', 'project-setup'])
+const POLLED_ONLY = new Set(['accounts', 'machine', 'machines', 'since', 'project-setup'])
 /** Slower-moving figures over windows of history: they refetch on the longer debounce. */
 const AGGREGATES = new Set(['kpis', 'friction', 'finders', 'judgments', 'flow-trend', 'project-hygiene'])
 /** What `needs`, `flow`, `chain` and `pulse` read: Issues, their Decisions, artifacts, Errands and quarantined signals. Hook events (`session`) are not among them. */

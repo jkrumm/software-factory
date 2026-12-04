@@ -50,7 +50,7 @@ rollback machinery, or personal analytics (Argo keeps those).
 
 | Surface | Job |
 |-|-|
-| Console (this repo) | Pulse, Needs you, Work, Reading, Projects, Capacity, Targets and Accounts, and the Issue, project and artifact pages. A PWA on the tailnet |
+| Console (this repo) | Pulse, Needs you, Work, Reading, Projects, Capacity (with the subscriptions) and Targets, and the Issue, project and artifact pages. A PWA on the tailnet |
 | Herdr | Working in terminals, plus a glance that links to the Console |
 | Iris | A Hermes interface. Later it renders UI components, so an artifact can appear inside it |
 | Hermes | Conversation: files signals, reads state, never decides the factory's work |
@@ -59,7 +59,7 @@ rollback machinery, or personal analytics (Argo keeps those).
 
 ## How we know it works
 
-The KPIs of the table below are read in 7-day windows on the Console's Improve screen (`factory read kpis`). Every KPI states what it counts
+The KPIs of the table below are read in 7-day windows on the Console's Targets screen (`factory read kpis`). Every KPI states what it counts
 over what, which way is good, its target and where the target came from, and the decision it drives; a figure that drives
 none is not a KPI. A target is `at most` for a figure where lower is good and `at least` where higher is good, never a band:
 a value better than the target is on target. A KPI with no number yet says why and when one is due. The targets live in one

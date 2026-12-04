@@ -33,12 +33,15 @@ export function accountMeter(quota: ReadAccountQuota, now: Date): AccountMeter {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** A reset in the owner's words and local time: "09:10" within a day, "Wednesday 16:00" after; "none" for no window. */
-export function resetWords(iso: string | null, now: Date, weekday: 'long' | 'short' = 'long'): string {
+/**
+ * A reset in the owner's words and local time: "09:10" within a day, "Wednesday 16:00" after; "none" for no window.
+ * `dated` names the day always, so the two ends of a range never read as a bare time beside a dated one.
+ */
+export function resetWords(iso: string | null, now: Date, weekday: 'long' | 'short' = 'long', dated = false): string {
   if (iso === null) return 'none'
   const at = new Date(iso)
   const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-  if (at.getTime() - now.getTime() < DAY_MS) return time
+  if (!dated && at.getTime() - now.getTime() < DAY_MS) return time
   return `${at.toLocaleDateString('en-GB', { weekday })} ${time}`
 }
 

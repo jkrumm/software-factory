@@ -114,7 +114,9 @@ export interface AccountStatus {
   /** the first reason it takes no work in any lane, null when it is open */
   closed: { closed: (typeof CLOSED_CODES)[number]; why: string; opens_at: string | null } | null
   lanes: Record<string, LaneStatus>
-  forecast: (Omit<Forecast, 'full_at'> & { full_at: string | null }) | null
+  forecast:
+    | (Omit<Forecast, 'full_at' | 'full_at_week'> & { full_at: string | null; full_at_week: string | null })
+    | null
   resets: {
     at: string
     weekly: number | null
@@ -224,7 +226,7 @@ export function buildStatus(i: StatusInput): Status {
     const series: Pick<Held, 'ts' | 'w'>[] = hist.week
     const f =
       x && x.w !== null ? forecastWeekly({ nowMs, w: x.w, wReset: x.w_reset, weeklyUnits: units.weekly, series }) : null
-    const forecast = f && { ...f, full_at: iso(f.full_at) }
+    const forecast = f && { ...f, full_at: iso(f.full_at), full_at_week: iso(f.full_at_week) }
     return {
       id,
       plan: planTier(a.plan),
@@ -493,6 +495,7 @@ export const STATUS_SCHEMA = {
               'method',
               'weekly_at_reset',
               'full_at',
+              'full_at_week',
               'waste_percent',
               'waste_units',
               'burn_per_hour',
@@ -502,6 +505,7 @@ export const STATUS_SCHEMA = {
               method: str,
               weekly_at_reset: num,
               full_at: STR_OR_NULL,
+              full_at_week: STR_OR_NULL,
               waste_percent: num,
               waste_units: num,
               burn_per_hour: num,

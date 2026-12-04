@@ -23,6 +23,7 @@ import {
   fetchKpis,
   fetchSeats,
   fetchMachine,
+  fetchMachines,
   fetchNeeds,
   fetchPulse,
   fetchProjectDigests,
@@ -333,6 +334,17 @@ export function useMachine() {
     queryFn: ({ signal }) => fetchMachine(signal),
     refetchInterval: pollEvery(false),
   })
+}
+
+const machinesQuery = {
+  queryKey: ['machines'],
+  queryFn: ({ signal }: { signal: AbortSignal }) => fetchMachines(signal),
+}
+
+/** The machines that run work. A reading is not a change in the stream, so it polls. */
+export function useMachines() {
+  // oxlint-disable-next-line basalt/data-primitive -- every query of this client polls with pollEvery; liveQuery needs createQueryClient
+  return useQuery({ ...machinesQuery, refetchInterval: pollEvery(false) })
 }
 
 /** The host's last 24 hours and busiest processes. Polls every 30 s; a server without the route (404) just has no history. */

@@ -302,6 +302,8 @@ export interface Forecast {
   weekly_at_reset: number
   /** epoch ms the weekly limit is reached before the reset, null when it is not (or the account is already there: then the time it was) */
   full_at: number | null
+  /** the same at the pace of the whole running week so far; with `full_at` it is the range the limit is likely reached in */
+  full_at_week: number | null
   /** points of the weekly limit left unused at the reset */
   waste_percent: number
   /** the same in capacity units, so a Max and an Ultra compare */
@@ -346,10 +348,17 @@ export function forecastWeekly(i: {
       ? nowMs + ((100 - w) / rate) * 3600_000
       : null
   const waste = round1(100 - atReset)
+  const weekRate = w / Math.max((nowMs - start) / 3600_000, FORECAST_MIN_SPAN_H)
+  const fullAtWeek = full
+    ? fullAt
+    : w + weekRate * hoursLeft >= 100 && weekRate > 0
+      ? nowMs + ((100 - w) / weekRate) * 3600_000
+      : null
   return {
     method: FORECAST_METHOD,
     weekly_at_reset: round1(atReset),
     full_at: fullAt === null ? null : Math.round(fullAt),
+    full_at_week: fullAtWeek === null ? null : Math.round(fullAtWeek),
     waste_percent: waste,
     waste_units: Math.round((waste / 100) * i.weeklyUnits * 100) / 100,
     burn_per_hour: Math.round(rate * 100) / 100,

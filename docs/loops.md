@@ -88,7 +88,7 @@ shown on the newest answers that did not stand. One SQL expression per judge say
 | The screen | a dismissed fingerprint came back within 14 days as an Issue of its own or was promoted (a repeat that only noted an open Issue is the alert firing again) |
 | The Errand screen and check | the same need (match key or one-line ask, same repo) was raised again within 14 days |
 
-A repeated alert is one answer: the screen's and triage's lines count a subject (source and fingerprint) once per window. Each line shows its answers and, beside them, how many were decided (stood plus did not stand, the base of the share). The window is 30 days by default, as an answer needs up to 14 to count as stood; the Improve screen shows the three newest that did not stand.
+A repeated alert is one answer: the screen's and triage's lines count a subject (source and fingerprint) once per window. Each line shows its answers and, beside them, how many were decided (stood plus did not stand, the base of the share). The window is 30 days by default, as an answer needs up to 14 to count as stood; the Targets screen shows the three newest that did not stand.
 The friction loop reads 30 days of it (`THRESHOLDS.judges`) and puts `judge:<judge>` on the retro's reading list when more than 0.2 of at least ten
 decided answers did not stand; the figure is the share. A work repo's
 words are blanked for the read token.
