@@ -145,6 +145,42 @@ test('the end is reported once the session started, and not before', async () =>
   expect(r.ended()).toEqual({ session_id: 'ses_a', cwd: '/work/tree', hook_event_name: 'SessionEnd', reason: 'other' })
 })
 
+test('a turn OpenCode opens itself starts a turn when its execution starts; a turn a prompt opened is not reported twice', async () => {
+  const { r, calls } = reporter()
+  await r.prompt({ sessionID: 'ses_a' })
+  calls.length = 0
+  await r.event(event('session.execution.started', { sessionID: 'ses_a' }))
+  await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
+  await r.event(event('session.execution.started', { sessionID: 'ses_a' }))
+  await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
+  expect(calls.map((c) => c.name)).toEqual(['stop', 'user-prompt-submit', 'stop'])
+  expect(calls[1]?.input).toEqual({ cwd: '/work/tree', hook_event_name: 'UserPromptSubmit', session_id: 'ses_a' })
+})
+
+test('a turn ended with a background shell in flight carries it on its stop; one that ended, or was not in the background, does not', async () => {
+  const { r, calls } = reporter()
+  await r.prompt({ sessionID: 'ses_a' })
+  await r.event(
+    event('session.shell.started', {
+      sessionID: 'ses_a',
+      shell: { id: 'sh_bg', command: 'sleep 99', status: 'running', metadata: { background: true } },
+    }),
+  )
+  await r.event(
+    event('session.shell.started', {
+      sessionID: 'ses_a',
+      shell: { id: 'sh_fg', command: 'ls', status: 'running', metadata: {} },
+    }),
+  )
+  calls.length = 0
+  await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
+  await r.event(
+    event('session.shell.ended', { sessionID: 'ses_a', shell: { id: 'sh_bg', status: 'completed', exit: 0 } }),
+  )
+  await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
+  expect(calls.map((c) => c.input.background_tasks)).toEqual([[{ id: 'sh_bg', status: 'running' }], undefined])
+})
+
 test('outside a factory session the plugin registers nothing', async () => {
   const saved = process.env.FACTORY_SESSION
   delete process.env.FACTORY_SESSION

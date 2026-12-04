@@ -66,6 +66,10 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
   let queue = Promise.resolve()
   /** the next stop follows a send-back: the server's loop guard (`stop_hook_active`) */
   let afterSendBack = false
+  /** a turn has been reported started and not yet ended: a turn a prompt opened, or one OpenCode opened itself */
+  let turnOpen = false
+  /** the root session's background shells still running, by id: a stop with one in flight says so */
+  const backgroundShells = new Set()
 
   const later = (step) => {
     queue = queue.then(step).catch(() => {})
@@ -86,6 +90,11 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
     await sessionStart(sessionID, source)
   }
 
+  const turnStarted = (sessionID) => {
+    turnOpen = true
+    return call('user-prompt-submit', { hook_event_name: 'UserPromptSubmit', session_id: sessionID })
+  }
+
   return {
     /** the `prompt` hook: `--prompt`, a note sent into the terminal and a slash command arrive alike */
     prompt: (event) =>
@@ -95,7 +104,7 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
         root ??= sessionID
         if (sessionID !== root) return
         if (!started) await start(sessionID, 'startup')
-        await call('user-prompt-submit', { hook_event_name: 'UserPromptSubmit', session_id: sessionID })
+        await turnStarted(sessionID)
       }),
 
     /** one event of OpenCode's stream */
@@ -104,13 +113,24 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
         const { type, data } = partsOf(event)
         const sessionID = data?.sessionID
         if (!sessionID || sessionID !== root) return
-        if (type === 'session.execution.succeeded' || type === 'session.execution.interrupted') {
+        if (type === 'session.shell.started') {
+          if (data.shell?.metadata?.background === true) backgroundShells.add(data.shell.id)
+        } else if (type === 'session.shell.ended') {
+          backgroundShells.delete(data.shell?.id)
+        } else if (type === 'session.execution.started') {
+          // A turn OpenCode opens itself (a background shell completed: a synthetic message) runs no prompt hook: its start is reported here.
+          if (!turnOpen) await turnStarted(sessionID)
+        } else if (type === 'session.execution.succeeded' || type === 'session.execution.interrupted') {
           const active = afterSendBack
           afterSendBack = false
+          turnOpen = false
+          const shells = [...backgroundShells].map((id) => ({ id, status: 'running' }))
           const answer = await call('stop', {
             hook_event_name: 'Stop',
             session_id: sessionID,
             stop_hook_active: active,
+            // A shell still in flight: the server does not send the turn back for it (Claude Code's `background_tasks`).
+            ...(shells.length ? { background_tasks: shells } : {}),
           })
           // The server turned the stop back (exit 2, its line on stderr): the line is the session's next input, once.
           const line = answer.err.trim()
@@ -122,6 +142,7 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
           }
         } else if (type === 'session.execution.failed') {
           afterSendBack = false
+          turnOpen = false
           await call('stop-failure', { hook_event_name: 'StopFailure', session_id: sessionID, ...failureOf(data) })
         } else if (type === 'session.compaction.ended') {
           // The context was summarized: the server's one line tells the lead to read its Issue again.
