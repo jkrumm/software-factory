@@ -11,7 +11,7 @@ import { VerdictButton } from '@/components/verdict-button'
 import { postVerdict } from '@/lib/api'
 import { POPOVER_WIDTH, popoverPosition, VERDICT_CHOICES, VERDICT_CONSEQUENCES, VERDICT_WORDS } from '@/lib/artifact'
 import type { Review } from '@/lib/review'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import type { Selected } from '@/components/artifact-content'
 
 /** Refetches the artifact's queries after a write; the stream does the same for every other screen. */
@@ -75,7 +75,7 @@ export function Composer({
       data-anchored={docked ? undefined : ''}
       style={docked ? SHADOW : { ...SHADOW, ...(at ?? { top: 0, left: 0 }), width: POPOVER_WIDTH }}
       className={cn(
-        'z-50 flex flex-col gap-2.5 bg-popover p-3 text-popover-foreground',
+        'z-overlay flex flex-col gap-2.5 bg-popover p-3 text-popover-foreground',
         docked ? 'fixed inset-x-3 bottom-20 rounded-xl' : 'fixed max-w-[calc(100vw-1rem)] rounded-xl',
       )}
       onKeyDown={(event) => {
@@ -122,7 +122,7 @@ export function Composer({
         value={comment}
         onChange={(event) => setComment(event.target.value)}
         placeholder="Your comment"
-        className="min-h-20 text-[length:var(--basalt-text-sm)]"
+        className="min-h-20 text-sm"
       />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
@@ -187,7 +187,7 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
           value={note}
           onChange={(event) => setNote(event.target.value)}
           placeholder="A note for the lead (needed for Changes)"
-          className="min-h-16 text-[length:var(--basalt-text-sm)]"
+          className="min-h-16 text-sm"
         />
         <Failure error={write.error} />
         <Button

@@ -17,7 +17,7 @@ import {
   type StateKey,
 } from '@/lib/flow'
 import { ownsCard, planSummary } from '@/lib/project'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { useState } from 'react'
 import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
 
@@ -25,7 +25,7 @@ import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
 const OPEN_ORDER: readonly StateKey[] = ['inWork', 'checking', 'notStarted']
 
 const POPOVER_LINK =
-  'inline-flex items-center gap-1 rounded-sm text-[length:var(--basalt-text-sm)] underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+  'inline-flex items-center gap-1 rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** Work: every open Issue of the project, sortable by the pressed column. From the cached Flow read, so the stream keeps it current. */
 export function WorkList({
@@ -127,7 +127,7 @@ export function ShippedHistory({
         <div className="grid gap-5">
           {[...days].map(([day, rows]) => (
             <div key={day} className="min-w-0">
-              <h3 className="mb-1 text-[length:var(--basalt-text-sm)] font-medium text-muted-foreground">
+              <h3 className="mb-1 text-sm font-medium text-muted-foreground">
                 {day} <span className="tabular-nums">{rows.length}</span>
               </h3>
               <ul className="grid">
@@ -194,13 +194,13 @@ export function PlanTable({
       {error ? (
         <p
           role="alert"
-          className="mb-3 rounded-lg bg-[color-mix(in_srgb,var(--basalt-bad)_12%,transparent)] px-3 py-2 text-[length:var(--basalt-text-sm)] text-[color:var(--basalt-bad)]"
+          className="mb-3 rounded-lg bg-[color-mix(in_srgb,var(--basalt-bad)_12%,transparent)] px-3 py-2 text-sm text-[color:var(--basalt-bad)]"
         >
           The plan on the default branch does not parse; the rows are the last valid plan&rsquo;s. {error}
         </p>
       ) : null}
       {warnings.length > 0 ? (
-        <ul className="mb-3 grid gap-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
+        <ul className="mb-3 grid gap-1 text-sm text-muted-foreground">
           {warnings.map((warning) => (
             <li key={warning}>{warning}</li>
           ))}
@@ -212,12 +212,12 @@ export function PlanTable({
         <>
           <div className="mb-4 grid gap-2">
             <MeterBar value={(summary.done ?? 0) / summary.total} tone="good" />
-            <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground tabular-nums">
+            <p className="text-sm text-muted-foreground tabular-nums">
               {summary.done} of {summary.total} rows done ({summary.percent}%), {summary.open} in flight,{' '}
               {summary.filable} may file now, {summary.waiting} wait.
             </p>
             {summary.pruned > 0 ? (
-              <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground tabular-nums">
+              <p className="text-sm text-muted-foreground tabular-nums">
                 {summary.pruned} of the done rows left the plan file when pruned; they count here.
               </p>
             ) : null}
@@ -284,7 +284,7 @@ function IssueList({
       ) : (
         <ul className="grid gap-1.5">
           {items.map((item) => (
-            <li key={item.id} className="flex min-w-0 items-baseline gap-2 text-[length:var(--basalt-text-sm)]">
+            <li key={item.id} className="flex min-w-0 items-baseline gap-2 text-sm">
               <Link
                 to="/issues/$id"
                 params={{ id: String(numberOf(item.id)) }}

@@ -45,7 +45,7 @@ import {
 } from '@/lib/project-table'
 import { useMediaQuery } from '@/lib/media'
 import { prefetchProject } from '@/lib/queries'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { ProjectCard } from './card'
 import {
   HygieneCell,
@@ -361,7 +361,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
           {groups.map((group) => (
             <section key={group.group || 'all'} aria-label={group.group || 'Projects'} className="grid gap-2">
               {prefs.grouped ? (
-                <h2 className="px-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                <h2 className="px-1 text-micro font-semibold tracking-wider text-muted-foreground uppercase">
                   {group.group} <span className="font-normal tabular-nums">{group.rows.length}</span>
                 </h2>
               ) : null}
@@ -409,9 +409,9 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                       scope="col"
                       aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
                       className={cn(
-                        'sticky top-0 z-10 h-8 bg-card px-2 text-xs last:pr-4 font-medium whitespace-nowrap text-muted-foreground',
+                        'sticky top-0 z-sticky h-8 bg-card px-2 text-xs last:pr-4 font-medium whitespace-nowrap text-muted-foreground',
                         'shadow-[inset_0_-1px_0_var(--basalt-grid)]',
-                        id === 'name' && 'left-0 z-20 pl-4',
+                        id === 'name' && 'left-0 z-bar pl-4',
                         head.align === 'right' ? 'text-right' : 'text-left',
                       )}
                     >
@@ -449,7 +449,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                   <th
                     scope="colgroup"
                     colSpan={visible.length}
-                    className="sticky left-0 h-[22px] bg-card px-4 pt-1 text-left align-bottom text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                    className="sticky left-0 h-[22px] bg-card px-4 pt-1 text-left align-bottom text-micro font-semibold tracking-wider text-muted-foreground uppercase"
                   >
                     {group.group}
                     <span className="ml-2 font-normal tabular-nums">{group.rows.length}</span>
@@ -470,7 +470,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                     data-keynav=""
                     aria-label={project.name}
                     className={cn(
-                      'group/row cursor-pointer text-[length:var(--basalt-text-sm)] outline-none',
+                      'group/row cursor-pointer text-sm outline-none',
                       ROW_HEIGHT[prefs.density],
                       'hover:bg-accent focus-visible:bg-accent data-[preview=true]:bg-accent',
                     )}
@@ -499,7 +499,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                           className={cn(
                             'px-2 shadow-[inset_0_-1px_0_var(--basalt-grid)] last:pr-4',
                             id === 'name' &&
-                              'sticky left-0 z-[1] bg-card pl-4 group-hover/row:bg-accent group-focus-visible/row:bg-accent group-data-[preview=true]/row:bg-accent',
+                              'sticky left-0 z-1 bg-card pl-4 group-hover/row:bg-accent group-focus-visible/row:bg-accent group-data-[preview=true]/row:bg-accent',
                             HEADS[id].align === 'right' && 'text-right',
                           )}
                         >
@@ -542,7 +542,7 @@ function NameCell({ row }: { row: ProjectIndexRow }) {
         {row.name}
       </Link>
       {row.work ? (
-        <span className="shrink-0 rounded-sm bg-muted px-1 text-[11px] text-muted-foreground">Work</span>
+        <span className="shrink-0 rounded-sm bg-muted px-1 text-micro text-muted-foreground">Work</span>
       ) : null}
     </span>
   )
@@ -556,7 +556,7 @@ function ColumnsMenu({ columns }: { columns: { id: ColumnId; label: string; show
         Columns
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner sideOffset={6} align="end" className="isolate z-50">
+        <Popover.Positioner sideOffset={6} align="end" className="isolate z-overlay">
           <Popover.Popup
             className="w-52 rounded-lg bg-popover p-1.5 text-popover-foreground outline-none"
             style={{ boxShadow: 'var(--basalt-shadow-overlay)' }}
@@ -567,7 +567,7 @@ function ColumnsMenu({ columns }: { columns: { id: ColumnId; label: string; show
             <ul className="grid">
               {columns.map((column) => (
                 <li key={column.id}>
-                  <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[length:var(--basalt-text-sm)] hover:bg-accent">
+                  <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-accent">
                     <input
                       type="checkbox"
                       name={`column-${column.id}`}
@@ -623,12 +623,12 @@ function DigestPreview({
           align="start"
           sideOffset={2}
           collisionPadding={8}
-          className="pointer-events-none isolate z-40"
+          className="pointer-events-none isolate z-chrome"
         >
           <Popover.Popup
             initialFocus={false}
             finalFocus={false}
-            className="w-96 max-w-[calc(100vw-1rem)] rounded-lg bg-popover p-3 text-[length:var(--basalt-text-sm)] text-popover-foreground outline-none"
+            className="w-96 max-w-[calc(100vw-1rem)] rounded-lg bg-popover p-3 text-sm text-popover-foreground outline-none"
             style={{ boxShadow: 'var(--basalt-shadow-overlay)' }}
           >
             {project ? (

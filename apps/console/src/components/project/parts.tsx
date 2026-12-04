@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** The look of a project's tables: a card step with hairlines between rows, scrolling inside itself when too narrow. */
 export const TH = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground'
@@ -11,7 +11,7 @@ export const LINK =
 export function Table({ label, head, children }: { label: string; head: ReactNode; children: ReactNode }) {
   return (
     <div className="overflow-x-auto rounded-xl bg-card" style={{ boxShadow: 'var(--basalt-shadow-card)' }}>
-      <table aria-label={label} className="w-full text-[length:var(--basalt-text-sm)]">
+      <table aria-label={label} className="w-full text-sm">
         <thead>
           <tr className="border-b">{head}</tr>
         </thead>
@@ -28,5 +28,5 @@ export function Mono({ children, className }: { children: ReactNode; className?:
 
 /** One quiet sentence where a list has nothing to show. */
 export function None({ children }: { children: ReactNode }) {
-  return <p className="text-[length:var(--basalt-text-sm)] text-muted-foreground">{children}</p>
+  return <p className="text-sm text-muted-foreground">{children}</p>
 }

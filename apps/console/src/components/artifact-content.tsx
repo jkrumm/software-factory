@@ -21,7 +21,7 @@ import type { ImageComment } from '@/lib/review'
 import { isPlainClick } from '@/lib/peek'
 import { READING_PX, type ReadingSize } from '@/lib/reading'
 import { currentTheme, onThemeChange } from '@/lib/theme'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import {
   clearHighlights,
   clearPending,

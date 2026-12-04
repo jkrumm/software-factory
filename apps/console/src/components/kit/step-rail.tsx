@@ -1,5 +1,5 @@
 import { CircleIcon, type Icon, WarningCircleIcon } from '@phosphor-icons/react'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 export interface Step {
   id: string
@@ -37,12 +37,7 @@ export function StepRail({ steps, className, wrap }: StepRailProps) {
         const StepIcon = step.icon ?? (step.failed ? WarningCircleIcon : CircleIcon)
         return (
           <li key={step.id} className="not-first:border-t py-2">
-            <div
-              className={cn(
-                'flex items-center gap-3 text-[length:var(--basalt-text-sm)]',
-                step.failed && 'text-destructive',
-              )}
-            >
+            <div className={cn('flex items-center gap-3 text-sm', step.failed && 'text-destructive')}>
               <StepIcon className="size-4 shrink-0" aria-hidden="true" />
               <span className={cn('min-w-0 flex-1 font-medium', wrap ? 'line-clamp-2 wrap-anywhere' : 'truncate')}>
                 {step.label}
@@ -63,11 +58,9 @@ export function StepRail({ steps, className, wrap }: StepRailProps) {
                   </span>
                 </span>
               )}
-              <span className="w-[5.5rem] shrink-0 text-right font-mono text-xs tabular-nums">{step.at}</span>
+              <span className="w-22 shrink-0 text-right font-mono text-xs tabular-nums">{step.at}</span>
             </div>
-            {step.failed && step.detail ? (
-              <p className="mt-1 pl-7 text-[length:var(--basalt-text-sm)] text-destructive">{step.detail}</p>
-            ) : null}
+            {step.failed && step.detail ? <p className="mt-1 pl-7 text-sm text-destructive">{step.detail}</p> : null}
           </li>
         )
       })}

@@ -2,7 +2,7 @@ import { InfoIcon } from '@phosphor-icons/react'
 import { Popover } from '@base-ui/react/popover'
 import { GUIDE_URL, needsGuide } from '@/lib/guide'
 import { LANGUAGE } from '@/lib/language.gen'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** A word that `docs/language.md` defines, lower-cased; a miss is a type error. */
 export type InfoWord = keyof typeof LANGUAGE
@@ -31,21 +31,16 @@ export function InfoHint({ word, className }: InfoHintProps) {
         <InfoIcon className="size-4" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner sideOffset={6} className="isolate z-50">
-          <Popover.Popup
-            className="max-w-xs rounded-lg bg-popover p-3 text-popover-foreground outline-none"
-            style={{ boxShadow: 'var(--basalt-shadow-overlay)' }}
-          >
-            <Popover.Title className="text-[length:var(--basalt-text-sm)] font-semibold">{title}</Popover.Title>
-            <Popover.Description className="mt-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
-              {LANGUAGE[key]}
-            </Popover.Description>
+        <Popover.Positioner sideOffset={6} className="isolate z-overlay">
+          <Popover.Popup className="max-w-xs rounded-lg bg-popover p-3 text-popover-foreground outline-none shadow-overlay">
+            <Popover.Title className="text-sm font-semibold">{title}</Popover.Title>
+            <Popover.Description className="mt-1 text-sm text-muted-foreground">{LANGUAGE[key]}</Popover.Description>
             {needsGuide(LANGUAGE[key]) ? (
               <a
                 href={GUIDE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-2 inline-block text-[length:var(--basalt-text-sm)] underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="mt-2 inline-block text-sm underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 Read more in the language guide
               </a>

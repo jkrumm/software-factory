@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Fold } from '@/components/kit/fold'
 import type { TocItem } from '@/lib/artifact'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /**
  * The headings as a list that jumps to each; the section the reader is in is marked. Each level steps in by a fixed
@@ -29,11 +29,11 @@ function TocList({
             onClick={() => onJump(item.id)}
             style={{ paddingInlineStart: `${0.5 + (item.level - top) * 1}rem` }}
             className={cn(
-              'block w-full cursor-pointer rounded-md py-1 pe-2 text-left text-[length:var(--basalt-text-sm)] leading-5 text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+              'block w-full cursor-pointer rounded-md py-1 pe-2 text-left text-sm leading-5 text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
               item.id === section && 'bg-muted font-semibold text-foreground',
             )}
           >
-            <span className="line-clamp-2 [overflow-wrap:normal] [word-break:normal]">{item.text}</span>
+            <span className="line-clamp-2 wrap-normal break-normal">{item.text}</span>
           </button>
         </li>
       ))}

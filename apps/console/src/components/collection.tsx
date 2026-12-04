@@ -7,7 +7,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { pinCollection } from '@/lib/api'
 import type { ArtifactRow, Collection, CollectionEntry, Hidden } from '@/lib/artifacts'
 import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 const pages = (n: number): string => `${n} ${n === 1 ? 'page' : 'pages'}`
 
@@ -46,11 +46,9 @@ export function PinButton({ collection, className }: { collection: Collection; c
 /** A figure with its label, in the card's inset body. */
 function Figure({ value, label }: { value: string | number; label: string }) {
   return (
-    <div className="min-w-0">
-      <p className="text-[length:var(--basalt-text-display)] leading-none font-semibold tracking-tight tabular-nums">
-        {value}
-      </p>
-      <p className="mt-1.5 text-[length:var(--basalt-text-sm)] text-muted-foreground">{label}</p>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <p className="text-display leading-none font-semibold tracking-tight tabular-nums">{value}</p>
+      <p className="text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }
@@ -77,10 +75,7 @@ export function CollectionCard({ entry, now }: { entry: CollectionEntry; now: nu
           <StackIcon className="size-4" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3
-            title={collection.title}
-            className="line-clamp-2 text-[length:var(--basalt-text-md)] leading-tight font-semibold tracking-tight"
-          >
+          <h3 title={collection.title} className="line-clamp-2 text-md leading-tight font-semibold tracking-tight">
             <CardLink
               as={(props) => (
                 <Link to="/artifacts/collections/$id" params={{ id: collection.id }} data-keynav="" {...props} />

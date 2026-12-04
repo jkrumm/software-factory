@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** One point of a chart as the tooltip and the hidden table say it. */
 export interface ChartRow {
@@ -25,17 +25,15 @@ export function ChartTooltip({
     <div
       role="status"
       className={cn(
-        'pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-md px-2.5 py-1.5 text-xs whitespace-nowrap',
+        'pointer-events-none absolute z-bar -translate-x-1/2 -translate-y-full rounded-md bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap shadow-overlay',
         className,
       )}
       style={{
         left,
         top,
-        background: 'var(--basalt-raised)',
-        boxShadow: 'var(--basalt-shadow-overlay)',
       }}
     >
-      <div className="text-[13px] font-semibold tabular-nums" style={{ color: 'var(--basalt-ink)' }}>
+      <div className="text-sm font-semibold tabular-nums" style={{ color: 'var(--basalt-ink)' }}>
         {row.value}
       </div>
       <div style={{ color: 'var(--basalt-ink-muted)' }}>{row.label}</div>

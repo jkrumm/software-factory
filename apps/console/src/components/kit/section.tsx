@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useId } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { InfoHint, type InfoHintProps } from './info-hint'
 
 export interface SectionProps {
@@ -26,9 +26,7 @@ export function Section({ title, hint, aside, level = 2, children, className }: 
           {title}
         </Heading>
         {hint ? <InfoHint word={hint} /> : null}
-        {aside ? (
-          <div className="ml-auto text-[length:var(--basalt-text-sm)] text-muted-foreground">{aside}</div>
-        ) : null}
+        {aside ? <div className="ml-auto text-sm text-muted-foreground">{aside}</div> : null}
       </div>
       <div className="pt-4">{children}</div>
     </section>

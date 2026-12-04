@@ -1,5 +1,5 @@
 import { Skeleton } from '@/components/kit/skeleton'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** The page at its final size: the header and its facts, then the tabs and the main column beside the aside. `narrow`: a panel's column, one column wide. */
 export function IssueSkeleton({ narrow }: { narrow?: boolean }) {

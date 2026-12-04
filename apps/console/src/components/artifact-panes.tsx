@@ -2,7 +2,7 @@ import { CaretLineLeftIcon, CaretLineRightIcon, TextAaIcon } from '@phosphor-ico
 import type { ReactNode } from 'react'
 import { Button } from 'basalt-ui/ui/button'
 import { READING_LABEL, READING_SIZES, type ReadingSize } from '@/lib/reading'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /**
  * The sizes of the artifact page's panes, in px. Contents never narrows below the width where a 12-character word fits

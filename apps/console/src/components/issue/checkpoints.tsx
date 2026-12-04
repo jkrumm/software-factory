@@ -14,7 +14,7 @@ type Ask = Issue['asks'][number]
 
 const CHIP_TONES: Record<OptionChip, Tone> = { Recommended: 'accent', Default: 'neutral', Answer: 'good' }
 
-const EMPTY = 'text-[length:var(--basalt-text-sm)] text-muted-foreground'
+const EMPTY = 'text-sm text-muted-foreground'
 
 function Labelled({ label, children }: { label: string; children: string }) {
   return (
@@ -70,7 +70,7 @@ function AskBlock({ ask, now }: { ask: Ask; now: number }) {
 
 export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
   return (
-    <div className="flex flex-col gap-8 text-[length:var(--basalt-text-sm)]">
+    <div className="flex flex-col gap-8 text-sm">
       <Section title="Decisions" hint="decision" aside={<span className="tabular-nums">{issue.asks.length}</span>}>
         {issue.asks.length === 0 ? (
           <p className={EMPTY}>The lead asked nothing.</p>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 export interface PropertyListProps {
   /** A missing value (`null`, `undefined`, an empty string) reads "None". */
@@ -16,7 +16,7 @@ export function PropertyList({ items, className }: PropertyListProps) {
       {items.map(({ label, value }, i) => (
         <div key={i} className="min-w-0">
           <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="mt-0.5 text-[length:var(--basalt-text-sm)] wrap-break-word">
+          <dd className="mt-0.5 text-sm wrap-break-word">
             {missing(value) ? <span className="text-muted-foreground">None</span> : value}
           </dd>
         </div>

@@ -1,7 +1,7 @@
 import { CheckCircleIcon, ClockIcon, HourglassIcon, type Icon, QueueIcon } from '@phosphor-icons/react'
 import type { LeadSeat, IssueKind } from '@software-factory/contract'
 import { ageWords } from '@/lib/age'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import type { CardLinkProps, LinkRender } from './card-link'
 import type { LozengeState } from './lozenge'
 import { MenuButton } from './menu-button'
@@ -58,12 +58,7 @@ export function ReasonLine({
 }) {
   const ReasonIcon = icon ?? REASON_ICON[state]
   return (
-    <p
-      className={cn(
-        'flex min-w-0 items-start gap-1.5 text-[length:var(--basalt-text-sm)] text-muted-foreground',
-        className,
-      )}
-    >
+    <p className={cn('flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground', className)}>
       <ReasonIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 wrap-anywhere" title={title ?? reason}>
         {reason}
@@ -83,7 +78,7 @@ export function ProjectChip({ project, as }: { project: string; as?: LinkRender 
   return as({
     className: cn(
       CHIP,
-      'relative z-10 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+      'relative z-sticky outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
     ),
     children: project,
   })

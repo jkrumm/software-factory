@@ -16,6 +16,7 @@ export const READING_LABEL: Record<ReadingSize, string> = {
 
 const KEY = 'console-reading-size'
 const listeners = new Set<() => void>()
+let current: ReadingSize | undefined
 
 const isSize = (value: unknown): value is ReadingSize => READING_SIZES.includes(value as ReadingSize)
 
@@ -39,8 +40,6 @@ export function setReadingSize(size: ReadingSize) {
   current = size
   for (const notify of listeners) notify()
 }
-
-let current: ReadingSize | undefined
 
 /** The reading size, live: a change in this tab or in another one reaches every artifact on the page. */
 export function useReadingSize(): ReadingSize {

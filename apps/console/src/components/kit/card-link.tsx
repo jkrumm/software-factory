@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** How a card renders its link: pass a router link here (`(p) => <Link to="/" {...p} />`); the default is an <a>. */
 export type LinkRender = (props: { className: string; children: ReactNode }) => ReactElement

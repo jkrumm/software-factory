@@ -1,5 +1,5 @@
 import { DotsThreeIcon } from '@phosphor-icons/react'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 export interface MenuButtonProps {
   onClick: () => void
@@ -16,7 +16,7 @@ export function MenuButton({ onClick, label = 'More', className }: MenuButtonPro
       aria-label={label}
       onClick={onClick}
       className={cn(
-        'relative z-10 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+        'relative z-sticky grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
         className,
       )}
     >

@@ -6,7 +6,7 @@ import { PropertyList } from '@/components/kit/property-list'
 import { durationWords } from '@/components/kit/step-rail'
 import { kindOf, lozengeStateOf, nextActions, regressionCount } from '@/lib/issue-page'
 import { spanWords } from '@/lib/needs'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { Ago } from './ago'
 import { ProjectChip } from './project-chip'
 import { LINK_CLASS } from './source-link'
@@ -32,10 +32,8 @@ export function Header({ issue, now, narrow }: { issue: ReadIssueDetail; now: nu
         <ProjectChip name={issue.repoName} />
       </div>
       <h1 className="font-heading text-xl font-semibold tracking-tight">{issue.title}</h1>
-      {issue.summary ? (
-        <p className="max-w-[75ch] text-[length:var(--basalt-text-sm)] text-muted-foreground">{issue.summary}</p>
-      ) : null}
-      <nav aria-label="Next moves" className="flex flex-wrap gap-x-5 gap-y-1 text-[length:var(--basalt-text-sm)]">
+      {issue.summary ? <p className="max-w-[75ch] text-sm text-muted-foreground">{issue.summary}</p> : null}
+      <nav aria-label="Next moves" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
         {decisionId ? (
           <Link to="/needs-you" search={{ item: decisionId }} className={LINK_CLASS}>
             Answer on Needs you

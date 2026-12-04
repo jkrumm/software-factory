@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 const SEGMENT =
   'h-7 cursor-pointer rounded-md px-2.5 text-xs whitespace-nowrap outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50'

@@ -3,7 +3,7 @@ import type { ProjectIndexRow } from '@software-factory/contract'
 import type { ReactNode } from 'react'
 import { CardLink, LINKED_CARD } from '@/components/kit/card-link'
 import { prefetchProject } from '@/lib/queries'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 import { HygieneCell, NowCell, PlanCell, ProductionCell, ShippedCell } from './cells'
 
 function Line({ label, children }: { label: string; children: ReactNode }) {
@@ -53,7 +53,7 @@ export function ProjectCard({
           <ProductionCell row={project} now={now} />
         </span>
       </header>
-      <dl className="grid gap-1.5 rounded-lg bg-background px-2.5 py-2 text-[length:var(--basalt-text-sm)]">
+      <dl className="grid gap-1.5 rounded-lg bg-background px-2.5 py-2 text-sm">
         <Line label="Now">
           <NowCell row={project} scale={scale} />
         </Line>

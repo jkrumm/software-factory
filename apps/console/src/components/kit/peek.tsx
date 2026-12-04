@@ -2,7 +2,7 @@ import { ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react'
 import { type ReactElement, type ReactNode, useEffect, useRef } from 'react'
 import { Button } from 'basalt-ui/ui/button'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
-import { cn } from '@/lib/utils'
+import { cn } from 'basalt-ui/core/cn'
 
 /** How the peek renders its "Open full page" link: pass a router link (`(p) => <Link to="/issues/$id" {...p} />`). */
 export type PeekPageLink = (props: { className: string; children: ReactNode; 'data-peek': 'off' }) => ReactElement
@@ -53,7 +53,7 @@ export function Peek({ label, tag, page, onClose, children, className }: PeekPro
       tabIndex={-1}
       data-peek-panel=""
       className={cn(
-        'absolute inset-y-0 right-0 z-30 flex w-full min-w-0 flex-col bg-popover text-popover-foreground outline-none',
+        'absolute inset-y-0 right-0 z-panel flex w-full min-w-0 flex-col bg-popover text-popover-foreground outline-none',
         'duration-150 animate-in fade-in-0 slide-in-from-right-8 motion-reduce:animate-none md:w-[min(52rem,calc(100%-3rem),max(38rem,60%))] md:rounded-l-xl',
         className,
       )}
