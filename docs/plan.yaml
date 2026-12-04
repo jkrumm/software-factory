@@ -744,3 +744,258 @@ rows:
         The owner, 3 Dec 2026, asking for this redesign: "don't just change components to use [basalt-ui] for free, but maybe we need to think about it more holistically", and "a very very nice condensed overview of on a phone would really be useful". He read the concept Report artifact_01a23aeb-c85b-7586-a870-0e7fb3948c52 and said it "looks good" (3 Dec 2026).
       not: |-
         Server reads (kept by their rows).
+  # Console on basalt-ui 3.x (owner's direction 2026-12-04): a rebuild of the Console's UX on basalt's concepts, one screen per
+  # row, docs/console-v3.md is the brief every row reads. It waits on 4451 and on the basalt-ui agent-wiring Issues (adopted
+  # stubs) so its leads run with the improved guidance; console-v3-shell is gated on its screen map, console-v3-review on the result.
+  - key: console-primitives
+    issue: 4451
+  - key: basalt-agent-route
+    issue: 4790
+  - key: basalt-doctor-bar
+    issue: 4791
+  - key: basalt-skill-content
+    issue: 4793
+  - key: basalt-slop-lint
+    issue: 4794
+  - key: console-v3-shell
+    title: "Console on basalt-ui AppShell: reinstall the newest 3.x, the shell, rail and status strip, routerDefaults, and the screen map"
+    seat: {role: "lead",moveUp: true}
+    checkpoint: gate
+    after: [console-primitives, basalt-agent-route, basalt-doctor-bar, basalt-skill-content, basalt-slop-lint]
+    after_needs: shipped
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/package.json, bun.lock, apps/console/src/router.ts, src/routes/__root.tsx, src/components/shell.tsx, sidebar.tsx, status-strip.tsx, strip/counts.tsx, strip/live.tsx, src/lib/nav.ts.
+      change: |-
+        Gate first: your Spec is one page mapping each Console screen (/, /needs-you, /chain, /projects, /projects/$name and its tabs, /issues/$id, /artifacts, /artifacts/$id, /artifacts/collections/$id, /improve, /throughput, /accounts, /kit) to the basalt-ui page archetype, block or parts it will be rebuilt from, which DESIGN.md decisions that changes (each one the owner's), and the gaps you expect to file upstream; the owner reads it before you build. Then: install the newest basalt-ui 3.x on npm with a real install (it must contain basalt-ui Issues 4790, 4791, 4793 and 4794; if it does not, defer and raise a Decision), basalt-ui sync, and replace the Console's shell, sidebar and status strip with basalt-ui's AppShell (rail layout; the strip's counts and Live lamp in its global controls, ConnectionIndicator for the lamp) and the router with basalt's router defaults.
+      acceptance: |-
+        basalt-ui doctor passes from apps/console (the stale 2.29 install is gone); the shell, shell-live, shell-scroll and frame-sidebar e2e specs pass on AppShell; make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed.
+      not: |-
+        Page headers, peek, palette and keys (row console-v3-page-chrome). Screens (their rows).
+  - key: console-v3-page-chrome
+    title: "Console: Page and PageBar, peek, command palette and shortcuts from basalt-ui"
+    after: [console-v3-shell]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/components/page.tsx, peek/host.tsx, peek/content.tsx, peek/use-peeked.ts, palette.tsx, lib/palette.ts, lib/peek.ts, shortcuts.tsx, shortcuts-dialog.tsx, lib/shortcuts.ts.
+      change: |-
+        Replace the local PageHeader and Page with basalt-ui Page and PageBar, the peek host with basalt's peek, the palette with CommandPalette, and the shortcut wiring with defineCommands and useHotkey.
+      acceptance: |-
+        No raw h1 page title remains in apps/console/src; the peek and keyboard e2e specs pass; make check-fast passes; screenshots compared and every visible change listed.
+      not: |-
+        Screens (their rows).
+  - key: console-v3-kit-figures
+    title: "Console kit: figures and states on the shipped parts, the kit README brought to 3.x"
+    after: [console-v3-page-chrome]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/components/kit/{stat-card,empty-state,skeleton,info-hint,meter-bar,mini-bars,fold,section,property-list}.tsx, kit/index.ts, kit/README.md.
+      change: |-
+        Replace each with the shipped part (StatCard, EmptyState, Skeleton, InfoHint, Meter, MiniBars, Collapsible, Section, PropertyList from basalt-ui/page) at its call sites, or keep it with a reason in the README naming its upstream Issue. 3.1.0 closed seven of the README's eight gaps (StatCard heading, info and footer reason on a null value, menu words, Sparkline tone, MiniBars zero mark, Meter bare, a link in the info glyph); MiniBars at phone width is the open one.
+      acceptance: |-
+        Each listed file is gone or named in the README with an upstream Issue; the README lists no gap a shipped version closed; tests and make check-fast pass; screenshots compared.
+      not: |-
+        Lozenges, badges, step rail and chart frame (row console-v3-kit-marks).
+  - key: console-v3-kit-marks
+    title: "Console kit: badges, segments, step rail and the chart frame on the shipped parts"
+    after: [console-v3-kit-figures]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/components/kit/{lozenge,kind-badge,seat-badge,segment-bar,segments,step-rail,time-chart,chart-frame}.tsx, kit/series.ts, kit/tone.ts.
+      change: |-
+        Replace with Badge, Segmented, StepRail, ChartCard and the shipped chart kinds or CartesianChart marks; IssueCard, IssueRow, SinceRow and SeatBadge are domain parts and stay, built from shipped parts.
+      acceptance: |-
+        The seat-badge and no-raw-colour tests pass; chart-frame.tsx is gone or carries an upstream Issue; make check-fast passes; screenshots compared.
+      not: |-
+        Screens.
+  - key: console-v3-overview
+    title: "Console: the Overview rebuilt on basalt dashboard cells, StatCard, ChartCard and DataTable"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/index.tsx, routes/flow.tsx, components/overview/band.tsx, flow/digest-strip.tsx, flow/issue-table.tsx, flow/trend-chart.tsx, lib/overview.ts, lib/flow.ts.
+      change: |-
+        Rebuild / as the Spec maps it: the band, the figure row, the trend and digests, and the Issue table on DataTable.
+      acceptance: |-
+        The digest and flow e2e specs pass; no raw <table> in these files. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-needs-you
+    title: "Console: Needs you rebuilt on basalt parts"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/needs-you.tsx, routes/checkpoints.$id.tsx, components/needs/{card,bodies,decision-case,desk,exhibit,owner-load,set-by-you,since-band}.tsx.
+      change: |-
+        Rebuild the decision, review, errand and checkpoint surfaces as the Spec maps them (the filer expects Band, RowList, Verdict and ChoiceCard to fit).
+      acceptance: |-
+        The needs-you, since-band and update e2e specs pass. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-chain-kit
+    title: "Console: the chain schedule on basalt parts, and /kit retired or reduced to app parts"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/chain.tsx, components/chain/schedule.tsx, lib/chain.ts, routes/kit.tsx, components/kit/fixtures.ts.
+      change: |-
+        Move the schedule beside ChainView to the shipped Schedule (or keep it with an upstream Issue); /kit keeps only the Console's own domain parts, since the shipped ones are documented by basalt-ui.
+      acceptance: |-
+        The chain tests and chain e2e specs pass. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-projects
+    title: "Console: the Projects index on the list-page block and DataTable"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/projects.index.tsx, components/project/{table,cells,card}.tsx, lib/project-table.ts, lib/project.ts and their tests.
+      change: |-
+        Rebuild the project table on DataTable with the list page block's toolbar; grouped rows are a suspected gap: file it if DataTable lacks them and keep the groups meanwhile.
+      acceptance: |-
+        No raw <table> or direct @tanstack/react-table use in these files; the projects e2e and tests pass. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-project-page
+    title: "Console: the project page and its tabs on the record-page block"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/projects.$name.tsx and its index, work, plan, shipped, hygiene and setup routes, components/project/{chrome,overview,activity,setup,tab-link}.tsx.
+      change: |-
+        Rebuild the project page on the record page block (identity band, tabs, activity); setup on SettingsLayout and form sections.
+      acceptance: |-
+        The project e2e specs pass; the first screen answers its four questions (health, moving, next, shipped) at 1800x1200. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-issue-page
+    title: "Console: the Issue page on the record-page block with PageAside"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/issues.$id.tsx, components/issue/{view,header,overview,aside,activity,evidence,checkpoints,skeleton}.tsx, lib/issue-page.ts.
+      change: |-
+        Rebuild the Issue page: header, tabs, facts, activity, evidence and checkpoints, with PageAside, StepRail and PropertyList.
+      acceptance: |-
+        The issue e2e and tests pass. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-artifacts
+    title: "Console: the artifact list and collections on basalt parts"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/artifacts.index.tsx, routes/artifacts.collections.$id.tsx, components/collection.tsx, lib/artifacts.ts and their tests.
+      change: |-
+        Rebuild the list with its folds and the collection page.
+      acceptance: |-
+        The artifacts e2e and tests pass. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-artifact-reader
+    title: "Console: the artifact reader on basalt split page, article layout and peek"
+    after: [console-v3-artifacts]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/artifacts.$id.tsx, components/artifact-{view,panel,panes,toc,content,comments}.tsx, lib/toc.ts.
+      change: |-
+        Rebuild the three-pane reader with the TOC, content and comments; passage-anchored comments stay the Console's own code until basalt-ui ships them (file the gap).
+      acceptance: |-
+        The artifact e2e specs pass. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-improve
+    title: "Console: Improve on StatCard, Meter and DataTable"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/improve.tsx, lib/improve.ts and their tests.
+      change: |-
+        Rebuild the KPI band against targets, friction, finders and seats; every raw table (routes/improve.tsx:318-561) becomes DataTable or a shipped list.
+      acceptance: |-
+        No raw <table> in routes/improve.tsx; the improve e2e and tests pass. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-throughput
+    title: "Console: Throughput on ChartCard, StatCard and DataTable"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/throughput.tsx (1,239 lines, split into files), components/throughput/host-chart.tsx, lib/throughput.ts, components/kit/time-series.ts and their tests.
+      change: |-
+        Rebuild host cards, the three answers, the folds and the charts; no inline style colours (routes/throughput.tsx:868,878 today).
+      acceptance: |-
+        No raw <table> and no inline style colour in these files; the throughput e2e and tests pass. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-accounts
+    title: "Console: Accounts on CardGrid, StatCard, Meter and the control parts"
+    after: [console-v3-kit-marks]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps.
+      what: |-
+        apps/console/src/routes/accounts.tsx, components/strip/{accounts,strip-popover,host,host-detail}.tsx, lib/accounts.ts, lib/strip.ts and their tests.
+      change: |-
+        Rebuild account panels, quota, lane steer and mode buttons.
+      acceptance: |-
+        The accounts e2e and tests pass. make check-fast passes; screenshots-desktop-xl before and after are compared and every visible change is listed in the ship note with its reason.
+      not: |-
+        Other screens, the guard and the review: their own console-v3 rows.
+  - key: console-v3-guard
+    title: "Console: the basalt lint guard on with no baseline left, and the screenshot suite renewed"
+    after: [console-v3-overview, console-v3-needs-you, console-v3-chain-kit, console-v3-projects, console-v3-project-page, console-v3-issue-page, console-v3-artifact-reader, console-v3-improve, console-v3-throughput, console-v3-accounts]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps. Issue 4456 is superseded by this row.
+      what: |-
+        .oxlintrc.json, .basalt/baseline.json, .basalt/record.txt, apps/console/src (only remaining findings), tests/e2e/screenshots-*.e2e.ts, shard-weights.json.
+      change: |-
+        Extend the shipped basalt preset in .oxlintrc.json, clear what the screen rows left, delete the baseline (any finding left carries a waiver whose reason names its upstream Issue), and renew the screenshot baselines.
+      acceptance: |-
+        basalt-ui doctor passes every check; .basalt/baseline.json is gone or empty; make check passes in CI.
+      not: |-
+        New screens.
+  - key: console-v3-review
+    title: "Owner's review of the rebuilt Console at 1800x1200, and his findings fixed"
+    checkpoint: gate
+    after: [console-v3-guard]
+    facts:
+      why: |-
+        Owner 2026-12-04: rebuild the Console's UX on basalt-ui 3.x concepts. Read docs/console-v3.md first: the why, how to compare screenshots, what is decided and the suspected basalt-ui gaps. The owner judges every screen at 1800x1200; this is the taste checkpoint after the Console is whole.
+      what: |-
+        tests/e2e/out/screenshots and a board of every screen before (master before console-v3-shell) and after; apps/console/src for his findings.
+      change: |-
+        Your Spec is the board: every screen before and after at 1800x1200 light and dark, plus phone, with the gaps filed upstream and their state. The owner gives his verdict; fix his findings in this Issue (split a large one into follow-up rows).
+      acceptance: |-
+        The owner's verdict is given and each finding is fixed or filed as a row; make check passes.
+      not: |-
+        Anything he does not name.
