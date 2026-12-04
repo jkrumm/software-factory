@@ -4,6 +4,9 @@ import { CI_AFTER_PUSH, openOfCounts, type ProjectPageModel } from '@software-fa
 import { useState } from 'react'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
+import { Button } from 'basalt-ui/ui/button'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
+import { PageBar } from 'basalt-ui/page'
 import { ageWords } from '@/lib/age'
 import { projectSwitchWords } from '@/lib/project-table'
 import { PROJECT_TABS, useProjectIndex } from '@/lib/queries'
@@ -26,37 +29,36 @@ function ProjectSwitcher({ name }: { name: string }) {
   const projects = (index.data?.projects ?? []).filter((p) => !p.work || p.name === name)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        aria-label="Switch project"
-        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-accent data-popup-open:text-foreground"
-      >
+      <PopoverTrigger aria-label="Switch project" render={<Button variant="ghost" size="sm" />}>
         Switch
-        <CaretUpDownIcon className="size-3.5" aria-hidden="true" />
+        <CaretUpDownIcon aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1" aria-label="Projects">
-        <ul className="grid max-h-96 gap-0.5 overflow-y-auto">
-          {projects.map((project) => (
-            <li key={project.name}>
-              <ScreenLink
-                name={project.name}
-                screen={screen}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50',
-                  project.name === name && 'bg-muted font-medium',
-                )}
-              >
-                <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                {project.counts.work.running > 0 ? (
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                    {project.counts.work.running} running
-                  </span>
-                ) : null}
-                {project.name === name ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-              </ScreenLink>
-            </li>
-          ))}
-        </ul>
+      <PopoverContent className="w-64" aria-label="Projects">
+        <ScrollArea className="max-h-96" aria-label="Project choices">
+          <ul className="grid gap-0.5">
+            {projects.map((project) => (
+              <li key={project.name}>
+                <ScreenLink
+                  name={project.name}
+                  screen={screen}
+                  onClick={() => setOpen(false)}
+                  className={cn(
+                    'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50',
+                    project.name === name && 'bg-muted font-medium',
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                  {project.counts.work.running > 0 ? (
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                      {project.counts.work.running} running
+                    </span>
+                  ) : null}
+                  {project.name === name ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+                </ScreenLink>
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   )
@@ -77,16 +79,18 @@ function ProjectTabs({ name, counts }: { name: string; counts: ProjectPageModel[
     { screen: 'setup' },
   ]
   return (
-    <nav aria-label="Project sections" className="mb-6 flex gap-1 overflow-x-auto border-b pb-2">
-      {tabs.map(({ screen, count }) => (
-        <ScreenLink key={screen} name={name} screen={screen} className={TAB}>
-          {SCREEN_WORDS[screen]}
-          {count === undefined ? null : (
-            <span className="font-mono text-xs font-normal text-muted-foreground tabular-nums">{count}</span>
-          )}
-        </ScreenLink>
-      ))}
-    </nav>
+    <ScrollArea orientation="horizontal">
+      <nav aria-label="Project sections" className="flex gap-1 border-b pb-2">
+        {tabs.map(({ screen, count }) => (
+          <ScreenLink key={screen} name={name} screen={screen} className={TAB}>
+            {SCREEN_WORDS[screen]}
+            {count === undefined ? null : (
+              <span className="font-mono text-xs font-normal text-muted-foreground tabular-nums">{count}</span>
+            )}
+          </ScreenLink>
+        ))}
+      </nav>
+    </ScrollArea>
   )
 }
 
@@ -105,15 +109,12 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
     .join(', ')
   const switched = projectSwitchWords(page.queue)
   return (
-    <>
-      <header className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="font-heading text-2xl font-semibold tracking-tight">{page.name}</h1>
+    // oxlint-disable-next-line basalt/page-root -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route.
+    <div className="grid gap-4 pb-6">
+      <PageBar title={page.name} identity={{ subtitle: note }} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <ProjectSwitcher name={page.name} />
-        <p className="text-sm text-muted-foreground">{note}</p>
-        <nav
-          aria-label="This project in other screens"
-          className="flex flex-wrap gap-x-4 gap-y-1 text-sm min-[40rem]:ml-auto"
-        >
+        <nav aria-label="This project in other screens" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <Link to="/" className={LINK}>
             Pulse
           </Link>
@@ -124,9 +125,9 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
             Reading
           </Link>
         </nav>
-      </header>
-      {switched ? <p className={cn('mb-3 text-sm wrap-anywhere', TONE_TEXT.warn)}>{switched}.</p> : null}
+      </div>
+      {switched ? <p className={cn('text-sm wrap-anywhere', TONE_TEXT.warn)}>{switched}.</p> : null}
       <ProjectTabs name={page.name} counts={page.counts} />
-    </>
+    </div>
   )
 }

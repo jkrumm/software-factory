@@ -5,7 +5,8 @@ import { LOZENGE_TONES } from '@/components/kit/lozenge'
 import { MeterBar } from '@/components/kit/meter-bar'
 import { sparkPoints } from '@/lib/spark'
 import { SegmentBar } from '@/components/kit/segment-bar'
-import { TONE_MARK, TONE_TEXT } from '@/components/kit/tone'
+import { TONE_TEXT } from '@/components/kit/tone'
+import { Status } from 'basalt-ui/ui/status'
 import {
   ageShort,
   durationShort,
@@ -107,7 +108,7 @@ export function ShippedCell({ row, labels }: { row: ProjectIndexRow; labels: str
             height={20}
           />
         ) : (
-          <div aria-hidden="true" className="h-px w-full" style={{ background: 'var(--basalt-grid)' }} />
+          <div aria-hidden="true" className="w-full border-t" />
         )}
       </div>
       <Figure className="w-6">{total === 0 ? <span className="text-muted-foreground">0</span> : total}</Figure>
@@ -150,6 +151,8 @@ export function MedianCell({ median, what }: { median: ProjectMedian; what: stri
 }
 
 /** The production lamp: lit only for something live, with the age of what it shows. */
+const LAMP_LABEL = { incident: 'Incident', regressed: 'Regressed', checking: 'Checking', quiet: 'Quiet' } as const
+
 export function ProductionCell({ row, now }: { row: ProjectIndexRow; now: number }) {
   const { lamp, since } = productionOf(row)
   const words = LAMP_WORDS[lamp]
@@ -162,15 +165,9 @@ export function ProductionCell({ row, now }: { row: ProjectIndexRow; now: number
         : words
   return (
     <span title={title} className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-      <span
-        role="img"
-        aria-label={words}
-        data-lamp={lamp}
-        className="size-2 shrink-0 rounded-full"
-        style={{
-          background: TONE_MARK[tone],
-        }}
-      />
+      <Status tone={tone} data-lamp={lamp}>
+        {LAMP_LABEL[lamp]}
+      </Status>
       <span
         className={cn('w-10 text-right font-mono text-xs tabular-nums', lamp === 'quiet' && 'text-muted-foreground')}
       >
@@ -213,7 +210,9 @@ export function PlanCell({ row }: { row: ProjectIndexRow }) {
     )
   return (
     <div className="flex min-w-0 items-center gap-2" title={`${done} of ${total} plan rows done`}>
-      <MeterBar value={done / total} tone="neutral" className="flex-1" />
+      <div className="flex-1">
+        <MeterBar value={done / total} tone="neutral" />
+      </div>
       <Figure className="w-12">
         {done}/{total}
       </Figure>
@@ -246,7 +245,7 @@ export function LeadsCell({ row }: { row: ProjectIndexRow }) {
   const title = `${running} running${cap === null ? '' : `; the project allows ${cap}`}`
   return (
     <div className="flex min-w-0 items-center gap-2" title={title}>
-      {cap ? <MeterBar value={running / cap} tone="neutral" className="flex-1" /> : <span className="flex-1" />}
+      <div className="flex-1">{cap ? <MeterBar value={running / cap} tone="neutral" /> : null}</div>
       <Figure className="w-12">
         {running}
         {cap ? <span className="text-muted-foreground">/{cap}</span> : null}
