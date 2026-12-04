@@ -120,8 +120,8 @@ factory never edits another repo's file. The server also serves the schema it pa
   step that passes in the step image: Ubuntu 24.04 with git, jq, make, shellcheck and Node (the mini's versions), the bun of `packageManager` and the PostgreSQL 16 server
   binaries (`initdb` and `pg_ctl` on `PATH`, `PG_BIN_DIR` set, so a step starts a private cluster in its container as it
   does on the mini; no cluster runs and no `needs` word is declared for it), the install with the network and the step
-  without it. Green on `ubuntu-latest` is not that proof, because GitHub's image has Node, Chrome
-  and a network. A step that needs more names its own `dockerfile` (built on the host, no build context). `needs` keeps
+  without it. Green on `ubuntu-latest` is not that proof, because GitHub's image has Chrome,
+  more tools and a network. A step that needs more names its own `dockerfile` (built on the host, no build context). `needs` keeps
   a step home for `mac`, `apple`, `secrets` and `services`, and opens the network for `network`. `carry` is the build
   output the step reads that `.gitignore` leaves out. The step gets `FACTORY_STEP_CORES` and `FACTORY_STEP_MEM_MIB`, so
   it can size itself. A red on the step host is run again on the mini before anyone sees it; a green there keeps the
