@@ -208,14 +208,20 @@ export function fileTranscriptTails(options: {
     return { raw: last.toString('utf8'), cut }
   }
 
-  /** The conversation lines of the transcript's end, newest first; null when the path is not a transcript under a root. */
-  async function tail(path: string): Promise<Record<string, unknown>[] | null> {
+  /** The file the path names, when it lies under a transcript root; null otherwise. */
+  async function rooted(path: string): Promise<string | null> {
     const from = await realpath(path).catch(() => undefined)
-    // a database has no lines to read
-    if (!from || from.endsWith(OPENCODE_DB_SUFFIX)) return null
+    if (!from) return null
     const dirs = [...(await options.projectsDirs()), ...(options.archiveDir ? [options.archiveDir] : [])]
     const roots = await Promise.all(dirs.map((dir) => realpath(dir).catch(() => undefined)))
-    if (!roots.some((root) => root && from.startsWith(`${root}${sep}`))) return null
+    return roots.some((root) => root && from.startsWith(`${root}${sep}`)) ? from : null
+  }
+
+  /** The conversation lines of the transcript's end, newest first; null when the path is not a transcript under a root. */
+  async function tail(path: string): Promise<Record<string, unknown>[] | null> {
+    const from = await rooted(path)
+    // a database has no lines to read
+    if (!from || from.endsWith(OPENCODE_DB_SUFFIX)) return null
     const info = await stat(from)
     if (!info.isFile()) return null
     const { raw, cut } = from.endsWith(ARCHIVE_SUFFIX) ? await archivedTail(from) : await plainTail(from, info.size)
@@ -236,6 +242,22 @@ export function fileTranscriptTails(options: {
   }
 
   return {
+    async lastWrite(path) {
+      try {
+        const from = await rooted(path)
+        if (!from) return ok(null)
+        const written = [(await stat(from)).mtime]
+        // an open database writes its log, and the file itself only at a checkpoint
+        if (from.endsWith(OPENCODE_DB_SUFFIX)) {
+          const log = await stat(`${from}-wal`).catch(() => null)
+          if (log) written.push(log.mtime)
+        }
+        return ok(new Date(Math.max(...written.map((at) => at.getTime()))))
+      } catch (cause) {
+        return err(portError('gone', `transcript time of ${path}: ${String(cause)}`))
+      }
+    },
+
     async lastWords(path, max) {
       try {
         const entries = await tail(path)

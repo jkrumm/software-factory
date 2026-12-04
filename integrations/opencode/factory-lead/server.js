@@ -77,6 +77,16 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
   }
   const call = (name, input) => run(name, { cwd, ...input }).catch(() => ({ code: -1, out: '', err: '' }))
 
+  /**
+   * Puts the server's line into the session as a new turn, never awaited inside the queue: `ctx.session.prompt` runs the
+   * `prompt` hook, which waits in this very queue, so an await here deadlocks both and every later report (Issue 4451).
+   */
+  const feed = (sessionID, line, failed = () => {}) => {
+    void Promise.resolve()
+      .then(() => reprompt(sessionID, line))
+      .catch(failed)
+  }
+
   const sessionStart = (sessionID, source) =>
     call('session-start', {
       hook_event_name: 'SessionStart',
@@ -133,13 +143,21 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
             ...(shells.length ? { background_tasks: shells } : {}),
           })
           // The server turned the stop back (exit 2, its line on stderr): the line is the session's next input, once.
+          // A stop sent back is not recorded, so a line that cannot be put back is followed by the stop the server lets
+          // through: otherwise the factory reads the turn as open for ever.
+          if (answer.code !== 2) return
           const line = answer.err.trim()
-          if (answer.code === 2 && line && reprompt) {
-            afterSendBack = true
-            await Promise.resolve(reprompt(sessionID, line)).catch(() => {
+          const endTurn = () =>
+            later(async () => {
               afterSendBack = false
+              await call('stop', { hook_event_name: 'Stop', session_id: sessionID, stop_hook_active: true })
             })
+          if (!line || !reprompt) {
+            endTurn()
+            return
           }
+          afterSendBack = true
+          feed(sessionID, line, endTurn)
         } else if (type === 'session.execution.failed') {
           afterSendBack = false
           turnOpen = false
@@ -148,7 +166,7 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
           // The context was summarized: the server's one line tells the lead to read its Issue again.
           const answer = await sessionStart(sessionID, 'compact')
           const line = answer.out.trim()
-          if (line && reprompt) await Promise.resolve(reprompt(sessionID, line)).catch(() => {})
+          if (line && reprompt) feed(sessionID, line)
         }
       }),
 

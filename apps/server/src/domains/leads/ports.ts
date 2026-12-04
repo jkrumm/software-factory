@@ -334,6 +334,8 @@ export interface TranscriptTails {
   apiError(path: string): Promise<Result<TranscriptApiError | null>>
   /** the session's last assistant words, newest last, at most `max` characters; null when it said nothing readable */
   lastWords(path: string, max: number): Promise<Result<string | null>>
+  /** when the session last wrote its transcript (an OpenCode database: or its write-ahead log); null when the path is not one */
+  lastWrite(path: string): Promise<Result<Date | null>>
 }
 
 /** An account's login mark: capacity reads an open one as "not signed in". */

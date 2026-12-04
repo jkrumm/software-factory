@@ -110,6 +110,51 @@ test('a stop the server sends back (exit 2) becomes the next input once, and the
   expect(calls.filter((c) => c.name === 'stop').map((c) => c.input.stop_hook_active)).toEqual([false, true])
 })
 
+test('a re-prompt that runs the prompt hook before it resolves does not stop the reports (Issue 4451)', async () => {
+  const calls: Call[] = []
+  const r: ReturnType<typeof createReporter> = createReporter({
+    cwd: '/w',
+    run: async (name: string, input: Record<string, unknown>) => {
+      calls.push({ name, input })
+      return name === 'stop' && input.stop_hook_active === false
+        ? { code: 2, out: '', err: 'Report.' }
+        : { code: 0, out: '', err: '' }
+    },
+    // OpenCode's `session.prompt` answers only after the `prompt` hook did
+    reprompt: async (sessionID: string) => r.prompt({ sessionID }),
+  })
+  await r.prompt({ sessionID: 'ses_a' })
+  await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
+  await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
+  expect(calls.map((c) => c.name)).toEqual([
+    'session-start',
+    'user-prompt-submit',
+    'stop',
+    'user-prompt-submit',
+    'stop',
+  ])
+})
+
+test('a sent-back stop that cannot be put back is reported as the end the server lets through', async () => {
+  for (const reprompt of [undefined, async () => Promise.reject(new Error('no session'))]) {
+    const calls: Call[] = []
+    const r = createReporter({
+      cwd: '/w',
+      reprompt,
+      run: async (name: string, input: Record<string, unknown>) => {
+        calls.push({ name, input })
+        return name === 'stop' && input.stop_hook_active === false
+          ? { code: 2, out: '', err: 'Report.' }
+          : { code: 0, out: '', err: '' }
+      },
+    })
+    await r.prompt({ sessionID: 'ses_a' })
+    await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
+    await Bun.sleep(5)
+    expect(calls.filter((c) => c.name === 'stop').map((c) => c.input.stop_hook_active)).toEqual([false, true])
+  }
+})
+
 test('a hook that does not run (exit -1) or throws never fails a turn', async () => {
   const failing = createReporter({
     cwd: '/w',

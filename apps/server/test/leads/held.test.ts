@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { SpoolLine } from '@software-factory/contract/spool'
-import { HELD_AFTER_MS, holdWalledLeads } from '../../src/app/leads-held.ts'
+import { endSilentTurns, HELD_AFTER_MS, holdWalledLeads, SILENT_TURN_MS } from '../../src/app/leads-held.ts'
 import { apiErrorMemory } from '../../src/app/leads-api-errors.ts'
 import { leadPorts, leadTick } from '../../src/app/leads-tick.ts'
 import type { QuiesceProcess } from '../../src/domains/leads/ports.ts'
 import { recordHook } from '../../src/app/leads-hooks.ts'
 import { startLead } from '../../src/app/leads-start.ts'
 import { startLead as startEffect } from '../../src/domains/work/effects.ts'
+import { ok } from '../../src/kernel/result.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { BASE, startWorld, type World } from './world.ts'
 
@@ -131,5 +132,41 @@ describe('a turn the account wall refused', () => {
       value: { recorded: true, reacted: 'woken' },
     })
     expect(await issueRow(issue)).toEqual({ state: 'working', wait_reason: null })
+  })
+})
+
+describe('a turn whose end was lost', () => {
+  const silentAfter = SILENT_TURN_MS / 1000
+  // the transcript's last write the fake tails answer with; null: not a transcript
+  let written: Date | null
+
+  async function openTurn(): Promise<void> {
+    await running()
+    await recordHook(w.deps, line('session_started', 1, { source: 'startup', transcriptPath: '/data/ses_a.db' }))
+    await recordHook(w.deps, line('turn_started', 2))
+    written = new Date(BASE + 2_000)
+    w.deps.apiErrors = { tails: { lastWrite: async () => ok(written) } } as unknown as NonNullable<
+      typeof w.deps.apiErrors
+    >
+  }
+
+  test('a turn with no hook event and no transcript write for hours is ended once, so the lead reads idle', async () => {
+    await openTurn()
+    w.clock.at_(2 + silentAfter + 1)
+    expect(await endSilentTurns(w.deps)).toBe(1)
+    const [row] = await w.db.sql`SELECT kind FROM factory.lead_hook_events WHERE key = 'lead-1-1:turn_ended:1:silent'`
+    expect(row).toEqual({ kind: 'turn_ended' })
+    expect(await endSilentTurns(w.deps)).toBe(0)
+  })
+
+  test('a young turn, a transcript written since, or one that cannot be read is left working', async () => {
+    await openTurn()
+    w.clock.at_(2 + silentAfter - 1)
+    expect(await endSilentTurns(w.deps)).toBe(0)
+    w.clock.at_(2 + silentAfter + 1)
+    written = new Date(BASE + (silentAfter - 60) * 1000)
+    expect(await endSilentTurns(w.deps)).toBe(0)
+    written = null
+    expect(await endSilentTurns(w.deps)).toBe(0)
   })
 })

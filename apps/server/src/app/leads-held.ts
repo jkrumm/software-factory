@@ -59,3 +59,52 @@ export async function holdWalledLeads(deps: LeadDeps): Promise<number> {
   }
   return held
 }
+
+/**
+ * A turn open this long with no hook event and no transcript write is one whose end was never reported. Past the longest
+ * single command a lead can run inside a turn (2 h), so a tool at work never reads as silence.
+ */
+export const SILENT_TURN_MS = 3 * 60 * 60_000
+
+/**
+ * A lost `Stop` leaves a lead `working` for ever: the steward's idle path reads only a session whose turn ended, so nothing
+ * nudges it and its Issue holds its chain (an OpenCode lead sat 25 h, Issue 4451). A working lead whose open turn has had
+ * no hook event and no transcript write for `SILENT_TURN_MS` is recorded as the turn end the hooks missed, so the session
+ * reads idle and the steward wakes it. Once per turn (the key carries it). A lead whose transcript cannot be read is left
+ * alone, and so is one at the wall. Returns how many leads it recorded.
+ */
+export async function endSilentTurns(deps: LeadDeps): Promise<number> {
+  const tails = deps.apiErrors?.tails
+  if (!tails) return 0
+  const now = deps.clock.now()
+  const silent = (since: Date): boolean => now.getTime() - since.getTime() >= SILENT_TURN_MS
+  const candidates = await deps.uow.run(async ({ work, leads }) => {
+    const found: { name: string; transcript: string; turns: number }[] = []
+    for (const row of await leads.followed()) {
+      if (!row.terminal) continue
+      const loaded = await loadIssue(work, row.issueId)
+      if (loaded?.issue.state !== 'working' || loaded.issue.attempt !== row.attempt) continue
+      const name = leadKey(row.issueId, row.attempt)
+      const view = deriveSession(await leads.hookFacts(name))
+      if (view.state !== 'working' || view.walled || !view.turnStartedAt || !view.transcriptPath) continue
+      if (!silent(new Date(Math.max(view.lastEventAt?.getTime() ?? 0, view.turnStartedAt.getTime())))) continue
+      found.push({ name, transcript: view.transcriptPath, turns: view.turns })
+    }
+    return ok(found)
+  })
+  if (!candidates.ok) return 0
+  let ended = 0
+  for (const { name, transcript, turns } of candidates.value) {
+    const written = await tails.lastWrite(transcript)
+    if (!written.ok || !written.value || !silent(written.value)) continue
+    const recorded = await recordHook(deps, {
+      key: `${name}:turn_ended:${turns}:silent`,
+      session: name,
+      kind: 'turn_ended',
+      at: now.toISOString(),
+      payload: { source: 'silent' },
+    })
+    if (recorded.ok && recorded.value.recorded) ended++
+  }
+  return ended
+}
