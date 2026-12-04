@@ -385,6 +385,24 @@ describe('what a red run off the mini failed on', () => {
     })
   })
 
+  test('the first output line that says an error is named, for a host that lacked something', () => {
+    const found = disagreementOf({
+      tests: [test_('a.test.ts', 'quick', 'fail', 40)],
+      output: ['$ bun test', 'sh: 1: sharp: not found', '(fail) a.test.ts > quick [40.00ms]'],
+      failedFiles: [],
+    })
+    expect(found.firstError).toBe('sh: 1: sharp: not found')
+  })
+
+  test("a passing test whose name says error is not the host's error line", () => {
+    const found = disagreementOf({
+      tests: [test_('a.test.ts', 'quick', 'fail', 40)],
+      output: ['(pass) parses error responses [2ms]', '(fail) a.test.ts > quick [40.00ms]', 'error: assertion failed'],
+      failedFiles: [],
+    })
+    expect(found).not.toHaveProperty('firstError')
+  })
+
   test('a timeout printed on the line above the failing test is its timeout', () => {
     const found = disagreementOf({
       tests: [test_('a.test.ts', 'slow one', 'fail', 5210)],

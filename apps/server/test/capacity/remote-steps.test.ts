@@ -477,9 +477,10 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(filed).toHaveLength(1)
     expect(filed[0]).toMatchObject({
       repo: 'p',
-      title: 'Test "a.test.ts > slow one" fails on the step host and passes on the mini',
+      title: 'Step "unit" fails on the VPS and passes on the mini',
     })
-    expect(filed[0]?.text).toContain('Its duration there: 5.2 s. Its timeout: 5 s.')
+    expect(filed[0]?.text).toContain('The slowest failing test ran 5.2 s there. Its timeout: 5 s.')
+    expect(filed[0]?.text).toContain('"a.test.ts > slow one"')
     // a third time is the same signal's business, not a new one
     await recordStepCost(world.deps, red, file)
     expect(filed).toHaveLength(1)
@@ -530,8 +531,95 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(filed).toHaveLength(1)
     expect(filed[0]).toMatchObject({
       repo: 'p',
-      title: 'Test file "tests/hook.test.ts" fails on the step host and passes on the mini',
+      title: 'Step "unit" fails on the VPS and passes on the mini',
     })
+    expect(filed[0]?.text).toContain('a failure under tests/hook.test.ts')
+  })
+
+  test('a red run with 15 failing tests files one signal naming them all', async () => {
+    const filed: Parameters<SignalFiler>[0][] = []
+    const file: SignalFiler = async (body) => {
+      filed.push(body)
+      return { ok: true }
+    }
+    const tests = Array.from({ length: 15 }, (_, i) => ({
+      name: `a.test.ts > case ${i}`,
+      durationMs: 200,
+      timeoutMs: null,
+    }))
+    const red = {
+      name: 'p unit',
+      cwd: WORKTREE,
+      peakRssMib: 900,
+      cpuSeconds: 1,
+      durationMs: 1000,
+      waitMs: 0,
+      exitCode: 0,
+      disagreed: true,
+      disagreement: { tests, tail: null, firstError: 'bun: command not found' },
+    }
+    await recordStepCost(world.deps, red, file)
+    await recordStepCost(world.deps, red, file)
+    expect(filed).toHaveLength(1)
+    for (const test of tests) expect(filed[0]?.text).toContain(`"${test.name}"`)
+  })
+
+  test('a failure under a second reads as the host lacking something, with its first error line, not as a timeout', async () => {
+    const filed: Parameters<SignalFiler>[0][] = []
+    const file: SignalFiler = async (body) => {
+      filed.push(body)
+      return { ok: true }
+    }
+    const red = {
+      name: 'p unit',
+      cwd: WORKTREE,
+      peakRssMib: 900,
+      cpuSeconds: 1,
+      durationMs: 1000,
+      waitMs: 0,
+      exitCode: 0,
+      disagreed: true,
+      disagreement: {
+        tests: [{ name: 'a.test.ts > quick', durationMs: 300, timeoutMs: 5000 }],
+        tail: null,
+        firstError: 'error: Cannot find package "sharp"',
+      },
+    }
+    await recordStepCost(world.deps, red, file)
+    await recordStepCost(world.deps, red, file)
+    expect(filed).toHaveLength(1)
+    expect(filed[0]?.text).toContain('an environment difference, not speed')
+    expect(filed[0]?.text).toContain('error: Cannot find package "sharp"')
+    expect(filed[0]?.text).not.toContain('Its timeout')
+  })
+
+  test('a second red of the same step on the same host has the same title, so it joins the open Issue', async () => {
+    const filed: Parameters<SignalFiler>[0][] = []
+    const file: SignalFiler = async (body) => {
+      filed.push(body)
+      return { ok: true }
+    }
+    const redWith = (test: string) => ({
+      name: 'p unit',
+      cwd: WORKTREE,
+      peakRssMib: 900,
+      cpuSeconds: 1,
+      durationMs: 1000,
+      waitMs: 0,
+      exitCode: 0,
+      disagreed: true,
+      disagreedWith: 'vps' as const,
+      disagreement: { tests: [{ name: test, durationMs: 5200, timeoutMs: 5000 }], tail: null },
+    })
+    await recordStepCost(world.deps, redWith('a.test.ts > one'), file)
+    await recordStepCost(world.deps, redWith('a.test.ts > one'), file)
+    await recordStepCost(world.deps, redWith('a.test.ts > two'), file)
+    await recordStepCost(world.deps, redWith('a.test.ts > two'), file)
+    expect(filed.map((f) => f.title)).toEqual([
+      'Step "unit" fails on the VPS and passes on the mini',
+      'Step "unit" fails on the VPS and passes on the mini',
+    ])
+    expect(filed[1]?.text).toContain('"a.test.ts > two"')
   })
 
   test('pinned to the VPS, a declared step waits there and never takes the mini', async () => {

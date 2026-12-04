@@ -934,18 +934,53 @@ const disagreementSignal = (project: string, title: string, paragraphs: readonly
   probe: false,
 })
 
-/** What the signal for a test that disagreed again says: the test, its remote duration and the timeout its output named. */
-function testSignal(input: {
+/** Failing tests one signal lists before it says how many more there are. */
+const LISTED_TESTS = 20
+
+/** A failing test under this long on a host is read as the host lacking something, not as speed. */
+const ENVIRONMENT_MS = 1000
+
+const secondsOf = (ms: number): string => `${Math.round(ms / 100) / 10} s`
+
+/**
+ * The one signal a step's red off the mini files, per step and host: its failing tests (or the test files it failed under)
+ * and a reading. When every failing test ran under a second, or none was named, the step ended early on the host: the
+ * host's first error line says what it lacked. Otherwise the slowest failing test and the timeout its output names.
+ * The title names only the step and the host, so a later red of the same step and host is a repeat: intake adds it to the
+ * open Issue.
+ */
+function stepSignal(input: {
   project: string
   step: string
-  test: { name: string; durationMs: number; timeoutMs: number | null }
+  host: string
+  red: NonNullable<StepCostRow['disagreement']>
 }): DisagreementSignal {
-  const { project, step, test } = input
-  const seconds = (ms: number) => `${Math.round(ms / 100) / 10} s`
-  return disagreementSignal(project, `Test "${test.name}" fails on the step host and passes on the mini`, [
-    `The step \`${step}\` ran red on the step host and green on the mini twice with the test "${test.name}" among its failures.`,
-    `Its duration there: ${seconds(test.durationMs)}. Its timeout: ${test.timeoutMs === null ? 'not named in the output' : seconds(test.timeoutMs)}.`,
-    "A test whose timeout a slower, shared host breaks is the repo's to fix (a longer timeout, or work that does not depend on speed); until then the step is held on the mini for longer after each repeat.",
+  const { project, step, host, red } = input
+  const label = hostLabel(host)
+  const names = red.tests.map((test) => `"${test.name}"`)
+  const more = names.length > LISTED_TESTS ? ` and ${names.length - LISTED_TESTS} more` : ''
+  const failing =
+    names.length === 0
+      ? `no failing test named, a failure under ${(red.files ?? []).join(', ') || 'no test file'}`
+      : `${names.length} failing ${names.length === 1 ? 'test' : 'tests'}: ${names.slice(0, LISTED_TESTS).join(', ')}${more}`
+  const slowest = red.tests.reduce<(typeof red.tests)[number] | null>(
+    (most, test) => (most === null || test.durationMs > most.durationMs ? test : most),
+    null,
+  )
+  const early = slowest === null || slowest.durationMs < ENVIRONMENT_MS
+  const timing =
+    slowest === null
+      ? 'No failing test named a duration.'
+      : `The slowest failing test ran ${secondsOf(slowest.durationMs)} there.`
+  const reading = early
+    ? `${timing} That is an environment difference, not speed: ${red.firstError === undefined ? "the host's output named no error line" : `the host's first error line is \`${red.firstError}\``}.`
+    : `${timing} Its timeout: ${slowest?.timeoutMs == null ? 'not named in the output' : secondsOf(slowest.timeoutMs)}.`
+  return disagreementSignal(project, `Step "${stepKindOf(step)}" fails on ${label} and passes on the mini`, [
+    `The step \`${step}\` ran red on ${label} and green on the mini. Its newest red run had ${failing}.`,
+    reading,
+    early
+      ? `What passes on the mini and fails on ${label} for an environment reason (a tool, a file or a setting the step image or host lacks) is the repo's to fix, or its project.yaml says \`remote: false\` for the step.`
+      : "A test whose timeout a slower, shared host breaks is the repo's to fix (a longer timeout, or work that does not depend on speed); until then the step is held on the mini for longer after each repeat.",
   ])
 }
 
@@ -979,16 +1014,6 @@ function miniOnlySignal(input: {
       "What passes on the mini and fails on a step host (Ubuntu 24.04 in the step image, a shared host) is the repo's to fix, or its project.yaml says `remote: false` for that step.",
     ],
   )
-}
-
-/** The same for a test file of runs that named no failing test. */
-function fileSignal(input: { project: string; step: string; file: string }): DisagreementSignal {
-  const { project, step, file } = input
-  return disagreementSignal(project, `Test file "${file}" fails on the step host and passes on the mini`, [
-    `The step \`${step}\` ran red on the step host and green on the mini twice with a failure under the test file "${file}" and no failing test named: a hook such as \`beforeAll\` failed, an error was thrown between tests, or the run wrote no JUnit.`,
-    `The newest run's output tail is \`lastDisagreement\` of the step in \`factory read throughput --hours 24 --format json\`, under \`.tests.remote.steps\`.`,
-    "A file that a slower, shared host breaks is the repo's to fix (a longer hook timeout, or work that does not depend on speed); until then the step is held on the mini for longer after each repeat.",
-  ])
 }
 
 /**
@@ -1038,13 +1063,13 @@ export async function recordStepCost(
   if (!stored.ok) return stored
   if (file && owner) {
     const at = { project: owner.name, step: stored.value.name }
-    const again = [
-      ...stored.value.tests.map((test) => ({ what: `test "${test.name}"`, signal: testSignal({ ...at, test }) })),
-      ...stored.value.files.map((path) => ({
-        what: `test file "${path}"`,
-        signal: fileSignal({ ...at, file: path }),
-      })),
-    ]
+    const again: { what: string; signal: DisagreementSignal }[] = []
+    // one signal per red run: its tests or files reached their second disagreement (the stored names are those)
+    if ((stored.value.tests.length > 0 || stored.value.files.length > 0) && input.disagreement !== undefined)
+      again.push({
+        what: `the red of ${stored.value.name}`,
+        signal: stepSignal({ ...at, host: input.disagreedWith ?? LEGACY_HOST, red: input.disagreement }),
+      })
     if (stored.value.heldOnMini)
       again.push({
         what: 'hold on the mini',

@@ -389,6 +389,8 @@ export const StepDisagreement = z
       .max(200),
     tail: z.string().max(8000).nullable(),
     files: z.array(z.string().min(1).max(600)).max(5).optional(),
+    /** the first kept output line that says an error: what a host lacked when the step ended early there */
+    firstError: z.string().min(1).max(1000).optional(),
     /** a green run off the mini that wrote these files, which a step host does not return: not a red, the step is held on the mini */
     wrote: z.array(z.string().min(1).max(600)).max(20).optional(),
   })
