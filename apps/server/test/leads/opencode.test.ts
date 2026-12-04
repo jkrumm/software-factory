@@ -120,7 +120,7 @@ describe('the opencode profile', () => {
     expect(section).toContain('agw review covered')
     expect(section).toContain('`subagent` tool with `agent: reviewer`')
     expect(section).toContain('--reviewer <model> --session "$FACTORY_SESSION"')
-    expect(section).toContain('factory issue block')
+    expect(section).toContain('factory issue block 4279 --reason')
     expect(section).not.toMatch(/claude-|gpt-|deepseek|opus|sonnet|haiku/i)
   })
 })
