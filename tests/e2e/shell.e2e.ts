@@ -22,11 +22,11 @@ test('the root is the Pulse with its band, the badge is the API count and no id 
   expect(count).toBeGreaterThan(1)
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByTestId('overview-band')).toBeVisible()
+  await expect(page.getByTestId('pulse-head')).toBeVisible()
   await expect(badge(page)).toHaveText(String(count))
-  await expect(page.getByTestId('overview-needs')).toContainText(String(count))
-  // the Overview has no Since-you-were-here band to cut away: no Issue number appears in its band
-  expect(await page.getByTestId('overview-band').innerText()).not.toMatch(/issue_\d+|lead-\d+|#\d+/)
+  await expect(page.getByTestId('pulse-needs')).toContainText(String(count))
+  // no internal id reaches the screen
+  expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
 })
 
 test('the seven places open from the rail, and from G then O, N, C, P, A, T and I', async ({ page }) => {

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { PulseModel, type OpenIssueState } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
+import { aimRefusal } from '../../src/domains/capacity/admission.ts'
 import { type PulseFacts, type PulseIssue, pulseOf, readPulse } from '../../src/read/pulse.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -260,6 +261,13 @@ describe('the likely limit', () => {
     const aim = parse(pulseOf(facts({ issues: [queued('aim'), queued('aim')], tests, host: { ...host, load: 13 } })))
     expect(aim.limit?.reasons).toEqual(['aim', 'tests', 'load'])
     expect(aim.notLimits.map((e) => e.reason)).toEqual(['memory'])
+  })
+
+  test("the lead aim's evidence carries the two figures of the admission's own message", () => {
+    const message = aimRefusal({ target: 13, running: 14 }, true) ?? ''
+    const held = issue('queued', { queue: { kind: 'aim', message, opensAt: null } })
+    const model = parse(pulseOf(facts({ issues: [held] })))
+    expect(model.limit?.evidence[0]?.figures).toEqual({ issues: 1, leadsAim: 13, leadsRunning: 14 })
   })
 
   test('steps over the aimed total are said so, not shown as "2 of 1"', () => {

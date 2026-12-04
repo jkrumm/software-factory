@@ -43,13 +43,14 @@ export function CardBodySkeleton() {
   )
 }
 
-/** The stat row and the trend chart: four StatCards, then the chart's frame. */
+/** The Pulse: its head, the answers and the time chart. */
 export function FlowSkeleton() {
   return (
-    <div {...busy('Loading the flow')} className="flex flex-col">
-      <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} height={273} className={cn(i > 0 && 'hidden md:block')} />
+    <div {...busy('Loading the pulse')} className="flex flex-col gap-3">
+      <Skeleton height={48} width="60%" />
+      <div className="grid gap-3 md:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <Skeleton key={i} height={248} className={cn(i > 0 && 'hidden md:block')} />
         ))}
       </div>
       <Skeleton height={304} />

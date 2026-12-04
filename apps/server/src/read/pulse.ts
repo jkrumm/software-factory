@@ -7,6 +7,7 @@ import {
   type OpenIssueState,
   PULSE_HOLD_EXCEPTION_DAYS,
   PULSE_STALE_MS,
+  WITH_LEAD_TREND_STATES,
   type PulseEvidence,
   type PulseException,
   type PulseHold,
@@ -112,7 +113,8 @@ const hoursWords = (ms: number): string => `${Math.floor(ms / HOUR_MS)} h`
 
 /** The one state an open Issue is in: a lead has it (the watch included), it waits, only capacity keeps it, or it is held on purpose. */
 function pulseStateOf(issue: Pick<PulseIssue, 'state' | 'queue'>): PulseState {
-  if (issue.state === 'working' || issue.state === 'watching') return 'running'
+  // the one list the trend's `withLead` series counts too
+  if ((WITH_LEAD_TREND_STATES as readonly string[]).includes(issue.state)) return 'running'
   if (issue.state === 'waiting') return 'waiting'
   return issue.queue && HELD.has(issue.queue.kind) ? 'held' : 'ready'
 }
@@ -233,7 +235,17 @@ function evidenceOf(reason: string, facts: PulseFacts, firstMessage: string | nu
         swapUsedCeiling: host.memoryCeilings.swapUsedPct,
       },
     }
-  return { reason, words: firstMessage ?? `${holding} ready Issues wait on it`, figures: { issues: holding } }
+  return {
+    reason,
+    words: firstMessage ?? `${holding} ready Issues wait on it`,
+    figures: { issues: holding, ...(reason === 'aim' ? aimFigures(firstMessage) : {}) },
+  }
+}
+
+/** The two figures of the lead aim's refusal (`aimRefusal`, which writes the message), so a screen can draw them. */
+function aimFigures(message: string | null): Record<string, number> {
+  const [, aim, running] = /takes (\d+) leads .*, (\d+) run$/.exec(message ?? '') ?? []
+  return aim && running ? { leadsAim: Number(aim), leadsRunning: Number(running) } : {}
 }
 
 /** The resources with a reading that are within their line: not the limit, and nothing says otherwise. */

@@ -316,7 +316,10 @@ export function screenshotSuite(variantName: VariantName) {
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toBeHidden()
 
-      // the filters: two pills in the bar from the regular container up, one button below it
+      // the filters: two pills in the bar from the regular container up, one button below it; the Pulse's bar has them
+      // while a list is open
+      await page.goto('/?state=inWork')
+      await page.waitForLoadState('networkidle')
       const folded = page.getByRole('button', { name: /^Filters?\b/ })
       const pill = page.locator('[data-slot="page-bar-controls"] button').first()
       await ((await folded.count()) > 0 ? folded.first() : pill).click()

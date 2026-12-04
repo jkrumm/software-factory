@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 import { REASONS, type ReasonCount, type ReasonKind, reasonOf } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
-import { LANGUAGE } from '../../apps/console/src/lib/language.gen.ts'
 import { expectHint } from './hints.ts'
 import { pickFilter } from './shell-support.ts'
 import { api } from './seed.ts'
@@ -62,21 +61,56 @@ const row = (page: Page, title: string) => rows(page).filter({ hasText: title })
 const pick = (page: Page, group: 'Project' | 'Origin', label: string) =>
   pickFilter(page, group, new RegExp(`^${label}( \\(\\d+\\))?$`))
 
-test('Flow is the numbers and their charts: no state columns, and the list is collapsed until a filter is set', async ({
+interface Pulse {
+  states: Record<'running' | 'waiting' | 'ready' | 'held', { count: number; issues: string[] }>
+  flow: { shippedLast24h: number }
+}
+const pulseOf = (apiUrl: string) => api<Pulse>(apiUrl, '/v1/pulse')
+const open4 = (pulse: Pulse) => Object.values(pulse.states).reduce((total, state) => total + state.count, 0)
+
+test('the Pulse answers in order, side by side at 1800, and the 13 cards, digests and list are gone', async ({
   page,
   apiUrl,
 }) => {
-  const flow = await flowOf(apiUrl)
+  const pulse = await pulseOf(apiUrl)
   await page.goto('/')
-  await expect(page.getByRole('group', { name: 'Totals' })).toBeVisible()
-  await expect(page.getByTestId('flow-trend')).toBeVisible()
-  await expect(page.getByTestId('flow-columns')).toHaveCount(0)
-  await expect(page.getByRole('tablist')).toHaveCount(0)
-  await expect(page.getByRole('region', { name: /^(Not started|In work|Checking|Closed recently)/ })).toHaveCount(0)
-  await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
-  await expect(rows(page)).toHaveCount(0)
-  const openCount = open(flow).length
-  await expect(page.getByText(`${openCount} open, ${flow.closedRecently.length} closed in the last day`)).toBeVisible()
+  const answers = page.getByTestId('pulse-answers')
+  for (const id of ['work', 'oldest', 'limit', 'runway', 'shipped', 'subscriptions', 'machines'])
+    await expect(answers.getByTestId(`pulse-${id}`)).toBeVisible()
+  await expect(page.getByTestId('pulse-head')).toBeVisible()
+  await expect(page.getByTestId('pulse-work')).toContainText(`${open4(pulse)} Issues, each in one state`)
+  await expect(page.getByRole('group', { name: 'Totals' })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Project digests' })).toHaveCount(0)
+  await expect(list(page)).toHaveCount(0)
+  // side by side: the work card and the oldest waits share a row, as do the limit, the runway and shipped
+  const y = async (id: string) => Math.round((await page.getByTestId(`pulse-${id}`).boundingBox())?.y ?? -1)
+  expect(await y('work')).toBe(await y('oldest'))
+  expect(await y('limit')).toBe(await y('runway'))
+  expect(await y('limit')).toBe(await y('shipped'))
+})
+
+test('each state of the work bar lists its Issues, and the list closes again', async ({ page, apiUrl }) => {
+  const pulse = await pulseOf(apiUrl)
+  await page.goto('/')
+  const work = page.getByTestId('pulse-work')
+  for (const state of ['running', 'waiting', 'ready', 'held'] as const) {
+    // the bar's legend holds the count, the line under it opens the list
+    const word = state.charAt(0).toUpperCase() + state.slice(1)
+    await expect(work.locator('[data-meter-legend]')).toContainText(`${pulse.states[state].count} ${word}`)
+    await expect(work.locator(`[data-segment="${state}"]`)).toBeVisible()
+  }
+  await page.getByTestId('pulse-work').locator('[data-segment="waiting"]').click()
+  await expect(page).toHaveURL(/\/\?show=waiting$/)
+  await expect(rows(page)).toHaveCount(pulse.states.waiting.count)
+  await list(page).getByRole('link', { name: 'Close the list' }).click()
+  await expect(page).not.toHaveURL(/show=/)
+  await expect(list(page)).toHaveCount(0)
+})
+
+test('shipped and the runway carry their hints', async ({ page }) => {
+  await page.goto('/')
+  await expectHint(page.getByTestId('pulse-shipped'), 'shipped in 24 h', 'Shipped')
+  await expectHint(page.getByTestId('pulse-runway'), 'runway', 'Runway')
 })
 
 test('a row shows the number, kind, title, project, origin, state, a reason and an age', async ({ page, apiUrl }) => {
@@ -109,43 +143,6 @@ test('a row is a link to its Issue page (a plain click opens the peek, peek.e2e.
   )
   await page.goto(`/issues/${working.id.replace('issue_', '')}`)
   await expect(page.getByRole('heading', { level: 1, name: working.title })).toBeVisible()
-})
-
-test('the stat row shows the API figures and a card opens the list of the Issues it counts', async ({
-  page,
-  apiUrl,
-}) => {
-  const flow = await flowOf(apiUrl)
-  await page.goto('/')
-  const totals = page.getByRole('group', { name: 'Totals' })
-  const cards = totals.locator('article')
-  await expect(cards).toHaveCount(4)
-  const shipped = flow.trend.shipped.reduce((a, b) => a + b, 0)
-  const expected: [string, number][] = [
-    ['Not started', flow.work.notStarted],
-    ['In work', flow.work.inWork],
-    ['Checking', flow.work.checking],
-    ['Shipped this week', shipped],
-  ]
-  for (const [i, [title, value]] of expected.entries()) {
-    await expect(cards.nth(i).getByRole('heading', { name: title })).toBeVisible()
-    await expect(cards.nth(i).getByText(String(value), { exact: true }).first()).toBeVisible()
-  }
-  await totals.getByRole('link', { name: 'In work' }).click()
-  await expect(page).toHaveURL(/\/\?state=inWork$/)
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(`In work ${flow.work.inWork}`)
-  await expect(rows(page)).toHaveCount(flow.work.inWork)
-  await page.goto('/')
-  await totals.getByRole('link', { name: 'Shipped this week' }).click()
-  await expect(page).toHaveURL(/\/\?state=closed$/)
-  await expect(rows(page)).toHaveCount(flow.closedRecently.length)
-})
-
-test('the stat cards carry their hints', async ({ page }) => {
-  await page.goto('/')
-  const cards = page.getByRole('group', { name: 'Totals' }).locator('article')
-  await expectHint(cards.nth(0), 'not started', 'Not started')
-  await expectHint(cards.nth(2), 'checking', 'Checking')
 })
 
 test('the list sorts by a pressed column, and pressing it again reverses it', async ({ page }) => {
@@ -182,14 +179,12 @@ test("the list links to the Chain, for the project when the rows are one project
   await expect(page).toHaveURL(new RegExp(`/chain\\?project=${repo}$`))
 })
 
-test('picking a project in the page bar lists that project', async ({ page, apiUrl }) => {
+test('picking a project in the page bar of a list narrows it', async ({ page, apiUrl }) => {
   const flow = await flowOf(apiUrl)
-  await page.goto('/')
+  await page.goto('/?state=notStarted')
   await pick(page, 'Project', 'argo')
   await expect(page).toHaveURL(/[?&]project=argo/)
-  await expect(rows(page)).toHaveCount(
-    open(flow, (i) => i.repo === 'argo').length + flow.closedRecently.filter((i) => i.repo === 'argo').length,
-  )
+  await expect(rows(page)).toHaveCount(issuesOf(flow, 'notStarted').filter((i) => i.repo === 'argo').length)
 })
 
 test("a row's project is a link that opens the project's page", async ({ page, apiUrl }) => {
@@ -204,7 +199,7 @@ test("a row's project is a link that opens the project's page", async ({ page, a
   await expect(page.getByRole('heading', { level: 1, name: item.repo })).toBeVisible()
 })
 
-test('the filters narrow the list, write the URL, and clearing collapses it again', async ({ page, apiUrl }) => {
+test('the filters narrow the list, write the URL, and clearing them closes it', async ({ page, apiUrl }) => {
   // an Issue of another origin: a held feedback signal the owner promotes
   const title = `Flow feedback ${Date.now()}`
   await api(apiUrl, '/signals', { from: 'feedback:argo', title, text: 'it is broken' })
@@ -216,17 +211,13 @@ test('the filters narrow the list, write the URL, and clearing collapses it agai
   expect(open(flow)).toEqual(expect.arrayContaining([expect.objectContaining({ origin: 'feedback' })]))
   const closed = (keep: (item: Item) => boolean) => flow.closedRecently.filter(keep).length
 
-  await page.goto('/')
-  await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
-  await pick(page, 'Project', 'chat')
-  await expect(page).toHaveURL(/[?&]project=chat/)
+  await page.goto('/?project=chat')
   await expect(rows(page)).toHaveCount(open(flow, (i) => i.repo === 'chat').length + closed((i) => i.repo === 'chat'))
   await pick(page, 'Project', 'All')
   await expect(page).not.toHaveURL(/project=/)
-  await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
+  await expect(list(page)).toHaveCount(0)
 
-  await pick(page, 'Origin', 'Feedback')
-  await expect(page).toHaveURL(/[?&]origin=feedback/)
+  await page.goto('/?origin=feedback')
   await expect(rows(page)).toHaveCount(
     open(flow, (i) => i.origin === 'feedback').length + closed((i) => i.origin === 'feedback'),
   )
@@ -239,7 +230,7 @@ test('the filters narrow the list, write the URL, and clearing collapses it agai
   await pick(page, 'Origin', 'All')
   await pick(page, 'Project', 'All')
   await expect(page).not.toHaveURL(/origin=|project=/)
-  await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
+  await expect(list(page)).toHaveCount(0)
 
   // a linked view applies, and a value the data does not have gives an empty list that says so
   await page.goto('/?project=nowhere')
@@ -247,22 +238,23 @@ test('the filters narrow the list, write the URL, and clearing collapses it agai
   await expect(list(page)).toContainText('No Issue matches this filter.')
 })
 
-test('a state in the URL names the list, an unknown one is dropped, and "Show all states" clears it', async ({
+test('a state in the URL names the list, an unknown one is dropped, and "Close the list" clears it', async ({
   page,
 }) => {
+  const heading = () => list(page).getByRole('heading', { level: 2 })
   await page.goto('/?state=inWork&project=argo')
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^In work \d+$/)
+  await expect(heading()).toHaveText('In work Issues')
   // the names of an old link read as the count that replaced them
   await page.goto('/?state=waiting')
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^In work \d+$/)
+  await expect(heading()).toHaveText('In work Issues')
   await page.goto('/?state=queued')
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(/^Not started \d+$/)
+  await expect(heading()).toHaveText('Not started Issues')
   await page.goto('/?state=nonsense')
-  await expect(list(page)).toHaveAttribute('data-collapsed', 'true')
+  await expect(list(page)).toHaveCount(0)
   await page.goto('/?state=inWork')
-  await list(page).getByRole('link', { name: 'Show all states' }).click()
+  await list(page).getByRole('link', { name: 'Close the list' }).click()
   await expect(page).not.toHaveURL(/state=/)
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText('Issues')
+  await expect(list(page)).toHaveCount(0)
 })
 
 test('a new Issue appears in its list without a reload', async ({ page, apiUrl }) => {
@@ -274,7 +266,7 @@ test('a new Issue appears in its list without a reload', async ({ page, apiUrl }
   const title = `Live list row ${Date.now()}`
   await api(apiUrl, '/signals', { from: 'owner:hermes', repo: 'argo', title })
   await expect(row(page, title)).toBeVisible()
-  await expect(list(page).getByRole('heading', { level: 2 })).toHaveText(`Not started ${before + 1}`)
+  await expect(rows(page)).toHaveCount(before + 1)
   expect(await page.evaluate('window.__kept')).toBe(true)
 })
 
@@ -371,16 +363,19 @@ test.describe('content as long as the live data', () => {
 interface Trend {
   window: string
   bucket: string
-  buckets: { at: string; inWork: { peak: number; avg: number } }[]
+  buckets: { at: string; waiting: { peak: number; avg: number }; running: { peak: number; avg: number } }[]
 }
 
-test('the trend chart opens on 7 days by the hour, and its control offers 24 h, 7 d and 30 d only', async ({
+test('the answers over the time chart draw their series, the URL keeps the choice and the window', async ({
   page,
   apiUrl,
 }) => {
   await page.goto('/')
   const chart = page.getByTestId('flow-trend')
-  await expect(chart.getByText('Issues over time', { exact: true })).toBeVisible()
+  const tabs = chart.getByRole('tab')
+  await expect(tabs).toHaveText([/^Shipped/, /^Running/, /^Waiting/, /^Not started/])
+  await expect(chart.getByRole('tab', { name: /^Shipped/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(chart.getByText('closed done in the window')).toBeVisible()
   const ranges = chart.getByRole('group', { name: 'Window' })
   await expect(ranges.getByRole('button')).toHaveText(['24 h', '7 d', '30 d'])
   await expect(ranges.getByRole('button', { name: '7 d' })).toHaveAttribute('aria-pressed', 'true')
@@ -388,6 +383,9 @@ test('the trend chart opens on 7 days by the hour, and its control offers 24 h, 
   const byDefault = await api<Trend>(apiUrl, '/v1/flow/trend')
   expect(byDefault).toMatchObject({ window: '7d', bucket: 'hour' })
   expect(byDefault.buckets).toHaveLength(168)
+
+  await chart.getByRole('tab', { name: /^Waiting/ }).click()
+  await expect(page).toHaveURL(/series=waiting/)
   for (const [label, window, bucket, length] of [
     ['24 h', '24h', 'hour', 24],
     ['7 d', '7d', 'hour', 168],
@@ -397,17 +395,99 @@ test('the trend chart opens on 7 days by the hour, and its control offers 24 h, 
     await expect(ranges.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true')
     const trend = await api<Trend>(apiUrl, `/v1/flow/trend?window=${window}&bucket=${bucket}`)
     expect(trend.buckets).toHaveLength(length)
-    const peak = Math.max(0, ...trend.buckets.map((b) => b.inWork.peak))
-    await expect(chart.getByText('peak in work in the window')).toBeVisible()
+    const peak = Math.max(0, ...trend.buckets.map((b) => b.waiting.peak))
+    await expect(chart.getByText('peak waiting in the window')).toBeVisible()
     await expect(chart.locator('[data-slot="chart-figure"]').getByText(String(peak), { exact: true })).toBeVisible()
   }
-  await chart.getByRole('group', { name: 'Count' }).getByRole('button', { name: 'Not started' }).click()
-  await expect(chart.getByText('peak not started in the window')).toBeVisible()
-  // the card's own hint holds the count's definition from the language file
-  await chart.getByRole('button', { name: 'What Issues over time means' }).click()
-  await expect(page.getByRole('group', { name: 'What Issues over time means' })).toContainText(LANGUAGE['not started'])
+  await page.reload()
+  await expect(chart.getByRole('tab', { name: /^Waiting/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(ranges.getByRole('button', { name: '30 d' })).toHaveAttribute('aria-pressed', 'true')
+  // the shipped card draws what shipped again; pressed at its head, since its bars take the pointer for their own reading
+  await page
+    .getByTestId('pulse-shipped')
+    .getByRole('button', { name: 'Shipped', exact: true })
+    .click({ position: { x: 24, y: 24 } })
+  await expect(chart.getByRole('tab', { name: /^Shipped/ })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('7 days by the day is no range of the read', async ({ apiUrl }) => {
   await expect(api(apiUrl, '/v1/flow/trend?window=7d&bucket=day')).rejects.toThrow(/4\d\d/)
+})
+
+for (const viewport of [
+  { width: 1800, height: 1200 },
+  { width: 1280, height: 800 },
+  { width: 900, height: 1200 },
+  { width: 390, height: 844 },
+]) {
+  test.describe(`the Pulse at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport })
+
+    test('shows every answer and the time chart, and nothing scrolls sideways', async ({ page }) => {
+      await page.goto('/')
+      await expect(page.getByTestId('pulse-head')).toBeVisible()
+      await expect(page.getByTestId('flow-trend')).toBeVisible()
+      const phone = viewport.width < 600
+      const ids = phone
+        ? ['answer-work', 'answer-limit', 'answer-runway', 'answer-shipped', 'answer-capacity']
+        : ['work', 'oldest', 'limit', 'runway', 'shipped', 'subscriptions', 'machines'].map((id) => `pulse-${id}`)
+      for (const id of ids) await expect(page.getByTestId(id)).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      const measured = await reach(page)
+      expect(measured.scrollWidth).toBe(measured.innerWidth)
+      expect(measured.mainScroll).toBe(measured.mainClient)
+      // at the owner's screen size every answer is there without scrolling
+      if (viewport.width === 1800) {
+        for (const id of ids) {
+          const box = await page.getByTestId(id).boundingBox()
+          expect(box && box.y + box.height, id).toBeLessThanOrEqual(viewport.height)
+        }
+      }
+    })
+  })
+}
+
+test.describe('at 900', () => {
+  test.use({ viewport: { width: 900, height: 1200 } })
+
+  test('the answers sit in two columns', async ({ page }) => {
+    await page.goto('/')
+    const box = async (id: string) => (await page.getByTestId(`pulse-${id}`).boundingBox()) ?? { x: -1, y: -1 }
+    await expect(page.getByTestId('pulse-answers')).toBeVisible()
+    const [oldest, limit, runway, shipped] = await Promise.all([
+      box('oldest'),
+      box('limit'),
+      box('runway'),
+      box('shipped'),
+    ])
+    expect(Math.round(oldest.y)).toBe(Math.round(limit.y))
+    expect(Math.round(runway.y)).toBe(Math.round(shipped.y))
+    expect(limit.x).toBeGreaterThan(oldest.x)
+  })
+})
+
+test.describe('on the phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('the answers are sentences on one screen, and a tap opens the detail in a sheet', async ({ page }) => {
+    await page.goto('/')
+    const phone = page.getByTestId('pulse-phone')
+    await expect(phone).toBeVisible()
+    await expect(page.getByTestId('pulse-answers')).toHaveCount(0)
+    for (const id of ['work', 'limit', 'runway', 'shipped', 'capacity']) {
+      const tile = await page.getByTestId(`answer-${id}`).boundingBox()
+      expect(tile && tile.y + tile.height, id).toBeLessThanOrEqual(844)
+    }
+    // a state's line in the work sheet lists its Issues with the sheet gone
+    await page.getByTestId('answer-work').click()
+    await page.getByRole('dialog').locator('[data-segment="waiting"]').click()
+    await expect(page).toHaveURL(/show=waiting/)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByTestId('flow-list')).toBeVisible()
+    await page.goto('/')
+    await page.getByTestId('answer-capacity').click()
+    const sheet = page.getByRole('dialog', { name: 'Capacity' })
+    await expect(sheet.getByTestId('pulse-subscriptions')).toBeVisible()
+    await expect(sheet.getByTestId('pulse-machines')).toBeVisible()
+  })
 })

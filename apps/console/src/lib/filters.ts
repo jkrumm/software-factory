@@ -1,7 +1,8 @@
-import { NEED_KINDS } from '@software-factory/contract'
+import { NEED_KINDS, PULSE_STATES } from '@software-factory/contract'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
+import { CHART_SERIES, CHART_WINDOWS, SERIES_WORD, WINDOW_WORD } from './pulse-page.ts'
 import { DEFAULT_WINDOW, WINDOW_DAYS, type WindowDays } from './improve.ts'
 import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, windowName } from './throughput.ts'
 import { listStateOf } from './flow.ts'
@@ -13,7 +14,16 @@ import { listStateOf } from './flow.ts'
 export const pulseFilters = defineControls({
   id: 'pulse',
   scope: 'page',
-  fields: { project: field.string(''), origin: field.string('') },
+  fields: {
+    project: field.string(''),
+    origin: field.string(''),
+    /** what the Pulse's time chart draws */
+    series: field.enum(CHART_SERIES, 'shipped').labels(SERIES_WORD),
+    /** the Pulse state whose Issues are listed; empty: none */
+    show: field.enum(['', ...PULSE_STATES], ''),
+  },
+  // over how long: the chart card's own choice (`w.trend.window`)
+  widgets: { trend: { window: field.enum(CHART_WINDOWS, '7d').labels(WINDOW_WORD) } },
 })
 
 /**

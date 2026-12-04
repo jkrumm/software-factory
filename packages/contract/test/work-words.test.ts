@@ -130,8 +130,8 @@ describe('the counts', () => {
     expect(workTrendOfState('watching')).toBe('checking')
     expect(workTrendOfState('closed')).toBeNull()
     // In work is a series of its own over working and waiting
-    expect(trendSeriesOfState('working')).toEqual(['running', 'inWork'])
-    expect(trendSeriesOfState('waiting')).toEqual(['inWork'])
+    expect(trendSeriesOfState('working')).toEqual(['running', 'inWork', 'withLead'])
+    expect(trendSeriesOfState('waiting')).toEqual(['inWork', 'waiting'])
     expect(trendSeriesOfState('queued')).toEqual(['notStarted'])
     expect(trendSeriesOfState('closed')).toEqual([])
     expect(Object.values(WORK_TREND_STATES).flat().sort()).toEqual(['queued', 'settling', 'watching', 'working'])

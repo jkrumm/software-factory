@@ -158,6 +158,11 @@ const QUEUE_WORDS: Record<string, string> = {
   claim: 'A free claim in the repo',
   drain: 'A drain',
   boot: 'The boot grace',
+  disk: 'Free disk',
+  doctor: 'A red doctor',
+  line: 'A stopped line',
+  unknown_project: 'An unknown project',
+  finalizing: 'Attempts finishing',
 }
 export const queueWords = (kind: string): string => QUEUE_WORDS[kind] ?? kind
 

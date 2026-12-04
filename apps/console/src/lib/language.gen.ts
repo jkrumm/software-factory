@@ -157,7 +157,7 @@ export const LANGUAGE = {
   promote:
     "A quarantined signal becomes work: the owner's, his orchestrator's (recorded as orchestrator) or the Judge's call",
   pulse:
-    "The Console's home screen (/): what needs the owner, production, what shipped in a day, the host and the queue's binding reason, then the flow's counts and trend. It was the Flow screen",
+    "The Console's home screen (/): whether work flows, all open work in four states with the oldest waits, the likely limit, the runway, what shipped, the subscriptions and machines, and one time chart. It was the Flow screen",
   'quarantined signal':
     "Outside text the factory did not trust enough to turn into work. The Judge decides it at the first look (Screen); the owner may promote or dismiss it first. One quarantined signal is not outside text: a monitor that stayed down with no route and no home repo to place it in: its card says what fired, and promoting it with a repo sets the monitor's route and files the alert there",
   'queue reason':
@@ -191,6 +191,8 @@ export const LANGUAGE = {
   round: 'The nth ask of a workflow about one subject. A subject has a limited number of rounds',
   running:
     "In work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here",
+  runway:
+    'How many hours of ready work are queued at the rate of the last 24 hours, before anything new arrives. What to do: when it is under a day and fewer Issues are filed than ship, file more work: a plan row or an Issue',
   screen:
     "The Judge looks at a quarantined signal (the screen loop, factory-screen; it first releases a lead's finding held for a work repo, which the lead speaks for the owner on) and decides it at the first look: it promotes it, joins it to the open Issue it duplicates as a note, or dismisses it with a reason (a leave answer is promoted with the recommendation as the lead's steer in a known project, else dismissed). A failed call is retried with a backoff, with no end",
   seat: "The tier, effort and role a lead runs on: the role table's row, or the one a filer or the owner set (factory issue seat, the event seated)",
@@ -206,6 +208,8 @@ export const LANGUAGE = {
   ship: 'Land and deploy',
   'ship refused':
     "The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
+  'shipped in 24 h':
+    'How many Issues closed done or healed in the last 24 hours, with the week by day and the projects that shipped most. What to do: a fall while Issues are Ready means something holds them; read the likely limit beside it',
   'shipped this week':
     'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Capacity and read what keeps Issues from starting',
   signal: 'Anything that arrives and may become work. Has a kind, an origin and a trust level',
