@@ -82,7 +82,8 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   const passage = await page.evaluate<{ top: number; bottom: number; left: number }>(RECT)
   await expect(composer).toBeVisible()
   await expect(composer).toContainText(SPEC_QUOTE)
-  const box = await composer.boundingBox()
+  // the popover that holds the form hangs from the passage
+  const box = await page.getByRole('dialog', { name: 'Comment on the selection' }).boundingBox()
   if (!box) throw new Error('no box')
   expect(box.y).toBeGreaterThanOrEqual(passage.bottom)
   expect(box.y).toBeLessThanOrEqual(passage.bottom + 24)

@@ -1,7 +1,8 @@
 import type { ArtifactDetail } from '@software-factory/contract'
 import { ArrowLeftIcon, ChatCircleTextIcon, ListBulletsIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+// oxlint-disable-next-line basalt/import-boundary -- the panes keep their sizes per browser and fold from their own header: the layout and panel hooks of the library under basalt-ui/ui/resizable, upstream:4900
 import { type PanelSize, useDefaultLayout, usePanelRef } from 'react-resizable-panels'
 import { Annotations, type Focus } from '@/components/artifact-comments'
 import { CollapseButton, PANE, PANES_KEY, Rail, ReadingSizeControl } from '@/components/artifact-panes'
@@ -13,6 +14,8 @@ import { ProjectChip } from '@/components/issue/project-chip'
 import { Lozenge } from '@/components/kit/lozenge'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState } from '@/components/page'
+import { Section } from 'basalt-ui/page'
+import { NativeSelect } from 'basalt-ui/ui/select'
 import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { Badge } from 'basalt-ui/ui/badge'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
@@ -20,7 +23,6 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from 'basalt-ui/
 import { FORMAT_WORDS, GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { createDrafts } from '@/lib/drafts'
 import { lozengeStateOf } from '@/lib/issue-page'
-import { useMediaQuery } from '@/lib/media'
 import { useWidth } from '@/lib/width'
 import { setReadingSize, useReadingSize } from '@/lib/reading'
 import { useNow } from '@/lib/now'
@@ -38,7 +40,7 @@ function IssueCrumb({ issueId, peek }: { issueId: string; peek?: boolean }) {
   const { data: issue } = useIssue(String(number ?? issueId))
   if (number === null) return null
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--basalt-text-sm)]">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       <Link
         to="/issues/$id"
         params={{ id: String(number) }}
@@ -70,13 +72,13 @@ function ArtifactCrumb({ artifact, peek }: { artifact: ArtifactDetail['artifact'
       {artifact.issueId ? (
         <IssueCrumb issueId={artifact.issueId} peek={peek} />
       ) : (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
           <span>No Issue owns this {KIND_WORDS[artifact.kind].toLowerCase()}</span>
           {artifact.repo ? <ProjectChip name={artifact.repo} /> : null}
         </div>
       )}
       {linked.length > 0 ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--basalt-text-sm)] text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <span>{artifact.issueId ? 'Also concerns' : 'Concerns'}</span>
           {linked.map((number) => (
             <Link
@@ -141,11 +143,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   const [selected, setSelected] = useState<Selected | null>(null)
   const [cleared, setCleared] = useState(0)
   const [focus, setFocus] = useState<Focus | null>(null)
-  const docScroll = useRef<HTMLDivElement>(null)
-  const wide = useMediaQuery('(min-width: 1024px)')
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
   const width = useWidth(frame)
-  const [anchor, setAnchor] = useState<Selected['rect'] | null>(null)
   // a new selection leaves the comment that was open
   const onSelect = useCallback((next: Selected) => {
     setSelected(next)
@@ -188,27 +187,6 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       })),
     [],
   )
-
-  // The comment box stays on its passage: a Markdown passage is followed through any scroll of the page or its column.
-  useEffect(() => {
-    if (!selected) {
-      setAnchor(null)
-      return
-    }
-    setAnchor(selected.rect)
-    const { range } = selected
-    if (!range) return
-    const follow = () => {
-      const { top, bottom, left } = range.getBoundingClientRect()
-      setAnchor({ top, bottom, left })
-    }
-    window.addEventListener('scroll', follow, { passive: true, capture: true })
-    window.addEventListener('resize', follow)
-    return () => {
-      window.removeEventListener('scroll', follow, { capture: true })
-      window.removeEventListener('resize', follow)
-    }
-  }, [selected])
 
   const detail = primary.data
   const items = useMemo(() => (detail ? reviewItems(detail, review.pending) : []), [detail, review.pending])
@@ -258,7 +236,13 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
           />
         </Shell>
       )
-    return peek ? <Skeleton height={320} className="m-4" /> : <PaneSkeleton />
+    return peek ? (
+      <div className="p-4">
+        <Skeleton height={320} />
+      </div>
+    ) : (
+      <PaneSkeleton />
+    )
   }
 
   const { artifact } = detail
@@ -267,19 +251,77 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   const comparing = compare !== undefined && other.data
   const pick = (next: { revision?: number; compare?: number }) =>
     onPick({ revision: detail.revision, compare, ...next })
-  const pad = artifact.format === 'html' ? '' : peek ? 'px-4 py-6' : 'px-4 py-6 md:px-8 md:py-8'
+  const pad = artifact.format === 'html' ? '' : peek ? 'px-4 py-6' : 'px-4 py-6 @regular:px-8 @regular:py-8'
   const part = 'flex min-h-0 min-w-0 flex-col'
+  // an HTML artifact's frame scrolls itself and fills its pane; Markdown scrolls in the document's own scroll area
+  const fills = paned && artifact.format === 'html'
+  const column = cn(part, paned && 'flex-1', pad)
+  const primaryContent = (
+    <ArtifactContent
+      key={detail.revision}
+      format={artifact.format}
+      content={detail.content}
+      primary
+      quotes={quotes}
+      images={images}
+      focus={focus}
+      onSelect={onSelect}
+      onOpen={onOpen}
+      onHeadings={setToc}
+      onSection={setSection}
+      jump={jump}
+      cleared={cleared}
+      stacked={stacked}
+      reading={reading}
+    />
+  )
+  // a revision side by side with another is a titled Section; the grid of one row stretches it to the pane for a frame
+  const documents = comparing ? (
+    <div className={cn('grid gap-4 @regular:grid-cols-2', fills && 'min-h-0 flex-1')}>
+      {[
+        { revision: detail.revision, content: primaryContent },
+        {
+          revision: other.data.revision,
+          content: (
+            <ArtifactContent
+              key={other.data.revision}
+              format={other.data.artifact.format}
+              content={other.data.content}
+              primary={false}
+              quotes={[]}
+              images={[]}
+              focus={null}
+              onSelect={onSelect}
+              onOpen={onOpen}
+              onHeadings={setToc}
+              onSection={setSection}
+              jump={null}
+              cleared={0}
+              stacked={stacked}
+              reading={reading}
+            />
+          ),
+        },
+      ].map((side) => (
+        <div key={side.revision} className={cn('grid min-w-0', fills && 'min-h-0 grid-rows-1', pad)}>
+          <Section title={`Revision ${side.revision}`}>{side.content}</Section>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <section aria-label={`Revision ${detail.revision}`} className={cn(column, fills && 'min-h-0')}>
+      {primaryContent}
+    </section>
+  )
 
   const docColumn = (
-    <div className={cn('flex min-w-0 flex-col', paned && 'lg:h-full lg:min-h-0')}>
-      <header className={cn('flex flex-col gap-3 border-b px-4 pt-5 pb-4', paned && 'md:px-8')}>
+    <div className={cn('@container flex min-w-0 flex-col', paned && 'h-full min-h-0')}>
+      <header className={cn('flex flex-col gap-3 border-b px-4 pt-5 pb-4', paned && 'px-8')}>
         <ArtifactCrumb artifact={artifact} peek={peek} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
-            <h1
-              className="font-heading text-xl font-semibold tracking-tight [text-wrap:balance]"
-              title={artifact.title}
-            >
+            {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's */}
+            <h1 className="font-heading text-xl font-semibold tracking-tight text-balance" title={artifact.title}>
               {artifact.title}
             </h1>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -308,23 +350,21 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
                 </Link>
               ))}
               {revisions.length > 1 && !peek ? (
-                <label className="ml-1 flex items-center gap-2">
+                <label className="flex items-center gap-2">
                   Compare with
-                  <select
+                  {/* oxlint-disable-next-line basalt/control-home -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it */}
+                  <NativeSelect
                     aria-label="Compare with"
-                    className="rounded-md bg-muted px-2 py-1"
-                    value={compare ?? ''}
-                    onChange={(event) => pick({ compare: event.target.value ? Number(event.target.value) : undefined })}
-                  >
-                    <option value="">None</option>
-                    {revisions
-                      .filter((n) => n !== detail.revision)
-                      .map((n) => (
-                        <option key={n} value={n}>
-                          Revision {n}
-                        </option>
-                      ))}
-                  </select>
+                    size="sm"
+                    value={compare === undefined ? '' : String(compare)}
+                    onValueChange={(value) => pick({ compare: value ? Number(value) : undefined })}
+                    options={[
+                      { value: '', label: 'None' },
+                      ...revisions
+                        .filter((n) => n !== detail.revision)
+                        .map((n) => ({ value: String(n), label: `Revision ${n}` })),
+                    ]}
+                  />
                 </label>
               ) : null}
             </nav>
@@ -335,64 +375,19 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       </header>
 
       {tocSide ? null : <TocBar items={toc} section={section} onJump={onJump} />}
-      <div
-        ref={docScroll}
-        data-scroll-restoration-id={stacked ? undefined : 'artifact-document'}
-        className={cn('flex min-w-0 flex-col', paned && 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto')}
-      >
-        <div
-          className={
-            comparing
-              ? 'grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 lg:min-h-0 lg:flex-1'
-              : cn('flex flex-col', paned && 'lg:min-h-0 lg:flex-1')
-          }
-        >
-          <section aria-label={`Revision ${detail.revision}`} className={cn(part, paned && 'lg:flex-1', pad)}>
-            {comparing ? <h2 className="mb-2 text-sm font-semibold">Revision {detail.revision}</h2> : null}
-            <ArtifactContent
-              key={detail.revision}
-              format={artifact.format}
-              content={detail.content}
-              primary
-              quotes={quotes}
-              images={images}
-              focus={focus}
-              onSelect={onSelect}
-              onOpen={onOpen}
-              onHeadings={setToc}
-              onSection={setSection}
-              jump={jump}
-              cleared={cleared}
-              stacked={stacked}
-              reading={reading}
-            />
-          </section>
-          {comparing ? (
-            <section aria-label={`Revision ${other.data.revision}`} className={cn(part, 'lg:flex-1', pad)}>
-              <h2 className="mb-2 text-sm font-semibold">Revision {other.data.revision}</h2>
-              <ArtifactContent
-                key={other.data.revision}
-                format={other.data.artifact.format}
-                content={other.data.content}
-                primary={false}
-                quotes={[]}
-                images={[]}
-                focus={null}
-                onSelect={onSelect}
-                onOpen={onOpen}
-                onHeadings={setToc}
-                onSection={setSection}
-                jump={null}
-                cleared={0}
-                reading={reading}
-              />
-            </section>
-          ) : null}
+      {fills ? (
+        <div className="flex min-h-0 flex-1 flex-col">{documents}</div>
+      ) : paned ? (
+        <div className="min-h-0 flex-1">
+          <ScrollArea aria-label="Artifact" data-scroll-restoration-id="artifact-document" className="max-h-full">
+            {documents}
+          </ScrollArea>
         </div>
-      </div>
+      ) : (
+        documents
+      )}
     </div>
   )
-
   const commentsBody = (
     <Annotations
       detail={detail}
@@ -437,10 +432,11 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
                 collapsedSize={PANE.rail}
                 groupResizeBehavior="preserve-pixel-size"
                 onResize={track('contents')}
-                className="flex min-h-0 flex-col bg-muted/40"
+                className="flex min-h-0 flex-col"
               >
                 {folded.contents ? (
                   <Rail
+                    className="bg-muted/40"
                     label="Contents"
                     icon={<ListBulletsIcon aria-hidden="true" className="size-4" />}
                     onExpand={() => contentsPane.current?.expand()}
@@ -472,9 +468,9 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
             collapsedSize={PANE.rail}
             groupResizeBehavior="preserve-pixel-size"
             onResize={track('comments')}
-            className="flex min-h-0 flex-col bg-card"
+            className="flex min-h-0 flex-col"
           >
-            <aside aria-label="Comments" className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <CommentsPane>
               {folded.comments ? (
                 <Rail
                   label="Comments"
@@ -485,37 +481,32 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
               ) : (
                 commentsBody
               )}
-            </aside>
+            </CommentsPane>
           </ResizablePanel>
         </ResizablePanelGroup>
       ) : (
         <>
           {docColumn}
-          <aside aria-label="Comments" className="flex min-w-0 flex-1 flex-col bg-card">
-            {commentsBody}
-          </aside>
+          <CommentsPane>{commentsBody}</CommentsPane>
         </>
       )}
     </div>
   )
   // beside the body, not in it: the body remounts where the pane crosses PANE_PANED, and an unsent comment stays
-  const composer =
-    selected && anchor ? (
-      <Composer
-        key={`${selected.quote}|${selected.path}|${selected.occurrence ?? ''}`}
-        thumbnail={selected.image ? sources.get(selected.image.srcHash) : undefined}
-        review={review}
-        revision={detail.revision}
-        selected={selected}
-        anchor={anchor}
-        docked={!wide}
-        onDone={() => {
-          setSelected(null)
-          window.getSelection()?.removeAllRanges()
-          setCleared((n) => n + 1)
-        }}
-      />
-    ) : null
+  const composer = selected ? (
+    <Composer
+      key={`${selected.quote}|${selected.path}|${selected.occurrence ?? ''}`}
+      thumbnail={selected.image ? sources.get(selected.image.srcHash) : undefined}
+      review={review}
+      revision={detail.revision}
+      selected={selected}
+      onDone={() => {
+        setSelected(null)
+        window.getSelection()?.removeAllRanges()
+        setCleared((n) => n + 1)
+      }}
+    />
+  ) : null
   if (peek)
     return (
       <>
@@ -538,6 +529,20 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   )
 }
 
+/** The comments beside the document or under it, on the card surface that sets them apart from the page. */
+function CommentsPane({ children }: { children: React.ReactNode }) {
+  return (
+    // oxlint-disable-next-line basalt/tw-off-law -- a pane the height of the page, not a bounded card: Card's radius and ring do not fit it
+    <aside aria-label="Comments" className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
+      {children}
+    </aside>
+  )
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="w-full px-4 py-6 md:px-8 md:py-8">{children}</div>
+  return (
+    <div className="@container w-full">
+      <div className="px-4 py-6 @regular:px-8 @regular:py-8">{children}</div>
+    </div>
+  )
 }

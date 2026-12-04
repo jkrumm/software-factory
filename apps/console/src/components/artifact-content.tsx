@@ -1,7 +1,17 @@
 import { MAX_IMAGE_LABEL, resolveImage, srcHash } from '@software-factory/contract'
 import { useRouter } from '@tanstack/react-router'
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react'
+import { PlusIcon } from '@phosphor-icons/react'
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
+// oxlint-disable-next-line basalt/import-boundary -- the artifact reader renders its own parts into Markdown (comment badges on pictures, routed links, details blocks) and paints highlights into the rendered text, upstream:4901
 import Markdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkDetails } from '@/lib/markdown-details'
@@ -22,6 +32,9 @@ import { isPlainClick } from '@/lib/peek'
 import { READING_PX, type ReadingSize } from '@/lib/reading'
 import { currentTheme, onThemeChange } from '@/lib/theme'
 import { cn } from 'basalt-ui/core/cn'
+import { Button } from 'basalt-ui/ui/button'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
+import { Table } from 'basalt-ui/ui/table'
 import {
   clearHighlights,
   clearPending,
@@ -144,9 +157,7 @@ function ImageAlt({ alt, src }: { alt?: string; src?: string }) {
     : `${host} is not in FACTORY_CONSOLE_IMAGE_HOSTS, or the link has expired`
   return (
     <span
-      role="img"
-      aria-label={alt ? `Picture not shown: ${alt}` : 'Picture not shown'}
-      className="my-3 block rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground"
+      className="block rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground"
       title={host ? `Not loaded from ${host}: ${reason}` : undefined}
     >
       <span className="italic">{alt ? `[picture not shown: ${alt}]` : '[picture not shown]'}</span>
@@ -169,7 +180,7 @@ function MarkdownImage({ src, alt, annotate }: { src?: string; alt?: string; ann
       data-md-image=""
       data-hash={src ? srcHash(src) : ''}
       data-label={normalizeQuote(alt ?? '').slice(0, MAX_IMAGE_LABEL)}
-      className="group/image relative inline-block max-w-full align-top data-[focused]:outline-2 data-[focused]:outline-offset-4 data-[focused]:outline-ring"
+      className="group/image relative inline-block max-w-full py-3 align-top data-focused:outline-2 data-focused:outline-offset-4 data-focused:outline-ring"
     >
       {loaded ? (
         <img
@@ -178,20 +189,17 @@ function MarkdownImage({ src, alt, annotate }: { src?: string; alt?: string; ann
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="my-3 max-w-full rounded-md border border-border"
+          className="max-w-full rounded-md border border-border"
         />
       ) : (
         <ImageAlt alt={alt} src={src} />
       )}
       {annotate ? (
-        <button
-          type="button"
-          data-md-comment=""
-          aria-label="Comment on this image"
-          className="absolute top-5 right-2 hidden size-8 items-center justify-center rounded-md border bg-popover text-lg text-popover-foreground shadow-sm group-focus-within/image:flex group-hover/image:flex focus-visible:flex pointer-coarse:flex"
-        >
-          +
-        </button>
+        <span className="absolute top-5 right-2 hidden group-focus-within/image:flex group-hover/image:flex pointer-coarse:flex">
+          <Button type="button" data-md-comment="" aria-label="Comment on this image" shape="icon" size="sm">
+            <PlusIcon aria-hidden="true" />
+          </Button>
+        </span>
       ) : null}
       <span data-md-badge-slot="" className="contents" />
     </span>
@@ -206,8 +214,10 @@ function MarkdownImage({ src, alt, annotate }: { src?: string; alt?: string; ann
  */
 const MARKDOWN_PARTS = {
   table: ({ node: _node, ...props }: ComponentProps<'table'> & { node?: unknown }) => (
-    <div className="my-3 overflow-x-auto">
-      <table {...props} />
+    <div className="py-3">
+      <ScrollArea orientation="horizontal">
+        <Table {...props} />
+      </ScrollArea>
     </div>
   ),
   a: ({ node: _node, href, children }: ComponentProps<'a'> & { node?: unknown }) => (
@@ -239,14 +249,18 @@ function markdownPictures(root: HTMLElement): {
 /** A comment's count on a picture; a click brings that comment's card up. */
 function ImageBadge({ count, onClick }: { count: number; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      aria-label={`${count} comment${count === 1 ? '' : 's'} on this image`}
-      onClick={onClick}
-      className="absolute top-5 left-2 flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-full border-2 border-background bg-primary px-1.5 text-xs font-semibold text-primary-foreground shadow-sm tabular-nums"
-    >
-      {count}
-    </button>
+    <span className="absolute top-5 left-2">
+      <Button
+        type="button"
+        variant="primary"
+        shape="round"
+        size="sm"
+        aria-label={`${count} comment${count === 1 ? '' : 's'} on this image`}
+        onClick={onClick}
+      >
+        {count}
+      </Button>
+    </span>
   )
 }
 
@@ -360,11 +374,15 @@ function MarkdownContent({
       }),
     )
   }, [primary, images, content])
+  // the comments on pictures are read when the focus moves, not followed: a new comment does not scroll the page back
+  const pictureOf = useEffectEvent((id: string | undefined, within: HTMLElement) => {
+    const image = images.find((candidate) => candidate.id === id)
+    const { elements, refs } = markdownPictures(within)
+    return image ? elements[resolveImage(refs, image)] : undefined
+  })
   useEffect(() => {
     if (!primary || !focus?.image || focus.scroll === false || !root.current) return
-    const image = images.find((candidate) => candidate.id === focus.id)
-    const { elements, refs } = markdownPictures(root.current)
-    const picture = image ? elements[resolveImage(refs, image)] : undefined
+    const picture = pictureOf(focus.id, root.current)
     if (!picture) return
     picture.scrollIntoView({ block: 'center', behavior: 'smooth' })
     picture.setAttribute('data-focused', '')
@@ -431,8 +449,10 @@ function MarkdownContent({
       : null
 
   return (
+    // the click on a painted passage is a pointer shortcut; the keyboard opens the same comment from its card in the list
     <div
       ref={root}
+      role="presentation"
       className="artifact-prose"
       style={{ '--reading-size': `${READING_PX[reading]}px` } as React.CSSProperties}
       onClick={(event) => {
@@ -499,17 +519,20 @@ function HtmlContent({
 }: Omit<ContentProps, 'format'>) {
   const frame = useRef<HTMLIFrameElement>(null)
   const size = useRef(reading)
-  size.current = reading
   const router = useRouter()
   const ready = useRef(false)
   const latest = useRef(quotes)
-  latest.current = quotes
   const latestImages = useRef(images)
-  latestImages.current = images
   /** the frame names a heading by its index; the page's table of contents by an id */
   const headings = useRef<TocItem[]>([])
   const handlers = useRef({ onOpen, onHeadings, onSection })
-  handlers.current = { onOpen, onHeadings, onSection }
+  // the frame's messages and its load read the latest values, which change without building the listener anew
+  useLayoutEffect(() => {
+    size.current = reading
+    latest.current = quotes
+    latestImages.current = images
+    handlers.current = { onOpen, onHeadings, onSection }
+  })
 
   const send = (message: unknown) => frame.current?.contentWindow?.postMessage(message, '*')
 
@@ -631,7 +654,7 @@ function HtmlContent({
           theme: currentTheme(),
         })
       }
-      className={cn('h-[calc(100dvh-14rem)] min-h-96 w-full bg-background', !stacked && 'lg:h-full lg:min-h-0')}
+      className={cn('w-full bg-background', stacked ? 'h-dvh min-h-96' : 'min-h-0 flex-1')}
     />
   )
 }

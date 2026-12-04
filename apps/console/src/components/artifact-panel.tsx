@@ -1,16 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ArtifactDetail } from '@software-factory/contract'
 import { Ago } from '@/components/issue/ago'
 import { Lozenge } from '@/components/kit/lozenge'
 import { TONE_TINT, type Tone } from '@/components/kit/tone'
+import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import { VerdictButton } from '@/components/verdict-button'
 import { postVerdict } from '@/lib/api'
 import { type Drafts, useDraft } from '@/lib/drafts'
-import { POPOVER_WIDTH, popoverPosition, VERDICT_CHOICES, VERDICT_CONSEQUENCES, VERDICT_WORDS } from '@/lib/artifact'
+import { VERDICT_CHOICES, VERDICT_CONSEQUENCES, VERDICT_WORDS } from '@/lib/artifact'
 import type { Review } from '@/lib/review'
 import { cn } from 'basalt-ui/core/cn'
 import type { Selected } from '@/components/artifact-content'
@@ -30,110 +31,118 @@ function useWrite<V>(id: string, send: (value: V) => Promise<unknown>, done?: ()
 function Failure({ error, what = 'save' }: { error: Error | null; what?: string }) {
   if (!error) return null
   return (
-    <p role="alert" className="text-sm text-destructive">
+    <Alert tone="bad">
       Could not {what}: {error.message}
-    </p>
+    </Alert>
   )
 }
 
-const SHADOW = { boxShadow: 'var(--basalt-shadow-overlay)' }
+/** A selection as the place a popover hangs from: a Markdown passage's live range, or the rect a frame reported. */
+function anchorOf(selected: Selected) {
+  const { range, rect } = selected
+  if (range)
+    return {
+      getBoundingClientRect: () => range.getBoundingClientRect(),
+      contextElement: range.startContainer.parentElement ?? undefined,
+    }
+  return { getBoundingClientRect: () => new DOMRect(rect.left, rect.top, 0, rect.bottom - rect.top) }
+}
 
 /**
  * The comment box for a selection, a popover anchored to the passage: just below it (above when there is no room), on
- * its left edge, kept inside the viewport and following the passage when the page scrolls (`anchor` is a viewport
- * rect). Below `lg` it docks at the bottom of the screen instead, clear of a touch selection's handles.
+ * its left edge, kept inside the viewport and following the passage when its column scrolls, on a phone too. Escape
+ * closes it; a press outside keeps it, so the reader can look up the comments while writing.
  */
 export function Composer({
   review,
   revision,
   selected,
-  anchor,
-  docked,
   thumbnail,
   onDone,
 }: {
   review: Review
   revision: number
   selected: Selected
-  anchor: Selected['rect']
-  docked: boolean
   /** the picture a comment on a picture is about, where the page can load it */
   thumbnail?: string
   onDone: () => void
 }) {
   const [comment, setComment] = useState('')
-  const box = useRef<HTMLFormElement>(null)
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null)
-  useLayoutEffect(() => {
-    if (docked || !box.current) return
-    const { offsetWidth: width, offsetHeight: height } = box.current
-    setAt(popoverPosition(anchor, { width, height }, { width: window.innerWidth, height: window.innerHeight }))
-  }, [anchor, docked, comment])
+  const box = useRef<HTMLTextAreaElement>(null)
+  const [anchor] = useState(() => anchorOf(selected))
+  const label = selected.image ? 'Comment on the picture' : 'Comment on the selection'
   return (
-    <form
-      ref={box}
-      aria-label={selected.image ? 'Comment on the picture' : 'Comment on the selection'}
-      data-anchored={docked ? undefined : ''}
-      style={docked ? SHADOW : { ...SHADOW, ...(at ?? { top: 0, left: 0 }), width: POPOVER_WIDTH }}
-      className={cn(
-        'z-overlay flex flex-col gap-2.5 bg-popover p-3 text-popover-foreground',
-        docked ? 'fixed inset-x-3 bottom-20 rounded-xl' : 'fixed max-w-[calc(100vw-1rem)] rounded-xl',
-      )}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.preventDefault()
-        onDone()
-      }}
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (comment.trim() === '') return
-        // the comment is in the list and painted in the document at once; the write goes on in the background
-        review.create({
-          revision,
-          quote: selected.quote,
-          ...(selected.path ? { path: selected.path } : {}),
-          ...(selected.image ? { image: selected.image } : {}),
-          ...(selected.occurrence === undefined
-            ? {}
-            : { occurrence: selected.occurrence, prefix: selected.prefix, suffix: selected.suffix }),
-          comment,
-        })
-        onDone()
+    <Popover
+      open
+      present="popup"
+      onOpenChange={(open, details) => {
+        if (!open && details.reason !== 'outside-press' && details.reason !== 'focus-out') onDone()
       }}
     >
-      <p
-        className={cn(
-          'flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground',
-          TONE_TINT.neutral,
-        )}
+      <PopoverContent
+        aria-label={label}
+        anchor={anchor}
+        side="bottom"
+        align="start"
+        sideOffset={8}
+        initialFocus={box}
+        className="w-88"
       >
-        {thumbnail ? (
-          <img
-            src={thumbnail}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="h-10 w-14 shrink-0 rounded-sm border border-border bg-background object-cover"
+        <form
+          aria-label={label}
+          className="flex flex-col gap-2.5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (comment.trim() === '') return
+            // the comment is in the list and painted in the document at once; the write goes on in the background
+            review.create({
+              revision,
+              quote: selected.quote,
+              ...(selected.path ? { path: selected.path } : {}),
+              ...(selected.image ? { image: selected.image } : {}),
+              ...(selected.occurrence === undefined
+                ? {}
+                : { occurrence: selected.occurrence, prefix: selected.prefix, suffix: selected.suffix }),
+              comment,
+            })
+            onDone()
+          }}
+        >
+          <p
+            className={cn(
+              'flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground',
+              TONE_TINT.neutral,
+            )}
+          >
+            {thumbnail ? (
+              <img
+                src={thumbnail}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="h-10 w-14 shrink-0 rounded-sm border border-border bg-background object-cover"
+              />
+            ) : null}
+            <span className="line-clamp-2">{selected.image ? selected.quote : `“${selected.quote}”`}</span>
+          </p>
+          <Textarea
+            ref={box}
+            aria-label="Comment"
+            size="sm"
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            placeholder="Your comment"
           />
-        ) : null}
-        <span className="line-clamp-2">{selected.image ? selected.quote : `“${selected.quote}”`}</span>
-      </p>
-      <Textarea
-        aria-label="Comment"
-        autoFocus
-        value={comment}
-        onChange={(event) => setComment(event.target.value)}
-        placeholder="Your comment"
-        className="min-h-20 text-sm"
-      />
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" size="sm" disabled={comment.trim() === ''}>
-          Add comment
-        </Button>
-      </div>
-    </form>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" disabled={comment.trim() === ''}>
+              Add comment
+            </Button>
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -170,40 +179,43 @@ export function VerdictControl({ detail, now, drafts }: { detail: ArtifactDetail
   const verdictForm = (label: string) => (
     <Popover open={shown !== undefined} onOpenChange={(open) => setShown(open ? '' : undefined)}>
       <PopoverTrigger render={<Button type="button" variant="primary" size="sm" />}>{label}</PopoverTrigger>
-      <PopoverContent aria-label={label} align="end" className="flex w-96 flex-col gap-3">
-        <div role="group" aria-label="Verdict" className="flex flex-col gap-2.5">
-          {VERDICT_CHOICES.map((verdict) => (
-            <VerdictButton
-              key={verdict}
-              id={`verdict-${verdict}`}
-              consequence={VERDICT_CONSEQUENCES[verdict]}
-              type="button"
-              size="sm"
-              variant={choice === verdict ? 'primary' : 'secondary'}
-              aria-pressed={choice === verdict}
-              onClick={() => setChoice(verdict)}
-            >
-              {VERDICT_WORDS[verdict]}
-            </VerdictButton>
-          ))}
+      <PopoverContent aria-label={label} align="end" className="w-96">
+        <div className="flex flex-col gap-3">
+          <fieldset aria-label="Verdict" className="flex flex-col gap-2.5">
+            {VERDICT_CHOICES.map((verdict) => (
+              <VerdictButton
+                key={verdict}
+                id={`verdict-${verdict}`}
+                consequence={VERDICT_CONSEQUENCES[verdict]}
+                type="button"
+                size="sm"
+                variant={choice === verdict ? 'primary' : 'secondary'}
+                aria-pressed={choice === verdict}
+                onClick={() => setChoice(verdict)}
+              >
+                {VERDICT_WORDS[verdict]}
+              </VerdictButton>
+            ))}
+          </fieldset>
+          <Textarea
+            aria-label="Verdict note"
+            size="sm"
+            rows={2}
+            value={note}
+            onChange={(event) => setNote(event.target.value === '' ? undefined : event.target.value)}
+            placeholder="A note for the lead (needed for Changes)"
+          />
+          <Failure error={write.error} />
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            disabled={choice === null || write.isPending || (choice === 'changes' && !note.trim())}
+            onClick={() => choice && write.mutate(choice)}
+          >
+            Send verdict
+          </Button>
         </div>
-        <Textarea
-          aria-label="Verdict note"
-          value={note}
-          onChange={(event) => setNote(event.target.value === '' ? undefined : event.target.value)}
-          placeholder="A note for the lead (needed for Changes)"
-          className="min-h-16 text-sm"
-        />
-        <Failure error={write.error} />
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          disabled={choice === null || write.isPending || (choice === 'changes' && !note.trim())}
-          onClick={() => choice && write.mutate(choice)}
-        >
-          Send verdict
-        </Button>
       </PopoverContent>
     </Popover>
   )
@@ -214,29 +226,31 @@ export function VerdictControl({ detail, now, drafts }: { detail: ArtifactDetail
         <Popover>
           <PopoverTrigger
             aria-label={verdictOwnerWords(given.by)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-md text-xs text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            render={<Button type="button" variant="ghost" size="sm" />}
           >
             <Lozenge tone={VERDICT_TONE[given.verdict]}>{VERDICT_WORDS[given.verdict]}</Lozenge>
             {given.by === 'factory' ? <Lozenge tone="neutral">By the factory</Lozenge> : null}
             {given.by === 'orchestrator' ? <Lozenge tone="neutral">By your delegate</Lozenge> : null}
             <Ago iso={given.at} now={now} className="font-mono" />
           </PopoverTrigger>
-          <PopoverContent aria-label={verdictOwnerWords(given.by)} align="end" className="flex flex-col gap-1">
-            <p className="font-heading font-semibold">{verdictOwnerWords(given.by)}</p>
-            <p>{VERDICT_WORDS[given.verdict]}</p>
-            {given.by === 'factory' ? (
-              <p className="text-xs text-muted-foreground">
-                The factory gave this for you (no answer in time, a settle by rule or a withdrawal). It is not your
-                verdict.
-              </p>
-            ) : null}
-            {given.by === 'orchestrator' ? (
-              <p className="text-xs text-muted-foreground">
-                Your delegate gave this for you. Reopen it with your own verdict, and the lead hears so.
-              </p>
-            ) : null}
-            <p className="text-xs text-muted-foreground">{VERDICT_CONSEQUENCES[given.verdict]}</p>
-            <p className="text-muted-foreground">{given.note ?? 'No note.'}</p>
+          <PopoverContent aria-label={verdictOwnerWords(given.by)} align="end">
+            <div className="flex flex-col gap-1">
+              <p className="font-heading font-semibold">{verdictOwnerWords(given.by)}</p>
+              <p>{VERDICT_WORDS[given.verdict]}</p>
+              {given.by === 'factory' ? (
+                <p className="text-xs text-muted-foreground">
+                  The factory gave this for you (no answer in time, a settle by rule or a withdrawal). It is not your
+                  verdict.
+                </p>
+              ) : null}
+              {given.by === 'orchestrator' ? (
+                <p className="text-xs text-muted-foreground">
+                  Your delegate gave this for you. Reopen it with your own verdict, and the lead hears so.
+                </p>
+              ) : null}
+              <p className="text-xs text-muted-foreground">{VERDICT_CONSEQUENCES[given.verdict]}</p>
+              <p className="text-muted-foreground">{given.note ?? 'No note.'}</p>
+            </div>
           </PopoverContent>
         </Popover>
         {given.by === 'orchestrator' ? verdictForm('Reopen') : null}{' '}

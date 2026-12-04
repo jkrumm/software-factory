@@ -12,7 +12,6 @@ import {
   normalizeQuote,
   parseFrameMessage,
   pictureSources,
-  popoverPosition,
   quoteOfImage,
   slugOf,
   splitByRevision,
@@ -210,24 +209,6 @@ describe('the frame messages of the review', () => {
     expect(parseFrameMessage({ type: 'factory.headings', items: [{ level: 9, text: 'x' }] })).toBeNull()
     expect(parseFrameMessage({ type: 'factory.section', index: -1 })).toEqual({ type: 'section', index: -1 })
     expect(parseFrameMessage({ type: 'factory.section', index: 1.5 })).toBeNull()
-  })
-})
-
-describe('popoverPosition', () => {
-  const viewport = { width: 1800, height: 1200 }
-  const box = { width: 352, height: 200 }
-  test('opens below the selection, on its left edge', () => {
-    expect(popoverPosition({ top: 300, bottom: 320, left: 500 }, box, viewport)).toEqual({ top: 328, left: 500 })
-  })
-  test('flips above when it does not fit below', () => {
-    expect(popoverPosition({ top: 1100, bottom: 1120, left: 500 }, box, viewport)).toEqual({ top: 892, left: 500 })
-  })
-  test('stays inside the viewport sideways', () => {
-    expect(popoverPosition({ top: 300, bottom: 320, left: 1700 }, box, viewport).left).toBe(1800 - 352 - 8)
-    expect(popoverPosition({ top: 300, bottom: 320, left: -40 }, box, viewport).left).toBe(8)
-  })
-  test('a box that fits neither side sits at the bottom edge', () => {
-    expect(popoverPosition({ top: 100, bottom: 1100, left: 10 }, { width: 352, height: 400 }, viewport).top).toBe(792)
   })
 })
 

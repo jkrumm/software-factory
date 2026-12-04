@@ -1,12 +1,16 @@
 import { useFormat } from 'basalt-ui'
 import { ChatCircleTextIcon, ImageIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ArtifactDetail } from '@software-factory/contract'
 import { Ago } from '@/components/issue/ago'
 import { Fold } from '@/components/kit/fold'
 import { Lozenge } from '@/components/kit/lozenge'
 import { TONE_TINT } from '@/components/kit/tone'
-import { Button } from 'basalt-ui/ui/button'
+import { paneControls } from '@/components/artifact-panes'
+import { Section } from 'basalt-ui/page'
+import { Alert } from 'basalt-ui/ui/alert'
+import { Button, Pressable } from 'basalt-ui/ui/button'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import {
   DISPOSITION_TONE,
@@ -65,35 +69,32 @@ function ImageQuote({ image, thumbnail }: { image: NonNullable<ReviewItem['image
   )
 }
 
-const ACTION =
-  'size-6 text-muted-foreground opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100 data-[shown]:opacity-100'
-
 /** A write that has not landed: on its way, or failed with the words and a way to try again or let go. */
 function Delivery({ item, review }: { item: ReviewItem; review: Review }) {
   const { delivery } = item
   if (!delivery) return null
   if (delivery.state === 'sending')
     return (
-      <p role="status" className="text-xs text-muted-foreground">
-        {delivery.kind === 'delete' ? 'Deleting…' : 'Sending…'}
-      </p>
+      <output className="text-xs text-muted-foreground">{delivery.kind === 'delete' ? 'Deleting…' : 'Sending…'}</output>
     )
   const failed = { create: 'send', edit: 'save', delete: 'delete' }[delivery.kind]
   const letGo = { create: 'Discard', edit: 'Undo', delete: 'Keep' }[delivery.kind]
   return (
-    <div role="alert" className="flex flex-col gap-2 text-sm">
-      <p className="text-destructive">
-        Could not {failed}: {delivery.error}
-      </p>
-      <div className="flex gap-2">
-        <Button type="button" variant="primary" size="sm" onClick={() => review.retry(delivery.key)}>
-          Retry
-        </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => review.dismiss(delivery.key)}>
-          {letGo}
-        </Button>
-      </div>
-    </div>
+    <Alert tone="bad">
+      <span className="flex flex-col gap-2">
+        <span>
+          Could not {failed}: {delivery.error}
+        </span>
+        <span className="flex gap-2">
+          <Button type="button" variant="primary" size="sm" onClick={() => review.retry(delivery.key)}>
+            Retry
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => review.dismiss(delivery.key)}>
+            {letGo}
+          </Button>
+        </span>
+      </span>
+    </Alert>
   )
 }
 
@@ -135,6 +136,8 @@ function AnnotationItem({
   const [opened, setOpened] = useDraft(drafts, `opened:${item.id}`)
   const editing = draft !== undefined
   const card = useRef<HTMLLIElement>(null)
+  const editBox = useRef<HTMLTextAreaElement>(null)
+  const keep = useRef<HTMLButtonElement>(null)
   const isGeneral = item.path === GLOBAL_PATH
   const mine = item.author === 'owner'
   // a comment that is on its way (or never arrived) has no server id to edit or delete yet
@@ -144,16 +147,25 @@ function AnnotationItem({
 
   // A click on the passage in the document opens its card here: in view, and for the owner's own comment, in edit mode.
   const tick = active ? focus?.tick : undefined
-  useEffect(() => {
-    if (tick === undefined || !focus) return
+  const openFromPassage = useEffectEvent((at: number) => {
     card.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     // a click already answered (the card was built anew by a layout switch) does not reopen an edit that was left
-    if (focus.edit && editable && opened !== String(tick)) {
-      setOpened(String(tick))
+    if (focus?.edit && editable && opened !== String(at)) {
+      setOpened(String(at))
       if (!editing) setDraft(item.comment)
     }
-    // only a new click on this card's passage reopens it: the comment's own changes must not
+  })
+  // only a new click on this card's passage reopens it: the comment's own changes must not
+  useEffect(() => {
+    if (tick !== undefined) openFromPassage(tick)
   }, [tick])
+  // the box that opens takes the focus: the edit's words, or Keep when a delete asks first
+  useEffect(() => {
+    if (editing) editBox.current?.focus()
+  }, [editing])
+  useEffect(() => {
+    if (confirming) keep.current?.focus()
+  }, [confirming])
 
   const leave = (event: React.KeyboardEvent) => {
     if (event.key !== 'Escape') return
@@ -162,7 +174,7 @@ function AnnotationItem({
     setDraft(undefined)
   }
   const surface = cn(
-    'group/item relative rounded-lg bg-background p-3 transition-shadow',
+    'group/item relative flex flex-col gap-2 rounded-lg bg-background p-3 transition-shadow',
     active && 'bg-muted shadow-sm',
     item.delivery?.state === 'sending' && 'opacity-70',
   )
@@ -172,7 +184,7 @@ function AnnotationItem({
       <span
         aria-hidden="true"
         className={cn(
-          'flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-muted-foreground',
+          'flex size-5 shrink-0 items-center justify-center rounded-full text-micro font-semibold text-muted-foreground',
           TONE_TINT.neutral,
         )}
       >
@@ -197,7 +209,6 @@ function AnnotationItem({
         <form
           aria-label="Edit comment"
           className="flex flex-col gap-2"
-          onKeyDown={leave}
           onSubmit={(event) => {
             event.preventDefault()
             const next = draft.trim()
@@ -208,11 +219,12 @@ function AnnotationItem({
         >
           {who}
           <Textarea
+            ref={editBox}
             aria-label="Comment"
-            autoFocus
+            size="sm"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            className="text-sm"
+            onKeyDown={leave}
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(undefined)}>
@@ -272,31 +284,31 @@ function AnnotationItem({
   return (
     <li ref={card} className={surface} aria-current={active ? 'true' : undefined} data-annotation={item.id}>
       {clickable ? (
-        <button
-          type="button"
-          className={cn(text, 'cursor-pointer rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50')}
-          onClick={() => onFocus(item)}
-        >
-          {body}
-        </button>
+        <Pressable type="button" className="w-full" onClick={() => onFocus(item)}>
+          <span className={text}>{body}</span>
+        </Pressable>
       ) : (
         <div className={text}>{body}</div>
       )}
-      {item.delivery ? (
-        <div className="mt-2">
-          <Delivery item={item} review={review} />
-        </div>
-      ) : null}
+      {item.delivery ? <Delivery item={item} review={review} /> : null}
       {confirming ? (
-        <div className="mt-2 flex items-center gap-2 text-sm" onKeyDown={leave}>
+        <div className="flex items-center gap-2 text-sm">
           <span className="mr-auto">Delete comment?</span>
-          <Button type="button" variant="ghost" size="sm" autoFocus onClick={() => setConfirming(false)}>
+          <Button
+            ref={keep}
+            type="button"
+            variant="ghost"
+            size="sm"
+            onKeyDown={leave}
+            onClick={() => setConfirming(false)}
+          >
             Keep
           </Button>
           <Button
             type="button"
             variant="danger"
             size="sm"
+            onKeyDown={leave}
             onClick={() => {
               setConfirming(false)
               review.remove(item.id)
@@ -306,14 +318,16 @@ function AnnotationItem({
           </Button>
         </div>
       ) : stored && !item.delivery ? (
-        <div className="absolute top-2.5 right-2 flex">
+        <div
+          data-shown={active ? '' : undefined}
+          className="absolute top-2.5 right-2 flex opacity-0 transition-opacity group-hover/item:opacity-100 group-focus-within/item:opacity-100 pointer-coarse:opacity-100 data-shown:opacity-100"
+        >
           {editable ? (
             <Button
               type="button"
               variant="ghost"
               shape="icon"
-              className={ACTION}
-              data-shown={active ? '' : undefined}
+              size="sm"
               aria-label="Edit comment"
               onClick={() => setDraft(item.comment)}
             >
@@ -324,8 +338,7 @@ function AnnotationItem({
             type="button"
             variant="ghost"
             shape="icon"
-            className={ACTION}
-            data-shown={active ? '' : undefined}
+            size="sm"
             aria-label="Delete comment"
             onClick={() => setConfirming(true)}
           >
@@ -339,7 +352,6 @@ function AnnotationItem({
 
 function Group({
   title,
-  note,
   items,
   heading,
   focus,
@@ -352,7 +364,6 @@ function Group({
   onFocus,
 }: {
   title: string
-  note?: string
   items: readonly ReviewItem[]
   /** the group's heading shows only where there is more than one group to tell apart */
   heading: boolean
@@ -366,27 +377,33 @@ function Group({
   onFocus?: (item: ReviewItem) => void
 }) {
   if (items.length === 0) return null
-  return (
+  const list = (
+    <ul className="flex flex-col gap-2">
+      {items.map((item) => (
+        <AnnotationItem
+          key={item.id}
+          item={item}
+          active={focus?.id === item.id}
+          focus={focus}
+          review={review}
+          drafts={drafts}
+          now={now}
+          names={names}
+          mark={marks ? (item.anchored || item.path === GLOBAL_PATH ? 'carried' : 'resolved by revision') : undefined}
+          thumbnail={item.image ? sources.get(item.image.srcHash) : undefined}
+          onFocus={onFocus}
+        />
+      ))}
+    </ul>
+  )
+  // a lone group needs no title on screen: its region keeps the name
+  return heading ? (
+    <Section title={title} headingLevel={3}>
+      {list}
+    </Section>
+  ) : (
     <section aria-label={title} className="flex flex-col gap-2">
-      <h3 className={cn('text-xs font-medium text-muted-foreground', !heading && 'sr-only')}>{title}</h3>
-      {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
-      <ul className="flex flex-col gap-2">
-        {items.map((item) => (
-          <AnnotationItem
-            key={item.id}
-            item={item}
-            active={focus?.id === item.id}
-            focus={focus}
-            review={review}
-            drafts={drafts}
-            now={now}
-            names={names}
-            mark={marks ? (item.anchored || item.path === GLOBAL_PATH ? 'carried' : 'resolved by revision') : undefined}
-            thumbnail={item.image ? sources.get(item.image.srcHash) : undefined}
-            onFocus={onFocus}
-          />
-        ))}
-      </ul>
+      {list}
     </section>
   )
 }
@@ -398,7 +415,7 @@ function GeneralComment({ detail, review, drafts }: { detail: ArtifactDetail; re
   return (
     <form
       aria-label="General comment"
-      className="flex flex-col gap-2 bg-card px-4 py-3"
+      className="flex flex-col gap-2 pb-3"
       onSubmit={(event) => {
         event.preventDefault()
         if (comment.trim() === '') return
@@ -416,7 +433,8 @@ function GeneralComment({ detail, review, drafts }: { detail: ArtifactDetail; re
         value={comment}
         onChange={(event) => setComment(event.target.value === '' ? undefined : event.target.value)}
         placeholder="A comment on the whole artifact"
-        className="min-h-12 bg-background text-sm dark:bg-background"
+        size="sm"
+        rows={2}
       />
       <Button type="submit" size="sm" className="self-end" disabled={comment.trim() === ''}>
         Add general comment
@@ -466,6 +484,7 @@ export function Annotations({
   ]
   const shared = { focus, review, drafts, now, names, sources }
   const [opened, setOpened] = useState({ previous: false, later: false })
+  const [seen, setSeen] = useState<string | null>(null)
   // a click on the passage of a carried comment opens its card, so the fold it is in opens with it
   const focusedIn =
     focus === null
@@ -475,9 +494,12 @@ export function Annotations({
         : later.some((i) => i.id === focus.id)
           ? 'later'
           : null
-  useEffect(() => {
+  // set while rendering, not in an effect: the fold is open in the same paint that brings the card into view
+  const arrived = focusedIn === null ? null : `${focusedIn}:${focus?.tick}`
+  if (arrived !== seen) {
+    setSeen(arrived)
     if (focusedIn) setOpened((was) => ({ ...was, [focusedIn]: true }))
-  }, [focusedIn, focus?.tick])
+  }
   const folded = (which: 'previous' | 'later', title: string, list: readonly ReviewItem[]) =>
     list.length === 0 ? null : (
       <Fold
@@ -490,33 +512,40 @@ export function Annotations({
         <Group title={title} items={list} heading={false} marks onFocus={onFocus} {...shared} />
       </Fold>
     )
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-col gap-0.5 px-4 pt-4 pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-heading text-base font-semibold tracking-tight">
-            Comments <span className="font-normal text-muted-foreground tabular-nums">{current.length}</span>
-          </h2>
-          {action}
+  const body = (
+    <div className="flex flex-col gap-5 pb-4">
+      {current.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-lg bg-background px-4 py-8 text-center text-sm text-muted-foreground">
+          <ChatCircleTextIcon aria-hidden="true" className="size-6" />
+          <p>No comments yet.</p>
         </div>
+      ) : null}
+      <Group title="General" items={general} heading={several} {...shared} />
+      <Group title="On the text" items={onText} heading={several} onFocus={onFocus} {...shared} />
+      {folded('previous', 'Previous revision', previous)}
+      {folded('later', 'Later revision', later)}
+    </div>
+  )
+  return (
+    // a grid of one row stretches the Section to the pane's height, so the list scrolls between the title and the box
+    <div className="grid min-h-0 flex-1 grid-rows-1 px-4 pt-4">
+      <Section title="Comments" summary={String(current.length)} controls={paneControls(action)}>
         <p className="text-xs text-muted-foreground">Select text in the artifact to comment on it.</p>
-      </div>
-      <div
-        data-scroll-restoration-id={scrollId}
-        className="flex min-h-0 flex-1 flex-col gap-5 px-4 pb-4 lg:overflow-y-auto"
-      >
-        {current.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 rounded-lg bg-background px-4 py-8 text-center text-sm text-muted-foreground">
-            <ChatCircleTextIcon aria-hidden="true" className="size-6" />
-            <p>No comments yet.</p>
+        {scrollId === undefined ? (
+          body
+        ) : (
+          <div className="min-h-0 flex-1">
+            <ScrollArea
+              aria-label="Comments of this revision"
+              data-scroll-restoration-id={scrollId}
+              className="max-h-full"
+            >
+              {body}
+            </ScrollArea>
           </div>
-        ) : null}
-        <Group title="General" items={general} heading={several} {...shared} />
-        <Group title="On the text" items={onText} heading={several} onFocus={onFocus} {...shared} />
-        {folded('previous', 'Previous revision', previous)}
-        {folded('later', 'Later revision', later)}
-      </div>
-      <GeneralComment detail={detail} review={review} drafts={drafts} />
+        )}
+        <GeneralComment detail={detail} review={review} drafts={drafts} />
+      </Section>
     </div>
   )
 }

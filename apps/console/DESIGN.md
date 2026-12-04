@@ -247,8 +247,8 @@ Each screen of the navigation answers one question, shown under its title (`purp
   or a bar; edit (the owner's own) and delete show on the open card, on hover and on focus and work in place. A group heading
   shows only when more than one group exists. A general comment is the box at the panel's foot. Selecting a passage opens
   the comment box as a popover anchored under it (above when there is no room, following the passage through scroll), on
-  `popover` and the overlay shadow; below 1024 px it is a bottom sheet. It covers the text under the passage while open;
-  the passage itself stays painted. Revisions side by side stay.
+  basalt-ui's Popover, on a phone too (it keeps inside the screen). Escape or Cancel closes it; a press outside keeps it.
+  It covers the text under the passage while open; the passage itself stays painted. Revisions side by side stay.
   The shared templates follow these rules.
 
 **Old addresses** redirect with their filters (`tests/e2e/shell.e2e.ts` holds where each leads; `work.e2e.ts`, `capacity.e2e.ts` and `reading.e2e.ts` that the filters come along):
