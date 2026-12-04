@@ -123,7 +123,7 @@ export function screenshotSuite(variantName: VariantName) {
         if (name === 'capacity' || name === 'capacity-7d') {
           // One detail opened: the cost's classes and tenants sit one step under the page's answers. Tall, so the open detail is whole.
           const { width, height } = page.viewportSize() ?? variant.viewport
-          await page.getByRole('button', { name: /^The cost: memory by class/ }).click()
+          await page.getByRole('button', { name: /^Memory by class and tenant/ }).click()
           await page.setViewportSize({ width, height: width < 600 ? 5200 : 2000 })
           await page.waitForLoadState('networkidle')
           await shot(`${name}-detail`)
