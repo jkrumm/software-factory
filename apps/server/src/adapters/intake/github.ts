@@ -434,6 +434,52 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   }
 
   /**
+   * A check of a workflow nobody pushes to runs on the sha it was dispatched at, and a release's own commits skip CI, so
+   * the head never carries it again. For an open subject with no check of its name on the head at all, the newest
+   * completed run of each workflow on the branch speaks: green in some and red in none reads `up`, a red keeps it down.
+   * A failed read logs a line and leaves the subject as it was.
+   */
+  async function healFromBranch(
+    repo: string,
+    branch: string,
+    head: Awaited<ReturnType<typeof headChecks>>,
+    checks: Map<string, Check>,
+    open: Set<string>,
+  ): Promise<void> {
+    const onHead = new Set(
+      [...head.runs.map((item) => item.name), ...head.statuses.map((s) => s.context)].map(checkName),
+    )
+    const prefix = `${repo}:`
+    const absent = new Set([...open].filter((s) => s.startsWith(prefix)).map((s) => s.slice(prefix.length)))
+    for (const name of onHead) absent.delete(name)
+    if (absent.size === 0) return
+    let jobs: Awaited<ReturnType<typeof commitReads.branchJobsOf>>
+    try {
+      jobs = await commitReads.branchJobsOf(repo, branch)
+    } catch (error) {
+      log(`github intake: ${repo} branch-runs ${statusOf(error)}`)
+      return
+    }
+    if (!jobs) return
+    for (const name of absent) {
+      const same = jobs.filter((job) => job.status === 'completed' && checkName(job.name) === name)
+      const verdicts = same.map((job) => conclusionVerdict(job.conclusion))
+      if (verdicts.includes('red')) continue
+      const green = same.find((job) => conclusionVerdict(job.conclusion) === 'green')
+      if (!green) continue
+      checks.set(name, {
+        name: green.name,
+        sha: green.head_sha,
+        state: 'up',
+        kind: 'check_run',
+        result: green.conclusion ?? '',
+        url: green.html_url ?? null,
+        ...(green.workflow_name ? { workflowName: green.workflow_name } : {}),
+      })
+    }
+  }
+
+  /**
    * The default branch head's checks. A check run or commit status is a stateful subject `<owner>/<repo>:<name>`: red is
    * `down`, green is `up`, running, neutral, skipped and cancelled say nothing. A green check is sent only while its
    * subject is open, so a healthy repo costs nothing; a matrix shard's green waits while a shard of its family is red or
@@ -486,6 +532,9 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
 
       step = 'episodes'
       const open = await openChecks(repo)
+      step = 'branch-runs'
+      await healFromBranch(repo, branch, head, checks, open)
+      step = 'episodes'
       const unsettled = new Set(
         head.runs
           .filter((item) => item.status !== 'completed' || conclusionVerdict(item.conclusion) === 'red')

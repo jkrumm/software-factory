@@ -93,7 +93,41 @@ export function commitChecks(deps: CommitChecksDeps) {
     return found
   }
 
+  /** per repo, the jobs of each completed default-branch run last read, by run and attempt */
+  const branchJobs = new Map<string, Map<string, CheckRunItem[]>>()
+
   return {
+    /**
+     * The jobs of the newest completed run of each workflow on a branch, newest run first, wherever the branch head
+     * stands now: a workflow only dispatched by hand has no run on the head. Always Actions jobs, so a token that may
+     * not read check runs sees the same; a completed run's jobs are read once. A full page of runs is no whole answer (a
+     * workflow whose newest run fell off it would go unseen, and another's green could heal what it has red): none.
+     */
+    async branchJobsOf(repo: string, branch: string): Promise<CheckRunItem[] | null> {
+      const listed = await read(
+        `${api}/repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=${CHECKS_PAGE_SIZE}`,
+        WorkflowRuns,
+      )
+      if (listed.workflow_runs.length >= CHECKS_PAGE_SIZE) {
+        log(repo, 'a full page of branch runs, no check is healed from them')
+        return null
+      }
+      // GitHub lists the newest run first
+      const newest = new Map<number, (typeof listed.workflow_runs)[number]>()
+      for (const run of listed.workflow_runs) if (!newest.has(run.workflow_id)) newest.set(run.workflow_id, run)
+      const before = branchJobs.get(repo)
+      const kept = new Map<string, CheckRunItem[]>()
+      const found: CheckRunItem[] = []
+      for (const run of newest.values()) {
+        const attempt = `${run.id}:${run.run_attempt}`
+        const jobs = before?.get(attempt) ?? (await jobsOf(repo, run.id))
+        kept.set(attempt, jobs)
+        found.push(...jobs)
+      }
+      branchJobs.set(repo, kept)
+      return found
+    },
+
     /** The commit's check runs, or its Actions jobs where the token may not read them. `at` names the step being read. */
     async runsOf(
       repo: string,
