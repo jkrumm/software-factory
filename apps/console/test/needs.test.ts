@@ -3,7 +3,6 @@ import { DECISION_CLASSES, type NeedItem } from '@software-factory/contract'
 import {
   deskGroups,
   decisionParts,
-  needsTitle,
   needsNote,
   setWords,
   defaultLine,
@@ -205,9 +204,7 @@ describe('Back at desk', () => {
     expect(deskGroups([need('d1', 'decision', 'argo')])).toEqual([])
   })
 
-  test('the tab title carries the count, and a request with no repo is a Request, not App feedback', () => {
-    expect(needsTitle(3, true)).toBe('(3) Back at desk \u00b7 Software Factory')
-    expect(needsTitle(0, false)).toBe('Needs you \u00b7 Software Factory')
+  test('a request with no repo is a Request, not App feedback', () => {
     expect(originOf({ repo: null, kind: 'errand', source: 'ask-human' })).toBe('Requests')
     expect(originOf({ repo: null, kind: 'held_signal', source: 'GitHub' })).toBe('App feedback')
   })

@@ -5,7 +5,7 @@ import { filterSlot, spec } from 'basalt-ui/controls'
 import { Section, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { pick } from '@/lib/pick-control'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { InfoHint, type InfoWord } from '@/components/kit'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
 import { NeedCard, NeedDetail } from '@/components/needs/card'
@@ -19,7 +19,6 @@ import {
   KIND_LABEL,
   kindCounts,
   needsNote,
-  needsTitle,
   projectCounts,
   projectsOfNeeds,
   visibleNeeds,
@@ -78,20 +77,6 @@ function NeedsYou() {
   const [sent, setSent] = useState<string | null>(null)
   // a snapshot restored from storage may be older than the item: say it is settled only on data fetched since the page opened
   const openedAt = useRef(Date.now())
-
-  // the tab says the one number: what is his, and at the desk the Errands
-  const waiting = data ? (desk ? data.counts.errand : data.counts.yours) : 0
-  // the shell sets the screen's name as the tab title on each of its renders; this title carries the count, so it stays
-  useEffect(() => {
-    const title = needsTitle(waiting, desk)
-    const apply = () => {
-      if (document.title !== title) document.title = title
-    }
-    apply()
-    const observer = new MutationObserver(apply)
-    observer.observe(document.head, { subtree: true, childList: true, characterData: true })
-    return () => observer.disconnect()
-  }, [waiting, desk])
 
   const filters: NeedsSearch = { ...(only ? { kind: only } : {}), ...(project ? { project } : {}) }
   const closeItem = () => needsFilters.field.item.clear({ replace: true })

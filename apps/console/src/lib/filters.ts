@@ -1,8 +1,10 @@
 import { NEED_KINDS } from '@software-factory/contract'
+import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
 import { DEFAULT_WINDOW, WINDOW_DAYS, type WindowDays } from './improve.ts'
 import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, windowName } from './throughput.ts'
+import { listStateOf } from './flow.ts'
 
 /**
  * The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
@@ -13,6 +15,19 @@ export const pulseFilters = defineControls({
   scope: 'page',
   fields: { project: field.string(''), origin: field.string('') },
 })
+
+/**
+ * The `/` address: its filters, and a `state` read through `listStateOf`, so a `state` that names no list is dropped and
+ * the valid filters beside it stay.
+ */
+export const pulseSearch = pulseFilters.extend(
+  z.object({
+    state: z
+      .unknown()
+      .transform((value) => listStateOf(value))
+      .optional(),
+  }),
+)
 
 export const needsFilters = defineControls({
   id: 'needs',
