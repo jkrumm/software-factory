@@ -34,6 +34,7 @@ const AttemptRow = z.object({
   revive_tries: z.number().int(),
   tier: z.enum(TIERS).nullable(),
   effort: z.enum(EFFORTS).nullable(),
+  program: z.string().nullable(),
 })
 
 const FiledReportRow = z.object({
@@ -60,6 +61,7 @@ const attemptOf = (raw: unknown): LeadAttempt => {
     goneAt: row.gone_at,
     dormantAt: row.dormant_at,
     reviveTries: row.revive_tries,
+    program: row.program,
     seat: row.tier && row.effort ? { tier: row.tier, effort: row.effort } : null,
   }
 }

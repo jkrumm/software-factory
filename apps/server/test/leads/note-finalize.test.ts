@@ -332,15 +332,19 @@ describe('note_lead', () => {
       actor: 'lead',
     })
     await hook('turn_ended', 1)
+    // The program on the attempt names its own server below its root: without it the lead would never sleep.
+    await w.db.sql`UPDATE factory.lead_attempts SET program = 'opencode' WHERE issue_id = ${issue}`
     const quiet = {
       ...w.deps,
+      programTraits: (id: string) => (id === 'opencode' ? { helpers: ['opencode.exe'], events: [] } : undefined),
       quiesce: {
         afterMs: 30 * 60_000,
         maxReviveTries: 3,
         slotCwds: async () => ok([]),
         processes: async () => [
-          { pid: 1, ppid: 0, session: null },
-          { pid: 100, ppid: 1, session: 'lead-1-1' },
+          { pid: 1, ppid: 0, comm: 'launchd', session: null },
+          { pid: 100, ppid: 1, comm: 'opencode', session: 'lead-1-1' },
+          { pid: 101, ppid: 100, comm: 'opencode.exe', session: 'lead-1-1' },
         ],
       },
     }

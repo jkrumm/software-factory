@@ -362,7 +362,7 @@ async function serve(booted: Booted): Promise<void> {
   const checkpoints = checkpointUses(checkpointDeps)
   // One outbox runs every effect: the leads' tick, with quality's port for the Watch.
   const readProcesses = async () =>
-    (await reaperProcessTable.read())?.map(({ pid, ppid, session }) => ({ pid, ppid, session })) ?? null
+    (await reaperProcessTable.read())?.map(({ pid, ppid, comm, session }) => ({ pid, ppid, comm, session })) ?? null
   const leads = composeLeads({
     light,
     open,

@@ -9,15 +9,25 @@ export const MAX_REVIVE_TRIES = 3
 const treeOf = (processes: readonly QuiesceProcess[], session: string): QuiesceProcess[] =>
   processes.filter((proc) => proc.session === session)
 
-/** A process of the tree whose parent is in it too: a tool, a check or a lock the lead runs, which the hooks never report. */
-const childOf = (tree: readonly QuiesceProcess[]): QuiesceProcess | undefined => {
+/**
+ * A process of the tree whose parent is in it too: a tool, a check or a lock the lead runs, which the hooks never report.
+ * One of the program's `helpers` directly below the program's own process is none; whatever runs below a helper is.
+ */
+const childOf = (tree: readonly QuiesceProcess[], helpers: readonly string[]): QuiesceProcess | undefined => {
   const pids = new Set(tree.map((proc) => proc.pid))
-  return tree.find((proc) => pids.has(proc.ppid))
+  const roots = new Set(tree.filter((proc) => !pids.has(proc.ppid)).map((proc) => proc.pid))
+  return tree.find((proc) => pids.has(proc.ppid) && !(roots.has(proc.ppid) && helpers.includes(proc.comm)))
 }
 
-/** Whether the session runs anything below its own process: the one rule quiescing and the held-wall route share. */
-export const runsAChild = (processes: readonly QuiesceProcess[], session: string): boolean =>
-  childOf(treeOf(processes, session)) !== undefined
+/**
+ * Whether the session runs anything below its own process and its program's helpers (`LeadProgram.helpers`): the one rule
+ * quiescing and the held-wall route share.
+ */
+export const runsAChild = (
+  processes: readonly QuiesceProcess[],
+  session: string,
+  helpers: readonly string[] = [],
+): boolean => childOf(treeOf(processes, session), helpers) !== undefined
 
 export type QuiesceVerdict = { quiesce: true } | { quiesce: false; why: string }
 
@@ -29,7 +39,7 @@ export type QuiesceVerdict = { quiesce: true } | { quiesce: false; why: string }
  *  - the wait and the session have both been quiet for `afterMs`;
  *  - the session is `idle` at its prompt (not mid-turn, no background work in flight, no API error to resume) and its
  *    session id is known, which is what the wake resumes by;
- *  - its tree holds nothing else: a process that carries the lead's `FACTORY_SESSION` and has a parent that does too is a
+ *  - its tree holds nothing else but its program's own helpers: a process that carries the lead's `FACTORY_SESSION` and has a parent that does too is a
  *    child of the lead. A `factory merge-lock`, `deploy-lock` or `slot run`, a test, a build or a background shell is always
  *    one, so this covers the locks. The lead's own root process must be seen, or the table says nothing about its tree;
  *  - no slot is granted to a directory inside its worktree.
@@ -45,6 +55,8 @@ export function quiesceVerdict(input: {
   view: SessionView
   /** null: the process table could not be read */
   processes: readonly QuiesceProcess[] | null
+  /** the processes the lead's program keeps below its own (`LeadProgram.helpers`) */
+  helpers?: readonly string[] | undefined
   /** the lead's worktree, null when the attempt has none recorded */
   worktree: string | null
   slotCwds: readonly string[]
@@ -63,7 +75,7 @@ export function quiesceVerdict(input: {
   const tree = treeOf(input.processes, input.session)
   if (!tree.some((proc) => !tree.some((other) => other.pid === proc.ppid)))
     return { quiesce: false, why: 'its process is not in the process table' }
-  const child = childOf(tree)
+  const child = childOf(tree, input.helpers ?? [])
   if (child) return { quiesce: false, why: `process ${child.pid} runs in its tree` }
 
   const inside = input.worktree

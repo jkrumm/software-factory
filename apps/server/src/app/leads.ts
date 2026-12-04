@@ -15,6 +15,7 @@ import type {
   Worktrees,
   LeadBranches,
   QuiescePorts,
+  LeadProgram,
 } from '../domains/leads/ports.ts'
 import type { QualityStore } from '../domains/quality/store.ts'
 import type { Issue } from '../domains/work/issue.ts'
@@ -73,6 +74,8 @@ export interface LeadDeps {
   }
   /** whether the cheap reviewer row takes every non-deep review (`domains/leads/reviewer.ts`'s tripwire); unset: the starting share */
   reviewerTakesAll?: () => Promise<boolean>
+  /** what a lead's program says about its processes and hooks; unset or undefined: no helpers, every event */
+  programTraits?: (program: string) => Pick<LeadProgram, 'helpers' | 'events'> | undefined
   /** the section of the brief a program adds (`LeadProgram.brief`); unset or null: none */
   programBrief?: (program: string, input: { issue: number; worktree: string }) => string | null
   /** waits its turn before a note or nudge is typed into a lead: after a server start, one per 10 s; unset, no wait */
