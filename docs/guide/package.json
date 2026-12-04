@@ -6,13 +6,13 @@
   "scripts": {
     "build": "vitepress build",
     "preview": "vitepress preview",
-    "tokens": "basalt-ui tokens:css --selector-class dark --default-scheme light --only core --out .vitepress/theme/tokens.css",
-    "tokens:check": "basalt-ui tokens:css --selector-class dark --default-scheme light --only core --out .vitepress/theme/tokens.css --check"
+    "tokens": "basalt-ui tokens:css --out .vitepress/theme/tokens.css",
+    "tokens:check": "basalt-ui tokens:css --out .vitepress/theme/tokens.css --check"
   },
   "devDependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@fontsource-variable/nunito-sans": "5.3.0",
-    "basalt-ui": "2.29.0",
+    "basalt-ui": "3.4.0",
     "vitepress": "2.0.0-alpha.21"
   }
 }

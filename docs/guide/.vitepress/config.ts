@@ -36,7 +36,16 @@ export default defineConfig({
   // README.md is the folder's page on GitHub and the site's home.
   rewrites: { 'README.md': 'index.md' },
   srcExclude: ['node_modules/**'],
-  head: [['link', { rel: 'icon', href: '/glyph.svg', type: 'image/svg+xml' }]],
+  head: [
+    ['link', { rel: 'icon', href: '/glyph.svg', type: 'image/svg+xml' }],
+    // Basalt's tokens switch on `data-theme`, VitePress on the `dark` class: mirror the class before the first paint and on
+    // every toggle.
+    [
+      'script',
+      {},
+      `(()=>{const e=document.documentElement,s=()=>{e.dataset.theme=e.classList.contains('dark')?'dark':'light'};new MutationObserver(s).observe(e,{attributes:true,attributeFilter:['class']});s()})()`,
+    ],
+  ],
   markdown: { theme: { light: 'github-light', dark: 'github-dark' }, config: inlinePictures },
   themeConfig: {
     logo: '/glyph.svg',

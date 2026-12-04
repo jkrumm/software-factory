@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 524" width="960" height="524" role="img" aria-labelledby="t d">
 <style>
 text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
-.title { font-size: 15px; font-weight: 600; fill: #262629 }
-.sub { font-size: 13px; fill: #525255 }
-.name { font-size: 13px; font-weight: 600; fill: #262629 }
-.cap { font-size: 13px; font-weight: 600; fill: #69696c }
+.title { font-size: 0.9375rem; font-weight: 600; fill: #262629 }
+.sub { font-size: 0.8125rem; fill: #525255 }
+.name { font-size: 0.8125rem; font-weight: 600; fill: #262629 }
+.cap { font-size: 0.8125rem; font-weight: 600; fill: #656569 }
 .on-accent { fill: #ffffff }
-.step { fill: #ffffff; stroke: #e2e2e5 }
-.card { fill: #fafafd; stroke: #e2e2e5 }
-.zone { fill: #f4f4f8; stroke: #71717a; stroke-dasharray: 5 4 }
+.step { fill: #f8f8fc; stroke: rgba(38, 38, 41, 0.09) }
+.card { fill: #f6f6fa; stroke: rgba(38, 38, 41, 0.09) }
+.zone { fill: #efeff3; stroke: #77777a; stroke-dasharray: 5 4 }
 .edge { fill: #4374a6 }
-.bar { fill: #4374a6 }
-.flow { fill: none; stroke: #71717a; stroke-width: 1.5 }
-.head { fill: #71717a }
-.loop { fill: none; stroke: #4374a6; stroke-width: 1.5; stroke-dasharray: 6 4 }
-.loop-head { fill: #4374a6 }
+.bar { fill: #326698 }
+.flow { fill: none; stroke: #77777a; stroke-width: 1.5 }
+.head { fill: #77777a }
+.loop { fill: none; stroke: #326698; stroke-width: 1.5; stroke-dasharray: 6 4 }
+.loop-head { fill: #326698 }
 </style>
   <title id="t">Who supervises</title>
   <desc id="d">The path of work: a signal arrives, becomes an Issue that is settling, meets the queue (the rules, then room), is built by a lead, shipped (merged and deployed) and verified (watch, then close). Four bands of loops run under it, each under the step it acts on: Drive is plain code on a timer, Ask a model asks only what no lead can answer, Improve finds waste and files it as work, Heal restarts and repairs: a hung server is ended by the watchdog, started again by KeepAlive, and proved by the drill.</desc>

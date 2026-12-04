@@ -42,26 +42,26 @@ const PICTURES = join(ROOT, 'docs/pictures')
 const TOKENS = join(ROOT, 'docs/guide/.vitepress/theme/tokens.css')
 const SITE_CSS = join(ROOT, 'docs/guide/.vitepress/theme/pictures.css')
 const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
-const THEMES = { base: ':root', light: ':root,\n:root.light', dark: ':root.dark' } as const
+const THEMES = { base: ':root', light: ":root,\n:root[data-theme='light']", dark: ":root[data-theme='dark']" } as const
 type Block = keyof typeof THEMES
 
 /** The class vocabulary of a source: each rule's declarations name a token (`$ink`) or a literal. */
 const RULES: Record<string, string> = {
   text: `font-family: ${FONT}`,
   '.title': 'font-size: $text-md; font-weight: 600; fill: $ink',
-  '.sub': 'font-size: $text-sm; fill: $muted',
+  '.sub': 'font-size: $text-sm; fill: $ink-muted',
   '.name': 'font-size: $text-sm; font-weight: 600; fill: $ink',
-  '.cap': 'font-size: $text-sm; font-weight: 600; fill: $faint',
-  '.on-accent': 'fill: $on-accent',
-  '.step': 'fill: $surface-elevated; stroke: $surface-border',
-  '.card': 'fill: $surface-panel; stroke: $surface-border',
-  '.zone': 'fill: $surface-subtle; stroke: $line2; stroke-dasharray: 5 4',
-  '.edge': 'fill: $accent-fill',
-  '.bar': 'fill: $accent',
-  '.flow': 'fill: none; stroke: $line2; stroke-width: 1.5',
-  '.head': 'fill: $line2',
-  '.loop': 'fill: none; stroke: $accent; stroke-width: 1.5; stroke-dasharray: 6 4',
-  '.loop-head': 'fill: $accent',
+  '.cap': 'font-size: $text-sm; font-weight: 600; fill: $ink-faint',
+  '.on-accent': 'fill: $on-brand',
+  '.step': 'fill: $raised; stroke: $hairline',
+  '.card': 'fill: $card; stroke: $hairline',
+  '.zone': 'fill: $canvas; stroke: $line; stroke-dasharray: 5 4',
+  '.edge': 'fill: $brand-fill',
+  '.bar': 'fill: $brand',
+  '.flow': 'fill: none; stroke: $line; stroke-width: 1.5',
+  '.head': 'fill: $line',
+  '.loop': 'fill: none; stroke: $brand; stroke-width: 1.5; stroke-dasharray: 6 4',
+  '.loop-head': 'fill: $brand',
 }
 
 function tokenValues(theme: Block): Map<string, string> {
@@ -70,8 +70,23 @@ function tokenValues(theme: Block): Map<string, string> {
   if (start === -1) throw new Error(`pictures: no ${theme} block in ${TOKENS}`)
   const body = css.slice(start, css.indexOf('}', start))
   return new Map(
-    [...body.matchAll(/--vx-([\w-]+):\s*([^;]+);/g)].map((m): [string, string] => [m[1] ?? '', (m[2] ?? '').trim()]),
+    [...body.matchAll(/--basalt-([\w-]+):\s*([^;]+);/g)].map((m): [string, string] => [
+      m[1] ?? '',
+      (m[2] ?? '').trim(),
+    ]),
   )
+}
+
+/** Basalt's translucent roles are a mix of one token with transparent: an SVG shown as an image gets them as plain rgba. */
+function plain(value: string, tokens: Map<string, string>): string {
+  const mix = /^color-mix\(in srgb, var\(--basalt-([\w-]+)\) ([\d.]+)%, transparent\)$/.exec(value)
+  if (!mix) return value
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(tokens.get(mix[1] ?? '') ?? '')
+  if (!hex) return value
+  return `rgba(${hex
+    .slice(1)
+    .map((part) => Number.parseInt(part, 16))
+    .join(', ')}, ${Number(mix[2]) / 100})`
 }
 
 function styleOf(theme: 'light' | 'dark'): string {
@@ -79,9 +94,10 @@ function styleOf(theme: 'light' | 'dark'): string {
   const tokens = theme === 'light' ? light : new Map([...light, ...tokenValues('dark')])
   const resolve = (declarations: string) =>
     declarations.replace(/\$([\w-]+)/g, (_, name: string) => {
-      const value = tokens.get(name)
+      const found = tokens.get(name)
+      const value = found === undefined ? undefined : plain(found, tokens)
       if (value === undefined || /var\(|color-mix\(/.test(value))
-        throw new Error(`pictures: token --vx-${name} has no plain value`)
+        throw new Error(`pictures: token --basalt-${name} has no plain value`)
       return value
     })
   return Object.entries(RULES)
@@ -93,7 +109,7 @@ function styleOf(theme: 'light' | 'dark'): string {
 export function siteCss(): string {
   const rules = Object.entries(RULES).map(([selector, declarations]) => {
     const body = declarations
-      .replace(/\$([\w-]+)/g, 'var(--vx-$1)')
+      .replace(/\$([\w-]+)/g, 'var(--basalt-$1)')
       .split(';')
       .map((declaration) => `  ${declaration.trim()};`)
       .join('\n')
