@@ -121,6 +121,8 @@ describe('the opencode profile', () => {
     expect(section).toContain('`subagent` tool with `agent: reviewer`')
     expect(section).toContain('--reviewer <model> --session "$FACTORY_SESSION"')
     expect(section).toContain('factory issue block 4279 --reason')
+    expect(section).toContain('fallow dead-code --format compact > /tmp/fallow-4279.txt')
+    expect(section).toContain('fallow dead-code --summary')
     expect(section).not.toMatch(/claude-|gpt-|deepseek|opus|sonnet|haiku/i)
   })
 })
