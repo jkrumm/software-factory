@@ -14,8 +14,8 @@ import { Lozenge } from '@/components/kit/lozenge'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState } from '@/components/page'
 import { ArtifactSkeleton } from '@/components/skeletons'
-import { Badge } from '@/components/ui/badge'
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
+import { Badge } from 'basalt-ui/ui/badge'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from 'basalt-ui/ui/resizable'
 import { FORMAT_WORDS, GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { lozengeStateOf } from '@/lib/issue-page'
 import { useMediaQuery } from '@/lib/media'
@@ -262,7 +262,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
               {artifact.title}
             </h1>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <Badge variant="secondary">{KIND_WORDS[artifact.kind]}</Badge>
+              <Badge>{KIND_WORDS[artifact.kind]}</Badge>
               <span>{FORMAT_WORDS[artifact.format]}</span>
               <span>· by {artifact.author === 'lead' ? 'the lead' : 'the factory'}</span>
               <span>

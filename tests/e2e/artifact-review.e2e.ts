@@ -283,7 +283,7 @@ test('three verdicts, each says what it does to the lead in its tooltip, and not
     await expect(button).toBeVisible()
     await expect(button).toHaveAccessibleDescription(line)
     await button.hover()
-    await expect(page.locator('[data-slot="tooltip-content"]').filter({ hasText: line })).toBeVisible()
+    await expect(page.locator('[data-slot="tooltip"]').filter({ hasText: line })).toBeVisible()
     await page.mouse.move(0, 0)
   }
   await expect(group.getByRole('button')).toHaveCount(3)

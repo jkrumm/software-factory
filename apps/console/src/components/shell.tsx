@@ -7,9 +7,9 @@ import { PeekHost } from '@/components/peek/host'
 import { useListKeys } from '@/components/shortcuts'
 import { Sidebar, SidebarProvider } from '@/components/sidebar'
 import { StatusStrip } from '@/components/status-strip'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { CountBadge } from 'basalt-ui/ui/badge'
+import { Button } from 'basalt-ui/ui/button'
+import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { NAV, NAV_GROUPS } from '@/lib/nav'
 import { peekOf } from '@/lib/peek'
 import { prefetchPalette, useNeeds } from '@/lib/queries'
@@ -105,12 +105,12 @@ function TabBar({ count }: { count: number | null }) {
           <Icon className="size-6" />
           {label}
           {to === '/needs-you' && count ? (
-            <Badge
+            <CountBadge
+              count={count}
+              attention
               className="absolute top-1.5 left-1/2 ml-2 h-4 min-w-4 justify-center px-1"
               aria-label={`${count} to answer`}
-            >
-              {count}
-            </Badge>
+            />
           ) : null}
         </Link>
       ))}
@@ -166,58 +166,52 @@ export function Shell() {
   useListKeys(free)
 
   return (
-    <TooltipProvider>
-      <SidebarProvider>
-        <div className="flex h-dvh w-full">
-          <Sidebar needs={count} />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className="flex shrink-0 items-center gap-3 border-b px-4 pt-[env(safe-area-inset-top)] md:min-h-12 md:px-8">
-              <div className="min-w-0 flex-1">
-                <StatusStrip
-                  trailing={
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-11 shrink-0 md:size-8"
-                            aria-label="Open command palette"
-                            onPointerEnter={preload}
-                            onFocus={preload}
-                            onClick={() => setPaletteOpen(true)}
-                          />
-                        }
-                      >
-                        <MagnifyingGlassIcon className="size-5" />
-                      </TooltipTrigger>
-                      <TooltipContent>Command palette {format('Mod+K')}</TooltipContent>
-                    </Tooltip>
-                  }
-                />
-              </div>
-            </header>
-            <Notices />
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              {/* `relative` makes `main` the containing block of an absolute descendant (a chart's sr-only table), so its overflow clips it; otherwise the box sits past the viewport and the document scrolls. */}
-              <main
-                data-scroll-restoration-id="main"
-                className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
-              >
-                <Outlet />
-              </main>
-              <PeekHost />
+    <SidebarProvider>
+      <div className="flex h-dvh w-full">
+        <Sidebar needs={count} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex shrink-0 items-center gap-3 border-b px-4 pt-[env(safe-area-inset-top)] md:min-h-12 md:px-8">
+            <div className="min-w-0 flex-1">
+              <StatusStrip
+                trailing={
+                  <Tooltip label={`Command palette ${format('Mod+K')}`}>
+                    <Button
+                      variant="ghost"
+                      shape="icon"
+                      size="sm"
+                      className="size-11 shrink-0 md:size-8"
+                      aria-label="Open command palette"
+                      onPointerEnter={preload}
+                      onFocus={preload}
+                      onClick={() => setPaletteOpen(true)}
+                    >
+                      <MagnifyingGlassIcon className="size-5" />
+                    </Button>
+                  </Tooltip>
+                }
+              />
             </div>
-            <TabBar count={count} />
+          </header>
+          <Notices />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {/* `relative` makes `main` the containing block of an absolute descendant (a chart's sr-only table), so its overflow clips it; otherwise the box sits past the viewport and the document scrolls. */}
+            <main
+              data-scroll-restoration-id="main"
+              className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+            >
+              <Outlet />
+            </main>
+            <PeekHost />
           </div>
-          <PaletteHost open={paletteOpen} preloaded={preloaded} onOpenChange={setPaletteOpen} />
-          {helpMounted ? (
-            <Suspense fallback={null}>
-              <ShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
-            </Suspense>
-          ) : null}
+          <TabBar count={count} />
         </div>
-      </SidebarProvider>
-    </TooltipProvider>
+        <PaletteHost open={paletteOpen} preloaded={preloaded} onOpenChange={setPaletteOpen} />
+        {helpMounted ? (
+          <Suspense fallback={null}>
+            <ShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
+          </Suspense>
+        ) : null}
+      </div>
+    </SidebarProvider>
   )
 }

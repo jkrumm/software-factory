@@ -5,7 +5,7 @@ import { createContext, type ReactElement, type ReactNode, use, useCallback, use
 import { createPortal } from 'react-dom'
 import { InfoHint, type InfoWord } from '@/components/kit'
 import { Logo } from '@/components/logo'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { openOfCounts, REASON_COUNTS, type WorkCounts } from '@software-factory/contract'
 import { cardsOf, countsOf, openCount } from '@/lib/flow'
 import { countLabel } from '@/lib/standing'
@@ -284,12 +284,8 @@ function NavEntry({
   )
   if (!collapsed) return link
   return (
-    <Tooltip>
-      <TooltipTrigger render={link} />
-      <TooltipContent side="right">
-        {item.label} {chord}
-        {countWords ? `, ${countWords}` : ''}
-      </TooltipContent>
+    <Tooltip side="right" label={`${item.label} ${chord}${countWords ? `, ${countWords}` : ''}`}>
+      {link}
     </Tooltip>
   )
 }
@@ -348,21 +344,16 @@ export function Sidebar({ needs }: { needs: number | null }) {
         )}
       />
       <div className="mt-auto" />
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              aria-label={label}
-              onClick={toggle}
-              className={cn(ROW, collapsed && 'justify-center px-0')}
-            />
-          }
+      <Tooltip side="right" label={label}>
+        <button
+          type="button"
+          aria-label={label}
+          onClick={toggle}
+          className={cn(ROW, collapsed && 'justify-center px-0')}
         >
           <SidebarSimpleIcon className="size-4 shrink-0" />
           {collapsed ? null : <span>Collapse</span>}
-        </TooltipTrigger>
-        <TooltipContent side="right">{label}</TooltipContent>
+        </button>
       </Tooltip>
     </aside>
   )

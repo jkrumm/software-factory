@@ -2,7 +2,7 @@ import type { DeskPushReply, ErrandReply, NeedItem } from '@software-factory/con
 import { CheckIcon, CopyIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { Section } from '@/components/kit'
-import { Button } from '@/components/ui/button'
+import { Button } from 'basalt-ui/ui/button'
 import { approveErrand, finishErrand, pushDesk } from '@/lib/api'
 import {
   agoWords,
@@ -32,7 +32,7 @@ export function Command({ command }: { command: string }) {
   return (
     <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-2">
       <code className="min-w-0 flex-1 font-mono text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">{command}</code>
-      <Button type="button" variant="outline" size="sm" onClick={copy} aria-label="Copy the command">
+      <Button type="button" size="sm" onClick={copy} aria-label="Copy the command">
         {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
         {copied ? 'Copied' : 'Copy'}
       </Button>
@@ -54,7 +54,7 @@ export function PushToMacbook({ items, onSent }: { items: readonly NeedItem[]; o
   if (waiting === 0) return null
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3">
-      <Button type="button" disabled={push.disabled} onClick={() => push.send()}>
+      <Button type="button" variant="primary" disabled={push.disabled} onClick={() => push.send()}>
         Push what waits to my MacBook ({waiting})
       </Button>
       {push.error ? (
@@ -120,14 +120,14 @@ function DeskItem({ item, onSent }: { item: NeedItem; onSent: (message: string) 
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {approval ? (
-          <Button type="button" disabled={busy} onClick={() => approve.send()}>
+          <Button type="button" variant="primary" disabled={busy} onClick={() => approve.send()}>
             Approve
           </Button>
         ) : null}
-        <Button type="button" variant={approval ? 'outline' : 'default'} disabled={busy} onClick={() => done.send()}>
+        <Button type="button" variant={approval ? 'secondary' : 'primary'} disabled={busy} onClick={() => done.send()}>
           Done
         </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => needless.send()}>
+        <Button type="button" disabled={busy} onClick={() => needless.send()}>
           Not needed
         </Button>
       </div>

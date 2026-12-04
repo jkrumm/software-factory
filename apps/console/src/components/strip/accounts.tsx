@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router'
 import { Meter } from 'basalt-ui/ui/meter'
 import { MeterBar } from '@/components/kit/meter-bar'
 import { meterPercent, meterTone, TONE_TEXT } from '@/components/kit/tone'
-import { PopoverTitle } from '@/components/ui/popover'
 import { type LoginLine, loginAlerts, loginMark, modeLabel, modeSource, modeUntil } from '@/lib/accounts'
 import { useNow } from '@/lib/now'
 import { useAccounts } from '@/lib/queries'
@@ -51,7 +50,7 @@ function Window({
 function AccountDetail({ quota, alerts, now }: { quota: AccountRow; alerts: LoginLine[]; now: Date }) {
   return (
     <>
-      <PopoverTitle>Subscription {quota.account}</PopoverTitle>
+      <p className="font-heading font-semibold">Subscription {quota.account}</p>
       <div className="mt-2 flex flex-col gap-2">
         <Window
           label="This week"

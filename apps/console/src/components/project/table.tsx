@@ -21,7 +21,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { InfoHint, type InfoWord } from '@/components/kit/info-hint'
 import { Segments } from '@/components/kit/segments'
-import { Input } from '@/components/ui/input'
+import { Input } from 'basalt-ui/ui/input'
 import { ageWords } from '@/lib/age'
 import {
   busiest,

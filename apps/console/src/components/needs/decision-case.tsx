@@ -2,9 +2,9 @@ import type { DecisionView, SpecHead } from '@software-factory/contract'
 import { DECISION_CLASS_WORDS } from '@software-factory/contract'
 import { type ReactNode, useState } from 'react'
 import { Fold, InfoHint, Lozenge } from '@/components/kit'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from 'basalt-ui/ui/button'
+import { Input } from 'basalt-ui/ui/input'
+import { Textarea } from 'basalt-ui/ui/textarea'
 import { DECISION_CLASS_LABEL, optionIndex, silenceWords } from '@/lib/needs'
 import { cn } from '@/lib/utils'
 import { ExhibitFigure } from './exhibit'
@@ -83,7 +83,7 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
                 {open ? (
                   <Button
                     className="h-auto justify-start py-2 text-left whitespace-normal"
-                    variant={isRecommended ? 'default' : 'outline'}
+                    variant={isRecommended ? 'primary' : 'secondary'}
                     disabled={disabled}
                     title={`Changing it later: ${option.cost}`}
                     onClick={() => onAnswer(option.label, note.trim())}

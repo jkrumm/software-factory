@@ -4,9 +4,9 @@ import type { ArtifactDetail } from '@software-factory/contract'
 import { Ago } from '@/components/issue/ago'
 import { Lozenge } from '@/components/kit/lozenge'
 import { TONE_TINT, type Tone } from '@/components/kit/tone'
-import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from 'basalt-ui/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
+import { Textarea } from 'basalt-ui/ui/textarea'
 import { VerdictButton } from '@/components/verdict-button'
 import { postVerdict } from '@/lib/api'
 import { POPOVER_WIDTH, popoverPosition, VERDICT_CHOICES, VERDICT_CONSEQUENCES, VERDICT_WORDS } from '@/lib/artifact'
@@ -128,7 +128,7 @@ export function Composer({
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={comment.trim() === ''}>
+        <Button type="submit" variant="primary" size="sm" disabled={comment.trim() === ''}>
           Add comment
         </Button>
       </div>
@@ -164,8 +164,8 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
 
   const verdictForm = (label: string) => (
     <Popover>
-      <PopoverTrigger render={<Button type="button" size="sm" />}>{label}</PopoverTrigger>
-      <PopoverContent align="end" className="flex w-96 flex-col gap-3">
+      <PopoverTrigger render={<Button type="button" variant="primary" size="sm" />}>{label}</PopoverTrigger>
+      <PopoverContent aria-label={label} align="end" className="flex w-96 flex-col gap-3">
         <div role="group" aria-label="Verdict" className="flex flex-col gap-2.5">
           {VERDICT_CHOICES.map((verdict) => (
             <VerdictButton
@@ -174,7 +174,7 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
               consequence={VERDICT_CONSEQUENCES[verdict]}
               type="button"
               size="sm"
-              variant={choice === verdict ? 'default' : 'outline'}
+              variant={choice === verdict ? 'primary' : 'secondary'}
               aria-pressed={choice === verdict}
               onClick={() => setChoice(verdict)}
             >
@@ -192,6 +192,7 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
         <Failure error={write.error} />
         <Button
           type="button"
+          variant="primary"
           size="sm"
           disabled={choice === null || write.isPending || (choice === 'changes' && !note.trim())}
           onClick={() => choice && write.mutate(choice)}
@@ -215,7 +216,7 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
             {given.by === 'orchestrator' ? <Lozenge tone="neutral">By your delegate</Lozenge> : null}
             <Ago iso={given.at} now={now} className="font-mono" />
           </PopoverTrigger>
-          <PopoverContent align="end" className="flex flex-col gap-1">
+          <PopoverContent aria-label={verdictOwnerWords(given.by)} align="end" className="flex flex-col gap-1">
             <p className="font-heading font-semibold">{verdictOwnerWords(given.by)}</p>
             <p>{VERDICT_WORDS[given.verdict]}</p>
             {given.by === 'factory' ? (

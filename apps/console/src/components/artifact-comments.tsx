@@ -5,8 +5,8 @@ import { Ago } from '@/components/issue/ago'
 import { Fold } from '@/components/kit/fold'
 import { Lozenge } from '@/components/kit/lozenge'
 import { TONE_TINT } from '@/components/kit/tone'
-import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from 'basalt-ui/ui/button'
+import { Textarea } from 'basalt-ui/ui/textarea'
 import {
   DISPOSITION_TONE,
   DISPOSITION_WORDS,
@@ -84,7 +84,7 @@ function Delivery({ item, review }: { item: ReviewItem; review: Review }) {
         Could not {failed}: {delivery.error}
       </p>
       <div className="flex gap-2">
-        <Button type="button" size="sm" onClick={() => review.retry(delivery.key)}>
+        <Button type="button" variant="primary" size="sm" onClick={() => review.retry(delivery.key)}>
           Retry
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => review.dismiss(delivery.key)}>
@@ -208,7 +208,12 @@ function AnnotationItem({
             <Button type="button" variant="ghost" size="sm" onClick={() => setMode('view')}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={draft.trim() === '' || draft.trim() === item.comment}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={draft.trim() === '' || draft.trim() === item.comment}
+            >
               Save
             </Button>
           </div>
@@ -284,7 +289,7 @@ function AnnotationItem({
           </Button>
           <Button
             type="button"
-            variant="destructive"
+            variant="danger"
             size="sm"
             onClick={() => {
               setMode('view')
@@ -300,7 +305,7 @@ function AnnotationItem({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              shape="icon"
               className={ACTION}
               data-shown={active ? '' : undefined}
               aria-label="Edit comment"
@@ -315,7 +320,7 @@ function AnnotationItem({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            shape="icon"
             className={ACTION}
             data-shown={active ? '' : undefined}
             aria-label="Delete comment"
@@ -406,7 +411,7 @@ function GeneralComment({ detail, review }: { detail: ArtifactDetail; review: Re
         placeholder="A comment on the whole artifact"
         className="min-h-12 bg-background text-[length:var(--basalt-text-sm)] dark:bg-background"
       />
-      <Button type="submit" variant="outline" size="sm" className="self-end" disabled={comment.trim() === ''}>
+      <Button type="submit" size="sm" className="self-end" disabled={comment.trim() === ''}>
         Add general comment
       </Button>
     </form>
