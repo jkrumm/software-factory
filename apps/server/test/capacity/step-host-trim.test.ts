@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -113,6 +114,22 @@ describe('the step host trim', () => {
     const setup = copy(4, 0)
     run('exit 0', trim({ rootCapGib: 0 }))
     expect([existsSync(newest), existsSync(older), existsSync(setup)]).toEqual([false, false, true])
+  })
+
+  test('a copy that links the cache counts only what its removal frees', () => {
+    const cached = entry('big@1.0.0@@@1', 0, 1024)
+    const copy = (n: number, days: number): string => {
+      slot('basalt-ui', n, days)
+      const dir = join(home, 'factory-steps/basalt-ui', String(n))
+      linkSync(join(cached, 'package.json'), join(dir, 'linked'))
+      writeFileSync(join(dir, 'own'), 'x'.repeat(256 * 1024))
+      return dir
+    }
+    const copies = [copy(1, 3), copy(2, 2), copy(3, 1)]
+    // about 2.8 MiB held: the cache's 2 and each copy's own quarter. Counting the linked MiB as freed would stop after one.
+    const result = run('exit 0', trim({ rootCapGib: 2.4 / 1024 }))
+    expect(result.out).toContain('removed 2 idle slot copies')
+    expect(copies.map((dir) => existsSync(dir))).toEqual([false, false, true])
   })
 
   test('with volumes the cache is trimmed in a container, a gone copy loses its volume and the old files go', () => {

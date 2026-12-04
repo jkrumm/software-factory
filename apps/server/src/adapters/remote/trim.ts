@@ -204,11 +204,19 @@ export function trimScript(input: {
     ...(volumes ? volumeCacheLines(cacheLoop, root) : [`cache=${root}/.cache/bun`, ...cacheLoop]),
     // sizes are summed once and each removed copy taken off: walking the whole tree again per copy takes minutes
     `held=$(du -sk ${root} | cut -f1)`,
+    // A copy's `node_modules` hardlinks the cache, which stays. du counts a file once per call, so one walk of the cache and
+    // then the copies, newest first, gives each copy what its removal frees once the older ones are gone.
+    'sizes=',
+    `if [ "$held" -gt ${rootCapKib} ]; then`,
+    `  set -- ${root}/.cache`,
+    `  for run in $(ls -dt ${root}/*/[0-9]*.run 2>/dev/null); do set -- "$@" "\${run%.run}" "$run"; done`,
+    '  sizes=$(du -sk "$@" 2>/dev/null)',
+    'fi',
     // oldest first; the paths are `<root>/<project>/<n>.run`, without a space
     `for run in $(ls -dtr ${root}/*/[0-9]*.run 2>/dev/null); do`,
     `  [ "$held" -gt ${rootCapKib} ] || break`,
     `  [ -z "$(find "$run" -maxdepth 0 -mmin -${SETUP_MINUTES})" ] || continue`,
-    '  size=$(du -skc "$(dirname "$run")/$(basename "$run" .run)" "$run" 2>/dev/null | tail -n 1 | cut -f1)',
+    `  size=$(printf '%s\\n' "$sizes" | awk -F '\\t' -v copy="\${run%.run}" -v run="$run" '$2 == copy || $2 == run { sum += $1 } END { print sum + 0 }')`,
     '  drop "$run"',
     '  held=$((held - size))',
     'done',
