@@ -172,6 +172,7 @@ test('loading, failed, empty and filtered-to-nothing each keep the page and say 
   })
   await page.goto('/work')
   await expect(page.getByText('No Issue is open. One shows here when it is filed.')).toBeVisible()
+  await expect(page.getByTestId('work-summary')).not.toContainText('can start')
   await shots('empty')
   await page.unroute('**/v1/flow')
 

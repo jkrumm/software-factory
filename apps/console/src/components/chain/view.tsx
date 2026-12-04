@@ -3,6 +3,7 @@ import { QueryState } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Schedule } from '@/components/chain/schedule'
+import { SeatLegend } from '@/components/work/seat-legend'
 import { EmptyState } from '@/components/page'
 import { ChainSkeleton } from '@/components/skeletons'
 import { chainOf, type ChainFilters, isolatedNote } from '@/lib/chain'
@@ -58,6 +59,7 @@ export function WorkChain({
     <div data-shot="work-chain" className="relative flex min-w-0 flex-1 flex-col gap-3">
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
         <span data-testid="chain-note">{note}</span>
+        <SeatLegend rows={view.nodes} />
         {expanded.size > 0 ? (
           <>
             <span>

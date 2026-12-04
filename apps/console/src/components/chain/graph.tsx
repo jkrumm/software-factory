@@ -33,7 +33,11 @@ function faceOf(item: Item, states: ReadonlyMap<string, WorkState>): ChainFace {
   const { state } = lozengeOf(node)
   const listed = states.get(node.id)
   // the number first: the line is cut at the node's width, and a long project name must not hide it
-  const parts = [number ? `#${number}` : null, node.repo ?? 'No project', node.seat ? seatCode(node.seat) : null]
+  const parts = [
+    number ? `#${number}` : null,
+    node.repo ?? 'No project',
+    node.seat && !node.seat.planned ? seatCode(node.seat) : null,
+  ]
   return {
     title: node.title,
     sub: parts.filter(Boolean).join(' · '),

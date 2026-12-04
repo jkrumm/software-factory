@@ -105,7 +105,8 @@ export function WorkSummary({
       className="flex flex-col gap-2"
     >
       {figures ? <StateCounts rows={rows} picked={picked} failed={failed} stuck={current ? stuck : undefined} /> : null}
-      {rows && pulse.data ? (
+      {/* with nothing open there is no limit or runway to speak of */}
+      {rows?.length === 0 ? null : rows && pulse.data ? (
         <div className="flex flex-col gap-0.5 text-sm">
           <p>
             {limit ? (

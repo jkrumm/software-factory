@@ -106,13 +106,13 @@ filter; `?item=` stays the deep link, and the deep-linked item shows even when t
 (`?state=ready&reason=tests&project=argo`, `src/lib/work-url.ts`); saved views and the table's own layout stay on the
 device. States and reasons are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract, `src/lib/work.ts`); what
 closed in the last day is listed once the state filter asks. Above the views, factory-wide, one cell per state, what holds
-the Ready work, whether it lasts and what the Pulse calls stuck (`components/work/summary.tsx`). `DESIGN.md` "The
-screens" holds the design.
+the Ready work, whether it lasts and what the Pulse calls stuck (`components/work/summary.tsx`; those three lines are
+left out when no Issue is open). `DESIGN.md` "The screens" holds the design.
 
 **Chain** (`as=chain`; `/chain` redirects there). The dependencies between Issues and plan rows across projects from
 `GET /v1/chain` with basalt-ui's `ChainView` (`basalt-ui docs ChainView`; its layout is the kit's own: left to right, a
 blocker left of the node that waits for it), its own chunk so the list does not carry it. A node is the title, a line with
-an Issue's number, the project and an Issue's seat letters, and the state as a word; a plan row has no number and reads
+an Issue's number, the project and the letters of its seat once started, and the state as a word; a plan row has no number and reads
 Planned. An Issue node opens the Issue in the peek, a plan row its project. An edge from an open blocker is solid warn, from
 a closed one dashed, and the legend names both. Zoom, pan, the trace of a node and the nested list on a narrow container
 are the part's. Nodes with no edge and no date are not drawn: the note over the graph counts them. The list's filters pick
