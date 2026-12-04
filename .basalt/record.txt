@@ -30,8 +30,12 @@ seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 waiver at-rule-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
 waiver basalt/app-spacing apps/console/src/components/issue/checkpoints.tsx -- optical offset: the hover surface reaches 8 px past the row's text, which stays aligned with the section's heading
+waiver basalt/control-home apps/console/src/components/artifact-panes.tsx -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch
+waiver basalt/control-home apps/console/src/components/artifact-view.tsx -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it
 waiver basalt/control-home apps/console/src/components/kit/segments.tsx -- an adapter: the value and its place are the caller's (the Projects toolbar's own state), neither a form field nor a URL filter
 waiver basalt/control-home apps/console/src/components/project/table.tsx -- The checkbox group edits the table's saved column display, not the row filters.
+waiver basalt/import-boundary apps/console/src/components/artifact-content.tsx -- the artifact reader renders its own parts into Markdown (comment badges on pictures, routed links, details blocks) and paints highlights into the rendered text, upstream:4901
+waiver basalt/import-boundary apps/console/src/components/artifact-view.tsx -- the panes keep their sizes per browser and fold from their own header: the layout and panel hooks of the library under basalt-ui/ui/resizable, upstream:4900
 waiver basalt/import-boundary apps/console/src/components/needs/exhibit.tsx -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens
 waiver basalt/import-boundary apps/console/src/components/palette.tsx -- the Console's own cmdk composition, kept at its local path and listed as ejected from basalt-ui; the palette's grouped rows and followed selection are built on it
 waiver basalt/import-boundary apps/console/src/components/shell.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
@@ -45,6 +49,7 @@ waiver basalt/page-root apps/console/src/components/page.tsx -- a page header, n
 waiver basalt/page-root apps/console/src/components/project/chrome.tsx -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route.
 waiver basalt/page-root apps/console/src/routes/projects.$name.setup.tsx -- a project tab inside its page's own Page; rebuilt by its own row
 waiver basalt/page-root apps/console/src/routes/projects.$name.shipped.tsx -- a project tab inside its page's own Page; rebuilt by its own row
+waiver basalt/primitive-bypass apps/console/src/components/artifact-view.tsx -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- a grid line of the time axis at its tick's date: what waits for a date has no value and no end, so no chart kind or meter draws this axis
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the Later cell stands as tall as the plot beside it, not sized by a value
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the caption of the axis's Later cell, at the axis labels' 12 px: not a part of the page, and a Section would draw a page heading with its own region here
@@ -87,8 +92,10 @@ waiver basalt/primitive-bypass apps/console/src/components/project/setup.tsx -- 
 waiver basalt/primitive-bypass apps/console/src/components/project/table.tsx -- Keep heading navigation in the compact hover digest without a page-section frame.
 waiver basalt/primitive-bypass apps/console/src/components/reading/collection-pane.tsx -- the title reads like the artifact's beside it; the one PageBar is the list's
 waiver basalt/primitive-bypass apps/console/src/components/shortcuts-dialog.tsx -- a label and its key caps, parted by a hairline; RowList's figure is text in a titled card and holds no key caps
+waiver basalt/raw-scroll apps/console/src/components/artifact-content.tsx -- a table wraps its cells to the column and scrolls sideways only past its narrowest; ScrollArea's horizontal content takes its widest, upstream:4902
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- revision and compare are this route's own validated params, no store field holds them
 waiver basalt/router-search apps/console/src/components/needs/since-band.tsx -- the Issue page's tab is its route's own validated param, no store field holds it
+waiver basalt/tw-off-law apps/console/src/components/artifact-view.tsx -- a pane the height of the page, not a bounded card: Card's radius and ring do not fit it
 waiver basalt/tw-off-law apps/console/src/components/chain/schedule.tsx -- the dot where a dated item meets the axis, amber once due: a mark with no word of its own for a Status to carry
 waiver basalt/tw-off-law apps/console/src/components/chain/schedule.tsx -- the gap in the axis is painted in the band's own colour, so the line reads as broken
 waiver basalt/tw-off-law apps/console/src/components/header/flow-line.tsx -- the dot of a Status, whose word wraps: this line has to truncate

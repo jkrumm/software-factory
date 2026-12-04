@@ -81,10 +81,13 @@ for (const viewport of [
     expect(await widthOf(contents(page))).toBeGreaterThanOrEqual(176)
     expect(await widthOf(comments(page))).toBeGreaterThanOrEqual(288)
 
+    // centred in the room the document scrolls in: on a system with classic scrollbars the scroll area keeps a stable gutter
     const prose = await page.locator('.artifact-prose').boundingBox()
-    const pane = await page.locator('[data-panel][id="document"], #document').first().boundingBox()
-    if (!prose || !pane) throw new Error('no boxes')
-    expect(Math.abs(prose.x + prose.width / 2 - (pane.x + pane.width / 2))).toBeLessThanOrEqual(2)
+    const room = await page
+      .locator('[data-scroll-restoration-id="artifact-document"]')
+      .evaluate((el) => ({ x: el.getBoundingClientRect().left + el.clientLeft, width: el.clientWidth }))
+    if (!prose) throw new Error('no box')
+    expect(Math.abs(prose.x + prose.width / 2 - (room.x + room.width / 2))).toBeLessThanOrEqual(2)
     await expect(page.locator('.artifact-prose')).toHaveCSS('font-size', '18px')
     await page.screenshot({ path: join(OUT, `artifact-panes-markdown-${viewport.width}.png`) })
   })

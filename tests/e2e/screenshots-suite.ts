@@ -194,6 +194,8 @@ export function screenshotSuite(variantName: VariantName) {
       await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'Give your verdict' }).click()
       await expect(page.getByRole('group', { name: 'Verdict' })).toBeVisible()
+      // the popover fades in: shoot it once it is whole
+      await expect(page.getByRole('dialog', { name: 'Give your verdict' })).toHaveCSS('opacity', '1')
       await page.screenshot({
         path: join(OUT, `${variant.name}-artifact-spec-verdict.png`),
         fullPage: true,
