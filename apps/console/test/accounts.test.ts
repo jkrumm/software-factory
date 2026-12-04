@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import type { AccountHealthRow, AccountMode, AccountRow, AccountsView } from '@software-factory/contract'
+import type { AccountHealthRow, AccountMode, AccountsView } from '@software-factory/contract'
 import {
   defaultHoldModel,
   EXPIRIES,
-  forecastWords,
   intentBody,
-  laneOrder,
   ledgerBars,
   limitsOf,
   loginAlerts,
@@ -14,7 +12,6 @@ import {
   machineNotes,
   modeLabel,
   modeUntil,
-  reasonWords,
 } from '../src/lib/accounts.ts'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
@@ -44,37 +41,6 @@ describe('modes', () => {
     )
     expect(modeUntil({ until: null, until_at: null }, NOW)).toBe('until cleared')
     expect(modeUntil({ until: 'x', until_at: '2026-11-19T15:00:00Z' }, NOW)).toMatch(/^until \d\d:\d\d$/)
-  })
-})
-
-describe('forecast', () => {
-  const full = {
-    method: 'm',
-    weekly_at_reset: 100,
-    full_at: '2026-11-21T14:00:00Z',
-    waste_percent: 0,
-    waste_units: 0,
-    burn_per_hour: 1,
-    basis_hours: 24,
-  }
-  test('a full week says when', () => {
-    expect(forecastWords({ forecast: full }, '2026-11-22T18:00:00Z', NOW)).toEqual({
-      head: 'Full Saturday 14:00'.replace('Saturday', 'Sat'),
-      rest: null,
-      endsAt: 100,
-    })
-  })
-  test('a week that ends short says where and what expires', () => {
-    const words = forecastWords(
-      { forecast: { ...full, full_at: null, weekly_at_reset: 38.4, waste_percent: 61.6 } },
-      '2026-11-22T18:00:00Z',
-      NOW,
-    )
-    expect(words.head).toBe('Ends at 38 %')
-    expect(words.rest).toBe('the rest expires Sun 18:00')
-  })
-  test('no forecast says why, never a number', () => {
-    expect(forecastWords({ forecast: null }, null, NOW).head).toBe('No forecast')
   })
 })
 
@@ -108,42 +74,6 @@ describe('limits and the ledger', () => {
     expect(bars).toHaveLength(8)
     expect(bars[0]?.at).toBe(resets[2]?.at)
     expect(bars.at(-1)?.weekly).toBeNull()
-  })
-})
-
-describe('the order of a lane', () => {
-  const lane = (open: boolean, position: number | null, reason: string | null, why: string | null) => ({
-    open,
-    position,
-    reason,
-    closed: open ? null : 'paused',
-    why,
-    opens_at: null,
-  })
-  const account = (id: string, state: ReturnType<typeof lane>, enabled = true) =>
-    ({ id, enabled, lanes: { bulk: state } }) as unknown as AccountRow
-  test('lists the open accounts by place, then the closed ones with why, and leaves out one that is switched off', () => {
-    const order = laneOrder(
-      {
-        accounts: [
-          account('c', lane(false, null, null, 'paused by its mode')),
-          account('b', lane(true, 2, 'home', null)),
-          account('a', lane(true, 1, 'drain', null)),
-          account('off', lane(true, 3, 'home', null), false),
-        ],
-      },
-      'bulk',
-    )
-    expect(order.map((e) => [e.account, e.words])).toEqual([
-      ['a', 'fills first'],
-      ['b', 'its own lane'],
-      ['c', 'paused by its mode'],
-    ])
-  })
-  test('an unknown reason reads as it is, a reserve names its model', () => {
-    expect(reasonWords('weird')).toBe('weird')
-    expect(reasonWords('fable-reserve')).toBe('held back for fable')
-    expect(reasonWords(null)).toBeNull()
   })
 })
 

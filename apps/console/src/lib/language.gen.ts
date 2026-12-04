@@ -178,6 +178,8 @@ export const LANGUAGE = {
   report: 'For information, never waits. A spike is a Report with a verdict',
   request:
     'An Errand no Issue raised (factory errand request, what ask-human.sh posts): no lead; it reaches the owner at once, except a request from ask-human, which passes the Errand screen first (one an agent can do is closed with the reason). It carries the command to run, where the hands must be (macbook, iphone, portal, any), a check, an expiry (7 days when it has no check), and a key that replaces an older open request with the same key',
+  resource:
+    'What the factory spends: the mini, a step host, the MacBook and the subscriptions. Available takes new work; Constrained takes less of it or makes it wait; Off takes none. A step is one test run a lead started',
   review:
     "The lead's own check of its change, once per ship range, standard or deep. Part of the lead's work, never a factory step",
   'review status':
@@ -222,6 +224,8 @@ export const LANGUAGE = {
     'The factory-errand-needed workflow reading a request that has no check, once a day from its first day: only a not_needed with a reason closes it. Closures by the check, the look, the expiry or a newer request are the "Errands closed without you" band of the next since read',
   'strong seat':
     "The role table's strong row (opus, high): where a lead-row seat filed with moveUp: true goes when its lead struggles, and the only seat above the lead row a plan names by role. An Issue starts above the lead row only with a stated reason (seat.why, one sentence of at most 300 characters): without it, any filer's seat there is stored as the lead row with moveUp",
+  subscription:
+    "One Claude Code subscription as the leads use it. A lane is the kind of work asking (interactive, bulk, other) and a place is the account's turn in that lane. Fill first spends it before the others, Hold for a model keeps it for that model and Pause gives it no new lead; each ends by itself",
   surface: 'Console, Herdr, Iris, Argo, ntfy',
   'swap used':
     "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on Capacity to find what writes memory out; a full but steady swap needs nothing",

@@ -463,6 +463,8 @@ The import seeds the weeks from before the history existed: a throwaway conversi
 `forecastWeekly`, method `burn-rate-24h-v1` (`status` names it): the rate is the weekly percent gained over the last 24 hours of the
 running week (since its first line when the week is younger, never over less than 3 h), held to the reset. The week is cut at the
 running window's start (its reset less 7 days), so a series that reaches back into an earlier window never sets `full_at`.
+`full_at_week` is the same time at the average pace of the whole running week (the percent over the hours since its start):
+with `full_at` it is the range the limit is likely reached in, and null means that pace does not fill the week.
 
 ```
 weekly_at_reset = min(100, weekly + rate × hours to the reset)       full_at = when weekly reaches 100 at that rate (the time it did, when it is there)
@@ -497,7 +499,7 @@ machine's local time); a forecast that does not fill the week says `ends at 88 %
     "reserve": null,
     "closed": null,
     "lanes": {"bulk": {"open": true, "position": 1, "reason": "drain", "closed": null, "why": null, "opens_at": null}},
-    "forecast": {"method": "burn-rate-24h-v1", "weekly_at_reset": 100, "full_at": "<iso>", "waste_percent": 0, "waste_units": 0, "burn_per_hour": 1.4, "basis_hours": 24},
+    "forecast": {"method": "burn-rate-24h-v1", "weekly_at_reset": 100, "full_at": "<iso>", "full_at_week": "<iso>", "waste_percent": 0, "waste_units": 0, "burn_per_hour": 1.4, "basis_hours": 24},
     "resets": [{"at": "<iso>", "weekly": 99, "scoped": 12, "modes": ["drain"], "rule": "v1.10", "closed_hours": 3.5, "manual": false}] }],
   "health": {"at": "<iso>", "rows": [{"machine": "mini", "id": "me", "check": "login", "state": "warn", "detail": "login ends in 6.9 d",
                                      "fix": "claude-relogin me --machine mini", "ends_at": "<iso>", "days_left": 6.9}]} }

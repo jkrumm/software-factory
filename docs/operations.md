@@ -31,7 +31,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   - `POST /signals/:id/promote` and `POST /signals/:id/dismiss`
   - `artifacts/:id/read` and `artifact-collections/:id/read` (his read marks: one timestamp and the revision he saw; the lists then say what changed since)
   - `artifact-collections/:id/pin` and `/unpin` (one timestamp)
-  - `POST` and `DELETE accounts/:id/mode` (the Accounts screen: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
+  - `POST` and `DELETE accounts/:id/mode` (Capacity's subscriptions: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
 - Each write but the `DELETE` needs `content-type: application/json` (415), no cross-site `sec-fetch-site` and no foreign
   `origin` (403; there is no per-request identity, so a page in the owner's browser could send one), and at most 64 KiB
   (413).
@@ -132,7 +132,7 @@ Makefile's and a bare one: 30 s, stretched with the host's load per core up to 6
 test's own timeout still win; `--timeout` does not, `TEST_TIMEOUT_MS=<ms>` does. A run from a subdirectory reads no
 `bunfig.toml` of the root. The rest (`check-fast-steps`) edits
 nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: when the mini's line is long, its learned run there is shorter, or queued Issues wait for the mini's load, memory or lead aim (then up to 1.7 times slower), it runs on the step host over
-the tree as just formatted (`step_placements`, Throughput's "Steps by host"; the step image carries shellcheck and Postgres for it). CI leaves the rest:
+the tree as just formatted (`step_placements`, Capacity's "Steps by host"; the step image carries shellcheck and Postgres for it). CI leaves the rest:
 `.github/workflows/ci.yml` runs the full gate on `ubuntu-latest` as jobs:
 
 - `static`: `make check-fast` with `CHECK_FAST_ALL=1 UNIT_SHARD=1/2`, the checks and the first half of the unit tests.

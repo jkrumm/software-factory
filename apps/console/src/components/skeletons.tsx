@@ -43,21 +43,6 @@ export function CardBodySkeleton() {
   )
 }
 
-/** The Accounts screen: the order strip, the score, then two account panels. */
-export function AccountsSkeleton() {
-  return (
-    <div {...busy('Loading the accounts')} className="grid gap-8">
-      <Skeleton height={44} />
-      <Skeleton height={96} />
-      <div className="grid gap-4">
-        {Array.from({ length: 2 }, (_, i) => (
-          <Skeleton key={i} height={248} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
 /** The stat row and the trend chart: four StatCards, then the chart's frame. */
 export function FlowSkeleton() {
   return (
@@ -112,25 +97,6 @@ export function ImproveSkeleton() {
           </div>
         </div>
       ))}
-    </div>
-  )
-}
-
-/** The Throughput page: the stat row, then the class table, the three charts and a table (a StatCard is 273 px, a chart card about 160). */
-export function ThroughputSkeleton() {
-  return (
-    <div {...busy('Loading the throughput figures')} className="grid gap-8">
-      <div className="grid gap-4 lg:grid-cols-3">
-        {Array.from({ length: 3 }, (_, card) => (
-          <Skeleton key={card} height={300} />
-        ))}
-      </div>
-      <div className="grid gap-4">
-        <Skeleton height={20} width={120} />
-        {Array.from({ length: 5 }, (_, row) => (
-          <Skeleton key={row} height={36} />
-        ))}
-      </div>
     </div>
   )
 }

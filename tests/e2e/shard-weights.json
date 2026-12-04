@@ -2,7 +2,7 @@
   "artifact-frame.e2e.ts": 8,
   "artifact-panes.e2e.ts": 8,
   "artifact-review.e2e.ts": 22,
-  "accounts.e2e.ts": 20,
+  "capacity-accounts.e2e.ts": 20,
   "artifact.e2e.ts": 13,
   "chain-scale.e2e.ts": 13,
   "chain.e2e.ts": 13,
@@ -29,5 +29,5 @@
   "screenshots-tablet-light.e2e.ts": 23,
   "since-band.e2e.ts": 22,
   "speed.e2e.ts": 10,
-  "throughput.e2e.ts": 4
+  "capacity.e2e.ts": 20
 }

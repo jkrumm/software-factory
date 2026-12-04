@@ -72,7 +72,7 @@ for (const size of SIZES) {
           for (const place of ['Projects', 'Capacity', 'Targets'])
             await expect(page.getByRole('link', { name: place, exact: true })).toBeVisible()
           await page.getByRole('link', { name: 'Capacity', exact: true }).click()
-          await expect(page).toHaveURL(/\/throughput$/)
+          await expect(page).toHaveURL(/\/capacity$/)
         } else {
           expect((await placeNames(page)).map((name) => name.trim())).toEqual(PLACES)
           const box = await nav(page).boundingBox()
@@ -114,8 +114,10 @@ test('the addresses of before keep opening what they opened', async ({ page }) =
   const pressed = (name: string) =>
     page.locator('[data-slot="page-bar-controls"]').getByRole('button', { name, exact: true })
   await page.goto('/improve?days=30')
+  await expect(page).toHaveURL(/\/targets\?days=30d$/)
   await expect(pressed('30 days')).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/throughput?hours=336')
+  await expect(page).toHaveURL(/\/capacity\?hours=14d$/)
   await expect(pressed('14 days')).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/?project=argo&state=inWork')
   await expect(page.locator('[data-slot="page-bar-controls"]')).toContainText('argo')

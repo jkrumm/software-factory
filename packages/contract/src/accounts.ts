@@ -68,6 +68,7 @@ export const AccountRow = z
         method: z.string(),
         weekly_at_reset: z.number(),
         full_at: nullableString,
+        full_at_week: nullableString,
         waste_percent: z.number(),
         waste_units: z.number(),
         burn_per_hour: z.number(),

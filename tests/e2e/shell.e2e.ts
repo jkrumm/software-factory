@@ -8,12 +8,11 @@ const SCREENS = [
   { label: 'Work', path: '/chain', key: 'C' },
   { label: 'Reading', path: '/artifacts', key: 'A' },
   { label: 'Projects', path: '/projects', key: 'P' },
-  { label: 'Capacity', path: '/throughput', key: 'T' },
-  { label: 'Targets', path: '/improve', key: 'I' },
+  { label: 'Capacity', path: '/capacity', key: 'T' },
+  { label: 'Targets', path: '/targets', key: 'I' },
 ] as const
 
-/** Accounts is a page under Capacity: a key, no rail entry. */
-const KEYS = [...SCREENS, { label: 'Accounts', path: '/accounts', key: 'S' }] as const
+const KEYS = SCREENS
 
 test('the root is the Pulse with its band, the badge is the API count and no id leaks onto the page', async ({
   page,
@@ -30,9 +29,7 @@ test('the root is the Pulse with its band, the badge is the API count and no id 
   expect(await page.getByTestId('overview-band').innerText()).not.toMatch(/issue_\d+|lead-\d+|#\d+/)
 })
 
-test('the seven places open from the rail, and from G then O, N, C, P, A, T, I and S for Accounts', async ({
-  page,
-}) => {
+test('the seven places open from the rail, and from G then O, N, C, P, A, T and I', async ({ page }) => {
   await page.goto('/needs-you')
   for (const { label, path } of SCREENS) {
     await nav(page)
@@ -64,7 +61,7 @@ test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape 
   await expect(dialog.getByRole('option', { name: /Go to Targets/ })).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
-  await expect(page).toHaveURL(/\/improve$/)
+  await expect(page).toHaveURL(/\/targets$/)
 
   await trigger.focus()
   await page.keyboard.press('ControlOrMeta+K')

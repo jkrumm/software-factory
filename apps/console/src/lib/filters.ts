@@ -71,6 +71,10 @@ export const capacityFilters = defineControls({
   id: 'capacity',
   scope: 'page',
   fields: {
+    /** the lane whose order the subscriptions show; leads start in `bulk` */
+    lane: field.string('bulk'),
+    /** the account whose detail is open; empty: none */
+    account: field.string(''),
     hours: field
       .enum(HOURS_WORDS, hoursWord(DEFAULT_THROUGHPUT_WINDOW), {
         aliases: Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [String(hours), hoursWord(hours)])),

@@ -1,6 +1,8 @@
 # Every waived rule and every seam use in this app, one line each.
 # Written by `basalt-ui lint --stats`: commit it, never edit it by hand.
+seam cell apps/console/src/components/capacity/subscriptions.tsx
 seam control-kind apps/console/src/lib/pick-control.tsx
+seam frame-body apps/console/src/components/capacity/limit.tsx
 seam frame-body apps/console/src/components/flow/trend-chart.tsx
 seam frame-body apps/console/src/components/throughput/host-chart.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
@@ -8,23 +10,14 @@ seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/kit/stat-card.tsx
-seam frame-region apps/console/src/routes/improve.tsx
 seam frame-region apps/console/src/routes/kit.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
-seam frame-region apps/console/src/routes/throughput.tsx
+seam frame-region apps/console/src/routes/targets.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 waiver at-rule-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
+waiver basalt/data-primitive apps/console/src/lib/queries.ts -- every query of this client polls with pollEvery; liveQuery needs createQueryClient
 waiver basalt/data-primitive apps/console/src/lib/queries.ts -- every query of this client polls with pollEvery; liveQuery needs createQueryClient
 waiver basalt/import-boundary apps/console/src/components/shell.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/components/shortcuts-dialog.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette

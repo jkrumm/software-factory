@@ -40,7 +40,7 @@ function Panel({
 }: {
   icon: Icon
   title: string
-  to: '/needs-you' | '/projects' | '/throughput'
+  to: '/needs-you' | '/projects' | '/capacity'
   figure: ReactNode
   figureLabel: string
   tone: Tone
@@ -235,7 +235,7 @@ function HostPanel({ data }: { data: FlowModel }) {
     <Panel
       icon={CpuIcon}
       title="Host and queue"
-      to="/throughput"
+      to="/capacity"
       figure={queue.notStarted}
       figureLabel="not started"
       tone={worst}

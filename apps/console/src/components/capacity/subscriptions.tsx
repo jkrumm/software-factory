@@ -1,0 +1,134 @@
+import type { AccountRow, AccountsView } from '@software-factory/contract'
+import type { UseQueryResult } from '@tanstack/react-query'
+import { col, DataTable, useDataTable } from 'basalt-ui/table'
+import { Facts, Section } from 'basalt-ui/page'
+import { filterSlot, spec } from 'basalt-ui/controls'
+import { TONE_TEXT } from '@/components/kit/tone'
+import { limitsOf, machineNotes, modeLabel, quotaAtReset } from '@/lib/accounts'
+import { fullRange, loginWarning, routingWords, weekTone } from '@/lib/capacity'
+import { capacityFilters } from '@/lib/filters'
+import { LANGUAGE } from '@/lib/language.gen'
+import { useKpis } from '@/lib/queries'
+import { resetWords } from '@/lib/strip'
+import { RowSteer } from './steer'
+
+interface Row {
+  id: string
+  note: string
+  week: number | null
+  full: string
+  reset: string
+  routing: string
+  account: AccountRow
+}
+
+const c = col<Row>()
+
+const columns = [
+  c.entity('id', { header: 'Account', sub: (row) => row.note, priority: 1 }),
+  c.meter('week', { header: 'Week used', max: 100, format: (v) => `${v} %`, tone: weekTone, priority: 2 }),
+  c.text('full', { header: 'Likely full', priority: 2 }),
+  c.text('reset', { header: 'Reset', priority: 3 }),
+  c.text('routing', { header: 'Routing', priority: 3 }),
+  c.cell('steer', {
+    header: 'Steer',
+    priority: 1,
+    width: 28,
+    value: (row) => row.id,
+    text: () => 'Fill first, Pause',
+    render: (_value, row) => <RowSteer account={row.account} />,
+  }),
+]
+
+/** One account as its row reads it: the mode in force and a failing login under its name. */
+function rowOf(view: AccountsView, account: AccountRow, lane: string, now: Date): Row {
+  const weekly = limitsOf(account).find((l) => l.key === 'weekly_all')
+  const full = fullRange(account, now)
+  const routing = routingWords(account, lane)
+  const login = loginWarning(view, account.id, now)
+  const mode = account.mode.kind === 'normal' ? null : modeLabel(account.mode)
+  const leads = account.leads.length === 0 ? null : `${account.leads.length} running`
+  return {
+    id: account.id,
+    note: [account.plan, mode, leads, login].filter((part) => part !== null).join(' · '),
+    week: weekly?.percent ?? null,
+    full: full.sub === null ? full.text : `${full.text}, ${full.sub}`,
+    reset: weekly?.resetsAt ? resetWords(weekly.resetsAt, now, 'short') : '–',
+    routing: routing.sub === '' ? routing.text : `${routing.text}, ${routing.sub}`,
+    account,
+  }
+}
+
+/** Quota used at reset over the last 7 days, the figure read beside queue wait; nothing is weighted here. */
+function useQuotaFact(): string {
+  const kpis = useKpis(7)
+  if (!kpis.data) return '–'
+  const found = quotaAtReset(kpis.data.kpis)
+  if (found === null) return 'no reset in the last 7 days'
+  if ('unread' in found) return found.unread
+  return `${Math.round(found.share * 100)} % over ${found.resets} ${found.resets === 1 ? 'reset' : 'resets'}`
+}
+
+/**
+ * One row per account in service, in the order the lane gives them: week used, when it is likely full, its reset, where
+ * the lane sends it, and Fill first and Pause on the row. A row opens the account's detail beside the page.
+ */
+export function Subscriptions({ query, lane, now }: { query: UseQueryResult<AccountsView>; lane: string; now: Date }) {
+  const view = query.data
+  const [open, setOpen] = capacityFilters.field.account.useValue()
+  const inService = view?.accounts.filter((a) => a.enabled) ?? []
+  const off = view?.accounts.filter((a) => !a.enabled) ?? []
+  const rows = view
+    ? inService
+        .toSorted((a, b) => (a.lanes[lane]?.position ?? 99) - (b.lanes[lane]?.position ?? 99))
+        .map((account) => rowOf(view, account, lane, now))
+    : undefined
+  const table = useDataTable({
+    id: 'accounts',
+    label: 'Subscriptions',
+    columns,
+    ...(rows ? { data: rows } : {}),
+    getRowId: (row) => row.id,
+    mode: { kind: 'client' },
+    phase: query,
+    bodyRows: 3,
+    phone: 'fields',
+    empty: { cause: 'No account is in service. Add one with claude-account add, then verify it.' },
+    onRowActivate: (row) => setOpen(row.id),
+    ...(open === '' ? {} : { activeRowId: open }),
+  })
+  const quota = useQuotaFact()
+  const controls = view
+    ? filterSlot([
+        spec(capacityFilters.field.lane, 'Lane', { options: view.lanes.map((name) => ({ value: name, label: name })) }),
+      ])
+    : undefined
+  const notes = view ? machineNotes(view) : []
+  return (
+    <Section
+      title="Subscriptions"
+      info={[LANGUAGE.subscription, `Quota used at reset: ${LANGUAGE['quota used at reset']}`]}
+      {...(controls ? { controls } : {})}
+    >
+      <div className="grid min-w-0 gap-3">
+        {notes.length === 0 ? null : (
+          <ul aria-label="Machines" className="grid gap-1 text-sm">
+            {notes.map((note) => (
+              <li key={note.key} className={TONE_TEXT[note.tone]}>
+                {note.words}
+              </li>
+            ))}
+          </ul>
+        )}
+        <DataTable table={table} />
+        <Facts rows={[{ label: 'Quota used at reset, last 7 days', value: quota }]} />
+        {off.length === 0 ? null : (
+          <p className="text-sm text-muted-foreground">
+            Not in service: {off.map((account) => account.id).join(', ')}. Switch one on with claude-account verify
+            --enable.
+          </p>
+        )}
+      </div>
+    </Section>
+  )
+}

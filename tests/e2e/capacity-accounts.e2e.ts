@@ -79,6 +79,7 @@ function seeded(base: AccountRow, count: number, now = Date.now()): AccountsView
                 method: 'burn-rate-24h-v1',
                 weekly_at_reset: 100,
                 full_at: iso(20 + i),
+                full_at_week: iso(40 + i),
                 waste_percent: 0,
                 waste_units: 0,
                 burn_per_hour: 1.2,
@@ -88,6 +89,7 @@ function seeded(base: AccountRow, count: number, now = Date.now()): AccountsView
                 method: 'burn-rate-24h-v1',
                 weekly_at_reset: weekly + 18,
                 full_at: null,
+                full_at_week: null,
                 waste_percent: 100 - weekly - 18,
                 waste_units: 0.4,
                 burn_per_hour: 0.4,
@@ -184,34 +186,34 @@ async function mockAccounts(page: Page, apiUrl: string, count: number) {
   return accounts.filter((a) => a.enabled)
 }
 
+const OVERHANG = `[...document.querySelectorAll('main *')].filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 5).map((el) => el.tagName + '.' + String(el.className).slice(0, 60))`
+
+const subscriptions = (page: Page) => page.getByRole('table', { name: 'Subscriptions' })
+const row = (page: Page, id: string) => subscriptions(page).getByRole('row').filter({ hasText: id })
+const sheet = (page: Page, id: string) => page.getByRole('dialog', { name: id })
+
 for (const count of [1, 3, 8]) {
   test.describe(`${count} account${count === 1 ? '' : 's'}`, () => {
     for (const scheme of ['dark', 'light'] as const) {
-      test(`reads well at 1800x1200, ${scheme}`, async ({ page, apiUrl }) => {
+      test(`one row each at 1800x1200 with its forecast and its two buttons, ${scheme}`, async ({ page, apiUrl }) => {
         await page.emulateMedia({ colorScheme: scheme })
         const accounts = await mockAccounts(page, apiUrl, count)
-        await page.goto('/accounts')
-        await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
-        await expect(page.getByTestId('page-purpose')).toHaveText(
-          'Will each subscription be full at its reset, and if not, why?',
-        )
+        await page.goto('/capacity')
+        await expect(page.getByRole('heading', { level: 1, name: 'Capacity' })).toBeVisible()
         for (const account of accounts) {
-          const panel = page.getByRole('article', { name: `Account ${account.id}` })
-          await expect(panel).toBeVisible()
-          await expect(panel.getByTestId('forecast')).toHaveText(/(Full |Ends at |No forecast|At its weekly limit)/)
-          await expect(panel.getByRole('group', { name: `Steer ${account.id}` })).toBeVisible()
+          const line = row(page, account.id)
+          await expect(line).toContainText(
+            /(to |Not before reset|At its limit|No forecast|Sun |Mon |Tue |Wed |Thu |Fri |Sat |\d\d:\d\d)/,
+          )
+          await expect(
+            line.getByRole('button', { name: new RegExp(`^(Fill first|Pause|Back to normal) ${account.id}$`) }),
+          ).toHaveCount(2)
         }
-        await expect(page.getByRole('list', { name: 'Order in the bulk lane' }).getByRole('listitem')).toHaveCount(
-          accounts.length,
-        )
         // nothing reaches past the viewport, whatever the count
-        const past = await page.evaluate(
-          `[...document.querySelectorAll('main *')].filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 5).map((el) => el.tagName + '.' + String(el.className).slice(0, 60))`,
-        )
-        expect(past).toEqual([])
+        expect(await page.evaluate(OVERHANG)).toEqual([])
         await page.waitForLoadState('networkidle')
         await page.screenshot({
-          path: join(OUT, `accounts-${count}-${scheme}.png`),
+          path: join(OUT, `capacity-accounts-${count}-${scheme}.png`),
           fullPage: true,
           animations: 'disabled',
         })
@@ -220,62 +222,39 @@ for (const count of [1, 3, 8]) {
   })
 }
 
-test.describe('logins', () => {
-  test('each machine shows its line with the date and days left; the card header lists no Issue', async ({
+test.describe('the detail of one account', () => {
+  test('opens from its row, is named by the URL, and shows each machine with the date and days left', async ({
     page,
     apiUrl,
   }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     const accounts = await mockAccounts(page, apiUrl, 3)
     const first = accounts[0]
-    if (!first) throw new Error('no account in service')
-    await page.goto('/accounts')
-    const panel = page.getByRole('article', { name: `Account ${first.id}` })
-    const logins = panel.getByRole('region', { name: 'Logins' })
+    const second = accounts[1]
+    if (!first || !second) throw new Error('not enough accounts in service')
+    await page.goto('/capacity')
+    await row(page, first.id).getByText(first.id, { exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`account=${first.id}`))
+    const detail = sheet(page, first.id)
+    const logins = detail.getByRole('list', { name: 'Logins' })
     await expect(logins.getByRole('listitem')).toHaveCount(3)
     await expect(logins.getByRole('listitem').filter({ hasText: 'Login' }).first()).toContainText(
       /Ends .* · 6\.9 d left/,
     )
     await expect(logins.getByText('No quota sample for 7 h (token rejected?)')).toBeVisible()
     await expect(logins.getByText(/Valid until .* · 9 d left/)).toBeVisible()
-    // an account whose logins are all fine shows its lines
-    const second = accounts[1]
-    if (!second) throw new Error('no second account')
-    const other = page.getByRole('article', { name: `Account ${second.id}` }).getByRole('region', { name: 'Logins' })
-    await expect(other.getByRole('listitem')).toHaveCount(2)
-    // the second account has a lead running: its header says how many seats are taken and names no Issue
-    const header = page.getByRole('article', { name: `Account ${second.id}` }).locator('header')
-    await expect(header).toContainText('1 lead running')
-    await expect(header).not.toContainText('Issue')
-    await page.waitForLoadState('networkidle')
-    await page.screenshot({ path: join(OUT, 'accounts-logins-dark.png'), fullPage: true, animations: 'disabled' })
+    await expect(detail.getByTestId('forecast')).toContainText('Likely full')
+    await page.screenshot({ path: join(OUT, 'capacity-account-detail-dark.png'), animations: 'disabled' })
+    // a link opens the account it names
+    await page.goto(`/capacity?account=${second.id}`)
+    const other = sheet(page, second.id)
+    await expect(other.getByRole('list', { name: 'Logins' }).getByRole('listitem')).toHaveCount(2)
+    await expect(other).toContainText('1 lead running')
   })
 })
 
-test.describe('narrower viewports', () => {
-  for (const { name, viewport } of [
-    { name: '1280x800', viewport: { width: 1280, height: 800 } },
-    { name: '390x844', viewport: { width: 390, height: 844 } },
-  ]) {
-    test(`3 accounts stay inside ${name}`, async ({ page, apiUrl }) => {
-      await page.emulateMedia({ colorScheme: 'dark' })
-      await page.setViewportSize(viewport)
-      await mockAccounts(page, apiUrl, 3)
-      await page.goto('/accounts')
-      await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
-      await expect(page.getByRole('article')).toHaveCount(3)
-      const past = await page.evaluate(
-        `[...document.querySelectorAll('main *')].filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 5).map((el) => el.tagName + '.' + String(el.className).slice(0, 60))`,
-      )
-      expect(past).toEqual([])
-      await page.waitForLoadState('networkidle')
-      await page.screenshot({ path: join(OUT, `accounts-3-${name}-dark.png`), animations: 'disabled' })
-    })
-  }
-})
-
 test.describe('steering', () => {
-  test('a mode set on the page shows in claude-account mode and in the next rank, and its clear removes it', async ({
+  test('a mode set on the row shows in claude-account mode and in the next rank, and its clear removes it', async ({
     page,
     apiUrl,
   }) => {
@@ -296,18 +275,17 @@ test.describe('steering', () => {
       expect((await modeOf())?.kind).toBe('normal')
       expect(await reasonOf()).not.toBe('drain')
 
-      await page.goto('/accounts')
-      const panel = page.getByRole('article', { name: `Account ${id}` })
-      await panel.getByRole('button', { name: `Fill first ${id}` }).click()
-      await expect(panel.getByText('Fill first', { exact: true }).first()).toBeVisible()
-      await expect(panel.getByText(/until the reset, .* · Set by hand/)).toBeVisible()
+      await page.goto('/capacity')
+      const line = row(page, id)
+      await line.getByRole('button', { name: `Fill first ${id}` }).click()
+      await expect(line).toContainText('Fill first')
 
       await expect.poll(async () => (await modeOf())?.kind).toBe('drain')
       expect(await modeOf()).toMatchObject({ source: 'override', why: 'set in the Console' })
       expect(await reasonOf()).toBe('drain')
 
-      await panel.getByRole('button', { name: `Back to normal ${id}` }).click()
-      await expect(panel.getByRole('button', { name: `Back to normal ${id}` })).toBeHidden()
+      await line.getByRole('button', { name: `Back to normal ${id}` }).click()
+      await expect(line.getByRole('button', { name: `Back to normal ${id}` })).toBeHidden()
       await expect.poll(async () => (await modeOf())?.kind).toBe('normal')
       expect(await reasonOf()).not.toBe('drain')
     } finally {
@@ -315,14 +293,14 @@ test.describe('steering', () => {
     }
   })
 
-  test('a refusal shows the API words on the panel', async ({ page, apiUrl }) => {
+  test('a refusal shows the API words in the detail', async ({ page, apiUrl }) => {
     const view = await api<AccountsView>(apiUrl, '/v1/accounts')
     const id = view.accounts.find((a) => a.enabled)?.id
     if (!id) throw new Error('the world has no account in service')
-    await page.goto('/accounts')
-    const panel = page.getByRole('article', { name: `Account ${id}` })
-    await panel.getByLabel(`Model to hold ${id} for`).fill('')
-    await panel.getByRole('button', { name: `Hold for a model ${id}` }).click()
-    await expect(panel.getByRole('alert')).toHaveText('Name the model to hold the account for.')
+    await page.goto(`/capacity?account=${id}`)
+    const detail = sheet(page, id)
+    await detail.getByLabel('Model it is held for').fill('')
+    await detail.getByRole('button', { name: `Hold for a model ${id}` }).click()
+    await expect(detail.getByRole('alert')).toHaveText('Name the model to hold the account for.')
   })
 })

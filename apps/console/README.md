@@ -3,14 +3,14 @@
 The owner's place for decisions, on a phone and a desktop: a Vite + React SPA (Base UI through shadcn, Tailwind 4, Basalt
 tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no logic the API could hold. This is the shell:
 basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Needs you, Work, Reading, Projects, Capacity,
-Targets, Accounts, and the Issue page). `DESIGN.md` "The frame" holds its design.
+Targets and the Issue page). `DESIGN.md` "The frame" holds its design.
 
 **Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with one section,
-the seven places (Pulse `/`, Needs you, Work `/chain`, Reading `/artifacts`, Projects, Capacity `/throughput`, Targets
-`/improve`) with the needs count, and under them the build, server version and uptime (`components/header/build-block.tsx`);
+the seven places (Pulse `/`, Needs you, Work `/chain`, Reading `/artifacts`, Projects, Capacity `/capacity`, Targets
+`/targets`) with the needs count, and under them the build, server version and uptime (`components/header/build-block.tsx`);
 icons only up to 1199 px. Below 840 px the section bar holds the first four and More the rest. The header holds the page
-name, the flow line of `GET /v1/pulse` (`lib/pulse.ts`), "N need you" and basalt-ui's `ConnectionIndicator`. Accounts is
-Capacity's page. Host and account figures are on those two pages, not in the frame.
+name, the flow line of `GET /v1/pulse` (`lib/pulse.ts`), "N need you" and basalt-ui's `ConnectionIndicator`. Host and
+account figures are on Capacity, not in the frame.
 
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
 `defineControls` and drawn by its `PageBar`: the Pulse's project and origin, Needs you's kind and project, Work's
@@ -25,7 +25,7 @@ over the page under it: copy its link, copy the `factory` command that shows it,
 collection), then the recently active Issues and the commands.
 
 **Keys** (`src/lib/shortcuts.ts`, the one list; `?` shows it as an overlay by group, `components/shortcuts-dialog.tsx`):
-`g` then `o n c a p t i` opens a place and `g s` Accounts, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
+`g` then `o n c a p t i` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
 one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav` and Enter opens
 one, `[` and `]` step a chart's window (the Pulse's trend, Targets' days, Capacity's hours). All through
 `@tanstack/react-hotkeys`; none fires in a text field.
@@ -41,10 +41,6 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 ## Projects
 
 `/projects` is one table on TanStack Table (`components/project/table.tsx`; sorting, filters, stored choices and the lamp in `lib/project-table.ts`) fed by one read, `GET /v1/projects`, which carries every figure and the digest the row previews on hover; one row per project in the owner's Herdr groups, busiest first, a card per project below 40 rem; a row opens `/projects/<name>`, and so does **every project chip** of the Console (Issue cards and rows, Needs you, Work's nodes and groups, the digest strip, the palette, Capacity's tables, the Issue page and artifact headers). The Pulse's own project filter is in its page bar. The page (`routes/projects.$name*.tsx`, `components/project/`) reads top-down. Its header holds the name, a project switcher (a popover that lands on the tab that is open; there is no project list in the rail), the links to the Pulse, Work and Reading filtered to the project, and the tabs. The project's own address is the first screen, built for 1800 by 1200 with no scrolling: a health band of three answers (production: incidents, regressions and what is in Watch; the checks: the hygiene probes that found or failed; the project files: a `project.yaml` or plan that does not parse), then Moving now (In work, with how many run and the reasons of the rest, five rows), Next (Not started with its largest reasons, five rows, and the plan rows no Issue is on yet, which are Planned and never summed with the three counts) and Shipped (the hourly bars of 7 days and the newest five); each list ends in a count that opens the tab with the rest, and nothing is shown twice. The other screens are tabs with their own address and their own reads: `/work` (every open Issue, sortable, from the cached `GET /v1/flow` so it is as live as the Pulse), `/plan` (`GET /v1/projects/:name/plan`: every row with state, reason and progress), `/shipped` (production and the last 7 days by day), `/hygiene` (`GET /v1/projects/:name/hygiene`: the probe catalogue with each probe's last run, the newest pass's findings and how each ended, the last five passes) and `/setup` (`GET /v1/projects/:name/setup`: the `project.yaml` as a form with each key's meaning from the schema's descriptions, the raw file behind a toggle, and the monitors the door routes to the project). Every tab also reads `GET /v1/projects/:name` (counts, hourly and daily shipped, Watch, incidents and regressions, the monitors). A project the factory has not read is a 404 and the page says so; a work project is shown to the owner only. The words and sums are pure logic in `src/lib/project.ts`.
-
-## Accounts
-
-`/accounts` (`routes/accounts.tsx`, the words in `lib/accounts.ts`) reads `GET /v1/accounts` and holds no rule: the package's state, lanes, forecast, reset ledger and order, worded. It shows the order the chosen lane (`?lane=`, default bulk) gives now with each place's reason, the KPI quota used at reset over the last six weeks (from `GET /v1/kpis`), and one panel per account: plan, mode with its expiry and source, each limit as a meter with its reset, the forecast in words, per lane whether it takes work and why not, the leads running, the weekly percent at the last eight resets, and the four intents (Fill first, Hold for a model, Pause, Back to normal) with their expiry. The intents are `POST` and `DELETE /v1/accounts/:id/mode`, two of the listener's sixteen verbs.
 
 ## Pulse
 
@@ -142,9 +138,18 @@ is pinned at Now as "due"; a row past the horizon is in the "Later" cell at the 
 `tests/e2e/chain.e2e.ts` compares the page with the API on a seeded chain across two projects (`seed-chain.ts`, whose plan dates
 are computed from the seed time).
 
+## Capacity
+
+`/capacity` (`routes/capacity.tsx`, `components/capacity/`, the words in `lib/capacity.ts` and `lib/accounts.ts`) answers
+what holds the factory back and what is left; `/throughput` and `/accounts` redirect to it. It reads `GET /v1/machines`,
+`/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads and holds no rule: every verdict is the server's or
+`packages/accounts`'. The URL holds the window (`?hours=`), the lane (`?lane=`) and the open account (`?account=`). The
+four intents (Fill first, Hold for a model, Pause, Back to normal) are `POST` and `DELETE /v1/accounts/:id/mode`, two
+of the listener's sixteen verbs. The page's layout is in `DESIGN.md` and its plan in `docs/design/capacity.md`.
+
 ## Targets
 
-`/improve` fills the content area (`Page fluid`). The page is ordered by what needs attention: kit `StatCard`s, one per KPI of `docs/product.md` (the `KPI_KEYS` in `packages/contract`, ordered by `KPI_ORDER`), in one band **KPIs** with "N of M targets met" beside it, sorted by `groupKpis`: off target first, then those with no target yet, on target and not measured. A KPI card's header is an icon,
+`/targets` (`routes/targets.tsx`; `/improve` redirects to it) fills the content area (`Page fluid`). The page is ordered by what needs attention: kit `StatCard`s, one per KPI of `docs/product.md` (the `KPI_KEYS` in `packages/contract`, ordered by `KPI_ORDER`), in one band **KPIs** with "N of M targets met" beside it, sorted by `groupKpis`: off target first, then those with no target yet, on target and not measured. A KPI card's header is an icon,
 the label, an ⓘ and "Last 7 days against the 7 before"; its figure is `formatKpi`; its pill is the change against
 `history[length - 2]` in the unit's words, toned by the target (higher is better for `at_least`, lower for `at_most`, toward
 the range for `between`, neutral for a trend or no target); its sub line is the distance to the target in words, or for a KPI with no target yet its `targetSource` (why there is none and when one is due); its ⓘ holds the glossary word, one plain sentence (`MEANING`: what the figure is and which way is good), what is counted, the parts of a breakdown and the figures read beside it; its
@@ -217,7 +222,7 @@ the page is idle (`prefetchPalette`) and watched only while the palette is open;
 titles. `tests/e2e/speed.e2e.ts` holds the skeleton, the update and the hover guarantees and shoots every skeleton.
 
 The stream does not invalidate everything. Changes that arrive within 250 ms of each other (at most 1 s after the first of a
-burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/improve`: KPIs, friction, finding
+burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/targets`: KPIs, friction, finding
 classes; on the Pulse: the trend chart) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
 first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks:
 the entry holds the shell and the screens that are small, with their libraries (TanStack, Base UI) in a `vendor` chunk loaded

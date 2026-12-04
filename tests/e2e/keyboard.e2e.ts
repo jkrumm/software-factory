@@ -12,7 +12,7 @@ import { api, needsCount } from './seed.ts'
  */
 
 const main = (page: Page) => page.getByRole('navigation', { name: 'Primary' })
-/** The screens the rail draws: Accounts is a page under Capacity, reached by its key. */
+/** The screens the rail draws. */
 const RAIL = NAV.filter((item) => item.nav)
 const overlay = (page: Page) => page.getByTestId('shortcuts')
 const palette = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
@@ -109,9 +109,10 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   for (const item of [...NAV].reverse()) {
     await press(`G ${item.key}`)
     await expect(page).toHaveURL(item.to === '/' ? /\/$/ : new RegExp(`${item.to}$`))
-    // Accounts has no rail entry: Capacity stays the lit one
-    const lit = item.nav ? item.label : 'Capacity'
-    await expect(main(page).getByRole('link', { name: new RegExp(`^${lit}`) })).toHaveAttribute('aria-current', 'page')
+    await expect(main(page).getByRole('link', { name: new RegExp(`^${item.label}`) })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   }
 
   // Mod+K opens the palette, ? opens and closes the overlay, Escape closes the palette
@@ -136,7 +137,7 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   await press('Escape')
   await expect(palette(page)).toBeHidden()
 
-  // [ and ] step the trend window on the Overview and the days of /improve
+  // [ and ] step the trend window on the Overview and the days of Targets
   await page.goto('/')
   await expect(page.getByTestId('flow-trend')).toBeVisible()
   await expect(windowButton(page, '7 d')).toHaveAttribute('aria-pressed', 'true')
@@ -145,7 +146,7 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   await press(']')
   await press(']')
   await expect(windowButton(page, '30 d')).toHaveAttribute('aria-pressed', 'true')
-  await page.goto('/improve?days=30')
+  await page.goto('/targets?days=30')
   await expect(page.getByTestId('page-purpose')).toBeVisible()
   await press(']')
   await expect(page).toHaveURL(/days=90d$/)

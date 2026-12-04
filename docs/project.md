@@ -125,7 +125,7 @@ factory never edits another repo's file. The server also serves the schema it pa
   a step home for `mac`, `apple`, `secrets` and `services`, and opens the network for `network`. `carry` is the build
   output the step reads that `.gitignore` leaves out. The step gets `FACTORY_STEP_CORES` and `FACTORY_STEP_MEM_MIB`, so
   it can size itself. A red on the step host is run again on the mini before anyone sees it; a green there keeps the
-  step home for a hold of 1 hour that doubles with each repeat, up to 7 days. Which host it ran on, its wait and its cost are in Throughput's "Steps by host".
+  step home for a hold of 1 hour that doubles with each repeat, up to 7 days. Which host it ran on, its wait and its cost are in Capacity's "Steps by host".
   `docs/architecture.md` "Steps off the mini".
 - **`deploy.mode`** and **`hold`**: `make` when the lead's `make deploy` releases it and `make version` reads the live
   sha; `auto` when the push itself deploys (CI, Vercel, RollHook), so the Watch never asks for `make version`; `none`

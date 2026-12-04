@@ -199,7 +199,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   NL33's tripwire read light's first-pass rate with every moved-up Issue counted as a failed first pass: 37 of 47 (78.7 %)
   against the lead's 95.6 %, so it could never open. By the seat an attempt ran on, the cheap tier at high effort passed
   37 of 39 (94.9 %): the whole gap was the Issues that moved up, and moving up is the designed valve, not a bad result.
-  Now four figures describe what the owner pays for, light beside lead, on the Improve page and in `factory read kpis`
+  Now four figures describe what the owner pays for, light beside lead, on the Improve page (Targets since 2026-12-04) and in `factory read kpis`
   (`seats.delivery`, each with a one-line definition): (a) the first pass of what finished on the seat, (b) the move-up
   share with the dollars and minutes the light attempt spent before it moved, (c) regressions per Issue, (d) cost per
   Issue with the moved-up attempts counted. The gate (`judgeLightGate`, `seats.tripwire`) is met when, over the last 3
