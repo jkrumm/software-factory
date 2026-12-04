@@ -8,9 +8,8 @@ import { spanWords } from '@/lib/work-table'
 import { reasonLabel, STATE_WORDS, type WorkRow, WORK_STATES, type WorkState } from '@/lib/work'
 
 /**
- * The filtered Issues in columns by state. Read only: the factory moves an Issue, never a drag, so every card is static
- * and the open one is its link (the peek takes a plain click). Composed from `Board` here, not drawn by the table's own
- * board layout, which has no read-only axis (upstream:4853).
+ * The filtered Issues in columns by state. Read only: the factory moves an Issue, never a drag, so the board and every card
+ * are static and the open one is its link (the peek takes a plain click).
  */
 export function WorkBoard({ rows, filtered }: { rows: readonly WorkRow[]; filtered: boolean }) {
   const states = WORK_STATES.filter((state) => state !== 'closed' || rows.some((row) => row.state === 'closed'))
@@ -32,7 +31,7 @@ export function WorkBoard({ rows, filtered }: { rows: readonly WorkRow[]; filter
       items={items}
       active={active}
       onActiveChange={setPicked}
-      onMove={() => {}}
+      move="static"
       card={(row) => (
         <KanbanCard
           id={row.id}

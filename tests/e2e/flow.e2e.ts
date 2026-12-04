@@ -53,6 +53,11 @@ test('each state of the work bar opens Work on its Issues', async ({ page, apiUr
     await expect(work.locator('[data-meter-legend]')).toContainText(`${pulse.states[state].count} ${word}`)
     await expect(work.locator(`[data-segment="${state}"]`)).toBeVisible()
   }
+  // the bar's own parts open the same address as the lines
+  await expect(work.locator('[data-meter-legend] a')).toHaveCount(4)
+  await work.locator('[data-meter-legend] a').filter({ hasText: 'Ready' }).click()
+  await expect(page).toHaveURL(/\/work\?state=ready$/)
+  await page.goBack()
   await work.locator('[data-segment="waiting"]').click()
   await expect(page).toHaveURL(/\/work\?state=waiting$/)
   await expect(page.locator('main [data-activatable][tabindex]')).toHaveCount(pulse.states.waiting.count)

@@ -99,12 +99,9 @@ export function ReadingList({
   const [earlier, setEarlier] = useState(EARLIER_STEP)
   const [more, setMore] = useState(CHANGED_FIRST)
   const shownChanged = changed.slice(0, more)
-  // an empty list says why: the filters when one is set, else what would fill it. It is passed only when there is
-  // nothing: with a string phase the card draws it over the rows (upstream:issue_4863)
+  // an empty list says why: the filters when one is set, else what would fill it
   const none = (cause: string) =>
-    onClearFilters
-      ? { empty: { cause: 'Nothing here passes the filters.', filtered: { reset: onClearFilters } } }
-      : { empty: { cause } }
+    onClearFilters ? { cause: 'Nothing here passes the filters.', filtered: { reset: onClearFilters } } : { cause }
   const phase = loading ? 'loading' : 'ready'
   const unread = new Set(changed.filter((row) => !row.read).map((row) => row.subject.key))
   const markRead: Action<RowListItem> = {
@@ -150,7 +147,7 @@ export function ReadingList({
           title="Changed since you looked"
           lines={2}
           phase={phase}
-          {...(changed.length === 0 ? none('Nothing changed. New and revised artifacts show here.') : {})}
+          empty={none('Nothing changed. New and revised artifacts show here.')}
           bodyRows={loading ? CHANGED_FIRST : Math.max(1, shownChanged.length)}
           items={shownChanged.map((row) => changedRowItem(row, now))}
           actions={[markRead]}
@@ -167,7 +164,7 @@ export function ReadingList({
         title="Shelves"
         lines={2}
         phase={phase}
-        {...(shelves.length === 0 ? none('No pinned collection. Pin one from its page.') : {})}
+        empty={none('No pinned collection. Pin one from its page.')}
         bodyRows={Math.max(1, shelves.length)}
         items={shelves.map((entry): RowListItem => ({
           key: collectionKey(entry.collection.id),
@@ -188,7 +185,7 @@ export function ReadingList({
               title={period === 'This week' ? 'All: this week' : `All: ${period.toLowerCase()}`}
               lines={2}
               phase={phase}
-              {...(shown.length === 0 ? none('Nothing filed this week.') : {})}
+              empty={none('Nothing filed this week.')}
               bodyRows={Math.max(1, shown.length)}
               items={shown.map(({ subject, at, hidden }): RowListItem => ({
                 key: subject.key,
