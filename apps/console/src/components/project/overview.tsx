@@ -6,12 +6,12 @@ import { useIsPeeked } from '@/components/peek/use-peeked'
 import { EmptyState, InfoHint, type InfoWord, Lozenge, Section, Skeleton, StatCard } from '@/components/kit'
 import { Age, IssueNumber, ReasonLine } from '@/components/kit/issue-parts'
 import { KindIcon } from '@/components/kit/kind-badge'
-import { TONE_MARK } from '@/components/kit/tone'
+import { Status } from 'basalt-ui/ui/status'
+import { Card } from 'basalt-ui/ui/card'
 import type { FlowCard } from '@/lib/flow'
 import { cardsOf, LIST_LABEL } from '@/lib/flow'
 import { reasonsOf, reasonWords } from '@/lib/standing'
 import { dayLabels, FIRST_SCREEN_ROWS, firstRows, healthOf, ownsCard, upcomingRows } from '@/lib/project'
-import { useMediaQuery } from '@/lib/media'
 import { useNow } from '@/lib/now'
 import { useFlow, useProjectHygiene, useProjectPage, useProjectPlan } from '@/lib/queries'
 import { cn } from 'basalt-ui/core/cn'
@@ -24,27 +24,23 @@ const HOUR_MS = 3_600_000
 /** The answers to "is it healthy": a lamp and one sentence each, every one a link to the tab that has the detail. */
 function HealthBand({ name, cells }: { name: string; cells: ReturnType<typeof healthOf> }) {
   return (
-    <ul aria-label="Health" className="grid gap-3 min-[40rem]:grid-cols-3">
+    <ul aria-label="Health" className="grid gap-3 @regular:grid-cols-3">
       {cells.map((cell) => (
-        <li key={cell.key} className="min-w-0">
-          <ScreenLink
-            name={name}
-            screen={cell.tab}
-            className="flex h-full min-w-0 items-start gap-3 rounded-xl bg-card px-4 py-3 outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <span
-              aria-hidden="true"
-              data-tone={cell.tone}
-              className="mt-1.5 size-2 shrink-0 rounded-full"
-              style={{ background: TONE_MARK[cell.tone] }}
-            />
-            <span className="min-w-0">
-              <span className="block text-sm font-medium">{cell.label}</span>
-              <span className="line-clamp-2 text-sm text-muted-foreground" title={cell.text}>
-                {cell.text}
+        <li key={cell.key} className="grid min-w-0">
+          <Card>
+            <ScreenLink
+              name={name}
+              screen={cell.tab}
+              className="block h-full min-w-0 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <span className="min-w-0">
+                <Status tone={cell.tone}>{cell.label}</Status>
+                <span className="line-clamp-2 text-sm text-muted-foreground" title={cell.text}>
+                  {cell.text}
+                </span>
               </span>
-            </span>
-          </ScreenLink>
+            </ScreenLink>
+          </Card>
         </li>
       ))}
     </ul>
@@ -101,8 +97,9 @@ function OpenList({
 }) {
   const { shown, more } = firstRows(cards)
   return (
-    <div className="min-w-0">
-      <h3 className="mb-1 flex items-center gap-1 text-sm font-medium text-muted-foreground">
+    <div className="grid min-w-0 gap-1">
+      {/* oxlint-disable-next-line basalt/primitive-bypass -- Keep the compact Issue-list heading with its count and definition within the overview section. */}
+      <h3 className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
         {title}
         {hint ? <InfoHint word={hint} /> : null}
         <span className="tabular-nums">{cards.length}</span>
@@ -125,7 +122,7 @@ function OpenList({
         <ScreenLink
           name={name}
           screen="work"
-          className={cn(LINK, 'mt-1 inline-block px-1.5 text-xs text-muted-foreground')}
+          className={cn(LINK, 'justify-self-start px-1.5 text-xs text-muted-foreground')}
         >
           {more} more in Work
         </ScreenLink>
@@ -140,8 +137,9 @@ const PLAN_TONE = { filable: 'good', waiting: 'warn' } as const
 function UpcomingRows({ name, rows }: { name: string; rows: readonly PlanRowView[] }) {
   const { shown, more } = firstRows(rows)
   return (
-    <div className="min-w-0">
-      <h3 className="mb-1 flex items-center gap-1 text-sm font-medium text-muted-foreground">
+    <div className="grid min-w-0 gap-1">
+      {/* oxlint-disable-next-line basalt/primitive-bypass -- Keep the plan-list heading with its definition and count inside the Next section. */}
+      <h3 className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
         Planned
         <InfoHint word="plan" />
         <span className="tabular-nums">{rows.length}</span>
@@ -172,7 +170,7 @@ function UpcomingRows({ name, rows }: { name: string; rows: readonly PlanRowView
         <ScreenLink
           name={name}
           screen="plan"
-          className={cn(LINK, 'mt-1 inline-block px-1.5 text-xs text-muted-foreground')}
+          className={cn(LINK, 'justify-self-start px-1.5 text-xs text-muted-foreground')}
         >
           {more} more in Plan
         </ScreenLink>
@@ -277,7 +275,6 @@ export function Overview({ name }: { name: string }) {
   const hygiene = useProjectHygiene(name)
   const flow = useFlow()
   const now = useNow(30_000)
-  const wide = useMediaQuery('(min-width: 768px)')
   if (!page.data) return null
   const model = page.data
   const cells = healthOf({ page: model, hygiene: hygiene.data, plan: plan.data, now })
@@ -289,9 +286,9 @@ export function Overview({ name }: { name: string }) {
   const running = inWork.filter((card) => card.state === 'running').length
   const upcoming = plan.data ? upcomingRows(plan.data.rows) : null
   return (
-    <div className="grid gap-8">
+    <div className="@container grid gap-8">
       <HealthBand name={name} cells={cells} />
-      <div className="grid gap-x-8 gap-y-8 xl:grid-cols-3">
+      <div className="grid gap-8 @wide:grid-cols-3">
         <Section title="Moving now">
           {open ? (
             <div className="grid gap-5">
@@ -332,7 +329,7 @@ export function Overview({ name }: { name: string }) {
           )}
         </Section>
         <Section title="Shipped">
-          <ShippedPanel name={name} page={model} now={now} side={wide ? 'right' : 'bottom'} />
+          <ShippedPanel name={name} page={model} now={now} side="bottom" />
         </Section>
       </div>
     </div>

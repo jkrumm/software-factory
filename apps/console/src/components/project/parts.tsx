@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from 'basalt-ui/core/cn'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
+import { Table as StaticTable, TableBody, TableHeader, TableRow } from 'basalt-ui/ui/table'
 
 /** The look of a project's tables: a card step with hairlines between rows, scrolling inside itself when too narrow. */
 export const TH = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground'
@@ -10,14 +12,14 @@ export const LINK =
 
 export function Table({ label, head, children }: { label: string; head: ReactNode; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-xl bg-card" style={{ boxShadow: 'var(--basalt-shadow-card)' }}>
-      <table aria-label={label} className="w-full text-sm">
-        <thead>
-          <tr className="border-b">{head}</tr>
-        </thead>
-        <tbody className="divide-y">{children}</tbody>
-      </table>
-    </div>
+    <ScrollArea orientation="horizontal" aria-label={`${label} scroll area`}>
+      <StaticTable aria-label={label} size="sm">
+        <TableHeader>
+          <TableRow>{head}</TableRow>
+        </TableHeader>
+        <TableBody>{children}</TableBody>
+      </StaticTable>
+    </ScrollArea>
   )
 }
 

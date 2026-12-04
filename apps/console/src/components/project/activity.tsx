@@ -18,6 +18,7 @@ import {
 } from '@/lib/flow'
 import { ownsCard, planSummary } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
+import { Alert } from 'basalt-ui/ui/alert'
 import { useState } from 'react'
 import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
 
@@ -126,8 +127,9 @@ export function ShippedHistory({
       ) : (
         <div className="grid gap-5">
           {[...days].map(([day, rows]) => (
-            <div key={day} className="min-w-0">
-              <h3 className="mb-1 text-sm font-medium text-muted-foreground">
+            <div key={day} className="grid min-w-0 gap-1">
+              {/* oxlint-disable-next-line basalt/primitive-bypass -- Day headings are navigation anchors inside one history list, not separate page sections. */}
+              <h3 className="text-sm font-medium text-muted-foreground">
                 {day} <span className="tabular-nums">{rows.length}</span>
               </h3>
               <ul className="grid">
@@ -191,74 +193,71 @@ export function PlanTable({
         </Link>
       }
     >
-      {error ? (
-        <p
-          role="alert"
-          className="mb-3 rounded-lg bg-[color-mix(in_srgb,var(--basalt-bad)_12%,transparent)] px-3 py-2 text-sm text-[color:var(--basalt-bad)]"
-        >
-          The plan on the default branch does not parse; the rows are the last valid plan&rsquo;s. {error}
-        </p>
-      ) : null}
-      {warnings.length > 0 ? (
-        <ul className="mb-3 grid gap-1 text-sm text-muted-foreground">
-          {warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      ) : null}
-      {summary.total === 0 ? (
-        <None>This project has no plan rows.</None>
-      ) : (
-        <>
-          <div className="mb-4 grid gap-2">
-            <MeterBar value={(summary.done ?? 0) / summary.total} tone="good" />
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {summary.done} of {summary.total} rows done ({summary.percent}%), {summary.open} in flight,{' '}
-              {summary.filable} may file now, {summary.waiting} wait.
-            </p>
-            {summary.pruned > 0 ? (
-              <p className="text-sm text-muted-foreground tabular-nums">
-                {summary.pruned} of the done rows left the plan file when pruned; they count here.
-              </p>
-            ) : null}
-          </div>
-          <Table
-            label="Plan rows"
-            head={
-              <>
-                <th className={TH}>Row</th>
-                <th className={TH}>State</th>
-                <th className={TH}>Why</th>
-                <th className={cn(TH, NUM)}>Waits for</th>
-              </>
-            }
-          >
-            {ordered.map((row) => (
-              <tr key={row.key}>
-                <td className={cn(TD, 'min-w-0')}>
-                  {row.issue ? (
-                    <Link to="/issues/$id" params={{ id: String(numberOf(row.issue)) }} className={LINK}>
-                      {row.title ?? row.key}
-                    </Link>
-                  ) : (
-                    <span>{row.title ?? row.key}</span>
-                  )}
-                  <div>
-                    <Mono className="text-muted-foreground">{row.key}</Mono>
-                  </div>
-                </td>
-                <td className={TD}>
-                  <Lozenge tone={ROW_TONE[row.state]}>{ROW_WORDS[row.state]}</Lozenge>
-                </td>
-                <td className={cn(TD, 'text-muted-foreground')}>{row.reason ?? ''}</td>
-                <td className={cn(TD, NUM, 'text-muted-foreground')}>
-                  {row.after.length === 0 ? '' : row.after.join(', ')}
-                </td>
-              </tr>
+      <div className="grid min-w-0 gap-3">
+        {error ? (
+          <Alert tone="bad">The plan on the default branch does not parse; showing the last valid plan. {error}</Alert>
+        ) : null}
+        {warnings.length > 0 ? (
+          <ul className="grid gap-1 text-sm text-muted-foreground">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
             ))}
-          </Table>
-        </>
-      )}
+          </ul>
+        ) : null}
+        {summary.total === 0 ? (
+          <None>This project has no plan rows.</None>
+        ) : (
+          <>
+            <div className="grid gap-2">
+              <MeterBar value={(summary.done ?? 0) / summary.total} tone="good" />
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {summary.done} of {summary.total} rows done ({summary.percent}%), {summary.open} in flight,{' '}
+                {summary.filable} may file now, {summary.waiting} wait.
+              </p>
+              {summary.pruned > 0 ? (
+                <p className="text-sm text-muted-foreground tabular-nums">
+                  {summary.pruned} of the done rows left the plan file when pruned; they count here.
+                </p>
+              ) : null}
+            </div>
+            <Table
+              label="Plan rows"
+              head={
+                <>
+                  <th className={TH}>Row</th>
+                  <th className={TH}>State</th>
+                  <th className={TH}>Why</th>
+                  <th className={cn(TH, NUM)}>Waits for</th>
+                </>
+              }
+            >
+              {ordered.map((row) => (
+                <tr key={row.key}>
+                  <td className={cn(TD, 'min-w-0')}>
+                    {row.issue ? (
+                      <Link to="/issues/$id" params={{ id: String(numberOf(row.issue)) }} className={LINK}>
+                        {row.title ?? row.key}
+                      </Link>
+                    ) : (
+                      <span>{row.title ?? row.key}</span>
+                    )}
+                    <div>
+                      <Mono className="text-muted-foreground">{row.key}</Mono>
+                    </div>
+                  </td>
+                  <td className={TD}>
+                    <Lozenge tone={ROW_TONE[row.state]}>{ROW_WORDS[row.state]}</Lozenge>
+                  </td>
+                  <td className={cn(TD, 'text-muted-foreground')}>{row.reason ?? ''}</td>
+                  <td className={cn(TD, NUM, 'text-muted-foreground')}>
+                    {row.after.length === 0 ? '' : row.after.join(', ')}
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          </>
+        )}
+      </div>
     </Section>
   )
 }
@@ -275,14 +274,15 @@ function IssueList({
   now: number
 }) {
   return (
-    <div className="min-w-0">
-      <h3 className="mb-2 text-sm font-medium text-muted-foreground">
+    <div className="grid min-w-0 content-start gap-2">
+      {/* oxlint-disable-next-line basalt/primitive-bypass -- Each production list has a compact heading with its own count inside the Production section. */}
+      <h3 className="text-sm font-medium text-muted-foreground">
         {label} <span className="tabular-nums">{items.length}</span>
       </h3>
       {items.length === 0 ? (
         <None>{empty}</None>
       ) : (
-        <ul className="grid gap-1.5">
+        <ul aria-label={label} className="grid gap-1.5">
           {items.map((item) => (
             <li key={item.id} className="flex min-w-0 items-baseline gap-2 text-sm">
               <Link
@@ -307,25 +307,27 @@ export function ProductionSection({ page, now }: { page: ProjectPageModel; now: 
   const { production } = page
   return (
     <Section title="Production" hint="watch">
-      <div className="grid gap-6 md:grid-cols-3">
-        <IssueList
-          label="Checking in Watch"
-          items={production.watching.map((i) => ({ ...i, at: i.since }))}
-          empty="Nothing is being watched."
-          now={now}
-        />
-        <IssueList
-          label="Incidents, last 7 days"
-          items={production.incidents.map((i) => ({ ...i, at: i.openedAt, note: i.open ? 'open' : 'closed' }))}
-          empty="No incident."
-          now={now}
-        />
-        <IssueList
-          label="Regressions, last 7 days"
-          items={production.regressions}
-          empty="Nothing regressed."
-          now={now}
-        />
+      <div className="@container">
+        <div className="grid gap-6 @wide:grid-cols-3">
+          <IssueList
+            label="Checking in Watch"
+            items={production.watching.map((i) => ({ ...i, at: i.since }))}
+            empty="Nothing is being watched."
+            now={now}
+          />
+          <IssueList
+            label="Incidents, last 7 days"
+            items={production.incidents.map((i) => ({ ...i, at: i.openedAt, note: i.open ? 'open' : 'closed' }))}
+            empty="No incident."
+            now={now}
+          />
+          <IssueList
+            label="Regressions, last 7 days"
+            items={production.regressions}
+            empty="Nothing regressed."
+            now={now}
+          />
+        </div>
       </div>
     </Section>
   )

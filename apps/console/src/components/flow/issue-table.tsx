@@ -7,6 +7,7 @@ import { LINK, Table, TD, TH } from '@/components/project/parts'
 import { useIsPeeked } from '@/components/peek/use-peeked'
 import { type FlowCard, originWord, type Sort, type SortKey } from '@/lib/flow'
 import { cn } from 'basalt-ui/core/cn'
+import { Button } from 'basalt-ui/ui/button'
 
 const COLUMNS: readonly { key: SortKey; label: string }[] = [
   { key: 'number', label: 'Issue' },
@@ -34,17 +35,10 @@ function SortHead({
       aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
       className={TH}
     >
-      <button
-        type="button"
-        onClick={() => onSort(column.key)}
-        className={cn(
-          'inline-flex cursor-pointer items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
-          active && 'text-foreground',
-        )}
-      >
+      <Button type="button" variant="ghost" size="sm" onClick={() => onSort(column.key)}>
         {column.label}
-        {active ? <Caret weight="bold" aria-hidden="true" className="size-3" /> : null}
-      </button>
+        {active ? <Caret aria-hidden="true" /> : null}
+      </Button>
     </th>
   )
 }
