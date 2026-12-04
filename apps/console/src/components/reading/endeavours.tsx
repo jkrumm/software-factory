@@ -8,6 +8,8 @@ const ROW =
 
 /** One running endeavour: its title, its figures and the words written from them. It opens its collection or its plan. */
 function EndeavourRow({ endeavour }: { endeavour: Endeavour }) {
+  const { shipped, open, waiting } = endeavour.figures
+  const quiet = shipped === 0 && open === 0 && waiting === 0
   const body = (
     <>
       <span className="flex items-baseline gap-2">
@@ -16,8 +18,12 @@ function EndeavourRow({ endeavour }: { endeavour: Endeavour }) {
           {endeavour.kind === 'plan' ? 'Plan' : 'Collection'}
         </span>
       </span>
-      <span className="block text-xs text-muted-foreground tabular-nums">{figureWords(endeavour)}</span>
-      {endeavour.summary ? <span className="line-clamp-3 text-xs text-foreground/80">{endeavour.summary}</span> : null}
+      {!quiet ? (
+        <span className="block text-xs text-muted-foreground tabular-nums">{figureWords(endeavour)}</span>
+      ) : null}
+      {!quiet && endeavour.summary ? (
+        <span className="line-clamp-3 text-xs text-foreground/80">{endeavour.summary}</span>
+      ) : null}
     </>
   )
   if (endeavour.kind === 'plan')

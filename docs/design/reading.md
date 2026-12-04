@@ -41,6 +41,7 @@ show here." A row says the change in words ("Revision 3: …", "New page: …"),
 - With nothing chosen, the right pane shows the first item without marking it read; a mark or a new revision leaves it
   there, a new kind or project filter shows that list's first.
 - `j` and `k` step through the list and render each item.
+- An endeavour with no shipped, open or on-hold work shows its title and kind on one line. Others keep their figures and summary.
 
 ## Reasoned deviations
 
