@@ -183,7 +183,7 @@ session belongs to another account", then "Copy this session to ...?"); the star
 (`accountDialogKeys`), since an unanswered question holds the lead silent for as long as nobody presses a key.
 
 **API errors** (`domains/leads/apierror.ts`, `kindOfApiError`). A turn that ends on an API error fires `StopFailure`. A transient error (429, 5xx,
-a timeout, a 403 `authentication_failed`) gets one `continue` after a growing delay, at most five per incident; three leads failing within five
+a timeout, a 403 `authentication_failed`, a malformed OpenCode stream event) gets one `continue` after a growing delay, at most five per incident; three leads failing within five
 minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a revoked token) marks the account and raises one login Errand.
 
 **The lead's life**

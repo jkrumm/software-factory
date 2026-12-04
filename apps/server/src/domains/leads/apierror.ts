@@ -32,6 +32,7 @@ const TRANSIENT_STATUS = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 5
 const TRANSIENT_TEXT =
   /overloaded|timed? ?out|timeout|etimedout|econnreset|econnrefused|enotfound|eai_again|socket hang up|fetch failed|network (error|connection)|connection (error|reset|refused|closed)|temporarily unavailable|internal server error|bad gateway|service unavailable|gateway time-?out|upstream/i
 const PARTIAL = /mid-response|response above may be incomplete/i
+const STREAM_EVENT = /invalid [\w./-]+ stream event/i
 const TRANSIENT_TYPES = new Set(['overloaded', 'server_error', 'rate_limit'])
 const AUTH_TYPES = new Set(['authentication_failed', 'oauth_org_not_allowed', 'account_on_hold'])
 
@@ -68,6 +69,10 @@ function sortApiError(facts: ApiErrorText): ApiErrorKind {
   if (status !== null && TRANSIENT_STATUS.has(status)) {
     const overloaded = /overloaded/i.test(facts.text) || status === 529
     return { name: 'transient', label: `HTTP ${status}${overloaded ? ' overloaded' : ''}` }
+  }
+  // OpenCode's provider stream cut or malformed mid-turn (2026-12-04: a gateway `provider.invalid-output`): the edge's, so a retry is what it needs.
+  if (facts.error === 'provider.invalid-output' || STREAM_EVENT.test(facts.text)) {
+    return { name: 'transient', label: 'malformed stream event' }
   }
   if (TRANSIENT_TEXT.test(facts.text)) return { name: 'transient', label: 'network or server error' }
   if (facts.error && TRANSIENT_TYPES.has(facts.error)) {
