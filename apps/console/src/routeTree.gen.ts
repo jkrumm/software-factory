@@ -20,6 +20,7 @@ import { Route as KitRouteImport } from './routes/kit'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
 import { Route as TargetsRouteImport } from './routes/targets'
 import { Route as ThroughputRouteImport } from './routes/throughput'
+import { Route as WorkRouteImport } from './routes/work'
 import { Route as ReadingReadingRouteImport } from './routes/_reading.reading'
 import { Route as ArtifactsIndexRouteImport } from './routes/artifacts.index'
 import { Route as CheckpointsIdRouteImport } from './routes/checkpoints.$id'
@@ -87,6 +88,11 @@ const TargetsRoute = TargetsRouteImport.update({
 const ThroughputRoute = ThroughputRouteImport.update({
   id: '/throughput',
   path: '/throughput',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkRoute = WorkRouteImport.update({
+  id: '/work',
+  path: '/work',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReadingReadingRoute = ReadingReadingRouteImport.update({
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/needs-you': typeof NeedsYouRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
+  '/work': typeof WorkRoute
   '/reading': typeof ReadingReadingRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByTo {
   '/needs-you': typeof NeedsYouRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
+  '/work': typeof WorkRoute
   '/reading': typeof ReadingReadingRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
@@ -225,6 +233,7 @@ export interface FileRoutesById {
   '/needs-you': typeof NeedsYouRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
+  '/work': typeof WorkRoute
   '/_reading/reading': typeof ReadingReadingRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
@@ -253,6 +262,7 @@ export interface FileRouteTypes {
     | '/needs-you'
     | '/targets'
     | '/throughput'
+    | '/work'
     | '/reading'
     | '/checkpoints/$id'
     | '/issues/$id'
@@ -279,6 +289,7 @@ export interface FileRouteTypes {
     | '/needs-you'
     | '/targets'
     | '/throughput'
+    | '/work'
     | '/reading'
     | '/checkpoints/$id'
     | '/issues/$id'
@@ -305,6 +316,7 @@ export interface FileRouteTypes {
     | '/needs-you'
     | '/targets'
     | '/throughput'
+    | '/work'
     | '/_reading/reading'
     | '/checkpoints/$id'
     | '/issues/$id'
@@ -333,6 +345,7 @@ export interface RootRouteChildren {
   NeedsYouRoute: typeof NeedsYouRoute
   TargetsRoute: typeof TargetsRoute
   ThroughputRoute: typeof ThroughputRoute
+  WorkRoute: typeof WorkRoute
   CheckpointsIdRoute: typeof CheckpointsIdRoute
   IssuesIdRoute: typeof IssuesIdRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
@@ -417,6 +430,13 @@ declare module '@tanstack/react-router' {
       path: '/throughput'
       fullPath: '/throughput'
       preLoaderRoute: typeof ThroughputRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/work': {
+      id: '/work'
+      path: '/work'
+      fullPath: '/work'
+      preLoaderRoute: typeof WorkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_reading/reading': {
@@ -569,6 +589,7 @@ const rootRouteChildren: RootRouteChildren = {
   NeedsYouRoute: NeedsYouRoute,
   TargetsRoute: TargetsRoute,
   ThroughputRoute: ThroughputRoute,
+  WorkRoute: WorkRoute,
   CheckpointsIdRoute: CheckpointsIdRoute,
   IssuesIdRoute: IssuesIdRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,

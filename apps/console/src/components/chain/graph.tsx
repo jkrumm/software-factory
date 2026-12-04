@@ -5,13 +5,20 @@ import { seatCode } from '@/components/kit/seat-badge'
 import { blockersOf, issueNumber, lozengeOf, stateWord } from '@/lib/chain'
 import { type ChainGroup, type CollapsedView, groupTitle } from '@/lib/chain-collapse'
 import { openPeek } from '@/lib/peek'
+import { STATE_WORDS, type WorkState } from '@/lib/work'
+import { STATE_TONE } from '@/lib/work-table'
 
 type ChainNode = CollapsedView['nodes'][number]
+/** Wide enough for a title of five or six words at the drawn size. */
+const NODE = { width: 280, height: 64 }
 /** A node of the graph: an Issue or a plan row, or the rows of one project folded into one. */
 type Item = { id: string; node: ChainNode } | { id: string; group: ChainGroup }
 
-/** The title, an Issue's number, project and seat, and where it stands; a plan row is Planned and has no number. */
-function faceOf(item: Item): ChainFace {
+/**
+ * The title, an Issue's number, project and seat, and where it stands: an open Issue in the list's state word, a plan
+ * row as Planned with no number.
+ */
+function faceOf(item: Item, states: ReadonlyMap<string, WorkState>): ChainFace {
   if ('group' in item) {
     const done = item.group.bucket === 'done'
     return {
@@ -24,12 +31,15 @@ function faceOf(item: Item): ChainFace {
   const { node } = item
   const number = issueNumber(node)
   const { state } = lozengeOf(node)
+  const listed = states.get(node.id)
   // the number first: the line is cut at the node's width, and a long project name must not hide it
   const parts = [number ? `#${number}` : null, node.repo ?? 'No project', node.seat ? seatCode(node.seat) : null]
   return {
     title: node.title,
     sub: parts.filter(Boolean).join(' · '),
-    status: { tone: LOZENGE_TONES[state], label: node.planned ? 'Planned' : stateWord(node) },
+    status: listed
+      ? { tone: STATE_TONE[listed], label: STATE_WORDS[listed] }
+      : { tone: LOZENGE_TONES[state], label: node.planned ? 'Planned' : stateWord(node) },
     done: node.state === 'closed',
   }
 }
@@ -38,14 +48,26 @@ function faceOf(item: Item): ChainFace {
  * The dependency graph: blockers on the left, an arrow into the node that waits (basalt-ui's `ChainView`). An Issue opens
  * in the peek, a plan row its project, a folded group opens in place.
  */
-export default function ChainGraph({ view, onOpen }: { view: CollapsedView; onOpen: (id: string) => void }) {
+export default function ChainGraph({
+  view,
+  states,
+  onOpen,
+}: {
+  view: CollapsedView
+  /** the state of each open Issue, as the list says it */
+  states: ReadonlyMap<string, WorkState>
+  onOpen: (id: string) => void
+}) {
   const navigate = useNavigate()
+  const face = (item: Item) => faceOf(item, states)
   const items: Item[] = [
     ...view.nodes.map((node) => ({ id: node.id, node })),
     ...view.groups.map((group) => ({ id: group.id, group })),
   ]
-  const done = new Set(items.filter((item) => faceOf(item).done).map((item) => item.id))
+  const done = new Set(items.filter((item) => face(item).done).map((item) => item.id))
   const blockers = blockersOf(view.edges, done)
+  // the narrow list nests a node under the first one it waits on: that is the one that still blocks
+  for (const waits of blockers.values()) waits.sort((a, b) => Number(done.has(a)) - Number(done.has(b)))
   const activate = (item: Item) => {
     if ('group' in item) {
       onOpen(item.group.id)
@@ -59,13 +81,14 @@ export default function ChainGraph({ view, onOpen }: { view: CollapsedView; onOp
     if (item.node.repo) void navigate({ to: '/projects/$name', params: { name: item.node.repo } })
   }
   return (
-    <div className="chain-canvas min-w-0 rounded-xl p-3">
+    <div className="chain-canvas min-w-0 rounded-lg p-3">
       <ChainView
         label="Dependency chain"
         nodes={items}
         getId={(item) => item.id}
         waitsOn={(item) => blockers.get(item.id) ?? []}
-        face={faceOf}
+        face={face}
+        nodeSize={NODE}
         onActivate={activate}
       />
     </div>

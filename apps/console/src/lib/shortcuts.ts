@@ -49,7 +49,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 ]
 
 /** The rows `j` and `k` step through: a page marks each row's link or button with `data-keynav`. */
-export const KEYNAV_SELECTOR = 'main [data-keynav]'
+export const KEYNAV_SELECTOR = 'main [data-keynav], main [data-activatable][tabindex]'
 
 /**
  * The index `j` (+1) or `k` (-1) moves to among `count` rows from `current` (-1: none focused). The first press with

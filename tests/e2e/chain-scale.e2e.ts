@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('400 nodes open as about 40 cards plus a few groups', async ({ page }) => {
-  await page.goto('/chain')
+  await page.goto('/work?as=chain')
   await expect(groups(page).first()).toBeVisible()
   const nodes = await cards(page).count()
   const folded = await groups(page).count()
@@ -48,7 +48,7 @@ test('400 nodes open as about 40 cards plus a few groups', async ({ page }) => {
 })
 
 test('a group opens in place into its rows and Fold all closes it again', async ({ page }) => {
-  await page.goto('/chain')
+  await page.goto('/work?as=chain')
   await expect(cards(page).first()).toBeVisible()
   const before = await cards(page).count()
   const folded = await groups(page).count()
@@ -64,7 +64,7 @@ test('a group opens in place into its rows and Fold all closes it again', async 
 })
 
 test('opening a group answers in under 100 ms', async ({ page }) => {
-  await page.goto('/chain')
+  await page.goto('/work?as=chain')
   await expect(groups(page).first()).toBeVisible()
   const folded = await groups(page).count()
   // time from the click to the frame that paints the opened rows
@@ -97,7 +97,7 @@ test('opening a group answers in under 100 ms', async ({ page }) => {
 })
 
 test('panning and zooming the default view stay under 100 ms a frame', async ({ page }) => {
-  await page.goto('/chain')
+  await page.goto('/work?as=chain')
   await expect(groups(page).first()).toBeVisible()
   const region = await graph(page).boundingBox()
   if (!region) throw new Error('no box for the graph')
@@ -141,7 +141,7 @@ test('panning and zooming the default view stay under 100 ms a frame', async ({ 
 test('the project filter and the schedule keep working', async ({ page }) => {
   await page.goto(`/chain?project=${SCALE_PROJECT}`)
   await expect(groups(page).first()).toBeVisible()
-  await expect(page.locator('[data-slot="page-bar-controls"]')).toContainText('basalt-ui')
+  await expect(page.getByRole('main')).toContainText('basalt-ui')
   const dated = page.getByRole('region', { name: 'Schedule' }).getByTestId('schedule-item')
   await expect(dated.first()).toBeVisible()
   // one dated row in each step: the schedule lists them from the whole chain, not from what is drawn
@@ -150,13 +150,14 @@ test('the project filter and the schedule keep working', async ({ page }) => {
 
 test('1280x800 and a phone do not break', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/chain')
+  await page.goto('/work?as=chain')
   await expect(groups(page).first()).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(cards(page).first()).toBeAttached()
-  expect(
-    await page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth'),
-  ).toBeLessThanOrEqual(0)
+  // the chain lays itself out again after the resize
+  await expect
+    .poll(() => page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth'))
+    .toBeLessThanOrEqual(0)
 })
 
 const OUT = join(import.meta.dir, 'out', 'screenshots')
@@ -175,7 +176,7 @@ for (const variant of VARIANTS) {
     test('the collapsed chain and an opened group', async ({ page }) => {
       const shot = (name: string) =>
         page.screenshot({ path: join(OUT, `${variant.name}-chain-scale-${name}.png`), animations: 'disabled' })
-      await page.goto('/chain')
+      await page.goto('/work?as=chain')
       // on a phone the chain is the part's list, not the drawn graph
       const drawn = variant.viewport.width < 600 ? page.locator('[data-slot="chain-list-node"]') : cards(page)
       await expect(drawn.first()).toBeVisible()

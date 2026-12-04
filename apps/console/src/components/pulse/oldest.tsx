@@ -2,7 +2,6 @@ import type { FlowModel, PulseModel } from '@software-factory/contract'
 import { linkOptions } from '@tanstack/react-router'
 import { RowList, type QueryStateLike } from 'basalt-ui/cards'
 import { navTarget } from 'basalt-ui/router'
-import { pulseFilters } from '@/lib/filters'
 import { ageShort, oldestRows } from '@/lib/pulse-page'
 
 /** The three oldest waits and holds; a drain is one row however many Issues it holds. */
@@ -37,7 +36,7 @@ export function OldestCard({
           value: ageShort(row.since, now),
           href:
             row.number === null
-              ? navTarget({ to: '/', ...pulseFilters.field.show.link('held') })
+              ? navTarget(linkOptions({ to: '/work', search: { state: 'held' } as never }))
               : navTarget(linkOptions({ to: '/issues/$id', params: { id: String(row.number) } })),
         }))}
       />

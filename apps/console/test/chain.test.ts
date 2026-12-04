@@ -2,13 +2,11 @@ import { expect, test } from 'bun:test'
 import { type ChainModel, type ChainNode, standingOf } from '@software-factory/contract'
 import {
   blockersOf,
-  chainCounts,
   chainOf,
   dateWords,
   isolatedNote,
   issueNumber,
   lozengeOf,
-  projectsOf,
   scheduleOf,
   stateWord,
   untilWords,
@@ -55,6 +53,8 @@ const model: ChainModel = {
   blocking: {},
 }
 
+const ofRepo = (repo: string) => ({ own: (n: { repo: string | null }) => n.repo === repo })
+
 test('a satisfied edge is drawn only while its blocker is done: a reopened blocker holds nobody', () => {
   // issue_2 waits for issue_1 (open, blocking) and issue_9 (satisfied)
   expect(blockersOf(model.edges, new Set(['issue_9'])).get('issue_2')).toEqual(['issue_1', 'issue_9'])
@@ -70,16 +70,15 @@ test('nodes without an edge are counted, not drawn', () => {
 })
 
 test('a project keeps its nodes and the nodes an edge joins them to', () => {
-  const view = chainOf(model, { project: 'orion' })
+  const view = chainOf(model, ofRepo('orion'))
   expect(view.nodes.map((n) => n.id).sort()).toEqual(['issue_1', 'issue_2', 'issue_3', 'issue_9'])
-  const harbor = chainOf(model, { project: 'harbor' })
+  const harbor = chainOf(model, ofRepo('harbor'))
   expect(harbor.nodes).toEqual([])
   expect(harbor.edges).toEqual([])
   expect(harbor.isolated).toBe(2)
-  const argo = chainOf(model, { project: 'argo' })
+  const argo = chainOf(model, ofRepo('argo'))
   expect(argo.edges).toHaveLength(2)
   expect(argo.nodes.map((n) => n.id)).not.toContain('issue_9')
-  expect(projectsOf(model)).toEqual(['argo', 'harbor', 'orion'])
 })
 
 test('words and links: no ids, a number for an Issue only', () => {
@@ -104,7 +103,7 @@ const dated = (key: string, days: number, repo = 'quartz') => ({
 test('a row with a date is on the schedule, not isolated', () => {
   const withDates: ChainModel = { ...model, nodes: [...model.nodes, dated('later-report', 3, 'harbor')] }
   expect(chainOf(withDates).isolated).toBe(2)
-  expect(chainOf(withDates, { project: 'harbor' }).isolated).toBe(2)
+  expect(chainOf(withDates, ofRepo('harbor')).isolated).toBe(2)
 })
 
 test('the schedule is in date order with the axis from now to the last date', () => {
@@ -169,23 +168,12 @@ test('words for a date, a distance and a state the kit does not know', () => {
   expect(lozengeOf(node('issue_3', 'argo', 'C', 'issue', 'closed'))).toEqual({ state: 'closed' })
 })
 
-test('the sidebar count, the drawn nodes and the isolated note come from one function', () => {
-  const withSolo: ChainModel = { ...model, nodes: [...model.nodes, node('issue_6', 'argo', 'Alone')] }
-  const counts = chainCounts(withSolo)
-  for (const repo of projectsOf(withSolo)) {
-    const drawn = chainOf(withSolo, { project: repo }).nodes.filter((n) => n.repo === repo).length
-    expect(counts.projects[repo]?.drawn).toBe(drawn)
-    const total = withSolo.nodes.filter((n) => n.repo === repo && !n.notBefore).length
-    expect((counts.projects[repo]?.drawn ?? 0) + (counts.projects[repo]?.isolated ?? 0)).toBe(total)
-  }
-  expect(counts.projects.argo).toEqual({ drawn: 2, isolated: 1 })
-  expect(counts.isolated).toBe(chainOf(withSolo).isolated)
-})
-
 test('a scheduled node is neither drawn nor counted as isolated', () => {
   const scheduled: ChainModel = {
     ...model,
     nodes: [...model.nodes, { ...node('issue_7', 'argo', 'Later'), notBefore: '2026-12-01T00:00:00.000Z' }],
   }
-  expect(chainCounts(scheduled).projects.argo).toEqual({ drawn: 2, isolated: 0 })
+  const view = chainOf(scheduled)
+  expect(view.nodes.map((n) => n.id)).not.toContain('issue_7')
+  expect(view.isolated).toBe(chainOf(model).isolated)
 })

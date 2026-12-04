@@ -67,8 +67,8 @@ Capacity's.
 - **Header.** The page's name, then the flow line (a link to the Pulse), "N need you" (not on a phone, where the bar's
   badge says it) and the connection (Live, Polling, Reconnecting, Offline). Under it, only when true: a stuck update (two
   minutes, one button) and the age of the screen's own data once it is older than its poll interval.
-- **Page bar.** Each page's filters, written to its address so a filtered view is a link: the Pulse's project and origin (while its list is open),
-  Needs you's kind and project, Work's project, Reading's kind, project and "Show all", Targets' and Capacity's window.
+- **Page bar.** Each page's filters, written to its address so a filtered view is a link: Needs you's kind and project,
+  Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show all", Targets' and Capacity's window.
   The shipped bar folds them: a lone control stays in the bar, several share a "Filters" button where the container is
   narrow (Reading's three at every width). An old address (`?days=30`, `?hours=168`) opens
   what it opened. A project or origin list is a select: its choices come from the data.
@@ -83,7 +83,7 @@ Capacity's.
 - **Keys** (`lib/shortcuts.ts`, the one list; `?` shows it as an overlay by group). `g` then a letter opens each screen
   (`o n c p a t i`); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; Escape closes the peek or a popup first, then goes back from a page of one thing; `j` and `k` move through the
-  rows a page marks (`data-keynav`), Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (the Pulse's
+  rows a page marks (`data-keynav`) or a table's rows, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (the Pulse's
   trend, Targets, Capacity). Every key goes through `@tanstack/react-hotkeys` and shows in its display format; none
   fires inside a text field.
 
@@ -172,7 +172,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
 |-|-|
 | Pulse | Where does the factory stand right now, and what needs me first? |
 | Needs you | What wants my answer, my review or my hands? |
-| Work | What depends on what, and what holds the next step back? |
+| Work | Which Issue needs a move, and what holds it? |
 | Reading | What changed since you looked, and what is there to read? |
 | Projects | How is each project doing, and what runs, ships and comes next in it? |
 | Targets | Is the factory getting better against its targets, and where does it fall short? |
@@ -185,28 +185,46 @@ Each screen of the navigation answers one question, shown under its title (`purp
   shipped in 24 h with the week by day; the subscriptions; the machines with CPU and memory as one pair each; then one
   time chart whose counted tabs choose the series (Shipped, Running, Waiting, Not started) over 24 h, 7 d or 30 d. At 1800
   the answers sit side by side, at about 900 in two columns, at 390 each is a sentence with at most one mark and a tap
-  opens its sheet. The first visit of a morning shows the night's digest and the running endeavours above the bar. The
-  Issue list shows only while a filter is set. There are no state columns; Work is the view of the work.
+  opens its sheet. The first visit of a morning shows the night's digest and the running endeavours above the bar. It lists
+  no Issues: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
+  `?project=` or `?origin=` link redirects there.
 - **Needs you**: a "Since you were here" band on top, and under it one line of the owner's own load (the last 7 days: acts per 100 shipped Issues with the share that needed him, Errands per day, each beside its target; text, no cards, so the list stays near the top). Its head says since when, in words; each category that has something shows a
   figure, its label with an InfoHint, and one plain sentence of what happened and whether it wants anything from the owner;
   an empty category is absent, and what he may act on (Regressed, Incidents, Dropped) reads first. Its entries are SinceRows, never cards, and the detail lives in their popover. The inbox groups rows by kind and shows project, title and age. A selected row keeps its URL and opens beside the list when there is room, or in a sheet on the phone. J and K move between rows; Enter opens the focused row. A Decision
   shows its options as cards: the recommendation marked with its reason, cost and consequence per option, free text last.
   An Errand says what it is. A quarantined signal shows where it came from, when, and a link to its source.
-- **Projects**: one table on TanStack Table (`components/project/table.tsx`, the logic in `lib/project-table.ts`), one row per project in the owner's Herdr groups, busiest first, every figure from the one read `GET /v1/projects`. Each column answers one question with an in-cell visual and its figure right-aligned: Now (a `SegmentBar` of not started, in work and checking on a scale shared by the rows; Checking at half strength beside the part of its tone), Shipped 7 d (an hourly `Sparkline` and the count), Last ship, Cycle and Queue wait (medians with a trend arrow against the 7 days before, lower is good), Production (the lamp: bad for an open incident, warn for a regression in 7 days, accent while Checking, faint when quiet, with the age), Hygiene (probes clean of run, the oldest finding's age), Plan (a graphite meter of rows done; progress, never a warn tone), Leads (running, of the project's own cap where it states one). Sort on every header, a name search and quick filters (Red, Hygiene gaps, Moving, Idle), Groups or Flat, Compact (26 px rows: 32 projects in six groups fit 1800x1200) or Comfortable, columns to hide; the choices but not the filter stay per browser. Sticky header and name column; a row is the Tab stop with the arrows, Enter and a click open the project, hover or focus previews its digest. Below 40 rem each row is a card with the same cells. A project's page reads top-down and fills the width. Its header holds the name, a switcher between projects (a popover that keeps the tab that is open; the sidebar has no project list) and the links into the Overview, Chain and Artifacts with `?project=`, then the tabs. The project's own address is the first screen, which at 1800×1200 answers four questions with no scrolling and tells nothing twice: is it healthy (a band of three lamps with one sentence each: production, the checks, the project's files), what moves now (In work, with how many run and the reasons of the rest, five rows), what is next (Not started with its largest reasons, five rows, and the plan rows no Issue is on yet) and what shipped (a StatCard with the hourly bars of 7 days, then the newest five as SinceRows). A list longer than five ends in a count that opens its tab. The rest is a tab with its own address and its own reads: Work (every open Issue, sortable), Plan (every row with state, reason and progress), Shipped (production, then the last 7 days by day), Hygiene (each probe with its last run, the newest pass's findings and how each ended, earlier passes in a Fold) and Setup (`project.yaml` as a form with each key's meaning from the schema's descriptions and the raw file behind a toggle, then the monitors the door routes to the project).
+- **Projects**: one table on TanStack Table (`components/project/table.tsx`, the logic in `lib/project-table.ts`), one row per project in the owner's Herdr groups, busiest first, every figure from the one read `GET /v1/projects`. Each column answers one question with an in-cell visual and its figure right-aligned: Now (a `SegmentBar` of not started, in work and checking on a scale shared by the rows; Checking at half strength beside the part of its tone), Shipped 7 d (an hourly `Sparkline` and the count), Last ship, Cycle and Queue wait (medians with a trend arrow against the 7 days before, lower is good), Production (the lamp: bad for an open incident, warn for a regression in 7 days, accent while Checking, faint when quiet, with the age), Hygiene (probes clean of run, the oldest finding's age), Plan (a graphite meter of rows done; progress, never a warn tone), Leads (running, of the project's own cap where it states one). Sort on every header, a name search and quick filters (Red, Hygiene gaps, Moving, Idle), Groups or Flat, Compact (26 px rows: 32 projects in six groups fit 1800x1200) or Comfortable, columns to hide; the choices but not the filter stay per browser. Sticky header and name column; a row is the Tab stop with the arrows, Enter and a click open the project, hover or focus previews its digest. Below 40 rem each row is a card with the same cells. A project's page reads top-down and fills the width. Its header holds the name, a switcher between projects (a popover that keeps the tab that is open; the sidebar has no project list) and the links into the Pulse, Work and Reading with `?project=`, then the tabs. The project's own address is the first screen, which at 1800×1200 answers four questions with no scrolling and tells nothing twice: is it healthy (a band of three lamps with one sentence each: production, the checks, the project's files), what moves now (In work, with how many run and the reasons of the rest, five rows), what is next (Not started with its largest reasons, five rows, and the plan rows no Issue is on yet) and what shipped (a StatCard with the hourly bars of 7 days, then the newest five as SinceRows). A list longer than five ends in a count that opens its tab. The rest is a tab with its own address and its own reads: Work (every open Issue, sortable), Plan (every row with state, reason and progress), Shipped (production, then the last 7 days by day), Hygiene (each probe with its last run, the newest pass's findings and how each ended, earlier passes in a Fold) and Setup (`project.yaml` as a form with each key's meaning from the schema's descriptions and the raw file behind a toggle, then the monitors the door routes to the project).
 - **Issue**: a header (title, project, KindBadge, Lozenge, age, actions), a PropertyList of the facts, tabs for overview,
   activity (StepRail of the event log in words), evidence and checkpoints; a right panel with properties and the chain
   around it.
-- **Work** (the chain, `/chain`): basalt-ui's `ChainView` on a canvas step (the owner's choice over the 320 x 144 cards, Issue 4455): a node is the
-  title, a line with an Issue's number, the project and the seat letters, and the state as a word; a blocked edge is solid warn, a done one
-  dashed, and a legend names them. No local copy or restyle of
-  the part: what a node lacks (reason, age, kind, the planned outline) is basalt-ui's to add. **A chain of more than 60 nodes
-  opens collapsed** (`lib/chain-collapse.ts`): every open Issue, the plan rows that may file now (20 per project), and the 6 newest
-  closed Issues beside them are nodes; the rest of a project's plan is folded into **group nodes** with the count and the
-  project, one group per after-depth (four and more share the last), plus one for the closed Issues past the budget. A group
-  opens in place into its rows; "Fold all" closes them. Folds never show an internal id; the page note says how many
-  nodes are folded. Smaller chains are drawn whole. Under it a schedule puts every
-  row that waits on a date on a time axis from now, with a gridline per day or week (a row past 120 days sits in "Later",
-  after a break mark on the axis).
+- **Work** (`/work`; `/chain` redirects to its chain view): designed in the basalt-design order. **Question:** which Issue
+  needs a move, and what holds it. The four tasks: find stuck work, explain the limit, judge whether to plan, pick what
+  to change. **Surface:** on top, factory-wide, one `StatCell` per state (Running, Waiting, Ready,
+  Held: each filters the list; the verdict is the stalled count for Waiting, what the Pulse calls stuck for Held and the
+  longest time in the state for the other two; the board leaves the cells out, its columns count), what holds the most of the Ready work
+  back with its evidence (with no such limit, the Ready work counted by reason), whether it lasts (the Pulse's runway), limit and runway in Capacity's own words (`lib/capacity.ts`)
+  and what the Pulse calls stuck (a stalled lead; a chain, Spec or drain hold older than a week). Nothing of this is said of work that
+  did not load; under it one set of Issues in three forms, picked by tabs (`as=`). **Form:** a table compares Issues, a board shows how many
+  stand in each state, a chain shows who waits on whom. **Parts:** `useDataTable` (one table, its filters, search, sort
+  and saved views in the `PageBar`), `Board` with static `KanbanCard`s (the factory moves an Issue, never a drag),
+  `ChainView`. **Data:** a row is an open Issue (and what closed in the last day, once the state filter asks); state and
+  reason are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract), so its segments and limit link here
+  (`?state=ready&reason=tests`); the age is the time in the state, drawn as a bar against the longest in view. **States
+  and copy:** the table holds its rows' height while loading; "No Issue is open. One shows here when it is filed."; a
+  filtered empty offers Clear filters. On a phone the rows are list cards, the board shows one column with a switch and
+  the chain is its nested list. The board and the chain name the seat codes in view beside the tabs. Below the regular
+  width the chain's schedule is a list of the same cards.
+  The chain view is basalt-ui's `ChainView` on a canvas step (the owner's choice over the 320 x 144 cards, Issue 4455):
+  a node is the title, a line with an Issue's number, the project and the seat letters, and the state as a word; a blocked
+  edge is solid warn, a done one dashed, and a legend names them. No local copy or restyle of the part: what a node lacks
+  is basalt-ui's to add. It holds the Issues the list's filters keep and what an edge joins them to; plan rows stay only
+  while nothing but the project filter narrows. **A chain of more than 60 nodes opens collapsed**
+  (`lib/chain-collapse.ts`): every open Issue, the plan rows that may file now (20 per project), and the 6 newest closed
+  Issues beside them are nodes; the rest of a project's plan is folded into **group nodes** with the count and the
+  project, one group per after-depth (four and more share the last), plus one for the closed Issues past the budget. A
+  group opens in place into its rows; "Fold all" closes them. Folds never show an internal id; the note over the graph
+  says how many nodes are folded. Under it a schedule puts every row that waits on a date on a time axis from now, with a
+  gridline per day or week (a row past 120 days sits in "Later", after a break mark on the axis).
 - **Targets** (`/targets`; `/improve` redirects): ordered by what needs attention, not by topic. The KPIs of the catalogue in one band, "N of M targets met" beside the
   heading, off target first, then those with no target yet (the sub line says why), on target and not measured, all on one
   4-column lattice of StatCards; Friction, a ranked list (the top five with a bar, the count and the change

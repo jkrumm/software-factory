@@ -6,10 +6,10 @@
   "artifact.e2e.ts": 13,
   "chain-scale.e2e.ts": 13,
   "chain.e2e.ts": 13,
-  "flow.e2e.ts": 14,
+  "flow.e2e.ts": 16,
   "improve.e2e.ts": 12,
   "issue.e2e.ts": 10,
-  "keyboard.e2e.ts": 15,
+  "keyboard.e2e.ts": 11,
   "needs-you.e2e.ts": 10,
   "palette.e2e.ts": 6,
   "peek.e2e.ts": 7,
@@ -27,6 +27,8 @@
   "screenshots-tablet-dark.e2e.ts": 23,
   "screenshots-tablet-light.e2e.ts": 23,
   "since-band.e2e.ts": 22,
+  "work.e2e.ts": 38,
   "speed.e2e.ts": 10,
-  "capacity.e2e.ts": 20
+  "capacity.e2e.ts": 20,
+  "reading.e2e.ts": 10
 }

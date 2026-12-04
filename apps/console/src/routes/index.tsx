@@ -1,7 +1,4 @@
-import { openOfCounts } from '@software-factory/contract'
-import { createFileRoute } from '@tanstack/react-router'
-import { useControl } from 'basalt-ui'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { useSizeClass } from 'basalt-ui/page'
 import { lazy, Suspense } from 'react'
@@ -9,7 +6,6 @@ import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { MachinesCard, SubscriptionsCard } from '@/components/pulse/capacity'
 import { NeedsBanner, PulseHead } from '@/components/pulse/head'
-import { IssueList } from '@/components/pulse/issue-list'
 import { LimitCard } from '@/components/pulse/limit'
 import { Night } from '@/components/pulse/night'
 import { OldestCard } from '@/components/pulse/oldest'
@@ -19,20 +15,23 @@ import { ShippedCard } from '@/components/pulse/shipped'
 import { WorkCard } from '@/components/pulse/work'
 import { FlowSkeleton } from '@/components/skeletons'
 import { pulseFilters, pulseSearch } from '@/lib/filters'
-import { type FlowFilters, listStateOf, openSplits, originsOf, originWord, projectsOf } from '@/lib/flow'
 import { yoursOf } from '@/lib/needs'
 import { useNow } from '@/lib/now'
-import { pick } from '@/lib/pick-control'
 import { useAccounts, useFlow, useMachines, useNeeds, usePulse } from '@/lib/queries'
 import { useScreen, useScreenNote } from '@/lib/screen'
+import { workSearchOf } from '@/lib/work'
 
 // the chart code stays out of the entry: `main.tsx` asks for it beside the Pulse's first data
 const PulseChart = lazy(() => import('@/components/pulse/time-chart'))
 
 export const Route = createFileRoute('/')({
-  /** `show` lists one Pulse state's Issues; `state`, `project` and `origin` filter the list: `/?show=held` is a view. */
+  /** The Pulse lists no Issues: an old `show`, `state`, `project` or `origin` address is a view of Work. */
   validateSearch: pulseSearch,
   search: { middlewares: pulseFilters.middlewares },
+  beforeLoad: ({ search }) => {
+    const target = workSearchOf(search)
+    if (target) throw redirect({ to: '/work', search: target as never, replace: true })
+  },
   component: Pulse,
 })
 
@@ -68,10 +67,6 @@ function Pulse() {
   const machinesQuery = useMachines()
   const screen = useScreen(flowQuery)
   const note = useScreenNote(screen, flowQuery.error)
-  const [project] = useControl(pulseFilters.field.project)
-  const [origin] = useControl(pulseFilters.field.origin)
-  const [show] = useControl(pulseFilters.field.show)
-  const state = listStateOf(Route.useSearch().state)
   const size = useSizeClass()
   const now = useNow(30_000)
   const data = flowQuery.data
@@ -94,31 +89,6 @@ function Pulse() {
     )
   }
 
-  const filters: FlowFilters = {
-    ...(project ? { project } : {}),
-    ...(origin ? { origin } : {}),
-    ...(state ? { state } : {}),
-  }
-  const listed = Boolean(show || state || project || origin)
-  // the open Issues behind each option, so the picker says where the work is
-  const open = (key: 'repo' | 'origin', values: readonly string[]) => {
-    const splits = openSplits(data, key)
-    return values.map((value) => ({ value, count: splits[value] ? openOfCounts(splits[value]) : 0 }))
-  }
-  const projects = projectsOf(data)
-  const origins = originsOf(data)
-  const controls = filterSlot([
-    spec(pulseFilters.field.project, 'Project', {
-      as: pick,
-      options: [{ value: '', label: 'All' }, ...projects.map((value) => ({ value, label: value }))],
-      facets: open('repo', projects),
-    }),
-    spec(pulseFilters.field.origin, 'Origin', {
-      as: pick,
-      options: [{ value: '', label: 'All' }, ...origins.map((value) => ({ value, label: originWord(value) }))],
-      facets: open('origin', origins),
-    }),
-  ])
   const items = needs.data ? yoursOf(needs.data.items).toSorted((a, b) => b.ageMs - a.ageMs) : []
   const phone = size === 'compact'
   // six tracks on the desk, two on a tablet: the spans are static classes of the one or the other
@@ -126,18 +96,13 @@ function Pulse() {
 
   return (
     <Page fluid>
-      <PageHeader title="Pulse" compact {...(listed ? { controls } : {})} />
+      <PageHeader title="Pulse" compact />
       <div className="flex flex-col gap-3">
         <NeedsBanner count={needs.data?.counts.yours ?? 0} {...(items[0] ? { oldest: items[0] } : {})} now={now} />
         <PulseHead pulse={pulse} query={pulseQuery} />
-        {listed ? (
-          <IssueList key={show || state || 'all'} data={data} filters={filters} show={show} pulse={pulse} now={now} />
-        ) : null}
         <Night now={now} />
         {phone ? (
           <PhoneAnswers
-            // a link inside a sheet that lists a state closes the sheet
-            key={show}
             pulse={pulse}
             flow={data}
             accounts={accountsQuery.data}

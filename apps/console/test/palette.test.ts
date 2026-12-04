@@ -214,7 +214,6 @@ describe('the thing in view', () => {
     const project = contextActions({ type: 'project', name: 'argo' }, facts)
     expect(project.map((a) => a.title)).toEqual([
       'Open argo in Work',
-      "Show argo's Issues on the Pulse",
       'Copy link to argo',
       'Copy CLI command: factory plan show argo',
     ])
@@ -224,7 +223,7 @@ describe('the thing in view', () => {
   test('they are listed on an empty query and ranked by textScore on a query', () => {
     const context = contextActions({ type: 'project', name: 'argo' }, facts)
     const withContext = { ...source([]), context }
-    expect(searchPalette('', withContext).context).toHaveLength(4)
+    expect(searchPalette('', withContext).context).toHaveLength(3)
     expect(ids(searchPalette('chain', withContext).context)).toEqual(['context-chain'])
     expect(searchPalette('zzz', withContext).context).toEqual([])
     expect(searchPalette('chain', source([])).context).toEqual([])

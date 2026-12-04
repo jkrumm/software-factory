@@ -6,7 +6,7 @@ basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Needs you, 
 Targets and the Issue page). `DESIGN.md` "The frame" holds its design.
 
 **Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with one section,
-the seven places (Pulse `/`, Needs you, Work `/chain`, Reading `/reading`, Projects, Capacity `/capacity`, Targets
+the seven places (Pulse `/`, Needs you, Work `/work`, Reading `/reading`, Projects, Capacity `/capacity`, Targets
 `/targets`) with the needs count, and under them the build, server version and uptime (`components/header/build-block.tsx`);
 icons only up to 1199 px. Below 840 px the section bar holds the first four and More the rest. The header holds the page
 name, the flow line of `GET /v1/pulse` (`lib/pulse.ts`), "N need you" and basalt-ui's `ConnectionIndicator`. Host and
@@ -40,7 +40,7 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 
 ## Projects
 
-`/projects` is one table on TanStack Table (`components/project/table.tsx`; sorting, filters, stored choices and the lamp in `lib/project-table.ts`) fed by one read, `GET /v1/projects`, which carries every figure and the digest the row previews on hover; one row per project in the owner's Herdr groups, busiest first, a card per project below 40 rem; a row opens `/projects/<name>`, and so does **every project chip** of the Console (Issue cards and rows, Needs you, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers). The Pulse's own project filter is in its page bar. The page (`routes/projects.$name*.tsx`, `components/project/`) reads top-down. Its header holds the name, a project switcher (a popover that lands on the tab that is open; there is no project list in the rail), the links to the Pulse, Work and Reading filtered to the project, and the tabs. The project's own address is the first screen, built for 1800 by 1200 with no scrolling: a health band of three answers (production: incidents, regressions and what is in Watch; the checks: the hygiene probes that found or failed; the project files: a `project.yaml` or plan that does not parse), then Moving now (In work, with how many run and the reasons of the rest, five rows), Next (Not started with its largest reasons, five rows, and the plan rows no Issue is on yet, which are Planned and never summed with the three counts) and Shipped (the hourly bars of 7 days and the newest five); each list ends in a count that opens the tab with the rest, and nothing is shown twice. The other screens are tabs with their own address and their own reads: `/work` (every open Issue, sortable, from the cached `GET /v1/flow` so it is as live as the Pulse), `/plan` (`GET /v1/projects/:name/plan`: every row with state, reason and progress), `/shipped` (production and the last 7 days by day), `/hygiene` (`GET /v1/projects/:name/hygiene`: the probe catalogue with each probe's last run, the newest pass's findings and how each ended, the last five passes) and `/setup` (`GET /v1/projects/:name/setup`: the `project.yaml` as a form with each key's meaning from the schema's descriptions, the raw file behind a toggle, and the monitors the door routes to the project). Every tab also reads `GET /v1/projects/:name` (counts, hourly and daily shipped, Watch, incidents and regressions, the monitors). A project the factory has not read is a 404 and the page says so; a work project is shown to the owner only. The words and sums are pure logic in `src/lib/project.ts`.
+`/projects` is one table on TanStack Table (`components/project/table.tsx`; sorting, filters, stored choices and the lamp in `lib/project-table.ts`) fed by one read, `GET /v1/projects`, which carries every figure and the digest the row previews on hover; one row per project in the owner's Herdr groups, busiest first, a card per project below 40 rem; a row opens `/projects/<name>`, and so does **every project chip** of the Console (Issue cards and rows, Needs you, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers). The page (`routes/projects.$name*.tsx`, `components/project/`) reads top-down. Its header holds the name, a project switcher (a popover that lands on the tab that is open; there is no project list in the rail), the links to the Pulse, and to Work and Reading filtered to the project, and the tabs. The project's own address is the first screen, built for 1800 by 1200 with no scrolling: a health band of three answers (production: incidents, regressions and what is in Watch; the checks: the hygiene probes that found or failed; the project files: a `project.yaml` or plan that does not parse), then Moving now (In work, with how many run and the reasons of the rest, five rows), Next (Not started with its largest reasons, five rows, and the plan rows no Issue is on yet, which are Planned and never summed with the three counts) and Shipped (the hourly bars of 7 days and the newest five); each list ends in a count that opens the tab with the rest, and nothing is shown twice. The other screens are tabs with their own address and their own reads: `/work` (every open Issue, sortable, from the cached `GET /v1/flow` so it is as live as the Pulse), `/plan` (`GET /v1/projects/:name/plan`: every row with state, reason and progress), `/shipped` (production and the last 7 days by day), `/hygiene` (`GET /v1/projects/:name/hygiene`: the probe catalogue with each probe's last run, the newest pass's findings and how each ended, the last five passes) and `/setup` (`GET /v1/projects/:name/setup`: the `project.yaml` as a form with each key's meaning from the schema's descriptions, the raw file behind a toggle, and the monitors the door routes to the project). Every tab also reads `GET /v1/projects/:name` (counts, hourly and daily shipped, Watch, incidents and regressions, the monitors). A project the factory has not read is a 404 and the page says so; a work project is shown to the owner only. The words and sums are pure logic in `src/lib/project.ts`.
 
 ## Pulse
 
@@ -51,6 +51,8 @@ screen of the navigation shows the question it answers under its title (`purpose
 `src/queries/pulse.ts`; the rest is `GET /v1/pulse`, `/v1/flow`, `/v1/flow/trend`, `/v1/needs`, `/v1/accounts` and
 `/v1/machines` (`useMachines` in `src/lib/queries.ts`, shared with Capacity, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
+It lists no Issues: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
+`?project=` or `?origin=` link on `/` redirects there (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
 
 - **Four states, not the three counts.** Running, Waiting, Ready and Held come from `GET /v1/pulse` and exclude each other
   (`docs/language.md` "Where work stands"). The bar's legend counts them and the line under it opens `/?show=<state>`.
@@ -100,28 +102,32 @@ received and the screen's note, then Promote and Dismiss.
 `?kind=` and `?project=` filter the list (both in the URL and the page bar, each option's count reflecting the other
 filter; `?item=` stays the deep link, and the deep-linked item shows even when the filters would hide it).
 
-## Chain
+## Work
 
-`/chain` draws the dependencies between Issues and plan rows across projects from `GET /v1/chain` with basalt-ui's
-`ChainView` (`basalt-ui docs ChainView`; its layout is the kit's own: left to right, a blocker left of the node that waits for
-it), loaded as its own chunk so the other screens do not carry it. The route's `loader` imports that chunk and prefetches the
-chain, so the router fetches both on hover and focus of the rail link, and `main.tsx` preloads the route when the page is
-idle. The page is `<Page full>`: a compact header, the graph on a canvas step, and the schedule under it. A node is the title, a
-line with an Issue's number, the project and an Issue's seat letters, and the state as a word; a plan row has no number and reads
-Planned. An Issue node opens the Issue in the peek, a plan row its project. An edge from an open blocker is solid warn, from a
-closed one dashed, and the legend names both (the part's warn outline on a waiting node does not render in 3.0.0, signalled
-upstream). Zoom, pan,
-the trace of a node and the nested list on a narrow container are the part's. Nodes with no edge and no date are not drawn:
-the header counts them, and the project filter's count is the nodes the graph draws for that project (`chainCounts` in
-`src/lib/chain.ts`, one source for both). `?project=argo` keeps that project's nodes and every node an edge joins them to, so
-an edge across projects stays readable. With no edge the graph part says "No dependencies".
+`/work` (`routes/work.tsx`) is the one place that lists Issues: the open ones from `GET /v1/flow`, as a **list** (basalt-ui's
+`DataTable`), a **board** by state or the **chain**, picked by `as=`. The address holds the filters by column name
+(`?state=ready&reason=tests&project=argo`, `src/lib/work-url.ts`); saved views and the table's own layout stay on the
+device. States and reasons are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract, `src/lib/work.ts`); what
+closed in the last day is listed once the state filter asks. Above the views, factory-wide, one cell per state, what holds
+the Ready work, whether it lasts and what the Pulse calls stuck (`components/work/summary.tsx`). `DESIGN.md` "The
+screens" holds the design.
+
+**Chain** (`as=chain`; `/chain` redirects there). The dependencies between Issues and plan rows across projects from
+`GET /v1/chain` with basalt-ui's `ChainView` (`basalt-ui docs ChainView`; its layout is the kit's own: left to right, a
+blocker left of the node that waits for it), its own chunk so the list does not carry it. A node is the title, a line with
+an Issue's number, the project and an Issue's seat letters, and the state as a word; a plan row has no number and reads
+Planned. An Issue node opens the Issue in the peek, a plan row its project. An edge from an open blocker is solid warn, from
+a closed one dashed, and the legend names both. Zoom, pan, the trace of a node and the nested list on a narrow container
+are the part's. Nodes with no edge and no date are not drawn: the note over the graph counts them. The list's filters pick
+the Issues, and every node an edge joins them to stays, so an edge across projects stays readable. With no edge the graph
+part says "No dependencies".
 
 **Schedule** (`components/chain/schedule.tsx`, the logic in `scheduleOf` in `src/lib/chain.ts`): every plan row with a
 `notBefore` under the project filter, with or without an edge, as a marker on a time axis from now to the last date inside 120
 days (at least 7 days), day ticks up to 14 days and Monday ticks after, in mono, a "Now" mark at the left. Each row has a chip
 (title, project, date, "in 6 days"); a chip that would cover a later date's dot sits above that chip, so every dot's stem reaches its own chip; tick labels thin out to every nth when they would touch, and the first one is left out when it would touch "Now"; a row whose date has passed and is still not filed
 is pinned at Now as "due"; a row past the horizon is in the "Later" cell at the right end with its date. The picture is
-`aria-hidden`; a visually hidden table lists the same rows for a screen reader. On a phone the band scrolls inside itself.
+`aria-hidden`; a visually hidden table lists the same rows for a screen reader. Below the regular width the band is a list of the same chips.
 `tests/e2e/chain.e2e.ts` compares the page with the API on a seeded chain across two projects (`seed-chain.ts`, whose plan dates
 are computed from the seed time).
 
@@ -213,7 +219,7 @@ burst) invalidate, once, the lists and the pages they can alter; the aggregates 
 classes; on the Pulse: the time chart) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
 first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks:
 the entry holds the shell and the screens that are small, with their libraries (TanStack, Base UI) in a `vendor` chunk loaded
-beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/chain`), react-markdown
+beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/work`, itself a split route), react-markdown
 (`/artifacts`) and the command palette (cmdk, loaded when it is first opened) are their own chunks, all precached by the
 service worker. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
 Keys must not carry a timestamp that moves with each answer, or the row is rebuilt on every refetch.

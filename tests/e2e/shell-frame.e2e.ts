@@ -40,7 +40,7 @@ for (const size of SIZES) {
     }) => {
       const pulse = await api<PulseModel>(apiUrl, '/v1/pulse')
       const count = await needsCount(apiUrl)
-      await page.goto('/chain')
+      await page.goto('/work')
       await expect(chip(page)).toHaveText(/Live/)
       await expect(flowLine(page)).toHaveAttribute('href', '/')
       // a stale reading says so in place of the server's line
@@ -81,11 +81,20 @@ for (const size of SIZES) {
       },
     )
 
-    test('a page keeps its filters in its page bar and writes them to the address', async ({ page }) => {
-      await page.goto('/chain')
+    test('Work keeps its filters in its table and writes them to the address', async ({ page }) => {
+      await page.goto('/work')
       await expect(chip(page)).toBeVisible()
-      await pickFilter(page, 'Project', /^quartz/)
-      await expect(page).toHaveURL(/\/chain\?project=quartz$/)
+      await page
+        .locator('[data-slot="page-bar-controls"]')
+        .getByRole('button', { name: /Filter/ })
+        .click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Project', exact: true }).click()
+      await page
+        .getByRole('dialog')
+        .getByRole('checkbox', { name: /quartz|argo/ })
+        .first()
+        .check()
+      await expect(page).toHaveURL(/\/work\?project=/)
       expect(await sideways(page)).toBeLessThanOrEqual(0)
     })
   })
@@ -120,8 +129,9 @@ test('the addresses of before keep opening what they opened', async ({ page }) =
   await expect(page).toHaveURL(/\/capacity\?hours=14d$/)
   await expect(pressed('14 days')).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/?project=argo&state=inWork')
-  await expect(page.locator('[data-slot="page-bar-controls"]')).toContainText('argo')
-  await expect(page.getByTestId('flow-list').getByTestId('flow-row').first()).toBeVisible()
+  await expect(page).toHaveURL(/\/work\?/)
+  expect(new URL(page.url()).searchParams.get('project')).toBe('argo')
+  await expect(page.locator('main [data-activatable][tabindex]').first()).toContainText('argo')
 })
 
 test('Needs you: the page bar narrows to one kind, and a kind with nothing waiting links back', async ({

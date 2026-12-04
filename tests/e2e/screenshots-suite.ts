@@ -8,12 +8,13 @@ const OUT = join(import.meta.dir, 'out', 'screenshots')
 const SCREENS = [
   { name: 'needs-you', path: '/needs-you' },
   { name: 'overview', path: '/' },
-  { name: 'overview-working', path: '/?state=inWork' },
-  { name: 'overview-project', path: '/?project=argo' },
+  { name: 'work', path: '/work' },
+  { name: 'work-waiting', path: '/work?state=waiting' },
+  { name: 'work-board', path: '/work?as=board' },
   { name: 'projects', path: '/projects' },
   { name: 'project-argo', path: '/projects/argo' },
   { name: 'project-argo-setup', path: '/projects/argo/setup' },
-  { name: 'chain', path: '/chain' },
+  { name: 'chain', path: '/work?as=chain' },
   { name: 'targets', path: '/targets' },
   { name: 'targets-30', path: '/targets?days=30' },
   { name: 'capacity', path: '/capacity' },
@@ -287,7 +288,7 @@ export function screenshotSuite(variantName: VariantName) {
       await shotFull('peek-overview-issue')
       await open(`/?peek=issues/${rich}&peekTab=activity`)
       await shotFull('peek-overview-issue-activity')
-      await open(`/chain?peek=issues/${middle}&peekTab=checkpoints`)
+      await open(`/work?as=chain&peek=issues/${middle}&peekTab=checkpoints`)
       await shotFull('peek-chain-issue')
       await open(`/needs-you?peek=artifacts/${shotSpec}`)
       await shotFull('peek-needs-artifact')
@@ -316,9 +317,8 @@ export function screenshotSuite(variantName: VariantName) {
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toBeHidden()
 
-      // the filters: two pills in the bar from the regular container up, one button below it; the Pulse's bar has them
-      // while a list is open
-      await page.goto('/?state=inWork')
+      // the filters: two pills in the bar from the regular container up, one button below it
+      await page.goto('/needs-you')
       await page.waitForLoadState('networkidle')
       const folded = page.getByRole('button', { name: /^Filters?\b/ })
       const pill = page.locator('[data-slot="page-bar-controls"] button').first()

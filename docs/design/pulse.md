@@ -23,5 +23,5 @@ States: every card keeps its slots while it reads; a figure nobody counted is a 
 nothing in flight is one empty state. The night's digest and the running endeavours show above the bar on the first visit
 between 05:00 and noon, for half an hour.
 
-The Issue list opens under the flow line only while `?show=`, `?state=`, `?project=` or `?origin=` is set, with the
-project and origin filters in the page bar. It moves to Work when Work takes those addresses.
+The Pulse lists no Issues and has no page filters: a state's line, an exception and an oldest-wait row open Work
+filtered, and an old `?show=`, `?state=`, `?project=` or `?origin=` address on `/` redirects there.

@@ -124,7 +124,7 @@ export function LimitCard({
       }}
       // with nothing holding the ready Issues the series is context, not the answer: it takes less of the page
       {...(model && !model.limit ? { height: 'short' as const } : {})}
-      actions={[{ id: 'work', label: 'Open Work', icon: GraphIcon, href: navTarget(linkOptions({ to: '/chain' })) }]}
+      actions={[{ id: 'work', label: 'Open Work', icon: GraphIcon, href: navTarget(linkOptions({ to: '/work' })) }]}
       footer={
         model
           ? [

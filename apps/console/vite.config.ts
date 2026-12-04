@@ -67,10 +67,11 @@ export default defineConfig({
     tanstackRouter({
       target: 'react',
       autoCodeSplitting: true,
-      // only the artifacts route (react-markdown, 176 KB) is its own chunk; the other routes stay in the entry
+      // the artifacts route (react-markdown, 176 KB) and Work (basalt's table, board and chain) are chunks of their own; the other routes stay in the entry
       codeSplittingOptions: {
         defaultBehavior: [],
-        splitBehavior: ({ routeId }) => (routeId === '/_reading/artifacts/$id' ? [['component']] : undefined),
+        splitBehavior: ({ routeId }) =>
+          routeId === '/_reading/artifacts/$id' || routeId === '/work' ? [['component']] : undefined,
       },
     }),
     react(),

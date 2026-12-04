@@ -1,7 +1,10 @@
 # Every waived rule and every seam use in this app, one line each.
 # Written by `basalt-ui lint --stats`: commit it, never edit it by hand.
 seam cell apps/console/src/components/capacity/subscriptions.tsx
+seam cell apps/console/src/lib/work-table.tsx
+seam cell apps/console/src/lib/work-table.tsx
 seam control-kind apps/console/src/lib/pick-control.tsx
+seam custom-field apps/console/src/lib/work-table.tsx
 seam frame-body apps/console/src/components/capacity/limit.tsx
 seam frame-body apps/console/src/components/pulse/time-chart.tsx
 seam frame-body apps/console/src/components/throughput/host-chart.tsx

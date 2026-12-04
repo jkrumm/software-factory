@@ -10,7 +10,7 @@ import {
   OPEN_ISSUE_STATES,
   type OpenIssueState,
 } from './vocab.ts'
-import { Standing, WorkCounts } from './work-words.ts'
+import { Standing, WITH_LEAD_TREND_STATES, WorkCounts } from './work-words.ts'
 
 /**
  * The Console's computed screens: what waits on the owner, the Issues by state, the chain, the KPIs and the friction. Each
@@ -2576,6 +2576,28 @@ export type PulseState = (typeof PULSE_STATES)[number]
 /** Why an Issue is held on purpose: the queue or its project drains, a filed date, another Issue, a Spec. */
 export const HOLD_KINDS = ['drain', 'date', 'chain', 'spec'] as const
 export type HoldKind = (typeof HOLD_KINDS)[number]
+
+const HELD_KINDS: ReadonlySet<string> = new Set<HoldKind>(HOLD_KINDS)
+
+/** The one state an open Issue is in: a lead has it (the watch included), it waits, only capacity keeps it, or it is held on purpose. */
+export const pulseStateOf = (issue: { state: string; queueKind: string | null }): PulseState => {
+  // the one list the trend's `withLead` series counts too
+  if ((WITH_LEAD_TREND_STATES as readonly string[]).includes(issue.state)) return 'running'
+  if (issue.state === 'waiting') return 'waiting'
+  return issue.queueKind !== null && HELD_KINDS.has(issue.queueKind) ? 'held' : 'ready'
+}
+
+/** The stored reason an open Issue stands under in its Pulse state: what `?reason=` names on the Console's Work screen. */
+export const pulseReasonOf = (issue: {
+  state: string
+  waitReason: string | null
+  queueKind: string | null
+}): string => {
+  const state = pulseStateOf(issue)
+  if (state === 'running') return issue.state
+  if (state === 'waiting') return issue.waitReason ?? 'unknown'
+  return issue.queueKind ?? (issue.state === 'settling' ? 'settling' : 'none')
+}
 
 /** A hold older than this, or a drain nobody is recorded as having set, is an exception. */
 export const PULSE_HOLD_EXCEPTION_DAYS = 7

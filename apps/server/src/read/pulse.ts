@@ -1,18 +1,18 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
-  HOLD_KINDS,
   type HoldKind,
   type MachineModel,
   type OpenIssueState,
   PULSE_HOLD_EXCEPTION_DAYS,
   PULSE_STALE_MS,
-  WITH_LEAD_TREND_STATES,
   type PulseEvidence,
   type PulseException,
   type PulseHold,
   type PulseModel,
   type PulseState,
+  pulseReasonOf,
+  pulseStateOf,
   type QueueStatesView,
   QUEUE_REASONS,
   reasonOf,
@@ -95,7 +95,6 @@ export interface PulseFacts {
   nameOf: (project: string) => string
 }
 
-const HELD: ReadonlySet<string> = new Set<HoldKind>(HOLD_KINDS)
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0)
 const iso = (date: Date): string => date.toISOString()
 const round1 = (value: number): number => Math.round(value * 10) / 10
@@ -111,20 +110,11 @@ function medianOf(values: readonly number[]): number {
 const minutes = (ms: number): string => `${round1(ms / 60_000)} min`
 const hoursWords = (ms: number): string => `${Math.floor(ms / HOUR_MS)} h`
 
-/** The one state an open Issue is in: a lead has it (the watch included), it waits, only capacity keeps it, or it is held on purpose. */
-function pulseStateOf(issue: Pick<PulseIssue, 'state' | 'queue'>): PulseState {
-  // the one list the trend's `withLead` series counts too
-  if ((WITH_LEAD_TREND_STATES as readonly string[]).includes(issue.state)) return 'running'
-  if (issue.state === 'waiting') return 'waiting'
-  return issue.queue && HELD.has(issue.queue.kind) ? 'held' : 'ready'
-}
-
-/** The stored reason an Issue stands under in its Pulse state. */
-const reasonKeyOf = (issue: PulseIssue, state: PulseState): string => {
-  if (state === 'running') return issue.state
-  if (state === 'waiting') return issue.waitReason ?? 'unknown'
-  return issue.queue?.kind ?? (issue.state === 'settling' ? 'settling' : 'none')
-}
+const stateInput = (issue: PulseIssue) => ({
+  state: issue.state,
+  waitReason: issue.waitReason,
+  queueKind: issue.queue?.kind ?? null,
+})
 
 const wordOf = (issue: PulseIssue): string =>
   reasonOf({ state: issue.state, waitReason: issue.waitReason, queueKind: issue.queue?.kind ?? null })?.word ??
@@ -387,12 +377,12 @@ function exceptionsOf(
 /** The Pulse from its facts: pure, so a fixture answers it. */
 export function pulseOf(facts: PulseFacts): PulseModel {
   const by: Record<PulseState, PulseIssue[]> = { running: [], waiting: [], ready: [], held: [] }
-  for (const issue of facts.issues) by[pulseStateOf(issue)].push(issue)
+  for (const issue of facts.issues) by[pulseStateOf(stateInput(issue))].push(issue)
   const states = Object.fromEntries(
     (Object.keys(by) as PulseState[]).map((state) => {
       const reasons: Record<string, number> = {}
       for (const issue of by[state]) {
-        const key = reasonKeyOf(issue, state)
+        const key = pulseReasonOf(stateInput(issue))
         reasons[key] = (reasons[key] ?? 0) + 1
       }
       return [
