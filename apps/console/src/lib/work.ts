@@ -79,7 +79,7 @@ export interface WorkRow {
   seat: FlowIssue['seat']
   /** when it entered its state (closed: when it closed) */
   since: string
-  /** the time in that state, ms, and the longest of the rows in view: the age bar */
+  /** the time in that state, ms, and the longest of all listed rows, filtered ones too: a filter keeps the bar's length */
   age: number
   oldest: number
 }

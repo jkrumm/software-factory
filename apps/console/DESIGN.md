@@ -209,7 +209,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
   and saved views in the `PageBar`), `Board` with static `KanbanCard`s (the factory moves an Issue, never a drag),
   `ChainView`. **Data:** a row is an open Issue (and what closed in the last day, once the state filter asks); state and
   reason are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract), so its state lines, exceptions and oldest waits link here
-  (`?state=ready&reason=tests`); the age is the time in the state, drawn as a bar against the longest in view. **States
+  (`?state=ready&reason=tests`); the age is the time in the state, drawn as a bar against the longest listed. **States
   and copy:** the table holds its rows' height while loading; "No Issue is open. One shows here when it is filed."; a
   filtered empty offers Clear filters. On a phone the rows are list cards, the board shows one column with a switch and
   the chain is its nested list. The board and the chain name their seat codes beside the tabs. Below the regular

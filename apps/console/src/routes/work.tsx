@@ -33,7 +33,7 @@ export const Route = createFileRoute('/work')({
 })
 
 /** What the seat codes of these rows (the board's cards, the chain's nodes) stand for. */
-function SeatLegend({ rows }: { rows: readonly WorkRow[] }) {
+function SeatLegend({ rows }: { rows: readonly Pick<WorkRow, 'seat'>[] }) {
   const seats = new Map(
     rows.flatMap((row) => (row.seat ? [[seatCode(row.seat), `${row.seat.tier} ${row.seat.effort}`] as const] : [])),
   )
@@ -140,8 +140,10 @@ function Work() {
         {views.chips}
         {/* the chain draws blockers outside the filter, so its legend covers every open Issue */}
         {shown === 'list' ? null : (
-          // a board card shows no planned seat
-          <SeatLegend rows={shown === 'board' ? matched.filter((row) => !row.seat?.planned) : (open ?? [])} />
+          // a board card shows no planned seat; the chain writes a code on every node, closed blockers included
+          <SeatLegend
+            rows={shown === 'board' ? matched.filter((row) => !row.seat?.planned) : (chain.data?.nodes ?? [])}
+          />
         )}
       </div>
       {shown === 'chain' ? (
