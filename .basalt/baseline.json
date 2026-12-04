@@ -12,7 +12,7 @@
     "jsx-a11y/no-static-element-interactions": 1,
     "jsx-a11y/prefer-tag-over-role": 1,
     "react-hooks/exhaustive-deps": 1,
-    "react/set-state-in-effect": 2,
+    "react/set-state-in-effect": 1,
     "shadcn/no-arbitrary-values": 1,
     "shadcn/no-restyle": 21
   },

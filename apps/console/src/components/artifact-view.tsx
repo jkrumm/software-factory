@@ -17,6 +17,7 @@ import { ArtifactSkeleton } from '@/components/skeletons'
 import { Badge } from 'basalt-ui/ui/badge'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from 'basalt-ui/ui/resizable'
 import { FORMAT_WORDS, GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
+import { createDrafts } from '@/lib/drafts'
 import { lozengeStateOf } from '@/lib/issue-page'
 import { useMediaQuery } from '@/lib/media'
 import { setReadingSize, useReadingSize } from '@/lib/reading'
@@ -121,6 +122,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
   }, [id, shown])
   const other = useArtifact(id, compare, compare !== undefined)
   const now = useNow(30_000)
+  // words still being written (a general comment, an edit, a verdict note) outlive the pane switch below, which builds its panes anew
+  const [drafts] = useState(createDrafts)
   const [selected, setSelected] = useState<Selected | null>(null)
   const [cleared, setCleared] = useState(0)
   const [focus, setFocus] = useState<Focus | null>(null)
@@ -307,7 +310,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
               ) : null}
             </nav>
             <ReadingSizeControl size={reading} onChange={setReadingSize} />
-            {reviewable ? <VerdictControl key={detail.revision} detail={detail} now={now} /> : null}
+            {reviewable ? <VerdictControl key={detail.revision} detail={detail} now={now} drafts={drafts} /> : null}
           </div>
         </div>
       </header>
@@ -374,6 +377,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
   const commentsBody = (
     <Annotations
       detail={detail}
+      drafts={drafts}
       items={items}
       review={review}
       focus={focus}

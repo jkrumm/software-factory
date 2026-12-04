@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import { VerdictButton } from '@/components/verdict-button'
 import { postVerdict } from '@/lib/api'
+import { type Drafts, useDraft } from '@/lib/drafts'
 import { POPOVER_WIDTH, popoverPosition, VERDICT_CHOICES, VERDICT_CONSEQUENCES, VERDICT_WORDS } from '@/lib/artifact'
 import type { Review } from '@/lib/review'
 import { cn } from 'basalt-ui/core/cn'
@@ -150,10 +151,14 @@ const verdictOwnerWords = (by: 'owner' | 'factory' | 'orchestrator'): string =>
  * The owner's verdict on the revision shown, in the page header: the three words and an optional note behind one button;
  * once given, the verdict as a Lozenge with its note and time behind it.
  */
-export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: number }) {
+export function VerdictControl({ detail, now, drafts }: { detail: ArtifactDetail; now: number; drafts: Drafts }) {
   const given = detail.verdicts.find((verdict) => verdict.revision === detail.revision)
-  const [choice, setChoice] = useState<keyof typeof VERDICT_WORDS | null>(null)
-  const [note, setNote] = useState('')
+  // the form is kept above the pane that holds it: a layout switch builds the pane anew, and the form stays open as it was
+  const [chosen, setChoice] = useDraft(drafts, `verdict-choice:${detail.revision}`)
+  const choice = VERDICT_CHOICES.find((verdict) => verdict === chosen) ?? null
+  const [written, setNote] = useDraft(drafts, `verdict-note:${detail.revision}`)
+  const note = written ?? ''
+  const [shown, setShown] = useDraft(drafts, `verdict-open:${detail.revision}`)
   const write = useWrite(detail.artifact.id, (verdict: keyof typeof VERDICT_WORDS) =>
     postVerdict(detail.artifact.id, {
       verdict,
@@ -163,7 +168,7 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
   )
 
   const verdictForm = (label: string) => (
-    <Popover>
+    <Popover open={shown !== undefined} onOpenChange={(open) => setShown(open ? '' : undefined)}>
       <PopoverTrigger render={<Button type="button" variant="primary" size="sm" />}>{label}</PopoverTrigger>
       <PopoverContent aria-label={label} align="end" className="flex w-96 flex-col gap-3">
         <div role="group" aria-label="Verdict" className="flex flex-col gap-2.5">
@@ -185,7 +190,7 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
         <Textarea
           aria-label="Verdict note"
           value={note}
-          onChange={(event) => setNote(event.target.value)}
+          onChange={(event) => setNote(event.target.value === '' ? undefined : event.target.value)}
           placeholder="A note for the lead (needed for Changes)"
           className="min-h-16 text-sm"
         />
