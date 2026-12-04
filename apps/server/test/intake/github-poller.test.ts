@@ -595,7 +595,8 @@ describe('the GitHub red checks source', () => {
   })
 
   describe('a check of a workflow that only runs by hand', () => {
-    const BRANCH_RUNS = `${API}/repos/o/r/actions/runs?branch=main&status=completed&per_page=100`
+    const WORKFLOWS = `${API}/repos/o/r/actions/workflows?per_page=100`
+    const RELEASE_RUNS = `${API}/repos/o/r/actions/workflows/7/runs?branch=main&status=completed&per_page=1`
     const release = (conclusion: string, sha = SHA1) => ({
       name: 'Semantic Release',
       head_sha: sha,
@@ -604,18 +605,18 @@ describe('the GitHub red checks source', () => {
       html_url: 'https://github.com/o/r/actions/runs/99/job/990',
       workflow_name: 'Make Release',
     })
-    /** the head carries no check run; the branch's runs are one dispatched earlier (and an older one of another workflow) */
+    /** the head carries no check run; the newest completed run of the workflow on the branch is one dispatched earlier */
     function dispatched(...jobs: Record<string, unknown>[]) {
       const { world, answer } = checksWorld()
       world.sha = SHA2
       return {
         world,
         answer: (url: string): Response | undefined => {
-          if (url === BRANCH_RUNS) {
+          if (url === WORKFLOWS) return Response.json({ workflows: [{ id: 7 }] })
+          if (url === RELEASE_RUNS) {
             return Response.json({
               workflow_runs: [
                 { id: 99, workflow_id: 7, event: 'workflow_dispatch', status: 'completed', run_attempt: 1 },
-                { id: 98, workflow_id: 7, event: 'workflow_dispatch', status: 'completed', run_attempt: 1 },
               ],
             })
           }
@@ -635,7 +636,6 @@ describe('the GitHub red checks source', () => {
       expect(checks.map((r) => [r.alert?.subject, r.alert?.event, r.alert?.status])).toEqual([
         ['o/r:Semantic Release', `up@${SHA1}:Semantic Release`, 'up'],
       ])
-      expect(gh.calls.filter((c) => c.url.includes('/actions/runs/98'))).toHaveLength(0)
     })
 
     test('a red newest run keeps it down: nothing is sent', async () => {
@@ -645,16 +645,39 @@ describe('the GitHub red checks source', () => {
       expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
     })
 
+    test('a red newest run of another workflow keeps the name down, whatever a green of one says', async () => {
+      const { answer } = dispatched(release('success'))
+      const otherRuns = `${API}/repos/o/r/actions/workflows/8/runs?branch=main&status=completed&per_page=1`
+      const gh = setup({
+        projects: [WITH_CHECKS],
+        answer: (url) => {
+          if (url === WORKFLOWS) return Response.json({ workflows: [{ id: 7 }, { id: 8 }] })
+          if (url === otherRuns) {
+            return Response.json({
+              workflow_runs: [{ id: 97, workflow_id: 8, event: 'push', status: 'completed', run_attempt: 1 }],
+            })
+          }
+          if (url === `${API}/repos/o/r/actions/runs/97/jobs?filter=latest&per_page=100`) {
+            return Response.json({ jobs: [{ ...release('failure'), workflow_name: 'Lint' }] })
+          }
+          return answer(url)
+        },
+        subjects,
+      })
+      await gh.poller.pass()
+      expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
+    })
+
     test('a subject with no open episode, or whose name is on the head, reads no run history', async () => {
       const { world, answer } = dispatched(release('success'))
       const settled = setup({ projects: [WITH_CHECKS], answer, subjects: closed })
       await settled.poller.pass()
-      expect(settled.calls.some((c) => c.url === BRANCH_RUNS)).toBe(false)
+      expect(settled.calls.some((c) => c.url === WORKFLOWS)).toBe(false)
 
       world.runs = [{ ...release('failure', SHA2), workflow_name: undefined }]
       const onHead = setup({ projects: [WITH_CHECKS], answer, subjects })
       await onHead.poller.pass()
-      expect(onHead.calls.some((c) => c.url === BRANCH_RUNS)).toBe(false)
+      expect(onHead.calls.some((c) => c.url === WORKFLOWS)).toBe(false)
       expect(onHead.received.filter((r) => r.signal.source === 'checks').map((r) => r.alert?.status)).toEqual(['down'])
     })
 
@@ -663,7 +686,7 @@ describe('the GitHub red checks source', () => {
       world.runs = [{ name: 'lint', head_sha: SHA2, status: 'completed', conclusion: 'failure', html_url: null }]
       const gh = setup({
         projects: [WITH_CHECKS],
-        answer: (url) => (url === BRANCH_RUNS ? new Response('boom', { status: 500 }) : answer(url)),
+        answer: (url) => (url === WORKFLOWS ? new Response('boom', { status: 500 }) : answer(url)),
         subjects,
       })
       await gh.poller.pass()
@@ -672,23 +695,17 @@ describe('the GitHub red checks source', () => {
       expect(gh.logged).toContain('github intake: o/r branch-runs 500')
     })
 
-    test('a full page of branch runs heals nothing: a workflow beyond it may have the name red', async () => {
+    test('a full page of workflows heals nothing: a workflow beyond it may have the name red', async () => {
       const { answer } = dispatched(release('success'))
-      const full = Array.from({ length: 100 }, (_, i) => ({
-        id: 99,
-        workflow_id: i + 1,
-        event: 'workflow_dispatch',
-        status: 'completed',
-        run_attempt: 1,
-      }))
+      const full = Array.from({ length: 100 }, (_, i) => ({ id: i + 1 }))
       const gh = setup({
         projects: [WITH_CHECKS],
-        answer: (url) => (url === BRANCH_RUNS ? Response.json({ workflow_runs: full }) : answer(url)),
+        answer: (url) => (url === WORKFLOWS ? Response.json({ workflows: full }) : answer(url)),
         subjects,
       })
       await gh.poller.pass()
       expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
-      expect(gh.logged).toContain('github intake: o/r a full page of branch runs, no check is healed from them')
+      expect(gh.logged).toContain('github intake: o/r a full page of workflows, no check is healed from them')
     })
 
     test('a completed run is read once across passes', async () => {
@@ -991,7 +1008,7 @@ describe('the GitHub red checks source', () => {
           const id = /\/actions\/runs\/(\d+)\/jobs\?/.exec(url)?.[1]
           if (id) return Response.json({ jobs: world.jobs[Number(id)] ?? [] })
           // no run on the branch beyond the head's: the open `lint` is not healed by history
-          if (url.startsWith(`${API}/repos/o/r/actions/runs?branch=`)) return Response.json({ workflow_runs: [] })
+          if (url === `${API}/repos/o/r/actions/workflows?per_page=100`) return Response.json({ workflows: [] })
           return new Response('none', { status: 404 })
         },
       })

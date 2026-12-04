@@ -178,7 +178,7 @@ the repo's labelled GitHub issues). A repo with no CI files nothing. A work proj
 - **A check only a hand dispatch runs.** Its check run exists on the sha it was dispatched at, and a release's own commits
   skip CI, so the head never carries it again. For an open subject with no check of its name on the head, the poll reads
   the newest completed run of each workflow on the default branch: a green there and no red heals it, a red keeps it
-  down. A subject whose name is on the head is judged by the head alone. A full page of 100 branch runs heals nothing (one
+  down. A subject whose name is on the head is judged by the head alone. A full page of 100 workflows heals nothing (one
   log line): a workflow beyond it may have the name red.
 - **The weekly `check` probe** is skipped where the watch stands for it: the file says `checks.ci: true`, or asks for
   the watch (`signals.github.checks: true`). A repo with neither keeps the probe, since the watch sees only what CI runs.

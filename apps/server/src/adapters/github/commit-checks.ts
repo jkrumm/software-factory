@@ -8,6 +8,10 @@ const FULL_CHECKS_PAGE = 'a full page of checks, more may be unseen'
 
 const GithubCommit = z.looseObject({ sha: z.string().min(1) })
 
+const WorkflowList = z.looseObject({
+  workflows: z.array(z.looseObject({ id: z.number().int() })),
+})
+
 const WorkflowRuns = z.looseObject({
   workflow_runs: z.array(
     z.looseObject({
@@ -98,27 +102,33 @@ export function commitChecks(deps: CommitChecksDeps) {
 
   return {
     /**
-     * The jobs of the newest completed run of each workflow on a branch, newest run first, wherever the branch head
-     * stands now: a workflow only dispatched by hand has no run on the head. Always Actions jobs, so a token that may
-     * not read check runs sees the same; a completed run's jobs are read once. A full page of runs is no whole answer (a
-     * workflow whose newest run fell off it would go unseen, and another's green could heal what it has red): none.
+     * The jobs of the newest completed run of each workflow on a branch, wherever the branch head stands now: a workflow
+     * only dispatched by hand has no run on the head. Asked per workflow, so a busy branch (over a page of runs) still
+     * answers for each. Always Actions jobs, so a token that may not read check runs sees the same; a completed run's
+     * jobs are read once. A full page of workflows is no whole answer (a workflow beyond it may have the name red): none.
      */
     async branchJobsOf(repo: string, branch: string): Promise<CheckRunItem[] | null> {
-      const listed = await read(
-        `${api}/repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=${CHECKS_PAGE_SIZE}`,
-        WorkflowRuns,
-      )
-      if (listed.workflow_runs.length >= CHECKS_PAGE_SIZE) {
-        log(repo, 'a full page of branch runs, no check is healed from them')
+      const workflows = await read(`${api}/repos/${repo}/actions/workflows?per_page=${CHECKS_PAGE_SIZE}`, WorkflowList)
+      if (workflows.workflows.length >= CHECKS_PAGE_SIZE) {
+        log(repo, 'a full page of workflows, no check is healed from them')
         return null
       }
-      // GitHub lists the newest run first
-      const newest = new Map<number, (typeof listed.workflow_runs)[number]>()
-      for (const run of listed.workflow_runs) if (!newest.has(run.workflow_id)) newest.set(run.workflow_id, run)
       const before = branchJobs.get(repo)
       const kept = new Map<string, CheckRunItem[]>()
       const found: CheckRunItem[] = []
-      for (const run of newest.values()) {
+      const newest = []
+      for (const { id } of workflows.workflows) {
+        // GitHub lists the newest run first
+        const listed = await read(
+          `${api}/repos/${repo}/actions/workflows/${id}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=1`,
+          WorkflowRuns,
+        )
+        const run = listed.workflow_runs[0]
+        if (run) newest.push(run)
+      }
+      // a run id grows with time: the newest run's jobs come first, so the green healFromBranch takes is the newest one
+      newest.sort((a, b) => b.id - a.id)
+      for (const run of newest) {
         const attempt = `${run.id}:${run.run_attempt}`
         const jobs = before?.get(attempt) ?? (await jobsOf(repo, run.id))
         kept.set(attempt, jobs)
