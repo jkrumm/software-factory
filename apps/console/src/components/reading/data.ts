@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { entriesOf, hiddenRows, rowsOf } from '@/lib/artifacts'
-import { useArtifactList, useCollectionList, useIssueCards } from '@/lib/queries'
+import { useArtifactList, useCollectionList, useIssueCards } from '@/queries/palette'
 
 /** The artifacts as rows, what the default view hides, and the collections with their pages: Reading's list and its panes. */
 export function useReadingData() {

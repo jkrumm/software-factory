@@ -41,7 +41,8 @@ import {
   VERDICTS,
 } from '@/lib/needs'
 import { artifactPreview, plainExcerpt } from '@/lib/plain'
-import { useArtifact, useDecision, useErrands } from '@/lib/queries'
+import { useArtifact } from '@/queries/detail'
+import { useDecision, useErrands } from '@/queries/needs'
 import { CardBodySkeleton } from '@/components/skeletons'
 import { Command } from '@/components/needs/desk'
 import { DecisionCase } from '@/components/needs/decision-case'

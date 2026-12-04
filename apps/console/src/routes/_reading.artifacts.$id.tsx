@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import * as z from 'zod'
 import { ArtifactView } from '@/components/artifact-view'
-import { artifactQuery, PREFETCH_STALE_MS, prefetchDetail, queryClient } from '@/lib/queries'
+import { artifactQuery, prefetchDetail } from '@/queries/detail'
+import { PREFETCH_STALE_MS, queryClient } from '@/queries/client'
 import { issueNumber } from '@/lib/policy'
 
 const Search = z.object({

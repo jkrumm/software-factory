@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PlanTable } from '@/components/project/activity'
 import { ProjectTabSkeleton } from '@/components/skeletons'
-import { prefetchProjectTab, useProjectPlan } from '@/lib/queries'
+import { prefetchProjectTab, useProjectPlan } from '@/queries/projects'
 
 /** Plan: every row of the plan with its state and why, and how far it is. Reads only the plan. */
 export const Route = createFileRoute('/projects/$name/plan')({

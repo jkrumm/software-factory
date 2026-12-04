@@ -1,0 +1,37 @@
+import { queryOptions, useQuery } from '@tanstack/react-query'
+import { liveQuery } from 'basalt-ui/data'
+import { fetchArtifact, fetchIssue } from '@/lib/api'
+import { retryUnlessMissing, streamFed, streamFedUnlessMissing, warm } from './client.ts'
+import { prefetchDecision } from './needs.ts'
+
+/** One artifact revision (the latest when `revision` is undefined); polls like the lists. */
+export const artifactQuery = (id: string, revision?: number) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['artifact', id, revision ?? 'latest'],
+      queryFn: ({ signal }) => fetchArtifact(id, revision, signal),
+    }),
+    streamFed,
+  )
+
+export function useArtifact(id: string, revision?: number, enabled = true) {
+  return useQuery({ ...artifactQuery(id, revision), enabled })
+}
+
+/** One Issue's page, by number or ref; polls like the lists. An unknown Issue (404) is not retried and not polled. */
+const issueQuery = (id: string) =>
+  liveQuery(
+    queryOptions({ queryKey: ['issue', id], queryFn: ({ signal }) => fetchIssue(id, signal), retry: retryUnlessMissing }),
+    streamFedUnlessMissing,
+  )
+
+export function useIssue(id: string) {
+  return useQuery(issueQuery(id))
+}
+
+/** Warms what opening a Decision, an artifact or an Issue reads, on a hover or a focus: the page then opens on data. */
+export function prefetchDetail(kind: 'decision' | 'artifact' | 'issue', id: string): void {
+  if (kind === 'decision') prefetchDecision(id)
+  else if (kind === 'artifact') warm(artifactQuery(id))
+  else warm(issueQuery(id))
+}

@@ -3,11 +3,12 @@ import { ProjectTable } from '@/components/project/table'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { ProjectIndexSkeleton } from '@/components/skeletons'
 import { useNow } from '@/lib/now'
-import { projectIndexQuery, queryClient, useProjectIndex } from '@/lib/queries'
+import { projectIndexQuery, useProjectIndex } from '@/queries/projects'
+import { queryClient } from '@/queries/client'
 import { useScreen, useScreenNote } from '@/lib/screen'
 
 export const Route = createFileRoute('/projects/')({
-  loader: () => void queryClient.prefetchQuery(projectIndexQuery),
+  loader: () => void queryClient.query(projectIndexQuery).catch(() => undefined),
   component: Projects,
 })
 

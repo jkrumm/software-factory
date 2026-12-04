@@ -2,7 +2,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import { WorkList } from '@/components/project/activity'
 import { ProjectTabSkeleton } from '@/components/skeletons'
 import { useNow } from '@/lib/now'
-import { prefetchProjectTab, useFlow, useProjectPage } from '@/lib/queries'
+import { prefetchProjectTab, useProjectPage } from '@/queries/projects'
+import { useFlow } from '@/queries/work'
 
 /** Work: every open Issue of the project, sortable. Reads only the cached Flow. */
 export const Route = createFileRoute('/projects/$name/work')({

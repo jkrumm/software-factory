@@ -18,7 +18,8 @@ import {
   stuckWords,
 } from '@/lib/capacity'
 import { LANGUAGE } from '@/lib/language.gen'
-import { useCapacityLoop, useFlowTrend } from '@/lib/queries'
+import { useCapacityLoop } from '@/queries/figures'
+import { useFlowTrend } from '@/queries/work'
 import { msWords, windowName } from '@/lib/throughput'
 
 interface Point {

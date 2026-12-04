@@ -5,7 +5,7 @@ import { ProjectChrome } from '@/components/project/chrome'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { ProjectSkeleton } from '@/components/skeletons'
 import { useNow } from '@/lib/now'
-import { prefetchProject, useProjectPage } from '@/lib/queries'
+import { prefetchProject, useProjectPage } from '@/queries/projects'
 import { useScreen, useScreenNote } from '@/lib/screen'
 
 /**

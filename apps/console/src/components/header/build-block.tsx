@@ -3,7 +3,7 @@ import { ageWords } from '@/lib/age'
 import { BUILD_ID } from '@/lib/build'
 import { useConnection } from '@/lib/connection'
 import { buildTime } from '@/lib/freshness'
-import { useHost } from '@/lib/queries'
+import { useHost } from '@/queries/figures'
 import { uptimeWords } from '@/lib/strip'
 import { useUpdatePhase } from '@/lib/update'
 

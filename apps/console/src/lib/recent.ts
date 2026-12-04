@@ -1,5 +1,7 @@
 import { useRouterState } from '@tanstack/react-router'
+import { persisted } from 'basalt-ui'
 import { useEffect } from 'react'
+import { adoptStored } from './adopt-stored.ts'
 import { pageViewOf, viewOf } from './palette.ts'
 
 export type RecentType = 'issue' | 'artifact' | 'collection' | 'project'
@@ -10,7 +12,6 @@ export interface RecentEntry {
   at: number
 }
 
-const KEY = 'console-recent'
 const LIMIT = 8
 
 const isEntry = (value: unknown): value is RecentEntry => {
@@ -23,24 +24,27 @@ const isEntry = (value: unknown): value is RecentEntry => {
   )
 }
 
+/** Read entry by entry: one the shape no longer fits is dropped, the rest kept. */
+const recent = persisted<unknown[]>('console-recent', { version: 1, initial: [] })
+adoptStored(recent, 'console-recent', (raw) => {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+})
+
 /** The last visited things, newest first; empty when storage is missing or holds something else. */
 export function readRecent(): RecentEntry[] {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter(isEntry).slice(0, LIMIT) : []
-  } catch {
-    return []
-  }
+  const stored = recent.get()
+  return Array.isArray(stored) ? stored.filter(isEntry).slice(0, LIMIT) : []
 }
 
-/** Puts a visit first, replacing an earlier visit of the same thing; keeps the last eight. */
+/** Puts a visit first, replacing an earlier visit of the same thing; keeps the last eight. A full or blocked storage keeps them for this page. */
 export function recordVisit(entry: RecentEntry): void {
-  try {
-    const rest = readRecent().filter((old) => old.type !== entry.type || old.id !== entry.id)
-    localStorage.setItem(KEY, JSON.stringify([entry, ...rest].slice(0, LIMIT)))
-  } catch {
-    // storage full or blocked: recents are a convenience
-  }
+  const rest = readRecent().filter((old) => old.type !== entry.type || old.id !== entry.id)
+  recent.set([entry, ...rest].slice(0, LIMIT))
 }
 
 /** Records the Issue, artifact, collection or project a page or its peek shows, as the address changes. Call it once, in the shell. */

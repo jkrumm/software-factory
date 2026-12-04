@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { HygieneSection } from '@/components/project/setup'
 import { ProjectTabSkeleton } from '@/components/skeletons'
 import { useNow } from '@/lib/now'
-import { prefetchProjectTab, useProjectHygiene } from '@/lib/queries'
+import { prefetchProjectTab, useProjectHygiene } from '@/queries/projects'
 
 /** Hygiene: the probe catalogue with each probe's state and the open findings. Reads only the hygiene. */
 export const Route = createFileRoute('/projects/$name/hygiene')({

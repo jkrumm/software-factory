@@ -11,7 +11,7 @@ import { ageWords } from '@/lib/age'
 import { markCollectionRead } from '@/lib/api'
 import { type CollectionEntry, type Hidden, HIDDEN_WORDS } from '@/lib/artifacts'
 import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
-import { queryClient } from '@/lib/queries'
+import { queryClient } from '@/queries/client'
 import type { Endeavour } from '@/lib/reading-list'
 import { figureWords } from '@/lib/reading-list'
 

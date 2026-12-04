@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ageWords } from './age.ts'
 import { refreshingRead, staleReads, type PolledRead, type StaleRead } from './freshness.ts'
 import { useLastEventAt, useLive } from './live.ts'
-import { queryClient } from './queries.ts'
+import { queryClient } from '@/queries/client'
 import { getFailingSince, restartPhase, RESTART_WINDOW_MS, subscribeFailing } from './restart.ts'
 
 const AGE_REFRESH_MS = 30_000

@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { ProjectIndexRow } from '@software-factory/contract'
 import { Facts } from 'basalt-ui/page'
 import { Card, CardBand, Inset } from 'basalt-ui/ui/card'
-import { prefetchProject } from '@/lib/queries'
+import { prefetchProject } from '@/queries/projects'
 import { HygieneCell, NowCell, PlanCell, ProductionCell, ShippedCell } from './cells'
 
 /**

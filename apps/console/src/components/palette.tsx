@@ -42,7 +42,9 @@ import {
   type ViewFacts,
   viewOf,
 } from '@/lib/palette'
-import { collectionListQuery, useFlow, useIssueCards, useNeeds, usePaletteArtifacts } from '@/lib/queries'
+import { collectionListQuery, useIssueCards, usePaletteArtifacts } from '@/queries/palette'
+import { useFlow } from '@/queries/work'
+import { useNeeds } from '@/queries/needs'
 import { readRecent, recordVisit, type RecentType } from '@/lib/recent'
 import { setThemePreference, type ThemePreference } from '@/lib/theme'
 

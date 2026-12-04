@@ -1,5 +1,6 @@
 import { persisted, useControl } from 'basalt-ui'
 import { z } from 'zod'
+import { adoptStored } from './adopt-stored.ts'
 
 /**
  * The reading size of a rendered artifact, Markdown and HTML alike: smaller, default, larger, remembered per browser. The
@@ -15,15 +16,18 @@ export const READING_LABEL: Record<ReadingSize, string> = {
   larger: 'Larger text',
 }
 
+const isSize = (value: unknown): value is ReadingSize => READING_SIZES.includes(value as ReadingSize)
+
 const readingSize = persisted<ReadingSize>('console-reading-size', {
   version: 1,
   initial: 'default',
   schema: z.enum(['smaller', 'default', 'larger']),
 })
+adoptStored(readingSize, 'console-reading-size', (raw) => (isSize(raw) ? raw : undefined))
 
+/** The default is stored too, so a choice once made is never read again from the key it had before. */
 export function setReadingSize(size: ReadingSize) {
-  if (size === 'default') readingSize.reset()
-  else readingSize.set(size)
+  readingSize.set(size)
 }
 
 /** The reading size, live: a change in this tab or in another one reaches every artifact on the page. */

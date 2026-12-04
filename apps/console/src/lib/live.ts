@@ -27,9 +27,12 @@ let live = false
 let lastEventAt: number | null = null
 const listeners = new Set<() => void>()
 
+let rearm: (() => void) | undefined
+
 function setLive(value: boolean) {
   if (live === value) return
   live = value
+  rearm?.()
   for (const listener of listeners) listener()
 }
 
@@ -42,6 +45,9 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
+
+/** True while the event stream is open, for code outside React: a query's cadence reads it (`streamFed`). */
+export const isLive = (): boolean => live
 
 /** True while the event stream is open; the queries poll while it is not. */
 export const useLive = (): boolean => useSyncExternalStore(subscribe, () => live)
@@ -60,6 +66,12 @@ export const useLastEventAt = (): number | null => useSyncExternalStore(subscrib
  * Returns the function that stops it.
  */
 export function startLive(queryClient: QueryClient): () => void {
+  // a query's cadence follows the stream: setting an observer's own options again re-reads its interval at once
+  rearm = () => {
+    for (const query of queryClient.getQueryCache().getAll()) {
+      for (const observer of query.observers) observer.setOptions(observer.options)
+    }
+  }
   let arrived: (Change | null)[] = []
   let arrivedForAggregates: (Change | null)[] = []
   const flush = (aggregates: boolean) => {

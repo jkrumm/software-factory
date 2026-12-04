@@ -6,7 +6,10 @@
  * container can reach it and no skeleton is left on the page, then forgets them.
  */
 
-const STORE_KEY = 'console-scroll-keep'
+import { persisted } from 'basalt-ui'
+import { z } from 'zod'
+import { tabStorage } from './tab-storage.ts'
+
 /** A stored position older than this belongs to no reload of ours. */
 const KEEP_MAX_AGE_MS = 2 * 60_000
 /** A page whose data never comes has nothing to put the position back on. */
@@ -93,29 +96,24 @@ export function placeKept(surface: Surface, pending: Record<string, Position>): 
   return left
 }
 
-function parse(text: string | null): Kept | null {
-  if (!text) return null
-  try {
-    const value = JSON.parse(text) as Kept
-    return typeof value.url === 'string' && typeof value.at === 'number' && typeof value.boxes === 'object'
-      ? value
-      : null
-  } catch {
-    return null
-  }
-}
+const Position = z.object({ top: z.number(), left: z.number() })
+const KeptShape = z.object({ url: z.string(), at: z.number(), boxes: z.record(z.string(), Position) }).nullable()
+
+/** One reload's positions, for this tab only: a full or blocked storage loses the position, never the reload. */
+const store = persisted<Kept | null>('console-scroll-keep', {
+  version: 1,
+  initial: null,
+  schema: KeptShape,
+  storage: tabStorage,
+})
 
 const addressOf = (location: Location): string => location.pathname + location.search + location.hash
 
 /** Stores where every scrolled container is, just before the page reloads for a new bundle. */
 export function keepScroll(): void {
-  try {
-    const kept = keepOf(surfaceOf(document), addressOf(location), Date.now())
-    if (kept) sessionStorage.setItem(STORE_KEY, JSON.stringify(kept))
-    else sessionStorage.removeItem(STORE_KEY)
-  } catch {
-    // a full or blocked storage loses the position, never the reload
-  }
+  const kept = keepOf(surfaceOf(document), addressOf(location), Date.now())
+  if (kept) store.set(kept)
+  else store.reset()
 }
 
 const INPUTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
@@ -125,13 +123,8 @@ const INPUTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
  * once, and so does `GIVE_UP_MS`: a position is never fought for against a hand on the page.
  */
 export function restoreKeptScroll(): void {
-  let kept: Kept | null = null
-  try {
-    kept = parse(sessionStorage.getItem(STORE_KEY))
-    sessionStorage.removeItem(STORE_KEY)
-  } catch {
-    return
-  }
+  const kept = store.get()
+  store.reset()
   if (!keptFor(kept, addressOf(location), Date.now())) return
   const surface = surfaceOf(document)
   let pending = kept.boxes

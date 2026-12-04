@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Overview } from '@/components/project/overview'
-import { prefetchProjectOverview } from '@/lib/queries'
+import { prefetchProjectOverview } from '@/queries/projects'
 
 /** The first screen of a project: health, what moves now, what is next, what shipped. */
 export const Route = createFileRoute('/projects/$name/')({

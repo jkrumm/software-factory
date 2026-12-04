@@ -5,7 +5,7 @@ import { navTarget } from 'basalt-ui/router'
 import { Skeleton } from '@/components/kit/skeleton'
 import { LINK } from '@/components/project/parts'
 import { limitHeadline, limitHolds, runwayWords } from '@/lib/capacity'
-import { usePulse } from '@/lib/queries'
+import { usePulse } from '@/queries/pulse'
 import {
   NOTHING_STUCK,
   oldestOf,

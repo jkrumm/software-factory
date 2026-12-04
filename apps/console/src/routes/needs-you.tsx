@@ -27,7 +27,7 @@ import {
 } from '@/lib/needs'
 import { needsFilters } from '@/lib/filters'
 import { useNow } from '@/lib/now'
-import { useOpenIssueCards, useNeeds } from '@/lib/queries'
+import { useOpenIssueCards, useNeeds } from '@/queries/needs'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { z } from 'zod'
 
