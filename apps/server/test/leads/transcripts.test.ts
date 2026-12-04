@@ -158,6 +158,26 @@ describe('archive', () => {
   })
 })
 
+describe('the last write of a transcript', () => {
+  test('is the newer of an OpenCode database and its write-ahead log, and null outside the roots', async () => {
+    const dir = join(projects, 'oc')
+    mkdirSync(dir, { recursive: true })
+    const db = join(dir, 'ses_a.db')
+    writeFileSync(db, '')
+    const old = new Date('2026-01-01T00:00:00Z')
+    const newer = new Date('2026-01-02T00:00:00Z')
+    utimesSync(db, old, old)
+    const tails = fileTranscriptTails({ projectsDirs: async () => [projects] })
+    expect(await tails.lastWrite(db)).toEqual({ ok: true, value: old })
+    writeFileSync(`${db}-wal`, '')
+    utimesSync(`${db}-wal`, newer, newer)
+    expect(await tails.lastWrite(db)).toEqual({ ok: true, value: newer })
+    const outside = fileTranscriptTails({ projectsDirs: async () => [join(projects, 'elsewhere')] })
+    expect(await outside.lastWrite(db)).toEqual({ ok: true, value: null })
+    expect(await tails.lastWrite(join(dir, 'missing.db'))).toEqual({ ok: true, value: null })
+  })
+})
+
 describe('tidy', () => {
   test('attempts archived longer ago than the retention are deleted, younger ones kept, 0 keeps all', async () => {
     plainArchive(1, 1, 100)

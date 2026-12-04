@@ -173,6 +173,8 @@ every setting a loader reads, with its default, is in [settings](settings.md). E
 
 **Walls and moves.** A lead that hits an account's limit stalls as `wall` until the window resets (`wallResetAt`, `windowOf`), and the account is marked limit-hit until then (`windowHit`, `hitUntil`: the package's `exhausted` mark, which the picker honours over any sample). A quiet turn on an
 account the factory closed below its own limit is a lead working, not a wall; `holdWalledLeads` stalls it only when the account is `spentOf`.
+A working lead whose open turn has had no hook event and no transcript write for three hours lost its turn's end
+(`endSilentTurns`): it is recorded, the session reads idle and the steward wakes it.
 While its account is closed and another is open, the steward moves the lead (`moveWalled`): the same session resumes under the other
 account's `CLAUDE_CONFIG_DIR`. A woken lead takes its admitted account, which never refuses its resume; owed places go oldest first.
 A resting lead (dormant, a shell, or its turn ended) whose account is `spentOf` is moved the same way before a note

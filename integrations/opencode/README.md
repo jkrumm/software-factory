@@ -18,10 +18,12 @@ derives the lead's state the same way.
 
 Inert without `FACTORY_SESSION`. A hook that fails, times out or is not installed never fails a turn. Calls go out one at a time, in order.
 
-## Unproven until the first real attempt
+## The re-prompt
 
-The re-prompt (`ctx.session.prompt`) on a sent-back stop and after a compaction was not exercised by the spike that found the events (Issue 4226): where the plugin context has no such function, the line is dropped and the
-turn goes on. The shared `gh` (`integrations/claude-code/bin`) is not on an OpenCode lead's PATH.
+The line of a sent-back stop, and the one after a compaction, go back with `ctx.session.prompt`. It runs the `prompt` hook before it resolves, so it is never awaited inside the reporter's queue (an await there left every later report unsent, Issue 4451).
+A sent-back stop is not recorded by the server; where the line cannot be put back (no such function, or it fails) the reporter says the stop again with `stop_hook_active`, which is let through.
+
+The shared `gh` (`integrations/claude-code/bin`) is not on an OpenCode lead's PATH.
 
 ## Test
 

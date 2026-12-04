@@ -6,7 +6,7 @@ import { noteLead } from './leads-note.ts'
 import { finalizeLead } from './leads-finalize.ts'
 import { followLeads } from './leads-follow.ts'
 import { quiesceLeads } from './leads-quiesce.ts'
-import { holdWalledLeads } from './leads-held.ts'
+import { endSilentTurns, holdWalledLeads } from './leads-held.ts'
 import { type ApiErrorMemory, handleApiErrors } from './leads-api-errors.ts'
 import { type LeadDeps } from './leads.ts'
 import { runOutbox } from './outbox.ts'
@@ -73,6 +73,17 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
         'error',
         `held leads failed: ${error instanceof Error ? error.message : String(error)}`,
         'leads.held_failed',
+        errorAttrs(error),
+      )
+    })
+  }
+  // After the wall: a turn silent for hours with nothing written had its end lost, and only an ended turn is nudged.
+  if (!draining()) {
+    await endSilentTurns(deps.leads).catch((error: unknown) => {
+      reportLine(
+        'error',
+        `silent turns failed: ${error instanceof Error ? error.message : String(error)}`,
+        'leads.silent_turns_failed',
         errorAttrs(error),
       )
     })
