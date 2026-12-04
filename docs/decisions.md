@@ -667,3 +667,16 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   level 2 stays no input, so NL56's blips do not hold admission, and the swap ceiling of 75 % of RAM stays the admission's own guard
   (24 GiB; the swap file stood at 5). Decided: the lead aim reads these three, not the level alone. Revert: the one commit.
   Count after a day: the `aim` hours and the step wait of `factory read capacity-loop` beside the minutes at level 2.
+
+- **NL68 A level 2 with swap steady takes one test slot off instead of halving (Issue 4866, 2026-12-04).** It narrows the slot
+  aim's rule of NL47 and Issue 3608's once-per-episode halving. On 4 December from 13:00 to 15:47Z every halving of level 2
+  came with swap flat and no swapouts, the aim stood at 2.2 to 2.7 under 12 to 13 leads, and a mini step waited 219 to 228
+  minutes an hour. Measured over those hours (`host_class_samples`, medians of the minutes): the owner's apps held 12 GiB, the
+  tenants 6.3 and the system 5.7, flat; level-2 minutes differed by the steps (3.7 live with learned peaks of 4.8 GiB, against
+  2.3 with 3.1 at level 1) and by about 0.4 GiB of lead sessions. From 29 November, 162 of 265 level-2 episodes lasted one
+  minute and 234 at most three, and the share of minutes with swap growing showed no rise with the running steps (5 % at one
+  holder, 1 to 2 % at four, five and seven). So a level 2 alone takes one slot off, once per episode; growing swap and swapouts
+  over the ceiling still halve every minute, level 4 still drops to one. Rejected: the lead aim yielding a lead, because it only
+  gates new leads and the sessions are not what moves in those minutes. Not shown: that more steps add no swap; the count after
+  a day is where that shows. Revert: the one commit. Count after a day, at ten or more leads: mini wait minutes per hour under
+  60 and no more swap-growth episodes than the day before.

@@ -171,8 +171,12 @@ describe('the lead aim', () => {
         await sample(minute)
         world.clock.set(at(minute))
         const ran = value(await slotAimPass({ ...world.deps, slots: 2, loadCeiling: 36, swapoutCeilingMb: 2048 }))
-        // the slot aim halves once in the episode, then holds
-        expect(ran).toContain(minute === 0 ? 'pressure level 2: halved' : 'pressure level 2 again within 5 minutes')
+        // the slot aim takes one slot off in the episode, then holds
+        expect(ran).toContain(
+          minute === 0
+            ? 'slot aim 4 to 3: pressure level 2 with swap steady: one slot fewer'
+            : 'pressure level 2 again within 5 minutes',
+        )
         const [row] = await world.db.sql`SELECT lead_target FROM factory.slot_aim WHERE id = 1`
         expect(row?.lead_target).toBe(18)
       }

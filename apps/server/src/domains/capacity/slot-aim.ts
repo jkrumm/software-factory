@@ -21,7 +21,7 @@ export interface AimSignals {
   pressureLevel: number | null
   swapGrowing: boolean
   /**
-   * a minute the aim judged in the five before this one read level 2 or higher: the count was already halved for this
+   * a minute the aim judged in the five before this one read level 2 or higher: the count already stepped down for this
    * episode, which ends with five minutes without such a reading, the quiet that also earns a slot back
    */
   pressuredBefore: boolean
@@ -53,9 +53,10 @@ export function swapGrowing(samplesNewestFirst: readonly { swapUsedPct: number |
 }
 
 /**
- * One minute of the aim, AIMD on the host's pressure: level 4 drops to one slot, level 2 halves the count once per episode
- * (halved for every minute, three minutes took eight slots to one, and each came back five quiet minutes apart),
- * growing swap or swapouts over the ceiling halve it every minute, and one more slot is added after five quiet
+ * One minute of the aim, AIMD on the host's pressure: level 4 drops to one slot, growing swap or swapouts over the
+ * ceiling halve the count every minute, and a level 2 with neither takes one slot off, once per episode. A level 2 alone
+ * is mostly a blip of a minute or three on a host the owner's apps and the tenants fill, and halving on each one held two
+ * slots under twelve leads (NL68). One more slot is added after five quiet
  * minutes at level 1 with a waiter in line and the load tripwire clear (a peak over the ceiling adds nothing to the
  * count's caution; minutes on end over it do). There is no static ceiling: the tripwire is the bound. An unread pressure
  * level holds the count and counts as not quiet.
@@ -65,11 +66,6 @@ export function aimStep(state: AimState, signals: AimSignals): AimStep {
   const { at, pressureLevel } = signals
   if (pressureLevel === 4) return { state: { target: 1, quietSince: null }, reason: 'pressure level 4: down to 1 slot' }
   const pressured = pressureLevel !== null && pressureLevel >= 2
-  if (pressured && !signals.pressuredBefore)
-    return {
-      state: { target: Math.max(1, Math.floor(target / 2)), quietSince: null },
-      reason: `pressure level ${pressureLevel}: halved`,
-    }
   if (signals.swapGrowing)
     return { state: { target: Math.max(1, Math.floor(target / 2)), quietSince: null }, reason: 'swap growing: halved' }
   if (signals.swapouts)
@@ -77,10 +73,15 @@ export function aimStep(state: AimState, signals: AimSignals): AimStep {
       state: { target: Math.max(1, Math.floor(target / 2)), quietSince: null },
       reason: 'swapouts over the ceiling: halved',
     }
+  if (pressured && !signals.pressuredBefore)
+    return {
+      state: { target: Math.max(1, target - 1), quietSince: null },
+      reason: `pressure level ${pressureLevel} with swap steady: one slot fewer`,
+    }
   if (pressured)
     return {
       state: { target, quietSince: null },
-      reason: `pressure level ${pressureLevel} again within 5 minutes: held at the count the episode halved to`,
+      reason: `pressure level ${pressureLevel} again within 5 minutes: held at the count the episode stepped down to`,
     }
   if (pressureLevel === null) return { state: { target, quietSince: null }, reason: 'pressure not read: held' }
 
