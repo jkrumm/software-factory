@@ -195,8 +195,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `step_placements`: one row per run, a short `reason` and the words in `why` (`stays`: no host was weighed for it; `back`: the
   mini's rerun after a run off it).
 - **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot into a bare repository on the host. The image is built per content and
-  revision (`IMAGE_REVISION`) with shellcheck pinned to the mini's version (`SHELLCHECK`), since another version gives another verdict. Install runs with network,
-  the step without, under a memory ceiling of 1.5 times the learned peak. The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
+  revision (`IMAGE_REVISION`) with shellcheck pinned to the mini's version (`SHELLCHECK`), since another version gives another verdict. Install runs with network
+  and the whole step directory mounted once, so bun hardlinks from the cache into `node_modules` (`installMounts`; not on a
+  host with `volumes`), the step
+  without, under a memory ceiling of 1.5 times the learned peak. The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
   (`step_costs.phases`, `StepPhases` in the contract): snapshot, host made ready, push, checkout of the slot's copy (and
   whether it was new, cleared for another platform or kept), the volumes' setup (only on a host with `volumes`), install, the step's container, results read back.
   `factory read capacity-loop` shows each host's median overhead against the same step's mini run and the parts by total.

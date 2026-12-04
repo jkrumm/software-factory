@@ -84,6 +84,23 @@ describe('the step on the step host', () => {
     expect(script({ network: true })).not.toContain('--network none')
   })
 
+  test('the install links from the cache: the step directory is mounted once for it, and for it alone', () => {
+    const [install = '', step = ''] = script()
+      .split('\n')
+      .filter((l) => l.startsWith('docker run'))
+    expect(install).toContain(
+      `-v "$HOME"/'factory-steps':/steps -e BUN_INSTALL_CACHE_DIR=/steps/.cache/bun -w '/steps/p/1'`,
+    )
+    // the later words win over the shared ones before them
+    expect(install.indexOf('BUN_INSTALL_CACHE_DIR=/steps')).toBeGreaterThan(
+      install.indexOf('BUN_INSTALL_CACHE_DIR=/cache'),
+    )
+    expect(install.lastIndexOf(' -w ')).toBe(install.indexOf(" -w '/steps/p/1'"))
+    expect(step).not.toContain('/steps')
+    // volumes are mounts of their own: nothing to join
+    expect(script({ volumes: true })).not.toContain(':/steps')
+  })
+
   test('git in the install and the step trusts the worktree and its bare repository, the host owns both', () => {
     const line = script()
     const runs = line.split('\n').filter((l) => l.startsWith('docker run'))
@@ -195,6 +212,9 @@ describe('the image', () => {
     expect(factory).toContain('| sha256sum -c -')
     expect(factory).not.toContain('make shellcheck')
     expect(factory).toContain('ENV PG_BIN_DIR=/usr/lib/postgresql/16/bin')
+    // another bun rebuilds only what stands after the argument: never apt or shellcheck
+    expect(factory.indexOf('ARG BUN')).toBeGreaterThan(factory.indexOf('tar -xzf /tmp/shellcheck.tar.gz'))
+    expect(factory.indexOf('ARG BUN')).toBeLessThan(factory.indexOf('bun-v$BUN'))
     const own = imageOf({ bun: '1.4.3', dockerfile: 'FROM ubuntu:24.04\n' })
     expect(own.tag).toMatch(/^factory-step:repo-[0-9a-f]{16}$/)
     expect(imageOf({ bun: '1.4.3', dockerfile: 'FROM ubuntu:24.04\nRUN true\n' }).tag).not.toBe(own.tag)

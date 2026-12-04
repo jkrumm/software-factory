@@ -53,7 +53,6 @@ function stepDockerfile(): string {
   const shellcheck = `shellcheck-v${SHELLCHECK.version}`
   return [
     'FROM ubuntu:24.04',
-    'ARG BUN',
     // the package's default cluster would be created at build time: no step reads it
     'RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf',
     `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq make unzip postgresql-${POSTGRES_MAJOR} \\`,
@@ -64,6 +63,8 @@ function stepDockerfile(): string {
     ' && rm /tmp/shellcheck.tar.gz',
     `ENV PG_BIN_DIR=${bin}`,
     `ENV PATH=${bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
+    // declared here, not at the top: every layer after it is rebuilt for another bun, and those above (apt, shellcheck) are not
+    'ARG BUN',
     // `$BUN` is the Dockerfile's build argument, not a template placeholder
     'RUN curl -fsSL -o /tmp/bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN/bun-linux-x64.zip" \\',
     ' && unzip -q /tmp/bun.zip -d /tmp && mv /tmp/bun-linux-x64/bun /usr/local/bin/bun && ln -s bun /usr/local/bin/bunx \\',
@@ -190,6 +191,22 @@ function stepWrapper(): string {
   ].join('\n')
 }
 
+/**
+ * Where the install container writes. bun hardlinks from its cache into `node_modules` only inside one mount, and copies
+ * across two (a new copy of basalt-ui: 1.5 s and 0.2 GiB linked, 10 s and 1.5 GiB copied, 2026-12-04), so the install runs
+ * with the whole step directory mounted once: the slot's copy and the cache are both below it. A host with volumes keeps
+ * both in volumes of their own, two mounts however they are named. Later words win over the shared ones.
+ */
+function installMounts(grant: RemoteGrant): string[] {
+  if (grant.volumes === true) return []
+  const root = rootOf(grant)
+  return [
+    `-v "$HOME"/${shq(root)}:/steps`,
+    '-e BUN_INSTALL_CACHE_DIR=/steps/.cache/bun',
+    `-w ${shq(`/steps/${grant.dir.slice(root.length + 1)}`)}`,
+  ]
+}
+
 /** The install, with the network: a bun lockfile at the root is installed from the host's warm cache; a failure is the host's (125). */
 function installWrapper(): string {
   return [
@@ -249,9 +266,15 @@ export function remoteScript(input: {
       : [`-v ${STEP_CACHE_VOLUME}:/cache`, `-v ${volumes.modules}:${shq(`${input.root}/node_modules`)}`]),
     `-w ${shq(input.root)}`,
   ]
-  const install = ['docker run', `--name ${name}-install`, ...common, input.image, 'sh -c', shq(installWrapper())].join(
-    ' ',
-  )
+  const install = [
+    'docker run',
+    `--name ${name}-install`,
+    ...common,
+    ...installMounts(grant),
+    input.image,
+    'sh -c',
+    shq(installWrapper()),
+  ].join(' ')
   const step = [
     'docker run',
     `--name ${name}`,
