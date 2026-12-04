@@ -60,7 +60,11 @@ createRoot(root).render(
       onSuccess={() => void queryClient.invalidateQueries(undefined, { cancelRefetch: false })}
     >
       {/* the link basalt-ui's `href` props render through, so a card opens its route without a document load */}
-      <BasaltProvider link={routerDefaults().link}>
+      <BasaltProvider
+        link={routerDefaults().link}
+        locale="en-GB"
+        timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+      >
         <RouterProvider router={router} />
       </BasaltProvider>
     </PersistQueryClientProvider>

@@ -233,7 +233,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek }: ArtifactViewPro
         <Shell>
           <EmptyState
             title="This artifact is not available"
-            cause="The factory could not load it. Reload the page, or open it again from Artifacts."
+            cause="The factory could not load it. Reload the page, or open it again from Reading."
           />
         </Shell>
       )

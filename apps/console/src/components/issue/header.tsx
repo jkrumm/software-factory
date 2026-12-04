@@ -45,7 +45,7 @@ export function Header({ issue, now, narrow }: { issue: ReadIssueDetail; now: nu
           </Link>
         ) : null}
         <Link to="/chain" className={LINK_CLASS}>
-          See it on the Chain
+          See it in Work
         </Link>
       </nav>
       <PropertyList

@@ -260,7 +260,7 @@ export function contextActions(view: PaletteView | null, facts: ViewFacts): Cont
       link(`Copy link to Issue ${n}`, `/issues/${n}`),
       cli(`factory issue show ${n}`),
       ...(facts.repo
-        ? [{ id: 'context-chain', title: `Open Issue ${n}'s project in the Chain`, keywords: facts.repo }]
+        ? [{ id: 'context-chain', title: `Open Issue ${n}'s project in Work`, keywords: `chain ${facts.repo}` }]
         : []),
       ...(facts.needItem ? [{ id: 'context-answer', title: `Answer Issue ${n}`, keywords: 'needs you reply' }] : []),
     ]
@@ -285,8 +285,8 @@ export function contextActions(view: PaletteView | null, facts: ViewFacts): Cont
     ]
   const name = view.name
   return [
-    { id: 'context-chain', title: `Open ${name} in the Chain`, keywords: 'graph' },
-    { id: 'context-overview', title: `Show ${name}'s Issues on the Overview`, keywords: 'flow filter' },
+    { id: 'context-chain', title: `Open ${name} in Work`, keywords: 'chain graph' },
+    { id: 'context-overview', title: `Show ${name}'s Issues on the Pulse`, keywords: 'flow filter' },
     link(`Copy link to ${name}`, `/projects/${encodeURIComponent(name)}`),
     cli(`factory plan show ${name}`),
   ]

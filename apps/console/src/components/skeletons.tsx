@@ -62,9 +62,9 @@ export function AccountsSkeleton() {
 export function FlowSkeleton() {
   return (
     <div {...busy('Loading the flow')} className="flex flex-col">
-      <div className="mb-4 grid gap-3 lg:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} height={273} className={cn(i > 0 && 'hidden lg:block')} />
+          <Skeleton key={i} height={273} className={cn(i > 0 && 'hidden md:block')} />
         ))}
       </div>
       <Skeleton height={304} />
@@ -76,7 +76,6 @@ export function FlowSkeleton() {
 export function ChainSkeleton() {
   return (
     <div {...busy('Loading the chain')} className="flex min-h-[28rem] flex-1 flex-col gap-4">
-      <Skeleton height={32} className="md:hidden" />
       <Skeleton height="100%" className="min-h-[30rem] flex-1" />
       <div className="hidden gap-3 pt-4 lg:grid">
         <Skeleton height={20} width={96} />

@@ -20,7 +20,7 @@ export interface PeekProps {
   className?: string
 }
 
-/** The overlay shadow plus two more, to the left and upward: on a light canvas (and under the header strip on a phone) the panel's edge would otherwise be only its fill. */
+/** The overlay shadow plus two more, to the left and upward: on a light canvas (and under the header on a phone) the panel's edge would otherwise be only its fill. */
 const PANEL_SHADOW =
   'var(--basalt-shadow-overlay), -12px 0 32px -12px color-mix(in oklab, var(--color-foreground) 24%, transparent), 0 -12px 24px -12px color-mix(in oklab, var(--color-foreground) 18%, transparent)'
 

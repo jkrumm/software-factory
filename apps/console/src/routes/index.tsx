@@ -1,6 +1,6 @@
-import { createFileRoute, Link, useNavigate, linkOptions } from '@tanstack/react-router'
+import { createFileRoute, Link, linkOptions } from '@tanstack/react-router'
 import { navTarget } from 'basalt-ui/router'
-import type { FlowModel, WorkCounts } from '@software-factory/contract'
+import { openOfCounts, type FlowModel } from '@software-factory/contract'
 import { CheckCircleIcon, MagnifyingGlassIcon, QueueIcon, RocketLaunchIcon } from '@phosphor-icons/react'
 import { lazy, Suspense, useState } from 'react'
 import { DigestStrip } from '@/components/flow/digest-strip'
@@ -9,7 +9,10 @@ import { IssueTable } from '@/components/flow/issue-table'
 import { StatCard } from '@/components/kit'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page, PageHeader } from '@/components/page'
-import { ActiveFilters, type FilterChip, SidebarEntry, SidebarSection } from '@/components/sidebar'
+import { useControl } from 'basalt-ui'
+import { filterSlot, spec } from 'basalt-ui/controls'
+import { pick } from '@/lib/pick-control'
+import { z } from 'zod'
 import {
   cardsOf,
   countsOf,
@@ -31,6 +34,7 @@ import {
   STATE_KEYS,
   statsOf,
 } from '@/lib/flow'
+import { pulseFilters } from '@/lib/filters'
 import { useNow } from '@/lib/now'
 import { FlowSkeleton } from '@/components/skeletons'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -39,60 +43,12 @@ import { useFlow, useProjectDigests } from '@/lib/queries'
 // the chart code stays out of the entry: `main.tsx` asks for it beside the Overview's first data
 const TrendChart = lazy(() => import('@/components/flow/trend-chart'))
 
-const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
-
 export const Route = createFileRoute('/')({
   /** `project` and `origin` filter the list, `state` picks what it lists: `/?project=argo&state=running` is a linkable view. */
-  validateSearch: (search: Record<string, unknown>): FlowFilters => {
-    const project = text(search.project)
-    const origin = text(search.origin)
-    const state = listStateOf(search.state)
-    return { ...(project ? { project } : {}), ...(origin ? { origin } : {}), ...(state ? { state } : {}) }
-  },
+  validateSearch: pulseFilters.extend(z.object({ state: z.string().optional() })),
+  search: { middlewares: pulseFilters.middlewares },
   component: Overview,
 })
-
-function FlowSidebar({ data, filters }: { data: FlowModel; filters: FlowFilters }) {
-  const projects = openSplits(data, 'repo')
-  const origins = openSplits(data, 'origin')
-  const entries = (
-    name: 'project' | 'origin',
-    values: readonly string[],
-    splits: Record<string, WorkCounts>,
-    word: (value: string) => string,
-  ) =>
-    values.map((value) => {
-      const pressed = filters[name] === value
-      return (
-        <SidebarEntry
-          key={value}
-          label={word(value)}
-          open={splits[value]}
-          pressed={pressed}
-          render={(props) => <Link to="/" search={{ ...filters, [name]: pressed ? undefined : value }} {...props} />}
-        />
-      )
-    })
-  const all = (name: 'project' | 'origin') => (
-    <SidebarEntry
-      label="All"
-      pressed={!filters[name]}
-      render={(props) => <Link to="/" search={{ ...filters, [name]: undefined }} {...props} />}
-    />
-  )
-  return (
-    <>
-      <SidebarSection title="Projects">
-        {all('project')}
-        {entries('project', projectsOf(data), projects, (v) => v)}
-      </SidebarSection>
-      <SidebarSection title="Origin">
-        {all('origin')}
-        {entries('origin', originsOf(data), origins, originWord)}
-      </SidebarSection>
-    </>
-  )
-}
 
 const STAT_ICON = {
   notStarted: QueueIcon,
@@ -115,12 +71,12 @@ function StatRow({ data, now }: { data: FlowModel; now: number }) {
     <div
       aria-label="Totals"
       role="group"
-      className="-mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0 xl:grid-cols-4"
+      className="-mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 xl:grid-cols-4"
     >
       {statsOf(data, now).map((stat: FlowStat) => (
         <StatCard
           key={stat.key}
-          className="w-72 shrink-0 snap-start lg:w-auto"
+          className="w-72 shrink-0 snap-start md:w-auto"
           icon={STAT_ICON[stat.key]}
           title={stat.title}
           hint={STAT_HINT[stat.key]}
@@ -199,22 +155,6 @@ function FlowList({ data, filters, now }: { data: FlowModel; filters: FlowFilter
   )
 }
 
-/** The active filters as chips, each a link that clears its own. */
-function chipsOf(filters: FlowFilters): FilterChip[] {
-  const clear =
-    (name: keyof FlowFilters): FilterChip['render'] =>
-    (props) => <Link to="/" search={{ ...filters, [name]: undefined }} {...props} />
-  const chips: FilterChip[] = []
-  if (filters.state) chips.push({ key: 'state', label: `State: ${LIST_LABEL[filters.state]}`, render: clear('state') })
-  if (filters.project) chips.push({ key: 'project', label: `Project: ${filters.project}`, render: clear('project') })
-  if (filters.origin)
-    chips.push({ key: 'origin', label: `Origin: ${originWord(filters.origin)}`, render: clear('origin') })
-  return chips
-}
-
-const SELECT =
-  'h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
-
 /**
  * The home screen: what wants the owner, production, what shipped and the host with the queue's reason on top, then the
  * counts with their trend, the project digests, and the list of Issues a filter opens. It was Flow; `/flow` redirects here.
@@ -226,15 +166,20 @@ function Overview() {
   const screen = useScreen(flow)
   const note = useScreenNote(screen, error)
   // the root route validates nothing, so an unknown `state` still reaches here from the raw URL: read it through the guard again
-  const search = Route.useSearch()
-  const filters: FlowFilters = { ...search, state: listStateOf(search.state) }
-  const navigate = useNavigate({ from: Route.fullPath })
+  const [project] = useControl(pulseFilters.field.project)
+  const [origin] = useControl(pulseFilters.field.origin)
+  const state = listStateOf(Route.useSearch().state)
+  const filters: FlowFilters = {
+    ...(project ? { project } : {}),
+    ...(origin ? { origin } : {}),
+    ...(state ? { state } : {}),
+  }
   const now = useNow(30_000)
 
   if (!data)
     return (
       <Page fluid>
-        <PageHeader title="Overview" loading={screen === 'loading'} note={note} />
+        <PageHeader title="Pulse" loading={screen === 'loading'} holdBar={screen === 'loading'} note={note} />
         {screen === 'loading' ? <FlowSkeleton /> : null}
       </Page>
     )
@@ -243,55 +188,42 @@ function Overview() {
   if (STATE_KEYS.every((key) => everything[key] === 0)) {
     return (
       <Page fluid>
-        <PageHeader title="Overview" />
+        <PageHeader title="Pulse" />
         <OverviewBand data={data} now={now} />
         <EmptyState title="Nothing in flight" cause="Issues show here as they are filed and while they move." />
       </Page>
     )
   }
 
-  const setFilter = (name: 'project' | 'origin', value: string) =>
-    void navigate({ search: { ...filters, [name]: value || undefined }, replace: true })
+  // the open Issues behind each option, so the picker says where the work is
+  const open = (key: 'repo' | 'origin', values: readonly string[]) => {
+    const splits = openSplits(data, key)
+    return values.map((value) => ({ value, count: splits[value] ? openOfCounts(splits[value]) : 0 }))
+  }
+  const projects = projectsOf(data)
+  const origins = originsOf(data)
+  const controls = filterSlot([
+    spec(pulseFilters.field.project, 'Project', {
+      as: pick,
+      options: [{ value: '', label: 'All' }, ...projects.map((value) => ({ value, label: value }))],
+      facets: open('repo', projects),
+    }),
+    spec(pulseFilters.field.origin, 'Origin', {
+      as: pick,
+      options: [{ value: '', label: 'All' }, ...origins.map((value) => ({ value, label: originWord(value) }))],
+      facets: open('origin', origins),
+    }),
+  ])
 
   return (
     <Page fluid>
-      <PageHeader title="Overview" note={flowNote(countsOf(cardsOf(data, filters)))} />
+      <PageHeader title="Pulse" note={flowNote(countsOf(cardsOf(data, filters)))} controls={controls} />
       <OverviewBand data={data} now={now} />
       <StatRow data={data} now={now} />
       <Suspense fallback={<Skeleton height={304} className="mb-4" />}>
         <TrendChart />
       </Suspense>
       <DigestStrip digests={digests.data?.projects ?? []} now={now} project={filters.project} />
-      <FlowSidebar data={data} filters={filters} />
-      <ActiveFilters chips={chipsOf(filters)} />
-      <div className="mb-4 flex flex-wrap gap-3 md:hidden">
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          Project
-          <select
-            className={SELECT}
-            value={filters.project ?? ''}
-            onChange={(e) => setFilter('project', e.target.value)}
-          >
-            <option value="">All projects</option>
-            {projectsOf(data).map((repo) => (
-              <option key={repo} value={repo}>
-                {repo}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          Origin
-          <select className={SELECT} value={filters.origin ?? ''} onChange={(e) => setFilter('origin', e.target.value)}>
-            <option value="">All origins</option>
-            {originsOf(data).map((origin) => (
-              <option key={origin} value={origin}>
-                {originWord(origin)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
       <FlowList key={filters.state ?? 'all'} data={data} filters={filters} now={now} />
     </Page>
   )

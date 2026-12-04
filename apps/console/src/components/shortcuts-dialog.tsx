@@ -1,3 +1,4 @@
+// oxlint-disable-next-line basalt/import-boundary -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 import { useFormatForDisplay } from '@tanstack/react-hotkeys'
 import { Dialog, DialogContent } from 'basalt-ui/ui/dialog'
 import { SHORTCUT_GROUPS, type ShortcutKeys } from '@/lib/shortcuts'

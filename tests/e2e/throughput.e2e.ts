@@ -41,7 +41,7 @@ test('the three answers are on the first screen at 1800 wide, each its question,
 }) => {
   const model = await read(apiUrl, 24)
   await page.goto('/throughput')
-  await expect(page.getByRole('heading', { name: 'Throughput', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Capacity', level: 1 })).toBeVisible()
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   const sentences = [model.answers.host.sentence, model.answers.queue.sentence, model.answers.cost.sentence]
   for (const [i, question] of QUESTIONS.entries()) {
@@ -227,20 +227,23 @@ test('the window switch sets the URL and the numbers; the fortnight is cut by th
   expect(fortnight.window.from).toBe(fortnight.epoch?.countingSince)
   await page.goto('/throughput')
   await expect(page.getByText(epochLine(day) ?? '', { exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: '24 hours' }).first()).toHaveAttribute('aria-current', 'page')
-  await page.getByRole('link', { name: '14 days' }).first().click()
-  await expect(page).toHaveURL(/\/throughput\?hours=336$/)
+  await expect(
+    page.locator('[data-slot="page-bar-controls"]').getByRole('button', { name: '24 hours', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('[data-slot="page-bar-controls"]').getByRole('button', { name: '14 days', exact: true }).click()
+  await expect(page).toHaveURL(/\/throughput\?hours=14d$/)
   await expect(page.getByText(epochLine(fortnight) ?? '', { exact: true })).toBeVisible()
   await expect(page.getByText(`the ${windowName(336)} window starts there`, { exact: false })).toBeVisible()
   await page.goto('/throughput?hours=5')
   await expect(page.getByText(epochLine(day) ?? '', { exact: true })).toBeVisible()
 })
 
-test('the window is in the sidebar and the page has no switch of its own at desktop width', async ({ page }) => {
-  await page.goto('/throughput')
-  const section = page.locator('aside').getByRole('group', { name: 'Window' })
-  await expect(section.getByRole('link', { name: '24 hours' })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('navigation', { name: 'Window' })).toBeHidden()
+test('an old window address still opens its window, and the page bar holds the one switch', async ({ page }) => {
+  await page.goto('/throughput?hours=168')
+  await expect(
+    page.locator('[data-slot="page-bar-controls"]').getByRole('button', { name: '7 days', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('group', { name: 'Window' })).toHaveCount(1)
 })
 
 test('the capacity section reads what the API computed: three cards, then steps, edges, the reaper and the settings', async ({

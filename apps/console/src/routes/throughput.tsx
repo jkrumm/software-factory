@@ -12,6 +12,8 @@ import {
 } from '@phosphor-icons/react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useWindowKeys } from '@/components/shortcuts'
+import { useControl } from 'basalt-ui'
+import { filterSlot, spec } from 'basalt-ui/controls'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
 import { Sparkline } from 'basalt-ui/charts'
 import { Fold, InfoHint, MeterBar, Section, seriesColour, StatCard } from '@/components/kit'
@@ -19,9 +21,8 @@ import { sparkPoints } from '@/lib/spark'
 import { SERIES } from '@/components/kit/series'
 import { Skeleton } from '@/components/kit/skeleton'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
-import { buttonVariants } from 'basalt-ui/ui/button'
 import { EmptyState, Page, PageHeader } from '@/components/page'
-import { SidebarEntry, SidebarSection, useSidebarCollapsed } from '@/components/sidebar'
+import { capacityFilters, hoursOf, windowOfHours } from '@/lib/filters'
 import { ThroughputSkeleton } from '@/components/skeletons'
 import { useCapacityLoop, useThroughput } from '@/lib/queries'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -30,7 +31,6 @@ import {
   CLASS_LABEL,
   classRows,
   constantRows,
-  DEFAULT_THROUGHPUT_WINDOW,
   dayLabels,
   dayValues,
   dayWords,
@@ -57,15 +57,14 @@ import {
   stampWords,
   STATUS,
   THROUGHPUT_WINDOWS,
-  throughputWindowOf,
   windowName,
 } from '@/lib/throughput'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/throughput')({
   /** `hours` is one of the three windows; a missing or other value is the default and stays out of the URL. */
-  validateSearch: (search: Record<string, unknown>): { hours?: number } =>
-    search.hours === undefined ? {} : { hours: throughputWindowOf(search.hours) },
+  validateSearch: capacityFilters.validateSearch,
+  search: { middlewares: capacityFilters.middlewares },
   component: Throughput,
 })
 
@@ -76,40 +75,6 @@ const LINK =
 const TH = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground'
 const TD = 'px-3 py-2 align-middle'
 const NUM = 'text-right tabular-nums'
-
-function WindowSwitch({ hours }: { hours: number }) {
-  const collapsed = useSidebarCollapsed()
-  return (
-    <nav aria-label="Window" className={cn('mb-6 flex gap-2', !collapsed && 'md:hidden')}>
-      {THROUGHPUT_WINDOWS.map((choice) => (
-        <Link
-          key={choice}
-          to="/throughput"
-          search={{ hours: choice }}
-          aria-current={choice === hours ? 'page' : undefined}
-          className={cn(buttonVariants({ variant: choice === hours ? 'secondary' : 'ghost', size: 'sm' }))}
-        >
-          {windowName(choice)}
-        </Link>
-      ))}
-    </nav>
-  )
-}
-
-function WindowSection({ hours }: { hours: number }) {
-  return (
-    <SidebarSection title="Window">
-      {THROUGHPUT_WINDOWS.map((choice) => (
-        <SidebarEntry
-          key={choice}
-          label={windowName(choice)}
-          current={choice === hours}
-          render={(props) => <Link to="/throughput" search={{ hours: choice }} {...props} />}
-        />
-      ))}
-    </SidebarSection>
-  )
-}
 
 /** A table in a container that scrolls on its own when the viewport is too narrow for it, hairlines between rows only. */
 function Table({
@@ -1167,9 +1132,11 @@ function Improvements({ model }: { model: Model }) {
 }
 
 function Throughput() {
-  const { hours = DEFAULT_THROUGHPUT_WINDOW } = Route.useSearch()
-  const navigate = useNavigate({ from: Route.fullPath })
-  useWindowKeys(THROUGHPUT_WINDOWS, hours, (next) => void navigate({ search: { hours: next } }))
+  const [window, setWindow] = useControl(capacityFilters.field.hours)
+  const hours = hoursOf(window)
+  useWindowKeys(THROUGHPUT_WINDOWS, hours, (next) => setWindow(windowOfHours(next)))
+  const controls = filterSlot([spec(capacityFilters.field.hours, 'Window', { as: 'segmented' })])
+  const navigate = useNavigate()
   const query = useThroughput(hours)
   const screen = useScreen(query)
   const note = useScreenNote(screen, query.error)
@@ -1178,18 +1145,19 @@ function Throughput() {
   if (!model) {
     return (
       <Page fluid>
-        <PageHeader title="Throughput" loading={screen === 'loading'} note={note} />
-        <WindowSwitch hours={hours} />
-        <WindowSection hours={hours} />
+        <PageHeader title="Capacity" loading={screen === 'loading'} note={note} controls={controls} />
         {screen === 'loading' ? <ThroughputSkeleton /> : null}
       </Page>
     )
   }
   return (
     <Page fluid>
-      <PageHeader title="Throughput" note={epochLine(model) ?? `Over ${windowName(model.hours)}`} />
-      <WindowSwitch hours={hours} />
-      <WindowSection hours={hours} />
+      <PageHeader
+        title="Capacity"
+        note={epochLine(model) ?? `Over ${windowName(model.hours)}`}
+        controls={controls}
+        actions={[{ id: 'accounts', label: 'Accounts', onClick: () => void navigate({ to: '/accounts' }) }]}
+      />
       <div className="grid gap-8 @container">
         <HostRow model={model} />
         <Answers model={model} />

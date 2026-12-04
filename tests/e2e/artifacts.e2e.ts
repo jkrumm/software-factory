@@ -1,13 +1,14 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import type { SeededArtifacts } from './seed-artifacts.ts'
+import { openFilter, pickFilter } from './shell-support.ts'
 
 const seeded = (): SeededArtifacts => JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
 
 /** The rest of the page is folded by project: open every fold. */
 async function openFolds(page: Page): Promise<void> {
   await page.getByRole('group', { name: 'Artifacts by project' }).waitFor()
-  const folds = page.locator('main button[aria-expanded="false"]')
+  const folds = page.getByRole('group', { name: 'Artifacts by project' }).locator('button[aria-expanded="false"]')
   while ((await folds.count()) > 0) await folds.first().click()
 }
 
@@ -15,11 +16,11 @@ test('Artifacts lists every Report and Spec newest first, filters by kind and op
   const { spec } = seeded()
   await page.goto('/needs-you')
   await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: /^Artifacts/ })
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: /^Reading/ })
     .click()
   await expect(page).toHaveURL(/\/artifacts$/)
-  await expect(page.getByRole('heading', { name: 'Artifacts', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('page-purpose')).toBeVisible()
 
   await openFolds(page)
   const list = page.locator('main ul')
@@ -28,10 +29,7 @@ test('Artifacts lists every Report and Spec newest first, filters by kind and op
   // each row names its Issue
   await expect(list.getByRole('link', { name: /The launch report/ })).toContainText(/Issue \d+/)
 
-  await page
-    .getByRole('group', { name: 'Kinds' })
-    .getByRole('link', { name: /^Report/ })
-    .click()
+  await pickFilter(page, 'Kind', /^Report/)
   await expect(page).toHaveURL(/kind=report/)
   await expect(list.getByRole('link', { name: /The storage spec/ })).toHaveCount(0)
   await expect(list.getByRole('link', { name: /The launch report/ })).toBeVisible()
@@ -111,10 +109,11 @@ test('the default view lists no title twice and leaves out the Spec of a closed 
   await expect(list.getByRole('link', { name: new RegExp(copy.title) })).toHaveCount(1)
 
   const toggle = page.getByRole('switch', { name: 'Show all' })
+  await openFilter(page, 'Show all')
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   await toggle.click()
+  await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/all=true/)
-  await expect(page.getByRole('switch', { name: 'Show all' })).toHaveAttribute('aria-checked', 'true')
   await openFolds(page)
   await expect(list.getByRole('link', { name: new RegExp(closedSpec.title) })).toContainText('Issue closed')
   await expect(list.getByRole('link', { name: new RegExp(copy.title) })).toHaveCount(2)
@@ -122,7 +121,9 @@ test('the default view lists no title twice and leaves out the Spec of a closed 
     list.getByRole('link', { name: new RegExp(copy.title) }).filter({ hasText: 'Replaced by a newer copy' }),
   ).toHaveCount(1)
 
+  await openFilter(page, 'Show all')
   await page.getByRole('switch', { name: 'Show all' }).click()
+  await page.keyboard.press('Escape')
   await expect(page).not.toHaveURL(/all=/)
   await openFolds(page)
   await expect(list.getByRole('link', { name: new RegExp(closedSpec.title) })).toHaveCount(0)

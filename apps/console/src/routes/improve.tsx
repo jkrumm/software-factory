@@ -9,16 +9,16 @@ import type {
 } from '@software-factory/contract'
 import { THRESHOLDS } from '@software-factory/contract'
 import { HandPointingIcon, HourglassIcon, type Icon, SealCheckIcon, TimerIcon, WrenchIcon } from '@phosphor-icons/react'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Sparkline } from 'basalt-ui/charts'
 import { useWindowKeys } from '@/components/shortcuts'
+import { useControl } from 'basalt-ui'
+import { filterSlot, spec } from 'basalt-ui/controls'
 import { Fold, InfoHint, Section, StatCard } from '@/components/kit'
 import { sparkPoints } from '@/lib/spark'
 import { EmptyState, Page, PageHeader } from '@/components/page'
-import { SidebarEntry, SidebarSection, useSidebarCollapsed } from '@/components/sidebar'
 import { TONE_MARK, TONE_TEXT } from '@/components/kit/tone'
-import { buttonVariants } from 'basalt-ui/ui/button'
 import {
   chartTarget,
   finderIsQuiet,
@@ -30,7 +30,6 @@ import {
   shareWords,
   comparisonWords,
   countedSentence,
-  DEFAULT_WINDOW,
   besideWords,
   drawsHistory,
   formatKpi,
@@ -56,9 +55,9 @@ import {
   tripwireWords,
   deliveryRows,
   WINDOW_DAYS,
-  windowOf,
   windowWords,
 } from '@/lib/improve'
+import { daysOf, targetsFilters, windowOfDays } from '@/lib/filters'
 import { ImproveSkeleton } from '@/components/skeletons'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { useFinders, useFriction, useJudgments, useKpis, useSeats } from '@/lib/queries'
@@ -66,8 +65,8 @@ import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/improve')({
   /** `days` is one of the three windows; a missing or other value is the default and stays out of the URL. */
-  validateSearch: (search: Record<string, unknown>): { days?: number } =>
-    search.days === undefined ? {} : { days: windowOf(search.days) },
+  validateSearch: targetsFilters.validateSearch,
+  search: { middlewares: targetsFilters.middlewares },
   component: Improve,
 })
 
@@ -86,40 +85,6 @@ const KPI_ICON: Record<KpiKey, Icon> = {
 /** A surface card that is not a StatCard: a panel step with the faint card shadow, no border. */
 const PANEL = 'rounded-xl bg-card'
 const PANEL_SHADOW = { boxShadow: 'var(--basalt-shadow-card)' }
-
-function WindowSwitch({ days }: { days: number }) {
-  const collapsed = useSidebarCollapsed()
-  return (
-    <nav aria-label="Window" className={cn('mb-6 flex gap-2', !collapsed && 'md:hidden')}>
-      {WINDOW_DAYS.map((choice) => (
-        <Link
-          key={choice}
-          to="/improve"
-          search={{ days: choice }}
-          aria-current={choice === days ? 'page' : undefined}
-          className={cn(buttonVariants({ variant: choice === days ? 'secondary' : 'ghost', size: 'sm' }))}
-        >
-          {choice} days
-        </Link>
-      ))}
-    </nav>
-  )
-}
-
-function WindowSection({ days }: { days: number }) {
-  return (
-    <SidebarSection title="Window">
-      {WINDOW_DAYS.map((choice) => (
-        <SidebarEntry
-          key={choice}
-          label={`${choice} days`}
-          current={choice === days}
-          render={(props) => <Link to="/improve" search={{ days: choice }} {...props} />}
-        />
-      ))}
-    </SidebarSection>
-  )
-}
 
 /** Every word behind a KPI card's figure, for its ⓘ: what it means, what is counted, its parts and what to read beside it. */
 const aboutKpi = (kpi: Kpi): string =>
@@ -577,9 +542,10 @@ function SeatSection({ model }: { model: SeatsModel }) {
 }
 
 function Improve() {
-  const { days = DEFAULT_WINDOW } = Route.useSearch()
-  const navigate = useNavigate({ from: Route.fullPath })
-  useWindowKeys(WINDOW_DAYS, days, (next) => void navigate({ search: { days: next } }))
+  const [window, setWindow] = useControl(targetsFilters.field.days)
+  const days = daysOf(window)
+  useWindowKeys(WINDOW_DAYS, days, (next) => setWindow(windowOfDays(next)))
+  const controls = filterSlot([spec(targetsFilters.field.days, 'Window', { as: 'segmented' })])
   const kpis = useKpis(days)
   const screen = useScreen(kpis)
   const note = useScreenNote(screen, kpis.error)
@@ -591,9 +557,7 @@ function Improve() {
   if (!kpis.data) {
     return (
       <Page fluid>
-        <PageHeader title="Improve" loading={screen === 'loading'} note={note} />
-        <WindowSwitch days={days} />
-        <WindowSection days={days} />
+        <PageHeader title="Targets" loading={screen === 'loading'} note={note} controls={controls} />
         {screen === 'loading' ? <ImproveSkeleton /> : null}
       </Page>
     )
@@ -601,9 +565,7 @@ function Improve() {
   const model = kpis.data
   return (
     <Page fluid>
-      <PageHeader title="Improve" note={`Last ${model.days} days, ${windowWords(model.window)}`} />
-      <WindowSwitch days={days} />
-      <WindowSection days={days} />
+      <PageHeader title="Targets" note={`Last ${model.days} days, ${windowWords(model.window)}`} controls={controls} />
       <div role="group" aria-label="Key figures" className="@container">
         <div className="grid gap-10">
           <KpiSections model={model} />

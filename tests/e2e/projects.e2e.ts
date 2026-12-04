@@ -72,13 +72,13 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('the sidebar and the g p key reach the table: every project in one view at 1800x1200, grouped', async ({
+test('the rail and the g p key reach the table: every project in one view at 1800x1200, grouped', async ({
   page,
   apiUrl,
 }) => {
   const index = await api<Index>(apiUrl, '/v1/projects')
   await page.goto('/needs-you')
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Projects' }).click()
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Projects' }).click()
   await expect(page).toHaveURL(/\/projects$/)
   await expect(rows(page)).toHaveCount(index.projects.length)
   // all of them on screen, nothing scrolled: the last row ends inside the viewport
@@ -317,9 +317,9 @@ test("the tabs are addresses, the Work tab lists Flow's open Issues of the proje
   await expect(page.getByRole('columnheader', { name: 'Title' })).toHaveAttribute('aria-sort', 'ascending')
   // the other screens, filtered to the project
   const others = page.getByRole('navigation', { name: 'This project in other screens' })
-  await expect(others.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', `/?project=${PROJECT}`)
-  await expect(others.getByRole('link', { name: 'Chain' })).toHaveAttribute('href', `/chain?project=${PROJECT}`)
-  await expect(others.getByRole('link', { name: 'Artifacts' })).toHaveAttribute('href', `/artifacts?project=${PROJECT}`)
+  await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', `/?project=${PROJECT}`)
+  await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/chain?project=${PROJECT}`)
+  await expect(others.getByRole('link', { name: 'Reading' })).toHaveAttribute('href', `/artifacts?project=${PROJECT}`)
 })
 
 test('each tab reads only its own data, loaded when the tab opens', async ({ page }) => {

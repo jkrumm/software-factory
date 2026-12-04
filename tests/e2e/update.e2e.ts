@@ -13,7 +13,9 @@ import { chip } from './shell-support.ts'
  * The clock is the page's: a minute of "waiting" passes in a fast-forward, the worker's install takes real time.
  */
 const buildOf = (page: Page): Promise<string | null> =>
-  chip(page)
+  page
+    .locator('[data-build]')
+    .first()
     .getAttribute('data-build', { timeout: 1000 })
     .catch(() => null)
 
@@ -23,7 +25,7 @@ async function openUnderClock(page: Page, url: string): Promise<string> {
   await expect(chip(page)).toBeVisible()
   await page.waitForFunction('navigator.serviceWorker.controller !== null')
   const id = await buildOf(page)
-  if (!id) throw new Error('the strip names no build')
+  if (!id) throw new Error('the header names no build')
   return id
 }
 
@@ -100,7 +102,7 @@ test('an update that cannot be applied for two minutes says so, and its button l
   }
 })
 
-test('data older than its poll interval is said to be old, and the lamp says which reads', async ({ page }) => {
+test('data older than its poll interval is said to be old, and the notice says which reads', async ({ page }) => {
   await page.clock.install()
   await page.goto('/needs-you')
   await expect(chip(page)).toBeVisible()
@@ -109,7 +111,5 @@ test('data older than its poll interval is said to be old, and the lamp says whi
   await page.route('**/v1/**', (route) => route.abort())
   await page.clock.fastForward(150_000)
   await expect(page.getByTestId('stale-notice')).toContainText('Needs you')
-  await page.getByRole('button', { name: /^Connection/ }).click()
-  await expect(page.getByText('Stale reads')).toBeVisible()
-  await expect(page.getByTestId('build-age')).toContainText('build')
+  await expect(page.getByTestId('build-age')).toContainText('Build')
 })

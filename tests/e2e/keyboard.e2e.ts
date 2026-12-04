@@ -11,7 +11,9 @@ import { api, needsCount } from './seed.ts'
  * fails the last test of this file.
  */
 
-const main = (page: Page) => page.getByRole('navigation', { name: 'Main' })
+const main = (page: Page) => page.getByRole('navigation', { name: 'Primary' })
+/** The screens the rail draws: Accounts is a page under Capacity, reached by its key. */
+const RAIL = NAV.filter((item) => item.nav)
 const overlay = (page: Page) => page.getByTestId('shortcuts')
 const palette = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
 const peekPanel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
@@ -65,22 +67,14 @@ test('the root is the Overview: the band shows its four panels from live data, t
   await expect(page).toHaveURL(/\/\?state=inWork$/)
 })
 
-test('the navigation is in the order of nav.ts, in its two groups, and the open count sits on the Overview', async ({
-  page,
-}) => {
+test('the rail lists the seven places in the order of screens.ts', async ({ page }) => {
   await page.goto('/')
-  const groups = main(page).getByRole('group')
-  await expect(groups).toHaveCount(2)
-  const hrefs = (group: number) =>
-    groups
-      .nth(group)
-      .getByRole('link')
-      .evaluateAll((els) => els.map((el) => el.getAttribute('href')))
-  expect(await hrefs(0)).toEqual(NAV.filter((item) => item.group === 'work').map((item) => item.to))
-  expect(await hrefs(1)).toEqual(NAV.filter((item) => item.group === 'insight').map((item) => item.to))
-  await expect(groups.nth(0)).toHaveAccessibleName('Daily')
-  await expect(groups.nth(1)).toHaveAccessibleName('How the factory runs')
-  for (const item of NAV) {
+  await expect(page.getByTestId('overview-band')).toBeVisible()
+  const hrefs = await main(page)
+    .getByRole('link')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('href')))
+  expect(hrefs).toEqual(RAIL.map((item) => item.to))
+  for (const item of RAIL) {
     await expect(main(page).getByRole('link', { name: new RegExp(`^${item.label}`) })).toHaveAttribute('href', item.to)
   }
 })
@@ -115,10 +109,9 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   for (const item of [...NAV].reverse()) {
     await press(`G ${item.key}`)
     await expect(page).toHaveURL(item.to === '/' ? /\/$/ : new RegExp(`${item.to}$`))
-    await expect(main(page).getByRole('link', { name: new RegExp(`^${item.label}`) })).toHaveAttribute(
-      'data-status',
-      'active',
-    )
+    // Accounts has no rail entry: Capacity stays the lit one
+    const lit = item.nav ? item.label : 'Capacity'
+    await expect(main(page).getByRole('link', { name: new RegExp(`^${lit}`) })).toHaveAttribute('aria-current', 'page')
   }
 
   // Mod+K opens the palette, ? opens and closes the overlay, Escape closes the palette
@@ -133,9 +126,9 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   await press('?')
   await expect(overlay(page)).toBeHidden()
 
-  // / focuses the page's filter in the sidebar; on a screen with none it opens the palette
+  // / focuses the page's first filter in its bar; on a screen with none it opens the palette
   await press('/')
-  await expect(page.locator('[data-page-section]').locator(':focus')).toHaveCount(1)
+  await expect(page.locator('[data-slot="page-bar-controls"]').locator(':focus')).toHaveCount(1)
   await page.goto('/projects')
   await expect(page.getByTestId('page-purpose')).toBeVisible()
   await press('/')
@@ -155,10 +148,11 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   await page.goto('/improve?days=30')
   await expect(page.getByTestId('page-purpose')).toBeVisible()
   await press(']')
-  await expect(page).toHaveURL(/days=90$/)
+  await expect(page).toHaveURL(/days=90d$/)
   await press('[')
   await press('[')
-  await expect(page).toHaveURL(/days=7$/)
+  // the week is the default, so it leaves the address
+  await expect(page).not.toHaveURL(/days=/)
 
   // J and K step through the rows marked data-keynav
   await page.goto('/')

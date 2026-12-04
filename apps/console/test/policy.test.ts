@@ -50,6 +50,7 @@ describe('affected', () => {
     flow: ['flow'],
     cards: ['issue-cards'],
     chain: ['chain'],
+    pulse: ['pulse'],
     errands: ['errands'],
     kpis: ['kpis', 7],
     friction: ['friction', 7],
@@ -74,6 +75,7 @@ describe('affected', () => {
     expect(names).not.toContain('since')
     expect(names).toContain('flow')
     expect(names).toContain('chain')
+    expect(names).toContain('pulse')
     expect(names).toContain('kpis')
     expect(names).toContain('issue12')
     expect(names).not.toContain('issue13')
@@ -90,13 +92,14 @@ describe('affected', () => {
     expect(hits({ kind: 'signal', ref: 'signal_1' })).not.toContain('since')
   })
 
-  test('a session event leaves needs, flow and chain alone', () => {
+  test('a session event leaves needs, flow, chain and the pulse alone', () => {
     const names = hits({ kind: 'session', ref: 'issue_13' })
     expect(names).toEqual(expect.arrayContaining(['issue13', 'kpis', 'friction']))
     expect(names).not.toContain('needs')
     expect(names).not.toContain('since')
     expect(names).not.toContain('flow')
     expect(names).not.toContain('chain')
+    expect(names).not.toContain('pulse')
     expect(names).not.toContain('issue12')
     expect(names).not.toContain('artifactA')
   })
@@ -123,7 +126,7 @@ describe('affected', () => {
     expect(names).toEqual(expect.arrayContaining(['issue12', 'issue13']))
   })
 
-  test('the strip readings are never altered, whatever the change', () => {
+  test('the account and machine readings are never altered, whatever the change', () => {
     for (const change of [null, { kind: 'issue', ref: 'issue_1' }, { kind: 'banana', ref: null }]) {
       const names = hits(change)
       expect(names).not.toContain('accounts')

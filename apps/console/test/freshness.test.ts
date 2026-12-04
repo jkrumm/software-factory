@@ -13,14 +13,14 @@ describe('stale reads', () => {
   test('a read that never landed is not stale, and the oldest comes first, one line for each name', () => {
     const reads = [
       { key: ['needs'], updatedAt: 0, intervalMs: 15_000 },
-      { key: ['accounts'], updatedAt: NOW - 120_000, intervalMs: 15_000 },
+      { key: ['host'], updatedAt: NOW - 120_000, intervalMs: 15_000 },
       { key: ['flow'], updatedAt: NOW - 300_000, intervalMs: 60_000 },
       { key: ['project-page', 'a'], updatedAt: NOW - 200_000, intervalMs: 60_000 },
       { key: ['project-page', 'b'], updatedAt: NOW - 100_000, intervalMs: 60_000 },
     ]
     const stale = staleReads(reads, NOW)
-    expect(stale.map((read) => read.label)).toEqual(['Overview', 'Project', 'Accounts'])
-    expect(stale.map((read) => read.strip)).toEqual([false, false, true])
+    expect(stale.map((read) => read.label)).toEqual(['Pulse', 'Project', 'Host history'])
+    expect(stale.map((read) => read.frame)).toEqual([false, false, true])
   })
 })
 

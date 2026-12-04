@@ -115,13 +115,13 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
           className="flex flex-wrap gap-x-4 gap-y-1 text-sm min-[40rem]:ml-auto"
         >
           <Link to="/" search={{ project: page.name }} className={LINK}>
-            Overview
+            Pulse
           </Link>
           <Link to="/chain" search={{ project: page.name }} className={LINK}>
-            Chain
+            Work
           </Link>
           <Link to="/artifacts" search={{ project: page.name }} className={LINK}>
-            Artifacts
+            Reading
           </Link>
         </nav>
       </header>

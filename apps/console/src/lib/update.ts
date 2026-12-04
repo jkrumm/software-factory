@@ -25,7 +25,7 @@ const subscribeUpdate = (listener: () => void) => {
   return () => updateListeners.delete(listener)
 }
 
-/** The strip's word for the update: `updating` while a new build is on its way in, `stuck` after `UPDATE_STUCK_MS` of it not taking. */
+/** The shell's word for the update: `updating` while a new build is on its way in, `stuck` after `UPDATE_STUCK_MS` of it not taking. */
 export function useUpdatePhase(): UpdatePhase {
   const since = useSyncExternalStore(subscribeUpdate, () => updatingSince)
   const [, tick] = useState(0)
@@ -114,7 +114,7 @@ function activated(): void {
  * server. A new worker takes over by itself (`skipWaiting`, `clientsClaim` in `vite.config.ts`). It never blocks a screen:
  * the page loads the new bundle at the next navigation or when the tab is hidden (a quiet tab is someone reading, not an
  * idle one), and at once only for a screen that has nothing to show until it does; the reload keeps the reading position. A reload never eats what the owner is typing
- * (`safeToReload`); while the new build waits for such a moment the strip says `updating`, and after `UPDATE_STUCK_MS`
+ * (`safeToReload`); while the new build waits for such a moment the rail says `updating`, and after `UPDATE_STUCK_MS`
  * it offers the button.
  */
 export function startUpdates(): void {

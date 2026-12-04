@@ -14,22 +14,23 @@ export interface PolledRead {
 export interface StaleRead {
   label: string
   ageMs: number
-  /** a reading of the header strip, not of the screen on display */
-  strip: boolean
+  /** a reading the frame also draws (the flow line, the rail's server facts): named after the screen's own */
+  frame: boolean
 }
 
-const STRIP_ROOTS = new Set(['accounts', 'machine', 'host', 'project-digests'])
+const FRAME_ROOTS = new Set(['host', 'pulse'])
 
 const LABELS: Record<string, string> = {
   needs: 'Needs you',
-  flow: 'Overview',
+  flow: 'Pulse',
+  pulse: 'Flow line',
   'flow-trend': 'Issues over time',
-  chain: 'Chain',
+  chain: 'Work',
   kpis: 'KPIs',
   friction: 'Friction',
   finders: 'Finders',
   'capacity-loop': 'Capacity loop',
-  throughput: 'Throughput',
+  throughput: 'Capacity',
   accounts: 'Accounts',
   machine: 'Host load',
   host: 'Host history',
@@ -46,20 +47,20 @@ const LABELS: Record<string, string> = {
 
 const labelOf = (key: readonly unknown[]): string => LABELS[String(key[0])] ?? String(key[0])
 
-/** The reads whose data is older than their poll interval and a grace, oldest first; strip readings are marked so a screen can leave them out. */
+/** The reads whose data is older than their poll interval and a grace, oldest first. */
 export function staleReads(reads: readonly PolledRead[], now: number): StaleRead[] {
   return reads
     .filter((read) => read.updatedAt > 0 && now - read.updatedAt > read.intervalMs + STALE_GRACE_MS)
     .map((read) => ({
       label: labelOf(read.key),
       ageMs: now - read.updatedAt,
-      strip: STRIP_ROOTS.has(String(read.key[0])),
+      frame: FRAME_ROOTS.has(String(read.key[0])),
     }))
     .sort((a, b) => b.ageMs - a.ageMs)
     .filter((read, at, all) => all.findIndex((other) => other.label === read.label) === at)
 }
 
-/** What the strip says of the update: nothing while the bundle is current, `updating` quietly, `stuck` once it has not taken for `UPDATE_STUCK_MS`. */
+/** What the shell says of the update: nothing while the bundle is current, `updating` quietly, `stuck` once it has not taken for `UPDATE_STUCK_MS`. */
 export type UpdatePhase = 'current' | 'updating' | 'stuck'
 
 export function updatePhase(updatingSince: number | null, now: number): UpdatePhase {

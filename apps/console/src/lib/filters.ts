@@ -1,0 +1,68 @@
+import { NEED_KINDS } from '@software-factory/contract'
+import { defineControls, field } from 'basalt-ui/router'
+import { ARTIFACT_KINDS } from './artifacts.ts'
+import { DEFAULT_WINDOW, WINDOW_DAYS, type WindowDays } from './improve.ts'
+import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, windowName } from './throughput.ts'
+
+/**
+ * The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
+ * linkable (`/?project=argo`, `/needs-you?kind=review`). An empty string is "All".
+ */
+export const pulseFilters = defineControls({
+  id: 'pulse',
+  scope: 'page',
+  fields: { project: field.string(''), origin: field.string('') },
+})
+
+export const needsFilters = defineControls({
+  id: 'needs',
+  scope: 'page',
+  fields: { kind: field.enum(['', ...NEED_KINDS], ''), project: field.string('') },
+})
+
+export const chainFilters = defineControls({ id: 'chain', scope: 'page', fields: { project: field.string('') } })
+
+export const readingFilters = defineControls({
+  id: 'reading',
+  scope: 'page',
+  fields: { kind: field.enum(['', ...ARTIFACT_KINDS], ''), project: field.string(''), all: field.boolean(false) },
+})
+
+/** The window tabs are words (`30d`) so the address stays readable; the old numbers (`?days=30`, `?hours=168`) still open. */
+const daysWord = (days: WindowDays) => `${days}d` as const
+const hoursWord = (hours: ThroughputWindow) => (hours === 24 ? ('24h' as const) : (`${hours / 24}d` as const))
+
+type DaysWord = ReturnType<typeof daysWord>
+const DAYS_WORDS = WINDOW_DAYS.map(daysWord)
+const HOURS_WORDS = THROUGHPUT_WINDOWS.map(hoursWord)
+
+export const targetsFilters = defineControls({
+  id: 'targets',
+  scope: 'page',
+  fields: {
+    days: field
+      .enum(DAYS_WORDS, daysWord(DEFAULT_WINDOW), {
+        aliases: Object.fromEntries(WINDOW_DAYS.map((days) => [String(days), daysWord(days)])),
+      })
+      .labels(Object.fromEntries(WINDOW_DAYS.map((days) => [daysWord(days), `${days} days`]))),
+  },
+})
+
+export const capacityFilters = defineControls({
+  id: 'capacity',
+  scope: 'page',
+  fields: {
+    hours: field
+      .enum(HOURS_WORDS, hoursWord(DEFAULT_THROUGHPUT_WINDOW), {
+        aliases: Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [String(hours), hoursWord(hours)])),
+      })
+      .labels(Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [hoursWord(hours), windowName(hours)]))),
+  },
+})
+
+export const daysOf = (word: string): WindowDays =>
+  WINDOW_DAYS.find((days) => daysWord(days) === word) ?? DEFAULT_WINDOW
+export const windowOfDays = (days: WindowDays): DaysWord => daysWord(days)
+export const hoursOf = (word: string): ThroughputWindow =>
+  THROUGHPUT_WINDOWS.find((hours) => hoursWord(hours) === word) ?? DEFAULT_THROUGHPUT_WINDOW
+export const windowOfHours = (hours: ThroughputWindow) => hoursWord(hours)

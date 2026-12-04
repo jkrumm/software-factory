@@ -31,7 +31,6 @@ import {
   targetStatus,
   targetTally,
   targetWords,
-  windowOf,
   windowWords,
 } from '../src/lib/improve.ts'
 import { LANGUAGE } from '../src/lib/language.gen.ts'
@@ -65,14 +64,6 @@ test('drawsHistory: a target gives one reading a place, no target needs a trend 
   expect(drawsHistory(kpi({ target: none, history: history(null, null, null, null, 0.1, 0.2) }))).toBe(false)
   expect(drawsHistory(kpi({ target: none, history: history(null, null, null, 0.1, 0.2, 0.3) }))).toBe(true)
   expect(drawsHistory(kpi({ measured: false }))).toBe(false)
-})
-
-test('windowOf takes 7, 30 or 90 and falls back to 7', () => {
-  expect(windowOf('30')).toBe(30)
-  expect(windowOf('90')).toBe(90)
-  expect(windowOf('7')).toBe(7)
-  expect(windowOf('12')).toBe(7)
-  expect(windowOf(undefined)).toBe(7)
 })
 
 test('formatKpi by unit, and why a value is missing', () => {

@@ -6,15 +6,15 @@ import { updateNow, useUpdatePhase } from '@/lib/update'
 
 /**
  * The two things the Console says above the screen, and only when they are true: a new version that has not taken for two
- * minutes (one button), and a screen whose own data is older than it polls for. The strip's readings are the Live
- * popover's business; both lines hold no height when there is nothing to say.
+ * minutes (one button), and a read of the screen or the frame that is older than it polls for. Both lines hold no height when
+ * there is nothing to say.
  */
 export function Notices() {
   const phase = useUpdatePhase()
   const { stale } = useConnection()
   const [pressed, setPressed] = useState(false)
-  const screen = stale.filter((read) => !read.strip)
-  const oldest = screen[0]
+  // the screen's own oldest read, else the frame's: nothing else says that one is old
+  const oldest = stale.find((read) => !read.frame) ?? stale[0]
   return (
     <>
       {phase === 'stuck' ? (
