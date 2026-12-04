@@ -17,6 +17,7 @@ import {
   type PaintAnchor,
   splitByRevision,
 } from '@/lib/artifact'
+import { type Drafts, useDraft } from '@/lib/drafts'
 import type { Review, ReviewItem } from '@/lib/review'
 import { cn } from 'basalt-ui/core/cn'
 
@@ -105,6 +106,7 @@ function AnnotationItem({
   active,
   focus,
   review,
+  drafts,
   now,
   names,
   mark,
@@ -115,6 +117,7 @@ function AnnotationItem({
   active: boolean
   focus: Focus | null
   review: Review
+  drafts: Drafts
   now: number
   /** the document's own names, left off the front of the heading path */
   names: readonly string[]
@@ -124,8 +127,11 @@ function AnnotationItem({
   thumbnail?: string
   onFocus?: (item: ReviewItem) => void
 }) {
-  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
-  const [draft, setDraft] = useState(item.comment)
+  const [confirming, setConfirming] = useState(false)
+  // the words of an edit in progress live in `drafts` (present = editing), so a layout switch that remounts the card keeps them
+  const [draft, setDraft] = useDraft(drafts, `edit:${item.id}`)
+  const [opened, setOpened] = useDraft(drafts, `opened:${item.id}`)
+  const editing = draft !== undefined
   const card = useRef<HTMLLIElement>(null)
   const isGeneral = item.path === GLOBAL_PATH
   const mine = item.author === 'owner'
@@ -139,9 +145,10 @@ function AnnotationItem({
   useEffect(() => {
     if (tick === undefined || !focus) return
     card.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    if (focus.edit && editable) {
-      setDraft(item.comment)
-      setMode('edit')
+    // a click already answered (the card was built anew by a layout switch) does not reopen an edit that was left
+    if (focus.edit && editable && opened !== String(tick)) {
+      setOpened(String(tick))
+      if (!editing) setDraft(item.comment)
     }
     // only a new click on this card's passage reopens it: the comment's own changes must not
   }, [tick])
@@ -149,7 +156,8 @@ function AnnotationItem({
   const leave = (event: React.KeyboardEvent) => {
     if (event.key !== 'Escape') return
     event.stopPropagation()
-    setMode('view')
+    setConfirming(false)
+    setDraft(undefined)
   }
   const surface = cn(
     'group/item relative rounded-lg bg-background p-3 transition-shadow',
@@ -181,7 +189,7 @@ function AnnotationItem({
     </span>
   )
 
-  if (mode === 'edit')
+  if (editing)
     return (
       <li ref={card} className={surface} data-annotation={item.id}>
         <form
@@ -192,7 +200,7 @@ function AnnotationItem({
             event.preventDefault()
             const next = draft.trim()
             if (next === '' || next === item.comment) return
-            setMode('view')
+            setDraft(undefined)
             review.edit(item.id, next)
           }}
         >
@@ -205,7 +213,7 @@ function AnnotationItem({
             className="text-sm"
           />
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setMode('view')}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(undefined)}>
               Cancel
             </Button>
             <Button
@@ -277,10 +285,10 @@ function AnnotationItem({
           <Delivery item={item} review={review} />
         </div>
       ) : null}
-      {mode === 'delete' ? (
+      {confirming ? (
         <div className="mt-2 flex items-center gap-2 text-sm" onKeyDown={leave}>
           <span className="mr-auto">Delete comment?</span>
-          <Button type="button" variant="ghost" size="sm" autoFocus onClick={() => setMode('view')}>
+          <Button type="button" variant="ghost" size="sm" autoFocus onClick={() => setConfirming(false)}>
             Keep
           </Button>
           <Button
@@ -288,7 +296,7 @@ function AnnotationItem({
             variant="danger"
             size="sm"
             onClick={() => {
-              setMode('view')
+              setConfirming(false)
               review.remove(item.id)
             }}
           >
@@ -305,10 +313,7 @@ function AnnotationItem({
               className={ACTION}
               data-shown={active ? '' : undefined}
               aria-label="Edit comment"
-              onClick={() => {
-                setDraft(item.comment)
-                setMode('edit')
-              }}
+              onClick={() => setDraft(item.comment)}
             >
               <PencilSimpleIcon />
             </Button>
@@ -320,7 +325,7 @@ function AnnotationItem({
             className={ACTION}
             data-shown={active ? '' : undefined}
             aria-label="Delete comment"
-            onClick={() => setMode('delete')}
+            onClick={() => setConfirming(true)}
           >
             <TrashIcon />
           </Button>
@@ -337,6 +342,7 @@ function Group({
   heading,
   focus,
   review,
+  drafts,
   now,
   names,
   marks,
@@ -350,6 +356,7 @@ function Group({
   heading: boolean
   focus: Focus | null
   review: Review
+  drafts: Drafts
   now: number
   names: readonly string[]
   marks?: boolean
@@ -369,6 +376,7 @@ function Group({
             active={focus?.id === item.id}
             focus={focus}
             review={review}
+            drafts={drafts}
             now={now}
             names={names}
             mark={marks ? (item.anchored || item.path === GLOBAL_PATH ? 'carried' : 'resolved by revision') : undefined}
@@ -382,8 +390,9 @@ function Group({
 }
 
 /** A comment on the artifact as a whole: the API wants a quote, so it hangs on the title with the path `global`. */
-function GeneralComment({ detail, review }: { detail: ArtifactDetail; review: Review }) {
-  const [comment, setComment] = useState('')
+function GeneralComment({ detail, review, drafts }: { detail: ArtifactDetail; review: Review; drafts: Drafts }) {
+  const [draft, setComment] = useDraft(drafts, 'general')
+  const comment = draft ?? ''
   return (
     <form
       aria-label="General comment"
@@ -397,13 +406,13 @@ function GeneralComment({ detail, review }: { detail: ArtifactDetail; review: Re
           path: GLOBAL_PATH,
           comment,
         })
-        setComment('')
+        setComment(undefined)
       }}
     >
       <Textarea
         aria-label="General comment"
         value={comment}
-        onChange={(event) => setComment(event.target.value)}
+        onChange={(event) => setComment(event.target.value === '' ? undefined : event.target.value)}
         placeholder="A comment on the whole artifact"
         className="min-h-12 bg-background text-sm dark:bg-background"
       />
@@ -422,6 +431,7 @@ export function Annotations({
   detail,
   items,
   review,
+  drafts,
   focus,
   now,
   sources,
@@ -432,6 +442,8 @@ export function Annotations({
   detail: ArtifactDetail
   items: readonly ReviewItem[]
   review: Review
+  /** the words still being written (an edit, the general comment), kept when the pane is built anew */
+  drafts: Drafts
   focus: Focus | null
   now: number
   /** the artifact's pictures by hash, for the thumbnail of a comment on a picture */
@@ -450,7 +462,7 @@ export function Annotations({
     detail.artifact.title,
     ...(detail.artifact.format === 'markdown' ? [firstH1(detail.content) ?? ''] : []),
   ]
-  const shared = { focus, review, now, names, sources }
+  const shared = { focus, review, drafts, now, names, sources }
   const [opened, setOpened] = useState({ previous: false, later: false })
   // a click on the passage of a carried comment opens its card, so the fold it is in opens with it
   const focusedIn =
@@ -502,7 +514,7 @@ export function Annotations({
         {folded('previous', 'Previous revision', previous)}
         {folded('later', 'Later revision', later)}
       </div>
-      <GeneralComment detail={detail} review={review} />
+      <GeneralComment detail={detail} review={review} drafts={drafts} />
     </div>
   )
 }

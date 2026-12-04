@@ -267,6 +267,45 @@ test('a card does not repeat the document name, and says what each earlier comme
     expect(text).not.toContain('Weather rollout')
 })
 
+test('a general comment, an inline edit and a verdict note survive the pane switching between side by side and stacked', async ({
+  page,
+  apiUrl,
+}) => {
+  const { review } = seeded()
+  await annotations(apiUrl, review, [
+    ['Paragraph 1 on the options', 'A comment kept through a resize.', 'Weather rollout > Options'],
+  ])
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  await page.goto(`/artifacts/${review}`)
+  await expect(card(page, 'A comment kept through a resize.')).toBeVisible()
+
+  await page.getByRole('textbox', { name: 'General comment' }).fill('A general draft, not sent.')
+  await card(page, 'A comment kept through a resize.').getByRole('button', { name: 'Edit comment' }).click()
+  await comments(page)
+    .getByRole('form', { name: 'Edit comment' })
+    .getByRole('textbox', { name: 'Comment' })
+    .fill('An edit, not saved.')
+  await page.getByRole('button', { name: 'Give your verdict' }).click()
+  await page.getByRole('textbox', { name: 'Verdict note' }).fill('A note, not sent.')
+
+  // 1280 keeps the panes side by side; 900 stacks them (the window class below 1024 px); back again builds them anew
+  for (const size of [
+    { width: 1280, height: 900 },
+    { width: 900, height: 1200 },
+    { width: 1800, height: 1200 },
+  ]) {
+    await page.setViewportSize(size)
+    await expect(page.getByRole('textbox', { name: 'General comment' })).toHaveValue('A general draft, not sent.')
+    await expect(
+      comments(page).getByRole('form', { name: 'Edit comment' }).getByRole('textbox', { name: 'Comment' }),
+    ).toHaveValue('An edit, not saved.')
+    await expect(page.getByRole('textbox', { name: 'Verdict note' })).toHaveValue('A note, not sent.')
+  }
+  // nothing was sent by the way
+  const sent = await api<{ annotations: { comment: string }[] }>(apiUrl, `/v1/artifacts/${review}`)
+  expect(sent.annotations.map((a) => a.comment)).not.toContain('A general draft, not sent.')
+})
+
 test('three verdicts, each says what it does to the lead in its tooltip, and nothing is printed under them', async ({
   page,
 }) => {
