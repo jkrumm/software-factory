@@ -30,8 +30,9 @@ const POSTGRES_MAJOR = 16
  * Bumped when the factory's image changes without its bun: part of the tag, so a host that holds the old image builds the
  * new one once instead of keeping it. 2: PostgreSQL server binaries and jq (the shell tests of the unit step read JSON with it).
  * 3: shellcheck (software-factory's `check-fast` step runs it). 4: shellcheck at `SHELLCHECK`'s version, not Ubuntu 24.04's.
+ * 5: Node at `NODE`'s version (and the libatomic it links).
  */
-const IMAGE_REVISION = 4
+const IMAGE_REVISION = 5
 
 /**
  * The shellcheck of the mini (Homebrew) and of CI's `ubuntu-latest`. Ubuntu 24.04 ships 0.9.0, which reports SC2317 where
@@ -44,23 +45,38 @@ const SHELLCHECK = {
 }
 
 /**
- * The factory's step image: Ubuntu 24.04 as the VPS, git, jq, make, the pinned shellcheck and bun, and the PostgreSQL
+ * The Node of the mini (Homebrew). Without it `bun run` stands bun in for every `#!/usr/bin/env node` tool, and under bun
+ * oxlint's report to a pipe is cut at a random length when it exits 1: `basalt-ui lint` was green on the mini and red off
+ * it. A mini upgrade moves this pin (and its digest) with it.
+ */
+const NODE = {
+  version: '26.14.0',
+  sha256: 'a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c',
+}
+
+/**
+ * The factory's step image: Ubuntu 24.04 as the VPS, git, jq, make, the pinned shellcheck, Node and bun, and the PostgreSQL
  * server binaries (`initdb`, `pg_ctl`, `postgres` on PATH, `PG_BIN_DIR` set) so a step can start a private cluster in its
  * container, as the mini's tests do. No cluster is created and none runs: the step starts and stops its own.
  */
 function stepDockerfile(): string {
   const bin = `/usr/lib/postgresql/${POSTGRES_MAJOR}/bin`
   const shellcheck = `shellcheck-v${SHELLCHECK.version}`
+  const node = `node-v${NODE.version}-linux-x64`
   return [
     'FROM ubuntu:24.04',
     // the package's default cluster would be created at build time: no step reads it
     'RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf',
-    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq make unzip postgresql-${POSTGRES_MAJOR} \\`,
+    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 make unzip postgresql-${POSTGRES_MAJOR} \\`,
     ' && rm -rf /var/lib/apt/lists/*',
     `RUN curl -fsSL -o /tmp/shellcheck.tar.gz "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK.version}/${shellcheck}.linux.x86_64.tar.gz" \\`,
     ` && echo "${SHELLCHECK.sha256}  /tmp/shellcheck.tar.gz" | sha256sum -c - \\`,
     ` && tar -xzf /tmp/shellcheck.tar.gz -C /usr/local/bin --strip-components=1 ${shellcheck}/shellcheck \\`,
     ' && rm /tmp/shellcheck.tar.gz',
+    `RUN curl -fsSL -o /tmp/node.tar.gz "https://nodejs.org/dist/v${NODE.version}/${node}.tar.gz" \\`,
+    ` && echo "${NODE.sha256}  /tmp/node.tar.gz" | sha256sum -c - \\`,
+    ` && tar -xzf /tmp/node.tar.gz -C /usr/local/bin --strip-components=2 ${node}/bin/node \\`,
+    ' && rm /tmp/node.tar.gz && node --version',
     `ENV PG_BIN_DIR=${bin}`,
     `ENV PATH=${bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
     // declared here, not at the top: every layer after it is rebuilt for another bun, and those above (apt, shellcheck) are not
@@ -138,6 +154,20 @@ function volumeLines(grant: RemoteGrant, image: string): string[] {
     `mkdir -p ${shq(grant.dir)}/node_modules || exit 125`,
     `docker volume create ${STEP_CACHE_VOLUME} >/dev/null && docker volume create --label ${shq(`${STEP_COPY_LABEL}=${copy}`)} ${modules} >/dev/null || exit 125`,
     `${own} || exit 125`,
+  ]
+}
+
+/**
+ * A passwd entry for the user the containers run as, whose uid the image may lack (the MacBook's 502): `initdb` looks its
+ * user up and starts no cluster without one. The image's own /etc/passwd, that line added where the uid has none, kept in
+ * the run directory and mounted over the image's.
+ */
+function passwdLines(grant: RemoteGrant, image: string): string[] {
+  const file = `${shq(grant.dir)}.run/passwd`
+  const read = ['docker run --rm', ...platformArgs(grant), `--network none --entrypoint cat ${image} /etc/passwd`]
+  return [
+    `${read.join(' ')} > ${file} || exit 125`,
+    `grep -q "^[^:]*:[^:]*:$(id -u):" ${file} || echo "factory-step:x:$(id -u):$(id -g)::/tmp:/bin/sh" >> ${file} || exit 125`,
   ]
 }
 
@@ -261,6 +291,7 @@ export function remoteScript(input: {
     // the worktree's `.git` names its gitdir in the bare repository by the host's absolute path: mounted there, git works
     `-v "$HOME"/${shq(grant.repo)}:"$HOME"/${shq(grant.repo)}`,
     `-v "$HOME"/${dir}.run:/factory`,
+    `-v "$HOME"/${dir}.run/passwd:/etc/passwd:ro`,
     ...(volumes === null
       ? [`-v "$HOME"/${shq(`${rootOf(grant)}/.cache`)}:/cache`]
       : [`-v ${STEP_CACHE_VOLUME}:/cache`, `-v ${volumes.modules}:${shq(`${input.root}/node_modules`)}`]),
@@ -312,6 +343,7 @@ export function remoteScript(input: {
     'phase checkout',
     // the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe inside the trap's quotes
     ...volumeLines(grant, input.image),
+    ...passwdLines(grant, input.image),
     // a mark of its own: a volume host's install would read slower than it is
     ...(volumes === null ? [] : ['phase volumes']),
     `trap 'docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null' EXIT HUP INT TERM`,

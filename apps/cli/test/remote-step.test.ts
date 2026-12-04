@@ -75,19 +75,32 @@ describe('the step on the step host', () => {
     ])
       expect(line).toContain(flag)
     // the install has the network, the step does not
-    const [install = '', step = ''] = line.split('\n').filter((l) => l.startsWith('docker run'))
+    const [install = '', step = ''] = line.split('\n').filter((l) => l.startsWith('docker run --name '))
     expect(install).not.toContain('--network none')
     expect(step).toContain('--network none')
   })
 
+  test('the install and the step see a passwd with their user, and the image of the step is the one read', () => {
+    const line = script({ platform: 'linux/amd64' })
+    expect(line).toContain(
+      "docker run --rm --platform linux/amd64 --network none --entrypoint cat factory-step:bun-1.4.3 /etc/passwd > 'factory-steps/p/1'.run/passwd",
+    )
+    const runs = line.split('\n').filter((l) => l.startsWith('docker run --name '))
+    for (const run of runs) expect(run).toContain(`-v "$HOME"/'factory-steps/p/1'.run/passwd:/etc/passwd:ro`)
+  })
+
   test('a step that needs the network keeps it', () => {
-    expect(script({ network: true })).not.toContain('--network none')
+    const runs = script({ network: true })
+      .split('\n')
+      .filter((l) => l.startsWith('docker run --name '))
+    expect(runs).toHaveLength(2)
+    for (const run of runs) expect(run).not.toContain('--network none')
   })
 
   test('the install links from the cache: the step directory is mounted once for it, and for it alone', () => {
     const [install = '', step = ''] = script()
       .split('\n')
-      .filter((l) => l.startsWith('docker run'))
+      .filter((l) => l.startsWith('docker run --name '))
     expect(install).toContain(
       `-v "$HOME"/'factory-steps':/steps -e BUN_INSTALL_CACHE_DIR=/steps/.cache/bun -w '/steps/p/1'`,
     )
@@ -103,7 +116,7 @@ describe('the step on the step host', () => {
 
   test('git in the install and the step trusts the worktree and its bare repository, the host owns both', () => {
     const line = script()
-    const runs = line.split('\n').filter((l) => l.startsWith('docker run'))
+    const runs = line.split('\n').filter((l) => l.startsWith('docker run --name '))
     expect(runs).toHaveLength(2)
     for (const run of runs) {
       expect(run).toContain("-e 'GIT_CONFIG_VALUE_0=/src/p/.claude/worktrees/factory-1-1'")
@@ -285,9 +298,14 @@ describe('the image', () => {
       mkdirSync(join(home, 'bin'))
       writeFileSync(
         join(home, 'bin/docker'),
-        '#!/bin/sh\ncase "$*" in *-install*) exit 0 ;; *" run "*|run*) exit 3 ;; *) exit 0 ;; esac\n',
+        '#!/bin/sh\ncase "$*" in *"--entrypoint cat"*) cat "$HOME/image-passwd" ;; *-install*) exit 0 ;; *" run "*|run*) exit 3 ;; *) exit 0 ;; esac\n',
         { mode: 0o755 },
       )
+      const root = 'root:x:0:0:root:/root:/bin/bash\n'
+      writeFileSync(join(home, 'image-passwd'), root)
+      const passwd = () => readFileSync(join(home, 'factory-steps/p/1.run/passwd'), 'utf8')
+      const uid = process.getuid?.()
+      const gid = process.getgid?.()
       const line = remoteScript({
         id: '123-abc',
         grant: grant(),
@@ -311,8 +329,14 @@ describe('the image', () => {
         installMs: expect.any(Number),
         stepMs: expect.any(Number),
       })
+      // the image has no user of this uid: it gets one, or initdb starts no cluster
+      expect(passwd()).toBe(`${root}factory-step:x:${uid}:${gid}::/tmp:/bin/sh\n`)
+      const known = `${root}ubuntu:x:${uid}:${gid}::/tmp:/bin/bash\n`
+      writeFileSync(join(home, 'image-passwd'), known)
       expect(run().exitCode).toBe(3)
       expect(phases().copy).toBe('kept')
+      // an image that knows the uid keeps its own passwd
+      expect(passwd()).toBe(known)
     } finally {
       rmSync(home, { recursive: true, force: true })
     }

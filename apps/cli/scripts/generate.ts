@@ -381,7 +381,7 @@ const ROOT = join(import.meta.dir, '..', '..', '..')
 
 /**
  * Formats the file with the repo's oxfmt, so `oxfmt --check` and the staleness check never disagree. Run under bun (`--bun`):
- * the bin's `#!/usr/bin/env node` shebang needs a node the step image does not carry, and `bunx oxfmt` runs it this way too.
+ * the bin's `#!/usr/bin/env node` shebang needs a node a host may lack (a repo's own step image), and `bunx oxfmt` runs it this way too.
  */
 async function format(text: string): Promise<string> {
   const proc = Bun.spawn(

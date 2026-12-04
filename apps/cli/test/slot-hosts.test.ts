@@ -48,7 +48,7 @@ HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" && exec sh -c "$*"`,
   executable(
     join(dir, 'bin/docker'),
     `[ "$1" = run ] || exit 0
-case "$*" in *-install*) exit 0 ;; esac
+case "$*" in *-install*|*"--entrypoint cat"*) exit 0 ;; esac
 { printf '%s' "$TARGET \${DOCKER_HOST:-default} $*" | tr '\\n' ' '; echo; } >> "${join(dir, 'runs')}"
 case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac`,
   )

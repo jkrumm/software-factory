@@ -48,7 +48,7 @@ HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" && exec sh -c "$*"`,
   executable(
     join(dir, 'bin/docker'),
     `[ "$1" = run ] || exit 0
-case "$*" in *-install*) exit 0 ;; esac
+case "$*" in *-install*|*"--entrypoint cat"*) exit 0 ;; esac
 [ -z "$STEP_TOUCH" ] || printf 'edited\\n' >> "$STEP_TOUCH"
 printf '%s\\n' "$STEP_OUTPUT" >&2
 exit "$STEP_EXIT"`,
