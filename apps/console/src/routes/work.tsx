@@ -138,7 +138,6 @@ function Work() {
       <div className="flex flex-wrap items-center gap-3">
         <ViewTabs state={workControls.field.as} label="Shown as" />
         {views.chips}
-        {/* the chain draws blockers outside the filter, so its legend covers every open Issue */}
         {shown === 'list' ? null : (
           // a board card shows no planned seat; the chain writes a code on every node, closed blockers included
           <SeatLegend
