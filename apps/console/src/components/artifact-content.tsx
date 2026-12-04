@@ -11,9 +11,7 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-// oxlint-disable-next-line basalt/import-boundary -- the artifact reader renders its own parts into Markdown (comment badges on pictures, routed links, details blocks) and paints highlights into the rendered text, upstream:4901
-import Markdown, { defaultUrlTransform } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { Markdown } from 'basalt-ui/content'
 import { remarkDetails } from '@/lib/markdown-details'
 import {
   headingPath,
@@ -71,6 +69,8 @@ export interface Selected extends Occurrence {
 export interface ContentProps {
   format: 'markdown' | 'html'
   content: string
+  /** the hosts a Markdown picture may load from, as the page's `img-src` lists them */
+  imageHosts: readonly string[]
   /** the primary revision: its selections can be commented on and its annotations are highlighted */
   primary: boolean
   /** the passages of the anchored annotations to paint */
@@ -167,13 +167,23 @@ function ImageAlt({ alt, src }: { alt?: string; src?: string }) {
 }
 
 /**
- * An `https` image. The page's CSP (`img-src`) decides which hosts load: only those the owner lists in
- * `FACTORY_CONSOLE_IMAGE_HOSTS`, none by default. A blocked, expired or broken image fires `error` and shows its alt text
- * instead; no referrer is sent.
+ * An `https` image. Only the hosts the owner lists in `FACTORY_CONSOLE_IMAGE_HOSTS` load, none by default: `Markdown`
+ * refuses the others and the page's CSP (`img-src`) holds the same list. A refused, expired or broken image shows its alt
+ * text instead; no referrer is sent.
  */
-function MarkdownImage({ src, alt, annotate }: { src?: string; alt?: string; annotate: boolean }) {
+function MarkdownImage({
+  src,
+  alt,
+  refused,
+  annotate,
+}: {
+  src?: string
+  alt?: string
+  refused: boolean
+  annotate: boolean
+}) {
   const [failed, setFailed] = useState(false)
-  const loaded = !failed && src?.startsWith('https://')
+  const loaded = !failed && !refused && src?.startsWith('https://')
   return (
     // the picture a comment hangs on: its src hash and label are what the comment records and finds it by
     <span
@@ -207,12 +217,20 @@ function MarkdownImage({ src, alt, annotate }: { src?: string; alt?: string; ann
 }
 
 /**
- * The elements react-markdown renders through our own components. They are module-level and the maps are constants: a
+ * The elements `Markdown` renders through our own components. They are module-level and the maps are constants: a
  * component defined in the render is a new type on every render, so React would replace the whole table, link or picture
  * (new DOM nodes) each time the page re-renders, and the passages painted inside them would lose their text nodes and mark
  * nothing. `annotate` (the primary document only) is the one thing the picture needs, so there are two maps.
  */
 const MARKDOWN_PARTS = {
+  // plain headings and code blocks: the page finds its own sections, and the passages are painted into the text as written
+  h1: 'h1' as const,
+  h2: 'h2' as const,
+  h3: 'h3' as const,
+  h4: 'h4' as const,
+  h5: 'h5' as const,
+  h6: 'h6' as const,
+  pre: 'pre' as const,
   table: ({ node: _node, ...props }: ComponentProps<'table'> & { node?: unknown }) => (
     <div className="py-3">
       <ScrollArea orientation="horizontal" fit="wrap">
@@ -226,14 +244,17 @@ const MARKDOWN_PARTS = {
 }
 const markdownImage =
   (annotate: boolean) =>
-  ({ node: _node, src, alt }: ComponentProps<'img'> & { node?: unknown }) => (
-    <MarkdownImage
-      key={typeof src === 'string' ? src : ''}
-      src={typeof src === 'string' ? src : undefined}
-      alt={alt}
-      annotate={annotate}
-    />
-  )
+  ({
+    node: _node,
+    src,
+    alt,
+    'data-blocked-src': blocked,
+  }: ComponentProps<'img'> & { node?: unknown; 'data-blocked-src'?: string }) => {
+    // a refused picture arrives without its `src`; the URL still names it, in words and to its comments
+    const url = typeof src === 'string' ? src : blocked
+    return <MarkdownImage key={url ?? ''} src={url} alt={alt} refused={blocked !== undefined} annotate={annotate} />
+  }
+const REMARK_PLUGINS = [remarkDetails]
 const MARKDOWN_COMPONENTS = { ...MARKDOWN_PARTS, img: markdownImage(true) }
 const MARKDOWN_COMPONENTS_PLAIN = { ...MARKDOWN_PARTS, img: markdownImage(false) }
 
@@ -265,9 +286,8 @@ function ImageBadge({ count, onClick }: { count: number; onClick: () => void }) 
 }
 
 /**
- * Markdown through react-markdown: raw HTML is dropped, links keep only the protocols `defaultUrlTransform` allows
- * (`javascript:`, `data:` and the like become empty), and an image loads only over `https` from a host the Console's CSP
- * allows (`img-src`, `FACTORY_CONSOLE_IMAGE_HOSTS`); every other image shows its alt text.
+ * Markdown through basalt's untrusted arm: raw HTML is dropped, a link keeps only `https:`, `mailto:`, `tel:` and
+ * same-origin addresses, and an image loads only over `https` from a listed host; every other image shows its alt text.
  */
 function MarkdownContent({
   content,
@@ -282,6 +302,7 @@ function MarkdownContent({
   onSection,
   jump,
   reading,
+  imageHosts,
 }: Omit<ContentProps, 'format'>) {
   const root = useRef<HTMLDivElement>(null)
   const hover = useRef(0)
@@ -478,9 +499,9 @@ function MarkdownContent({
       }}
     >
       <Markdown
-        remarkPlugins={[remarkGfm, remarkDetails]}
-        skipHtml
-        urlTransform={defaultUrlTransform}
+        contentTrust="untrusted"
+        images={{ hosts: imageHosts }}
+        remarkPlugins={REMARK_PLUGINS}
         components={primary ? MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS_PLAIN}
       >
         {content}

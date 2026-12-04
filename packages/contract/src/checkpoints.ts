@@ -428,6 +428,8 @@ export const ArtifactDetail = z
     /** the revision shown, and its content */
     revision: z.number().int(),
     content: z.string(),
+    /** the hosts the Console loads Markdown pictures from over https (`FACTORY_CONSOLE_IMAGE_HOSTS`) */
+    imageHosts: z.array(z.string()),
     /** annotations whose quote is still in the revision shown */
     annotations: z.array(AnnotationView),
     /** annotations whose quote is gone from it: the "Unanchored" group */

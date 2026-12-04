@@ -1276,6 +1276,8 @@ export interface ArtifactDetail {
   /** the revision shown, and its content */
   revision: number
   content: string
+  /** the hosts the Console loads Markdown pictures from */
+  imageHosts: readonly string[]
   /** every annotation, anchored or not in the revision shown; an unanchored one is the "Unanchored" group */
   annotations: { annotation: AnnotationRecord; anchor: Anchor }[]
   verdicts: VerdictRecord[]
@@ -1312,6 +1314,7 @@ export async function showArtifact(
     revisions,
     revision: revision.n,
     content: content.value,
+    imageHosts: deps.imageHosts ?? [],
     annotations: annotations.map((annotation) => ({
       annotation,
       anchor: annotation.image
