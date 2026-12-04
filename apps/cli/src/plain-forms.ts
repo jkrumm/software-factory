@@ -123,11 +123,12 @@ export function projectShowPlain(data: unknown): string {
   if (project.planError) lines.push(`planError: ${project.planError}`)
   if (!project.plan) return [...lines, 'no plan'].join('\n')
   for (const warning of project.plan.warnings) lines.push(`warning: ${warning}`)
-  for (const row of project.plan.rows) lines.push([row.key, row.state, row.issue ?? '-', row.reason ?? '-'].join('\t'))
+  for (const row of project.plan.rows)
+    lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-'].join('\t'))
   return lines.join('\n')
 }
 
-/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`; a done row whose Issue closed without shipping reads `done (cancelled)`. */
+/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`; a done row whose Issue closed without shipping reads `done (<outcome>)`, as `done (cancelled)`. */
 export function projectPlanPlain(data: unknown): string {
   const plan = data as ProjectPlanModel
   const lines: string[] = []
@@ -139,8 +140,8 @@ export function projectPlanPlain(data: unknown): string {
 }
 
 /** A done row's state, with how its Issue closed when that was not a ship: `done` alone would read as landed work. */
-const stateWords = (row: PlanRowView): string =>
-  row.state === 'done' && row.outcome !== null && !PLAN_SHIPPED_OUTCOMES.includes(row.outcome)
+const stateWords = (row: Pick<PlanRowView, 'state' | 'outcome'>): string =>
+  row.state === 'done' && row.outcome && !PLAN_SHIPPED_OUTCOMES.includes(row.outcome)
     ? `done (${row.outcome})`
     : row.state
 
