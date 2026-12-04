@@ -2,7 +2,6 @@
   "apps/console/src/components/artifact-comments.tsx": {
     "basalt/app-spacing": 2,
     "basalt/dark-fork": 1,
-    "basalt/format-home": 1,
     "basalt/primitive-bypass": 3,
     "basalt/raw-scroll": 1,
     "basalt/tw-off-law": 2,
@@ -57,62 +56,13 @@
     "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 4,
     "basalt/raw-scroll": 1,
-    "basalt/router-search": 1,
     "basalt/tw-off-law": 2,
     "basalt/viewport-keyed": 16,
     "react/set-state-in-effect": 1,
     "shadcn/no-arbitrary-values": 4,
     "shadcn/no-restyle": 2
   },
-  "apps/console/src/components/issue/ago.tsx": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/components/issue/aside.tsx": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/components/issue/checkpoints.tsx": {
-    "basalt/router-search": 1
-  },
-  "apps/console/src/components/issue/evidence.tsx": {
-    "basalt/format-home": 2
-  },
-  "apps/console/src/components/issue/header.tsx": {
-    "basalt/router-search": 1
-  },
-  "apps/console/src/components/kit/issue-parts.tsx": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/components/kit/since-row.tsx": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/components/kit/step-rail.tsx": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/components/needs/bodies.tsx": {
-    "basalt/format-home": 2
-  },
-  "apps/console/src/components/needs/card.tsx": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/components/needs/since-band.tsx": {
-    "basalt/data-primitive": 1,
-    "basalt/format-home": 1,
-    "basalt/router-search": 1
-  },
-  "apps/console/src/components/palette.tsx": {
-    "basalt/router-search": 1
-  },
-  "apps/console/src/components/project/activity.tsx": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/components/project/cells.tsx": {
-    "basalt/format-home": 2
-  },
-  "apps/console/src/components/project/chrome.tsx": {
-    "basalt/router-search": 1
-  },
   "apps/console/src/components/project/overview.tsx": {
-    "basalt/format-home": 1,
     "basalt/tw-off-law": 1
   },
   "apps/console/src/components/project/setup.tsx": {
@@ -125,87 +75,7 @@
     "shadcn/no-arbitrary-values": 2,
     "shadcn/no-inline-styles": 1
   },
-  "apps/console/src/lib/accounts.ts": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/lib/chain.ts": {
-    "basalt/format-home": 3
-  },
-  "apps/console/src/lib/connection.ts": {
-    "react/purity": 1
-  },
-  "apps/console/src/lib/flow.ts": {
-    "basalt/format-home": 3
-  },
-  "apps/console/src/lib/improve.ts": {
-    "basalt/format-home": 13
-  },
-  "apps/console/src/lib/issue-page.ts": {
-    "basalt/format-home": 3
-  },
-  "apps/console/src/lib/issue.ts": {
-    "basalt/format-home": 1
-  },
   "apps/console/src/lib/live.ts": {
-    "basalt/data-primitive": 1
-  },
-  "apps/console/src/lib/plain.ts": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/lib/project-table.ts": {
-    "basalt/data-primitive": 1,
-    "basalt/format-home": 2
-  },
-  "apps/console/src/lib/project.ts": {
-    "basalt/format-home": 1
-  },
-  "apps/console/src/lib/queries.ts": {
-    "basalt/data-primitive": 34,
-    "basalt/import-boundary": 1,
-    "basalt/query-home": 15
-  },
-  "apps/console/src/lib/recent.ts": {
-    "basalt/data-primitive": 1
-  },
-  "apps/console/src/lib/review.ts": {
-    "react/refs": 1
-  },
-  "apps/console/src/lib/screen.ts": {
-    "react/set-state-in-effect": 1
-  },
-  "apps/console/src/lib/scroll-keep.ts": {
-    "basalt/data-primitive": 3
-  },
-  "apps/console/src/lib/since.ts": {
-    "basalt/format-home": 3
-  },
-  "apps/console/src/lib/strip.ts": {
-    "basalt/format-home": 2
-  },
-  "apps/console/src/lib/theme.ts": {
-    "basalt/dark-fork": 1,
-    "basalt/data-primitive": 2
-  },
-  "apps/console/src/lib/throughput.ts": {
-    "basalt/format-home": 7
-  },
-  "apps/console/src/lib/update.ts": {
-    "react/purity": 1
-  },
-  "apps/console/src/main.tsx": {
-    "basalt/data-primitive": 2,
-    "basalt/import-boundary": 1
-  },
-  "apps/console/src/routes/checkpoints.$id.tsx": {
-    "basalt/router-search": 1
-  },
-  "apps/console/src/routes/issues.$id.tsx": {
-    "basalt/data-primitive": 1
-  },
-  "apps/console/src/routes/needs-you.tsx": {
-    "basalt/router-search": 6
-  },
-  "apps/console/src/routes/projects.index.tsx": {
     "basalt/data-primitive": 1
   }
 }

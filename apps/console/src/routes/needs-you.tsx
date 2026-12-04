@@ -237,7 +237,10 @@ function NeedsYou() {
             <EmptyState
               title={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
               cause="Clear the filter to see the rest."
-              action={{ label: 'Show everything that waits', onClick: () => void navigate({ ...needsFilters.field.kind.link(''), replace: false }) }}
+              action={{
+                label: 'Show everything that waits',
+                onClick: () => void navigate({ ...needsFilters.field.kind.link(''), replace: false }),
+              }}
             />
           ) : null}
           <SplitPage
