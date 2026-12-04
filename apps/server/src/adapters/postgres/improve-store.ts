@@ -66,16 +66,6 @@ const verdictOfStatus = (status: FindingRow['status'] | undefined): string | nul
 
 const LatestDigestRow = z.object({ project: z.string(), at: z.date(), input_hash: z.string(), headline: z.string() })
 
-/**
- * Whether the primary key (repo, run id) of `ci_runs` still stands: a run then has one row, and a later attempt overwrites it.
- * Without it the row of a run is its attempt (`ci_runs_by_attempt`).
- */
-const primaryKeyStands = async (tx: SQL): Promise<boolean> => {
-  const rows: unknown[] = await tx`
-    SELECT 1 FROM pg_constraint WHERE conrelid = 'factory.ci_runs'::regclass AND contype = 'p'`
-  return rows.length > 0
-}
-
 /** The tables of the loops that watch the factory itself (digests, host samples, the CI ledger, friction and loop passes, the findings ledger), on the transaction's connection. */
 export function postgresImproveStore(tx: SQL): ImproveStore {
   return {
@@ -225,48 +215,23 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     },
 
     async recordCiRuns(repo, runs) {
-      const oneRowPerRun = await primaryKeyStands(tx)
-      for (const r of runs) {
-        if (oneRowPerRun)
-          await tx`
-            INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at,
-               finished_at, conclusion)
-            VALUES (${repo}, ${r.runId}, ${r.workflow}, ${r.event}, ${r.headBranch}, ${r.headSha}, ${r.runAttempt}, ${r.queuedAt},
-                    ${r.startedAt}, ${r.finishedAt}, ${r.conclusion})
-            ON CONFLICT (repo, run_id) DO UPDATE SET
-              -- a rerun is another attempt with other jobs: what was read of the earlier attempt is dropped, so they are read again
-              jobs_read_at = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.jobs_read_at END,
-              job_count = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.job_count END,
-              job_minutes = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.job_minutes END,
-              first_job_started_at = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.first_job_started_at END,
-              runner_wait_seconds = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.runner_wait_seconds END,
-              self_hosted = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.self_hosted END,
-              stood_in = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.stood_in END,
-              job_spans = CASE WHEN factory.ci_runs.run_attempt = excluded.run_attempt THEN factory.ci_runs.job_spans END,
-              workflow = excluded.workflow, event = excluded.event,
-              head_branch = excluded.head_branch, head_sha = excluded.head_sha, run_attempt = excluded.run_attempt,
-              queued_at = excluded.queued_at, started_at = excluded.started_at, finished_at = excluded.finished_at,
-              conclusion = excluded.conclusion
-            -- the one row is the newest attempt's: an earlier attempt read late never takes its place
-            WHERE factory.ci_runs.run_attempt <= excluded.run_attempt`
-        else
-          await tx`
-            INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at,
-               finished_at, conclusion)
-            VALUES (${repo}, ${r.runId}, ${r.workflow}, ${r.event}, ${r.headBranch}, ${r.headSha}, ${r.runAttempt}, ${r.queuedAt},
-                    ${r.startedAt}, ${r.finishedAt}, ${r.conclusion})
-            ON CONFLICT (repo, run_id, run_attempt) DO UPDATE SET
-              workflow = excluded.workflow, event = excluded.event,
-              head_branch = excluded.head_branch, head_sha = excluded.head_sha,
-              queued_at = excluded.queued_at, started_at = excluded.started_at, finished_at = excluded.finished_at,
-              conclusion = excluded.conclusion`
-      }
+      for (const r of runs)
+        await tx`
+          INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at,
+             finished_at, conclusion)
+          VALUES (${repo}, ${r.runId}, ${r.workflow}, ${r.event}, ${r.headBranch}, ${r.headSha}, ${r.runAttempt}, ${r.queuedAt},
+                  ${r.startedAt}, ${r.finishedAt}, ${r.conclusion})
+          ON CONFLICT (repo, run_id, run_attempt) DO UPDATE SET
+            workflow = excluded.workflow, event = excluded.event,
+            head_branch = excluded.head_branch, head_sha = excluded.head_sha,
+            queued_at = excluded.queued_at, started_at = excluded.started_at, finished_at = excluded.finished_at,
+            conclusion = excluded.conclusion`
       return runs.length
     },
 
     async ciAttemptsToRead(repo, runs, limit) {
       const later = runs.filter((r) => r.runAttempt > 1)
-      if (later.length === 0 || (await primaryKeyStands(tx))) return []
+      if (later.length === 0) return []
       const stored: unknown[] = await tx`
         SELECT run_id::text AS id, run_attempt FROM factory.ci_runs
         WHERE repo = ${repo} AND run_id IN ${tx(later.map((r) => r.runId))}`

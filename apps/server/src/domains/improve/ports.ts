@@ -265,13 +265,12 @@ export interface ImproveStore {
   /** when the newest run of the repo in the ledger finished, null for a repo with none */
   newestCiRun(repo: string): Promise<Date | null>
   /**
-   * stores the runs, one row per attempt; an attempt already stored is overwritten. While the primary key (repo, run id)
-   * still stands, a run has one row, which a later attempt overwrites and an earlier one never does. How many rows
+   * stores the runs, one row per attempt (the primary key is repo, run id and attempt); an attempt already stored is
+   * overwritten. How many rows
    */
   recordCiRuns(repo: string, runs: readonly CiLedgerRun[]): Promise<number>
   /**
-   * the earlier attempts (below each run's own) of the given runs that are not stored, at most `limit`; none while the
-   * primary key (repo, run id) still stands, since a run has no row to put them in
+   * the earlier attempts (below each run's own) of the given runs that are not stored, at most `limit`
    */
   ciAttemptsToRead(
     repo: string,

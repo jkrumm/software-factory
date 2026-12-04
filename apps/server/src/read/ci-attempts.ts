@@ -1,7 +1,6 @@
 /**
- * The ledger keeps a run once per attempt (`factory.ci_runs`, one row each once the primary key is gone; one row, the
- * newest attempt's, before). A figure that counts runs or their durations reads each run once, as its newest attempt; a
- * figure that counts failures reads every attempt. Both read right under either key.
+ * The ledger keeps a run once per attempt (`factory.ci_runs`, one row each). A figure that counts runs or their
+ * durations reads each run once, as its newest attempt; a figure that counts failures reads every attempt.
  *
  * The SQL condition on the row `alias` of `factory.ci_runs`: no later attempt of its run is stored.
  */
