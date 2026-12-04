@@ -33,11 +33,14 @@ export function machineMeaning(machine: MachineEntry): string {
   return machine.state === 'available' ? 'Takes test steps.' : 'Takes fewer steps.'
 }
 
+/** CPU busy as drawn: the sampler reads a hair over a whole host now and then, and busy is never more than all of it. */
+export const busyPct = (value: number | null): number | null => (value === null ? null : Math.min(value, 100))
+
 export const pctWords = (value: number | null): string => (value === null ? '–' : `${Math.round(value)} %`)
 
 /**
  * The two lines at a machine's row end, kept short so the row's words stand whole on a phone: the mini's load against
- * its ceiling and its running steps, a step host's CPU and memory, the MacBook's (and an off host's) last contact.
+ * its ceiling (its running steps only where no ceiling is read), a step host's CPU and memory, the MacBook's (and an off host's) last contact.
  */
 export function machineFigure(machine: MachineEntry, contact: string): { value: string; detail: string } {
   if (machine.role === 'factory') {
@@ -51,7 +54,10 @@ export function machineFigure(machine: MachineEntry, contact: string): { value: 
     }
   }
   if (machine.role === 'runner-mode' || machine.state === 'off') return { value: contact, detail: 'last contact' }
-  return { value: `CPU ${pctWords(machine.usage.cpuBusyPct)}`, detail: `mem ${pctWords(machine.usage.memoryUsedPct)}` }
+  return {
+    value: `CPU ${pctWords(busyPct(machine.usage.cpuBusyPct))}`,
+    detail: `mem ${pctWords(machine.usage.memoryUsedPct)}`,
+  }
 }
 
 /** The accounts in service and, of them, those that take work in the lane. */
@@ -132,8 +138,7 @@ export function miniSeries(model: ThroughputModel): MiniPoint[] {
   const ram = model.host.now?.ramBytes ?? null
   return model.host.timeline.points.map((p) => ({
     at: Date.parse(p.at),
-    // the sampler reads a hair over a whole host now and then; busy is never more than all of it
-    cpu: p.cpuBusyPct === null ? null : Math.min(p.cpuBusyPct, 100),
+    cpu: busyPct(p.cpuBusyPct),
     memory: p.memoryUsedBytes === null || ram === null || ram <= 0 ? null : (p.memoryUsedBytes / ram) * 100,
   }))
 }

@@ -3,7 +3,7 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { ChartCard, Lines } from 'basalt-ui/charts'
 import tokens from '@/basalt.tokens'
 import { SERIES } from '@/components/kit/series'
-import { miniSeries, pctWords } from '@/lib/capacity'
+import { busyPct, miniSeries, pctWords } from '@/lib/capacity'
 import { LANGUAGE } from '@/lib/language.gen'
 import { windowName } from '@/lib/throughput'
 
@@ -22,7 +22,7 @@ export function MiniChart({ query }: { query: UseQueryResult<ThroughputModel> })
       info={[LANGUAGE['cpu busy'], LANGUAGE['memory used']]}
       phase={query}
       figure={{
-        value: pctWords(now?.cpuBusyPct ?? null),
+        value: pctWords(busyPct(now?.cpuBusyPct ?? null)),
         unit: 'CPU busy',
         period: `memory ${pctWords(memory)} now · last ${model ? windowName(model.hours) : '…'}`,
       }}

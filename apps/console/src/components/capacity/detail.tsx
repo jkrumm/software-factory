@@ -6,6 +6,7 @@ import { col } from 'basalt-ui/table'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
 import { Fold, InfoHint, type InfoWord, Skeleton } from '@/components/kit'
 import { SERIES } from '@/components/kit/series'
+import { busyPct } from '@/lib/capacity'
 import { LANGUAGE } from '@/lib/language.gen'
 import {
   CAPACITY_HINT,
@@ -80,7 +81,7 @@ function Timeline({ model }: { model: Model }) {
       name: 'CPU busy, share of all cores',
       label: 'CPU',
       color: SERIES.first,
-      value: (p: Point) => p.cpuBusyPct,
+      value: (p: Point) => busyPct(p.cpuBusyPct),
       format: (v: number) => `${Math.round(v)} %`,
       reference: 100,
     },
