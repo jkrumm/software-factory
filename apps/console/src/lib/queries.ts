@@ -1,6 +1,7 @@
-import { keepPreviousData, QueryCache, QueryClient, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, QueryCache, useQuery } from '@tanstack/react-query'
 import type { ChainModel, FlowTrendSeries } from '@software-factory/contract'
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
+import { createQueryClient } from 'basalt-ui/data'
 import {
   ApiError,
   ShapeError,
@@ -46,7 +47,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export const SNAPSHOT_MAX_AGE_MS = 7 * DAY_MS
 
 /** gcTime is not below the snapshot's maxAge: a persisted query must outlive the page to be restored. */
-export const queryClient = new QueryClient({
+export const queryClient = createQueryClient({
   // a shape mismatch is the server being newer than this bundle: look for the new bundle now instead of retrying
   queryCache: new QueryCache({
     onError: (error) => {
@@ -57,6 +58,7 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 5_000,
       gcTime: SNAPSHOT_MAX_AGE_MS,
+      refetchOnWindowFocus: true,
       // a server restart is waited out: a network error is retried with backoff for as long as the restart window is open
       retry: (count, error) => retryNetworkError(error) || (!(error instanceof ShapeError) && count < 1),
       retryDelay,
