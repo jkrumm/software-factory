@@ -514,6 +514,19 @@ describe('factory land', () => {
     expect(result.err).toContain('land: review: refused')
   })
 
+  test('a file that starts with a single byte order mark in a resolved range needs its review', async () => {
+    await resolvedByHand(async () => {
+      await writeFile(
+        join(work, 'README.md'),
+        Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('app\nmine\n')]),
+      )
+      await git(work, 'commit', '--quiet', '--amend', '-a', '--no-edit')
+    })
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: review: refused')
+  })
+
   test('a range of several commits kept by a rebase merge is not kept', async () => {
     await resolvedByHand()
     const result = await land(['--method', 'rebase']).done
