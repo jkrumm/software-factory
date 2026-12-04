@@ -6,7 +6,6 @@ import { Page, PageBar } from 'basalt-ui/page'
 import { DataTable, useDataTable, useTableViews } from 'basalt-ui/table'
 import { useMemo } from 'react'
 import { usePeekedIssue } from '@/components/peek/use-peeked'
-import { seatCode } from '@/components/kit/seat-badge'
 import { WorkBoard } from '@/components/work/board'
 import { WorkChain } from '@/components/chain/view'
 import { WorkSummary } from '@/components/work/summary'
@@ -16,7 +15,8 @@ import { openPeek } from '@/lib/peek'
 import { chainQuery, flowQuery, queryClient, useChain, useFlow } from '@/lib/queries'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { purposeOfLabel } from '@/lib/screens'
-import { REASON_KEYS, type WorkRow, workRows } from '@/lib/work'
+import { REASON_KEYS, workRows } from '@/lib/work'
+import { SeatLegend } from '@/components/work/seat-legend'
 import { filterValues, workColumns, workControls } from '@/lib/work-table'
 
 export const Route = createFileRoute('/work')({
@@ -31,19 +31,6 @@ export const Route = createFileRoute('/work')({
   },
   component: Work,
 })
-
-/** What the seat codes of these rows (the board's cards, the chain's nodes) stand for. */
-function SeatLegend({ rows }: { rows: readonly Pick<WorkRow, 'seat'>[] }) {
-  const seats = new Map(
-    rows.flatMap((row) => (row.seat ? [[seatCode(row.seat), `${row.seat.tier} ${row.seat.effort}`] as const] : [])),
-  )
-  if (seats.size === 0) return null
-  return (
-    <p className="text-sm text-muted-foreground">
-      Seats: {[...seats].map(([code, words]) => `${code} ${words}`).join(', ')}
-    </p>
-  )
-}
 
 /** Every Issue in one place: one table over them, drawn as a list, as a board by state or as a chain of who waits on whom. */
 function Work() {
@@ -138,12 +125,11 @@ function Work() {
       <div className="flex flex-wrap items-center gap-3">
         <ViewTabs state={workControls.field.as} label="Shown as" />
         {views.chips}
-        {shown === 'list' ? null : (
-          // a board card shows no planned seat; the chain writes a code on every node, closed blockers included
-          <SeatLegend
-            rows={shown === 'board' ? matched.filter((row) => !row.seat?.planned) : (chain.data?.nodes ?? [])}
-          />
-        )}
+        {shown === 'board' ? (
+          <p className="text-sm text-muted-foreground">
+            <SeatLegend rows={matched} />
+          </p>
+        ) : null}
       </div>
       {shown === 'chain' ? (
         <WorkChain
