@@ -2,11 +2,13 @@ import { INTAKE_KINDS, NEED_KINDS, type NeedItem } from '@software-factory/contr
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { filterSlot, spec } from 'basalt-ui/controls'
+import { Section, SplitPage, useSizeClass } from 'basalt-ui/page'
+import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { pick } from '@/lib/pick-control'
 import { useEffect, useRef, useState } from 'react'
 import { InfoHint, type InfoWord } from '@/components/kit'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
-import { NeedCard } from '@/components/needs/card'
+import { NeedCard, NeedDetail } from '@/components/needs/card'
 import { OwnerLoadLine } from '@/components/needs/owner-load'
 import { SetByYouList } from '@/components/needs/set-by-you'
 import { SinceBand } from '@/components/needs/since-band'
@@ -51,9 +53,7 @@ export const Route = createFileRoute('/needs-you')({
    * `item` is the deep link of one item: `/needs-you?item=<key>`, also where `/checkpoints/<key>` lands. `kind` shows one
    * kind and `project` one project (the repo, or "App feedback"); both are linkable. `mode=desk` is Back at desk.
    */
-  validateSearch: needsFilters.extend(
-    z.object({ item: z.string().optional().catch(undefined), mode: z.literal('desk').optional().catch(undefined) }),
-  ),
+  validateSearch: needsFilters.extend(z.object({ mode: z.literal('desk').optional().catch(undefined) })),
   search: { middlewares: needsFilters.middlewares },
   component: NeedsYou,
 })
@@ -63,8 +63,11 @@ function NeedsYou() {
   const { data, error, dataUpdatedAt } = needs
   const screen = useScreen(needs)
   const note = useScreenNote(screen, error)
-  const { item: openId, mode } = Route.useSearch()
+  const { mode } = Route.useSearch()
+  const [rawItem] = useControl(needsFilters.field.item)
+  const openId = rawItem || undefined
   const desk = mode === 'desk'
+  const sheet = useSizeClass() === 'compact'
   const [rawKind] = useControl(needsFilters.field.kind)
   const only = rawKind === '' ? undefined : rawKind
   const [rawProject] = useControl(needsFilters.field.project)
@@ -91,6 +94,7 @@ function NeedsYou() {
   }, [waiting, desk])
 
   const filters: NeedsSearch = { ...(only ? { kind: only } : {}), ...(project ? { project } : {}) }
+  const closeItem = () => needsFilters.field.item.clear({ replace: true })
   const onSent = (message: string) => {
     setSent(message)
     void navigate({ search: { ...filters, ...(desk ? { mode: 'desk' as const } : {}) }, replace: true })
@@ -178,6 +182,11 @@ function NeedsYou() {
 
   const titles = new Map((cards.data?.issues ?? []).map((card) => [card.ref, card.title]))
   const visible = visibleNeeds(data.items, filters, openId)
+  const selected = visible.find((item) => item.id === openId)
+  const issueTitleOf = (item: NeedItem) => (item.issue ? (titles.get(item.issue) ?? null) : null)
+  const detail = selected ? (
+    <NeedDetail key={selected.id} item={selected} issueTitle={issueTitleOf(selected)} onSent={onSent} />
+  ) : null
   const settings = visibleSettings(data.setByYou, filters)
   const firstIntake = INTAKE_KINDS.find((kind) => visible.some((i) => i.kind === kind))
   const kinds = kindCounts(data.items, project)
@@ -233,46 +242,68 @@ function NeedsYou() {
           action={{ label: 'Show everything that waits', onClick: () => void navigate({ search: {} }) }}
         />
       ) : null}
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
-        {NEED_KINDS.map((kind) => {
-          const items = visible.filter((i) => i.kind === kind)
-          if (items.length === 0) return null
-          return (
-            <section
-              key={kind}
-              aria-labelledby={`needs-${kind}`}
-              className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3"
-            >
-              {kind === firstIntake ? (
-                <div className="flex items-center gap-1 border-t pt-6">
-                  <p className="text-base font-semibold tracking-tight">
-                    Intake <span className="tabular-nums">{intakeOf(visible).length}</span>
-                  </p>
-                  <InfoHint word="intake" />
-                </div>
-              ) : null}
-              <div className="flex items-center gap-1">
-                <h2 id={`needs-${kind}`} className="text-sm font-medium text-muted-foreground">
-                  {KIND_LABEL[kind]} <span className="tabular-nums">{items.length}</span>
-                </h2>
-                <InfoHint word={KIND_HINT[kind]} />
-              </div>
-              {items.map((i) => (
-                <NeedCard
-                  key={i.id}
-                  item={i}
-                  issueTitle={i.issue ? (titles.get(i.issue) ?? null) : null}
-                  open={openId === i.id}
-                  search={{ ...(openId === i.id ? {} : { item: i.id }), ...filters }}
-                  onVisit={() => setSent(null)}
-                  onSent={onSent}
-                />
-              ))}
-            </section>
-          )
-        })}
-        <SetByYouList settings={settings} now={now} />
-      </div>
+      <SplitPage
+        selected={selected !== undefined && !sheet}
+        onBack={closeItem}
+        backLabel="Back to Needs you"
+        detail={() =>
+          !sheet &&
+          (selected ? (
+            <Section title={selected.title}>{detail}</Section>
+          ) : visible.length > 0 ? (
+            <p className="text-sm text-muted-foreground">Choose a row to see its details.</p>
+          ) : null)
+        }
+        list={() => (
+          <div className="grid min-w-0 gap-4" data-testid="needs-list">
+            {NEED_KINDS.map((kind) => {
+              const items = visible.filter((i) => i.kind === kind)
+              if (items.length === 0) return null
+              return (
+                <section key={kind} aria-labelledby={`needs-${kind}`} className="grid min-w-0 gap-2">
+                  {kind === firstIntake ? (
+                    <div className="flex items-center gap-1 border-t pt-6">
+                      <p className="text-base font-semibold tracking-tight">
+                        Intake <span className="tabular-nums">{intakeOf(visible).length}</span>
+                      </p>
+                      <InfoHint word="intake" />
+                    </div>
+                  ) : null}
+                  <div className="flex items-center gap-1">
+                    <h2 id={`needs-${kind}`} className="text-sm font-medium text-muted-foreground">
+                      {KIND_LABEL[kind]} <span className="tabular-nums">{items.length}</span>
+                    </h2>
+                    <InfoHint word={KIND_HINT[kind]} />
+                  </div>
+                  {items.map((i) => (
+                    <NeedCard
+                      key={i.id}
+                      item={i}
+                      issueTitle={issueTitleOf(i)}
+                      open={openId === i.id}
+                      search={{ ...filters, ...needsFilters.field.item.link(openId === i.id ? '' : i.id).search }}
+                      onVisit={() => setSent(null)}
+                      focusSelection={!sheet}
+                    />
+                  ))}
+                </section>
+              )
+            })}
+            <SetByYouList settings={settings} now={now} />
+          </div>
+        )}
+      />
+      {sheet ? (
+        <Sheet
+          present="bottom"
+          open={selected !== undefined}
+          onOpenChange={(open) => {
+            if (!open) closeItem()
+          }}
+        >
+          {selected ? <SheetContent title={selected.title}>{detail}</SheetContent> : null}
+        </Sheet>
+      ) : null}
     </Page>
   )
 }

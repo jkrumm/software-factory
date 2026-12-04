@@ -173,7 +173,7 @@ test('an open Needs you card of every kind stays inside the phone, even with a w
   expect(items.length).toBeGreaterThan(0)
   for (const item of items) {
     await page.goto(`/needs-you?item=${item.id}`)
-    await expect(page.locator('article[data-open="true"]')).toBeVisible()
+    await expect(page.getByRole('dialog').getByTestId('need-detail')).toBeVisible()
     await page.waitForLoadState('networkidle')
     expect(await overhang(page), item.id).toEqual([])
   }

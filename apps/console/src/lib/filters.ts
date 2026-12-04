@@ -17,7 +17,11 @@ export const pulseFilters = defineControls({
 export const needsFilters = defineControls({
   id: 'needs',
   scope: 'page',
-  fields: { kind: field.enum(['', ...NEED_KINDS], ''), project: field.string('') },
+  fields: {
+    kind: field.enum(['', ...NEED_KINDS], ''),
+    project: field.string(''),
+    item: field.string('', { history: 'push' }),
+  },
 })
 
 export const chainFilters = defineControls({ id: 'chain', scope: 'page', fields: { project: field.string('') } })
