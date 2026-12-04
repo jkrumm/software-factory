@@ -39,6 +39,8 @@ export interface RowStatus {
   issue: IssueId | null
   /** why a `waiting` row waits */
   reason: string | null
+  /** how a `done` row's Issue closed (`done`, `healed`, `dropped`, `cancelled`, `shipped_elsewhere`); null for any other row, or when the outcome was not read */
+  outcome: string | null
   /** the project the row's Issue is filed in; null when the row names a project nobody knows */
   target: string | null
   /** the `after` rows that closed without shipping, for a row with `after_needs: shipped`: it waits, `held`, until the plan changes */
@@ -155,6 +157,7 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
       state,
       issue: id,
       reason,
+      outcome: state === 'done' && id ? (facts.outcomes.get(id) ?? null) : null,
       target: known ? target : null,
       heldBy: state === 'waiting' ? heldBy : [],
       ...(releaseAt ? { releaseAt } : {}),

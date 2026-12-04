@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PLAN_LIMITS } from '@software-factory/contract'
-import { artifactListPlain, issueListPlain, projectShowPlain } from '../src/plain-forms.ts'
+import { artifactListPlain, issueListPlain, projectPlanPlain, projectShowPlain } from '../src/plain-forms.ts'
 import { run } from '../src/run.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
@@ -261,6 +261,21 @@ describe('plain forms', () => {
       'artifact_2\tissue_5\tspec\t2026-11-12\tA spec\ndecision_1\tissue_5\tdecision\t2026-11-12\tAsk',
     )
     expect(artifactListPlain({ artifacts: [] })).toBe('')
+  })
+
+  test('a done row whose Issue closed without shipping names how, in project show and plan show', () => {
+    const rows = [
+      { key: 'a', state: 'done', issue: 'issue_3', reason: null, outcome: 'cancelled', title: 'A' },
+      { key: 'b', state: 'done', issue: 'issue_4', reason: null, outcome: 'done', title: 'B' },
+    ]
+    const base = { name: 'app', branch: 'main', leads: 2, syncedAt: null, planError: null }
+    expect(projectShowPlain({ ...base, plan: { sha: null, warnings: [], rows } })).toContain(
+      'a\tdone (cancelled)\tissue_3',
+    )
+    expect(projectShowPlain({ ...base, plan: { sha: null, warnings: [], rows } })).toContain('b\tdone\tissue_4')
+    expect(projectPlanPlain({ error: null, warnings: [], rows })).toBe(
+      ['a\tdone (cancelled)\tissue_3\t-\tA', 'b\tdone\tissue_4\t-\tB'].join('\n'),
+    )
   })
 
   test('project show is a header, the plan error and warnings, then one line per row', () => {

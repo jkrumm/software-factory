@@ -95,7 +95,7 @@ A row is in one of four states, derived on every read and never stored:
 | `waiting` | An `after` row is not done (or, with `after_needs: shipped`, closed without shipping: the reason starts `held:`), its `after_days` window has not run out, its `not_before` has not come, its `repo` is not a project the factory knows, or it is in a cycle. The reason says which |
 | `filable` | No Issue yet, every `after` row done, its `after_days` window run out, its time come. The next planning pass files it |
 | `open` | It has an Issue that is not closed |
-| `done` | Its Issue is closed, whatever the outcome. A row whose Issue was dropped or cancelled still releases the rows that wait for it, unless such a row says `after_needs: shipped` |
+| `done` | Its Issue is closed, whatever the outcome. A row whose Issue was dropped or cancelled still releases the rows that wait for it, unless such a row says `after_needs: shipped`. The row carries `outcome` (how the Issue closed), and `factory plan show --format plain` writes `done (<outcome>)`, as `done (cancelled)`, for one that did not ship: its work may live in another Issue, so read that Issue before treating the row as landed, and point the row at the Issue that carries it (`issue: <n>`) |
 
 The planning loop runs on its own; `factory plan pass` runs one now. The Issue is filed with the row's `title`,
 `facts`, `kind` and `repo`, and the lead sees `Plan row <key>.` before the facts. The owner or a planning session may
@@ -241,7 +241,7 @@ and the next read replaces it. `warnings` lists what is read but retired; the ad
 factory plan show <name> [--format plain]
 ```
 
-is the same rows for a lead: every caller of the read class (a lead's token too) may call it, and `project show` is a lead's too. A row carries its `state` (`open`: its Issue exists and is not closed; `done`: it closed, whatever the outcome;
+is the same rows for a lead: every caller of the read class (a lead's token too) may call it, and `project show` is a lead's too. A row carries its `state` (`open`: its Issue exists and is not closed; `done`: it closed, whatever the outcome, which `outcome` names;
 `filable`; `waiting` with its `reason`), its `title`, `kind`, `after` keys and `what` (`facts.what`), so a lead can tell whether
 an open row owns a gap without reading the plan from git. The read token gets a 404 for a work project and `private` for a
 row target that is one.
