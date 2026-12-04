@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { registerSW } from 'virtual:pwa-register'
 import { updatePhase, UPDATE_STUCK_MS, type UpdatePhase } from './freshness.ts'
 import { reloadNow, type ReloadMoment } from './policy.ts'
@@ -27,16 +27,27 @@ const subscribeUpdate = (listener: () => void) => {
 
 /** The shell's word for the update: `updating` while a new build is on its way in, `stuck` after `UPDATE_STUCK_MS` of it not taking. */
 export function useUpdatePhase(): UpdatePhase {
-  const since = useSyncExternalStore(subscribeUpdate, () => updatingSince)
-  const [, tick] = useState(0)
-  useEffect(() => {
-    if (since === null) return
-    const remaining = since + UPDATE_STUCK_MS - Date.now()
-    if (remaining <= 0) return
-    const id = setTimeout(() => tick((n) => n + 1), remaining + 1)
-    return () => clearTimeout(id)
-  }, [since])
-  return updatePhase(since, Date.now())
+  return useSyncExternalStore(subscribeUpdatePhase, () => updatePhase(updatingSince, Date.now()))
+}
+
+/** Wakes the shell when the phase can change: a new build is known or loaded, or has been on its way for `UPDATE_STUCK_MS`. */
+function subscribeUpdatePhase(notify: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const arm = () => {
+    clearTimeout(timer)
+    if (updatingSince === null) return
+    const remaining = updatingSince + UPDATE_STUCK_MS - Date.now()
+    if (remaining > 0) timer = setTimeout(notify, remaining + 1)
+  }
+  const off = subscribeUpdate(() => {
+    arm()
+    notify()
+  })
+  arm()
+  return () => {
+    off()
+    clearTimeout(timer)
+  }
 }
 
 /**

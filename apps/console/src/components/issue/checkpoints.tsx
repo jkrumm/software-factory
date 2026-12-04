@@ -1,4 +1,5 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
+import { needsFilters } from '@/lib/filters'
 import { Link } from '@tanstack/react-router'
 import { Lozenge } from '@/components/kit/lozenge'
 import { Section } from '@/components/kit/section'
@@ -61,7 +62,7 @@ function AskBlock({ ask, now }: { ask: Ask; now: number }) {
       ) : null}
       {ask.checked ? <Labelled label="Checked">{ask.checked}</Labelled> : null}
       {ask.status === 'open' ? (
-        <Link to="/needs-you" search={{ item: ask.id }} className={LINK_CLASS}>
+        <Link to="/needs-you" {...needsFilters.field.item.link(ask.id)} className={LINK_CLASS}>
           Answer it on Needs you
         </Link>
       ) : null}

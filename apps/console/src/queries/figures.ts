@@ -54,7 +54,10 @@ export function useThroughput(hours: number) {
 
 /** The friction counts of the last `days` days. */
 const frictionQuery = (days: number) =>
-  liveQuery(queryOptions({ queryKey: ['friction', days], queryFn: ({ signal }) => fetchFriction(days, signal) }), streamFed)
+  liveQuery(
+    queryOptions({ queryKey: ['friction', days], queryFn: ({ signal }) => fetchFriction(days, signal) }),
+    streamFed,
+  )
 
 export function useFriction(days: number) {
   return useQuery(frictionQuery(days))

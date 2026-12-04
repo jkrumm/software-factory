@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ArtifactDetail } from '@software-factory/contract'
 import { deleteAnnotation, patchAnnotation, postAnnotation } from '@/lib/api'
 import { GLOBAL_PATH, type ImageTarget, type Occurrence, type PaintAnchor } from '@/lib/artifact'
@@ -158,8 +158,11 @@ export function useReview(id: string) {
   const queryClient = useQueryClient()
   const [pending, setPending] = useState<Delivery[]>([])
   const counter = useRef(0)
+  // what a retry reads after the render that showed it
   const latest = useRef(pending)
-  latest.current = pending
+  useEffect(() => {
+    latest.current = pending
+  })
 
   const patch = (key: string, change: Partial<Pick<Delivery, 'state' | 'error'>>) =>
     setPending((all) => all.map((d) => (d.key === key ? { ...d, ...change } : d)))

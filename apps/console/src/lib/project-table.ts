@@ -1,3 +1,5 @@
+import { persisted } from 'basalt-ui'
+import { adoptStored } from './adopt-stored.ts'
 import { format } from './format.ts'
 import { drainWords } from '@/lib/standing'
 import { openOfCounts, type ProjectIndexRow, type ProjectMedian, queueSwitchWords } from '@software-factory/contract'
@@ -234,20 +236,16 @@ export function parsePrefs(text: string | null): TablePrefs {
   }
 }
 
+/** The choices as the text `parsePrefs` reads; a browser that keeps nothing (private mode, a full quota) keeps them for the visit only. */
+const prefsText = persisted<string | null>(PREFS_KEY, { version: 1, initial: null })
+adoptStored(prefsText, PREFS_KEY, (raw) => raw)
+
 export function loadPrefs(): TablePrefs {
-  try {
-    return parsePrefs(window.localStorage.getItem(PREFS_KEY))
-  } catch {
-    return DEFAULT_PREFS
-  }
+  return parsePrefs(prefsText.get())
 }
 
 export function savePrefs(prefs: TablePrefs): void {
-  try {
-    window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs))
-  } catch {
-    // a browser that keeps nothing (private mode, a full quota) keeps the choices for the visit only
-  }
+  prefsText.set(JSON.stringify(prefs))
 }
 
 // -- groups --------------------------------------------------------------------------------------------------------------

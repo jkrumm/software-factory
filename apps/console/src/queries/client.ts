@@ -47,7 +47,8 @@ export const streamFed: Freshness = { class: 'ticker', every: () => pollEvery(is
 /** As `streamFed`, but a read whose last answer was a 404 stops polling: nothing changes under a number no Issue has. */
 export const streamFedUnlessMissing: Freshness = {
   class: 'ticker',
-  every: (query) => pollUnlessMissing(isLive(), query.state.error instanceof ApiError ? query.state.error.status : null),
+  every: (query) =>
+    pollUnlessMissing(isLive(), query.state.error instanceof ApiError ? query.state.error.status : null),
 }
 
 /** A reading the stream does not carry (an account, a machine): polled every 15 s whether or not the stream is open. */

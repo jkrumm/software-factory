@@ -72,17 +72,33 @@ export interface Connection {
 
 /** True while the server restarts: the stream dropped or a fetch got no answer, inside the restart window, browser online. */
 export function useRestarting(): boolean {
-  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine)
-  const failingSince = useSyncExternalStore(subscribeFailing, getFailingSince)
-  const [, tick] = useState(0)
-  useEffect(() => {
-    if (failingSince === null) return
-    const remaining = failingSince + RESTART_WINDOW_MS - Date.now()
-    if (remaining <= 0) return
-    const id = setTimeout(() => tick((n) => n + 1), remaining + 1)
-    return () => clearTimeout(id)
-  }, [failingSince])
-  return restartPhase({ failingSince, online, now: Date.now() }) === 'restarting'
+  return useSyncExternalStore(
+    subscribeRestarting,
+    () => restartPhase({ failingSince: getFailingSince(), online: navigator.onLine, now: Date.now() }) === 'restarting',
+  )
+}
+
+/** Wakes a reader when a restart can begin or end: a fetch fails or answers, the browser goes on- or offline, the window closes. */
+function subscribeRestarting(notify: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const arm = () => {
+    clearTimeout(timer)
+    const since = getFailingSince()
+    if (since === null) return
+    const remaining = since + RESTART_WINDOW_MS - Date.now()
+    if (remaining > 0) timer = setTimeout(notify, remaining + 1)
+  }
+  const offFailing = subscribeFailing(() => {
+    arm()
+    notify()
+  })
+  const offOnline = subscribeOnline(notify)
+  arm()
+  return () => {
+    offFailing()
+    offOnline()
+    clearTimeout(timer)
+  }
 }
 
 /** The state of the stream for the Live indicator and its popover, and whether the data on screen is only a snapshot. */

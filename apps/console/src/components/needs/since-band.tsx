@@ -86,6 +86,7 @@ function Items({ row, items, now }: { row: SinceRow; items: SinceItem[]; now: nu
                   <Link
                     to="/issues/$id"
                     params={{ id: issueNumber(item.issue) }}
+                    // oxlint-disable-next-line basalt/router-search -- the Issue page's tab is its route's own validated param, no store field holds it
                     search={{ tab: 'evidence' }}
                     className={POPOVER_LINK}
                   >

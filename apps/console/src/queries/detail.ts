@@ -21,7 +21,11 @@ export function useArtifact(id: string, revision?: number, enabled = true) {
 /** One Issue's page, by number or ref; polls like the lists. An unknown Issue (404) is not retried and not polled. */
 const issueQuery = (id: string) =>
   liveQuery(
-    queryOptions({ queryKey: ['issue', id], queryFn: ({ signal }) => fetchIssue(id, signal), retry: retryUnlessMissing }),
+    queryOptions({
+      queryKey: ['issue', id],
+      queryFn: ({ signal }) => fetchIssue(id, signal),
+      retry: retryUnlessMissing,
+    }),
     streamFedUnlessMissing,
   )
 

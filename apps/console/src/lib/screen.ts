@@ -25,18 +25,17 @@ export function useScreen({
   const waitingForUpdate = !data && awaitsUpdate(error)
   const [stalled, setStalled] = useState(false)
   useEffect(() => {
-    if (!waitingForUpdate) {
-      setStalled(false)
-      return
-    }
+    if (!waitingForUpdate) return
     awaitUpdate(true)
     const timer = setTimeout(() => {
       awaitUpdate(false)
       setStalled(true)
     }, UPDATE_STALL_MS)
+    // the next wait starts over
     return () => {
       clearTimeout(timer)
       awaitUpdate(false)
+      setStalled(false)
     }
   }, [waitingForUpdate])
   if (data) return 'ready'

@@ -5,7 +5,7 @@
   let stored = null
   try {
     const kept = JSON.parse(localStorage.getItem('basalt:console-theme') || 'null')
-    stored = kept && kept.v === 1 ? kept.value : localStorage.getItem('console-theme')
+    stored = kept?.v === 1 ? kept.value : localStorage.getItem('console-theme')
   } catch {
     // storage unavailable or unreadable: the system decides
   }

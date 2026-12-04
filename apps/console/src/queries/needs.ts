@@ -64,10 +64,7 @@ export function useOpenIssueCards() {
 
 /** The detail of one item that waits: the same invalidation as the lists, so an answer elsewhere shows at once. */
 export const decisionQuery = (id: string) =>
-  liveQuery(
-    queryOptions({ queryKey: ['decision', id], queryFn: ({ signal }) => fetchDecision(id, signal) }),
-    streamFed,
-  )
+  liveQuery(queryOptions({ queryKey: ['decision', id], queryFn: ({ signal }) => fetchDecision(id, signal) }), streamFed)
 
 export function useDecision(id: string) {
   return useQuery(decisionQuery(id))

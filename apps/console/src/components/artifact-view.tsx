@@ -299,6 +299,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
                   key={n}
                   to="/artifacts/$id"
                   params={{ id }}
+                  // oxlint-disable-next-line basalt/router-search -- revision and compare are this route's own validated params, no store field holds them
                   search={{ revision: n, compare }}
                   aria-current={n === detail.revision ? 'page' : undefined}
                   className="rounded-md px-2 py-0.5 tabular-nums hover:bg-accent aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"

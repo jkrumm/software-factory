@@ -47,6 +47,7 @@ import { useFlow } from '@/queries/work'
 import { useNeeds } from '@/queries/needs'
 import { readRecent, recordVisit, type RecentType } from '@/lib/recent'
 import { setThemePreference, type ThemePreference } from '@/lib/theme'
+import { needsFilters } from '@/lib/filters'
 
 const THEMES: ReadonlyArray<{ preference: ThemePreference; label: string; icon: Icon }> = [
   { preference: 'light', label: 'Switch theme: light', icon: SunIcon },
@@ -214,7 +215,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     }
     if (id === 'context-answer' && viewFacts.needItem) {
       const item = viewFacts.needItem
-      return () => void navigate({ to: '/needs-you', search: { item } })
+      return () => void navigate({ to: '/needs-you', ...needsFilters.field.item.link(item) })
     }
     if (id === 'context-chain') {
       const project = view?.type === 'project' ? view.name : viewFacts.repo
