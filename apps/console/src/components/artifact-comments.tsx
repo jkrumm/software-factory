@@ -84,7 +84,7 @@ function Delivery({ item, review }: { item: ReviewItem; review: Review }) {
         Could not {failed}: {delivery.error}
       </p>
       <div className="flex gap-2">
-        <Button type="button" size="sm" onClick={() => review.retry(delivery.key)}>
+        <Button type="button" variant="primary" size="sm" onClick={() => review.retry(delivery.key)}>
           Retry
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => review.dismiss(delivery.key)}>
@@ -208,7 +208,12 @@ function AnnotationItem({
             <Button type="button" variant="ghost" size="sm" onClick={() => setMode('view')}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={draft.trim() === '' || draft.trim() === item.comment}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={draft.trim() === '' || draft.trim() === item.comment}
+            >
               Save
             </Button>
           </div>

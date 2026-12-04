@@ -7,7 +7,7 @@ import { PeekHost } from '@/components/peek/host'
 import { useListKeys } from '@/components/shortcuts'
 import { Sidebar, SidebarProvider } from '@/components/sidebar'
 import { StatusStrip } from '@/components/status-strip'
-import { Badge } from 'basalt-ui/ui/badge'
+import { CountBadge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { NAV, NAV_GROUPS } from '@/lib/nav'
@@ -105,12 +105,12 @@ function TabBar({ count }: { count: number | null }) {
           <Icon className="size-6" />
           {label}
           {to === '/needs-you' && count ? (
-            <Badge
+            <CountBadge
+              count={count}
+              attention
               className="absolute top-1.5 left-1/2 ml-2 h-4 min-w-4 justify-center px-1"
               aria-label={`${count} to answer`}
-            >
-              {String(count)}
-            </Badge>
+            />
           ) : null}
         </Link>
       ))}

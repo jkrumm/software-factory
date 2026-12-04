@@ -394,6 +394,7 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
           {approval ? (
             <Button
               type="button"
+              variant="primary"
               disabled={settle.disabled || turnBack.disabled || approve.disabled}
               onClick={() => approve.send()}
             >
@@ -491,7 +492,7 @@ function QuarantinedSignalBody({ item, issueTitle, onSent }: BodyProps) {
           />
         ) : null}
         <div>
-          <Button type="submit" disabled={settle.disabled || (needsRepo && !repo.trim())}>
+          <Button type="submit" variant="primary" disabled={settle.disabled || (needsRepo && !repo.trim())}>
             {unrouted
               ? repo.trim()
                 ? `Route to ${repo.trim()} and file the alert`

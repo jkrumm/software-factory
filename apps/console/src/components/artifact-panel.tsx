@@ -128,7 +128,7 @@ export function Composer({
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={comment.trim() === ''}>
+        <Button type="submit" variant="primary" size="sm" disabled={comment.trim() === ''}>
           Add comment
         </Button>
       </div>
@@ -164,7 +164,7 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
 
   const verdictForm = (label: string) => (
     <Popover>
-      <PopoverTrigger render={<Button type="button" size="sm" />}>{label}</PopoverTrigger>
+      <PopoverTrigger render={<Button type="button" variant="primary" size="sm" />}>{label}</PopoverTrigger>
       <PopoverContent aria-label={label} align="end" className="flex w-96 flex-col gap-3">
         <div role="group" aria-label="Verdict" className="flex flex-col gap-2.5">
           {VERDICT_CHOICES.map((verdict) => (
@@ -192,6 +192,7 @@ export function VerdictControl({ detail, now }: { detail: ArtifactDetail; now: n
         <Failure error={write.error} />
         <Button
           type="button"
+          variant="primary"
           size="sm"
           disabled={choice === null || write.isPending || (choice === 'changes' && !note.trim())}
           onClick={() => choice && write.mutate(choice)}

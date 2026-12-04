@@ -54,7 +54,7 @@ export function PushToMacbook({ items, onSent }: { items: readonly NeedItem[]; o
   if (waiting === 0) return null
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3">
-      <Button type="button" disabled={push.disabled} onClick={() => push.send()}>
+      <Button type="button" variant="primary" disabled={push.disabled} onClick={() => push.send()}>
         Push what waits to my MacBook ({waiting})
       </Button>
       {push.error ? (
@@ -120,7 +120,7 @@ function DeskItem({ item, onSent }: { item: NeedItem; onSent: (message: string) 
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {approval ? (
-          <Button type="button" disabled={busy} onClick={() => approve.send()}>
+          <Button type="button" variant="primary" disabled={busy} onClick={() => approve.send()}>
             Approve
           </Button>
         ) : null}
