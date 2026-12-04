@@ -72,7 +72,14 @@ export function Resources({
             valueDetail: 'accounts open',
           },
         ]
-      : []),
+      : [
+          {
+            key: 'subscriptions',
+            label: 'Subscriptions',
+            detail: accounts.isError ? 'The accounts could not be read.' : 'The accounts are being read.',
+            value: '–',
+          },
+        ]),
   ]
   return (
     <RowList

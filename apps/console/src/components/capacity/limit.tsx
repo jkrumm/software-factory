@@ -19,7 +19,7 @@ import {
 } from '@/lib/capacity'
 import { LANGUAGE } from '@/lib/language.gen'
 import { useCapacityLoop, useFlowTrend } from '@/lib/queries'
-import { msWords } from '@/lib/throughput'
+import { msWords, windowName } from '@/lib/throughput'
 
 interface Point {
   at: number
@@ -29,13 +29,16 @@ interface Point {
 const TREND = { 24: ['24h', 'hour'], 168: ['7d', 'hour'], 336: ['30d', 'day'] } as const
 
 /** The series of the limit's figure over the window, from the read that holds it. */
-function useLimitPoints(kind: LimitSeries, hours: number, throughput: ThroughputModel | undefined) {
+function useLimitPoints(kind: LimitSeries, hours: number, throughput: UseQueryResult<ThroughputModel>) {
   const [window, bucket] = TREND[hours as keyof typeof TREND] ?? TREND[24]
-  const loop = useCapacityLoop(Math.max(7, Math.round(hours / 24)))
+  const days = Math.max(7, Math.round(hours / 24))
+  const loop = useCapacityLoop(days)
   const trend = useFlowTrend(window, bucket)
   if (kind === 'tests') {
     return {
       query: loop,
+      // the span the series covers, said on the card where it is longer than the page's window
+      span: `${days} days`,
       points: (loop.data?.slotWait.perDayP50 ?? []).map((p) => ({
         at: Date.parse(`${p.day}T00:00:00Z`),
         value: p.value,
@@ -45,11 +48,12 @@ function useLimitPoints(kind: LimitSeries, hours: number, throughput: Throughput
     }
   }
   if (kind === 'load' || kind === 'memory') {
-    const now = throughput?.host.now
+    const now = throughput.data?.host.now
     const ram = now?.ramBytes ?? null
     return {
-      query: undefined,
-      points: (throughput?.host.timeline.points ?? []).map((p) => ({
+      query: throughput,
+      span: windowName(hours),
+      points: (throughput.data?.host.timeline.points ?? []).map((p) => ({
         at: Date.parse(p.at),
         value:
           kind === 'load'
@@ -64,10 +68,18 @@ function useLimitPoints(kind: LimitSeries, hours: number, throughput: Throughput
   }
   return {
     query: trend,
+    span: window === '24h' ? '24 hours' : window === '7d' ? '7 days' : '30 days',
     points: (trend.data?.buckets ?? []).map((b) => ({ at: Date.parse(b.at), value: b.running.peak })),
     format: (v: number) => String(Math.round(v)),
     reference: undefined,
   }
+}
+
+/** Why the chart has no line: its read failed, is still on its way, or holds nothing. */
+const seriesState = (query: { isError: boolean; isPending: boolean }, title: string): string => {
+  if (query.isError) return `Could not read ${title.toLowerCase()}`
+  if (query.isPending) return `Reading ${title.toLowerCase()}`
+  return `No reading of ${title.toLowerCase()} yet`
 }
 
 /** The resources with figures that are within their line, as one fact. */
@@ -91,7 +103,7 @@ export function LimitCard({
 }) {
   const model = pulse.data
   const kind = limitSeries(model?.limit ?? null)
-  const series = useLimitPoints(kind, hours, throughput.data)
+  const series = useLimitPoints(kind, hours, throughput)
   const points: Point[] = series.points
   // what the verdict rests on, under the card: whole lines, so a phone cuts none of them
   const rests = model
@@ -108,7 +120,7 @@ export function LimitCard({
       figure={{
         value: model ? limitHeadline(model.limit) : null,
         period: model ? limitHolds(model.limit) : undefined,
-        facts: [LIMIT_SERIES_TITLE[kind]],
+        facts: [`${LIMIT_SERIES_TITLE[kind]}, last ${series.span}`],
       }}
       // with nothing holding the ready Issues the series is context, not the answer: it takes less of the page
       {...(model && !model.limit ? { height: 'short' as const } : {})}
@@ -123,7 +135,7 @@ export function LimitCard({
       }
       chart={(box) =>
         points.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No reading of {LIMIT_SERIES_TITLE[kind].toLowerCase()} yet</p>
+          <p className="text-sm text-muted-foreground">{seriesState(series.query, LIMIT_SERIES_TITLE[kind])}</p>
         ) : (
           <TimeChart
             name={LIMIT_SERIES_TITLE[kind]}
