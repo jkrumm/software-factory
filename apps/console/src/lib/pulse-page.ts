@@ -44,7 +44,7 @@ export const STATE_MEANS = {
 
 /** A stored reason of a state in the words a screen shows. */
 function reasonWord(state: PulseState, key: string): string {
-  if (key === 'settling') return 'settling'
+  if (key === 'settling') return limitName(key).toLowerCase()
   if (key === 'none') return 'next in line'
   const row =
     state === 'waiting'

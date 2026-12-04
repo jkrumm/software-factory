@@ -99,16 +99,14 @@ test('the limit names the reason that holds ready work, with its figures, and op
     }
     body.runway = { ...(body.runway as object), ready: ready.length, hours: 7.6 }
     body.stale = false
-    body.exceptions = [
-      { kind: 'stalled', issue: ready[0]?.id, project: null, words: 'the lead has stalled (wall) for 3 h' },
-    ]
+    body.exceptions = [{ kind: 'stalled', issue: ready[0]?.id, project: null, words: 'the lead has stalled for 3 h' }]
     await route.fulfill({ response, json: body })
   })
   await page.goto('/work')
   await expect(summary(page)).toContainText(/can start, .* of work/)
   await expect(summary(page)).toContainText('4 of 4 test slots busy, 7 steps waiting')
   await expect(page.getByTestId('work-stuck')).toContainText('Stuck: #')
-  await expect(page.getByTestId('work-stuck')).toContainText('the lead has stalled (wall) for 3 h')
+  await expect(page.getByTestId('work-stuck')).toContainText('the lead has stalled for 3 h')
   await page.screenshot({ path: join(OUT, 'work-e2e-1800-limit.png'), animations: 'disabled' })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: join(OUT, 'work-e2e-390-limit.png'), animations: 'disabled' })
