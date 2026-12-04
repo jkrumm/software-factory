@@ -112,12 +112,15 @@ describe('the opencode profile', () => {
     expect(await profile.transcriptDirs()).toEqual(['/data/opencode/lead'])
   })
 
-  test('the brief section: no subagents, the review by the lead itself, no model id', () => {
+  test('the brief section: the review by the reviewer subagent, a handoff without it, no model id', () => {
     const section = profile.brief?.({ issue: 4279, worktree: '/trees/a' }) ?? ''
     expect(section).toContain('@implementer')
     expect(section).toContain('agw review prepare --cwd /trees/a')
     expect(section).toContain('--thread factory-4279')
     expect(section).toContain('agw review covered')
+    expect(section).toContain('`subagent` tool with `agent: reviewer`')
+    expect(section).toContain('--reviewer <model> --session "$FACTORY_SESSION"')
+    expect(section).toContain('factory issue block 4279 --reason')
     expect(section).not.toMatch(/claude-|gpt-|deepseek|opus|sonnet|haiku/i)
   })
 })

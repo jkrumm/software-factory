@@ -73,7 +73,8 @@ fails on any raw colour.
 - The role table governs the terminals the factory spawns (the lead, `rd --role`); an Issue's or plan row's `seat`
   overrides the lead row for that Issue; with none, `apps/server/src/domains/leads/light.ts` may start it on the `light`
   row (NL33, NL38). A lead's in-session subagents take model and effort from the global agent files
-  in dotfiles (`agents/*.md`), and the reviewer's seat comes from `agw review prepare`.
+  in dotfiles (`agents/*.md`), and the reviewer's seat comes from `agw review prepare`
+  (an OpenCode lead's reviewer takes its model from its own rendered agent file instead).
 - The CLI waits a restart out (90 s, `FACTORY_RESTART_WAIT_MS`; 10 minutes while a deploy holds its lock). A script that
   must see the outage at once uses `health get`. A refused connection is asked again for every verb: nothing was sent.
   After a closed connection or a timeout the first call may have been applied, so only a read and a write the server

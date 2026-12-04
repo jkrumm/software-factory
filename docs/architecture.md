@@ -198,7 +198,7 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
   the screen (a note's prompt, a turn ended on an API error, a question before it runs), its event kinds, transcript directories and the section it adds to the brief. Two profiles:
   Claude Code (`adapters/programs/claude-code.ts`) and OpenCode on an open model (`adapters/programs/opencode.ts`, the role rows `open-light`, `open-lead` and `open-strong`: one per rung of the role ladder, each the GPT rung of its Claude row). OpenCode starts through one launcher
   (`FACTORY_OPENCODE_BIN`, dotfiles' `scripts/oc-lead`: tier word in, model out, no model id here) with the session id derived from the spawn key, takes no account, and reports its turns through a
-  plugin (`integrations/opencode/factory-lead`) that calls `factory hook` with Claude Code's payloads; it has no subagents, so its brief says the lead reviews its own ranges. A work project's Issue seated on
+  plugin (`integrations/opencode/factory-lead`) that calls `factory hook` with Claude Code's payloads; its brief has the lead start the one subagent it may use, the reviewer (`subagent` tool, rendered by dotfiles), and block with what is missing where it cannot: `covered` never counts an author's own review. A work project's Issue seated on
   one of them starts on the lead row, with a note (`leads-start.ts` `seatFor`). A terminal carries `factory.program`; one without it is `claude-code`, and a resume keeps
   the program the session ran on. Stop is the core's `terminal.kill` for every program.
 - **Hooks** (`factory hook`): the spool and the socket; the server replays the spool with idempotent keys. Session state is derived, never stored.

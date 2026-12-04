@@ -49,17 +49,18 @@ const flagOf = (argv: readonly string[], flag: string): string | undefined => {
 }
 
 /**
- * What the brief of an OpenCode lead says about the orders above it: the program has no subagents and no slash commands, so
- * the review of the order "Land" is the lead's own read of a prepared job. A tier or model id is never named here: the launcher maps
- * the tier word.
+ * What the brief of an OpenCode lead says about the orders above it: the program has no slash commands, and the one subagent a
+ * lead starts is the reviewer (dotfiles renders it to `~/.config/opencode/agent/reviewer.md`), because `covered` does not count
+ * a review its author wrote. A tier or model id is never named here: the launcher maps the tier word, the agent file its model.
  */
 function briefOf({ issue, worktree }: { issue: number; worktree: string }): string {
   return `## Your program
 
 You run on OpenCode, not Claude Code. The orders above hold, with these differences:
 
-- There are no subagents and no slash commands: \`@implementer\`, \`Explore\` and \`/review\` do not exist. Write every change yourself, and search with \`rg\` and \`ls\` in the shell.
-- The order "Land", your own review of a ship range: run \`agw review prepare --cwd ${worktree} --scope <merge-base>..HEAD --thread factory-${issue} --context '<what the Issue asked and what it must not touch>' --commit --format json\` (a thread of \`-ship2\` after a land, \`-redesign\` at \`needs-human\`). At status \`ready\` read the file \`promptFile\` names and do the review exactly as it says, reading the whole diff in the job directory, as a read that is separate from your writing. Submit your JSON reply verbatim: \`agw review submit <jobId> --attempt 1 --commit --format json\` with the reply on stdin, then answer every finding with \`agw review dispose\`. \`factory land\` reads \`agw review covered\` for the range. \`held\` is a wait, as under "Land".
+- There are no slash commands and no \`@implementer\` or \`Explore\`: write every change yourself, and search with \`rg\` and \`ls\` in the shell. The one subagent you start is the reviewer.
+- The order "Land", the review of a ship range: the reviewer subagent does it, never you (\`covered\` does not count an author's own review). Run \`agw review prepare --cwd ${worktree} --scope <merge-base>..HEAD --thread factory-${issue} --context '<what the Issue asked and what it must not touch>' --session "$FACTORY_SESSION" --commit --format json\` (a thread of \`-ship2\` after a land, \`-redesign\` at \`needs-human\`). At status \`ready\` call the \`subagent\` tool with \`agent: reviewer\`, prepare's \`prompt\` verbatim, in the foreground; it has its own model, so \`seat\` does not apply. Submit its reply verbatim on stdin: \`agw review submit <jobId> --attempt 1 --reviewer <model> --session "$FACTORY_SESSION" --commit --format json\`, \`<model>\` being the \`model:\` line of \`~/.config/opencode/agent/reviewer.md\`. Then answer every finding with \`agw review dispose\`. \`factory land\` reads \`agw review covered\` for the range. \`held\` is a wait, as under "Land".
+- No \`subagent\` tool, no \`reviewer\` agent, or no reply from it: submit nothing, push your branch and run \`factory issue block ${issue} --reason '<what is missing, and the branch>'\` (\`make setup\` in dotfiles renders the agent).
 - A note from the factory or the owner arrives as new input in your session, also while a turn runs. The factory reads your turns from a plugin: a turn that ends with nothing reported is sent back to you once, as input.`
 }
 
