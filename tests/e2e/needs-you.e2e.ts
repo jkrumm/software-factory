@@ -460,8 +460,11 @@ test('Back at desk groups the Errands by where the hands must be, copies a comma
     expires: 'never',
   })
 
+  const { counts: deskCounts } = await api<{ counts: { yours: number } }>(apiUrl, '/v1/needs')
   await page.goto('/needs-you?mode=desk')
-  await expect(page).toHaveTitle('Back at desk · Factory')
+  await expect(page).toHaveTitle(
+    deskCounts.yours > 0 ? `(${deskCounts.yours}) Back at desk · Factory` : 'Back at desk · Factory',
+  )
   const macGroup = page.getByRole('heading', { name: /^On the MacBook/ })
   const phoneGroup = page.getByRole('heading', { name: /^On the iPhone/ })
   await expect(macGroup).toBeVisible()
@@ -491,7 +494,8 @@ test('Back at desk groups the Errands by where the hands must be, copies a comma
   expect(errands.find((e) => e.id === phone.errand.id)).toMatchObject({ closedKind: 'not_needed', closedBy: 'owner' })
   expect(errands.find((e) => e.id === mac.errand.id)).toMatchObject({ closedKind: 'done', closedBy: 'owner' })
 
-  // the list view's tab title is the page's name with the shell's brand
+  // the list view's tab title is the page's name with the shell's brand, and the open count ahead of it when there is one
+  const { counts } = await api<{ counts: { yours: number } }>(apiUrl, '/v1/needs')
   await page.goto('/needs-you')
-  await expect(page).toHaveTitle('Needs you · Factory')
+  await expect(page).toHaveTitle(counts.yours > 0 ? `(${counts.yours}) Needs you · Factory` : 'Needs you · Factory')
 })
