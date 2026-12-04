@@ -11,8 +11,5 @@
     "basalt/tw-off-law": 5,
     "shadcn/no-arbitrary-values": 2,
     "shadcn/no-inline-styles": 1
-  },
-  "apps/console/src/lib/live.ts": {
-    "basalt/data-primitive": 1
   }
 }

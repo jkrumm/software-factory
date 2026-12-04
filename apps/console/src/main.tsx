@@ -7,13 +7,15 @@ import { defaultShouldDehydrateQuery } from '@tanstack/react-query'
 import { BasaltProvider, routerDefaults } from 'basalt-ui/router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { startLive } from '@/lib/live'
+import { fetchMachine } from '@/lib/api'
+import { createLive } from '@/lib/live'
+import { markRecovered } from '@/lib/restart'
 import { flowQuery } from '@/queries/work'
 import { needsQuery } from '@/queries/needs'
 import { persister, queryClient, SNAPSHOT_MAX_AGE_MS } from '@/queries/client'
 import { initTheme } from '@/lib/theme'
 import { restoreKeptScroll } from '@/lib/scroll-keep'
-import { reloadOnNavigation, startUpdates } from '@/lib/update'
+import { checkForUpdate, reloadOnNavigation, startUpdates } from '@/lib/update'
 import { router } from './router'
 // CSS side effect: the app stylesheet must load
 import './styles/index.css'
@@ -21,7 +23,16 @@ import './styles/index.css'
 initTheme()
 restoreKeptScroll()
 startUpdates()
-startLive(queryClient)
+
+// the change stream; `BasaltProvider` starts it
+const live = createLive(queryClient, {
+  greeted: () => {
+    markRecovered()
+    checkForUpdate()
+  },
+  // a drop is a restart only if the server does not answer either: the probe's network error marks it, an answer clears it
+  dropped: () => void fetchMachine().catch(() => undefined),
+})
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root')
@@ -65,6 +76,7 @@ createRoot(root).render(
       {/* the link basalt-ui's `href` props render through, so a card opens its route without a document load */}
       <BasaltProvider
         link={routerDefaults().link}
+        live={live}
         locale="en-GB"
         timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
       >

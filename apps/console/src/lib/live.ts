@@ -1,195 +1,74 @@
-import { CHANGE_KINDS } from '@software-factory/contract'
+import { ReadChange } from '@software-factory/contract'
 import type { QueryClient } from '@tanstack/react-query'
-import { useSyncExternalStore } from 'react'
-import { nextBackoff, trailingDebounce } from './debounce.ts'
-import {
-  affectedByAny,
-  isAggregate,
-  parseChange,
-  silentWhileHidden,
-  sleptBetween,
-  WATCHDOG_TICK_MS,
-  type Change,
-} from './policy.ts'
-import { fetchMachine } from './api.ts'
-import { markRecovered } from './restart.ts'
-import { checkForUpdate } from './update.ts'
+import type { Scheduler } from 'basalt-ui'
+import { bindInvalidation, createChannel, type Freshness, type Transport } from 'basalt-ui/data'
+import { z } from 'zod'
+import { ApiError } from './api.ts'
+import { affected, AGGREGATE_ROOTS, LIVE_SAFETY_MS, POLL_MS, STREAM_ROOTS, unlessMissing } from './policy.ts'
 
-const INVALIDATE_DEBOUNCE_MS = 250
-/** A steady stream still refetches the lists this often. */
-const INVALIDATE_MAX_WAIT_MS = 1_000
-/** The aggregates (KPIs, friction, finders) move slowly: they wait for a longer pause. */
-const AGGREGATE_DEBOUNCE_MS = 2_000
-const AGGREGATE_MAX_WAIT_MS = 10_000
-const STREAM_PATH = '/v1/stream'
+// The freshness of what the stream feeds; a query takes one, and its root needs its row in `policy.ts`.
 
-let live = false
-let lastEventAt: number | null = null
-const listeners = new Set<() => void>()
+/** A read the change stream keeps current: its changes refetch it, and it polls every 15 s while the stream is not open, once a minute as a safety while it is. */
+export const streamFed: Freshness = { class: 'pushed', fallback: POLL_MS, safety: LIVE_SAFETY_MS }
 
-let rearm: (() => void) | undefined
+const statusOf = (error: unknown): number | null => (error instanceof ApiError ? error.status : null)
 
-function setLive(value: boolean) {
-  if (live === value) return
-  live = value
-  rearm?.()
-  for (const listener of listeners) listener()
+/** As `streamFed`, but a read whose last answer was a 404 stops polling: nothing changes under a number no Issue has. */
+export const streamFedUnlessMissing: Freshness = {
+  class: 'pushed',
+  fallback: (query) => unlessMissing(POLL_MS, statusOf(query.state.error)),
+  safety: (query) => unlessMissing(LIVE_SAFETY_MS, statusOf(query.state.error)),
 }
 
-function markEvent() {
-  lastEventAt = Date.now()
-  for (const listener of listeners) listener()
+/** A read the stream's changes refetch and no timer does: a long list that is only on screen now and then. */
+export const streamInvalidated: Freshness = { class: 'pushed', fallback: () => false, safety: false }
+
+const GREETING = 'hello'
+
+/** A change frame's `data:` carries no cursor: the frame's `id:` line is the cursor. One that does not parse alters every pushed query. */
+const Frame = z.object({ data: ReadChange.omit({ cursor: true }) })
+
+export interface LiveHooks {
+  /** A connection was greeted: the server answers, and may be newer than this bundle. */
+  greeted: () => void
+  /** An open stream ended: the server may be restarting. */
+  dropped: () => void
 }
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-/** True while the event stream is open, for code outside React: a query's cadence reads it (`streamFed`). */
-export const isLive = (): boolean => live
-
-/** True while the event stream is open; the queries poll while it is not. */
-export const useLive = (): boolean => useSyncExternalStore(subscribe, () => live)
-
-/** When the stream last delivered a frame (its greeting or a change), as epoch ms; null before the first. */
-export const useLastEventAt = (): number | null => useSyncExternalStore(subscribe, () => lastEventAt)
 
 /**
- * Keeps one `EventSource` on the change stream: the changes that arrive inside the debounce window invalidate, once, the
- * queries they can alter (`affected`): the lists after a short pause, the aggregates after a longer one. The first
- * `hello` of the page joins the boot's requests instead of cancelling them. A drop reconnects
- * with backoff, and on `online` and when the tab shows again. It resumes from the last cursor; a connection that fails
- * before its first frame drops the cursor, which is how a 410 `cursor_gone` (invisible to `EventSource`) starts over.
- * The keepalive is an SSE comment `EventSource` cannot see, so a half-open socket looks open: a watchdog replaces the
- * connection after a sleep of the machine, or after the tab was hidden for a while without a single frame.
- * Returns the function that stops it.
+ * The change stream bound to the cache, for `BasaltProvider live`. The channel reconnects with backoff, on `online` and
+ * when the tab shows again, resumes from the last cursor and starts over on a 410, and replaces a connection that stayed
+ * silent for 45 s: the server's keepalive comes every 15 s, so that is a half-open socket or a machine that slept. The
+ * binding invalidates the `pushed` queries a change can alter (`affected`) and moves them between their two cadences.
  */
-export function startLive(queryClient: QueryClient): () => void {
-  // a query's cadence follows the stream: setting an observer's own options again re-reads its interval at once
-  rearm = () => {
-    for (const query of queryClient.getQueryCache().getAll()) {
-      for (const observer of query.observers) observer.setOptions(observer.options)
-    }
-  }
-  let arrived: (Change | null)[] = []
-  let arrivedForAggregates: (Change | null)[] = []
-  const flush = (aggregates: boolean) => {
-    const changes = aggregates ? arrivedForAggregates : arrived
-    if (aggregates) arrivedForAggregates = []
-    else arrived = []
-    const alters = affectedByAny(changes)
-    void queryClient.invalidateQueries({
-      predicate: ({ queryKey }) => isAggregate(queryKey) === aggregates && alters(queryKey),
-    })
-  }
-  const invalidate = trailingDebounce(() => flush(false), INVALIDATE_DEBOUNCE_MS, undefined, INVALIDATE_MAX_WAIT_MS)
-  const invalidateAggregates = trailingDebounce(
-    () => flush(true),
-    AGGREGATE_DEBOUNCE_MS,
-    undefined,
-    AGGREGATE_MAX_WAIT_MS,
-  )
-  const note = (change: Change | null) => {
-    arrived.push(change)
-    arrivedForAggregates.push(change)
-    invalidate.call()
-    invalidateAggregates.call()
-  }
-  let firstHello = true
-  let source: EventSource | null = null
-  let cursor: string | undefined
-  let greeted = false
-  let delay: number | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let lastFrameAt = Date.now()
-  let hiddenAt: number | null = null
-
-  const close = () => {
-    source?.close()
-    source = null
-    setLive(false)
-  }
-
-  const open = () => {
-    clearTimeout(timer)
-    close()
-    greeted = false
-    const es = new EventSource(cursor ? `${STREAM_PATH}?since=${encodeURIComponent(cursor)}` : STREAM_PATH)
-    source = es
-    es.addEventListener('hello', (event) => {
-      greeted = true
-      lastFrameAt = Date.now()
-      markEvent()
-      checkForUpdate()
-      delay = undefined
-      cursor = event.lastEventId || cursor
-      setLive(true)
-      markRecovered()
-      if (firstHello) {
-        firstHello = false
-        void queryClient.invalidateQueries(undefined, { cancelRefetch: false })
-        return
-      }
-      // after a drop (a restart): every query refetches, those in error state too; `invalidateQueries` does not skip them
-      note(null)
-    })
-    for (const kind of CHANGE_KINDS) {
-      es.addEventListener(kind, (event) => {
-        lastFrameAt = Date.now()
-        cursor = event.lastEventId || cursor
-        markEvent()
-        note(parseChange(event.data))
+export function createLive(
+  client: QueryClient,
+  hooks: LiveHooks,
+  { url = '/v1/stream', ...seam }: { url?: string; transport?: Transport; scheduler?: Scheduler } = {},
+): { start: () => () => void } {
+  const channel = createChannel({ url, resume: { param: 'since' }, greeting: GREETING, schema: Frame, ...seam })
+  const binding = bindInvalidation(client, channel, {
+    roots: STREAM_ROOTS,
+    aggregates: AGGREGATE_ROOTS,
+    greeting: GREETING,
+    map: (frame) => affected(frame.data),
+    ...(seam.scheduler && { scheduler: seam.scheduler }),
+  })
+  return {
+    start() {
+      let status = channel.store.getSnapshot().status
+      const offStatus = channel.store.subscribe(() => {
+        const previous = status
+        status = channel.store.getSnapshot().status
+        if (status === previous) return
+        if (status === 'live') hooks.greeted()
+        else if (previous === 'live' && status === 'retrying') hooks.dropped()
       })
-    }
-    es.addEventListener('error', () => {
-      // A dropped stream is a restart only if the server does not answer either: the probe's network error marks it, an answer clears it.
-      if (greeted) void fetchMachine().catch(() => undefined)
-      close()
-      if (!greeted) cursor = undefined
-      delay = nextBackoff(delay)
-      timer = setTimeout(open, delay)
-    })
-  }
-
-  const reconnectNow = () => {
-    if (source?.readyState === EventSource.OPEN) return
-    delay = undefined
-    open()
-  }
-  const replaceNow = () => {
-    source?.close()
-    reconnectNow()
-  }
-  const onVisible = () => {
-    if (document.visibilityState === 'hidden') {
-      hiddenAt = Date.now()
-      return
-    }
-    const silent = silentWhileHidden(hiddenAt, lastFrameAt, Date.now())
-    hiddenAt = null
-    if (silent) replaceNow()
-    else reconnectNow()
-  }
-  let lastTick = Date.now()
-  const watchdog = setInterval(() => {
-    const now = Date.now()
-    const slept = sleptBetween(lastTick, now)
-    lastTick = now
-    // a hidden tab's timers are throttled to about a minute: that gap is not a sleep, and `onVisible` covers the return
-    if (slept && live && document.visibilityState === 'visible') replaceNow()
-  }, WATCHDOG_TICK_MS)
-
-  open()
-  window.addEventListener('online', reconnectNow)
-  document.addEventListener('visibilitychange', onVisible)
-  return () => {
-    window.removeEventListener('online', reconnectNow)
-    document.removeEventListener('visibilitychange', onVisible)
-    clearTimeout(timer)
-    clearInterval(watchdog)
-    invalidate.cancel()
-    invalidateAggregates.cancel()
-    close()
+      const stop = binding.start()
+      return () => {
+        offStatus()
+        stop()
+      }
+    },
   }
 }

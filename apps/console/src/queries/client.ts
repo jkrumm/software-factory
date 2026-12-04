@@ -3,8 +3,7 @@ import { QueryCache, type QueryExecuteOptions, type QueryKey } from '@tanstack/r
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
 import { createQueryClient, type Freshness } from 'basalt-ui/data'
 import { ApiError, ShapeError, onNewerServer } from '@/lib/api'
-import { isLive } from '@/lib/live'
-import { POLL_MS, pollEvery, pollUnlessMissing } from '@/lib/policy'
+import { POLL_MS } from '@/lib/policy'
 import { retryDelay, retryNetworkError } from '@/lib/restart'
 import { checkForUpdate } from '@/lib/update'
 
@@ -38,18 +37,7 @@ export const persister = createSyncStoragePersister({ storage: window.localStora
 export const retryUnlessMissing = (count: number, error: Error) =>
   retryNetworkError(error) || (!(error instanceof ApiError && error.status === 404) && count < 1)
 
-/**
- * A read the change stream keeps current: polled every 15 s while the stream is not open, once a minute as a safety while it
- * is (`pollEvery`). `startLive` re-arms every query when the stream opens or drops.
- */
-export const streamFed: Freshness = { class: 'ticker', every: () => pollEvery(isLive()) }
-
-/** As `streamFed`, but a read whose last answer was a 404 stops polling: nothing changes under a number no Issue has. */
-export const streamFedUnlessMissing: Freshness = {
-  class: 'ticker',
-  every: (query) =>
-    pollUnlessMissing(isLive(), query.state.error instanceof ApiError ? query.state.error.status : null),
-}
+export { streamFed, streamFedUnlessMissing, streamInvalidated } from '@/lib/live'
 
 /** A reading the stream does not carry (an account, a machine): polled every 15 s whether or not the stream is open. */
 export const polled: Freshness = { class: 'ticker', every: POLL_MS }
