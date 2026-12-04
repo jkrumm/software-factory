@@ -26,7 +26,11 @@ function latestBench(events: readonly z.infer<typeof HoldRow>[]): ReturnType<typ
     benchOf(
       events
         .filter((e) => e.host === host)
-        .map((e) => ({ at: e.at, kind: e.disagreed ? ('disagreed' as const) : ('green' as const) })),
+        .map((e) => ({
+          at: e.at,
+          kind: e.disagreed ? ('disagreed' as const) : ('green' as const),
+          ...(e.image_revision === null ? {} : { imageRevision: e.image_revision }),
+        })),
     ),
   )
   return states.sort((a, b) => (b.until?.getTime() ?? 0) - (a.until?.getTime() ?? 0))[0] ?? NO_BENCH
@@ -206,7 +210,13 @@ const HostRow = z.object({
 const RemoteRunRow = z.object({ name: z.string(), host: z.string(), runs: num })
 const PlacementRow = z.object({ name: z.string(), reason: z.string(), n: num })
 const DeclaredRow = z.object({ name: z.string(), steps: z.array(z.string()) })
-const HoldRow = z.object({ name: z.string(), at: z.coerce.date(), disagreed: z.boolean(), host: z.string() })
+const HoldRow = z.object({
+  name: z.string(),
+  at: z.coerce.date(),
+  disagreed: z.boolean(),
+  host: z.string(),
+  image_revision: nullNum,
+})
 const DisagreementRow = z.object({
   name: z.string(),
   at: z.coerce.date(),
@@ -444,7 +454,8 @@ export async function readThroughput(
       WHERE at >= ${from} AND at < ${to} AND reason NOT IN ('stays', 'back') GROUP BY 1, 2`
     const holdRows: unknown[] = await tx`
       SELECT name, at, coalesce(disagreed, false) AS disagreed,
-        CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host
+        CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host,
+        CASE WHEN disagreed THEN (disagreement->>'imageRevision')::int END AS image_revision
       FROM factory.step_costs
       WHERE at >= ${new Date(to.getTime() - BENCH_LOOKBACK_MS)} AND at < ${to}
         AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`

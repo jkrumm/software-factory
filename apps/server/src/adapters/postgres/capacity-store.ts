@@ -451,12 +451,18 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async benchEvents(name, since, host) {
       const rows = await tx`
-        SELECT at, coalesce(disagreed, false) AS disagreed FROM factory.step_costs
+        SELECT at, coalesce(disagreed, false) AS disagreed,
+          CASE WHEN disagreed THEN (disagreement->>'imageRevision')::int END AS image_revision
+        FROM factory.step_costs
         WHERE name = ${name} AND at >= ${since}
           AND ((disagreed AND coalesce(disagreed_with, ${LEGACY_HOST}) = ${host}) OR (host = ${host} AND exit_code = 0))`
       return rows.map((raw: unknown) => {
-        const r = z.object({ at: z.date(), disagreed: z.boolean() }).parse(raw)
-        return { at: r.at, kind: r.disagreed ? ('disagreed' as const) : ('green' as const) }
+        const r = z.object({ at: z.date(), disagreed: z.boolean(), image_revision: z.number().nullable() }).parse(raw)
+        return {
+          at: r.at,
+          kind: r.disagreed ? ('disagreed' as const) : ('green' as const),
+          ...(r.image_revision === null ? {} : { imageRevision: r.image_revision }),
+        }
       })
     },
 
@@ -464,18 +470,26 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const rows = await tx`
         SELECT at, coalesce(disagreed, false) AS disagreed,
           CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host,
-          CASE WHEN disagreed THEN disagreement->'wrote' END AS wrote
+          CASE WHEN disagreed THEN disagreement->'wrote' END AS wrote,
+          CASE WHEN disagreed THEN (disagreement->>'imageRevision')::int END AS image_revision
         FROM factory.step_costs
         WHERE name = ${name} AND at >= ${since} AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
       return rows.map((raw: unknown) => {
         const r = z
-          .object({ at: z.date(), disagreed: z.boolean(), host: z.string(), wrote: z.array(z.string()).nullish() })
+          .object({
+            at: z.date(),
+            disagreed: z.boolean(),
+            host: z.string(),
+            wrote: z.array(z.string()).nullish(),
+            image_revision: z.number().nullable(),
+          })
           .parse(raw)
         return {
           at: r.at,
           host: r.host,
           kind: r.disagreed ? ('disagreed' as const) : ('green' as const),
           ...(r.wrote ? { wrote: r.wrote } : {}),
+          ...(r.image_revision === null ? {} : { imageRevision: r.image_revision }),
         }
       })
     },

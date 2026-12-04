@@ -58,6 +58,7 @@ const LedgerRow = z.object({
   disagreed: z.boolean(),
   host: z.string(),
   wrote: z.array(z.string()).nullish(),
+  image_revision: z.number().nullable(),
 })
 
 /**
@@ -81,7 +82,8 @@ async function standingsOf(
     await tx`
       SELECT name, at, coalesce(disagreed, false) AS disagreed,
         CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host,
-        CASE WHEN disagreed THEN disagreement->'wrote' END AS wrote
+        CASE WHEN disagreed THEN disagreement->'wrote' END AS wrote,
+        CASE WHEN disagreed THEN (disagreement->>'imageRevision')::int END AS image_revision
       FROM factory.step_costs
       WHERE at >= ${new Date(input.now.getTime() - BENCH_LOOKBACK_MS)}
         AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
@@ -135,6 +137,7 @@ async function standingsOf(
           host: e.host,
           kind: e.disagreed ? ('disagreed' as const) : ('green' as const),
           ...(e.wrote ? { wrote: e.wrote } : {}),
+          ...(e.image_revision === null ? {} : { imageRevision: e.image_revision }),
         }))
       return { step: name, ...standingOf({ declared: step.remote === true, events, now: input.now }) }
     })

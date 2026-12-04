@@ -8,6 +8,7 @@ import {
   type RemoteGrant,
   Slot,
   type StepCost,
+  STEP_IMAGE_REVISION,
   type StepDisagreement,
   StepHost,
 } from '@software-factory/contract'
@@ -676,7 +677,11 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       if (exitCode === 0) return { exit: 0 }
       io.err(`factory: "${name}" was red on ${label} (exit ${exitCode}); running it again on the mini to confirm\n`)
       return {
-        confirm: disagreementOf({ tests, output: result.output, failedFiles: result.failedFiles }),
+        confirm: {
+          ...disagreementOf({ tests, output: result.output, failedFiles: result.failedFiles }),
+          // the factory's own image judged it: the next revision of it lifts what this red holds
+          ...(input.grant.dockerfile === null ? { imageRevision: STEP_IMAGE_REVISION } : {}),
+        },
         tree: result.tree,
         carry: input.grant.carry,
       }

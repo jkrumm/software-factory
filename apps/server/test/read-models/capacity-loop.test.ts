@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { CapacityLoopModel, KpiModel } from '@software-factory/contract'
+import { CapacityLoopModel, KpiModel, STEP_IMAGE_REVISION } from '@software-factory/contract'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
@@ -461,6 +461,12 @@ describe('GET /v1/capacity-loop figures', () => {
         INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host, disagreed, disagreed_with, disagreement)
         VALUES (${new Date('2026-11-06T10:00:00Z')}, 'p built', '/src/p', 900, 1, 1000, 0, 0, NULL, true, 'vps',
           ${JSON.stringify({ tests: [], tail: null, wrote: ['dist/a.js'] })}::text::jsonb)`
+      // three reds in a week on an older step image hold nothing: the step is on trial again
+      for (const day of ['04', '05', '06'])
+        await own.sql`
+          INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, disagreed, disagreed_with, disagreement)
+          VALUES (${new Date(`2026-11-${day}T10:00:00Z`)}, 'p old', '/src/p', 1000, 0, 0, true, 'vps',
+            ${JSON.stringify({ tests: [], tail: 'red', imageRevision: STEP_IMAGE_REVISION - 1 })}::text::jsonb)`
       // a step the project does not name is listed once it has run off the mini
       await run('p scratch', '2026-11-06T10:00:00Z', 'vps')
       // names that only ran on the mini are listed too, with what their newest run said when no host was weighed for them
@@ -483,6 +489,7 @@ describe('GET /v1/capacity-loop figures', () => {
         ['p fresh', 'trial'],
         ['p ios-apple', 'mini-only'],
         ['p lint', 'proven'],
+        ['p old', 'trial'],
         ['p scratch', 'trial'],
         ['p shots', 'mini-only'],
         ['p shy', 'mini-only'],

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { type RemoteGrant, SlotBody, StepCost } from '@software-factory/contract'
+import { type RemoteGrant, SlotBody, STEP_IMAGE_REVISION, StepCost } from '@software-factory/contract'
 
 /**
  * `factory slot run` end to end against a server that grants the step host to every caller that offers to run there.
@@ -183,7 +183,9 @@ describe('where factory slot run runs a command', () => {
   test('a red off the mini that is green on the mini is still a disagreement', async () => {
     const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test' })
     expect(run.exitCode).toBe(0)
-    expect(onMini()).toMatchObject([{ exitCode: 0, disagreed: true, disagreement: { tests: [] } }])
+    expect(onMini()).toMatchObject([
+      { exitCode: 0, disagreed: true, disagreement: { tests: [], imageRevision: STEP_IMAGE_REVISION } },
+    ])
     expect(onMini()[0]?.placementFault).toBeUndefined()
   })
 
