@@ -139,7 +139,10 @@ function Work() {
         <ViewTabs state={workControls.field.as} label="Shown as" />
         {views.chips}
         {/* the chain draws blockers outside the filter, so its legend covers every open Issue */}
-        {shown === 'list' ? null : <SeatLegend rows={shown === 'board' ? matched : (open ?? [])} />}
+        {shown === 'list' ? null : (
+          // a board card shows no planned seat
+          <SeatLegend rows={shown === 'board' ? matched.filter((row) => !row.seat?.planned) : (open ?? [])} />
+        )}
       </div>
       {shown === 'chain' ? (
         <WorkChain
