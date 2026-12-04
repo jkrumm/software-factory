@@ -192,7 +192,7 @@ test.describe('the meters and their popovers', () => {
     await expect(popup.getByText('-24 h')).toHaveCount(3)
 
     for (const title of ['Top by CPU', 'Top by memory']) {
-      const table = popup.locator('section', { has: page.getByRole('heading', { name: title }) })
+      const table = popup.locator('section:not(:has(section))', { has: page.getByRole('heading', { name: title }) })
       await expect(table.locator('tbody tr')).toHaveCount(5)
     }
     const clipped = await popup

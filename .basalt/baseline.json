@@ -503,7 +503,7 @@
     "shadcn/no-arbitrary-values": 3
   },
   "apps/console/src/components/strip/host-detail.tsx": {
-    "basalt/app-spacing": 4,
+    "basalt/app-spacing": 3,
     "basalt/format-home": 3,
     "basalt/import-boundary": 1,
     "basalt/primitive-bypass": 3,
