@@ -147,13 +147,8 @@ describe('one head and one check per project', () => {
 })
 
 describe('a head whose run was run again', () => {
-  // the primary key (repo, run id) is the one a later migration drops: with it a run has one row
-  beforeAll(async () => {
-    await sql`ALTER TABLE factory.ci_runs DROP CONSTRAINT ci_runs_pkey`
-  })
   afterAll(async () => {
     await sql`DELETE FROM factory.ci_runs WHERE repo = 'rerun'`
-    await sql`ALTER TABLE factory.ci_runs ADD PRIMARY KEY (repo, run_id)`
   })
 
   test('spans the newest attempt of each run, not the failed one before it', async () => {

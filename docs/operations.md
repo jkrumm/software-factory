@@ -304,6 +304,7 @@ proves a branch live before it is merged.
   line; `make rollback` prints the same line from the previous release's check before it stops anything, and refuses when
   that release would not boot. Nothing is undone: there are no down migrations.
 - A migration that drops or renames ships one release after the code that stopped using it.
+- A rollback goes no further back than the release that wrote `ci_runs` by attempt: older code upserts on (repo, run id), a key the table no longer has.
 - A rollback past the release that added step platforms: first give each `FACTORY_STEP_HOSTS` entry one `platform` string
   again and remove `steps.<name>.platforms` from every `project.yaml` that names it, then wait for the sync: the old
   release starts on neither.
