@@ -182,6 +182,7 @@
     "basalt/tw-off-law": "off",
     "basalt/app-spacing": "off",
     "basalt/motion-off-scale": "off",
+    "basalt/gradient-text": "off",
     "basalt/logical-properties": "off",
     "basalt/import-boundary": "off",
     "basalt/primitive-bypass": "off",
@@ -196,6 +197,8 @@
     "basalt/query-home": "off",
     "basalt/format-home": "off",
     "basalt/label-literal": "off",
+    "basalt/emoji-chrome": "off",
+    "basalt/inert-control": "off",
     "shadcn/no-raw-colors": "off",
     "shadcn/no-arbitrary-values": "off",
     "shadcn/no-unknown-classes": "off",
@@ -236,6 +239,7 @@
         "basalt/tw-off-law": "error",
         "basalt/app-spacing": "error",
         "basalt/motion-off-scale": "error",
+        "basalt/gradient-text": "warn",
         "basalt/logical-properties": "off",
         "basalt/import-boundary": "error",
         "basalt/primitive-bypass": "error",
@@ -250,6 +254,8 @@
         "basalt/query-home": "error",
         "basalt/format-home": "error",
         "basalt/label-literal": "off",
+        "basalt/emoji-chrome": "warn",
+        "basalt/inert-control": "warn",
         "shadcn/no-raw-colors": [
           "error",
           {

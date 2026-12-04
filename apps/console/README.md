@@ -159,8 +159,8 @@ every card with the API at 7 and 30 days.
 
 ```
 bun install                              # at the repo root
-bun run --cwd apps/console build         # tsc, then vite build into apps/console/dist
-bun run --cwd apps/console typecheck
+bun run --cwd apps/console build         # vite build into apps/console/dist, then tsc
+bun run --cwd apps/console typecheck     # the same: the router plugin writes the route tree before tsc reads it
 bun test ./apps/console
 ```
 

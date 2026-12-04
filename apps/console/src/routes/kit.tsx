@@ -434,6 +434,7 @@ function Kit() {
             icon={WarningCircleIcon}
             title="Could not load Flow"
             cause="The server did not answer in time."
+            // oxlint-disable-next-line basalt/inert-control -- a fixture of the kit page: nothing loaded, so there is nothing to retry
             action={{ label: 'Retry', onClick: () => undefined }}
           />
         </Section>
