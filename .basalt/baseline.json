@@ -392,9 +392,6 @@
   "apps/console/src/lib/live.ts": {
     "basalt/data-primitive": 1
   },
-  "apps/console/src/lib/needs.ts": {
-    "basalt/format-home": 3
-  },
   "apps/console/src/lib/plain.ts": {
     "basalt/format-home": 1
   },
@@ -406,12 +403,9 @@
     "basalt/format-home": 1
   },
   "apps/console/src/lib/queries.ts": {
-    "basalt/data-primitive": 35,
+    "basalt/data-primitive": 34,
     "basalt/import-boundary": 1,
     "basalt/query-home": 15
-  },
-  "apps/console/src/lib/reading.ts": {
-    "basalt/data-primitive": 2
   },
   "apps/console/src/lib/recent.ts": {
     "basalt/data-primitive": 1

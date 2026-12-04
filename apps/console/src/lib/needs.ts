@@ -8,16 +8,22 @@ import {
   type SetByYou,
   YOURS_KINDS,
 } from '@software-factory/contract'
+import { createFormat } from 'basalt-ui'
 import { plainExcerpt } from './plain.ts'
+
+const format = createFormat({ locale: 'en-US' })
+const oneDecimal = { digits: 1, useGrouping: false } as const
 
 /** The owner's two load figures in words; a figure with nothing under it says so, never a zero. */
 export function loadWords(load: OwnerLoad): { acts: string; neededHim: string; errands: string } {
   const { per100, neededHim, shipped } = load.ownerActs
   return {
-    acts: per100 === null ? 'nothing shipped' : per100.toFixed(1),
+    acts: per100 === null ? 'nothing shipped' : format.number(per100, oneDecimal),
     neededHim:
-      neededHim === null ? `${shipped} shipped` : `${(neededHim * 100).toFixed(1)}% of ${shipped} shipped needed you`,
-    errands: load.errandsReached.perDay.toFixed(1),
+      neededHim === null
+        ? `${shipped} shipped`
+        : `${format.percent(neededHim, oneDecimal)} of ${shipped} shipped needed you`,
+    errands: format.number(load.errandsReached.perDay, oneDecimal),
   }
 }
 
