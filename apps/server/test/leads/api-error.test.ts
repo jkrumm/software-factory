@@ -3,6 +3,7 @@ import type { EventKind } from '@software-factory/contract/spool'
 import {
   type ApiIncident,
   kindOfApiError,
+  kindOfPayload,
   DEFAULT_RESUME_RULES,
   dueAt,
   edgeIncidents,
@@ -45,6 +46,12 @@ describe('reading an API error', () => {
     ],
     ['a bare server_error', { error: 'server_error', text: '' }, 'transient'],
     [
+      'a malformed OpenCode stream event',
+      { error: 'provider.invalid-output', text: 'Invalid iu-responses/openai-responses stream event' },
+      'transient',
+    ],
+    ['the same named only in the text', { text: 'Invalid iu-responses/openai-responses stream event' }, 'transient'],
+    [
       'a 403 typed authentication_failed with no words',
       { error: 'authentication_failed', status: 403, text: '' },
       'transient',
@@ -58,6 +65,12 @@ describe('reading an API error', () => {
     ['/login alone', { text: 'Please run /login' }, 'other'],
     ['a plain 403', { status: 403, text: 'API Error: 403 forbidden' }, 'other'],
     ['a bad request', { error: 'invalid_request', text: 'API Error: 400 invalid' }, 'other'],
+    // the gateway's quota refusal: never a retry
+    [
+      'a free usage limit',
+      { error: 'provider.quota', text: 'Free usage limit reached. Add credits to continue.' },
+      'other',
+    ],
   ] as const)('%s', (_name, facts, expected) => {
     expect(kindOfApiError(facts).name).toBe(expected)
   })
@@ -164,6 +177,19 @@ describe('the resume plan of a transient error', () => {
     expect(sent).toEqual([60, 240, 840, 1_440, 2_040])
     expect(spent({ resumes }, DEFAULT_RESUME_RULES)).toBe(true)
     expect(dueAt(pending(1, 0, { resumes }), DEFAULT_RESUME_RULES)).toBeNull()
+  })
+
+  test('the malformed stream event of 4 Dec 2026 is read from its payload, and resumed with a continue', () => {
+    const details = 'Invalid iu-responses/openai-responses stream event'
+    const kind = kindOfPayload({ error: 'provider.invalid-output', details })
+    expect(kind).toMatchObject({ name: 'transient', label: 'malformed stream event', text: details })
+    const plan = planResumes({
+      now: at(60),
+      pending: [pending(1, 0, { incident: { ...incident(0, details), kind } })],
+      points: [],
+    })
+    expect(plan.steps).toMatchObject([{ kind: 'resume', n: 1 }])
+    expect(plan.steps[0]).toMatchObject({ text: expect.stringContaining('malformed stream event') })
   })
 
   test('nothing is due before the first minute', () => {
