@@ -6,7 +6,9 @@ import {
   limitHeadline,
   limitHolds,
   limitSeries,
+  machineFigure,
   machineMeaning,
+  resourceReasons,
   runwayWords,
   stuckWords,
   weekTone,
@@ -37,11 +39,11 @@ describe('a machine as a resource', () => {
     expect(machineMeaning(machine({ role: 'factory' }))).toBe('Takes new work.')
     expect(
       machineMeaning(machine({ role: 'factory', state: 'constrained', reason: 'load 40 is over its ceiling of 36' })),
-    ).toBe('New work waits: load 40 is over its ceiling of 36.')
+    ).toBe('New work waits.')
   })
   test('an off host says whether anything waits for it', () => {
     expect(machineMeaning(machine({ role: 'runner-mode', state: 'off', reason: 'no answer for 40 min' }))).toBe(
-      'No step goes there; nothing waits for it.',
+      'No step goes there.',
     )
     expect(
       machineMeaning(machine({ state: 'off', reason: null, steps: { running: [], waiting: ['a'], slots: 0 } })),
@@ -66,6 +68,18 @@ const account = (id: string, open: boolean): AccountRow =>
     closed: null,
   }) as unknown as AccountRow
 
+test('a machine row ends in two short lines', () => {
+  expect(machineFigure(machine({ role: 'factory', load: 27.24, loadCeiling: 36 }), 'now')).toEqual({
+    value: 'load 27.2',
+    detail: 'of 36',
+  })
+  expect(machineFigure(machine(), 'now')).toEqual({ value: 'CPU 3 %', detail: 'mem 17 %' })
+  expect(machineFigure(machine({ role: 'runner-mode' }), '4 min ago')).toEqual({
+    value: '4 min ago',
+    detail: 'last contact',
+  })
+})
+
 describe('the subscriptions as a resource', () => {
   const view = (...accounts: AccountRow[]): Pick<AccountsView, 'accounts'> => ({ accounts })
   test('all, some or none take work', () => {
@@ -75,8 +89,14 @@ describe('the subscriptions as a resource', () => {
     expect(accountsOpen(view(account('a', true), account('b', false)), 'bulk')).toEqual({ open: 1, total: 2 })
   })
   test('names the closed ones with why', () => {
-    expect(subscriptionMeaning(view(account('a', true), account('b', false)), 'bulk')).toBe('Closed: b.')
-    expect(subscriptionMeaning(view(), 'bulk')).toBe('No account is in service: no lead starts.')
+    expect(subscriptionMeaning(view(account('a', true), account('b', false)), 'bulk')).toBe('Fewer take new leads.')
+    expect(resourceReasons([], view(account('a', true), account('b', false)), 'bulk')).toEqual([
+      { label: 'Closed accounts', value: 'b (weekly window full)' },
+    ])
+    expect(
+      resourceReasons([machine({ state: 'constrained', reason: 'memory pressure is warning' })], undefined, 'bulk'),
+    ).toEqual([{ label: 'vps', value: 'memory pressure is warning' }])
+    expect(subscriptionMeaning(view(), 'bulk')).toBe('No account in service.')
   })
   test('routing is the place with its reason, or why it takes none', () => {
     expect(routingWords(account('a', true), 'bulk')).toEqual({ text: 'Place 1', sub: 'fills first' })

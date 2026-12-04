@@ -1,11 +1,13 @@
 import type { AccountsView, MachineEntry, MachinesModel } from '@software-factory/contract'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { Facts } from 'basalt-ui/page'
 import { ageWords } from '@/lib/age'
 import {
   accountsOpen,
   machineFigure,
   machineMeaning,
+  resourceReasons,
   STATE_TONES,
   STATE_WORDS,
   subscriptionMeaning,
@@ -20,13 +22,14 @@ const verdict = (state: MachineEntry['state']) => ({ tone: STATE_TONES[state], l
 function machineRow(machine: MachineEntry, now: Date): Item {
   const contact =
     machine.lastContactAt === null ? 'never heard' : ageWords(now.getTime() - Date.parse(machine.lastContactAt))
+  const figure = machineFigure(machine, contact)
   return {
     key: machine.name,
     label: machine.name,
     detail: machineMeaning(machine),
     status: verdict(machine.state),
-    value: machineFigure(machine),
-    valueDetail: machine.role === 'factory' ? `${machine.steps.running.length} steps` : contact,
+    value: figure.value,
+    valueDetail: figure.detail,
   }
 }
 
@@ -55,7 +58,7 @@ export function Resources({
           {
             key: 'hosts',
             label: 'Step hosts and MacBook',
-            detail: 'None is configured: every step runs on the mini.',
+            detail: 'None configured.',
             status: verdict('off'),
             value: '–',
           },
@@ -76,19 +79,24 @@ export function Resources({
           {
             key: 'subscriptions',
             label: 'Subscriptions',
-            detail: accounts.isError ? 'The accounts could not be read.' : 'The accounts are being read.',
+            detail: accounts.isError ? 'Could not be read.' : 'Being read.',
             value: '–',
           },
         ]),
   ]
+  // a row's second line never wraps, so a reason stands under the card, whole
+  const reasons = resourceReasons(list, view, lane)
   return (
-    <RowList
-      title="Resources"
-      info={LANGUAGE.resource}
-      phase={machines}
-      lines={2}
-      bodyRows={Math.max(items.length, 3)}
-      items={items}
-    />
+    <div className="grid min-w-0 gap-3">
+      <RowList
+        title="Resources"
+        info={LANGUAGE.resource}
+        phase={machines}
+        lines={2}
+        bodyRows={Math.max(items.length, 3)}
+        items={items}
+      />
+      {reasons.length > 0 ? <Facts rows={reasons} /> : null}
+    </div>
   )
 }

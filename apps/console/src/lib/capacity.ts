@@ -23,31 +23,41 @@ export const STATE_TONES: Record<ResourceState, 'good' | 'warn' | 'neutral'> = {
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
-/** What a machine's state means for the work, in one sentence; the server's reason follows when it gave one. */
+/** What a machine's state means for the work, short enough to stand whole on a phone's row. */
 export function machineMeaning(machine: MachineEntry): string {
   const waiting = machine.steps.waiting.length
-  const why = machine.reason === null ? '' : `: ${machine.reason}`
-  if (machine.role === 'factory') {
-    return machine.state === 'available' ? 'Takes new work.' : `New work waits${why}.`
-  }
+  if (machine.role === 'factory') return machine.state === 'available' ? 'Takes new work.' : 'New work waits.'
   if (machine.state === 'off') {
-    return waiting === 0
-      ? 'No step goes there; nothing waits for it.'
-      : `${plural(waiting, 'step waits', 'steps wait')} for it${why}.`
+    return waiting === 0 ? 'No step goes there.' : `${plural(waiting, 'step waits', 'steps wait')} for it.`
   }
-  return machine.state === 'available' ? 'Takes test steps.' : `Takes fewer test steps${why}.`
+  return machine.state === 'available' ? 'Takes test steps.' : 'Takes fewer steps.'
 }
+
+/** CPU busy as drawn: the sampler reads a hair over a whole host now and then, and busy is never more than all of it. */
+export const busyPct = (value: number | null): number | null => (value === null ? null : Math.min(value, 100))
 
 export const pctWords = (value: number | null): string => (value === null ? '–' : `${Math.round(value)} %`)
 
-/** The machine's figure: the mini's load against its ceiling, a step host's CPU and memory. */
-export function machineFigure(machine: MachineEntry): string {
+/**
+ * The two lines at a machine's row end, kept short so the row's words stand whole on a phone: the mini's load against
+ * its ceiling (its running steps only where no ceiling is read), a step host's CPU and memory, the MacBook's (and an off host's) last contact.
+ */
+export function machineFigure(machine: MachineEntry, contact: string): { value: string; detail: string } {
   if (machine.role === 'factory') {
-    if (machine.load === null) return '–'
-    const load = Math.round(machine.load * 10) / 10
-    return machine.loadCeiling === null ? `load ${load}` : `load ${load} / ${machine.loadCeiling}`
+    const load = machine.load === null ? null : Math.round(machine.load * 10) / 10
+    return {
+      value: load === null ? '–' : `load ${load}`,
+      detail:
+        machine.loadCeiling === null
+          ? plural(machine.steps.running.length, 'step', 'steps')
+          : `of ${machine.loadCeiling}`,
+    }
   }
-  return `CPU ${pctWords(machine.usage.cpuBusyPct)} · mem ${pctWords(machine.usage.memoryUsedPct)}`
+  if (machine.role === 'runner-mode' || machine.state === 'off') return { value: contact, detail: 'last contact' }
+  return {
+    value: `CPU ${pctWords(busyPct(machine.usage.cpuBusyPct))}`,
+    detail: `mem ${pctWords(machine.usage.memoryUsedPct)}`,
+  }
 }
 
 /** The accounts in service and, of them, those that take work in the lane. */
@@ -65,11 +75,24 @@ export function subscriptionState(view: Pick<AccountsView, 'accounts'>, lane: st
 
 export function subscriptionMeaning(view: Pick<AccountsView, 'accounts'>, lane: string): string {
   const { open, total } = accountsOpen(view, lane)
-  if (total === 0) return 'No account is in service: no lead starts.'
-  if (open === 0) return 'No account takes work: no new lead starts.'
-  if (open === total) return total === 1 ? 'The one account takes new leads.' : `New leads go to any of the ${total}.`
-  const closed = view.accounts.filter((a) => a.enabled && a.lanes[lane]?.open !== true)
-  return `Closed: ${closed.map((a) => a.id).join(', ')}.`
+  if (total === 0) return 'No account in service.'
+  if (open === 0) return 'No new lead starts.'
+  return open === total ? 'Takes new leads.' : 'Fewer take new leads.'
+}
+
+/** Why a resource is not simply available, whole: each constrained or off machine's reason and the closed accounts. */
+export function resourceReasons(
+  machines: readonly MachineEntry[],
+  view: Pick<AccountsView, 'accounts'> | undefined,
+  lane: string,
+): { label: string; value: string }[] {
+  const held = machines.flatMap((m) =>
+    m.state === 'available' || m.reason === null ? [] : [{ label: m.name, value: m.reason }],
+  )
+  const closed = view?.accounts.filter((a) => a.enabled && a.lanes[lane]?.open !== true) ?? []
+  if (closed.length === 0) return held
+  const names = closed.map((a) => `${a.id} (${a.lanes[lane]?.why ?? a.closed?.why ?? 'no reason given'})`)
+  return [...held, { label: 'Closed accounts', value: names.join(', ') }]
 }
 
 /** What a limit reason is, as a name: the queue reasons read as the Capacity detail names them, the test line is its own. */
@@ -115,7 +138,7 @@ export function miniSeries(model: ThroughputModel): MiniPoint[] {
   const ram = model.host.now?.ramBytes ?? null
   return model.host.timeline.points.map((p) => ({
     at: Date.parse(p.at),
-    cpu: p.cpuBusyPct,
+    cpu: busyPct(p.cpuBusyPct),
     memory: p.memoryUsedBytes === null || ram === null || ram <= 0 ? null : (p.memoryUsedBytes / ram) * 100,
   }))
 }
